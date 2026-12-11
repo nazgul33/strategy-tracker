@@ -60,6 +60,7 @@ function AssumedSplits({ runId, splits, block = null, today, lastClose = null, c
     );
     return () => {
       live = false;
+      setAnsweredAfter(null);
     };
   }, [runId, fixingNewest, fixingDate]);
   const closeKnown = !fixingNewest || answeredAfter?.date === fixingDate;

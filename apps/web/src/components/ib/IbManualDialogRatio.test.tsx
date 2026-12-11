@@ -178,6 +178,7 @@ describe('the banners pass the split they know', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let corrections: unknown[] = [];
+  let correctionsStatus = 200;
   const BOOKS_DTO = { shares: 51, avg: '100000', cashCents: 0, surplusCents: 0, evalCents: null, valueCents: null, runFeesCents: 0 };
   const figures = () => [h.value('ibManualShares'), h.value('ibManualAvg'), h.value('ibManualCash')];
   const mount = async (node: ReturnType<typeof d>) => {
@@ -187,7 +188,8 @@ describe('the banners pass the split they know', () => {
 
   beforeEach(() => {
     corrections = [];
-    installFetchStub([{ method: 'GET', url: CORRECTIONS, get json() { return corrections; } }]);
+    correctionsStatus = 200;
+    installFetchStub([{ method: 'GET', url: CORRECTIONS, get status() { return correctionsStatus; }, get json() { return corrections; } }]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -262,5 +264,25 @@ describe('the banners pass the split they know', () => {
     expect(figures()).toEqual(['35', '14.2857', '']);
     await h.type('ibManualCash', '10.00');
     expect(h.value('ibManualCash')).toBe('10.00');
+  });
+
+  it('an assumed split, reopened after a split is answered after it: the close of the first open is not reused', async () => {
+    const split = { ...IB_ASSUMED_SPLIT, ratioNum: 7, ratioDen: 10, sharesBefore: 51, avgBefore: '100000' };
+    await mount(d(IbSplitBanner, { runId: 5, splits: [split], today: '2026-12-10', lastClose: '142857', onChanged: async () => {} }));
+    await h.clickId(`ibSplitFix-${DAY}`);
+    expect(figures()).toEqual(['35', '14.2857', '10.00']);
+    await h.click('Cancel');
+    expect(h.dialogOpen()).toBe(false);
+    corrections = [{ id: 3, kind: 'split', effectiveOn: '2026-12-09', answersSplit: true }];
+    await h.clickId(`ibSplitFix-${DAY}`);
+    expect(figures()).toEqual(['35', '14.2857', '']);
+  });
+
+  it('an assumed split whose corrections cannot be read: no close, the cash stays empty', async () => {
+    correctionsStatus = 500;
+    const split = { ...IB_ASSUMED_SPLIT, ratioNum: 7, ratioDen: 10, sharesBefore: 51, avgBefore: '100000' };
+    await mount(d(IbSplitBanner, { runId: 5, splits: [split], today: '2026-12-10', lastClose: '142857', onChanged: async () => {} }));
+    await h.clickId(`ibSplitFix-${DAY}`);
+    expect(figures()).toEqual(['35', '14.2857', '']);
   });
 });
