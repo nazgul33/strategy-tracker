@@ -11,6 +11,7 @@ export function RunHeader({
   onEditPool,
   onAskClose,
   onSetStatus,
+  addingFill = false,
   onAddFill,
   onUpload,
 }: {
@@ -19,6 +20,8 @@ export function RunHeader({
   onEditPool: () => void;
   onAskClose: () => void;
   onSetStatus: (status: RunStatus) => void;
+  /** The run is being read again before the Add fill dialog opens. */
+  addingFill?: boolean;
   onAddFill: () => void;
   onUpload: () => void;
 }) {
@@ -54,7 +57,7 @@ export function RunHeader({
             </Button>
           ),
         )}
-        <Button data-testid="tabManual" variant="secondary" onClick={onAddFill}>
+        <Button data-testid="tabManual" variant="secondary" busy={addingFill} onClick={onAddFill}>
           {t('tabManual')}
         </Button>
         <Button data-testid="uploadScreenshot" variant="secondary" onClick={onUpload}>

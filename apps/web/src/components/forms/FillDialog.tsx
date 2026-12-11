@@ -10,6 +10,7 @@ import { Button, Field, Input, Modal, Select } from '../ui';
 import { BucketSelect } from './BucketSelect';
 import { FillDeleteStep } from './FillDeleteStep';
 import { buildManualInput, buildUpdatePayload } from './fillDialogInput';
+import { useDayOrders, withDayOrders } from './fillDialogOrders';
 
 // Kept as an export of this module for its existing importers; the derivation itself
 // is shared with the pending-fill rows.
@@ -65,6 +66,11 @@ export function FillDialog({
   // Recompute outcome of the last successful save/delete; while set, the
   // render swaps the form for the shared result popup (null = no result yet).
   const [doneResult, setDoneResult] = useState<RecalcResult | null>(null);
+
+  // A manual sell's options also say the target and stop planned for the fill's date.
+  const sellingHeld = !modify && side === 'sell';
+  const dayOrders = useDayOrders(runId, filledOn, sellingHeld);
+  const bucketChoices = dayOrders === null ? heldBuckets : withDayOrders(heldBuckets, dayOrders);
 
   const showFailure = (err: unknown) => setError(errorText(err, t, 'fillErr'));
 
@@ -188,7 +194,7 @@ export function FillDialog({
               aria-label={t('fillBucket')}
               value={bucket}
               side="sell"
-              held={heldBuckets}
+              held={bucketChoices}
               onChange={setBucket}
             />
           </Field>

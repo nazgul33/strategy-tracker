@@ -98,6 +98,33 @@ describe('PriceChart', () => {
     expect(current!.textContent).toContain('2026-11-06');
   });
 
+  it('labels the latest close as the last close', async () => {
+    stubFetch(BARS);
+    await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
+    await flush();
+
+    expect(byTestId('priceChartCurrent')!.textContent).toBe('Last close: $46.50 (2026-11-06)');
+  });
+
+  it('one bar draws a visible dot, not only a one-point line', async () => {
+    stubFetch(BARS.slice(0, 1));
+    await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
+    await flush();
+
+    const dot = byTestId('priceChartDot');
+    expect(dot).not.toBeNull();
+    expect(dot!.tagName.toLowerCase()).toBe('circle');
+    expect(Number(dot!.getAttribute('r'))).toBeGreaterThan(0);
+  });
+
+  it('several bars draw the line and no dot', async () => {
+    stubFetch(BARS);
+    await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
+    await flush();
+
+    expect(byTestId('priceChartDot')).toBeNull();
+  });
+
   it('a run without fills sends the end of the window but no start', async () => {
     stubFetch(BARS, []);
     await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));

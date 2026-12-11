@@ -1,7 +1,7 @@
 // Line chart of the run ticker's settled daily closes, drawn as a hand-built
 // SVG polyline (no chart library). Hovering anywhere shows the close of the
-// nearest bar; the latest close is repeated below as the "current (delayed)"
-// price, and the Edit run dialog's cut-loss check reads it too: there is no
+// nearest bar; the latest close is repeated below as the "last close",
+// and the Edit run dialog's cut-loss check reads it too: there is no
 // live quote on the page, so this is the previous trading day's close. The
 // window starts one trading day before the first buy and ends at the previous
 // trading day — see priceHistory.ts — and the server backfills (and caches)
@@ -98,6 +98,9 @@ export function PriceChart({
             strokeWidth={1.5}
             vectorEffect="non-scaling-stroke"
           />
+          {bars.length === 1 && (
+            <circle data-testid="priceChartDot" cx={x(0)} cy={y(0)} r={3} fill="currentColor" />
+          )}
           {hover !== null && <circle cx={x(hover)} cy={y(hover)} r={3} fill="currentColor" />}
         </svg>
         {hover !== null && (

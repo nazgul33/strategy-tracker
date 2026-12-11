@@ -68,15 +68,23 @@ export function RunDetailPage({
   const [showClose, setShowClose] = useState(false);
   const [showPool, setShowPool] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
+  const [openingManual, setOpeningManual] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadKey, setUploadKey] = useState(0);
   const [recalcResult, setRecalcResult] = useState<RecalcResult | null>(null);
   const [latestClose, setLatestClose] = useState<string | null>(null);
 
   // The dialog takes the server's date when it mounts: re-read the run first, so a page left open past New York midnight does not offer yesterday.
+  // The button is busy meanwhile and a second press is ignored; a failed read opens the dialog with the date already held.
   const openManual = async () => {
-    await reload();
-    setManualOpen(true);
+    if (openingManual) return;
+    setOpeningManual(true);
+    try {
+      await reload();
+    } finally {
+      setOpeningManual(false);
+      setManualOpen(true);
+    }
   };
 
   const selectTab = (next: Tab) => {
@@ -135,6 +143,7 @@ export function RunDetailPage({
         onEditPool={() => setShowPool(true)}
         onAskClose={() => setShowClose(true)}
         onSetStatus={(status) => void setStatus(status)}
+        addingFill={openingManual}
         onAddFill={() => void openManual()}
         onUpload={() => setUploadOpen(true)}
       />
