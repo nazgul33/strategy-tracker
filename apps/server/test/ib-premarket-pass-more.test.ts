@@ -6,7 +6,7 @@ import { makeSplitRecorder } from '../src/market/splits'
 import { IB_PREV, IB_TODAY, addIbRun, seedCloses, silence } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
 
-const NONE = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 
 describe('the IB passes replace provisional orders once the day\'s price is stored: the edges', () => {
   test('a run paused after its provisional 04:30 send and resumed after the 05:00 store is not sent by itself; Resend sends with the reason line', async () => {

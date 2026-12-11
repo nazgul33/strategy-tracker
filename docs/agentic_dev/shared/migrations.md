@@ -120,3 +120,9 @@ All plain output, each pinned whole in `apps/server/test/migration-sql-price-bar
 - Code: `apps/server/db/migrations/0045_mr_fill_order_type.sql`, `apps/server/db/migrations/meta/_journal.json`
 - Tests: `apps/server/test/migration-sql-mr-fill-order-type.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (4, the follow-up #102)
+
+## 0046: the reference source narrows to premarket
+`0046_ib_ref_source.sql` (`drizzle-kit generate --name ib_ref_source`, plain, no hand edit) is one `MODIFY COLUMN` on `ib_reference_prices`: `source` goes from `enum('premarket','last-close')` to `enum('premarket') NOT NULL`. No code has written `last-close` since G1 and the production table held no such row; on a database that does hold one, MariaDB's strict mode refuses the statement ("Data truncated") and the row stays, so the migration can never lose or rewrite a row (pinned on a scratch database). Before deploying, run `SELECT COUNT(*) FROM ib_reference_prices WHERE source = 'last-close';` (expected 0) and check `@@GLOBAL.sql_mode` includes `STRICT_TRANS_TABLES`; with a row, the server exits 1 at start-up and restarts into the same refusal. The simulator's own `ib_sims.ref_source` keeps `last-close`. Old `ib_day_logs` states still hold `ref.source` `last-close` and read as before ([the legacy list](../strategies/ib/reference.md#removed-or-legacy)). Pinned whole in `apps/server/test/migration-sql-ib-ref-source.test.ts`.
+- Code: `apps/server/db/migrations/0046_ib_ref_source.sql`, `apps/server/db/migrations/meta/_journal.json`, `apps/server/src/db/schema-ib.ts` (`ibReferencePrices`)
+- Tests: `apps/server/test/migration-sql-ib-ref-source.test.ts`, `apps/server/test/db-migration-0046.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-11-code-cleanups-design.md` (G14b, B1)

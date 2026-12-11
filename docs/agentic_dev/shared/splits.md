@@ -47,7 +47,7 @@ Every request for prices also asks for the split events, and the splits an answe
 ## Removed or legacy
 - `recordKnownSplits` in `known-splits.ts` (of `apps/server/src/market/`; the start-up step that gave an IB `split` correction from before splits were recorded its `price_splits` row): removed by G3 after the production query answered zero rows.
 - The per-request ratio warning (`[splits] TICKER: the provider now reports the split of DATE as ...; it is recorded as ... and stays so`): a provider's recorded split reported with another ratio is amended instead.
-- `last-close` reference prices: no code writes one any more (a day's reference is the pre-market price or the 04:00 candle), so only a row stored before that change can be one, and the recorder no longer rewrites one for its split day (`recordGroup` and `record` take no reference prices).
+- `last-close` reference prices: the source is gone from `ib_reference_prices` ([migration 0046](migrations.md#0046-the-reference-source-narrows-to-premarket)); the recorder no longer rewrites a reference row for its split day (`recordGroup` and `record` take no reference prices).
 
 ## Known limits
 - `docs/superpowers/followups/2026-11-29-ib-splits-followups.md` and `docs/superpowers/followups/2026-12-05-ib-splits-followups.md`.

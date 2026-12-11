@@ -1,6 +1,5 @@
 import { ibReplay, reverseFits, scheduleFixedOn } from '@st/strategies/infinite-buying'
 import { assumption, type IbAssumption } from './assumed'
-import { assumedForPlan } from './assumed-views'
 import { endsOnAssumption, waitingClose } from './cycles'
 import { cycleOfLog, planDto, type IbPlanDto } from './day-log'
 import type { IbExpectedSplit } from './expected-split'
@@ -10,8 +9,7 @@ import { orderDto, sameOrders } from './order-wire'
 import type { IbDayLogRow, IbRefPriceRow } from './repo-types'
 import { sliceOf } from './slice'
 import type { IbSplitBlock } from './split-block'
-import { assumedSplitViews, splitMismatchViews } from './split-views'
-import { planView, type IbPlanView } from './view'
+import { planFor, type IbPlanView } from './view'
 
 export interface IbLogFieldDiff { field: string; logged: string; now: string }
 export interface IbLogCheck { same: boolean; fields: IbLogFieldDiff[]; ordersChanged: boolean; now: IbPlanView }
@@ -29,11 +27,12 @@ function text(state: unknown, path: string): string {
 }
 
 // The price the log row was sent with, when it came from the store; a provisional one was only the last close of that day and is replayed as
-// such. A price of 0 (a state edited by hand) is no reference: the engine refuses one.
+// such. A row logged before G1 with `last-close` is replayed as a stored price, which the engine plans the same orders from. A price of 0
+// (a state edited by hand) is no reference: the engine refuses one.
 function loggedRef(state: any, ticker: string, tradeDate: string): IbRefPriceRow | null {
   const { price, source } = state?.ref ?? {}
   if ((source !== 'premarket' && source !== 'last-close') || typeof price !== 'string' || !/^\d+$/.test(price) || BigInt(price) <= 0n) return null
-  return { ticker, tradeDate, price: BigInt(price), source }
+  return { ticker, tradeDate, price: BigInt(price), source: 'premarket' }
 }
 
 // The calendar entry a row was blocked by, as the row's state holds it; none for a row that was not blocked by one, or whose state does not hold it.
@@ -95,10 +94,10 @@ export function checkLog(row: IbDayLogRow, parts: IbParts): IbLogCheck {
   const ref = loggedRef(logged, parts.run.ticker, row.tradeDate)
   // As `ensureCycle` reads it: an end that rests on an assumption is waiting to be settled, not short of funds.
   const waiting = morning.kind === 'cycle-ended' && endsOnAssumption(parts, cycle, morning.date)
-  const now = planView({
-    run: { ...parts.run, status: 'active' }, cycle, morning, storedRef: ref, waiting, waitingClose: waiting ? waitingClose(parts, cycle, morning.date) : null, assumedSplits: assumedSplitViews(parts, cycle),
-    ...assumedForPlan(assumedBefore(assumption(parts, cycle), row.tradeDate), row.tradeDate), expectedSplit: loggedExpectedSplit(logged),
-    splitBlock: loggedSplitBlock(logged), splitMismatches: splitMismatchViews(parts, cycle),
+  const now = planFor(parts, cycle, morning, {
+    run: { ...parts.run, status: 'active' }, storedRef: ref, waiting, waitingClose: waiting ? waitingClose(parts, cycle, morning.date) : null,
+    expectedSplit: loggedExpectedSplit(logged), splitBlock: loggedSplitBlock(logged),
+    assumed: { days: assumedBefore(assumption(parts, cycle), row.tradeDate), on: row.tradeDate },
   })
   const nowState = planDto(now)
   const fields = FIELDS.map((field) => ({ field, logged: text(logged, field), now: text(nowState, field) })).filter((f) => f.logged !== f.now)

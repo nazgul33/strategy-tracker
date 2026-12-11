@@ -111,7 +111,7 @@ export const ibReferencePrices = mysqlTable('ib_reference_prices', {
   ticker: varchar('ticker', { length: 16 }).notNull(),
   tradeDate: date('trade_date', { mode: 'string' }).notNull(),
   price: bigint('price', { mode: 'bigint' }).notNull(),
-  source: mysqlEnum('source', ['premarket', 'last-close']).notNull(),
+  source: mysqlEnum('source', ['premarket']).notNull(),
 }, (t) => ({
   pk: primaryKey({ columns: [t.ticker, t.tradeDate] }),
 }))

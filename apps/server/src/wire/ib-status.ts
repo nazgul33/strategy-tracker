@@ -5,6 +5,7 @@ import type { Lang } from '@st/telegram/i18n'
 import { assumption } from '../domain/ib/assumed'
 import { assumedForPlan } from '../domain/ib/assumed-views'
 import { earlyOf } from '../domain/ib/day-log'
+import { withTexts } from '../domain/ib/day-log-read'
 import type { IbLoadRepos } from '../domain/ib/load'
 import type { IbOrderDto } from '../domain/ib/order-wire'
 import { openedParts } from '../domain/ib/read-open'
@@ -28,8 +29,8 @@ async function liveBlocks(repos: IbRepos, what: 'status' | 'orders', build: (run
   return blocks
 }
 
-const todaysRow = (repos: IbRepos, run: IbRunRow, today: ISODate): Promise<IbDayLogRow | null> =>
-  repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)
+const todaysRow = async (repos: IbRepos, run: IbRunRow, today: ISODate): Promise<IbDayLogRow | null> =>
+  withTexts(repos.ibDayLogRepo, await repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS))
 
 const lineOf = (o: IbOrderDto): IbOrderLine => ({ ...o, price: o.price === null ? null : BigInt(o.price) })
 
@@ -61,8 +62,9 @@ export function ibStatusBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: 
  */
 export function ibOrdersBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: ISODate, orderDate: ISODate): Promise<string[]> {
   return liveBlocks(repos, 'orders', async (run) => {
-    const row = (await repos.ibDayLogRepo.latestForDate(run.id, orderDate, MESSAGE_KINDS))
+    const head = (await repos.ibDayLogRepo.latestForDate(run.id, orderDate, MESSAGE_KINDS))
       ?? (orderDate === today ? null : await repos.ibDayLogRepo.latestForDate(run.id, today, MESSAGE_KINDS))
+    const row = await withTexts(repos.ibDayLogRepo, head)
     if (row === null) return null
     const orders: IbOrderDto[] = JSON.parse(row.ordersJson)
     if (orders.length === 0) return null

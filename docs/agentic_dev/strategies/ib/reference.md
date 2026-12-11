@@ -66,7 +66,7 @@ The Orders tab shows the button (test id `ibFetchRef`, label `ib.fetchRef`) whil
 
 ## Removed or legacy
 - `readingReference`, `REFERENCE_FROM_CANDLE_AT` and the 07:30 rule (a reading that stored the 04:00 candle) are gone.
-- No code writes a `last-close` reference row. The source value stays, the engine still warns `ref-fallback` for it (`ib-warn-ref-fallback`, `ib-ref-last-close`): only an old row meets it. The split recorder no longer rewrites such a row of a split day.
+- The `last-close` reference source and the `ref-fallback` warning are gone: `ib_reference_prices.source` is `premarket` alone ([migration 0046](../../shared/migrations.md#0046-the-reference-source-narrows-to-premarket)), `IbRef['source']` is `premarket` or `provisional-close`, the engine never warns `ref-fallback` and the Telegram keys `ib-ref-last-close` and `ib-warn-ref-fallback` are removed. Old log rows (before G1) still hold `ref.source` `last-close` and `warnings` `ref-fallback` in their state: the cycle view shows them with their old labels (`ib.refSource.lastClose`, `ib.warning.refFallback`, `IbLoggedRefSource` for the light column) and the log check replays one with its price as a stored one (`loggedRef`), with the same result. The split recorder no longer rewrites a reference row of a split day.
 - A final plan no longer answers `stored` on the button.
 
 ## Known limits

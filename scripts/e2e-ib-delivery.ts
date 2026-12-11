@@ -73,7 +73,7 @@ export async function checkIbDelivery(c: E2eCtx, dayDeps: DayDeps, http: HttpDep
     // ---- 04:30: every send fails
     k.failSends(true)
     const first = await pass(k, http, '04:30')
-    c.ok(same(first.counts, { sent: 1, paused: 0, skipped: 0, failed: 0 }) && first.msgs.length === 0, `04:30 with Telegram down: the pass counts the run sent and no message went out: ${JSON.stringify(first.counts)}`)
+    c.ok(same(first.counts, { sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 }) && first.msgs.length === 0, `04:30 with Telegram down: the pass counts the run sent and no message went out: ${JSON.stringify(first.counts)}`)
     c.ok((await k.detail()).undelivered === true && same(await dayRows(http, id), ['morning:none']), 'the run page says the day\'s orders were logged but not delivered; the morning row\'s delivery is none')
 
     // ---- 04:40: the web resend reaches no chat either
@@ -88,7 +88,7 @@ export async function checkIbDelivery(c: E2eCtx, dayDeps: DayDeps, http: HttpDep
     // ---- 05:00: Telegram is back
     k.failSends(false)
     const retry = await pass(k, http, '05:00')
-    c.ok(same(retry.counts, { sent: 1, paused: 0, skipped: 0, failed: 0 }) && retry.msgs.length === 1 && retry.msgs[0]!.includes(head()) && !retry.msgs[0]!.includes(t('ib-orders-replace', 'en')),
+    c.ok(same(retry.counts, { sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 }) && retry.msgs.length === 1 && retry.msgs[0]!.includes(head()) && !retry.msgs[0]!.includes(t('ib-orders-replace', 'en')),
       `05:00: the pass sends the day's orders again, one message with the orders head and no replace line: ${JSON.stringify(retry.counts)}`)
     c.ok(retry.msgs[0] === firstBuy(), `the message is the whole first-buy text of the day, the 04:30 plan unchanged: ${retry.msgs[0]}`)
     const rows = await dayRows(http, id)
@@ -96,7 +96,7 @@ export async function checkIbDelivery(c: E2eCtx, dayDeps: DayDeps, http: HttpDep
 
     // ---- 06:00: nothing left to do
     const last = await pass(k, http, '06:00')
-    c.ok(same(last.counts, { sent: 0, paused: 0, skipped: 0, failed: 0 }) && last.msgs.length === 0 && same(await dayRows(http, id), rows), `06:00: the pass sends nothing and writes no row: ${JSON.stringify(last.counts)}`)
+    c.ok(same(last.counts, { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }) && last.msgs.length === 0 && same(await dayRows(http, id), rows), `06:00: the pass sends nothing and writes no row: ${JSON.stringify(last.counts)}`)
     c.ok((await k.send('PATCH', `/ib/runs/${id}`, { status: 'closed' })).status === 200, `the run of ${DL} is closed`)
   } finally {
     k.restore()

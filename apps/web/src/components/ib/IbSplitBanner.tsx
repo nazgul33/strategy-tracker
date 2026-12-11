@@ -1,6 +1,4 @@
 // Shown while a recorded split is assumed in a run's figures: per split, what is assumed and the ways to answer it.
-import { useState } from 'react';
-
 import { ibApi } from '../../api.ib';
 import type { IbAccept, IbAssumedSplitDto, IbSplitBlockDto } from '../../api.ib.types';
 import { useT } from '../../i18n';
@@ -8,6 +6,7 @@ import { Button, ErrorNote, Modal } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
 import { IbManualDialog } from './IbManualDialog';
 import { assumedSplitText } from './ibEntryText';
+import { useConfirmAction } from './useConfirmAction';
 import { useCycleEndAccept } from './useCycleEndAccept';
 
 type Open = { kind: 'manual' | 'none' | 'remove'; date: string } | null;
@@ -31,39 +30,12 @@ export function IbSplitBanner(props: IbSplitBannerProps) {
 
 function AssumedSplits({ runId, splits, block = null, today, closed = false, onChanged }: IbSplitBannerProps) {
   const t = useT();
-  const [open, setOpen] = useState<Open>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { open, ask: show, busy, error, done, run } = useConfirmAction<NonNullable<Open>>(onChanged, (err) => ibWriteErrorText(err, t));
   const { withAccept, dialog } = useCycleEndAccept();
 
-  const show = (next: Open) => {
-    setError(null);
-    setOpen(next);
-  };
-
-  const done = async () => {
-    setOpen(null);
-    setBusy(true);
-    try {
-      await onChanged();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const send = async (request: (accept: IbAccept) => Promise<unknown>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      const sent = await withAccept((acceptCycleEnd) => request({ acceptCycleEnd }));
-      // Cancelled at the warning: nothing was written.
-      if (sent !== null) await done();
-    } catch (err) {
-      setError(ibWriteErrorText(err, t));
-    } finally {
-      setBusy(false);
-    }
-  };
+  // Cancelled at the warning (`null`): nothing was written.
+  const send = (request: (accept: IbAccept) => Promise<unknown>) =>
+    run(async () => (await withAccept((acceptCycleEnd) => request({ acceptCycleEnd }))) !== null);
 
   const oldestFirst = [...splits].sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn));
 

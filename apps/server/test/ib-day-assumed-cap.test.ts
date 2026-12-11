@@ -4,7 +4,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { assumedKit, order } from './ib-assumed-fixture'
 import { IB_PREV, addIbRun, ibDaySetup } from './ib-day-fixture'
 
-const SENT_ONE = { sent: 1, paused: 0, skipped: 0, failed: 0 }
+const SENT_ONE = { sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 
 /** Eight assumed days, each with a buy of 1 its close filled, the newest being yesterday. */
 async function eightDays(lang: 'en' | 'ko' = 'en') {

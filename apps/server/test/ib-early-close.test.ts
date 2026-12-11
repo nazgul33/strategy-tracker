@@ -11,7 +11,7 @@ import { IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixt
 /** 2026-12-24: the NYSE closes at 13:00, so the retry cutoff is 12:00; the previous trading day is 2026-12-23. */
 const EVE = '2026-12-24'
 const EVE_PREV = '2026-12-23'
-const none = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const PRE = 1_010_000n
 const CLOSE_LINE = "ib waiting orders: the day's close has passed or the order day is not today, the orders are left to the morning job:"
 /** The given time New York on a day (winter: UTC-5). */
@@ -47,7 +47,7 @@ describe('an early-close day: the passes', () => {
       expect(s.f.ib.holds).toHaveLength(1)
 
       s.deps.now = at('12:00')
-      expect(await runIbSlot(s.deps)).toEqual({ ...none, failed: 1 }) // 12:00: the final pass, the run is not served
+      expect(await runIbSlot(s.deps)).toEqual({ ...none, waiting: 1 }) // 12:00: the final pass, the run is not served
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toBe(FINAL_EVE)
 
@@ -187,7 +187,7 @@ describe('a full day keeps 15:00 as the final pass', () => {
       expect(s.sent[0]).toContain('The app keeps trying until 15:00 New York.')
 
       s.deps.now = at15('15:00')
-      expect(await runIbSlot(s.deps)).toEqual({ ...none, failed: 1 }) // 15:00: the final pass
+      expect(await runIbSlot(s.deps)).toEqual({ ...none, waiting: 1 }) // 15:00: the final pass
       const final = renderIbUnsentFinal({ name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, until: '15:00', close: '16:00' }, 'en')
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toBe(final)

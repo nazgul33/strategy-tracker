@@ -3,7 +3,7 @@ import { t } from '@st/telegram/i18n'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill } from './ib-day-fixture'
 import { lastState, premarketSetup } from './ib-premarket-fixture'
 
-const NONE = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 
 describe('the IB passes replace provisional orders once the day\'s price is stored', () => {
   test('no price at 04:30: nothing stored, a morning row with provisional: true, the message with ib-provisional', async () => {

@@ -25,13 +25,13 @@ describeIf('price split repository on the real repos', () => {
     const { priceSplitRepo, priceHistoryRepo, ibRefPriceRepo } = repos
     await seedPriceHistory(db, [{ ticker, tradeDate: '2026-12-14', close: 300_000n }, { ticker, tradeDate: '2026-12-15', close: 152_000n }])
     const split = { ticker: ticker.toLowerCase(), effectiveOn: '2026-12-15', numerator: 2, denominator: 1 }
-    const ref = { ticker, tradeDate: '2026-12-15', price: 300_000n, source: 'last-close' as const }
+    const ref = { ticker, tradeDate: '2026-12-15', price: 300_000n, source: 'premarket' as const }
     const bar = (tradeDate: string, close: bigint): BarRow => ({ ticker: ticker.toLowerCase(), tradeDate, open: close, high: close, low: close, close })
     const closeOn = async (day: string) => (await priceHistoryRepo.listForTicker(ticker)).find((r) => r.tradeDate === day)?.close
     return { ticker, split, ref, bar, closeOn, priceSplitRepo, priceHistoryRepo, ibRefPriceRepo }
   }
 
-  test('records a split with its bars and leaves the last-close reference price as it is', async () => {
+  test('records a split with its bars and leaves the stored premarket reference price as it is', async () => {
     const { ticker, split, ref, bar, closeOn, priceSplitRepo, ibRefPriceRepo } = await seeded()
     await ibRefPriceRepo.insertIfAbsent(ref)
 

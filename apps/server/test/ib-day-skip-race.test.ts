@@ -32,7 +32,7 @@ describe('the IB 07:00 pass: a settle that came in between the plan and the skip
         }
         return latestForDate(runId, tradeDate, kinds)
       }
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
       expect(press).not.toBeNull()
       expect(await press).toMatchObject({ days: [{ date: IB_PREV, fills: 1 }] })
       expect(s.f.ib.cycles).toHaveLength(2)
@@ -50,7 +50,7 @@ describe('the IB 07:00 pass: a settle that came in between the plan and the skip
     const restore = silence()
     try {
       const s = await assumedSoldOut()
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 1, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 1, waiting: 0, failed: 0 })
       expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['morning', IB_PREV], ['skipped', IB_TODAY]])
       expect(s.sent).toHaveLength(1)
     } finally {
@@ -71,7 +71,7 @@ describe('the IB 07:00 pass: a settle that came in between the plan and the skip
         }
         return latestForDate(runId, tradeDate, kinds)
       }
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 })
       expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['morning', IB_PREV], ['resend', IB_TODAY]])
       expect(s.sent).toEqual([])
     } finally {

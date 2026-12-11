@@ -48,17 +48,15 @@ describe('referencePrice: the request, then the stored 04:00 candle, never the l
     expect(t.f.refs).toEqual([])
   })
 
-  test('a stored row of any source stands: answered as stored, nothing written, nothing asked', async () => {
-    for (const source of ['last-close', 'premarket'] as const) {
-      const t = setup([CANDLE])
-      await t.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: DAY, price: 500_000n, source })
-      let fetched = 0
-      const deps = { repos: t.f.repos, fetchPreMarketPrice: async () => { fetched++; return 511_000n } }
-      expect(await referencePrice(deps, 'TQQQ', DAY)).toEqual({ ticker: 'TQQQ', tradeDate: DAY, price: 500_000n, source })
-      expect(fetched).toBe(0)
-      expect(t.f.refs).toHaveLength(1)
-      expect(t.asked).toEqual([])
-    }
+  test('a stored row stands: answered as stored, nothing written, nothing asked', async () => {
+    const t = setup([CANDLE])
+    await t.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: DAY, price: 500_000n, source: 'premarket' })
+    let fetched = 0
+    const deps = { repos: t.f.repos, fetchPreMarketPrice: async () => { fetched++; return 511_000n } }
+    expect(await referencePrice(deps, 'TQQQ', DAY)).toEqual({ ticker: 'TQQQ', tradeDate: DAY, price: 500_000n, source: 'premarket' })
+    expect(fetched).toBe(0)
+    expect(t.f.refs).toHaveLength(1)
+    expect(t.asked).toEqual([])
   })
 
   test('no request price and no candle: null and nothing stored, with the provider asked once', async () => {

@@ -35,7 +35,7 @@ The last cycle is left open at `to`, valued at the last close: nothing is sold a
 A day has its 30-minute candles when it has any, else its 1-hour candles, else none (`candleDays`; the day's `candles` column says `30m`, `1h` or `none`).
 - A 30-minute day's reference is the close of its 04:00 `pre` candle, read by `candleClose` as `storeReference` reads it, and its orders exist from 04:30 New York (so its 04:00 candle is nobody's for the take-profit, as in a real run).
 - A 1-hour day's reference is the open of its 04:00 `pre` candle, above 0, stored as `premarket` so that the engine and the logged plan stay a real run's, and its orders exist from 04:00 (so the whole 04:00 candle belongs to the day's orders).
-- With neither, no reference is stored: the plan is provisional on the last close, as a real run's is (`provisional-close`, `provisional: true` in the logged state, no `ref-fallback` warning), with orders from 04:30 (04:00 on a 1-hour day, `sentMoment`). The light column `refSource` stays `last-close`, so that the result page's words do not change.
+- With neither, no reference is stored: the plan is provisional on the last close, as a real run's is (`provisional-close`, `provisional: true` in the logged state), with orders from 04:30 (04:00 on a 1-hour day, `sentMoment`). The light column `refSource` stays `last-close`, so that the result page's words do not change.
 - Code: `apps/server/src/sim/ib-sim-prices.ts` (`candleDays`, `simReferencePrice`, `sentMoment`, `nyInstant`, `dayBarsOf`), `apps/server/src/domain/ib/reference-price.ts` (`candleClose`)
 - Tests: `apps/server/test/ib-sim-prices.test.ts`, `apps/server/test/ib-sim.test.ts`
 

@@ -23,7 +23,7 @@ async function pausedWithTwoDays(premarket?: bigint | null) {
 describe('the paused line of the IB 04:30 job', () => {
   test('a paused run with two open days: the first pass sends one ib-paused-day with 2 and writes one paused row; the retry pass sends nothing', async () => {
     const { f, deps, sent, runId } = await pausedWithTwoDays()
-    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
     expect(sent).toEqual([LINE(2)])
     expect(f.notifications.filter((n) => n.runId === runId).map((n) => n.text)).toEqual([LINE(2)])
     expect(f.ib.logs.filter((l) => l.tradeDate === IB_TODAY).map((l) => l.kind)).toEqual(['paused'])
@@ -35,7 +35,7 @@ describe('the paused line of the IB 04:30 job', () => {
   test('a paused run with no open day: the paused row only, no message', async () => {
     const { f, deps, sent, runId } = await ibDaySetup()
     await f.repos.ibRunRepo.updateStatus(runId, 'paused', null)
-    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
     expect(f.ib.logs.map((l) => l.kind)).toEqual(['paused'])
     expect(sent).toEqual([])
     expect(f.notifications).toEqual([])
@@ -46,7 +46,7 @@ describe('the paused line of the IB 04:30 job', () => {
     await runIbMorning(day1.deps, { kind: 'early' })
     day1.deps.today = () => '2026-12-09'
     await seedCloses(day1.f, 'TQQQ', [['2026-12-08', 100_000n]])
-    expect(await runIbMorning(day1.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
+    expect(await runIbMorning(day1.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
     expect(day1.sent).toEqual([LINE(2), LINE(2)])
     expect(day1.f.ib.logs.map((l) => [l.kind, l.tradeDate]).filter(([k]) => k === 'paused')).toEqual([['paused', IB_TODAY], ['paused', '2026-12-09']])
   })
@@ -55,7 +55,7 @@ describe('the paused line of the IB 04:30 job', () => {
     const { f, deps, sent, runId } = await pausedWithTwoDays(null)
     await f.repos.ibRunRepo.updateStatus(runId, 'active', null)
     await seedCloses(f, 'TQQQ', [['2026-12-04', 100_000n], ['2026-12-07', 50_000n]])
-    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, failed: 0 })
+    expect(await runIbMorning(deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
     expect(await f.repos.ibRunRepo.get(runId)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
     expect(sent).toHaveLength(1)
     expect(sent[0]).toContain('$5.00')

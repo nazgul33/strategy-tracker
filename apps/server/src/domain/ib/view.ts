@@ -177,6 +177,35 @@ export function planView(i: {
   }
 }
 
+/**
+ * What a site says about the plan it builds; `planFor` fills the rest from the parts. A site names every argument it does not share with the
+ * others, so a deliberate difference shows at the call: `run` overrides the parts' run (a log check reads a row as an active run's), `storedRef`,
+ * `expectedSplit` and `splitBlock` are required (a site with none passes null on purpose), and `assumed` is the assumption the plan stands on and
+ * the day it is cut at (`assumedForPlan`); null: no assumed days and no assumed splits.
+ */
+export interface IbPlanSite {
+  run?: IbRunRow
+  storedRef: IbRefPriceRow | null
+  date?: ISODate
+  waiting?: boolean
+  waitingClose?: ISODate | null
+  expectedSplit: IbExpectedSplit | null
+  splitBlock: IbSplitBlock | null
+  splitPending?: boolean
+  assumed: { days: IbAssumption; on: ISODate } | null
+}
+
+/** The day's plan from the parts: `planView` with the assumed splits, the assumed days of the site's cut and the split mismatches filled in. */
+export function planFor(parts: IbParts, cycle: IbCycleRow, morning: IbMorning, site: IbPlanSite): IbPlanView {
+  const { run, assumed, ...rest } = site
+  return planView({
+    ...rest, run: run ?? parts.run, cycle, morning,
+    assumedSplits: assumed === null ? [] : assumedSplitViews(parts, cycle),
+    ...(assumed === null ? { assumedDays: [], notCountedYet: null, early: [] } : assumedForPlan(assumed.days, assumed.on)),
+    splitMismatches: splitMismatchViews(parts, cycle),
+  })
+}
+
 // Rows come in ascending trade date; the newest is last. Its date and price only: the views carry no high.
 function newestClose(parts: IbParts): { date: ISODate; close: bigint } | null {
   const last = parts.closes.at(-1)
@@ -245,10 +274,9 @@ export function buildIbDetail(i: {
   // The newest close (up to the close date for a closed run), in the share basis of the plan's morning, which `books.evalCents` values the holding at; for every run (a later split is never applied to a closed run).
   const lastClose = last !== null ? { date: last.date, close: ibCloseAt(last, sliceOf(parts, cycle).priceSplits, i.morning.date) } : null
   const a = assumption(parts, cycle)
-  const plan = planView({
-    run: parts.run, cycle, morning: i.morning, storedRef: i.storedRef, date: target, waiting: i.waiting, waitingClose: i.waitingClose,
-    assumedSplits: assumedSplitViews(parts, cycle), ...assumedForPlan(a, target), expectedSplit: i.expectedSplit, splitBlock: i.splitBlock,
-    splitMismatches: splitMismatchViews(parts, cycle), splitPending: i.splitPending,
+  const plan = planFor(parts, cycle, i.morning, {
+    storedRef: i.storedRef, date: target, waiting: i.waiting, waitingClose: i.waitingClose, expectedSplit: i.expectedSplit, splitBlock: i.splitBlock,
+    splitPending: i.splitPending, assumed: { days: a, on: target },
   })
   return {
     run: runView(parts.run), today: i.now.today, nowTime: i.now.time, fillDate: earlier(fillDay(i.now)), lastClose, cycle: cycleViewOf(parts, cycle),

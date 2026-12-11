@@ -1,7 +1,5 @@
 // Corrections tab of an IB run: splits, share and price fixes and cash adjustments, newest first. They cannot be edited;
 // the answer to a recorded split can be taken back. A cash adjustment is offered only before the cycle's first buy.
-import { useState } from 'react';
-
 import { ibApi } from '../../api.ib';
 import type { IbExpectedSplitDto } from '../../api.ib.types';
 import { errorText } from '../../errortext';
@@ -13,6 +11,7 @@ import { VrPanelState } from '../vr/VrPanelState';
 import { IbCashDialog } from './IbCashDialog';
 import { IbSplitDialog } from './IbSplitDialog';
 import { correctionKindText, correctionSetText } from './ibEntryText';
+import { useConfirmAction } from './useConfirmAction';
 
 export interface IbCorrectionsPanelProps {
   runId: number;
@@ -22,47 +21,36 @@ export interface IbCorrectionsPanelProps {
   cashAdjustable: boolean;
   /** The start date of the current cycle, shown in the cash dialog. */
   cycleStart: string;
-  onChanged: () => void;
+  /** Reads the run again; the take-back stays busy until it has resolved. */
+  onChanged: () => Promise<void>;
   /** The split the calendar lists and nothing has answered: "enter a split" opens filled in with its day and ratio. */
   expectedSplit?: IbExpectedSplitDto | null;
   /** A closed run takes no split entry; its cash button follows `cashAdjustable`, which is false for it. */
   closed?: boolean;
 }
 
-type Open = 'cash' | 'split' | null;
+type Open = 'cash' | 'split' | { takeBack: number };
 
 export function IbCorrectionsPanel({ runId, today, cashAdjustable, cycleStart, onChanged, expectedSplit = null, closed = false }: IbCorrectionsPanelProps) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => ibApi.listCorrections(runId), [runId]);
-  const [open, setOpen] = useState<Open>(null);
-  const [takeBackId, setTakeBackId] = useState<number | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [takeBackError, setTakeBackError] = useState<string | null>(null);
-
-  const done = () => {
-    setOpen(null);
-    setTakeBackId(null);
-    void reload();
-    onChanged();
-  };
-
-  const askTakeBack = (id: number | null) => {
-    setTakeBackError(null);
-    setTakeBackId(id);
-  };
-
-  const takeBack = async (correctionId: number) => {
-    setBusy(true);
-    setTakeBackError(null);
-    try {
-      await ibApi.removeCorrection(runId, correctionId);
-      done();
-    } catch (err) {
-      setTakeBackError(errorText(err, t, 'ibErr'));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const {
+    open,
+    ask: setOpen,
+    busy,
+    error: takeBackError,
+    done,
+    run,
+  } = useConfirmAction<Open>(
+    () => {
+      void reload();
+      return onChanged();
+    },
+    (err) => errorText(err, t, 'ibErr'),
+  );
+  const takeBackId = open !== null && typeof open === 'object' ? open.takeBack : null;
+  const askTakeBack = (id: number | null) => setOpen(id === null ? null : { takeBack: id });
+  const takeBack = (correctionId: number) => run(() => ibApi.removeCorrection(runId, correctionId));
 
   const body = () => {
     if (loading) return <Spinner />;
@@ -128,7 +116,7 @@ export function IbCorrectionsPanel({ runId, today, cashAdjustable, cycleStart, o
         </div>
       </div>
       {body()}
-      {open === 'cash' && <IbCashDialog runId={runId} cycleStart={cycleStart} onClose={() => setOpen(null)} onSaved={done} />}
+      {open === 'cash' && <IbCashDialog runId={runId} cycleStart={cycleStart} onClose={() => setOpen(null)} onSaved={() => void done()} />}
       {open === 'split' && (
         <IbSplitDialog
           {...dialogProps}

@@ -15,7 +15,7 @@ const kinds = (s: Awaited<ReturnType<typeof ibDaySetup>>) => s.f.ib.logs.map((r)
 /** A run whose morning orders went out at 10:00 and whose plan then changed (a fill booked while the server was down); the clock is the given time. */
 async function sentThenChanged(clock = '10:00') {
   const s = await ibDaySetup({ now: at('10:00') })
-  expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+  expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
   await ibFill(s.f, s.runId, 'buy', 9, 100_000n, IB_PREV)
   s.deps.now = at(clock)
   return s
@@ -116,7 +116,7 @@ describe('the start-up check: what it sends', () => {
       const s = await ibDaySetup({ now: at('10:00') })
       const second = await addIbRun(s.f, 'SOXL', 'So')
       await seedCloses(s.f, 'SOXL', [[IB_PREV, 100_000n]])
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 2, paused: 0, skipped: 0, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 2, paused: 0, skipped: 0, waiting: 0, failed: 0 })
       for (const id of [s.runId, second]) await ibFill(s.f, id, 'buy', 9, 100_000n, IB_PREV)
       let first = true
       Object.defineProperty(s.deps, 'allowedChatIds', { get: () => { if (first) { first = false; throw new Error('the roster broke') } return ['c1'] } })
@@ -151,7 +151,7 @@ async function heldPass() {
 describe('the start-up check after the start-up pass and beside a cron pass', () => {
   test('after the start-up pass nothing is sent twice', async () => {
     const s = await ibDaySetup({ now: at('10:00') })
-    expect(await runIbStartupPass(s.deps)).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+    expect(await runIbStartupPass(s.deps)).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
     expect(await runIbStartupResend(s.deps)).toEqual({ sent: 0 })
     expect(s.sent).toHaveLength(1)
     expect(kinds(s)).toEqual(['morning'])

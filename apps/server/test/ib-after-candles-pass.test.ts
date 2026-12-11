@@ -95,7 +95,7 @@ describe('the step after a candle run and a running 04:30 pass', () => {
     try {
       const t = await ibDaySetup()
       t.deps.now = () => new Date(`${IB_TODAY}T15:00:00Z`)
-      expect(await runIbMorning(t.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+      expect(await runIbMorning(t.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
       await ibFill(t.f, t.runId, 'buy', 9, 100_000n, IB_PREV)
       expect(await resendAfterCandles(t.deps, { TQQQ: [IB_PREV] })).toBe(1)
       expect(t.sent).toHaveLength(2)

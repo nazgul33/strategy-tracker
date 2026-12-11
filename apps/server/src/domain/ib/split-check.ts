@@ -41,7 +41,7 @@ export function splitSuspected(i: {
 export function splitJumpOf(
   parts: Pick<IbParts, 'corrections'>, storedRef: IbRefPriceRow | null, morning: IbMorning, date: ISODate, today: ISODate,
 ): { ratioNum: number; ratioDen: number; lastClose: bigint; price: bigint } | null {
-  if (date !== today || storedRef === null || storedRef.source !== 'premarket') return null
+  if (date !== today || storedRef === null) return null
   const { lastClose } = morning
   if (lastClose === null || lastClose <= 0n || morning.books.shares <= 0) return null
   if (parts.corrections.some((c) => isSplitAnswerOn(c, date))) return null

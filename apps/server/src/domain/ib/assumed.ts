@@ -9,7 +9,7 @@ import { earlyDaysOf, type IbEarlyDay } from './assumed-early'
 import { daysThatGiveWay } from './assumed-fit'
 import { closeBefore, type PriorClose } from './candle-check'
 import { dayPrices, judgeDay } from './day-judgement'
-import { bookedSliceOf, type IbParts, type IbSentOrders, type IbStoredClose } from './load'
+import { bookedSliceOf, type IbParts, type IbSentOrders, type IbSlice, type IbStoredClose } from './load'
 import type { IbCorrectionRow, IbCycleRow } from './repo-types'
 import { closedOnOf } from './closed'
 import { priceSplitsOf } from './splits'
@@ -144,17 +144,36 @@ export function assumedFillOrders(day: IbAssumedDay): { fill: IbFill; order: IbO
  * `corrections`: the run's correction rows to read, for a would-be write; the stored ones by default.
  * `early` are the days whose take-profit alone is assumed before their close is counted (`earlyDaysOf`), judged after the days: they never
  * move one.
+ * The answer for the stored corrections is kept on the parts object and the cycle row it was computed for, so a read computes it once: no
+ * flow changes a parts object in place after `loadIbParts` (a would-be write copies it, a write that stores reads it again), and the answer is
+ * never changed by its readers. A would-be write's own `corrections` are computed each time.
+ * `booked`: `bookedSliceOf(parts, cycle, corrections)` when the caller has built it (`sliceOf`), so the fit check and the early days do not build it again.
  */
-export function assumption(parts: IbParts, cycle: IbCycleRow, corrections: readonly IbCorrectionRow[] = parts.corrections): IbAssumption {
+export function assumption(
+  parts: IbParts, cycle: IbCycleRow, corrections: readonly IbCorrectionRow[] = parts.corrections, booked?: IbSlice,
+): IbAssumption {
+  if (corrections !== parts.corrections) return computeAssumption(parts, cycle, corrections, booked)
+  let byCycle = memo.get(parts)
+  if (byCycle === undefined) memo.set(parts, (byCycle = new WeakMap()))
+  let a = byCycle.get(cycle)
+  if (a === undefined) byCycle.set(cycle, (a = computeAssumption(parts, cycle, corrections, booked)))
+  return a
+}
+
+const memo = new WeakMap<IbParts, WeakMap<IbCycleRow, IbAssumption>>()
+
+function computeAssumption(parts: IbParts, cycle: IbCycleRow, corrections: readonly IbCorrectionRow[], given?: IbSlice): IbAssumption {
   if (parts.cycles.at(-1)?.id !== cycle.id) return { days: [], notCountedYet: null, early: [], closePending: null, takeProfitBookedOn: false }
   const settled = settledIn(parts)
+  let built = given
+  const booked = (): IbSlice => (built ??= bookedSliceOf(parts, cycle, corrections))
   const priceSplits = priceSplitsOf(parts.priceSplits, corrections, closedOnOf(parts.run))
   const takeProfitDays = new Set(parts.fills.filter((f) => f.orderKind === TAKE_PROFIT).map((f) => f.filledOn))
-  const { days, notCountedYet, closePending } = assumedDays(parts, cycle, corrections, settled, priceSplits, takeProfitDays)
+  const { days, notCountedYet, closePending } = assumedDays(parts, cycle, booked, settled, priceSplits, takeProfitDays)
   const counted = days.flatMap((d) => d.fills)
   const dates = [...new Set([...days.filter((d) => d.flag === 'no-close').map((d) => d.date), notCountedYet, parts.assumeBefore].filter((d): d is ISODate => d !== null))].sort()
   const early = earlyDaysOf({
-    parts, cycle, corrections, dates, settled, priceSplits, takeProfitDays, counted, nextId: ASSUMED_FILL_ID_BASE + counted.length,
+    parts, cycle, booked, dates, settled, priceSplits, takeProfitDays, counted, nextId: ASSUMED_FILL_ID_BASE + counted.length,
   })
   return { days, notCountedYet, early, closePending, takeProfitBookedOn: takeProfitDays.has(parts.assumeBefore) }
 }
@@ -163,7 +182,7 @@ export function assumption(parts: IbParts, cycle: IbCycleRow, corrections: reado
 export const countedFillsOf = (a: IbAssumption): IbFill[] => [...a.days.flatMap((d) => d.fills), ...a.early.flatMap((e) => (e.fill === null ? [] : [e.fill]))]
 
 function assumedDays(
-  parts: IbParts, cycle: IbCycleRow, corrections: readonly IbCorrectionRow[], settled: (day: ISODate) => boolean,
+  parts: IbParts, cycle: IbCycleRow, booked: () => IbSlice, settled: (day: ISODate) => boolean,
   priceSplits: readonly IbPriceSplit[], takeProfitDays: ReadonlySet<ISODate>,
 ): Pick<IbAssumption, 'days' | 'notCountedYet' | 'closePending'> {
   const candidates = parts.sent.filter(
@@ -191,7 +210,7 @@ function assumedDays(
   }))
   const withFills = built.filter((d) => d.fills.length > 0)
   if (withFills.length === 0) return { days: built, notCountedYet, closePending }
-  const misfit = daysThatGiveWay(bookedSliceOf(parts, cycle, corrections), withFills)
+  const misfit = daysThatGiveWay(booked(), withFills)
   let nextId = ASSUMED_FILL_ID_BASE
   const days = built.map((d): IbAssumedDay => {
     if (misfit.has(d.date)) return { ...d, flag: 'misfit', fills: [] }

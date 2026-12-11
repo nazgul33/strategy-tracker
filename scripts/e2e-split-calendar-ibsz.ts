@@ -55,10 +55,10 @@ export async function ibsz(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: re
     const miss = await entryOf(z2)
     c.ok(typeof r2 === 'object' && r2.announced === 0 && miss.missed === 1 && miss.dismissedAt === null && k.texts().length === told, 'the 04:15 read of day 2 counts one miss: the entry is still open, nothing is told')
     const skip = await pass(k, z2, '04:30')
-    c.ok(same(skip.counts, { sent: 0, paused: 0, skipped: 1, failed: 0 }) && same(skip.msgs, [skipText(z2, 2, 1)]), `the 04:30 pass skips the day with the retry and held lines: ${JSON.stringify(skip.msgs)}`)
+    c.ok(same(skip.counts, { sent: 0, paused: 0, skipped: 1, waiting: 0, failed: 0 }) && same(skip.msgs, [skipText(z2, 2, 1)]), `the 04:30 pass skips the day with the retry and held lines: ${JSON.stringify(skip.msgs)}`)
     c.ok(same(await dayRows(k, z2), ['skipped']) && (await repos.ibHoldRepo.listForRun(id)).length === 1, 'one skipped row and one day hold')
     const retry = await pass(k, z2, '05:00')
-    c.ok(same(retry.counts, { sent: 0, paused: 0, skipped: 0, failed: 1 }) && retry.msgs.length === 0, `the 05:00 pass counts the run failed and sends nothing: ${JSON.stringify(retry.counts)}`)
+    c.ok(same(retry.counts, { sent: 0, paused: 0, skipped: 0, waiting: 1, failed: 0 }) && retry.msgs.length === 0, `the 05:00 pass counts the run waiting and sends nothing: ${JSON.stringify(retry.counts)}`)
 
     // ---- 3. 12:15: the second miss makes the entry gone; the orders go out first, then the owner is told
     const texts0 = k.texts().length
@@ -85,7 +85,7 @@ export async function ibsz(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: re
     const r5 = await k.calendar(z3, calendar)
     c.ok(typeof r5 === 'object' && r5.announced === 0 && list.asked.at(-1) === addDays(z2, -14) && (await entryOf(z3)).missed === 0 && k.texts().length === texts1 + 1, 'the 04:15 read of day 3 sees the entry and tells nothing again')
     const skip3 = await pass(k, z3, '04:30')
-    c.ok(same(skip3.counts, { sent: 0, paused: 0, skipped: 1, failed: 0 }) && same(skip3.msgs, [skipText(z3, 3, 2)]) && same(await dayRows(k, z3), ['skipped']) && (await repos.ibHoldRepo.listForRun(id)).length === 1,
+    c.ok(same(skip3.counts, { sent: 0, paused: 0, skipped: 1, waiting: 0, failed: 0 }) && same(skip3.msgs, [skipText(z3, 3, 2)]) && same(await dayRows(k, z3), ['skipped']) && (await repos.ibHoldRepo.listForRun(id)).length === 1,
       `the 04:30 pass of day 3 skips the day: one message, one skipped row, one day hold: ${JSON.stringify(skip3.msgs)}`)
     k.clock(z3, '10:00')
     const texts2 = k.texts().length

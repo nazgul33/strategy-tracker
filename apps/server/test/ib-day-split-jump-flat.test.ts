@@ -5,7 +5,7 @@ import { nyNowOf } from '../src/domain/ib/order-day'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
 
-const NONE = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const NONE = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const JUMP = 50_500n // $5.05 against the last close of $10.00
 
 let errors: ReturnType<typeof spyOn<typeof console, 'error'>>

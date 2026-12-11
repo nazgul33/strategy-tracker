@@ -76,8 +76,8 @@ async function assumedSellOut(k: IbKit, ledger: Ledger): Promise<void> {
   c.ok(first.counts.skipped === 1 && first.counts.sent === 0 && first.counts.failed === 0 && first.msgs.length === 1 && first.msgs[0]!.startsWith(t('ib-skipped-unsettled', 'en', { name: AQ_NAME, ticker: AQ, date: A(10) })) && hasBlock(first.msgs[0]!, block),
     `the 04:30 pass says the cycle looks finished and lists the days it waits on:\n    ${block.join('\n    ')}`)
   const last = await morning(k, A(10), true)
-  c.ok(last.counts.sent === 0 && last.counts.skipped === 0 && last.counts.failed === 1 && last.msgs.length === 0 && (await logOf(k, A(10), 'skipped')).length === 1,
-    `the 07:00 pass finds the skipped day written: it counts the run failed and sends nothing: ${JSON.stringify(last.counts)}`)
+  c.ok(last.counts.sent === 0 && last.counts.skipped === 0 && last.counts.waiting === 1 && last.msgs.length === 0 && (await logOf(k, A(10), 'skipped')).length === 1,
+    `the 07:00 pass finds the skipped day written: it counts the run waiting and sends nothing: ${JSON.stringify(last.counts)}`)
   const data = `ib:f:${id}:${A(9)}`
   c.ok(button.text === first.msgs[0] && JSON.stringify((button.extra as any).reply_markup.inline_keyboard) === JSON.stringify([[{ text: t('ib-btn-filled-assumed', 'en'), callback_data: data }]]),
     `the message carries the button (${data})`)
@@ -193,7 +193,7 @@ async function webSellOut(k: IbKit): Promise<void> {
   const first = await morning(k, A(13))
   c.ok(first.counts.skipped === 1 && first.msgs.length === 1 && first.msgs[0]!.startsWith(t('ib-skipped-unsettled', 'en', { name: AQ_NAME, ticker: AQ, date: A(13) })), 'the 04:30 pass of day 13 says the cycle looks finished')
   const last = await morning(k, A(13), true)
-  c.ok(last.counts.skipped === 0 && last.counts.failed === 1 && last.msgs.length === 0, 'the 07:00 pass of day 13 counts the run failed and says nothing more')
+  c.ok(last.counts.skipped === 0 && last.counts.waiting === 1 && last.msgs.length === 0, 'the 07:00 pass of day 13 counts the run waiting and says nothing more')
   c.ok((await logOf(k, A(13), 'skipped')).length === 1 && (await k.repos.ibHoldRepo.listForRun(id)).length === 0, 'day 13 has one skipped row and no hold: a run waiting to be settled is not held')
 
   // The web route settles it and sends the new cycle's orders, as the button does.

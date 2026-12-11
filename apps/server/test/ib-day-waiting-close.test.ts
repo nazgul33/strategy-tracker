@@ -6,7 +6,7 @@ import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib
 
 type Setup = Awaited<ReturnType<typeof ibDaySetup>>
 
-const none = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const RETRY = t('ib-skipped-retry', 'en', { until: '15:00' })
 const HEAD_CLOSE = t('ib-skipped-unsettled-close', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY, day: IB_PREV })
 const HEAD_OPEN = t('ib-skipped-unsettled', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY })

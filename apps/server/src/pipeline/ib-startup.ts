@@ -78,11 +78,11 @@ export async function runIbStartupPass(deps: DayDeps, log: (msg: string) => void
     return res
   } catch (e) {
     log(`ib morning (start-up) error: ${String(e)}`)
-    return { sent: 0, paused: 0, skipped: 0, failed: 1 }
+    return { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 1 }
   }
 }
 
-/** The cron's log text: a string result as is, counts as `${sent} sent, ${paused} paused, ${skipped} skipped, ${failed} failed`. */
+/** The cron's log text: a string result as is, counts as `${sent} sent, ${paused} paused, ${skipped} skipped, ${waiting} waiting, ${failed} failed`. */
 export function ibMorningLine(res: IbMorningResult): string {
-  return typeof res === 'string' ? res : `${res.sent} sent, ${res.paused} paused, ${res.skipped} skipped, ${res.failed} failed`
+  return typeof res === 'string' ? res : `${res.sent} sent, ${res.paused} paused, ${res.skipped} skipped, ${res.waiting} waiting, ${res.failed} failed`
 }

@@ -35,7 +35,7 @@ describe('a split notice that never reaches Telegram', () => {
     expect(s.f.notifications.map((n) => n.chatId)).toEqual(['c1', 'c2'])
     expect(s.sent).toEqual([])
 
-    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
     expect(s.sent).toHaveLength(1)
     const lines = s.sent[0]!.split('\n')
     expect(lines[1]).toBe('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 20 shares at $50.00, was 10 at $100.00.')

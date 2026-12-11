@@ -8,7 +8,7 @@ import { sendIbOrders } from '../src/wire/ib-orders'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
 
-const ZERO = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const ZERO = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const at = (day: string, hhmm: string) => {
   const [h, m] = hhmm.split(':').map(Number)
   return Date.parse(`${day}T00:00:00Z`) + ((h! + 5) * 60 + m!) * 60_000

@@ -79,7 +79,7 @@ export const sentRowOf = (k: IbKit, day: ISODate) => k.repos.ibDayLogRepo.latest
 
 /** The orders of that row. */
 export async function newestSent(k: IbKit, day: ISODate): Promise<OrderWire[]> {
-  const row = await sentRowOf(k, day)
+  const row = await k.repos.ibDayLogRepo.get(k.state.id, (await sentRowOf(k, day))!.id)
   return JSON.parse(row!.ordersJson)
 }
 

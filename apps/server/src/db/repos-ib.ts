@@ -230,9 +230,11 @@ export function getIbRepos(db: Db): IbRepos {
     },
     async latestForDate(runId, tradeDate, kinds) {
       if (kinds.length === 0) return null
-      const rows = await db.select().from(s.ibDayLogs)
-        .where(and(eq(s.ibDayLogs.runId, runId), eq(s.ibDayLogs.tradeDate, tradeDate), inArray(s.ibDayLogs.kind, [...kinds])))
-        .orderBy(desc(s.ibDayLogs.id)).limit(1)
+      // No state, orders or explanation: the callers ask whether a row is there, or read its kind or delivery.
+      const t = s.ibDayLogs
+      const rows = await db.select({ id: t.id, runId: t.runId, tradeDate: t.tradeDate, kind: t.kind, engineVersion: t.engineVersion, createdAt: t.createdAt, delivery: t.delivery })
+        .from(t).where(and(eq(t.runId, runId), eq(t.tradeDate, tradeDate), inArray(t.kind, [...kinds])))
+        .orderBy(desc(t.id)).limit(1)
       return rows[0] ?? null
     },
     async setDelivery(id, delivery) {

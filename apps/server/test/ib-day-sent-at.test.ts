@@ -14,7 +14,7 @@ describe('the sent row of the 04:30 pass is stamped with the job\'s clock', () =
       const s = await ibDaySetup({ now: () => new Date(AT_0430 * 1000 + 250) })
       await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: s.ticker, tradeDate: IB_PREV, close: 100_000n }])
       await ibFill(s.f, s.runId, 'buy', 10, 100_000n, IB_PREV)
-      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
       const [row] = await s.f.repos.ibDayLogRepo.listSent(s.runId, IB_TODAY)
       expect(row!.sentAt).toBe(AT_0430)
 

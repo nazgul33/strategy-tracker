@@ -19,7 +19,6 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   'ib-star-reverse': { en: 'Five-day star price: {price}', ko: '최근 닷새 종가 평균 별 가격: {price}' },
   'ib-last-close': { en: 'Last close: {price}', ko: '최근 종가: {price}' },
   'ib-ref-premarket': { en: 'Reference price: {price} (pre-market price)', ko: '기준가: {price} (프리마켓 가격)' },
-  'ib-ref-last-close': { en: 'Reference price: {price} (the last close)', ko: '기준가: {price} (최근 종가)' },
   'ib-ref-provisional-close': { en: 'Reference price: {price} (the last close, provisional)', ko: '기준가: {price} (최근 종가, 임시)' },
   'ib-books': { en: 'Cash: {cash}  Shares: {shares}  Average price: {avg}', ko: '현금: {cash}  보유: {shares}주  평단가: {avg}' },
   'ib-books-flat': { en: 'Cash: {cash}  No shares held', ko: '현금: {cash}  보유 수량 없음' },
@@ -58,7 +57,6 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   'ib-remark-big-number': { en: 'big number (rows above it merged)', ko: '빅넘버 (위쪽 행을 합침)' },
   'ib-warn-forced-minimum': { en: '⚠️ Forced minimum: the budget does not cover one share, so one share is ordered.', ko: '⚠️ 최소 수량 강제: 예산이 1주에 못 미쳐 1주를 주문합니다.' },
   'ib-warn-no-cash': { en: '⚠️ There is not enough cash for one share, so no buy orders are placed today.', ko: '⚠️ 현금이 한 주를 사기에도 부족해 오늘은 매수 주문을 내지 않습니다.' },
-  'ib-warn-ref-fallback': { en: '⚠️ No pre-market price was available, so the last close was used as the reference price.', ko: '⚠️ 프리마켓 가격이 없어 최근 종가를 기준가로 썼습니다.' },
   'ib-warn-missing-close': { en: '⚠️ A stored close is missing; the numbers use the closes that exist.', ko: '⚠️ 저장된 종가가 빠져 있어 있는 종가로 계산했습니다.' },
   'ib-warn-short-closes': { en: '⚠️ Fewer than five closes exist, so the five-day price uses the ones there are.', ko: '⚠️ 종가가 다섯 개 미만이어서 있는 종가로 닷새 평균 가격을 계산했습니다.' },
   'ib-warn-run-error': {

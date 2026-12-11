@@ -9,7 +9,7 @@ const FRI = '2026-12-04'
 const BUY = order('buy', 'loc', 'main', 110_000n, 9)
 const HEAD = `Tq  TQQQ — Infinite Buying orders for ${IB_TODAY} (cycle 1)`
 const HOW = 'These orders build on this. Settle it with the button, on the run page, or by booking the fills.'
-const SENT_ONE = { sent: 1, paused: 0, skipped: 0, failed: 0 }
+const SENT_ONE = { sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 
 type Setup = Awaited<ReturnType<typeof ibDaySetup>>
 const linesOf = (s: Setup) => s.sent[0]!.split('\n')
@@ -205,7 +205,7 @@ describe('the IB 04:30 job: a run that was sent today', () => {
   test('a run whose orders were resent this morning is not sent again by a later pass', async () => {
     const s = await ibDaySetup()
     await assumedKit(s.f, s.runId).sent(IB_TODAY, [BUY], { kind: 'resend' })
-    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 0, failed: 0 })
+    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 })
     expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('idle')
     expect(s.sent).toEqual([])
     expect(s.f.notifications).toEqual([])

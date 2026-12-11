@@ -4,17 +4,18 @@ import type { Lang } from '@st/telegram/i18n'
 import { withRunLock } from '../run-lock'
 import { takeSendTurn, type SendTurn } from '../send-turns'
 import { assumption } from './assumed'
-import { assumedForPlan, type IbAssumedDayView } from './assumed-views'
+import type { IbAssumedDayView } from './assumed-views'
 import { logRow, ordersViewOf } from './day-log'
 import { dayDelivery } from './delivery'
+import { withTexts } from './day-log-read'
 import type { IbParts } from './load'
 import { orderDto, sameOrders } from './order-wire'
 import { MORNING_PASS_AT } from './order-day'
 import type { IbCycleRow, IbDayLogRepo, IbDayLogRow, IbHoldRepo, IbRunRow } from './repo-types'
 import { readForPlan, type IbPlanDeps } from './runs'
 import { SENT_KINDS } from './sent-orders'
-import { assumedSplitViews, splitMismatchViews, type IbAssumedSplitView } from './split-views'
-import { planView, sentAgainst, type IbPlanView } from './view'
+import type { IbAssumedSplitView } from './split-views'
+import { planFor, sentAgainst, type IbPlanView } from './view'
 
 export interface OrderDayPlan { parts: IbParts; cycle: IbCycleRow; plan: IbPlanView }
 
@@ -54,9 +55,8 @@ export async function guardPending<T>(repos: { ibDayLogRepo: Pick<IbDayLogRepo, 
 /** Inside the run lock: the order day's plan as the run page shows it, with what it was read from. */
 export async function orderDayPlan(run: IbRunRow, deps: IbPlanDeps): Promise<OrderDayPlan> {
   const { parts, cycle, morning, waiting, waitingClose, target, expectedSplit, storedRef, splitBlock, splitPending } = await readForPlan(run, deps)
-  const plan = planView({
-    run: parts.run, cycle, morning, storedRef, date: target, waiting, waitingClose, assumedSplits: assumedSplitViews(parts, cycle),
-    ...assumedForPlan(assumption(parts, cycle), target), expectedSplit, splitBlock, splitMismatches: splitMismatchViews(parts, cycle), splitPending,
+  const plan = planFor(parts, cycle, morning, {
+    storedRef, date: target, waiting, waitingClose, expectedSplit, splitBlock, splitPending, assumed: { days: assumption(parts, cycle), on: target },
   })
   return { parts, cycle, plan }
 }
@@ -119,8 +119,9 @@ export function isProvisionalRow(row: Pick<IbDayLogRow, 'stateJson'> | null): bo
 async function logPlan(
   { parts, cycle, plan }: OrderDayPlan, replacesSent: boolean, lang: Lang, deps: IbPlanDeps, against?: IbDayLogRow | null,
 ): Promise<{ logId: number; chunks: string[]; turn: SendTurn }> {
-  const sentRow = against !== undefined ? against : await deps.repos.ibDayLogRepo.latestForDate(parts.run.id, plan.date, SENT_KINDS)
-  const replacesProvisional = replacesSent && !plan.provisional && isProvisionalRow(sentRow)
+  const head = against !== undefined ? against : await deps.repos.ibDayLogRepo.latestForDate(parts.run.id, plan.date, SENT_KINDS)
+  // The state is read only for a plan that replaces what was sent.
+  const replacesProvisional = replacesSent && !plan.provisional && isProvisionalRow(against !== undefined ? against : await withTexts(deps.repos.ibDayLogRepo, head))
   const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan, replacesSent, replacesProvisional), lang)
   const sentFromNow = !plan.provisional || (deps.now.today === plan.date && deps.now.time >= MORNING_PASS_AT)
   // The moment of the insert, never earlier than the day's newest sent row: rows of one day ascend in moment with their ids.
@@ -174,7 +175,7 @@ export function resendIfChanged(
       return { ...(await logPlan(read, reached?.differs === true, lang, deps, against)), plan: read.plan }
     }
     if (read.plan.blocked !== null || (read.plan.provisional && opts.sendProvisional !== true)) return null
-    if (opts.afterProvisional === true && !isProvisionalRow(await deps.repos.ibDayLogRepo.latestForDate(run.id, read.plan.date, SENT_KINDS))) return null
+    if (opts.afterProvisional === true && !isProvisionalRow(await withTexts(deps.repos.ibDayLogRepo, await deps.repos.ibDayLogRepo.latestForDate(run.id, read.plan.date, SENT_KINDS)))) return null
     const sent = sentAgainst(read.parts, read.plan)
     if (sent === 'same' || (sent === 'none' && opts.onlyReplace === true)) return null
     return { ...(await logPlan(read, replacesReached(read.parts, read.plan), lang, deps)), plan: read.plan }

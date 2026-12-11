@@ -50,11 +50,6 @@ describe('plan', () => {
     expect(d.plan.budgetCents).toBe(10_000)
     expect(d.plan.buyAmountCents).toBe(expected.buyAmountCents)
   })
-  test('a stored last-close reference is passed as it is and warns', () => {
-    const d = detail(parts(), MON_AM, stored(100_000n, 'last-close'))
-    expect(d.plan.ref).toEqual({ price: 100_000n, source: 'last-close' })
-    expect(d.plan.warnings).toContain('ref-fallback')
-  })
   test('no stored reference price makes the plan provisional on the last close', () => {
     const d = detail(parts(), MON_AM, null)
     expect(d.plan).toMatchObject({ provisional: true, blocked: null, ref: { price: 100_000n, source: 'provisional-close' } })

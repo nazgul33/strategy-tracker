@@ -14,7 +14,7 @@ type Setup = Awaited<ReturnType<typeof ibDaySetup>>
 
 const FRI = '2026-12-04'
 const OWNER_ON = '2026-12-03'
-const none = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const RETRY = t('ib-skipped-retry', 'en', { until: '15:00' })
 const HELD = t('ib-skipped-held', 'en')
 const at = (hhmm: string) => () => new Date(`${IB_TODAY}T${hhmm}:00-05:00`)
@@ -119,12 +119,12 @@ describe('the first pass that finds a run blocked', () => {
     }
   })
 
-  test('a later pass that finds it still blocked writes nothing, counts failed, and only the final pass sends the unsent message', async () => {
+  test('a later pass that finds it still blocked writes nothing, counts waiting, and only the final pass sends the unsent message', async () => {
     const restore = silence()
     try {
       const s = await waiting()
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, skipped: 1 })
-      for (const kind of ['early', 'retry', 'retry', 'final'] as const) expect(await runIbMorning(s.deps, { kind })).toEqual({ ...none, failed: 1 })
+      for (const kind of ['early', 'retry', 'retry', 'final'] as const) expect(await runIbMorning(s.deps, { kind })).toEqual({ ...none, waiting: 1 })
       expect(kinds(s)).toEqual([['skipped', IB_TODAY]])
       expect(s.f.ib.holds).toEqual(holdOf(s))
       expect(s.sent).toHaveLength(2)

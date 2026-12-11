@@ -19,7 +19,7 @@ test('a reference price stored between the pass\'s look at the run and its lock 
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' })
     release()
     await held
-    expect(await pass).toEqual({ sent: 1, paused: 0, skipped: 0, failed: 0 })
+    expect(await pass).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
     expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['morning'])
     expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ provisional: false, ref: { price: '101000', source: 'premarket' } })
   } finally {

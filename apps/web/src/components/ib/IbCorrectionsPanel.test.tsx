@@ -44,7 +44,7 @@ describe('IbCorrectionsPanel', () => {
   const mount = async () => {
     await act(async () => root.render(null));
     await act(async () =>
-      root.render(d(IbCorrectionsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', cashAdjustable, cycleStart: '2026-12-01', onChanged: () => (changed += 1) })),
+      root.render(d(IbCorrectionsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', cashAdjustable, cycleStart: '2026-12-01', onChanged: async () => void (changed += 1) })),
     );
     await h.flush();
   };
@@ -146,6 +146,35 @@ describe('IbCorrectionsPanel', () => {
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);
     expect(h.dialogOpen()).toBe(false);
+  });
+
+  it('a second confirm of a take-back while the reload runs posts nothing', async () => {
+    let release: () => void = () => {};
+    await act(async () => root.render(null));
+    await act(async () =>
+      root.render(
+        d(IbCorrectionsPanel, {
+          runId: 5,
+          costPpm: 700,
+          today: '2026-12-09',
+          cashAdjustable,
+          cycleStart: '2026-12-01',
+          onChanged: () => new Promise<void>((resolve) => (release = resolve)),
+        }),
+      ),
+    );
+    await h.flush();
+    await h.clickId('ibCorrTakeBack-4');
+    await h.click('Confirm');
+    expect(calls.map((c) => c.method)).toEqual(['DELETE']);
+    // The question is closed while the page reads again; asking again finds the confirm still busy.
+    await h.clickId('ibCorrTakeBack-4');
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === '…');
+    expect(confirm?.disabled).toBe(true);
+    await act(async () => confirm!.click());
+    expect(calls.map((c) => c.method)).toEqual(['DELETE']);
+    await act(async () => release());
+    await h.flush();
   });
 
   it('Cancel on the Take back question deletes nothing', async () => {

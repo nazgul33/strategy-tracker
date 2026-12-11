@@ -20,7 +20,7 @@ export interface IbOrdersView {
   t: string; splits: number; starPpm: number | null; starPrice: bigint | null
   /** Set only when the plan's threshold is not N − 1: the mode line names it. */
   reverseAbove?: string
-  ref: { price: bigint; source: 'premarket' | 'last-close' | 'provisional-close' }; lastClose: bigint
+  ref: { price: bigint; source: 'premarket' | 'provisional-close' }; lastClose: bigint
   shares: number; avg: bigint | null; cashCents: number
   orders: IbOrderLine[]; warnings: string[]
   /** These orders replace orders sent earlier the same day: the message says so right after its head line. */

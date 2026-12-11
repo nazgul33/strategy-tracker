@@ -231,7 +231,7 @@ describeIf('db integration: infinite buying repositories', () => {
   test('reference prices: insertIfAbsent keeps the first row and upper-cases the ticker', async () => {
     const ticker = ('r' + uniq().slice(-9)).toLowerCase()
     const first = await repos.ibRefPriceRepo.insertIfAbsent({ ticker, tradeDate: '2026-11-10', price: 451_500n, source: 'premarket' })
-    const second = await repos.ibRefPriceRepo.insertIfAbsent({ ticker, tradeDate: '2026-11-10', price: 999_999n, source: 'last-close' })
+    const second = await repos.ibRefPriceRepo.insertIfAbsent({ ticker, tradeDate: '2026-11-10', price: 999_999n, source: 'premarket' })
     const want = { ticker: ticker.toUpperCase(), tradeDate: '2026-11-10', price: 451_500n, source: 'premarket' as const }
     expect(first).toEqual({ row: want, inserted: true })
     expect(second).toEqual({ row: want, inserted: false })

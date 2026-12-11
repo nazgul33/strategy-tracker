@@ -5,7 +5,7 @@ import { makeIbAfterSplit } from '../src/wire/ib-after-split'
 import { IB_PREV, IB_TODAY, silence } from './ib-day-fixture'
 import { FRI, SPLIT, bar, waiting, type Setup } from './ib-expected-split-fixture'
 
-const none = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const rows = (s: Setup) => s.f.ib.logs.map((l) => [l.kind, l.tradeDate])
 const AT_07_00 = () => new Date(`${IB_TODAY}T12:00:00Z`) // winter: New York is UTC-5
 
@@ -105,13 +105,13 @@ describe('the IB 07:00 pass: the one retry', () => {
 })
 
 describe('the IB 04:30 job: the gate comes before the split-suspected and the last-close checks', () => {
-  test('closes in a split band and an expected split: the run is not paused for a suspected split; it is skipped at the first pass as split-expected, and the next pass counts it failed', async () => {
+  test('closes in a split band and an expected split: the run is not paused for a suspected split; it is skipped at the first pass as split-expected, and the next pass counts it waiting', async () => {
     const restore = silence()
     try {
       const s = await waiting()
       await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: FRI, close: 100_000n }, { ticker: 'TQQQ', tradeDate: IB_PREV, close: 50_000n }])
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, skipped: 1 })
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, failed: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, waiting: 1 })
       expect(rows(s)).toEqual([['skipped', IB_TODAY]])
       expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'split-expected' })
       expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', holdReason: null })
@@ -128,7 +128,7 @@ describe('the IB 04:30 job: the gate comes before the split-suspected and the la
       const s = await waiting({ close: 'throw' })
       s.f.priceHistory.splice(0, s.f.priceHistory.length)
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, skipped: 1 })
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, failed: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, waiting: 1 })
       expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'split-expected' })
       expect(s.f.ib.holds).toEqual([{ id: expect.any(Number), runId: s.runId, fromDate: IB_TODAY, toDate: '2026-12-09', reason: 'no-data' }])
       expect(s.sent).toHaveLength(1)

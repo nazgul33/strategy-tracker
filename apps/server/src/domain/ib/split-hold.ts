@@ -2,17 +2,13 @@ import { prevTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import type { IbSplitBlockLine, IbSplitHoldView } from '@st/telegram/ib'
 import { withRunLock } from '../run-lock'
-import { assumption } from './assumed'
-import { assumedForPlan } from './assumed-views'
-import { ensureCycle } from './cycles'
 import { logRow } from './day-log'
-import { expectedSplitFor } from './expected-split'
 import type { IbLoadRepos } from './load'
+import { readDay } from './plan-input'
 import type { IbHoldEvidence, IbHoldRow, IbRunRepo, IbRunRow } from './repo-types'
 import { splitBlockFor, type IbSplitBlock } from './split-block'
 import { explainsHold, openSplitHold } from './split-hold-rule'
-import { assumedSplitViews, splitMismatchViews } from './split-views'
-import { openDays, planView } from './view'
+import { openDays, planFor } from './view'
 
 export { explainsHold } from './split-hold-rule'
 
@@ -40,13 +36,9 @@ export async function releaseExplainedHold(
  * Answers the open assumed days of the cycle it read (`openDays`, the count `/status` shows).
  */
 export async function logPaused(repos: IbLoadRepos, run: IbRunRow, today: ISODate): Promise<number> {
-  const { parts, cycle, morning, waiting } = await ensureCycle(run, repos, today)
-  const days = assumption(parts, cycle)
-  const assumed = assumedForPlan(days, today)
-  const expectedSplit = await expectedSplitFor(parts, repos, today)
-  const plan = planView({
-    run, cycle, morning, storedRef: null, date: today, waiting, assumedSplits: assumedSplitViews(parts, cycle), ...assumed, expectedSplit,
-    splitBlock: splitBlockFor(parts, null, morning, today, today), splitMismatches: splitMismatchViews(parts, cycle),
+  const { parts, cycle, morning, waiting, days, expectedSplit } = await readDay(repos, run, today)
+  const plan = planFor(parts, cycle, morning, {
+    storedRef: null, date: today, waiting, expectedSplit, splitBlock: splitBlockFor(parts, null, morning, today, today), assumed: { days, on: today },
   })
   await repos.ibDayLogRepo.insert(logRow('paused', run.id, cycle.seq, plan))
   return openDays(days)

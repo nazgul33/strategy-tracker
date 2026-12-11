@@ -9,16 +9,16 @@ const TOLD = `${TEXT} The app keeps trying until 15:00 New York. If they never g
 const HOLD = (runId: number) => [{ id: expect.any(Number), runId, fromDate: IB_TODAY, toDate: '2026-12-09', reason: 'no-data' as const }]
 
 const rows = (s: Setup) => s.f.ib.logs.map((l) => [l.kind, l.tradeDate])
-const none = { sent: 0, paused: 0, skipped: 0, failed: 0 }
+const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 
 describe('the IB 04:30 job: a split the calendar lists and nothing has answered', () => {
-  test('the 04:30 pass writes the skipped row, the day hold and one message with both lines; the 05:00 and 06:00 passes count the run failed and add nothing', async () => {
+  test('the 04:30 pass writes the skipped row, the day hold and one message with both lines; the 05:00 and 06:00 passes count the run waiting and add nothing', async () => {
     const restore = silence()
     try {
       const s = await waiting()
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, skipped: 1 })
       for (let pass = 0; pass < 2; pass++) {
-        expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, failed: 1 })
+        expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, waiting: 1 })
       }
       expect(rows(s)).toEqual([['skipped', IB_TODAY]])
       expect(s.f.ib.holds).toEqual(HOLD(s.runId))
@@ -30,7 +30,7 @@ describe('the IB 04:30 job: a split the calendar lists and nothing has answered'
     }
   })
 
-  test('the first pass writes one skipped row, the day hold and the message, and a later pass adds nothing and counts the run failed', async () => {
+  test('the first pass writes one skipped row, the day hold and the message, and a later pass adds nothing and counts the run waiting', async () => {
     const restore = silence()
     try {
       const s = await waiting()
@@ -46,7 +46,7 @@ describe('the IB 04:30 job: a split the calendar lists and nothing has answered'
       expect(s.f.notifications[0]).toMatchObject({ runId: s.runId, text: TOLD })
       expect((await s.f.repos.ibRunRepo.get(s.runId))).toMatchObject({ status: 'active', holdReason: null })
 
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, failed: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, waiting: 1 })
       expect(rows(s)).toEqual([['skipped', IB_TODAY]])
       expect(s.sent).toHaveLength(1)
     } finally {
@@ -75,7 +75,7 @@ describe('the IB 04:30 job: a split the calendar lists and nothing has answered'
       expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, skipped: 1 })
       s.deps.today = () => '2026-12-09'
       expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, skipped: 1 })
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, failed: 1 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, waiting: 1 })
       expect(rows(s)).toEqual([['skipped', IB_TODAY], ['skipped', '2026-12-09']])
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toBe(TOLD)
@@ -129,7 +129,7 @@ describe('the IB 04:30 job: a split the calendar lists and nothing has answered'
       await addIbRun(s.f, 'SOXL', 'Sx')
       const paused = await addIbRun(s.f, 'TQQQ', 'T2')
       await s.f.repos.ibRunRepo.updateStatus(paused, 'paused', null)
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 1, paused: 1, skipped: 1, failed: 0 })
+      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 1, paused: 1, skipped: 1, waiting: 0, failed: 0 })
       expect(s.f.ib.logs.map((l) => [l.runId, l.kind])).toEqual([[s.runId, 'skipped'], [s.f.ib.runs.find((r) => r.name === 'Sx')!.id, 'morning'], [paused, 'paused']])
     } finally {
       restore()
