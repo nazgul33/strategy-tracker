@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { DomainError, emptyState, isIsoDate } from '@st/core'
+import { DomainError, emptyState, isIsoDate, seededPoolCents } from '@st/core'
 import { parseUsd, formatUsd } from '@st/core/money'
 import { ageState, progressView } from '@st/strategies'
 import { bucketNo, t as tgT } from '@st/telegram/i18n'
@@ -81,12 +81,14 @@ export function runsRouter(deps: HttpDeps): Hono {
     const seed = body?.seed
     if (seed && !validSeed(seed, bucketCount)) return c.json({ error: 'invalid seed' }, 400)
     if (seed && seed.buckets.some((b: { filledOn: string }) => b.filledOn > deps.today())) return c.json({ error: 'fill-date-in-future' }, 422)
+    // A seeded run's pool is its typed cash plus its holdings at cost, so the cash its history derives equals the cash the seed stores.
+    const runPoolCents = seed ? seededPoolCents(seed).poolCents : poolCents
     const state = emptyState(bucketCount)
-    state.cashCents = poolCents
+    state.cashCents = runPoolCents
     let id: number
     try {
       id = await deps.repos.runRepo.create({
-        strategyKey: 'mean-reversion', ticker, name, poolCents, costPpm, buyGapPpm, sellGapPpm, cutLossPpm, initialRunState: state,
+        strategyKey: 'mean-reversion', ticker, name, poolCents: runPoolCents, costPpm, buyGapPpm, sellGapPpm, cutLossPpm, initialRunState: state,
       })
     } catch (e) {
       if (e instanceof MrNameTakenError) return c.json({ error: 'name-taken' }, 409)
@@ -95,7 +97,7 @@ export function runsRouter(deps: HttpDeps): Hono {
     if (seed) {
       await seedRun(id, seed, { repos: deps.repos, today: deps.today() })
     }
-    return c.json({ id }, 201)
+    return c.json({ id, poolCents: runPoolCents }, 201)
   })
   r.post('/runs/bulk-status', async (c) => {
     const body = await c.req.json().catch(() => ({}))
