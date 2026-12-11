@@ -118,9 +118,10 @@ export function runsRouter(deps: HttpDeps): Hono {
     const { updated, closed } = await withRunLocks(ids, async () => {
       const closing: { id: number; ticker: string; cancelled: number }[] = []
       if (status === 'closed') {
-        for (const id of [...new Set<number>(ids)].sort((a, b) => a - b)) {
-          const run = await deps.repos.runRepo.get(id)
-          if (run && from.includes(run.status)) closing.push({ id, ticker: run.ticker, cancelled: await cancelOpenOrders(deps.repos, id) })
+        // one read of the requested runs (mean reversion only: another strategy's id is not among them), ascending id
+        const runs = (await deps.repos.runRepo.getMany(ids)).sort((a, b) => a.id - b.id)
+        for (const run of runs) {
+          if (from.includes(run.status)) closing.push({ id: run.id, ticker: run.ticker, cancelled: await cancelOpenOrders(deps.repos, run.id) })
         }
       }
       return { updated: await deps.repos.runRepo.updateStatusMany(ids, from, status), closed: closing }

@@ -81,7 +81,7 @@ A buy books the shares that filled: the bucket holds them and the budget not spe
 - Spec: `docs/superpowers/specs/2026-11-14-partial-sell-history-design.md` (Strategy view)
 
 ## Stale orders
-At the start of each morning pipeline `rollStale` marks every `open` order of every run dated before today `stale`: its day ended without a booked fill. It is a scheduled job, not an owner write; a close now cancels the run's open orders itself, so it marks a closed run's `open` orders only for a run closed before that. A failing roll is logged and the morning goes on; the orders it missed stay `open` and are rolled by a later morning. A stale order still takes a late fill of its day (see [Booking](booking.md)).
+At the start of each morning pipeline `rollStale` marks every `open` order of every run dated before today `stale`: its day ended without a booked fill. It is a scheduled job, not an owner write: a close cancels its run's open orders itself ([Cancelling an order](#cancelling-an-order)), so the roll finds none of a closed run. A failing roll is logged and the morning goes on; the orders it missed stay `open` and are rolled by a later morning. A stale order still takes a late fill of its day (see [Booking](booking.md)).
 - Code: `apps/server/src/domain/order-ops.ts` (`rollStale`), `apps/server/src/db/repos.ts` (`markStale`)
 - Tests: `apps/server/test/booking.test.ts`, `apps/server/test/day-failures.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-10-strategy-tracker-design.md` (Unbooked fills)
@@ -112,8 +112,10 @@ Inside the run lock the plan reads the run's `stale` orders whose `reported_at` 
 - Spec: `docs/superpowers/specs/2026-11-23-notice-followups-design.md`
 
 ## Removed or legacy
+- A run closed before closing cancelled its open orders (#263) can still hold `open` orders on old rows; the next `rollStale` marks them `stale` and nothing cancels them.
 - `mr_orders.skip_reason` is no longer written (no plan stores a skipped order), but the web still renders it on old rows: `orderReasonText` in `apps/web/src/viewmodels.ts` shows a row's cancel reason, else its skip reason (catalog keys `orderReason` plus the code in camel case, such as `orderReasonMaxOpen`).
 
 ## Known limits
 Details: `docs/superpowers/followups/2026-12-11-mr-wave1-followups.md`.
 - A seed, or a buy booked with a buy date already more than 20 trading days back, is stored `held` until the next morning or rebuild marks it `force_sell`; the run page and the readers above derive it already.
+- If the status write fails after a close has cancelled the run's open orders, no summary notice is sent, and the retried close cancels 0 orders and stays silent: [wave 4 followups](../../../superpowers/followups/2026-12-12-wave4-followups.md).

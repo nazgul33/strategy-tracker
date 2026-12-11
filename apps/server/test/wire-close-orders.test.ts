@@ -1,10 +1,18 @@
 import { describe, expect, test } from 'bun:test';
 import { parseUsd } from '@st/core';
+import { t } from '@st/telegram/i18n';
 import { cancelOpenOrders } from '../src/domain/order-ops';
 import type { OrderRecord } from '../src/domain/repo-types';
 import { activeRun, makeCapture } from './wire-capture-fakes';
 
 // What a close cancels no longer shows on Telegram /orders: the read keeps its open-only filter and the closed run's orders are cancelled.
+describe('the close summary text', () => {
+  test('is worded in en and ko with the broker reminder', () => {
+    expect(t('run-closed-orders-cancelled', 'en', { id: 3, ticker: 'AAPL', count: 2 })).toBe('🚫 Run #3 AAPL closed. Open orders cancelled here: 2. Cancel any still live at your broker.');
+    expect(t('run-closed-orders-cancelled', 'ko', { id: 3, ticker: 'AAPL', count: 2 })).toBe('🚫 런 #3 AAPL 종료. 여기서 취소한 미체결 주문: 2건. 증권사에 아직 남아 있는 주문도 취소하세요.');
+  });
+});
+
 describe('/orders after a run is closed', () => {
   test('lists the open run alone once the closed run has had its open orders cancelled', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA'), activeRun(2, 'AAPL')] });

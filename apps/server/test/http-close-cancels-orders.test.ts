@@ -44,7 +44,7 @@ describe('closing an MR run cancels its open orders', () => {
     await s.call('PATCH', `/runs/${s.a}`, { status: 'closed' })
     expect(s.f.notifications).toHaveLength(1)
     expect(s.f.sent).toHaveLength(1)
-    expect(s.f.sent[0]!.text).toBe(`🚫 Run #${s.a} AAPL closed. Open orders cancelled here: 3. Cancel them at your broker too.`)
+    expect(s.f.sent[0]!.text).toBe(`🚫 Run #${s.a} AAPL closed. Open orders cancelled here: 3. Cancel any still live at your broker.`)
     const empty = await createRun(s.app, s.auth, { name: 'e', ticker: 'IBM', costPpm: 0, poolCents: 1000 })
     const res = await s.call('PATCH', `/runs/${empty}`, { status: 'closed' })
     expect(await res.json()).toEqual({ ok: true, cancelledOrders: 0 })
@@ -61,6 +61,18 @@ describe('closing an MR run cancels its open orders', () => {
     expect(s.ordersOf(s.b)).toEqual([[0, 'cancelled', 'strategy-change']])
     expect(s.ordersOf(c)).toEqual([[0, 'open', null]])
     expect(s.f.sent).toHaveLength(2)
+  })
+
+  test('a bulk body mixing an MR id and a VR id closes the MR run alone and cancels only its orders', async () => {
+    const v = await vrSetup()
+    const mr = await createRun(v.app, v.auth, { name: 'm', ticker: 'AAPL', costPpm: 0, poolCents: 1000 })
+    await v.f.repos.orderRepo.insertMany([{ runId: mr, tradeDate: '2026-11-10', kind: 'buy_loc', bucketIdx: 0, limitPrice: 1n, shares: 1, status: 'open' }])
+    const vr = await newVrRun(v)
+    const res = await v.req('POST', '/api/runs/bulk-status', { ids: [vr, mr], status: 'closed' })
+    expect(res).toEqual({ status: 200, body: { updated: 1, cancelledOrders: 1 } })
+    expect(v.f.orders.map((o) => o.status)).toEqual(['cancelled'])
+    expect(v.f.vr.runs[0]!.status).toBe('active')
+    expect(v.f.sent).toHaveLength(1)
   })
 
   test('a pause, in either route, cancels nothing and adds no count', async () => {

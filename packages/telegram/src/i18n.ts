@@ -157,7 +157,7 @@ export const CATALOG: Record<string, MsgEntry> = {
   'bucket-held': { en: 'Bucket {index}: held {shares} sh @ ${price}', ko: '버킷 {index}: {shares}주 보유 @ ${price}' },
   'bucket-force-sell': { en: 'Bucket {index}: FORCE SELL {shares} sh @ ${price}', ko: '버킷 {index}: 강제 매도 {shares}주 @ ${price}' },
   'vision-not-configured': { en: 'Vision is not configured — set VISION_BASE_URL and VISION_MODEL.', ko: '비전 설정이 없습니다 — VISION_BASE_URL과 VISION_MODEL을 설정하세요.' },
-  'run-closed-orders-cancelled': { en: '🚫 Run #{id} {ticker} closed. Open orders cancelled here: {count}. Cancel them at your broker too.', ko: '🚫 런 #{id} {ticker} 종료. 여기서 취소한 열린 주문: {count}건. 증권사에서도 취소하세요.' },
+  'run-closed-orders-cancelled': { en: '🚫 Run #{id} {ticker} closed. Open orders cancelled here: {count}. Cancel any still live at your broker.', ko: '🚫 런 #{id} {ticker} 종료. 여기서 취소한 미체결 주문: {count}건. 증권사에 아직 남아 있는 주문도 취소하세요.' },
   'order-cancelled': { en: '🚫 Cancelled: {kind} bucket {bucket} — {reason} ({price})', ko: '🚫 취소: {kind} 버킷 {bucket} — {reason} ({price})' },
   'sibling-cancelled': { en: '⚠️ Run #{id} {ticker}: cancel bucket {bucket} {leg} (${limit}) at your broker — the other leg already filled, so this order is no longer needed.', ko: '⚠️ 런 #{id} {ticker}: 증권사에서 버킷 {bucket} {leg} (${limit}) 주문을 취소하세요 — 반대편 주문이 이미 체결되어 이 주문은 더 이상 필요하지 않습니다.' },
   'sibling-cancelled-market': { en: '⚠️ Run #{id} {ticker}: cancel bucket {bucket} {leg} at your broker — the other leg already filled, so this order is no longer needed.', ko: '⚠️ 런 #{id} {ticker}: 증권사에서 버킷 {bucket} {leg} 주문을 취소하세요 — 반대편 주문이 이미 체결되어 이 주문은 더 이상 필요하지 않습니다.' },
