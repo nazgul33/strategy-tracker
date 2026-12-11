@@ -81,7 +81,7 @@ describe('VR blocks in /orders', () => {
   test('after the MR orders', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')] });
     await seedVr(h);
-    h.repos.orderRepo.listForDate = async () => [mrOrder];
+    h.repos.orderRepo.listOpenForDate = async () => [mrOrder];
     await h.handlers.onOrders('777');
     expect(h.sent[0]!.text).toBe('Run #1 NVDA\n#1 buy_loc 10 sh @ $170.00\n\n' + VR_ORDERS);
   });

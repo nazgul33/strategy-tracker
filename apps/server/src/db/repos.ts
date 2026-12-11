@@ -34,6 +34,9 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
     async listForDate(date) {
       return db.select().from(s.mrOrders).where(sql`${s.mrOrders.tradeDate} = ${date}`)
     },
+    async listOpenForDate(date) {
+      return db.select().from(s.mrOrders).where(and(eq(s.mrOrders.status, 'open'), sql`${s.mrOrders.tradeDate} = ${date}`))
+    },
     async markStale(date) {
       const [res] = await db.update(s.mrOrders).set({ status: 'stale' }).where(and(eq(s.mrOrders.status, 'open'), sql`${s.mrOrders.tradeDate} < ${date}`))
       return res.affectedRows

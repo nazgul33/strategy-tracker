@@ -81,6 +81,8 @@ export interface OrderRepo {
   insertMany(orders: NewOrder[]): Promise<void>
   get(id: number): Promise<OrderRecord | null>
   listForDate(date: string): Promise<OrderRecord[]>
+  /** The orders dated `date` whose status is `open` (what `/orders` lists). */
+  listOpenForDate(date: string): Promise<OrderRecord[]>
   listForRun(runId: number, date?: string): Promise<OrderRecord[]>
   listForRunFrom(runId: number, fromDate: string): Promise<OrderRecord[]>
   markStale(date: string): Promise<number>

@@ -33,6 +33,7 @@ export function makeRepos() {
   const orderRepo = {
     async insertMany(os: NewOrder[]) { for (const o of os) orders.push({ id: orderSeq++, ...o, skipReason: null, cancelReason: null, reportedAt: null }) },
     async listForDate(d: string) { return orders.filter((o) => o.tradeDate === d) },
+    async listOpenForDate(d: string) { return orders.filter((o) => o.tradeDate === d && o.status === 'open') },
     async listForRun(runId: number, d?: string) { return orders.filter((o) => o.runId === runId && (d === undefined || o.tradeDate === d)) },
     async listForRunFrom(runId: number, fromDate: string) { return orders.filter((o) => o.runId === runId && o.tradeDate >= fromDate).sort((a, b) => a.id - b.id) },
     async get(id: number) { return orders.find((x) => x.id === id) ?? null },

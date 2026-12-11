@@ -71,6 +71,7 @@ export function makeFakes() {
   const orderRepo = {
     async insertMany(os: NewOrder[]) { for (const o of os) orders.push({ id: orders.length + 1, ...o, skipReason: null, cancelReason: null, reportedAt: null }) },
     async listForDate(date: string) { return orders.filter((o) => o.tradeDate === date) },
+    async listOpenForDate(date: string) { return orders.filter((o) => o.tradeDate === date && o.status === 'open') },
     async markStale(date: string) { let c = 0; for (const o of orders) if (o.status === 'open' && o.tradeDate < date) { o.status = 'stale'; c++ } return c },
     async get(id: number) { return orders.find((x) => x.id === id) ?? null },
     async setStatus(id: number, status: OrderStatus, cancelReason?: string) {
