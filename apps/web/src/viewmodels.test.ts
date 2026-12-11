@@ -5,10 +5,12 @@ import {
   bulkPlan,
   CANCEL_REASONS,
   daysBetween,
+  emptyBucketsOf,
   enumLabelKey,
   fillSourceTone,
   heldBucketsOf,
   isRunStatus,
+  mergeableBucketsOf,
   myriadthsToUsdText,
   notionalCents,
   orderKindTone,
@@ -239,5 +241,25 @@ describe('heldBucketsOf', () => {
       { index: 1, shares: 10, buyPrice: '1000000', boughtOn: '2026-11-02' },
       { index: 2, shares: 7, buyPrice: '1000000', boughtOn: '2026-11-02' },
     ]);
+  });
+});
+
+describe('the buckets a manual buy can use', () => {
+  const bucket = (index: number, state: BucketDto['state'], shares: number): BucketDto => ({
+    index,
+    state,
+    shares,
+    buyPrice: state === 'empty' ? null : '1000000',
+    buyFeeCents: 0,
+    filledOn: state === 'empty' ? null : '2026-11-02',
+  });
+  const buckets = [bucket(3, 'empty', 0), bucket(1, 'held', 10), bucket(0, 'empty', 0), bucket(2, 'force_sell', 7)];
+
+  test('mergeableBucketsOf keeps held buckets only, leaving out force-sell', () => {
+    expect(mergeableBucketsOf(buckets)).toEqual([{ index: 1, shares: 10, buyPrice: '1000000', boughtOn: '2026-11-02' }]);
+  });
+
+  test('emptyBucketsOf lists the empty indexes ascending', () => {
+    expect(emptyBucketsOf(buckets)).toEqual([0, 3]);
   });
 });

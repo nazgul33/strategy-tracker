@@ -21,6 +21,7 @@
   "bucketPnl": "{amount}",
   "bucketSellTarget": "Target {price}",
   "bucketShares": "{shares} sh",
+  "bucketStart": "Start bucket {n}",
   "bucketStopPrice": "Stop {price}",
   "bulkClose": "Close",
   "bulkCloseConfirm": "Closing is final. Close {count} runs?",

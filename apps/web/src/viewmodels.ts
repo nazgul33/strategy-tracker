@@ -167,6 +167,19 @@ export function heldBucketsOf(buckets: BucketDto[]): HeldBucketDto[] {
     .sort((a, b) => a.index - b.index);
 }
 
+/** Buckets a manual buy can be added to: held and not force-sell, in index order. */
+export function mergeableBucketsOf(buckets: BucketDto[]): HeldBucketDto[] {
+  return heldBucketsOf(buckets.filter((b) => b.state === 'held'));
+}
+
+/** Indexes of the empty buckets a manual buy can start, ascending. */
+export function emptyBucketsOf(buckets: BucketDto[]): number[] {
+  return buckets
+    .filter((b) => b.state === 'empty')
+    .map((b) => b.index)
+    .sort((a, b) => a - b);
+}
+
 export function bucketCells(
   buckets: BucketDto[],
   ages: Record<string, number>,

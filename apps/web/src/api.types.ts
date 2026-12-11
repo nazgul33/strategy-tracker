@@ -253,7 +253,7 @@ export interface ManualFillInput {
   price: string; // "12.34"
   fee?: string; // "0.50" or omitted
   filledOn: string; // YYYY-MM-DD
-  bucketIdx?: number; // sell only; omitted = automatic
+  bucketIdx?: number; // the 0-based bucket a buy is added to or starts, or a sell closes; omitted = automatic
 }
 
 /** Body of POST /runs/:id/fills/move: the ticked fills of one bucket and the 0-based bucket they go to. */
