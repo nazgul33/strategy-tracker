@@ -107,7 +107,7 @@ describe('UploadDialog uploading', () => {
     expect(text).toContain('NVDA → run #7: 1 waiting in Pending');
     expect(text).toContain('Sell 10 @ $134.05 on 2026-11-23');
     expect(text).toContain('Choose the bucket in Pending.');
-    expect(container.querySelector('a[href="#/mr/7"]')).not.toBeNull();
+    expect(container.querySelector('a[href="#/mr/7?tab=pending"]')).not.toBeNull();
     expect(has('uploadGoToPending')).toBe(true);
     expect(has('uploadClose')).toBe(false);
   });
@@ -147,7 +147,7 @@ describe('UploadDialog uploading', () => {
     expect(sections[2]).toContain('Already uploaded, nothing new');
   });
 
-  it('while an upload is in flight Escape, the backdrop, ✕ and Cancel do nothing', async () => {
+  it('while an upload is in flight Escape, the backdrop and ✕ do nothing, and only Stop is offered', async () => {
     const held = holdNext('POST', '/api/captures');
     stubUploads([DUPLICATE]);
     await open();
@@ -159,7 +159,7 @@ describe('UploadDialog uploading', () => {
     });
     await act(async () => (container.querySelector('[role=dialog]') as HTMLElement).click());
     await act(async () => button('✕').click());
-    await act(async () => button('Cancel').click());
+    expect(Array.from(panel().querySelectorAll('button')).map((b) => b.textContent)).toEqual(['✕', 'Stop after this file']);
     expect(closes.length).toBe(0);
     held.release();
     await flush();

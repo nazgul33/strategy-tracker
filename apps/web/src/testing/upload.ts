@@ -17,9 +17,9 @@ function ensureObjectUrls(): void {
   URL.revokeObjectURL = () => {};
 }
 
-export function imageFile(name: string, opts: { type?: string; size?: number } = {}): File {
+export function imageFile(name: string, opts: { type?: string; size?: number; lastModified?: number } = {}): File {
   ensureObjectUrls();
-  return new File([new Uint8Array(opts.size ?? 4)], name, { type: opts.type ?? 'image/png' });
+  return new File([new Uint8Array(opts.size ?? 4)], name, { type: opts.type ?? 'image/png', lastModified: opts.lastModified ?? Date.now() });
 }
 
 export async function pickFiles(act: Act, files: File[]): Promise<void> {

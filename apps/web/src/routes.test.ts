@@ -19,6 +19,11 @@ describe('parseHash', () => {
     for (const h of ['#/mr/abc', '#/mr/0', '#/mr/pending/x', '#/mr/vision-review/x', '#/mr/sim/7/x', '#/mr/sim/abc']) expect(parseHash(h).page).toBe('notFound');
   });
 
+  it('reads the pending tab from a run link', () => {
+    expect(parseHash('#/mr/3?tab=pending')).toStrictEqual({ page: 'run', id: 3, tab: 'pending' });
+    expect(parseHash('#/mr/3?tab=pending&notice=5')).toStrictEqual({ page: 'run', id: 3, tab: 'pending' });
+  });
+
   it('reads the notifications tab and the notice id from a run link', () => {
     expect(parseHash('#/mr/3?tab=notifications')).toStrictEqual({ page: 'run', id: 3, tab: 'notifications' });
   });

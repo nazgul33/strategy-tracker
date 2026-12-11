@@ -32,7 +32,7 @@ export function RunDetailPage({
   highlightNoticeId: deepLinkNoticeId,
 }: {
   id: number;
-  initialTab?: 'notifications';
+  initialTab?: 'notifications' | 'pending';
   highlightNoticeId?: number;
 }) {
   const t = useT();
