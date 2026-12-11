@@ -29,9 +29,9 @@ Main code: `apps/web/src/pages/RunsList.tsx`, `apps/web/src/pages/RunDetail.tsx`
 - Tests: `apps/web/src/components/PriceChart.test.tsx`, `apps/web/src/priceHistory.test.ts`, `apps/server/test/http-price-history.test.ts`
 
 ## The bucket board
-`BucketBoard` has one row per bucket of the run, empty ones included: the number (index + 1), the state badge (Held, Force sell, empty), shares, buy price, age and value (buy price × shares), "—" for an empty bucket. A row whose age is at or above the board's max age is in the warning tone: the run page passes none, so the board uses 5 (`DEFAULT_MAX_AGE_DAYS`) while the planner forces the exit after 20 ([known limits](#known-limits)); the simulator passes its own max age. The badge reads the bucket's stored state ([a bucket](states.md#a-bucket)).
-- Code: `apps/web/src/components/BucketBoard.tsx` (`BucketBoard`, `DEFAULT_MAX_AGE_DAYS`), `apps/web/src/viewmodels.ts` (`bucketCells`)
-- Tests: `apps/web/src/viewmodels.test.ts`
+`BucketBoard` has one row per bucket of the run, empty ones included, under the headers Bucket, Status, Shares, Buy price, Age (days) and Value (`bucketCol*` keys, no placeholders): the number (index + 1), the state badge (Held, Force sell, empty), shares, buy price, age and value (buy price × shares), "—" for an empty bucket. A row whose age is at or above the board's max age is in the warning tone (the last day before the forced exit, which comes once the age passes the max): the run page passes none, so the board uses the planner's default of 20 (`DEFAULT_MAX_AGE_DAYS`, the default of `advanceDay` too); the simulator passes its own max age. The badge reads the bucket's stored state ([a bucket](states.md#a-bucket)).
+- Code: `apps/web/src/components/BucketBoard.tsx` (`BucketBoard`), `apps/web/src/viewmodels.ts` (`bucketCells`), `packages/core/src/fills.ts` (`DEFAULT_MAX_AGE_DAYS`, `advanceDay`)
+- Tests: `apps/web/src/components/BucketBoard.test.tsx`, `apps/web/src/viewmodels.test.ts`
 
 ## The Edit run dialog
 `EditRunModal` ("Edit run"; Escape does not close it) has Top up (USD), Buy gap, Sell gap and Cut loss, the last three filled in from the run. A top-up adds to the pool: the dialog sends the new total to `POST /api/runs/:id/pool` (it must be above $0, `poolInvalidAmount`; the web cannot lower a pool), then always sends the gaps and the cut-loss to `POST /api/runs/:id/gaps` ([changing the pool](engine.md#changing-the-pool), [run settings](engine.md#run-settings-and-their-checks)). Save is off while a field is malformed. A cut-loss whose stop is at or above the latest close for held buckets, counted with the planner's own `stopPrice` ([the cut-loss stop](engine.md#the-cut-loss-stop)), warns "{n} held bucket(s) are already at or below this stop (latest close {price}) and will be sold at the next open."; with no known close and a held bucket it says "Latest close unknown, cannot check whether held buckets are already below this stop."; neither blocks. A save says "Saved" and the run is read again; an error answer of either request reads "gap update failed ({code})" (no connection gets the generic line).
@@ -78,6 +78,4 @@ A server code is worded by `fillErr.<code>` in the fill dialog, the New run dial
 
 ## Known limits
 Seen in the code; listed in `docs/superpowers/followups/2026-12-05-agentic-dev-docs-followups.md` ("Doc and code disagree").
-- The bucket board marks a row from age 5 (its default max age) on the run page, while the planner forces the exit after 20.
-- The bucket board's column headers use keys whose text has a placeholder, so they read `Bucket {n}`, `{shares} sh`, `Buy {price}` and `{days}d`.
 - The price chart was meant to end on the previous trading day (the comment of `computeHistoryWindow`), but its end is never sent, so today's close stored by the evening job is drawn and read as the current price.
