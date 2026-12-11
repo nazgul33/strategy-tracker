@@ -19,7 +19,8 @@ const unread = (f: { cal: { rows: { numerator: number | null; denominator: numbe
   for (const r of f.cal.rows) Object.assign(r, { numerator: null, denominator: null })
 }
 const NO_RATIO = { numerator: null, denominator: null }
-const PREFILL_UNREAD = { sharesBefore: 45, closeOld: '50000', sharesAfter: null, cashInLieuCents: null }
+const OLD_CLOSE = { price: '50000', terms: 'old' }
+const PREFILL_UNREAD = { sharesBefore: 45, close: OLD_CLOSE, sharesAfter: null, cashInLieuCents: null }
 const edited = { effectiveOn: DAY, kind: 'edited', sharesBefore: 45, sharesAfter: 31, cashInLieuCents: 0 }
 
 describe('a listed split whose ratio cannot be read holds the run', () => {
@@ -62,25 +63,32 @@ describe('a listed split whose ratio cannot be read holds the run', () => {
     expect((await v.call('GET', `/runs/${v.runId}/split`)).body.hold).toBeNull()
   })
 
-  test('with no stored close the pre-fill has a null old close', async () => {
+  test('with no stored close the pre-fill has a null close', async () => {
     const m = await mrWorld()
     unread(m.f)
     m.f.priceHistory.length = 0
-    expect((await m.call('GET', `/runs/${m.runId}/split`)).body.prefill).toEqual({ ...PREFILL_UNREAD, closeOld: null })
+    expect((await m.call('GET', `/runs/${m.runId}/split`)).body.prefill).toEqual({ ...PREFILL_UNREAD, close: null })
   })
 
-  test('a readable hold carries the close in the old terms too', async () => {
+  test('a readable hold carries the stored close and its terms', async () => {
     const m = await mrWorld()
-    expect((await m.call('GET', `/runs/${m.runId}/split`)).body.prefill).toEqual({ sharesBefore: 45, closeOld: '50000', sharesAfter: 4, cashInLieuCents: 2500 })
+    expect((await m.call('GET', `/runs/${m.runId}/split`)).body.prefill).toEqual({ sharesBefore: 45, close: OLD_CLOSE, sharesAfter: 4, cashInLieuCents: 2500 })
   })
 
-  test('a close dated on the split day (the new terms) is given back in the old terms', async () => {
+  test('a close dated on the split day is given as it is stored, in the new terms, with or without a ratio', async () => {
     const m = await mrWorld()
     m.f.priceHistory.push({ ticker: 'SOXL', tradeDate: DAY, close: 500_000n })
-    const p = (await m.call('GET', `/runs/${m.runId}/split`)).body.prefill
-    expect(p.closeOld).toBe('50000')
+    const NEW_CLOSE = { price: '500000', terms: 'new' }
+    expect((await m.call('GET', `/runs/${m.runId}/split`)).body.prefill.close).toEqual(NEW_CLOSE)
     unread(m.f)
-    expect((await m.call('GET', `/runs/${m.runId}/split`)).body.prefill.closeOld).toBeNull()
+    expect((await m.call('GET', `/runs/${m.runId}/split`)).body.prefill).toEqual({ sharesBefore: 45, close: NEW_CLOSE, sharesAfter: null, cashInLieuCents: null })
+  })
+
+  test('a close before the split that the provider recorded is in the new terms', async () => {
+    const m = await mrWorld()
+    m.f.priceSplits.push({ ticker: 'SOXL', effectiveOn: DAY, numerator: 1, denominator: 10, source: 'provider', recordedAt: '2026-12-08 00:00:00' })
+    const p = (await m.call('GET', `/runs/${m.runId}/split`)).body.prefill
+    expect(p.close).toEqual({ price: '50000', terms: 'new' })
   })
 })
 
@@ -140,6 +148,29 @@ describe('answering a hold with no ratio', () => {
       expect([res.status, JSON.stringify(bad)]).toEqual([400, JSON.stringify(bad)])
     }
     expect(m.f.runSplits.answers).toHaveLength(0)
+  })
+
+  test('the ratio entered is stored in lowest terms', async () => {
+    const m = await mrWorld()
+    unread(m.f)
+    const res = await m.call('POST', `/runs/${m.runId}/split-answers`, { ...edited, numerator: 14, denominator: 20 })
+    expect(res.status).toBe(201)
+    expect(res.body.answer).toMatchObject({ numerator: 7, denominator: 10 })
+    expect(m.f.runSplits.answers[0]).toMatchObject({ numerator: 7, denominator: 10 })
+  })
+
+  test('a part over MAX_SPLIT_PART in lowest terms, or equal parts, is refused 400 or 422 and stores nothing', async () => {
+    const m = await mrWorld()
+    unread(m.f)
+    const post = (numerator: number, denominator: number) => m.call('POST', `/runs/${m.runId}/split-answers`, { ...edited, numerator, denominator })
+    expect(await post(1_000_001, 1)).toEqual({ status: 400, body: { error: 'invalid numerator' } })
+    expect(await post(1, 2_000_000)).toEqual({ status: 400, body: { error: 'invalid denominator' } })
+    expect(await post(999_999, 1_000_000)).toMatchObject({ status: 201 })
+    const again = await mrWorld()
+    unread(again.f)
+    const equal = await again.call('POST', `/runs/${again.runId}/split-answers`, { ...edited, numerator: 3, denominator: 3 })
+    expect(equal).toEqual({ status: 422, body: { error: 'invalid-split-answer' } })
+    expect(again.f.runSplits.answers).toHaveLength(0)
   })
 
   test('No split stores a null ratio and releases the hold; the MR state stays', async () => {

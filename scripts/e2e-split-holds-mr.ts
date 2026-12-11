@@ -60,7 +60,7 @@ export async function mrSplitHold(k: HoldKit): Promise<void> {
     `one question (4 shares from 45, $200.00 in lieu, Confirm and No split) and one held line, no digest: ${JSON.stringify(said.map((s) => s.text.slice(0, 70)))}`)
   c.ok(same(await get(`/runs/${id}/orders?date=${MON}`), []), 'no order is planned for the held run')
   const split = await get(`/runs/${id}/split`)
-  c.ok(split.hold?.effectiveOn === MON && split.hold.numerator === 1 && split.hold.denominator === 10 && split.hold.source === 'calendar' && same(split.prefill, { sharesBefore: 45, closeOld: '400000', sharesAfter: 4, cashInLieuCents: 20_000 }) && split.answers.length === 0,
+  c.ok(split.hold?.effectiveOn === MON && split.hold.numerator === 1 && split.hold.denominator === 10 && split.hold.source === 'calendar' && same(split.prefill, { sharesBefore: 45, close: { price: '400000', terms: 'old' }, sharesAfter: 4, cashInLieuCents: 20_000 }) && split.answers.length === 0,
     `GET /api/runs/:id/split: held for ${MON}, the pre-fill 45 -> 4 shares and 20000c: ${JSON.stringify(split.prefill)}`)
 
   // ---- a screenshot sell of the split day is parked, its confirm and a typed fill are refused

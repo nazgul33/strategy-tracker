@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { DomainError } from '@st/core'
+import { MAX_SPLIT_PART } from '@st/market-data'
 import { answerSplit, findSplitRun, splitView, takeBackSplit, type SplitAnswerInput } from '../../domain/run-split-answer'
 import type { RunSplitAnswerRow } from '../../domain/run-split-types'
 import { jsonBig, type HttpDeps } from '../app'
@@ -23,8 +24,8 @@ function parseInput(body: any): { input: SplitAnswerInput } | { bad: string } {
   if (body.kind === 'edited' && !isInt(body.sharesAfter, 1)) return { bad: 'sharesAfter' }
   // an edit may carry the ratio (after : before); both or neither, and a hold with no ratio refuses an edit without one (split-ratio-needed)
   if (body.kind === 'edited' && (body.numerator !== undefined || body.denominator !== undefined)) {
-    if (!isInt(body.numerator, 1)) return { bad: 'numerator' }
-    if (!isInt(body.denominator, 1)) return { bad: 'denominator' }
+    if (!isInt(body.numerator, 1) || body.numerator > MAX_SPLIT_PART) return { bad: 'numerator' }
+    if (!isInt(body.denominator, 1) || body.denominator > MAX_SPLIT_PART) return { bad: 'denominator' }
   }
   // a confirm names the cash the owner was shown, so that a pre-fill that moved since is split-stale, never stored silently
   if (body.kind !== 'none' && !isInt(body.cashInLieuCents, 0)) return { bad: 'cashInLieuCents' }

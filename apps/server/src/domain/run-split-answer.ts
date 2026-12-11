@@ -1,4 +1,5 @@
 import { DomainError, type ISODate, type RunState } from '@st/core'
+import { normalizeSplitRatio } from '@st/market-data'
 import { DEFAULT_MR_PARAMS, ageState } from '@st/strategies'
 import { applyMrSplit } from './mr-split'
 import { loadSplitHold, type HeldSplit } from './run-split-hold'
@@ -16,13 +17,21 @@ export type { SplitAnswerRepos, SplitPrefill, SplitRunRef, SplitView } from './r
 /**
  * What the owner (or a button) answers: `sharesBefore` is the balance the figures were worked out from. `confirmed` stores the pre-fill of the
  * moment (a `sharesAfter` sent is ignored; a `cashInLieuCents` sent is the cash the owner was shown, and a pre-fill that differs is `split-stale`);
- * `edited` needs `sharesAfter >= 1` and `cashInLieuCents >= 0`, and stores the ratio entered (`numerator` after, `denominator` before: both or
+ * `edited` needs `sharesAfter >= 1` and `cashInLieuCents >= 0`, and stores the ratio entered in lowest terms (`numerator` after, `denominator` before: both or
  * neither; a hold with a ratio keeps its own when none is entered, a hold with none is refused `split-ratio-needed` without one); `none` stores
  * no figures.
  */
 export interface SplitAnswerInput {
   effectiveOn: ISODate; kind: Exclude<SplitAnswerKind, 'auto'>; sharesAfter?: number; cashInLieuCents?: number; sharesBefore: number
   numerator?: number; denominator?: number
+}
+
+/** The ratio of an answer in lowest terms, null when none is entered; both parts whole, 1 or more, within `MAX_SPLIT_PART` once reduced, and not equal. */
+function enteredRatio(input: SplitAnswerInput): { numerator: number; denominator: number } | null {
+  if (input.numerator === undefined && input.denominator === undefined) return null
+  const ratio = isCount(input.numerator, 1) && isCount(input.denominator, 1) ? normalizeSplitRatio(input.numerator, input.denominator) : null
+  if (ratio === null) throw new DomainError('invalid-split-answer', 'a ratio needs both numbers, whole, 1 or more, in lowest terms within a million, and not equal')
+  return ratio
 }
 
 /** A state as its stored string reads back, so two states compare by what is kept. */
@@ -62,12 +71,9 @@ export function answerSplit(repos: SplitAnswerRepos, run: SplitRunRef, input: Sp
     if (input.kind === 'edited' && !(isCount(input.sharesAfter, 1) && isCount(input.cashInLieuCents, 0))) {
       throw new DomainError('invalid-split-answer', 'edited figures need whole shares after (1 or more) and cash in lieu of 0 or more')
     }
-    if ((input.numerator !== undefined || input.denominator !== undefined) && !(isCount(input.numerator, 1) && isCount(input.denominator, 1))) {
-      throw new DomainError('invalid-split-answer', 'a ratio needs both numbers, whole and 1 or more')
-    }
+    const entered = enteredRatio(input)
     const { hold, answers, splits } = await loadSplitHold(repos, run, today)
     if (hold === null || hold.effectiveOn !== input.effectiveOn) throw new DomainError('split-not-held', `the run is not held for the split of ${input.effectiveOn}`)
-    const entered = input.numerator === undefined ? null : { numerator: input.numerator, denominator: input.denominator! }
     if (hold.numerator === null && (input.kind === 'confirmed' || (input.kind === 'edited' && entered === null))) throw ratioNeeded()
     const after = await fillsAfter(repos, run, hold.effectiveOn)
     if (after.length > 0) throw new DomainError('split-fills-after', `fills ${after.join(', ')} are dated on or after the split of ${hold.effectiveOn}`)
