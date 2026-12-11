@@ -36,21 +36,26 @@ export function useAsync<T>(fn: () => Promise<T>, deps: readonly unknown[]): Asy
   const fnRef = useRef(fn);
   fnRef.current = fn;
 
+  const latest = useRef(0);
+
+  // Only the latest call (a dependency change or a reload) may touch the state; an older or post-unmount outcome is dropped.
   const load = useCallback(
     async (silent: boolean) => {
+      const mine = ++latest.current;
       if (!silent) setLoading(true);
       try {
         const value = await fnRef.current();
+        if (mine !== latest.current) return;
         setData(value);
         setFailed(false);
         setFailure(undefined);
       } catch (e) {
+        if (mine !== latest.current) return;
         handleUnauthorized(e);
         setFailed(true);
         setFailure(e);
-      } finally {
-        setLoading(false);
       }
+      setLoading(false);
     },
     [],
   );
@@ -58,6 +63,9 @@ export function useAsync<T>(fn: () => Promise<T>, deps: readonly unknown[]): Asy
   const key = JSON.stringify(deps);
   useEffect(() => {
     void load(false);
+    return () => {
+      latest.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load, key]);
 
