@@ -3,7 +3,8 @@
   "version": "0.0.1",
   "private": true,
   "dependencies": {
-    "@st/calendar": "workspace:*"
+    "@st/calendar": "workspace:*",
+    "@st/core": "workspace:*"
   },
   "exports": {
     ".": "./src/yahoo.ts",

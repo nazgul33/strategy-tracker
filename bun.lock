@@ -67,6 +67,7 @@
       "version": "0.0.1",
       "dependencies": {
         "@st/calendar": "workspace:*",
+        "@st/core": "workspace:*",
       },
     },
     "packages/strategies": {

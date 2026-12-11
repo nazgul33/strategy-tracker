@@ -1,5 +1,5 @@
 import { test, expect, describe } from 'bun:test'
-import { emptyState, applyBuyFill, applySellFill, advanceDay, nextBuyBucketIndex, addBuyFill, isMergeableBucket, sameDayBuyBucketIndex } from '../src/fills'
+import { emptyState, applyBuyFill, applySellFill, advanceDay, nextBuyBucketIndex, addBuyFill, isMergeableBucket, sameDayBuyBucketIndex, tradeValueCents, buyCostCents } from '../src/fills'
 import { DomainError } from '../src/domain'
 import { roundDiv } from '../src/money'
 
@@ -383,5 +383,17 @@ describe('sameDayBuyBucketIndex', () => {
     expect(sameDayBuyBucketIndex(s, '2026-11-25')).toBeNull()
     const p = applySellFill(s, 3, 4, 1100000n, 0, '2026-11-24')
     expect(sameDayBuyBucketIndex(p, '2026-11-24')).toBe(5)
+  })
+})
+
+describe('tradeValueCents', () => {
+  test('rounds shares at a four-decimal price to whole cents, half up', () => {
+    expect(tradeValueCents(123456n, 7)).toBe(8642) // 7 x 12.3456 = 86.4192 -> 86.42
+    expect(tradeValueCents(100050n, 1)).toBe(1001) // 10.005 -> 10.01
+    expect(tradeValueCents(100049n, 1)).toBe(1000)
+  })
+
+  test('is the rule of a buy cost', () => {
+    expect(buyCostCents(123456n, 7)).toBe(tradeValueCents(123456n, 7))
   })
 })

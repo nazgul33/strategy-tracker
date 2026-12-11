@@ -1,5 +1,8 @@
 import { roundDiv } from './money'
 
+/** The largest part of a split ratio, in lowest terms, the provider, the server and the web take. */
+export const MAX_SPLIT_PART = 1_000_000
+
 export type SplitFigures = { sharesAfter: number; cashInLieuCents: number }
 
 /**
