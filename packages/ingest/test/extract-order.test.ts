@@ -24,7 +24,7 @@ async function fillsOf(entries: any[], cfg: typeof CFG & { today?: string } = CF
 }
 
 const SELL = { side: '매도', ticker: 'SOXL', shares: '1', price: '43.2500', date: '2026-11-23' };
-const EXPECTED_SELL = { side: 'sell', ticker: 'SOXL', shares: 1, price: '43.2500', date: '2026-11-23' };
+const EXPECTED_SELL = { side: 'sell' as const, ticker: 'SOXL', shares: 1, price: '43.2500', date: '2026-11-23' };
 
 const BUY = { side: '매수', ticker: 'SOXL', shares: '1', price: '43.2500' };
 
