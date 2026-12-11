@@ -49,34 +49,45 @@ export function stopPrice(buyPrice: bigint, cutLossPpm: number): bigint | null {
   return floorCents((buyPrice * (MILLION - BigInt(cutLossPpm))) / MILLION)
 }
 
+/** The one age rule: the trading days after the buy date up to and including `tradeDate` (0 on or before the buy date, or with no buy date). */
+export function bucketAge(filledOn: ISODate, tradeDate: ISODate): number {
+  if (!filledOn || tradeDate <= filledOn) return 0
+  let count = 0
+  let cur = filledOn
+  while (true) {
+    const next = nextTradingDay(cur)
+    if (next > tradeDate) break
+    count++
+    cur = next
+    if (cur >= tradeDate) break
+  }
+  return count
+}
+
 export function ageBuckets(
   ages: Record<number, number>,
   tradeDate: ISODate,
   filledOnByIndex: Record<number, ISODate>,
 ): Record<number, number> {
   const out: Record<number, number> = { ...ages }
-  for (const [idxStr, filledOn] of Object.entries(filledOnByIndex)) {
-    const idx = Number(idxStr)
-    if (!filledOn) {
-      out[idx] = 0
-      continue
-    }
-    if (tradeDate <= filledOn) {
-      out[idx] = 0
-      continue
-    }
-    let count = 0
-    let cur = filledOn
-    while (true) {
-      const next = nextTradingDay(cur as ISODate)
-      if (next > tradeDate) break
-      count++
-      cur = next
-      if (cur >= tradeDate) break
-    }
-    out[idx] = count
-  }
+  for (const [idxStr, filledOn] of Object.entries(filledOnByIndex)) out[Number(idxStr)] = bucketAge(filledOn, tradeDate)
   return out
+}
+
+/**
+ * The state as of trading day `tradeDate`: every `held` and `force_sell` bucket's age is derived from its buy date (`bucketAge`), and a `held`
+ * bucket aged above `maxAgeDays` becomes `force_sell`. A pure function of the buckets and the day, so ageing twice, or after a pause or a failed
+ * morning, gives the same state. A bucket with no buy date keeps its stored age.
+ */
+export function ageState(state: RunState, tradeDate: ISODate, maxAgeDays: number = DEFAULT_MR_PARAMS.maxAgeDays): RunState {
+  const ages = { ...state.ages }
+  const buckets = state.buckets.map((b) => {
+    if (b.state === 'empty') return { ...b }
+    const age = b.filledOn ? bucketAge(b.filledOn, tradeDate) : (ages[b.index] ?? 0)
+    ages[b.index] = age
+    return { ...b, state: b.state === 'held' && age > maxAgeDays ? 'force_sell' as const : b.state }
+  })
+  return { buckets, cashCents: state.cashCents, closed: state.closed.map((c) => ({ ...c })), ages }
 }
 
 export function computeOrders(
