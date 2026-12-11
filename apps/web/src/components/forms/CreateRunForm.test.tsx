@@ -257,6 +257,16 @@ describe('CreateRunForm gap fields', () => {
     expect(alertText()).toBe('The trade date is after today (New York time).');
   });
 
+  it('a taken name is worded', async () => {
+    restoreFetch();
+    stub = installFetchStub([
+      { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', digestLang: 'en', hasVisionApiKey: false, defaultCostPpm: 700 } },
+      { method: 'POST', url: '/api/runs', status: 409, json: { error: 'name-taken' } },
+    ]);
+    await fillAndSubmit();
+    expect(alertText()).toBe('Another run already uses this name. Choose a different name.');
+  });
+
   it('a create with the server unreachable is worded', async () => {
     goOffline('POST', '/api/runs');
     await fillAndSubmit();

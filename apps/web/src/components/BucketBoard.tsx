@@ -1,6 +1,8 @@
 // Bucket board: every slot rendered (empty ones too) so run capacity is
-// visible. Force-sell rows get a highlighted `tr` — the strategy force-closes
-// at day maxAgeDays, so age >= maxAgeDays renders as warning.
+// visible. Force-sell rows get a highlighted `tr` — the strategy force-sells
+// a bucket once its age passes maxAgeDays, so age >= maxAgeDays (the last held
+// day) renders as warning.
+import { DEFAULT_MAX_AGE_DAYS } from '@st/core';
 import type { BucketDto } from '../api';
 import { bucketCells, type BadgeTone } from '../viewmodels';
 import { centsUsd, priceUsd } from '../format';
@@ -12,9 +14,6 @@ const STATE_TONE: Record<BucketDto['state'], BadgeTone> = {
   held: 'primary',
   force_sell: 'warning',
 };
-
-/** Display default; real value lives in run params (maxAgeDays). */
-export const DEFAULT_MAX_AGE_DAYS = 5;
 
 export function BucketBoard({
   buckets,
@@ -32,11 +31,11 @@ export function BucketBoard({
     <TableWrap>
       <thead>
         <tr>
-          <Th>{t('bucketLabel')}</Th>
+          <Th>{t('bucketColBucket')}</Th>
           <Th>{t('runColStatus')}</Th>
-          <Th className="text-right">{t('bucketShares')}</Th>
-          <Th className="text-right">{t('bucketBuyPrice')}</Th>
-          <Th className="text-right">{t('bucketAgeDays')}</Th>
+          <Th className="text-right">{t('bucketColShares')}</Th>
+          <Th className="text-right">{t('bucketColBuyPrice')}</Th>
+          <Th className="text-right">{t('bucketColAge')}</Th>
           <Th className="text-right">{t('fillColValue')}</Th>
         </tr>
       </thead>

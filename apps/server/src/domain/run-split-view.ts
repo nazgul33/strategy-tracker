@@ -21,7 +21,7 @@ export interface SplitAnswerRepos extends Omit<SplitHoldRepos, 'runSplitRepo'> {
   vrFillRepo: Pick<VrFillRepo, 'listForRun'>
   vrCycleRepo: Pick<VrCycleRepo, 'latest'>
   ledgerRepo: Pick<LedgerRepo, 'insert'>
-  orderRepo: Pick<OrderRepo, 'listForRun' | 'setStatus'>
+  orderRepo: Pick<OrderRepo, 'listForRun' | 'listForRunFrom' | 'setStatus'>
   /** C4 asks instead of answering by itself while the run has fills it has not booked yet: its pending rows and the open capture choices. */
   pendingRepo: Pick<PendingRepo, 'listPending'>
   vrPendingRepo: Pick<VrPendingRepo, 'countPending'>

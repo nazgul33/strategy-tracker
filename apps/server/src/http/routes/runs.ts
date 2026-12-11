@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
-import { DomainError, emptyState } from '@st/core'
+import { DomainError, emptyState, isIsoDate } from '@st/core'
 import { parseUsd, formatUsd } from '@st/core/money'
-import { progressView } from '@st/strategies'
+import { ageState, progressView } from '@st/strategies'
 import { bucketNo, t as tgT } from '@st/telegram/i18n'
 import { seedRun, manualFill, cancelOrder } from '../../domain/booking'
 import { setRunPool } from '../../domain/pool-edit'
@@ -10,14 +10,13 @@ import type { RawFill } from '@st/ingest'
 import type { OHLCBar } from '@st/market-data'
 import { jsonBig, type HttpDeps } from '../app'
 import { fillBookingDeps } from '../booking-deps'
-import type { RunStatus } from '../../domain/repo-types'
+import { MrNameTakenError, type RunStatus } from '../../domain/repo-types'
 import { parseId } from '../params'
 import { isSplitConflict } from '../split-conflict'
+import { closesInRunTerms } from '../price-history-terms'
 import { broadcastNotice } from '../../wire/broadcast'
 import { MAX_PPM, isValidPpm, isValidCutLossPpm, isValidCostPpm } from '../../domain/ppm'
 import { prevTradingDay, type ISODate } from '@st/calendar'
-
-const SEED_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 export const RUN_STATUSES_SERVER = ['active', 'paused', 'closed'] as const satisfies readonly RunStatus[]
 export const RUN_TRANSITIONS: Record<RunStatus, RunStatus[]> = {
@@ -44,7 +43,7 @@ function validSeed(seed: any, bucketCount: number): boolean {
       return false
     }
     if (price < 0n) return false
-    if (typeof b.filledOn !== 'string' || !SEED_DATE_RE.test(b.filledOn)) return false
+    if (!isIsoDate(b.filledOn)) return false
   }
   return true
 }
@@ -88,9 +87,15 @@ export function runsRouter(deps: HttpDeps): Hono {
     if (seed && seed.buckets.some((b: { filledOn: string }) => b.filledOn > deps.today())) return c.json({ error: 'fill-date-in-future' }, 422)
     const state = emptyState(bucketCount)
     state.cashCents = poolCents
-    const id = await deps.repos.runRepo.create({
-      strategyKey: 'mean-reversion', ticker, name, poolCents, costPpm, buyGapPpm, sellGapPpm, cutLossPpm, initialRunState: state,
-    })
+    let id: number
+    try {
+      id = await deps.repos.runRepo.create({
+        strategyKey: 'mean-reversion', ticker, name, poolCents, costPpm, buyGapPpm, sellGapPpm, cutLossPpm, initialRunState: state,
+      })
+    } catch (e) {
+      if (e instanceof MrNameTakenError) return c.json({ error: 'name-taken' }, 409)
+      throw e
+    }
     if (seed) {
       await seedRun(id, seed, { repos: deps.repos, today: deps.today() })
     }
@@ -114,7 +119,9 @@ export function runsRouter(deps: HttpDeps): Hono {
     const id = parseId(c.req.param('id'))
     const run = id === null ? null : await deps.repos.runRepo.get(id)
     if (id === null || !run) return c.json({ error: 'not found' }, 404)
-    const state = await deps.repos.bucketRepo.loadState(id)
+    // The stored ages are those of the last booking, rebuild or plan; a paused run's are days old. The detail reads them as of today.
+    const stored = await deps.repos.bucketRepo.loadState(id)
+    const state = run.status === 'closed' ? stored : ageState(stored, deps.today())
     const pv = progressView(state)
     return c.json(jsonBig({ ...run, progressView: pv, state, today: deps.today() }))
   })
@@ -156,6 +163,9 @@ export function runsRouter(deps: HttpDeps): Hono {
   // can ask to backfill a start date (the day before the first buy); collected
   // days are served from the DB and never refetched — settled closes are final.
   // Persistence belongs to the cached bar reader; this route does not write.
+  // `to` caps the answer (the chart sends the previous trading day, so a close the
+  // evening job stored for today is left out); the closes are read in the run's
+  // terms, through its split answers.
   r.get('/runs/:id/price-history', async (c) => {
     const id = parseId(c.req.param('id'))
     const run = id === null ? null : await deps.repos.runRepo.get(id)
@@ -163,6 +173,9 @@ export function runsRouter(deps: HttpDeps): Hono {
 
     const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
     const want = c.req.query('start')
+    // an optional inclusive upper bound; the chart sends the previous trading day
+    const upTo = c.req.query('to')
+    if (upTo !== undefined && !isIsoDate(upTo)) return c.json({ error: 'invalid to' }, 400)
     const rows: { tradeDate: string; close: bigint }[] = await deps.repos.priceHistoryRepo.listForTicker(run.ticker)
     let start = rows.length > 0 ? rows[0].tradeDate : null
 
@@ -185,7 +198,8 @@ export function runsRouter(deps: HttpDeps): Hono {
 
     let out = rows
     if (start !== null && want !== undefined && DATE_RE.test(want)) out = rows.filter((r) => r.tradeDate >= want)
-    return c.json(jsonBig({ start, bars: out }))
+    if (upTo !== undefined) out = out.filter((r) => r.tradeDate <= upTo)
+    return c.json(jsonBig({ start, bars: await closesInRunTerms(deps.repos, run, out, today) }))
   })
 
   // one ranged read through the injected (cached) bar reader over

@@ -186,7 +186,7 @@ describe('IB blocks in /orders', () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')], now: MORNING })
     const id = await seedIb(h)
     await logRow(h, id, 'morning', { kind: 'second-half', reverseDay: 0, t: '5.000' }, [buy, sellMarket])
-    h.repos.orderRepo.listForDate = async () => [{
+    h.repos.orderRepo.listOpenForDate = async () => [{
       id: 1, runId: 1, bucketIdx: 0, kind: 'buy_loc', limitPrice: 1_700_000n, shares: 10, tradeDate: '2026-11-10',
       status: 'open', skipReason: null, cancelReason: null, reportedAt: null,
     }]
@@ -234,7 +234,7 @@ describe('IB blocks in /orders', () => {
     const good = await seedIb(h, 'Good', 'SOXL')
     await logRow(h, good, 'morning', { kind: 'second-half' }, [buy])
     await h.repos.ibDayLogRepo.insert({ runId: bad, tradeDate: '2026-11-10', kind: 'morning', stateJson: '{}', ordersJson: '{not json', explainJson: '[]', engineVersion: 1 })
-    h.repos.orderRepo.listForDate = async () => [{
+    h.repos.orderRepo.listOpenForDate = async () => [{
       id: 1, runId: 1, bucketIdx: 0, kind: 'buy_loc', limitPrice: 1_700_000n, shares: 10, tradeDate: '2026-11-10',
       status: 'open', skipReason: null, cancelReason: null, reportedAt: null,
     }]

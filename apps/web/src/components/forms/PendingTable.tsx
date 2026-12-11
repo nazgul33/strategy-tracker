@@ -5,7 +5,7 @@ import { errorText, isSplitRefusal } from '../../errortext';
 import { costPercentText } from '../../format';
 import { useT } from '../../i18n';
 import { patchRowValues, pendingEdits, standingIssues, type RowValues } from '../../pendingvalues';
-import { useAsync } from '../hooks';
+import { useAsync, useRefreshOnFocus } from '../hooks';
 import { EmptyNote, TableWrap, Th } from '../ui';
 import { DefaultFeePrompt } from './DefaultFeePrompt';
 import { KeepImagePrompt } from './KeepImagePrompt';
@@ -51,6 +51,8 @@ export function PendingTable({
     seenKey.current = refreshKey;
     void reload();
   }, [refreshKey, reload]);
+  // Each row carries the server's `today`: a tab left open past New York midnight re-reads it on return.
+  useRefreshOnFocus(() => void reload());
   // Notices live upstream when given one (the run page keeps them across tab
   // switches); standalone the table owns its list.
   const own = useKeepNotices();
@@ -234,6 +236,8 @@ export function PendingTable({
                 bucket={buckets[r.id] ?? ''}
                 onBucketChange={(value) => {
                   setBuckets((prev) => ({ ...prev, [r.id]: value }));
+                  // Only a concrete bucket answers the refusal; a switch back to Automatic leaves the mark as it is.
+                  if (value === '') return;
                   setRefused((prev) => {
                     const next = { ...prev };
                     delete next[r.id];

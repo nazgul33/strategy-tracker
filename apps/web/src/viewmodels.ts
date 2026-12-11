@@ -159,11 +159,11 @@ export interface BucketCell {
   forceSell: boolean;
 }
 
-/** Buckets a sell can be booked to (held or force-sell), in index order. */
+/** Buckets a sell can be booked to (held or force-sell), in index order, each with its buy price and date. */
 export function heldBucketsOf(buckets: BucketDto[]): HeldBucketDto[] {
   return buckets
     .filter((b) => b.state !== 'empty')
-    .map((b) => ({ index: b.index, shares: b.shares }))
+    .map((b) => ({ index: b.index, shares: b.shares, buyPrice: b.buyPrice, boughtOn: b.filledOn }))
     .sort((a, b) => a.index - b.index);
 }
 
@@ -191,7 +191,7 @@ export function bucketCells(
       buyFeeCents: filled ? (bucket.buyFeeCents ?? null) : null,
       notionalCents: notional,
       ageDays,
-      // `@st/strategies` force-closes when age + 1 > maxAgeDays → age >= maxAgeDays is last day.
+      // A held bucket is force-sold once its age (trading days since the buy) passes maxAgeDays, so age == maxAgeDays is the last held day.
       forceSell: ageDays !== null && ageDays >= maxAgeDays,
     });
   }

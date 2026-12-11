@@ -86,7 +86,8 @@ export async function vrSplitHold(k: HoldKit): Promise<void> {
   // ---- Friday 10:10: the owner edits the figures on the web
   k.at(FRI, '10:10:00')
   const mark2 = sends.length
-  await Bun.sleep(1100) // stored times have whole seconds, and a cycle is read through the answers created after it: the smoke makes both within one second
+  // stored times have whole seconds and a cycle is read through the answers created after it (`>`), so a cycle made in the answer's second would not scale: the cycle is made an hour older
+  await k.pool.query('UPDATE vr_cycles SET created_at = created_at - INTERVAL 1 HOUR WHERE run_id = ?', [id])
   const answered = await post(`/runs/${id}/split-answers`, { effectiveOn: FRI, kind: 'edited', sharesBefore: 100, sharesAfter: 400, cashInLieuCents: 0 })
   const answer = (await jsonOf(answered)).answer
   c.ok(answered.status === 201 && answer.kind === 'edited' && answer.sharesBefore === 100 && answer.sharesAfter === 400 && answer.cashInLieuCents === 0, `POST /api/runs/:id/split-answers (edited, 400 shares, no cash) -> 201: ${JSON.stringify(answer)}`)

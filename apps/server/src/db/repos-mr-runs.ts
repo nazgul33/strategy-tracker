@@ -3,7 +3,7 @@ import { eq, and, inArray, exists } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
 import { parseState, serializeState } from '../domain/state-json'
-import type { NewOrder, NewRun, RunRepo, RunRow, RunStatus } from '../domain/repo-types'
+import { MrNameTakenError, type NewOrder, type NewRun, type RunRepo, type RunRow, type RunStatus } from '../domain/repo-types'
 
 // Key order is the RunRow key order.
 const runColumns = {
@@ -13,23 +13,30 @@ const runColumns = {
   status: s.strategyRuns.status, stateJson: s.mrRuns.stateJson, createdAt: s.strategyRuns.createdAt,
 }
 
+// drizzle wraps the driver error: the code and key name are on `.cause`.
+function isDuplicateKey(e: unknown, key: string): boolean {
+  const c = ((e as { cause?: unknown } | null)?.cause ?? e) as { code?: string; errno?: number; sqlMessage?: string; message?: string } | null
+  return (c?.code === 'ER_DUP_ENTRY' || c?.errno === 1062) && String(c?.sqlMessage ?? c?.message ?? '').includes(key)
+}
+
+/** Writes a run's state (the JSON and the bucket rows) on a connection or inside a transaction. */
+export async function saveStateWith(q: DbOrTx, runId: number, state: RunState) {
+  await q.update(s.mrRuns).set({ stateJson: serializeState(state) }).where(eq(s.mrRuns.runId, runId))
+  await q.delete(s.mrBuckets).where(eq(s.mrBuckets.runId, runId))
+  if (state.buckets.length) {
+    await q.insert(s.mrBuckets).values(state.buckets.map((b) => ({
+      runId, idx: b.index, state: b.state, shares: b.shares,
+      buyPriceMyriadths: b.state === 'empty' ? null : b.buyPrice,
+      buyFeeCents: b.buyFeeCents, filledOn: b.state === 'empty' ? null : b.filledOn,
+    })))
+  }
+}
+
 export function getMrRunRepos(db: Db) {
   // A fresh builder per call; each chain calls .where/.orderBy at most once.
   const runs = () => db.select(runColumns).from(s.strategyRuns).innerJoin(s.mrRuns, eq(s.mrRuns.runId, s.strategyRuns.id))
 
   const hasMrRow = () => exists(db.select({ runId: s.mrRuns.runId }).from(s.mrRuns).where(eq(s.mrRuns.runId, s.strategyRuns.id)))
-
-  async function saveStateWith(q: DbOrTx, runId: number, state: RunState) {
-    await q.update(s.mrRuns).set({ stateJson: serializeState(state) }).where(eq(s.mrRuns.runId, runId))
-    await q.delete(s.mrBuckets).where(eq(s.mrBuckets.runId, runId))
-    if (state.buckets.length) {
-      await q.insert(s.mrBuckets).values(state.buckets.map((b) => ({
-        runId, idx: b.index, state: b.state, shares: b.shares,
-        buyPriceMyriadths: b.state === 'empty' ? null : b.buyPrice,
-        buyFeeCents: b.buyFeeCents, filledOn: b.state === 'empty' ? null : b.filledOn,
-      })))
-    }
-  }
 
   const runRepo = {
     async list(): Promise<RunRow[]> { return runs().orderBy(s.strategyRuns.id) },
@@ -43,21 +50,26 @@ export function getMrRunRepos(db: Db) {
     },
     async create(input: NewRun): Promise<number> {
       const state = input.initialRunState ?? { buckets: [], cashCents: input.poolCents, closed: [], ages: {} }
-      return db.transaction(async (tx) => {
-        const [res] = await tx.insert(s.strategyRuns).values({
-          strategyKey: input.strategyKey, ticker: input.ticker, name: input.name, costPpm: input.costPpm,
+      try {
+        return await db.transaction(async (tx) => {
+          const [res] = await tx.insert(s.strategyRuns).values({
+            strategyKey: input.strategyKey, ticker: input.ticker, name: input.name, costPpm: input.costPpm,
+          })
+          const runId = res.insertId
+          await tx.insert(s.mrRuns).values({
+            runId, poolCents: input.poolCents,
+            buyGapPpm: input.buyGapPpm ?? 0, sellGapPpm: input.sellGapPpm ?? 0,
+            cutLossPpm: input.cutLossPpm ?? 0, stateJson: serializeState(state),
+          })
+          if (input.initialRunState) {
+            await saveStateWith(tx, runId, input.initialRunState)
+          }
+          return runId
         })
-        const runId = res.insertId
-        await tx.insert(s.mrRuns).values({
-          runId, poolCents: input.poolCents,
-          buyGapPpm: input.buyGapPpm ?? 0, sellGapPpm: input.sellGapPpm ?? 0,
-          cutLossPpm: input.cutLossPpm ?? 0, stateJson: serializeState(state),
-        })
-        if (input.initialRunState) {
-          await saveStateWith(tx, runId, input.initialRunState)
-        }
-        return runId
-      })
+      } catch (e) {
+        if (isDuplicateKey(e, 'strategy_runs_name_unique')) throw new MrNameTakenError(input.name)
+        throw e
+      }
     },
     async updateStatus(id: number, status: RunStatus): Promise<void> {
       await db.update(s.strategyRuns).set({ status }).where(and(eq(s.strategyRuns.id, id), hasMrRow()))

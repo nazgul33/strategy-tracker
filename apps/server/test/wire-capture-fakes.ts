@@ -58,6 +58,7 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
     insertMany: async (_orders: NewOrder[]) => {},
     get: async (_id: number) => null as OrderRecord | null,
     listForDate: async (_date: string) => [] as OrderRecord[],
+    listOpenForDate: async (_date: string) => [] as OrderRecord[],
     listForRun: async (_runId: number, _date?: string) => [] as OrderRecord[],
     listForRunFrom: async (_runId: number, _fromDate: string) => [] as OrderRecord[],
     markStale: async (_date: string) => 0,

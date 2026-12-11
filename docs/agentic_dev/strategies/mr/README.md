@@ -2,12 +2,12 @@
 
 Scope: the mean-reversion strategy: runs, buckets, orders and fills, engine, booking and edits, screenshot fills, simulator, web pages, Telegram and routes.
 
-Mean reversion splits a run's pool into buckets. Each trading morning at 07:30 New York the app plans, per active run, one limit-on-close buy into a free bucket just under the last close and, per held bucket, a target sell and an optional cut-loss stop; a bucket aged past 20 gets a market sell instead. The owner places the orders; fills are typed in or wait as pending fills read from a screenshot. The state is stored in `mr_runs.state_json` and kept equal to a replay of the pool and the fills, [but for](booking.md#the-state-follows-the-fill-history) a seed's cash and the morning's `force_sell` marks and ages. MR tables carry the `mr_` prefix.
+Mean reversion splits a run's pool into buckets. Each trading morning at 07:30 New York the app plans, per active run, one limit-on-close buy into a free bucket just under the last close and, per held bucket, a target sell and an optional cut-loss stop; a bucket aged past 20 gets a market sell instead. The owner places the orders; fills are typed in or wait as pending fills read from a screenshot. The state is stored in `mr_runs.state_json` and kept equal to a replay of the pool and the fills, [but for](booking.md#the-state-follows-the-fill-history) a seed's cash. MR tables carry the `mr_` prefix.
 
 ## Glossary
 - **Pool**: the run's capital; **budget**: a bucket's share of it, `floor(pool / 10)`.
 - **Bucket**: one position slot, `empty`, `held` or `force_sell`; numbered from 1 on screen, from 0 in data.
-- **Age**: planned mornings since a bucket's buy (a rebuild: trading days); past 20, the **forced exit** (a market sell).
+- **Age**: the trading days since a bucket's buy date, one rule for the morning, a booking and a rebuild; past 20, the **forced exit** (a market sell).
 - **Gap**: the buy and sell gaps (ppm) moving the buy limit and the target; 0 is the default formula.
 - **Cut-loss**: a stop below the buy price (ppm, 0 is off).
 - **Leg**: one of a bucket's sell orders (target, stop, market sell).

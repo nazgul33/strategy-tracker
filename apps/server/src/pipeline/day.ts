@@ -156,8 +156,7 @@ async function planRun(deps: DayDeps, run: RunRow, today: ISODate): Promise<RunO
   const first = await holdStep(deps, refOf(run), today)
   if (first.hold !== null) return held(deps, run, first.hold)
 
-  // A run with no order today has nothing to age: computeOrders emits an order for every
-  // held / force_sell bucket and advanceDay ages only those, so re-planning cannot age twice.
+  // The ages are derived from the buy dates and today (ageState), so planning a run again cannot age it twice.
   if (await hasOrdersToday()) return skipPlanned(deps, run)
 
   const checked = await fetchCheckedClose(deps, run, today)
@@ -171,7 +170,7 @@ async function planRun(deps: DayDeps, run: RunRow, today: ISODate): Promise<RunO
     if (await hasOrdersToday()) return null
     const step = await loadSplitHold(deps.repos, refOf(run), today)
     if (step.hold !== null) return step.hold
-    return computeAndSave(deps, run, today, closeThrough(checked, step, today).close, true)
+    return computeAndSave(deps, run, today, closeThrough(checked, step, today).close)
   })
   if (planned === null) return skipPlanned(deps, run)
   if ('effectiveOn' in planned) return held(deps, run, planned)

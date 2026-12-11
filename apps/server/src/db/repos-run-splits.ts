@@ -3,10 +3,20 @@ import { DomainError } from '@st/core'
 import * as s from './schema'
 import type { Db } from './db-type'
 import { isDuplicateKey } from './repos-bars'
-import type { RunSplitRepo } from '../domain/repo-types'
+import type { NewRunSplitAnswer, RunSplitRepo } from '../domain/repo-types'
+import { saveStateWith } from './repos-mr-runs'
 
 const a = s.runSplitAnswers
 const k = s.runSplitAsks
+
+async function refuseDuplicate(row: NewRunSplitAnswer, write: () => Promise<number>): Promise<number> {
+  try {
+    return await write()
+  } catch (e) {
+    if (isDuplicateKey(e)) throw new DomainError('split-answered', `run ${row.runId} already answered the split of ${row.effectiveOn}`)
+    throw e
+  }
+}
 
 export function getRunSplitRepos(db: Db) {
   // an instant is read as epoch milliseconds by the database, so that the connection's time zone does not matter
@@ -18,13 +28,16 @@ export function getRunSplitRepos(db: Db) {
       return rows.map((r) => ({ ...r, createdAtMs: Number(r.createdAtMs) }))
     },
     async insert(row) {
-      try {
-        const [res] = await db.insert(a).values(row)
-        return res.insertId
-      } catch (e) {
-        if (isDuplicateKey(e)) throw new DomainError('split-answered', `run ${row.runId} already answered the split of ${row.effectiveOn}`)
-        throw e
-      }
+      return refuseDuplicate(row, async () => (await db.insert(a).values(row))[0].insertId)
+    },
+    async insertWithState(row, state, ledger) {
+      return refuseDuplicate(row, () => db.transaction(async (tx) => {
+        const id = (await tx.insert(a).values(row))[0].insertId
+        const entry = ledger(id)
+        if (entry !== null) await tx.insert(s.mrLedger).values(entry)
+        await saveStateWith(tx, row.runId, state)
+        return id
+      }))
     },
     async remove(runId, id) {
       const [res] = await db.delete(a).where(and(eq(a.runId, runId), eq(a.id, id)))

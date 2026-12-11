@@ -16,7 +16,7 @@ import { makeSplitHoldActions } from '../apps/server/src/wire/split-hold-actions
 import { SPLIT_HOLD_FROM } from '../apps/server/src/domain/repo-types'
 import { ensureSplitHoldFrom } from '../apps/server/src/wire/split-hold-from'
 import { calendarDeps, makeList, type FakeList } from './e2e-split-calendar-kit'
-import { etInstant, only } from './e2e-price-bars-kit'
+import { etInstant, only, type Pool } from './e2e-price-bars-kit'
 import type { E2eCtx } from './e2e-ctx'
 import { mrSplitHold } from './e2e-split-holds-mr'
 import { vrSplitHold } from './e2e-split-holds-vr'
@@ -27,6 +27,8 @@ export interface Sent { text: string; extra?: Record<string, unknown> }
 export interface HoldKit {
   c: E2eCtx
   repos: Repos
+  /** raw access to the scratch database, for what no repository does (the story that needs a row older) */
+  pool: Pool
   http: HttpDeps
   deps: DayDeps
   list: FakeList
@@ -44,7 +46,7 @@ export interface HoldKit {
   press(data: string): Promise<void>
 }
 
-export async function checkSplitHolds(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, repos: Repos, _sent: readonly { text: string }[]): Promise<void> {
+export async function checkSplitHolds(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, repos: Repos, pool: Pool): Promise<void> {
   const clock = { day: '2027-12-01' as ISODate, hms: '04:00:00' }
   const now = () => etInstant(clock.day, clock.hms)
   const live = new Set<string>()
@@ -65,7 +67,7 @@ export async function checkSplitHolds(c: E2eCtx, dayDeps: DayDeps, http: HttpDep
   const afterSplitAnswer = makeAfterSplitAnswer(deps)
   const actions = makeSplitHoldActions({ repos, allowedChatIds: ['chat-1'], send: async (_chat, text) => { replies.push(text) }, lang: 'en', today: () => clock.day, afterSplitAnswer })
   const kit: HoldKit = {
-    c, repos, http, deps, list, sends, replies, closes, live,
+    c, repos, pool, http, deps, list, sends, replies, closes, live,
     at: (day, hms) => { clock.day = day; clock.hms = hms; http.today = () => day; http.now = now },
     press: (data) => actions.onSplitHold('chat-1', data),
   }

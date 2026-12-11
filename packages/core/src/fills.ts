@@ -43,7 +43,10 @@ export function nextBuyBucketIndex(state: RunState, buyOn?: ISODate): number | n
   return fresh ?? fallback
 }
 
-export function advanceDay(state: RunState, maxAgeDays = 20): RunState {
+/** The age after which a held bucket is force-sold; the planner's and the run page's default. */
+export const DEFAULT_MAX_AGE_DAYS = 20
+
+export function advanceDay(state: RunState, maxAgeDays = DEFAULT_MAX_AGE_DAYS): RunState {
   const next = clone(state)
   for (const b of next.buckets) {
     if (b.state === 'held' || b.state === 'force_sell') {

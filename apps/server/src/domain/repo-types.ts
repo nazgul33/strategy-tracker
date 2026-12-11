@@ -81,6 +81,8 @@ export interface OrderRepo {
   insertMany(orders: NewOrder[]): Promise<void>
   get(id: number): Promise<OrderRecord | null>
   listForDate(date: string): Promise<OrderRecord[]>
+  /** The orders dated `date` whose status is `open` (what `/orders` lists). */
+  listOpenForDate(date: string): Promise<OrderRecord[]>
   listForRun(runId: number, date?: string): Promise<OrderRecord[]>
   listForRunFrom(runId: number, fromDate: string): Promise<OrderRecord[]>
   markStale(date: string): Promise<number>
@@ -123,11 +125,19 @@ export interface NewRun {
   buyGapPpm?: number; sellGapPpm?: number; cutLossPpm?: number; initialRunState?: RunState
 }
 
+export class MrNameTakenError extends Error {
+  constructor(name?: string) {
+    super(name === undefined ? 'run name taken' : `run name taken: ${name}`)
+    this.name = 'MrNameTakenError'
+  }
+}
+
 export interface RunRepo {
   list(): Promise<RunRow[]>
   get(id: number): Promise<RunRow | null>
   /** The runs with these ids, in no particular order; unknown ids are skipped; an empty list runs no query. */
   getMany(ids: number[]): Promise<RunRow[]>
+  /** MrNameTakenError on a duplicate name (names are unique across strategies). */
   create(input: NewRun): Promise<number>
   updateStatus(id: number, status: RunStatus): Promise<void>
   updateStatusMany(ids: number[], from: RunStatus[], to: RunStatus): Promise<number>

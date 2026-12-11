@@ -1,8 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { advanceDay } from '@st/core'
 import { DAY, PREFILL, mrWorld, vrWorld } from './run-split-answer-fixture'
 
-const confirm = { effectiveOn: DAY, kind: 'confirmed', sharesBefore: 45 }
+const confirm = { effectiveOn: DAY, kind: 'confirmed', sharesBefore: 45, cashInLieuCents: 2500 }
 
 describe('GET /api/runs/:id/split', () => {
   test('an MR run: the hold, the pre-fill and the answers', async () => {
@@ -79,6 +78,13 @@ describe('POST /api/runs/:id/split-answers', () => {
     }
   })
 
+  test('a confirm without the cash it showed is 400 invalid cashInLieuCents and stores nothing', async () => {
+    const m = await mrWorld()
+    const { cashInLieuCents: _cash, ...bare } = confirm
+    expect(await m.call('POST', `/runs/${m.runId}/split-answers`, bare)).toEqual({ status: 400, body: { error: 'invalid cashInLieuCents' } })
+    expect(m.f.runSplits.answers).toHaveLength(0)
+  })
+
   test('afterSplitAnswer is not called for a refused answer', async () => {
     const calls: number[] = []
     const m = await mrWorld({ afterSplitAnswer: async (id) => { calls.push(id) } })
@@ -98,7 +104,7 @@ describe('POST /api/runs/:id/split-answers', () => {
       { ...confirm, sharesBefore: -1 }, { ...confirm, sharesBefore: 1.5 }, { ...confirm, sharesBefore: '45' }, { ...confirm, sharesBefore: undefined },
       { ...confirm, kind: 'edited' }, { ...confirm, kind: 'edited', sharesAfter: 0, cashInLieuCents: 0 }, { ...confirm, kind: 'edited', sharesAfter: 2.5, cashInLieuCents: 0 },
       { ...confirm, kind: 'edited', sharesAfter: 2, cashInLieuCents: -1 }, { ...confirm, kind: 'edited', sharesAfter: 2, cashInLieuCents: 1.5 }, { ...confirm, kind: 'auto' },
-      { ...confirm, cashInLieuCents: -1 }, { ...confirm, cashInLieuCents: 1.5 }, { ...confirm, cashInLieuCents: '2500' },
+      { ...confirm, cashInLieuCents: -1 }, { ...confirm, cashInLieuCents: 1.5 }, { ...confirm, cashInLieuCents: '2500' }, { ...confirm, cashInLieuCents: undefined },
     ]
     for (const b of bad) {
       const res = await m.call('POST', `/runs/${m.runId}/split-answers`, b)
@@ -133,6 +139,21 @@ describe('POST /api/runs/:id/split-answers', () => {
   })
 })
 
+describe('a rebuild after an answer', () => {
+  test('POST /api/runs/:id/recalc answers 409 split-stale when the history before the day no longer holds the answered shares, and writes nothing', async () => {
+    const m = await mrWorld()
+    await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
+    const stored = () => JSON.stringify(m.f.states.get(m.runId), (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
+    const answered = stored()
+    const ledgerRows = m.f.ledger.length
+    // a fill dated before the day that the answer never saw: the replay holds 46 shares where the answer says 45
+    await m.f.repos.fillRepo.insert({ runId: m.runId, bucketIdx: 3, side: 'buy', ticker: 'SOXL', shares: 1, price: 1_000_000n, fee: 0, filledOn: '2026-11-05', source: 'manual' })
+    expect(await m.call('POST', `/runs/${m.runId}/recalc`)).toEqual({ status: 409, body: { error: 'split-stale' } })
+    expect(stored()).toBe(answered)
+    expect(m.f.ledger).toHaveLength(ledgerRows)
+  })
+})
+
 describe('DELETE /api/runs/:id/split-answers/:answerId', () => {
   test('takes an answer back: 204, the state is back and the run is held again', async () => {
     const m = await mrWorld()
@@ -159,24 +180,33 @@ describe('DELETE /api/runs/:id/split-answers/:answerId', () => {
     expect(m.f.runSplits.answers).toHaveLength(1)
   })
 
-  test('409 split-answer-used after a pool edit or two ageings since the answer', async () => {
+  test('409 split-answer-used after a pool edit or a change of the books since the answer', async () => {
     const m = await mrWorld()
     const { body } = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
     await m.call('POST', `/runs/${m.runId}/pool`, { amountCents: 1_005_000 })
     expect(await m.call('DELETE', `/runs/${m.runId}/split-answers/${body.answer.id}`)).toEqual({ status: 409, body: { error: 'split-answer-used' } })
     const n = await mrWorld()
     const posted = await n.call('POST', `/runs/${n.runId}/split-answers`, confirm)
-    n.f.states.set(n.runId, advanceDay(advanceDay(n.f.states.get(n.runId)!, 20), 20))
+    n.f.states.set(n.runId, { ...n.f.states.get(n.runId)!, cashCents: 1 })
     expect(await n.call('DELETE', `/runs/${n.runId}/split-answers/${posted.body.answer.id}`)).toEqual({ status: 409, body: { error: 'split-answer-used' } })
     expect(n.f.runSplits.answers).toHaveLength(1)
+  })
+
+  test('409 split-answer-used when an order went out on the new terms before today', async () => {
+    const m = await mrWorld()
+    const { body } = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
+    m.f.runSplits.answers[0]!.createdAtMs = Date.UTC(2026, 11, 8, 15)
+    await m.f.repos.orderRepo.insertMany([{ runId: m.runId, tradeDate: '2026-12-09', kind: 'sell_loc', bucketIdx: 0, limitPrice: 1_030_000n, shares: 1, status: 'open' }])
+    expect(await m.call('DELETE', `/runs/${m.runId}/split-answers/${body.answer.id}`)).toEqual({ status: 409, body: { error: 'split-answer-used' } })
+    expect(m.f.runSplits.answers).toHaveLength(1)
   })
 
   test('409 split-answer-used for an older answer while a newer exists', async () => {
     const m = await mrWorld()
     m.f.cal.seed([{ ticker: 'SOXL', effectiveOn: '2026-11-24', numerator: 2, denominator: 1 }])
-    const older = await m.call('POST', `/runs/${m.runId}/split-answers`, { effectiveOn: '2026-11-24', kind: 'confirmed', sharesBefore: 45 })
+    const older = await m.call('POST', `/runs/${m.runId}/split-answers`, { effectiveOn: '2026-11-24', kind: 'confirmed', sharesBefore: 45, cashInLieuCents: 0 })
     const view = await m.call('GET', `/runs/${m.runId}/split`)
-    const newer = await m.call('POST', `/runs/${m.runId}/split-answers`, { ...confirm, sharesBefore: view.body.prefill.sharesBefore })
+    const newer = await m.call('POST', `/runs/${m.runId}/split-answers`, { ...confirm, sharesBefore: view.body.prefill.sharesBefore, cashInLieuCents: view.body.prefill.cashInLieuCents })
     expect(newer.status).toBe(201)
     expect(await m.call('DELETE', `/runs/${m.runId}/split-answers/${older.body.answer.id}`)).toEqual({ status: 409, body: { error: 'split-answer-used' } })
     expect((await m.call('DELETE', `/runs/${m.runId}/split-answers/${newer.body.answer.id}`)).status).toBe(204)

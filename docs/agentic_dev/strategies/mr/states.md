@@ -24,7 +24,7 @@ stateDiagram-v2
 
 What each status means for mean reversion:
 - `active`: the 07:30 morning pipeline plans it (orders, ages, digest: [the morning pipeline](engine.md#the-morning-pipeline)); a screenshot handed in for the strategy `mr` can land on it ([how a screenshot reaches an MR run](capture.md#how-a-screenshot-reaches-an-mr-run)); `/status` lists it.
-- `paused`: not planned, so no order is written and its held buckets do not age (the stored ages move only when a morning plans the run, when a buy opens a bucket, aged from its own date to today ([a buy](booking.md#a-buy)), or when a rebuild recomputes them from the buy dates, [the state follows the fill history](booking.md#the-state-follows-the-fill-history)); it is no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job still count it.
+- `paused`: not planned, so no order is written and its stored ages do not move (they move only when a morning plans the run, when a buy opens a bucket ([a buy](booking.md#a-buy)) or when a rebuild runs, [the state follows the fill history](booking.md#the-state-follows-the-fill-history); every one of them stores the trading-day age since the buy date, so the first morning after a resume finds the right age; the readers show today's ages meanwhile, [Ages and the forced exit](engine.md#ages-and-the-forced-exit)); it is no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job still count it.
 - `closed`: not planned and no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job all leave it out; final.
 - Every status: a pinned screenshot reaches the run, and fills, pending confirms, corrections, the pool, the gaps and the cut-loss can be written: no mean-reversion write checks the status. Pausing or closing cancels no order: an open one rolls to `stale` the next morning.
 - Code: `apps/server/src/http/routes/runs.ts` (`RUN_TRANSITIONS`, `RUN_STATUSES_SERVER`, `runsRouter`), `apps/server/src/db/repos-mr-runs.ts` (`getMrRunRepos`, `updateStatus`, `updateStatusMany`), `apps/server/src/pipeline/day.ts` (`runMorningPipeline`), `apps/server/src/wire/capture.ts` (`onStatus`), `apps/server/src/wire/capture-route.ts` (`activeCandidates`)
@@ -39,11 +39,11 @@ stateDiagram-v2
   [*] --> empty: run created
   empty --> held: a buy into it
   held --> held: a buy added, or a partial sell
-  held --> force_sell: a morning ages it past 20
+  held --> force_sell: a morning or a rebuild ages it past 20
   force_sell --> force_sell: a partial sell, or a morning's ageing
   held --> empty: a sell of all its shares
   force_sell --> empty: a sell of all its shares
-  force_sell --> held: a rebuild (edit, delete, recalculation)
+  force_sell --> held: a rebuild whose buy date is no longer past due
   held --> empty: a rebuild without its buy
   force_sell --> empty: a rebuild without its buy
 ```
@@ -52,14 +52,14 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | `empty` | `held` | a buy booked into it, a seeded position, or a buy replayed by a rebuild; its age starts at its buy date | `applyBuyFill`, `bookUnlocked`, `seedRun`, `rebuildState` |
 | `held` | `held` | a buy added ([adding a buy to a held bucket](booking.md#adding-a-buy-to-a-held-bucket)); a sell of part of its shares, which appends a tranche to `closed` ([partial fills](engine.md#partial-fills)) | `addBuyFill`, `applySellFill` |
-| `held` | `force_sell` | the morning plan: `advanceDay` adds 1 to its age and the age is above 20 ([ages and the forced exit](engine.md#ages-and-the-forced-exit)) | `advanceDay` |
-| `force_sell` | `force_sell` | a sell of part of its shares (the rest stays `force_sell`, a tranche is appended); each morning's plan adds 1 to its age | `applySellFill`, `advanceDay` |
+| `held` | `force_sell` | the morning plan or a rebuild: the trading days since its buy date, above 20 ([ages and the forced exit](engine.md#ages-and-the-forced-exit)) | `ageState`, `rebuildState` |
+| `force_sell` | `force_sell` | a sell of part of its shares (the rest stays `force_sell`, a tranche is appended); each morning's plan derives its age again | `applySellFill`, `ageState` |
 | `held` or `force_sell` | `empty` | a sell of all its shares; the order legs are retired ([retiring the legs](booking.md#retiring-the-legs-of-an-emptied-bucket)) | `applySellFill`, `retireLegs` |
-| `force_sell` | `held` | any rebuild books every bucket holding shares as `held`, with its age recomputed, until the next morning plans it ([known limits](edits.md#known-limits)) | `rebuildState` |
+| `force_sell` | `held` | a rebuild after an edit of the bucket's buy date to one that is not past due: the rebuild ages the replay to today, and a bucket past 20 stays `force_sell` | `rebuildState` |
 | `held` or `force_sell` | `empty` | an edit, a delete or a recalculation whose history no longer has the bucket's shares | `rebuildState`, `deleteFill` |
 
-A `force_sell` bucket takes no added buy (`bucket-not-mergeable`) and gets one `market_sell` a morning in place of its target and stop.
-- Code: `packages/core/src/domain.ts` (`BucketState`, `Bucket`), `packages/core/src/fills.ts` (`applyBuyFill`, `addBuyFill`, `applySellFill`, `advanceDay`, `isMergeableBucket`), `apps/server/src/domain/recompute.ts` (`rebuildState`)
+A `force_sell` bucket takes no added buy (`bucket-not-mergeable`; a bucket due today counts as `force_sell` here before the morning marks it, [Ages and the forced exit](engine.md#ages-and-the-forced-exit)) and gets one `market_sell` a morning in place of its target and stop.
+- Code: `packages/core/src/domain.ts` (`BucketState`, `Bucket`), `packages/core/src/fills.ts` (`applyBuyFill`, `addBuyFill`, `applySellFill`, `isMergeableBucket`), `packages/strategies/src/mean-reversion.ts` (`ageState`), `apps/server/src/domain/recompute.ts` (`rebuildState`)
 - Tests: `packages/core/test/fills.test.ts`, `apps/server/test/rebooking.test.ts`
 
 ## An order

@@ -1,7 +1,7 @@
 import { expect } from 'bun:test'
 import { applyBuyFill, type RunState } from '@st/core'
 import type { HttpDeps, HttpRepoSurface, createApp } from '../src/http/app'
-import type { DayRepoSurface, FillRow, LedgerRow, NewOrder, NotificationRow, OrderRecord, OrderStatus, PendingRow, RunRow, RunStatus } from '../src/domain/repo-types'
+import { MrNameTakenError, type DayRepoSurface, type FillRow, type LedgerRow, type NewOrder, type NotificationRow, type OrderRecord, type OrderStatus, type PendingRow, type RunRow, type RunStatus } from '../src/domain/repo-types'
 import type { PoolBucketRepo } from '../src/domain/pool-edit'
 import { fakeCorrectionRepo } from './fake-corrections'
 import { fakeSimRepo } from './fake-sim'
@@ -17,7 +17,7 @@ import { candle } from './price-bar-fixture'
 import type { BarSize } from '@st/market-data/intraday'
 import type { CollectOutcome, CollectRange } from '../src/market/price-bars'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
-import { makeRunSplitFake } from './run-split-fakes'
+import { makeRunSplitFake, runWriteOver } from './run-split-fakes'
 import { makeIbSimFake } from './ib-sim-fakes'
 
 export function makeFakes() {
@@ -50,6 +50,7 @@ export function makeFakes() {
     async get(id: number) { return runs.find((r) => r.id === id) ?? null },
     async getMany(ids: number[]) { return runs.filter((r) => ids.includes(r.id)) },
     async create(input) {
+      if ([...runs, ...vrFakes.runs, ...ibFakes.runs].some((r) => r.name === input.name)) throw new MrNameTakenError(input.name)
       const id = runIdSeq++
       if (input.initialRunState) states.set(id, input.initialRunState)
       runs.push(fakeRunRow(id, input))
@@ -71,6 +72,7 @@ export function makeFakes() {
   const orderRepo = {
     async insertMany(os: NewOrder[]) { for (const o of os) orders.push({ id: orders.length + 1, ...o, skipReason: null, cancelReason: null, reportedAt: null }) },
     async listForDate(date: string) { return orders.filter((o) => o.tradeDate === date) },
+    async listOpenForDate(date: string) { return orders.filter((o) => o.tradeDate === date && o.status === 'open') },
     async markStale(date: string) { let c = 0; for (const o of orders) if (o.status === 'open' && o.tradeDate < date) { o.status = 'stale'; c++ } return c },
     async get(id: number) { return orders.find((x) => x.id === id) ?? null },
     async setStatus(id: number, status: OrderStatus, cancelReason?: string) {
@@ -208,7 +210,7 @@ export function makeFakes() {
     },
   } satisfies HttpRepoSurface['barCoverageRepo']
   const cal = makeSplitCalendarFake()
-  const runSplits = makeRunSplitFake()
+  const runSplits = makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo))
   const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs], images: captureImages, calendar: cal })
   const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] })
   const choiceFakes = makeChoiceFakes()

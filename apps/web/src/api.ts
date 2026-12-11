@@ -76,7 +76,7 @@ export interface Api {
   bulkSetRunStatus(ids: number[], status: RunStatus): Promise<number>;
   setPool(id: number, amountCents: number): Promise<void>;
   setGaps(id: number, input: { buyGapPpm: number; sellGapPpm: number; cutLossPpm: number }): Promise<void>;
-  priceHistory(id: number, start?: string): Promise<PriceHistoryDto>;
+  priceHistory(id: number, start?: string, to?: string): Promise<PriceHistoryDto>;
   listOrders(id: number, date?: string): Promise<OrderDto[]>;
   cancelOrder(runId: number, orderId: number, reason: string): Promise<void>;
   listFills(id: number): Promise<FillDto[]>;
@@ -165,7 +165,12 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
       send<{ updated: number }>('POST', '/api/runs/bulk-status', { ids, status }).then((r) => r.updated),
     setPool: (id, amountCents) => send<{ ok: true }>('POST', `/api/runs/${id}/pool`, { amountCents }).then(() => undefined),
     setGaps: (id, input) => send<{ ok: true }>('POST', `/api/runs/${id}/gaps`, input).then(() => undefined),
-    priceHistory: (id, start) => get<PriceHistoryDto>(`/api/runs/${id}/price-history${start ? `?start=${start}` : ''}`),
+    priceHistory: (id, start, to) => {
+      const q = new URLSearchParams();
+      if (start) q.set('start', start);
+      if (to) q.set('to', to);
+      return get<PriceHistoryDto>(`/api/runs/${id}/price-history${q.size > 0 ? `?${q}` : ''}`);
+    },
     listOrders: (id, date) => get<OrderDto[]>(`/api/runs/${id}/orders${date ? `?date=${date}` : ''}`),
     cancelOrder: (runId, orderId, reason) =>
       send<{ ok: true }>('POST', `/api/runs/${runId}/orders/${orderId}/cancel`, { reason }).then(() => undefined),

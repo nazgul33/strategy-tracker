@@ -15,7 +15,11 @@ export function vrSplitsOf(answers: readonly RunSplitAnswerRow[]): VrSplit[] {
   return out
 }
 
-/** The answers a cycle row is read through: created after it, with a balance to scale by (`none`, and `auto` over no shares, have none), in day order. */
+/**
+ * The answers a cycle row is read through: created after it, with a balance to scale by (`none`, and `auto` over no shares, have none), in day
+ * order. Stored times have whole seconds and the test is strict (`>`), so a cycle and an answer made in the same second read as answer-first:
+ * the cycle is taken to be in the answer's terms already (`takeBackSplit` is as strict the other way: `>=` is "a cycle since").
+ */
 function after(cycle: Pick<VrCycleRow, 'createdAt'>, answers: readonly RunSplitAnswerRow[]): RunSplitAnswerRow[] {
   return [...answers].sort(byDay).filter((a) => a.kind !== 'none' && a.sharesBefore > 0 && (a.sharesAfter ?? 0) > 0 && a.createdAt > cycle.createdAt)
 }

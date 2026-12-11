@@ -96,6 +96,23 @@ describe('PendingTable refused confirms', () => {
     expect(container.querySelector('[data-needs-input]')).toBeNull();
   });
 
+  it('a switch to Automatic leaves the required mark; only a concrete bucket clears it, and Automatic later does not bring it back', async () => {
+    await render(PENDING_SELL, 'choose-bucket');
+    await confirm();
+    const choose = async (value: string) =>
+      act(async () => {
+        const select = bucketSelect()!;
+        select.value = value;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    await choose('');
+    expect(bucketSelect()!.className).toContain('border-warning');
+    await choose('3');
+    expect(bucketSelect()!.className).not.toContain('border-warning');
+    await choose('');
+    expect(bucketSelect()!.className).not.toContain('border-warning');
+  });
+
   it('fill-date-in-future words the error and keeps the row', async () => {
     const calls = await render(PENDING_SELL, 'fill-date-in-future');
     await confirm();

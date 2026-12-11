@@ -149,15 +149,19 @@ describe('GET /api/pending needsBucket and today', () => {
   })
 
   test('a row whose run is gone is listed with needsBucket false and nothing is loaded for it', async () => {
-    const { f, app, auth, addPending } = await setup()
+    const { f, app, auth, runId, addPending } = await setup()
     await f.repos.pendingRepo.insert({ runId: 999, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: 965000n, fee: null, filledOn: '2026-11-10', status: 'pending', ...NO_SNAPSHOT })
     await addPending()
     const stateCalls: number[] = []
+    const orderCalls: number[] = []
     const loadState = f.repos.bucketRepo.loadState.bind(f.repos.bucketRepo)
+    const listForRunFrom = f.repos.orderRepo.listForRunFrom.bind(f.repos.orderRepo)
     f.repos.bucketRepo.loadState = async (id: number) => { stateCalls.push(id); return loadState(id) }
+    f.repos.orderRepo.listForRunFrom = async (id: number, from: string) => { orderCalls.push(id); return listForRunFrom(id, from) }
     const rows = await list(app, auth)
     expect(rows[0]).toMatchObject({ runId: 999, needsBucket: false })
-    expect(stateCalls).not.toContain(999)
+    expect(stateCalls).toEqual([runId])
+    expect(orderCalls).toEqual([])
   })
 
   test('a row captured before the order columns existed lists and confirms', async () => {
