@@ -31,7 +31,7 @@ afterAll(() => {
 });
 
 const EMPTY = 'No day is running on assumed fills.';
-const ASK = 'Book the assumed fills of these days as they stand? Uncertain orders are not booked.';
+const ASK = 'Book the assumed fills of these days as they stand? Uncertain orders are not booked. Screenshot fills still waiting for these days will then show as already booked: reject them afterwards.';
 const post = { method: 'POST' as const, url: '/api/ib/runs/5/assumed', status: 200, json: IB_SETTLE_RESULT as unknown };
 const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [], resent: false } as unknown };
 
@@ -99,7 +99,7 @@ describe('IbPendingPanel', () => {
       ['3 ladder rows not filled'],
       ['Buy', 'Limit on close (LOC)', '1', '$40.00', 'Ladder buy', 'not placed (outside the acceptance range)'],
       ['Sell', 'Limit on close (LOC)', '2', '$71.81', 'Quarter sell', 'not filled'],
-      ['Sell', 'Limit order', '6', '$73.04', 'Take profit', 'uncertain (no stored price of the day reached it)'],
+      ['Sell', 'Limit order', '6', '$73.04', 'Take profit', 'uncertain (not reached while the order was live, as far as the stored prices show)'],
     ]);
     expect(day('2026-12-07')!.querySelectorAll('[data-testid="ibAssumedFold"]')).toHaveLength(1);
     expect(byId('ibAssumedFlag-2026-12-07')).toBeNull();
@@ -135,10 +135,21 @@ describe('IbPendingPanel', () => {
     expect(day('2026-12-08')!.querySelector('table')).toBeNull();
   });
 
+  it('a misfit day reads the split text while an assumed split blocks the books, the general text otherwise', async () => {
+    await mount(ibAssumedDetail([IB_DAY_MISFIT], { plan: ibPlan({ blocked: 'split-books', assumedDays: [IB_DAY_MISFIT] }) }));
+    expect(byId('ibAssumedFlag-2026-12-08')!.textContent).toBe(
+      "An assumed split leaves the books below zero, so nothing is assumed for this day. Answer the split above first, then book this day's fills.",
+    );
+    await mount(ibAssumedDetail([IB_DAY_MISFIT], { plan: ibPlan({ blocked: 'paused', assumedDays: [IB_DAY_MISFIT] }) }));
+    expect(byId('ibAssumedFlag-2026-12-08')!.textContent).toContain('The books cannot carry what the close implies');
+    await mount(ibAssumedDetail([{ ...IB_DAY_NO_CLOSE }], { plan: ibPlan({ blocked: 'split-books', assumedDays: [IB_DAY_NO_CLOSE] }) }));
+    expect(byId('ibAssumedFlag-2026-12-08')!.textContent).toBe("No close is stored for that day. Nothing is assumed; book that day's fills.");
+  });
+
   it('lists the days as given, oldest first, a day with nothing assumed filled like any other', async () => {
     await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET]);
     expect(dayIds()).toEqual(['ibAssumedDay-2026-12-07', 'ibAssumedDay-2026-12-08', 'ibAssumedDay-2026-12-09']);
-    expect(lines('2026-12-09').map((line) => line.at(-1))).toEqual(['not filled', 'uncertain (no stored price of the day reached it)']);
+    expect(lines('2026-12-09').map((line) => line.at(-1))).toEqual(['not filled', 'uncertain (not reached while the order was live, as far as the stored prices show)']);
     expect(byId('ibEditAndBook-2026-12-09')).not.toBeNull();
   });
 

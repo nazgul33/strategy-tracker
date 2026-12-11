@@ -1,4 +1,5 @@
 import { describe, test, expect, spyOn } from 'bun:test'
+import { DomainError } from '@st/core'
 import { buildIbOrdersKeyboard } from '@st/telegram'
 import type { IbAssumedDayView } from '../src/domain/ib/assumed-views'
 import type { IbAssumedSplitView } from '../src/domain/ib/split-views'
@@ -105,6 +106,14 @@ describe('onIbAction: the "Split as assumed" button', () => {
     expect(await logged(() => s.press(PRESS))).toEqual([['ib action failed:', { runId: s.runId, effectiveOn: IB_TODAY }, 'Error: db down']])
     expect(s.f.ib.corrections).toEqual([])
     expect(s.sent).toEqual([['c1', FAILED]])
+  })
+
+  test('a press refused ib-split-answer-first answers why, with the run, ratio and day, and is not logged as a failure', async () => {
+    const s = await setup()
+    s.f.repos.ibCorrectionRepo.insert = async () => { throw new DomainError('ib-split-answer-first') }
+    expect(await logged(() => s.press(PRESS))).toEqual([])
+    expect(s.f.ib.corrections).toEqual([])
+    expect(s.sent).toEqual([['c1', `Tq  TQQQ — Not booked: the assumed 2-for-1 split of ${IB_TODAY} leaves the run's books below zero. Answer it on the run's page: fix shares and price, or no split.`]])
   })
 
   test('a refusal of another kind answers ib-action-failed and is logged by its kind', async () => {

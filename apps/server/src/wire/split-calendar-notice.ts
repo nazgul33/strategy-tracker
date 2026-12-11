@@ -60,7 +60,7 @@ async function holdFromOf(settings: { getAll(): Promise<Record<string, string>> 
 function runsText(runs: Runs | null, ticker: string, lang: DayDeps['digestLang']): string {
   if (runs === null) return ''
   const on = runs.byTicker.get(normTicker(ticker)) ?? []
-  return on.length > 0 ? t('calendar-runs', lang, { list: runList(on) }) : t('calendar-no-run', lang)
+  return on.length > 0 ? t('calendar-runs', lang, { list: runList(on) }) : t('split-recorded-none', lang)
 }
 
 // The gone message; with runs the read's sender sent on the ticker it adds that their orders were sent.

@@ -60,8 +60,8 @@ describe('an assumed take-profit says where its price was seen', () => {
     const uncertain = takeProfit({ outcome: 'uncertain', fillPrice: null, place: null })
     for (const high of [318_000n, null]) {
       const day = { ...dayOf(uncertain), high }
-      expect(line(day)).toBe('  uncertain   Sell limit 75 @ $36.20 (take-profit): no stored price of the day reached it. If it filled, book it as a take-profit fill.')
-      expect(line(day, 'ko')).toBe('  불확실  매도 지정가 75주 @ $36.20 (익절): 그날 저장된 가격 중 이 가격에 도달한 것이 없습니다. 체결되었다면 익절 체결로 기록하세요.')
+      expect(line(day)).toBe('  uncertain   Sell limit 75 @ $36.20 (take-profit): the stored prices do not show it reached while the order was live. If it filled, book it as a take-profit fill.')
+      expect(line(day, 'ko')).toBe('  불확실  매도 지정가 75주 @ $36.20 (익절): 저장된 가격으로는 주문이 살아 있는 동안 이 가격에 도달하지 않았습니다. 체결되었다면 익절 체결로 기록하세요.')
     }
   })
 

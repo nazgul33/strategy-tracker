@@ -29,8 +29,8 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
   'ib-session-regular': { en: 'regular session', ko: '정규장' },
   'ib-session-post': { en: 'after hours', ko: '장 마감 후' },
   'ib-assumed-uncertain': {
-    en: '  uncertain   {side} {type} {shares} @ {price} ({kind}): no stored price of the day reached it. If it filled, book it as a take-profit fill.',
-    ko: '  불확실  {side} {type} {shares}주 @ {price} ({kind}): 그날 저장된 가격 중 이 가격에 도달한 것이 없습니다. 체결되었다면 익절 체결로 기록하세요.',
+    en: '  uncertain   {side} {type} {shares} @ {price} ({kind}): the stored prices do not show it reached while the order was live. If it filled, book it as a take-profit fill.',
+    ko: '  불확실  {side} {type} {shares}주 @ {price} ({kind}): 저장된 가격으로는 주문이 살아 있는 동안 이 가격에 도달하지 않았습니다. 체결되었다면 익절 체결로 기록하세요.',
   },
   'ib-assumed-not-placed': {
     en: '  not placed  {side} {type} {shares} @ {price} ({kind}): outside the order price acceptance range',
@@ -58,12 +58,12 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
     ko: '{date}: 그날 보낸 주문을 읽을 수 없습니다. 아무것도 가정하지 않습니다. 런 페이지에서 그날의 체결을 기록하세요.',
   },
   'ib-assumed-older': {
-    en: '{n} older days are also on assumed fills ({from} to {to}); see the run page.',
-    ko: '그 이전 {n}일({from} ~ {to})도 체결 여부를 가정하고 있습니다. 런 페이지를 확인하세요.',
+    en: '{n} older days also wait to be settled ({from} to {to}); see the run page.',
+    ko: '그 이전 {n}일({from} ~ {to})도 확정을 기다리고 있습니다. 런 페이지를 확인하세요.',
   },
   'ib-assumed-older-one': {
-    en: '1 older day is also on assumed fills ({from}); see the run page.',
-    ko: '그 이전 1일({from})도 체결 여부를 가정하고 있습니다. 런 페이지를 확인하세요.',
+    en: '1 older day also waits to be settled ({from}); see the run page.',
+    ko: '그 이전 1일({from})도 확정을 기다리고 있습니다. 런 페이지를 확인하세요.',
   },
   'ib-assumed-days-how': {
     en: 'These orders build on this. Settle it with the button, on the run page, or by booking the fills.',
@@ -110,15 +110,15 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
     en: 'The earlier orders used the last close because no pre-market price was available; these use the pre-market price.',
     ko: '앞서 보낸 주문은 프리마켓 가격이 없어 직전 종가로 계산했고, 이 주문은 프리마켓 가격으로 계산했습니다.',
   },
-  'ib-status-assumed': { en: '{n} days to settle on the run page.', ko: '런 페이지에서 확정할 날이 {n}일 있습니다.' },
-  'ib-status-assumed-one': { en: '1 day to settle on the run page.', ko: '런 페이지에서 확정할 날이 1일 있습니다.' },
+  'ib-status-assumed': { en: '{n} days wait to be settled on the run page.', ko: '런 페이지에서 확정을 기다리는 날이 {n}일 있습니다.' },
+  'ib-status-assumed-one': { en: '1 day waits to be settled on the run page.', ko: '런 페이지에서 확정을 기다리는 날이 1일 있습니다.' },
   'ib-paused-day': {
     en: '⏸ {name}  {ticker} — paused, so no orders go out today. {n} days wait to be settled on the run page.',
-    ko: '⏸ {name}  {ticker} — 일시정지 중이라 오늘은 주문을 보내지 않습니다. 런 페이지에서 확정할 날이 {n}일 있습니다.',
+    ko: '⏸ {name}  {ticker} — 일시정지 중이라 오늘은 주문을 보내지 않습니다. 런 페이지에서 확정을 기다리는 날이 {n}일 있습니다.',
   },
   'ib-paused-day-one': {
     en: '⏸ {name}  {ticker} — paused, so no orders go out today. 1 day waits to be settled on the run page.',
-    ko: '⏸ {name}  {ticker} — 일시정지 중이라 오늘은 주문을 보내지 않습니다. 런 페이지에서 확정할 날이 1일 있습니다.',
+    ko: '⏸ {name}  {ticker} — 일시정지 중이라 오늘은 주문을 보내지 않습니다. 런 페이지에서 확정을 기다리는 날이 1일 있습니다.',
   },
   'ib-status-paused': { en: 'Paused: no orders go out.', ko: '일시정지: 주문을 보내지 않습니다.' },
   'ib-status-held': { en: 'Paused for a possible split: answer it on the run page.', ko: '분할 가능성으로 일시정지: 런 페이지에서 답하세요.' },

@@ -15,7 +15,7 @@ const DAYS: IbWarnDay[] = [
   { date: '2026-12-08', assumedFills: null },
 ];
 const OPEN =
-  "Booking this settles 2026-12-08: nothing will be assumed for that day's other orders once its close is in. To book them together, wait for the close and use Edit and book on the Pending tab.";
+  "Booking this settles 2026-12-08: nothing will be assumed for that day's other orders once its close is in. To book them together, use Edit and book on the Pending tab once the day has ended.";
 const EARLY = 'The take-profit assumed for that day will no longer count.';
 
 describe('fillSettleWarning with an early day', () => {

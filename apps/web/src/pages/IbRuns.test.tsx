@@ -120,11 +120,11 @@ describe('IbRunsPage', () => {
     list.body = [{ ...IB_SUMMARY, pendingCount: 3 }, { ...IB_SUMMARY_REVERSE, pendingCount: 1 }, { ...IB_SUMMARY_REVERSE, id: 8, pendingCount: 0 }];
     await render();
     const [many, one, none] = [...container.querySelectorAll('tbody tr')];
-    expect(cells(many!)[1]).toBe('Active3 days to settle');
-    expect(cells(one!)[1]).toBe('Active1 day to settle');
+    expect(cells(many!)[1]).toBe('Active3 days wait to be settled');
+    expect(cells(one!)[1]).toBe('Active1 day waits to be settled');
     expect(cells(none!)[1]).toBe('Active');
-    expect(many!.querySelector('a[href="#/ib/5?tab=pending"]')!.textContent).toBe('3 days to settle');
-    expect(one!.querySelector('a[href="#/ib/6?tab=pending"]')!.textContent).toBe('1 day to settle');
+    expect(many!.querySelector('a[href="#/ib/5?tab=pending"]')!.textContent).toBe('3 days wait to be settled');
+    expect(one!.querySelector('a[href="#/ib/6?tab=pending"]')!.textContent).toBe('1 day waits to be settled');
     expect(none!.querySelector('a[href*="tab=pending"]')).toBeNull();
   });
 
@@ -135,9 +135,9 @@ describe('IbRunsPage', () => {
     ];
     await render();
     const [held, closed] = [...container.querySelectorAll('tbody tr')];
-    expect(cells(held!)[1]).toBe('PausedSplit check2 days to settle');
-    expect(closed!.querySelector('a[href="#/ib/6?tab=pending"]')!.textContent).toBe('2 days to settle');
-    expect(cells(closed!)[1]).toBe('Closed2 days to settle');
+    expect(cells(held!)[1]).toBe('PausedSplit check2 days wait to be settled');
+    expect(closed!.querySelector('a[href="#/ib/6?tab=pending"]')!.textContent).toBe('2 days wait to be settled');
+    expect(cells(closed!)[1]).toBe('Closed2 days wait to be settled');
   });
 
   it('badges a run with waiting screenshot fills too, one badge for each count above 0, each linked to the Pending tab', async () => {
@@ -150,7 +150,7 @@ describe('IbRunsPage', () => {
     const [only, both, none] = [...container.querySelectorAll('tbody tr')];
     expect(cells(only!)[1]).toBe('Active2 screenshot fills waiting');
     expect(only!.querySelector('a[href="#/ib/5?tab=pending"]')!.textContent).toBe('2 screenshot fills waiting');
-    expect(cells(both!)[1]).toBe('Active1 day to settle1 screenshot fill waiting');
+    expect(cells(both!)[1]).toBe('Active1 day waits to be settled1 screenshot fill waiting');
     expect(both!.querySelectorAll('a[href="#/ib/6?tab=pending"]')).toHaveLength(2);
     expect(cells(none!)[1]).toBe('Active');
     expect(none!.querySelector('a[href*="tab=pending"]')).toBeNull();

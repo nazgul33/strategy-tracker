@@ -52,7 +52,7 @@ test('waiting with labels, dropped and possible duplicates: the head, the labels
     HEAD,
     { tone: 'info', depth: 1, text: 'Of those: 3 as expected.' },
     DROPPED,
-    { tone: 'warn', depth: 1, text: 'Possible duplicates marked: 1 — compare before confirming.' },
+    { tone: 'warn', depth: 1, text: 'Possible duplicates marked: 1 — compare before confirming. On a day with no orders sent, every booked fill of the side counts.' },
   ]);
 });
 

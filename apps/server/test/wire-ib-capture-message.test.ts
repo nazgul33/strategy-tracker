@@ -49,10 +49,10 @@ describe('ibCaptureMessage in English', () => {
         HEAD,
         'Of those: 3 as expected.',
         'Dropped as already booked, waiting or rejected: 2.',
-        'Marked as possible duplicates: 1. Check them before confirming.',
+        'Marked as possible duplicates: 1. Check them before confirming. On a day with no orders sent, every booked fill of the side counts.',
       ].join('\n'),
     )
-    expect(msg(waiting(3, { possibleDuplicates: 1 }))).toBe(`${HEAD}\nMarked as possible duplicates: 1. Check them before confirming.`)
+    expect(msg(waiting(3, { possibleDuplicates: 1 }))).toBe(`${HEAD}\nMarked as possible duplicates: 1. Check them before confirming. On a day with no orders sent, every booked fill of the side counts.`)
   })
 
   test('nothing waiting: the none line, with the dropped count', () => {

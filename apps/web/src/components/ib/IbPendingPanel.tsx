@@ -112,7 +112,9 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
         <IbAssumedDayTable day={day} />
       ) : (
         <p data-testid={`ibAssumedFlag-${day.date}`} className="text-sm text-warning">
-          {assumedFlagText(t, day.flag, earlyAssumed.find((e) => e.date === day.date))}
+          {day.flag === 'misfit' && detail.plan.blocked === 'split-books'
+            ? t('ib.assumed.flag.misfitSplit')
+            : assumedFlagText(t, day.flag, earlyAssumed.find((e) => e.date === day.date))}
         </p>
       )}
       {rows}

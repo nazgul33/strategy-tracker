@@ -43,7 +43,7 @@ describe('explainSentence of an assumed day', () => {
   });
 
   it('words an uncertain order in one sentence, whether or not the step carries a high', () => {
-    const sentence = '2026-12-09: Take profit 75 @ $36.20: no stored price of the day reached it; assumed not filled.';
+    const sentence = '2026-12-09: Take profit 75 @ $36.20: the stored prices do not show it reached while the order was live; assumed not filled.';
     expect(explainSentence(en, step('assumed-uncertain', UNSURE))).toBe(sentence);
     expect(explainSentence(en, step('assumed-uncertain', { ...UNSURE, high: '' }))).toBe(sentence);
   });

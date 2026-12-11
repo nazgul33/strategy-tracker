@@ -27,10 +27,10 @@ const waitingOf = (assumedDays: IbAssumedDayLine[], lang: 'en' | 'ko' = 'en') =>
   lines(renderIbWaiting({ runId: 200001, name: 'Soxl', ticker: 'SOXL', date: '2026-12-21', assumedSplits: [], assumedDays }, lang))
 
 const HOW = 'These orders build on this. Settle it with the button, on the run page, or by booking the fills.'
-const MANY = (n: number, from: string, to: string) => `${n} older days are also on assumed fills (${from} to ${to}); see the run page.`
-const ONE = (d: string) => `1 older day is also on assumed fills (${d}); see the run page.`
-const MANY_KO = (n: number, from: string, to: string) => `그 이전 ${n}일(${from} ~ ${to})도 체결 여부를 가정하고 있습니다. 런 페이지를 확인하세요.`
-const ONE_KO = (d: string) => `그 이전 1일(${d})도 체결 여부를 가정하고 있습니다. 런 페이지를 확인하세요.`
+const MANY = (n: number, from: string, to: string) => `${n} older days also wait to be settled (${from} to ${to}); see the run page.`
+const ONE = (d: string) => `1 older day also waits to be settled (${d}); see the run page.`
+const MANY_KO = (n: number, from: string, to: string) => `그 이전 ${n}일(${from} ~ ${to})도 확정을 기다리고 있습니다. 런 페이지를 확인하세요.`
+const ONE_KO = (d: string) => `그 이전 1일(${d})도 확정을 기다리고 있습니다. 런 페이지를 확인하세요.`
 
 describe('the orders message shows the newest five assumed days in full', () => {
   test('the cap is five', () => expect(IB_ASSUMED_SHOWN).toBe(5))

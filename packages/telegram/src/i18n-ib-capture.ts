@@ -18,8 +18,8 @@ export const IB_CAPTURE_CATALOG: Record<string, MsgEntry> = {
     ko: '이미 기록되었거나 확인 대기 중이거나 거부된 체결 {n}건은 제외했습니다.',
   },
   'ib-capture-possible-dup': {
-    en: 'Marked as possible duplicates: {n}. Check them before confirming.',
-    ko: '{n}건은 중복일 수 있어 표시해 두었습니다 — 확정하기 전에 확인하세요.',
+    en: 'Marked as possible duplicates: {n}. Check them before confirming. On a day with no orders sent, every booked fill of the side counts.',
+    ko: '{n}건은 중복일 수 있어 표시해 두었습니다 — 확정하기 전에 확인하세요. 주문을 보내지 않은 날에는 그쪽의 기록된 체결이 모두 비교 대상입니다.',
   },
   'ib-capture-none': {
     en: 'IB run #{id} {ticker}: nothing new to confirm. Fills in this screenshot already booked, waiting or rejected: {n}.',

@@ -58,7 +58,7 @@ describe('IbExplain assumed steps', () => {
     expect(await lines()).toEqual([
       '2026-12-09: fills not booked. Assumed from the close $31.02: 1 filled, 2 not filled, 1 uncertain, 0 not placed.',
       '2026-12-09: Buy Limit on close (LOC) 12 @ $31.40 (Main buy) is assumed filled at $31.02.',
-      '2026-12-09: Take profit 75 @ $36.20: no stored price of the day reached it; assumed not filled.',
+      '2026-12-09: Take profit 75 @ $36.20: the stored prices do not show it reached while the order was live; assumed not filled.',
       "2026-12-10: No close is stored for that day. Nothing is assumed; book that day's fills.",
       'Mode: First half.',
     ]);

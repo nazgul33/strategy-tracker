@@ -154,6 +154,10 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     ko: '{name}  {ticker} — {date}의 {num}대 {den} 분할을 가정대로 기록했습니다. 수치는 바뀌지 않습니다.',
   },
   'ib-split-already': { en: 'That split is already answered.', ko: '이미 답한 분할입니다.' },
+  'ib-split-answer-first': {
+    en: "{name}  {ticker} — Not booked: the assumed {num}-for-{den} split of {date} leaves the run's books below zero. Answer it on the run's page: fix shares and price, or no split.",
+    ko: '{name}  {ticker} — 기록하지 않았습니다: {date}의 {num}대 {den} 분할을 가정하면 장부가 0 아래로 내려갑니다. 런 페이지에서 답하세요: 수량과 가격 수정, 또는 분할 아님.',
+  },
   'ib-split-gone': { en: 'There is no such split to answer any more.', ko: '답할 분할이 더 이상 없습니다.' },
   'ib-action-failed': { en: 'That did not work. Answer on the run page.', ko: '처리하지 못했습니다. 런 페이지에서 답하세요.' },
   'ib-split-head': {

@@ -79,11 +79,12 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
    */
   async function answerSplit(runId: number, effectiveOn: string, confirm: string | null): Promise<Reply & { answered?: IbRunRow }> {
     let run: IbRunRow | null = null
+    let recorded: { numerator: number; denominator: number } | undefined
     try {
       run = await repos.ibRunRepo.get(runId)
       if (!run) return { text: t('ib-split-gone', lang) }
       // The answer takes the recorded ratio, so the reply is worded from the record read before booking.
-      const recorded = (await repos.priceSplitRepo.listForTicker(run.ticker)).find((s) => s.effectiveOn === effectiveOn)
+      recorded = (await repos.priceSplitRepo.listForTicker(run.ticker)).find((s) => s.effectiveOn === effectiveOn)
       if (recorded === undefined) return { text: t('ib-split-gone', lang) }
       const id = await addIbCorrection(run, { kind: 'split', effectiveOn }, { repos, now: nyNowOf(deps) }, confirm !== null ? { acceptCycleEnd: confirm } : {})
       // Only a "no split" answer can store no row; a split answer always has an id.
@@ -97,6 +98,10 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
       // On this path a refusal on the morning the cycle before ended on means the split was answered already (the answer is what ended it).
       if (kind === 'ib-split-answered' || kind === 'ib-end-morning-closed') return { text: t('ib-split-already', lang) }
       if (kind === 'ib-no-recorded-split') return { text: t('ib-split-gone', lang) }
+      if (kind === 'ib-split-answer-first' && run && recorded) {
+        const { numerator: num, denominator: den } = recorded
+        return { text: t('ib-split-answer-first', lang, { name: run.name, ticker: run.ticker, num, den, date: effectiveOn }) }
+      }
       console.error('ib action failed:', { runId, effectiveOn }, kind ?? String(e))
       return { text: t('ib-action-failed', lang) }
     }

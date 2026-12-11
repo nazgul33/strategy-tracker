@@ -75,7 +75,7 @@ describe('the IB daily log with assumed days', () => {
     expect(s.f.sent[0]!.text.split('\n').slice(1, 6)).toEqual([
       '2026-12-07: the fills are not booked. Assumed from the close $31.02:',
       '  filled      Buy LOC 12 @ $31.40 (main row) → 12 @ $31.02',
-      '  uncertain   Sell limit 75 @ $36.20 (take-profit): no stored price of the day reached it. If it filled, book it as a take-profit fill.',
+      '  uncertain   Sell limit 75 @ $36.20 (take-profit): the stored prices do not show it reached while the order was live. If it filled, book it as a take-profit fill.',
       '  not filled  2 other orders',
       'These orders build on this. Settle it with the button, on the run page, or by booking the fills.',
     ])
