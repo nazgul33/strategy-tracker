@@ -3,8 +3,13 @@ import { isoDate } from './format';
 
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
 
-/** A refusal (422) leaves the server's data as it was; any other failure leaves it in doubt. */
-export const isRefusal = (err: unknown): boolean => err instanceof ApiError && err.status === 422;
+const SPLIT_CODES: readonly string[] = ['split-held', 'split-answered', 'split-fills-after', 'split-stale', 'split-answer-used', 'split-not-held'];
+
+/** A refusal for a run's split hold (409): the run's data is as it was. The same words on every screen (`splitErr.<code>`). */
+export const isSplitRefusal = (err: unknown): boolean => err instanceof ApiError && SPLIT_CODES.includes(err.code);
+
+/** A refusal (422, or a split hold's 409) leaves the server's data as it was; any other failure leaves it in doubt. */
+export const isRefusal = (err: unknown): boolean => (err instanceof ApiError && err.status === 422) || isSplitRefusal(err);
 
 /** Words a caught request failure. `keyPrefix` names the screen's own codes, e.g. 'fillErr' for `fillErr.not-last`. */
 export function errorText(err: unknown, t: Translate, keyPrefix?: string): string {
@@ -16,6 +21,7 @@ export function errorText(err: unknown, t: Translate, keyPrefix?: string): strin
       const own = t(key, typeof err.body.closedOn === 'string' ? { code: err.code, date: isoDate(err.body.closedOn) } : { code: err.code });
       if (own !== key) return own;
     }
+    if (isSplitRefusal(err)) return t(`splitErr.${err.code}`);
     const server = err.status >= 500 || /^http-5\d\d$/.test(err.code);
     return t(server ? 'errServer' : 'errRequest', { code: err.code });
   }

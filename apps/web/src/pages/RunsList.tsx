@@ -6,9 +6,9 @@ import { api } from '../api';
 import type { RunStatus } from '../api';
 import { CreateRunForm } from '../components/forms/CreateRunForm';
 import { useAsync } from '../components/hooks';
+import { RunStatusCell } from '../components/RunStatusCell';
 import { SystemNotices } from '../components/SystemNotices';
 import {
-  Badge,
   Button,
   Card,
   EmptyNote,
@@ -23,7 +23,7 @@ import {
 import { errorText } from '../errortext';
 import { centsUsd, costPercentText, isoDateTime } from '../format';
 import { useT } from '../i18n';
-import { RUN_STATUSES, bulkPlan, enumLabelKey, runStatusTone } from '../viewmodels';
+import { RUN_STATUSES, bulkPlan, enumLabelKey } from '../viewmodels';
 
 export function RunsListPage() {
   const t = useT();
@@ -231,9 +231,7 @@ export function RunsListPage() {
                     {centsUsd(r.poolCents)}
                     <div className="text-[11px] text-muted-foreground">{costPercentText(r.costPpm)}</div>
                   </Td>
-                  <Td>
-                    <Badge tone={runStatusTone(r.status)}>{t(enumLabelKey('status', r.status))}</Badge>
-                  </Td>
+                  <Td><RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} /></Td>
                   <Td className="whitespace-nowrap tabular-nums text-muted-foreground">{isoDateTime(r.createdAt)}</Td>
                 </tr>
               ))}

@@ -1,0 +1,127 @@
+import { describe, expect, test } from 'bun:test'
+import { DomainError, advanceDay } from '@st/core'
+import { answerSplit, splitView, takeBackSplit } from '../src/domain/run-split-answer'
+import { loadSplitHold } from '../src/domain/run-split-hold'
+import { serializeState } from '../src/domain/state-json'
+import { DAY, TODAY, mrWorld } from './run-split-answer-fixture'
+
+const kindOf = async (p: Promise<unknown>): Promise<string> => {
+  try { await p } catch (e) { if (e instanceof DomainError) return e.kind; throw e }
+  return 'none-thrown'
+}
+const confirm = { effectiveOn: DAY, kind: 'confirmed' as const, sharesBefore: 45 }
+
+describe('takeBackSplit, mean reversion', () => {
+  test('restores the exact stored state and books the reversing ledger row', async () => {
+    const m = await mrWorld()
+    const before = serializeState(m.f.states.get(m.runId)!)
+    const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
+    await takeBackSplit(m.f.repos, m.ref, row.id, TODAY)
+    expect(serializeState(m.f.states.get(m.runId)!)).toBe(before)
+    expect(m.ledger().map((l) => l.amountCents)).toEqual([2500, -2500])
+    expect(m.f.runSplits.answers).toHaveLength(0)
+    expect((await loadSplitHold(m.f.repos, m.ref, TODAY)).hold?.effectiveOn).toBe(DAY)
+  })
+
+  test('a fill dated on or after the day, booked after the answer, is split-answer-used', async () => {
+    const m = await mrWorld()
+    const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
+    await m.f.repos.fillRepo.insert({ runId: m.runId, bucketIdx: 3, side: 'buy', ticker: 'SOXL', shares: 1, price: 500_000n, fee: 0, filledOn: '2026-12-09', source: 'manual' })
+    expect(await kindOf(takeBackSplit(m.f.repos, m.ref, row.id, TODAY))).toBe('split-answer-used')
+    expect(m.f.runSplits.answers).toHaveLength(1)
+    expect(m.ledger()).toHaveLength(1)
+  })
+
+  test('a pool edit between the answer and the take-back is split-answer-used; the state and the ledger stay', async () => {
+    const m = await mrWorld()
+    const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
+    expect((await m.call('POST', `/runs/${m.runId}/pool`, { amountCents: 1_005_000 })).status).toBe(200)
+    const state = serializeState(m.f.states.get(m.runId)!)
+    const ledger = m.f.ledger.length
+    expect(await kindOf(takeBackSplit(m.f.repos, m.ref, row.id, TODAY))).toBe('split-answer-used')
+    expect(serializeState(m.f.states.get(m.runId)!)).toBe(state)
+    expect(m.f.ledger).toHaveLength(ledger)
+    expect(m.f.runSplits.answers).toHaveLength(1)
+  })
+
+  test('two ageings between the answer and the take-back are split-answer-used', async () => {
+    const m = await mrWorld()
+    const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
+    m.f.states.set(m.runId, advanceDay(advanceDay(m.f.states.get(m.runId)!, 20), 20))
+    const state = serializeState(m.f.states.get(m.runId)!)
+    expect(await kindOf(takeBackSplit(m.f.repos, m.ref, row.id, TODAY))).toBe('split-answer-used')
+    expect(serializeState(m.f.states.get(m.runId)!)).toBe(state)
+    expect(m.f.runSplits.answers).toHaveLength(1)
+  })
+
+  test('the answer’s own re-plan aged the buckets once: the take-back is allowed and restores the state before, aged once', async () => {
+    const m = await mrWorld()
+    const before = m.f.states.get(m.runId)!
+    const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
+    m.f.states.set(m.runId, advanceDay(m.f.states.get(m.runId)!, 20))
+    await takeBackSplit(m.f.repos, m.ref, row.id, TODAY)
+    expect(serializeState(m.f.states.get(m.runId)!)).toBe(serializeState(advanceDay(before, 20)))
+    expect(m.ledger().map((l) => l.amountCents)).toEqual([2500, -2500])
+    expect(m.f.runSplits.answers).toHaveLength(0)
+  })
+
+  test('a closed run’s answer cannot be taken back', async () => {
+    const m = await mrWorld()
+    const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
+    const state = serializeState(m.f.states.get(m.runId)!)
+    expect(await kindOf(takeBackSplit(m.f.repos, { ...m.ref, status: 'closed' }, row.id, TODAY))).toBe('split-answer-used')
+    expect(serializeState(m.f.states.get(m.runId)!)).toBe(state)
+    expect(m.f.runSplits.answers).toHaveLength(1)
+  })
+
+  test('only the newest answer can be taken back: the older is refused while a newer exists, allowed after', async () => {
+    const m = await mrWorld()
+    m.f.cal.seed([{ ticker: 'SOXL', effectiveOn: '2026-11-24', numerator: 2, denominator: 1 }])
+    const original = serializeState(m.f.states.get(m.runId)!)
+    const older = await answerSplit(m.f.repos, m.ref, { effectiveOn: '2026-11-24', kind: 'confirmed', sharesBefore: 45 }, TODAY)
+    const afterOlder = serializeState(m.f.states.get(m.runId)!)
+    const view = await splitView(m.f.repos, m.ref, TODAY)
+    const newer = await answerSplit(m.f.repos, m.ref, { ...confirm, sharesBefore: view.prefill!.sharesBefore }, TODAY)
+    expect(await kindOf(takeBackSplit(m.f.repos, m.ref, older.id, TODAY))).toBe('split-answer-used')
+    expect(m.f.runSplits.answers).toHaveLength(2)
+    await takeBackSplit(m.f.repos, m.ref, newer.id, TODAY)
+    expect(serializeState(m.f.states.get(m.runId)!)).toBe(afterOlder)
+    await takeBackSplit(m.f.repos, m.ref, older.id, TODAY)
+    expect(serializeState(m.f.states.get(m.runId)!)).toBe(original)
+    expect(m.f.runSplits.answers).toHaveLength(0)
+  })
+
+  test('a take-back cancels the run’s open orders dated today with reason split, and no other', async () => {
+    const m = await mrWorld()
+    const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
+    const order = (tradeDate: string, bucketIdx: number) =>
+      ({ runId: m.runId, tradeDate, kind: 'sell_loc' as const, bucketIdx, limitPrice: 1_030_000n, shares: 1, status: 'open' as const })
+    await m.f.repos.orderRepo.insertMany([order(TODAY, 0), order(TODAY, 1), order('2026-12-09', 2)])
+    await takeBackSplit(m.f.repos, m.ref, row.id, TODAY)
+    const orders = await m.f.repos.orderRepo.listForRun(m.runId)
+    expect(orders.filter((o) => o.tradeDate === TODAY).map((o) => [o.status, o.cancelReason])).toEqual([['cancelled', 'split'], ['cancelled', 'split']])
+    expect(orders.find((o) => o.tradeDate === '2026-12-09')).toMatchObject({ status: 'open', cancelReason: null })
+  })
+
+  test('a refused take-back cancels no order', async () => {
+    const m = await mrWorld()
+    const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
+    await m.f.repos.orderRepo.insertMany([{ runId: m.runId, tradeDate: TODAY, kind: 'sell_loc', bucketIdx: 0, limitPrice: 1_030_000n, shares: 1, status: 'open' }])
+    m.f.states.set(m.runId, advanceDay(advanceDay(m.f.states.get(m.runId)!, 20), 20))
+    expect(await kindOf(takeBackSplit(m.f.repos, m.ref, row.id, TODAY))).toBe('split-answer-used')
+    expect((await m.f.repos.orderRepo.listForRun(m.runId))[0]!.status).toBe('open')
+  })
+
+  test('taking back a none answer deletes the row and writes nothing else', async () => {
+    const m = await mrWorld()
+    const row = await answerSplit(m.f.repos, m.ref, { ...confirm, kind: 'none' }, TODAY)
+    await takeBackSplit(m.f.repos, m.ref, row.id, TODAY)
+    expect(m.f.runSplits.answers).toHaveLength(0)
+    expect(m.ledger()).toHaveLength(0)
+  })
+
+  test('an unknown answer id, or another run’s, is split-answer-not-found', async () => {
+    const m = await mrWorld()
+    expect(await kindOf(takeBackSplit(m.f.repos, m.ref, 99, TODAY))).toBe('split-answer-not-found')
+  })
+})

@@ -10,6 +10,7 @@ import { makeVrFakes } from './vr-fakes';
 import { makeIbFakes } from './ib-fakes';
 import { makeChoiceFakes } from './capture-choice-fakes';
 import { makePriceSplitFake } from './day-fakes';
+import { makeRunSplitFake } from './run-split-fakes';
 import type { Expect, IsNever, ArityMismatches } from './type-assert';
 
 // ---------- capture handlers ----------
@@ -123,7 +124,7 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
   const { priceSplitRepo } = makePriceSplitFake([], undefined, ibFakes.closeIn);
   // No close is stored in these tests; `/status` reads the list with an IB run's parts.
   const priceHistoryRepo = { async listForTicker(_ticker: string, _from?: string) { return [] as { tradeDate: string; close: bigint; high: bigint | null }[] } };
-  const repos = { ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo } satisfies CaptureRepos;
+  const repos = { runSplitRepo: makeRunSplitFake().runSplitRepo, settingsRepo: { async getAll() { return {} as Record<string, string> } }, ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo } satisfies CaptureRepos;
   const vr = { runs: vrFakes.runs, cycles: vrFakes.cycles, fills: vrFakes.fills, cash: vrFakes.cash, pending: vrFakes.pending };
   const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs, pending: ibFakes.pending };
   return { repos, vr, ib, choices: choiceFakes.choices, pending, fills, ledger, notifications, captures, corrections: correctionFake.store, stateFor };

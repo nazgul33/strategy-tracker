@@ -1,4 +1,5 @@
 // Wire shapes of the VR routes (apps/server/src/domain/vr/view.ts). Cents are integers, prices are myriadth strings.
+import type { SplitHoldBadgeDto } from './api.runsplits.types';
 import type { RunStatus } from './api.types';
 
 export type VrFormula = 'basic' | 'skill';
@@ -30,6 +31,8 @@ export type VrRunSummaryDto = VrRunDto & {
   vCents: number | null;
   valueCents: number | null;
   pendingCount: number;
+  /** the split the run is held for, or null */
+  splitHold?: SplitHoldBadgeDto | null;
 };
 
 export interface VrCycleDto {

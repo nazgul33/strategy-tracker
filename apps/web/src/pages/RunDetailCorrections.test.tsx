@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { CorrectionDto } from '../api.types';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
+import { splitRoute } from '../testing/runSplits';
 
 GlobalRegistrator.register();
 
@@ -71,6 +72,7 @@ function stubFetch() {
   correctionGets = 0;
   pendingGets = 0;
   calls = installFetchStub([
+      splitRoute(1),
     { method: 'POST', url: '/api/corrections/1/apply', json: { ok: true, deltaCents: 5 } },
     {
       url: '/api/corrections',

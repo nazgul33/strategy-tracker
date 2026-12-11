@@ -154,7 +154,7 @@ async function providerReports(w: Cal): Promise<void> {
   const recorded = await repos.priceSplitRepo.listForTicker('SPA')
   c.ok(recorded.length === 1 && recorded[0]!.effectiveOn === d4 && recorded[0]!.numerator === 5 && recorded[0]!.denominator === 4 && recorded[0]!.source === 'provider', `the report is recorded as the provider's 5-for-4 of ${d4}`)
   c.ok(day4.run.outcomes.SPA === 'stored' && day4.run.held === 2 && k.since(from).includes('SPA 1d'), `SPA's hold is released and its answer stored (the recorder refreshed its daily prices): ${JSON.stringify(day4.run.outcomes)}`)
-  const announced = renderSplitRecorded({ ticker: 'SPA', effectiveOn: d4, numerator: 5, denominator: 4, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], other: [{ id: w.runId, name: RUN_NAME }], nearOwnerSplit: null }, 'en')
+  const announced = renderSplitRecorded({ ticker: 'SPA', effectiveOn: d4, numerator: 5, denominator: 4, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null, noneAffected: true }, 'en')
   c.ok(same(day4.msgs.slice(1), [announced, daily({ explained: ['SPC', 'SPE'], items: ['SPD'], released: ['SPA'] })]), `the split is announced (the calendar lists it: no "not on the calendar" line), then the day's message: two explained holds, the open item of SPD, and SPA's release: ${JSON.stringify(day4.msgs.slice(1))}`)
   const after = await k.rows('SPA')
   const stray = after.filter((r) => r.close !== priceCents('SPA', r.tradeDate, r.startAt, 0) * (r.tradeDate < d4 ? 80 : 100))

@@ -1,11 +1,13 @@
 import type { RunState } from '@st/core'
 import type { BookingNotifier, OrderRow, PendingDecisionPatch, RepoSurface, SellAttribution } from '../src/domain/booking'
 import type {
-  FillPatch, FillRow, LedgerRow, NewCapture, NewFill, NewLedgerEntry, NewOrder, NewPending, NewRun, OrderRecord, OrderStatus, PendingRow, RunRow, RunStatus,
+  FillPatch, FillRow, LedgerRow, NewCapture, NewFill, NewLedgerEntry, NewOrder, NewPending, NewRun, OrderRecord, OrderStatus, PendingRow, PriceSplitRow, RunRow, RunStatus,
 } from '../src/domain/repo-types'
 import type { CaptureImageInsert } from '../src/db/repos-vision'
 import type { UnfrozenPendingRow, VisionReviewInsert, VisionReviewRow } from '../src/domain/vision-review'
 import { fakeCorrectionRepo } from './fake-corrections'
+import { makeRunSplitFake } from './run-split-fakes'
+import { makeSplitCalendarFake } from './split-calendar-fakes'
 
 // A pending row without a vision snapshot: the legacy shape (detectedAt null).
 export const NO_SNAPSHOT = { detectedSide: null, detectedShares: null, detectedPrice: null, detectedFilledOn: null, detectedFee: null, detectedAt: null } as const
@@ -196,11 +198,18 @@ export function fakeRepos() {
       for (let i = visionReviews.length - 1; i >= 0; i--) if (visionReviews[i]!.captureId === captureId) visionReviews.splice(i, 1)
     },
   }
+  const runSplits = makeRunSplitFake()
+  const cal = makeSplitCalendarFake()
+  const priceSplits: PriceSplitRow[] = []
+  const settings: Record<string, string> = {}
+  const priceSplitRepo = { async listForTicker(ticker: string) { return priceSplits.filter((r) => r.ticker === ticker.toUpperCase()) } }
+  const settingsRepo = { async getAll() { return { ...settings } } }
   return {
     repos: {
+      runSplitRepo: runSplits.runSplitRepo, priceSplitRepo, splitCalendarRepo: cal.splitCalendarRepo, settingsRepo,
       runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: corrections.repo, captureRepo, ledgerRepo, captureImageRepo, visionReviewRepo,
       notificationRepo: { async insert(_n: unknown) {} },
     } satisfies RepoSurface,
-    _stores: { runs, orders, fills, pending, captures, ledger, corrections: corrections.store, captureImages, visionReviews },
+    _stores: { runSplits, cal, priceSplits, settings, runs, orders, fills, pending, captures, ledger, corrections: corrections.store, captureImages, visionReviews },
   }
 }

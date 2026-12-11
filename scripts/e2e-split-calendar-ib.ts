@@ -119,7 +119,7 @@ async function providerReports(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent
     const before = k.texts().length
     const recorded = await k.recordReported(d3)
     const msgs = k.texts().slice(before)
-    const notice = renderSplitRecorded({ ticker: 'IBSX', effectiveOn: d3, numerator: 2, denominator: 1, replacedOwner: false, ib: [{ id, name }], ibAnswered: [], ibMismatch: [], other: [], nearOwnerSplit: null }, 'en')
+    const notice = renderSplitRecorded({ ticker: 'IBSX', effectiveOn: d3, numerator: 2, denominator: 1, replacedOwner: false, ib: [{ id, name }], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null }, 'en')
     c.ok(recorded.recorded === 1 && recorded.pending === 0 && same((await repos.priceSplitRepo.listForTicker('IBSX')).map((s) => `${s.effectiveOn} ${s.numerator}:${s.denominator} ${s.source}`), [`${d3} 2:1 provider`]), `the report is recorded as the provider's 2:1 split of ${d3}`)
     c.ok(msgs.length === 2 && msgs[0] === notice && msgs[1]!.includes(head(name, 'IBSX', d3)), `the owner is told of the split, then the orders follow, once: ${msgs.length} messages`)
     c.ok(msgs[1]!.includes(t('ib-assumed-split-how', 'en')) && JSON.stringify((k.extras.at(-1)!.extra as any).reply_markup.inline_keyboard).includes(`ib:s:${id}:${d3}`), 'the orders show the split as assumed, with its button')

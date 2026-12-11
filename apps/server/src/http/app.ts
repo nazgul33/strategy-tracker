@@ -6,7 +6,7 @@ import type { OHLCBar } from '@st/market-data'
 import type { BarSize } from '@st/market-data/intraday'
 import type { CollectOutcome, CollectRange } from '../market/price-bars'
 import type { CaptureImageListing } from '../db/repos-vision'
-import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, PriceBarRepo, PriceSplitPendingRepo, PriceSplitRepo, RunRepo, SplitCalendarRepo } from '../domain/repo-types'
+import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, PriceBarRepo, PriceSplitPendingRepo, PriceSplitRepo, RunRepo, RunSplitRepo, SplitCalendarRepo } from '../domain/repo-types'
 import type { IbRepos } from '../domain/ib/repo-types'
 import type { SharedRunRepo, VrRepos } from '../domain/vr/repo-types'
 import type { SimRepoSurface } from '../sim/sim'
@@ -33,6 +33,7 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
   priceSplitPendingRepo: PriceSplitPendingRepo
   priceBarRepo: Pick<PriceBarRepo, 'status' | 'restart' | 'barsOn' | 'simBars' | 'tickers'>
   splitCalendarRepo: Pick<SplitCalendarRepo, 'get' | 'listForTicker' | 'listForTickers' | 'dismiss' | 'restore' | 'watch' | 'acknowledge'>
+  runSplitRepo: RunSplitRepo
   barCoverageRepo: BarCacheRepos['barCoverageRepo']
   settingsRepo: { getAll(): Promise<Record<string, string>>; set(key: string, value: string): Promise<void> }
   poolEditRepo: { insert(input: { runId: number; poolCents: number }): Promise<void> }
@@ -77,9 +78,12 @@ export interface HttpDeps {
   fetchPreMarketPrice?: (ticker: string, date: string) => Promise<bigint | null>
   /** optional: the owner's answer to a refused split calendar (`answerRefusal` over the job's deps); without it POST /api/split-calendar/refusal answers 503 off */
   answerRefusal?: (token: string, kind: 'accept' | 'keep') => Promise<RefusalAnswer>
+  /** optional: what follows an answer to a run's split (`afterSplitAnswer` of the wiring: the run's orders or ladder sent again); a throw is logged and the answer stands */
+  afterSplitAnswer?: (runId: number) => Promise<void>
 }
 
 import { runsRouter } from './routes/runs'
+import { runSplitsRouter } from './routes/run-splits'
 import { fillsRouter } from './routes/fills'
 import { pendingRouter } from './routes/pending'
 import { correctionsRouter } from './routes/corrections'
@@ -114,6 +118,7 @@ export function createApp(deps: HttpDeps): Hono {
   })
   app.get('/api/health', (c) => c.json({ ok: true }))
   app.route('/api', runsRouter(deps))
+  app.route('/api', runSplitsRouter(deps))
   app.route('/api', fillsRouter(deps))
   app.route('/api', pendingRouter(deps))
   app.route('/api', visionReviewRouter(deps))

@@ -2,21 +2,21 @@ import { addBuyFill, applyBuyFill, applySellFill, emptyState, DomainError, parse
 import { feeCents } from '@st/core/money'
 import { ageBuckets } from '@st/strategies'
 import type { BookingDeps, FillBookingDeps, FillRow } from './booking'
+import { applyMrSplit } from './mr-split'
+import type { RunSplitAnswerRow } from './run-split-types'
 import { notifyBookingOutcome } from './booking-notify'
 import { emptiedBuckets, retireLegs, type EmptyCause } from './retire-legs'
 import { matchForcedLeg, type OrderRow } from './sell-match'
 import { withRunLock } from './run-lock'
 import { requireRun } from './require-run'
+import { mrSplitGate } from './split-gate'
 
 // SQL listings carry no ORDER BY, so never trust row-return order: id-ascending
 // is the canonical history order (matches the per-bucket MAX(id) guard in deleteFill).
 const byIdAsc = <T extends { id: number }>(rows: readonly T[]): T[] => [...rows].sort((a, b) => a.id - b.id)
 
-// Cash Model A: the run state is fully derived from the starting pool plus the
-// fill history. Pure — returns a fresh RunState and never mutates the inputs.
-export function rebuildState(fills: readonly FillRow[], poolCents: number, today: ISODate, bucketCount: number): RunState {
-  let state = emptyState(bucketCount)
-  state.cashCents = poolCents
+function replayFills(from: RunState, fills: readonly FillRow[], today: ISODate): RunState {
+  let state = from
   for (const f of byIdAsc(fills)) {
     if (f.side === 'sell') {
       state = applySellFill(state, f.bucketIdx, f.shares, f.price, f.fee, f.filledOn)
@@ -30,6 +30,25 @@ export function rebuildState(fills: readonly FillRow[], poolCents: number, today
     }
   }
   return state
+}
+
+// Cash Model A: the run state is fully derived from the starting pool plus the
+// fill history. Pure — returns a fresh RunState and never mutates the inputs.
+// An answered split (not `none`, not an `auto` with no shares) is applied at its day: the fills dated
+// before it replay by id, then the split (applyMrSplit), then the fills from its day on, up to the next answer.
+export function rebuildState(
+  fills: readonly FillRow[], poolCents: number, today: ISODate, bucketCount: number, answers: readonly RunSplitAnswerRow[] = [],
+): RunState {
+  let state = emptyState(bucketCount)
+  state.cashCents = poolCents
+  let rest = fills
+  for (const a of [...answers].sort((x, y) => (x.effectiveOn < y.effectiveOn ? -1 : x.effectiveOn > y.effectiveOn ? 1 : x.id - y.id))) {
+    if (a.kind === 'none' || !a.sharesAfter) continue
+    state = replayFills(state, rest.filter((f) => f.filledOn < a.effectiveOn), today)
+    rest = rest.filter((f) => f.filledOn >= a.effectiveOn)
+    state = applyMrSplit(state, { effectiveOn: a.effectiveOn, sharesBefore: a.sharesBefore, sharesAfter: a.sharesAfter, cashInLieuCents: a.cashInLieuCents })
+  }
+  return replayFills(state, rest, today)
 }
 
 export interface RebookEdit { fillId: number; shares: number; priceStr: string; feeCents: number | null; filledOn?: ISODate }
@@ -84,6 +103,7 @@ export async function rebookFillUnlocked(
   const run = await requireRun(repos, runId)
   const fee = edit.feeCents === null ? feeCents(price, edit.shares, run.costPpm) : edit.feeCents
   if (!Number.isInteger(fee) || fee < 0) throw new DomainError('invalid-fill')
+  await mrSplitGate(repos, runId, [match.filledOn, edit.filledOn ?? match.filledOn], deps.today)
 
   // Replay the patched history first: an invalid result (e.g. bucket conflicts)
   // surfaces as a DomainError before anything is written. One patch object is
@@ -92,7 +112,7 @@ export async function rebookFillUnlocked(
   const state = await repos.bucketRepo.loadState(runId)
   const patch = { shares: edit.shares, price, fee, ...(edit.filledOn ? { filledOn: edit.filledOn } : {}) }
   const patched = history.map((f) => (f.id === edit.fillId ? { ...f, ...patch } : f))
-  const rebuilt = rebuildState(patched, run.poolCents, deps.today, state.buckets.length)
+  const rebuilt = rebuildState(patched, run.poolCents, deps.today, state.buckets.length, await repos.runSplitRepo.listForRun(runId))
 
   // Read what the retirements need before the first write: a failing read then
   // fails the edit with nothing stored, so a retry can simply repeat it. Only the
@@ -155,9 +175,11 @@ async function deleteFillUnlocked(
   const bucketLast = history.reduce((m, f) => (f.bucketIdx === fill.bucketIdx && f.id > m ? f.id : m), -1)
   if (fill.id !== bucketLast) throw new DomainError('not-last')
 
+  // A delete is how the owner clears the fills a held split waits on, so only an answer refuses it.
+  await mrSplitGate(repos, runId, [fill.filledOn], deps.today, { held: false })
   const run = await requireRun(repos, runId)
   const state = await repos.bucketRepo.loadState(runId)
-  const rebuilt = rebuildState(history.filter((f) => f.id !== fillId), run.poolCents, deps.today, state.buckets.length)
+  const rebuilt = rebuildState(history.filter((f) => f.id !== fillId), run.poolCents, deps.today, state.buckets.length, await repos.runSplitRepo.listForRun(runId))
 
   // As in rebookFillUnlocked: read the orders before the first write.
   const retiring = fill.side === 'buy' && emptiedBuckets(state, rebuilt).includes(fill.bucketIdx)
@@ -204,7 +226,7 @@ async function recalcUnlocked(
   const history = byIdAsc(await repos.fillRepo.listForRun(runId))
   const run = await requireRun(repos, runId)
   const state = await repos.bucketRepo.loadState(runId)
-  const rebuilt = rebuildState(history, run.poolCents, deps.today, state.buckets.length)
+  const rebuilt = rebuildState(history, run.poolCents, deps.today, state.buckets.length, await repos.runSplitRepo.listForRun(runId))
 
   const delta = rebuilt.cashCents - state.cashCents
   await repos.bucketRepo.saveState(runId, rebuilt)

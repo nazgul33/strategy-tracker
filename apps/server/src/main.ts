@@ -7,6 +7,7 @@ import { fetchDailyBarsAndSplits, fetchLastClose, fetchPreMarketPrice } from '@s
 import { fetchSplitCalendar } from '@st/market-data/split-calendar'
 import { applyMigrations, closeDb, getDb } from './db/client'
 import { getRepos } from './db/repos'
+import { ensureSplitHoldFrom } from './wire/split-hold-from'
 import type { DailyChanged } from './db/repos-bars'
 import { ownerBarTickers } from './domain/bar-tickers'
 import { createApp } from './http/app'
@@ -18,6 +19,7 @@ import { askTickerSplits } from './pipeline/ib-day'
 import { runIbStartupPass } from './pipeline/ib-startup'
 import { runIbStartupResend } from './pipeline/ib-startup-resend'
 import { answerRefusal } from './pipeline/split-calendar-refusal'
+import { makeAfterSplitAnswer, makeSplitHoldStart } from './pipeline/split-hold-jobs'
 import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
@@ -31,6 +33,7 @@ import { makeSend } from './wire/send'
 import { makeIbSplitMerge } from './wire/ib-split-merge'
 import { cycleStartsOf } from './wire/split-cycles'
 import { lateAnswer, makeSplitCalendarActions } from './wire/split-calendar-actions'
+import { lateAfterSplitAnswer, makeSplitHoldActions } from './wire/split-hold-actions'
 import { makeSplitNotice } from './wire/split-notice'
 
 async function main(): Promise<void> {
@@ -41,6 +44,8 @@ async function main(): Promise<void> {
   // A changed daily close or high is told to the hook that `dailyChanged` becomes once `dayDeps` is built (set before the jobs and the start-up pass start).
   let dailyChanged: DailyChanged | null = null
   const repos = getRepos(db, { onDailyChanged: (ticker, dates) => dailyChanged?.(ticker, dates) })
+  // The first start after the deploy: a split dated before today holds no mean reversion or VR run.
+  await ensureSplitHoldFrom(repos.settingsRepo, todayEt())
   // The owner's answer to a refused split calendar, ready once `dayDeps` is built; a press before that waits for it.
   const splitCalendarAnswer = lateAnswer()
 
@@ -73,6 +78,10 @@ async function main(): Promise<void> {
   })
   const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })
 
+  // The orders that follow a split answer need `dayDeps`, built after the bot: a press made before then waits for it (`afterSplitAnswer.ready`).
+  const afterSplitAnswer = lateAfterSplitAnswer()
+  const splitHoldActions = makeSplitHoldActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, afterSplitAnswer: afterSplitAnswer.run })
+
   const tg = env.telegram
   if (tg) {
     bot = createBot({
@@ -83,6 +92,7 @@ async function main(): Promise<void> {
       onConfirm: handlers.onConfirm,
       onChoice: handlers.onChoice,
       onIbAction: ibActions.onIbAction,
+      onSplitHold: splitHoldActions.onSplitHold,
       onSplitCalendarAnswer: makeSplitCalendarActions({
         answer: splitCalendarAnswer.answer,
         send,
@@ -108,9 +118,11 @@ async function main(): Promise<void> {
     today: todayEt,
     cycleStarts: cycleStartsOf(repos),
     // An owner's split next to the record is merged first (or the owner is asked), so that the notice does not point at a row that is gone;
-    // the owner is told; then a run that was skipped for a split the calendar listed gets its orders.
+    // the MR and VR runs on the ticker are asked (a quietly recorded split holds them too); the owner is told; then a run that was skipped for a
+    // split the calendar listed gets its orders.
     onRecorded: inOrder('[splits] what follows a recorded split failed:', [
       makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt }),
+      (split, ctx) => makeSplitHoldStart(dayDeps)(split, ctx),
       makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang }),
       makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) }),
     ]),
@@ -142,6 +154,7 @@ async function main(): Promise<void> {
   }
   dailyChanged = makeDailyChangedHook(dayDeps)
   splitCalendarAnswer.ready((tk, k) => answerRefusal(dayDeps, tk, k))
+  afterSplitAnswer.ready(makeAfterSplitAnswer(dayDeps))
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`))
   // A start-up on a trading day between 04:30 and the cutoff runs the IB pass at once; HTTP is served meanwhile (the pass never rejects).
   // After it, whatever it answered, the orders that changed while the server was down are sent again (neither rejects).
@@ -164,6 +177,7 @@ async function main(): Promise<void> {
     askSplits: (ticker, today) => askTickerSplits(dayDeps, ticker, today),
     fetchPreMarketPrice: dayDeps.fetchPreMarketPrice,
     answerRefusal: (tk, k) => answerRefusal(dayDeps, tk, k),
+    afterSplitAnswer: afterSplitAnswer.run,
   })
 
   // web build if `bun run --cwd apps/web build` was run; SPA fallback for deep links

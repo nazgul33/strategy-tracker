@@ -5,12 +5,14 @@ import { progressView } from '@st/strategies'
 import { bucketNo, t as tgT } from '@st/telegram/i18n'
 import { seedRun, manualFill, cancelOrder } from '../../domain/booking'
 import { setRunPool } from '../../domain/pool-edit'
+import { withSplitHold } from '../../domain/run-split-badge'
 import type { RawFill } from '@st/ingest'
 import type { OHLCBar } from '@st/market-data'
 import { jsonBig, type HttpDeps } from '../app'
 import { fillBookingDeps } from '../booking-deps'
 import type { RunStatus } from '../../domain/repo-types'
 import { parseId } from '../params'
+import { isSplitConflict } from '../split-conflict'
 import { broadcastNotice } from '../../wire/broadcast'
 import { MAX_PPM, isValidPpm, isValidCutLossPpm, isValidCostPpm } from '../../domain/ppm'
 import { prevTradingDay, type ISODate } from '@st/calendar'
@@ -50,8 +52,7 @@ function validSeed(seed: any, bucketCount: number): boolean {
 export function runsRouter(deps: HttpDeps): Hono {
   const r = new Hono()
   r.get('/runs', async (c) => {
-    const rows = await deps.repos.runRepo.list()
-    return c.json(rows)
+    return c.json(await withSplitHold(deps.repos, await deps.repos.runRepo.list(), deps.today()))
   })
   r.post('/runs', async (c) => {
     const body = await c.req.json().catch(() => ({}))
@@ -243,7 +244,7 @@ export function runsRouter(deps: HttpDeps): Hono {
     try {
       await manualFill(id, fill, fillBookingDeps(deps))
     } catch (e: any) {
-      if (e instanceof DomainError) return c.json({ error: e.kind }, 422)
+      if (e instanceof DomainError) return c.json({ error: e.kind }, isSplitConflict(e) ? 409 : 422)
       return c.json({ error: e?.message ?? 'error' }, 422)
     }
     return c.json({ ok: true })

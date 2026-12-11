@@ -3,11 +3,11 @@ import { useState } from 'react';
 
 import { vrApi } from '../api.vr';
 import { useAsync } from '../components/hooks';
+import { RunStatusCell } from '../components/RunStatusCell';
 import { VrCreateForm } from '../components/vr/VrCreateForm';
-import { Badge, Button, Card, EmptyNote, ErrorNote, Modal, Spinner, TableWrap, Td, Th } from '../components/ui';
+import { Button, Card, EmptyNote, ErrorNote, Modal, Spinner, TableWrap, Td, Th } from '../components/ui';
 import { centsUsd } from '../format';
 import { useT } from '../i18n';
-import { enumLabelKey, runStatusTone } from '../viewmodels';
 
 export function VrRunsPage() {
   const t = useT();
@@ -64,9 +64,7 @@ export function VrRunsPage() {
                     </a>
                     <div className="font-mono text-[11px] text-muted-foreground">{r.ticker}</div>
                   </Td>
-                  <Td>
-                    <Badge tone={runStatusTone(r.status)}>{t(enumLabelKey('status', r.status))}</Badge>
-                  </Td>
+                  <Td><RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} /></Td>
                   <Td className="text-right tabular-nums">{r.shares}</Td>
                   <Td className="text-right tabular-nums">{centsUsd(r.poolCents)}</Td>
                   <Td className="text-right tabular-nums">{centsUsd(r.vCents)}</Td>

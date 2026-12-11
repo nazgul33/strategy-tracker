@@ -1,7 +1,10 @@
 import type { ISODate } from '@st/core'
 import { DEFAULT_VR_SETTINGS, type VrFormula, type VrSettings } from '@st/strategies/value-rebalancing'
-import type { RunStatus } from '../repo-types'
+import type { PriceSplitRepo, RunStatus, SplitCalendarRepo } from '../repo-types'
 import { isValidCostPpm } from '../ppm'
+import { withSplitHold, type SplitHoldBadge } from '../run-split-badge'
+import { closeThroughAnswers } from '../run-split-prefill'
+import type { RunSplitRepo } from '../run-split-types'
 import { withRunLock } from '../run-lock'
 import type { NewVrRun, VrRepos, VrRunRepo, VrRunRow } from './repo-types'
 import { buildVrDetail, buildVrSummary, lastCloseOf, type VrRunDetail, type VrRunSummary } from './view'
@@ -81,6 +84,10 @@ export function updateVrSettings(repo: Pick<VrRunRepo, 'get' | 'updateSettings'>
 
 export interface VrReadDeps {
   repos: Pick<VrRepos, 'vrRunRepo' | 'vrCycleRepo' | 'vrFillRepo' | 'vrCashRepo' | 'vrPendingRepo'> & {
+    runSplitRepo: Pick<RunSplitRepo, 'listForRun'>
+    priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>
+    splitCalendarRepo: Pick<SplitCalendarRepo, 'listForTicker'>
+    settingsRepo: { getAll(): Promise<Record<string, string>> }
     priceHistoryRepo: { listForTicker(ticker: string): Promise<{ tradeDate: string; close: bigint }[]> }
   }
   today: ISODate
@@ -88,18 +95,23 @@ export interface VrReadDeps {
 
 async function loadParts(run: VrRunRow, deps: VrReadDeps) {
   const r = deps.repos
-  const [fills, moves, cycle, closes, pendingCount] = await Promise.all([
+  const [fills, moves, cycle, closes, pendingCount, answers, splits] = await Promise.all([
     r.vrFillRepo.listForRun(run.id), r.vrCashRepo.listForRun(run.id), r.vrCycleRepo.latest(run.id), r.priceHistoryRepo.listForTicker(run.ticker),
-    r.vrPendingRepo.countPending(run.id),
+    r.vrPendingRepo.countPending(run.id), r.runSplitRepo.listForRun(run.id), r.priceSplitRepo.listForTicker(run.ticker),
   ])
-  return { run, fills, moves, cycle, lastClose: lastCloseOf(closes), pendingCount }
+  // The stored close is read through the run's answers until the provider records the split (C9).
+  const stored = lastCloseOf(closes)
+  const lastClose = stored === null ? null : { date: stored.date, close: closeThroughAnswers(stored, answers, splits, deps.today) }
+  return { run, fills, moves, cycle, lastClose, pendingCount, answers }
 }
 
 export async function loadVrDetail(run: VrRunRow, deps: VrReadDeps): Promise<VrRunDetail> {
   return buildVrDetail({ ...(await loadParts(run, deps)), today: deps.today })
 }
 
-export async function loadVrSummaries(deps: VrReadDeps): Promise<VrRunSummary[]> {
+/** Each summary names the split its run is held for (`splitHold`), or null. */
+export async function loadVrSummaries(deps: VrReadDeps): Promise<(VrRunSummary & { splitHold: SplitHoldBadge | null })[]> {
   const runs = await deps.repos.vrRunRepo.list()
-  return Promise.all(runs.map(async (run) => buildVrSummary(await loadParts(run, deps))))
+  const summaries = await Promise.all(runs.map(async (run) => buildVrSummary(await loadParts(run, deps))))
+  return withSplitHold(deps.repos, summaries, deps.today)
 }

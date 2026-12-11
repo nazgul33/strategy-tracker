@@ -5,6 +5,7 @@ import { rebookFill, deleteFill, recalcRunState } from '../../domain/recompute'
 import type { HttpDeps } from '../app'
 import { fillBookingDeps } from '../booking-deps'
 import { parseId } from '../params'
+import { isSplitConflict } from '../split-conflict'
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -37,7 +38,7 @@ export function fillsRouter(deps: HttpDeps): Hono {
         filledOn: filledOn as ISODate | undefined,
       }, fillBookingDeps(deps))
     } catch (e) {
-      if (e instanceof DomainError) return c.json({ error: e.kind }, 422)
+      if (e instanceof DomainError) return c.json({ error: e.kind }, isSplitConflict(e) ? 409 : 422)
       throw e
     }
     return c.json({ ok: true, deltaCents: edited.deltaCents })
@@ -54,7 +55,7 @@ export function fillsRouter(deps: HttpDeps): Hono {
       // the domain guards per-bucket newness and books the compensating adjust
       deleted = await deleteFill(runId, fillId, fillBookingDeps(deps))
     } catch (e) {
-      if (e instanceof DomainError) return c.json({ error: e.kind }, 422)
+      if (e instanceof DomainError) return c.json({ error: e.kind }, isSplitConflict(e) ? 409 : 422)
       throw e
     }
     return c.json({ ok: true, deletedFillId: deleted.fill.id, deltaCents: deleted.deltaCents })
@@ -69,7 +70,7 @@ export function fillsRouter(deps: HttpDeps): Hono {
     try {
       recalc = await recalcRunState(runId, bookingDeps())
     } catch (e) {
-      if (e instanceof DomainError) return c.json({ error: e.kind }, 422)
+      if (e instanceof DomainError) return c.json({ error: e.kind }, isSplitConflict(e) ? 409 : 422)
       throw e
     }
     return c.json({ ok: true, deltaCents: recalc.deltaCents, fillCount: recalc.fillCount })

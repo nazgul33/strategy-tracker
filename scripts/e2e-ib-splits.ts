@@ -58,7 +58,7 @@ export async function checkProviderSplit(k: IbKit): Promise<void> {
     `the ${earlier.length} closes stored before the split are halved (${px(k.close(D(6)))} -> ${px(half(D(6)))}), and the last close is stored halved: ${px(half(D(7)))}`)
   k.ledger.corrections.push({ id: 1, kind: 'split', effectiveOn: E, ratioNum: 2, ratioDen: 1 })
   const split = k.at(E)
-  const notice = renderSplitRecorded({ ticker: TICKER, effectiveOn: E, numerator: 2, denominator: 1, replacedOwner: false, ib: [{ id, name: NAME }], ibAnswered: [], ibMismatch: [], other: [], nearOwnerSplit: null }, 'en')
+  const notice = renderSplitRecorded({ ticker: TICKER, effectiveOn: E, numerator: 2, denominator: 1, replacedOwner: false, ib: [{ id, name: NAME }], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null }, 'en')
   c.ok(counts.sent === 1 && counts.paused === 0 && msgs.length === 2 && msgs[0] === notice && msgs[1]!.includes(head(E, 1)), `the job tells the owner about the recorded split and sends the day's orders: ${JSON.stringify(counts)}`)
   const line = t('ib-assumed-split', 'en', { num: 2, den: 1, date: E, shares: split.b.shares, avg: px(split.b.avg), sharesBefore: plain.b.shares, avgBefore: px(plain.b.avg) })
   c.ok(msgs[1]!.includes(line) && msgs[1]!.includes(t('ib-assumed-split-how', 'en')), `the orders message explains the assumption: ${line}`)

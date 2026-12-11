@@ -20,6 +20,7 @@ import { pendingMessage } from './capture-pending-message';
 import { makeCaptureRouting } from './capture-route';
 import type { BadExtractEvent, CaptureEvent, CaptureRouteDeps, CaptureStrategy } from './capture-route';
 import { sendBlocks } from './send-blocks';
+import { splitHoldStatusLines } from './split-hold-status';
 import { STRATEGY_LABEL_KEYS } from './strategy-labels';
 import { ibOrdersBlocks, ibStatusBlocks } from './ib-status';
 import { ibCaptureMessage } from './ib-capture-message';
@@ -41,6 +42,8 @@ const CONFIRM_ERROR_KEYS: Record<string, string> = {
   'bucket-not-mergeable': 'confirm-err-bucket-not-mergeable',
   'fill-date-in-future': 'confirm-err-fill-date-in-future',
   'choose-bucket': 'confirm-err-choose-bucket',
+  'split-held': 'confirm-err-split-held',
+  'split-answered': 'confirm-err-split-answered',
 };
 
 export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos {
@@ -209,7 +212,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
 
   async function onStatus(chatId: string): Promise<void> {
     const runs = (await deps.repos.runRepo.list()).filter((r) => r.status === 'active');
-    const blocks: string[] = [];
+    const blocks: string[] = await splitHoldStatusLines(deps.repos, deps.today(), lang);
     for (const run of runs) {
       const st = await deps.repos.bucketRepo.loadState(run.id);
       const lines = [
@@ -239,7 +242,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
   async function onOrders(chatId: string): Promise<void> {
     const date = deps.today();
     const orders = await deps.repos.orderRepo.listForDate(date);
-    const blocks: string[] = [];
+    const blocks: string[] = await splitHoldStatusLines(deps.repos, date, lang);
     if (orders.length > 0) {
       const tickerOf = new Map((await deps.repos.runRepo.list()).map((r) => [r.id, r.ticker]));
       const byRun = new Map<number, string[]>();

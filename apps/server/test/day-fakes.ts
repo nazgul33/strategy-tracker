@@ -7,6 +7,7 @@ import { makeVrFakes } from './vr-fakes'
 import { makeIbFakes } from './ib-fakes'
 import { normTicker } from '../src/db/repos-bars'
 import { makePriceSplitFake } from './price-split-fakes'
+import { makeRunSplitFake } from './run-split-fakes'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
 
 export function makeRepos() {
@@ -36,7 +37,7 @@ export function makeRepos() {
     async listForRunFrom(runId: number, fromDate: string) { return orders.filter((o) => o.runId === runId && o.tradeDate >= fromDate).sort((a, b) => a.id - b.id) },
     async get(id: number) { return orders.find((x) => x.id === id) ?? null },
     async markStale(d: string) { let c = 0; for (const o of orders) if (o.status === 'open' && o.tradeDate < d) { o.status = 'stale'; c++ } return c },
-    async setStatus(id: number, s: OrderStatus, _cancelReason?: string) { const o = orders.find((x) => x.id === id); if (o) o.status = s },
+    async setStatus(id: number, s: OrderStatus, cancelReason?: string) { const o = orders.find((x) => x.id === id); if (o) { o.status = s; if (cancelReason !== undefined) o.cancelReason = cancelReason } },
     async listUnreportedStale(runId: number) { return orders.filter((o) => o.runId === runId && o.status === 'stale' && o.reportedAt === null).sort((a, b) => a.id - b.id) },
     async markReported(ids: number[]) { for (const o of orders) if (ids.includes(o.id)) o.reportedAt = FAKE_CREATED_AT },
   }
@@ -54,10 +55,12 @@ export function makeRepos() {
         .map((r) => ({ ...r, high: r.high ?? null }))
     },
     async oldestDate(ticker: string): Promise<string | null> { return (await priceHistoryRepo.listForTicker(ticker))[0]?.tradeDate ?? null },
+    async latestDate(ticker: string): Promise<string | null> { return (await priceHistoryRepo.listForTicker(ticker)).at(-1)?.tradeDate ?? null },
   }
   const { priceSplits, priceSplitRepo, priceSplitPendingRepo } = makePriceSplitFake(priceHistory, undefined, ibFakes.closeIn, ibFakes.answers)
+  const runSplits = makeRunSplitFake()
   const repos = {
-    ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, priceSplitPendingRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
+    runSplitRepo: runSplits.runSplitRepo, settingsRepo: { getAll: async () => ({}) }, ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, priceSplitPendingRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
     fillRepo: { insert: async (_fill) => {}, async listForRun(_runId) { return [] } },
     pendingRepo: { insert: async (_p) => 1, listPending: async () => [], hasLiveForCapture: async (_captureId) => false, hasConfirmedForCapture: async (_captureId) => false, decide: async (_id, _status, _edited) => false },
     captureRepo: { findByHash: async (_runId, _hash) => null, setStatus: async (_id, _status) => {}, insert: async (_c) => ({ inserted: true, id: 1 }) },
@@ -68,7 +71,7 @@ export function makeRepos() {
   const { runs: vrRuns, cycles: vrCycles, fills: vrFills, cash: vrCash, pending: vrPending } = vrFakes
   const { runs: ibRuns, cycles: ibCycles, fills: ibFills, corrections: ibCorrections, holds: ibHolds, refs: ibRefs, logs: ibLogs } = ibFakes
   return {
-    repos, runs, orders, notifications, priceHistory, priceSplits,
+    repos, runs, orders, notifications, priceHistory, priceSplits, runSplits,
     vr: { runs: vrRuns, cycles: vrCycles, fills: vrFills, cash: vrCash, pending: vrPending },
     ib: { runs: ibRuns, cycles: ibCycles, fills: ibFills, corrections: ibCorrections, holds: ibHolds, refs: ibRefs, logs: ibLogs },
   }

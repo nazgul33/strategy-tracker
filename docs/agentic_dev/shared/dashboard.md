@@ -11,9 +11,10 @@ Runs with status `active` or `paused` of the three strategies; closed runs are n
 
 ## Shares, cash and waiting of each strategy
 - Mean reversion: the shares of every bucket that is not empty (held and force-sell buckets), the run state's `cashCents`, and the number of its waiting pending fills.
-- Value Rebalancing: the shares and the Pool of the VR books (`vrBooks`, the same computation as its own page), and its waiting screenshot rows.
+- Value Rebalancing: the shares and the Pool of the VR books (`vrBooks` through the run's split answers, the same computation as its own page), and its waiting screenshot rows.
+- A mean reversion or VR run's stored close is read through the run's split answers (`closeThroughAnswers`, as of today) until the provider records the split ([the closes through an answer](run-split-holds.md#closes-through-an-answer)), as the VR run page reads it.
 - Infinite Buying: the books of the latest cycle with the assumed fills that count (`sliceOf`, so an early take-profit is included, as on the run page), cash being the books' cash plus the cycle's surplus; the close is read through the recorded splits of the slice (`ibCloseAt`, as of today) so that it is in the books' share basis, as the run page reads it; `waiting` is its number of open assumed days plus its waiting screenshot rows. A run with no cycle counts 0 shares and 0 cash. The IB parts are loaded for the order day of the same instant the expected close is judged at, each live IB run read under its own run lock, one after the other, with its next cycle opened first as a write would open it (`openedParts`; [the cycle](../strategies/ib/states.md#cycle)), so a sell-out booked with no read since counts cycle 2.
-- Code: `apps/server/src/domain/dashboard.ts` (`loadDashboard`), `apps/server/src/domain/ib/read-open.ts` (`openedParts`), `apps/server/src/domain/ib/slice.ts` (`sliceOf`), `apps/server/src/domain/ib/view.ts` (`openDays`)
+- Code: `apps/server/src/domain/dashboard.ts` (`loadDashboard`), `apps/server/src/domain/run-split-prefill.ts` (`closeThroughAnswers`), `apps/server/src/domain/ib/read-open.ts` (`openedParts`), `apps/server/src/domain/ib/slice.ts` (`sliceOf`), `apps/server/src/domain/ib/view.ts` (`openDays`)
 - Tests: `apps/server/test/dashboard-ib.test.ts`
 
 ## Missing, older and behind closes

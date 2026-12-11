@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { RunDetailDto } from '../api.types';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { splitRoute } from '../testing/runSplits';
 
 GlobalRegistrator.register();
 
@@ -56,6 +57,7 @@ describe('RunDetailPage header cost', () => {
   beforeEach(async () => {
     // Sub-resource GETs come before the bare run route: the stub matches by substring.
     installFetchStub([
+      splitRoute(1),
       { url: '/price-history', json: { start: '2026-11-04', bars: [] } },
       { url: '/orders', json: [] },
       { url: '/fills', json: [] },

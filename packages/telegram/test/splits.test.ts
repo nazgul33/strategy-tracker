@@ -5,7 +5,7 @@ const IB = [{ id: 200001, name: 'Tq' }, { id: 200003, name: 'Tq two' }]
 const OTHER = [{ id: 7, name: 'Mr' }, { id: 100002, name: 'Vr' }]
 
 const view = (o: Partial<SplitRecordedView> = {}): SplitRecordedView => ({
-  ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], other: [], nearOwnerSplit: null, ...o,
+  ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1, replacedOwner: false, ib: [], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null, ...o,
 })
 
 const HEAD_EN = 'TQQQ: the provider reports a 2-for-1 split on 2026-12-08. The stored prices were refreshed.'
@@ -18,15 +18,15 @@ const HINT_EN = ' Answer on the run\'s page, or with "Split as assumed" under it
 const HINT_KO = ' 런 페이지에서 답하거나, 다음 주문 메시지 아래의 "가정대로 분할" 버튼으로 답하세요.'
 const IB_EN = `IB runs assume it until you answer: #200001 Tq, #200003 Tq two.${HINT_EN}`
 const IB_KO = `IB 런은 답하기 전까지 분할을 가정합니다: #200001 Tq, #200003 Tq two.${HINT_KO}`
-const OTHER_EN = 'MR and VR runs are not adjusted for splits; check their books: #7 Mr, #100002 Vr.'
-const OTHER_KO = 'MR과 VR 런은 분할을 반영하지 않습니다. 장부를 확인하세요: #7 Mr, #100002 Vr.'
+const HELD_EN = 'MR and VR runs on it are held until you answer: #7 Mr, #100002 Vr. Answer on Telegram or on the run\'s page.'
+const HELD_KO = 'MR과 VR 런은 답하기 전까지 보류됩니다: #7 Mr, #100002 Vr. 텔레그램 또는 런 페이지에서 답하세요.'
 const NONE_EN = 'No active or paused run trades it.'
 const NONE_KO = '이 종목을 거래하는 활성 또는 일시정지 런이 없습니다.'
 
 describe('renderSplitRecorded', () => {
-  test('IB runs and other runs: the head, then one line for each group', () => {
-    expect(renderSplitRecorded(view({ ib: IB, other: OTHER }), 'en')).toBe([HEAD_EN, IB_EN, OTHER_EN].join('\n'))
-    expect(renderSplitRecorded(view({ ib: IB, other: OTHER }), 'ko')).toBe([HEAD_KO, IB_KO, OTHER_KO].join('\n'))
+  test('IB runs and held runs: the head, then one line for each group', () => {
+    expect(renderSplitRecorded(view({ ib: IB, held: OTHER }), 'en')).toBe([HEAD_EN, IB_EN, HELD_EN].join('\n'))
+    expect(renderSplitRecorded(view({ ib: IB, held: OTHER }), 'ko')).toBe([HEAD_KO, IB_KO, HELD_KO].join('\n'))
   })
 
   test('IB runs only: no line about MR and VR runs', () => {
@@ -34,9 +34,9 @@ describe('renderSplitRecorded', () => {
     expect(renderSplitRecorded(view({ ib: IB }), 'ko')).toBe([HEAD_KO, IB_KO].join('\n'))
   })
 
-  test('MR and VR runs only: no line about IB runs', () => {
-    expect(renderSplitRecorded(view({ other: OTHER }), 'en')).toBe([HEAD_EN, OTHER_EN].join('\n'))
-    expect(renderSplitRecorded(view({ other: OTHER }), 'ko')).toBe([HEAD_KO, OTHER_KO].join('\n'))
+  test('held MR and VR runs only: no line about IB runs', () => {
+    expect(renderSplitRecorded(view({ held: OTHER }), 'en')).toBe([HEAD_EN, HELD_EN].join('\n'))
+    expect(renderSplitRecorded(view({ held: OTHER }), 'ko')).toBe([HEAD_KO, HELD_KO].join('\n'))
   })
 
   test('no run: the none line', () => {
@@ -46,12 +46,12 @@ describe('renderSplitRecorded', () => {
 
   test('a record that replaced the owner\'s split has its own head, with every combination below it', () => {
     const replaced = (o: Partial<SplitRecordedView> = {}) => view({ replacedOwner: true, ...o })
-    expect(renderSplitRecorded(replaced({ ib: IB, other: OTHER }), 'en')).toBe([REPLACED_EN, IB_EN, OTHER_EN].join('\n'))
-    expect(renderSplitRecorded(replaced({ ib: IB, other: OTHER }), 'ko')).toBe([REPLACED_KO, IB_KO, OTHER_KO].join('\n'))
+    expect(renderSplitRecorded(replaced({ ib: IB, held: OTHER }), 'en')).toBe([REPLACED_EN, IB_EN, HELD_EN].join('\n'))
+    expect(renderSplitRecorded(replaced({ ib: IB, held: OTHER }), 'ko')).toBe([REPLACED_KO, IB_KO, HELD_KO].join('\n'))
     expect(renderSplitRecorded(replaced({ ib: IB }), 'en')).toBe([REPLACED_EN, IB_EN].join('\n'))
     expect(renderSplitRecorded(replaced({ ib: IB }), 'ko')).toBe([REPLACED_KO, IB_KO].join('\n'))
-    expect(renderSplitRecorded(replaced({ other: OTHER }), 'en')).toBe([REPLACED_EN, OTHER_EN].join('\n'))
-    expect(renderSplitRecorded(replaced({ other: OTHER }), 'ko')).toBe([REPLACED_KO, OTHER_KO].join('\n'))
+    expect(renderSplitRecorded(replaced({ held: OTHER }), 'en')).toBe([REPLACED_EN, HELD_EN].join('\n'))
+    expect(renderSplitRecorded(replaced({ held: OTHER }), 'ko')).toBe([REPLACED_KO, HELD_KO].join('\n'))
     expect(renderSplitRecorded(replaced(), 'en')).toBe([REPLACED_EN, NONE_EN].join('\n'))
     expect(renderSplitRecorded(replaced(), 'ko')).toBe([REPLACED_KO, NONE_KO].join('\n'))
   })
@@ -59,18 +59,18 @@ describe('renderSplitRecorded', () => {
   test('IB runs that already answered, and those that answered with another ratio, each have their line after the assuming runs', () => {
     const answered = [{ id: 200004, name: 'Fixed' }, { id: 200005, name: 'Denied' }]
     const mismatch = [{ id: 200006, name: 'Typed', ratioNum: 3, ratioDen: 2 }, { id: 200007, name: 'Reverse', ratioNum: 1, ratioDen: 4 }]
-    const all = view({ ib: IB, ibAnswered: answered, ibMismatch: mismatch, other: OTHER })
+    const all = view({ ib: IB, ibAnswered: answered, ibMismatch: mismatch, held: OTHER })
     expect(renderSplitRecorded(all, 'en')).toBe([
       HEAD_EN, IB_EN,
       'IB runs that already have an answer for that day keep it: #200004 Fixed, #200005 Denied.',
       'IB runs answered with another ratio. Take the answer back and answer again, or fix shares and price: #200006 Typed (3-for-2), #200007 Reverse (1-for-4).',
-      OTHER_EN,
+      HELD_EN,
     ].join('\n'))
     expect(renderSplitRecorded(all, 'ko')).toBe([
       HEAD_KO, IB_KO,
       '그날에 이미 답이 있는 IB 런은 그 답을 유지합니다: #200004 Fixed, #200005 Denied.',
       '다른 비율로 답한 IB 런이 있습니다. 답을 취소하고 다시 답하거나 수량과 가격을 수정하세요: #200006 Typed (3-for-2), #200007 Reverse (1-for-4).',
-      OTHER_KO,
+      HELD_KO,
     ].join('\n'))
   })
 
@@ -88,11 +88,11 @@ describe('renderSplitRecorded', () => {
   })
 
   test('an owner\'s split recorded nearby is pointed out in the last line', () => {
-    const near = view({ ib: IB, other: OTHER, nearOwnerSplit: '2026-12-07' })
+    const near = view({ ib: IB, held: OTHER, nearOwnerSplit: '2026-12-07' })
     const NEAR_EN = 'A split entered by hand is recorded for 2026-12-07. If it is the same split, take its answers back and remove it, or it counts twice.'
     const NEAR_KO = '직접 입력한 분할이 2026-12-07에 기록되어 있습니다. 같은 분할이라면 그 답을 취소하고 삭제하세요. 그렇지 않으면 두 번 반영됩니다.'
-    expect(renderSplitRecorded(near, 'en')).toBe([HEAD_EN, IB_EN, OTHER_EN, NEAR_EN].join('\n'))
-    expect(renderSplitRecorded(near, 'ko')).toBe([HEAD_KO, IB_KO, OTHER_KO, NEAR_KO].join('\n'))
+    expect(renderSplitRecorded(near, 'en')).toBe([HEAD_EN, IB_EN, HELD_EN, NEAR_EN].join('\n'))
+    expect(renderSplitRecorded(near, 'ko')).toBe([HEAD_KO, IB_KO, HELD_KO, NEAR_KO].join('\n'))
     expect(renderSplitRecorded(view({ nearOwnerSplit: '2026-12-07' }), 'en')).toBe([HEAD_EN, NONE_EN, NEAR_EN].join('\n'))
     expect(renderSplitRecorded(view({ nearOwnerSplit: '2026-12-07' }), 'ko')).toBe([HEAD_KO, NONE_KO, NEAR_KO].join('\n'))
   })
@@ -146,16 +146,16 @@ describe('renderSplitRecorded: refreshed or not, a corrected ratio, older splits
   })
 
   test('on an amendment the assuming runs have split-amended-ib, with the new ratio', () => {
-    const v = view({ amendedFrom: AMEND, ib: IB, other: OTHER })
+    const v = view({ amendedFrom: AMEND, ib: IB, held: OTHER })
     expect(renderSplitRecorded(v, 'en')).toBe([
       AMENDED_EN,
       'IB runs that assumed the split now assume it as 2-for-1, and their books change. An active run whose orders were sent today gets them again, with the replace line, when they changed: #200001 Tq, #200003 Tq two.',
-      OTHER_EN,
+      HELD_EN,
     ].join('\n'))
     expect(renderSplitRecorded(v, 'ko')).toBe([
       AMENDED_KO,
       '분할을 가정하던 IB 런은 이제 2대 1(으)로 가정하며 장부가 바뀝니다. 오늘 주문을 보낸 활성 런은 주문이 바뀌었으면 대체 안내와 함께 다시 받습니다: #200001 Tq, #200003 Tq two.',
-      OTHER_KO,
+      HELD_KO,
     ].join('\n'))
   })
 
@@ -165,7 +165,7 @@ describe('renderSplitRecorded: refreshed or not, a corrected ratio, older splits
     expect(renderSplitRecorded(view({ noneAffected: true }), 'en')).toBe([HEAD_EN, NONE_AFFECTED_EN].join('\n'))
     expect(renderSplitRecorded(view({ noneAffected: true }), 'ko')).toBe([HEAD_KO, NONE_AFFECTED_KO].join('\n'))
     expect(renderSplitRecorded(view({ noneAffected: false }), 'en')).toBe([HEAD_EN, NONE_EN].join('\n'))
-    expect(renderSplitRecorded(view({ noneAffected: true, other: OTHER }), 'en')).toBe([HEAD_EN, OTHER_EN].join('\n'))
+    expect(renderSplitRecorded(view({ noneAffected: true, held: OTHER }), 'en')).toBe([HEAD_EN, HELD_EN].join('\n'))
   })
 
   test('the older line comes last, after the calendar line, and an empty list adds nothing', () => {
@@ -185,5 +185,48 @@ describe('renderSplitRecordedHead', () => {
     expect(renderSplitRecordedHead(view(), 'ko')).toBe(HEAD_KO)
     expect(renderSplitRecordedHead(view({ replacedOwner: true }), 'en')).toBe(REPLACED_EN)
     expect(renderSplitRecordedHead(view({ replacedOwner: true }), 'ko')).toBe(REPLACED_KO)
+  })
+})
+
+describe('renderSplitRecorded, MR and VR runs of G15', () => {
+  const answered = [{ id: 9, name: 'Done' }]
+  const differs = [
+    { run: { id: 7, name: 'Mr' }, answered: '1-for-10', recorded: '1-for-8' },
+    { run: { id: 100002, name: 'Vr' }, answered: '1-for-10 (2026-12-07)', recorded: '1-for-10 (2026-12-08)' },
+  ]
+
+  test('runs that answered keep their answer, one line', () => {
+    expect(renderSplitRecorded(view({ answered }), 'en')).toBe([HEAD_EN, 'MR and VR runs that already answered it keep their answer: #9 Done.'].join('\n'))
+    expect(renderSplitRecorded(view({ answered }), 'ko')).toBe([HEAD_KO, 'MR과 VR 런 중 이미 답한 런은 그 답을 유지합니다: #9 Done.'].join('\n'))
+  })
+
+  test('an answer of another ratio or day has one line for each run', () => {
+    expect(renderSplitRecorded(view({ answerDiffers: differs }), 'en')).toBe([
+      HEAD_EN,
+      '#7 Mr answered 1-for-10, the provider recorded 1-for-8: check the answer.',
+      '#100002 Vr answered 1-for-10 (2026-12-07), the provider recorded 1-for-10 (2026-12-08): check the answer.',
+    ].join('\n'))
+    expect(renderSplitRecorded(view({ answerDiffers: differs }), 'ko')).toBe([
+      HEAD_KO,
+      '#7 Mr: 답변 1-for-10, 가격 제공처 기록 1-for-8. 답을 확인하세요.',
+      '#100002 Vr: 답변 1-for-10 (2026-12-07), 가격 제공처 기록 1-for-10 (2026-12-08). 답을 확인하세요.',
+    ].join('\n'))
+  })
+
+  test('held, answered and differing lines come after the IB lines, and any of them replaces the none line', () => {
+    const all = view({ ib: IB, held: OTHER, answered, answerDiffers: differs.slice(0, 1) })
+    const lines = renderSplitRecorded(all, 'en').split('\n')
+    expect(lines).toHaveLength(5)
+    expect(lines[1]).toBe(IB_EN)
+    expect(lines[2]).toBe(HELD_EN)
+    expect(lines[3]).toStartWith('MR and VR runs that already answered it')
+    expect(lines[4]).toBe('#7 Mr answered 1-for-10, the provider recorded 1-for-8: check the answer.')
+    expect(renderSplitRecorded(view({ answerDiffers: differs.slice(0, 1) }), 'en')).not.toContain(NONE_EN)
+    expect(renderSplitRecorded(view({ answered }), 'en')).not.toContain(NONE_EN)
+  })
+
+  test('the old line that said MR and VR are not adjusted is gone', () => {
+    expect(renderSplitRecorded(view({ held: OTHER }), 'en')).not.toContain('not adjusted')
+    expect(renderSplitRecorded(view({ held: OTHER }), 'ko')).not.toContain('반영하지 않습니다')
   })
 })

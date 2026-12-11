@@ -7,6 +7,7 @@ import { IB_CAPTURE_CATALOG } from './i18n-ib-capture'
 import { IB_TAKE_PROFIT_CATALOG } from './i18n-ib-take-profit'
 import { PRICE_BARS_CATALOG } from './i18n-price-bars'
 import { SPLIT_CALENDAR_CATALOG } from './i18n-split-calendar'
+import { SPLIT_HOLD_CATALOG } from './i18n-split-holds'
 import { SPLITS_CATALOG } from './i18n-splits'
 
 export interface MsgEntry { en: string; ko: string }
@@ -260,10 +261,6 @@ export const CATALOG: Record<string, MsgEntry> = {
     en: 'IB runs answered with another ratio. Take the answer back and answer again, or fix shares and price: {list}.',
     ko: '다른 비율로 답한 IB 런이 있습니다. 답을 취소하고 다시 답하거나 수량과 가격을 수정하세요: {list}.',
   },
-  'split-recorded-other': {
-    en: 'MR and VR runs are not adjusted for splits; check their books: {list}.',
-    ko: 'MR과 VR 런은 분할을 반영하지 않습니다. 장부를 확인하세요: {list}.',
-  },
   'split-recorded-none': { en: 'No active or paused run trades it.', ko: '이 종목을 거래하는 활성 또는 일시정지 런이 없습니다.' },
   'split-recorded-near-owner': {
     en: 'A split entered by hand is recorded for {date}. If it is the same split, take its answers back and remove it, or it counts twice.',
@@ -277,6 +274,7 @@ export const CATALOG: Record<string, MsgEntry> = {
   ...CLOSES_CATALOG,
   ...SPLIT_CALENDAR_CATALOG,
   ...SPLITS_CATALOG,
+  ...SPLIT_HOLD_CATALOG,
 }
 
 export function t(code: string, lang: Lang, params?: Record<string, string | number>): string {

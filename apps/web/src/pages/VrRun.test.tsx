@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { holdNext } from '../testing/holdFetch';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { splitRoute } from '../testing/runSplits';
 import { VR_CYCLE, VR_DETAIL, vrDetail } from '../testing/vr';
 
 GlobalRegistrator.register();
@@ -43,6 +44,7 @@ let cycleGets = 0;
 let noticeGets = 0;
 
 const routes = () => [
+  splitRoute(5),
   { method: 'PATCH' as const, url: '/api/vr/runs/5', status: 200, json: { ok: true } as unknown },
   {
     url: '/cycles',

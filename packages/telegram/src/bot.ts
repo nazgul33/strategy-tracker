@@ -14,6 +14,8 @@ export interface BotDeps {
   onIbAction(chatId: string, cbData: string): Promise<void> | void
   /** A pressed button of the split calendar's refusal question: every callback whose data starts with `sc:`. */
   onSplitCalendarAnswer?(chatId: string, cbData: string): Promise<void> | void
+  /** A pressed button of a split hold question (MR and VR): every callback whose data starts with `sp:`. */
+  onSplitHold?(chatId: string, cbData: string): Promise<void> | void
   onStatus(chatId: string): Promise<void> | void
   onOrders(chatId: string): Promise<void> | void
   /** True when the chat has a parked screenshot: the handler has already replied and the update must have no other effect. */
@@ -117,6 +119,7 @@ export function createBot(deps: BotDeps): Bot {
       await deps.onSplitCalendarAnswer?.(chatId, data)
     } else if (await deps.blocked(chatId)) return
     else if (data.startsWith('ib:')) await deps.onIbAction(chatId, data)
+    else if (data.startsWith('sp:')) await deps.onSplitHold?.(chatId, data)
     else await deps.onConfirm(chatId, data, data.startsWith('yes:'))
   })
 
@@ -183,5 +186,18 @@ export function buildSplitCalendarRefusalKeyboard(token: string, labels: { accep
       { text: labels.accept, callback_data: `sc:a:${token}` as const },
       { text: labels.keep, callback_data: `sc:k:${token}` as const },
     ]] satisfies [[{ text: string; callback_data: `sc:a:${string}` }, { text: string; callback_data: `sc:k:${string}` }]],
+  }
+}
+
+/**
+ * One row for a split hold question: Confirm (`sp:c:<runId>:<day>:<cents>`, the cash in lieu the question shows, which the press must find
+ * unchanged) and No split (`sp:n:<runId>:<day>`); the day is the hold's split day.
+ */
+export function buildSplitHoldKeyboard(runId: number, effectiveOn: string, cashInLieuCents: number, labels: { confirm: string; none: string }) {
+  return {
+    inline_keyboard: [[
+      { text: labels.confirm, callback_data: `sp:c:${runId}:${effectiveOn}:${cashInLieuCents}` },
+      { text: labels.none, callback_data: `sp:n:${runId}:${effectiveOn}` },
+    ]],
   }
 }

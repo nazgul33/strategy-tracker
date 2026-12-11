@@ -99,7 +99,7 @@ export async function checkIbSplitAmend(c: E2eCtx, dayDeps: DayDeps, http: HttpD
     c.ok(same(stored, [`${A(2)} 3:1 provider`]), 'the recorded split reads 3:1')
     c.ok(msgs[0] === renderSplitRecorded({
       ticker: SA, effectiveOn: A(2), numerator: 3, denominator: 1, replacedOwner: false, refreshed: true, amendedFrom: { numerator: 2, denominator: 1 },
-      ib: [{ id, name: NAME }], ibAnswered: [], ibMismatch: [], other: [], nearOwnerSplit: null, older: [],
+      ib: [{ id, name: NAME }], ibAnswered: [], ibMismatch: [], held: [], answerDiffers: [], nearOwnerSplit: null, older: [],
     }, 'en'), 'the notice is the spec\'s text')
 
     // ---- day 3: the day's orders, and nothing of the amendment

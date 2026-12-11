@@ -87,6 +87,18 @@ describe('PendingTable', () => {
     expect(pendingGets()).toBe(2);
   });
 
+  it('a 409 split-held on confirm is worded as the split refusal, not "Already handled", and the row stays without a reload', async () => {
+    stubFetch('split-held');
+    await renderTable(root);
+
+    await clickConfirm();
+
+    expect(container.textContent).toContain('The run is held for a split. Answer the split first.');
+    expect(container.textContent).not.toContain('Already handled');
+    expect(pendingGets()).toBe(1);
+    expect(container.textContent).toContain('AAPL');
+  });
+
   const confirmErrors: Array<[string, string]> = [
     ['no-bucket-for-sell', 'No held bucket can cover this sell — check the share count.'],
     ['no-empty-bucket', 'No empty bucket left in this run — free one up first.'],

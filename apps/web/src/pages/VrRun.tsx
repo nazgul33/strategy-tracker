@@ -8,6 +8,7 @@ import { useAsync } from '../components/hooks';
 import { UploadDialog } from '../components/forms/UploadDialog';
 import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
 import { NotificationsPanel } from '../components/RunPanels';
+import { SplitHoldBanner } from '../components/SplitHoldBanner';
 import { Badge, Button, Card, ErrorNote, Modal, Spinner } from '../components/ui';
 import { VrCashPanel } from '../components/vr/VrCashPanel';
 import { VrCyclesPanel } from '../components/vr/VrCyclesPanel';
@@ -123,6 +124,8 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       </div>
 
       {actionError !== null && <ErrorNote message={actionError} />}
+
+      <SplitHoldBanner key={panelKey} runId={id} closed={run.status === 'closed'} onChanged={() => { setPanelKey((k) => k + 1); return reload(); }} />
 
       <Card>
         <VrSummary detail={data} />

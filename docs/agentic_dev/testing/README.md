@@ -9,7 +9,7 @@ The commands and the matrix (which suites need the test MariaDB) are in the "Com
 | File | Covers | Main code |
 | --- | --- | --- |
 | [unit-and-db.md](unit-and-db.md) | What `bun test` runs, the DB-gated suites and the ones that make scratch databases, the server test-file name groups by area, server fakes, contract cases and fixtures, the web test fixtures. | `apps/server/test/`, `apps/web/src/testing/` |
-| [e2e-mr-vr.md](e2e-mr-vr.md) | The smoke's shared context, bot handlers and photo helper; its steps before Infinite Buying: the mean-reversion opening, cut-loss, order types, sim drafts, screenshot retention, web upload, the deterministic sim, VR, VR screenshots, the dashboard, the closes story. | `scripts/e2e.ts`, `scripts/e2e-ctx.ts` |
+| [e2e-mr-vr.md](e2e-mr-vr.md) | The smoke's shared context, bot handlers and photo helper; its steps before Infinite Buying: the mean-reversion opening, cut-loss, order types, sim drafts, screenshot retention, web upload, the deterministic sim, VR, VR screenshots, the dashboard, the closes story, the split hold stories. | `scripts/e2e.ts`, `scripts/e2e-ctx.ts` |
 | [e2e-ib.md](e2e-ib.md) | The order of the fourteen Infinite Buying steps, the IB kit, and the IBTQ (orders, reverse mode, splits, cycles), IBAQ (assumed fills), IBCP (screenshot intake), IBOS (a sell-out over assumed buys), IBFE (a fraction's cash at a cycle's end) and IBCL (a closed run as a record) stories. | `scripts/e2e-ib-stories.ts`, `scripts/e2e-ib-kit.ts` |
 | [e2e-ib-more.md](e2e-ib-more.md) | Infinite Buying steps 5 to 11: IBCN (the candles), IBRV (the reverse threshold), IBPT (the price trigger and the cash correction), IBFV (fills against assumed days), IBSM (a split on its own morning), IBSA (a corrected split ratio), IBDL (an undelivered orders message). | `scripts/e2e-ib-candles.ts`, `scripts/e2e-ib-fills.ts` |
 | [e2e-candles.md](e2e-candles.md) | The candle story's order, intraday candles (CNDA to CNDE, holds and "Start again"), the split recorder (SRA, SRB: older splits summed up, a pending split retried, the daily sweep, a corrected ratio), candles for simulations (SIMA, SIMB: collect, removal notice, removal) and IBSC (Infinite Buying on candles in other terms, a closed morning). | `scripts/e2e-price-bars.ts`, `scripts/e2e-bar-use.ts` |
@@ -43,6 +43,9 @@ The order `scripts/e2e.ts` runs:
 | 16 | IBSC: candles that disagree with the stored prices are dropped, a take-profit withdrawn, and a closed morning sends no IB orders and one message | `scripts/e2e-ib-safe-candles.ts` | [e2e-candles.md](e2e-candles.md#ibsc-candles-in-other-terms-and-a-closed-morning) |
 | 17 | CHLT: a ticker whose candle fetches fail (`failing` after four runs, one message), held for changed terms, released and told once | `scripts/e2e-candle-health.ts` | [e2e-candles-health.md](e2e-candles-health.md#chlt-a-failing-ticker-and-a-recovered-one) |
 | 18 | RFZ: the split calendar's refusal of a list that lacks 8 of 13 upcoming rows, Keep, a stale press, Accept, the entries turning gone (called by step 17) | `scripts/e2e-split-calendar-refusal.ts` | [e2e-candles-health.md](e2e-candles-health.md#rfz-the-split-calendars-refusal) |
+| 19 | SHMR and SHVR (G15): a mean-reversion run held for a listed 1-for-10 split and a VR run held for a recorded 4-for-1 split, answered on Telegram and on the web | `scripts/e2e-split-holds.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#the-split-hold-stories) |
+
+`scripts/e2e.ts` calls steps 16, 17 and 19 as one line, through `scripts/e2e-last-steps.ts` (`checkLastSteps`), so that the file stays under its size.
 
 Each story's fakes (the price provider, the chart endpoint, the split calendar's list) are described with the story.
 - Code: `scripts/e2e.ts` (`main`), `scripts/e2e-ctx.ts` (`ok`, `checksPassed`)

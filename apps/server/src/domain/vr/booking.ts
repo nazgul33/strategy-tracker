@@ -1,14 +1,17 @@
 import { DomainError, type ISODate } from '@st/core'
 import { centsFromUsd, feeCents, parseUsd } from '@st/core/money'
-import { vrBooks, type VrCashKind, type VrCashMove } from '@st/strategies/value-rebalancing'
+import { vrBooks, type VrCashKind, type VrCashMove, type VrFill, type VrSplit } from '@st/strategies/value-rebalancing'
+import type { SplitHoldRepos } from '../run-split-hold'
 import { withRunLock } from '../run-lock'
+import { vrSplitGate } from '../split-gate'
 import { isInt32 } from './runs'
-import type { VrCashMoveRow, VrCashPatch, VrFillPatch, VrFillRow, VrRepos, VrRunRow } from './repo-types'
+import type { VrCashMoveRow, VrCashPatch, VrFillPatch, VrRepos, VrRunRow } from './repo-types'
+import { vrSplitsOf } from './split-read'
 
 export class VrNotFoundError extends Error {}
 
 export interface VrBookingDeps {
-  repos: Pick<VrRepos, 'vrFillRepo' | 'vrCashRepo'>
+  repos: Pick<VrRepos, 'vrFillRepo' | 'vrCashRepo'> & SplitHoldRepos
   today: ISODate
 }
 
@@ -49,18 +52,22 @@ export function parseVrFillBody(body: any, costPpm: number): VrFillPatch {
   return { side, shares, price, fee, filledOn: body.filledOn }
 }
 
-function sharesTotal(rows: Pick<VrFillRow, 'side' | 'shares'>[]): number {
-  return rows.reduce((n, f) => n + (f.side === 'buy' ? f.shares : -f.shares), 0)
-}
+const engineFills = (rows: readonly VrFillPatch[]): VrFill[] => rows.map((f) => ({ side: f.side, shares: f.shares, price: f.price, feeCents: f.fee, filledOn: f.filledOn }))
 
-function checkTotal(rows: Pick<VrFillRow, 'side' | 'shares'>[]): void {
-  if (sharesTotal(rows) < 0) throw new DomainError('vr-negative-shares')
+/** The shares must not go below 0, read through the run's answers: the balance an answer sets plus the fills dated on or after its day. */
+function checkTotal(rows: readonly VrFillPatch[], splits: readonly VrSplit[]): void {
+  try {
+    if (vrBooks(engineFills(rows), [], splits).shares < 0) throw new DomainError('vr-negative-shares')
+  } catch (e) {
+    if (e instanceof RangeError) throw new DomainError('vr-too-large')
+    throw e
+  }
 }
 
 /** The books of the would-be entries must stay inside the safe integer range, or every read of the run would answer 500. */
-function checkBooks(fills: VrFillPatch[], moves: VrCashMove[]): void {
+function checkBooks(fills: readonly VrFillPatch[], moves: VrCashMove[], splits: readonly VrSplit[]): void {
   try {
-    vrBooks(fills.map((f) => ({ side: f.side, shares: f.shares, price: f.price, feeCents: f.fee, filledOn: f.filledOn })), moves)
+    vrBooks(engineFills(fills), moves, splits)
   } catch (e) {
     if (e instanceof RangeError) throw new DomainError('vr-too-large')
     throw e
@@ -71,40 +78,53 @@ function checkFillDate(patch: VrFillPatch, deps: VrBookingDeps): void {
   if (patch.filledOn > deps.today) throw new DomainError('fill-date-in-future')
 }
 
-/** The date, share and books checks a new fill gets. Call inside the run lock. */
-export async function checkNewVrFill(runId: number, patch: VrFillPatch, deps: VrBookingDeps): Promise<void> {
+/** The split gate of a write that touches fills dated `dates`; answers the splits the run's answers make, for the books the write is checked against. */
+const gate = async (run: VrRunRow, dates: ISODate[], deps: VrBookingDeps, opts: { held?: boolean } = {}): Promise<VrSplit[]> =>
+  vrSplitsOf(await vrSplitGate(deps.repos, run, dates, deps.today, opts))
+
+/** A cash move is money and is never gated; its books are read through the answers as the run's page reads them. */
+const splitsOf = async (run: VrRunRow, deps: VrBookingDeps): Promise<VrSplit[]> => vrSplitsOf(await deps.repos.runSplitRepo.listForRun(run.id))
+
+/** The date, split gate, share and books checks a new fill gets. Call inside the run lock. */
+export async function checkNewVrFill(run: VrRunRow, patch: VrFillPatch, deps: VrBookingDeps): Promise<void> {
   checkFillDate(patch, deps)
-  const rows = [...(await deps.repos.vrFillRepo.listForRun(runId)), patch]
-  checkTotal(rows)
-  checkBooks(rows, await deps.repos.vrCashRepo.listForRun(runId))
+  const splits = await gate(run, [patch.filledOn], deps)
+  const rows = [...(await deps.repos.vrFillRepo.listForRun(run.id)), patch]
+  checkTotal(rows, splits)
+  checkBooks(rows, await deps.repos.vrCashRepo.listForRun(run.id), splits)
 }
 
 export async function addVrFill(run: VrRunRow, body: unknown, deps: VrBookingDeps): Promise<number> {
   const patch = parseVrFillBody(body, run.costPpm)
   return withRunLock(run.id, async () => {
-    await checkNewVrFill(run.id, patch, deps)
+    await checkNewVrFill(run, patch, deps)
     return deps.repos.vrFillRepo.insert({ runId: run.id, ...patch, source: 'manual' })
   })
 }
 
 export async function editVrFill(run: VrRunRow, fillId: number, body: unknown, deps: VrBookingDeps): Promise<void> {
   await withRunLock(run.id, async () => {
-    if (!(await deps.repos.vrFillRepo.get(run.id, fillId))) throw new VrNotFoundError()
+    const old = await deps.repos.vrFillRepo.get(run.id, fillId)
+    if (!old) throw new VrNotFoundError()
     const patch = parseVrFillBody(body, run.costPpm)
     checkFillDate(patch, deps)
+    const splits = await gate(run, [old.filledOn, patch.filledOn], deps)
     const rows = (await deps.repos.vrFillRepo.listForRun(run.id)).map((f) => (f.id === fillId ? patch : f))
-    checkTotal(rows)
-    checkBooks(rows, await deps.repos.vrCashRepo.listForRun(run.id))
+    checkTotal(rows, splits)
+    checkBooks(rows, await deps.repos.vrCashRepo.listForRun(run.id), splits)
     await deps.repos.vrFillRepo.update(run.id, fillId, patch)
   })
 }
 
 export async function deleteVrFill(run: VrRunRow, fillId: number, deps: VrBookingDeps): Promise<void> {
   await withRunLock(run.id, async () => {
-    if (!(await deps.repos.vrFillRepo.get(run.id, fillId))) throw new VrNotFoundError()
+    const old = await deps.repos.vrFillRepo.get(run.id, fillId)
+    if (!old) throw new VrNotFoundError()
+    // A held run may delete: it is how the owner clears the fills an answer waits on; only an answer refuses.
+    const splits = await gate(run, [old.filledOn], deps, { held: false })
     const rows = (await deps.repos.vrFillRepo.listForRun(run.id)).filter((f) => f.id !== fillId)
-    checkTotal(rows)
-    checkBooks(rows, await deps.repos.vrCashRepo.listForRun(run.id))
+    checkTotal(rows, splits)
+    checkBooks(rows, await deps.repos.vrCashRepo.listForRun(run.id), splits)
     await deps.repos.vrFillRepo.deleteById(run.id, fillId)
   })
 }
@@ -126,7 +146,7 @@ export async function addVrCash(run: VrRunRow, body: unknown, deps: VrBookingDep
   const patch = parseCashFields(kind, body, deps)
   if (kind === 'open') throw new DomainError('vr-open-required')
   return withRunLock(run.id, async () => {
-    checkBooks(await deps.repos.vrFillRepo.listForRun(run.id), [...(await deps.repos.vrCashRepo.listForRun(run.id)), { kind, ...patch }])
+    checkBooks(await deps.repos.vrFillRepo.listForRun(run.id), [...(await deps.repos.vrCashRepo.listForRun(run.id)), { kind, ...patch }], await splitsOf(run, deps))
     return deps.repos.vrCashRepo.insert({ runId: run.id, kind, ...patch, cycleId: null })
   })
 }
@@ -137,7 +157,7 @@ export async function editVrCash(run: VrRunRow, cashId: number, body: unknown, d
     if (!move) throw new VrNotFoundError()
     const patch = parseCashFields(move.kind, body, deps)
     const moves = await deps.repos.vrCashRepo.listForRun(run.id)
-    checkBooks(await deps.repos.vrFillRepo.listForRun(run.id), moves.map((m) => (m.id === cashId ? { kind: m.kind, ...patch } : m)))
+    checkBooks(await deps.repos.vrFillRepo.listForRun(run.id), moves.map((m) => (m.id === cashId ? { kind: m.kind, ...patch } : m)), await splitsOf(run, deps))
     await deps.repos.vrCashRepo.update(run.id, cashId, patch)
   })
 }
@@ -148,7 +168,7 @@ export async function deleteVrCash(run: VrRunRow, cashId: number, deps: VrBookin
     if (!move) throw new VrNotFoundError()
     if (move.kind === 'open') throw new DomainError('vr-open-required')
     const moves = (await deps.repos.vrCashRepo.listForRun(run.id)).filter((m) => m.id !== cashId)
-    checkBooks(await deps.repos.vrFillRepo.listForRun(run.id), moves)
+    checkBooks(await deps.repos.vrFillRepo.listForRun(run.id), moves, await splitsOf(run, deps))
     await deps.repos.vrCashRepo.deleteById(run.id, cashId)
   })
 }

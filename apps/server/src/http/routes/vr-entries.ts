@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono'
 import { DomainError } from '@st/core'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
+import { isSplitConflict } from '../split-conflict'
 import { addVrCash, addVrFill, deleteVrCash, deleteVrFill, editVrCash, editVrFill, VrNotFoundError, type VrBookingDeps } from '../../domain/vr/booking'
 import type { VrRunRow } from '../../domain/vr/repo-types'
 import { cashView, fillView } from '../../domain/vr/view'
@@ -15,7 +16,7 @@ export async function vrRunParam(deps: HttpDeps, raw: string): Promise<VrRunRow 
 
 export function vrFail(c: Context, e: unknown) {
   if (e instanceof VrNotFoundError) return c.json(NOT_FOUND, 404)
-  if (e instanceof DomainError) return c.json({ error: e.kind }, e.kind === 'vr-not-pending' ? 409 : 422)
+  if (e instanceof DomainError) return c.json({ error: e.kind }, e.kind === 'vr-not-pending' || isSplitConflict(e) ? 409 : 422)
   throw e
 }
 

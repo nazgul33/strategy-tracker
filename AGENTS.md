@@ -104,7 +104,7 @@ The NYSE calendar is committed static data (`NYSE_YEARS` in `packages/calendar/s
 - No source file > ~300 lines; split by responsibility; no flat god-modules.
 - `packages/*` never import `apps/*`.
 - Money via `@st/core/money` bigint myriadths — never float; cost in integer ppm.
-- Strategy-specific tables carry a prefix (`mr_` mean reversion; `vr_` value rebalancing; `ib_` infinite buying). Shared tables: `strategy_runs`, `captures`, `capture_images`, `capture_choices`, `notifications`, `settings`, `price_history`, `price_splits`, `price_split_pending`, `price_bars`, `price_bar_tickers`, `split_calendar`, `bar_coverage`.
+- Strategy-specific tables carry a prefix (`mr_` mean reversion; `vr_` value rebalancing; `ib_` infinite buying). Shared tables: `strategy_runs`, `captures`, `capture_images`, `capture_choices`, `notifications`, `settings`, `price_history`, `price_splits`, `price_split_pending`, `price_bars`, `price_bar_tickers`, `split_calendar`, `run_split_answers`, `run_split_asks`, `bar_coverage`.
 - All user-facing copy via en/ko catalogs.
 - Schedules in `America/New_York`.
 - `fetch` always injectable for tests.

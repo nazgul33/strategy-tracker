@@ -5,6 +5,7 @@ import { ctxOf } from './recorded-ctx'
 describe('makeSplitNotice', () => {
   test('names the IB runs and the MR and VR runs of the ticker, active and paused only', async () => {
     const s = setup({
+      hold: {},
       mr: [
         { id: 3, name: 'Mr paused', ticker: 'TQQQ', status: 'paused' },
         { id: 1, name: 'Mr active', ticker: 'TQQQ', status: 'active' },
@@ -27,7 +28,7 @@ describe('makeSplitNotice', () => {
     expect(s.sent).toEqual([['c1', [
       HEAD,
       `IB runs assume it until you answer: #200001 Ib active, #200003 Ib paused.${HINT}`,
-      'MR and VR runs are not adjusted for splits; check their books: #1 Mr active, #3 Mr paused, #100001 Vr active.',
+      'MR and VR runs on it are held until you answer: #1 Mr active, #3 Mr paused, #100001 Vr active. Answer on Telegram or on the run\'s page.',
     ].join('\n')]])
   })
 
@@ -70,6 +71,7 @@ describe('makeSplitNotice', () => {
 
   test('tickers are compared trimmed and upper-cased on both sides, and the notice shows the ticker that way', async () => {
     const s = setup({
+      hold: {},
       mr: [{ id: 1, name: 'Mr', ticker: ' tqqq', status: 'active' }],
       ib: [{ id: 200001, name: 'Ib', ticker: 'Tqqq ', status: 'paused' }],
     })
@@ -77,16 +79,16 @@ describe('makeSplitNotice', () => {
     expect(s.sent).toEqual([['c1', [
       HEAD,
       `IB runs assume it until you answer: #200001 Ib.${HINT}`,
-      'MR and VR runs are not adjusted for splits; check their books: #1 Mr.',
+      'MR and VR runs on it are held until you answer: #1 Mr. Answer on Telegram or on the run\'s page.',
     ].join('\n')]])
   })
 
   test('a record that replaced the owner\'s split says so', async () => {
-    const s = setup({ vr: [{ id: 100001, name: 'Vr', ticker: 'TQQQ', status: 'active' }] })
+    const s = setup({ hold: {}, vr: [{ id: 100001, name: 'Vr', ticker: 'TQQQ', status: 'active' }] })
     await s.notice({ ...SPLIT, numerator: 1, denominator: 4 }, ctxOf(true))
     expect(s.sent).toEqual([['c1', [
       'TQQQ: the provider now reports a 1-for-4 split on 2026-12-08. It replaces the split entered by hand. The stored prices were refreshed.',
-      'MR and VR runs are not adjusted for splits; check their books: #100001 Vr.',
+      'MR and VR runs on it are held until you answer: #100001 Vr. Answer on Telegram or on the run\'s page.',
     ].join('\n')]])
   })
 
@@ -108,6 +110,7 @@ describe('makeSplitNotice', () => {
 
     test('no answer, an answer that stands, and a split answer with another ratio each get their line, in that order', async () => {
       const s = setup({
+        hold: {},
         mr: [{ id: 1, name: 'Mr', ticker: 'TQQQ', status: 'active' }],
         ib: [ib(200006, 'Same ratio'), ib(200005, 'Other ratio', 'paused'), ib(200004, 'Denied'), ib(200003, 'Fixed'), ib(200002, 'Closed', 'closed'), ib(200001, 'Open')],
         corrections: {
@@ -124,7 +127,7 @@ describe('makeSplitNotice', () => {
         `${ASSUME}#200001 Open.${HINT}`,
         `${KEEP}#200003 Fixed, #200004 Denied, #200006 Same ratio.`,
         `${MISMATCH}#200005 Other ratio (3-for-2).`,
-        'MR and VR runs are not adjusted for splits; check their books: #1 Mr.',
+        'MR and VR runs on it are held until you answer: #1 Mr. Answer on Telegram or on the run\'s page.',
       ].join('\n')]])
       // a closed run is not listed, so its corrections are not read
       expect([...s.correctionReads].sort()).toEqual([200001, 200003, 200004, 200005, 200006])
@@ -204,10 +207,18 @@ describe('makeSplitNotice', () => {
 })
 
 // main() has no seam to inject a fake recorder, so the wiring is pinned on the source: the notice first, then the IB orders step, in order.
-test('main gives the split recorder the merge step first, then the notice, with the allowed chats, the send and the bot\'s language, and then the IB orders step', async () => {
+test('main gives the split recorder the merge step first, then the MR and VR hold step, then the notice, with the allowed chats, the send and the bot\'s language, and then the IB orders step', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
   const merge = 'makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt })'
+  const hold = '(split, ctx) => makeSplitHoldStart(dayDeps)(split, ctx)'
   const notice = 'makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang })'
   const after = 'makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })'
-  expect(src).toContain(`onRecorded: inOrder('[splits] what follows a recorded split failed:', [\n      ${merge},\n      ${notice},\n      ${after},\n    ])`)
+  expect(src).toContain(`onRecorded: inOrder('[splits] what follows a recorded split failed:', [\n      ${merge},\n      ${hold},\n      ${notice},\n      ${after},\n    ])`)
+})
+
+test('main hands what follows a split answer to the web routes and to the Telegram buttons', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  expect(src).toContain('const afterSplitAnswer = lateAfterSplitAnswer()')
+  expect(src).toContain('today: todayEt, afterSplitAnswer: afterSplitAnswer.run })')
+  expect(src).toContain('answerRefusal: (tk, k) => answerRefusal(dayDeps, tk, k),\n    afterSplitAnswer: afterSplitAnswer.run,\n  })')
 })

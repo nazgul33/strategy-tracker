@@ -18,6 +18,7 @@ import { UploadDialog, type UploadCloseOutcome } from '../components/forms/Uploa
 import { RunHeader } from '../components/RunHeader';
 import { FillsPanel, NotificationsPanel, OrdersPanel } from '../components/RunPanels';
 import { RunHistory } from '../components/RunHistory';
+import { SplitHoldBanner } from '../components/SplitHoldBanner';
 import {
   Button,
   Card,
@@ -133,6 +134,8 @@ export function RunDetailPage({
       />
 
       {actionError !== null && <ErrorNote message={actionError} />}
+
+      <SplitHoldBanner key={panelKey} runId={id} closed={run.status === 'closed'} onChanged={() => { setPanelKey((k) => k + 1); return reload(); }} />
 
       <Card>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">

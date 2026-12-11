@@ -5,12 +5,15 @@ import type { CorrectionRepo } from './correction-types'
 import type { OrderRow } from './sell-match'
 import type { IbRepos } from './ib/repo-types'
 import type { PriceSplitPendingRepo, PriceSplitRepo } from './repo-types-splits'
+import type { RunSplitRepo } from './run-split-types'
 import type { PriceBarRepo } from './repo-types-price-bars'
 import type { SplitCalendarRepo } from './split-calendar-types'
 import type { VrRepos } from './vr/repo-types'
 import type { ReviewedPendingRow, VisionReviewInsert, VisionReviewRow } from './vision-review'
 
 export type { SplitCalendarRow, SplitCalendarRepo } from './split-calendar-types'
+export { SPLIT_HOLD_FROM } from './run-split-types'
+export type { NewRunSplitAnswer, RunSplitAnswerRow, RunSplitRepo, SplitAnswerKind } from './run-split-types'
 export type { BarSource, DayBar, HoldEvidence, PriceBarRepo, PriceBarStatusRow, SimBar } from './repo-types-price-bars'
 export type {
   NewPendingSplit, NewPriceSplit, PendingSplitRow, PriceSplitPendingRepo, PriceSplitRepo, PriceSplitRow, Ratio, SplitWrite, SplitWriteOutcome,
@@ -159,6 +162,11 @@ export interface RepoSurface {
   }
   ledgerRepo: LedgerRepo
   notificationRepo: Pick<NotificationRepo, 'insert'>
+  /** The split gate of a booking path reads the run's answers, the splits and the calendar of its ticker and the hold day (`SplitHoldRepos`). */
+  runSplitRepo: RunSplitRepo
+  priceSplitRepo: Pick<PriceSplitRepo, 'listForTicker'>
+  splitCalendarRepo: Pick<SplitCalendarRepo, 'listForTicker'>
+  settingsRepo: { getAll(): Promise<Record<string, string>> }
 }
 
 /** What the morning pipeline needs beyond RepoSurface. */
@@ -168,6 +176,8 @@ export interface DayRepoSurface extends RepoSurface, VrRepos, IbRepos {
     listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint; high: bigint | null }[]>
     /** The first stored day of the ticker, null when it has none. */
     oldestDate(ticker: string): Promise<string | null>
+    /** The newest stored day of the ticker, null when it has none: a split question's pre-fill reads that close. */
+    latestDate(ticker: string): Promise<string | null>
   }
   priceSplitRepo: PriceSplitRepo
   priceSplitPendingRepo: PriceSplitPendingRepo

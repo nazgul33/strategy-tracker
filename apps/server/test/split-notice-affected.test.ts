@@ -8,8 +8,9 @@ import { ctxOf } from './recorded-ctx'
 const run = (id: number, name: string, extra: Partial<Run> = {}): Run => ({ id, name, ticker: 'TQQQ', status: 'active', ...extra })
 
 describe('makeSplitNotice: the runs a split does not touch are left out', () => {
-  test('an IB run whose latest cycle began after the split and an MR run created after it are left out', async () => {
+  test('an IB run whose latest cycle began after the split and an MR or VR run created on or after it are left out', async () => {
     const s = setup({
+      hold: {},
       ib: [run(200001, 'Ib new cycle'), run(200002, 'Ib old cycle'), run(200003, 'Ib on the day'), run(200004, 'Ib no cycle')],
       cycles: { 200001: '2026-12-09', 200002: '2026-12-01', 200003: '2026-12-08' },
       mr: [run(1, 'Mr new', { createdAt: '2026-12-09T14:00:00Z' }), run(2, 'Mr same day', { createdAt: '2026-12-08T01:00:00Z' }), run(3, 'Mr unknown')],
@@ -19,7 +20,7 @@ describe('makeSplitNotice: the runs a split does not touch are left out', () => 
     expect(s.sent).toEqual([['c1', [
       HEAD,
       `IB runs assume it until you answer: #200002 Ib old cycle, #200003 Ib on the day, #200004 Ib no cycle.${HINT}`,
-      'MR and VR runs are not adjusted for splits; check their books: #2 Mr same day, #3 Mr unknown, #100002 Vr old.',
+      'MR and VR runs on it are held until you answer: #3 Mr unknown, #100002 Vr old. Answer on Telegram or on the run\'s page.',
     ].join('\n')]])
   })
 
