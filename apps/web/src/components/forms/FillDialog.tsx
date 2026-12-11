@@ -1,14 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import { api, ungroupUsd, usdFeeOrNull, usdOrNull, type FillUpdatePayload, type ManualFillInput } from '../../api';
+import { api } from '../../api';
 import { autoFeeUsd } from '../../autofee';
 import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
-import { centsToUsdText, isoDate, priceInputValue, todayIso, usdTextToCents } from '../../format';
+import { centsToUsdText, isoDate, priceInputValue, todayIso } from '../../format';
 import type { FillDto, HeldBucketDto } from '../../api.types';
 import { RecalcResultModal, type RecalcResult } from '../RecalcSummary';
 import { Button, Field, Input, Modal, Select } from '../ui';
 import { BucketSelect } from './BucketSelect';
 import { FillDeleteStep } from './FillDeleteStep';
+import { buildManualInput, buildUpdatePayload } from './fillDialogInput';
 
 // Kept as an export of this module for its existing importers; the derivation itself
 // is shared with the pending-fill rows.
@@ -75,57 +76,23 @@ export function FillDialog({
     e.preventDefault();
     if (busy) return;
     setError(null);
-    let payload: FillUpdatePayload | null = null;
-    let input: ManualFillInput | null = null;
+    const fields = { side, bucket, shares, price, fee, filledOn };
+    let send: () => Promise<number | undefined>;
     if (fill) {
-      // Client guards mirroring PUT /runs/:id/fills/:fillId (cents payloads).
-      const priceCents = usdTextToCents(ungroupUsd(price));
-      if (priceCents === null) {
-        setError(t('manualInvalidPrice'));
-        return;
-      }
-      if (!Number.isInteger(Number(shares)) || Number(shares) <= 0) {
-        setError(t('manualInvalidQty'));
-        return;
-      }
-      const feeCentsVal = fee.trim() === '' ? null : usdTextToCents(fee);
-      if (fee.trim() !== '' && feeCentsVal === null) {
-        setError(t('manualInvalidFee'));
-        return;
-      }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(filledOn)) {
-        setError(t('manualInvalidDate'));
-        return;
-      }
-      payload = { qty: Number(shares), priceCents, feeCents: feeCentsVal, filledOn };
+      const built = buildUpdatePayload(fields);
+      if (!built.ok) return setError(t(built.errorKey));
+      send = async () => (await api.updateFill(runId, fill.id, built.value)).deltaCents;
     } else {
-      // Client-side guards mirroring the server's checks (same messages as the API docs).
-      const priceUsd = usdOrNull(ungroupUsd(price));
-      if (priceUsd === null) {
-        setError(t('manualInvalidPrice'));
-        return;
-      }
-      if (!Number.isInteger(Number(shares)) || Number(shares) <= 0) {
-        setError(t('manualInvalidQty'));
-        return;
-      }
-      const feeUsd = usdFeeOrNull(fee);
-      if (fee.trim() !== '' && feeUsd === null) {
-        setError(t('manualInvalidFee'));
-        return;
-      }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(filledOn)) {
-        setError(t('manualInvalidDate'));
-        return;
-      }
-      const bucketIdx = side === 'sell' && bucket !== '' ? Number(bucket) : undefined;
-      input = { side, shares: Number(shares), price: priceUsd, fee: feeUsd ?? undefined, filledOn, bucketIdx };
+      const built = buildManualInput(fields);
+      if (!built.ok) return setError(t(built.errorKey));
+      send = async () => {
+        await api.addManualFill(runId, built.value);
+        return undefined;
+      };
     }
     setBusy(true);
     try {
-      let deltaCents: number | undefined;
-      if (payload && fill) deltaCents = (await api.updateFill(runId, fill.id, payload)).deltaCents;
-      else if (input) await api.addManualFill(runId, input);
+      const deltaCents = await send();
       // A nonzero delta means the save re-booked cash on a closed bucket: keep
       // the dialog open on a success step so the number is actually seen.
       if (deltaCents !== undefined && deltaCents !== 0) setDoneResult({ deltaCents });
