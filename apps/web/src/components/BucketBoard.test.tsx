@@ -32,6 +32,7 @@ let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
+  localStorage.setItem('st-lang', 'en');
   container = document.createElement('div');
   document.body.appendChild(container);
 });
@@ -39,6 +40,7 @@ beforeEach(() => {
 afterEach(() => {
   if (root) act(() => root.unmount());
   container.remove();
+  localStorage.removeItem('st-lang');
 });
 
 afterAll(() => {
