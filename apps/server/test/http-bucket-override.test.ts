@@ -109,6 +109,9 @@ describe('bucket override on POST /pending/:id/confirm', () => {
   })
 })
 
+// The buy price, buy date and order data have their own tests (http-pending-bucket-choices.test.ts).
+const indexAndShares = (buckets: Array<{ index: number; shares: number }>) => buckets.map(({ index, shares }) => ({ index, shares }))
+
 describe('GET /api/pending heldBuckets', () => {
   test("lists each row's own run's held buckets", async () => {
     const { f, app, auth, addPending } = await setup()
@@ -119,7 +122,7 @@ describe('GET /api/pending heldBuckets', () => {
     await addPending()
     await f.repos.pendingRepo.insert({ runId: runB, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 5, price: 965000n, fee: null, filledOn: D, status: 'pending', ...NO_SNAPSHOT })
     const rows = await (await app.request('/api/pending', { headers: auth })).json()
-    expect(rows.map((r: any) => r.heldBuckets)).toEqual([
+    expect(rows.map((r: any) => indexAndShares(r.heldBuckets))).toEqual([
       [{ index: 0, shares: 10 }, { index: 1, shares: 10 }],
       [{ index: 0, shares: 5 }],
     ])
@@ -130,18 +133,18 @@ describe('GET /api/pending heldBuckets', () => {
     f.states.get(id)!.buckets[1]!.state = 'force_sell'
     await addPending()
     const rows = await (await app.request('/api/pending', { headers: auth })).json()
-    expect(rows[0].heldBuckets).toEqual([{ index: 0, shares: 10 }, { index: 1, shares: 10 }])
+    expect(indexAndShares(rows[0].heldBuckets)).toEqual([{ index: 0, shares: 10 }, { index: 1, shares: 10 }])
   })
 
   test('mergeableBuckets leaves out a force_sell bucket and a partly sold bucket', async () => {
     const { f, app, auth, id, addPending } = await setup()
     await addPending({ side: 'buy' })
     let rows = await (await app.request('/api/pending', { headers: auth })).json()
-    expect(rows[0].mergeableBuckets).toEqual([{ index: 0, shares: 10 }, { index: 1, shares: 10 }])
+    expect(indexAndShares(rows[0].mergeableBuckets)).toEqual([{ index: 0, shares: 10 }, { index: 1, shares: 10 }])
     f.states.get(id)!.buckets[1]!.state = 'force_sell'
     rows = await (await app.request('/api/pending', { headers: auth })).json()
-    expect(rows[0].heldBuckets).toEqual([{ index: 0, shares: 10 }, { index: 1, shares: 10 }])
-    expect(rows[0].mergeableBuckets).toEqual([{ index: 0, shares: 10 }])
+    expect(indexAndShares(rows[0].heldBuckets)).toEqual([{ index: 0, shares: 10 }, { index: 1, shares: 10 }])
+    expect(indexAndShares(rows[0].mergeableBuckets)).toEqual([{ index: 0, shares: 10 }])
     const b0 = f.states.get(id)!.buckets[0]!
     f.states.get(id)!.closed.push({ index: 0, openedOn: b0.filledOn, closedOn: D } as any)
     rows = await (await app.request('/api/pending', { headers: auth })).json()

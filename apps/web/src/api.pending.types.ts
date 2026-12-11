@@ -1,9 +1,19 @@
 // The pending-fill DTOs of `GET /api/pending`; api.types.ts re-exports them.
 
-/** A non-empty bucket a sell can be booked to. */
+/**
+ * A non-empty bucket a fill can be booked to. The rest says which bucket it is (prices are myriadths as strings):
+ * absent where the list is built from the run's own state without it, null where there is nothing to show.
+ */
 export interface HeldBucketDto {
   index: number;
   shares: number;
+  buyPrice?: string | null;
+  boughtOn?: string | null;
+  /** The target and stop planned for it on the fill's day (a sell row only). */
+  target?: string | null;
+  stop?: string | null;
+  /** The order the screenshot showed is this bucket's (a sell row only). */
+  matchesOrder?: boolean;
 }
 
 export interface PendingFillDto {

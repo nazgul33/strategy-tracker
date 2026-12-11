@@ -159,11 +159,11 @@ export interface BucketCell {
   forceSell: boolean;
 }
 
-/** Buckets a sell can be booked to (held or force-sell), in index order. */
+/** Buckets a sell can be booked to (held or force-sell), in index order, each with its buy price and date. */
 export function heldBucketsOf(buckets: BucketDto[]): HeldBucketDto[] {
   return buckets
     .filter((b) => b.state !== 'empty')
-    .map((b) => ({ index: b.index, shares: b.shares }))
+    .map((b) => ({ index: b.index, shares: b.shares, buyPrice: b.buyPrice, boughtOn: b.filledOn }))
     .sort((a, b) => a.index - b.index);
 }
 

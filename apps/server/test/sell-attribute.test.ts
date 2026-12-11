@@ -163,6 +163,13 @@ describe('sellNeedsChoice', () => {
     expect(sellNeedsChoice(pair1(), held1(), sell(99, '50.00', ev('market')))).toBe(false)
   })
 
+  test('is false when no bucket can take the fill, whatever the order type', () => {
+    for (const evidence of [undefined, ev('stop'), ev('target', '103.00'), ev('market')]) {
+      throwsKind(() => attributeSell(pair1(), held1(), sell(99, '50.00', evidence)), 'no-bucket-for-sell')
+      expect(sellNeedsChoice(pair1(), held1(), sell(99, '50.00', evidence))).toBe(false)
+    }
+  })
+
   test('is false when the operator already gave a bucket', () => {
     const [o, s] = orders()
     expect(sellNeedsChoice(o, s, sell(4, '96.50', undefined, 0))).toBe(false)
