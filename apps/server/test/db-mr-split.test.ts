@@ -38,8 +38,8 @@ describeIf('mr split migrations (db)', () => {
       expect(runsBefore).toHaveLength(3)
       const columnsBefore = await movedColumns(db, 'strategy_runs')
 
-      // These assertions describe the schema right after 0015. When a later migration changes
-      // strategy_runs or an mr_* table, replace this call with migrateThrough(db, 16).
+      // These assertions stop at 0015 on purpose: a later migration changed an mr_* table, so
+      // they describe the schema right after 0015 and not the latest one.
       await migrateThrough(db, 16)
 
       expect(await movedColumns(db, 'mr_runs')).toEqual(columnsBefore)
