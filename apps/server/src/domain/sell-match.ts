@@ -77,9 +77,13 @@ export const fits = (p: Pair, price: bigint): boolean => p.leg.kind === 'market_
 // holds the order pool, the price-fit test and the matcher for a bucket that is already decided.
 
 // The fill's bucket is decided (the operator's, or the tracker's for an untyped fill): which of
-// that bucket's orders on the fill day (open or stale, sell-side, fitting the price) did it take? First exactly one with shares === fill.shares,
-// then the nearest price leg (sell_loc before stop_sell on a tie), then a market_sell; null when
-// none fits. No gate: applySellFill validates the bucket.
+// that bucket's orders on the fill day (open or stale, sell-side, fitting the price) did it take?
+// First exactly one with shares === fill.shares, then the nearest price leg (sell_loc before
+// stop_sell on a tie), then a market_sell; null when none fits. No gate: applySellFill validates
+// the bucket.
+// attributeSell calls it only for an untyped fill; a typed fill (target, stop or market) never reaches
+// it from there, even on a bucket the operator chose, because attributeSell takes that bucket's order
+// of the typed kind itself.
 export function matchForcedLeg(orders: OrderRow[], input: SellFillKey & { bucketIdx: number }): OrderRow | null {
   const fitting = poolOf(orders, input).filter((p) => p.order.bucketIdx === input.bucketIdx && fits(p, input.price))
   const sized = fitting.filter((p) => p.order.shares === input.shares)

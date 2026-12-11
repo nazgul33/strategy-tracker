@@ -1,6 +1,6 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { parseUsd } from '@st/core/money'
-import { rowsNeedingBucket } from '../src/domain/pending-flags'
+import { readPendingBuckets, rowsNeedingBucket } from '../src/domain/pending-flags'
 import { NO_EVIDENCE, type OrderEvidence } from '../src/domain/order-type'
 import { book43, D, held43, sellSetup } from './sell-fixture'
 
@@ -53,19 +53,36 @@ describe('rowsNeedingBucket', () => {
     expect([...withState]).toEqual([1])
   })
 
+  // A failing read is caught and logged, so a throwing stub cannot show "reads nothing": count the calls.
+  async function countReads() {
+    const setup = await sellSetup(held43, book43())
+    const calls = { loads: 0, reads: 0 }
+    const loadState = setup.f.repos.bucketRepo.loadState.bind(setup.f.repos.bucketRepo)
+    const listForRunFrom = setup.f.repos.orderRepo.listForRunFrom.bind(setup.f.repos.orderRepo)
+    setup.f.repos.bucketRepo.loadState = async (id: number) => { calls.loads++; return loadState(id) }
+    setup.f.repos.orderRepo.listForRunFrom = async (id: number, from: string) => { calls.reads++; return listForRunFrom(id, from) }
+    return { ...setup, calls }
+  }
+
   test('no rows, or no sell rows, read nothing', async () => {
-    const { f, runId } = await sellSetup(held43, book43())
-    f.repos.bucketRepo.loadState = async () => { throw new Error('loadState called') }
-    f.repos.orderRepo.listForRunFrom = async () => { throw new Error('listForRunFrom called') }
+    const { f, runId, calls } = await countReads()
     expect((await rowsNeedingBucket(f.repos, runId, [], D)).size).toBe(0)
     expect((await rowsNeedingBucket(f.repos, runId, [row(1, '96.50', NO_EVIDENCE, 'buy')], D)).size).toBe(0)
+    expect(calls).toEqual({ loads: 0, reads: 0 })
   })
 
   test('a sell dated after today is never in the set and reads nothing', async () => {
-    const { f, runId } = await sellSetup(held43, book43())
-    f.repos.bucketRepo.loadState = async () => { throw new Error('loadState called') }
-    f.repos.orderRepo.listForRunFrom = async () => { throw new Error('listForRunFrom called') }
+    const { f, runId, calls } = await countReads()
     expect((await rowsNeedingBucket(f.repos, runId, [{ ...row(1, '96.50'), filledOn: '2026-11-13' }], D)).size).toBe(0)
+    expect(calls).toEqual({ loads: 0, reads: 0 })
+  })
+
+  test('the orders read for the sells come back with the set, and nothing when nothing was read', async () => {
+    const { f, runId } = await sellSetup(held43, book43())
+    const read = await readPendingBuckets(f.repos, runId, [row(1, '96.50')], D)
+    expect([...read.needing]).toEqual([1])
+    expect(read.orders).toHaveLength(4)
+    expect((await readPendingBuckets(f.repos, runId, [row(1, '96.50', NO_EVIDENCE, 'buy')], D)).orders).toBeNull()
   })
 
   test('a future-dated row does not hide the others', async () => {
