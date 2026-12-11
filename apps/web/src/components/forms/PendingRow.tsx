@@ -201,6 +201,7 @@ export function PendingRow({
               value={bucket}
               side={values.side}
               held={values.side === 'buy' ? row.mergeableBuckets : row.heldBuckets}
+              empty={values.side === 'buy' ? row.emptyBuckets : undefined}
               onChange={onBucketChange}
             />
           )}
