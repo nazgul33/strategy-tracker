@@ -2,7 +2,7 @@ import { and, asc, eq, getTableColumns, sql } from 'drizzle-orm'
 import { DomainError } from '@st/core'
 import * as s from './schema'
 import type { Db } from './db-type'
-import { isDuplicateKey } from './repos-bars'
+import { isDuplicateKey } from './duplicate-key'
 import type { NewRunSplitAnswer, RunSplitRepo } from '../domain/repo-types'
 import { saveStateWith } from './repos-mr-runs'
 

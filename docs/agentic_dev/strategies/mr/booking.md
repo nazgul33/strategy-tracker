@@ -115,7 +115,7 @@ The edit and delete paths read the orders before their first write, so a failing
 
 ## The form of a trade date
 A trade date must be a real calendar date written `YYYY-MM-DD`: the exact shape, and a day that does not roll over (`2026-02-30` is not one), checked by `isIsoDate`. `bookUnlocked` refuses anything else with `invalid-fill-date` (a string with a leading space, a missing or non-string `filledOn`), before the future-date check and with nothing written, so a manual fill (`POST /api/runs/:id/fills`) and a pending confirm with a `filledOn` override (web) both answer 422 `invalid-fill-date`, the confirm leaving the row pending; `seedRun` refuses it the same way. The routes check the same rule before the domain: a seed's `filledOn` (400 `invalid seed`) and an edit's (400 `invalid-body`). The web words `invalid-fill-date` (`fillErr.invalid-fill-date`); Telegram has no text for it, because a Telegram confirm sends no typed date (its rows carry the date the extractor read, which is checked the same way).
-- Code: `packages/core/src/iso-date.ts` (`isIsoDate`), `apps/server/src/domain/booking.ts` (`bookUnlocked`, `seedRun`), `apps/server/src/http/routes/runs.ts` (`validSeed`), `apps/server/src/http/routes/fills.ts` (`fillsRouter`)
+- Code: `packages/core/src/iso-date.ts` (`isIsoDate`), `apps/server/src/domain/booking.ts` (`bookUnlocked`, `seedRun`), `apps/server/src/http/routes/runs.ts` (`validSeed`, `runsRouter`), `apps/server/src/http/routes/fills.ts` (`fillsRouter`)
 - Tests: `packages/core/test/iso-date.test.ts`, `apps/server/test/booking-date-format.test.ts`, `apps/server/test/http-date-format.test.ts`
 - Spec: `docs/superpowers/followups/2026-12-05-agentic-dev-docs-followups.md` (#105)
 

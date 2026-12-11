@@ -19,7 +19,7 @@ Every figure is an integer: amounts in cents, prices in myriadths (ten-thousandt
 - `costPpm`: absent means the server's default cost, `HttpDeps.defaultSettings.defaultCostPpm`, set at start from the environment variable `DEFAULT_COST_PERCENT` (no stored setting holds it); `isValidCostPpm` (0 to 1000000 in steps of 10).
 
 One transaction writes the `strategy_runs` row (strategy key `value-rebalancing`), the `vr_runs` row (the initial stock amount is stored as `initial_v_cents`, the target of the first buy and the V of cycle 1) and the `open` cash movement of the whole cash, dated today (New York). A name taken by a run of any strategy (`strategy_runs_name_unique`) answers 409 `vr-name-taken`. The run starts with no share and no cycle.
-- Code: `apps/server/src/domain/vr/runs.ts` (`parseVrCreate`, `parseVrSettings`, `createVrRun`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`, `isDuplicateKey`), `packages/strategies/src/value-rebalancing.ts` (`DEFAULT_VR_SETTINGS`), `apps/server/src/wire/deps.ts` (`parseEnv`), `apps/server/src/http/routes/vr.ts` (`vrRouter`)
+- Code: `apps/server/src/domain/vr/runs.ts` (`parseVrCreate`, `parseVrSettings`, `createVrRun`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`), `apps/server/src/db/duplicate-key.ts` (`isDuplicateKey`), `packages/strategies/src/value-rebalancing.ts` (`DEFAULT_VR_SETTINGS`), `apps/server/src/wire/deps.ts` (`parseEnv`), `apps/server/src/http/routes/vr.ts` (`vrRouter`)
 - Tests: `apps/server/test/http-vr-runs.test.ts`, `apps/server/test/db-vr.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Starting a run)
 
