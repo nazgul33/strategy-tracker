@@ -20,6 +20,7 @@ export interface DashboardRunInput {
   id: number; name: string; ticker: string; status: 'active' | 'paused' | 'closed'
   shares: number; cashCents: number; waiting: number
   lastClose: { date: ISODate; close: bigint } | null   // newest stored close of the ticker
+  unreadable?: true                                     // the run's books could not be read: its row carries the error marker and no amounts
 }
 export interface DashboardRow {
   id: number; name: string; ticker: string; status: 'active' | 'paused'
@@ -28,6 +29,7 @@ export interface DashboardRow {
   closeMark: 'missing' | 'older' | null
   stockCents: number | null                             // null only when closeMark is 'missing'
   cashCents: number; valueCents: number; waiting: number
+  error?: 'books-unreadable'                            // set only on a run whose books could not be read (amounts 0, stockCents null)
 }
 export interface DashboardGroup { strategy: DashboardStrategy; totalCents: number; incomplete: boolean; olderClose: boolean; runs: DashboardRow[] }
 export interface Dashboard { today: ISODate; closeDate: ISODate | null; closesBehind: boolean; groups: [DashboardGroup, DashboardGroup, DashboardGroup] }
@@ -68,6 +70,7 @@ type Live = DashboardRunInput & { status: 'active' | 'paused' }
 function firstPass(i: Live): DashboardRow {
   const { id, name, ticker, status, shares, cashCents, waiting, lastClose } = i
   const base = { id, name, ticker, status, shares, cashCents, waiting }
+  if (i.unreadable) return { ...base, close: null, closeDate: null, closeMark: null, stockCents: null, valueCents: 0, error: 'books-unreadable' }
   if (shares === 0) return { ...base, close: null, closeDate: null, closeMark: null, stockCents: 0, valueCents: cashCents }
   if (lastClose === null) return { ...base, close: null, closeDate: null, closeMark: 'missing', stockCents: null, valueCents: cashCents }
   const stockCents = evalCents(shares, lastClose.close)
@@ -82,7 +85,7 @@ function groupOf(strategy: DashboardStrategy, rows: DashboardRow[], pageDate: IS
   return {
     strategy,
     totalCents: runs.reduce((n, r) => n + r.valueCents, 0),
-    incomplete: runs.some((r) => r.closeMark === 'missing'),
+    incomplete: runs.some((r) => r.closeMark === 'missing' || r.error !== undefined),
     olderClose: runs.some((r) => r.closeMark === 'older'),
     runs,
   }
@@ -106,6 +109,16 @@ export function buildDashboard(i: { today: ISODate; expectedClose: ISODate; mr: 
   return { today: i.today, closeDate, closesBehind, groups: [groupOf('mean-reversion', mr, closeDate), groupOf('value-rebalancing', vr, closeDate), groupOf('infinite-buying', ib, closeDate)] }
 }
 
+/** One run's input, or the marker input when reading its books throws: the page still answers, the row says so and its group is incomplete. */
+async function readRun(strategy: DashboardStrategy, x: { id: number; name: string; ticker: string; status: 'active' | 'paused' | 'closed' }, read: () => Promise<DashboardRunInput>): Promise<DashboardRunInput> {
+  try {
+    return await read()
+  } catch (e) {
+    console.error('dashboard books unreadable:', { strategy, runId: x.id }, String(e))
+    return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: 0, cashCents: 0, waiting: 0, lastClose: null, unreadable: true }
+  }
+}
+
 /** `ibAssumeBefore`: the order day the parts of the IB runs are loaded with, each run's next cycle opened first (`openedParts`). */
 export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODate; expectedClose: ISODate; ibAssumeBefore: ISODate }): Promise<Dashboard> {
   const r = deps.repos
@@ -117,13 +130,9 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
   for (const p of pending) waitingByRun.set(p.runId, (waitingByRun.get(p.runId) ?? 0) + 1)
   const tickers = [...new Set([...mrLive, ...vrLive, ...ibLive].map((x) => x.ticker))]
 
-  const [closeRows, splitList, mrStates, mrAnswers, vrParts, ibWaiting] = await Promise.all([
+  const [closeRows, splitList] = await Promise.all([
     Promise.all(tickers.map(async (t) => [t, await r.priceHistoryRepo.listForTicker(t)] as const)),
     Promise.all(tickers.map(async (t) => [t, await r.priceSplitRepo.listForTicker(t)] as const)),
-    Promise.all(mrLive.map((x) => r.bucketRepo.loadState(x.id))),
-    Promise.all(mrLive.map((x) => r.runSplitRepo.listForRun(x.id))),
-    Promise.all(vrLive.map((x) => Promise.all([r.vrFillRepo.listForRun(x.id), r.vrCashRepo.listForRun(x.id), r.vrPendingRepo.countPending(x.id), r.runSplitRepo.listForRun(x.id)]))),
-    Promise.all(ibLive.map((x) => r.ibPendingRepo.countPending(x.id))),
   ])
   const closes = new Map(closeRows.map(([t, rows]) => [t, lastCloseOf(rows)] as const))
   const splits = new Map(splitList)
@@ -132,38 +141,39 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
     const stored = closes.get(x.ticker) ?? null
     return stored === null ? null : { date: stored.date, close: closeThroughAnswers(stored, answers, splits.get(x.ticker) ?? [], deps.today) }
   }
-  // Each live IB run is read under its own lock, one after the other, with the next cycle opened first as a write would open it.
-  // The parts load reads the ticker's closes and recorded splits again: it is given the ones read above, once per ticker however many runs use it.
-  const ibRepos = readOnce(r, new Map(closeRows), splits)
-  const ibParts: IbParts[] = []
-  for (const x of ibLive) ibParts.push(await openedParts(x, ibRepos, deps.ibAssumeBefore))
 
-  const mr = mrLive.map((x, n): DashboardRunInput => {
-    const state = mrStates[n]!
+  const mr = await Promise.all(mrLive.map((x) => readRun('mean-reversion', x, async (): Promise<DashboardRunInput> => {
+    const [state, answers] = await Promise.all([r.bucketRepo.loadState(x.id), r.runSplitRepo.listForRun(x.id)])
     return {
       id: x.id, name: x.name, ticker: x.ticker, status: x.status,
       shares: state.buckets.filter((b) => b.state !== 'empty').reduce((sum, b) => sum + b.shares, 0),
-      cashCents: state.cashCents, waiting: waitingByRun.get(x.id) ?? 0, lastClose: closeOf(x, mrAnswers[n]!),
+      cashCents: state.cashCents, waiting: waitingByRun.get(x.id) ?? 0, lastClose: closeOf(x, answers),
     }
-  })
-  const vr = vrLive.map((x, n): DashboardRunInput => {
-    const [fills, moves, waiting, answers] = vrParts[n]!
+  })))
+  const vr = await Promise.all(vrLive.map((x) => readRun('value-rebalancing', x, async (): Promise<DashboardRunInput> => {
+    const [fills, moves, waiting, answers] = await Promise.all([r.vrFillRepo.listForRun(x.id), r.vrCashRepo.listForRun(x.id), r.vrPendingRepo.countPending(x.id), r.runSplitRepo.listForRun(x.id)])
     const books = vrBooks(fills.map(toEngineFill), moves, vrSplitsOf(answers))
     return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.poolCents, waiting, lastClose: closeOf(x, answers) }
-  })
-  const ib = ibLive.map((x, n): DashboardRunInput => {
-    const parts = ibParts[n]!
-    const cycle = parts.cycles.at(-1)
-    const stored = closes.get(x.ticker) ?? null
-    const waitingRows = ibWaiting[n]!
-    if (cycle === undefined) return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: 0, cashCents: 0, waiting: waitingRows, lastClose: stored }
-    const slice = sliceOf(parts, cycle)
-    const books = ibBooks(slice.cycle, slice.fills, slice.corrections)
-    // The books count the assumed fills, and `waiting` is the number of days they are assumed for plus the waiting screenshot rows: the run page's two counts.
-    // The books count the recorded splits, so the close is read through them too, as the run page reads it.
-    const lastClose = stored === null ? null : { date: stored.date, close: ibCloseAt(stored, slice.priceSplits, deps.today) }
-    const waiting = openDays(assumption(parts, cycle)) + waitingRows
-    return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.cashCents + cycle.surplusCents, waiting, lastClose }
-  })
+  })))
+  // Each live IB run is read under its own lock, one after the other, with the next cycle opened first as a write would open it.
+  // The parts load reads the ticker's closes and recorded splits again: it is given the ones read above, once per ticker however many runs use it.
+  const ibRepos = readOnce(r, new Map(closeRows), splits)
+  const ib: DashboardRunInput[] = []
+  for (const x of ibLive) {
+    ib.push(await readRun('infinite-buying', x, async (): Promise<DashboardRunInput> => {
+      const parts = await openedParts(x, ibRepos, deps.ibAssumeBefore)
+      const ibWaiting = await r.ibPendingRepo.countPending(x.id)
+      const cycle = parts.cycles.at(-1)
+      const stored = closes.get(x.ticker) ?? null
+      if (cycle === undefined) return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: 0, cashCents: 0, waiting: ibWaiting, lastClose: stored }
+      const slice = sliceOf(parts, cycle)
+      const books = ibBooks(slice.cycle, slice.fills, slice.corrections)
+      // The books count the assumed fills, and `waiting` is the number of days they are assumed for plus the waiting screenshot rows: the run page's two counts.
+      // The books count the recorded splits, so the close is read through them too, as the run page reads it.
+      const lastClose = stored === null ? null : { date: stored.date, close: ibCloseAt(stored, slice.priceSplits, deps.today) }
+      const waiting = openDays(assumption(parts, cycle)) + ibWaiting
+      return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: books.shares, cashCents: books.cashCents + cycle.surplusCents, waiting, lastClose }
+    }))
+  }
   return buildDashboard({ today: deps.today, expectedClose: deps.expectedClose, mr, vr, ib })
 }

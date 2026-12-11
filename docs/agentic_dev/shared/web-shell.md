@@ -1,7 +1,7 @@
 # Shared: Web shell
 Scope: the web app's addresses and how an address that is no page is handled, the two-row menu, the "not available yet" pages, sign-in, the en/ko catalogs of the web and of Telegram, the theme, worded errors and dialogs.
 Read with: [dashboard.md](dashboard.md), [vision-review.md](vision-review.md), [notices.md](notices.md), [capture-and-bot.md](capture-and-bot.md).
-Main code: `apps/web/src/routes.ts`, `apps/web/src/App.tsx`, `apps/web/src/components/Layout.tsx`, `apps/web/src/components/hooks.tsx`, `apps/web/src/i18n/index.tsx`, `apps/web/src/i18n/catalog.ts`, `apps/web/src/errortext.ts`
+Main code: `apps/web/src/routes.ts`, `apps/web/src/App.tsx`, `apps/web/src/components/Layout.tsx`, `apps/web/src/components/PageErrorBoundary.tsx`, `apps/web/src/components/hooks.tsx`, `apps/web/src/i18n/index.tsx`, `apps/web/src/i18n/catalog.ts`, `apps/web/src/errortext.ts`
 
 ## Addresses
 The app uses hash addresses that start with the strategy. `#/dashboard` (also the empty address, and where the app opens and where sign-in leads), `#/mr`, `#/vr` and `#/ib` (each strategy's runs), `#/settings` and `#/login`. Below each strategy: `/:id` (a run's page, a positive whole number), `/pending`, `/vision-review` and `/sim`. Mean reversion also has a simulation's page, `#/mr/sim/:id`; Infinite Buying has the simulator `#/ib/sim` (`?again=<id>`, a positive id, opens the form filled in from that sim) and a sim's page `#/ib/sim/<id>`. A query picks a tab: `#/mr/:id?tab=pending`, `#/vr/:id?tab=pending` and `#/ib/:id?tab=pending` open the Pending tab; `#/mr/:id?tab=notifications` opens the notices tab (labelled "Alerts", `tabNotifications`), with `&notice=N` (a positive whole number) to highlight one notice. Any other `tab` value opens the run's page on its default tab. `parseHash` gives every address a `Route`; `pageFor` maps each to its page, its menu item and its section, and keys the pages that must remount when the address changes (a run's page by id and tab, and mean reversion's also by `notice`; the Vision review page by strategy, the IB simulator by `again`, an IB sim's page by id; mean reversion's sim page is not keyed).
@@ -48,6 +48,11 @@ Every screen words a failed request with `errorText(err, t, keyPrefix?)`: no con
 - Code: `apps/web/src/errortext.ts` (`errorText`, `isRefusal`), `apps/web/src/components/hooks.tsx` (`useAsync`)
 - Tests: `apps/web/src/errortext.test.ts`, `apps/web/src/components/hooksAsync.test.tsx`
 - Spec: `docs/superpowers/specs/2026-11-23-web-errors-and-a11y-design.md`
+
+## A render error in a page
+The page under the menu is wrapped in `PageErrorBoundary` (in `App`, inside `Layout`, so the menu is outside it). A render error in a page shows a card, "Something went wrong on this page." with "This page could not be shown. The menu still works; reload the page to try again." (`pageError.*`) and a "Reload page" button (`window.location.reload()`), and logs `page render failed:` with the error; the menu stays. The card clears when the route changes (`resetOn` is the route object `useHashRoute` hands over, a new one for every address change); an error in the menu itself or in sign-in is not caught.
+- Code: `apps/web/src/components/PageErrorBoundary.tsx` (`PageErrorBoundary`), `apps/web/src/App.tsx` (`App`)
+- Tests: `apps/web/src/components/PageErrorBoundary.test.tsx`, `apps/web/src/AppBoundary.test.tsx`
 
 ## Dialogs
 `Modal` traps focus inside its panel, closes on Escape unless `closeOnEscape` is off, returns focus to its opener, and with `dismissible={false}` turns off the backdrop, the close button and Escape together (work in flight). While it is open the page behind it is `inert`: `holdBackgroundInert` marks every sibling along the dialog's ancestor chain and undoes exactly what it set when the dialog closes (counted per element, so nested dialogs work and an element inert before any dialog is never touched).

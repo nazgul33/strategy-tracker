@@ -3,7 +3,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { DashboardDto, DashboardGroupDto } from '../api.dashboard';
-import { DASH, SERVER_ERROR, SOXL, dash, dashReads, mrGroup, vrGroup } from '../testing/dashboard';
+import { DASH, MALFORMED, SERVER_ERROR, SOXL, dash, dashReads, mrGroup, vrGroup } from '../testing/dashboard';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { holdNext } from '../testing/holdFetch';
 
@@ -76,7 +76,7 @@ describe('DashboardPage', () => {
     dash.body = {};
     await render();
     expect(container.textContent).toContain('Dashboard');
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('The request failed (http-200).');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(MALFORMED);
     dash.body = DASH;
     await act(async () => buttonByText('Retry').click());
     await flush();
@@ -87,14 +87,14 @@ describe('DashboardPage', () => {
   it('a 200 whose groups are not all lists of runs also shows the error card', async () => {
     dash.body = { groups: [{}, {}, {}] };
     await render();
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('The request failed (http-200).');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(MALFORMED);
     expect(buttonByText('Retry')).toBeTruthy();
   });
 
   it('a body with only the two older groups shows the error card', async () => {
     dash.body = { ...DASH, groups: [mrGroup, vrGroup] };
     await render();
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe('The request failed (http-200).');
+    expect(container.querySelector('[role="alert"]')?.textContent).toBe(MALFORMED);
   });
 
   it('shows a server error and recovers on Retry', async () => {
