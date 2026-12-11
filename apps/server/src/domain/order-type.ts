@@ -25,3 +25,8 @@ export function kindOfType(type: SellOrderType): 'sell_loc' | 'stop_sell' | 'mar
 export function evidenceOf(row: { detectedOrderType?: string | null; detectedOrderPrice?: bigint | null; detectedOrderedShares?: number | null }): OrderEvidence {
   return { type: classifyOrderType(row.detectedOrderType), orderPrice: row.detectedOrderPrice ?? null, orderedShares: row.detectedOrderedShares ?? null }
 }
+
+// The evidence a booked fill kept (mr_fills.order_type and its two values); a fill with none is an unknown type.
+export function evidenceOfFill(row: { orderType?: SellOrderType | null; orderPrice?: bigint | null; orderedShares?: number | null }): OrderEvidence {
+  return { type: row.orderType ?? 'unknown', orderPrice: row.orderPrice ?? null, orderedShares: row.orderedShares ?? null }
+}

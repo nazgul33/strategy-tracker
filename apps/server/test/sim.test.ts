@@ -20,6 +20,21 @@ describe('simulateDays', () => {
     expect(days[1]!.plan.orders.some((o) => o.kind === 'sell_loc' && o.bucketIndex === 0)).toBe(true)
   })
 
+  test('the simulator ages one day per bar, also over a holiday gap outside the calendar table (2023)', () => {
+    // prices fall every day, so no target is reached; bucket 0 is bought on 11-22 and 11-23 (Thanksgiving) has no bar;
+    // the calendar table starts in 2024, so a calendar count would see 11-23 as a day and force the bucket out a bar early
+    const mk = (date: string, i: number): OHLCBar => {
+      const close = 3_500_000n - 10_000n * BigInt(i)
+      return { date, open: close + 1_000n, high: close + 2_000n, low: close - 1_000n, close }
+    }
+    const dates = ['2023-11-21', '2023-11-22', '2023-11-24', '2023-11-27']
+    const days = simulateDays(makeRun(), { ...DEFAULT_MR_PARAMS, maxAgeDays: 1 }, dates.map(mk))
+    const forced = (date: string) => days.find((d) => d.date === date)!.plan.orders.some((o) => o.bucketIndex === 0 && o.kind === 'market_sell')
+    expect(days.map((d) => d.date)).toEqual(['2023-11-22', '2023-11-24', '2023-11-27'])
+    expect(forced('2023-11-24')).toBe(false) // age 1: the next bar after the buy
+    expect(forced('2023-11-27')).toBe(true) // age 2 > 1
+  })
+
   test('case 2: buy fills at min(limit, open) — both branches, exact cash', () => {
     // buy limit = 3500000 - 100 = 3499900; shares = floor(100000c * 100 / 3499900) = 2
     const a: OHLCBar[] = [

@@ -113,7 +113,8 @@ describeIf('run split answers and asks (db)', () => {
       expect((await repos.bucketRepo.loadState(run)).cashCents).toBe(1000)
     })
 
-    test('a duplicate day is split-answered and writes neither the state nor the ledger row', async () => {
+    // the answer insert is the first statement, so the duplicate stops there; the test above shows the rollback of later writes
+    test('a duplicate day is split-answered and leaves the state and the ledger as they were', async () => {
       const run = await newRun()
       const repos = getRepos(db)
       await repo.insert(answer(run))

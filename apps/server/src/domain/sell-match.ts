@@ -38,7 +38,9 @@ export interface MarketLeg { orderId: number; bucketIdx: number; kind: 'market_s
 export type SellLeg = PriceLeg | MarketLeg
 // The step of the order-type rule (sell-attribute.ts) that decided the bucket.
 export type AttributionRule = 'order-price' | 'ordered-shares' | 'shares' | 'price' | 'older'
-export interface SellAttribution { shares: number; price: bigint; rule: AttributionRule; chosen: SellLeg; alternatives: SellLeg[] }
+// order: the screenshot's order price and ordered shares, present only when rule is 'order-price' or 'ordered-shares'
+// (the notice then names them instead of each leg's distance from the fill price).
+export interface SellAttribution { shares: number; price: bigint; rule: AttributionRule; chosen: SellLeg; alternatives: SellLeg[]; order?: { price: bigint | null; shares: number | null } }
 
 const cmp = (a: bigint, b: bigint): number => (a < b ? -1 : a > b ? 1 : 0)
 const kindRank = (k: PriceLegKind): number => (k === 'sell_loc' ? 0 : 1)

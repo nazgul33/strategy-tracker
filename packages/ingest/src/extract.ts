@@ -8,6 +8,7 @@ import { maskKey } from './mask-key';
 // The bounds keep a read figure inside what the books store: a price of 9 digits before the point, a fee whose cents fit INT.
 const PRICE_RE = /^\d{1,9}(\.\d{1,4})?$/;
 const FEE_RE = /^\d{1,7}(\.\d{1,4})?$/;
+const SHARES_RE = /^\d+$/;
 const ZERO_RE = /^0+(\.0+)?$/;
 const ORDER_PRICE_RE = /^\d{1,9}(\.\d{1,4})?$/;
 const MAX_ORDERED_SHARES = 1_000_000_000;
@@ -50,7 +51,8 @@ function normalizeFill(raw: any): RawFill | null {
   const sharesText = readNumeric(raw?.shares);
   const price = readNumeric(raw?.price);
   const fee = raw?.fee === undefined || raw?.fee === null ? undefined : readNumeric(raw.fee);
-  if (typeof ticker !== 'string' || sharesText === null || price === null || fee === null) return null;
+  // Number() would also read '0x10' and '1e3'; shares are digits only (thousands commas already stripped)
+  if (typeof ticker !== 'string' || sharesText === null || !SHARES_RE.test(sharesText) || price === null || fee === null) return null;
   const f: RawFill = { side, ticker, shares: Number(sharesText), price };
   if (fee !== undefined) f.fee = fee;
   const date = typeof raw?.date === 'string' ? raw.date.trim() : undefined;

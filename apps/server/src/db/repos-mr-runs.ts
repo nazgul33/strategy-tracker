@@ -2,6 +2,7 @@ import type { RunState } from '@st/core'
 import { eq, and, inArray, exists } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
+import { isDuplicateKey } from './duplicate-key'
 import { parseState, serializeState } from '../domain/state-json'
 import { MrNameTakenError, type NewOrder, type NewRun, type RunRepo, type RunRow, type RunStatus } from '../domain/repo-types'
 
@@ -11,12 +12,6 @@ const runColumns = {
   poolCents: s.mrRuns.poolCents, costPpm: s.strategyRuns.costPpm,
   buyGapPpm: s.mrRuns.buyGapPpm, sellGapPpm: s.mrRuns.sellGapPpm, cutLossPpm: s.mrRuns.cutLossPpm,
   status: s.strategyRuns.status, stateJson: s.mrRuns.stateJson, createdAt: s.strategyRuns.createdAt,
-}
-
-// drizzle wraps the driver error: the code and key name are on `.cause`.
-function isDuplicateKey(e: unknown, key: string): boolean {
-  const c = ((e as { cause?: unknown } | null)?.cause ?? e) as { code?: string; errno?: number; sqlMessage?: string; message?: string } | null
-  return (c?.code === 'ER_DUP_ENTRY' || c?.errno === 1062) && String(c?.sqlMessage ?? c?.message ?? '').includes(key)
 }
 
 /** Writes a run's state (the JSON and the bucket rows) on a connection or inside a transaction. */

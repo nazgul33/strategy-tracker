@@ -171,8 +171,9 @@ export function runsRouter(deps: HttpDeps): Hono {
     const run = id === null ? null : await deps.repos.runRepo.get(id)
     if (!run) return c.json({ error: 'not found' }, 404)
 
-    const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
-    const want = c.req.query('start')
+    const wantRaw = c.req.query('start')
+    // a start that is not a calendar date is ignored
+    const want = isIsoDate(wantRaw) ? wantRaw : undefined
     // an optional inclusive upper bound; the chart sends the previous trading day
     const upTo = c.req.query('to')
     if (upTo !== undefined && !isIsoDate(upTo)) return c.json({ error: 'invalid to' }, 400)
@@ -181,7 +182,7 @@ export function runsRouter(deps: HttpDeps): Hono {
 
     const today = deps.today()
     const needBackfill =
-      want !== undefined && DATE_RE.test(want) && want < today && (start === null || want < start)
+      want !== undefined && want < today && (start === null || want < start)
     if (needBackfill) {
       // backfill only ever fills gaps before the collected range (or seeds it)
       const fetched = await backfillPriceHistory(deps, run.ticker, want, today)
@@ -197,7 +198,7 @@ export function runsRouter(deps: HttpDeps): Hono {
     }
 
     let out = rows
-    if (start !== null && want !== undefined && DATE_RE.test(want)) out = rows.filter((r) => r.tradeDate >= want)
+    if (start !== null && want !== undefined) out = rows.filter((r) => r.tradeDate >= want)
     if (upTo !== undefined) out = out.filter((r) => r.tradeDate <= upTo)
     return c.json(jsonBig({ start, bars: await closesInRunTerms(deps.repos, run, out, today) }))
   })

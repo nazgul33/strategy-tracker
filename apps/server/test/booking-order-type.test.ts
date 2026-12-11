@@ -50,7 +50,7 @@ describe('a pending sell is attributed by its screenshot order type', () => {
     await confirmPendingFill(pid, null, deps)
     expect(fillsOf(f)).toEqual([[4, 0]])
     expect(rec.attributions).toHaveLength(1)
-    expect(rec.attributions[0]!.attribution).toMatchObject({ rule: 'ordered-shares', chosen: { bucketIdx: 0 }, alternatives: [{ bucketIdx: 1 }] })
+    expect(rec.attributions[0]!.attribution).toMatchObject({ rule: 'ordered-shares', order: { price: null, shares: 10 }, chosen: { bucketIdx: 0 }, alternatives: [{ bucketIdx: 1 }] })
   })
 
   test('quantity and price edited before confirm still use the screenshot\'s order type', async () => {

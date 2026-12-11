@@ -116,6 +116,57 @@ describe('RunDetailPage add-fill button', () => {
     expect((document.querySelector('[data-testid="manualDateInput"]') as HTMLInputElement).value).toBe(after);
   });
 
+  describe('while the run is re-read', () => {
+    let runGets = 0;
+    let release: () => void = () => {};
+    let fail = false;
+
+    // Holds back the next read of the run page until `release()`, counting every one.
+    function gateRunReads() {
+      runGets = 0;
+      fail = false;
+      const stubbed = globalThis.fetch;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith('/api/runs/1') && (init?.method ?? 'GET') === 'GET') {
+          runGets += 1;
+          await gate;
+          if (fail) return new Response('{}', { status: 500 });
+        }
+        return stubbed(input, init);
+      }) as typeof fetch;
+    }
+
+    const add = () => document.querySelector('[data-testid="tabManual"]') as HTMLButtonElement;
+    const click = () => act(async () => void add().click());
+    const dialogs = () => document.querySelectorAll('[role="dialog"]').length;
+
+    it('disables Add fill, ignores a second click, and opens one dialog when the read is done', async () => {
+      gateRunReads();
+      await click();
+      expect(add().disabled).toBe(true);
+      await click();
+      expect(runGets).toBe(1);
+      expect(dialogs()).toBe(0);
+
+      await act(async () => release());
+      await flush();
+      expect(dialogs()).toBe(1);
+      expect(add().disabled).toBe(false);
+    });
+
+    it('opens the dialog with the date it has when the read fails, and enables the button again', async () => {
+      gateRunReads();
+      fail = true;
+      await click();
+      await act(async () => release());
+      await flush();
+      expect(dialogs()).toBe(1);
+      expect((document.querySelector('[data-testid="manualDateInput"]') as HTMLInputElement).value).toBe(RUN.today);
+      expect(add().disabled).toBe(false);
+    });
+  });
+
   it("the fill dialog offers the run's held buckets when the side is sell", async () => {
     runBody = {
       ...RUN,

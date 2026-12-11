@@ -3,6 +3,15 @@ import { parseUsd } from '@st/core';
 import type { OrderRecord } from '../src/domain/repo-types';
 import { activeRun, makeCapture } from './wire-capture-fakes';
 
+// /orders must read the open orders only: the full-day read throws
+const makeOrdersCapture = (opts: Parameters<typeof makeCapture>[0]) => {
+  const h = makeCapture(opts);
+  h.repos.orderRepo.listForDate = async () => {
+    throw new Error('listForDate must not be read by /orders');
+  };
+  return h;
+};
+
 describe('capture status and orders', () => {
   test('onStatus renders the run progress view', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')] });
@@ -31,7 +40,7 @@ describe('capture status and orders', () => {
   });
 
   test('onOrders lists orders due today and says so when empty', async () => {
-    const h = makeCapture({ runs: [activeRun(1, 'NVDA'), { ...activeRun(2, 'AAPL'), status: 'closed' }] });
+    const h = makeOrdersCapture({ runs: [activeRun(1, 'NVDA'), { ...activeRun(2, 'AAPL'), status: 'closed' }] });
     await h.handlers.onOrders('777');
     expect(h.sent[0]!.text).toBe('No orders due on 2026-11-10.');
 
@@ -49,7 +58,7 @@ describe('capture status and orders', () => {
   });
 
   test('onOrders leaves out filled, cancelled and stale orders', async () => {
-    const h = makeCapture({ runs: [activeRun(1, 'NVDA'), activeRun(2, 'AAPL')] });
+    const h = makeOrdersCapture({ runs: [activeRun(1, 'NVDA'), activeRun(2, 'AAPL')] });
     const base = { bucketIdx: 0, tradeDate: '2026-11-10', skipReason: null, cancelReason: null, reportedAt: null } as const;
     const orders: OrderRecord[] = [
       { ...base, id: 1, runId: 1, kind: 'buy_loc', limitPrice: parseUsd('170.00'), shares: 10, status: 'open' },
@@ -57,23 +66,21 @@ describe('capture status and orders', () => {
       { ...base, id: 3, runId: 1, kind: 'stop_sell', limitPrice: parseUsd('160.00'), shares: 10, status: 'cancelled' },
       { ...base, id: 4, runId: 2, kind: 'buy_loc', limitPrice: parseUsd('50.00'), shares: 1, status: 'stale' },
     ];
-    h.repos.orderRepo.listForDate = async () => orders;
     h.repos.orderRepo.listOpenForDate = async (date) => orders.filter((o) => o.tradeDate === date && o.status === 'open');
     await h.handlers.onOrders('777');
     expect(h.sent[0]!.text).toBe('Run #1 NVDA\n#1 buy_loc 10 sh @ $170.00');
   });
 
   test('onOrders reads as no orders when every order of today is settled', async () => {
-    const h = makeCapture({ runs: [activeRun(1, 'NVDA')] });
+    const h = makeOrdersCapture({ runs: [activeRun(1, 'NVDA')] });
     const order: OrderRecord = { id: 2, runId: 1, bucketIdx: 0, kind: 'sell_loc', limitPrice: parseUsd('180.00'), shares: 10, tradeDate: '2026-11-10', status: 'filled', skipReason: null, cancelReason: null, reportedAt: null };
-    h.repos.orderRepo.listForDate = async () => [order];
     h.repos.orderRepo.listOpenForDate = async (date) => [order].filter((o) => o.tradeDate === date && o.status === 'open');
     await h.handlers.onOrders('777');
     expect(h.sent[0]!.text).toBe('No orders due on 2026-11-10.');
   });
 
   test('onOrders tells two runs on the same ticker apart, ordered by run id', async () => {
-    const h = makeCapture({ runs: [activeRun(3, 'NVDA'), activeRun(1, 'NVDA')] });
+    const h = makeOrdersCapture({ runs: [activeRun(3, 'NVDA'), activeRun(1, 'NVDA')] });
     const base = { bucketIdx: 0, tradeDate: '2026-11-10', status: 'open', skipReason: null, cancelReason: null, reportedAt: null } as const;
     const orders: OrderRecord[] = [
       { ...base, id: 1, runId: 3, kind: 'buy_loc', limitPrice: parseUsd('170.00'), shares: 10 },
@@ -89,7 +96,7 @@ describe('capture status and orders', () => {
   });
 
   test('onOrders renders the run header in Korean', async () => {
-    const h = makeCapture({ runs: [activeRun(1, 'NVDA')], lang: 'ko' });
+    const h = makeOrdersCapture({ runs: [activeRun(1, 'NVDA')], lang: 'ko' });
     const order: OrderRecord = { id: 1, runId: 1, bucketIdx: 0, kind: 'buy_loc', limitPrice: parseUsd('170.00'), shares: 10, tradeDate: '2026-11-10', status: 'open', skipReason: null, cancelReason: null, reportedAt: null };
     h.repos.orderRepo.listOpenForDate = async () => [order];
     await h.handlers.onOrders('777');
@@ -97,7 +104,7 @@ describe('capture status and orders', () => {
   });
 
   test('onOrders names a missing run in Korean', async () => {
-    const h = makeCapture({ runs: [], lang: 'ko' });
+    const h = makeOrdersCapture({ runs: [], lang: 'ko' });
     const order: OrderRecord = { id: 3, runId: 9, bucketIdx: 0, kind: 'buy_loc', limitPrice: parseUsd('50.00'), shares: 1, tradeDate: '2026-11-10', status: 'open', skipReason: null, cancelReason: null, reportedAt: null };
     h.repos.orderRepo.listOpenForDate = async () => [order];
     await h.handlers.onOrders('777');
@@ -107,7 +114,7 @@ describe('capture status and orders', () => {
 
 describe('capture status and orders: a run held for a split', () => {
   const held = () => {
-    const h = makeCapture({ runs: [{ ...activeRun(1, 'NVDA'), name: 'nv', createdAt: '2026-10-01 00:00:00' }], today: '2026-11-10' });
+    const h = makeOrdersCapture({ runs: [{ ...activeRun(1, 'NVDA'), name: 'nv', createdAt: '2026-10-01 00:00:00' }], today: '2026-11-10' });
     h.repos.settingsRepo.getAll = async () => ({ splitHoldFrom: '2026-11-01' });
     h.repos.priceSplitRepo.listForTicker = async () => [
       { ticker: 'NVDA', effectiveOn: '2026-11-09', numerator: 1, denominator: 10, source: 'provider', recordedAt: '2026-11-09 08:00:00' },

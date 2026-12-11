@@ -11,7 +11,7 @@ const { act } = await import('react');
 const { PendingTable } = await import('./PendingTable');
 const { installFetchStub, restoreFetch } = await import('../../testing/fetchStub');
 const { setInputValue } = await import('../../testing/dom');
-const { PENDING_ROW } = await import('../../testing/pendingRow');
+const { PENDING_SELL } = await import('../../testing/pendingRow');
 
 const d = React.createElement;
 
@@ -24,7 +24,7 @@ const DATE_AFTER_TODAY = 'This date is after today (New York time). Change it be
 const DAY = '2026-11-13';
 
 // Read before New York midnight (`today` the day before the row's date), then after it.
-const BEFORE_MIDNIGHT: PendingFillDto = { ...PENDING_ROW, filledOn: DAY, today: '2026-11-12', detected: { ...PENDING_ROW.detected!, filledOn: DAY } };
+const BEFORE_MIDNIGHT: PendingFillDto = { ...PENDING_SELL, filledOn: DAY, today: '2026-11-12', detected: { ...PENDING_SELL.detected!, filledOn: DAY } };
 const AFTER_MIDNIGHT: PendingFillDto = { ...BEFORE_MIDNIGHT, today: DAY };
 
 async function flush() {
@@ -78,6 +78,7 @@ describe('PendingTable on regaining focus', () => {
 
   const needsLines = () => Array.from(container.querySelectorAll('[data-needs-input] [data-needs-line]')).map((n) => n.textContent);
   const input = (label: string) => container.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+  const bucket = () => container.querySelector('select[aria-label="Bucket"]') as HTMLSelectElement;
 
   async function focus() {
     await act(async () => void window.dispatchEvent(new Event('focus')));
@@ -95,13 +96,19 @@ describe('PendingTable on regaining focus', () => {
     expect(needsLines()).toEqual([]);
   });
 
-  it('keeps a typed edit', async () => {
+  it('keeps a typed edit and a chosen bucket', async () => {
     await act(async () => setInputValue(input('Qty'), '11'));
+    await act(async () => {
+      bucket().value = '3';
+      bucket().dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(bucket().value).toBe('3');
 
     listRow = AFTER_MIDNIGHT;
     await focus();
 
     expect(listGets).toBe(2);
     expect(input('Qty').value).toBe('11');
+    expect(bucket().value).toBe('3');
   });
 });
