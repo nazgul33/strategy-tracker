@@ -2,12 +2,13 @@
 import { useState } from 'react';
 
 import { ibApi } from '../../api.ib';
-import type { IbRunDto, IbSplitHoldDto } from '../../api.ib.types';
+import type { IbBooksDto, IbRunDto, IbSplitHoldDto } from '../../api.ib.types';
 import { isoDate, priceUsd } from '../../format';
 import { useT } from '../../i18n';
 import { Button, ErrorNote, Modal } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
 import { IbManualDialog } from './IbManualDialog';
+import { heldBooks, knownRatio } from './ibManualFigures';
 import { IbSplitDialog } from './IbSplitDialog';
 import { useCycleEndAccept } from './useCycleEndAccept';
 
@@ -16,11 +17,14 @@ type Open = 'split' | 'manual' | 'none' | null;
 export function IbHoldBanner({
   run,
   hold,
+  books,
   today,
   onChanged,
 }: {
   run: IbRunDto;
   hold: IbSplitHoldDto | null;
+  /** The run's books: with the hold's suggested ratio they fill "Fix shares and price". */
+  books?: IbBooksDto | null;
   today: string;
   /** Reads the run again; the banner stays busy until it has resolved. */
   onChanged: () => Promise<void>;
@@ -106,7 +110,13 @@ export function IbHoldBanner({
         </Button>
       </div>
       {open === 'split' && <IbSplitDialog {...dialogProps} />}
-      {open === 'manual' && <IbManualDialog {...dialogProps} />}
+      {open === 'manual' && (
+        <IbManualDialog
+          {...dialogProps}
+          ratio={knownRatio(hold?.suggested?.ratioNum, hold?.suggested?.ratioDen)}
+          booksBefore={heldBooks(books, hold?.prevClose ?? null)}
+        />
+      )}
       {open === 'none' && (
         <Modal title={t('ib.hold.noSplit')} onClose={() => setOpen(null)} closeOnEscape={false} dismissible={!busy}>
           <div className="space-y-3">

@@ -6,10 +6,8 @@ import { useState } from 'react';
 import type { SplitHoldDto, SplitPrefillDto } from '../api.runsplits.types';
 import { centsToUsdText, usdTextToCents } from '../format';
 import { useT } from '../i18n';
+import { SplitRatioFields, splitRatioPart } from './SplitRatioFields';
 import { Button, Field, Input } from './ui';
-
-/** The largest part of a ratio the server takes (`MAX_SPLIT_PART` of `@st/market-data`). */
-const MAX_PART = 1_000_000;
 
 export interface SplitFiguresBody {
   numerator: number;
@@ -17,13 +15,6 @@ export interface SplitFiguresBody {
   sharesAfter: number;
   cashInLieuCents: number;
 }
-
-/** A ratio part as a number: a whole number from 1 to the bound, else null. */
-const partOf = (text: string): number | null => {
-  const s = text.trim();
-  const n = Number(s);
-  return /^\d+$/.test(s) && n >= 1 && n <= MAX_PART ? n : null;
-};
 
 const textOf = (n: number | null): string => (n === null ? '' : String(n));
 
@@ -54,8 +45,8 @@ export function SplitFiguresForm({ hold, prefill, busy, onSave, onInvalid, onCan
   );
 
   const refill = () => {
-    const a = partOf(after);
-    const b = partOf(before);
+    const a = splitRatioPart(after);
+    const b = splitRatioPart(before);
     if (a === null || b === null) return;
     if (basis !== null && a * basis.before === basis.after * b) return;
     setBasis({ after: a, before: b });
@@ -72,8 +63,8 @@ export function SplitFiguresForm({ hold, prefill, busy, onSave, onInvalid, onCan
   };
 
   const save = () => {
-    const numerator = partOf(after);
-    const denominator = partOf(before);
+    const numerator = splitRatioPart(after);
+    const denominator = splitRatioPart(before);
     if (numerator === null || denominator === null) return onInvalid(t('splitErr.split-ratio-needed'));
     const sharesAfter = shares.trim();
     const cashInLieuCents = usdTextToCents(cash.trim());
@@ -83,14 +74,15 @@ export function SplitFiguresForm({ hold, prefill, busy, onSave, onInvalid, onCan
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-end gap-3">
-        <Field label={t('splitHold.after')} hint={t('splitHold.ratioHint')}>
-          <Input data-testid="splitHoldEditAfter" inputMode="numeric" value={after} onChange={(e) => setAfter(e.target.value)} onBlur={refill} />
-        </Field>
-        <Field label={t('splitHold.before')}>
-          <Input data-testid="splitHoldEditBefore" inputMode="numeric" value={before} onChange={(e) => setBefore(e.target.value)} onBlur={refill} />
-        </Field>
-      </div>
+      <SplitRatioFields
+        after={after}
+        before={before}
+        onAfter={setAfter}
+        onBefore={setBefore}
+        onBlur={refill}
+        testIdAfter="splitHoldEditAfter"
+        testIdBefore="splitHoldEditBefore"
+      />
       <div className="flex flex-wrap items-end gap-3">
         <Field label={t('splitHold.sharesAfter')}>
           <Input data-testid="splitHoldEditShares" inputMode="numeric" value={shares} onChange={(e) => setShares(e.target.value)} />
