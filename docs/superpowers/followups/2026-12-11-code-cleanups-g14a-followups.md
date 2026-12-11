@@ -88,7 +88,7 @@ Verification of the ticks is the recon's (`g14-scope.md`, on e5736fc, re-read on
 
 Replace `<sha>` with the merge's squash commit. A tick is the checkbox changed to `[x]`; #143 and #148 have plain bullets with no checkboxes, so append ` (done in <sha>)` or strike the bullet through, as #148 already does for its fixed line.
 
-**#171** (not closed: 2, 3, 4, 6 stay open; 2, 3, 4 are G14b's B3, 6 is K4)
+**#171** (not closed: 2, 3, 4, 5, 6 stay open; 2, 3, 4 are G14b's B3, 5 is partly done, 6 is K4)
 - [x] `limit` is handled by fall-through in `ibAssumeDay` ... a fourth order type should be a compile error there. (171.1)
 - Not ticked: `/status` reads the clock twice (`wire/capture.ts`). (171.5) Comment: "the per-run `today()` reads are now one read (G14a); `today` and `nyNowOf` are still two reads."
 - [x] `priceHistoryRepo.upsertMany` has no production caller left; the high is normalised to null twice ... (171.7; the normalisation half was G9)
@@ -192,7 +192,7 @@ Replace `<sha>` with the merge's squash commit. A tick is the checkbox changed t
 **#150** (nothing left open: close it)
 - [x] `bun test` is not silent. `apps/server/test/day-close-catchup.test.ts` lets one `console.log` ... through (item 2; item 1 was ticked by #256). Close #150 after merge.
 
-Issues that end with nothing open: **#150** only. #171 keeps 4, #161 keeps 12, #236, #240, #244, #247, #255, #228, #143, #148, #187, #230, #238 keep other items.
+Issues that end with nothing open: **#150** only. #171 keeps 5, #161 keeps 12, #236, #240, #244, #247, #255, #228, #143, #148, #187, #230, #238 keep other items.
 
 ## K1 issue (to open at merge)
 
