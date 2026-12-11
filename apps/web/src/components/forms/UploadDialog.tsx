@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '../../api';
 import type { UploadTarget } from '../../api';
 import { useT } from '../../i18n';
 import { pickRefusal, refusalId } from '../../uploadpick';
@@ -10,13 +9,12 @@ import { Button, Modal } from '../ui';
 import { UploadPicker } from './UploadPicker';
 import type { UploadRefusal } from './UploadPicker';
 import { UploadResults } from './UploadResults';
+import { useUploadBatch } from './useUploadBatch';
 
 export interface UploadCloseOutcome {
   uploaded: boolean;
   goToPending: boolean;
 }
-
-type Phase = 'picking' | 'uploading' | 'done';
 
 // A phase change disables or removes controls; one that held focus would let
 // it slip out of the dialog, since the Tab trap only cycles enabled controls.
@@ -43,11 +41,11 @@ function useBlockStrayDrops(): void {
 /** Screenshot upload popup: pick files, send them one at a time, then show what each one did. */
 export function UploadDialog({ target, onClose }: { target: UploadTarget; onClose: (outcome: UploadCloseOutcome) => void }) {
   const t = useT();
-  const [phase, setPhase] = useState<Phase>('picking');
-  const [items, setItems] = useState<UploadItem[]>([]);
   const [refused, setRefused] = useState<UploadRefusal[]>([]);
-  const [uploaded, setUploaded] = useState(false);
   const [earlierWantedPending, setEarlierWantedPending] = useState(false);
+  const { phase, items, setItems, uploaded, stopping, start, stop, retry, reset } = useUploadBatch(target, () =>
+    onClose({ uploaded: true, goToPending: false }),
+  );
   const nextKey = useRef(0);
   const bodyRef = useRef<HTMLDivElement>(null);
   useBlockStrayDrops();
@@ -72,36 +70,16 @@ export function UploadDialog({ target, onClose }: { target: UploadTarget; onClos
         return [...prev, ...rejected.filter((r) => !seen.has(r.id) && seen.add(r.id))];
       });
     }
-  }, []);
+  }, [setItems]);
 
   const dismissRefusal = useCallback((id: string) => setRefused((prev) => prev.filter((r) => r.id !== id)), []);
 
-  const remove = useCallback((key: number) => setItems((prev) => prev.filter((i) => i.key !== key)), []);
-
-  const update = (key: number, patch: Partial<UploadItem>) =>
-    setItems((prev) => prev.map((i) => (i.key === key ? { ...i, ...patch } : i)));
-
-  async function start() {
-    const queue = items;
-    setPhase('uploading');
-    setUploaded(true);
-    for (const item of queue) {
-      update(item.key, { state: 'reading' });
-      try {
-        const events = await api.uploadCapture(item.file, target);
-        update(item.key, { state: 'done', events });
-      } catch (error) {
-        update(item.key, { state: 'failed', error });
-      }
-    }
-    setPhase('done');
-  }
+  const remove = useCallback((key: number) => setItems((prev) => prev.filter((i) => i.key !== key)), [setItems]);
 
   function more() {
     if (wantsPending(items, target)) setEarlierWantedPending(true);
-    setItems([]);
+    reset();
     setRefused([]);
-    setPhase('picking');
   }
 
   const close = (goToPending = false) => onClose({ uploaded, goToPending });
@@ -120,11 +98,11 @@ export function UploadDialog({ target, onClose }: { target: UploadTarget; onClos
             ))}
           </ul>
         )}
-        {phase === 'done' && <UploadResults items={items} />}
+        {phase === 'done' && <UploadResults items={items} onRetry={retry} />}
         <div className="flex justify-end gap-2">
           {phase === 'done' ? (
             <>
-              <Button data-testid="uploadMore" onClick={more}>
+              <Button data-testid="uploadMore" disabled={items.some((i) => i.state === 'reading')} onClick={more}>
                 {t('upload.more')}
               </Button>
               {earlierWantedPending || wantsPending(items, target) ? (
@@ -137,15 +115,19 @@ export function UploadDialog({ target, onClose }: { target: UploadTarget; onClos
                 </Button>
               )}
             </>
+          ) : phase === 'uploading' ? (
+            <Button key="stop" data-testid="uploadStop" aria-disabled={stopping} onClick={() => !stopping && stop()}>
+              {t(stopping ? 'upload.stopping' : 'upload.stop')}
+            </Button>
           ) : (
             <>
-              <Button disabled={phase === 'uploading'} onClick={() => close()}>
+              <Button onClick={() => close()}>
                 {t('cancel')}
               </Button>
               <Button
                 data-testid="uploadSubmit"
                 variant="primary"
-                disabled={phase === 'uploading' || items.length === 0}
+                disabled={items.length === 0}
                 onClick={() => void start()}
               >
                 {t('upload.submit', { count: items.length })}

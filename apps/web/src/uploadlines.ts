@@ -7,7 +7,7 @@ export const VISION_TIMEOUT_DETAIL = 'vision timed out'; // mirrors apps/server/
 
 export type UploadLineTone = 'ok' | 'info' | 'warn' | 'error';
 export interface UploadLine { tone: UploadLineTone; depth: 0 | 1 | 2; text: string; href?: string }
-export type UploadState = 'waiting' | 'reading' | 'done' | 'failed';
+export type UploadState = 'waiting' | 'reading' | 'done' | 'failed' | 'unsent';
 export interface UploadItem { key: number; file: File; state: UploadState; events?: CaptureEventDto[]; error?: unknown }
 
 type Outcome = Exclude<CaptureOutcomeDto, string>;
@@ -149,7 +149,22 @@ export function uploadErrorLines(err: unknown, t: Translate): UploadLine[] {
   return [line('error', 0, errorText(err, t, 'captureErr'))];
 }
 
-export function uploadItemLines(item: Pick<UploadItem, 'events' | 'error'>, t: Translate): UploadLine[] {
+type Result = Pick<UploadItem, 'events' | 'error'> & Partial<Pick<UploadItem, 'state'>>;
+
+/**
+ * A file whose answer may differ on a second try: the connection dropped, the server failed or answered
+ * something unreadable, or the vision call timed out. A refusal the service gave as a reply (4xx) and a
+ * missing vision setup would answer the same again.
+ */
+export function uploadRetryable(item: Result): boolean {
+  const err = item.error;
+  if (err instanceof NetworkError) return true;
+  if (err instanceof ApiError) return err.code !== 'vision-not-configured' && (err.status >= 500 || err.status === 200);
+  return (item.events ?? []).some((e) => e.type === 'bad-extract' && e.reason === 'http' && e.detail === VISION_TIMEOUT_DETAIL);
+}
+
+export function uploadItemLines(item: Result, t: Translate): UploadLine[] {
+  if (item.state === 'unsent') return [line('info', 0, t('upload.notSent'))];
   if (item.error !== undefined) return uploadErrorLines(item.error, t);
   return (item.events ?? []).flatMap((e) => captureEventLines(e, t));
 }
