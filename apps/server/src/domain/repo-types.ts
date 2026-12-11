@@ -44,6 +44,8 @@ export interface FillRepo {
   listForRun(runId: number): Promise<FillRow[]>
   update(runId: number, fillId: number, patch: FillPatch): Promise<void>
   deleteById(runId: number, fillId: number): Promise<void>
+  /** Re-points these fills of the run to a bucket in one statement; ids of another run are left alone. */
+  moveToBucket(runId: number, fillIds: readonly number[], bucketIdx: number): Promise<void>
 }
 
 export type CaptureStatus = 'pending' | 'parsed' | 'unparseable' | 'duplicate' | 'confirmed'
@@ -156,7 +158,7 @@ export interface RepoSurface {
   bucketRepo: { loadState(runId: number): Promise<RunState>; saveState(runId: number, state: RunState): Promise<void> }
   orderRepo: OrderRepo
   // update/deleteById: rebook/delete history surface (Cash Model A rebuild).
-  fillRepo: Pick<FillRepo, 'insert' | 'listForRun'> & Partial<Pick<FillRepo, 'update' | 'deleteById'>>
+  fillRepo: Pick<FillRepo, 'insert' | 'listForRun'> & Partial<Pick<FillRepo, 'update' | 'deleteById' | 'moveToBucket'>>
   pendingRepo: Omit<PendingRepo, 'get'>
   correctionRepo: CorrectionRepo
   captureRepo: CaptureRepo

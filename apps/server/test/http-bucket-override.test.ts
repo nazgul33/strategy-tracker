@@ -62,9 +62,6 @@ describe('bucket override on POST /runs/:id/fills', () => {
     const buy = await postFill({ side: 'buy', shares: 1, price: '90.00', filledOn: D, bucketIdx: -1 })
     expect(buy.status).toBe(422)
     expect(await buy.json()).toEqual({ error: 'invalid-bucket' })
-    const buyEmpty = await postFill({ side: 'buy', shares: 1, price: '90.00', filledOn: D, bucketIdx: 5 })
-    expect(buyEmpty.status).toBe(422)
-    expect(await buyEmpty.json()).toEqual({ error: 'bucket-not-held' })
     expect(f.fills).toHaveLength(before)
   })
 

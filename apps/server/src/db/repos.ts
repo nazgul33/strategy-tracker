@@ -76,6 +76,11 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
     async deleteById(runId: number, fillId: number): Promise<void> {
       await db.delete(s.mrFills).where(and(eq(s.mrFills.id, fillId), eq(s.mrFills.runId, runId)))
     },
+    // Run-scoped guard: a foreign fillId can never be touched. An empty list writes nothing.
+    async moveToBucket(runId: number, fillIds: readonly number[], bucketIdx: number): Promise<void> {
+      if (!fillIds.length) return
+      await db.update(s.mrFills).set({ bucketIdx }).where(and(eq(s.mrFills.runId, runId), inArray(s.mrFills.id, [...fillIds])))
+    },
   } satisfies FillRepo
 
   async function hasPendingWithStatus(captureId: number, status: 'pending' | 'confirmed'): Promise<boolean> {

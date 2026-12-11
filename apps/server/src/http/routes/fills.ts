@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { DomainError, isIsoDate, type ISODate } from '@st/core'
 import type { BookingDeps } from '../../domain/booking'
+import { moveFills } from '../../domain/move-fills'
 import { rebookFill, deleteFill, recalcRunState } from '../../domain/recompute'
 import type { HttpDeps } from '../app'
 import { fillBookingDeps } from '../booking-deps'
@@ -14,6 +15,26 @@ export function fillsRouter(deps: HttpDeps): Hono {
   const bookingDeps = (): BookingDeps => ({ repos: deps.repos, today: deps.today() })
   // cents -> parseUsd string: 5 -> '0.05', 1005 -> '10.05'
   const centsToStr = (cents: number) => `${Math.floor(cents / 100)}.${String(cents % 100).padStart(2, '0')}`
+
+  // Re-points the ticked fills of one bucket to another bucket: the books only, no order changes.
+  r.post('/runs/:id/fills/move', async (c) => {
+    const runId = parseId(c.req.param('id'))
+    const body = await c.req.json().catch(() => ({}))
+    const { fillIds, toBucket } = body ?? {}
+    if (!Array.isArray(fillIds) || fillIds.length === 0 || !fillIds.every((x) => Number.isInteger(x))
+      || new Set(fillIds).size !== fillIds.length || !Number.isInteger(toBucket)) return c.json({ error: 'invalid-body' }, 400)
+    // the domain reads the history first, so an unknown run would read as no-fill: check the run here
+    const run = runId === null ? null : await deps.repos.runRepo.get(runId)
+    if (runId === null || !run) return c.json({ error: 'no-run' }, 404)
+    let moved: { moved: number; deltaCents: number }
+    try {
+      moved = await moveFills(runId, { fillIds, toBucket }, fillBookingDeps(deps))
+    } catch (e) {
+      if (e instanceof DomainError) return c.json({ error: e.kind }, isSplitConflict(e) ? 409 : 422)
+      throw e
+    }
+    return c.json({ ok: true, moved: moved.moved, deltaCents: moved.deltaCents })
+  })
 
   r.put('/runs/:id/fills/:fillId', async (c) => {
     const runId = parseId(c.req.param('id'))

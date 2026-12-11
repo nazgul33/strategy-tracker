@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { ApiError, NetworkError } from './api';
 import type { ApiErrorCode } from './api';
-import { errorText, isRefusal } from './errortext';
+import { errorText, isRefusal, moveErrorText } from './errortext';
 import { lookup } from './i18n/catalog';
 
 const en = (k: string, p?: Record<string, string | number>) => lookup('en', k, p);
@@ -100,5 +100,22 @@ describe('raw error text', () => {
       if (raw.test(await Bun.file(src + file).text())) offenders.push(file);
     }
     expect(offenders.sort()).toEqual([]);
+  });
+});
+
+describe('moveErrorText', () => {
+  it('words the move refusals under moveErr.*, in both languages', () => {
+    for (const code of ['mixed-buckets', 'same-bucket', 'invalid-bucket', 'move-planned-since', 'no-fill', 'invalid-body']) {
+      expect(moveErrorText(api(code === 'invalid-body' ? 400 : 422, code), en)).toBe(en(`moveErr.${code}`));
+      expect(moveErrorText(api(422, code), ko)).toBe(ko(`moveErr.${code}`));
+      expect(en(`moveErr.${code}`)).not.toBe(`moveErr.${code}`);
+    }
+  });
+
+  it("falls back to the fill dialog's words for a replay code, the split words for a hold, and the generic line otherwise", () => {
+    expect(moveErrorText(api(422, 'bucket-not-held'), en)).toBe('This bucket is not currently held.');
+    expect(moveErrorText(api(409, 'split-answered'), en)).toBe(en('splitErr.split-answered'));
+    expect(moveErrorText(api(422, 'weird-code'), en)).toBe('The request failed (weird-code).');
+    expect(moveErrorText(new NetworkError('x'), en)).toBe(en('errNetwork'));
   });
 });

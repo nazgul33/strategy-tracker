@@ -30,6 +30,7 @@ The order `scripts/e2e.ts` runs:
 | 3 | The web view model and an operator cancel | `scripts/e2e.ts`, `scripts/e2e-order-cancel.ts` (`checkOrderCancel`) | [e2e-mr-vr.md](e2e-mr-vr.md#the-mean-reversion-opening) |
 | 4 | A sell booked at a stop trigger | `scripts/e2e-cutloss.ts` (`checkStopBooking`) | [e2e-mr-vr.md](e2e-mr-vr.md#cut-loss) |
 | 5 | Order-type attribution and a future-dated fill | `scripts/e2e-order-type.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#order-types-and-a-future-dated-fill) |
+| 5a | Moving a sell to another bucket (orders untouched) and a manual buy into a chosen empty bucket | `scripts/e2e-move-fills.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#moving-fills-and-a-buy-into-a-chosen-bucket) |
 | 6 | Sim drafts | `scripts/e2e-sim-drafts.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#sim-drafts) |
 | 7 | Screenshot retention and the Vision review list | `scripts/e2e-vision-review.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#screenshot-retention) |
 | 8 | Web screenshot upload | `scripts/e2e-web-upload.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#web-screenshot-upload) |
