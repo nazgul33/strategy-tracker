@@ -236,8 +236,8 @@ describe('heldBucketsOf', () => {
       filledOn: state === 'empty' ? null : '2026-11-02',
     });
     expect(heldBucketsOf([bucket(1, 'held', 10), bucket(0, 'empty', 0), bucket(2, 'force_sell', 7)])).toEqual([
-      { index: 1, shares: 10 },
-      { index: 2, shares: 7 },
+      { index: 1, shares: 10, buyPrice: '1000000', boughtOn: '2026-11-02' },
+      { index: 2, shares: 7, buyPrice: '1000000', boughtOn: '2026-11-02' },
     ]);
   });
 });

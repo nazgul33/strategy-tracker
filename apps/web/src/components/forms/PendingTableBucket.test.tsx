@@ -132,6 +132,30 @@ describe('PendingTable bucket selector', () => {
     expect(optionTexts(bucketSelect(10))).toEqual(['Automatic', 'Bucket 2 · 5 sh']);
   });
 
+  it("a sell row's options say what identifies each bucket and mark the one the order matches", async () => {
+    await renderRows([
+      {
+        ...SELL_NINE,
+        heldBuckets: [
+          { index: 0, shares: 10, buyPrice: '1000000', boughtOn: '2026-11-02', target: '1030000', stop: '970000', matchesOrder: false },
+          { index: 3, shares: 4, buyPrice: '880000', boughtOn: '2026-11-04', target: '910000', stop: '854000', matchesOrder: true },
+        ],
+      },
+    ]);
+    expect(optionTexts(bucketSelect(9))).toEqual([
+      'Automatic',
+      'Bucket 1 · 10 sh · Bought $100.00 on 2026-11-02 · Target $103.00 · Stop $97.00',
+      'Bucket 4 · 4 sh · Bought $88.00 on 2026-11-04 · Target $91.00 · Stop $85.40 · matches the order',
+    ]);
+  });
+
+  it("a buy row's options say when and at what price each bucket was bought", async () => {
+    await renderRows([
+      { ...BUY_NINE, mergeableBuckets: [{ index: 5, shares: 26, buyPrice: '880000', boughtOn: '2026-11-04', target: null, stop: null, matchesOrder: false }] },
+    ]);
+    expect(optionTexts(bucketSelect(9))).toEqual(['Automatic', 'Add to bucket 6 · 26 sh · Bought $88.00 on 2026-11-04']);
+  });
+
   it('the header has a Bucket column and as many headers as cells', async () => {
     await renderRows([SELL_NINE]);
     const headers = Array.from(container.querySelectorAll('thead th'));

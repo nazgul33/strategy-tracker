@@ -234,6 +234,8 @@ export function PendingTable({
                 bucket={buckets[r.id] ?? ''}
                 onBucketChange={(value) => {
                   setBuckets((prev) => ({ ...prev, [r.id]: value }));
+                  // Only a concrete bucket answers the refusal; a switch back to Automatic leaves the mark as it is.
+                  if (value === '') return;
                   setRefused((prev) => {
                     const next = { ...prev };
                     delete next[r.id];
