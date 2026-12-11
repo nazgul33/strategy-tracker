@@ -1,7 +1,7 @@
 # Testing: E2E smoke, plumbing, mean reversion, VR and the dashboard
-Scope: the shared plumbing of the operator smoke (`E2eCtx`, the bot handlers, the photo helper, the fake vision endpoint) and its steps before the Infinite Buying ones: the mean-reversion opening in `scripts/e2e.ts`, cut-loss, order types, sim drafts, screenshot retention, web upload, the deterministic sim, Value Rebalancing, VR screenshots, the dashboard, the closes story and the split hold stories.
+Scope: the shared plumbing of the operator smoke (`E2eCtx`, the bot handlers, the photo helper, the fake vision endpoint) and its steps before the Infinite Buying ones: the mean-reversion opening in `scripts/e2e.ts`, cut-loss, order types, moving fills, sim drafts, screenshot retention, web upload, the deterministic sim, Value Rebalancing, VR screenshots, the dashboard, the closes story and the split hold stories.
 Read with: [README.md](README.md) (the step order), [e2e-ib.md](e2e-ib.md), [unit-and-db.md](unit-and-db.md).
-Main code: `scripts/e2e.ts`, `scripts/e2e-ctx.ts`, `scripts/e2e-photo.ts`, `scripts/e2e-vr.ts`, `scripts/e2e-vr-capture.ts`, `scripts/e2e-dashboard.ts`, `scripts/e2e-closes.ts`, `scripts/e2e-closes-kit.ts`, `scripts/e2e-split-holds.ts`, `scripts/e2e-split-holds-mr.ts`, `scripts/e2e-split-holds-vr.ts`, `scripts/e2e-last-steps.ts`
+Main code: `scripts/e2e.ts`, `scripts/e2e-ctx.ts`, `scripts/e2e-photo.ts`, `scripts/e2e-move-fills.ts`, `scripts/e2e-vr.ts`, `scripts/e2e-vr-capture.ts`, `scripts/e2e-dashboard.ts`, `scripts/e2e-closes.ts`, `scripts/e2e-closes-kit.ts`, `scripts/e2e-split-holds.ts`, `scripts/e2e-split-holds-mr.ts`, `scripts/e2e-split-holds-vr.ts`, `scripts/e2e-last-steps.ts`
 
 ## The shared context and the bot handlers
 - Files: `scripts/e2e-ctx.ts`, `scripts/e2e-photo.ts`
@@ -26,6 +26,12 @@ The run stores `cutLossPpm` 35000 (3.5 %); the morning plan holds one open `stop
 
 Order-type attribution and a future-dated fill, each on a run of its own: OTWO holds two buckets where a sell at 160.00 fits bucket 0's stop and bucket 1's target, so an untyped sell is the owner's choice (a confirm without a bucket answers 422 `choose-bucket`, the same confirm with `overrides.bucketIdx` 200); OTYP holds one bucket, for a captured stop-market sell that needs no bucket choice. A manual fill dated the day after today answers 422 `fill-date-in-future` and books nothing.
 - Code: `scripts/e2e-order-type.ts` (`checkOrderType`)
+
+## Moving fills and a buy into a chosen bucket
+- Files: `scripts/e2e-move-fills.ts`
+
+On a run of its own (MVFL, no cut-loss, seeded cash equal to the pool less both buckets' cost, so a move books no `adjust`) with two held buckets (10 sh at 178.50 in bucket 0, 10 sh at 150.00 in bucket 1) and the morning plan run: a manual sell of 5 sh at 160.00 fits only bucket 1's target, so attribution books it there (bucket 1 holds 5 sh). `POST /api/runs/:id/fills/move` of that fill to bucket 0 answers `{ ok: true, moved: 1, deltaCents: 0 }`; bucket 0 then holds 5 sh and bucket 1 10 sh, the cash is as it was, the fill carries bucket 0, and the day's order rows are byte-for-byte as before the move; a second move to the bucket it is in answers 422 `same-bucket`. A manual buy of 2 sh with `bucketIdx` 5 (empty) answers 200 and starts bucket 5 (held, 2 sh at 100.00, today's date) while the lowest empty bucket stays empty. Rules: [Moving fills to another bucket](../strategies/mr/edits.md#moving-fills-to-another-bucket), [A buy](../strategies/mr/booking.md#a-buy).
+- Code: `scripts/e2e-move-fills.ts` (`checkMoveFills`)
 
 ## Sim drafts
 - Files: `scripts/e2e-sim-drafts.ts`
