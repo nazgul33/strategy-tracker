@@ -40,7 +40,7 @@ describeIf('mr split migrations (db)', () => {
 
       // These assertions describe the schema right after 0015. When a later migration changes
       // strategy_runs or an mr_* table, replace this call with migrateThrough(db, 16).
-      await applyMigrations(db)
+      await migrateThrough(db, 16)
 
       expect(await movedColumns(db, 'mr_runs')).toEqual(columnsBefore)
 
