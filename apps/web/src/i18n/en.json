@@ -153,6 +153,7 @@
   "fillErr.no-fill": "This fill can no longer be edited.",
   "fillErr.no-run": "Run not found.",
   "fillErr.not-last": "Only the last fill of a bucket can be deleted.",
+  "fillErr.run-closed": "This run is closed: its fills can no longer be edited, deleted or moved.",
   "fillErr.too-many-shares": "More shares than the position holds.",
   "fillSourceCapture": "Capture",
   "fillSourceManual": "manual",

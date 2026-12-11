@@ -25,6 +25,7 @@ export type ApiErrorCode =
   | 'mixed-buckets'
   | 'same-bucket'
   | 'move-planned-since'
+  | 'run-closed'
   | 'choose-bucket'
   | 'fill-date-in-future'
   | 'invalid-fill-date'

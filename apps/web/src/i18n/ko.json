@@ -153,6 +153,7 @@
   "fillErr.no-fill": "이 체결은 더 이상 수정할 수 없습니다.",
   "fillErr.no-run": "런을 찾을 수 없습니다.",
   "fillErr.not-last": "버킷의 마지막 체결만 삭제할 수 있습니다.",
+  "fillErr.run-closed": "이 런은 종료되어 체결을 수정, 삭제하거나 옮길 수 없습니다.",
   "fillErr.too-many-shares": "보유 수량을 초과합니다.",
   "fillSourceCapture": "스크린샷",
   "fillSourceManual": "수동",
