@@ -21,6 +21,11 @@ Main code: `apps/server/src/domain/recompute.ts`, `apps/server/src/domain/move-f
 - Tests: `apps/server/test/move-fills.test.ts`, `apps/server/test/db-move-fills.test.ts`, `apps/server/test/http-fill-move.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-11-mr-move-sell-design.md`
 
+## A closed run is a record
+A run whose status is `closed` refuses an edit, a delete and a move of its fills with 409 `run-closed`, before the history is read and with nothing written: `rebookFill` and `deleteFill` check it under the run lock (`requireOpenRun`), `moveFills` as its first step; the routes answer it 409, not 422. A paused run still edits. An applied correction ([Applying a correction](#applying-or-dismissing-a-correction)) calls `rebookFillUnlocked`, which does not check.
+- Code: `apps/server/src/domain/require-run.ts` (`requireOpenRun`), `apps/server/src/domain/recompute.ts` (`rebookFill`, `deleteFill`), `apps/server/src/domain/move-fills.ts` (`moveFills`), `apps/server/src/http/routes/fills.ts` (`refusalStatus`)
+- Tests: `apps/server/test/http-fills-closed.test.ts`, `apps/web/src/errortext.test.ts`
+
 ## Orders are never reopened
 No write reopens an order, and a move of fills to another bucket changes none (it is refused when the buckets have orders planned since). When an edit or a delete makes a bucket held again (a sell edited down, a sell deleted), its filled and cancelled legs stay so, and the bucket has no live legs until the next morning plans them. A fill does not store its order id.
 - Code: `apps/server/src/domain/recompute.ts` (`rebookFill`, `deleteFill`)
@@ -44,3 +49,6 @@ A correction is a price and fee proposed for a booked fill from a screenshot ([C
 - `immutable-field`: no server path throws it any more (sells are editable); the web catalog still has `fillErr.immutable-field`.
 - A run seeded before the seeded pool (#234) was cash + holdings at cost has a pool that is the typed one, so its stored cash differs from the derived one by the holdings' cost until its first rebuild books the difference.
 - A run whose pool was edited before a pool edit moved the stored cash still carries the difference of those edits (the pool moved, the cash did not) until its first rebuild of any kind (an edit, a delete, an applied correction or a recalculation) books it, once, in that rebuild's `adjust` row.
+
+## Known limits
+- A closed run still takes a manual fill, a pending confirm, a recalculation and an applied correction; only an edit, a delete and a move are refused ([followups](../../../superpowers/followups/2026-12-11-mr-wave2-followups.md)).

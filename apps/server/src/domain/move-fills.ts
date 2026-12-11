@@ -1,7 +1,7 @@
 import { DomainError } from '@st/core'
 import type { FillBookingDeps } from './booking'
 import { byIdAsc, rebuildState } from './recompute'
-import { requireRun } from './require-run'
+import { requireOpenRun } from './require-run'
 import { withRunLock } from './run-lock'
 import { mrSplitGate } from './split-gate'
 
@@ -12,6 +12,7 @@ export interface MoveFillsInput { fillIds: number[]; toBucket: number }
  * no order is changed, retired or announced). The patched history is replayed first, so a move the replay refuses (e.g. a sell left
  * with nothing to sell) throws its own DomainError with nothing written. The cash the replay differs from the stored cash by is
  * booked as one 'adjust' ledger row (reason 'fill-move'); the same amount is answered as deltaCents. Runs under the per-run lock.
+ * A closed run refuses a move (`run-closed`) before anything is read.
  * A move is refused with `move-planned-since` when bucket A or B has an order of any kind or status dated after the earliest ticked
  * fill: those orders were planned on the old books and a move never reopens or edits an order.
  */
@@ -21,6 +22,7 @@ export function moveFills(runId: number, input: MoveFillsInput, deps: FillBookin
 
 async function moveFillsUnlocked(runId: number, input: MoveFillsInput, deps: FillBookingDeps): Promise<{ moved: number; deltaCents: number }> {
   const repos = deps.repos
+  const run = await requireOpenRun(repos, runId)
   if (!repos.fillRepo.moveToBucket) throw new Error('fill-history-unavailable')
   const history = byIdAsc(await repos.fillRepo.listForRun(runId))
   const ids = new Set(input.fillIds)
@@ -31,7 +33,6 @@ async function moveFillsUnlocked(runId: number, input: MoveFillsInput, deps: Fil
   if (ticked.some((f) => f.bucketIdx !== from)) throw new DomainError('mixed-buckets')
   const to = input.toBucket
   if (to === from) throw new DomainError('same-bucket')
-  const run = await requireRun(repos, runId)
   const state = await repos.bucketRepo.loadState(runId)
   if (!Number.isInteger(to) || to < 0 || to >= state.buckets.length) throw new DomainError('invalid-bucket')
 
