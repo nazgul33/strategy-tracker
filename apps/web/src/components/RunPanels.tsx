@@ -2,7 +2,7 @@
 // switches stay cheap and a panel-level failure never blanks the whole page.
 import { useState } from 'react';
 
-import { api, type BucketDto, type FillDto } from '../api';
+import { api, ApiError, NetworkError, type BucketDto, type FillDto } from '../api';
 import { useAsync } from '../components/hooks';
 import { FillTable } from './FillTable';
 import { FillDialog } from './forms/FillDialog';
@@ -13,6 +13,7 @@ import { NoticeList } from './NoticeList';
 import { OrderTable } from './OrderTable';
 import { Button, ErrorNote, Input, Modal, Select, Spinner } from './ui';
 import { useT } from '../i18n';
+import { errorText } from '../errortext';
 import { CANCEL_REASONS, enumLabelKey } from '../viewmodels';
 
 function PanelState({ error, onRetry }: { error: string; onRetry: () => void }) {
@@ -101,6 +102,7 @@ export function FillsPanel({
   costPpm,
   closedIndexes = [],
   buckets = [],
+  runClosed = false,
   onMutated,
 }: {
   runId: number;
@@ -109,6 +111,8 @@ export function FillsPanel({
   closedIndexes?: number[];
   /** The run's buckets: the Move fills dialog lists them as targets (omit to hide the move actions). */
   buckets?: BucketDto[];
+  /** A closed run is a record: the server refuses every fill write, so the Edit, Delete and Move actions are hidden. */
+  runClosed?: boolean;
   onMutated?: () => void;
 }) {
   const t = useT();
@@ -116,7 +120,7 @@ export function FillsPanel({
   const [edit, setEdit] = useState<FillDto | null>(null);
   const [confirmDel, setConfirmDel] = useState<FillDto | null>(null);
   const [busy, setBusy] = useState(false);
-  const [delError, setDelError] = useState(false);
+  const [delError, setDelError] = useState<string | null>(null);
   // Booked cash delta from the last row delete; while set, the shared result
   // modal holds onMutated back until it is dismissed (null = none).
   const [delResult, setDelResult] = useState<RecalcResult | null>(null);
@@ -128,15 +132,15 @@ export function FillsPanel({
   const submitDelete = async () => {
     if (!confirmDel) return;
     setBusy(true);
-    setDelError(false);
+    setDelError(null);
     try {
       const res = await api.deleteFill(runId, confirmDel.id);
       setConfirmDel(null);
       await reload();
       if (res.deltaCents !== 0) setDelResult({ deltaCents: res.deltaCents });
       else onMutated?.();
-    } catch {
-      setDelError(true);
+    } catch (err) {
+      setDelError(err instanceof ApiError || err instanceof NetworkError ? errorText(err, t, 'fillErr') : t('dialog.deleteFailed'));
     } finally {
       setBusy(false);
     }
@@ -151,7 +155,7 @@ export function FillsPanel({
   const newestPerBucket = new Map<number, number>();
   for (const f of fills) newestPerBucket.set(f.bucketIdx, f.id);
   const deletableIds = new Set(newestPerBucket.values());
-  const canMove = buckets.length > 1 && fills.length > 0;
+  const canMove = !runClosed && buckets.length > 1 && fills.length > 0;
   return (
     <>
       {canMove && (
@@ -163,9 +167,9 @@ export function FillsPanel({
       )}
       <FillTable
         fills={fills}
-        onEdit={setEdit}
+        onEdit={runClosed ? undefined : setEdit}
         deletableIds={deletableIds}
-        onDelete={(f) => setConfirmDel(f)}
+        onDelete={runClosed ? undefined : (f) => setConfirmDel(f)}
         onMove={canMove ? (f) => setMove({ bucket: f.bucketIdx, fillId: f.id }) : undefined}
       />
       {move && (
@@ -213,9 +217,9 @@ export function FillsPanel({
           {closedIndexes.includes(confirmDel.bucketIdx) && (
             <p className="mt-2 rounded-md bg-warning/10 px-2 py-1.5 text-sm text-warning">{t('closedFillWarning')}</p>
           )}
-          {delError && (
+          {delError !== null && (
             <div className="mt-3">
-              <ErrorNote message={t('dialog.deleteFailed')} />
+              <ErrorNote message={delError} />
             </div>
           )}
           <div className="mt-4 flex justify-end gap-2">

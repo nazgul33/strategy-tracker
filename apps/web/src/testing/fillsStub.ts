@@ -58,11 +58,12 @@ interface FetchCall {
 export function fillsStubKit(act: typeof ReactAct) {
   let stub: FetchCalls;
   // The tests set failDelete and delDelta; the DELETE route reads them through getters on every request.
-  const st = { calls: [] as FetchCall[], failDelete: false, delDelta: 0 /* deltaCents returned by the DELETE stub */ };
+  const st = { calls: [] as FetchCall[], failDelete: false, failCode: 'not-last', delDelta: 0 /* deltaCents returned by the DELETE stub */ };
 
   function stubFetch() {
     st.calls = [];
     st.failDelete = false;
+    st.failCode = 'not-last';
     st.delDelta = 0;
     // The DELETE route reads the flags through getters, which the helper
     // re-evaluates on every request — same semantics as the old closures.
@@ -75,7 +76,7 @@ export function fillsStubKit(act: typeof ReactAct) {
           return st.failDelete ? 422 : 200;
         },
         get json() {
-          return st.failDelete ? { error: 'not-last' } : { ok: true, deletedFillId: 3, deltaCents: st.delDelta };
+          return st.failDelete ? { error: st.failCode } : { ok: true, deletedFillId: 3, deltaCents: st.delDelta };
         },
       },
       { method: 'PUT', url: '', json: { ok: true } },

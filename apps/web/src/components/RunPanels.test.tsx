@@ -127,7 +127,19 @@ describe('FillsPanel', () => {
 
     expect(st.calls.filter((c) => c.method === 'DELETE').length).toBe(1);
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(document.body.textContent ?? '').toContain('Delete failed.');
+    expect(document.body.textContent ?? '').toContain('Only the last fill of a bucket can be deleted.');
+    expect(mutated).toBe(0);
+  });
+
+  it('row delete refused as run-closed: the dialog words the refusal', async () => {
+    st.failDelete = true;
+    st.failCode = 'run-closed';
+    await click(document.getElementById('fillDelete-1')!);
+    await click(button('Delete for real'));
+
+    expect(document.querySelector('[role="dialog"]')!.textContent ?? '').toContain(
+      'This run is closed: its fills can no longer be edited, deleted or moved.',
+    );
     expect(mutated).toBe(0);
   });
 
