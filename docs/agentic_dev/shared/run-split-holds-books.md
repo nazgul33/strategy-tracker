@@ -24,4 +24,4 @@ The VR run page (`loadVrDetail`) and the dashboard (MR and VR rows) read the sto
 - Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (decision 5, calls C3, C9)
 
 ## Known limits
-- An `auto` or `none` answer with no ratio (a hold whose ratio could not be read) leaves the split-day closes in the old terms: `closeThroughAnswers` skips it, so a run with no shares plans its split-day buy from an old-terms close (followups: [`docs/superpowers/followups/2026-12-10-mr-vr-split-pause-followups.md`](../../superpowers/followups/2026-12-10-mr-vr-split-pause-followups.md)).
+- An `auto` or `none` answer with no ratio (a hold whose ratio could not be read) leaves the split-day closes in the old terms: `closeThroughAnswers` skips it, so a run with no shares plans its split-day buy from an old-terms close (followups: [`docs/superpowers/followups/2026-12-10-mr-vr-split-pause-followups.md`](../../superpowers/followups/2026-12-10-mr-vr-split-pause-followups.md), [`docs/superpowers/followups/2026-12-12-wave3-followups.md`](../../superpowers/followups/2026-12-12-wave3-followups.md)).

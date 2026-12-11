@@ -15,5 +15,5 @@ The Corrections tab's "set to" cell reads `ib.corrManualCash` when `amountCents`
 - Spec: `docs/superpowers/specs/2026-12-12-seed-pool-and-split-ratio-design.md` (part C)
 
 ## Known limits
-- A close dated before the split and stored after the provider adjusted its history is read as in the old terms for an expected split, so the pre-filled cash can be off; the field stays editable.
-- An assumed split with a `split` or `manual` answer of the run dated after it gets no close: its cash pre-fills 0 and the owner types it.
+- A close dated before the split and stored after the provider adjusted its history is read as in the old terms for an expected split, so the pre-filled cash can be off; the field stays editable (followups: [`docs/superpowers/followups/2026-12-12-wave3-followups.md`](../../superpowers/followups/2026-12-12-wave3-followups.md)).
+- An assumed split with a `split` or `manual` answer of the run dated after it gets no close: its cash pre-fills 0 and the owner types it (followups: [`docs/superpowers/followups/2026-12-12-wave3-followups.md`](../../superpowers/followups/2026-12-12-wave3-followups.md)).
