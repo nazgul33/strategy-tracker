@@ -25,21 +25,31 @@ const answerRepos = (deps: DayDeps): SplitAnswerRepos => deps.repos
  * The first step of a job over a mean reversion or VR run of an active or paused status, outside any run lock: reads the run's hold; with
  * none it answers so. A run that holds no shares is answered by itself (C4: `answerAuto`) and told in one line; any other held run is asked
  * once (`askSplitHold`: serialized per run and day, so the 07:30 job and the recorder step cannot both send it) and answers its hold. A
- * failure of the question is logged by it and does not change the answer; a failed read throws.
+ * failure of the question is logged by it and does not change the answer; a failed read throws. When the owner answered meanwhile and the
+ * re-read finds a newer hold, that one is offered to `answerAuto` once too (no loop) before it is asked.
  */
 export async function holdStep(deps: DayDeps, run: SplitRunRef, today: ISODate): Promise<HoldStep> {
   const repos = answerRepos(deps)
   const first = await loadSplitHold(repos, run, today)
   if (first.hold === null) return first
-  const auto = await answerAuto(repos, run, first.hold, today, (deps.now ?? (() => new Date()))())
-  if (auto !== null) {
+  const now = (deps.now ?? (() => new Date()))()
+  const answeredAuto = async (hold: HeldSplit, read: HoldStep): Promise<HoldStep | null> => {
+    const auto = await answerAuto(repos, run, hold, today, now)
+    if (auto === null) return null
     const view = await splitRunView(repos, run, auto)
     await notifyDay(deps, run.id, renderSplitHoldAutoLine(view, deps.digestLang), 'split-hold-auto')
-    return { hold: null, answers: [...first.answers, auto], splits: first.splits, auto }
+    return { hold: null, answers: [...read.answers, auto], splits: read.splits, auto }
   }
+  const byItself = await answeredAuto(first.hold, first)
+  if (byItself !== null) return byItself
   // `answerAuto` also answers null when the owner answered since the first read: read again, so that a hold that has ended is not returned
   const loaded = await loadSplitHold(repos, run, today)
   if (loaded.hold === null) return loaded
+  // A newer hold (the owner's answer ended the first, another split follows) gets the same offer, once: the next job catches any later one
+  if (loaded.hold.effectiveOn !== first.hold.effectiveOn) {
+    const newer = await answeredAuto(loaded.hold, loaded)
+    if (newer !== null) return newer
+  }
   // Asked already: nothing to work out (the question itself checks again, serialized).
   if (await repos.runSplitRepo.asked(run.id, loaded.hold.effectiveOn)) return loaded
   const view = await splitView(repos, run, today)
