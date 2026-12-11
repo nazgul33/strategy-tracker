@@ -57,7 +57,7 @@ export function FillDialog({
   const [shares, setShares] = useState(fill ? String(fill.shares) : '');
   const [price, setPrice] = useState(fill ? priceInputValue(fill.price) : '');
   const [fee, setFee] = useState(fill ? centsToUsdText(fill.fee) : '');
-  const [filledOn, setFilledOn] = useState(fill ? isoDate(fill.filledOn) : (today ?? todayIso()));
+  const [filledOn, setFilledOn] = useState(fill ? isoDate(fill.filledOn) : (today || todayIso()));
   const [feeTouched, setFeeTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
