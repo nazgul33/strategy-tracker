@@ -27,7 +27,7 @@ describe('the MR morning plan around a split hold', () => {
   test('the held run keeps its stored state: not aged, nothing written', async () => {
     const w = await setup({ mr: [10] })
     await runMorningPipeline(w.deps)
-    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(3)
+    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(2)
   })
 
   test('a run that holds no shares answers by itself, says so once and plans normally', async () => {
@@ -80,7 +80,7 @@ describe('the MR morning plan around a split hold', () => {
     await answer(w, w.mrIds[0]!)
     await runMorningPipeline(w.deps)
     expect(w.sent.some((s) => s.includes('is held'))).toBe(false)
-    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(4)
+    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(3)
     expect(w.f.orders.length).toBeGreaterThan(0)
   })
 

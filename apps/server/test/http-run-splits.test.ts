@@ -1,5 +1,4 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { advanceDay } from '@st/core'
 import { DAY, PREFILL, mrWorld, vrWorld } from './run-split-answer-fixture'
 
 const confirm = { effectiveOn: DAY, kind: 'confirmed', sharesBefore: 45, cashInLieuCents: 2500 }
@@ -181,16 +180,25 @@ describe('DELETE /api/runs/:id/split-answers/:answerId', () => {
     expect(m.f.runSplits.answers).toHaveLength(1)
   })
 
-  test('409 split-answer-used after a pool edit or two ageings since the answer', async () => {
+  test('409 split-answer-used after a pool edit or a change of the books since the answer', async () => {
     const m = await mrWorld()
     const { body } = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
     await m.call('POST', `/runs/${m.runId}/pool`, { amountCents: 1_005_000 })
     expect(await m.call('DELETE', `/runs/${m.runId}/split-answers/${body.answer.id}`)).toEqual({ status: 409, body: { error: 'split-answer-used' } })
     const n = await mrWorld()
     const posted = await n.call('POST', `/runs/${n.runId}/split-answers`, confirm)
-    n.f.states.set(n.runId, advanceDay(advanceDay(n.f.states.get(n.runId)!, 20), 20))
+    n.f.states.set(n.runId, { ...n.f.states.get(n.runId)!, cashCents: 1 })
     expect(await n.call('DELETE', `/runs/${n.runId}/split-answers/${posted.body.answer.id}`)).toEqual({ status: 409, body: { error: 'split-answer-used' } })
     expect(n.f.runSplits.answers).toHaveLength(1)
+  })
+
+  test('409 split-answer-used when an order went out on the new terms before today', async () => {
+    const m = await mrWorld()
+    const { body } = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
+    m.f.runSplits.answers[0]!.createdAtMs = Date.UTC(2026, 11, 8, 15)
+    await m.f.repos.orderRepo.insertMany([{ runId: m.runId, tradeDate: '2026-12-09', kind: 'sell_loc', bucketIdx: 0, limitPrice: 1_030_000n, shares: 1, status: 'open' }])
+    expect(await m.call('DELETE', `/runs/${m.runId}/split-answers/${body.answer.id}`)).toEqual({ status: 409, body: { error: 'split-answer-used' } })
+    expect(m.f.runSplits.answers).toHaveLength(1)
   })
 
   test('409 split-answer-used for an older answer while a newer exists', async () => {

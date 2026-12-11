@@ -4,14 +4,14 @@ import { DEFAULT_MR_PARAMS } from '@st/strategies'
 import { runMorningPipeline, type DayDeps } from '../src/pipeline/day'
 import { makeFakes } from './http-fakes'
 
-// Two runs (1 TSLA 'T', 2 AAPL 'A'), each with one held bucket aged 3: a planned run gets 2 orders
-// (buy_loc bucket 0, sell_loc bucket 1) and its age becomes 4.
+// Two runs (1 TSLA 'T', 2 AAPL 'A'), each with one held bucket bought 2026-11-03 and stored at age 2 (the 11-05 morning's): a planned run on 11-06 gets 2 orders
+// (buy_loc bucket 0, sell_loc bucket 1) and its age becomes 3.
 async function setup(over: Partial<DayDeps> = {}) {
   const f = makeFakes()
   for (const ticker of ['TSLA', 'AAPL']) {
     const st = emptyState(10)
     st.buckets[1] = { index: 1, state: 'held', shares: 10, buyPrice: 3402300n, buyFeeCents: 0, filledOn: '2026-11-03' }
-    st.ages[1] = 3
+    st.ages[1] = 2
     st.cashCents = 1000000
     await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: ticker[0]!, poolCents: 1000000, costPpm: 30, initialRunState: st })
   }
@@ -53,9 +53,9 @@ describe('one failing run never stops the others', () => {
     try {
       expect(await runMorningPipeline(deps)).toBe('sent')
       expect(orderCount(f, 1)).toBe(0)
-      expect(await age(f, 1)).toBe(3)
+      expect(await age(f, 1)).toBe(2)
       expect(orderCount(f, 2)).toBe(2)
-      expect(await age(f, 2)).toBe(4)
+      expect(await age(f, 2)).toBe(3)
       expect(sent).toEqual([RUN_ERR(1, 'TSLA'), 'A  AAPL'])
       expect(f.notifications[0]).toMatchObject({ runId: 1, chatId: 'c1', text: RUN_ERR(1, 'TSLA') })
       expect(errors).toHaveBeenCalledWith('morning run failed:', { runId: 1, ticker: 'TSLA' }, 'Error: db-down')
@@ -130,9 +130,9 @@ describe('the pipeline is safe to run again', () => {
       sent.length = 0
       expect(await runMorningPipeline(deps)).toBe('sent')
       expect(orderCount(f, 1)).toBe(2)
-      expect(await age(f, 1)).toBe(4)
+      expect(await age(f, 1)).toBe(3)
       expect(orderCount(f, 2)).toBe(2)
-      expect(await age(f, 2)).toBe(4)
+      expect(await age(f, 2)).toBe(3)
       expect(sent).toEqual(['T  TSLA', SKIP(2, 'AAPL')])
       expect(f.notifications[f.notifications.length - 1]).toMatchObject({ runId: 2, chatId: 'c1', text: SKIP(2, 'AAPL') })
       expect(logs).toHaveBeenCalledWith('morning run skipped, already planned today:', { runId: 2, ticker: 'AAPL' })
@@ -148,8 +148,8 @@ describe('the pipeline is safe to run again', () => {
     try {
       expect(await Promise.all([runMorningPipeline(deps), runMorningPipeline(deps)])).toEqual(['sent', 'sent'])
       expect(f.orders.length).toBe(4)
-      expect(await age(f, 1)).toBe(4)
-      expect(await age(f, 2)).toBe(4)
+      expect(await age(f, 1)).toBe(3)
+      expect(await age(f, 2)).toBe(3)
       expect([...sent].sort()).toEqual(['A  AAPL', 'T  TSLA', SKIP(1, 'TSLA'), SKIP(2, 'AAPL')].sort())
     } finally {
       logs.mockRestore()

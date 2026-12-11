@@ -11,8 +11,8 @@ export const mondayAt = (time: string) => new Date(`2026-12-07T${time}:00Z`) // 
 
 const held = (shares: number): RunState => {
   const st = emptyState(10)
-  st.buckets[1] = { index: 1, state: 'held', shares, buyPrice: 3402300n, buyFeeCents: 0, filledOn: '2026-11-03' }
-  st.ages[1] = 3
+  st.buckets[1] = { index: 1, state: 'held', shares, buyPrice: 3402300n, buyFeeCents: 0, filledOn: '2026-12-02' }
+  st.ages[1] = 2
   st.cashCents = 1000000
   return st
 }

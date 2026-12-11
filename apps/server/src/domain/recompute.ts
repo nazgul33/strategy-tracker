@@ -1,6 +1,6 @@
 import { addBuyFill, applyBuyFill, applySellFill, emptyState, DomainError, parseUsd, type ISODate, type RunState } from '@st/core'
 import { feeCents } from '@st/core/money'
-import { ageBuckets } from '@st/strategies'
+import { ageState } from '@st/strategies'
 import type { BookingDeps, FillBookingDeps, FillRow } from './booking'
 import { applyMrSplit } from './mr-split'
 import type { RunSplitAnswerRow } from './run-split-types'
@@ -15,25 +15,25 @@ import { mrSplitGate } from './split-gate'
 // is the canonical history order (matches the per-bucket MAX(id) guard in deleteFill).
 const byIdAsc = <T extends { id: number }>(rows: readonly T[]): T[] => [...rows].sort((a, b) => a.id - b.id)
 
-function replayFills(from: RunState, fills: readonly FillRow[], today: ISODate): RunState {
+function replayFills(from: RunState, fills: readonly FillRow[]): RunState {
   let state = from
   for (const f of byIdAsc(fills)) {
     if (f.side === 'sell') {
       state = applySellFill(state, f.bucketIdx, f.shares, f.price, f.fee, f.filledOn)
     } else if ((state.buckets[f.bucketIdx]?.state ?? 'empty') !== 'empty') {
       // A buy into a held bucket merges at the weighted average and keeps the
-      // bucket's age (the first buy's filledOn).
+      // bucket's buy date (the first buy's filledOn).
       state = addBuyFill(state, f.bucketIdx, f.shares, f.price, f.fee, { checkMergeable: false })
     } else {
       state = applyBuyFill(state, f.bucketIdx, f.shares, f.price, f.fee, f.filledOn)
-      state.ages[f.bucketIdx] = ageBuckets(state.ages, today, { [f.bucketIdx]: f.filledOn })[f.bucketIdx]!
     }
   }
   return state
 }
 
 // Cash Model A: the run state is fully derived from the starting pool plus the
-// fill history. Pure — returns a fresh RunState and never mutates the inputs.
+// fill history; the buckets are then aged to `today` as the morning does (ageState: the
+// trading-day age of every held bucket, and force_sell past the limit). Pure — returns a fresh RunState and never mutates the inputs.
 // An answered split (not `none`, not an `auto` with no shares) is applied at its day: the fills dated
 // before it replay by id, then the split (applyMrSplit), then the fills from its day on, up to the next answer.
 export function rebuildState(
@@ -44,11 +44,11 @@ export function rebuildState(
   let rest = fills
   for (const a of [...answers].sort((x, y) => (x.effectiveOn < y.effectiveOn ? -1 : x.effectiveOn > y.effectiveOn ? 1 : x.id - y.id))) {
     if (a.kind === 'none' || !a.sharesAfter) continue
-    state = replayFills(state, rest.filter((f) => f.filledOn < a.effectiveOn), today)
+    state = replayFills(state, rest.filter((f) => f.filledOn < a.effectiveOn))
     rest = rest.filter((f) => f.filledOn >= a.effectiveOn)
     state = applyMrSplit(state, { effectiveOn: a.effectiveOn, sharesBefore: a.sharesBefore, sharesAfter: a.sharesAfter, cashInLieuCents: a.cashInLieuCents })
   }
-  return replayFills(state, rest, today)
+  return ageState(replayFills(state, rest), today)
 }
 
 export interface RebookEdit { fillId: number; shares: number; priceStr: string; feeCents: number | null; filledOn?: ISODate }

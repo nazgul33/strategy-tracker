@@ -82,7 +82,7 @@ describe('the day\'s orders after an answer', () => {
     const w = await planned(mondayAt('15:00'))
     const first = w.f.orders.filter((o) => o.runId === w.mrIds[0])
     expect(first.map((o) => o.status)).toEqual(['open', 'open'])
-    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(4)
+    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(3)
     await answerNow(w, w.mrIds[0]!)
     const before = w.sent.length
     expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('planned')
@@ -92,7 +92,7 @@ describe('the day\'s orders after an answer', () => {
     expect(second.map((o) => o.status)).toEqual(['open', 'open'])
     expect(second.map((o) => o.kind)).toEqual(first.map((o) => o.kind))
     expect(second.every((o, i) => o.limitPrice !== first[i]!.limitPrice)).toBe(true)
-    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(4)
+    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(3)
     expect(w.sent.length).toBe(before + 1)
   })
 
@@ -131,9 +131,9 @@ describe('the day\'s orders after an answer', () => {
     await answerNow(w, w.mrIds[0]!)
     expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('planned')
     expect(w.f.orders.map((o) => o.status)).toEqual(['open', 'open'])
-    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(4)
+    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(3)
     expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('planned')
-    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(4)
+    expect((await w.f.repos.bucketRepo.loadState(w.mrIds[0]!)).ages[1]).toBe(3)
   })
 
   test('held at 07:30, confirmed at 10:00 and re-planned (aged once): the take-back is allowed, restores the state aged once and cancels the orders; a new answer plans without ageing again', async () => {
@@ -142,15 +142,15 @@ describe('the day\'s orders after an answer', () => {
     const id = w.mrIds[0]!
     const answered = await answerNow(w, id)
     expect(await planMrAfterSplitAnswer(w.deps, id)).toBe('planned')
-    expect((await w.f.repos.bucketRepo.loadState(id)).ages[1]).toBe(4)
+    expect((await w.f.repos.bucketRepo.loadState(id)).ages[1]).toBe(3)
     await takeBackSplit(w.f.repos, (await findSplitRun(w.f.repos, id))!, answered.id, w.deps.today())
     const state = await w.f.repos.bucketRepo.loadState(id)
-    expect(state.ages[1]).toBe(4)
+    expect(state.ages[1]).toBe(3)
     expect(state.buckets[1]!.shares).toBe(10)
     expect(w.f.orders.filter((o) => o.runId === id).map((o) => [o.status, o.cancelReason])).toEqual([['cancelled', 'split'], ['cancelled', 'split']])
     await answerNow(w, id)
     expect(await planMrAfterSplitAnswer(w.deps, id)).toBe('planned')
-    expect((await w.f.repos.bucketRepo.loadState(id)).ages[1]).toBe(4)
+    expect((await w.f.repos.bucketRepo.loadState(id)).ages[1]).toBe(3)
     expect(w.f.orders.filter((o) => o.runId === id && o.status === 'open')).toHaveLength(2)
   })
 

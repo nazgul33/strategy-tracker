@@ -13,7 +13,7 @@ describe('day pipeline run lock', () => {
     const f = makeRepos()
     const st = emptyState(10)
     st.buckets[1] = { index: 1, state: 'held', shares: 10, buyPrice: 3402300n, buyFeeCents: 0, filledOn: '2026-11-03' }
-    st.ages[1] = 3
+    st.ages[1] = 2
     st.cashCents = 1000000
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'TSLA', name: 'T', poolCents: 1000000, costPpm: 30, initialRunState: st })
     const deps: DayDeps = {
@@ -45,14 +45,14 @@ describe('day pipeline run lock', () => {
       await tick()
       expect(settled).toBe(false)
       expect(f.orders.length).toBe(0)
-      expect((await f.repos.bucketRepo.loadState(runId)).ages[1]).toBe(3)
+      expect((await f.repos.bucketRepo.loadState(runId)).ages[1]).toBe(2)
     } finally {
       gate.resolve()
     }
     await holder
     expect(await morning).toBe('sent')
     expect(f.orders.length).toBeGreaterThan(0)
-    expect((await f.repos.bucketRepo.loadState(runId)).ages[1]).toBe(4)
+    expect((await f.repos.bucketRepo.loadState(runId)).ages[1]).toBe(3)
   })
 
   test('a recalc cannot interleave with the morning load→save span', async () => {

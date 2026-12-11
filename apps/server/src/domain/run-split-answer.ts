@@ -1,10 +1,11 @@
-import { DomainError, advanceDay, type ISODate, type RunState } from '@st/core'
-import { DEFAULT_MR_PARAMS } from '@st/strategies'
+import { DomainError, type ISODate, type RunState } from '@st/core'
+import { DEFAULT_MR_PARAMS, ageState } from '@st/strategies'
 import { applyMrSplit } from './mr-split'
 import { loadSplitHold, type HeldSplit } from './run-split-hold'
 import { prefillFor, runFillDays, sharesBefore, type SplitAnswerRepos, type SplitRunRef } from './run-split-view'
 import type { NewLedgerEntry } from './repo-types'
 import type { RunSplitAnswerRow, SplitAnswerKind } from './run-split-types'
+import { todayEt } from './ny-time'
 import { withRunLock } from './run-lock'
 import { hasUnbookedFills } from './run-split-unbooked'
 import { parseState, serializeState } from './state-json'
@@ -23,6 +24,10 @@ export interface SplitAnswerInput {
 
 /** A state as its stored string reads back, so two states compare by what is kept. */
 const normalized = (state: RunState): string => serializeState(parseState(serializeState(state)))
+
+/** A state without its ages and its forced exits: what the morning's ageing (`ageState`) leaves alone. */
+const books = (state: RunState): string =>
+  normalized({ ...state, ages: {}, buckets: state.buckets.map((b) => (b.state === 'force_sell' ? { ...b, state: 'held' as const } : b)) })
 
 const isCount = (n: unknown, min: number): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= min
 
@@ -90,8 +95,10 @@ export function answerSplit(repos: SplitAnswerRepos, run: SplitRunRef, input: Sp
 /**
  * Takes the answer back: the row goes and the run is held again. Refuses `split-answer-used` when the answer is not the run's newest (the last by
  * day, then id), when the run is closed, or when the run changed since it. Mean reversion: the stored state must be exactly what `applyMrSplit` made of
- * `stateBefore` (a fill, a pool edit, a second ageing or any other write fails that), or that state aged once (`advanceDay`, as the re-plan after
- * the answer does for a run the morning held); then `stateBefore` is written back (aged once in the second case, the day's ageing kept), the
+ * `stateBefore` (a fill, a pool edit or any other write fails that), or that state with other ages and forced exits (`ageState`: only they differ,
+ * and they alone never refuse); and no order of the run is dated on or after the answer's own day (its New York day) and before `today`, except
+ * those the answer cancelled with reason `split` (a held run gets no morning orders, so any other was planned on the new terms and may have
+ * filled unbooked); then `stateBefore` is written back (aged to `today` in the second case), the
  * reversing `split` ledger row booked, so the cash matches the ledger, and the run's open orders dated `today` are cancelled with reason `split`
  * (the held run plans nothing). Value Rebalancing (and a mean reversion answer that stored no state): no fill dated on or after the answer's day
  * was booked after it, a VR fill by its creation time, an MR fill (its rows carry none) by existing at all, the same thing because C8 stores an
@@ -113,11 +120,17 @@ export function takeBackSplit(repos: SplitAnswerRepos, run: SplitRunRef, answerI
     if ((await runFillDays(repos, run)).some((f) => f.filledOn >= answer.effectiveOn && (f.createdAt === null || f.createdAt >= answer.createdAt))) {
       throw used(`a fill dated on or after ${answer.effectiveOn} was booked after the answer`)
     }
+    if (run.strategy === 'mr') {
+      const answeredOn = todayEt(new Date(answer.createdAtMs))
+      // A held run gets no morning orders: any order of the answer's day on, other than those the answer itself cancelled, is on the new terms.
+      const planned = (await repos.orderRepo.listForRunFrom(run.id, answeredOn)).filter((o) => o.tradeDate < today && !(o.status === 'cancelled' && o.cancelReason === 'split'))
+      if (planned.length > 0) throw used(`orders went out on the new terms on ${planned[0]!.tradeDate}, after the answer of ${answeredOn}`)
+    }
     if (answer.stateBefore !== null) {
       const before = parseState(answer.stateBefore)
       const made = applyMrSplit(before, { effectiveOn: answer.effectiveOn, sharesBefore: answer.sharesBefore, sharesAfter: answer.sharesAfter!, cashInLieuCents: answer.cashInLieuCents })
-      const stored = normalized(await repos.bucketRepo.loadState(run.id))
-      const restored = stored === normalized(made) ? before : stored === normalized(advanceDay(made, maxAgeDays)) ? advanceDay(before, maxAgeDays) : null
+      const current = await repos.bucketRepo.loadState(run.id)
+      const restored = normalized(current) === normalized(made) ? before : books(current) === books(made) ? ageState(before, today, maxAgeDays) : null
       if (restored === null) throw used('the run changed after the answer')
       await repos.bucketRepo.saveState(run.id, restored)
       const reversal = lieuEntry(run.id, answer.id, answer.effectiveOn, answer.cashInLieuCents, true)

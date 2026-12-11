@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
 import { DomainError, type RunState } from '@st/core'
+import { ageState } from '@st/strategies'
 import { confirmPendingFill, rejectPendingFill } from '../../domain/booking'
 import { evidenceOf } from '../../domain/order-type'
 import { heldChoices, mergeableChoices } from '../../domain/pending-buckets'
@@ -63,7 +64,8 @@ export function pendingRouter(deps: HttpDeps): Hono {
         detected: detectedDto(p),
         costPpm,
         heldBuckets: state ? heldChoices(state, orders, { side: p.side, filledOn: p.filledOn, evidence: evidenceOf(p) }) : [],
-        mergeableBuckets: state ? mergeableChoices(state) : [],
+        // judged on the state aged to today, the page's reading
+        mergeableBuckets: state ? mergeableChoices(ageState(state, today)) : [],
         needsBucket: needing.has(p.id),
         today,
       }
