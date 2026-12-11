@@ -4,7 +4,7 @@ import { heldShares } from './mr-split'
 import type { CaptureChoiceRepo } from './capture-choice'
 import type { FillRepo, LedgerRepo, OrderRepo, PendingRepo, PriceSplitRow, RunRepo } from './repo-types'
 import { loadSplitHold, type HeldSplit, type SplitHoldRepos, type SplitHoldRun } from './run-split-hold'
-import { closeThroughAnswers, splitPrefill } from './run-split-prefill'
+import { closeOfPrefill, closeThroughAnswers, splitPrefill } from './run-split-prefill'
 import type { RunSplitAnswerRow, RunSplitRepo } from './run-split-types'
 import type { VrCycleRepo, VrFillRepo, VrPendingRepo, VrRunRepo } from './vr/repo-types'
 import { vrSplitsOf } from './vr/split-read'
@@ -30,7 +30,12 @@ export interface SplitAnswerRepos extends Omit<SplitHoldRepos, 'runSplitRepo'> {
   priceHistoryRepo: { latestDate(ticker: string): Promise<string | null>; listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint }[]> }
 }
 
-export interface SplitPrefill { sharesBefore: number; sharesAfter: number; cashInLieuCents: number }
+/**
+ * The pre-fill of an answer: the shares held before the split, the stored close with its terms (`price` in myriadths as a string, `terms` 'old'
+ * or 'new', so that the web can compute the figures of any ratio the way `splitPrefill` does; null when no close is stored) and, when the hold
+ * has a ratio, the figures it gives. `sharesAfter` and `cashInLieuCents` are null together, when the hold has no ratio.
+ */
+export interface SplitPrefill { sharesBefore: number; close: { price: string; terms: 'old' | 'new' } | null; sharesAfter: number | null; cashInLieuCents: number | null }
 export interface SplitView { hold: HeldSplit | null; prefill: SplitPrefill | null; answers: RunSplitAnswerRow[] }
 
 /** The run with this `strategy_runs` id, mean reversion first, then Value Rebalancing; null when it is neither. */
@@ -54,7 +59,7 @@ export async function sharesBefore(repos: SplitAnswerRepos, run: SplitRunRef, da
   return vrBooks(fills.map(toEngineFill), [], vrSplitsOf(answers.filter((a) => a.effectiveOn < day))).shares
 }
 
-/** The pre-fill of the answer to `hold`, for `before` shares: the close read is the newest stored, through the answers the provider has not recorded. */
+/** The pre-fill of the answer to `hold`, for `before` shares: the close read is the newest stored, through the answers the provider has not recorded; a hold with no ratio gets no figures. */
 export async function prefillFor(
   repos: SplitAnswerRepos, run: SplitRunRef, hold: HeldSplit, before: number, i: { answers: readonly RunSplitAnswerRow[]; splits: readonly PriceSplitRow[]; today: ISODate },
 ): Promise<SplitPrefill> {
@@ -62,10 +67,12 @@ export async function prefillFor(
   const row = latest === null ? undefined : (await repos.priceHistoryRepo.listForTicker(run.ticker, latest)).at(-1)
   const date = row?.tradeDate as ISODate | undefined
   const close = row === undefined ? null : { date: date!, close: closeThroughAnswers({ date: date!, close: row.close }, i.answers, i.splits, i.today) }
+  const shown = closeOfPrefill(close, hold.effectiveOn, hold.recorded)
+  if (hold.numerator === null || hold.denominator === null) return { sharesBefore: before, close: shown, sharesAfter: null, cashInLieuCents: null }
   const { sharesAfter, cashInLieuCents } = splitPrefill({
     sharesBefore: before, numerator: hold.numerator, denominator: hold.denominator, close, effectiveOn: hold.effectiveOn, recorded: hold.recorded,
   })
-  return { sharesBefore: before, sharesAfter, cashInLieuCents }
+  return { sharesBefore: before, close: shown, sharesAfter, cashInLieuCents }
 }
 
 /** The hold of the run, the pre-fill of its answer and its answers; no hold, no pre-fill. */

@@ -92,9 +92,8 @@ describe('the split hold rule', () => {
     expect(splitHoldOf({ ...base, today: '2026-12-15', entries, answers: [ans('2026-12-14')] })).not.toBeNull()
   })
 
-  test('a gone or dismissed entry, an unreadable ratio, an entry after today hold nothing', () => {
-    for (const e of [cal('2026-12-08', { missed: 2 }), cal('2026-12-08', { dismissedAt: 1 }), cal('2026-12-08', { numerator: null }),
-      cal('2026-12-08', { denominator: 0 }), cal('2026-12-11')]) {
+  test('a gone or dismissed entry and an entry after today hold nothing', () => {
+    for (const e of [cal('2026-12-08', { missed: 2 }), cal('2026-12-08', { dismissedAt: 1 }), cal('2026-12-11')]) {
       expect(splitHoldOf({ ...base, entries: [e], answers: [] })).toBeNull()
     }
   })

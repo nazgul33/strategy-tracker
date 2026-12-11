@@ -5,11 +5,14 @@ import type { VrCycleRow } from './repo-types'
 
 const byDay = (a: RunSplitAnswerRow, b: RunSplitAnswerRow) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : a.id - b.id)
 
-/** The answers that change a VR run's shares: every one but `none` (a split nobody held), `auto` included (shares 0 on its day). */
+/**
+ * The answers that change a VR run's shares: every one but `none` (a split nobody held), `auto` included (shares 0 on its day); an answer with
+ * no ratio (a `none` or `auto` one of a hold whose ratio could not be read) applies none.
+ */
 export function vrSplitsOf(answers: readonly RunSplitAnswerRow[]): VrSplit[] {
   const out: VrSplit[] = []
   for (const a of [...answers].sort(byDay)) {
-    if (a.kind === 'none' || a.sharesAfter === null) continue
+    if (a.kind === 'none' || a.sharesAfter === null || a.numerator === null) continue
     out.push({ effectiveOn: a.effectiveOn, sharesAfter: a.sharesAfter, cashInLieuCents: a.cashInLieuCents })
   }
   return out
@@ -21,7 +24,9 @@ export function vrSplitsOf(answers: readonly RunSplitAnswerRow[]): VrSplit[] {
  * the cycle is taken to be in the answer's terms already (`takeBackSplit` is as strict the other way: `>=` is "a cycle since").
  */
 function after(cycle: Pick<VrCycleRow, 'createdAt'>, answers: readonly RunSplitAnswerRow[]): RunSplitAnswerRow[] {
-  return [...answers].sort(byDay).filter((a) => a.kind !== 'none' && a.sharesBefore > 0 && (a.sharesAfter ?? 0) > 0 && a.createdAt > cycle.createdAt)
+  return [...answers].sort(byDay).filter((a) => (
+    a.kind !== 'none' && a.numerator !== null && a.denominator !== null && a.sharesBefore > 0 && (a.sharesAfter ?? 0) > 0 && a.createdAt > cycle.createdAt
+  ))
 }
 
 const scale = (x: number, to: bigint, from: bigint): number => Number(roundDiv(BigInt(x) * to, from))
@@ -51,7 +56,7 @@ export function cycleFillsThroughAnswers(fills: readonly VrFill[], cycle: VrCycl
   const through = after(cycle, answers)
   return fills.map((f) => {
     let shares = f.shares
-    for (const a of through) if (f.filledOn < a.effectiveOn) shares = scale(shares, BigInt(a.numerator), BigInt(a.denominator))
+    for (const a of through) if (f.filledOn < a.effectiveOn) shares = scale(shares, BigInt(a.numerator!), BigInt(a.denominator!))
     return shares === f.shares ? f : { ...f, shares }
   })
 }

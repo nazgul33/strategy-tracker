@@ -201,3 +201,8 @@ export function buildSplitHoldKeyboard(runId: number, effectiveOn: string, cashI
     ]],
   }
 }
+
+/** The one button of the question for a hold with no ratio: No split (`sp:n:<runId>:<day>`); there is no Confirm, as there are no figures to confirm. */
+export function buildSplitHoldNoneKeyboard(runId: number, effectiveOn: string, label: string) {
+  return { inline_keyboard: [[{ text: label, callback_data: `sp:n:${runId}:${effectiveOn}` }]] }
+}

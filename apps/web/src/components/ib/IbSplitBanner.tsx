@@ -5,6 +5,7 @@ import { useT } from '../../i18n';
 import { Button, ErrorNote, Modal } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
 import { IbManualDialog } from './IbManualDialog';
+import { booksBefore, knownRatio } from './ibManualFigures';
 import { assumedSplitText } from './ibEntryText';
 import { useConfirmAction } from './useConfirmAction';
 import { useCycleEndAccept } from './useCycleEndAccept';
@@ -17,6 +18,8 @@ interface IbSplitBannerProps {
   /** `plan.splitBlock`: a `books` block names the assumed split that leaves the books below zero. */
   block?: IbSplitBlockDto | null;
   today: string;
+  /** The run's newest close, read through the splits (the new terms of the newest assumed split): it prices the cash of that split's fraction. */
+  lastClose?: string | null;
   /** A closed run's record takes no removal of an owner's split. */
   closed?: boolean;
   /** Reads the run again; the banner stays busy until it has resolved. */
@@ -28,7 +31,7 @@ export function IbSplitBanner(props: IbSplitBannerProps) {
   return props.splits.length === 0 ? null : <AssumedSplits {...props} />;
 }
 
-function AssumedSplits({ runId, splits, block = null, today, closed = false, onChanged }: IbSplitBannerProps) {
+function AssumedSplits({ runId, splits, block = null, today, lastClose = null, closed = false, onChanged }: IbSplitBannerProps) {
   const t = useT();
   const { open, ask: show, busy, error, done, run } = useConfirmAction<NonNullable<Open>>(onChanged, (err) => ibWriteErrorText(err, t));
   const { withAccept, dialog } = useCycleEndAccept();
@@ -38,6 +41,7 @@ function AssumedSplits({ runId, splits, block = null, today, closed = false, onC
     run(async () => (await withAccept((acceptCycleEnd) => request({ acceptCycleEnd }))) !== null);
 
   const oldestFirst = [...splits].sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn));
+  const fixing = open?.kind === 'manual' ? oldestFirst.find((s) => s.effectiveOn === open.date) : undefined;
 
   // The two answers that are asked about first.
   const question = (): { title: string; text: string; request: (accept: IbAccept) => Promise<unknown> } | null => {
@@ -95,8 +99,17 @@ function AssumedSplits({ runId, splits, block = null, today, closed = false, onC
           </div>
         );
       })}
-      {open?.kind === 'manual' && (
-        <IbManualDialog runId={runId} hold={null} today={today} fixedDate={open.date} onClose={() => show(null)} onDone={done} />
+      {fixing !== undefined && (
+        <IbManualDialog
+          runId={runId}
+          hold={null}
+          today={today}
+          fixedDate={fixing.effectiveOn}
+          ratio={knownRatio(fixing.ratioNum, fixing.ratioDen)}
+          booksBefore={booksBefore(fixing.sharesBefore, fixing.avgBefore, fixing === oldestFirst.at(-1) && lastClose !== null ? { price: lastClose, terms: 'new' } : null)}
+          onClose={() => show(null)}
+          onDone={done}
+        />
       )}
       {asked !== null && (
         <Modal title={t(asked.title)} onClose={() => show(null)} closeOnEscape={false} dismissible={!busy}>

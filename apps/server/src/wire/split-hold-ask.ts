@@ -1,6 +1,6 @@
-import { buildSplitHoldKeyboard } from '@st/telegram'
+import { buildSplitHoldKeyboard, buildSplitHoldNoneKeyboard } from '@st/telegram'
 import { t, type Lang } from '@st/telegram/i18n'
-import { renderSplitHoldQuestion } from '@st/telegram/split-holds'
+import { renderSplitHoldNoRatioQuestion, renderSplitHoldQuestion } from '@st/telegram/split-holds'
 import type { HeldSplit } from '../domain/run-split-hold'
 import type { SplitAnswerRepos, SplitPrefill, SplitRunRef } from '../domain/run-split-answer'
 import { broadcastNotice, type BroadcastDeps } from './broadcast'
@@ -20,7 +20,7 @@ export interface SplitHoldAskDeps {
 const inFlight = new Map<string, Promise<boolean>>()
 
 /**
- * Sends the question of a held run once per run and split day: the text with the Confirm and No split buttons, recorded for the run. Marks it
+ * Sends the question of a held run once per run and split day: the text with the Confirm and No split buttons (a hold with no ratio gets its own question and the No split button only), recorded for the run. Marks it
  * asked only when a copy was recorded (so a notice that left no trace is asked again); a send that fails afterwards does not undo the mark,
  * as the question stays on the web. True when the question was sent now. Callers for one run and day are serialized in this process: one that
  * finds another in flight waits for it and answers false. Never throws.
@@ -45,10 +45,18 @@ async function sendQuestion(deps: SplitHoldAskDeps, run: SplitRunRef, hold: Held
   try {
     if (await deps.repos.runSplitRepo.asked(run.id, hold.effectiveOn)) return false
     const view = await splitRunView(deps.repos, run, hold)
-    const text = renderSplitHoldQuestion({ ...view, source: hold.source, ...prefill }, deps.lang)
-    const labels = { confirm: t('split-hold-btn-confirm', deps.lang), none: t('split-hold-btn-none', deps.lang) }
+    const none = t('split-hold-btn-none', deps.lang)
+    // a hold with no ratio has no figures to confirm: its question is worded apart, with the No split button only
+    const { text, reply_markup } = hold.numerator === null || hold.denominator === null || prefill.sharesAfter === null || prefill.cashInLieuCents === null
+      ? { text: renderSplitHoldNoRatioQuestion(view, deps.lang), reply_markup: buildSplitHoldNoneKeyboard(run.id, hold.effectiveOn, none) }
+      : {
+          text: renderSplitHoldQuestion(
+            { ...view, numerator: hold.numerator, denominator: hold.denominator, source: hold.source, ...prefill, sharesAfter: prefill.sharesAfter, cashInLieuCents: prefill.cashInLieuCents }, deps.lang,
+          ),
+          reply_markup: buildSplitHoldKeyboard(run.id, hold.effectiveOn, prefill.cashInLieuCents, { confirm: t('split-hold-btn-confirm', deps.lang), none }),
+        }
     const { recorded } = await broadcastNotice(
-      deps, run.id, { record: text, send: [text], extra: { reply_markup: buildSplitHoldKeyboard(run.id, hold.effectiveOn, prefill.cashInLieuCents, labels) } },
+      deps, run.id, { record: text, send: [text], extra: { reply_markup } },
       { kind: 'split-hold-question', extra: { effectiveOn: hold.effectiveOn } },
     )
     if (recorded < 1) return false

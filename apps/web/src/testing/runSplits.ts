@@ -4,10 +4,17 @@ import type { Route } from './fetchStub';
 
 export const SPLIT_DAY = '2026-12-08';
 
-/** A SOXL run of 45 shares held for the calendar's 1-for-10: 4 shares and $25.00 in lieu. */
+/** A SOXL run of 45 shares held for the calendar's 1-for-10 (close $5.00 in the old terms): 4 shares and $25.00 in lieu. */
 export const SPLIT_HELD: RunSplitViewDto = {
   hold: { effectiveOn: SPLIT_DAY, numerator: 1, denominator: 10, recorded: false, source: 'calendar' },
-  prefill: { sharesBefore: 45, sharesAfter: 4, cashInLieuCents: 2500 },
+  prefill: { sharesBefore: 45, close: { price: '50000', terms: 'old' }, sharesAfter: 4, cashInLieuCents: 2500 },
+  answers: [],
+};
+
+/** A run of 50 shares held for a calendar entry whose ratio could not be read (close $10.00 in the old terms): no ratio, no figures. */
+export const SPLIT_UNREAD: RunSplitViewDto = {
+  hold: { effectiveOn: SPLIT_DAY, numerator: null, denominator: null, recorded: false, source: 'calendar' },
+  prefill: { sharesBefore: 50, close: { price: '100000', terms: 'old' }, sharesAfter: null, cashInLieuCents: null },
   answers: [],
 };
 

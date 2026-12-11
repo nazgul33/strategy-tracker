@@ -78,8 +78,9 @@ import); the price `p` is the close the pre-fill uses today (the last stored clo
   owner's entry); empty otherwise. When either ratio field loses focus with both holding whole numbers of at least 1, the shares after and
   the cash in lieu are re-computed and re-filled from it (overwriting what is there); they stay editable. The ratio is required on save; the
   answer stores it. So that the web can compute for any ratio, the pre-fill payload (sent also for a hold with no ratio) carries
-  `sharesBefore` and `closeOld` (the close in the old terms, myriadths as a string, or null when no close is stored); the web computes with
-  the shared function. With `closeOld` null the cash pre-fills as 0.
+  `sharesBefore` and `close: { price, terms } | null` (the stored close in myriadths as a string, in its own terms: 'old' when dated before the
+  split and not recorded by the provider, else 'new'; null when no close is stored); the web computes with `splitFigures` for 'old' and
+  `splitFiguresAtNewPrice` for 'new', the same choice `splitPrefill` makes. With no close stored the cash pre-fills as 0.
 - **Infinite Buying, "Fix shares and price"** (`apps/web/src/components/ib/IbManualDialog.tsx`): the same two ratio fields at the top,
   pre-filled when a split is known for the hold (a recorded or an expected split, or the hold's `suggested` band); empty otherwise. On losing
   focus with a valid ratio they fill the shares (floored), the average price (old average × before ÷ after) and the cash in lieu from the
@@ -91,7 +92,7 @@ import); the price `p` is the close the pre-fill uses today (the last stored clo
 
 - Where the shared figures function lives (`packages/core` is suggested, next to the money helpers) and its exact name.
 - The migration's generated SQL, its pin test, and `docs/agentic_dev/shared/migrations.md`.
-- The exact DTO field names for the close (`closeOld` is suggested) and the IB books-before values the dialog needs, read from what the run
+- The exact DTO field names for the close (`close: { price, terms }` is decided) and the IB books-before values the dialog needs, read from what the run
   detail already sends where possible.
 - Tests: the pool formula (with a fraction of a cent), the confirm, the created pool, no difference after a later edit; a hold on an
   unreadable entry for MR and VR, its banner without Confirm, its Telegram text, `split-ratio-needed`, a `none` answer storing null; the

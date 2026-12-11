@@ -2,6 +2,7 @@
  * The split hold stories of the operator e2e (G15, step 19; the last step), one for each strategy, on tickers and runs of their own (SHMR, SHVR) over
  * the first days of December 2027 (EST), through the real HTTP app, the real jobs and handlers, and a clock and a fake provider of the step's own:
  *   SHMR  e2e-split-holds-mr.ts: a 1-for-10 split the calendar lists, a run with three buckets of 15 shares, held at 07:30, confirmed on Telegram
+ *   SHRT  e2e-split-holds-mr-ratio.ts: a listed split with no readable ratio, a run of 50 shares held, a confirm refused, answered with an edited 7 : 10
  *   SHVR  e2e-split-holds-vr.ts: a 4-for-1 split the recorder records mid-cycle, a run with 100 shares, answered with "edit figures" on the web
  * `splitHoldFrom` is stored here and nowhere earlier (the smoke does not run main.ts), after the earlier stories, which read it as absent. The step
  * gives the jobs its own DayDeps (clock, send, closes, the calendar list) over the run lists of its two tickers; the HTTP clock and the answer hook
@@ -19,6 +20,7 @@ import { calendarDeps, makeList, type FakeList } from './e2e-split-calendar-kit'
 import { etInstant, only, type Pool } from './e2e-price-bars-kit'
 import type { E2eCtx } from './e2e-ctx'
 import { mrSplitHold } from './e2e-split-holds-mr'
+import { mrSplitHoldRatio } from './e2e-split-holds-mr-ratio'
 import { vrSplitHold } from './e2e-split-holds-vr'
 import type { SeededRepos } from '../apps/server/test/price-seed'
 
@@ -80,6 +82,7 @@ export async function checkSplitHolds(c: E2eCtx, dayDeps: DayDeps, http: HttpDep
     c.ok((await repos.settingsRepo.getAll())[SPLIT_HOLD_FROM] === clock.day, `the start-up key splitHoldFrom is stored as ${clock.day}`)
     http.afterSplitAnswer = afterSplitAnswer
     await mrSplitHold(kit)
+    await mrSplitHoldRatio(kit)
     await vrSplitHold(kit)
   } finally {
     delete http.afterSplitAnswer

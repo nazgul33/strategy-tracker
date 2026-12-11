@@ -1,4 +1,5 @@
 import { DomainError, type ISODate, type RunState } from '@st/core'
+import { normalizeSplitRatio } from '@st/market-data'
 import { DEFAULT_MR_PARAMS, ageState } from '@st/strategies'
 import { applyMrSplit } from './mr-split'
 import { loadSplitHold, type HeldSplit } from './run-split-hold'
@@ -16,10 +17,21 @@ export type { SplitAnswerRepos, SplitPrefill, SplitRunRef, SplitView } from './r
 /**
  * What the owner (or a button) answers: `sharesBefore` is the balance the figures were worked out from. `confirmed` stores the pre-fill of the
  * moment (a `sharesAfter` sent is ignored; a `cashInLieuCents` sent is the cash the owner was shown, and a pre-fill that differs is `split-stale`);
- * `edited` needs `sharesAfter >= 1` and `cashInLieuCents >= 0`; `none` stores no figures.
+ * `edited` needs `sharesAfter >= 1` and `cashInLieuCents >= 0`, and stores the ratio entered in lowest terms (`numerator` after, `denominator` before: both or
+ * neither; a hold with a ratio keeps its own when none is entered, a hold with none is refused `split-ratio-needed` without one); `none` stores
+ * no figures.
  */
 export interface SplitAnswerInput {
   effectiveOn: ISODate; kind: Exclude<SplitAnswerKind, 'auto'>; sharesAfter?: number; cashInLieuCents?: number; sharesBefore: number
+  numerator?: number; denominator?: number
+}
+
+/** The ratio of an answer in lowest terms, null when none is entered; both parts whole, 1 or more, within `MAX_SPLIT_PART` once reduced, and not equal. */
+function enteredRatio(input: SplitAnswerInput): { numerator: number; denominator: number } | null {
+  if (input.numerator === undefined && input.denominator === undefined) return null
+  const ratio = isCount(input.numerator, 1) && isCount(input.denominator, 1) ? normalizeSplitRatio(input.numerator, input.denominator) : null
+  if (ratio === null) throw new DomainError('invalid-split-answer', 'a ratio needs both numbers, whole, 1 or more, in lowest terms within a million, and not equal')
+  return ratio
 }
 
 /** A state as its stored string reads back, so two states compare by what is kept. */
@@ -30,6 +42,8 @@ const books = (state: RunState): string =>
   normalized({ ...state, ages: {}, buckets: state.buckets.map((b) => (b.state === 'force_sell' ? { ...b, state: 'held' as const } : b)) })
 
 const isCount = (n: unknown, min: number): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= min
+
+const ratioNeeded = (): DomainError => new DomainError('split-ratio-needed', 'the split has no ratio: enter it with edited figures, or answer that there was no split')
 
 const answerOf = async (repos: SplitAnswerRepos, run: SplitRunRef, id: number): Promise<RunSplitAnswerRow> =>
   (await repos.runSplitRepo.listForRun(run.id)).find((a) => a.id === id)!
@@ -46,7 +60,8 @@ async function fillsAfter(repos: SplitAnswerRepos, run: SplitRunRef, day: ISODat
 }
 
 /**
- * Answers the run's held split. Refuses `split-not-held` (no hold, or not the input's day), `split-fills-after` (C8: fills dated on or after the
+ * Answers the run's held split. Refuses `split-not-held` (no hold, or not the input's day), `split-ratio-needed` (the hold has no ratio and the answer
+ * is a Confirm or an `edited` one without a ratio), `split-fills-after` (C8: fills dated on or after the
  * day exist), `split-stale` (`sharesBefore` is not the run's shares before the split). Mean reversion (not `none`) stores the state it replaced in
  * `stateBefore`, saves `applyMrSplit`'s state and books one `split` ledger row for the cash in lieu, the row, the state and the ledger row in one
  * transaction (`insertWithState`); Value Rebalancing stores the row only and reads its books through it. Under the run lock.
@@ -56,8 +71,10 @@ export function answerSplit(repos: SplitAnswerRepos, run: SplitRunRef, input: Sp
     if (input.kind === 'edited' && !(isCount(input.sharesAfter, 1) && isCount(input.cashInLieuCents, 0))) {
       throw new DomainError('invalid-split-answer', 'edited figures need whole shares after (1 or more) and cash in lieu of 0 or more')
     }
+    const entered = enteredRatio(input)
     const { hold, answers, splits } = await loadSplitHold(repos, run, today)
     if (hold === null || hold.effectiveOn !== input.effectiveOn) throw new DomainError('split-not-held', `the run is not held for the split of ${input.effectiveOn}`)
+    if (hold.numerator === null && (input.kind === 'confirmed' || (input.kind === 'edited' && entered === null))) throw ratioNeeded()
     const after = await fillsAfter(repos, run, hold.effectiveOn)
     if (after.length > 0) throw new DomainError('split-fills-after', `fills ${after.join(', ')} are dated on or after the split of ${hold.effectiveOn}`)
     const before = await sharesBefore(repos, run, hold.effectiveOn, answers)
@@ -71,6 +88,7 @@ export function answerSplit(repos: SplitAnswerRepos, run: SplitRunRef, input: Sp
       cash = input.cashInLieuCents!
     } else if (input.kind === 'confirmed') {
       const p = await prefillFor(repos, run, hold, before, { answers, splits, today })
+      if (p.sharesAfter === null || p.cashInLieuCents === null) throw ratioNeeded()
       if (input.cashInLieuCents !== undefined && input.cashInLieuCents !== p.cashInLieuCents) {
         throw new DomainError('split-stale', `the cash in lieu is ${p.cashInLieuCents} cents now, not the ${input.cashInLieuCents} shown`)
       }
@@ -78,8 +96,9 @@ export function answerSplit(repos: SplitAnswerRepos, run: SplitRunRef, input: Sp
       cash = p.cashInLieuCents
     }
     const state = run.strategy === 'mr' && input.kind !== 'none' && before > 0 ? await repos.bucketRepo.loadState(run.id) : null
+    const ratio = input.kind === 'edited' && entered !== null ? entered : { numerator: hold.numerator, denominator: hold.denominator }
     const row = {
-      runId: run.id, ticker: run.ticker, effectiveOn: hold.effectiveOn, numerator: hold.numerator, denominator: hold.denominator, kind: input.kind,
+      runId: run.id, ticker: run.ticker, effectiveOn: hold.effectiveOn, ...ratio, kind: input.kind,
       sharesAfter, cashInLieuCents: cash, sharesBefore: before, stateBefore: state === null ? null : serializeState(state),
     }
     const id = state === null

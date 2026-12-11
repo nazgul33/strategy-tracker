@@ -2,7 +2,7 @@ import { emptyState, type Bucket, type RunState } from '@st/core'
 import { createApp } from '../src/http/app'
 import type { HttpDeps } from '../src/http/app'
 import { SPLIT_HOLD_FROM } from '../src/domain/run-split-types'
-import type { SplitRunRef } from '../src/domain/run-split-answer'
+import type { SplitPrefill, SplitRunRef } from '../src/domain/run-split-answer'
 import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
 
 export const DAY = '2026-12-08'
@@ -13,7 +13,7 @@ const held = (index: number, filledOn: string): Bucket => ({ index, state: 'held
 // a SOXL run holding 45 shares (15 + 15 + 15 at 100.00) on a calendar 1-for-10 of DAY, held from that day; the last close is 5.00 in the old terms,
 // so the pre-fill is 4 shares and half a share at 50.00: 25.00 in lieu
 export const BEFORE_SHARES = 45
-export const PREFILL = { sharesBefore: 45, sharesAfter: 4, cashInLieuCents: 2500 }
+export const PREFILL = { sharesBefore: 45, close: { price: '50000', terms: 'old' }, sharesAfter: 4, cashInLieuCents: 2500 } satisfies SplitPrefill
 
 function seedWorld(f: ReturnType<typeof makeFakes>) {
   f.settings[SPLIT_HOLD_FROM] = '2026-11-20'

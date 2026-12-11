@@ -104,7 +104,7 @@ Under `apps/web/src/components/ib/` unless a path is given; the rule column link
 | `useKeepAsk.ts` | The keep question's state | [vision-review.md](vision-review.md#the-keep-question-on-the-pending-tab) |
 | `IbCorrectionsPanel.tsx`, `IbCashDialog.tsx` | The Corrections tab; the cash adjustment | [The Corrections tab](#the-corrections-tab), [cash corrections](writes.md#cash-corrections) |
 | `IbSplitDialog.tsx` | A split entered by hand, with the replace step | [splits.md](splits.md#replacing-an-earlier-answer) |
-| `IbManualDialog.tsx` | "Fix shares and price", with the fraction's cash | [splits.md](splits.md#fix-shares-and-price-on-the-web-and-in-telegram) |
+| `IbManualDialog.tsx` | "Fix shares and price" | [split-fix-shares.md](split-fix-shares.md#the-dialog-and-what-answers-a-split) |
 | `IbHoldBanner.tsx` | The split-hold banner and its three answers | [split-holds.md](split-holds.md#the-holds-view) |
 | `IbExpectedSplitBanner.tsx` | The expected-split banner | [The expected-split banner](#the-expected-split-banner) |
 | `IbSplitBanner.tsx` | The assumed splits and their answers | [split-holds.md](split-holds.md#the-books-block-and-ib-split-answer-first), [splits.md](splits.md#answering-a-split) |

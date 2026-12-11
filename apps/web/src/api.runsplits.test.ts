@@ -7,7 +7,7 @@ import type { RunSplitViewDto } from './api.runsplits.types';
 
 const VIEW: RunSplitViewDto = {
   hold: { effectiveOn: '2026-12-08', numerator: 1, denominator: 10, recorded: false, source: 'calendar' },
-  prefill: { sharesBefore: 45, sharesAfter: 4, cashInLieuCents: 2500 },
+  prefill: { sharesBefore: 45, close: { price: '50000', terms: 'old' }, sharesAfter: 4, cashInLieuCents: 2500 },
   answers: [],
 };
 

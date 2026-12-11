@@ -45,7 +45,7 @@ describe('the split calendar notice names the runs a split will hold', () => {
     expect(late.sent).toEqual([`${TOLD} Runs on this ticker: #1 A.`])
   })
 
-  test('a ticker with no MR or VR run, or an unreadable ratio, says nothing of holds', async () => {
+  test('a ticker with no MR or VR run says nothing of holds; an unreadable ratio names the held runs as a readable one does', async () => {
     const t = await setup({ owner: ['AAA'] })
     t.f.settings[SPLIT_HOLD_FROM] = '2026-11-20'
     t.script.answer = [listed('AAA', '2026-12-20')]
@@ -56,6 +56,11 @@ describe('the split calendar notice names the runs a split will hold', () => {
     unread.f.settings[SPLIT_HOLD_FROM] = '2026-11-20'
     unread.script.answer = [listed('BBB', '2026-12-20', { numerator: null, denominator: null, ratioText: 'odd' })]
     await unread.run()
-    expect(unread.sent[0]).not.toContain('will be held')
+    expect(unread.sent[0]).toContain('whose ratio could not be read ("odd"). Runs on this ticker: #1 B. On 2026-12-20 #1 B will be held until you answer the split question.')
+
+    const noStore = await setup({ mr: 'BBB' })
+    noStore.script.answer = [listed('BBB', '2026-12-20', { numerator: null, denominator: null, ratioText: 'odd' })]
+    await noStore.run()
+    expect(noStore.sent[0]).not.toContain('will be held')
   })
 })

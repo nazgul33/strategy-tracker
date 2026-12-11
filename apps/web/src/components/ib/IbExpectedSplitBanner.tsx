@@ -2,13 +2,14 @@
 // ways out. Each one asks the page to read the run again.
 import { useState } from 'react';
 
-import type { IbExpectedSplitDto } from '../../api.ib.types';
+import type { IbBooksDto, IbExpectedSplitDto } from '../../api.ib.types';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
 import { ratioWords } from '../../splitratio';
 import { useSplitDecision } from '../useSplitDecision';
 import { Button, ErrorNote } from '../ui';
 import { IbManualDialog } from './IbManualDialog';
+import { expectedBooks, knownRatio } from './ibManualFigures';
 import { IbSplitDialog } from './IbSplitDialog';
 
 type Open = 'split' | 'manual' | null;
@@ -17,11 +18,16 @@ export function IbExpectedSplitBanner({
   runId,
   today,
   expected,
+  books,
+  lastClose,
   onChanged,
 }: {
   runId: number;
   today: string;
   expected: IbExpectedSplitDto | null;
+  /** The run's books and its newest close: with the entry's ratio they fill "Fix shares and price" (a close dated before the split day is in the old terms). */
+  books?: IbBooksDto | null;
+  lastClose?: { date: string; close: string } | null;
   /** Reads the run again; the buttons stay off until it has resolved. */
   onChanged: () => Promise<void>;
 }) {
@@ -72,7 +78,14 @@ export function IbExpectedSplitBanner({
           initial={{ effectiveOn: expected.effectiveOn, ratioNum: expected.numerator, ratioDen: expected.denominator }}
         />
       )}
-      {open === 'manual' && <IbManualDialog {...dialogProps} fixedDate={expected.effectiveOn} />}
+      {open === 'manual' && (
+        <IbManualDialog
+          {...dialogProps}
+          fixedDate={expected.effectiveOn}
+          ratio={knownRatio(expected.numerator, expected.denominator)}
+          booksBefore={expectedBooks(books, lastClose, expected.effectiveOn)}
+        />
+      )}
     </div>
   );
 }

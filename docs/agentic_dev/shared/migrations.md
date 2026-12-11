@@ -126,3 +126,9 @@ All plain output, each pinned whole in `apps/server/test/migration-sql-price-bar
 - Code: `apps/server/db/migrations/0046_ib_ref_source.sql`, `apps/server/db/migrations/meta/_journal.json`, `apps/server/src/db/schema-ib.ts` (`ibReferencePrices`)
 - Tests: `apps/server/test/migration-sql-ib-ref-source.test.ts`, `apps/server/test/db-migration-0046.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-11-code-cleanups-design.md` (G14b, B1)
+
+## 0047: a nullable ratio on a run's split answer
+`0047_run_split_answers_ratio_null.sql` (`drizzle-kit generate --name run_split_answers_ratio_null`, plain, no hand edit) is two `MODIFY COLUMN` statements that drop `NOT NULL` from `run_split_answers.numerator` and `denominator`, see [the answers table](run-split-holds.md#the-answers-and-asks-tables). No backfill: every stored row keeps its ratio; a null is written only for a `none` or `auto` answer of a hold whose ratio could not be read. Pinned whole in `apps/server/test/migration-sql-run-split-ratio-null.test.ts`; the round trip of a null is in `apps/server/test/db-run-splits.test.ts`.
+- Code: `apps/server/db/migrations/0047_run_split_answers_ratio_null.sql`, `apps/server/db/migrations/meta/_journal.json`
+- Tests: `apps/server/test/migration-sql-run-split-ratio-null.test.ts`, `apps/server/test/db-run-splits.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-12-seed-pool-and-split-ratio-design.md` (part B)
