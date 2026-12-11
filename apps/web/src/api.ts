@@ -1,7 +1,7 @@
 // Typed client for the Hono JSON API (apps/server/src/http). Bigint fields
 // arrive as decimal *strings* (jsonBig), cents/fees as numbers. Prices and
 // fees the client *sends* are USD strings ("12.34"), parsed via ./usd (which wraps @st/core).
-import { ApiError, call, type Http } from './api.call';
+import { ApiError, call, LOGIN_URL, type Http } from './api.call';
 import { getToken } from './api.session';
 import type { CaptureEventDto, UploadTarget } from './api.captures.types';
 import type { NoticePageDto } from './api.notices';
@@ -126,7 +126,7 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
 
   return {
     login: (password) =>
-      send<{ token: string }>('POST', '/api/login', { password }).then((r) => r.token),
+      send<{ token: string }>('POST', LOGIN_URL, { password }).then((r) => r.token),
     listRuns: () => get<RunDto[]>('/api/runs'),
     createRun: (input) => {
       const body: Record<string, unknown> = {

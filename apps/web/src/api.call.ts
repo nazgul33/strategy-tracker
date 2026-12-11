@@ -145,7 +145,8 @@ export class NetworkError extends Error {
   override name = 'NetworkError';
 }
 
-const LOGIN_URL = '/api/login';
+/** The sign-in route: a 401 from it is a wrong password, not an expired session. */
+export const LOGIN_URL = '/api/login';
 
 function sentToken(init?: RequestInit): string | null {
   const bearer = new Headers(init?.headers).get('authorization');

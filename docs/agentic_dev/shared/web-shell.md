@@ -26,7 +26,7 @@ A screen a strategy does not have shows a page saying so ("{screen} is not avail
 
 ## Sign-in and the session
 The only sign-in is the owner's password: `POST /api/login` with `{ password }` answers `{ token }` (an HMAC-signed expiry 30 days ahead, also set as the `st_session` cookie) or 401 `invalid password`. Every other `/api` address but `/api/health` needs the token (an `Authorization: Bearer` header or the cookie) and answers 401 `unauthorized` without a valid one. The web keeps the token in `sessionStorage` (`st_token`); without one every page but `#/login` sends the browser to `#/login`, and a 401 answer to any request (a read, a mutation, the screenshot upload) drops the token and does the same, once: `call` does it for every answer but the sign-in request's own 401 (a wrong password) and a 401 for a request that carried a token other than the current one (the operator signed in again meanwhile, so the new session is left alone), and the request still rejects with its `ApiError`. `handleUnauthorized(err)` does the same for an error that did not come through `call`; repeating it changes nothing.
-- Code: `apps/server/src/http/app.ts` (`createApp`), `apps/server/src/http/auth.ts` (`authMiddleware`, `makeToken`, `verifyToken`), `apps/web/src/components/hooks.tsx` (`requireAuth`, `handleUnauthorized`), `apps/web/src/api.session.ts` (`expireSession`, `getToken`, `setToken`), `apps/web/src/api.call.ts` (`call`), `apps/web/src/pages/Login.tsx` (`LoginPage`)
+- Code: `apps/server/src/http/app.ts` (`createApp`), `apps/server/src/http/auth.ts` (`authMiddleware`, `makeToken`, `verifyToken`), `apps/web/src/components/hooks.tsx` (`requireAuth`, `handleUnauthorized`), `apps/web/src/api.session.ts` (`expireSession`, `getToken`, `setToken`), `apps/web/src/api.call.ts` (`call`, `LOGIN_URL`), `apps/web/src/pages/Login.tsx` (`LoginPage`)
 - Tests: `apps/web/src/api.test.ts`, `apps/web/src/api.unauthorized.test.ts`
 
 ## The web catalogs
@@ -58,3 +58,6 @@ The page under the menu is wrapped in `PageErrorBoundary` (in `App`, inside `Lay
 `Modal` traps focus inside its panel, closes on Escape unless `closeOnEscape` is off, returns focus to its opener, and with `dismissible={false}` turns off the backdrop, the close button and Escape together (work in flight). While it is open the page behind it is `inert`: `holdBackgroundInert` marks every sibling along the dialog's ancestor chain and undoes exactly what it set when the dialog closes (counted per element, so nested dialogs work and an element inert before any dialog is never touched).
 - Code: `apps/web/src/components/Modal.tsx` (`Modal`), `apps/web/src/components/inert.ts` (`holdBackgroundInert`)
 - Tests: `apps/web/src/components/Modal.test.tsx`, `apps/web/src/components/ModalStack.test.tsx`, `apps/web/src/components/inert.test.ts`
+
+## Known limits
+- Clicking the menu item of the page that crashed does not clear the error card: the address does not change, so there is no new route object ([wave 4 followups](../../superpowers/followups/2026-12-12-wave4-followups.md)).
