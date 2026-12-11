@@ -1,10 +1,11 @@
-import { describe, it, expect, spyOn } from 'bun:test'
+import { describe, it, expect } from 'bun:test'
 import { DEFAULT_MR_PARAMS } from '@st/strategies'
 import type { SplitEvent } from '@st/market-data'
 import { makeSplitRecorder } from '../src/market/splits'
 import { fetchClose, fetchCloseOutcome } from '../src/pipeline/close'
 import type { DayDeps } from '../src/pipeline/day'
 import { makeFakes } from './http-fakes'
+import { quietly } from './split-recorder-fixture'
 
 const TODAY = '2026-12-16'
 const PREV = '2026-12-15'
@@ -36,15 +37,6 @@ function setup(splits: SplitEvent[] | undefined, over: Partial<DayDeps> = {}) {
     ...over,
   }
   return { f, deps, order, reported }
-}
-
-// fetchClose logs why a close counts as missing; the lines are expected here and kept off the test output.
-async function quietly<T>(run: () => Promise<T>): Promise<{ out: T; logged: number }> {
-  const error = spyOn(console, 'error').mockImplementation(() => {})
-  try {
-    const out = await run()
-    return { out, logged: error.mock.calls.length }
-  } finally { error.mockRestore() }
 }
 
 describe('fetchClose and reported splits', () => {

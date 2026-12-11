@@ -1,6 +1,9 @@
 import { describe, test, expect } from 'bun:test'
 import { fileURLToPath } from 'node:url'
 
+const journalOf = async () =>
+  (await Bun.file(fileURLToPath(new URL('../db/migrations/meta/_journal.json', import.meta.url))).json()) as { entries: { when: number; tag: string }[] }
+
 // The `draft = 0` backfill in 0007 is a hand-edit on top of what drizzle-kit
 // generates, and the plan's number-one failure mode: without it every sim the
 // operator saved before this migration hides behind the drafts UI. Regenerating
@@ -187,7 +190,6 @@ describe('ib tables migration', () => {
 describe('capture choices queue migrations', () => {
   const migrationsDir = fileURLToPath(new URL('../db/migrations/', import.meta.url))
   const statements = (text: string) => text.split('--> statement-breakpoint').map((s) => s.trim()).filter((s) => s !== '')
-  const journalOf = async () => (await Bun.file(`${migrationsDir}meta/_journal.json`).json()) as { entries: { when: number; tag: string }[] }
 
   test('0020 empties capture_choices before it drops the question columns', async () => {
     const files = [...new Bun.Glob('0020_*.sql').scanSync({ cwd: migrationsDir })]
@@ -233,7 +235,7 @@ describe('price splits migration', () => {
     expect(text).not.toMatch(/ALTER TABLE|DROP|RENAME/i)
     expect(text).toContain('PRIMARY KEY(`ticker`,`effective_on`)')
     expect(text).toContain("`source` enum('provider','owner') NOT NULL")
-    const journal = (await Bun.file(`${migrationsDir}meta/_journal.json`).json()) as { entries: { when: number; tag: string }[] }
+    const journal = await journalOf()
     expect(journal.entries[22]?.tag).toBe('0022_price_splits')
     expect(journal.entries[22]!.when).toBeGreaterThan(journal.entries[21]!.when)
   })

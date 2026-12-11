@@ -9,7 +9,7 @@ import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
 import { IB_DAY_FILLED } from '../../testing/ibAssumed';
-import { IB_PENDING } from '../../testing/ibPending';
+import { IB_PENDING, SEEN_AS_EXPECTED_MAIN } from '../../testing/ibPending';
 import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { DONT_KEEP } from '../../testing/keepPrompt';
@@ -95,7 +95,7 @@ describe('IbPendingRows actions', () => {
     list.json = without(41);
     const before = gets;
     await h.clickId('ibPendingConfirm-41');
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/pending/41/confirm', body: { seen: { label: 'as-expected', kind: 'main', marked: false } } }]);
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/pending/41/confirm', body: { seen: SEEN_AS_EXPECTED_MAIN } }]);
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);
     expect(byId('ibPendingRow-41')).toBeNull();
@@ -107,7 +107,7 @@ describe('IbPendingRows actions', () => {
     expect(calls.map((c) => [c.url.split('/').at(-2), c.body])).toEqual([
       ['42', { seen: { label: 'differs', kind: 'average', marked: false } }],
       ['44', { seen: { label: 'not-expected', kind: null, marked: false } }],
-      ['47', { seen: { label: 'as-expected', kind: 'main', marked: true } }],
+      ['47', { seen: { ...SEEN_AS_EXPECTED_MAIN, marked: true } }],
     ]);
   });
 

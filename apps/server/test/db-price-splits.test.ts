@@ -61,6 +61,7 @@ describeIf('price split repository on the real repos', () => {
     expect((await ibRefPriceRepo.get(ticker, '2026-12-15'))?.price).toBe(ref.price)
   })
 
+  // The database deadlocks only some of the time, so the retry itself is pinned in `split-writer-retry.test.ts`; here only the outcome is.
   test('the same split recorded twice at once: one records, the other answers exists and writes nothing', async () => {
     for (let round = 0; round < 5; round++) {
       const { ticker, split, bar, closeOn, priceSplitRepo } = await seeded()

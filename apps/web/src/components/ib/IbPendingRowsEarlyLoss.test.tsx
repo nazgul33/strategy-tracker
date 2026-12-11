@@ -10,7 +10,7 @@ import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { IB_DAY_FILLED } from '../../testing/ibAssumed';
 import { CYCLE_ENDS_BODY } from '../../testing/ibCycleEnd';
-import { IB_PENDING } from '../../testing/ibPending';
+import { IB_PENDING, SEEN_AS_EXPECTED_MAIN } from '../../testing/ibPending';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -35,7 +35,7 @@ afterAll(() => {
 
 const en = (key: string, params?: Record<string, string | number>) => lookup('en', key, params);
 const LOST = { error: 'ib-early-sale-lost', dates: ['2026-12-09', '2026-12-10'] };
-const SEEN_41 = { seen: { label: 'as-expected', kind: 'main', marked: false } };
+const SEEN_41 = { seen: SEEN_AS_EXPECTED_MAIN };
 const confirm = { method: 'POST' as const, url: '/confirm', status: 409, json: LOST as unknown };
 
 describe('IbPendingRows early loss', () => {

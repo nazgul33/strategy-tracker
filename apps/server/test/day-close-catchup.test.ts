@@ -27,12 +27,15 @@ describe('the morning close catch-up', () => {
   })
 
   test('an active run skipped as already planned today is caught up', async () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    let logged: unknown[] = []
     const { s } = await morning({
       extra: async (s) => {
         await s.f.repos.orderRepo.insertMany([{ runId: 1, tradeDate: '2026-11-24', kind: 'buy_loc', bucketIdx: 0, limitPrice: 100_000n, shares: 1, status: 'open' }])
         await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TSLA', tradeDate: '2026-11-20', close: 500_000n }])
       },
-    })
+    }).finally(() => { logged = log.mock.calls.map((c) => c[0]); log.mockRestore() })
+    expect(logged).toEqual(['morning run skipped, already planned today:'])
     expect(count(s, 'TSLA')).toBe(1)
     expect(s.persisted).toContainEqual(['TSLA', PREV, 520_000n])
   })

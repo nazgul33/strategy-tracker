@@ -60,8 +60,8 @@ export async function setup(opts: { from?: string; to?: string; today?: string; 
   return { f, calls, provider, fetchBars, written, groups, told, contexts, cycles, record, closes, today }
 }
 
-// The recorder logs what it could not do and warns about a refresh with holes; the lines are expected here and kept off
-// the test output. `logged` counts the error lines, `warned` holds the warnings.
+// Runs `run` with console.error and console.warn silenced: the split recorder, the close fetch and the bar jobs log what they could not do and
+// warn about a refresh with holes; the lines are expected and kept off the test output. `logged` counts the error lines, `warned` holds the warnings.
 export async function quietly<T>(run: () => Promise<T>): Promise<{ out: T; logged: number; warned: string[] }> {
   const error = spyOn(console, 'error').mockImplementation(() => {})
   const warn = spyOn(console, 'warn').mockImplementation(() => {})

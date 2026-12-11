@@ -5,7 +5,7 @@ import { ApiError } from './api';
 import type { IbApi } from './api.ib';
 import { recorder } from './testing/ibApiRecorder';
 import { CYCLE_ENDS_BODY } from './testing/ibCycleEnd';
-import { IB_PENDING_BY_LABEL } from './testing/ibPending';
+import { IB_PENDING_BY_LABEL, SEEN_AS_EXPECTED_MAIN } from './testing/ibPending';
 
 const FILL = { side: 'buy', shares: 3, price: '71.80', fee: '0.50', filledOn: '2026-12-08', orderKind: 'main' } as const;
 const FILL_BODY = { side: 'buy', shares: 3, price: '71.80', fee: '0.50', filledOn: '2026-12-08', orderKind: 'main' };
@@ -13,7 +13,7 @@ const SETTLE_FILL = { side: 'sell', shares: 2, price: '73.04', fee: '' } as cons
 const SPLIT = { kind: 'split', effectiveOn: '2026-12-08' } as const;
 const RATIO = { effectiveOn: '2026-12-08', ratioNum: 1, ratioDen: 10 };
 const ROW = IB_PENDING_BY_LABEL['as-expected'];
-const SEEN = { seen: { label: 'as-expected', kind: 'main', marked: false } };
+const SEEN = { seen: SEEN_AS_EXPECTED_MAIN };
 const TOKEN = '0123456789ab';
 const YES = { acceptCycleEnd: TOKEN };
 

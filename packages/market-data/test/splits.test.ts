@@ -61,6 +61,21 @@ describe('split events', () => {
     expect((await fetchLastClose('NVDA', stub(body))).splits).toEqual([]);
   });
 
+  it('an events block without a splits key means no splits, and no warning', async () => {
+    const body = JSON.parse(JSON.stringify(fixture));
+    body.chart.result[0].events = { dividends: { [DAY_0610]: { amount: 0.01, date: DAY_0610 } } };
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const r = await fetchDailyBarsAndSplits('NVDA', '2024-06-07', '2024-06-12', stub(body));
+      expect(r.splits).toEqual([]);
+      expect(r.bars).toHaveLength(4);
+      expect((await fetchLastClose('NVDA', stub(body))).splits).toEqual([]);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('fetchDailyBars still returns only bars', async () => {
     const bars = await fetchDailyBars('NVDA', '2024-06-07', '2024-06-12', stub(fixture));
     expect(Array.isArray(bars)).toBe(true);

@@ -110,8 +110,15 @@ describe('IbRunCyclesPanel', () => {
       days,
       list,
     ]);
+    const stub = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      urls.push(String(input));
+      return stub(input, init);
+    }) as typeof fetch;
+    urls.length = 0;
     await act(async () => (q('ibRunDay-2026-11-30') as HTMLElement).click());
     await h.flush();
+    expect(urls).toEqual(['/api/ib/runs/5/cycles/3/days/2026-11-30']);
     expect(q('ibRunDayDetail-2026-11-30')).not.toBeNull();
   });
 

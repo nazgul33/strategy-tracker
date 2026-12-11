@@ -23,6 +23,11 @@ export const VR_FAILED = 'Could not take in this screenshot for VR. Send the scr
 export const IB_FAILED = 'Could not take in this screenshot for IB. Send the screenshot again.';
 export const WAIT3 = { waiting: 3, dropped: 0, possibleDuplicates: 0 };
 
+/** A fetch that never answers; it rejects only when its signal aborts (for the vision time-out). */
+export const hangs = (async (_url: unknown, init?: RequestInit) => new Promise((_resolve, reject) => {
+  init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+})) as unknown as typeof fetch;
+
 export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fetchImpl?: typeof fetch; vrTicker?: string; ib?: boolean; visionTimeoutMs?: number } = {}) {
   const clock = { now: new Date('2026-11-10T15:00:00Z') };
   let today = '2026-11-10';

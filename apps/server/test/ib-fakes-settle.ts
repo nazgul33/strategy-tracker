@@ -11,7 +11,7 @@ type Days = { tradeDate: string; how: IbSettledHow }[]
  * The settled-day and settle-record repositories over the fake's own arrays, written as the real ones are (`repos-ib-settle.ts`). A fill's link
  * to its record is kept aside in `fillSettle` (a fill row has no such field); the marks carry theirs in `settleId`.
  */
-export function makeIbSettleFake(store: { fills: IbFillRow[]; settled: IbSettledDayRow[]; corrections: IbCorrectionRow[]; nextFillId: () => number }) {
+export function makeIbSettleFake(store: { fills: IbFillRow[]; settled: IbSettledDayRow[]; corrections: IbCorrectionRow[]; addFill: (f: NewIbFill) => number }) {
   /** The records as written; the repositories answer them with `fillIds` read again, as the real ones read it, so an edit or a delete shows. */
   const settles: IbSettleRow[] = []
   const fillSettle = new Map<number, number>()
@@ -38,8 +38,7 @@ export function makeIbSettleFake(store: { fills: IbFillRow[]; settled: IbSettled
     if (days.length === 0 && fills.length === 0 && !record.endedCycle) return { settleId: null, fillIds: [] }
     const id = ++lastId
     const fillIds = fills.map((f) => {
-      const fillId = store.nextFillId()
-      store.fills.push({ ...f, dayPart: f.dayPart ?? 'close', id: fillId, createdAt: FAKE_CREATED_AT })
+      const fillId = store.addFill(f)
       fillSettle.set(fillId, id)
       return fillId
     })
