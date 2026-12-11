@@ -198,6 +198,7 @@ stateDiagram-v2
 | `mr_orders.status` | `open`, `filled`, `stale`, `cancelled` | [an order](#an-order) |
 | `mr_orders.cancel_reason` | `broker-filled`, `strategy-change`, `stale-price`, `other` | VARCHAR(32); null while not cancelled |
 | `mr_fills.source` | `capture`, `manual`, `seed` | a confirmed pending fill, a typed fill, a seeded position |
+| `mr_fills.order_type` | `target`, `stop`, `market`, `unknown`, null | VARCHAR(16) typed `'target' \| 'stop' \| 'market' \| 'unknown'`; null for a manual fill, a seed and a buy: [what a booked fill remembers](booking-orders.md#what-a-booked-fill-remembers) |
 | `mr_fills.side`, `mr_pending_fills.side`, `mr_fill_corrections.side` | `buy`, `sell` | VARCHAR typed `'buy' \| 'sell'` |
 | `mr_pending_fills.status` | `pending`, `confirmed`, `rejected` | [a pending fill](#a-pending-fill) |
 | `mr_pending_fills.fee_override` | `none`, `cleared`, `set`, null | how the confirm treated the fee |
