@@ -1,13 +1,11 @@
 import { Hono } from 'hono'
-import { DomainError, type ISODate } from '@st/core'
+import { DomainError, isIsoDate, type ISODate } from '@st/core'
 import type { BookingDeps } from '../../domain/booking'
 import { rebookFill, deleteFill, recalcRunState } from '../../domain/recompute'
 import type { HttpDeps } from '../app'
 import { fillBookingDeps } from '../booking-deps'
 import { parseId } from '../params'
 import { isSplitConflict } from '../split-conflict'
-
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 // Editing captured fills and recalculating state. Auth is already handled by the
 // app-level middleware. All routes only call domain functions; the domain persists state itself.
@@ -25,7 +23,7 @@ export function fillsRouter(deps: HttpDeps): Hono {
     // filledOn is optional; when present it must be an ISO YYYY-MM-DD string
     if (!Number.isInteger(qty) || qty <= 0 || !Number.isInteger(priceCents) || priceCents <= 0
       || (feeCents !== null && (!Number.isInteger(feeCents) || feeCents < 0))
-      || (filledOn !== undefined && (typeof filledOn !== 'string' || !ISO_DATE_RE.test(filledOn)))) return c.json({ error: 'invalid-body' }, 400)
+      || (filledOn !== undefined && !isIsoDate(filledOn))) return c.json({ error: 'invalid-body' }, 400)
     const run = runId === null ? null : await deps.repos.runRepo.get(runId)
     if (runId === null || !run) return c.json({ error: 'no-run' }, 404)
     const fillId = parseId(c.req.param('fillId'))

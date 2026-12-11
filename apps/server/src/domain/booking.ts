@@ -1,4 +1,4 @@
-import { addBuyFill, applyBuyFill, applySellFill, DomainError, nextBuyBucketIndex, sameDayBuyBucketIndex, parseUsd, type ISODate, type RunState } from '@st/core'
+import { addBuyFill, applyBuyFill, applySellFill, DomainError, isIsoDate, nextBuyBucketIndex, sameDayBuyBucketIndex, parseUsd, type ISODate, type RunState } from '@st/core'
 import { feeCents, centsFromUsd, formatUsd } from '@st/core/money'
 import { ageBuckets } from '@st/strategies'
 import type { ExtractResult, RawFill } from '@st/ingest'
@@ -86,6 +86,7 @@ export function finalFeeCents(run: { costPpm: number }, price: bigint, shares: n
 
 export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise<BookedOutcome> {
   if (input.bucketIdx != null && !(Number.isInteger(input.bucketIdx) && input.bucketIdx >= 0)) throw new Error('invalid-bucket')
+  if (!isIsoDate(input.filledOn)) throw new DomainError('invalid-fill-date')
   if (input.filledOn > deps.today) throw new DomainError('fill-date-in-future')
   const repos = deps.repos
   const run = await requireRun(repos, input.runId)
@@ -239,6 +240,7 @@ export function seedRun(runId: number, seed: SeedInput, deps: BookingDeps): Prom
 
 async function seedUnlocked(runId: number, seed: SeedInput, deps: BookingDeps): Promise<void> {
   if (!Number.isInteger(seed.cashCents) || seed.cashCents < 0) throw new Error('invalid seed cash')
+  if (seed.buckets.some((b) => !isIsoDate(b.filledOn))) throw new DomainError('invalid-fill-date')
   if (seed.buckets.some((b) => b.filledOn > deps.today)) throw new DomainError('fill-date-in-future')
   const repos = deps.repos
   const run = await requireRun(repos, runId)
