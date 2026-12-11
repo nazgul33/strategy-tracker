@@ -24,13 +24,13 @@ describeIf('db migration 0046: ib_reference_prices.source', () => {
     created = true
     url.pathname = `/${SCRATCH}`
     scratch = await getDb(url.toString())
-    // A copy of the migrations folder whose journal stops before 0046.
+    // A copy of the migrations folder whose journal stops before 0046 (a later migration may not stay in it: the migrator skips a step older than the newest one applied).
     const src = path.resolve(process.cwd(), 'apps/server/db/migrations')
     before = await mkdtemp(path.join(tmpdir(), 'st-mig46-'))
     await cp(src, before, { recursive: true })
     const journalPath = path.join(before, 'meta/_journal.json')
     const journal = JSON.parse(await readFile(journalPath, 'utf8')) as { entries: { tag: string }[] }
-    journal.entries = journal.entries.filter((e) => !e.tag.startsWith('0046_'))
+    journal.entries = journal.entries.filter((e) => Number(e.tag.slice(0, 4)) < 46)
     await writeFile(journalPath, JSON.stringify(journal))
   })
 
