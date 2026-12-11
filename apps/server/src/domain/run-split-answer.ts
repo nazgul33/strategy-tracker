@@ -99,8 +99,9 @@ export function answerSplit(repos: SplitAnswerRepos, run: SplitRunRef, input: Sp
  * Takes the answer back: the row goes and the run is held again. Refuses `split-answer-used` when the answer is not the run's newest (the last by
  * day, then id), when the run is closed, or when the run changed since it. Mean reversion: the stored state must be exactly what `applyMrSplit` made of
  * `stateBefore` (a fill, a pool edit or any other write fails that), or that state with other ages and forced exits (`ageState`: only they differ,
- * and they alone never refuse); and no order of the run is dated after the answer's own day (its New York day) and before `today` (an earlier
- * morning planned the run on the new terms, and its orders may have filled unbooked); then `stateBefore` is written back (aged to `today` in the second case), the
+ * and they alone never refuse); and no order of the run is dated on or after the answer's own day (its New York day) and before `today`, except
+ * those the answer cancelled with reason `split` (a held run gets no morning orders, so any other was planned on the new terms and may have
+ * filled unbooked); then `stateBefore` is written back (aged to `today` in the second case), the
  * reversing `split` ledger row booked, so the cash matches the ledger, and the run's open orders dated `today` are cancelled with reason `split`
  * (the held run plans nothing). Value Rebalancing (and a mean reversion answer that stored no state): no fill dated on or after the answer's day
  * was booked after it, a VR fill by its creation time, an MR fill (its rows carry none) by existing at all, the same thing because C8 stores an
@@ -124,7 +125,8 @@ export function takeBackSplit(repos: SplitAnswerRepos, run: SplitRunRef, answerI
     }
     if (run.strategy === 'mr') {
       const answeredOn = todayEt(new Date(answer.createdAtMs))
-      const planned = (await repos.orderRepo.listForRunFrom(run.id, answeredOn)).filter((o) => o.tradeDate > answeredOn && o.tradeDate < today)
+      // A held run gets no morning orders: any order of the answer's day on, other than those the answer itself cancelled, is on the new terms.
+      const planned = (await repos.orderRepo.listForRunFrom(run.id, answeredOn)).filter((o) => o.tradeDate < today && !(o.status === 'cancelled' && o.cancelReason === 'split'))
       if (planned.length > 0) throw used(`orders went out on the new terms on ${planned[0]!.tradeDate}, after the answer of ${answeredOn}`)
     }
     if (answer.stateBefore !== null) {

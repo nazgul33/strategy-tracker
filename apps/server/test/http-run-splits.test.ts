@@ -170,6 +170,15 @@ describe('DELETE /api/runs/:id/split-answers/:answerId', () => {
     expect(n.f.runSplits.answers).toHaveLength(1)
   })
 
+  test('409 split-answer-used when an order went out on the new terms before today', async () => {
+    const m = await mrWorld()
+    const { body } = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
+    m.f.runSplits.answers[0]!.createdAtMs = Date.UTC(2026, 11, 8, 15)
+    await m.f.repos.orderRepo.insertMany([{ runId: m.runId, tradeDate: '2026-12-09', kind: 'sell_loc', bucketIdx: 0, limitPrice: 1_030_000n, shares: 1, status: 'open' }])
+    expect(await m.call('DELETE', `/runs/${m.runId}/split-answers/${body.answer.id}`)).toEqual({ status: 409, body: { error: 'split-answer-used' } })
+    expect(m.f.runSplits.answers).toHaveLength(1)
+  })
+
   test('409 split-answer-used for an older answer while a newer exists', async () => {
     const m = await mrWorld()
     m.f.cal.seed([{ ticker: 'SOXL', effectiveOn: '2026-11-24', numerator: 2, denominator: 1 }])

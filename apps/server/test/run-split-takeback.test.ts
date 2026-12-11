@@ -80,21 +80,58 @@ describe('takeBackSplit, mean reversion', () => {
     expect(m.f.runSplits.answers).toHaveLength(0)
   })
 
-  test('an order dated after the answer’s day and before today refuses the take-back; one on the answer’s day or today does not', async () => {
-    const m = await mrWorld()
-    const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
-    m.f.runSplits.answers[0]!.createdAtMs = Date.UTC(2026, 11, 8, 15)
-    const order = (tradeDate: string) => ({ runId: m.runId, tradeDate, kind: 'sell_loc' as const, bucketIdx: 0, limitPrice: 1_030_000n, shares: 1, status: 'open' as const })
-    await m.f.repos.orderRepo.insertMany([order('2026-12-08'), order(TODAY)])
-    const state = serializeState(m.f.states.get(m.runId)!)
-    await m.f.repos.orderRepo.insertMany([order('2026-12-09')])
-    expect(await kindOf(takeBackSplit(m.f.repos, m.ref, row.id, TODAY))).toBe('split-answer-used')
-    expect(serializeState(m.f.states.get(m.runId)!)).toBe(state)
-    expect(m.f.runSplits.answers).toHaveLength(1)
-    expect((await m.f.repos.orderRepo.listForRun(m.runId)).map((o) => o.status)).toEqual(['open', 'open', 'open'])
-    m.f.orders.splice(2, 1)
-    await takeBackSplit(m.f.repos, m.ref, row.id, TODAY)
-    expect(m.f.runSplits.answers).toHaveLength(0)
+  describe('orders that went out on the new terms', () => {
+    const ANSWER_DAY = '2026-12-08'
+    async function answered() {
+      const m = await mrWorld()
+      const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
+      m.f.runSplits.answers[0]!.createdAtMs = Date.UTC(2026, 11, 8, 15)
+      const order = (tradeDate: string, over: { status?: 'open' | 'cancelled'; cancelReason?: string | null } = {}) =>
+        m.f.repos.orderRepo.insertMany([{ runId: m.runId, tradeDate, kind: 'sell_loc', bucketIdx: 0, limitPrice: 1_030_000n, shares: 1, status: over.status ?? 'open' }])
+          .then(() => { if (over.cancelReason !== undefined) m.f.orders.at(-1)!.cancelReason = over.cancelReason as never; m.f.orders.at(-1)!.status = over.status ?? 'open' })
+      const refused = async () => {
+        const state = serializeState(m.f.states.get(m.runId)!)
+        const orders = JSON.stringify(m.f.orders, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
+        expect(await kindOf(takeBackSplit(m.f.repos, m.ref, row.id, TODAY))).toBe('split-answer-used')
+        expect(serializeState(m.f.states.get(m.runId)!)).toBe(state)
+        expect(m.f.runSplits.answers).toHaveLength(1)
+        expect(JSON.stringify(m.f.orders, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))).toBe(orders)
+      }
+      return { m, row, order, refused }
+    }
+
+    test('an order dated after the answer’s day and before today refuses the take-back', async () => {
+      const { order, refused } = await answered()
+      await order('2026-12-09')
+      await refused()
+    })
+
+    test('an order dated the answer’s own day, not cancelled for split, refuses a take-back made on a later day', async () => {
+      const { order, refused } = await answered()
+      await order(ANSWER_DAY)
+      await refused()
+    })
+
+    test('an order dated the answer’s day and cancelled with reason split (the answer’s own doing) does not refuse', async () => {
+      const { m, row, order } = await answered()
+      await order(ANSWER_DAY, { status: 'cancelled', cancelReason: 'split' })
+      await takeBackSplit(m.f.repos, m.ref, row.id, TODAY)
+      expect(m.f.runSplits.answers).toHaveLength(0)
+    })
+
+    test('an order dated the answer’s day and cancelled for another reason still refuses', async () => {
+      const { order, refused } = await answered()
+      await order(ANSWER_DAY, { status: 'cancelled', cancelReason: 'other' })
+      await refused()
+    })
+
+    test('an order dated today does not refuse, and its open order is cancelled by the take-back', async () => {
+      const { m, row, order } = await answered()
+      await order(TODAY)
+      await takeBackSplit(m.f.repos, m.ref, row.id, TODAY)
+      expect(m.f.runSplits.answers).toHaveLength(0)
+      expect(m.f.orders.map((o) => [o.status, o.cancelReason])).toEqual([['cancelled', 'split']])
+    })
   })
 
   test('a closed run’s answer cannot be taken back', async () => {
