@@ -8,6 +8,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { useAsync } = await import('./hooks');
+const { ApiError, getToken, setToken } = await import('../api');
 
 const d = React.createElement;
 
@@ -141,13 +142,28 @@ describe('useAsync keeps only the latest call', () => {
     expect(seen.loading).toBe(false);
   });
 
-  it('an answer arriving after unmount touches nothing', async () => {
-    await show(1);
-    await act(async () => root.unmount());
-    await settle(calls[0]!, 'ok');
-    await settle(calls[0]!, 'fail');
-    expect(seen.data).toBeUndefined();
+  it('an outcome arriving after unmount touches nothing: its 401 does not even sign the operator out', async () => {
+    setToken('live-token');
+    try {
+      await show(1);
+      await act(async () => root.unmount());
+      await act(async () => calls[0]!.reject(new ApiError(401, 'unauthorized')));
+      expect(getToken()).toBe('live-token');
+    } finally {
+      setToken(null);
+      root = createRoot(container);
+    }
+  });
+
+  it('under StrictMode the first load ends loading and shows its data', async () => {
+    await act(async () => root.render(d(React.StrictMode, null, d(Probe, { arg: 1 }))));
     expect(seen.loading).toBe(true);
-    root = createRoot(container);
+    // StrictMode runs the effect twice: the first call is the superseded one, the last call is the one that counts.
+    const last = calls[calls.length - 1]!;
+    for (const c of calls.slice(0, -1)) await settle(c, 'ok', 'superseded');
+    expect(seen.loading).toBe(true);
+    await settle(last, 'ok', 'real');
+    expect(seen.data).toBe('real');
+    expect(seen.loading).toBe(false);
   });
 });

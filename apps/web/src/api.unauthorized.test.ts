@@ -67,6 +67,22 @@ describe('a 401 from any request', () => {
     expect(hashChanges).toBe(1);
   });
 
+  test('a 401 for a request sent before a fresh sign-in leaves the new session alone', async () => {
+    let answerOld!: () => void;
+    const http: Http = (_url, init) =>
+      new Promise((resolve) => {
+        expect(new Headers(init?.headers).get('authorization')).toBe('Bearer stale-token');
+        answerOld = () => resolve(new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 }));
+      });
+    const api = createApi(http);
+    const pending = rejection(api.listRuns());
+    setToken('fresh-token');
+    answerOld();
+    expect(await pending).toMatchObject({ status: 401 });
+    expect(getToken()).toBe('fresh-token');
+    expect(window.location.hash).toBe('#/mr');
+  });
+
   test('another failure leaves the token and the page', async () => {
     const api = createApi(answer(422, 'invalid-fill'), { getToken: () => 'stale-token' });
     await rejection(api.setRunStatus(1, 'paused'));
