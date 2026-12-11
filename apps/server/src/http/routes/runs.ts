@@ -175,7 +175,7 @@ export function runsRouter(deps: HttpDeps): Hono {
     const want = c.req.query('start')
     // an optional inclusive upper bound; the chart sends the previous trading day
     const upTo = c.req.query('to')
-    if (upTo !== undefined && !DATE_RE.test(upTo)) return c.json({ error: 'invalid to' }, 400)
+    if (upTo !== undefined && !isIsoDate(upTo)) return c.json({ error: 'invalid to' }, 400)
     const rows: { tradeDate: string; close: bigint }[] = await deps.repos.priceHistoryRepo.listForTicker(run.ticker)
     let start = rows.length > 0 ? rows[0].tradeDate : null
 

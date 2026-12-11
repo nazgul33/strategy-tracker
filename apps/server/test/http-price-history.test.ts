@@ -41,7 +41,7 @@ describe('http price-history', async () => {
     expect(await dates('?to=2026-11-09')).toEqual(['2026-11-05', '2026-11-06', '2026-11-09'])
     expect(await dates('?start=2026-11-06&to=2026-11-06')).toEqual(['2026-11-06'])
     expect(await dates('')).toEqual(['2026-11-05', '2026-11-06', '2026-11-09', '2026-11-10'])
-    for (const bad of ['to=tomorrow', 'to=2026-13-40x', 'to=']) {
+    for (const bad of ['to=tomorrow', 'to=2026-13-40x', 'to=', 'to=2026-02-30']) {
       const res = await app.request(`/api/runs/1/price-history?${bad}`, { headers: auth })
       expect(res.status).toBe(400)
       expect(await res.json()).toEqual({ error: 'invalid to' })
