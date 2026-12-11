@@ -26,6 +26,47 @@ describe('http price-history', async () => {
     expect(miss.status).toBe(404)
   })
 
+  test('?to is an inclusive upper bound; a malformed one is 400', async () => {
+    const f = makeFakes()
+    f.runs.push({ id: 1, ticker: 'AAPL', name: 'r1', status: 'active' } as any)
+    await f.repos.priceHistoryRepo.upsertMany([
+      { ticker: 'AAPL', tradeDate: '2026-11-05', close: 4800n },
+      { ticker: 'AAPL', tradeDate: '2026-11-06', close: 4900n },
+      { ticker: 'AAPL', tradeDate: '2026-11-09', close: 5000n },
+      { ticker: 'AAPL', tradeDate: '2026-11-10', close: 5100n },
+    ])
+    const app = createApp(makeDeps(f))
+    const auth = await loginAs(app)
+    const dates = async (q: string) => (await (await app.request(`/api/runs/1/price-history${q}`, { headers: auth })).json()).bars.map((b: any) => b.tradeDate)
+    expect(await dates('?to=2026-11-09')).toEqual(['2026-11-05', '2026-11-06', '2026-11-09'])
+    expect(await dates('?start=2026-11-06&to=2026-11-06')).toEqual(['2026-11-06'])
+    expect(await dates('')).toEqual(['2026-11-05', '2026-11-06', '2026-11-09', '2026-11-10'])
+    for (const bad of ['to=tomorrow', 'to=2026-13-40x', 'to=']) {
+      const res = await app.request(`/api/runs/1/price-history?${bad}`, { headers: auth })
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'invalid to' })
+    }
+  })
+
+  test('closes read through the run’s split answers: a calendar-only answer converts the older closes, a recorded split leaves them', async () => {
+    const f = makeFakes()
+    f.runs.push({ id: 1, ticker: 'AAPL', name: 'r1', status: 'active' } as any)
+    await f.repos.priceHistoryRepo.upsertMany([
+      { ticker: 'AAPL', tradeDate: '2026-11-05', close: 50_000n },
+      { ticker: 'AAPL', tradeDate: '2026-11-06', close: 500_000n },
+      { ticker: 'AAPL', tradeDate: '2026-11-09', close: 510_000n },
+    ])
+    await f.runSplits.runSplitRepo.insert({
+      runId: 1, ticker: 'AAPL', effectiveOn: '2026-11-06', numerator: 1, denominator: 10, kind: 'confirmed', sharesAfter: 10, cashInLieuCents: 0, sharesBefore: 100, stateBefore: null,
+    })
+    const app = createApp(makeDeps(f))
+    const auth = await loginAs(app)
+    const closes = async () => (await (await app.request('/api/runs/1/price-history', { headers: auth })).json()).bars.map((b: any) => b.close)
+    expect(await closes()).toEqual(['500000', '500000', '510000'])
+    f.priceSplits.push({ ticker: 'AAPL', effectiveOn: '2026-11-06', numerator: 1, denominator: 10, source: 'provider', recordedAt: '2026-11-06 12:00:00' })
+    expect(await closes()).toEqual(['50000', '500000', '510000'])
+  })
+
   test('?start backfills once through the cached reader, which alone persists the bars', async () => {
     const f = makeFakes()
     f.runs.push({ id: 1, ticker: 'AAPL', name: 'r1', status: 'active' } as any)

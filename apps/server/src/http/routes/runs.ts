@@ -13,6 +13,7 @@ import { fillBookingDeps } from '../booking-deps'
 import type { RunStatus } from '../../domain/repo-types'
 import { parseId } from '../params'
 import { isSplitConflict } from '../split-conflict'
+import { closesInRunTerms } from '../price-history-terms'
 import { broadcastNotice } from '../../wire/broadcast'
 import { MAX_PPM, isValidPpm, isValidCutLossPpm, isValidCostPpm } from '../../domain/ppm'
 import { prevTradingDay, type ISODate } from '@st/calendar'
@@ -156,6 +157,9 @@ export function runsRouter(deps: HttpDeps): Hono {
   // can ask to backfill a start date (the day before the first buy); collected
   // days are served from the DB and never refetched — settled closes are final.
   // Persistence belongs to the cached bar reader; this route does not write.
+  // `to` caps the answer (the chart sends the previous trading day, so a close the
+  // evening job stored for today is left out); the closes are read in the run's
+  // terms, through its split answers.
   r.get('/runs/:id/price-history', async (c) => {
     const id = parseId(c.req.param('id'))
     const run = id === null ? null : await deps.repos.runRepo.get(id)
@@ -163,6 +167,9 @@ export function runsRouter(deps: HttpDeps): Hono {
 
     const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
     const want = c.req.query('start')
+    // an optional inclusive upper bound; the chart sends the previous trading day
+    const upTo = c.req.query('to')
+    if (upTo !== undefined && !DATE_RE.test(upTo)) return c.json({ error: 'invalid to' }, 400)
     const rows: { tradeDate: string; close: bigint }[] = await deps.repos.priceHistoryRepo.listForTicker(run.ticker)
     let start = rows.length > 0 ? rows[0].tradeDate : null
 
@@ -185,7 +192,8 @@ export function runsRouter(deps: HttpDeps): Hono {
 
     let out = rows
     if (start !== null && want !== undefined && DATE_RE.test(want)) out = rows.filter((r) => r.tradeDate >= want)
-    return c.json(jsonBig({ start, bars: out }))
+    if (upTo !== undefined) out = out.filter((r) => r.tradeDate <= upTo)
+    return c.json(jsonBig({ start, bars: await closesInRunTerms(deps.repos, run, out, today) }))
   })
 
   // one ranged read through the injected (cached) bar reader over
