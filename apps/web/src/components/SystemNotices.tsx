@@ -9,10 +9,9 @@ import type { NoticeEntryDto } from '../api';
 import { errorText } from '../errortext';
 import { isoDateTime } from '../format';
 import { useT } from '../i18n';
+import { noticeLine } from '../noticeline';
 import { handleUnauthorized, useAsync } from './hooks';
 import { Button, Card, EmptyNote, ErrorNote, SectionTitle, Spinner, TableWrap, Td, Th } from './ui';
-
-const firstLine = (text: string): string => text.split('\n').find((l) => l.trim() !== '')?.trim() ?? '';
 
 export function SystemNotices() {
   const t = useT();
@@ -91,9 +90,10 @@ export function SystemNotices() {
                           type="button"
                           aria-expanded={open}
                           onClick={() => toggle(e.id)}
+                          title={noticeLine(e.runId, e.text)}
                           className="block w-full truncate text-left text-primary hover:underline"
                         >
-                          {firstLine(e.text)}
+                          {noticeLine(e.runId, e.text)}
                         </button>
                       ) : (
                         <a
@@ -106,7 +106,7 @@ export function SystemNotices() {
                           }
                           className="block truncate text-primary hover:underline"
                         >
-                          {firstLine(e.text)}
+                          {noticeLine(e.runId, e.text)}
                         </a>
                       )}
                       {inline && open && (
