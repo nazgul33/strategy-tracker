@@ -156,6 +156,23 @@ describe('PendingTable bucket selector', () => {
     expect(optionTexts(bucketSelect(9))).toEqual(['Automatic', 'Add to bucket 6 · 26 sh · Bought $88.00 on 2026-11-04']);
   });
 
+  it("a buy row's options also offer to start each empty bucket, after the held ones", async () => {
+    await renderRows([{ ...BUY_NINE, emptyBuckets: [2, 3] }]);
+    expect(optionTexts(bucketSelect(9))).toEqual(['Automatic', 'Add to bucket 6 · 26 sh', 'Start bucket 3', 'Start bucket 4']);
+  });
+
+  it('a sell row offers no empty bucket to start', async () => {
+    await renderRows([{ ...SELL_NINE, emptyBuckets: [2, 3] }]);
+    expect(optionTexts(bucketSelect(9)).some((o) => o?.startsWith('Start'))).toBe(false);
+  });
+
+  it('a chosen empty bucket is posted as bucketIdx', async () => {
+    const calls = await renderRows([{ ...BUY_NINE, emptyBuckets: [2, 3] }]);
+    await choose(bucketSelect(9), '3');
+    await confirmRow(9);
+    expect((calls[0]!.body as { overrides: { bucketIdx?: number } }).overrides.bucketIdx).toBe(3);
+  });
+
   it('the header has a Bucket column and as many headers as cells', async () => {
     await renderRows([SELL_NINE]);
     const headers = Array.from(container.querySelectorAll('thead th'));

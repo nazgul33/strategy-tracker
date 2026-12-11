@@ -4,7 +4,7 @@ import { DomainError, type RunState } from '@st/core'
 import { ageState } from '@st/strategies'
 import { confirmPendingFill, rejectPendingFill } from '../../domain/booking'
 import { evidenceOf } from '../../domain/order-type'
-import { heldChoices, mergeableChoices } from '../../domain/pending-buckets'
+import { emptyChoices, heldChoices, mergeableChoices } from '../../domain/pending-buckets'
 import { readPendingBuckets } from '../../domain/pending-flags'
 import type { PendingRow } from '../../domain/repo-types'
 import { fillBookingDeps } from '../booking-deps'
@@ -66,6 +66,7 @@ export function pendingRouter(deps: HttpDeps): Hono {
         heldBuckets: state ? heldChoices(state, orders, { side: p.side, runId: p.runId, filledOn: p.filledOn, shares: p.shares, price: p.price, evidence: evidenceOf(p) }) : [],
         // judged on the state aged to today, the page's reading
         mergeableBuckets: state ? mergeableChoices(ageState(state, today)) : [],
+        emptyBuckets: state ? emptyChoices(state) : [],
         needsBucket: needing.has(p.id),
         today,
       }

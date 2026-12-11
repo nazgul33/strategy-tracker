@@ -87,8 +87,9 @@ export const fits = (p: Pair, price: bigint): boolean => p.leg.kind === 'market_
 // it from there, even on a bucket the operator chose, because attributeSell takes that bucket's order
 // of the typed kind itself.
 // `kind` limits the choice to that order kind (the pending row's target and stop each ask for their own).
-export function matchForcedLeg(orders: OrderRow[], input: SellFillKey & { bucketIdx: number }, kind?: string): OrderRow | null {
-  const fitting = poolOf(orders, input).filter((p) => p.order.bucketIdx === input.bucketIdx && (kind === undefined || p.order.kind === kind) && fits(p, input.price))
+// `pool` is the fill's `poolOf(orders, input)` when the caller has it already (the pending row asks once per bucket and kind).
+export function matchForcedLeg(orders: OrderRow[], input: SellFillKey & { bucketIdx: number }, kind?: string, pool: Pair[] = poolOf(orders, input)): OrderRow | null {
+  const fitting = pool.filter((p) => p.order.bucketIdx === input.bucketIdx && (kind === undefined || p.order.kind === kind) && fits(p, input.price))
   const sized = fitting.filter((p) => p.order.shares === input.shares)
   if (sized.length === 1) return sized[0]!.order
   const nearest = fitting.filter(isPrice).sort(nearestFirst)[0]

@@ -37,6 +37,8 @@ export interface PendingFillDto {
   heldBuckets: HeldBucketDto[];
   /** The held buckets a confirmed buy can be added to (not force-sell, not partly sold). */
   mergeableBuckets: HeldBucketDto[];
+  /** The 0-based indexes of the run's empty buckets, ascending: the ones a confirmed buy can start. Absent counts as none. */
+  emptyBuckets?: number[];
   /** What vision read. `null` = the row predates the snapshot; a null field = vision missed it. */
   detected: DetectedDto | null;
   /** A dry run says this sell could belong to several buckets right now; never true for a buy. */

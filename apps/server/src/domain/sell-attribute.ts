@@ -75,11 +75,11 @@ function narrowByOrder(cands: Pair[], ev: OrderEvidence): { s1: Pair[]; s2: Pair
 // such bucket is marked; the later steps, which pick one, are not run. Nothing is marked when the
 // evidence has no order price (a typed target's, above 0) and no ordered shares, when the row is
 // untyped, or when no candidate has the ordered shares (the attribution then skips that step).
-export function orderMatchBuckets(orders: OrderRow[], state: RunState, input: SellInput): Set<number> {
+export function orderMatchBuckets(orders: OrderRow[], state: RunState, input: SellInput, pool: Pair[] = poolOf(orders, input)): Set<number> {
   const ev = input.evidence ?? NO_EVIDENCE
   const kind = kindOfType(ev.type)
   if (!kind || !(isPriced(ev) || ev.orderedShares !== null)) return new Set()
-  const cands = candidatesOf(poolOf(orders, input), state, input, kind)
+  const cands = candidatesOf(pool, state, input, kind)
   const { s1, s2 } = narrowByOrder(cands, ev)
   if (ev.orderedShares !== null && !s1.some((p) => p.order.shares === ev.orderedShares)) return new Set()
   return bucketsOf(s2)
