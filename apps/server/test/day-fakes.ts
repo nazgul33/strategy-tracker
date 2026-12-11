@@ -60,7 +60,7 @@ export function makeRepos() {
   }
   const { priceSplits, priceSplitRepo, priceSplitPendingRepo } = makePriceSplitFake(priceHistory, undefined, ibFakes.closeIn, ibFakes.answers)
   const ledgerRepo = { insert: async (_l) => {}, listForRun: async (_runId) => [] } satisfies DayRepoSurface['ledgerRepo']
-  const runSplits = makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo))
+  const runSplits = makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, []))
   const repos = {
     runSplitRepo: runSplits.runSplitRepo, settingsRepo: { getAll: async () => ({}) }, ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, priceSplitPendingRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
     fillRepo: { insert: async (_fill) => {}, async listForRun(_runId) { return [] } },

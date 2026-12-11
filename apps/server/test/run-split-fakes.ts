@@ -6,18 +6,19 @@ const byDay = (a: RunSplitAnswerRow, b: RunSplitAnswerRow) => (a.effectiveOn < b
 const isoOf = (ms: number): string => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
 
 /**
- * The `run` hooks of `makeRunSplitFake` over a fixture's own state and ledger fakes, all or nothing: a failing ledger insert puts the state back.
+ * The `run` hooks of `makeRunSplitFake` over a fixture's own state and ledger fakes, all or nothing and in the real repository's order
+ * (the ledger row, then the state): a failing state save takes the ledger row back out of `ledgerRows`, the fixture's ledger table.
  * The repos are called through their objects, so a test that patches one of their methods is seen.
  */
-export function runWriteOver(bucketRepo: { loadState(runId: number): Promise<RunState>; saveState(runId: number, state: RunState): Promise<void> }, ledgerRepo: { insert(l: NewLedgerEntry): Promise<void> }) {
+export function runWriteOver(bucketRepo: { saveState(runId: number, state: RunState): Promise<void> }, ledgerRepo: { insert(l: NewLedgerEntry): Promise<void> }, ledgerRows: unknown[]) {
   return {
     async write(runId: number, state: RunState, entry: NewLedgerEntry | null) {
-      const old = await bucketRepo.loadState(runId)
-      await bucketRepo.saveState(runId, state)
+      const mark = ledgerRows.length
+      if (entry !== null) await ledgerRepo.insert(entry)
       try {
-        if (entry !== null) await ledgerRepo.insert(entry)
+        await bucketRepo.saveState(runId, state)
       } catch (e) {
-        await bucketRepo.saveState(runId, old)
+        ledgerRows.length = mark
         throw e
       }
     },

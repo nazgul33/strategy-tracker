@@ -210,7 +210,7 @@ export function makeFakes() {
     },
   } satisfies HttpRepoSurface['barCoverageRepo']
   const cal = makeSplitCalendarFake()
-  const runSplits = makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo))
+  const runSplits = makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, ledger))
   const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs], images: captureImages, calendar: cal })
   const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] })
   const choiceFakes = makeChoiceFakes()

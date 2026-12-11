@@ -55,7 +55,7 @@ describe('a rebuild keeps force_sell', () => {
 })
 
 describe('a booking before 07:30 does not age a bucket one day early', () => {
-  test('a buy booked on the morning of the next trading day is one day old, and so is its plan', async () => {
+  test('a buy booked on the morning of the next trading day is one day old', async () => {
     const f = fakeRepos()
     const runId = await createRun(f, 1_000_000, 3)
     const today: ISODate = '2026-11-06'
