@@ -2,8 +2,8 @@
 
 Scope: the Infinite Buying strategy (the V4.0 method): the topics below, its state machines and its feature history.
 
-Infinite Buying spends a cycle's pool on one ticker over N turns. At 04:30 New York each trading day the app sends the day's orders on Telegram; the owner places them.
-A cycle ends when a sale leaves no share; the next opens on the reserve. Nothing of a run's position is stored: shares, average, cash, T and the mode are replayed from fills, corrections, holds, stored closes and recorded splits.
+Infinite Buying spends a cycle's pool on one ticker over N turns. At 04:30 New York each trading day the app sends the orders on Telegram; the owner places them.
+A cycle ends when a sale leaves no share; the next opens on the reserve. Nothing of a run's position is stored: shares, average, cash, T and mode are replayed from fills, corrections, holds, stored closes and recorded splits.
 Fills are typed in, read from screenshots (waiting until confirmed) or assumed from the close and candles until the day is settled.
 A recorded split is assumed until the run answers it; a split the calendar expects, a pair or a split that breaks the books blocks the plan.
 IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
@@ -44,28 +44,28 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [day-log.md](day-log.md) | `ib_day_logs`: row kinds, sent rows, reads, the log check | `apps/server/src/domain/ib/day-log.ts` |
 | [reverse.md](reverse.md) | Reverse threshold and price trigger: stores, schedule, save, check, Take back, web | `apps/server/src/domain/ib/reverse-change.ts` |
 | [morning.md](morning.md) | The 04:30 job's passes, skipped days, changed orders, "Resend", the order day | `apps/server/src/pipeline/ib-day.ts` |
-| [reference.md](reference.md) | The reference price and who stores it, provisional orders and their replacement, "Try fetching the current price" | `apps/server/src/wire/ib-premarket.ts` |
+| [reference.md](reference.md) | The reference price, who stores it, provisional orders and their replacement, "Try fetching the current price" | `apps/server/src/wire/ib-premarket.ts` |
 | [telegram.md](telegram.md) | Orders, gained days, the screenshot reply | `packages/telegram/src/ib.ts` |
 | [telegram-days.md](telegram-days.md) | Skipped-day, unsent and job-error messages, `/status`, `/orders`, the take-profit line | `apps/server/src/pipeline/ib-day-skip.ts` |
 | [telegram-buttons.md](telegram-buttons.md) | Assumed splits and days in a message, the buttons | `apps/server/src/wire/ib-actions.ts` |
 | [assumed.md](assumed.md) | Assumed days, flags, fit, take-profit by candles, early days | `apps/server/src/domain/ib/assumed.ts` |
 | [settles.md](settles.md) | "Filled as assumed", "Edit and book", `ib_settles`, the Undo, a fill's place | `apps/server/src/domain/ib/settle.ts` |
-| [writes.md](writes.md) | `checkWrite`, check order, cycle lock, cycle ends, early sale, cash, fix shares | `apps/server/src/domain/ib/entry.ts` |
+| [writes.md](writes.md) | `checkWrite`, check order, cycle lock, cycle ends, early sale, cash, fix shares and price | `apps/server/src/domain/ib/entry.ts` |
 | [splits.md](splits.md) | Assumed splits, answers, mismatches, owner's split, ticker locks, removal | `apps/server/src/domain/ib/owner-split.ts` |
-| [split-pairs.md](split-pairs.md) | Owner's and provider's split pairs, the automatic merge, the owner's decision | `apps/server/src/domain/ib/split-merge-run.ts` |
+| [split-pairs.md](split-pairs.md) | Owner's and provider's split pairs, automatic merge, owner's decision | `apps/server/src/domain/ib/split-merge-run.ts` |
 | [split-holds.md](split-holds.md) | Split holds, the plan's split block, pre-market jump, fractional notice | `apps/server/src/domain/ib/split-hold.ts` |
-| [split-expected.md](split-expected.md) | A split the calendar expects, the 04:30 waits, what follows a recorded split | `apps/server/src/wire/ib-after-split.ts` |
+| [split-expected.md](split-expected.md) | A split the calendar expects, 04:30 waits, what follows a recorded split | `apps/server/src/wire/ib-after-split.ts` |
 | [capture.md](capture.md) | Screenshot intake, bounds, reply, matching, labels, marks, loose fills | `apps/server/src/domain/ib/capture.ts` |
 | [pending.md](pending.md) | Waiting-row routes, confirm, reject, "Confirm all", the counts | `apps/server/src/domain/ib/pending-all.ts` |
 | [vision-review.md](vision-review.md) | Read values, frozen records, kept screenshots, sweep, keep question | `apps/server/src/domain/ib/pending-review.ts` |
 | [cycle-view.md](cycle-view.md) | Cycle routes, a day's fields, the Cycles tab | `apps/server/src/domain/ib/cycle-days.ts` |
 | [sim.md](sim.md) | The simulator: a sim day, figures, tables, routes, pages | `apps/server/src/sim/` |
-| [web.md](web.md) | Runs list, run page, Orders, Corrections tab, banners | `apps/web/src/pages/IbRun.tsx` |
+| [web.md](web.md) | Runs list, run page, Orders, Corrections tab, banners, IB Pending page | `apps/web/src/pages/IbRun.tsx` |
 | [web-entries.md](web-entries.md) | Fills tab, fill warnings, cycle-end question, Pending tab | `apps/web/src/components/ib/IbFillDialog.tsx` |
 | [web-confirm.md](web-confirm.md) | The confirm step the banners and Corrections tab share | `apps/web/src/components/ib/useConfirmAction.ts` |
-| [api.md](api.md) | Common rules; runs, cycles, log, fills, corrections, settles, owner's split | `apps/server/src/http/routes/ib-entries.ts` |
+| [api.md](api.md) | Common rules; runs, settings, cycles, log, fills, corrections, settles, owner's split | `apps/server/src/http/routes/ib-entries.ts` |
 | [api-more.md](api-more.md) | Waiting-row, kept-screenshot, sim routes; shared routes | `apps/server/src/http/routes/ib-pending.ts` |
 | [history.md](history.md) | Each built feature with its spec, plan and followups | none |
 
 ## Design record
-[history.md](history.md): the method spec (`docs/superpowers/specs/2026-11-28-ib-v4-method.md`, section 11: the rules as decided) and every built feature's spec, plan and followups file.
+[history.md](history.md): the method spec (`docs/superpowers/specs/2026-11-28-ib-v4-method.md`, section 11: the rules as decided) and each built feature's spec, plan and followups.
