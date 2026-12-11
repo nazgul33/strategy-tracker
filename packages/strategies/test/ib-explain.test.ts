@@ -77,9 +77,12 @@ describe('ib explanation steps', () => {
     expect(p.explain.map((s) => s.code)).not.toContain('row-main')
   })
   test('a warning is a step, after the rest', () => {
-    const p = ibPlan(morning('first-buy', books(0, 0n, 100_000), { num: 0n, den: 1n }),
+    const p = ibPlan(morning('first-buy', books(0, 0n, 100_000), { num: 0n, den: 1n }, { warnings: ['missing-close'] }),
       { cycle: cyc(40, 100_000, 150_000), ref: { price: 459_300n, source: 'premarket' }, shaping: S, costPpm: 0 })
-    expect(p.warnings).toEqual(['forced-minimum'])
-    expect(p.explain.slice(-1)).toEqual([{ code: 'warning', params: { code: 'forced-minimum' } }])
+    expect(p.warnings).toEqual(['missing-close', 'forced-minimum'])
+    expect(p.explain.slice(-2)).toEqual([
+      { code: 'warning', params: { code: 'missing-close' } },
+      { code: 'warning', params: { code: 'forced-minimum' } },
+    ])
   })
 })

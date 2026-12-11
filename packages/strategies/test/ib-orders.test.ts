@@ -153,8 +153,8 @@ describe('ib orders: other days and references', () => {
     expect(() => ibPlan(m, { ...input, ref: { price: 1n, source: 'premarket' } })).not.toThrow()
   })
   test('the morning\'s warnings come first', () => {
-    const m = morning('first-buy', { cashCents: 2_471_560 }, undefined, { warnings: ['missing-close'] })
-    const p = ibPlan(m, { cycle: cycle(40, 2_471_560, 150_000), ref: { price: 459_300n, source: 'premarket' }, shaping: S, costPpm: 0 })
-    expect(p.warnings).toEqual(['missing-close'])
+    const m = morning('first-buy', { cashCents: 100_000 }, undefined, { warnings: ['missing-close'] })
+    const p = ibPlan(m, { cycle: cycle(40, 100_000, 150_000), ref: { price: 459_300n, source: 'premarket' }, shaping: S, costPpm: 0 })
+    expect(p.warnings).toEqual(['missing-close', 'forced-minimum'])
   })
 })

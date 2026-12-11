@@ -2,6 +2,8 @@ import { describe, expect, it, spyOn } from 'bun:test'
 import * as engine from '@st/strategies/infinite-buying'
 import { getIbRepos } from '../src/db/repos-ib'
 import { assumption } from '../src/domain/ib/assumed'
+import type { NewIbFill } from '../src/domain/ib/repo-types'
+import { beginWrite, checkWrite, wouldBeFills } from '../src/domain/ib/entry'
 import { loadDashboard } from '../src/domain/dashboard'
 import * as load from '../src/domain/ib/load'
 import { loadIbDetail, loadIbSummaries } from '../src/domain/ib/runs'
@@ -75,6 +77,26 @@ describe('assumption is computed once per read', () => {
     const after = await loadIbDetail(run, { repos: s.f.repos, now })
     expect(after.pendingCount).toBe(0)
     expect(after.books.shares).toBe(112)
+  })
+
+  it('a flow\'s would-be parts read the new fill while the parts it started from still answer the old value', async () => {
+    const s = await withAssumedDay()
+    const run = (await s.f.repos.ibRunRepo.get(s.runId))!
+    const { parts, target } = await beginWrite(run, { repos: s.f.repos, now: nyNow(A_NEXT, '05:00') })
+    const cycle = latestCycle(parts)
+    const old = assumption(parts, cycle)
+    expect(old.days.map((d) => d.date)).toEqual([A_DAY])
+
+    // What `bookIbFillLocked` builds: the read's parts with the typed fill appended as a would-be row.
+    const typed: NewIbFill = {
+      runId: s.runId, side: 'buy', shares: 12, price: 310_200n, fee: 0, filledOn: A_DAY, source: 'manual', orderKind: 'main', orderPrice: null, dayPart: 'close',
+    }
+    const then = { ...parts, fills: [...parts.fills, ...wouldBeFills([typed])] }
+    expect(assumption(then, cycle).days).toEqual([])
+    expect(() => checkWrite(parts, then, cycle, A_DAY, target)).not.toThrow()
+
+    expect(assumption(parts, cycle)).toBe(old)
+    expect(assumption(parts, cycle).days.map((d) => d.date)).toEqual([A_DAY])
   })
 
   it('the parts a flow changes by copying read their own assumption, and so do explicit corrections', async () => {

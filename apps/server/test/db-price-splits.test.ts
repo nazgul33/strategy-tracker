@@ -31,7 +31,7 @@ describeIf('price split repository on the real repos', () => {
     return { ticker, split, ref, bar, closeOn, priceSplitRepo, priceHistoryRepo, ibRefPriceRepo }
   }
 
-  test('records a split with its bars and leaves the last-close reference price as it is', async () => {
+  test('records a split with its bars and leaves the stored premarket reference price as it is', async () => {
     const { ticker, split, ref, bar, closeOn, priceSplitRepo, ibRefPriceRepo } = await seeded()
     await ibRefPriceRepo.insertIfAbsent(ref)
 

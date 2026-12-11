@@ -17,7 +17,7 @@ async function seeded() {
 }
 
 describe('price split repository (fakes)', () => {
-  it('records a split with its bars and leaves the last-close reference price as it is', async () => {
+  it('records a split with its bars and leaves the stored premarket reference price as it is', async () => {
     const { f, priceSplitRepo, ibRefPriceRepo, closeOn } = await seeded()
     await ibRefPriceRepo.insertIfAbsent(REF)
 
