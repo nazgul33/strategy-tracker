@@ -205,14 +205,31 @@ describe('FillDialog bucket selector', () => {
     ];
     let orderUrls: string[] = [];
     let ordersStatus = 200;
+    // Dates whose answer waits until `release(date, orders)`: lets a test deliver answers out of order.
+    let held = new Map<string, (orders: unknown[]) => void>();
+    let holdDates: string[] = [];
+    const release = async (date: string, orders: unknown[]) => {
+      await act(async () => {
+        held.get(date)!(orders);
+        await Promise.resolve();
+      });
+    };
 
     beforeEach(() => {
       orderUrls = [];
       ordersStatus = 200;
+      held = new Map();
+      holdDates = [];
       const stubbed = globalThis.fetch;
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
         if (String(input).includes('/orders') && (init?.method ?? 'GET') === 'GET') {
           orderUrls.push(String(input));
+          const date = holdDates.find((d) => String(input).includes(`date=${d}`));
+          if (date !== undefined) {
+            return new Promise<Response>((resolve) => {
+              held.set(date, (orders) => resolve(new Response(JSON.stringify(orders), { status: 200 })));
+            });
+          }
           return new Response(JSON.stringify(ordersStatus === 200 ? ORDERS : {}), { status: ordersStatus });
         }
         return stubbed(input, init);
@@ -250,6 +267,39 @@ describe('FillDialog bucket selector', () => {
       ordersStatus = 500;
       await sellOnTheSixth();
       expect(optionTexts(bucketSelect())[1]).toBe('Bucket 1 · 10 sh · Bought $96.50 on 2026-11-02');
+    });
+
+    it('a failed read still lets Add save the fill', async () => {
+      ordersStatus = 500;
+      await sellOnTheSixth();
+      await choose(bucketSelect(), '0');
+      await fillAndAdd();
+      const body = postedBody();
+      expect(body.side).toBe('sell');
+      expect(body.bucketIdx).toBe(0);
+      expect(body.filledOn).toBe('2026-11-06');
+    });
+
+    it('an answer for an earlier date that arrives after the later date\'s is ignored', async () => {
+      holdDates = ['2026-11-06', '2026-11-09'];
+      await render({ heldBuckets: DETAILED });
+      await choose(element('manualSideSelect'), 'sell');
+      await type('manualDateInput', '2026-11-06');
+      await type('manualDateInput', '2026-11-09');
+      const ninth = [{ ...ORDERS[0]!, id: 5, tradeDate: '2026-11-09', limitPrice: '990000' }];
+      await release('2026-11-09', ninth);
+      await release('2026-11-06', ORDERS);
+      expect(optionTexts(bucketSelect())[1]).toBe('Bucket 1 · 10 sh · Bought $96.50 on 2026-11-02 · Target $99.00');
+    });
+
+    it('the orders of another date are not shown while the new date\'s read is pending', async () => {
+      await sellOnTheSixth();
+      expect(optionTexts(bucketSelect())[1]).toContain('Target $98.50');
+      holdDates = ['2026-11-09'];
+      await type('manualDateInput', '2026-11-09');
+      expect(optionTexts(bucketSelect())[1]).toBe('Bucket 1 · 10 sh · Bought $96.50 on 2026-11-02');
+      await release('2026-11-09', [{ ...ORDERS[0]!, id: 5, tradeDate: '2026-11-09', limitPrice: '990000' }]);
+      expect(optionTexts(bucketSelect())[1]).toContain('Target $99.00');
     });
 
     it('reads no orders for a buy', async () => {
