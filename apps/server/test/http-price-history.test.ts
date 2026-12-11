@@ -67,7 +67,7 @@ describe('http price-history', async () => {
     expect(await closes()).toEqual(['50000', '500000', '510000'])
   })
 
-  test('a none answer, even one carrying a ratio, leaves the closes unchanged where a converting answer of the same fixture changes them', async () => {
+  test('a none answer, even one carrying a ratio, is stored as kind none and leaves the closes unchanged, where a converting answer of the same fixture changes them', async () => {
     const closesWith = async (kind: 'none' | 'confirmed') => {
       const f = makeFakes()
       f.runs.push({ id: 1, ticker: 'AAPL', name: 'r1', status: 'active' } as any)
