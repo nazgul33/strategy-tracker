@@ -44,6 +44,20 @@ describe('fill edit + delete endpoints', () => {
     expect(rows[0].fee).toBe(2855)
   })
 
+  test('GET lists the order a fill was booked with, the price as a string, and null for a fill with none', async () => {
+    const f = makeFakes()
+    const app = createApp(makeDeps(f))
+    const auth = await loginAs(app)
+    const id = await createRun(app, auth, {
+      name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 100000,
+      seed: { cashCents: 85547, buckets: [{ shares: 100, buyPrice: '10.0000', filledOn: '2026-11-01' }] },
+    })
+    f.fills.push({ ...f.fills[0], id: 2, side: 'sell', source: 'capture', orderType: 'stop', orderPrice: 970000n, orderedShares: 6 })
+    const rows = await (await app.request(`/api/runs/${id}/fills`, { headers: auth })).json()
+    expect(rows[0]).toMatchObject({ source: 'seed', orderType: null, orderPrice: null, orderedShares: null })
+    expect(rows[1]).toMatchObject({ source: 'capture', orderType: 'stop', orderPrice: '970000', orderedShares: 6 })
+  })
+
   test('PUT priceCents converts to 2-decimal price (5 -> "0.05")', async () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))

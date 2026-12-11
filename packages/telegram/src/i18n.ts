@@ -164,18 +164,20 @@ export const CATALOG: Record<string, MsgEntry> = {
   'leg-stop_sell': { en: 'stop', ko: '손절 매도' },
   'leg-market_sell': { en: 'market sell', ko: '시장가 매도' },
   'sell-attributed-alt': { en: 'bucket {bucket} {leg} (${limit}, ${distance} away)', ko: '버킷 {bucket} {leg} (${limit}, ${distance} 차이)' },
+  'sell-attributed-alt-order-price': { en: 'bucket {bucket} {leg} (${limit}, ${distance} from the order price)', ko: '버킷 {bucket} {leg} (${limit}, 주문단가와 ${distance} 차이)' },
+  'sell-attributed-alt-limit': { en: 'bucket {bucket} {leg} (${limit})', ko: '버킷 {bucket} {leg} (${limit})' },
   'sell-attributed-alt-market': { en: 'bucket {bucket} {leg}', ko: '버킷 {bucket} {leg}' },
   'sell-attributed': {
     en: 'ℹ️ Run #{id} {ticker}: sell {shares} sh @ ${price} was booked to {chosen}. Also possible: {alts}. {why}',
     ko: 'ℹ️ 런 #{id} {ticker}: 매도 {shares}주 @ ${price} 체결을 {chosen}에 기록했습니다. 다른 후보: {alts}. {why}',
   },
   'sell-attributed-why-order-price': {
-    en: 'More than one order of this type could have filled; the one whose limit is nearest the order price on the screenshot was chosen.',
-    ko: '체결된 주문으로 볼 수 있는 이 유형의 주문이 둘 이상입니다. 스크린샷의 주문단가에 지정가가 가장 가까운 주문을 선택했습니다.',
+    en: 'More than one order of this type could have filled; the one whose limit is nearest the order price on the screenshot (${orderPrice}) was chosen.',
+    ko: '체결된 주문으로 볼 수 있는 이 유형의 주문이 둘 이상입니다. 스크린샷의 주문단가(${orderPrice})에 지정가가 가장 가까운 주문을 선택했습니다.',
   },
   'sell-attributed-why-ordered-shares': {
-    en: 'More than one order of this type could have filled; the one placed for the ordered quantity on the screenshot was chosen.',
-    ko: '체결된 주문으로 볼 수 있는 이 유형의 주문이 둘 이상입니다. 스크린샷의 주문수량으로 낸 주문을 선택했습니다.',
+    en: 'More than one order of this type could have filled; the one placed for the ordered quantity on the screenshot ({orderedShares} sh) was chosen.',
+    ko: '체결된 주문으로 볼 수 있는 이 유형의 주문이 둘 이상입니다. 스크린샷의 주문수량({orderedShares}주)으로 낸 주문을 선택했습니다.',
   },
   'sell-attributed-why-shares': {
     en: 'More than one order of this type could have filled; the bucket holding exactly {shares} shares was chosen.',

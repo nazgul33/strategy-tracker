@@ -68,22 +68,10 @@ In case B the candidates are narrowed step by step, and a step that would leave 
 4. Fill price: for a target or a stop, the candidates whose limit or trigger is nearest the fill price.
 5. Older bucket: the earliest bucket buy date, then the lowest bucket index, then the lowest order id.
 
-The fill books to the bucket of the order left, and that order is the one that flips when the fill empties its bucket.
+The fill books to the bucket of the order left, and that order is the one that flips when the fill empties its bucket ([The order that flips](booking-orders.md#the-order-that-flips)).
 - Code: `apps/server/src/domain/sell-attribute.ts` (`decideAmong`)
 - Tests: `apps/server/test/sell-attribute-cases.test.ts`, `apps/server/test/sell-matching.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (4, case B)
-
-## The order that flips
-In case B it is the order left after step 5. In cases A, C and D, when the fill's type is known and the decided bucket has a pool order of that kind, that order flips whether or not its price fits (a stop can fill a little past its trigger); among several, the one sized like the ordered shares, then the one sized like the fill, then the lowest id. With a known type and no such order nothing flips, so every open leg of an emptied bucket is cancelled and announced. For an unknown type it is the pick of `matchForcedLeg` among the bucket's pool orders that fit the price: exactly one sized like the fill, else the nearest price leg (`sell_loc` before `stop_sell` on a tie, then bucket, then id), else a `market_sell`; none: nothing flips. The edit path uses `matchForcedLeg` too, since a booked fill does not store its order type.
-- Code: `apps/server/src/domain/sell-attribute.ts` (`flippedOrder`), `apps/server/src/domain/sell-match.ts` (`matchForcedLeg`)
-- Tests: `apps/server/test/sell-attribute.test.ts`, `apps/server/test/sell-bucket-override.test.ts`
-- Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (4, Amendments)
-
-## The attribution notice
-In case B, when a candidate on another bucket existed, the booking sends `sell-attributed`: the chosen leg, the other candidates (price legs nearest the fill price first, then market legs by bucket, joined with "; ") and the step that decided (`rule`: the first of `order-price`, `ordered-shares`, `shares` and `price` whose kept candidates lie in one bucket, else `older`). It stays quiet for a target whose order-price step left one bucket whose limit equals the order price exactly (several targets filling at one close). A stop or a market sell with candidates on more than one bucket always sends it. Cases A, C, C-market and D never send it.
-- Code: `apps/server/src/domain/sell-attribute.ts` (`decideAmong`), `apps/server/src/wire/booking-notifier.ts` (`makeBookingNotifier`)
-- Tests: `apps/server/test/sell-attribution.test.ts`, `apps/server/test/booking-sell-notify.test.ts`, `apps/server/test/booking-notifier.test.ts`
-- Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (4, The attribution notice)
 
 ## A partial sell
 A sell that leaves shares in its bucket cancels nothing and leaves its order as it was (`open` or `stale`), so the rest of that leg stays a candidate for a later fill. The next morning rolls an open one to `stale`, and the plan re-sizes the bucket's legs to the shares left.
@@ -126,7 +114,7 @@ A trade date must be a real calendar date written `YYYY-MM-DD`: the exact shape,
 - Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (6)
 
 ## Notices after a change to the fills
-`notifyBookingOutcome` runs once the run lock is released, in this order: the attribution notice, one `sibling-cancelled` per cancelled order (`sibling-cancelled-market` without a limit for a market sell), then one `buy-removed-cancelled` per order a deleted buy left (`buy-removed-cancelled-market` likewise). Each names the run as `Run #<id> <ticker>` (`?` for the ticker when the run is gone or its lookup failed). Delivery is `broadcastNotice` ([notices.md](../../shared/notices.md)). Each failure is logged and swallowed on its own, so a notice never fails or undoes the change; the routes that change fills build their deps with `fillBookingDeps` so they carry the notifier.
+`notifyBookingOutcome` runs once the run lock is released, in this order: the attribution notice ([The attribution notice](booking-orders.md#the-attribution-notice)), one `sibling-cancelled` per cancelled order (`sibling-cancelled-market` without a limit for a market sell), then one `buy-removed-cancelled` per order a deleted buy left (`buy-removed-cancelled-market` likewise). Each names the run as `Run #<id> <ticker>` (`?` for the ticker when the run is gone or its lookup failed). Delivery is `broadcastNotice` ([notices.md](../../shared/notices.md)). Each failure is logged and swallowed on its own, so a notice never fails or undoes the change; the routes that change fills build their deps with `fillBookingDeps` so they carry the notifier.
 - Code: `apps/server/src/domain/booking-notify.ts` (`notifyBookingOutcome`), `apps/server/src/wire/booking-notifier.ts` (`makeBookingNotifier`), `apps/server/src/http/booking-deps.ts` (`fillBookingDeps`)
 - Tests: `apps/server/test/booking-notifier.test.ts`, `apps/server/test/http-sibling-notify.test.ts`
 - Spec: `docs/superpowers/decisions/2026-11-22-followup-issues.md` (rulings 6, Plan B)

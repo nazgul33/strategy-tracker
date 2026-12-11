@@ -22,6 +22,7 @@ describe('attributeSell: spec examples', () => {
     expect(pick.bucketIdx).toBe(0)
     expect(pick.orderId).toBe(orders[0]!.id)
     expect(pick.attribution).toMatchObject({ rule: 'ordered-shares', chosen: { orderId: orders[0]!.id, bucketIdx: 0 } })
+    expect(pick.attribution!.order).toEqual({ price: null, shares: 10 })
     expect(alts(pick)).toEqual([orders[1]!.id])
   })
 

@@ -2,7 +2,7 @@ import { formatUsd } from '@st/core'
 import { bucketNo, t } from '@st/telegram/i18n'
 import type { Lang } from '@st/telegram/i18n'
 import type { BookingNotifier } from '../domain/booking'
-import type { SellLeg } from '../domain/sell-match'
+import { absDiff, type SellAttribution, type SellLeg } from '../domain/sell-match'
 import { broadcastNotice } from './broadcast'
 
 export interface BookingNotifierDeps {
@@ -23,15 +23,15 @@ export function makeBookingNotifier(deps: BookingNotifierDeps): BookingNotifier 
   const delivery = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
   const log = (kind: Notice, orderId: number | null) => ({ kind, label: 'booking notice failed:', extra: { orderId } })
 
-  const legText = (leg: SellLeg): string =>
-    leg.kind === 'market_sell'
-      ? t('sell-attributed-alt-market', deps.lang, { bucket: bucketNo(leg.bucketIdx), leg: t('leg-market_sell', deps.lang) })
-      : t('sell-attributed-alt', deps.lang, {
-          bucket: bucketNo(leg.bucketIdx),
-          leg: t(`leg-${leg.kind}`, deps.lang),
-          limit: formatUsd(leg.limitPrice),
-          distance: formatUsd(leg.distance),
-        })
+  // A price leg's words follow the rule that decided: the screenshot's order values (not the fill price) are
+  // what an order-price or ordered-shares pick was made on, so the leg shows its distance from the order price or its limit alone.
+  const legText = (leg: SellLeg, a: SellAttribution): string => {
+    if (leg.kind === 'market_sell') return t('sell-attributed-alt-market', deps.lang, { bucket: bucketNo(leg.bucketIdx), leg: t('leg-market_sell', deps.lang) })
+    const p = { bucket: bucketNo(leg.bucketIdx), leg: t(`leg-${leg.kind}`, deps.lang), limit: formatUsd(leg.limitPrice) }
+    if (a.rule === 'order-price' && a.order?.price != null) return t('sell-attributed-alt-order-price', deps.lang, { ...p, distance: formatUsd(absDiff(leg.limitPrice, a.order.price)) })
+    if (a.rule === 'ordered-shares') return t('sell-attributed-alt-limit', deps.lang, p)
+    return t('sell-attributed-alt', deps.lang, { ...p, distance: formatUsd(leg.distance) })
+  }
 
   async function runParams(runId: number): Promise<{ id: number; ticker: string }> {
     try {
@@ -64,9 +64,13 @@ export function makeBookingNotifier(deps: BookingNotifierDeps): BookingNotifier 
         ...(await runParams(runId)),
         shares: attribution.shares,
         price: formatUsd(attribution.price),
-        chosen: legText(attribution.chosen),
-        alts: attribution.alternatives.map(legText).join('; '),
-        why: t(`sell-attributed-why-${attribution.rule}`, deps.lang, { shares: attribution.shares }),
+        chosen: legText(attribution.chosen, attribution),
+        alts: attribution.alternatives.map((l) => legText(l, attribution)).join('; '),
+        why: t(`sell-attributed-why-${attribution.rule}`, deps.lang, {
+          shares: attribution.shares,
+          orderPrice: attribution.order?.price != null ? formatUsd(attribution.order.price) : '',
+          orderedShares: attribution.order?.shares ?? '',
+        }),
       })
       await broadcastNotice(delivery, runId, text, log('sell-attributed', null))
     },

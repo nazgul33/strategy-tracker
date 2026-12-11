@@ -19,15 +19,18 @@ export interface ConfirmOverrides {
   bucketIdx?: number | null
 }
 
-// When the operator asks to keep the screenshot, the keep flag is written first
-// inside the lock, before anything is booked or the row flips, so a crash can
-// never leave an unkept image for the boot janitor to delete:
+// When the operator asks to keep the screenshot, the keep flag is written inside the lock
+// once the booking has passed every refusal, right before its first write (the row's flip),
+// so a crash can never leave an unkept image for the boot janitor to delete, and a refused
+// confirm writes nothing, the flag included:
 // - setKeep throws: nothing is booked or decided; the confirm fails as a whole
 //   and the operator retries.
 // - A booking refusal (invalid-bucket, bucket-not-found, bucket-not-held,
-//   bucket-not-mergeable, too-many-shares, no-empty-bucket, no-bucket-for-sell, choose-bucket, fill-date-in-future, a lost decide race)
-//   leaves the row pending and the image kept; the flag is sticky, so a later
-//   confirm or reject, with or without keep, leaves it kept.
+//   bucket-not-mergeable, too-many-shares, no-empty-bucket, no-bucket-for-sell, choose-bucket,
+//   invalid-fill-date, fill-date-in-future) comes before the keep: the row stays pending and
+//   the image unkept, so a later confirm or reject decides the keep. Only a lost decide
+//   race (the row was decided outside this lock) is refused after it, with the image kept
+//   (the flag is sticky).
 // - A crash or thrown write after decide flipped the row leaves it confirmed
 //   with the image kept; the boot repair (refreezeKept, run by runBootSweeps)
 //   rebuilds the missing frozen record at the next boot.
@@ -53,7 +56,6 @@ export async function confirmPendingFill(pendingId: number, overrides: ConfirmOv
 
     const run = await requireRun(repos, pending.runId)
     if (pending.ticker !== run.ticker) throw new Error('ticker-mismatch')
-    if (opts?.keepImage === true && pending.captureId != null) await repos.captureImageRepo.setKeep(pending.captureId)
     const priceStr = overrides?.price ?? formatUsd(pending.price)
     const shares = overrides?.shares ?? pending.shares
     const filledOn = overrides?.filledOn ?? pending.filledOn
@@ -69,6 +71,7 @@ export async function confirmPendingFill(pendingId: number, overrides: ConfirmOv
       filledOn,
       pendingId,
       source: 'capture',
+      beforeWrite: opts?.keepImage === true && pending.captureId != null ? () => repos.captureImageRepo.setKeep(pending.captureId!) : undefined,
       bucketIdx: overrides?.bucketIdx ?? null,
       order: side === 'sell' ? evidenceOf(pending) : undefined,
       // the kind of the override; the local `feeOverride` is its value (undefined = none, null = cleared)

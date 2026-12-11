@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import type { RunState } from '@st/core'
+import { parseUsd } from '@st/core/money'
 import { attributeSell } from '../src/domain/sell-attribute'
 import type { OrderRow } from '../src/domain/sell-match'
 import { alts, ev, ord, resetOrderIds, sell, stateOf, throwsKind, Y } from './sell-attribute-fixture'
@@ -16,7 +17,7 @@ describe('attributeSell: the steps of case B', () => {
     const orders = targets()
     const pick = attributeSell(orders, two(), sell(10, '63.00', ev('target', '61.80')))
     expect([pick.bucketIdx, pick.orderId]).toEqual([1, orders[1]!.id])
-    expect(pick.attribution).toMatchObject({ rule: 'order-price' })
+    expect(pick.attribution).toMatchObject({ rule: 'order-price', order: { price: parseUsd('61.80'), shares: null } })
     expect(alts(pick)).toEqual([orders[0]!.id])
   })
 
@@ -25,6 +26,7 @@ describe('attributeSell: the steps of case B', () => {
     const pick = attributeSell(orders, two(10, 12), sell(10, '63.00', ev('target', '60.00')))
     expect([pick.bucketIdx, pick.orderId]).toEqual([0, orders[0]!.id])
     expect(pick.attribution).toMatchObject({ rule: 'shares' })
+    expect(pick.attribution!.order).toBeUndefined()
     expect(alts(pick)).toEqual([orders[1]!.id])
   })
 
@@ -33,6 +35,7 @@ describe('attributeSell: the steps of case B', () => {
     const pick = attributeSell(orders, two(), sell(10, '63.00', ev('target', '0.0000')))
     expect([pick.bucketIdx, pick.orderId]).toEqual([1, orders[1]!.id])
     expect(pick.attribution).toMatchObject({ rule: 'price' })
+    expect(pick.attribution!.order).toBeUndefined()
     expect(alts(pick)).toEqual([orders[0]!.id])
   })
 

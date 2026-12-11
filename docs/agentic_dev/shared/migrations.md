@@ -114,3 +114,9 @@ All plain output, each pinned whole in `apps/server/test/migration-sql-price-bar
 - Code: `apps/server/db/migrations/0044_run_split_answers.sql`, `apps/server/db/migrations/meta/_journal.json`
 - Tests: `apps/server/test/migration-sql-run-splits.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (decision 3)
+
+## 0045: what a booked MR fill remembers of its order
+`0045_mr_fill_order_type.sql` (`drizzle-kit generate --name mr_fill_order_type`, plain, no hand edit) is three nullable `ADD`s on `mr_fills`: `order_type` VARCHAR(16), `order_price` BIGINT and `ordered_shares` INT, see [what a booked fill remembers](../strategies/mr/booking-orders.md#what-a-booked-fill-remembers). No backfill: old rows read null, an unknown type. Pinned whole in `apps/server/test/migration-sql-mr-fill-order-type.test.ts`.
+- Code: `apps/server/db/migrations/0045_mr_fill_order_type.sql`, `apps/server/db/migrations/meta/_journal.json`
+- Tests: `apps/server/test/migration-sql-mr-fill-order-type.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (4, the follow-up #102)
