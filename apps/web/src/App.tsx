@@ -2,13 +2,14 @@
 // #/vr, #/vr/:id[?tab=pending], #/vr/pending, #/ib, #/ib/:id[?tab=pending], #/ib/pending, #/ib/vision-review, #/ib/sim, #/ib/sim?again=:id, #/ib/sim/:id, #/settings, #/login. An address that
 // is not a page, the old flat ones (#/runs, ...) included, is replaced by #/dashboard (see
 // useHashRoute). Auth = a token in sessionStorage; without one every page (except login) redirects
-// to #/login.
+// to #/login. A render error in a page is caught under the menu (PageErrorBoundary), which stays; the next address clears it.
 import { useEffect } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 
 import { useHashRoute, requireAuth } from './components/hooks';
 import type { PageRoute } from './routes';
 import { Layout } from './components/Layout';
+import { PageErrorBoundary } from './components/PageErrorBoundary';
 import type { NavSection } from './components/Layout';
 import { LoginPage } from './pages/Login';
 import { DashboardPage } from './pages/Dashboard';
@@ -116,7 +117,7 @@ export function App() {
   const { node, nav, section } = pageFor(route);
   return (
     <Layout active={nav} section={section}>
-      {node}
+      <PageErrorBoundary resetOn={route}>{node}</PageErrorBoundary>
     </Layout>
   );
 }
