@@ -235,6 +235,7 @@ Behaviour and layout items found with G12 (the wording review) and left out of i
 ## 6. Deferred minors and the owner's `README.md`
 
 - Reviewer minors: `ib.assumed.mark.unlikelyNoPrice` ("no stored price of the day reached it") was checked and kept: it is shown only when no high reached the price and a high is stored, so it is true there.
+- Known limit (final review): with two unanswered splits on a run, the `ib-split-answer-first` reply names the pressed split, while `splitBooksFault` may refuse because of the older one. Rare; naming the faulting split needs the refusal to carry it.
 - `README.md` is the owner's document and was not edited. Lines quoting old texts:
   - line 262: `"uncertain" (no stored price of the day reached it)` — the app now says "the stored prices do not show it reached while the order was live".
   - line 679: `"No run is on this ticker."` (the split calendar's message) — now "No active or paused run trades it."
