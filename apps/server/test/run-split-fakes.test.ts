@@ -31,6 +31,24 @@ describe('run split fake', () => {
     expect(answers).toHaveLength(3)
   })
 
+  test('insertWithState writes the row and calls the write hook with the ledger row of the new id; a throwing hook leaves no row', async () => {
+    const written: unknown[] = []
+    let fail = false
+    const { runSplitRepo, answers } = makeRunSplitFake(undefined, { async write(runId, state, entry) { if (fail) throw new Error('db-down'); written.push([runId, state.cashCents, entry]) } })
+    const state = { buckets: [], cashCents: 7, closed: [], ages: {} }
+    const id = await runSplitRepo.insertWithState(answer(), state, (answerId) => ({ runId: 1, kind: 'split', amountCents: 1240, ref: `{"answerId":${answerId}}` }))
+    expect(written).toEqual([[1, 7, { runId: 1, kind: 'split', amountCents: 1240, ref: `{"answerId":${id}}` }]])
+    fail = true
+    await expect(runSplitRepo.insertWithState(answer({ effectiveOn: '2027-04-01' }), state, () => null)).rejects.toThrow('db-down')
+    expect(answers.map((r) => r.id)).toEqual([id])
+  })
+
+  test('insertWithState without the hooks throws instead of writing a row alone', async () => {
+    const { runSplitRepo, answers } = makeRunSplitFake()
+    await expect(runSplitRepo.insertWithState(answer(), { buckets: [], cashCents: 0, closed: [], ages: {} }, () => null)).rejects.toThrow('hooks')
+    expect(answers).toHaveLength(0)
+  })
+
   test('remove is true once and false after, and only for the run', async () => {
     const { runSplitRepo } = makeRunSplitFake()
     const id = await runSplitRepo.insert(answer())

@@ -29,14 +29,17 @@ const answerRepos = (deps: DayDeps): SplitAnswerRepos => deps.repos
  */
 export async function holdStep(deps: DayDeps, run: SplitRunRef, today: ISODate): Promise<HoldStep> {
   const repos = answerRepos(deps)
-  const loaded = await loadSplitHold(repos, run, today)
-  if (loaded.hold === null) return loaded
-  const auto = await answerAuto(repos, run, loaded.hold, today, (deps.now ?? (() => new Date()))())
+  const first = await loadSplitHold(repos, run, today)
+  if (first.hold === null) return first
+  const auto = await answerAuto(repos, run, first.hold, today, (deps.now ?? (() => new Date()))())
   if (auto !== null) {
     const view = await splitRunView(repos, run, auto)
     await notifyDay(deps, run.id, renderSplitHoldAutoLine(view, deps.digestLang), 'split-hold-auto')
-    return { hold: null, answers: [...loaded.answers, auto], splits: loaded.splits, auto }
+    return { hold: null, answers: [...first.answers, auto], splits: first.splits, auto }
   }
+  // `answerAuto` also answers null when the owner answered since the first read: read again, so that a hold that has ended is not returned
+  const loaded = await loadSplitHold(repos, run, today)
+  if (loaded.hold === null) return loaded
   // Asked already: nothing to work out (the question itself checks again, serialized).
   if (await repos.runSplitRepo.asked(run.id, loaded.hold.effectiveOn)) return loaded
   const view = await splitView(repos, run, today)

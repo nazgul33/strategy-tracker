@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { DomainError } from '@st/core'
 import { vrBooks } from '@st/strategies/value-rebalancing'
 import { applyMrSplit } from '../src/domain/mr-split'
@@ -92,6 +92,39 @@ describe('answerSplit, mean reversion', () => {
       expect(await kindOf(answerSplit(m.f.repos, m.ref, { ...confirm, kind: 'edited', ...bad }, TODAY))).toBe('invalid-split-answer')
     }
     expect(m.f.runSplits.answers).toHaveLength(0)
+  })
+
+  test('the row, the state and the ledger row are written by one insertWithState call, and the plain insert is not used', async () => {
+    const m = await mrWorld()
+    const withState = spyOn(m.f.repos.runSplitRepo, 'insertWithState')
+    const plain = spyOn(m.f.repos.runSplitRepo, 'insert')
+    await answerSplit(m.f.repos, m.ref, confirm, TODAY)
+    expect(withState).toHaveBeenCalledTimes(1)
+    expect(plain).not.toHaveBeenCalled()
+  })
+
+  test('a failing state save stores no answer, no ledger row and leaves the state as it was', async () => {
+    const m = await mrWorld()
+    const before = serializeState(m.f.states.get(m.runId)!)
+    const save = m.f.repos.bucketRepo.saveState
+    m.f.repos.bucketRepo.saveState = async () => { throw new Error('db-down') }
+    await expect(answerSplit(m.f.repos, m.ref, confirm, TODAY)).rejects.toThrow('db-down')
+    m.f.repos.bucketRepo.saveState = save
+    expect(m.f.runSplits.answers).toHaveLength(0)
+    expect(m.ledger()).toHaveLength(0)
+    expect(serializeState(m.f.states.get(m.runId)!)).toBe(before)
+    expect((await answerSplit(m.f.repos, m.ref, confirm, TODAY)).kind).toBe('confirmed')
+  })
+
+  test('a failing ledger insert stores no answer and puts the state back', async () => {
+    const m = await mrWorld()
+    const before = serializeState(m.f.states.get(m.runId)!)
+    const insert = m.f.repos.ledgerRepo.insert
+    m.f.repos.ledgerRepo.insert = async () => { throw new Error('ledger-down') }
+    await expect(answerSplit(m.f.repos, m.ref, confirm, TODAY)).rejects.toThrow('ledger-down')
+    m.f.repos.ledgerRepo.insert = insert
+    expect(m.f.runSplits.answers).toHaveLength(0)
+    expect(serializeState(m.f.states.get(m.runId)!)).toBe(before)
   })
 
   test('none stores none and changes nothing', async () => {

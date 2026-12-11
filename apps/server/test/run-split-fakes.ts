@@ -1,30 +1,64 @@
 import { DomainError } from '@st/core'
-import type { NewRunSplitAnswer, RunSplitAnswerRow, RunSplitRepo } from '../src/domain/repo-types'
+import type { RunState } from '@st/core'
+import type { NewLedgerEntry, NewRunSplitAnswer, RunSplitAnswerRow, RunSplitRepo } from '../src/domain/repo-types'
 
 const byDay = (a: RunSplitAnswerRow, b: RunSplitAnswerRow) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : a.id - b.id)
 const isoOf = (ms: number): string => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
+
+/**
+ * The `run` hooks of `makeRunSplitFake` over a fixture's own state and ledger fakes, all or nothing: a failing ledger insert puts the state back.
+ * The repos are called through their objects, so a test that patches one of their methods is seen.
+ */
+export function runWriteOver(bucketRepo: { loadState(runId: number): Promise<RunState>; saveState(runId: number, state: RunState): Promise<void> }, ledgerRepo: { insert(l: NewLedgerEntry): Promise<void> }) {
+  return {
+    async write(runId: number, state: RunState, entry: NewLedgerEntry | null) {
+      const old = await bucketRepo.loadState(runId)
+      await bucketRepo.saveState(runId, state)
+      try {
+        if (entry !== null) await ledgerRepo.insert(entry)
+      } catch (e) {
+        await bucketRepo.saveState(runId, old)
+        throw e
+      }
+    },
+  }
+}
 
 /**
  * In-memory runSplitRepo that behaves as the real one: an answer is unique by run and day (a second one throws
  * `DomainError('split-answered')`), `listForRun` is ascending by day then id, and `markAsked` is idempotent. `answers` is the table
  * itself and `asks` holds `<runId>|<day>` keys, so a test may write to them.
  */
-export function makeRunSplitFake(now: () => number = Date.now) {
+export function makeRunSplitFake(now: () => number = Date.now, run?: { write(runId: number, state: RunState, entry: NewLedgerEntry | null): Promise<void> }) {
   const answers: RunSplitAnswerRow[] = []
   const asks = new Set<string>()
   let nextId = 1
+
+  const insert = async (a: NewRunSplitAnswer): Promise<number> => {
+    if (answers.some((r) => r.runId === a.runId && r.effectiveOn === a.effectiveOn)) {
+      throw new DomainError('split-answered', `run ${a.runId} already answered the split of ${a.effectiveOn}`)
+    }
+    const at = now()
+    const id = nextId++
+    answers.push({ ...a, id, createdAt: isoOf(at), createdAtMs: at })
+    return id
+  }
 
   const runSplitRepo = {
     async listForRun(runId) {
       return answers.filter((r) => r.runId === runId).sort(byDay).map((r) => ({ ...r }))
     },
-    async insert(a: NewRunSplitAnswer) {
-      if (answers.some((r) => r.runId === a.runId && r.effectiveOn === a.effectiveOn)) {
-        throw new DomainError('split-answered', `run ${a.runId} already answered the split of ${a.effectiveOn}`)
+    insert,
+    // all or nothing, as the real one: `run.write` saves the state and the ledger row (the fixture that has them) and may throw
+    async insertWithState(a: NewRunSplitAnswer, state: RunState, ledger: (answerId: number) => NewLedgerEntry | null) {
+      if (run === undefined) throw new Error('makeRunSplitFake needs the `run` hooks for insertWithState')
+      const id = await insert(a)
+      try {
+        await run.write(a.runId, state, ledger(id))
+      } catch (e) {
+        answers.splice(answers.findIndex((r) => r.id === id), 1)
+        throw e
       }
-      const at = now()
-      const id = nextId++
-      answers.push({ ...a, id, createdAt: isoOf(at), createdAtMs: at })
       return id
     },
     async remove(runId, id) {

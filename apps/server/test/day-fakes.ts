@@ -7,7 +7,7 @@ import { makeVrFakes } from './vr-fakes'
 import { makeIbFakes } from './ib-fakes'
 import { normTicker } from '../src/db/repos-bars'
 import { makePriceSplitFake } from './price-split-fakes'
-import { makeRunSplitFake } from './run-split-fakes'
+import { makeRunSplitFake, runWriteOver } from './run-split-fakes'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
 
 export function makeRepos() {
@@ -59,7 +59,8 @@ export function makeRepos() {
     async latestDate(ticker: string): Promise<string | null> { return (await priceHistoryRepo.listForTicker(ticker)).at(-1)?.tradeDate ?? null },
   }
   const { priceSplits, priceSplitRepo, priceSplitPendingRepo } = makePriceSplitFake(priceHistory, undefined, ibFakes.closeIn, ibFakes.answers)
-  const runSplits = makeRunSplitFake()
+  const ledgerRepo = { insert: async (_l) => {}, listForRun: async (_runId) => [] } satisfies DayRepoSurface['ledgerRepo']
+  const runSplits = makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo))
   const repos = {
     runSplitRepo: runSplits.runSplitRepo, settingsRepo: { getAll: async () => ({}) }, ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, priceSplitPendingRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
     fillRepo: { insert: async (_fill) => {}, async listForRun(_runId) { return [] } },
@@ -67,7 +68,7 @@ export function makeRepos() {
     captureRepo: { findByHash: async (_runId, _hash) => null, setStatus: async (_id, _status) => {}, insert: async (_c) => ({ inserted: true, id: 1 }) },
     captureImageRepo: { insertIgnore: async (_row) => true, getBytes: async (_captureId) => null, isKept: async (_captureId) => false, setKeep: async (_captureId) => {}, deleteFor: async (_captureId) => {}, discard: async (_captureId) => false, listKept: async (_limit) => [] },
     visionReviewRepo: { insertIgnore: async (_row) => {}, listForCaptures: async (_captureIds) => [], deleteFor: async (_captureId) => {} },
-    ledgerRepo: { insert: async (_l) => {}, listForRun: async (_runId) => [] },
+    ledgerRepo,
   } satisfies DayRepoSurface
   const { runs: vrRuns, cycles: vrCycles, fills: vrFills, cash: vrCash, pending: vrPending } = vrFakes
   const { runs: ibRuns, cycles: ibCycles, fills: ibFills, corrections: ibCorrections, holds: ibHolds, refs: ibRefs, logs: ibLogs } = ibFakes
