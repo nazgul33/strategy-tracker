@@ -10,6 +10,8 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { PriceChart } = await import('./PriceChart');
+const { prevTradingDay } = await import('@st/calendar');
+const { todayIso } = await import('../format');
 
 const d = React.createElement;
 
@@ -31,12 +33,12 @@ const BARS = [
 // must capture request URLs (historyUrls feeds the start= assertion), so it keeps
 // a minimal file-local fetch and collapses just the Response boilerplate into the
 // helper's json() builder.
-function stubFetch(bars: { tradeDate: string; close: string }[]) {
+function stubFetch(bars: { tradeDate: string; close: string }[], fills: unknown[] = [{ id: 1, runId: 1, side: 'buy', filledOn: '2026-11-05' }]) {
   historyUrls = [];
   globalThis.fetch = (async (url: unknown) => {
     const u = String(url);
     if (u.includes('/fills')) {
-      return json([{ id: 1, runId: 1, side: 'buy', filledOn: '2026-11-05' }]);
+      return json(fills);
     }
     if (u.includes('/price-history')) {
       historyUrls.push(u);
@@ -86,10 +88,22 @@ describe('PriceChart', () => {
 
     // chart window anchors on the first buy → start param is sent
     expect(historyUrls[0]).toContain('start=');
+    // and it ends at the previous trading day → to param is sent
+    expect(new URL(historyUrls[0], 'http://x').searchParams.get('to')).toBe(prevTradingDay(todayIso()));
 
     const current = byTestId('priceChartCurrent');
     expect(current!.textContent).toContain('$46.50');
     expect(current!.textContent).toContain('2026-11-06');
+  });
+
+  it('a run without fills sends the end of the window but no start', async () => {
+    stubFetch(BARS, []);
+    await act(async () => root.render(d(PriceChart, { runId: 1 })));
+    await flush();
+
+    const q = new URL(historyUrls[0], 'http://x').searchParams;
+    expect(q.has('start')).toBe(false);
+    expect(q.get('to')).toBe(prevTradingDay(todayIso()));
   });
 
   it('hovering shows a tooltip with the nearest bar, leaving hides it', async () => {
