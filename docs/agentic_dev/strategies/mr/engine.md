@@ -115,4 +115,5 @@ Inside the run lock the plan reads the run's `stale` orders whose `reported_at` 
 - `mr_orders.skip_reason` is no longer written (no plan stores a skipped order), but the web still renders it on old rows: `orderReasonText` in `apps/web/src/viewmodels.ts` shows a row's cancel reason, else its skip reason (catalog keys `orderReason` plus the code in camel case, such as `orderReasonMaxOpen`).
 
 ## Known limits
+Details: `docs/superpowers/followups/2026-12-11-mr-wave1-followups.md`.
 - A seed, or a buy booked with a buy date already more than 20 trading days back, is stored `held` until the next morning or rebuild marks it `force_sell`; the run page and the readers above derive it already.
