@@ -222,6 +222,7 @@ export function RunDetailPage({
             runId={id}
             costPpm={run.costPpm}
             closedIndexes={run.state.closed.map((c) => c.index)}
+            buckets={run.state.buckets}
             onMutated={() => {
               setPanelKey((k) => k + 1);
               void reload();

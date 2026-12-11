@@ -27,3 +27,13 @@ export function errorText(err: unknown, t: Translate, keyPrefix?: string): strin
   }
   return err instanceof Error ? err.message : String(err);
 }
+
+/** Words a failed move of fills: the move's own refusals (`moveErr.<code>`), else the fill dialog's words for a replay's code. */
+export function moveErrorText(err: unknown, t: Translate): string {
+  if (err instanceof ApiError) {
+    const key = `moveErr.${err.code}`;
+    const own = t(key);
+    if (own !== key) return own;
+  }
+  return errorText(err, t, 'fillErr');
+}

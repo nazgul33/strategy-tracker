@@ -256,6 +256,19 @@ export interface ManualFillInput {
   bucketIdx?: number; // sell only; omitted = automatic
 }
 
+/** Body of POST /runs/:id/fills/move: the ticked fills of one bucket and the 0-based bucket they go to. */
+export interface MoveFillsInput {
+  fillIds: number[];
+  toBucket: number;
+}
+
+/** Answer of POST /runs/:id/fills/move; `deltaCents` is the cash adjustment the move booked (0 for none). */
+export interface MoveFillsResult {
+  ok: true;
+  moved: number;
+  deltaCents: number;
+}
+
 export interface SimInput {
   ticker: string;
   from: string;

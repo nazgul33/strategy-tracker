@@ -10,6 +10,8 @@ import type {
   CreateRunInput,
   FillDto,
   ManualFillInput,
+  MoveFillsInput,
+  MoveFillsResult,
   NotificationDto,
   OrderDto,
   PendingFillDto,
@@ -86,6 +88,8 @@ export interface Api {
   addManualFill(runId: number, fill: ManualFillInput): Promise<void>;
   updateFill(runId: number, fillId: number, body: FillUpdatePayload): Promise<{ ok: true; deltaCents: number }>;
   deleteFill(runId: number, fillId: number): Promise<{ ok: true; deletedFillId: number; deltaCents: number }>;
+  /** Re-point the ticked fills of one bucket to another (books only): 200 `{ok,moved,deltaCents}`, 422 refusal code. */
+  moveFills(runId: number, body: MoveFillsInput): Promise<MoveFillsResult>;
   /** Recompute run state from booked fills: 200 `{ok:true,deltaCents,fillCount}`,
    * 404 `no-run`, 422 domain error kind. */
   recalcRun(runId: number): Promise<{ ok: true; deltaCents: number; fillCount: number }>;
@@ -197,6 +201,7 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
       ),
     deleteFill: (runId, fillId) =>
       send<{ ok: true; deletedFillId: number; deltaCents: number }>('DELETE', `/api/runs/${runId}/fills/${fillId}`),
+    moveFills: (runId, body) => send<MoveFillsResult>('POST', `/api/runs/${runId}/fills/move`, body),
     recalcRun: (runId) => send<{ ok: true; deltaCents: number; fillCount: number }>('POST', `/api/runs/${runId}/recalc`),
     triggerMorning: () => send<{ result: string }>('POST', '/api/trigger/morning').then((r) => r.result),
     listPending: () => get<PendingFillDto[]>('/api/pending'),

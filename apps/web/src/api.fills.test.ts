@@ -55,6 +55,24 @@ describe('updateFill / deleteFill wire contract', () => {
     expect(calls[0]!.init?.headers).toMatchObject({ Authorization: 'Bearer t' });
   });
 
+  test('moveFills POSTs the ids and the target bucket to /api/runs/:id/fills/move and returns the answer', async () => {
+    const { calls, api } = record(() => Response.json({ ok: true, moved: 1, deltaCents: -80 }));
+    const res = await api.moveFills(4, { fillIds: [9], toBucket: 2 });
+    expect(res).toEqual({ ok: true, moved: 1, deltaCents: -80 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe('/api/runs/4/fills/move');
+    expect(calls[0]!.init?.method).toBe('POST');
+    expect(calls[0]!.init?.headers).toMatchObject({ 'content-type': 'application/json', Authorization: 'Bearer t' });
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ fillIds: [9], toBucket: 2 });
+  });
+
+  test('moveFills turns a 422 {error:"move-planned-since"} into ApiError(422, "move-planned-since")', async () => {
+    const { api } = record(() => Response.json({ error: 'move-planned-since' }, { status: 422 }));
+    const err = await api.moveFills(4, { fillIds: [9], toBucket: 2 }).then(() => null, (e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 422, code: 'move-planned-since' });
+  });
+
   test('a 422 {error:"not-last"} becomes ApiError(422, "not-last") on both calls', async () => {
     const { api } = record(() => Response.json({ error: 'not-last' }, { status: 422 }));
     const put = await api.updateFill(1, 2, { qty: 1, priceCents: 100 }).then(() => null, (e: unknown) => e);
