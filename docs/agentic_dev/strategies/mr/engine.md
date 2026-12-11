@@ -12,7 +12,7 @@ A mean-reversion run is its shared `strategy_runs` row ([runs-and-locks.md](../.
 ## Units and the fee
 Prices are bigint myriadths (1 USD = 10 000), cash and fees integer cents, shares whole, and cost, gaps and cut-loss integer ppm (1 % = 10 000 ppm). The fee of a fill is `roundDiv(price × shares × costPpm, 100 000 000)` cents, half up; the cash a fill moves is `roundDiv(price × shares, 100)` cents (`tradeValueCents`, the one rule of the buy and sell fills) plus or minus the fee. `ceilCents` rounds myriadths up to a whole cent, `floorCents` down.
 - Code: `packages/core/src/money.ts` (`feeCents`, `roundDiv`, `ceilCents`, `floorCents`), `packages/core/src/fills.ts` (`tradeValueCents`)
-- Tests: `packages/core/test/money.test.ts`
+- Tests: `packages/core/test/money.test.ts`, `packages/core/test/fills.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-10-strategy-tracker-design.md` (Money & precision)
 
 ## Run settings and their checks
