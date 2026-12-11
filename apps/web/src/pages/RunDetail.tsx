@@ -162,7 +162,7 @@ export function RunDetailPage({
 
       <Card>
         <SectionTitle>{t('runDetail.priceHistoryTitle')}</SectionTitle>
-        <PriceChart runId={run.id} onLatestClose={setLatestClose} />
+        <PriceChart runId={run.id} today={run.today} onLatestClose={setLatestClose} />
       </Card>
 
       <Card>
