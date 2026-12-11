@@ -6,6 +6,7 @@ import { bucketNo, t as tgT } from '@st/telegram/i18n'
 import { seedRun, manualFill, cancelOrder } from '../../domain/booking'
 import { setRunPool } from '../../domain/pool-edit'
 import { RUN_TRANSITIONS } from '../../domain/run-transitions'
+import { withRunLock, withRunLocks } from '../../domain/run-lock'
 import { withSplitHold } from '../../domain/run-split-badge'
 import type { RawFill } from '@st/ingest'
 import type { OHLCBar } from '@st/market-data'
@@ -112,7 +113,8 @@ export function runsRouter(deps: HttpDeps): Hono {
     // eligible sources = every status whose transition table allows -> status;
     // one batched UPDATE applies the same guard in SQL (see runRepo.updateStatusMany)
     const from = RUN_STATUSES_SERVER.filter((f) => RUN_TRANSITIONS[f].includes(status))
-    return c.json({ updated: await deps.repos.runRepo.updateStatusMany(ids, from, status) })
+    // under the runs' locks (taken in ascending id), so a close waits for a fill edit already running on a run
+    return c.json({ updated: await withRunLocks(ids, () => deps.repos.runRepo.updateStatusMany(ids, from, status)) })
   })
   r.get('/runs/:id', async (c) => {
     const id = parseId(c.req.param('id'))
@@ -129,12 +131,16 @@ export function runsRouter(deps: HttpDeps): Hono {
     const body = await c.req.json().catch(() => ({}))
     const status = body?.status
     if (!isRunStatus(status)) return c.json({ error: 'invalid status' }, 400)
-    const run = id === null ? null : await deps.repos.runRepo.get(id)
-    if (id === null || !run) return c.json({ error: 'not found' }, 404)
-    // `?? []` guards legacy `done` rows until the enum migration lands
-    if (!(RUN_TRANSITIONS[run.status] ?? []).includes(status)) return c.json({ error: 'invalid transition' }, 409)
-    await deps.repos.runRepo.updateStatus(id, status)
-    return c.json({ ok: true })
+    if (id === null) return c.json({ error: 'not found' }, 404)
+    // the check and the write run under the run's lock, so a close waits for a fill edit already running on the run
+    return withRunLock(id, async () => {
+      const run = await deps.repos.runRepo.get(id)
+      if (!run) return c.json({ error: 'not found' }, 404)
+      // `?? []` guards legacy `done` rows until the enum migration lands
+      if (!(RUN_TRANSITIONS[run.status] ?? []).includes(status)) return c.json({ error: 'invalid transition' }, 409)
+      await deps.repos.runRepo.updateStatus(id, status)
+      return c.json({ ok: true })
+    })
   })
   r.post('/runs/:id/pool', async (c) => {
     const id = parseId(c.req.param('id'))

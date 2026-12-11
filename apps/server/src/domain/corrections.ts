@@ -4,6 +4,7 @@ import type { BookingDeps, FillBookingDeps, FillRow } from './booking'
 import { notifyBookingOutcome } from './booking-notify'
 import { isCorrectionStale, type CorrectionRow } from './correction-types'
 import { rebookFillUnlocked } from './recompute'
+import { requireOpenRun } from './require-run'
 import { withRunLock } from './run-lock'
 
 export interface CorrectionView extends CorrectionRow { stale: boolean }
@@ -31,6 +32,8 @@ export async function applyCorrection(id: number, deps: FillBookingDeps): Promis
     const row = await repo.get(id)
     if (!row) throw new DomainError('correction-not-found')
     if (row.status !== 'open') throw new DomainError('correction-not-open')
+    // an applied correction is a fill edit: a closed run is a record (a dismiss writes no books and stays allowed)
+    await requireOpenRun(deps.repos, row.runId)
     const fill = (await deps.repos.fillRepo.listForRun(row.runId)).find((f) => f.id === row.fillId)
     if (!fill || isCorrectionStale(row, fill)) throw new DomainError('correction-stale')
     // rebookFillUnlocked, not rebookFill: the lock is not reentrant.
