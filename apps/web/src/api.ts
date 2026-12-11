@@ -2,6 +2,7 @@
 // arrive as decimal *strings* (jsonBig), cents/fees as numbers. Prices and
 // fees the client *sends* are USD strings ("12.34"), parsed via ./usd (which wraps @st/core).
 import { ApiError, call, type Http } from './api.call';
+import { getToken } from './api.session';
 import type { CaptureEventDto, UploadTarget } from './api.captures.types';
 import type { NoticePageDto } from './api.notices';
 import { simConfigBody } from './api.sim';
@@ -32,30 +33,8 @@ export type * from './api.types';
 export type * from './api.notices';
 export type * from './api.captures.types';
 export { ApiError, NetworkError, type ApiErrorCode, type Http } from './api.call';
+export { getToken, setToken } from './api.session';
 export { usdOrNull, usdFeeOrNull, ungroupUsd, usdToCents } from './usd';
-
-// ---------------------------------------------------------------- auth token
-let memoryToken: string | null = null;
-
-export function setToken(token: string | null): void {
-  memoryToken = token;
-  try {
-    if (token) sessionStorage.setItem('st_token', token);
-    else sessionStorage.removeItem('st_token');
-  } catch {
-    /* private mode */
-  }
-}
-
-export function getToken(): string | null {
-  if (memoryToken !== null) return memoryToken;
-  try {
-    memoryToken = sessionStorage.getItem('st_token');
-  } catch {
-    /* ignore */
-  }
-  return memoryToken;
-}
 
 // --------------------------------------------------------------------- api
 /** PUT body for editing a booked fill (buy-only server-side). The route requires

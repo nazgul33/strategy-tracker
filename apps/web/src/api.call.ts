@@ -1,3 +1,5 @@
+import { expireSession, getToken } from './api.session';
+
 export type Http = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** Server error codes (Hono routes + domain errors) plus the `http-${status}`
@@ -142,6 +144,13 @@ export class NetworkError extends Error {
   override name = 'NetworkError';
 }
 
+const LOGIN_URL = '/api/login';
+
+function sentToken(init?: RequestInit): string | null {
+  const bearer = new Headers(init?.headers).get('authorization');
+  return bearer?.startsWith('Bearer ') ? bearer.slice(7) : null;
+}
+
 export async function call<T>(http: Http, url: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
@@ -157,7 +166,12 @@ export async function call<T>(http: Http, url: string, init?: RequestInit): Prom
   }
   if (!res.ok) {
     const code = typeof body.error === 'string' ? body.error : `http-${res.status}`;
-    throw new ApiError(res.status, code as ApiErrorCode, body);
+    const err = new ApiError(res.status, code as ApiErrorCode, body);
+    // Every request path goes through here, so a 401 sends the operator to the login page whoever asked. The sign-in request's own
+    // 401 is a wrong password, not an expired session, and a 401 for a token that is no longer the current one (the operator signed
+    // in again meanwhile) leaves the new session alone.
+    if (res.status === 401 && url !== LOGIN_URL && sentToken(init) === getToken()) expireSession();
+    throw err;
   }
   return body as T;
 }
