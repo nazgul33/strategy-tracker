@@ -161,6 +161,20 @@ describe('CreateRunForm: the seeded pool confirm', () => {
     expect(stub.length).toBe(0);
   });
 
+  it('a double submit posts once: the second call while one runs returns at once', async () => {
+    await fill({ pool: '10000', cash: '500', rows });
+    await click(buttonIn(document, 'Create'));
+    const create = buttonIn(confirmDialog()!, 'Create');
+    await act(async () => {
+      create.click();
+      create.click();
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(stub.length).toBe(1);
+  });
+
   it('a create without a seed posts at once with no confirm', async () => {
     await fill({ pool: '10000', cash: '', rows: [] });
     await click(buttonIn(document, 'Create'));

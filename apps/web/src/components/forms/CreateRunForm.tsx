@@ -1,25 +1,16 @@
 // "New run" dialog: mean-reversion params + optional opening positions (seed).
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
-import { api, usdOrNull, usdToCents } from '../../api';
+import { api } from '../../api';
 import type { CreateRunInput } from '../../api.types';
-import { cutLossToPpm, gapToPpm, isCutLossText, isGapText, isPercentText, percentTextToPpm } from '../../gaps';
+import { isCutLossText, isGapText, isPercentText } from '../../gaps';
 import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
-import { seedCashErrorKey } from '../../viewmodels';
 import { useDefaultCostText } from '../hooks';
 import { Button, Field, Input } from '../ui';
-import { SeedPoolConfirm, seedPoolFigures, type SeedPoolFigures } from './SeedPoolConfirm';
-
-interface SeedRow {
-  shares: string;
-  buyPrice: string;
-  filledOn: string;
-}
-
-const EMPTY_ROW: SeedRow = { shares: '', buyPrice: '', filledOn: '' };
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const TICKER_RE = /^[A-Za-z.]{1,10}$/;
+import { buildCreateRun } from './createRunInput';
+import { CreateRunSeedFields, type SeedRow } from './CreateRunSeedFields';
+import { SeedPoolConfirm, type SeedPoolFigures } from './SeedPoolConfirm';
 
 export function CreateRunForm({
   onCreated,
@@ -41,11 +32,9 @@ export function CreateRunForm({
   const [seedRows, setSeedRows] = useState<SeedRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false);
   const [createdId, setCreatedId] = useState<number | null>(null);
   const [confirm, setConfirm] = useState<{ input: CreateRunInput; figures: SeedPoolFigures } | null>(null);
-
-  const setRow = (i: number, patch: Partial<SeedRow>) =>
-    setSeedRows((prev) => prev.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   const gapsValid =
     (buyGap === '' || isGapText(buyGap)) &&
@@ -53,87 +42,23 @@ export function CreateRunForm({
     (cutLoss === '' || isCutLossText(cutLoss));
 
   const submit = async () => {
-    if (busy) return;
+    if (inFlight.current) return;
     // Defense in depth: the create button is disabled while invalid, but a
     // future native form submit would bypass it.
     if (!gapsValid) return;
     setError(null);
-    if (!TICKER_RE.test(ticker.trim())) {
-      setError(t('runInvalidTicker'));
+    const request = buildCreateRun({ name, ticker, pool, cost, bucketCount, buyGap, sellGap, cutLoss, seedCash, seedRows });
+    if (request.errorKey !== undefined) {
+      setError(t(request.errorKey));
       return;
     }
-    const poolCents = usdToCents(pool);
-    if (poolCents === null || poolCents <= 0) {
-      setError(t('runInvalidPool'));
-      return;
-    }
-    if (!isPercentText(cost.trim(), 3)) {
-      setError(t('runInvalidCostPpm'));
-      return;
-    }
-    let bucketsN: number | undefined;
-    if (bucketCount.trim() !== '') {
-      bucketsN = Number(bucketCount);
-      if (!Number.isInteger(bucketsN) || bucketsN < 2 || bucketsN > 20) {
-        setError(t('runInvalidBucketCount'));
-        return;
-      }
-    }
-    let seed: { cashCents: number; buckets: { shares: number; buyPrice: string; filledOn: string }[] } | undefined;
-    const rows = seedRows.filter((r) => r.shares !== '' || r.buyPrice !== '' || r.filledOn !== '');
-    if (rows.length > 0 || seedCash.trim() !== '') {
-      const buckets: { shares: number; buyPrice: string; filledOn: string }[] = [];
-      for (const r of rows) {
-        const shares = Number(r.shares);
-        if (!Number.isInteger(shares) || shares <= 0) {
-          setError(t('manualInvalidQty'));
-          return;
-        }
-        const price = usdOrNull(r.buyPrice);
-        if (price === null) {
-          setError(t('manualInvalidPrice'));
-          return;
-        }
-        if (!DATE_RE.test(r.filledOn)) {
-          setError(t('manualInvalidDate'));
-          return;
-        }
-        buckets.push({ shares, buyPrice: price, filledOn: r.filledOn });
-      }
-      // Typed-but-unparsable cash is always invalid (even with no rows);
-      // cash is required whenever seed rows exist (even 0).
-      const cashCents = usdToCents(seedCash);
-      const cashErr = seedCashErrorKey(rows, cashCents, seedCash.trim() !== '');
-      if (cashErr !== null) {
-        setError(t(cashErr));
-        return;
-      }
-      // Never emit a seed without cashCents: the server requires it. With no
-      // rows and no parsable cash there is no seed at all.
-      if (rows.length > 0 || cashCents !== null) seed = { cashCents: cashCents!, buckets };
-    }
-
-    const input: CreateRunInput = {
-      name: name.trim() === '' ? ticker.trim().toUpperCase() : name.trim(),
-      ticker: ticker.trim().toUpperCase(),
-      costPpm: percentTextToPpm(cost.trim(), 3),
-      poolCents,
-      bucketCount: bucketsN,
-      buyGapPpm: gapToPpm(buyGap),
-      sellGapPpm: gapToPpm(sellGap),
-      cutLossPpm: cutLossToPpm(cutLoss),
-      seed,
-    };
-    const figures = seed ? seedPoolFigures(seed, poolCents) : null;
-    if (figures && figures.poolCents <= 0) {
-      setError(t('seedPoolInvalid'));
-      return;
-    }
-    if (figures) setConfirm({ input, figures });
-    else await post(input);
+    if (request.figures) setConfirm({ input: request.input, figures: request.figures });
+    else await post(request.input);
   };
 
   const post = async (input: CreateRunInput) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     try {
       const res = await api.createRun(input);
@@ -141,6 +66,7 @@ export function CreateRunForm({
     } catch (err) {
       setError(errorText(err, t, 'fillErr'));
     } finally {
+      inFlight.current = false;
       setBusy(false);
       setConfirm(null);
     }
@@ -245,51 +171,7 @@ export function CreateRunForm({
         </div>
       </details>
 
-      <details>
-        <summary className="cursor-pointer text-xs text-muted-foreground">
-          {t('seedTitle')} · {t('optional')}
-        </summary>
-        <div className="mt-3 space-y-3">
-          <Field label={t('seedCash')}>
-            <Input value={seedCash} onChange={(e) => setSeedCash(e.target.value)} inputMode="decimal" className="w-40" />
-          </Field>
-          {seedRows.map((r, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <Input
-                aria-label={t('seedShares')}
-                className="w-20"
-                inputMode="numeric"
-                placeholder={t('seedShares')}
-                value={r.shares}
-                onChange={(e) => setRow(i, { shares: e.target.value })}
-              />
-              <Input
-                aria-label={t('seedBuyPrice')}
-                className="w-28"
-                inputMode="decimal"
-                placeholder={t('seedBuyPrice')}
-                value={r.buyPrice}
-                onChange={(e) => setRow(i, { buyPrice: e.target.value })}
-              />
-              <Input
-                aria-label={t('seedFilledOn')}
-                className="w-36"
-                type="date"
-                value={r.filledOn}
-                onChange={(e) => setRow(i, { filledOn: e.target.value })}
-              />
-              <Button
-                aria-label={t('seedRemoveRow')}
-                variant="danger"
-                onClick={() => setSeedRows((prev) => prev.filter((_, j) => j !== i))}
-              >
-                ✕
-              </Button>
-            </div>
-          ))}
-          <Button onClick={() => setSeedRows((prev) => [...prev, EMPTY_ROW])}>{t('seedAddRow')}</Button>
-        </div>
-      </details>
+      <CreateRunSeedFields cash={seedCash} onCash={setSeedCash} rows={seedRows} onRows={setSeedRows} />
 
       <div className="flex justify-end gap-2">
         <Button onClick={onCancel}>{t('cancel')}</Button>
