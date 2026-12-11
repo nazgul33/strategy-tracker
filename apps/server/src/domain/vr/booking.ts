@@ -1,4 +1,4 @@
-import { DomainError, type ISODate } from '@st/core'
+import { DomainError, isIsoDate, type ISODate } from '@st/core'
 import { centsFromUsd, feeCents, parseUsd } from '@st/core/money'
 import { vrBooks, type VrCashKind, type VrCashMove, type VrFill, type VrSplit } from '@st/strategies/value-rebalancing'
 import type { SplitHoldRepos } from '../run-split-hold'
@@ -17,12 +17,6 @@ export interface VrBookingDeps {
 
 const MAX_NOTE = 255
 const CASH_KINDS: readonly VrCashKind[] = ['open', 'deposit', 'withdraw', 'adjust']
-
-function isIsoDate(v: unknown): v is ISODate {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
-  const t = Date.parse(`${v}T00:00:00Z`)
-  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v
-}
 
 function usd(v: unknown, code: string): bigint {
   if (typeof v !== 'string') throw new DomainError(code)

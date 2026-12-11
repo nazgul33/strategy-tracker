@@ -1,5 +1,8 @@
 import { describe, test, expect } from 'bun:test'
-import { makeRunSplitFake } from './run-split-fakes'
+import { emptyState, type RunState } from '@st/core'
+import { makeRunSplitFake, runWriteOver } from './run-split-fakes'
+import { fakeRepos } from './booking-fakes'
+import { activeRun, makeCaptureFakes } from './wire-capture-fakes'
 import type { NewRunSplitAnswer } from '../src/domain/repo-types'
 
 const answer = (over: Partial<NewRunSplitAnswer> = {}): NewRunSplitAnswer => ({
@@ -67,5 +70,69 @@ describe('run split fake', () => {
     expect(await runSplitRepo.asked(1, '2027-03-14')).toBe(true)
     expect(await runSplitRepo.asked(2, '2027-03-14')).toBe(false)
     expect(await runSplitRepo.asked(1, '2027-03-15')).toBe(false)
+  })
+
+  describe('runWriteOver', () => {
+    const world = () => {
+      const log: string[] = []
+      const ledger: unknown[] = []
+      let state: RunState = { ...emptyState(2), cashCents: 100 }
+      const bucketRepo = {
+        async loadState(_runId: number) { return state },
+        async saveState(_runId: number, s: RunState) { log.push('state'); state = s },
+      }
+      const ledgerRepo = { async insert(l: unknown) { log.push('ledger'); ledger.push(l) } }
+      const run = runWriteOver(bucketRepo, ledgerRepo as never, ledger)
+      const entry = { runId: 1, kind: 'split', amountCents: 5, ref: '{}' } as const
+      return { log, ledger, bucketRepo, ledgerRepo, run, entry, cash: () => state.cashCents }
+    }
+
+    test('writes the ledger row before the state, as the real repository does', async () => {
+      const w = world()
+      await w.run.write(1, { ...emptyState(2), cashCents: 105 }, w.entry)
+      expect(w.log).toEqual(['ledger', 'state'])
+      expect(w.cash()).toBe(105)
+    })
+
+    test('a null ledger row writes the state alone', async () => {
+      const w = world()
+      await w.run.write(1, { ...emptyState(2), cashCents: 105 }, null)
+      expect(w.log).toEqual(['state'])
+      expect(w.ledger).toHaveLength(0)
+    })
+
+    test('a failing ledger insert leaves the state alone', async () => {
+      const w = world()
+      w.ledgerRepo.insert = async () => { throw new Error('ledger-down') }
+      await expect(w.run.write(1, { ...emptyState(2), cashCents: 105 }, w.entry)).rejects.toThrow('ledger-down')
+      expect(w.log).toEqual([])
+      expect(w.cash()).toBe(100)
+    })
+
+    test('a failing state save takes the ledger row back', async () => {
+      const w = world()
+      w.bucketRepo.saveState = async () => { throw new Error('db-down') }
+      await expect(w.run.write(1, { ...emptyState(2), cashCents: 105 }, w.entry)).rejects.toThrow('db-down')
+      expect(w.ledger).toHaveLength(0)
+      expect(w.cash()).toBe(100)
+    })
+  })
+
+  test('the booking and capture fixtures answer an MR split through insertWithState: the answer, the ledger row and the state', async () => {
+    const entry = (id: number) => ({ runId: 1, kind: 'split', amountCents: 1240, ref: `{"answerId":${id}}` })
+    const state = { ...emptyState(2), cashCents: 4242 }
+
+    const b = fakeRepos()
+    const bid = await b.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'SOXL', name: 'b', poolCents: 1000, costPpm: 10 })
+    const bAnswer = await b.repos.runSplitRepo.insertWithState(answer({ runId: bid }), state, (id) => ({ ...entry(id), runId: bid }))
+    expect(b._stores.runSplits.answers.map((r) => r.id)).toEqual([bAnswer])
+    expect(b._stores.ledger).toHaveLength(1)
+    expect((await b.repos.bucketRepo.loadState(bid)).cashCents).toBe(4242)
+
+    const c = makeCaptureFakes({ runs: [activeRun(1, 'SOXL')] })
+    const cAnswer = await c.repos.runSplitRepo.insertWithState(answer(), state, entry)
+    expect(cAnswer).toBeGreaterThan(0)
+    expect(c.ledger).toHaveLength(1)
+    expect(c.stateFor(1).cashCents).toBe(4242)
   })
 })

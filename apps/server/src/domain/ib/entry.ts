@@ -26,12 +26,6 @@ export const wouldBeFills = (fills: readonly NewIbFill[]): IbFillRow[] =>
   fills.map((f, n) => ({ ...f, dayPart: f.dayPart ?? 'close', id: ASSUMED_FILL_ID_BASE - fills.length + n, createdAt: '' }))
 export const MAX_NOTE = 255
 
-export function isIsoDate(v: unknown): v is ISODate {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
-  const t = Date.parse(`${v}T00:00:00Z`)
-  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v
-}
-
 export function usd(v: unknown, code: string): bigint {
   if (typeof v !== 'string') throw new DomainError(code)
   try {

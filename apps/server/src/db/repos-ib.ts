@@ -5,6 +5,7 @@ import { lightFields } from '../domain/ib/log-light'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { Db, DbOrTx } from './db-type'
 import { normTicker } from './repos-bars'
+import { isDuplicateKey } from './duplicate-key'
 import { getIbPendingRepo } from './repos-ib-pending'
 import { getIbSettleRepos, writeClosing } from './repos-ib-settle'
 import { getIbReverseRepo, rewriteReverseChanges } from './repos-ib-reverse'
@@ -35,12 +36,6 @@ const ibRunColumns = {
   firstBigPpm: s.ibRuns.firstBigPpm, midBigPpm: s.ibRuns.midBigPpm, ladderCoverPpm: s.ibRuns.ladderCoverPpm, ladderMaxRows: s.ibRuns.ladderMaxRows,
   holdReason: s.ibRuns.holdReason, assumeFrom: s.ibRuns.assumeFrom, reverseAboveTenths: s.ibRuns.reverseAboveTenths,
   reverseOnPrice: s.ibRuns.reverseOnPrice, closedOn: s.ibRuns.closedOn,
-}
-
-// drizzle wraps the driver error: the code and key name are on `.cause`.
-function isDuplicateKey(e: unknown, key: string): boolean {
-  const c = ((e as { cause?: unknown } | null)?.cause ?? e) as { code?: string; errno?: number; sqlMessage?: string; message?: string } | null
-  return (c?.code === 'ER_DUP_ENTRY' || c?.errno === 1062) && String(c?.sqlMessage ?? c?.message ?? '').includes(key)
 }
 
 export function getIbRepos(db: Db): IbRepos {

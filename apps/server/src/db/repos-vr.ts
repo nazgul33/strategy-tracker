@@ -2,6 +2,7 @@ import { eq, and, inArray, desc, exists, count } from 'drizzle-orm'
 import { VALUE_REBALANCING } from '@st/strategies/value-rebalancing'
 import * as s from './schema'
 import type { Db } from './db-type'
+import { isDuplicateKey } from './duplicate-key'
 import {
   VrNameTakenError,
   type SharedRunRepo, type VrCashRepo, type VrCycleRepo, type VrFillRepo, type VrPendingRepo, type VrPendingStatus, type VrRunRepo, type VrRunRow,
@@ -15,12 +16,6 @@ const sharedColumns = {
 const vrRunColumns = {
   ...sharedColumns, g: s.vrRuns.g, formula: s.vrRuns.formula, bandPpm: s.vrRuns.bandPpm,
   spendLimitPpm: s.vrRuns.spendLimitPpm, cycleDepositCents: s.vrRuns.cycleDepositCents, initialVCents: s.vrRuns.initialVCents,
-}
-
-// drizzle wraps the driver error: the code and key name are on `.cause`.
-function isDuplicateKey(e: unknown, key: string): boolean {
-  const c = ((e as { cause?: unknown } | null)?.cause ?? e) as { code?: string; errno?: number; sqlMessage?: string; message?: string } | null
-  return (c?.code === 'ER_DUP_ENTRY' || c?.errno === 1062) && String(c?.sqlMessage ?? c?.message ?? '').includes(key)
 }
 
 export function getVrRepos(db: Db) {

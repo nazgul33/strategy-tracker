@@ -1,4 +1,4 @@
-import { DomainError, type ISODate } from '@st/core'
+import { DomainError, isIsoDate, type ISODate } from '@st/core'
 import type { IbAssumedFlag } from './assumed'
 
 /** A day an accepted cycle end books as assumed, with its fills. */
@@ -74,12 +74,6 @@ export class IbEarlyLostError extends DomainError {
 export interface IbWriteAccept { acceptCycleEnd?: true | string; acceptEarlyLoss?: boolean; acceptCycleEndOn?: ISODate }
 
 const TOKEN = /^[0-9a-f]{12}$/
-const isDate = (v: unknown): v is ISODate => {
-  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
-  const t = Date.parse(`${v}T00:00:00Z`)
-  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v
-}
-
 /** The accepts of a request body: a token only as 12 lowercase hex characters (a bare `true` is not one), a day only as a date; a body that is not an object accepts nothing. */
 export function readAccept(body: unknown): IbWriteAccept {
   if (body === null || typeof body !== 'object') return {}
@@ -87,6 +81,6 @@ export function readAccept(body: unknown): IbWriteAccept {
   return {
     ...(typeof b.acceptCycleEnd === 'string' && TOKEN.test(b.acceptCycleEnd) ? { acceptCycleEnd: b.acceptCycleEnd } : {}),
     ...(b.acceptEarlyLoss === true ? { acceptEarlyLoss: true } : {}),
-    ...(isDate(b.acceptCycleEndOn) ? { acceptCycleEndOn: b.acceptCycleEndOn } : {}),
+    ...(isIsoDate(b.acceptCycleEndOn) ? { acceptCycleEndOn: b.acceptCycleEndOn } : {}),
   }
 }

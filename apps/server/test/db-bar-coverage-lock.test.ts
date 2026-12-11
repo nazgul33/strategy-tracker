@@ -2,7 +2,7 @@ import { describe, test, expect, beforeAll } from 'bun:test'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
-import { getBarRepos, deadlockBackoffMs, isDeadlock, isDuplicateKey } from '../src/db/repos-bars'
+import { getBarRepos, deadlockBackoffMs, isDeadlock } from '../src/db/repos-bars'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -82,15 +82,5 @@ describe('isDeadlock', () => {
     expect(isDeadlock({ errno: 1213 })).toBe(true)
     expect(isDeadlock({ cause: { code: 'ER_LOCK_DEADLOCK' } })).toBe(true)
     expect(isDeadlock(new Error('x'))).toBe(false)
-  })
-})
-
-describe('isDuplicateKey', () => {
-  test('recognises errno 1062 / ER_DUP_ENTRY directly and wrapped in cause, and nothing else', () => {
-    expect(isDuplicateKey({ errno: 1062 })).toBe(true)
-    expect(isDuplicateKey({ cause: { code: 'ER_DUP_ENTRY' } })).toBe(true)
-    expect(isDuplicateKey({ errno: 1213 })).toBe(false)
-    expect(isDuplicateKey(new Error('x'))).toBe(false)
-    expect(isDuplicateKey(null)).toBe(false)
   })
 })

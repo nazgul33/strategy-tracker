@@ -5,7 +5,8 @@ import type { Db, DbOrTx, Tx } from './db-type'
 import type { NewPendingSplit, NewPriceSplit, PriceSplitPendingRepo, PriceSplitRepo, PriceSplitRow, Ratio, SplitWrite } from '../domain/repo-types'
 import { sameRatio } from '../domain/split-calendar'
 import { adjustBarsBefore, adjustHistoryBefore } from './price-bar-adjust'
-import { deadlockBackoffMs, isDeadlock, isDuplicateKey, normTicker, SPLIT_BAR_CHUNK, upsertBarRows, type BarRow } from './repos-bars'
+import { isDuplicateKey } from './duplicate-key'
+import { deadlockBackoffMs, isDeadlock, normTicker, SPLIT_BAR_CHUNK, upsertBarRows, type BarRow } from './repos-bars'
 import { writeClosing } from './repos-ib-settle'
 
 const gcd = (a: bigint, b: bigint): bigint => (b === 0n ? a : gcd(b, a % b))

@@ -6,7 +6,7 @@ import type {
 import type { CaptureImageInsert } from '../src/db/repos-vision'
 import type { UnfrozenPendingRow, VisionReviewInsert, VisionReviewRow } from '../src/domain/vision-review'
 import { fakeCorrectionRepo } from './fake-corrections'
-import { makeRunSplitFake } from './run-split-fakes'
+import { makeRunSplitFake, runWriteOver } from './run-split-fakes'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
 
 // A pending row without a vision snapshot: the legacy shape (detectedAt null).
@@ -199,7 +199,7 @@ export function fakeRepos() {
       for (let i = visionReviews.length - 1; i >= 0; i--) if (visionReviews[i]!.captureId === captureId) visionReviews.splice(i, 1)
     },
   }
-  const runSplits = makeRunSplitFake()
+  const runSplits = makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, ledger))
   const cal = makeSplitCalendarFake()
   const priceSplits: PriceSplitRow[] = []
   const settings: Record<string, string> = {}
