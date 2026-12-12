@@ -8,13 +8,14 @@
  * Every expected price and count is computed here from the ledger of what the step booked, with the engine's exported functions
  * (e2e-ib-kit.ts); the steps from day 7 on live in e2e-ib-end.ts and e2e-ib-splits.ts.
  */
-import { prevTradingDay } from '../packages/calendar/src/index'
+import { prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { floorCents, roundDiv } from '../packages/core/src/money'
 import { reverseStarPrice } from '../packages/strategies/src/infinite-buying'
 import { t } from '../packages/telegram/src/i18n'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
+import { morning } from './e2e-ib-assumed-kit'
 import { checkIbEnd } from './e2e-ib-end'
 import { D, NAME, POOL_CENTS, SPLITS, TICKER, UNIT, joined, makeIbKit, px, row, usd, type IbKit } from './e2e-ib-kit'
 
@@ -31,12 +32,11 @@ export async function checkIb(c: E2eCtx, dayDeps: DayDeps, httpDeps: HttpDeps, s
   }
 }
 
-/** Runs the 04:30 job of `day` and returns the new messages about IBTQ and the job's counts. */
-async function morning(k: IbKit, day: string) {
-  k.clock(day, '04:30')
-  const before = k.texts().length
-  const counts: any = await k.job(day)
-  return { counts, msgs: k.texts().slice(before) }
+/** The 04:30 job of `day` (`morning` of e2e-ib-assumed-kit.ts: the new messages about IBTQ and the job's counts); it fails for no run, on every day. */
+async function dayJob(k: IbKit, day: ISODate) {
+  const res = await morning(k, day)
+  k.c.ok(res.counts.failed === 0, `${day}: the 04:30 job failed for no run: ${JSON.stringify(res.counts)}`)
+  return res
 }
 
 async function openAndFirstBuy(k: IbKit): Promise<void> {
@@ -58,11 +58,11 @@ async function openAndFirstBuy(k: IbKit): Promise<void> {
   c.ok(idle.plan.blocked === 'no-close' && idle.plan.orders.length === 0, 'before the first job no close is stored: the plan is blocked (no-close) and has no orders')
 
   // ---- 2. day 1, 04:30: the first buy at round_cent(R x 1.10), R the pre-market price
-  const day1 = await morning(k, D(1))
+  const day1 = await dayJob(k, D(1))
   const r1 = usd(k.PRE[D(1)]!)
   const big = roundDiv(r1 * 1_100_000n, 100_000_000n) * 100n
   const n1 = UNIT / big
-  c.ok(day1.counts.sent === 1 && day1.counts.failed === 0 && day1.msgs.length === 1, `the job sent one new message on day 1: ${JSON.stringify(day1.counts)}`)
+  c.ok(day1.counts.sent === 1 && day1.msgs.length === 1, `the job sent one new message on day 1: ${JSON.stringify(day1.counts)}`)
   const text1 = day1.msgs[0]!
   c.ok(px(big) === '$11.22' && text1.includes(row('buy', 'loc', 'main', n1, big)), `the message has the first-buy row: ${n1} sh @ ${px(big)} = round_cent(${px(r1)} x 1.10)`)
   c.ok(text1.includes(t('ib-ref-premarket', 'en', { price: px(r1) })) && !text1.includes(t('ib-provisional', 'en')), 'the message names the pre-market reference price and is not provisional')
@@ -82,7 +82,7 @@ async function halvesAndReverse(k: IbKit): Promise<void> {
   const { c } = k
   // ---- 3. day 2: first half (T 9.900) ---------------------------------------
   await k.book('buy', 99, '10.00', D(1))
-  const day2 = await morning(k, D(2))
+  const day2 = await dayJob(k, D(2))
   const e2 = k.at(D(2))
   const text2 = joined(day2.msgs)
   c.ok(day2.msgs.length === 1 && e2.text === '9.900' && text2.includes(t('ib-t-line', 'en', { t: '9.900', splits: SPLITS })) && text2.includes(t('ib-mode', 'en', { mode: t('ib-day-first-half', 'en') })),
@@ -95,7 +95,7 @@ async function halvesAndReverse(k: IbKit): Promise<void> {
   // ---- 4. day 3: second half, no average row ---------------------------------
   k.clock(D(2), '10:00')
   await k.book('buy', 10, '10.00', D(2))
-  const day3 = await morning(k, D(3))
+  const day3 = await dayJob(k, D(3))
   const text3 = joined(day3.msgs)
   c.ok(k.at(D(3)).text === '10.900' && text3.includes(t('ib-mode', 'en', { mode: t('ib-day-second-half', 'en') })) && text3.includes(t('ib-t-line', 'en', { t: '10.900', splits: SPLITS })),
     'day 3 message: second half, T 10.900')
@@ -106,7 +106,7 @@ async function halvesAndReverse(k: IbKit): Promise<void> {
   await k.book('buy', 85, '10.00', D(3))
   const e4 = k.at(D(4))
   c.ok(e4.b.shares === 194 && e4.text === '19.400', 'after the third buy T is 19.400, above N - 1 = 19')
-  const day4 = await morning(k, D(4))
+  const day4 = await dayJob(k, D(4))
   const text4 = joined(day4.msgs)
   const qs = (2n * BigInt(e4.b.shares)) / BigInt(SPLITS)
   c.ok(day4.msgs.length === 1 && text4.includes(row('sell', 'moc', 'reverse-sell', qs, null)) && !text4.split('\n').some((l) => l.startsWith(t('ib-side-buy', 'en') + ' ')),
@@ -117,7 +117,7 @@ async function halvesAndReverse(k: IbKit): Promise<void> {
 
   // The story books nothing for day 4: the day is settled as nothing filled, so its market-on-close sell is not assumed.
   await k.settle(D(4))
-  const day5 = await morning(k, D(5))
+  const day5 = await dayJob(k, D(5))
   const text5 = joined(day5.msgs)
   const closes5 = [prevTradingDay(D(1)), D(1), D(2), D(3), D(4)].map((d) => k.close(d))
   const star5 = reverseStarPrice(closes5)
@@ -137,7 +137,7 @@ async function backToNormalAndLateFill(k: IbKit): Promise<void> {
   await k.book('sell', 19, '9.60', D(5))
   const e6 = k.at(D(6))
   c.ok(e6.b.shares === 175 && e6.text === '17.500' && k.close(D(5)) * 1_000_000n > e6.b.avg * 850_000n, `after the sell T is ${e6.text} (19 or less) and the close ${px(k.close(D(5)))} is above ${px(e6.b.avg)} x 0.85`)
-  const day6 = await morning(k, D(6))
+  const day6 = await dayJob(k, D(6))
   const text6 = joined(day6.msgs)
   const p6 = (await k.detail()).plan
   c.ok(day6.msgs.length === 1 && p6.mode === 'normal' && p6.kind === 'second-half' && p6.reverseDay === 0
