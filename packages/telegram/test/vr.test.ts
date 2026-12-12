@@ -54,6 +54,21 @@ describe('renderVrCycle', () => {
     expect(renderVrCycle({ ...VIEW, vKept: true }, 'en')[0]).toContain('V kept from the last cycle: the formula gave zero or less.')
   })
 
+  test('a short cycle and a re-anchored one say when the next is due, after the books and before the ladder', () => {
+    const short = renderVrCycle({ ...VIEW, schedule: { kind: 'short', nextDueOn: '2027-01-04' } }, 'en')[0]!
+    expect(short).toContain('Deposit booked for this cycle: $250.00\nThis cycle is short: the next one is due on 2027-01-04, on the original schedule.\nBuy 3 rungs')
+    const moved = renderVrCycle({ ...VIEW, vKept: true, schedule: { kind: 'reanchored', nextDueOn: '2027-01-18' } }, 'en')[0]!
+    expect(moved).toContain('V kept from the last cycle: the formula gave zero or less.\nThe schedule restarted today; the next cycle is due on 2027-01-18.\nBuy 3 rungs')
+    expect(short).not.toContain('restarted')
+    expect(moved).not.toContain('short')
+    for (const schedule of [null, undefined]) expect(renderVrCycle({ ...VIEW, schedule }, 'en')).toEqual([EN_CYCLE])
+    for (const kind of ['short', 'reanchored'] as const) {
+      const ko = renderVrCycle({ ...VIEW, schedule: { kind, nextDueOn: '2027-01-04' } }, 'ko')[0]!
+      expect(ko).toContain('2027-01-04')
+      expect(ko).not.toContain('{')
+    }
+  })
+
   test('the instruction replaces the ladder when the run holds no shares', () => {
     const text = renderVrCycle({ ...VIEW, shares: 0, buy: [], sell: [], instruction: { shares: 100, targetCents: 520943 } }, 'en')[0]!
     expect(text).toContain('No shares held, so this cycle has no ladder.')

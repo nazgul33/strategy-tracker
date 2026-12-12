@@ -35,12 +35,24 @@ export const VR_CATALOG: Record<string, MsgEntry> = {
     en: 'VR run error — the Value Rebalancing runs could not be loaded this morning; mean-reversion runs were processed as usual.',
     ko: 'VR 런 오류 — 오늘 아침 Value Rebalancing 런 목록을 불러오지 못했습니다. 평균 회귀 런은 평소대로 처리했습니다.',
   },
+  'vr-cycle-held-overdue': {
+    en: 'The cycle step has been due since {due}. If it is still held on {reanchor}, the schedule restarts from the day it clears, and the deposits of the skipped cycles are not booked.',
+    ko: '사이클 진행 예정일은 {due}였습니다. {reanchor}에도 보류 중이면 보류가 풀린 날부터 일정이 다시 시작되며, 건너뛴 사이클의 입금은 반영되지 않습니다.',
+  },
+  'vr-cycle-reanchored': {
+    en: 'The schedule restarted today; the next cycle is due on {next}.',
+    ko: '일정이 오늘부터 다시 시작되었습니다. 다음 사이클은 {next}에 시작합니다.',
+  },
+  'vr-cycle-short': {
+    en: 'This cycle is short: the next one is due on {next}, on the original schedule.',
+    ko: '이번 사이클은 기간이 짧습니다. 다음 사이클은 원래 일정대로 {next}에 시작합니다.',
+  },
   'vr-cycle-held': {
-    en: '{name}  {ticker} — VR: screenshot fills waiting to be confirmed: {n}. This morning\'s cycle step is held; orders already placed still stand. Confirm or reject the waiting fills on the run\'s Pending tab; a later morning run continues once none are waiting.',
-    ko: '{name}  {ticker} — VR: 확인을 기다리는 스크린샷 체결: {n}건. 오늘 아침 사이클 진행을 보류했으며, 이미 낸 주문은 그대로 유효합니다. 런 페이지의 \'확인 대기\' 탭에서 대기 중인 체결을 확인하거나 반려하세요. 대기 중인 체결이 없으면 이후 아침 실행에서 이어서 진행합니다.',
+    en: '{name}  {ticker} — VR: screenshot fills waiting to be confirmed: {n}. This morning\'s cycle step is held; orders already placed still stand. Confirm or reject the waiting fills on the run\'s Pending tab; a later morning run continues once none are waiting. Once nothing waits, \'Run morning pipeline\' in the web app continues today.',
+    ko: '{name}  {ticker} — VR: 확인을 기다리는 스크린샷 체결: {n}건. 오늘 아침 사이클 진행을 보류했으며, 이미 낸 주문은 그대로 유효합니다. 런 페이지의 \'확인 대기\' 탭에서 대기 중인 체결을 확인하거나 반려하세요. 대기 중인 체결이 없으면 이후 아침 실행에서 이어서 진행합니다. 대기 항목이 모두 없어지면 웹 앱에서 \'아침 파이프라인 실행\'을 눌러 오늘 바로 이어서 진행할 수 있습니다.',
   },
   'vr-cycle-held-question': {
-    en: '{name}  {ticker} — VR: a screenshot sent on Telegram is still waiting for its strategy, so this morning\'s cycle step is held; orders already placed still stand. Choose a strategy there (a screenshot expires 24 hours after it was sent); a later morning run continues once none is waiting.',
-    ko: '{name}  {ticker} — VR: 텔레그램으로 보낸 스크린샷이 아직 전략 선택을 기다리고 있어 오늘 아침 사이클 진행을 보류했으며, 이미 낸 주문은 그대로 유효합니다. 텔레그램에서 전략을 선택하세요(스크린샷은 보낸 지 24시간 뒤 만료됩니다). 기다리는 스크린샷이 없으면 이후 아침 실행에서 이어서 진행합니다.',
+    en: '{name}  {ticker} — VR: a screenshot sent on Telegram is still waiting for its strategy, so this morning\'s cycle step is held; orders already placed still stand. Choose a strategy there (a screenshot expires 24 hours after it was sent); a later morning run continues once none is waiting. Once nothing waits, \'Run morning pipeline\' in the web app continues today.',
+    ko: '{name}  {ticker} — VR: 텔레그램으로 보낸 스크린샷이 아직 전략 선택을 기다리고 있어 오늘 아침 사이클 진행을 보류했으며, 이미 낸 주문은 그대로 유효합니다. 텔레그램에서 전략을 선택하세요(스크린샷은 보낸 지 24시간 뒤 만료됩니다). 기다리는 스크린샷이 없으면 이후 아침 실행에서 이어서 진행합니다. 대기 항목이 모두 없어지면 웹 앱에서 \'아침 파이프라인 실행\'을 눌러 오늘 바로 이어서 진행할 수 있습니다.',
   },
 }

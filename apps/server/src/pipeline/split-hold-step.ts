@@ -10,6 +10,7 @@ import { splitRunView } from '../wire/split-hold-text'
 import type { CheckedClose } from './close'
 import type { DayDeps } from './day'
 import { notifyDay } from './notify'
+import { sendVrNoticeOnce } from './vr-day-notices'
 
 /** What the hold step found: the hold the run is still under (null: none), and the answers and splits its rule read, for the close read through them. */
 export interface HoldStep {
@@ -62,10 +63,15 @@ export async function holdStep(deps: DayDeps, run: SplitRunRef, today: ISODate):
   return loaded
 }
 
-/** The line a held run's morning message is: that it is held for the split and how to answer; sent as its own notice for the run. */
-export async function sendHeldLine(deps: DayDeps, run: SplitRunRef, hold: HeldSplit, kind: string): Promise<void> {
+/**
+ * The line a held run's morning message is: that it is held for the split and how to answer; sent as its own notice for the run. A VR run
+ * gets it once a day (`vr-split-held` day notice, put when the line was recorded); a mean reversion run's line goes out on every run.
+ */
+export async function sendHeldLine(deps: DayDeps, run: SplitRunRef, hold: HeldSplit, kind: string, today: ISODate = deps.today()): Promise<void> {
   const view = await splitRunView(answerRepos(deps), run, hold)
-  await notifyDay(deps, run.id, renderSplitHoldDigestLine(view, deps.digestLang), kind)
+  const text = renderSplitHoldDigestLine(view, deps.digestLang)
+  if (run.strategy === 'vr') await sendVrNoticeOnce(deps, run.id, today, 'vr-split-held', text)
+  else await notifyDay(deps, run.id, text, kind)
 }
 
 /** A paused run is asked (or answered by itself) and planned nothing; a failure is logged and goes no further. */

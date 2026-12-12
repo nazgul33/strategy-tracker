@@ -110,10 +110,11 @@ describeIf('db integration: value rebalancing repositories', () => {
     const first = await repos.vrCycleRepo.open(newCycle(runId, 1), null)
     expect((await repos.vrCycleRepo.listForRun(runId)).map((c) => c.seq)).toEqual([1, 2])
     const latest = (await repos.vrCycleRepo.latest(runId))!
-    expect(latest).toMatchObject({ id: second, seq: 2, prevClose: 1_234_500n, evalCents: 900_000, poolBeforeCents: 200_000, depositCents: 7_000, vKept: true, formula: 'skill', g: 10 })
-    expect((await repos.vrCycleRepo.listForRun(runId))[0]).toMatchObject({ id: first, prevClose: null, evalCents: null, poolBeforeCents: null, vKept: false })
+    expect(second).toEqual(latest)
+    expect(latest).toMatchObject({ id: second.id, seq: 2, prevClose: 1_234_500n, evalCents: 900_000, poolBeforeCents: 200_000, depositCents: 7_000, vKept: true, formula: 'skill', g: 10 })
+    expect((await repos.vrCycleRepo.listForRun(runId))[0]).toMatchObject({ id: first.id, prevClose: null, evalCents: null, poolBeforeCents: null, vKept: false })
     const moves = await repos.vrCashRepo.listForRun(runId)
-    expect(moves.filter((m) => m.kind === 'deposit').map((m) => m.cycleId)).toEqual([second])
+    expect(moves.filter((m) => m.kind === 'deposit').map((m) => m.cycleId)).toEqual([second.id])
   })
 
   test('openFillId round-trips and the column defaults to 0', async () => {

@@ -75,7 +75,9 @@ export function getVrRepos(db: Db) {
         const [res] = await tx.insert(s.vrCycles).values(cycle)
         const cycleId = res.insertId
         if (deposit) await tx.insert(s.vrCashMoves).values({ ...deposit, cycleId })
-        return cycleId
+        const [row] = await tx.select().from(s.vrCycles).where(eq(s.vrCycles.id, cycleId))
+        if (!row) throw new Error('cycle missing after open')
+        return row
       })
     },
   } satisfies VrCycleRepo

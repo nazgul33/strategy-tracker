@@ -34,9 +34,9 @@ The VR step runs inside the morning pipeline (07:30 New York, Monday to Friday; 
 0. A split of the ticker that no answer covers holds the run: it is asked once (or, holding no shares, answered by itself), the held line goes out (`split-hold-digest-line`, kind `vr-split-held`) and the run counts as completed, before any close is fetched.
 1. It fetches the ticker's last close whatever is due ([`fetchClose`](../../shared/prices-and-closes.md#the-last-close-of-a-ticker) says when a close is usable and that it is stored, so a ticker only VR uses has closes for its page).
 2. Under the run lock it reads the run again (a run paused, closed or given new settings since the list is honoured: one that is no longer active is left alone) and decides (next section), writing the cycle row and its deposit.
-3. It sends the message after the lock is released (the lock is not reentrant).
+3. It sends the message after the lock is released (the lock is not reentrant): the hold messages and a cycle's message once a day through a day notice ([once a day](#the-messages-go-out-once-a-day)), the buy instruction every run.
 
-A run that throws sends `vr-warn-run-error` and counts as failed; the next run goes on. A held run and a run with nothing due count as completed; a run that needs a close it does not have counts as failed. The pipeline answers `data-error` only when at least one run failed and no run of either strategy completed. A second run of the pipeline on the same day (`POST /api/trigger/morning`) sends the buy instruction and the hold message again, and never opens a second cycle.
+A run that throws sends `vr-warn-run-error` and counts as failed; the next run goes on. A held run and a run with nothing due count as completed; a run that needs a close it does not have counts as failed. The pipeline answers `data-error` only when at least one run failed and no run of either strategy completed. A second run of the pipeline on the same day (`POST /api/trigger/morning`) sends the buy instruction again, sends neither the hold message nor the held line a second time, and never opens a second cycle.
 - Code: `apps/server/src/pipeline/vr-day.ts` (`processVrRuns`, `processVrRun`), `apps/server/src/pipeline/day.ts` (`morningPipeline`), `apps/server/src/pipeline/close.ts` (`fetchClose`, `fetchCloseOutcome`), `apps/server/src/pipeline/wire.ts` (`startJobs`)
 - Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-schedule.test.ts`, `apps/server/test/vr-day-split-hold.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Server: Morning job)
@@ -45,16 +45,22 @@ A run that throws sends `vr-warn-run-error` and counts as failed; the next run g
 Read under the run lock from the run's hold, fills, cash movements, latest cycle, number of waiting fills and open Telegram questions; the first that holds:
 0. A split no answer covers (read again here: the close fetch may have recorded one) → `vr-split-held`, the held line; no books and no close are read. Otherwise the close is read through the run's answers (C9: [closes through an answer](../../shared/run-split-holds.md#closes-through-an-answer)) and the books through them too.
 1. No cycle yet: held (see [the hold](capture.md#waiting-fills-hold-the-next-cycle-step)) → the hold message; no usable close → the data-error message; no share (`shares <= 0`) → the buy instruction with the initial stock amount as target; otherwise cycle 1 opens.
-2. The latest cycle started today or later → nothing (so a cycle never opens twice on one day).
-3. Not due and shares held → nothing.
-4. Held → the hold message.
-5. No usable close → `vr-warn-data-error`.
-6. Not due (and no share) → the buy instruction with the cycle's V as target.
-7. Due → the next cycle opens.
+2. The latest cycle is not due and no `vr-cycle` day notice records the cycle started on its `startDate` (a crash, or a notice that could not be recorded) → the cycle's message again, from the stored row; with no usable close nothing is sent, and no warning (the books are read and nothing is written).
+3. The latest cycle started today or later → nothing (so a cycle never opens twice on one day).
+4. Not due and shares held → nothing.
+5. Held → the hold message; a held due step also carries `dueOn` (the scheduled start + 14) and `reanchorOn` (+ 28), which the message names once today is past `dueOn`.
+6. No usable close → `vr-warn-data-error`.
+7. Not due (and no share) → the buy instruction with the cycle's V as target.
+8. Due → the next cycle opens (`vrCycleRepo.open` answers the inserted row, which the decision carries).
 
-The outcomes are `vr-buy`, `vr-cycle`, `vr-held`, `vr-split-held`, `needs-close` and nothing; the hold is checked before the close, so a held run with a stale close gets the hold message only. Nothing is written but a cycle row and its deposit movement.
+The outcomes are `vr-buy`, `vr-cycle`, `vr-held`, `vr-split-held`, `needs-close` and nothing; the hold is checked before the close, so a held run with a stale close gets the hold message only. Nothing is written but a cycle row and its deposit movement. A cycle message is rendered with `schedule`: `short` when the cycle started after its scheduled start (the next is due on the original schedule, scheduled start + 14), `reanchored` when its scheduled start is past the previous cycle's + 14 (the next is due on its scheduled start + 14), nothing for an on-time cycle. A cycle the run opened with shares but that now holds none shows the buy instruction in place of the ladder.
 - Code: `apps/server/src/pipeline/vr-day.ts` (`decide`, `Decision`, `Held`, `SplitHeld`, `NEEDS_CLOSE`)
 - Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-hold.test.ts`, `apps/server/test/vr-day-split-hold.test.ts`
+
+## The messages go out once a day
+A run's `vr-held` message (the waiting-fills or question hold) and `vr-split-held` line go out once per run and New York day, and a cycle's message once per cycle, through `sendVrNoticeOnce`: under the run's lock it reads `vrDayNoticeRepo.has(run, day, kind)`, sends when the row is not there and puts the row only when the broadcast recorded at least one copy (`recorded > 0`), so a notice that reached no record is sent again by the next run. The day of a held message is today; the day of a cycle message is the cycle's `startDate` (the migration marked every cycle open before the deploy). A re-send after a split answer (`sendVrLadderAgain`) passes `force` and records the cycle again. The buy instruction has no mark. The mean-reversion held line (`split-held`) is not guarded.
+- Code: `apps/server/src/pipeline/vr-day-notices.ts` (`sendVrNoticeOnce`, `scheduleOf`, `storedScheduleOf`), `apps/server/src/pipeline/vr-day.ts` (`processVrRun`, `decide`), `apps/server/src/pipeline/split-hold-step.ts` (`sendHeldLine`)
+- Tests: `apps/server/test/vr-day-hold.test.ts`, `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-split-hold.test.ts`
 
 ## Cycle 1
 Cycle 1 opens on the first morning that finds shares held, nothing waiting and a usable close. Its row: `seq` 1, scheduled start and start date today, V the initial stock amount, the band of that V with the run's `bandPpm`, opening shares and opening Pool the books of that moment, the buy budget `Pool × spendLimitPpm`, the buy and sell lots of the opening shares, `prev_close`, `eval_cents` and `pool_before_cents` null, the run's G and formula, deposit 0 and no deposit movement whatever the setting (the opening cash is the first money in; deposits start with cycle 2), and `open_fill_id` the highest fill id of the run (0 for none).
@@ -63,11 +69,11 @@ Cycle 1 opens on the first morning that finds shares held, nothing waiting and a
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Starting a run)
 
 ## Rolling a cycle and the schedule
-A cycle lasts 14 calendar days (`VR_CYCLE_DAYS`) from its scheduled start: it shows as ending on scheduled start + 13 and the next is due on scheduled start + 14 (`cycleDue`: today on or after it). The job runs on trading days only, so a due day that is a holiday opens on the next trading day, and the schedule stays anchored: the new cycle's scheduled start is the previous one + 14 (`nextScheduledStart`), not the day it opened. When today is 28 or more days after the previous scheduled start (the job ran 14 or more days past due: the server was down, the run paused or held), it rolls once and re-anchors on today.
+A cycle lasts 14 calendar days (`VR_CYCLE_DAYS`) from its scheduled start: it shows as ending on scheduled start + 13 and the next is due on scheduled start + 14 (`cycleDue`: today on or after it). The job runs on trading days only, so a due day that is a holiday opens on the next trading day, and the schedule stays anchored: the new cycle's scheduled start is the previous one + 14 (`nextScheduledStart`), not the day it opened. When today is 28 or more days after the previous scheduled start (the job ran 14 or more days past due: the server was down, the run paused or held), it rolls once and re-anchors on today. A hold past the due day names both days (`vr-cycle-held-overdue`: the step has been due since the due day; held still on the re-anchor day, the schedule restarts from the day it clears and the deposits of the skipped cycles are not booked), a roll under the anchor says the cycle is short (`vr-cycle-short`) and a re-anchored roll says the schedule moved (`vr-cycle-reanchored`).
 
 At the roll, with C the usable close and the books as of then: `E = roundDiv(shares × C, 100)` cents; next V from the Pool before the deposit (next section); D the run's `cycleDepositCents`; the opening Pool is `Pool + D`; the band comes from the new V, and the buy budget from the opening Pool. The row records `prev_close` C, `eval_cents` E, `pool_before_cents`, G, formula, `deposit_cents` D, `v_kept`, the opening shares, the lots and `open_fill_id` (the highest fill id). One transaction writes the cycle row and, when D is not 0, a cash movement of kind `deposit` (D > 0) or `withdraw` (D < 0) dated today and carrying the cycle's id.
 - Code: `packages/strategies/src/value-rebalancing.ts` (`cycleDue`, `nextScheduledStart`, `VR_CYCLE_DAYS`), `apps/server/src/pipeline/vr-day.ts` (`decide`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`), `apps/server/src/domain/vr/view.ts` (`cycleView`)
-- Tests: `apps/server/test/vr-day-schedule.test.ts`, `apps/server/test/vr-day.test.ts`
+- Tests: `apps/server/test/vr-day-schedule.test.ts`, `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-hold.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Each cycle)
 
 ## Next V

@@ -66,9 +66,10 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     async open(cycle: NewVrCycle, deposit: Omit<NewVrCashMove, 'cycleId'> | null) {
       if (cycles.some((c) => c.runId === cycle.runId && c.seq === cycle.seq)) throw new Error('duplicate (runId, seq)')
       const id = nextId(cycles)
-      cycles.push({ ...cycle, id, createdAt: FAKE_CREATED_AT })
+      const row = { ...cycle, id, createdAt: FAKE_CREATED_AT }
+      cycles.push(row)
       if (deposit) cash.push({ ...deposit, cycleId: id, id: nextId(cash), createdAt: FAKE_CREATED_AT })
-      return id
+      return { ...row }
     },
   } satisfies VrCycleRepo
 
