@@ -4,7 +4,7 @@ import {
   VrNameTakenError,
   type NewVrCashMove, type NewVrCycle, type NewVrFill, type NewVrRun, type SharedRunRepo, type SharedRunRow, type VrCashMoveRow, type VrCashPatch,
   type VrCashRepo, type VrCycleRepo, type VrCycleRow, type VrFillPatch, type VrFillRepo, type VrFillRow, type VrPendingPatch, type VrPendingRepo, type VrPendingRow, type VrPendingStatus, type NewVrPending,
-  type VrRepos, type VrRunRepo, type VrRunRow, type VrDayNoticeRepo, type VrDayNoticeKind, type VrIdempotencyRepo, type VrIdempotencyRow,
+  type VrRepos, type VrRunRepo, type VrRunRow, type VrDayNoticeRepo, type VrDayNoticeKind, type VrIdempotencyRepo, type VrIdempotencyRow, type VrIdempotencyWrite,
 } from '../src/domain/vr/repo-types'
 import type { ISODate } from '@st/core'
 import type { VrSettings } from '@st/strategies/value-rebalancing'
@@ -76,7 +76,12 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
   const vrFillRepo = {
     async listForRun(runId: number) { return fills.filter((f) => f.runId === runId).sort(byDateThenId((f) => f.filledOn)).map((f) => ({ ...f })) },
     async get(runId: number, id: number) { const f = fills.find((x) => x.id === id && x.runId === runId); return f ? { ...f } : null },
-    async insert(f: NewVrFill) { const id = nextId(fills); fills.push({ ...f, orderPrice: f.orderPrice ?? null, id, createdAt: FAKE_CREATED_AT }); return id },
+    async insert(f: NewVrFill, idem?: VrIdempotencyWrite) {
+      const id = nextId(fills)
+      fills.push({ ...f, orderPrice: f.orderPrice ?? null, id, createdAt: FAKE_CREATED_AT })
+      if (idem) idempotency.push({ runId: f.runId, key: idem.key, route: idem.route, bodyHash: idem.bodyHash, entityId: id, createdAt: new Date() })
+      return id
+    },
     async update(runId: number, id: number, p: VrFillPatch) {
       const f = fills.find((x) => x.id === id && x.runId === runId)
       if (f) Object.assign(f, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn }, p.orderPrice === undefined ? {} : { orderPrice: p.orderPrice })
@@ -90,7 +95,12 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
   const vrCashRepo = {
     async listForRun(runId: number) { return cash.filter((m) => m.runId === runId).sort(byDateThenId((m) => m.movedOn)).map((m) => ({ ...m })) },
     async get(runId: number, id: number) { const m = cash.find((x) => x.id === id && x.runId === runId); return m ? { ...m } : null },
-    async insert(m: NewVrCashMove) { const id = nextId(cash); cash.push({ ...m, id, createdAt: FAKE_CREATED_AT }); return id },
+    async insert(m: NewVrCashMove, idem?: VrIdempotencyWrite) {
+      const id = nextId(cash)
+      cash.push({ ...m, id, createdAt: FAKE_CREATED_AT })
+      if (idem) idempotency.push({ runId: m.runId, key: idem.key, route: idem.route, bodyHash: idem.bodyHash, entityId: id, createdAt: new Date() })
+      return id
+    },
     async update(runId: number, id: number, p: VrCashPatch) {
       const m = cash.find((x) => x.id === id && x.runId === runId)
       if (m) Object.assign(m, { amountCents: p.amountCents, movedOn: p.movedOn, note: p.note })

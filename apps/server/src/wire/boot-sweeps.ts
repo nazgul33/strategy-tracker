@@ -1,5 +1,6 @@
 import { CHOICE_TTL_MS } from '../domain/capture-choice'
 import type { CaptureChoiceRepo } from '../domain/capture-choice'
+import { sweepVrIdempotency } from '../domain/vr/idempotency'
 import { refreezeKept, type UnfrozenPendingRow, type VisionReviewInsert } from '../domain/vision-review'
 
 const SIM_DRAFT_MAX_AGE_DAYS = 7
@@ -10,6 +11,7 @@ type BootSweepRepos = {
   visionReviewRepo: { listUnfrozenKept(): Promise<UnfrozenPendingRow[]>; insertIgnore(row: VisionReviewInsert): Promise<void> }
   captureChoiceRepo: Pick<CaptureChoiceRepo, 'deleteOlderThan' | 'requeueUnfinished'>
   ibDayLogRepo: { sweepPendingDelivery(): Promise<number> }
+  vrIdempotencyRepo?: { sweep(olderThan: Date): Promise<number> }
 }
 
 // Housekeeping must never keep the server from booting: each step logs its own
@@ -20,7 +22,7 @@ type BootSweepRepos = {
 // screenshots parked longer than their 24 hours (its unanswered counts are returned, per chat, for the caller to report once the bot
 // exists; a failing sweep returns none), then every IB orders message still `pending`, which the server that began it never finished
 // (it is marked `none`), and last every claimed photo whose take-in never finished (its per-chat counts are returned
-// for the caller to tell and ask about once the bot exists).
+// for the caller to tell and ask about once the bot exists), and then the VR idempotency keys older than 24 hours.
 export async function runBootSweeps(repos: BootSweepRepos, now: Date): Promise<{ expiredChoices: { chatId: string; unanswered: number }[]; requeued: { chatId: string; count: number }[] }> {
   try {
     const swept = await repos.simRepo.sweepDrafts(new Date(now.getTime() - SIM_DRAFT_MAX_AGE_DAYS * 86_400_000))
@@ -61,6 +63,10 @@ export async function runBootSweeps(repos: BootSweepRepos, now: Date): Promise<{
     if (n) console.log(`[main] re-queued ${n} unfinished screenshot(s)`)
   } catch (e) {
     console.error('[main] screenshot re-queue failed (continuing):', e)
+  }
+  if (repos.vrIdempotencyRepo) {
+    const n = await sweepVrIdempotency(repos.vrIdempotencyRepo, now)
+    if (n > 0) console.log(`[main] swept ${n} VR idempotency key(s) older than 24 hours`)
   }
   return { expiredChoices, requeued }
 }

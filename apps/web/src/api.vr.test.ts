@@ -72,6 +72,14 @@ describe('VrApi verbs, URLs and bodies', () => {
     expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');
   });
 
+  test('addFill and addCash send the Idempotency-Key header only when given a key', async () => {
+    const { calls, api } = recorder();
+    await api.addFill(5, FILL, { idempotencyKey: 'k-1' });
+    await api.addFill(5, FILL);
+    await api.addCash(5, { kind: 'deposit', amountCents: 1, movedOn: '2026-12-02' }, { idempotencyKey: 'k-2' });
+    expect(calls.map((c) => new Headers(c.init?.headers).get('idempotency-key'))).toEqual(['k-1', null, 'k-2']);
+  });
+
   test('GETs resolve to the parsed body', async () => {
     const { api } = recorder(200, [{ id: 5 }]);
     await expect(api.listRuns()).resolves.toEqual([{ id: 5 }] as never);

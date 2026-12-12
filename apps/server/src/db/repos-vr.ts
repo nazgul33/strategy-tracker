@@ -88,9 +88,16 @@ export function getVrRepos(db: Db) {
       const rows = await db.select().from(s.vrFills).where(and(eq(s.vrFills.id, id), eq(s.vrFills.runId, runId)))
       return rows[0] ?? null
     },
-    async insert(f) {
-      const [res] = await db.insert(s.vrFills).values(f)
-      return res.insertId
+    async insert(f, idem?) {
+      if (!idem) {
+        const [res] = await db.insert(s.vrFills).values(f)
+        return res.insertId
+      }
+      return db.transaction(async (tx) => {
+        const [res] = await tx.insert(s.vrFills).values(f)
+        await tx.insert(s.vrIdempotencyKeys).values({ runId: f.runId, idemKey: idem.key, route: idem.route, bodyHash: idem.bodyHash, entityId: res.insertId })
+        return res.insertId
+      })
     },
     async update(runId, id, p) {
       await db.update(s.vrFills)
@@ -108,9 +115,16 @@ export function getVrRepos(db: Db) {
       const rows = await db.select().from(s.vrCashMoves).where(and(eq(s.vrCashMoves.id, id), eq(s.vrCashMoves.runId, runId)))
       return rows[0] ?? null
     },
-    async insert(m) {
-      const [res] = await db.insert(s.vrCashMoves).values(m)
-      return res.insertId
+    async insert(m, idem?) {
+      if (!idem) {
+        const [res] = await db.insert(s.vrCashMoves).values(m)
+        return res.insertId
+      }
+      return db.transaction(async (tx) => {
+        const [res] = await tx.insert(s.vrCashMoves).values(m)
+        await tx.insert(s.vrIdempotencyKeys).values({ runId: m.runId, idemKey: idem.key, route: idem.route, bodyHash: idem.bodyHash, entityId: res.insertId })
+        return res.insertId
+      })
     },
     async update(runId, id, p) {
       await db.update(s.vrCashMoves)

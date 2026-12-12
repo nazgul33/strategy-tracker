@@ -223,4 +223,23 @@ describeIf('db integration: value rebalancing repositories', () => {
     expect(await repos.vrIdempotencyRepo.get(runId, 'fresh')).not.toBeNull()
     expect(await repos.vrIdempotencyRepo.sweep(new Date('2021-01-01T00:00:00Z'))).toBe(0)
   })
+
+  test('the key row and the fill commit together; a failing fill insert leaves no key', async () => {
+    const runId = await repos.vrRunRepo.create(newVr())
+    const fill = { runId, side: 'buy' as const, shares: 10, price: 451_500n, fee: 3, filledOn: '2026-11-04', source: 'manual' as const }
+    const fillId = await repos.vrFillRepo.insert(fill, { key: 'fill-key', route: 'fill', bodyHash: 'c'.repeat(64) })
+    expect(await repos.vrIdempotencyRepo.get(runId, 'fill-key')).toMatchObject({ route: 'fill', bodyHash: 'c'.repeat(64), entityId: fillId })
+    const cashId = await repos.vrCashRepo.insert({ runId, kind: 'deposit', amountCents: 5_000, movedOn: '2026-11-05', note: null, cycleId: null }, { key: 'cash-key', route: 'cash', bodyHash: 'd'.repeat(64) })
+    expect(await repos.vrIdempotencyRepo.get(runId, 'cash-key')).toMatchObject({ route: 'cash', entityId: cashId })
+
+    const fills = async () => Number((await selectRows<{ n: number }>(sql`SELECT COUNT(*) AS n FROM vr_fills WHERE run_id = ${runId}`))[0]!.n)
+    const before = await fills()
+    await expect(repos.vrFillRepo.insert({ ...fill, shares: null as unknown as number }, { key: 'lost-key', route: 'fill', bodyHash: 'e'.repeat(64) })).rejects.toThrow()
+    expect(await fills()).toBe(before)
+    expect(await repos.vrIdempotencyRepo.get(runId, 'lost-key')).toBeNull()
+
+    // the key row failing (a key this run already stores) rolls the fill back too
+    await expect(repos.vrFillRepo.insert(fill, { key: 'fill-key', route: 'fill', bodyHash: 'c'.repeat(64) })).rejects.toThrow()
+    expect(await fills()).toBe(before)
+  })
 })
