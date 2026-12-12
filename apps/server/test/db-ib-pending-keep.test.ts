@@ -126,6 +126,17 @@ describeIf('db integration: IB decisions write a record and can keep the screens
     throw new Error('no transaction reached LOCK WAIT within 5 s')
   }
 
+  /** Polls until `n` transactions wait for a row lock at once (any table), same cadence and limit as `waitForLockWait`. */
+  async function waitForLockWaits(n: number): Promise<void> {
+    const deadline = Date.now() + 5000
+    while (Date.now() < deadline) {
+      const [rows] = await db.execute(sql`SELECT COUNT(*) AS n FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'`) as unknown as [{ n: number | string }[]]
+      if (Number(rows[0]!.n) >= n) return
+      await new Promise((resolve) => setTimeout(resolve, 150))
+    }
+    throw new Error(`fewer than ${n} transactions reached LOCK WAIT within 5 s`)
+  }
+
   /** A kept screenshot with one decided row; a discard holds its image row open while `decide` runs on the second row, then commits and deletes both. */
   async function raceWithDiscard(decide: (run: number, cap: number, id: number) => Promise<unknown>) {
     const run = await newRun()
@@ -165,6 +176,39 @@ describeIf('db integration: IB decisions write a record and can keep the screens
     expect(await repos.ibFillRepo.listForRun(run)).toHaveLength(1)
     expect(await hasImage(cap)).toBe(false)
     expect(await recordsOf(cap)).toEqual([])
+  })
+
+  test('two "Confirm all" presses on different runs that share two screenshots in crossed order do not deadlock', async () => {
+    const runA = await newRun()
+    const runB = await newRun()
+    const c1 = await newCapture(runA)
+    const c2 = await newCapture(runA)
+    // Run A ranks c1 then c2, run B ranks c2 then c1; the second row of each is held by a gate so both presses are inside their loops together.
+    const [a1, a2] = await repos.ibPendingRepo.insertMany([row(runA, c1), row(runA, c2)]) as [number, number]
+    const [b1, b2] = await repos.ibPendingRepo.insertMany([row(runB, c2), row(runB, c1)]) as [number, number]
+    let held!: () => void
+    let release!: () => void
+    const holding = new Promise<void>((r) => { held = r })
+    const gate = new Promise<void>((r) => { release = r })
+    const gating = db.transaction(async (tx) => {
+      await tx.select().from(s.ibPendingFills).where(eq(s.ibPendingFills.id, a2)).for('update')
+      await tx.select().from(s.ibPendingFills).where(eq(s.ibPendingFills.id, b2)).for('update')
+      held()
+      await gate
+    })
+    await holding
+    const press = (run: number, cs: [number, number], ids: [number, number]) =>
+      repos.ibPendingRepo.confirmMany(run, ids.map((id, i) => ({ id, fill: fill(run), review: review(run, cs[i]!, id) })))
+    const pressA = press(runA, [c1, c2], [a1, a2])
+    const pressB = press(runB, [c2, c1], [b1, b2])
+    await waitForLockWaits(2)
+    release()
+    const settled = await Promise.allSettled([gating, pressA, pressB])
+    expect(settled.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'fulfilled'])
+    expect(await repos.ibFillRepo.listForRun(runA)).toHaveLength(2)
+    expect(await repos.ibFillRepo.listForRun(runB)).toHaveLength(2)
+    expect(await recordsOf(c1)).toHaveLength(2)
+    expect(await recordsOf(c2)).toHaveLength(2)
   })
 
   test('confirm of a row that is not waiting writes no fill, no record and no flag', async () => {
