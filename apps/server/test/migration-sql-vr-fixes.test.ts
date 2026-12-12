@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { fileURLToPath } from 'node:url'
 
-export const THE_BACKFILL = "INSERT INTO vr_day_notices (run_id, day, kind) SELECT run_id, start_date, 'vr-cycle' FROM vr_cycles;"
+export const THE_BACKFILL = "INSERT IGNORE INTO vr_day_notices (run_id, day, kind) SELECT run_id, start_date, 'vr-cycle' FROM vr_cycles;"
 
 const NOT_NULL = ['v_cents', 'band_min_cents', 'band_max_cents', 'open_pool_cents', 'buy_budget_cents'] as const
 

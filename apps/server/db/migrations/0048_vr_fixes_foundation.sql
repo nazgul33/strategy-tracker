@@ -25,4 +25,4 @@ ALTER TABLE `vr_cycles` MODIFY COLUMN `eval_cents` bigint;--> statement-breakpoi
 ALTER TABLE `vr_cycles` MODIFY COLUMN `pool_before_cents` bigint;--> statement-breakpoint
 CREATE INDEX `vr_idempotency_keys_created_idx` ON `vr_idempotency_keys` (`created_at`);
 --> statement-breakpoint
-INSERT INTO vr_day_notices (run_id, day, kind) SELECT run_id, start_date, 'vr-cycle' FROM vr_cycles;
+INSERT IGNORE INTO vr_day_notices (run_id, day, kind) SELECT run_id, start_date, 'vr-cycle' FROM vr_cycles;
