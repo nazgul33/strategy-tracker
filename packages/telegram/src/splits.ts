@@ -28,6 +28,8 @@ export interface SplitRecordedView {
   older?: { effectiveOn: string; numerator: number; denominator: number }[]
   /** Runs trade the ticker but every one was left out: `split-recorded-none-affected` instead of `split-recorded-none`. */
   noneAffected?: boolean
+  /** With `noneAffected`: the runs began before the split but it predates `splitHoldFrom`, so none is held: `split-notice-none-new` instead. */
+  noneNew?: boolean
 }
 
 /** Runs as every split text lists them: `#id name`, joined by a comma. */
@@ -65,7 +67,7 @@ export function renderSplitRecorded(v: SplitRecordedView, lang: Lang): string {
   if (v.answered?.length) lines.push(t('split-recorded-answered', lang, { list: runList(v.answered) }))
   for (const d of v.answerDiffers) lines.push(t('split-recorded-answer-differs', lang, { id: d.run.id, name: d.run.name, answered: d.answered, recorded: d.recorded }))
   const listed = v.ib.length + v.ibAnswered.length + v.ibMismatch.length + v.held.length + (v.answered?.length ?? 0) + v.answerDiffers.length
-  if (listed === 0) lines.push(t(v.noneAffected === true ? 'split-recorded-none-affected' : 'split-recorded-none', lang))
+  if (listed === 0) lines.push(t(v.noneAffected === true ? (v.noneNew === true ? 'split-notice-none-new' : 'split-recorded-none-affected') : 'split-recorded-none', lang))
   if (v.nearOwnerSplit !== null) lines.push(t('split-recorded-near-owner', lang, { date: v.nearOwnerSplit }))
   if (v.notOnCalendar === true) lines.push(t('split-recorded-not-on-calendar', lang))
   if (v.older?.length) {
