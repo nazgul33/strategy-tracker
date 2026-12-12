@@ -85,6 +85,7 @@ describe('RunDetailPage upload button', () => {
   });
 
   afterEach(() => {
+    window.location.hash = '';
     act(() => root.unmount());
     container.remove();
     restoreFetch();
@@ -147,7 +148,6 @@ describe('RunDetailPage upload button', () => {
     expect(document.querySelector('[data-testid="uploadSubmit"]')).toBeNull();
     expect(document.querySelector('[data-upload-result]')).toBeNull();
     expect(buttonByText('Pending').className).toContain('bg-primary');
-    window.location.hash = '';
   });
 
   async function openPendingTab() {

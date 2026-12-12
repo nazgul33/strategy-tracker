@@ -91,6 +91,7 @@ describe('IbRunPage upload button', () => {
   });
 
   afterEach(() => {
+    window.location.hash = '';
     act(() => root.unmount());
     container.remove();
     restoreFetch();
@@ -162,7 +163,6 @@ describe('IbRunPage upload button', () => {
     expect(document.querySelector('[data-testid="uploadSubmit"]')).toBeNull();
     expect(document.querySelector('[data-upload-result]')).toBeNull();
     expect(tabButton('pending').className).toContain('bg-primary');
-    window.location.hash = '';
   });
 
   it('a waiting outcome for this run makes Go to pending the main button', async () => {

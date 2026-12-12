@@ -99,6 +99,7 @@ describe('VrRunPage upload button', () => {
   });
 
   afterEach(() => {
+    window.location.hash = '';
     act(() => root.unmount());
     container.remove();
     restoreFetch();
@@ -174,7 +175,17 @@ describe('VrRunPage upload button', () => {
     expect(document.querySelector('[data-testid="uploadSubmit"]')).toBeNull();
     expect(document.querySelector('[data-upload-result]')).toBeNull();
     expect(tabButton('pending').className).toContain('bg-primary');
-    window.location.hash = '';
+  });
+
+  it('a result link to a different address is followed normally and does not select Pending', async () => {
+    await mount([VR_WAITING]);
+    await upload();
+    window.location.hash = '#/vr/6';
+    await act(async () => (document.querySelector('[data-upload-result] a') as HTMLAnchorElement).click());
+    await flush();
+    expect(document.querySelector('[data-upload-result]')).not.toBeNull();
+    expect(tabButton('fills').className).toContain('bg-primary');
+    expect(tabButton('pending').className).not.toContain('bg-primary');
   });
 
   it('a waiting outcome pinned to this run makes Go to pending the main button', async () => {
