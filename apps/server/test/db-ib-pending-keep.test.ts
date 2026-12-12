@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
+import { eq, sql } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import * as s from '../src/db/schema'
@@ -99,6 +100,44 @@ describeIf('db integration: IB decisions write a record and can keep the screens
     expect(await kept(cap)).toBe(false)
     expect(await repos.ibFillRepo.listForRun(run)).toEqual([])
     expect((await recordsOf(cap)).map((r) => r.outcome)).toEqual(['rejected'])
+  })
+
+  test('a closing that cannot be written (it comes after the record and the flag) rolls back the flip, the fill, the record and the flag', async () => {
+    const run = await newRun()
+    const cap = await newCapture(run)
+    const [id] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
+    // `writeClosing` refuses a fill of another run, after the confirm's own writes.
+    const foreign = { cycleId: 1, days: [], fills: [fill(run + 1)] }
+    await expect(repos.ibPendingRepo.confirm(run, id, fill(run), { review: review(run, cap, id), keep: true, closing: foreign })).rejects.toThrow('was given a fill of run')
+    expect((await repos.ibPendingRepo.get(run, id))!.status).toBe('pending')
+    expect(await kept(cap)).toBe(false)
+    expect(await recordsOf(cap)).toEqual([])
+    expect(await repos.ibFillRepo.listForRun(run)).toEqual([])
+  })
+
+  test('a decision racing a discard of the same screenshot locks the image row first, as the discard does: neither is a deadlock victim', async () => {
+    const run = await newRun()
+    const cap = await newCapture(run)
+    const [first, second] = await repos.ibPendingRepo.insertMany([row(run, cap), row(run, cap)]) as [number, number]
+    await repos.ibPendingRepo.reject(run, first, { review: review(run, cap, first, 'rejected'), keep: true })
+    let held!: () => void
+    let release!: () => void
+    const holding = new Promise<void>((r) => { held = r })
+    const gate = new Promise<void>((r) => { release = r })
+    // What `ibVisionReviewRepo.discard` does, held open between its lock and its deletes.
+    const discarding = db.transaction(async (tx) => {
+      await tx.select({ keep: s.captureImages.keep }).from(s.captureImages).where(eq(s.captureImages.captureId, cap)).limit(1).for('update')
+      held()
+      await gate
+      await tx.delete(s.ibVisionReviews).where(eq(s.ibVisionReviews.captureId, cap))
+      await tx.delete(s.captureImages).where(eq(s.captureImages.captureId, cap))
+    })
+    await holding
+    const deciding = repos.ibPendingRepo.reject(run, second, { review: review(run, cap, second, 'rejected'), keep: true })
+    // Long enough for the decision to reach its first lock wait: written first, its record would now be waiting to be locked by the discard's delete.
+    await new Promise((r) => setTimeout(r, 300))
+    release()
+    expect((await Promise.allSettled([discarding, deciding])).map((r) => r.status)).toEqual(['fulfilled', 'fulfilled'])
   })
 
   test('confirm of a row that is not waiting writes no fill, no record and no flag', async () => {

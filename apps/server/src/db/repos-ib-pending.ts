@@ -16,8 +16,12 @@ function checkReview(runId: number, id: number, review: NewIbVisionReview) {
   }
 }
 
-/** The frozen record of a decision and, when asked, the keep flag of its screenshot: inside the decision's transaction, after the flip matched. */
+/**
+ * The frozen record of a decision and, when asked, the keep flag of its screenshot: inside the decision's transaction, after the flip matched.
+ * The screenshot's row is locked first, as `ibVisionReviewRepo.discard` locks it first, so a decision racing a discard waits for it.
+ */
 async function freeze(tx: Tx, review: NewIbVisionReview, keep: boolean) {
+  await tx.select({ keep: s.captureImages.keep }).from(s.captureImages).where(eq(s.captureImages.captureId, review.captureId)).limit(1).for('update')
   await tx.insert(s.ibVisionReviews).values(review)
   if (keep) await tx.update(s.captureImages).set({ keep: true }).where(eq(s.captureImages.captureId, review.captureId))
 }
