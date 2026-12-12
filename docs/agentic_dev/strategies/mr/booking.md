@@ -1,6 +1,6 @@
 # MR: Booking
-Scope: how a mean-reversion fill is booked into a bucket and matched to its order, how a sell is attributed by the broker's order type, how an emptied bucket's legs are retired, manual fills, seeding, the refusal of fills dated after today and the notices a change to the fills sends.
-Read with: [Edits, deletes and recalculation](edits.md), [Engine](engine.md), [Screenshot fills](capture.md), [States](states.md), [Telegram](telegram.md), [Routes](api.md), [runs-and-locks.md](../../shared/runs-and-locks.md), [notices.md](../../shared/notices.md).
+Scope: how a mean-reversion fill is booked into a bucket and matched to its order (a sell's attribution by the broker's order type and a partial sell are in [booking-sells.md](booking-sells.md)), how an emptied bucket's legs are retired, manual fills, seeding, the refusal of fills dated after today and the notices a change to the fills sends.
+Read with: [Sell attribution](booking-sells.md), [Edits, deletes and recalculation](edits.md), [Engine](engine.md), [Screenshot fills](capture.md), [States](states.md), [Telegram](telegram.md), [Routes](api.md), [runs-and-locks.md](../../shared/runs-and-locks.md), [notices.md](../../shared/notices.md).
 Main code: `apps/server/src/domain/booking.ts`, `apps/server/src/domain/sell-attribute.ts`, `apps/server/src/domain/sell-match.ts`, `apps/server/src/domain/order-type.ts`, `apps/server/src/domain/retire-legs.ts`, `apps/server/src/domain/recompute.ts`, `apps/server/src/domain/booking-notify.ts`, `packages/core/src/fills.ts`.
 
 ## The state follows the fill history
@@ -13,7 +13,7 @@ The run state is derived from the pool and the fills (cash model A): `rebuildSta
 Every booking (a manual fill, a pending confirm from the web or from Telegram) goes through `bookUnlocked`; `runBooking` calls it under the run lock, and a caller that already holds the lock calls it directly (the lock is not reentrant). In this order:
 1. `invalid-bucket` when a bucket is given and is not a non-negative integer, then `invalid-fill-date` when the trade date is not a real `YYYY-MM-DD` date ([The form of a trade date](#the-form-of-a-trade-date)), then `fill-date-in-future` when the trade date is after `deps.today` (the New York date): before anything is read.
 2. The run (`run-not-found`), then the split gate (`split-held`, `split-answered`; [The split gate](../../shared/run-split-holds-books.md#the-split-gate)), its state, the price and the fee ([The fee of a fill](#the-fee-of-a-fill)).
-3. The bucket: a buy as in [A buy](#a-buy), a sell as in [Which bucket a sell belongs to](#which-bucket-a-sell-belongs-to). A refusal here (`no-empty-bucket`, `no-bucket-for-sell`, `choose-bucket`, or the core's `bucket-not-found`, `bucket-not-held` (a sell), `bucket-not-mergeable`, `invalid-shares`, `too-many-shares`) writes nothing.
+3. The bucket: a buy as in [A buy](#a-buy), a sell as in [Which bucket a sell belongs to](booking-sells.md#which-bucket-a-sell-belongs-to). A refusal here (`no-empty-bucket`, `no-bucket-for-sell`, `choose-bucket`, or the core's `bucket-not-found`, `bucket-not-held` (a sell), `bucket-not-mergeable`, `invalid-shares`, `too-many-shares`) writes nothing.
 4. The writes: the pending row, when there is one, flips to `confirmed` with the booked side, shares, price, fee, date, bucket and fee-override kind (a row that is not pending any more: `pending-not-pending`); the state; the fill, always with the run's ticker; the ledger row; then the order writes last: a buy flips its matched `buy_loc`, a sell that empties its bucket retires its legs ([Retiring the legs of an emptied bucket](#retiring-the-legs-of-an-emptied-bucket)).
 
 The notices go out once the lock is released ([Notices after a change to the fills](#notices-after-a-change-to-the-fills)).
@@ -40,44 +40,6 @@ A declared fee is booked as given. With none, the fee is `feeCents(price, shares
 - Code: `packages/core/src/fills.ts` (`addBuyFill`, `isMergeableBucket`), `apps/server/src/http/routes/pending.ts` (`pendingRouter`)
 - Tests: `packages/core/test/fills-buckets.test.ts`, `apps/server/test/rebooking-buy-merge.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-buy-add-to-bucket-design.md`
-
-## A sell's order type
-A sell confirmed from a screenshot carries what the screen said about its order: the pending row's `detected_order_type`, `detected_order_price` and `detected_ordered_shares` (`evidenceOf`); a manual fill carries none. `classifyOrderType` ignores whitespace and letter case and applies these tests in order: no `매도` in the text, or `정정` in it (an amended sell): `unknown`; `STOP`: `stop`; `시장가`: `market`; `LOC` or `보통`: `target`; anything else (a bare `매도` as the date-range view shows it, or no text): `unknown`. So `매도/STOP(시장가)` is a stop and a market sell is never a target. A target is matched against `sell_loc` orders, a stop against `stop_sell`, a market sell against `market_sell` (planned only for a `force_sell` bucket).
-- Code: `apps/server/src/domain/order-type.ts` (`classifyOrderType`, `kindOfType`, `evidenceOf`)
-- Tests: `apps/server/test/order-type.test.ts`, `apps/server/test/booking-order-type.test.ts`
-- Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (3. Order type)
-
-## Which bucket a sell belongs to
-`attributeSell` decides. The pool is the run's sell-side orders dated the fill's trade date with status `open` or `stale`; an order covers the fill when its bucket is not empty and holds at least the fill's shares; it fits when it is a `sell_loc` and the fill price is at or above its limit, a `stop_sell` and the price is at or below its trigger, or a `market_sell`. First match wins:
-- A. The operator gave a bucket: that bucket, with no notice; `applySellFill` checks it (`bucket-not-found`, `bucket-not-held`, `too-many-shares`).
-- B. The type is target, stop or market and at least one pool order of that kind covers and fits: those orders are the candidates ([Narrowing the candidates](#narrowing-the-candidates)).
-- C. The type is target or stop and no order of that kind is a candidate: by holdings alone. Exactly one non-empty bucket holds at least the fill's shares: it takes the fill; none: `no-bucket-for-sell`; several: `choose-bucket`. Orders of the other kind are never evidence for a typed fill.
-- C-market. The type is market and no `market_sell` is a candidate: `no-bucket-for-sell` when no bucket holds enough shares, else `choose-bucket`, even with one such bucket (a market sell with no forced-sell bucket behind it was not planned).
-- D. The type is unknown: the buckets that have at least one pool order of any sell-side kind that covers and fits; exactly one takes the fill, several answer `choose-bucket`, none falls back to holdings as in C.
-
-`choose-bucket` books nothing (a pending row stays pending): the operator picks the bucket. Nothing is decided at capture and stored; a dry run only flags the rows that would need a choice ([Flags on a pending row](capture.md#flags-on-a-pending-row)).
-- Code: `apps/server/src/domain/sell-attribute.ts` (`attributeSell`), `apps/server/src/domain/sell-match.ts` (`poolOf`, `fits`)
-- Tests: `apps/server/test/sell-attribute.test.ts`, `apps/server/test/sell-attribute-cases.test.ts`, `apps/server/test/sell-bucket-override.test.ts`, `apps/server/test/http-bucket-override.test.ts`
-- Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (4. Which bucket a sell belongs to)
-
-## Narrowing the candidates
-In case B the candidates are narrowed step by step, and a step that would leave none is skipped:
-1. Order price: for a target whose order price was read and is above 0, the candidates whose limit is nearest it (a stop's order price is 0 or a stop-limit's limit, never its trigger, and a market order has none).
-2. Ordered shares: when the ordered shares were read, the candidates whose own share count equals them.
-3. Remaining shares: the candidates whose bucket holds exactly the fill's shares.
-4. Fill price: for a target or a stop, the candidates whose limit or trigger is nearest the fill price.
-5. Older bucket: the earliest bucket buy date, then the lowest bucket index, then the lowest order id.
-
-The fill books to the bucket of the order left, and that order is the one that flips when the fill empties its bucket ([The order that flips](booking-orders.md#the-order-that-flips)).
-- Code: `apps/server/src/domain/sell-attribute.ts` (`decideAmong`)
-- Tests: `apps/server/test/sell-attribute-cases.test.ts`, `apps/server/test/sell-matching.test.ts`
-- Spec: `docs/superpowers/specs/2026-11-23-order-type-attribution-and-future-dated-fills-design.md` (4, case B)
-
-## A partial sell
-A sell that leaves shares in its bucket cancels nothing and leaves its order as it was (`open` or `stale`), so the rest of that leg stays a candidate for a later fill. The next morning rolls an open one to `stale`, and the plan re-sizes the bucket's legs to the shares left.
-- Code: `apps/server/src/domain/booking.ts` (`bookUnlocked`), `apps/server/src/domain/retire-legs.ts` (`emptiedBuckets`)
-- Tests: `apps/server/test/sell-matching.test.ts`, `apps/server/test/booking-sell-legs.test.ts`
-- Spec: `docs/superpowers/decisions/2026-11-22-followup-issues.md` (ruling 3)
 
 ## Retiring the legs of an emptied bucket
 `retireLegs` is the one place that retires sell legs. A writer calls it inside its lock as its last writes, only for the bucket of the fill it wrote (the booked sell's, the edited fill's, the deleted buy's), and only when that bucket was not empty before the write and is empty after (`emptiedBuckets`); a bucket the rebuild empties because the stored state had drifted from the history is repaired without touching its orders. Over the run's orders dated from the cause's date on:

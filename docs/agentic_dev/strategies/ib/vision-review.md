@@ -61,7 +61,7 @@ The picture is [`GET /api/captures/:id/image`](../../shared/vision-review.md#the
 - Spec: `docs/superpowers/specs/2026-12-01-ib-vision-review-design.md` ("How it works": "The page")
 
 ## The two strategies' lists stay apart
-IB's two routes neither list nor delete a capture without an IB record; mean reversion's do the same for a capture without an MR record (`captureImageRepo.discard` answers false; [MR's list and delete](../mr/capture.md#mrs-vision-review-list-and-delete)).
+IB's two routes neither list nor delete a capture without an IB record; mean reversion's do the same for a capture without an MR record (`captureImageRepo.discard` answers false; [MR's list and delete](../mr/capture-confirm.md#mrs-vision-review-list-and-delete)).
 - Code: `apps/server/src/db/repos-vision.ts` (`listKept`, `listKeptIb`, `discard`), `apps/server/src/db/repos-ib-vision.ts` (`discard`)
 - Tests: `apps/server/test/http-vision-review.test.ts`, `apps/server/test/db-vision-review-kinds.test.ts`
 
