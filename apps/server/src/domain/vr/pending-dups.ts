@@ -9,12 +9,31 @@ type Valued = Pick<VrFillRow, 'side' | 'shares' | 'price' | 'filledOn' | 'orderP
 const sameValue = (a: Valued, b: Valued) =>
   a.side === b.side && a.shares === b.shares && a.price === b.price && a.filledOn === b.filledOn && (a.orderPrice ?? null) === (b.orderPrice ?? null)
 
-/** The booked fills left once each confirmed row has taken out at most one fill equal to it in value. */
+type Ordered = Pick<VrFillRow, 'side' | 'orderType' | 'orderedShares' | 'orderPrice' | 'orderTime'>
+
+// The order a fill or row belongs to: a fill booked from a row keeps it, and a fill edit never changes the order type, ordered shares or order time.
+const orderOf = (x: Ordered): string | null =>
+  !x.orderType || x.orderedShares === null || x.orderPrice === null || !x.orderTime ? null : JSON.stringify([x.side, x.orderType, x.orderedShares, x.orderPrice.toString(), x.orderTime])
+
+/**
+ * The booked fills left once each confirmed row has taken out at most one fill. An identified row first takes a fill of its order (side, order
+ * type, ordered shares, order price, order time), whatever its price, shares or date now (the owner may have edited them): the one equal to
+ * it in value, else one with its shares, else the first. Every row left (unidentified, or its order's fill gone) then takes a fill equal to it in value.
+ */
 export function withoutConfirmed(booked: readonly VrFillRow[], confirmed: readonly VrPendingRow[]): VrFillRow[] {
   const left = [...booked]
-  for (const c of confirmed) {
-    const i = left.findIndex((f) => sameValue(f, c))
-    if (i >= 0) left.splice(i, 1)
+  const own = (f: VrFillRow, c: VrPendingRow) => { const o = orderOf(c); return o !== null && orderOf(f) === o }
+  const passes: ((f: VrFillRow, c: VrPendingRow) => boolean)[] = [
+    (f, c) => own(f, c) && sameValue(f, c), (f, c) => own(f, c) && f.shares === c.shares, own, sameValue,
+  ]
+  // Pass by pass over every row, so a looser pass of one row never takes the fill a stricter pass gives another.
+  let rows = [...confirmed]
+  for (const pass of passes) {
+    rows = rows.filter((c) => {
+      const i = left.findIndex((f) => pass(f, c))
+      if (i >= 0) left.splice(i, 1)
+      return i < 0
+    })
   }
   return left
 }
