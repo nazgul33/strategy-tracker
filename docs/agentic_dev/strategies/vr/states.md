@@ -26,7 +26,7 @@ What each status means for VR:
 - `active`: the morning job serves it; a screenshot handed in for the strategy `vr` can land on it; `/status` and `/orders` list it.
 - `paused`: the morning job skips it (a run paused between the job's list and its lock is skipped too, and once active again it opens at most one cycle); it is no candidate for an un-pinned screenshot; the dashboard still values it.
 - `closed`: as paused, and the dashboard leaves it out; the run page's status and Settings buttons: [the run page](web.md#the-run-page), [the settings fields and dialog](web.md#the-settings-fields-and-dialog).
-- Every status: a pinned screenshot reaches the run; fill, cash and settings writes are taken unless the run is closed ([writes take the run lock, whatever the status](books.md#writes-take-the-run-lock-a-closed-run-refuses-them)).
+- Every status: a pinned screenshot reaches the run; fill, cash and settings writes are taken unless the run is closed ([writes take the run lock; a closed run refuses them](books.md#writes-take-the-run-lock-a-closed-run-refuses-them)).
 - Code: `apps/server/src/http/routes/runs-status.ts` (`RUN_STATUSES_SERVER`), `apps/server/src/domain/run-transitions.ts` (`RUN_TRANSITIONS`), `apps/server/src/domain/vr/runs.ts` (`setVrStatus`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`), `apps/server/src/db/schema.ts` (`strategyRuns`)
 - Tests: `apps/server/test/http-vr-runs.test.ts`, `apps/server/test/vr-day-schedule.test.ts`
 
@@ -159,6 +159,8 @@ stateDiagram-v2
 | `vr_fills.source` | `manual`, `capture` | typed, or a confirmed screenshot row |
 | `vr_fills.side`, `vr_pending_fills.side` | `buy`, `sell` | a VARCHAR typed `'buy' \| 'sell'` |
 | `vr_cash_moves.kind` | `open`, `deposit`, `withdraw`, `adjust` | [cash movements](books.md#cash-movements) |
+| `vr_capture_shown.side` | `buy`, `sell` | the side of the row the screenshot showed |
+| `vr_capture_shown.updates` | true, false | the screenshot's row is the same order read later with more executed ([a fill's identity](#a-fills-identity-and-what-a-screenshot-showed)) |
 | `vr_pending_fills.status` | `pending`, `confirmed`, `rejected` | [a waiting screenshot row](#a-waiting-screenshot-row) |
 | `vr_cycles.v_kept` | true, false | the formula gave 0 or less and V was kept |
 | `vr_day_notices.kind` | `vr-held`, `vr-split-held`, `vr-cycle` | a VARCHAR typed `VrDayNoticeKind`: [a day notice](#a-day-notice) |
