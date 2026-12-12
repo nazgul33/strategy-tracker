@@ -14,6 +14,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { App } = await import('./App');
+const { DisplayZoneProvider } = await import('./displayZone');
 const { setToken } = await import('./api');
 
 const d = React.createElement;
@@ -62,7 +63,7 @@ describe('App menu', () => {
     document.body.appendChild(container);
     const mounted = createRoot(container);
     root = mounted;
-    await act(async () => mounted.render(d(App)));
+    await act(async () => mounted.render(d(DisplayZoneProvider, null, d(App))));
     await flush();
   }
 
@@ -208,6 +209,20 @@ describe('App menu', () => {
     expect(document.querySelector('[data-testid="ib-run-page"]')?.getAttribute('data-run-id')).toBe('1');
     expect(document.querySelector('[data-testid="ibPendingPanel"]')).not.toBeNull();
     expect(document.querySelector('[data-testid="ibFillsPanel"]')).toBeNull();
+  });
+
+  it('the top bar has the time zone selector and its picker opens outside the header', async () => {
+    await open('#/dashboard');
+    const select = document.querySelector('header [data-testid="zoneSelect"]') as HTMLSelectElement;
+    expect(select).not.toBeNull();
+    expect(document.querySelector('[role=dialog]')).toBeNull();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')!.set!;
+      setter.call(select, 'pick');
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(document.querySelector('[role=dialog]')).not.toBeNull();
+    expect(document.querySelector('header [role=dialog]')).toBeNull();
   });
 
   it('the MR runs list is titled MR runs', async () => {

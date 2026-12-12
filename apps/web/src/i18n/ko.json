@@ -1469,5 +1469,13 @@
   "vrErr.vr-negative-shares": "이 변경을 적용하면 보유 수량이 0주 미만이 됩니다. 이후의 매도 기록을 확인하세요.",
   "vrErr.vr-not-pending": "이 체결은 더 이상 대기 중이 아닙니다. 이미 확인되었거나 반려되었습니다.",
   "vrErr.vr-open-required": "초기 현금 항목은 추가하거나 삭제할 수 없습니다. 금액이나 날짜를 수정하세요.",
-  "vrErr.vr-too-large": "이 항목이 장부에 담기에는 너무 큽니다. 금액을 확인하세요."
+  "vrErr.vr-too-large": "이 항목이 장부에 담기에는 너무 큽니다. 금액을 확인하세요.",
+  "zone.choose": "시간대 선택…",
+  "zone.hint": "저장된 시각을 이 시간대로 표시합니다. ET로 표시된 시각은 뉴욕 시간입니다. 거래일은 바뀌지 않습니다.",
+  "zone.label": "시간대",
+  "zone.local": "현지 시간",
+  "zone.none": "일치하는 시간대가 없습니다.",
+  "zone.ny": "뉴욕",
+  "zone.pickTitle": "시간대 선택",
+  "zone.search": "시간대 검색"
 }

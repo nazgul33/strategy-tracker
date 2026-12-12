@@ -35,3 +35,40 @@ export function timeZoneOf(zone: DisplayZone, local: string = localZone()): stri
   if (zone === 'ny') return NY_ZONE;
   return zone;
 }
+
+/** A zone's short name at `at`: `CET`, `EST`, or `GMT+9` where the browser has no letters for it. */
+export function zoneCode(timeZone: string, at: Date): string {
+  const short = (locale: string) =>
+    new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: 'short' }).formatToParts(at).find((p) => p.type === 'timeZoneName')?.value ?? '';
+  const british = short('en-GB');
+  return british.startsWith('GMT') ? short('en-US') : british;
+}
+
+/** What the zone selector shows for a setting; zone codes and IANA names are not translated. */
+export function zoneLabel(
+  zone: DisplayZone,
+  t: (key: string) => string,
+  local: string = localZone(),
+  at: Date = new Date(),
+): string {
+  if (zone === 'utc') return 'UTC';
+  if (zone === 'local') return `${t('zone.local')} · ${zoneCode(local, at)}`;
+  if (zone === 'ny') return t('zone.ny');
+  return zone;
+}
+
+/** The IANA zones the browser lists, without `UTC` (the selector's first choice); none where it cannot list them. */
+export function zoneNames(intl: { supportedValuesOf?: (key: 'timeZone') => string[] } = Intl): string[] {
+  return intl.supportedValuesOf ? intl.supportedValuesOf('timeZone').filter((name) => name !== 'UTC') : [];
+}
+
+const words = (text: string) => text.toLowerCase().replace(/[_/]/g, ' ');
+
+/** The names that contain `query` (case-blind, `_` and `/` read as spaces); with none, a query that is itself a zone. */
+export function searchZones(names: string[], query: string): string[] {
+  const wanted = words(query.trim());
+  const found = names.filter((name) => words(name).includes(wanted));
+  if (found.length > 0) return found;
+  const typed = query.trim();
+  return isZone(typed) ? [typed] : [];
+}

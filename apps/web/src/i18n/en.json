@@ -1469,5 +1469,13 @@
   "vrErr.vr-negative-shares": "This change would leave the run with fewer than 0 shares. Check the sells that come after it.",
   "vrErr.vr-not-pending": "This fill is no longer waiting: it was already confirmed or rejected.",
   "vrErr.vr-open-required": "The opening cash cannot be added or deleted; edit its amount or date instead.",
-  "vrErr.vr-too-large": "This entry is too large for the books. Check the amounts."
+  "vrErr.vr-too-large": "This entry is too large for the books. Check the amounts.",
+  "zone.choose": "Choose a zone…",
+  "zone.hint": "Stored times are shown in this time zone. Times marked ET are New York time. Trading dates never change.",
+  "zone.label": "Time zone",
+  "zone.local": "Local",
+  "zone.none": "No time zone matches.",
+  "zone.ny": "New York",
+  "zone.pickTitle": "Choose a time zone",
+  "zone.search": "Search time zones"
 }
