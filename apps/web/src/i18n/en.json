@@ -516,6 +516,7 @@
   "ib.pendingRows.editTitle": "Screenshot fill",
   "ib.pendingRows.feeHint": "Leave empty to compute the fee from the run's trade cost when it is confirmed.",
   "ib.pendingRows.fillLine": "{side} {shares} @ {price} on {date}",
+  "ib.pendingRows.grown": "{booked} shares of this order are already booked; Confirm books {n} more. Edit the booked fill to {n} and reject this row instead.",
   "ib.pendingRows.head": "Screenshot fills",
   "ib.pendingRows.kindFromOrder": "From the matched order ({kind})",
   "ib.pendingRows.noDate": "date not in the screenshot",

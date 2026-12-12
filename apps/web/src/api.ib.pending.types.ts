@@ -51,6 +51,8 @@ export interface IbPendingDto {
   bookKind: IbOrderKind | null;
   /** The row's day was settled with "Edit and book": Confirm all leaves the row. */
   settledByHand: boolean;
+  /** The shares already booked for the order this marked row re-reads with more shares; null for none. A hint only. */
+  grownFrom: number | null;
 }
 
 /** USD strings; a blank or missing fee is left to the server at confirm. */

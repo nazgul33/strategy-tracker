@@ -6,6 +6,7 @@ import { loadIbParts, type IbParts } from './load'
 import { orderDay } from './order-day'
 import { loadDaysExpected } from './pending-days'
 import { shownMarks } from './pending-dups'
+import { grownHints } from './pending-grown'
 import { labelRows, type IbDayExpected, type IbLabelled, type IbPendingLabel } from './pending-labels'
 import { isIbEdited } from './pending-review'
 import type { IbFillRow, IbPendingRow, IbRepos, IbRunRow } from './repo-types'
@@ -33,6 +34,8 @@ export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status' | '
   bookKind: string | null
   /** The row's day was settled with "Edit and book" (a `manual` mark): "Confirm all" leaves its rows. */
   settledByHand: boolean
+  /** The shares already booked for the order this marked row re-reads with more shares (`grownHints`): a hint only, null for none. */
+  grownFrom: number | null
   label: IbPendingLabel
   /** The owner changed side, shares, price, date or fee from what the intake wrote (`isIbEdited`). The values read are not part of the view. */
   edited: boolean
@@ -111,6 +114,7 @@ export async function listIbPendingPlaced(
   const byHand = new Set(marks.filter((m) => m.how === 'manual').map((m) => m.tradeDate))
   const { labelled, days: expected } = labels
   const dups = shownMarks(run.ticker, rows, expected, booked, deps.now.today)
+  const grown = grownHints(rows, dups, booked)
   return rows.map((r) => {
     const { label, row } = labelled.get(r.id)!
     const view: IbPendingView = {
@@ -118,6 +122,7 @@ export async function listIbPendingPlaced(
       dateAfterToday: r.filledOn > deps.now.today, dupPrice: dups.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), imageKept: keptImage.has(r.captureId), createdAt: r.createdAt,
       label, edited: isIbEdited(r), cycleClosed: inEndedCycle(r.filledOn),
       orderKind: r.orderKind, bookKind: r.orderKind ?? row?.order.kind ?? null, settledByHand: byHand.has(r.filledOn),
+      grownFrom: grown.get(r.id) ?? null,
       order: row === null ? null : {
         side: row.order.side, type: row.order.type, kind: row.order.kind, price: row.order.price, shares: row.order.shares, outcome: row.outcome, fillPrice: row.fillPrice,
       },
