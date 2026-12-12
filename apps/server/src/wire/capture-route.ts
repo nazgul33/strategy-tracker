@@ -1,3 +1,4 @@
+import { DomainError } from '@st/core';
 import { extractFills } from '@st/ingest';
 
 import { ingestCapture } from '../domain/booking';
@@ -202,7 +203,13 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
         case 'mr':
           return { type: 'outcome', runId, ticker, outcome: await ingestCapture(runId, image, { ...extract, fills }, { repos: deps.repos, today }) };
         case 'vr':
-          return { type: 'vr-outcome', runId, ticker, outcome: await ingestVrCapture(c.run, image, fills, { repos: deps.repos, today }) };
+          try {
+            return { type: 'vr-outcome', runId, ticker, outcome: await ingestVrCapture(c.run, image, fills, { repos: deps.repos, today }) };
+          } catch (e) {
+            // Closed during the vision read: the run is a record, nothing was stored.
+            if (e instanceof DomainError && e.kind === 'run-closed') return { type: 'run-closed', runId, ticker };
+            throw e;
+          }
         case 'ib':
           return { type: 'ib-outcome', runId, ticker, outcome: await ingestIbCapture(c.run, image, fills, { repos: deps.repos, today }) };
         default:

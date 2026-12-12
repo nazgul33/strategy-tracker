@@ -65,6 +65,17 @@ describe('ingestVrCapture: first take-in', () => {
   })
 })
 
+describe('ingestVrCapture: a run closed meanwhile', () => {
+  test('a run closed after the route read it is refused under the lock: run-closed, nothing claimed or stored', async () => {
+    const s = await setup()
+    await s.repos.vrRunRepo.updateStatus(s.runId, 'closed')
+    await expect(s.take(img(1), [fill()])).rejects.toMatchObject({ kind: 'run-closed' })
+    expect(s.b._stores.captures).toEqual([])
+    expect(await s.rows()).toEqual([])
+    expect(s.h.captureImages).toEqual([])
+  })
+})
+
 describe('ingestVrCapture: the same screenshot again', () => {
   test('while a row waits it is a duplicate: nothing added, still one image', async () => {
     const s = await setup()

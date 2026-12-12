@@ -7,12 +7,13 @@ import { storeCaptureImage } from '../capture-image'
 import type { RepoSurface } from '../repo-types'
 import { withRunLock } from '../run-lock'
 import { matchVrCapture } from './capture-identity'
+import { requireOpenVrRunNow } from './closed'
 import { knownOrderPrice, type VrExisting } from './capture-match'
 import type { NewVrPending, NewVrShown, VrRepos, VrRunRow } from './repo-types'
 
 export type VrCaptureOutcome = 'duplicate' | { waiting: number; dropped: number; possibleDuplicates: number }
 
-export interface VrCaptureRepos extends Pick<VrRepos, 'vrFillRepo' | 'vrPendingRepo' | 'vrCaptureShownRepo'>, Pick<RepoSurface, 'captureRepo' | 'captureImageRepo'> {}
+export interface VrCaptureRepos extends Pick<VrRepos, 'vrRunRepo' | 'vrFillRepo' | 'vrPendingRepo' | 'vrCaptureShownRepo'>, Pick<RepoSurface, 'captureRepo' | 'captureImageRepo'> {}
 
 export interface VrCaptureDeps { repos: VrCaptureRepos; today: ISODate }
 
@@ -38,7 +39,7 @@ async function newShown(
   return out
 }
 
-/** Turns the fills read from a screenshot into waiting rows on a VR run. */
+/** Turns the fills read from a screenshot into waiting rows on a VR run. A run closed since the caller read it is `run-closed` (DomainError), nothing written. */
 export async function ingestVrCapture(
   run: VrRunRow, image: { base64: string; mime: string }, fills: readonly RawFill[], deps: VrCaptureDeps,
 ): Promise<VrCaptureOutcome> {
@@ -48,6 +49,8 @@ export async function ingestVrCapture(
   const hash = await sha256(new TextEncoder().encode(image.base64))
 
   return withRunLock(run.id, async () => {
+    // The vision read takes a while: a close that took the lock meanwhile still refuses the screenshot.
+    await requireOpenVrRunNow(repos.vrRunRepo, run.id)
     const claim = await claimCapture({
       captureRepo: repos.captureRepo,
       pendingRepo: {

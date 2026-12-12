@@ -11,14 +11,15 @@ VR fills are typed in on the run page ([books.md](books.md#typing-a-fill)) or ar
 
 ## The intake
 `ingestVrCapture` keeps only the fills whose ticker equals the run's ticker exactly (a stray fill never becomes a row under the wrong ticker) and, under the run lock:
+0. reads the run again: a closed one throws `run-closed` (the routing emits that event) and nothing is written;
 1. claims the screenshot ([same screenshot again](#same-screenshot-again)); a duplicate answers `duplicate` and writes nothing;
 2. reads the entries: the run's booked fills, its waiting rows and its rejected rows (confirmed rows are not entries: their fills are among the booked ones);
 3. matches the fills against them (by [identity](#identity-at-intake) first, then [the heuristic passes](#matching-against-what-the-run-already-has)) and writes the kept ones as `vr_pending_fills` rows with status `pending`, with the shown records, in one transaction (`insertCapture`);
 4. stores the screenshot only when at least one row was written (an image over 8 MiB is not stored and a failed store is logged; neither blocks the rows).
 
 Nothing from a screenshot is booked by itself: a waiting row becomes a `vr_fills` row (source `capture`) only when it is confirmed. A row carries the fill's side, shares and price, the fee read (in cents; null when none was read: it is computed from the run's trade cost at confirm), the date read or, for a fill with no date in the screenshot, the day the screenshot arrived (`receivedOn` of a parked Telegram photo, else today) with `date_read` false, the possible-duplicate price `dup_price` (null when not marked) and the order price read (null when the view shows none or shows 0). A fill dated after today is kept as read. The outcome is `duplicate` or `{ waiting, dropped, possibleDuplicates }` (rows written, fills dropped, rows written with a mark).
-- Code: `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`, `VrCaptureOutcome`), `apps/server/src/domain/capture-image.ts` (`storeCaptureImage`, `MAX_IMAGE_BYTES`), `apps/server/src/db/repos-vr.ts` (`insertCapture`)
-- Tests: `apps/server/test/vr-capture.test.ts`
+- Code: `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`, `VrCaptureOutcome`), `apps/server/src/wire/capture-route.ts` (`makeCaptureRouting`), `apps/server/src/domain/capture-image.ts` (`storeCaptureImage`, `MAX_IMAGE_BYTES`), `apps/server/src/db/repos-vr.ts` (`insertCapture`)
+- Tests: `apps/server/test/vr-capture.test.ts`, `apps/server/test/capture-route-vr.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-26-vr-capture-design.md` (VR intake)
 
 ## Same screenshot again
