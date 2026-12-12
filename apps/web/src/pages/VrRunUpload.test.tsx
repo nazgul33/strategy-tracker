@@ -99,6 +99,7 @@ describe('VrRunPage upload button', () => {
   });
 
   afterEach(() => {
+    window.location.hash = '';
     act(() => root.unmount());
     container.remove();
     restoreFetch();
@@ -163,6 +164,28 @@ describe('VrRunPage upload button', () => {
     const link = document.querySelector('[data-upload-result] a') as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe('#/vr/5?tab=pending');
     expect(link.textContent).toBe('TQQQ → VR run #5: 2 waiting on its Pending tab');
+  });
+
+  it('the result link to the address the page already has selects the Pending tab and closes the dialog', async () => {
+    await mount([VR_WAITING]);
+    await upload();
+    window.location.hash = '#/vr/5?tab=pending';
+    await act(async () => (document.querySelector('[data-upload-result] a') as HTMLAnchorElement).click());
+    await flush();
+    expect(document.querySelector('[data-testid="uploadSubmit"]')).toBeNull();
+    expect(document.querySelector('[data-upload-result]')).toBeNull();
+    expect(tabButton('pending').className).toContain('bg-primary');
+  });
+
+  it('a result link to a different address is followed normally and does not select Pending', async () => {
+    await mount([VR_WAITING]);
+    await upload();
+    window.location.hash = '#/vr/6';
+    await act(async () => (document.querySelector('[data-upload-result] a') as HTMLAnchorElement).click());
+    await flush();
+    expect(document.querySelector('[data-upload-result]')).not.toBeNull();
+    expect(tabButton('fills').className).toContain('bg-primary');
+    expect(tabButton('pending').className).not.toContain('bg-primary');
   });
 
   it('a waiting outcome pinned to this run makes Go to pending the main button', async () => {

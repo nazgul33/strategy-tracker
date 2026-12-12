@@ -113,6 +113,19 @@ describe('VrRunsPage', () => {
     expect(heads.at(-1)!.textContent).toBe('Waiting');
   });
 
+  it('in Korean the Waiting column reads as a count', async () => {
+    localStorage.setItem('st-lang', 'ko');
+    try {
+      const { LangProvider } = await import('../i18n');
+      await act(async () => root.render(d(LangProvider, null, d(VrRunsPage))));
+      await flush();
+      const heads = [...container.querySelectorAll('thead th')];
+      expect(heads.at(-1)!.textContent).toBe('대기 건수');
+    } finally {
+      localStorage.removeItem('st-lang');
+    }
+  });
+
   it('shows the empty note', async () => {
     list.body = [];
     await render();
