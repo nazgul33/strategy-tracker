@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, spyOn } from 'bun:test'
 import { ibAssumeDay } from '@st/strategies/infinite-buying'
 import { closeBefore } from '../src/domain/ib/candle-check'
 import { orderDto } from '../src/domain/ib/order-wire'
@@ -133,7 +133,14 @@ describe('what a day expected', () => {
     // 25 days before the order day, with no close between: beyond a 10-day look-back, inside the parts' read.
     await s.close('2026-11-12', 310_000n)
     k.candle(A_DAY, '10:00', 'regular', 465_000n)
-    const day = (await read(s, [A_DAY])).get(A_DAY)!
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    let day
+    try {
+      day = (await read(s, [A_DAY])).get(A_DAY)!
+      expect(log.mock.calls).toEqual([["[ib-candles] dropped TQQQ 2026-12-07 (before): previous close of 2026-11-12 31.0000, a candle's close 46.5000; judged without candles"]])
+    } finally {
+      log.mockRestore()
+    }
     expect(day).toMatchObject({ checked: false, close: null })
     expect(day.judgement).toMatchObject({ outcome: 'uncertain', seen: null })
     const parts = await s.partsAt(A_DAY)
