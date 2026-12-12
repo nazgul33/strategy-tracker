@@ -163,6 +163,36 @@ describe('confirmVrPending: the single-confirm guard', () => {
   })
 })
 
+describe('a run closed after the route read it', () => {
+  test('edit and confirm read the run again under the lock: both answer run-closed and write nothing', async () => {
+    const t = await setup()
+    const pid = await t.seed()
+    const stale = t.run
+    await t.s.f.repos.vrRunRepo.updateStatus(t.id, 'closed')
+    expect(stale.status).toBe('active')
+    expect(await code(editVrPending(stale, pid, { side: 'buy', shares: 4, price: '44.39', filledOn: '2026-11-09' }, t.deps))).toBe('run-closed')
+    expect(await code(confirmVrPending(stale, pid, t.deps))).toBe('run-closed')
+    expect(await t.s.f.repos.vrPendingRepo.get(t.id, pid)).toMatchObject({ shares: 10, price: 451_500n, status: 'pending' })
+    expect(t.s.f.vr.fills).toHaveLength(0)
+  })
+
+  test('a close in the middle of Confirm all stops the press: the later rows stay waiting', async () => {
+    const t = await setup()
+    const first = await t.seed({ filledOn: '2026-11-03' })
+    const second = await t.seed({ filledOn: '2026-11-04', price: 443_900n }, false)
+    const realConfirm = t.s.f.repos.vrPendingRepo.confirm
+    t.s.f.repos.vrPendingRepo.confirm = async (...a) => {
+      const id = await realConfirm(...a)
+      await t.s.f.repos.vrRunRepo.updateStatus(t.id, 'closed')
+      return id
+    }
+    expect(await code(confirmAllVrPending(t.run, t.deps))).toBe('run-closed')
+    expect(await t.status(first)).toBe('confirmed')
+    expect(await t.status(second)).toBe('pending')
+    expect(t.s.f.vr.fills).toHaveLength(1)
+  })
+})
+
 describe('a closed run', () => {
   test('refuses edit, confirm and Confirm all with run-closed; reject still works', async () => {
     const t = await setup()

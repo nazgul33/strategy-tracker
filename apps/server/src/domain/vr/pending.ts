@@ -3,13 +3,13 @@ import { formatUsd } from '@st/core/money'
 import type { SplitHoldRepos } from '../run-split-hold'
 import { withRunLock } from '../run-lock'
 import { checkNewVrFill, parseVrFillBody, VrNotFoundError } from './booking'
-import { requireOpenVrRun } from './closed'
+import { requireOpenVrRun, requireOpenVrRunNow } from './closed'
 import { parseOrderPriceField } from './order-price-field'
 import { loadShownMarks } from './pending-dups'
 import type { VrPendingPatch, VrPendingRow, VrRepos, VrRunRow } from './repo-types'
 
 export interface VrPendingDeps {
-  repos: Pick<VrRepos, 'vrPendingRepo' | 'vrFillRepo' | 'vrCashRepo'> & SplitHoldRepos & {
+  repos: Pick<VrRepos, 'vrRunRepo' | 'vrPendingRepo' | 'vrFillRepo' | 'vrCashRepo'> & SplitHoldRepos & {
     captureImageRepo: { deleteFor(captureId: number): Promise<void>; existingIds(ids: number[]): Promise<Set<number>> }
   }
   today: ISODate
@@ -51,10 +51,10 @@ export async function listVrPending(run: VrRunRow, deps: VrPendingDeps): Promise
 
 export function editVrPending(run: VrRunRow, id: number, body: any, deps: VrPendingDeps): Promise<void> {
   return withRunLock(run.id, async () => {
-    requireOpenVrRun(run)
-    await loadPending(run, id, deps)
+    const fresh = await requireOpenVrRunNow(deps.repos.vrRunRepo, run.id)
+    await loadPending(fresh, id, deps)
     const noFee = body?.fee === undefined || body.fee === null || body.fee === ''
-    const p = parseVrFillBody(noFee ? { ...body, fee: undefined } : body, run.costPpm)
+    const p = parseVrFillBody(noFee ? { ...body, fee: undefined } : body, fresh.costPpm)
     const orderPrice = parseOrderPriceField(body?.orderPrice)
     // A body that carries a date is the owner's: the row's date is read from then on.
     const patch: VrPendingPatch = { side: p.side, shares: p.shares, price: p.price, fee: noFee ? null : p.fee, filledOn: p.filledOn, dateRead: true }
@@ -66,8 +66,8 @@ export function editVrPending(run: VrRunRow, id: number, body: any, deps: VrPend
 /** `seen` is what the owner saw: a row shown unmarked that is marked now (or the reverse) is `vr-pending-changed`, and nothing is written. */
 export function confirmVrPending(run: VrRunRow, id: number, deps: VrPendingDeps, seen?: { marked: boolean }): Promise<number> {
   return withRunLock(run.id, async () => {
-    requireOpenVrRun(run)
-    const row = await loadPending(run, id, deps)
+    const fresh = await requireOpenVrRunNow(deps.repos.vrRunRepo, run.id)
+    const row = await loadPending(fresh, id, deps)
     if (seen !== undefined) {
       const marks = await loadShownMarks(run.id, [row], deps.repos, deps.today)
       const marked = (marks.get(row.id) ?? null) !== null
@@ -76,8 +76,8 @@ export function confirmVrPending(run: VrRunRow, id: number, deps: VrPendingDeps,
     // The row passes the format checks of a typed fill: the read may be a price of 0 or a fee beyond the INT range.
     const patch = parseVrFillBody({
       side: row.side, shares: row.shares, price: formatUsd(row.price), fee: row.fee === null ? undefined : formatUsd(BigInt(row.fee) * 100n), filledOn: row.filledOn,
-    }, run.costPpm)
-    await checkNewVrFill(run, patch, deps)
+    }, fresh.costPpm)
+    await checkNewVrFill(fresh, patch, deps)
     const fillId = await deps.repos.vrPendingRepo.confirm(run.id, id, { runId: run.id, ...patch, source: 'capture', orderPrice: row.orderPrice })
     if (fillId === null) throw new DomainError('vr-not-pending')
     await dropImageIfDone(row.captureId, deps)
@@ -107,6 +107,8 @@ export async function confirmAllVrPending(run: VrRunRow, deps: VrPendingDeps): P
       await confirmVrPending(run, r.id, deps)
       result.confirmed++
     } catch (e) {
+      // A close that landed mid-press ends it: the rows booked before stay booked, as for any other error that is not a refusal of one row.
+      if (e instanceof DomainError && e.kind === 'run-closed') throw e
       if (e instanceof DomainError) result.refused.push({ id: r.id, error: e.kind })
       else if (e instanceof VrNotFoundError) result.refused.push({ id: r.id, error: 'vr-not-pending' })
       else throw e
