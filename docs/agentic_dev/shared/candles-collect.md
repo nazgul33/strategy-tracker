@@ -81,7 +81,7 @@ The ticker's recorded provider splits are read before the request and compared a
 - Tests: `apps/server/test/price-bars-guards.test.ts`
 
 ## The past days that gained candles are reported
-After a 30-minute answer that answered `stored`, the collector reports the past days that gained candles to `CollectDeps.onGained` (`reportGained`); a throw there is logged and the outcome stands. What it reports and who reads it: [orders sent again](../strategies/ib/telegram.md#orders-sent-again-after-a-past-day-gains-candles).
+After a 30-minute answer that answered `stored`, the collector reports the past days that gained candles to `CollectDeps.onGained` (`reportGained`); a throw there is logged and the outcome stands. What it reports and who reads it: [orders sent again](../strategies/ib/telegram-gained.md#orders-sent-again-after-a-past-day-gains-candles).
 - Code: `apps/server/src/market/price-bars.ts` (`collectBars`, `reportGained`)
 - Tests: `apps/server/test/price-bars-collect-gained.test.ts`
 

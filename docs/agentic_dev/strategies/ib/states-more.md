@@ -30,7 +30,7 @@ stateDiagram-v2
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
 | (none) | assumed | a provider's record ([shared](../../shared/splits.md#writing-a-providers-record)) or an owner's entry on another run: a split correction computed for the replay, never stored ([assumed](splits.md#a-recorded-split-of-the-latest-cycle-is-assumed-until-answered)) | `splitStates`, `assumedCorrections` |
-| assumed | answered `split` | `POST /corrections` with the recorded ratio, or "Split as assumed" ([answering](splits.md#answering-a-split)); the entering run of an owner's split ([entry](splits.md#the-owner-enters-a-split)) | `addIbCorrection`, `answerSplit` |
+| assumed | answered `split` | `POST /corrections` with the recorded ratio, or "Split as assumed" ([answering](splits.md#answering-a-split)); the entering run of an owner's split ([entry](split-owner.md#the-owner-enters-a-split)) | `addIbCorrection`, `answerSplit` |
 | assumed | answered `manual` | "fix shares and price", with the cash of a fraction or not ([only answers a split](writes.md#fix-shares-and-price-only-answers-a-split)) | `addIbCorrection` |
 | assumed | denied (`none`) | "no split": the replay reads the split as `denied` | `addIbCorrection` |
 | answered or denied | assumed | `DELETE /corrections/:id` ([taking back](splits.md#taking-an-answer-back)) | `removeIbSplitAnswer` |
@@ -41,7 +41,7 @@ While assumed, the split may block the plan `split-books` ([plan blocked](states
 - Code: `apps/server/src/domain/ib/splits.ts` (`splitStates`, `assumedCorrections`, `differingRatio`), `apps/server/src/domain/ib/corrections.ts` (`addIbCorrection`, `removeIbSplitAnswer`), `apps/server/src/wire/ib-actions.ts` (`answerSplit`), `apps/server/src/domain/ib/cycles.ts` (`cycleEndedBySplit`)
 
 ## An owner's split and its pair
-An owner's `price_splits` row and the provider's row it may pair with: same ratio in lowest terms, days within three trading days, the owner's row not `kept_apart` ([pairs](split-pairs.md#pairs-the-same-split-twice)). Every change takes every run lock on the ticker ([locks](splits.md#every-run-on-the-ticker-is-locked)).
+An owner's `price_splits` row and the provider's row it may pair with: same ratio in lowest terms, days within three trading days, the owner's row not `kept_apart` ([pairs](split-pairs.md#pairs-the-same-split-twice)). Every change takes every run lock on the ticker ([locks](split-owner.md#every-run-on-the-ticker-is-locked)).
 
 ```mermaid
 stateDiagram-v2
@@ -61,12 +61,12 @@ stateDiagram-v2
 
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
-| (none) | owner's row | `POST /api/ib/runs/:id/splits`: source `owner`, answered for that run (an earlier answer of that day replaced only with `replaceAnswer`, [replace](splits.md#replacing-an-earlier-answer)); refused 422 `ib-split-near-recorded` near a provider's split of the same ratio ([entry](splits.md#the-owner-enters-a-split)) | `enterIbSplit`, `recordOwner` |
+| (none) | owner's row | `POST /api/ib/runs/:id/splits`: source `owner`, answered for that run (an earlier answer of that day replaced only with `replaceAnswer`, [replace](split-owner.md#replacing-an-earlier-answer)); refused 422 `ib-split-near-recorded` near a provider's split of the same ratio ([entry](split-owner.md#the-owner-enters-a-split)) | `enterIbSplit`, `recordOwner` |
 | owner's row | provider's row | the provider reports the same day: the row turns into the provider's (`replaced-owner`) ([record](../../shared/splits.md#writing-a-providers-record)) | `recordGroup` |
 | owner's row | pair | the provider records the same ratio on another day within three trading days; unless the automatic merge takes it at once, every touched run is blocked `split-merge` until it is decided | `pairsOf`, `touchedBy` |
 | pair | provider's row | `autoMergeSplit` when every touched run booked nothing between and the checks pass ([automatic](split-pairs.md#the-automatic-merge)), or the owner's `merge` ([decide](split-pairs.md#the-owner-decides-a-pair)): answers moved to the provider's day, the owner's row deleted | `mergeOwner`, `decideIbSplitMerge` |
 | pair | kept apart | the owner's `apart`: `kept_apart` true, both splits count | `keepApart` |
-| owner's row or kept apart | removed | `DELETE /api/ib/runs/:id/splits/:date` while no IB run has an answer of that day, the entering run's own included (`ib-split-answered`; [removing](splits.md#removing-an-owners-split)) | `removeIbOwnerSplit` |
+| owner's row or kept apart | removed | `DELETE /api/ib/runs/:id/splits/:date` while no IB run has an answer of that day, the entering run's own included (`ib-split-answered`; [removing](split-owner.md#removing-an-owners-split)) | `removeIbOwnerSplit` |
 
 Once merged, kept apart or removed, the decision route answers 409 `ib-split-no-pair`.
 - Code: `apps/server/src/domain/ib/owner-split.ts` (`enterIbSplit`), `apps/server/src/domain/ib/split-merge.ts` (`pairsOf`, `touchedBy`), `apps/server/src/domain/ib/split-merge-run.ts` (`autoMergeSplit`, `decideIbSplitMerge`), `apps/server/src/domain/ib/owner-split-remove.ts` (`removeIbOwnerSplit`), `apps/server/src/db/split-writer.ts` (`makeSplitWriter`, `recordGroup`), `apps/server/src/db/repos-price-splits.ts` (`recordOwner`, `mergeOwner`, `keepApart`, `removeOwner`)

@@ -70,7 +70,7 @@ On the Pending tab (`apps/web/src/components/ib/IbPendingRows.tsx` with `apps/we
 - Asking is not an action: nothing is busy and nothing is sent until a choice is made.
 - "Keep for review" (`keepImageKeep`) sends the action with `keepImage: true`; "Don't keep" (the catalog's `keepImageDiscard`) sends it with no `keepImage`. A screenshot that is not kept is deleted once its last fill is decided; the two body texts (`keepImageRejectBody`, `keepImageEditedBody`) say so.
 - Closing the dialog (Escape, the close button) cancels and sends nothing.
-- The confirm sends [`seen`](web-entries.md#confirm-reject-and-confirm-all-on-the-web) from the row as it was when the button was pressed, before the question. `ibApi.confirmPending(id, row, keepImage)` in `apps/web/src/api.ib.ts` (a fourth argument carries the cycle-end acceptance) adds `keepImage` only when true; `rejectPending` does the same.
+- The confirm sends [`seen`](web-pending.md#confirm-reject-and-confirm-all-on-the-web) from the row as it was when the button was pressed, before the question. `ibApi.confirmPending(id, row, keepImage)` in `apps/web/src/api.ib.ts` (a fourth argument carries the cycle-end acceptance) adds `keepImage` only when true; `rejectPending` does the same.
 - While a question is open no row action, Edit or Confirm all starts (`ask`, the edit handler and the Confirm all button check `asking`).
 
 The question's state and guards (`keepAsk`, `asking`, `ask`, `closeAsk`, `choose`) are the hook `useKeepAsk`; `ask` also does nothing while a row action runs (`acting`).

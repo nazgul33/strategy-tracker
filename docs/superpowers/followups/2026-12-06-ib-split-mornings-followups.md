@@ -60,7 +60,7 @@ The spec's "Left open" list:
 - The owner's split entry, "fix shares and price", a pair decided and the Telegram split answer on a skipped morning wait for the next pass (up to 30 minutes) or "Resend" (N5). **Changed by G6**: they send the waiting orders at once ([the followups](2026-12-07-ib-messages-followups.md)).
 - After 09:30 a pass cannot fetch a missing last close (the provider answers the day in progress).
 - The run-error message is kept once per run and day in memory: a restart may send it once more; the memory is never pruned (it grows only on failure days).
-- L1 is accepted (195.6, first half): after "fix shares and price" with no split row and no stored reference, a plan is provisional on the old-basis close; it needs both the pre-market price and the 04:00 candle to be missing, and the run page marks the orders provisional ([the doc line](../../agentic_dev/strategies/ib/split-expected.md#orders-after-a-web-answer-on-a-morning-with-no-stored-price)).
+- L1 is accepted (195.6, first half): after "fix shares and price" with no split row and no stored reference, a plan is provisional on the old-basis close; it needs both the pre-market price and the 04:00 candle to be missing, and the run page marks the orders provisional ([the doc line](../../agentic_dev/strategies/ib/split-after.md#orders-after-a-web-answer-on-a-morning-with-no-stored-price)).
 
 What the plan's reviews added:
 

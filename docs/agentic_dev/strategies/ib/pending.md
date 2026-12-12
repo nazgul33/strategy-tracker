@@ -82,7 +82,7 @@ No `ib_settled_days` mark is written. As a typed fill does, the confirmed fill s
 - Tests: `apps/server/test/http-ib-runs-assumed.test.ts`, `apps/server/test/dashboard-ib.test.ts`, `apps/web/src/pages/IbPending.test.tsx`, `apps/web/src/pages/IbRunPending.test.tsx`
 
 ## Where the rows are shown and uploaded
-"Upload screenshot" is on an IB run's page (pinned to the run) and on `#/ib/pending` (strategy `ib`). How the Pending tab lays the rows out by day: [web-entries.md](web-entries.md#the-pending-tab-says-what-a-confirm-does); its warnings and buttons: [web-entries.md](web-entries.md#the-pending-tab-assumed-days-and-the-settles); the keep question: [vision-review.md](vision-review.md).
+"Upload screenshot" is on an IB run's page (pinned to the run) and on `#/ib/pending` (strategy `ib`). How the Pending tab lays the rows out by day: [web-entries.md](web-pending.md#the-pending-tab-says-what-a-confirm-does); its warnings and buttons: [web-entries.md](web-pending.md#the-pending-tab-assumed-days-and-the-settles); the keep question: [vision-review.md](vision-review.md).
 - Code: `apps/web/src/components/ib/IbPendingRows.tsx` (`IbPendingRows`), `apps/web/src/components/ib/IbPendingRowTable.tsx` (`IbPendingRowTable`), `apps/web/src/pages/IbRun.tsx` (`UploadDialog`), `apps/web/src/pages/IbPending.tsx` (`UploadDialog`)
 - Tests: `apps/web/src/components/ib/IbPendingRows.test.tsx`, `apps/web/src/components/ib/IbPendingRowsDay.test.tsx`, `apps/web/src/pages/IbPendingUpload.test.tsx`, `apps/web/src/pages/IbRunUpload.test.tsx`
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "The Pending tab")
