@@ -51,7 +51,8 @@ export function confirmVrPending(run: VrRunRow, id: number, deps: VrPendingDeps,
       side: row.side, shares: row.shares, price: formatUsd(row.price), fee: row.fee === null ? undefined : formatUsd(BigInt(row.fee) * 100n), filledOn: row.filledOn,
     }, fresh.costPpm)
     await checkNewVrFill(fresh, patch, deps)
-    const fillId = await deps.repos.vrPendingRepo.confirm(run.id, id, { runId: run.id, ...patch, source: 'capture', orderPrice: row.orderPrice })
+    const fillId = await deps.repos.vrPendingRepo.confirm(run.id, id, { runId: run.id, ...patch, source: 'capture', orderPrice: row.orderPrice,
+      orderType: row.orderType, orderedShares: row.orderedShares, orderTime: row.orderTime })
     if (fillId === null) throw new DomainError('vr-not-pending')
     await dropImageIfDone(row.captureId, deps)
     return fillId
