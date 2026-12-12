@@ -94,7 +94,7 @@ describe('the reviewer sequences', () => {
   })
 
   test('(d) with an unknown order price a rejected entry never marks', () => {
-    expect(run([ex('rejected', 3, '44.39')], [inc(3, '44.40', '44.39')]).rows).toEqual([[3, '44.40', '44.39', '44.40']])
+    expect(run([ex('rejected', 3, '44.39')], [inc(3, '44.30', '44.39')]).rows).toEqual([[3, '44.30', '44.39', null]])
     expect(run([ex('rejected', 3, '44.39')], [inc(8, '44.39', '44.39')]).rows).toEqual([[8, '44.39', '44.39', null]])
     expect(run([ex('rejected', 3, '44.39', '44.39')], [inc(3, '44.40')]).rows).toEqual([[3, '44.40', null, null]])
   })

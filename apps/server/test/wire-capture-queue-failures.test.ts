@@ -100,6 +100,22 @@ describe('a claimed row during its take-in', () => {
     expect(a.choices[0]).toMatchObject({ answer: 'mr', image: { base64: '' } });
   });
 
+  test('a finish that throws: the reply still goes out, the failure is logged and nothing escapes', async () => {
+    const a = await asked();
+    a.repos.captureChoiceRepo.finish = async () => { throw new Error('db-down'); };
+    const err = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await a.press('cs:1:m');
+      expect(a.pending).toHaveLength(3);
+      expect(a.sent.length).toBeGreaterThan(0);
+      expect(a.sent.map((m) => m.text)).not.toContain(MR_FAILED);
+      expect(String(err.mock.calls.map((c) => c[0]))).toContain('emptying a taken-in screenshot failed');
+      expect(a.choices[0]).toMatchObject({ answer: 'mr', image: { base64: PNG_B64 } });
+    } finally {
+      err.mockRestore();
+    }
+  });
+
   test('a claimed but unfinished row counts as open', async () => {
     const a = await asked();
     const repo = a.repos.captureChoiceRepo;

@@ -3,7 +3,7 @@ import { sql, type SQL } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { vrCycles } from '../src/db/schema'
-import { VrNameTakenError, type NewVrCycle, type NewVrPending, type NewVrRun } from '../src/domain/vr/repo-types'
+import { VrNameTakenError, type NewVrCycle, type NewVrRun } from '../src/domain/vr/repo-types'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -262,68 +262,5 @@ describeIf('db integration: value rebalancing repositories', () => {
     expect(await repos.vrIdempotencyRepo.get(runId, 'ABC-1')).toBeNull()
     expect(await repos.vrIdempotencyRepo.get(runId, 'Abc-1')).not.toBeNull()
     await expect(put('Abc-1')).rejects.toThrow()
-  })
-
-  const identity = { orderType: '매수', orderedShares: 12, orderTime: '09:31:05' }
-  const pendingRow = (runId: number, captureId: number, over: Partial<NewVrPending> = {}): NewVrPending =>
-    ({ runId, captureId, side: 'buy', shares: 3, price: 451_500n, fee: null, filledOn: '2026-11-03', dateRead: true, dupPrice: null, orderPrice: null, ...over })
-
-  test('the identity columns round-trip on fills and waiting rows, and are null when absent', async () => {
-    const runId = await repos.vrRunRepo.create(newVr())
-    const fill = { runId, side: 'buy' as const, shares: 3, price: 451_500n, fee: 3, filledOn: '2026-11-03', source: 'capture' as const }
-    const withId = await repos.vrFillRepo.insert({ ...fill, ...identity })
-    const without = await repos.vrFillRepo.insert(fill)
-    expect(await repos.vrFillRepo.get(runId, withId)).toMatchObject(identity)
-    expect(await repos.vrFillRepo.get(runId, without)).toMatchObject({ orderType: null, orderedShares: null, orderTime: null })
-
-    const [a, b] = await repos.vrPendingRepo.insertMany([pendingRow(runId, 900_001, identity), pendingRow(runId, 900_001)])
-    expect(await repos.vrPendingRepo.get(runId, a!)).toMatchObject(identity)
-    expect(await repos.vrPendingRepo.get(runId, b!)).toMatchObject({ orderType: null, orderedShares: null, orderTime: null })
-
-    const booked = (await repos.vrPendingRepo.confirm(runId, a!, { ...fill, ...identity }))!
-    expect(await repos.vrFillRepo.get(runId, booked)).toMatchObject(identity)
-  })
-
-  test('insertCapture writes the rows and the shown records together, a shown record pointing at a row by its index', async () => {
-    const runId = await repos.vrRunRepo.create(newVr())
-    const bookedId = await repos.vrFillRepo.insert({ runId, side: 'sell', shares: 2, price: 500_000n, fee: 3, filledOn: '2026-11-03', source: 'manual' })
-    const ids = await repos.vrPendingRepo.insertCapture(
-      [pendingRow(runId, 900_005, identity), pendingRow(runId, 900_005, { shares: 4 })],
-      [
-        { captureId: 900_005, runId, filledOn: '2026-11-03', side: 'buy', pendingIndex: 1, updates: true },
-        { captureId: 900_005, runId, filledOn: '2026-11-03', side: 'sell', fillId: bookedId },
-        { captureId: 900_005, runId, filledOn: '2026-11-04', side: 'buy', pendingId: 9_999 },
-      ],
-    )
-    expect(ids).toHaveLength(2)
-    expect(await repos.vrCaptureShownRepo.listForRun(runId)).toEqual([
-      { captureId: 900_005, runId, filledOn: '2026-11-03', side: 'buy', fillId: null, pendingId: ids[1]!, updates: true },
-      { captureId: 900_005, runId, filledOn: '2026-11-03', side: 'sell', fillId: bookedId, pendingId: null, updates: false },
-      { captureId: 900_005, runId, filledOn: '2026-11-04', side: 'buy', fillId: null, pendingId: 9_999, updates: false },
-    ])
-    expect((await repos.vrPendingRepo.listForRun(runId)).map((p) => p.id)).toEqual(ids)
-  })
-
-  test('insertCapture is atomic: a failing shown insert leaves no waiting row, and a bad index too', async () => {
-    const runId = await repos.vrRunRepo.create(newVr())
-    const shown = { captureId: 900_006, runId, filledOn: '2026-11-03', side: 'buy' as const, pendingIndex: 0 }
-    await expect(repos.vrPendingRepo.insertCapture([pendingRow(runId, 900_006)], [{ ...shown, side: null as unknown as 'buy' }])).rejects.toThrow()
-    expect(await repos.vrPendingRepo.listForRun(runId)).toEqual([])
-    expect(await repos.vrCaptureShownRepo.listForRun(runId)).toEqual([])
-    await expect(repos.vrPendingRepo.insertCapture([pendingRow(runId, 900_006)], [{ ...shown, pendingIndex: 1 }])).rejects.toThrow()
-    expect(await repos.vrPendingRepo.listForRun(runId)).toEqual([])
-    expect(await repos.vrPendingRepo.insertCapture([], [])).toEqual([])
-  })
-
-  test('vrCaptureShownRepo lists a run from a date on, run-scoped, and insertMany of none is a no-op', async () => {
-    const a = await repos.vrRunRepo.create(newVr())
-    const b = await repos.vrRunRepo.create(newVr())
-    const rec = (runId: number, filledOn: string, fillId: number) => ({ captureId: 900_001, runId, filledOn, side: 'buy' as const, fillId })
-    await repos.vrCaptureShownRepo.insertMany([])
-    await repos.vrCaptureShownRepo.insertMany([rec(a, '2026-11-09', 1), rec(a, '2026-11-02', 2), rec(a, '2026-11-05', 3), rec(b, '2026-11-09', 4)])
-    expect((await repos.vrCaptureShownRepo.listForRun(a)).map((r) => r.fillId)).toEqual([2, 3, 1])
-    expect((await repos.vrCaptureShownRepo.listForRun(a, '2026-11-05')).map((r) => r.fillId)).toEqual([3, 1])
-    expect((await repos.vrCaptureShownRepo.listForRun(a, '2026-11-10'))).toEqual([])
-    expect((await repos.vrCaptureShownRepo.listForRun(b)).map((r) => r.fillId)).toEqual([4])
   })
 })

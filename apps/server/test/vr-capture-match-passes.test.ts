@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { formatUsd, parseUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
-import { knownOrderPrice, matchVrFills, type VrExisting } from '../src/domain/vr/capture-match'
+import { knownOrderPrice, matchVrFills, tradingDaysApart, type VrExisting } from '../src/domain/vr/capture-match'
 
 const D = '2026-11-09'
 const TODAY = '2026-11-10'
@@ -260,8 +260,8 @@ describe('the result does not depend on the order of the incoming fills', () => 
   const key = (rows: { fill: RawFill; dupPrice: bigint | null }[]) =>
     rows.map((r) => JSON.stringify([r.fill.shares, r.fill.price, r.fill.orderPrice ?? null, r.fill.fee ?? null, r.fill.date ?? null, r.dupPrice?.toString() ?? null])).sort()
   const inputs: [string, VrExisting[], RawFill[]][] = [
-    ['a gap open', [ex('waiting', 3, '42.00', '44.39'), ex('waiting', 3, '42.00', '43.66'), ex('waiting', 3, '42.00', '42.95')],
-      [inc(3, '42.00', '42.95'), inc(3, '42.00', '42.26'), inc(3, '42.00', '41.59'), inc(3, '42.00', '40.93')]],
+    ['a gap open', [ex('waiting', 3, '40.00', '44.39'), ex('waiting', 3, '40.00', '43.66'), ex('waiting', 3, '40.00', '42.95')],
+      [inc(3, '40.00', '42.95'), inc(3, '40.00', '42.26'), inc(3, '40.00', '41.59'), inc(3, '40.00', '40.93')]],
     ['(a) without order prices', [ex('waiting', 3, '44.39', '44.39'), ex('waiting', 3, '43.66', '43.66'), ex('waiting', 3, '42.95', '42.95')],
       [inc(3, '42.95'), inc(3, '42.26'), inc(3, '41.59')]],
     ['a misread order price next to a real rung', [ex('booked', 3, '42.00', '44.39')], [inc(3, '42.00', '46.00'), inc(3, '42.00', '45.15')]],
@@ -281,5 +281,19 @@ describe('the result does not depend on the order of the incoming fills', () => 
       expect(got.dropped).toBe(first.dropped)
       expect(key(got.rows)).toEqual(key(first.rows))
     }
+  })
+})
+
+describe('the distance between two days outside the calendar\'s covered years', () => {
+  test('it counts weekdays only, without throwing', () => {
+    expect(tradingDaysApart('2035-03-02', '2035-03-05')).toBe(1)
+    expect(tradingDaysApart('2035-03-05', '2035-03-09')).toBe(4)
+    expect(tradingDaysApart('2035-03-09', '2035-03-05')).toBe(4)
+    expect(tradingDaysApart('2035-03-03', '2035-03-04')).toBe(0)
+  })
+
+  test('a fill matches an entry of another day in such a year by the same rules', () => {
+    const got = matchVrFills([ex('booked', 3, '44.39', '44.39', { filledOn: '2035-03-05' })], [inc(3, '44.39', '44.39', { date: '2035-03-05' })], '2035-03-06')
+    expect(got.dropped).toBe(1)
   })
 })

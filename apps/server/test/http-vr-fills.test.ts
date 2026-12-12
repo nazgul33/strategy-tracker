@@ -145,6 +145,13 @@ describe('the price cap, the date floor and the check order', () => {
     expect(await s.req('PUT', `${s.url}/${fillId}`, { ...BUY, price: UNSAFE })).toEqual({ status: 422, body: { error: 'invalid-price' } })
   })
 
+  test('the largest price under the cap with no fee to compute is accepted', async () => {
+    const s = await withRun()
+    const res = await s.req('POST', s.url, { ...BUY, shares: 1, price: '900719925474.0991', fee: '0' })
+    expect(res.status).toBe(201)
+    expect(s.f.vr.fills[0]).toMatchObject({ shares: 1, price: 9_007_199_254_740_991n, fee: 0 })
+  })
+
   for (const day of ['0000-02-29', '0999-12-31']) {
     test(`${day} is 422 invalid-date`, async () => {
       const s = await withRun()
@@ -230,6 +237,7 @@ describe('a closed run', () => {
     expect(await s.req('PUT', `${s.url}/${fillId}`, BUY)).toEqual(closed)
     expect(await s.req('DELETE', `${s.url}/${fillId}`)).toEqual(closed)
     expect(s.f.vr.fills).toHaveLength(1)
+    expect(s.f.vr.fills[0]).toMatchObject({ id: fillId, side: 'buy', shares: 10, price: 451_500n, fee: 0, filledOn: '2026-11-01', source: 'manual' })
   })
 })
 

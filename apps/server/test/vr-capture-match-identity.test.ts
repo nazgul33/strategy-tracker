@@ -58,7 +58,9 @@ describe('matchVrCapture: the identity pass', () => {
   test('a fill that lacks a part of the identity (no time, no date, a market order price) is not identified', () => {
     const entry = idEx('booked', 11, 3, '44.39')
     for (const f of [idInc(3, '44.30', { orderTime: undefined }), idInc(3, '44.30', { date: undefined }), idInc(3, '44.30', { orderPrice: '0.0000' })]) {
-      expect(matchVrCapture([entry], [f], TODAY).rows.every((r) => r.updates === null)).toBe(true)
+      const m = matchVrCapture([entry], [f], TODAY)
+      expect(m.rows).toHaveLength(1)
+      expect(m.rows.every((r) => r.updates === null)).toBe(true)
     }
   })
 
@@ -85,6 +87,27 @@ describe('matchVrCapture: the identity pass', () => {
     const lone = (fills: RawFill[]) => matchVrCapture([entries[1]!], fills, TODAY).rows.map((r) => r.fill === x ? 'x' : 'y')
     expect(lone([x, y])).toEqual(['x'])
     expect(lone([y, x])).toEqual(['x'])
+  })
+
+  test('the result is the same for every order of mixed identified, twin and unidentified fills', () => {
+    const entries = [idEx('booked', 11, 3, '44.39'), ex('booked', 12, 2, '43.00', '43.00'), idEx('waiting', 13, 1, '41.00', '41.00', { orderTime: '09:55:00' })]
+    const a = idInc(3, '44.39')
+    const t1 = idInc(2, '43.00', { orderPrice: '43.00', orderTime: '09:50:00' }), t2 = idInc(2, '43.00', { orderPrice: '43.00', orderTime: '09:50:00' })
+    const u = inc(1, '41.00', '41.00')
+    const c = idInc(2, '40.00', { orderPrice: '40.00', orderTime: '10:05:00' })
+    const tag = new Map<RawFill, string>([[a, 'a'], [t1, 't'], [t2, 't'], [u, 'u'], [c, 'c']])
+    const sig = (fills: RawFill[]) => {
+      const m = matchVrCapture(entries, fills, TODAY)
+      return {
+        rows: m.rows.map((r) => [tag.get(r.fill), r.dupPrice, r.updates?.id ?? null]).sort((x, y) => String(x[0]).localeCompare(String(y[0]))),
+        drops: m.drops.map((d) => [tag.get(d.fill), d.entry.id]).sort((x, y) => String(x[0]).localeCompare(String(y[0]))),
+      }
+    }
+    const base = sig([a, t1, t2, u, c])
+    expect(base.rows.length + base.drops.length).toBe(5)
+    expect(base.drops).toContainEqual(['a', 11])
+    const perms = (xs: RawFill[]): RawFill[][] => xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((r) => [x, ...r]))
+    for (const p of perms([a, t1, t2, u, c])) expect(sig(p)).toEqual(base)
   })
 
   test('the rows come back in screenshot order', () => {
