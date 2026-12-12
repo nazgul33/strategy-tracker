@@ -53,7 +53,7 @@ describe('VR morning job: a Telegram photo waiting for its strategy holds the cy
     sent.length = 0
     expect(await runMorningPipeline(deps)).toBe('sent')
     expect(f.vr.cycles).toHaveLength(1)
-    expect(sent).toEqual([HELD_QUESTION])
+    expect(sent).toEqual([]) // still held; the hold line already went out today
     await f.repos.captureChoiceRepo.finish(id)
     sent.length = 0
     expect(await runMorningPipeline(deps)).toBe('sent')
