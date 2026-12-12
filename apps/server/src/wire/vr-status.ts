@@ -43,14 +43,14 @@ export function vrStatusBlocks(repos: StatusRepos, lang: Lang): Promise<string[]
   })
 }
 
-/** The hold of the run on `today` and the splits read with it; a run whose hold cannot be read is logged and not held. */
+/** The hold of the run on `today` and the splits read with it; a run whose hold cannot be read is logged and counts as held (`failed`). */
 async function holdOf(repos: OrdersRepos, run: VrRunRow, today: ISODate) {
   try {
     const { hold, splits } = await loadSplitHold(repos, run, today)
-    return { held: hold !== null, splits }
+    return { held: hold !== null, failed: false, splits }
   } catch (e) {
     console.error('vr orders split hold failed:', { runId: run.id }, String(e))
-    return { held: false, splits: [] }
+    return { held: true, failed: true, splits: [] }
   }
 }
 
@@ -62,17 +62,20 @@ export function vrOrdersBlocks(repos: OrdersRepos, lang: Lang, today: ISODate): 
   return blocksOf(repos, ['active'], async (run) => {
     const { fills, answers, books, cycle } = await load(repos, run.id)
     const { buy, sell } = ladderOf(cycle, books.shares, fills, answers)
-    const { held, splits } = await holdOf(repos, run, today)
+    const { held, failed, splits } = await holdOf(repos, run, today)
     let instruction = null
+    let hasClose = false
     if (books.shares === 0) {
       const stored = lastCloseOf(await repos.priceHistoryRepo.listForTicker(run.ticker))
-      if (stored !== null) {
+      hasClose = stored !== null
+      // With the hold unread the splits are unknown, so no buy line is computed: the held line stands alone.
+      if (stored !== null && !failed) {
         const targetCents = cycle?.vCents ?? run.initialVCents
         const lastClose = closeThroughAnswers(stored, answers, splits, today)
         instruction = { shares: buyInstructionShares(targetCents, lastClose), targetCents, lastClose }
       }
     }
-    if (buy.length === 0 && sell.length === 0 && instruction === null) return null
+    if (buy.length === 0 && sell.length === 0 && instruction === null && !(failed && hasClose)) return null
     return renderVrOrders({ runId: run.id, ticker: run.ticker, buy, sell, held, instruction }, lang)
   })
 }

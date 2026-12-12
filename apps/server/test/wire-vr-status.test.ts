@@ -4,6 +4,7 @@ import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing';
 import type { OrderRecord } from '../src/domain/repo-types';
 import { vrOrdersBlocks } from '../src/wire/vr-status';
 import { TODAY, vrWorld } from './run-split-answer-fixture';
+import { logged } from './split-notice-fixture';
 import { activeRun, makeCapture } from './wire-capture-fakes';
 
 type Harness = ReturnType<typeof makeCapture>;
@@ -144,6 +145,29 @@ describe('VR blocks in /orders', () => {
     h.repos.priceHistoryRepo.listForTicker = async () => [{ tradeDate: '2026-11-09', close: 500_000n, high: null }];
     await h.handlers.onOrders('777');
     expect(h.sent[0]!.text).toBe('VR run #100001 TQQQ\nBuy 187 sh (target $9350.00 ÷ last close). Order type is your choice.');
+  });
+
+  test('/orders fails closed: a hold that cannot be read counts as held, and a no-share run gets no buy line', async () => {
+    const w = await vrWorld();
+    await w.f.repos.vrCycleRepo.open(
+      {
+        runId: w.runId, seq: 1, scheduledStart: '2026-11-02', startDate: '2026-11-02', vCents: 935000, bandMinCents: 794750, bandMaxCents: 1075250,
+        openShares: 45, openPoolCents: 1_000_000, buyBudgetCents: 40000, buyLot: 3, sellLot: 2,
+        prevClose: null, evalCents: null, poolBeforeCents: null, g: 10, formula: 'skill', depositCents: 0, vKept: false, openFillId: 0,
+      },
+      null,
+    );
+    w.f.repos.splitCalendarRepo.listForTicker = async () => { throw new Error('db-down') };
+    const held = 'Held for a split: answer it on the run page before using these orders.';
+    const errors = await logged(async () => {
+      const [rungs] = await vrOrdersBlocks(w.f.repos, 'en', '2026-12-07');
+      expect(rungs!.split('\n').slice(0, 2)).toEqual([`VR run #${w.runId} SOXL`, held]);
+      const empty = await vrWorld(undefined, 0);
+      empty.f.repos.splitCalendarRepo.listForTicker = async () => { throw new Error('db-down') };
+      const [none] = await vrOrdersBlocks(empty.f.repos, 'en', '2026-12-07');
+      expect(none).toBe(`VR run #${empty.runId} SOXL\n${held}`);
+    });
+    expect(errors).toHaveLength(2);
   });
 
   test('/orders marks a held run', async () => {
