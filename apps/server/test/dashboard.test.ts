@@ -269,12 +269,18 @@ describe('loadDashboard', () => {
     await f.repos.vrRunRepo.create(vrInput('Q', 'TQQQ'))
     await f.repos.vrRunRepo.create(vrInput('S', 'SOXL'))
     const calls: string[] = []
+    const lists: string[] = []
     const repos = {
       ...f.repos,
-      priceHistoryRepo: { listForTicker: async (t: string) => { calls.push(t); return f.repos.priceHistoryRepo.listForTicker(t) } },
+      priceHistoryRepo: {
+        ...f.repos.priceHistoryRepo,
+        latestClose: async (t: string) => { calls.push(t); return f.repos.priceHistoryRepo.latestClose(t) },
+        listForTicker: async (t: string) => { lists.push(t); return f.repos.priceHistoryRepo.listForTicker(t) },
+      },
     }
     await loadDashboard({ repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
     expect(calls.filter((t) => t === 'TQQQ')).toHaveLength(1)
     expect(calls.filter((t) => t === 'SOXL')).toHaveLength(1)
+    expect(lists).toEqual([])
   })
 })

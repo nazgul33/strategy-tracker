@@ -88,6 +88,23 @@ describe('GET /api/vr/runs', () => {
     const [row] = (await s.req('GET', '/api/vr/runs')).body
     expect(row).toMatchObject({ shares: 100, poolCents: 1_000_000 - 450_000, vCents: 935_000, valueCents: 460_000 + 550_000 })
   })
+
+  test('the runs list reads one latest close per ticker', async () => {
+    const s = await vrSetup()
+    await newVrRun(s, { name: 'a', ticker: 'TQQQ' })
+    await newVrRun(s, { name: 'b', ticker: 'TQQQ' })
+    await newVrRun(s, { name: 'c', ticker: 'SOXL' })
+    await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-11-06', close: 450_000n }, { ticker: 'TQQQ', tradeDate: '2026-11-09', close: 460_000n }])
+    const repo = s.f.repos.priceHistoryRepo
+    const latest: string[] = []
+    const lists: string[] = []
+    const { latestClose, listForTicker } = repo
+    repo.latestClose = async (t: string) => { latest.push(t); return latestClose(t) }
+    repo.listForTicker = async (t: string, from?: string) => { lists.push(t); return listForTicker(t, from) }
+    expect((await s.req('GET', '/api/vr/runs')).status).toBe(200)
+    expect([...latest].sort()).toEqual(['SOXL', 'TQQQ'])
+    expect(lists).toEqual([])
+  })
 })
 
 describe('GET /api/vr/runs/:id', () => {

@@ -47,6 +47,11 @@ export function makePriceFakes() {
     },
     async oldestDate(ticker: string): Promise<string | null> { return (await priceHistoryRepo.listForTicker(ticker))[0]?.tradeDate ?? null },
     async latestDate(ticker: string): Promise<string | null> { return (await priceHistoryRepo.listForTicker(ticker)).at(-1)?.tradeDate ?? null },
+    async latestClose(ticker: string): Promise<{ tradeDate: string; close: bigint } | null> {
+      const t = normTicker(ticker)
+      const last = priceHistory.filter((r) => r.ticker === t).sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1)).at(-1)
+      return last ? { tradeDate: last.tradeDate, close: last.close } : null
+    },
     async insertMissingCloses(ticker: string, rows: { date: string; close: bigint; high: bigint | null }[]) {
       const t = normTicker(ticker)
       const added = rows.filter((r) => !priceHistory.some((x) => x.ticker === t && x.tradeDate === r.date))
