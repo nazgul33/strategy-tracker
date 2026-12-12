@@ -125,7 +125,7 @@ describe('VrPendingPanel confirm all', () => {
     await h.confirmAll();
     expect(byId('vrConfirmAllSummary')).toBeNull();
     expect(text('vrPendingPanelError')).toBe(
-      'The server had a problem (boom). Try again; if it keeps failing, check the server log. Some rows may have been booked before this failed. Check the list below.',
+      'The server had a problem (boom). Try again; if it keeps failing, check the server log. The press may have been booked before the answer was lost. Check the list below.',
     );
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);

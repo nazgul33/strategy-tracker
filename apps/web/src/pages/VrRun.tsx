@@ -135,7 +135,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
 
       <SplitHoldBanner key={panelKey} runId={id} closed={closed} onChanged={() => { setPanelKey((k) => k + 1); return reload(); }} />
 
-      {data.cycleDrift !== null && <VrCycleDriftNote drift={data.cycleDrift} />}
+      {!closed && data.cycleDrift !== null && <VrCycleDriftNote drift={data.cycleDrift} />}
 
       <Card>
         <VrSummary detail={data} />

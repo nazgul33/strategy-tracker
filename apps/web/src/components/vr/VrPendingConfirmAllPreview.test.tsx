@@ -223,14 +223,14 @@ describe('VrPendingPanel Confirm all preview', () => {
     confirmAll.json = { error: 'boom' };
     await h.clickId('vrPendingConfirmAll');
     await h.clickId('vrConfirmAllConfirm');
-    expect(panelError()).toContain('Some rows may have been booked before this failed. Check the list below.');
+    expect(panelError()).toContain('The press may have been booked before the answer was lost. Check the list below.');
     expect(h.dialogOpen()).toBe(false);
 
     confirmAll.status = 200;
     goOffline('POST', '/confirm-all');
     await h.clickId('vrPendingConfirmAll');
     await h.clickId('vrConfirmAllConfirm');
-    expect(panelError()).toContain('Some rows may have been booked before this failed. Check the list below.');
+    expect(panelError()).toContain('The press may have been booked before the answer was lost. Check the list below.');
   });
 
   it('a failed preview shows the reason with no dialog and posts nothing', async () => {
