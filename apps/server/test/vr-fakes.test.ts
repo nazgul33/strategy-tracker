@@ -177,6 +177,7 @@ describe('fake captureChoiceRepo', () => {
     const answered = await c.captureChoiceRepo.park(q('b'))
     await c.captureChoiceRepo.answer(answered, 'mr')
     expect((await c.captureChoiceRepo.listOpen(cutoff())).map((r) => r.pinnedRunId)).toEqual([null, 7, null])
+    expect((await c.captureChoiceRepo.listOpen(cutoff())).map((r) => r.claimed)).toEqual([false, false, true])
     await c.captureChoiceRepo.finish(answered)
     expect((await c.captureChoiceRepo.listOpen(cutoff())).length).toBe(2)
     expect((await c.captureChoiceRepo.listOpen(clock.now)).length).toBe(2)

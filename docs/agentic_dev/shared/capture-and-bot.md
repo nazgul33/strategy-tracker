@@ -48,7 +48,7 @@ A parked row is deleted 24 hours after it arrived (`CHOICE_TTL_MS`). `deleteOlde
 - Tests: `apps/server/test/wire-capture-expiry.test.ts`, `apps/server/test/main-boot-order.test.ts`
 
 ## A parked photo holds the VR runs it may belong to
-`listOpen(cutoff)` lists every unexpired row in any chat that is unanswered or claimed but unfinished, each with its `pinnedRunId`. A row that names no run holds the next cycle step of every active VR run (the strategy is not known yet), and never an IB run; a row pinned to a run holds that run alone, with its own wording; a row pinned to another run holds nothing ([Waiting fills hold the next cycle step](../strategies/vr/capture.md#waiting-fills-hold-the-next-cycle-step)).
+`listOpen(cutoff)` lists every unexpired row in any chat that is unanswered or claimed but unfinished, each with its `pinnedRunId` and `claimed` (answered, take-in under way). A row that names no run holds the next cycle step of every active VR run (the strategy is not known yet), and never an IB run; a row pinned to a run holds that run alone, with its own wording; a row pinned to another run holds nothing ([Waiting fills hold the next cycle step](../strategies/vr/capture.md#waiting-fills-hold-the-next-cycle-step)).
 - Code: `apps/server/src/pipeline/vr-day-wait.ts` (`holdCauses`), `apps/server/src/db/repos-capture-choice.ts` (`listOpen`)
 - Tests: `apps/server/test/vr-day-hold.test.ts`, `apps/server/test/vr-fakes.test.ts`, `apps/server/test/db-vr-pending.test.ts`
 
