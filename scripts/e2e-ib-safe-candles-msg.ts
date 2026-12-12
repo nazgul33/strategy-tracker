@@ -1,11 +1,9 @@
 /**
  * The orders and messages of the IBSC story (e2e-ib-safe-candles*.ts), worked out from the story's own ledger of assumed fills with the engine's
- * exported maths (`normalOrders` and `ordersMessage` of e2e-ib-fills-msg.ts, `ibBooks`, `ibBudgetCents`) and the Telegram catalog, so that every
- * orders message is compared whole. The ladder is the one rule those helpers do not write: one-share rows, the day's budget over the shares the rows
- * above buy plus one, plus two, ..., while the price stays at or above the reference price less the default `ladderCoverPpm`, at most `ladderMaxRows` rows, as the engine does.
+ * exported maths (`normalOrders` and `ordersMessage` of e2e-ib-fills-msg.ts) and the Telegram catalog, so that every orders message is compared
+ * whole. The ladder is the one rule those helpers do not write (they plan a single row): its rows come from the engine itself (`ibReplay`, `ibPlan`).
  */
-import { floorCents } from '../packages/core/src/money'
-import { defaultIbSettings, ibBooks, ibBudgetCents, type IbCycleParams, type IbFill } from '../packages/strategies/src/infinite-buying'
+import { defaultIbSettings, ibPlan, ibReplay, type IbCycleParams, type IbFill } from '../packages/strategies/src/infinite-buying'
 import { t } from '../packages/telegram/src/i18n'
 import type { ISODate } from '../packages/calendar/src/index'
 import { filledLine, notFilledLine, uncertainLine, type OrderWire } from './e2e-ib-assumed-kit'
@@ -27,28 +25,21 @@ export const mondayFills: IbFill[] = [fill(1, 'buy', 9, CLOSE, MON, 'close'), fi
 export const tuesdayBuys: IbFill[] = [fill(4, 'buy', 4, CLOSE, TUE, 'close'), fill(5, 'buy', 7, CLOSE, TUE, 'close')]
 export const tuesdaySale: IbFill = fill(6, 'sell', TUE_TP.shares, TUE_TP.price, TUE, 'before-close')
 
-/** The one-share ladder rows from the divisor `from` on, for a reference price. */
-export function ladderRows(budgetCents: number, from: number, ref: bigint): OrderWire[] {
-  const { ladderCoverPpm, ladderMaxRows } = defaultIbSettings(SC, cycle.poolCents)
-  const rows: OrderWire[] = []
-  for (let n = from; rows.length < ladderMaxRows; n++) {
-    const price = floorCents((BigInt(budgetCents) * 100n) / BigInt(n))
-    if (price <= 0n || price * 1_000_000n < ref * BigInt(1_000_000 - ladderCoverPpm)) break
-    rows.push({ side: 'buy', type: 'loc', kind: 'ladder', shares: 1, price: price.toString(), remarks: [] })
-  }
-  return rows
+/** The one-share ladder rows the engine plans for a morning of the story's cycle (`ibReplay`, then `ibPlan` at the reference price `ref`, with the default shaping). */
+export function ladderRows(fills: readonly IbFill[], day: ISODate, ref: bigint): OrderWire[] {
+  const morning = ibReplay({ cycle, fills, corrections: [], holds: [], closes: [], priceSplits: [], target: day })
+  const plan = ibPlan(morning, { cycle, ref: { price: ref, source: 'premarket' }, shaping: defaultIbSettings(SC, cycle.poolCents), costPpm: cycle.costPpm })
+  return plan.orders.filter((o) => o.kind === 'ladder').map((o) => ({ side: o.side, type: o.type, kind: o.kind, shares: o.shares, price: o.price!.toString(), remarks: [...o.remarks] }))
 }
 
-/** Monday's orders at the reference price 9.10: the main row (9 sh at 10.01) and six ladder rows from 100.00 / 10. */
-export const mondayOrders: OrderWire[] = [firstBuyOrders(REF)[0]!, ...ladderRows(10_000, 10, REF)]
+/** Monday's orders at the reference price 9.10: the main row (9 sh at 10.01) and the engine's ladder rows. */
+export const mondayOrders: OrderWire[] = [firstBuyOrders(REF)[0]!, ...ladderRows([], MON, REF)]
 
 /** The orders of a first-half day of normal mode with the engine's one ladder row replaced by the ladder the cover rule gives. */
 export function ordersOf(fills: readonly IbFill[], day: ISODate): OrderWire[] {
   const orders = normalOrders(cycle, fills, day)
   const at = orders.findIndex((o) => o.kind === 'ladder')
-  const books = ibBooks(cycle, [...fills], [], day)
-  const above = orders.filter((o) => o.kind === 'main' || o.kind === 'average').reduce((n, o) => n + o.shares, 0)
-  return [...orders.slice(0, at), ...ladderRows(ibBudgetCents(books.cashCents, books.t, SPLITS), above + 1, REF), ...orders.slice(at + 1)]
+  return [...orders.slice(0, at), ...ladderRows(fills, day, REF), ...orders.slice(at + 1)]
 }
 
 const dayLine = (date: ISODate): string => t('ib-assumed-day', 'en', { date, close: px(CLOSE) })

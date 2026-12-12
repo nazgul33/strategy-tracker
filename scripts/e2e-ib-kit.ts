@@ -210,8 +210,22 @@ export function makeIbKit(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, sent: rea
       if (asked.status !== 409 || asked.body?.error !== 'ib-cycle-ends') return { asked, res: first }
       return { asked, res: await send(method, path, { ...body, acceptCycleEnd: asked.body.token }) }
     },
-    /** Settles `day` as nothing filled, so that the orders sent that day are not assumed filled. */
-    settle: (day: ISODate) => repos.ibSettledDayRepo.mark(state.id, day, 'manual'),
+    /**
+     * Settles `day` as nothing filled (`PUT /api/ib/runs/:id/assumed/:date` with no fills, the owner's "Edit and book" with nothing typed), so that
+     * the orders sent that day are not assumed filled. The route settles a day after its close, so the script's clock is put at 17:10 of the day for the
+     * call and back after it.
+     */
+    settle: async (day: ISODate) => {
+      const [was, wasToday] = [http.now, http.today]
+      clock(day, '17:10')
+      try {
+        const res = await send('PUT', `/ib/runs/${state.id}/assumed/${day}`, { fills: [] })
+        c.ok(res.status === 201, `PUT /api/ib/runs/:id/assumed/${day} with no fills settles the day as nothing filled -> 201 (got ${res.status})`)
+      } finally {
+        http.now = was
+        http.today = wasToday
+      }
+    },
     /**
      * The order lines of a normal-mode day: main row, average row (first half only), quarter sell and take-profit. The buy amount is
      * cash / (N - T) in myriadths (all the cash when N - T is 1 or less), as the engine's budget; day 1 (T 0) is the pool / N `UNIT`.

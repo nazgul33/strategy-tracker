@@ -37,7 +37,7 @@ Minor findings of the reviews of this branch that were deferred and are not fixe
 - Task 4: no page-level test that the "no longer pending" note survives the re-read after a 404; the Take back button's size is set inline.
 - Task 5: the splits message compares the untrimmed text of the threshold field with `reverseInputText(stored)`; the wording choice in `IbReverseChoice` is a nested ternary.
 - A reopened cycle's moved value is not re-checked against its splits (see the first known limit); a message to the owner when the move drops rows of the reopened cycle is not sent.
-- Routes were measured on one price story; a run with many `resend` rows a day reads more log rows per route and was not measured. If a route is ever over the bar, the levers the design lists are a cycle's days built once per request, the check's second replay skipped when the proposal writes no change row, and then profiling of the replay itself; caching results between requests or storing computed days needs the owner's consent first.
+- Routes were measured on one price story; a run with many `resend` rows a day reads more log rows per route. It was measured (#221): with 10 `resend` rows more on every day (8041 log rows) the slowest route, `GET cycles/1/days?offset=360&limit=10`, took 409 to 433 ms and `GET cycles` 358 to 397 ms (from 85 and 57 ms with one row a day), under the bar; the settings check took 135 to 154 ms. A run with many more resends a day would pass the bar on the cycle routes first. If a route is ever over the bar, the levers the design lists are a cycle's days built once per request, the check's second replay skipped when the proposal writes no change row, and then profiling of the replay itself; caching results between requests or storing computed days needs the owner's consent first.
 
 
 ## Measured
@@ -67,7 +67,7 @@ No route is over the bar, so none is optimized (#215 and #209 need no change at 
 
 Sizes: 731 days, 11,657 fills in the sim (11,563 stored: the settled ones; the other 94 are 63 assumed on the three open days and 31 the sim books on D itself, the order day the real run does not judge), 731 log rows, 178 candles of 30 minutes and 1,342 of 1 hour. Machine: Intel Core Ultra 5 250K Plus; Bun 1.4.5; MariaDB 11.8.10 (the test container, same host).
 
-Limits of the measurement: the run has no `resend` rows (one `morning` row a day), one price path and one reverse threshold; a run with many resends a day would read more log rows per route. The numbers are for one request at a time on a warm connection pool, in process, with no network in front of it.
+Limits of the measurement: the first shape has no `resend` rows (one `morning` row a day; `scripts/measure-ib-routes.ts` now times a second shape with 10 `resend` rows a day, see the open points), one price path and one reverse threshold; a run with many resends a day would read more log rows per route. The numbers are for one request at a time on a warm connection pool, in process, with no network in front of it.
 
 ## The smoke
 

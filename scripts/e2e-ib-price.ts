@@ -89,10 +89,10 @@ async function reverseOnPrice(k: IbKit): Promise<void> {
   k.clock(P(2), '10:00')
   const text = joined(day2.msgs)
   const plan = (await k.detail()).plan
-  const qs = BigInt(Math.floor((2 * 100) / SPLITS))
+  const qs = BigInt(Math.floor((2 * k.at(P(2)).b.shares) / SPLITS))
   c.ok(plan.kind === 'reverse' && plan.mode === 'reverse' && plan.reverseDay === 1 && plan.reverseReason === 'price' && plan.reverseOnPrice === true && plan.t === '9.524'
-    && plan.orders.length === 1 && plan.orders[0].type === 'moc' && plan.orders[0].price === null,
-  `day 2: reverse day 1 entered by the price (8.40 < 10.00 x 0.85), T ${plan.t}, one market-on-close order`)
+    && plan.orders.length === 1 && plan.orders[0].side === 'sell' && plan.orders[0].type === 'moc' && plan.orders[0].price === null,
+  `day 2: reverse day 1 entered by the price (8.40 < 10.00 x 0.85), T ${plan.t}, one market-on-close sell`)
   c.ok(day2.msgs.length === 1 && text.includes(t('ib-why-price', 'en')) && text.includes(row('sell', 'moc', 'reverse-sell', qs, null)),
     `day 2, 04:30: one message that gives the price as the reason and has the market-on-close sell of ${qs} sh`)
   await k.settle(P(2))
