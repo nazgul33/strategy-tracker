@@ -42,8 +42,8 @@ export interface VrCycleRepo {
   /** Ascending seq. */
   listForRun(runId: number): Promise<VrCycleRow[]>
   latest(runId: number): Promise<VrCycleRow | null>
-  /** One transaction: the cycle row, then the deposit move carrying its id. */
-  open(cycle: NewVrCycle, deposit: Omit<NewVrCashMove, 'cycleId'> | null): Promise<number>
+  /** One transaction: the cycle row, then the deposit move carrying its id. Answers the inserted row. */
+  open(cycle: NewVrCycle, deposit: Omit<NewVrCashMove, 'cycleId'> | null): Promise<VrCycleRow>
 }
 
 export interface VrFillRow {

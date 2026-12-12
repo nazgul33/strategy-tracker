@@ -2,15 +2,15 @@ import { describe, test, expect, spyOn } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { t } from '@st/telegram/i18n'
 import { runMorningPipeline } from '../src/pipeline/day'
-import { BUY_HEAD, WARN_EN, buy, cycle1, sell, setup, waitingFill } from './vr-day-fixture'
+import { BUY_HEAD, WARN_EN, buy, cycle1, openCycle, sell, setup, waitingFill } from './vr-day-fixture'
 
 const HELD = (n: number) =>
   `Q  TQQQ — VR: screenshot fills waiting to be confirmed: ${n}. This morning's cycle step is held; orders already placed still stand. `
-  + 'Confirm or reject the waiting fills on the run\'s Pending tab; a later morning run continues once none are waiting.'
+  + 'Confirm or reject the waiting fills on the run\'s Pending tab; a later morning run continues once none are waiting. Once nothing waits, \'Run morning pipeline\' in the web app continues today.'
 const HELD_QUESTION =
   'Q  TQQQ — VR: a screenshot sent on Telegram is still waiting for its strategy, so this morning\'s cycle step is held; '
   + 'orders already placed still stand. Choose a strategy there (a screenshot expires 24 hours after it was sent); '
-  + 'a later morning run continues once none is waiting.'
+  + 'a later morning run continues once none is waiting. Once nothing waits, \'Run morning pipeline\' in the web app continues today.'
 
 const NOW = new Date('2026-12-07T13:00:00Z')
 const AT = { now: () => NOW }
@@ -28,7 +28,7 @@ async function question(f: Awaited<ReturnType<typeof setup>>['f'], hoursAgo = 10
 
 async function dueWithWaiting(n: number, over: Parameters<typeof setup>[0] = {}) {
   const s = await setup(over, { deposit: 25_000 })
-  await s.f.repos.vrCycleRepo.open(cycle1(s.vrId), null)
+  await openCycle(s.f, cycle1(s.vrId))
   await buy(s.f, s.vrId, 100, 500_000n, '2026-11-20')
   const ids = await waitingFill(s.f, s.vrId, n)
   return { ...s, ids }
@@ -105,7 +105,7 @@ describe('VR morning job: a Telegram photo waiting for its strategy holds the cy
 
   test('mid-cycle with shares and an open question: nothing is sent or changed', async () => {
     const { f, deps, sent, vrId } = await setup({ ...AT, today: () => '2026-12-01' }, { close: { date: '2026-11-30', close: 520_000n } })
-    await f.repos.vrCycleRepo.open(cycle1(vrId), null)
+    await openCycle(f, cycle1(vrId))
     await buy(f, vrId, 100, 500_000n, '2026-11-20')
     await question(f)
     expect(await runMorningPipeline(deps)).toBe('sent')
@@ -156,12 +156,58 @@ describe('VR morning job: waiting fills hold the cycle', () => {
     expect(sent.at(-1)).toContain('VR cycle 2: 2026-12-08 to 2026-12-20')
   })
 
-  test('held on every run while the list is not clear', async () => {
+  test('a second morning run the same day sends the hold message once', async () => {
+    const { f, deps, sent, vrId } = await dueWithWaiting(2)
+    await runMorningPipeline(deps)
+    await runMorningPipeline(deps)
+    expect(sent).toEqual([HELD(2)])
+    expect(f.notifications).toHaveLength(1)
+    expect(await f.repos.vrDayNoticeRepo.has(vrId, '2026-12-07', 'vr-held')).toBe(true)
+    expect(f.vr.cycles).toHaveLength(1)
+  })
+
+  test('the hold message is sent again the next day, and a message that could not be recorded is sent again the same day', async () => {
     const { f, deps, sent } = await dueWithWaiting(2)
     await runMorningPipeline(deps)
+    await runMorningPipeline({ ...deps, today: () => '2026-12-08', fetchLastClose: async () => ({ date: '2026-12-07', close: 520_000n }) })
+    expect(sent).toHaveLength(2)
+    expect(sent[1]).toStartWith(HELD(2).slice(0, 80))
+    const insert = f.repos.notificationRepo.insert
+    f.repos.notificationRepo.insert = async () => { throw new Error('db down') }
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    const next = { ...deps, today: () => '2026-12-09', fetchLastClose: async () => ({ date: '2026-12-08', close: 520_000n }) }
+    try {
+      await runMorningPipeline(next)
+    } finally {
+      errors.mockRestore()
+      f.repos.notificationRepo.insert = insert
+    }
+    await runMorningPipeline(next)
+    await runMorningPipeline(next)
+    expect(sent.filter((x) => x.startsWith('Q  TQQQ — VR: screenshot fills waiting'))).toHaveLength(4)
+  })
+
+  test('a hold past the due day names the due day and the re-anchor day', async () => {
+    const { f, deps, sent, vrId } = await setup({ today: () => '2026-12-22', fetchLastClose: async () => ({ date: '2026-12-21', close: 520_000n }) })
+    await openCycle(f, cycle1(vrId, { scheduledStart: '2026-12-07', startDate: '2026-12-07' }))
+    await buy(f, vrId, 100, 500_000n, '2026-11-20')
+    await waitingFill(f, vrId, 2)
     await runMorningPipeline(deps)
-    expect(sent).toEqual([HELD(2), HELD(2)])
-    expect(f.vr.cycles).toHaveLength(1)
+    expect(sent).toEqual([
+      HELD(2) + '\nThe cycle step has been due since 2026-12-21. If it is still held on 2027-01-04, the schedule restarts from the day it clears, and the deposits of the skipped cycles are not booked.',
+    ])
+  })
+
+  test('the question hold past the due day carries the same schedule line, in Korean too', async () => {
+    const { f, deps, sent, vrId } = await setup({ ...AT, digestLang: 'ko', today: () => '2026-12-22', fetchLastClose: async () => ({ date: '2026-12-21', close: 520_000n }) })
+    await openCycle(f, cycle1(vrId, { scheduledStart: '2026-12-07', startDate: '2026-12-07' }))
+    await buy(f, vrId, 100, 500_000n, '2026-11-20')
+    await question(f)
+    await runMorningPipeline(deps)
+    const overdue = t('vr-cycle-held-overdue', 'ko', { due: '2026-12-21', reanchor: '2027-01-04' })
+    expect(sent).toEqual([t('vr-cycle-held-question', 'ko', { name: 'Q', ticker: 'TQQQ' }) + '\n' + overdue])
+    expect(overdue).toContain('2027-01-04')
+    expect(overdue).not.toContain('{')
   })
 
   test('shares and no cycle, one waiting fill: cycle 1 is not opened until the list is clear', async () => {
@@ -192,7 +238,7 @@ describe('VR morning job: waiting fills hold the cycle', () => {
 
   test('mid-cycle with shares and waiting fills: nothing is sent or changed', async () => {
     const { f, deps, sent, vrId } = await setup({ today: () => '2026-12-01' }, { close: { date: '2026-11-30', close: 520_000n } })
-    await f.repos.vrCycleRepo.open(cycle1(vrId), null)
+    await openCycle(f, cycle1(vrId))
     await buy(f, vrId, 100, 500_000n, '2026-11-20')
     await waitingFill(f, vrId, 2)
     expect(await runMorningPipeline(deps)).toBe('sent')
@@ -203,7 +249,7 @@ describe('VR morning job: waiting fills hold the cycle', () => {
 
   test('mid-cycle with no shares and waiting fills: the buy instruction is held', async () => {
     const { f, deps, sent, vrId } = await setup()
-    await f.repos.vrCycleRepo.open(cycle1(vrId), null)
+    await openCycle(f, cycle1(vrId))
     await buy(f, vrId, 100, 500_000n, '2026-11-20')
     await sell(f, vrId, 100, 500_000n, '2026-11-25')
     await waitingFill(f, vrId, 1)

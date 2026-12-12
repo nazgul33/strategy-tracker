@@ -1,8 +1,9 @@
-import { describe, test, expect } from 'bun:test'
+import { describe, test, expect, spyOn } from 'bun:test'
+import { t } from '@st/telegram/i18n'
 import { buyRungs } from '@st/strategies/value-rebalancing'
 import { renderVrBuyInstruction } from '@st/telegram/vr'
 import { runMorningPipeline } from '../src/pipeline/day'
-import { BUY_HEAD, buy, cycle1, sell, setup } from './vr-day-fixture'
+import { BUY_HEAD, buy, cycle1, openCycle, sell, setup } from './vr-day-fixture'
 
 describe('VR morning job: the first day', () => {
   test('no shares and no cycle: the buy instruction, nothing written', async () => {
@@ -93,7 +94,7 @@ describe('VR morning job: fills already booked when a cycle opens', () => {
 describe('VR morning job: an existing cycle', () => {
   test('mid-cycle with shares: no notice, no new cycle, the close is still fetched', async () => {
     const { f, deps, sent, fetched, vrId } = await setup({ today: () => '2026-12-01' }, { close: { date: '2026-11-30', close: 520_000n } })
-    await f.repos.vrCycleRepo.open(cycle1(vrId), null)
+    await openCycle(f, cycle1(vrId))
     await buy(f, vrId, 100, 500_000n, '2026-11-20')
     expect(await runMorningPipeline(deps)).toBe('sent')
     expect(sent).toEqual([])
@@ -104,7 +105,7 @@ describe('VR morning job: an existing cycle', () => {
 
   async function dueDay(deposit: number) {
     const s = await setup({}, { deposit })
-    await s.f.repos.vrCycleRepo.open(cycle1(s.vrId), null)
+    await openCycle(s.f, cycle1(s.vrId))
     await buy(s.f, s.vrId, 100, 500_000n, '2026-11-20')
     return s
   }
@@ -163,7 +164,7 @@ describe('VR morning job: an existing cycle', () => {
 
   async function flat() {
     const s = await setup()
-    await s.f.repos.vrCycleRepo.open(cycle1(s.vrId), null)
+    await openCycle(s.f, cycle1(s.vrId))
     await buy(s.f, s.vrId, 100, 500_000n, '2026-11-20')
     await sell(s.f, s.vrId, 100, 500_000n, '2026-11-25')
     return s
@@ -187,5 +188,115 @@ describe('VR morning job: an existing cycle', () => {
     expect(sent[0]).toContain('No shares held, so this cycle has no ladder.')
     expect(sent[0]).toContain('Buy 100 sh (target $5209.43 ÷ last close)')
     expect(sent[0]).not.toContain('rungs')
+  })
+})
+
+describe('VR morning job: the cycle message is recorded once', () => {
+  const MID = { scheduledStart: '2026-12-01', startDate: '2026-12-01' }
+
+  async function lost() {
+    const s = await setup()
+    await s.f.repos.vrCycleRepo.open(cycle1(s.vrId, MID), null)
+    await buy(s.f, s.vrId, 100, 500_000n, '2026-11-20')
+    return s
+  }
+
+  test('a cycle whose message was never recorded is sent on the next morning run', async () => {
+    const { f, deps, sent, vrId } = await lost()
+    expect(await runMorningPipeline(deps)).toBe('sent')
+    expect(f.vr.cycles).toHaveLength(1)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toContain('VR cycle 1: 2026-12-01 to 2026-12-14')
+    expect(await f.repos.vrDayNoticeRepo.has(vrId, '2026-12-01', 'vr-cycle')).toBe(true)
+  })
+
+  test('a recorded cycle message is not sent again by a second run', async () => {
+    const { deps, sent } = await lost()
+    await runMorningPipeline(deps)
+    await runMorningPipeline(deps)
+    expect(sent).toHaveLength(1)
+  })
+
+  test('a cycle opened before the deploy is not re-sent', async () => {
+    const { f, deps, sent, vrId } = await setup()
+    await openCycle(f, cycle1(vrId, MID))
+    await buy(f, vrId, 100, 500_000n, '2026-11-20')
+    expect(await runMorningPipeline(deps)).toBe('sent')
+    expect(sent).toEqual([])
+    expect(f.notifications).toEqual([])
+  })
+
+  test('a notice that could not be recorded leaves the cycle unrecorded, so the next run sends it again', async () => {
+    const { f, deps, sent, vrId } = await setup()
+    await buy(f, vrId, 100, 500_000n, '2026-12-04')
+    const insert = f.repos.notificationRepo.insert
+    f.repos.notificationRepo.insert = async () => { throw new Error('db down') }
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await runMorningPipeline(deps)
+    } finally {
+      errors.mockRestore()
+      f.repos.notificationRepo.insert = insert
+    }
+    expect(f.vr.cycles).toHaveLength(1)
+    expect(await f.repos.vrDayNoticeRepo.has(vrId, '2026-12-07', 'vr-cycle')).toBe(false)
+    sent.length = 0
+    await runMorningPipeline(deps)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toContain('VR cycle 1')
+    expect(f.vr.cycles).toHaveLength(1)
+    expect(await f.repos.vrDayNoticeRepo.has(vrId, '2026-12-07', 'vr-cycle')).toBe(true)
+  })
+
+  test('a lost cycle message with no usable close is not sent and not reported', async () => {
+    const { f, deps, sent, vrId } = await setup({ fetchLastClose: async () => ({ date: '2026-12-03', close: 520_000n }) })
+    await f.repos.vrCycleRepo.open(cycle1(vrId, MID), null)
+    await buy(f, vrId, 100, 500_000n, '2026-11-20')
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      expect(await runMorningPipeline(deps)).toBe('sent')
+    } finally {
+      log.mockRestore()
+    }
+    expect(sent).toEqual([])
+  })
+})
+
+describe('VR morning job: the roll in odd cases', () => {
+  const DUE = { scheduledStart: '2026-12-07', startDate: '2026-12-07' }
+
+  test('a roll that keeps V says so', async () => {
+    const { f, deps, sent, vrId } = await setup({}, { deposit: -600_000 })
+    await openCycle(f, cycle1(vrId, { scheduledStart: '2026-11-23', startDate: '2026-11-23' }))
+    await buy(f, vrId, 100, 500_000n, '2026-11-20')
+    await runMorningPipeline(deps)
+    expect(f.vr.cycles[1]).toMatchObject({ seq: 2, vCents: 500_000, vKept: true, depositCents: -600_000 })
+    expect(sent[0]).toContain('V kept from the last cycle: the formula gave zero or less.')
+  })
+
+  test('a withdrawal that makes the opening Pool zero or less gives no buy rungs', async () => {
+    const { f, deps, sent, vrId } = await setup({}, { deposit: -520_000 })
+    await openCycle(f, cycle1(vrId, { scheduledStart: '2026-11-23', startDate: '2026-11-23' }))
+    await buy(f, vrId, 100, 500_000n, '2026-11-20')
+    await runMorningPipeline(deps)
+    expect(f.vr.cycles[1]).toMatchObject({ seq: 2, openPoolCents: -20_000, buyBudgetCents: 0 })
+    expect(sent[0]).toContain('Pool: -$200.00')
+    expect(sent[0]).toContain(t('vr-side-buy-none', 'en'))
+    expect(sent[0]).not.toContain('Buy 1')
+    expect(sent[0]).toContain('Sell ')
+  })
+
+  test('a no-share run on its due day rolls with E = 0 and sends the buy instruction', async () => {
+    const { f, deps, sent, vrId } = await setup()
+    await openCycle(f, cycle1(vrId, DUE))
+    await buy(f, vrId, 100, 500_000n, '2026-11-20')
+    await sell(f, vrId, 100, 520_000n, '2026-11-25')
+    const next = { ...deps, today: () => '2026-12-21', fetchLastClose: async () => ({ date: '2026-12-18', close: 520_000n }) }
+    await runMorningPipeline(next)
+    expect(f.vr.cycles).toHaveLength(2)
+    expect(f.vr.cycles[1]).toMatchObject({ seq: 2, openShares: 0, evalCents: 0, scheduledStart: '2026-12-21', startDate: '2026-12-21' })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toContain('No shares held, so this cycle has no ladder.')
+    expect(sent[0]).toContain('target $')
   })
 })

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { runMorningPipeline } from '../src/pipeline/day'
 import { SPLIT_DAY, setup } from './split-hold-jobs-fixture'
-import { buy, cycle1 } from './vr-day-fixture'
+import { buy, cycle1, openCycle } from './vr-day-fixture'
 
 const OLD_VR_CLOSE = { date: '2026-12-04', close: 500_000n } // $50.00 in the old terms
 const world = (over: Parameters<typeof setup>[0] = {}) => setup({ vr: true, calendar: true, ...over, over: { fetchLastClose: async () => OLD_VR_CLOSE } })
@@ -9,7 +9,7 @@ type World = Awaited<ReturnType<typeof world>>
 
 async function holding(w: World) {
   await buy(w.f, w.vrId, 100, 500_000n, '2026-11-24')
-  await w.f.repos.vrCycleRepo.open(cycle1(w.vrId), null)
+  await openCycle(w.f, cycle1(w.vrId))
 }
 const answer = (w: World, over = {}) => w.f.runSplits.runSplitRepo.insert({
   runId: w.vrId, ticker: 'SOXL', effectiveOn: SPLIT_DAY, numerator: 1, denominator: 10, kind: 'confirmed', sharesAfter: 10, cashInLieuCents: 0, sharesBefore: 100, stateBefore: null, ...over,
@@ -32,6 +32,18 @@ describe('the VR cycle step around a split hold', () => {
     expect(w.sent.slice(before)).toEqual([HELD_LINE(w.vrId)])
     expect(w.asked()).toHaveLength(1)
     expect(w.f.vr.cycles).toHaveLength(1)
+  })
+
+  test('a second morning run the same day sends the held line once; the next day sends it again', async () => {
+    const w = await world()
+    await holding(w)
+    await runMorningPipeline(w.deps)
+    await runMorningPipeline(w.deps)
+    expect(w.sent.filter((s) => s === HELD_LINE(w.vrId))).toHaveLength(1)
+    expect(await w.f.repos.vrDayNoticeRepo.has(w.vrId, '2026-12-07', 'vr-split-held')).toBe(true)
+    w.deps.today = () => '2026-12-08'
+    await runMorningPipeline(w.deps)
+    expect(w.sent.filter((s) => s === HELD_LINE(w.vrId))).toHaveLength(2)
   })
 
   test('a held run never warns about a missing close', async () => {

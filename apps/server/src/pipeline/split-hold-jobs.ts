@@ -1,5 +1,5 @@
-import { isTradingDay } from '@st/calendar'
-import { vrBooks } from '@st/strategies/value-rebalancing'
+import { isTradingDay, type ISODate } from '@st/calendar'
+import { cycleDue, vrBooks } from '@st/strategies/value-rebalancing'
 import { normTicker } from '../db/repos-bars'
 import type { NewPriceSplit } from '../domain/repo-types'
 import { findSplitRun, type SplitRunRef } from '../domain/run-split-answer'
@@ -12,9 +12,9 @@ import type { RecordedContext } from '../market/splits'
 import { fetchCheckedClose, fetchClose } from './close'
 import type { DayDeps } from './day'
 import { computeAndSave, sendDigest } from './day-plan'
-import { notifyDay } from './notify'
 import { closeThrough, holdStep } from './split-hold-step'
-import { renderVrCycleMessage } from './vr-day'
+import { processVrRun, renderVrCycleMessage } from './vr-day'
+import { sendVrNoticeOnce, storedScheduleOf } from './vr-day-notices'
 
 /** The day the orders of the run were planned after an answer, or why nothing was: the market was closed, the morning job is still to run or the day's close has passed, the run is still held, not active or has no close, or the answer left the orders as they were. */
 export type AfterAnswer = 'planned' | 'after-close' | 'not-trading' | 'before-morning' | 'held' | 'inactive' | 'no-close' | 'unchanged'
@@ -22,6 +22,15 @@ export type AfterAnswer = 'planned' | 'after-close' | 'not-trading' | 'before-mo
 const MORNING_JOB = '07:30'
 const MARKET_CLOSE = '16:00'
 const nowOf = (deps: DayDeps): Date => (deps.now ?? (() => new Date()))()
+
+/** Why `today` is no time for a job that stands in for the morning one: the market is closed, or it is before 07:30 or from 16:00 New York; null inside the window. */
+function outsideMorningWindow(deps: DayDeps, today: ISODate): 'not-trading' | 'after-close' | 'before-morning' | null {
+  if (!isTradingDay(today)) return 'not-trading'
+  const time = etTime(nowOf(deps))
+  if (time >= MARKET_CLOSE) return 'after-close'
+  if (time < MORNING_JOB) return 'before-morning'
+  return null
+}
 
 /**
  * The recorder's step after a split is recorded, whatever `ctx.announce` says (a quietly recorded split holds runs too): every active or paused
@@ -63,10 +72,8 @@ export function makeSplitHoldStart(deps: DayDeps): (split: NewPriceSplit, ctx: R
  */
 export async function planMrAfterSplitAnswer(deps: DayDeps, runId: number): Promise<AfterAnswer> {
   const today = deps.today()
-  if (!isTradingDay(today)) return 'not-trading'
-  const time = etTime(nowOf(deps))
-  if (time >= MARKET_CLOSE) return 'after-close'
-  if (time < MORNING_JOB) return 'before-morning'
+  const closed = outsideMorningWindow(deps, today)
+  if (closed !== null) return closed
   const listed = await deps.repos.runRepo.get(runId)
   if (!listed || listed.status !== 'active') return 'inactive'
   const checked = await fetchCheckedClose(deps, listed, today)
@@ -89,8 +96,10 @@ export async function planMrAfterSplitAnswer(deps: DayDeps, runId: number): Prom
 
 /**
  * After a split answer, the message of the VR run's current cycle again, in the new terms (the ladder and the books read through the answers,
- * the close through them too). Nothing is sent, and the answer is false, for a run that is not active, still held, has no cycle or whose newest
- * answer is "no split", or when no close can be read. Read only: no lock, nothing written.
+ * the close through them too), recorded as the cycle's message. Nothing is sent, and the answer is false, for a run that is not active, still
+ * held, has no cycle or whose newest answer is "no split", or when no close can be read. When the cycle's next step is already due, the old
+ * ladder is not sent: on a trading day between 07:30 and 16:00 New York the morning's step runs instead (`processVrRun`: it rolls the cycle, or
+ * holds it and says so, and answers true when it completed), and at any other time nothing is sent and the next morning run rolls.
  */
 export async function sendVrLadderAgain(deps: DayDeps, runId: number): Promise<boolean> {
   const run = await deps.repos.vrRunRepo.get(runId)
@@ -100,12 +109,17 @@ export async function sendVrLadderAgain(deps: DayDeps, runId: number): Promise<b
   if (step.hold !== null || step.answers.at(-1)?.kind === 'none') return false
   const cycle = await deps.repos.vrCycleRepo.latest(run.id)
   if (!cycle) return false
+  if (cycleDue(cycle.scheduledStart, today)) {
+    if (outsideMorningWindow(deps, today) !== null) return false
+    return (await processVrRun(deps, run, today)) === 'completed'
+  }
   const fetched = await fetchClose(deps, run.ticker, today)
   if (!fetched) return false
   const [fills, moves] = await Promise.all([deps.repos.vrFillRepo.listForRun(run.id), deps.repos.vrCashRepo.listForRun(run.id)])
   const books = vrBooks(fills.map(toEngineFill), moves, vrSplitsOf(step.answers))
-  const text = renderVrCycleMessage({ kind: 'vr-cycle', cycle, books, fills, answers: step.answers, close: closeThrough(fetched, step, today) }, run, deps.digestLang)
-  await notifyDay(deps, run.id, text, 'vr-cycle')
+  const schedule = await storedScheduleOf(deps.repos, cycle)
+  const text = renderVrCycleMessage({ kind: 'vr-cycle', cycle, books, fills, answers: step.answers, close: closeThrough(fetched, step, today), schedule }, run, deps.digestLang)
+  await sendVrNoticeOnce(deps, run.id, cycle.startDate, 'vr-cycle', text, true)
   return true
 }
 
