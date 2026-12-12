@@ -1,6 +1,6 @@
 # Shared: Scheduled jobs
 Scope: every cron job (time, file, function and the topic that owns its rules), what runs at start-up, the reminder, the December nudge, the calendar the jobs read and the manual morning trigger.
-Read with: [prices-and-closes.md](prices-and-closes.md), [notices.md](notices.md), [splits.md](splits.md), [capture-and-bot.md](capture-and-bot.md).
+Read with: [prices-and-closes.md](prices-and-closes.md), [close-jobs.md](close-jobs.md), [notices.md](notices.md), [splits.md](splits.md), [capture-and-bot.md](capture-and-bot.md).
 Main code: `apps/server/src/pipeline/wire.ts`, `apps/server/src/main.ts`, `apps/server/src/pipeline/day.ts`, `packages/calendar/src/index.ts`, `packages/calendar/src/crosscheck.ts`
 
 ## The cron table

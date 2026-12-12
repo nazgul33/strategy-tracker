@@ -146,7 +146,7 @@ Split out: [the advance notice](split-calendar-notice.md#the-advance-notice) (`n
 
 ## Who reads the entries
 - The collector looks for an open entry's factor in the candles and holds the ticker on it: `docs/agentic_dev/shared/candles-collect.md` (`calendarFactorsOf`).
-- A hold's explanation, the owner's decisions, the routes and the Settings lists: [Split decisions](split-decisions.md).
+- A hold's explanation, the owner's decisions, the routes: [Split decisions](split-decisions.md); the Settings lists: [Split decisions on the web](split-decisions-web.md).
 - An Infinite Buying run blocked by an expected split: [split-expected.md](../strategies/ib/split-expected.md#when-a-run-is-blocked-by-an-expected-split) (`expectedSplitOf`).
 - The split announcement's "not on the split calendar" line: `docs/agentic_dev/shared/splits.md`.
 - The daily candle notice's decision and stale lines: `docs/agentic_dev/shared/candles-health.md`.

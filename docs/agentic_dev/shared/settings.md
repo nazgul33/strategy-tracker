@@ -1,6 +1,6 @@
 # Shared: Settings route and page
 Scope: the `settings` table, `GET` and `PUT /api/settings` (each field, its check and its error), when a saved value takes effect, the default cost the forms read, and the Settings page's form and its save rule.
-Read with: [candles-ui.md](candles-ui.md), [capture-and-bot.md](capture-and-bot.md), [split-decisions.md](split-decisions.md), [web-shell.md](web-shell.md).
+Read with: [candles-ui.md](candles-ui.md), [capture-and-bot.md](capture-and-bot.md), [split-decisions.md](split-decisions.md), [split-decisions-web.md](split-decisions-web.md), [web-shell.md](web-shell.md).
 Main code: `apps/server/src/http/routes/settings.ts`, `apps/server/src/wire/deps.ts`, `apps/server/src/main.ts`, `apps/web/src/pages/Settings.tsx`, `apps/web/src/defaultcost.ts`
 
 ## The settings table

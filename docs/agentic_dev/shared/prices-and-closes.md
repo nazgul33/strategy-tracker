@@ -1,7 +1,7 @@
 # Shared: Daily prices and closes
 Scope: `price_history`, the last-close fetch every daily job uses, the bar cache and `bar_coverage`, and the price provider's request limits. The morning catch-up and the evening close job are in [close-jobs.md](close-jobs.md).
 Read with: [close-jobs.md](close-jobs.md), [splits.md](splits.md), [dashboard.md](dashboard.md), [jobs.md](jobs.md).
-Main code: `apps/server/src/pipeline/close.ts`, `apps/server/src/pipeline/close-catchup.ts`, `apps/server/src/pipeline/close-tickers.ts`, `apps/server/src/pipeline/evening-closes.ts`, `apps/server/src/market/bars.ts`, `apps/server/src/db/repos-bars.ts`, `packages/market-data/src/provider.ts`, `packages/market-data/src/yahoo.ts`
+Main code: `apps/server/src/pipeline/close.ts`, `apps/server/src/market/bars.ts`, `apps/server/src/db/repos-bars.ts`, `packages/market-data/src/provider.ts`, `packages/market-data/src/yahoo.ts`
 
 Intraday candles (`price_bars`) are a separate store: `docs/agentic_dev/shared/candles-store.md`.
 

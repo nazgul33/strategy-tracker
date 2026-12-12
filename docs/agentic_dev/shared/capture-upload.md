@@ -18,7 +18,6 @@ The dialog closes with `{ uploaded, goToPending }` (`UploadCloseOutcome`) and th
 - Code: `apps/web/src/components/forms/UploadDialog.tsx` (`UploadDialog`, `UploadCloseOutcome`), `apps/web/src/components/forms/useUploadBatch.ts` (`useUploadBatch`, `stop`, `retry`), `apps/web/src/components/forms/UploadResults.tsx` (`UploadResults`), `apps/web/src/components/forms/UploadPicker.tsx` (`UploadPicker`), `apps/web/src/pages/VrRun.tsx` (`selectTab`), `apps/web/src/pages/IbRun.tsx` (`selectTab`), `apps/web/src/uploadpick.ts` (`pickRefusal`, `refusalId`, `fileSizeText`), `apps/web/src/uploadlines.ts` (`uploadItemLines`, `uploadRetryable`, `wantsPending`, `captureEventLines`)
 - Tests: `apps/web/src/uploadlines.test.ts`, `apps/web/src/uploadlines.errors.test.ts`, `apps/web/src/uploadpick.test.ts`, `apps/web/src/components/forms/UploadDialogBatch.test.tsx`, `apps/web/src/components/forms/useUploadBatch.test.tsx`, `apps/web/src/App.test.tsx`, `apps/web/src/routes.test.ts`, `apps/web/src/pages/PendingUpload.test.tsx`, `apps/web/src/pages/VrRunUpload.test.tsx`, `apps/web/src/pages/IbRunUpload.test.tsx`
 
-
 ## Known limits
 - On a mean-reversion run page already at `#/mr/<id>?tab=pending`, after the operator moved to another tab by clicking, an upload result's run link does not switch back to Pending (the address does not change, so there is no hash change); VR and IB behave the same ([wave 4 followups](../../superpowers/followups/2026-12-12-wave4-followups.md)).
 - The upload's open points: `docs/superpowers/followups/2026-11-24-web-screenshot-upload-followups.md`.
