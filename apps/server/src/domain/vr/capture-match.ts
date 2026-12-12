@@ -27,6 +27,8 @@ export interface VrExisting {
   kind: 'booked' | 'waiting' | 'rejected'
   side: 'buy' | 'sell'; shares: number; price: bigint; filledOn: ISODate
   orderPrice: bigint | null
+  // The entry's own id (a fill's or a waiting row's) and the order identity stored with it; the heuristic passes ignore them.
+  id?: number; orderType?: string | null; orderedShares?: number | null; orderTime?: string | null
 }
 export interface VrMatch { rows: { fill: RawFill; dupPrice: bigint | null }[]; dropped: number }
 
@@ -60,19 +62,30 @@ export function tradingDaysApart(a: ISODate, b: ISODate): number | null {
   return n
 }
 
-interface Entry extends VrExisting { used: boolean }
+interface Entry extends VrExisting { used: boolean; src: VrExisting }
 interface Incoming {
-  fill: RawFill; side: 'buy' | 'sell'; shares: number; price: bigint; date: ISODate; op: bigint | null; market: boolean
-  out: 'drop' | bigint | null | undefined
+  fill: RawFill; index: number; side: 'buy' | 'sell'; shares: number; price: bigint; date: ISODate; op: bigint | null; market: boolean
+  out: 'drop' | bigint | null | undefined; by?: VrExisting
 }
 
-const KIND_ORDER = { booked: 0, waiting: 1, rejected: 2 } as const
+export const KIND_ORDER = { booked: 0, waiting: 1, rejected: 2 } as const
+
+/** What `matchVrFillsUsing` answers: the kept rows (with the index of the incoming fill) and the dropped fills with the entry each used. */
+export interface VrMatchUsing {
+  rows: { fill: RawFill; dupPrice: bigint | null; index: number }[]
+  drops: { fill: RawFill; index: number; entry: VrExisting }[]
+}
 
 export function matchVrFills(existing: readonly VrExisting[], incoming: readonly RawFill[], today: ISODate): VrMatch {
-  const entries: Entry[] = existing.map((e) => ({ ...e, orderPrice: knownOrderPrice(e.orderPrice), used: false }))
+  const m = matchVrFillsUsing(existing, incoming, today)
+  return { rows: m.rows.map(({ fill, dupPrice }) => ({ fill, dupPrice })), dropped: m.drops.length }
+}
+
+export function matchVrFillsUsing(existing: readonly VrExisting[], incoming: readonly RawFill[], today: ISODate): VrMatchUsing {
+  const entries: Entry[] = existing.map((e) => ({ ...e, orderPrice: knownOrderPrice(e.orderPrice), used: false, src: e }))
     .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
-  const all: Incoming[] = incoming.map((fill) => ({
-    fill, side: fill.side, shares: fill.shares, price: parseUsd(fill.price), date: fill.date ?? today, op: knownOrderPrice(fill.orderPrice),
+  const all: Incoming[] = incoming.map((fill, index) => ({
+    fill, index, side: fill.side, shares: fill.shares, price: parseUsd(fill.price), date: fill.date ?? today, op: knownOrderPrice(fill.orderPrice),
     market: isMarketOrderPrice(fill.orderPrice), out: undefined,
   }))
   const key = (x: Incoming) => JSON.stringify([x.side, x.date, x.fill.date == null, x.shares, x.price.toString(), x.market ? 0 : 1, x.op?.toString() ?? '', x.fill.fee ?? ''])
@@ -100,7 +113,7 @@ export function matchVrFills(existing: readonly VrExisting[], incoming: readonly
     for (const x of canonical) {
       if (x.out !== undefined) continue
       const e = entries.find((c) => !c.used && c.orderPrice === null && pass(x, c)) ?? entries.find((c) => !c.used && pass(x, c))
-      if (e) { e.used = true; x.out = 'drop' }
+      if (e) { e.used = true; x.out = 'drop'; x.by = e.src }
     }
   })
 
@@ -136,7 +149,7 @@ export function matchVrFills(existing: readonly VrExisting[], incoming: readonly
   }
 
   return {
-    rows: all.filter((x) => x.out !== 'drop').map((x) => ({ fill: x.fill, dupPrice: x.out as bigint | null })),
-    dropped: all.filter((x) => x.out === 'drop').length,
+    rows: all.filter((x) => x.out !== 'drop').map((x) => ({ fill: x.fill, dupPrice: x.out as bigint | null, index: x.index })),
+    drops: all.filter((x) => x.out === 'drop').map((x) => ({ fill: x.fill, index: x.index, entry: x.by! })),
   }
 }

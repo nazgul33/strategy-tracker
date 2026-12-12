@@ -27,7 +27,7 @@ describe('a take-in that throws', () => {
 
   test('the same for VR', async () => {
     const a = await asked();
-    a.repos.vrPendingRepo.insertMany = async () => { throw new Error('db-down'); };
+    a.repos.vrPendingRepo.insertCapture = async () => { throw new Error('db-down'); };
     await silenced(() => a.press('cs:1:v'));
     expect(a.sent.map((m) => m.text)).toEqual([VR_FAILED]);
     expect(a.vr.pending).toHaveLength(0);

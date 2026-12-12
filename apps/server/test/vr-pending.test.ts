@@ -16,6 +16,15 @@ describe('confirmVrPending', () => {
     expect(await t.status(pid)).toBe('confirmed')
   })
 
+  test('a confirmed row\'s fill keeps its identity', async () => {
+    const t = await setup()
+    const pid = await t.seed({ orderPrice: 443_900n, orderType: '매수/LOC', orderedShares: 10, orderTime: '09:31:05' })
+    await confirmVrPending(t.run, pid, t.deps)
+    expect(t.s.f.vr.fills[0]).toMatchObject({ orderPrice: 443_900n, orderType: '매수/LOC', orderedShares: 10, orderTime: '09:31:05' })
+    await confirmVrPending(t.run, await t.seed({ captureId: 8 }), t.deps)
+    expect(t.s.f.vr.fills[1]).toMatchObject({ orderType: null, orderedShares: null, orderTime: null })
+  })
+
   test('a fee that was read is used as it is', async () => {
     const t = await setup()
     await confirmVrPending(t.run, await t.seed({ fee: 32 }), t.deps)
