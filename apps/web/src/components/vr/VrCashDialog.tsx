@@ -42,6 +42,8 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
   const [stale, setStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<'form' | 'delete'>(startOnDelete && deletable ? 'delete' : 'form');
+  // One key per dialog open: a retry after a lost answer sends the same key, so the server books the add once.
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
 
   const close = () => {
     if (stale) onSaved();
@@ -69,7 +71,10 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
     try {
       // An edit always sends the note: the server stores an absent one as empty and would wipe a kept note.
       if (move) await vrApi.updateCash(runId, move.id, { amountCents, movedOn, note: text });
-      else await vrApi.addCash(runId, { kind: kind as VrCashInput['kind'], amountCents, movedOn, note: text === '' ? undefined : text });
+      else {
+        const input = { kind: kind as VrCashInput['kind'], amountCents, movedOn, note: text === '' ? undefined : text };
+        await vrApi.addCash(runId, input, { idempotencyKey });
+      }
       onSaved();
       onClose();
     } catch (err) {

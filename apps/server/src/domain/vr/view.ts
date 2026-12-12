@@ -34,6 +34,8 @@ export interface VrRunDetail {
 }
 export interface VrFillView {
   id: number; side: 'buy' | 'sell'; shares: number; price: bigint; orderPrice: bigint | null; fee: number; filledOn: ISODate; source: 'manual' | 'capture'; createdAt: string; beforeCycle: boolean
+  /** Dated in the current cycle but booked before it opened: its shares are in the cycle's opening count, not counted against the ladder. */
+  inOpen: boolean
 }
 export interface VrCashView { id: number; kind: VrCashMoveRow['kind']; amountCents: number; movedOn: ISODate; note: string | null; cycleId: number | null; createdAt: string; beforeCycle: boolean }
 
@@ -76,6 +78,7 @@ export function fillView(f: VrFillRow, cycle: VrCycleRow | null): VrFillView {
   return {
     id: f.id, side: f.side, shares: f.shares, price: f.price, orderPrice: f.orderPrice, fee: f.fee, filledOn: f.filledOn, source: f.source, createdAt: f.createdAt,
     beforeCycle: beforeStart(f.filledOn, cycle),
+    inOpen: cycle !== null && f.filledOn >= cycle.startDate && f.id <= cycle.openFillId,
   }
 }
 

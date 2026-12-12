@@ -62,4 +62,20 @@ describe('vrFillChecks', () => {
     expect(vrFillChecks(t, { ...OK, fee: '999999999' })).toEqual({ error: 'vr.feeTooLarge' });
     expect(vrFillChecks(t, { ...OK, fee: '21474836.47' })).toHaveProperty('value');
   });
+
+  it('checks the order price with the server rule: blank, zero and a positive USD amount pass', () => {
+    expect(vrFillChecks(t, OK)).not.toHaveProperty('value.orderPrice');
+    expect(vrFillChecks(t, { ...OK, orderPrice: '  ' })).toEqual({
+      value: { side: 'buy', shares: 3, price: '45.15', fee: '0.09', filledOn: '2026-12-08', orderPrice: '' },
+    });
+    expect(vrFillChecks(t, { ...OK, orderPrice: '0' })).toHaveProperty('value.orderPrice', '0');
+    expect(vrFillChecks(t, { ...OK, orderPrice: ' 1,234.5 ' })).toHaveProperty('value.orderPrice', '1234.5');
+    expect(vrFillChecks(t, { ...OK, orderPrice: '44.3912' })).toHaveProperty('value.orderPrice', '44.3912');
+  });
+
+  it('words a bad order price as invalid-order-price', () => {
+    for (const bad of ['abc', '-1', '1.23456', '44,3', '1e3']) {
+      expect(vrFillChecks(t, { ...OK, orderPrice: bad })).toEqual({ error: 'vrErr.invalid-order-price' });
+    }
+  });
 });

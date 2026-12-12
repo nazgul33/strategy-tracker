@@ -13,6 +13,8 @@ export interface VrFillText {
   price: string;
   fee: string;
   filledOn: string;
+  /** The order price field as typed; absent for a form without one (the waiting-row dialog). */
+  orderPrice?: string;
 }
 
 /** The checked values (`fee` is undefined when the field is blank), or the worded message of the first failed check. */
@@ -26,5 +28,12 @@ export function vrFillChecks(t: Translate, f: VrFillText): { value: VrFillInput 
   if (fee === null) return { error: t('manualInvalidFee') };
   if (fee !== undefined && (usdToCents(fee) ?? 0) > VR_MAX_CENTS) return { error: t('vr.feeTooLarge') };
   if (!ISO_DATE.test(f.filledOn)) return { error: t('manualInvalidDate') };
-  return { value: { side: f.side, shares, price, fee, filledOn: f.filledOn } };
+  const value: VrFillInput = { side: f.side, shares, price, fee, filledOn: f.filledOn };
+  if (f.orderPrice !== undefined) {
+    // The server's rule: blank and zero clear the order price, anything else is a positive USD amount of at most four decimals.
+    const order = ungroupUsd(f.orderPrice);
+    if (order !== '' && usdFeeOrNull(order) === null) return { error: t('vrErr.invalid-order-price') };
+    value.orderPrice = order;
+  }
+  return { value };
 }

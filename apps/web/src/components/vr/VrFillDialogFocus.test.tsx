@@ -28,7 +28,7 @@ afterAll(() => {
 });
 
 const NOTE =
-  'Saved. This entry is dated before the current cycle started, so the V values of earlier cycles are not recalculated.';
+  'Saved. This entry is dated before the current cycle started, so the V values of earlier cycles are not recalculated, and the current cycle\'s ladder stays anchored on its opening count.';
 const DELETED_NOTE =
   'Deleted. This entry was dated before the current cycle started, so the V values of earlier cycles are not recalculated.';
 

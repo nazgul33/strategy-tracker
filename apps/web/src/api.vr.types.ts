@@ -107,6 +107,8 @@ export interface VrFillDto {
   source: 'manual' | 'capture';
   createdAt: string;
   beforeCycle: boolean;
+  /** Dated in the current cycle but booked before it opened: part of the cycle's opening count, not of its ladder. */
+  inOpen: boolean;
 }
 
 export interface VrCashDto {

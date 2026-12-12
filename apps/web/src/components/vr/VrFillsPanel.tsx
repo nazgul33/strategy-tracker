@@ -8,6 +8,7 @@ import { useAsync } from '../hooks';
 import { Badge, Button, EmptyNote, Spinner, TableWrap, Td, Th } from '../ui';
 import { VrFillDialog } from './VrFillDialog';
 import { VrPanelState } from './VrPanelState';
+import { readPriceUsd } from './vrText';
 
 export interface VrPanelProps {
   runId: number;
@@ -67,6 +68,7 @@ export function VrFillsPanel({ runId, costPpm, today, onChanged, closed = false 
                 <Th className="text-right">{t('vr.colShares')}</Th>
                 <Th className="text-right">{t('fillColPrice')}</Th>
                 <Th className="text-right">{t('fillColFee')}</Th>
+                <Th className="text-right">{t('vr.colOrderPrice')}</Th>
                 {!closed && <Th className="text-right">{t('fillColActions')}</Th>}
               </tr>
             </thead>
@@ -92,6 +94,7 @@ export function VrFillsPanel({ runId, costPpm, today, onChanged, closed = false 
                   <Td className={NUM}>{f.shares}</Td>
                   <Td className={NUM}>{priceUsd(f.price)}</Td>
                   <Td className={NUM}>{centsUsd(f.fee)}</Td>
+                  <Td className={NUM}>{f.orderPrice === null ? '' : readPriceUsd(f.orderPrice)}</Td>
                   {!closed && (
                     <Td className="text-right">
                       <div className="flex justify-end gap-2">
