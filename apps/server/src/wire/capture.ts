@@ -138,5 +138,5 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
   const onConfirm = makeConfirmHandler(deps, lang);
   const { onStatus, onOrders } = makeStatusHandlers(deps, lang);
 
-  return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders, blocked: queue.blocked, reportExpired: queue.reportExpired, reportRequeued: queue.reportRequeued, remindParked: queue.remindParked, askUnasked: queue.askUnasked, requeueStranded: queue.requeueStranded, laneIds: queue.laneIds, settled: queue.settled };
+  return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders, blocked: queue.blocked, reportExpired: queue.reportExpired, reportRequeued: queue.reportRequeued, remindParked: queue.remindParked, askUnasked: queue.askUnasked, requeueStranded: queue.requeueStranded, takeInPinnedFronts: queue.takeInPinnedFronts, laneIds: queue.laneIds, settled: queue.settled };
 }

@@ -3,6 +3,7 @@ import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { t } from '@st/telegram/i18n'
 import { runMorningPipeline } from '../src/pipeline/day'
 import { makeQueueHandlers } from '../src/wire/capture-queue'
+import { makeInlineLane } from '../src/wire/capture-lane'
 import { BUY_HEAD, WARN_EN, buy, cycle1, openCycle, sell, setup, waitingFill } from './vr-day-fixture'
 
 const HELD = (n: number) =>
@@ -402,6 +403,83 @@ describe('VR morning job: what holds a run, and the reminder about a parked ques
     expect(await runMorningPipeline(deps)).toBe('sent')
     expect(f.vr.cycles).toHaveLength(2)
     void vrId
+  })
+
+  function pinnedQueue(f: Awaited<ReturnType<typeof setup>>['f'], deps: Awaited<ReturnType<typeof setup>>['deps'], over: { fail?: boolean } = {}) {
+    const routed: unknown[] = []
+    const asked: string[] = []
+    const queue = makeQueueHandlers({
+      repos: { captureChoiceRepo: over.fail ? { ...f.repos.captureChoiceRepo, front: async () => { throw new Error('db down') } } as typeof f.repos.captureChoiceRepo : f.repos.captureChoiceRepo },
+      lang: 'en', chatIds: ['c1'], today: () => '2026-12-07', now: () => NOW,
+      send: async (_c, text) => { asked.push(text) }, route: async (req) => { routed.push(req) }, reply: async () => {},
+      lane: makeInlineLane(),
+    })
+    deps.requeueStranded = queue.requeueStranded
+    deps.takeInPinned = queue.takeInPinnedFronts
+    return { routed, asked, queue }
+  }
+
+  test('a stranded pinned claim is read by the morning and the due run takes its step the same morning', async () => {
+    const { f, deps, vrId } = await dueWithWaiting(0, AT)
+    const { routed } = pinnedQueue(f, deps)
+    const id = await question(f, 10, vrId)
+    expect(await f.repos.captureChoiceRepo.answer(id, 'pinned', new Date('2000-01-01T00:00:00Z'))).toBe(true)
+    expect(await runMorningPipeline(deps)).toBe('sent')
+    expect(routed).toHaveLength(1)
+    expect(f.vr.cycles).toHaveLength(2)
+  })
+
+  test('a pinned open row is claimed and read by the morning and the due run takes its step the same morning', async () => {
+    const { f, deps, vrId } = await dueWithWaiting(0, AT)
+    const { routed } = pinnedQueue(f, deps)
+    await question(f, 10, vrId)
+    expect(await runMorningPipeline(deps)).toBe('sent')
+    expect(routed).toHaveLength(1)
+    expect(f.vr.cycles).toHaveLength(2)
+  })
+
+  test('an un-pinned open row is neither asked nor claimed by takeInPinned', async () => {
+    const { f, deps } = await dueWithWaiting(0, AT)
+    const { routed, asked, queue } = pinnedQueue(f, deps)
+    const id = await question(f)
+    await queue.takeInPinnedFronts()
+    expect(routed).toEqual([])
+    expect(asked).toEqual([])
+    expect(f.choices.find((c) => c.id === id)).toMatchObject({ answer: null })
+  })
+
+  test('a failing takeInPinned does not stop the walk', async () => {
+    const { f, deps } = await dueWithWaiting(0, { ...AT, takeInPinned: async () => { throw new Error('db down') } })
+    const err = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await runMorningPipeline(deps)).toBe('sent')
+    } finally {
+      err.mockRestore()
+    }
+    expect(f.vr.cycles).toHaveLength(2)
+  })
+
+  test('a failing queue read in takeInPinnedFronts is logged, never thrown', async () => {
+    const { f, deps } = await dueWithWaiting(0, AT)
+    const { queue } = pinnedQueue(f, deps, { fail: true })
+    const err = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await queue.takeInPinnedFronts()
+    } finally {
+      err.mockRestore()
+    }
+  })
+
+  test('the order: requeueStranded, then takeInPinned, then the wait for reads', async () => {
+    const calls: string[] = []
+    const { deps } = await dueWithWaiting(0, {
+      ...AT,
+      requeueStranded: async () => { calls.push('requeue') },
+      takeInPinned: async () => { calls.push('take') },
+      captureInflight: { count: () => { calls.push('wait'); return 0 }, begin: () => () => {}, waitIdle: async () => true } as never,
+    })
+    await runMorningPipeline(deps)
+    expect(calls.slice(0, 3)).toEqual(['requeue', 'take', 'wait'])
   })
 
   test('a failing re-queue does not fail the morning', async () => {

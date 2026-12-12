@@ -58,6 +58,8 @@ export interface DayDeps {
   askUnasked?: () => Promise<void>
   /** optional: opens again the claimed screenshots no read is behind (a take-in step that threw after its write); called before the VR runs are walked, after the wait for reads */
   requeueStranded?: () => Promise<void>
+  /** optional: claims each chat's pinned front screenshot and queues its read on the lane (never waited for); called after `requeueStranded`, before the wait for reads */
+  takeInPinned?: () => Promise<void>
   /** optional: the wait between two checks of the reads in flight; real time by default (tests pass a fake) */
   sleep?: (ms: number) => Promise<void>
 }

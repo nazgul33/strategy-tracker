@@ -28,7 +28,7 @@ Issues: #146, #114, #127 and #100 (the items below name the findings each task c
 
 - V1 Minor 6: `listVrPending` reads the run's fills twice (`loadShownMarks` and `loadUpdatedFills`); pass the fills in when it matters.
 - Q2 Minors 3 to 5: a re-queued row is asked again with no explanation (the second take-in is a duplicate, so booking is safe); `requeueUnfinished` takes an unindexed `SELECT ... FOR UPDATE` on every photo and blocking check (negligible for a 24 h single-owner table); a one-line comment in the sweep would help.
-- Final review Minor 1: a pinned row the morning re-opens is read on the owner's next photo, message or press (or at boot); its run stays held as queued until then.
+- Final review Minor 1: done (2026-12-13): the morning takes in a pinned front row (`takeInPinnedFronts`) before it waits for reads.
 - M1 Minor 5: `apps/server/src/db/schema.ts` is over about 300 lines; move the MR tables to `schema-mr.ts` when a later task touches it.
 - P1, P2 and Q1: no Minors left.
 - The audit's NEW-3: the web upload's read is not cancelled when the browser disconnects.
