@@ -124,13 +124,17 @@ describe('VrPendingPanel confirm all', () => {
     ]);
   });
 
-  it('shows every count, zero included, and no refused list when nothing was refused', async () => {
-    confirmAll.json = { confirmed: 4, refused: [], skippedDuplicates: 0, skippedUndated: 0 };
+  it('a left-to-decide line with 0 is not shown', async () => {
+    confirmAll.json = { confirmed: 4, refused: [], skippedDuplicates: 0, skippedUndated: 2 };
     await h.clickId('vrPendingConfirmAll');
     expect(text('vrConfirmAllBooked')).toBe('Booked: 4.');
-    expect(text('vrConfirmAllLeftDuplicates')).toBe('Possible duplicates left to decide one by one: 0.');
-    expect(text('vrConfirmAllLeftUndated')).toBe('Rows without a date from the screenshot, left to decide one by one: 0.');
+    expect(byId('vrConfirmAllLeftDuplicates')).toBeNull();
+    expect(text('vrConfirmAllLeftUndated')).toBe('Rows without a date from the screenshot, left to decide one by one: 2.');
     expect(byId('vrConfirmAllRefused')).toBeNull();
+    confirmAll.json = { confirmed: 1, refused: [], skippedDuplicates: 3, skippedUndated: 0 };
+    await h.clickId('vrPendingConfirmAll');
+    expect(text('vrConfirmAllLeftDuplicates')).toBe('Possible duplicates left to decide one by one: 3.');
+    expect(byId('vrConfirmAllLeftUndated')).toBeNull();
   });
 
   it('keeps the summary above the empty note when everything was booked', async () => {

@@ -1,0 +1,24 @@
+// The list of a Pending tab: read once, then read again on a changed `refreshKey` or when an action asks for it. `reading` is true
+// during every read after the first, whatever started it: the rows on screen are stale until it lands, so no action may start.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useAsync } from '../hooks';
+
+export function usePendingList<T>(load: () => Promise<T[]>, deps: readonly unknown[], refreshKey?: number) {
+  const { data, error, loading, reload } = useAsync(load, deps);
+  const [reading, setReading] = useState(false);
+  const read = useCallback(async () => {
+    setReading(true);
+    try {
+      await reload();
+    } finally {
+      setReading(false);
+    }
+  }, [reload]);
+  const seenKey = useRef(refreshKey);
+  useEffect(() => {
+    if (seenKey.current === refreshKey) return;
+    seenKey.current = refreshKey;
+    void read();
+  }, [refreshKey, read]);
+  return { data, error, loading, reading, read };
+}

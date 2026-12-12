@@ -32,6 +32,7 @@ Scope: what every strategy uses; the topics are listed below.
 | [run-split-holds-answer.md](run-split-holds-answer.md) | Answering a split hold: the answer and its refusals, the automatic answer, the take-back, the split routes. | `apps/server/src/domain/run-split-answer.ts` |
 | [run-split-holds-web.md](run-split-holds-web.md) | The split hold on the web: the routes' client, the run-page banner, the "Split hold" badge. | `apps/web/src/components/SplitHoldBanner.tsx` |
 | [run-split-holds-jobs.md](run-split-holds-jobs.md) | The split hold's Telegram question, buttons and `/status` lines, and the jobs around an answer. | `apps/server/src/pipeline/split-hold-jobs.ts` |
+| [pending-web.md](pending-web.md) | The pieces the VR and IB Pending tabs share: the list read, one action at a time, the row buttons, the edit dialog, the Confirm all frame. | `apps/web/src/components/pending/usePendingActions.ts` |
 | [dashboard.md](dashboard.md) | The Dashboard page and `GET /api/dashboard` | `apps/server/src/domain/dashboard.ts` |
 | [jobs.md](jobs.md) | Every cron job with its time, function and owning topic; start-up; the reminder, the December nudge, the calendar cross-check, the manual morning trigger | `apps/server/src/pipeline/wire.ts` |
 | [settings.md](settings.md) | `GET` and `PUT /api/settings` (each field's check, when a saved value takes effect), the default cost, the Settings page's form and save rule | `apps/server/src/http/routes/settings.ts` |

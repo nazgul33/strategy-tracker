@@ -4,10 +4,11 @@ import type { IbPendingDto } from '../../api.ib.pending.types';
 import { centsUsd } from '../../format';
 import { useT } from '../../i18n';
 import { ScreenshotLink } from '../ScreenshotLink';
-import { readPriceUsd } from '../vr/vrText';
-import { Badge, Button, TableWrap, Td, Th } from '../ui';
+import { PendingRowActions } from '../pending/PendingRowActions';
+import { readPriceUsd } from '../pending/pendingText';
+import { Badge, TableWrap, Td, Th } from '../ui';
 import { warnDayOf, type IbWarnDay } from './ibFillWarning';
-import { LABEL_TONE, labelHint, labelText, leftByConfirmAllWhy, orderLineText, pendingOutcomeText } from './ibPendingRowText';
+import { LABEL_TONE, labelHint, labelText, leftByConfirmAllWhy, orderLineText, pendingFillText, pendingOutcomeText } from './ibPendingRowText';
 import { rowKindText } from './ibText';
 
 const NUM = 'text-right tabular-nums';
@@ -126,45 +127,30 @@ export function IbPendingRowTable({ rows, busy, busyRow, rowErrors, warnDays = [
                 </div>
               </Td>
               <Td className="text-right">
-                <div className="flex justify-end gap-2">
-                  <Button data-testid={`ibPendingEdit-${r.id}`} disabled={busy} onClick={() => onEdit(r)}>
-                    {t('fillEdit')}
-                  </Button>
-                  {!r.cycleClosed && (
-                    <Button
-                      variant="primary"
-                      data-testid={`ibPendingConfirm-${r.id}`}
-                      busy={busyRow === r.id}
-                      disabled={r.dateAfterToday || busy}
-                      onClick={() => onDecide(r, 'confirm')}
-                    >
-                      {t('pendingConfirm')}
-                    </Button>
+                <PendingRowActions
+                  testIdPrefix="ibPending"
+                  row={r}
+                  fill={pendingFillText(t, r)}
+                  futureHint={t('ib.pendingRows.editDateHint')}
+                  busy={busy}
+                  busyRow={busyRow}
+                  canConfirm={!r.cycleClosed}
+                  error={rowErrors[r.id]}
+                  onEdit={() => onEdit(r)}
+                  onConfirm={() => onDecide(r, 'confirm')}
+                  onReject={() => onDecide(r, 'reject')}
+                >
+                  {r.cycleClosed && (
+                    <p data-testid={`ibPendingCycleClosed-${r.id}`} className="text-xs text-warning">
+                      {t('ib.pendingRows.cycleClosed')}
+                    </p>
                   )}
-                  <Button data-testid={`ibPendingReject-${r.id}`} disabled={busy} onClick={() => onDecide(r, 'reject')}>
-                    {t('pendingReject')}
-                  </Button>
-                </div>
-                {r.cycleClosed && (
-                  <p data-testid={`ibPendingCycleClosed-${r.id}`} className="text-xs text-warning">
-                    {t('ib.pendingRows.cycleClosed')}
-                  </p>
-                )}
-                {why !== null && why !== 'closed-cycle' && (
-                  <p data-testid={LEFT_TESTID[why](r.id)} className="text-xs text-muted-foreground">
-                    {t(LEFT_KEY[why])}
-                  </p>
-                )}
-                {r.dateAfterToday && (
-                  <p data-testid={`ibPendingFutureHint-${r.id}`} className="text-xs text-warning">
-                    {t('ib.pendingRows.editDateHint')}
-                  </p>
-                )}
-                {rowErrors[r.id] && (
-                  <p role="alert" data-testid={`ibPendingError-${r.id}`} className="whitespace-pre-line text-xs text-destructive">
-                    {rowErrors[r.id]}
-                  </p>
-                )}
+                  {why !== null && why !== 'closed-cycle' && (
+                    <p data-testid={LEFT_TESTID[why](r.id)} className="text-xs text-muted-foreground">
+                      {t(LEFT_KEY[why])}
+                    </p>
+                  )}
+                </PendingRowActions>
               </Td>
             </tr>
           );

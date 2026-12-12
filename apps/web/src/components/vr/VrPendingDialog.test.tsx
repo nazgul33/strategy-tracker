@@ -16,6 +16,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { VrPendingDialog } = await import('./VrPendingDialog');
+const { VrPendingPanel } = await import('./VrPendingPanel');
 
 const d = React.createElement;
 const h = vrDialogHelpers(act);
@@ -47,7 +48,7 @@ describe('VrPendingDialog', () => {
           row,
           onClose: () => saved.push('close'),
           onSaved: () => saved.push('saved'),
-          onStale: () => saved.push('stale'),
+          onStale: (message?: string) => saved.push(message === undefined ? 'stale' : `stale:${message}`),
         }),
       ),
     );
@@ -168,16 +169,20 @@ describe('VrPendingDialog', () => {
     expect(saved).toEqual([]);
   });
 
-  it('words a 409 vr-not-pending', async () => {
+  it('words a 409 vr-not-pending, closes at once and hands the reason to the panel', async () => {
     put.status = 409;
     put.json = { error: 'vr-not-pending' };
     await mount();
     await h.submit();
-    expect(h.errorText()).toBe('This fill is no longer waiting: it was already confirmed or rejected.');
-    expect(h.dialogOpen()).toBe(true);
-    expect(saved).toEqual([]);
-    await h.click('Cancel');
-    expect(saved).toEqual(['stale', 'close']);
+    expect(saved).toEqual(['stale:This fill is no longer waiting: it was already confirmed or rejected.', 'close']);
+  });
+
+  it('gives the error the alert role', async () => {
+    put.status = 422;
+    put.json = { error: 'invalid-price' };
+    await mount();
+    await h.submit();
+    expect(document.querySelector('[data-testid="error"]')!.getAttribute('role')).toBe('alert');
   });
 
   it('words a 409 split-held as a refusal: stays open and closing does not report a stale row', async () => {
@@ -264,5 +269,37 @@ describe('VrPendingDialog', () => {
     await h.click('Cancel');
     expect(calls).toHaveLength(0);
     expect(saved).toEqual(['close']);
+  });
+});
+
+describe('VrPendingDialog opened from the panel', () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+
+  beforeEach(() => {
+    put.status = 409;
+    put.json = { error: 'vr-not-pending' };
+    installFetchStub([put, { url: '/pending', json: VR_PENDING }]);
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    restoreFetch();
+  });
+
+  it('closes at once on 409 and the panel words why', async () => {
+    await act(async () => root.render(d(VrPendingPanel, { runId: 5, costPpm: 700, onChanged: () => {} })));
+    await h.flush();
+    await h.clickId('vrPendingEdit-32');
+    expect(h.dialogOpen()).toBe(true);
+    await h.submit();
+    expect(h.dialogOpen()).toBe(false);
+    expect(document.querySelector('[data-testid="vrPendingPanelError"]')!.textContent).toBe(
+      'This fill is no longer waiting: it was already confirmed or rejected.',
+    );
   });
 });

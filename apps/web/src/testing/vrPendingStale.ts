@@ -8,4 +8,4 @@ export const confirmAll = { method: 'POST' as const, url: '/pending/confirm-all'
 export const confirm = { method: 'POST' as const, url: '/confirm', status: 201, json: { fillId: 50 } as unknown };
 export const reject = { method: 'POST' as const, url: '/reject', status: 204, json: undefined as unknown };
 export const put = { method: 'PUT' as const, url: '/pending/', status: 204, json: undefined as unknown };
-export const list = { url: '/pending', json: VR_PENDING as unknown };
+export const list = { url: '/pending', status: 200, json: VR_PENDING as unknown };

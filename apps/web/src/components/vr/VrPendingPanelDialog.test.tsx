@@ -152,18 +152,15 @@ describe('VrPendingPanel dialogs after a request that was not simply refused', (
   });
 
   describe('a dialog whose row was decided elsewhere', () => {
-    it('words vr-not-pending in the dialog, and closing it re-reads the list and reports the change', async () => {
+    it('closes at once on vr-not-pending, words it in the panel, re-reads the list and reports the change', async () => {
       put.status = 409;
       put.json = { error: 'vr-not-pending' };
       list.json = VR_PENDING.filter((r) => r.id !== 31);
       await h.clickId('vrPendingEdit-31');
-      await h.submit();
-      expect(h.errorText()).toBe(NOT_PENDING);
-      expect(h.dialogOpen()).toBe(true);
-      expect(changed).toBe(0);
       const before = gets;
-      await h.click('Cancel');
+      await h.submit();
       expect(h.dialogOpen()).toBe(false);
+      expect(panelError()).toBe(NOT_PENDING);
       expect(gets).toBe(before + 1);
       expect(changed).toBe(1);
       expect(byId('vrPendingConfirm-31')).toBeNull();

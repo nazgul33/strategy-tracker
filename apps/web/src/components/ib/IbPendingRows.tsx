@@ -1,14 +1,14 @@
 // The screenshot fills of an IB run that wait for the owner's decision, shown on the Pending tab by the day they are dated.
 // It reads the list once and draws each assumed day through `renderDay`, with that day's waiting rows under it; the days that
 // have waiting rows but are not assumed come after, each in a section of its own. Confirm all sits above the first group.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ibApi } from '../../api.ib';
 import type { IbPendingDto } from '../../api.ib.pending.types';
 import type { IbAssumedDayDto } from '../../api.ib.types';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
 import { KeepImagePrompt } from '../forms/KeepImagePrompt';
-import { useAsync } from '../hooks';
+import { usePendingList } from '../pending/usePendingList';
 import { Button, ErrorNote } from '../ui';
 import { warnDayOf, type IbWarnDay } from './ibFillWarning';
 import { IbConfirmAllSummary } from './IbConfirmAllSummary';
@@ -44,23 +44,7 @@ export interface IbPendingRowsProps {
 
 export function IbPendingRows({ runId, costPpm, days, onChanged, refreshKey, warnDays = [], disabled = false, onBusyChange, onAction, renderDay }: IbPendingRowsProps) {
   const t = useT();
-  const { data, error, reload } = useAsync(() => ibApi.listPending(runId), [runId]);
-  // Every read of the list after the first, whatever started it: the rows on screen are stale until it lands.
-  const [reading, setReading] = useState(false);
-  const read = useCallback(async () => {
-    setReading(true);
-    try {
-      await reload();
-    } finally {
-      setReading(false);
-    }
-  }, [reload]);
-  const seenKey = useRef(refreshKey);
-  useEffect(() => {
-    if (seenKey.current === refreshKey) return;
-    seenKey.current = refreshKey;
-    void read();
-  }, [refreshKey, read]);
+  const { data, error, reading, read } = usePendingList(() => ibApi.listPending(runId), [runId], refreshKey);
   const [editing, setEditing] = useState<IbPendingDto | null>(null);
   const { busy, rowErrors, setRowErrors, summary, panelError, resent, acting, decide, confirmAll, settle, dialog, earlyLoss } = useIbPendingActions(
     runId,

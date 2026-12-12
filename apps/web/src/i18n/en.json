@@ -959,6 +959,7 @@
   "pendingRejected": "Rejected",
   "pendingReviewDone": "Done",
   "pendingReviewTitle": "Compare with screenshot",
+  "pendingRowAction": "{action}: {fill}",
   "pendingRunClosed": "Run closed: only Reject is possible.",
   "pendingScreenshotAlt": "Captured screenshot",
   "pendingTickerMismatch": "Ticker does not match the run — reject this row and re-capture.",
