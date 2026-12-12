@@ -29,8 +29,8 @@ export async function loadDaysExpected(run: IbRunRow, dates: readonly ISODate[],
     repos.ibCorrectionRepo.listForRun(run.id),
     repos.priceBarRepo.barsOn(run.ticker, days),
   ])
-  // The closes are read from where every reader of the run reads them (the run's first cycle starts on its `assumeFrom`; a run with none reads
-  // them all), so the previous close of a day is the one `earlyDaysOf` finds.
+  // The closes are read from 20 days before `assume_from` (the first cycle's start, for a run created after migration 0023), where `loadIbParts`
+  // reads them from, so the previous close of a day is the one `earlyDaysOf` finds. A run with a null `assume_from` reads all of them.
   const from = closesFromOf(run.assumeFrom ?? undefined)
   const tenBefore = addDays(days[0]!, -10)
   const stored = await repos.priceHistoryRepo.listForTicker(run.ticker, from !== undefined && from > tenBefore ? tenBefore : from)
