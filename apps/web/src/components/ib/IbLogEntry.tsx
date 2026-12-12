@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 
+import { ApiError } from '../../api';
 import { ibApi } from '../../api.ib';
 import type { IbLogCheckDto, IbLogDto } from '../../api.ib.types';
 import { errorText } from '../../errortext';
@@ -20,6 +21,8 @@ export function IbLogEntry({ runId, entry, orders, children }: { runId: number; 
   const [check, setCheck] = useState<IbLogCheckDto | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // The server refused the check because the row is not checkable any more: the button goes and the note that says so stays.
+  const [stale, setStale] = useState(false);
 
   const run = async () => {
     setBusy(true);
@@ -28,7 +31,8 @@ export function IbLogEntry({ runId, entry, orders, children }: { runId: number; 
       setCheck(await ibApi.checkLog(runId, entry.id));
     } catch (err) {
       setCheck(null);
-      setError(errorText(err, t, 'ibErr'));
+      if (err instanceof ApiError && err.status === 409 && err.code === 'ib-log-not-checkable') setStale(true);
+      else setError(errorText(err, t, 'ibErr'));
     } finally {
       setBusy(false);
     }
@@ -59,13 +63,13 @@ export function IbLogEntry({ runId, entry, orders, children }: { runId: number; 
           <IbExplain steps={entry.explain} />
         </section>
       )}
-      {entry.checkable ? (
+      {entry.checkable && !stale ? (
         <section className="space-y-2">
           <Button data-testid="ibLogCheck" busy={busy} disabled={busy} onClick={() => void run()}>
             {t('ib.logCheck')}
           </Button>
           {error !== null && <ErrorNote message={error} />}
-          {check !== null && <IbLogCheckResult entry={entry} check={check} />}
+          {check !== null && <IbLogCheckResult entry={entry} check={check} loggedShown={orders === undefined} />}
         </section>
       ) : (
         <p data-testid="ibLogNotCheckable" className="text-sm text-muted-foreground">

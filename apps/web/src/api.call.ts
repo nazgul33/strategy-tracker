@@ -70,6 +70,7 @@ export type ApiErrorCode =
   // IB routes (/api/ib)
   | 'ib-name-taken'
   | 'ib-split-hold'
+  | 'ib-log-not-checkable'
   | 'ib-nothing-to-send'
   | 'ib-before-start'
   | 'ib-cycle-closed'
