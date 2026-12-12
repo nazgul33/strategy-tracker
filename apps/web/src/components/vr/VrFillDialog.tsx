@@ -6,6 +6,7 @@ import type { VrFillDto, VrFillInput, VrSide } from '../../api.vr.types';
 import { autoFeeUsd } from '../../autofee';
 import { errorText, isRefusal } from '../../errortext';
 import { centsToUsdText, isoDate, priceInputValue } from '../../format';
+import { newIdempotencyKey } from '../../idempotencyKey';
 import { useT } from '../../i18n';
 import { Button, Field, Input, Modal, Select } from '../ui';
 import { VrDeleteStep } from './VrDeleteStep';
@@ -42,7 +43,7 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>(startOnDelete && fill ? 'delete' : 'form');
   // One key per dialog open: a retry after a lost answer sends the same key, so the server books the add once.
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const [idempotencyKey] = useState(newIdempotencyKey);
 
   const finish = () => {
     onSaved();
