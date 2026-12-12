@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import { orderDayPlan } from '../src/domain/ib/resend'
+import { withRunLock } from '../src/domain/run-lock'
 import { A_DAY, A_NEXT, DAY_ORDERS } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
 import { ibSetup, newIbRun, seedClose, type IbSetup } from './ib-http-fixture'
@@ -41,11 +42,11 @@ describe('GET /api/ib/runs/:id and the 04:00 candle', () => {
     expect(s.f.ib.refs).toEqual([])
   })
 
-  test('orderDayPlan at 09:00 with the candle stored stores nothing', async () => {
+  test('orderDayPlan, read under the run lock at noon with the candle stored, stores nothing', async () => {
     const { s, id } = await seeded(NINE)
     candle(s, 105_000n)
     const run = (await s.f.repos.ibRunRepo.get(id))!
-    const { plan } = await orderDayPlan(run, { repos: s.f.repos, now: nyNow(DAY, '09:00') })
+    const { plan } = await withRunLock(id, () => orderDayPlan(run, { repos: s.f.repos, now: nyNow(DAY, '12:00') }))
     expect(plan.provisional).toBe(true)
     expect(s.f.ib.refs).toEqual([])
   })
