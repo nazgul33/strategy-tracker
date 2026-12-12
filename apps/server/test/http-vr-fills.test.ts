@@ -108,6 +108,30 @@ describe('fills that the books cannot hold', () => {
   })
 })
 
+describe('the price cap, the date floor and the check order', () => {
+  const UNSAFE = '900719925475.0000'
+
+  test('a huge price with no fee is invalid-price, not invalid-fee', async () => {
+    const s = await withRun()
+    expect(await s.req('POST', s.url, { ...BUY, price: UNSAFE })).toEqual({ status: 422, body: { error: 'invalid-price' } })
+    const fillId = await seedFill(s, s.id, 'buy', 10, 451_500n, 0, '2026-11-01')
+    expect(await s.req('PUT', `${s.url}/${fillId}`, { ...BUY, price: UNSAFE })).toEqual({ status: 422, body: { error: 'invalid-price' } })
+  })
+
+  for (const day of ['0000-02-29', '0999-12-31']) {
+    test(`${day} is 422 invalid-date`, async () => {
+      const s = await withRun()
+      expect(await s.req('POST', s.url, { ...BUY, filledOn: day })).toEqual({ status: 422, body: { error: 'invalid-date' } })
+    })
+  }
+
+  test('an oversell with an unsafe cost answers vr-negative-shares', async () => {
+    const s = await withRun()
+    await seedFill(s, s.id, 'buy', 10, 451_500n, 0, '2026-11-01')
+    expect(await s.req('POST', s.url, { side: 'sell', shares: 2_000_000_000, price: '90071992547.0000', fee: '0', filledOn: '2026-11-04' })).toEqual({ status: 422, body: { error: 'vr-negative-shares' } })
+  })
+})
+
 describe('PUT /api/vr/runs/:id/fills/:fillId', () => {
   test('replaces the fill, recomputes an absent fee and keeps the source', async () => {
     const s = await withRun()
@@ -165,6 +189,19 @@ describe('DELETE /api/vr/runs/:id/fills/:fillId', () => {
     const theirs = await seedFill(s, other, 'buy', 10, 451_500n, 0, '2026-11-01')
     expect(await s.req('DELETE', `${s.url}/${theirs}`)).toEqual({ status: 404, body: { error: 'not found' } })
     expect(await s.req('DELETE', `${s.url}/9999`)).toEqual({ status: 404, body: { error: 'not found' } })
+    expect(s.f.vr.fills).toHaveLength(1)
+  })
+})
+
+describe('a closed run', () => {
+  test('refuses every fill write with 409 run-closed', async () => {
+    const s = await withRun()
+    const fillId = await seedFill(s, s.id, 'buy', 10, 451_500n, 0, '2026-11-01')
+    await s.req('PATCH', `/api/vr/runs/${s.id}`, { status: 'closed' })
+    const closed = { status: 409, body: { error: 'run-closed' } }
+    expect(await s.req('POST', s.url, BUY)).toEqual(closed)
+    expect(await s.req('PUT', `${s.url}/${fillId}`, BUY)).toEqual(closed)
+    expect(await s.req('DELETE', `${s.url}/${fillId}`)).toEqual(closed)
     expect(s.f.vr.fills).toHaveLength(1)
   })
 })

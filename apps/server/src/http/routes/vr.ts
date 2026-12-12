@@ -7,6 +7,8 @@ import { vrPendingRouter } from './vr-pending'
 import { VrNameTakenError } from '../../domain/vr/repo-types'
 import { createVrRun, loadVrDetail, loadVrSummaries, parseVrCreate, parseVrSettings, setVrStatus, updateVrSettings, VrBadInput } from '../../domain/vr/runs'
 import { cycleView } from '../../domain/vr/view'
+import { DomainError } from '@st/core'
+import { refusalStatus } from '../split-conflict'
 
 export function vrRouter(deps: HttpDeps): Hono {
   const r = new Hono()
@@ -49,6 +51,7 @@ export function vrRouter(deps: HttpDeps): Hono {
       if (!(await updateVrSettings(deps.repos.vrRunRepo, run.id, parseVrSettings(body, false)))) return c.json(notFound, 404)
     } catch (e) {
       if (e instanceof VrBadInput) return c.json({ error: e.message }, 400)
+      if (e instanceof DomainError) return c.json({ error: e.kind }, refusalStatus(e))
       throw e
     }
     return c.body(null, 204)

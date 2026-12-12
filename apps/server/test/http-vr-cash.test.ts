@@ -34,7 +34,7 @@ describe('POST /api/vr/runs/:id/cash', () => {
     ['invalid-amount', { amountCents: 2_147_483_648 }], ['invalid-amount', { amountCents: -1 }], ['invalid-amount', { amountCents: 0 }], ['invalid-amount', { amountCents: 1.5 }], ['invalid-amount', { amountCents: '5' }],
     ['invalid-amount', { kind: 'withdraw', amountCents: 5 }], ['invalid-amount', { kind: 'withdraw', amountCents: 0 }],
     ['invalid-amount', { kind: 'adjust', amountCents: 0 }], ['invalid-amount', { kind: 'adjust', amountCents: 0.5 }],
-    ['invalid-date', { movedOn: '05-11-2026' }], ['invalid-date', { movedOn: '2026-02-30' }], ['invalid-date', { movedOn: undefined }],
+    ['invalid-date', { movedOn: '05-11-2026' }], ['invalid-date', { movedOn: '2026-02-30' }], ['invalid-date', { movedOn: undefined }], ['invalid-date', { movedOn: '0000-02-29' }], ['invalid-date', { movedOn: '0999-12-31' }],
     ['cash-date-in-future', { movedOn: '2026-11-11' }],
     ['invalid-note', { note: 5 }], ['invalid-note', { note: 'x'.repeat(256) }],
     ['vr-open-required', { kind: 'open' }],
@@ -187,5 +187,18 @@ describe('GET /api/vr/runs/:id/cash', () => {
     const again = (await s.req('GET', s.url)).body
     expect(again.map((m: { movedOn: string }) => m.movedOn)).toEqual(['2026-11-10', '2026-11-05', '2026-11-02'])
     expect(again[2].beforeCycle).toBe(true)
+  })
+})
+
+describe('a closed run', () => {
+  test('refuses every cash write with 409 run-closed', async () => {
+    const s = await withRun()
+    const cashId = (await s.req('POST', s.url, dep)).body.id as number
+    await s.req('PATCH', `/api/vr/runs/${s.id}`, { status: 'closed' })
+    const closed = { status: 409, body: { error: 'run-closed' } }
+    expect(await s.req('POST', s.url, dep)).toEqual(closed)
+    expect(await s.req('PUT', `${s.url}/${cashId}`, dep)).toEqual(closed)
+    expect(await s.req('DELETE', `${s.url}/${cashId}`)).toEqual(closed)
+    expect(s.f.vr.cash).toHaveLength(2)
   })
 })
