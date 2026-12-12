@@ -99,10 +99,8 @@ stateDiagram-v2
   normal --> reverse: T above threshold, or close below line
   reverse --> reverse: a stay condition holds, day + 1
   reverse --> normal: no stay condition holds
-  normal --> fb: no share and no sell yet
-  reverse --> fb: no share and no sell yet
-  normal --> ce: no share after a sell
-  reverse --> ce: no share after a sell
+  normal --> ce: no share after a sale
+  reverse --> ce: no share after a sale
   fb --> held: a hold covers the morning
   normal --> held: a hold covers the morning
   reverse --> held: a hold covers the morning
@@ -120,9 +118,9 @@ stateDiagram-v2
 | normal | `reverse` (day 1, `reverseReason` `t` or `price`) | shares held and T above the morning's threshold, or the price trigger applies and the last close is below the line ([entry](engine.md#reverse-mode-entry-stay-and-exit), [threshold](reverse.md#the-cycles-schedule)) | `cmpTenths`, `reverseExitAbove` |
 | `reverse` | `reverse` (day + 1) | one of the three stay conditions holds, or there is no last close | `ibReplay` |
 | `reverse` | `first-half` or `second-half` | no stay condition holds | `ibReplay` |
-| any | `first-buy` | no share and no sell yet (a split took the last share): mode back to normal | `ibReplay` |
+| (cycle opens), `held` | `first-buy` | before the first buy only: no share has been bought yet, so the mode is normal | `ibReplay` |
 | any | `held` | a hold covers the morning: the mode test is skipped and the mode kept ([hold](states-more.md#hold)) | `ibReplay` |
-| any | `cycle-ended` | no share after a sell: the walk stops ([cycle](#cycle)) | `ibReplay` |
+| any | `cycle-ended` | no share after a sale (a sell fill, or a `split` or `manual` correction that takes the last shares: [the books walk](engine.md#the-books-walk-and-the-order-of-a-days-events)): the walk stops ([cycle](#cycle)) | `ibReplay` |
 - Code: `packages/strategies/src/ib/replay.ts` (`ibReplay`), `packages/strategies/src/ib/types.ts` (`IbDayKind`, `IbMode`), `packages/strategies/src/ib/math.ts` (`cmpTenths`, `reverseExitAbove`), `packages/strategies/src/ib/reverse.ts` (`reverseAboveOn`, `reverseOnPriceOn`)
 
 ## Day

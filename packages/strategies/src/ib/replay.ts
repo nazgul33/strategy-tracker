@@ -98,10 +98,6 @@ export function ibReplay(i: {
       continue
     }
     if (books.shares === 0) {
-      mode = 'normal'
-      reverseDay = 0
-      reverseEnteredOn = null
-      reverseReason = null
       if (d === target) return out('first-buy')
       continue
     }

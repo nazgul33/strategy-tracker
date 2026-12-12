@@ -3,7 +3,7 @@ import type { IbReverseSchedule } from './reverse'
 import type { IbDayPlace } from './take-profit'
 
 export const INFINITE_BUYING = 'infinite-buying'
-export const IB_ENGINE_VERSION = 5
+export const IB_ENGINE_VERSION = 6
 
 export type IbSplits = 20 | 30 | 40
 export type IbTakeProfitType = 'normal' | 'loc'
