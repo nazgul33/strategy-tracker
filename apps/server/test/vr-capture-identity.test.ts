@@ -121,4 +121,15 @@ describe('ingestVrCapture: identity at intake', () => {
     expect(s.h.vr.fills.map((f) => f.id)).toContain(typed)
     expect(s.h.vr.fills.map((f) => f.shares).sort()).toEqual([3, 6])
   })
+
+  test('an older view of an order (fewer shares executed) read after the newer one: Confirm all books the newer one', async () => {
+    const s = await setup()
+    const ten = { ...ID, orderedShares: 10 }
+    await s.take(img(1), [idf({ ...ten, shares: 10 })])
+    const [newer] = await s.rows('pending')
+    expect(await s.take(img(2), [idf({ ...ten, shares: 4, price: '44.30' })])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
+    expect((await s.shown())).toMatchObject([{ pendingId: newer!.id, fillId: null, updates: false }])
+    expect(await s.confirmAll()).toMatchObject({ confirmed: 1, replaced: 0 })
+    expect(s.h.vr.fills.map((f) => f.shares)).toEqual([10])
+  })
 })

@@ -6,8 +6,9 @@ import { KIND_ORDER, knownOrderPrice, matchVrFillsUsing, type VrExisting } from 
 // A screenshot fill's identity on its day is (date, order type, ordered shares, order price, order time); the ticker is the run's.
 // A fill with one of them unread, or a market order's price of 0, is not identified and takes the heuristic passes of capture-match.ts.
 // An identified fill is first compared with the identified entries (booked fills, waiting and rejected rows): the same identity with the
-// same executed shares and price is the same row (dropped); the same identity with other executed shares or price is the same order read
-// later, kept as a row that updates the entry. A fill of another identity than an identified entry is never dropped against it (it may be
+// same executed shares and price is the same row (dropped); fewer executed shares than the identity's largest entry is an older view of the
+// order (dropped against that entry); more shares, or the same shares at another price, is the same order read later, kept as a row that
+// updates the entry. A fill of another identity than an identified entry is never dropped against it (it may be
 // marked). Two incoming fills of one identity are twins: they skip this pass.
 
 export interface VrCaptureMatch {
@@ -40,8 +41,10 @@ export function matchVrCapture(existing: readonly VrExisting[], incoming: readon
     const same = entries.filter((x) => x.key === key).map((x) => x.e)
     if (same.length === 0) return
     const price = parseUsd(f.price)
+    // The executed shares of one order only grow: fewer than the largest entry of the identity is an older view of it, shown, never an update.
+    const largest = same.reduce((a, e) => (e.shares > a.shares ? e : a))
     const exact = same.find((e) => e.shares === f.shares && e.price === price)
-    decided.set(i, exact ? { entry: exact, updates: false } : { entry: same[0]!, updates: true })
+    decided.set(i, f.shares < largest.shares ? { entry: largest, updates: false } : exact ? { entry: exact, updates: false } : { entry: same[0]!, updates: true })
     claimed.add(key)
   })
 
