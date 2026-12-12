@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test'
+import { buildSplitHoldKeyboard } from '@st/telegram'
+import { t } from '@st/telegram/i18n'
 import { serializeState } from '../src/domain/state-json'
 import { splitView } from '../src/domain/run-split-answer'
 import { lateAfterSplitAnswer, makeSplitHoldActions } from '../src/wire/split-hold-actions'
@@ -9,13 +11,14 @@ async function setup(kind: 'mr' | 'vr' = 'mr', lang: 'en' | 'ko' = 'en') {
   const w = kind === 'mr' ? await mrWorld() : await vrWorld()
   const sent: [string, string][] = []
   const after: number[] = []
+  const extras: (Record<string, unknown> | undefined)[] = []
   const actions = makeSplitHoldActions({
     repos: w.f.repos, allowedChatIds: ['c1'], lang, today: () => TODAY,
-    send: async (chatId, text) => { sent.push([chatId, text]) },
+    send: async (chatId, text, extra) => { sent.push([chatId, text]); extras.push(extra) },
     afterSplitAnswer: async (runId) => { after.push(runId) },
   })
   const press = (data: string) => actions.onSplitHold('c1', data)
-  return { w, sent, after, press, data: (k: 'c' | 'n', cents = 2500) => `sp:${k}:${w.runId}:${DAY}${k === 'c' ? `:${cents}` : ''}`, answers: () => w.f.runSplits.answers }
+  return { w, sent, extras, after, press, data: (k: 'c' | 'n', cents = 2500) => `sp:${k}:${w.runId}:${DAY}${k === 'c' ? `:${cents}` : ''}`, answers: () => w.f.runSplits.answers }
 }
 
 describe('makeSplitHoldActions', () => {
@@ -39,6 +42,26 @@ describe('makeSplitHoldActions', () => {
     expect(s.sent[0]![1]).toEndWith('Current figures: shares after 4 (from 45), cash in lieu $25.00. Press Confirm on a fresh question, or answer on the run\'s page.')
     await s.press(s.data('c', 2500))
     expect(s.answers()[0]).toMatchObject({ kind: 'confirmed', cashInLieuCents: 2500 })
+  })
+
+  test('a stale confirm re-asks with buttons', async () => {
+    const s = await setup()
+    await s.press(s.data('c', 1200))
+    expect(s.answers()).toEqual([])
+    expect(s.extras).toEqual([{ reply_markup: buildSplitHoldKeyboard(s.w.runId, DAY, 2500, { confirm: 'Confirm', none: 'No split' }) }])
+    expect(s.sent[0]![1]).toStartWith('This question is out of date')
+  })
+
+  test('an old 4-field press gets the stale reply', async () => {
+    const s = await setup()
+    await s.press(`sp:c:${s.w.runId}:${DAY}`)
+    expect(s.sent).toEqual([['c1', t('split-hold-stale', 'en')]])
+    expect(s.extras).toEqual([undefined])
+    expect(s.answers()).toEqual([])
+    expect(s.after).toEqual([])
+    const out = await setup()
+    await out.press('sp:c:abc:2026-12-08')
+    expect(out.sent).toEqual([])
   })
 
   test('No split stores none and says the run goes on as it was', async () => {
@@ -101,7 +124,7 @@ describe('makeSplitHoldActions', () => {
 
   test('malformed data replies nothing and writes nothing', async () => {
     const s = await setup()
-    for (const bad of ['sp:', 'sp:x:1:2026-12-08', 'sp:c:abc:2026-12-08:0', 'sp:c:1:2026-12-8:0', 'sp:c:1:2026-12-08', 'sp:c:1:2026-12-08:-5', 'sp:c:1:2026-12-08:1.5', 'sp:n:1:2026-12-08:0', 'sp:c:1:2026-12-08:0:extra', `sp:c:${s.w.runId}`]) await s.press(bad)
+    for (const bad of ['sp:', 'sp:x:1:2026-12-08', 'sp:c:abc:2026-12-08:0', 'sp:c:1:2026-12-8:0', 'sp:c:1:2026-12-08:-5', 'sp:c:1:2026-12-08:1.5', 'sp:n:1:2026-12-08:0', 'sp:c:1:2026-12-08:0:extra', `sp:c:${s.w.runId}`]) await s.press(bad)
     expect(s.sent).toEqual([])
     expect(s.answers()).toEqual([])
     expect(s.after).toEqual([])

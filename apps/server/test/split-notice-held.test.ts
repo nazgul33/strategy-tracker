@@ -98,3 +98,17 @@ describe('makeSplitNotice: a hold that cannot be read', () => {
     expect(s.sent[0]![1]).not.toContain('held until you answer')
   })
 })
+
+describe('makeSplitNotice: runs older than splitHoldFrom', () => {
+  test('noneAffected for runs older than splitHoldFrom uses its own wording', async () => {
+    const s = setup({ hold: { from: '2026-12-09' }, mr: [mr(1, 'Before the deploy')] })
+    await s.notice(SPLIT, ctxOf(false))
+    expect(s.sent[0]![1]).toBe([HEAD, 'No run started before this split is held.'].join('\n'))
+  })
+
+  test('the wording in Korean', async () => {
+    const s = setup({ lang: 'ko', hold: { from: '2026-12-09' }, mr: [mr(1, 'Before the deploy')] })
+    await s.notice(SPLIT, ctxOf(false))
+    expect(s.sent[0]![1]).toContain('보류되는 런은 없습니다')
+  })
+})

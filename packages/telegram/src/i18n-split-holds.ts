@@ -88,4 +88,12 @@ export const SPLIT_HOLD_CATALOG: Record<string, MsgEntry> = {
     ko: '#{id} {name}: 답변 {answered}, 가격 제공처 기록 {recorded}. 답을 확인하세요.',
   },
   'split-recorded-no-split': { en: 'no split', ko: '분할 없음' },
+  'split-hold-taken-back': {
+    en: 'The split answer for {ticker} was taken back. The ladder sent after it no longer applies, and the run is held again.',
+    ko: '{ticker} 분할 답변을 취소했습니다. 그 뒤에 보낸 주문 사다리는 더 이상 유효하지 않으며, 런은 다시 보류됩니다.',
+  },
+  'split-notice-none-new': {
+    en: 'No run started before this split is held.',
+    ko: '이 분할 이전에 시작한 런 중 보류되는 런은 없습니다.',
+  },
 }
