@@ -112,6 +112,29 @@ describe('confirmAllVrPending: replace by day and side', () => {
     expect(t.s.f.vr.fills.map((f) => f.shares)).toEqual([5])
   })
 
+  test("a newer screenshot whose rows were all confirmed by hand supersedes an older one's waiting rows: nothing is replaced", async () => {
+    const t = await setup()
+    await seedCycle(t.s, t.id)
+    const old1 = await t.seed({ captureId: 7, shares: 3, price: 451_500n })
+    const old2 = await t.seed({ captureId: 7, shares: 4, price: 443_900n }, false)
+    const newer = await t.seed({ captureId: 8, shares: 6, price: 436_600n })
+    await confirmVrPending(t.run, newer, t.deps)
+    const before = t.s.f.vr.fills.map((f) => ({ ...f }))
+    expect(await press(t)).toEqual({ confirmed: 0, replaced: 0, ...ZEROS, skippedSuperseded: 2 })
+    expect(t.s.f.vr.fills).toEqual(before)
+    expect([await t.status(old1), await t.status(old2)]).toEqual(['pending', 'pending'])
+  })
+
+  test('a rejected row of a newer screenshot does not make that screenshot the newest', async () => {
+    const t = await setup()
+    await seedCycle(t.s, t.id)
+    await t.seed({ captureId: 7, shares: 3 })
+    const rejected = await t.seed({ captureId: 8, shares: 6, price: 436_600n }, false)
+    await t.s.f.repos.vrPendingRepo.reject(t.id, rejected)
+    expect(await press(t)).toEqual({ confirmed: 1, replaced: 0, ...ZEROS })
+    expect(t.s.f.vr.fills.map((f) => f.shares)).toEqual([3])
+  })
+
   test('twins inside one screenshot are both booked', async () => {
     const t = await setup()
     await seedCycle(t.s, t.id)
