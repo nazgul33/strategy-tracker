@@ -118,8 +118,8 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   const edit = await call('PUT', `/vr/runs/${a}/pending/${row(4).id}`, { side: 'buy', shares: 6, price: '175.00', filledOn: today })
   c.ok(edit.status === 204, `edit the undated fill to 6 sh @ 175.00 -> 204 (got ${edit.status})`)
   const edited = (await pendingOf(a))
-  c.ok(edited.length === 1 && edited[0].shares === 6 && edited[0].price === '1750000' && edited[0].fee === null && edited[0].dateRead === false,
-    `one row waits: 6 sh @ 1750000, fee still unread, dateRead still false (an edit does not change it): ${JSON.stringify(edited)}`)
+  c.ok(edited.length === 1 && edited[0].shares === 6 && edited[0].price === '1750000' && edited[0].fee === null && edited[0].dateRead === true,
+    `one row waits: 6 sh @ 1750000, fee still unread, dateRead now true (an edit that sends the date marks it read): ${JSON.stringify(edited)}`)
   const confirm3 = await call('POST', `/vr/runs/${a}/pending/${edited[0].id}/confirm`, {})
   c.ok(confirm3.status === 201, `confirm the edited fill -> 201 (got ${confirm3.status})`)
   const last = (await fillsOf(a))[0]
