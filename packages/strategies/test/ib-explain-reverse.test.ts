@@ -27,4 +27,11 @@ describe('ib explanation of a reverse threshold', () => {
     expect(step(reverseDay({}), 'reverse-entered').params).toEqual({ on: '2026-12-07', reason: 't', day: 2 })
     expect(step(reverseDay({ reverseAboveTenths: 174, reverseReason: 'price' }), 'reverse-entered').params).toEqual({ on: '2026-12-07', reason: 'price', day: 2 })
   })
+  test('reverse-entered is left out, not printed blank, when the books do not say when or why the mode began', () => {
+    const codes = (extra: Partial<IbMorning>) => plan(reverseDay(extra)).explain.map((s) => s.code)
+    expect(codes({})).toContain('reverse-entered')
+    expect(codes({ reverseEnteredOn: null })).not.toContain('reverse-entered')
+    expect(codes({ reverseReason: null })).not.toContain('reverse-entered')
+    expect(codes({ reverseEnteredOn: null, reverseReason: null })).toContain('reverse-stay-test')
+  })
 })
