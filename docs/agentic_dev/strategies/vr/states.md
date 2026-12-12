@@ -31,7 +31,7 @@ What each status means for VR:
 - Tests: `apps/server/test/http-vr-runs.test.ts`, `apps/server/test/vr-day-schedule.test.ts`
 
 ## The morning step
-A run's phase is not stored: the morning job reads it from the latest `vr_cycles` row, the books and the waiting rows, and answers one of `vr-buy`, `vr-cycle`, `vr-held`, `needs-close` or nothing (`Decision`, `Held`, `NEEDS_CLOSE`). The order of the checks is [the morning job's decision](method.md#the-morning-jobs-decision).
+A run's phase is not stored: the morning job reads it from the latest `vr_cycles` row, the books and the waiting rows, and answers one of `vr-buy`, `vr-cycle`, `vr-held`, `vr-split-held`, `needs-close` or nothing (`Decision`, `Held`, `SplitHeld`, `NEEDS_CLOSE`). A paused run is not stepped: the job only runs `holdStepOfPaused` on it (its split question, or its own answer). The order of the checks is [the morning job's decision](method.md#the-morning-jobs-decision).
 
 ```mermaid
 stateDiagram-v2
@@ -59,12 +59,13 @@ stateDiagram-v2
 | In cycle, shares held | same | a morning before the due day: nothing (no message, nothing written) | `decide`, `cycleDue` |
 | In cycle, any | same, the next cycle | the due morning with a usable close and nothing waiting: roll (a cycle that opened with no share has no ladder until the next one) | `decide`, `nextScheduledStart` |
 | In cycle, no share | same | a morning before the due day: buy instruction, target the cycle's V | `decide` |
+| any phase | same | a split of the ticker holds the run before any close, book or cycle is read: `vr-split-held`, the held line is sent, nothing is written ([the VR step and the split hold](../../shared/run-split-holds-jobs.md#the-vr-step-and-the-split-hold)) | `decide`, `processVrRun`, `SplitHeld` |
 | any phase with something due | same | a waiting row or a parked Telegram photo: `vr-held`, nothing written ([the hold](capture.md#waiting-fills-hold-the-next-cycle-step)) | `decide`, `processVrRun` |
 | any phase with something due | same | no usable close: `needs-close`, the data-error message, the run counts as failed | `decide`, `processVrRun` |
 | in cycle | same | the cycle started today: nothing (no second cycle on one day) | `decide` |
 | any | (changed by a write) | a fill or cash movement typed, edited or deleted, or a waiting row confirmed | `addVrFill`, `confirmVrPending` |
 
-- Code: `apps/server/src/pipeline/vr-day.ts` (`decide`, `Decision`, `Held`, `NEEDS_CLOSE`, `processVrRun`), `packages/strategies/src/value-rebalancing.ts` (`cycleDue`, `nextScheduledStart`)
+- Code: `apps/server/src/pipeline/vr-day.ts` (`decide`, `Decision`, `Held`, `SplitHeld`, `NEEDS_CLOSE`, `processVrRun`, `processVrRuns`), `apps/server/src/pipeline/split-hold-step.ts` (`holdStepOfPaused`), `packages/strategies/src/value-rebalancing.ts` (`cycleDue`, `nextScheduledStart`)
 - Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-hold.test.ts`, `apps/server/test/vr-day-schedule.test.ts`
 
 ## A ladder rung
@@ -150,7 +151,7 @@ stateDiagram-v2
 | `vr_cycles.v_kept` | true, false | the formula gave 0 or less and V was kept |
 | `VrCaptureOutcome` | `duplicate`, or `{ waiting, dropped, possibleDuplicates }` | what an intake did |
 | `VrExisting.kind` | `booked`, `waiting`, `rejected` | the matcher's entries, tried in that order |
-| the morning outcome | `vr-buy`, `vr-cycle`, `vr-held`, `needs-close`, none | [the morning step](#the-morning-step) |
+| the morning outcome | `vr-buy`, `vr-cycle`, `vr-held`, `vr-split-held`, `needs-close`, none | [the morning step](#the-morning-step) |
 
 - Code: `apps/server/src/db/schema-vr.ts` (`vrRuns`, `vrCycles`, `vrFills`, `vrCashMoves`, `vrPendingFills`), `packages/strategies/src/value-rebalancing.ts` (`VrFormula`, `VrCashKind`), `apps/server/src/domain/vr/capture.ts` (`VrCaptureOutcome`), `apps/server/src/domain/vr/capture-match.ts` (`VrExisting`)
 - Tests: `apps/server/test/db-vr.test.ts`

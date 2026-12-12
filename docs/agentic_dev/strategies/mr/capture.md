@@ -22,7 +22,7 @@ The extractor (shared by the three strategies) gives each fill a side, ticker, s
 - There is none: a new row is inserted with that status; an insert that loses a race is `duplicate`.
 
 After the claim a read that is not ok answers `rejected` (only a direct caller gets there: the routing stops a failed read earlier).
-- Code: `apps/server/src/domain/booking.ts` (`ingestCapture`, `sha256`), `apps/server/src/domain/capture-claim.ts` (`claimCapture`)
+- Code: `apps/server/src/domain/booking.ts` (`ingestCapture`), `apps/server/src/domain/hash.ts` (`sha256`), `apps/server/src/domain/capture-claim.ts` (`claimCapture`)
 - Tests: `apps/server/test/capture-claim.test.ts`, `apps/server/test/booking-capture-reupload.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-15-capture-reupload-design.md`, `docs/superpowers/specs/2026-11-15-fill-corrections-design.md` (Capture flow)
 

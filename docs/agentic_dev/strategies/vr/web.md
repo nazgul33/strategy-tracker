@@ -44,7 +44,7 @@ The Cash tab lists the cash movements newest first: Date (with the "earlier cycl
 - Tests: `apps/web/src/components/vr/VrCashPanel.test.tsx`, `apps/web/src/components/vr/VrCashDialog.test.tsx`, `apps/web/src/components/vr/VrCashDialogChecks.test.tsx`
 
 ## The Cycles tab
-One row per cycle, newest first: Cycle, Dates (start – end), V (with the badge "V kept", hint `vr.vKeptHint`, when the formula gave 0 or less), Band, Opening shares, Opening Pool, Buy budget, Close (the close the roll used; empty for cycle 1), E and Deposit. "No cycle yet." before cycle 1.
+One row per cycle, newest first: Cycle, Dates (start – end), V (with the badge "V kept", hint `vr.vKeptHint`, when the formula gave 0 or less), Band, Opening shares, Opening Pool, Buy budget, Close (the close the roll used; shown as "—" for cycle 1, which has none), E ("—" for cycle 1) and Deposit. "No cycle yet." before cycle 1.
 - Code: `apps/web/src/components/vr/VrCyclesPanel.tsx` (`VrCyclesPanel`)
 - Tests: `apps/web/src/components/vr/VrCyclesPanel.test.tsx`
 
@@ -69,7 +69,7 @@ The upload dialog is shared (`docs/agentic_dev/shared/capture-upload.md`); a `vr
 - Tests: `apps/web/src/uploadlines.vr.test.ts`
 
 ## Error wording
-A server code is worded by `vrErr.<code>` when the catalog has it (`vr-name-taken`, `vr-negative-shares`, `vr-not-pending`, `vr-open-required`, `vr-too-large`, `fill-date-in-future`, `cash-date-in-future`, `invalid-side`, `invalid-shares`, `invalid-price`, `invalid-fee`, `invalid-date`, `invalid-amount`, `invalid-kind`, `invalid-note`), else by the generic request or server line with the code. A 422 is a refusal (nothing changed); any other failure leaves the server's data in doubt.
+A server code is worded by `vrErr.<code>` when the catalog has it (`vr-name-taken`, `vr-negative-shares`, `vr-not-pending`, `vr-open-required`, `vr-too-large`, `fill-date-in-future`, `cash-date-in-future`, `invalid-side`, `invalid-shares`, `invalid-price`, `invalid-fee`, `invalid-date`, `invalid-amount`, `invalid-kind`, `invalid-note`), then, for a split code (`split-held`, `split-answered`, ...), by `splitErr.<code>` (the same words on every screen), else by the generic request or server line with the code. `isRefusal` is true for a 422 or a split 409 (nothing changed); any other failure leaves the server's data in doubt.
 - Code: `apps/web/src/errortext.ts` (`errorText`, `isRefusal`)
 - Tests: `apps/web/src/components/vr/VrFillDialogErrors.test.tsx`
 
