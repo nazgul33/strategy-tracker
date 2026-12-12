@@ -76,6 +76,7 @@ export type ApiErrorCode =
   | 'ib-before-start'
   | 'ib-cycle-closed'
   | 'ib-fill-after-cycle-end'
+  | 'ib-rebook-ends-next-cycle'
   | 'ib-negative-shares'
   | 'ib-negative-cash'
   | 'ib-cash-after-buy'

@@ -7,6 +7,7 @@ import type { Db, DbOrTx } from './db-type'
 import { normTicker } from './repos-bars'
 import { isDuplicateKey } from './duplicate-key'
 import { getIbPendingRepo } from './repos-ib-pending'
+import { rebookFills } from './repos-ib-rebook'
 import { getIbSettleRepos, writeClosing } from './repos-ib-settle'
 import { getIbReverseRepo, rewriteReverseChanges } from './repos-ib-reverse'
 import { getIbVisionReviewRepo } from './repos-ib-vision'
@@ -140,6 +141,7 @@ export function getIbRepos(db: Db): IbRepos {
     async deleteById(runId, id, closing) {
       await inTransaction(db, closing, runId, async (q) => { await q.delete(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId))) })
     },
+    async rebook(runId, plan) { return rebookFills(db, runId, plan) },
   } satisfies IbFillRepo
 
   const ibCorrectionRepo = {

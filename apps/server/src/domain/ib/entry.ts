@@ -11,6 +11,7 @@ import { orderDay } from './order-day'
 import type { IbCycleRow, IbFillRow, IbRunRow, IbSettleRow, NewIbFill } from './repo-types'
 import { sliceOf, writeSliceOf } from './slice'
 import { splitBooksFault } from './split-block'
+import { IbFillAfterEndError } from './write-errors'
 
 export class IbNotFoundError extends Error {}
 
@@ -24,6 +25,8 @@ export const WOULD_BE_FILL_ID = ASSUMED_FILL_ID_BASE - 1
  */
 export const wouldBeFills = (fills: readonly NewIbFill[]): IbFillRow[] =>
   fills.map((f, n) => ({ ...f, dayPart: f.dayPart ?? 'close', id: ASSUMED_FILL_ID_BASE - fills.length + n, createdAt: '' }))
+/** Every stored fill's id is below this; the ids of would-be, pre-booked (`PRE_BOOK_ID_BASE`) and assumed fills are not. */
+export const STORED_ID_LIMIT = ASSUMED_FILL_ID_BASE - 1_000_000
 export const MAX_NOTE = 255
 
 export function usd(v: unknown, code: string): bigint {
@@ -126,7 +129,9 @@ function checkCycleEnd(
   slice: IbSlice, fills: readonly IbFill[], corrections: readonly IbCorrection[], target: ISODate, lookFor: readonly IbFill[] = fills,
 ): void {
   const endsOn = cycleEndMorning(slice, fills, corrections, target)
-  if (endsOn !== null && lookFor.some((f) => f.filledOn >= endsOn)) throw new DomainError('ib-fill-after-cycle-end')
+  if (endsOn === null) return
+  const later = lookFor.filter((f) => f.filledOn >= endsOn)
+  if (later.length > 0) throw new IbFillAfterEndError(endsOn, later.map((f) => f.id).filter((id) => id < STORED_ID_LIMIT).sort((a, b) => a - b))
 }
 
 /** A write's own checks, on the booked entries of `cycle` as `then` holds them: the books check and the cycle-end check, with their own codes. */

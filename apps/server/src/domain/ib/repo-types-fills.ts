@@ -1,5 +1,6 @@
 import type { ISODate } from '@st/core'
 import type { IbDayPlace } from '@st/strategies/infinite-buying'
+import type { NewIbCycle } from './repo-types'
 
 export interface IbFillRow {
   id: number; runId: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate
@@ -16,6 +17,22 @@ export type NewIbFill = Omit<IbFillRow, 'id' | 'createdAt' | 'dayPart'> & { dayP
 export interface IbClosing { cycleId: number; days: ISODate[]; fills: NewIbFill[] }
 /** An edit never changes orderPrice, and changes the source only of an assumed fill, which becomes manual. `dayPart` absent: the stored one stays. */
 export type IbFillPatch = Pick<IbFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn' | 'orderKind'> & { dayPart?: IbDayPlace }
+/**
+ * A fill write that ends the cycle before booked fills, with those fills moved into the next cycle (`rebookLater`), as the store does it in one
+ * transaction: the fills of `deleteIds` are deleted; the write is stored (`update` of a fill, or `insert` of a new one, none for a delete or
+ * when the changed fill moves itself); `closing` is written (the end's record, books and marks); the next cycle opens with `openFillId` the
+ * greatest id the run's fills have by then (never below `next.openFillId`); `moved` are stored after it, in order, so they belong to it.
+ */
+export interface IbRebook {
+  deleteIds: number[]
+  update?: { id: number; patch: IbFillPatch }
+  insert?: NewIbFill
+  closing: IbClosing
+  next: NewIbCycle
+  moved: NewIbFill[]
+}
+/** `id`: the id `insert` got, null without one. `movedIds`: the ids of `moved`, in order. */
+export interface IbRebookResult { id: number | null; movedIds: number[] }
 export interface IbFillRepo {
   /** Ascending filledOn, then id. */
   listForRun(runId: number): Promise<IbFillRow[]>
@@ -24,6 +41,8 @@ export interface IbFillRepo {
   insert(f: NewIbFill, closing?: IbClosing): Promise<number>
   update(runId: number, id: number, patch: IbFillPatch, closing?: IbClosing): Promise<void>
   deleteById(runId: number, id: number, closing?: IbClosing): Promise<void>
+  /** One transaction (`IbRebook`): nothing of it stays when any step fails. Only the run's own fills are deleted. */
+  rebook(runId: number, plan: IbRebook): Promise<IbRebookResult>
 }
 
 export interface IbCorrectionRow {

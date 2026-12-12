@@ -4,7 +4,9 @@
 // "Save anyway" repeats the same request with `acceptEarlyLoss`, and with `acceptCycleEnd` when that request was accepted before. Any other request
 // asks again, and any failure of an accepted request other than the early-loss refusal takes the acceptance back. Cancel at the early-loss step
 // leaves the cycle-end acceptance alone: it belongs to that exact request, so pressing Save again for the same request does not ask about the end
-// twice; any other request asks again.
+// twice; any other request asks again. A write refused 422 `ib-fill-after-cycle-end` with `movable` true is sent again at once with `rebookLater`
+// and no token: the cycle-end warning that answers it names the later fills that move (one confirm step), and a following early-loss retry carries
+// both flags.
 import { useRef, useState, type ReactNode } from 'react';
 
 import { ApiError } from '../../api';
@@ -20,7 +22,18 @@ interface Lost {
   retry: () => void;
 }
 
+/** What a retry carries on top of the cycle-end token: the early-loss acceptance and the rebook of the later fills. */
+interface Flags {
+  acceptEarlyLoss: boolean;
+  rebookLater: boolean;
+}
+
 const isEarlyLoss = (err: unknown): err is ApiError => err instanceof ApiError && err.code === 'ib-early-sale-lost';
+
+const isFillAfterEnd = (err: unknown): err is ApiError => err instanceof ApiError && err.code === 'ib-fill-after-cycle-end';
+
+/** The refusal says the later fills can be moved into the next cycle (`movable`), and names them. */
+const canMove = (err: ApiError): boolean => err.body.movable === true && Array.isArray(err.body.later) && err.body.later.length > 0;
 
 const datesOf = (body: Record<string, unknown>): string[] =>
   Array.isArray(body.dates) ? body.dates.filter((d): d is string => typeof d === 'string') : [];
@@ -57,17 +70,24 @@ export function useFillWrite(onDone: () => void): {
       }
     }, accepted.current?.key === key ? accepted.current.token : undefined);
 
-  const attempt = async (key: string, request: (accept: IbAccept) => Promise<unknown>, deleting: boolean, acceptEarlyLoss: boolean) => {
+  const attempt = async (key: string, request: (accept: IbAccept) => Promise<unknown>, deleting: boolean, flags: Flags) => {
     setBusy(true);
     setError(null);
-    // The step makes room for what the re-send may answer (a changed cycle end shows its warning on top, alone).
-    if (acceptEarlyLoss) setLost(null);
+    // The steps make room for what the re-send may answer (a changed cycle end shows its warning on top, alone).
+    if (flags.acceptEarlyLoss) setLost(null);
     try {
-      const done = await write(key, (accept) => request(acceptEarlyLoss ? { ...accept, acceptEarlyLoss: true } : accept));
+      const done = await write(key, (accept) =>
+        request({ ...accept, ...(flags.acceptEarlyLoss ? { acceptEarlyLoss: true } : {}), ...(flags.rebookLater ? { rebookLater: true } : {}) }),
+      );
       if (done !== null) onDone();
     } catch (err) {
-      if (!acceptEarlyLoss && isEarlyLoss(err)) setLost({ dates: datesOf(err.body), deleting, retry: () => void attempt(key, request, deleting, true) });
-      else setError(ibWriteErrorText(err, t));
+      if (!flags.acceptEarlyLoss && isEarlyLoss(err)) {
+        setLost({ dates: datesOf(err.body), deleting, retry: () => void attempt(key, request, deleting, { ...flags, acceptEarlyLoss: true }) });
+      } else if (!flags.rebookLater && isFillAfterEnd(err) && canMove(err)) {
+        // The repeat asks the cycle end, which names the fills that move: the owner confirms once.
+        await attempt(key, request, deleting, { ...flags, rebookLater: true });
+        return;
+      } else setError(ibWriteErrorText(err, t));
     } finally {
       setBusy(false);
     }
@@ -76,7 +96,7 @@ export function useFillWrite(onDone: () => void): {
   const send = (key: string, request: (accept: IbAccept) => Promise<unknown>, deleting = false) => {
     if (busy) return;
     setLost(null);
-    void attempt(key, request, deleting, false);
+    void attempt(key, request, deleting, { acceptEarlyLoss: false, rebookLater: false });
   };
 
   const dialogs = (

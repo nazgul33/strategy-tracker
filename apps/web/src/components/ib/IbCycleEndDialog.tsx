@@ -47,6 +47,11 @@ export function IbCycleEndDialog({
             {t('ib.cycleEnd.leaves', { dates: end.leaves.map(isoDate).join(', '), seq: end.seq })}
           </p>
         )}
+        {end.later !== undefined && end.later.length > 0 && (
+          <p data-testid="ibCycleEndLater" className="text-sm">
+            {t('ib.cycleEnd.later', { n: end.later.length, date: isoDate(end.endsOn), next: end.seq + 1 })}
+          </p>
+        )}
         <p data-testid="ibCycleEndSameDay" className="text-sm">
           {t('ib.cycleEnd.sameDay', { date: isoDate(prevTradingDay(end.endsOn)), seq: end.seq })}
         </p>

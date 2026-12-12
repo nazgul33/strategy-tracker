@@ -78,7 +78,7 @@ describe('removing an IB split entered by hand', () => {
       const run = seller === 'this run' ? id : other
       expect((await sell(s, run, 10)).status).toBe(201)
       expect((await fill(s, run, 'buy', 1, '2026-12-10')).status).toBe(201)
-      expect([seller, await remove(s, id, DAY)]).toEqual([seller, seller === 'this run' ? refused('ib-fill-after-cycle-end') : { status: 422, body: { error: 'ib-split-in-use', runs: [other] } }])
+      expect([seller, await remove(s, id, DAY)]).toMatchObject([seller, seller === 'this run' ? refused('ib-fill-after-cycle-end') : { status: 422, body: { error: 'ib-split-in-use', runs: [other] } }])
       expect(s.f.priceSplits).toHaveLength(1)
       expect((await books(s, run)).shares).toBe(6)
     }

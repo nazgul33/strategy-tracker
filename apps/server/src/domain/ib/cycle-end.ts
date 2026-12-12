@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { nextTradingDay } from '@st/calendar'
 import { DomainError, type ISODate } from '@st/core'
 import type { IbDayPlace } from '@st/strategies/infinite-buying'
-import { ASSUMED_FILL_ID_BASE, assumedFillOrders, assumption, countedFillsOf, isSettled, type IbAssumedDay } from './assumed'
-import { checkWrite, cycleEndMorning } from './entry'
+import { assumedFillOrders, assumption, countedFillsOf, isSettled, type IbAssumedDay } from './assumed'
+import { checkWrite, cycleEndMorning, STORED_ID_LIMIT } from './entry'
 import { heldBefore } from './cycles'
 import { bookedSliceOf, type IbParts } from './load'
 import type { IbClosing, IbCycleRow, IbFillRow, IbRunRow, NewIbFill } from './repo-types'
@@ -103,7 +103,7 @@ export function guardCycleEnd(
 }
 
 /** The id of the first fill `settleFirstEnd` books for a `pre` day: after every stored fill and before the ids of the write's own would-be fills. */
-export const PRE_BOOK_ID_BASE = ASSUMED_FILL_ID_BASE - 1_000_000
+export const PRE_BOOK_ID_BASE = STORED_ID_LIMIT
 
 /**
  * Decision 1, pure. Runs only after `checkWrite` threw exactly `ib-settle-first`. `pre`: the unflagged assumed days of `assumption(then, cycle)`

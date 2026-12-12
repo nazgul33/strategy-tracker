@@ -12,6 +12,7 @@ import {
 } from '../src/domain/ib/repo-types'
 import type { SharedRunRow } from '../src/domain/vr/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
+import { makeIbRebook } from './ib-fakes-rebook'
 import { makeIbSettleFake } from './ib-fakes-settle'
 import { makeIbPendingFake, type KeepStore } from './ib-pending-fakes'
 import { makeIbReverseFake } from './ib-fakes-reverse-repo'
@@ -159,6 +160,10 @@ export function makeIbFakes(opts: {
         if (i >= 0) fills.splice(i, 1)
       })
     },
+    rebook: makeIbRebook({
+      fills, cycles, settled, corrections, settle: settleFake, addFill,
+      openCycle: (c: NewIbCycle) => { const id = cycleId(cycles); cycles.push({ ...c, id, createdAt: FAKE_CREATED_AT }); return id },
+    }),
   } satisfies IbFillRepo
 
   const ibCorrectionRepo = {

@@ -63,4 +63,9 @@ describe('the warning texts', () => {
     expect(cycleEndOf(CYCLE_ENDS_BODY)).toEqual(CYCLE_END);
     expect(cycleEndOf({ book: 'x', seq: '2' })).toEqual({ endsOn: '', seq: 0, book: [], token: '', leaves: [] });
   });
+
+  test('cycleEndOf keeps the ids a rebookLater write moves, and leaves them out when there are none', () => {
+    expect(cycleEndOf({ ...CYCLE_ENDS_BODY, later: [31, 'x', 32] }).later).toEqual([31, 32]);
+    expect('later' in cycleEndOf({ ...CYCLE_ENDS_BODY, later: [] })).toBe(false);
+  });
 });
