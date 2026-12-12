@@ -100,7 +100,9 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     },
   } satisfies VrCashRepo
 
-  const findPending = (runId: number, id: number) => pending.find((p) => p.id === id && p.runId === runId && p.status === 'pending')
+  // A row whose confirm insert is still running reads pending, as it does in the database until the transaction commits; a second write finds it taken.
+  const confirming = new Set<number>()
+  const findPending = (runId: number, id: number) => pending.find((p) => p.id === id && p.runId === runId && p.status === 'pending' && !confirming.has(p.id))
   const vrPendingRepo = {
     async listForRun(runId: number, status?: VrPendingStatus) {
       return pending.filter((p) => p.runId === runId && (status === undefined || p.status === status)).sort(byDateThenId((p) => p.filledOn)).map((p) => ({ ...p }))
@@ -113,24 +115,26 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
       const r = findPending(runId, id)
       if (!r) return false
       Object.assign(r, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn })
+      if (p.orderPrice !== undefined) r.orderPrice = p.orderPrice
+      if (p.dateRead !== undefined) r.dateRead = p.dateRead
       return true
     },
     async confirm(runId: number, id: number, fill: NewVrFill) {
       if (fill.runId !== runId) throw new Error(`confirm: fill.runId ${fill.runId} differs from runId ${runId}`)
       const r = findPending(runId, id)
       if (!r) return null
-      r.status = 'confirmed' // before the first await, so a second confirm started now finds the row decided
+      confirming.add(r.id) // before the first await, so a second write started now finds the row taken
       try {
-        return await vrFillRepo.insert(fill) // through the object: a test that makes insert throw leaves the row pending
-      } catch (e) {
-        r.status = 'pending'
-        throw e
+        const fillId = await vrFillRepo.insert(fill) // through the object: a test that makes insert throw leaves the row pending
+        r.status = 'confirmed'
+        return fillId
+      } finally {
+        confirming.delete(r.id)
       }
     },
     async reject(runId: number, id: number) { const r = findPending(runId, id); if (!r) return false; r.status = 'rejected'; return true },
     async countPending(runId: number) { return pending.filter((p) => p.runId === runId && p.status === 'pending').length },
     async hasPendingForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'pending') },
-    async hasConfirmedForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'confirmed') },
     async hasAnyForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId) },
   } satisfies VrPendingRepo
 

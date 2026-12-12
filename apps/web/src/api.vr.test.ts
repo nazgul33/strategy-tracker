@@ -149,6 +149,22 @@ describe('VrApi optional body keys', () => {
     for (const c of calls) expect('fee' in JSON.parse(String(c.init?.body))).toBe(false);
   });
 
+  test('updatePending sends the order price only when given', async () => {
+    const { calls, api } = recorder(204);
+    await api.updatePending(5, 31, FILL);
+    await api.updatePending(5, 31, { ...FILL, orderPrice: '44.39' });
+    const bodies = calls.map((c) => JSON.parse(String(c.init?.body)) as Record<string, unknown>);
+    expect('orderPrice' in bodies[0]!).toBe(false);
+    expect(bodies[1]!.orderPrice).toBe('44.39');
+  });
+
+  test('confirmPending sends what the owner saw only when given', async () => {
+    const { calls, api } = recorder(201, { fillId: 44 });
+    await api.confirmPending(5, 31);
+    await api.confirmPending(5, 31, { marked: false });
+    expect(calls.map((c) => JSON.parse(String(c.init?.body)))).toEqual([{}, { seen: { marked: false } }]);
+  });
+
   test('cash bodies omit the note unless given', async () => {
     const { calls, api } = recorder();
     await api.addCash(5, { kind: 'withdraw', amountCents: -100, movedOn: '2026-12-01' });

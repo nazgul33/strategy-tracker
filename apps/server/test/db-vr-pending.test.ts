@@ -86,6 +86,12 @@ describeIf('db integration: VR pending fills and capture choices', () => {
     expect(after).toMatchObject({ ...patch, dateRead: false, dupPrice: 400_000n, orderPrice: 400_000n, status: 'pending' })
     expect(await repos.vrPendingRepo.update(run, id, patch)).toBe(true)
 
+    expect(await repos.vrPendingRepo.update(run, id, { ...patch, orderPrice: 443_900n, dateRead: true })).toBe(true)
+    expect(await repos.vrPendingRepo.get(run, id)).toMatchObject({ orderPrice: 443_900n, dateRead: true, dupPrice: 400_000n })
+    expect(await repos.vrPendingRepo.update(run, id, { ...patch, orderPrice: null })).toBe(true)
+    expect(await repos.vrPendingRepo.get(run, id)).toMatchObject({ orderPrice: null, dateRead: true })
+    expect(await repos.vrPendingRepo.update(run, id, { ...patch, dateRead: false, orderPrice: 400_000n })).toBe(true)
+
     expect(await repos.vrPendingRepo.update(other, id, { ...patch, shares: 99 })).toBe(false)
     expect(await repos.vrPendingRepo.get(run, id)).toEqual(after)
 
@@ -151,12 +157,11 @@ describeIf('db integration: VR pending fills and capture choices', () => {
     const cap = await newCapture(run)
     const [a, b] = await repos.vrPendingRepo.insertMany([row(run, cap), row(run, cap)]) as [number, number]
     expect(await repos.vrPendingRepo.hasPendingForCapture(cap)).toBe(true)
-    expect(await repos.vrPendingRepo.hasConfirmedForCapture(cap)).toBe(false)
 
     expect(await repos.vrPendingRepo.confirm(run, a, fill(run))).not.toBeNull()
     expect(await repos.vrPendingRepo.reject(run, b)).toBe(true)
     expect(await repos.vrPendingRepo.hasPendingForCapture(cap)).toBe(false)
-    expect(await repos.vrPendingRepo.hasConfirmedForCapture(cap)).toBe(true)
+    expect((await repos.vrPendingRepo.get(run, a))!.status).toBe('confirmed')
 
     expect(await repos.vrPendingRepo.reject(run, a)).toBe(false)
     expect((await repos.vrPendingRepo.get(run, a))!.status).toBe('confirmed')

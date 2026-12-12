@@ -155,7 +155,10 @@ export function getVrRepos(db: Db) {
     },
     async update(runId, id, p) {
       const [res] = await db.update(s.vrPendingFills)
-        .set({ side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn })
+        .set({
+          side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn,
+          ...(p.orderPrice === undefined ? {} : { orderPrice: p.orderPrice }), ...(p.dateRead === undefined ? {} : { dateRead: p.dateRead }),
+        })
         .where(pendingWhere(runId, id))
       return res.affectedRows > 0
     },
@@ -178,7 +181,6 @@ export function getVrRepos(db: Db) {
       return r?.n ?? 0
     },
     async hasPendingForCapture(captureId) { return hasPendingWithStatus(captureId, 'pending') },
-    async hasConfirmedForCapture(captureId) { return hasPendingWithStatus(captureId, 'confirmed') },
     async hasAnyForCapture(captureId) { return hasPendingWithStatus(captureId) },
   } satisfies VrPendingRepo
 

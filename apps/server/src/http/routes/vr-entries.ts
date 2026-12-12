@@ -8,6 +8,7 @@ import type { VrRunRow } from '../../domain/vr/repo-types'
 import { cashView, fillView } from '../../domain/vr/view'
 
 const NOT_FOUND = { error: 'not found' }
+const CONFLICTS: readonly string[] = ['vr-not-pending', 'vr-pending-changed', 'run-closed']
 
 export async function vrRunParam(deps: HttpDeps, raw: string): Promise<VrRunRow | null> {
   const id = parseId(raw)
@@ -16,7 +17,7 @@ export async function vrRunParam(deps: HttpDeps, raw: string): Promise<VrRunRow 
 
 export function vrFail(c: Context, e: unknown) {
   if (e instanceof VrNotFoundError) return c.json(NOT_FOUND, 404)
-  if (e instanceof DomainError) return c.json({ error: e.kind }, e.kind === 'vr-not-pending' ? 409 : refusalStatus(e))
+  if (e instanceof DomainError) return c.json({ error: e.kind }, CONFLICTS.includes(e.kind) ? 409 : refusalStatus(e))
   throw e
 }
 

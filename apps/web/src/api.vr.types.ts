@@ -166,6 +166,8 @@ export interface VrPendingInput {
   price: string;
   fee?: string;
   filledOn: string;
+  /** A USD string; absent keeps the stored order price, "0" or "" clears it. */
+  orderPrice?: string;
 }
 
 export interface VrConfirmAllResult {

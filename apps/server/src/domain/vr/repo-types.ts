@@ -82,7 +82,8 @@ export interface VrPendingRow {
   status: VrPendingStatus; createdAt: string
 }
 export type NewVrPending = Omit<VrPendingRow, 'id' | 'status' | 'createdAt'>
-export type VrPendingPatch = Pick<VrPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'>
+/** `orderPrice` absent keeps the stored one (null clears it); `dateRead` absent keeps the stored flag. */
+export type VrPendingPatch = Pick<VrPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'> & { orderPrice?: bigint | null; dateRead?: boolean }
 export interface VrPendingRepo {
   /** Ascending filledOn, then id; every status when omitted. */
   listForRun(runId: number, status?: VrPendingStatus): Promise<VrPendingRow[]>
@@ -96,7 +97,6 @@ export interface VrPendingRepo {
   reject(runId: number, id: number): Promise<boolean>
   countPending(runId: number): Promise<number>
   hasPendingForCapture(captureId: number): Promise<boolean>
-  hasConfirmedForCapture(captureId: number): Promise<boolean>
   /** A row of the capture in any status. */
   hasAnyForCapture(captureId: number): Promise<boolean>
 }
