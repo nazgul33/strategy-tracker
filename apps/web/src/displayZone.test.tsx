@@ -42,9 +42,9 @@ function Probe({ iso = '2026-12-11 23:03:02' }: { iso?: string }) {
   return d('span', { 'data-probe': '' }, stamp(iso));
 }
 
-function Switch() {
+function Switch({ to = 'Asia/Seoul' }: { to?: string }) {
   const { setZone } = useDisplayZone();
-  return d('button', { onClick: () => setZone('Asia/Seoul') }, 'seoul');
+  return d('button', { onClick: () => setZone(to) }, 'switch');
 }
 
 function render(node: React.ReactElement, provided = true) {
@@ -86,6 +86,21 @@ describe('DisplayZoneProvider', () => {
     await act(async () => container.querySelector('button')!.click());
     expect(shown()).toEqual(['2026-12-12 08:03', '2026-12-12 08:03']);
     expect(localStorage.getItem(ZONE_KEY)).toBe('Asia/Seoul');
+  });
+
+  it('setZone stores a typed name in its canonical form', async () => {
+    await render(d(Switch, { to: 'asia/seoul' }));
+    await act(async () => container.querySelector('button')!.click());
+    expect(localStorage.getItem(ZONE_KEY)).toBe('Asia/Seoul');
+  });
+
+  it('setZone keeps utc, local and ny, and maps a name that is New York to ny', async () => {
+    for (const [to, stored] of [['utc', 'utc'], ['local', 'local'], ['ny', 'ny'], ['America/New_York', 'ny'], ['UTC', 'utc']]) {
+      await render(d(Switch, { to }));
+      await act(async () => container.querySelector('button')!.click());
+      expect(localStorage.getItem(ZONE_KEY)).toBe(stored);
+      act(() => root.unmount());
+    }
   });
 
   it('a bare date is unchanged under every setting', async () => {

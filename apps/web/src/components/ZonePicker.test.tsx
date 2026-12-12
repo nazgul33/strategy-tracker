@@ -13,6 +13,7 @@ const { DisplayZoneProvider } = await import('../displayZone');
 const { ZONE_KEY } = await import('../zone');
 const { setInputValue } = await import('../testing/dom');
 const { ZonePicker } = await import('./ZonePicker');
+const { ZoneSelect } = await import('./ZoneSelect');
 
 const d = React.createElement;
 
@@ -51,7 +52,7 @@ function render(names: string[] = NAMES) {
       d(
         LangProvider,
         null,
-        d(DisplayZoneProvider, null, d(ZonePicker, { names, onClose: () => void (closed += 1) })),
+        d(DisplayZoneProvider, null, d(ZoneSelect, { onChoose: () => undefined }), d(ZonePicker, { names, onClose: () => void (closed += 1) })),
       ),
     ),
   );
@@ -92,6 +93,14 @@ describe('ZonePicker', () => {
     await act(() => (document.querySelector('[data-zone="Asia/Seoul"]') as HTMLElement).click());
     expect(localStorage.getItem(ZONE_KEY)).toBe('Asia/Seoul');
     expect(closed).toBe(1);
+  });
+
+  it('choosing America/New_York stores ny and the select lists no IANA duplicate', async () => {
+    await render();
+    await act(() => (document.querySelector('[data-zone="America/New_York"]') as HTMLElement).click());
+    expect(localStorage.getItem(ZONE_KEY)).toBe('ny');
+    const options = [...document.querySelectorAll('[data-testid="zoneSelect"] option')].map((o) => (o as HTMLOptionElement).value);
+    expect(options).toEqual(['utc', 'local', 'ny', 'pick']);
   });
 
   it('Enter chooses the first match', async () => {

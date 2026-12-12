@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { isoDateTime } from './format';
-import { parseZone, timeZoneOf, ZONE_KEY } from './zone';
+import { canonicalZone, parseZone, timeZoneOf, ZONE_KEY } from './zone';
 import type { DisplayZone } from './zone';
 
 interface DisplayZoneValue {
@@ -20,15 +20,20 @@ export function useDisplayZone(): DisplayZoneValue {
   return useContext(DisplayZoneContext);
 }
 
-/** Holds this browser's display zone; persisted in localStorage (`st-zone`). */
+const FIXED = ['utc', 'local', 'ny'];
+
+/** Holds this browser's display zone; persisted in localStorage (`st-zone`); a chosen name is stored in its canonical form. */
 export function DisplayZoneProvider({ children }: { children: ReactNode }) {
-  const [zone, setZone] = useState<DisplayZone>(() =>
+  const [zone, setStored] = useState<DisplayZone>(() =>
     parseZone(typeof localStorage !== 'undefined' ? localStorage.getItem(ZONE_KEY) : null),
   );
   useEffect(() => {
     localStorage.setItem(ZONE_KEY, zone);
   }, [zone]);
-  const value = useMemo(() => ({ zone, setZone, timeZone: timeZoneOf(zone) }), [zone]);
+  const setZone = useCallback((next: DisplayZone) => {
+    setStored(FIXED.includes(next) ? next : (canonicalZone(next) ?? next));
+  }, []);
+  const value = useMemo(() => ({ zone, setZone, timeZone: timeZoneOf(zone) }), [zone, setZone]);
   return <DisplayZoneContext.Provider value={value}>{children}</DisplayZoneContext.Provider>;
 }
 
