@@ -2,7 +2,7 @@
 
 Spec: `docs/superpowers/specs/2026-12-10-collector-guards-design.md`.
 Plan: `docs/superpowers/plans/2026-12-10-collector-guards.md`.
-Agent docs: [the collector](../../agentic_dev/shared/candles-collect.md), [the store](../../agentic_dev/shared/candles-store.md), [the candle job](../../agentic_dev/shared/candles-job.md), [IB's candle check](../../agentic_dev/strategies/ib/assumed.md#candles-that-disagree-with-the-stored-prices-are-not-used), [the smoke](../../agentic_dev/testing/e2e-candles.md), [unit and DB tests](../../agentic_dev/testing/unit-and-db.md).
+Agent docs: [the collector](../../agentic_dev/shared/candles-collect.md), [the store](../../agentic_dev/shared/candles-store.md), [the candle job](../../agentic_dev/shared/candles-job.md), [IB's candle check](../../agentic_dev/strategies/ib/assumed-candles.md#candles-that-disagree-with-the-stored-prices-are-not-used), [the smoke](../../agentic_dev/testing/e2e-candles.md), [unit and DB tests](../../agentic_dev/testing/unit-and-db.md).
 
 Issues (checked against the issue bodies on 2026-12-10; the token cannot comment on or edit issues, so the PR body carries the closing list): **#189 and #196 close** with this work (the PR's keyword; decision C6: every item of each is built, closed earlier, won't fix or a known limit below). **#150 is a Ref**: its first item is built, its second stays open.
 

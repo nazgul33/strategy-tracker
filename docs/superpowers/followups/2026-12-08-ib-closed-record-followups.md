@@ -2,7 +2,7 @@
 
 Spec: `docs/superpowers/specs/2026-12-08-ib-closed-record-design.md`.
 Plan: `docs/superpowers/plans/2026-12-08-ib-closed-record.md`.
-Agent docs: [closed run as a record](../../agentic_dev/strategies/ib/states-more.md#a-closed-run-as-a-record), [the paused line](../../agentic_dev/strategies/ib/telegram-days.md#the-paused-line), [writes](../../agentic_dev/strategies/ib/writes.md), [splits](../../agentic_dev/strategies/ib/splits.md), [split pairs](../../agentic_dev/strategies/ib/split-pairs.md), [cycle view](../../agentic_dev/strategies/ib/cycle-view.md), [day log](../../agentic_dev/strategies/ib/day-log.md), [web](../../agentic_dev/strategies/ib/web.md), [api](../../agentic_dev/strategies/ib/api.md), [migrations](../../agentic_dev/shared/migrations.md), [the IB smoke](../../agentic_dev/testing/e2e-ib.md).
+Agent docs: [closed run as a record](../../agentic_dev/strategies/ib/closed-run.md#a-closed-run-as-a-record), [the paused line](../../agentic_dev/strategies/ib/telegram-days.md#the-paused-line), [writes](../../agentic_dev/strategies/ib/writes.md), [splits](../../agentic_dev/strategies/ib/splits.md), [split pairs](../../agentic_dev/strategies/ib/split-pairs.md), [cycle view](../../agentic_dev/strategies/ib/cycle-view.md), [day log](../../agentic_dev/strategies/ib/day-log.md), [web](../../agentic_dev/strategies/ib/web.md), [api](../../agentic_dev/strategies/ib/api.md), [migrations](../../agentic_dev/shared/migrations.md), [the IB smoke](../../agentic_dev/testing/e2e-ib.md).
 
 Issues: #153 and #167 close with this work (through the PR's keyword); #139, #161 and #244 stay open (the closing list below, with its evidence). #224 (the Korean texts) is referenced, not closed.
 

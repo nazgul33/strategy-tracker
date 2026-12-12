@@ -1,6 +1,6 @@
 # IB: Waiting screenshot rows, confirm and "Confirm all"
-Scope: the routes of an IB run's waiting screenshot rows (list, edit, confirm, reject, "Confirm all"), what a confirm books, how "Confirm all" books day by day, and the counts of waiting rows.
-Read with: [capture.md](capture.md), [vision-review.md](vision-review.md), [web-entries.md](web-entries.md), [States](states-more.md#waiting-screenshot-row).
+Scope: the routes of an IB run's waiting screenshot rows (list, edit, confirm, reject, "Confirm all"), what a confirm books and the counts of waiting rows; "Confirm all" is in [pending-all.md](pending-all.md).
+Read with: [pending-all.md](pending-all.md), [capture.md](capture.md), [vision-review.md](vision-review.md), [web-entries.md](web-entries.md), [States](states-more.md#waiting-screenshot-row).
 Main code: `apps/server/src/http/routes/ib-pending.ts`, `apps/server/src/domain/ib/pending.ts`, `apps/server/src/domain/ib/pending-list.ts`, `apps/server/src/domain/ib/pending-all.ts`, `apps/server/src/domain/ib/booking.ts`, `apps/server/src/db/repos-ib-pending.ts`, `apps/web/src/components/ib/IbPendingRows.tsx`
 
 How rows arrive, their labels and their marks: [capture.md](capture.md). What a decision records and whether the screenshot is kept: [vision-review.md](vision-review.md).
@@ -11,7 +11,7 @@ How rows arrive, their labels and their marks: [capture.md](capture.md). What a 
 | `GET /api/ib/runs/:id/pending` | 200, the waiting rows by day, then id ([the list](#the-list)) |
 | `PUT /:pid` | 204, the row edited ([edit](#editing-a-waiting-row)) |
 | `POST /:pid/confirm` | 201 `{ fillId, resent, delivered }` ([confirm](#a-confirm-books-the-row-as-a-typed-fill)) |
-| `POST /confirm-all` | 200, the result ([Confirm all](#the-answer-of-confirm-all)) |
+| `POST /confirm-all` | 200, the result ([Confirm all](pending-all.md#the-answer-of-confirm-all)) |
 | `POST /:pid/reject` | 204 |
 
 Every route answers 404 `{ error: 'not found' }` for an unknown run, a run of another strategy or a malformed id, and a row of another run or an unknown row id is 404 too. A row that is not waiting any more is 409 `ib-not-pending`, a row that reads otherwise than `seen` says is 409 `ib-pending-changed`, and a confirm that would end the cycle without `acceptCycleEnd` (that 409's token) is 409 `ib-cycle-ends` with the row kept waiting, and a confirm that would make another day's early sale stop counting is 409 `ib-early-sale-lost` unless `acceptEarlyLoss: true` ([a confirm](#a-confirm-books-the-row-as-a-typed-fill)): the 409s of these routes (`ibFail` in `apps/server/src/http/routes/ib-entries.ts`). Any other refusal is 422 with the code of a typed fill (`ib-cycle-closed` for a row dated in an ended cycle, `ib-cycle-end-blocked` for an end a day blocks). Prices in the answers are bigint figures as strings (`jsonBig`). The screenshot is deleted once its last waiting row is decided, unless it is kept (`dropImageIfDone`, see [vision-review.md](vision-review.md#the-screenshot-goes-with-its-last-decision-unless-kept)).
@@ -62,7 +62,7 @@ Under the same lock hold, before anything is written, the row's day is read agai
 - Tests: `apps/server/test/ib-pending-confirm-seen.test.ts`
 
 ## What a confirmed fill settles
-No `ib_settled_days` mark is written. As a typed fill does, the confirmed fill settles its day while it is there, unless its order kind is `take-profit`, which stands in for that day's take-profit order only and leaves the rest of the day assumed. After a confirm or a "Confirm all", the orders of the order day are sent again when they changed, as after the two settles (`sendChangedOrders`); both answers carry `resent`, and the send never rejects. A confirm that ends the cycle books the cycle's open assumed days with it and writes a `close` record through `ibPendingRepo.confirm`'s closing, in the same transaction as the row's flip (the cycle end: [writes.md](writes.md#ibclosing-an-accepted-end-in-the-writes-transaction)).
+No `ib_settled_days` mark is written. As a typed fill does, the confirmed fill settles its day while it is there, unless its order kind is `take-profit`, which stands in for that day's take-profit order only and leaves the rest of the day assumed. After a confirm or a "Confirm all", the orders of the order day are sent again when they changed, as after the two settles (`sendChangedOrders`); both answers carry `resent`, and the send never rejects. A confirm that ends the cycle books the cycle's open assumed days with it and writes a `close` record through `ibPendingRepo.confirm`'s closing, in the same transaction as the row's flip (the cycle end: [writes.md](writes-ends.md#ibclosing-an-accepted-end-in-the-writes-transaction)).
 - Code: `apps/server/src/wire/ib-orders.ts` (`sendChangedOrders`), `apps/server/src/http/routes/ib-entries.ts` (`resendAfter`), `apps/server/src/db/repos-ib-pending.ts` (`confirm`), `apps/server/src/db/repos-ib-settle.ts` (`writeClosing`)
 - Tests: `apps/server/test/ib-pending-confirm-ends.test.ts`, `apps/server/test/ib-pending-confirm-day.test.ts`
 
@@ -70,53 +70,6 @@ No `ib_settled_days` mark is written. As a typed fill does, the confirmed fill s
 `rejectIbPending`, under the run lock: the row must be waiting (404, 409 `ib-not-pending`); `ibPendingRepo.reject` flips it to `rejected` with the guarded update and freezes its record (and the keep flag for `keepImage`) in one transaction; then `dropImageIfDone` runs, still inside the lock. A rejected row stays an entry of later matching (see [capture.md](capture.md)).
 - Code: `apps/server/src/domain/ib/pending.ts` (`rejectIbPending`), `apps/server/src/db/repos-ib-pending.ts` (`reject`)
 - Tests: `apps/server/test/ib-pending-keep.test.ts`, `apps/server/test/http-ib-pending.test.ts`
-
-## Which rows "Confirm all" books
-`confirmAllIbPending` books the rows that need no second look: labelled `as-expected`, not marked as a possible duplicate (the mark the list shows, stored or computed) and dated from the screenshot (`dateRead`). Each waiting row of a day is counted once, by the first reason that holds:
-1. a row dated in an ended cycle (`cycleClosed`): `skippedClosedCycle`;
-2. a row of a day settled with "Edit and book" (a `manual` mark; a day with an `assumed` mark is not skipped for it): `skippedSettledByHand`;
-3. a marked row: `skippedDuplicates`;
-4. an unmarked row with no date read: `skippedUndated`;
-5. any other unmarked row (it has a date read) that is not `as-expected`, or that is `as-expected` with a saved kind that is not the matched order's kind: `skippedLabel`;
-6. the rest go in.
-
-A day with no row to book only counts its skips. A single confirm keeps its own path (`bookIbFillLocked`): it books a marked, undated, settled-by-hand or otherwise labelled row under the checks of a typed fill, while a `cycleClosed` row is refused by `landing` (422 `ib-cycle-closed`) unless an earlier check of a typed fill refuses it first: `fill-date-in-future` (`parseIbFill`) for a row dated after today, `ib-before-start` (`landing`'s first check) for a row dated before the run began, which reads `cycleClosed` once the latest cycle has ended.
-- Code: `apps/server/src/domain/ib/pending-all.ts` (`confirmAllIbPending`, `confirmDay`)
-- Tests: `apps/server/test/ib-pending-confirm-all.test.ts`, `apps/server/test/ib-pending-settled-by-hand.test.ts`
-
-## "Confirm all" books a day whole or not at all
-It works one day at a time, oldest first; the days are those of the waiting rows when the press arrives (one unlocked read of `ibPendingRepo.listForRun`, for the dates only). Each day (`confirmDay`) runs in one hold of the run lock, which first reads the run once (`beginWrite`: the run read again and the next cycle opened, so a row dated the end morning is booked) and passes that read on to the listing, the booking and `namedRefusals`:
-1. The day's waiting rows are read again with their labels and marks (`listIbPendingPlaced` with that day and the read's parts, as [a confirm reads its day](#a-confirm-checks-what-the-page-showed)), the rows that go in are chosen from that fresh read and its skips are counted from it.
-2. The rows are ordered by `rankOf`, by the place the row's fill is stored with: before the close, then buys at the close, then sells at the close, then after the close; then by id (ids follow the order the books apply the day's fills in).
-3. They are checked together as one write and stored in one transaction with their status flips, or not at all: `bookIbFillsLocked` (one `landing`, one `checkWrite` over every would-be fill built by `wouldBeFills`, each row read as `confirmBody` reads a single confirm's), then `ibPendingRepo.confirmMany`. `confirmMany` flips every row with the guarded `WHERE status = 'pending'`, inserts every fill in the order given, freezes a record for each (it never keeps a screenshot) and rolls everything back when one row is not waiting (answer null): then every row that was to go in is listed refused `ib-not-pending`, with no `by` (the day's skipped rows are counted as skips, not listed).
-4. After the day's lock is released, `dropImageIfDone` runs for each capture of the rows it booked.
-- Code: `apps/server/src/domain/ib/pending-all.ts` (`confirmDay`, `rankOf`), `apps/server/src/domain/ib/booking.ts` (`bookIbFillsLocked`), `apps/server/src/domain/ib/entry.ts` (`wouldBeFills`, `landing`, `checkWrite`), `apps/server/src/db/repos-ib-pending.ts` (`confirmMany`)
-- Tests: `apps/server/test/ib-pending-confirm-day.test.ts`, `apps/server/test/ib-pending-list-open.test.ts`, `apps/server/test/ib-pending-rank.test.ts`, `apps/server/test/db-ib-pending.test.ts`
-
-## A refused day names the fill it failed on
-When the day's check refuses with a `DomainError` (other than a cycle end), nothing of the day is written, the press goes on with the next day, and the fill the check failed on is named under the same lock hold, on the day's own `beginWrite` read (`namedRefusals`, which writes nothing):
-1. a row that fails on its own when read as a typed fill (`parseIbFill` of its `confirmBody`) is named with its own code, every such row;
-2. otherwise the rows in storing order are checked as growing prefixes with the check alone (`checkIbFillsLocked`), and the last row of the shortest refused prefix is named with that prefix's code;
-3. with no refused prefix, every row carries the day's code.
-
-Only the rows that were to go in are listed; the day's skipped rows are counted as skips. The named rows are listed `{ id, error }` and every other row that was to go in `{ id, error: 'ib-confirm-day-held', by }`, `by` the id of the first named row. A day refused with `ib-cycle-end-blocked` lists every row that was to go in with that code and no `by`.
-- Code: `apps/server/src/domain/ib/pending-all.ts` (`namedRefusals`), `apps/server/src/domain/ib/booking.ts` (`checkIbFillsLocked`, `parseIbFill`)
-- Tests: `apps/server/test/ib-pending-confirm-named.test.ts`, `apps/server/test/ib-pending-confirm-refusals.test.ts`
-
-## A day that would end the cycle
-A day whose booking would end the cycle stops the press before it: `cycleEnds: { date, endsOn, seq, book, token, leaves }`, the day's rows stay waiting and its skipped rows are not counted. With `{ acceptCycleEnd: <token>, acceptCycleEndOn: <date> }` that day is booked with the open days before the end and the press goes on: an end is accepted only on the day the warning named and only by an equal token (an earlier day that now ends the cycle stops the press with its own `cycleEnds`, as does a changed end on the named day). One end only: a later day that would end the new cycle stops the press again. In process, `true` with no `acceptCycleEndOn` accepts the first end (tests only). A day whose end is blocked is refused like any refused day and the press goes on, `cycleEndBlocked: { date, days }` naming the first. A day whose rows are a sell-out that needs earlier assumed buys ([writes.md](writes.md#a-sell-out-that-needs-assumed-buys)) asks with those days in `book` (the day pressed is not one of them), or is blocked when a day it would book has a row still waiting (`rows-waiting`): the press books the oldest day first, so a row of an earlier day that the press leaves (a duplicate mark, another label) blocks the end.
-- Code: `apps/server/src/domain/ib/pending-all.ts` (`confirmDay`, `confirmAllIbPending`)
-- Tests: `apps/server/test/ib-pending-confirm-ends.test.ts`, `apps/server/test/ib-pending-confirm-all-token.test.ts`, `apps/server/test/http-ib-fills-one-step.test.ts`
-
-## An error that is not a refusal
-An error that is not a `DomainError` ends the press as `IbConfirmAllAborted`, which carries the result so far and the cause. The route sends the orders that the days booked before it changed (only when `confirmed` is above 0, never rejecting) and then raises the cause, which answers 500. The web adds "Some of them may have been booked." (`ib.confirmAll.maybeBooked`).
-- Code: `apps/server/src/domain/ib/pending-all.ts` (`IbConfirmAllAborted`), `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`)
-- Tests: `apps/server/test/http-ib-pending-confirm-abort.test.ts`
-
-## The answer of "Confirm all"
-200 `{ confirmed, refused, skippedDuplicates, skippedUndated, skippedLabel, skippedSettledByHand, skippedClosedCycle, cycleEnds, cycleEndBlocked, resent, delivered }` (`cycleEnds` and `cycleEndBlocked` null when they did not happen). The orders are sent again once, after the last day, and only when something was booked (`resent` and `delivered` are false otherwise).
-- Code: `apps/server/src/domain/ib/pending-all.ts` (`IbConfirmAllResult`), `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`)
-- Tests: `apps/server/test/http-ib-pending-confirm-all.test.ts`
 
 ## The counts
 `waitingCount` (the number of waiting rows, `ibPendingRepo.countPending`) is on the IB run detail and in the runs list, next to `pendingCount` (open assumed days). These follow them:

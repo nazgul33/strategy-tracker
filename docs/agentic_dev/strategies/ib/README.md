@@ -13,8 +13,8 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 - [Cycle](states.md#cycle): open, looks ended and waiting, ended by a write or with no funds, next opened.
 - [Mode](states.md#mode): `first-buy`, `first-half`, `second-half`, `reverse`, `held`, `cycle-ended`.
 - [Day](states.md#day): order day, not counted yet, early, assumed, flagged, settled, undone.
-- [Plan blocked](states.md#plan-blocked): the nine `blocked` values in `planView`'s order.
-- [Reference price](states.md#reference-price): provisional, final, replaced before 09:30.
+- [Plan blocked](states-plan.md#plan-blocked): the nine `blocked` values in `planView`'s order.
+- [Reference price](states-plan.md#reference-price): provisional, final, replaced before 09:30.
 - [Split and answer](states-more.md#a-recorded-split-and-the-runs-answer): assumed, answered, denied, taken back, locked.
 - [Pair](states-more.md#an-owners-split-and-its-pair): owner's row, pair, merged, kept apart, removed.
 - [Hold](states-more.md#hold): `owner`, `no-data`, `split-suspected` (`closes`, `missing`, `premarket`), released.
@@ -25,26 +25,33 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | File | Covers | Main code |
 | --- | --- | --- |
 | [glossary.md](glossary.md) | The terms: N, T, cycle, order day, assumed day, settle, hold, block, answer, pair | `apps/server/src/domain/ib/view.ts` |
-| [states.md](states.md) | Run, cycle, mode, day, plan blocked, reference price | `apps/server/src/domain/ib/view.ts` |
-| [states-more.md](states-more.md) | Split and answer, pair, hold, waiting row, settle record, closed run | `apps/server/src/db/schema-ib.ts` |
+| [states.md](states.md) | Run, cycle, mode, day | `apps/server/src/domain/ib/view.ts` |
+| [states-plan.md](states-plan.md) | Plan blocked, reference price | `apps/server/src/domain/ib/view-plan.ts` |
+| [states-more.md](states-more.md) | Split and answer, pair, hold, waiting row, settle record | `apps/server/src/db/schema-ib.ts` |
+| [closed-run.md](closed-run.md) | A closed run as a record | `apps/server/src/domain/ib/closed.ts` |
 | [engine.md](engine.md) | Replay, split closes, T and K, budget, reverse mode, orders, engine version, fee rate | `packages/strategies/src/ib/` |
 | [day-log.md](day-log.md) | `ib_day_logs`: row kinds, sent rows, reads, check | `apps/server/src/domain/ib/day-log.ts` |
-| [reverse.md](reverse.md) | Reverse threshold and price trigger: stores, schedule, save, Take back, web | `apps/server/src/domain/ib/reverse-change.ts` |
-| [morning.md](morning.md) | The 04:30 job's passes, skipped days, changed orders, "Resend", the order day | `apps/server/src/pipeline/ib-day.ts` |
+| [reverse.md](reverse.md) | Reverse threshold and price trigger: stores, schedule, save, Take back | `apps/server/src/domain/ib/reverse-change.ts` |
+| [reverse-settings.md](reverse-settings.md) | Reverse settings check, `reverseFrom`, modal, web fields | `apps/server/src/domain/ib/settings-check.ts` |
+| [morning.md](morning.md) | The 04:30 job's passes, skipped days, the replan | `apps/server/src/pipeline/ib-day.ts` |
+| [morning-resend.md](morning-resend.md) | Changed orders, "Resend", the order day | `apps/server/src/domain/ib/resend.ts` |
 | [reference.md](reference.md) | The reference price, its store, provisional orders, "Try fetching the current price" | `apps/server/src/wire/ib-premarket.ts` |
 | [telegram.md](telegram.md) | Orders, gained days, the screenshot reply | `packages/telegram/src/ib.ts` |
 | [telegram-days.md](telegram-days.md) | Skipped-day, unsent, job-error messages, `/status`, `/orders` | `apps/server/src/pipeline/ib-day-skip.ts` |
 | [telegram-buttons.md](telegram-buttons.md) | Assumed splits and days in a message, the buttons | `apps/server/src/wire/ib-actions.ts` |
-| [assumed.md](assumed.md) | Assumed days, flags, fit, candle take-profit, early days | `apps/server/src/domain/ib/assumed.ts` |
+| [assumed.md](assumed.md) | Assumed days, flags, fit, early days | `apps/server/src/domain/ib/assumed.ts` |
+| [assumed-candles.md](assumed-candles.md) | Candle take-profit, candle guard, orders as judged | `apps/server/src/domain/ib/day-judgement.ts` |
 | [settles.md](settles.md) | "Filled as assumed", "Edit and book", `ib_settles`, the Undo, a fill's place | `apps/server/src/domain/ib/settle.ts` |
-| [writes.md](writes.md) | `checkWrite`, check order, cycle lock, cycle ends, early sale, cash | `apps/server/src/domain/ib/entry.ts` |
+| [writes.md](writes.md) | `checkWrite`, check order, cycle lock, early sale, cash | `apps/server/src/domain/ib/entry.ts` |
+| [writes-ends.md](writes-ends.md) | Writes that end a cycle | `apps/server/src/domain/ib/cycle-end.ts` |
 | [splits.md](splits.md) | Assumed splits, answers, mismatches, owner's split, locks, removal | `apps/server/src/domain/ib/owner-split.ts` |
 | [split-fix-shares.md](split-fix-shares.md) | "Fix shares and price": ratio, figures, cash | `apps/web/src/components/ib/IbManualDialog.tsx` |
 | [split-pairs.md](split-pairs.md) | Split pairs, automatic merge, owner's decision | `apps/server/src/domain/ib/split-merge-run.ts` |
 | [split-holds.md](split-holds.md) | Split holds, split block, pre-market jump, fractional notice | `apps/server/src/domain/ib/split-hold.ts` |
 | [split-expected.md](split-expected.md) | A calendar split, 04:30 waits, after a recorded split | `apps/server/src/wire/ib-after-split.ts` |
 | [capture.md](capture.md) | Screenshot intake, bounds, reply, matching, labels, marks, loose fills | `apps/server/src/domain/ib/capture.ts` |
-| [pending.md](pending.md) | Waiting-row routes, confirm, reject, "Confirm all", the counts | `apps/server/src/domain/ib/pending-all.ts` |
+| [pending.md](pending.md) | Waiting-row routes, confirm, reject, the counts | `apps/server/src/domain/ib/pending-all.ts` |
+| [pending-all.md](pending-all.md) | "Confirm all" | `apps/server/src/domain/ib/pending-all.ts` |
 | [vision-review.md](vision-review.md) | Read values, frozen records, kept screenshots, sweep, keep question | `apps/server/src/domain/ib/pending-review.ts` |
 | [cycle-view.md](cycle-view.md) | Cycle routes, a day's fields, the Cycles tab | `apps/server/src/domain/ib/cycle-days.ts` |
 | [sim.md](sim.md) | The simulator: day, figures, tables, routes, pages | `apps/server/src/sim/` |
