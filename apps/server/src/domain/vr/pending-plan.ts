@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import { withoutConfirmed } from './pending-dups'
+import { withoutConfirmed, withoutShownRows } from './pending-dups'
 import type { VrCycleRow, VrFillRow, VrPendingRow, VrRunRow, VrShownRow } from './repo-types'
 
 export interface VrConfirmAllPlan {
@@ -26,7 +26,8 @@ const byDateThenId = (a: VrPendingRow, b: VrPendingRow) => (a.filledOn < b.fille
  * counted superseded (an older row it updates, too: the updating row books instead). A (day, side) with nothing to book is not touched. The booked
  * fills of the run on a (day, side) that books, dated on or after the cycle's start, are replaced, except the fills the newest screenshot showed
  * (a shown record with `fillId`, not `updates`) and the fills its own confirmed rows made, or the confirmed rows it showed (each confirmed row keeps
- * at most one fill equal to it in value). A fill a row of the screenshot updates (`updates`) is replaced, by that row.
+ * at most one fill equal to it in value). A rejected row it showed, or a waiting row it showed that this press does not book, keeps at most one
+ * fill equal to it in side, shares, price and date. A fill a row of the screenshot updates (`updates`) is replaced, by that row.
  */
 export function planVrConfirmAll(
   run: Pick<VrRunRow, 'id'>, rows: readonly VrPendingRow[], fills: readonly VrFillRow[], shown: readonly VrShownRow[],
@@ -66,6 +67,13 @@ export function planVrConfirmAll(
   const days = new Set(book.map((r) => key(r.filledOn, r.side)))
   const candidates = fills.filter((f) => f.runId === run.id && (start === null || f.filledOn >= start) && days.has(key(f.filledOn, f.side)) && !showedFill.has(`${key(f.filledOn, f.side)}#${f.id}`))
   const kept = confirmed.filter((r) => isNewest(r) || rowShown(r)).sort((a, b) => a.id - b.id)
-  const replace = withoutConfirmed(candidates, kept)
+  // A rejected row, or a waiting row this press does not book (undated, say), that the newest screenshot showed: the fill it showed may be
+  // one the owner typed, which has no identity to be shown by, so the row keeps one booked fill equal to it.
+  const booking = new Set(book.map((r) => r.id))
+  const byId = new Map(rows.filter((r) => r.runId === run.id).map((r) => [r.id, r]))
+  const unbooked = [...new Set(ofNewest.filter((s) => s.pendingId !== null && !s.updates).map((s) => s.pendingId!))]
+    .map((id) => byId.get(id)).filter((r): r is VrPendingRow => r !== undefined && (r.status === 'rejected' || (r.status === 'pending' && !booking.has(r.id))))
+    .filter((r) => rowShown(r)).sort((a, b) => a.id - b.id)
+  const replace = withoutShownRows(withoutConfirmed(candidates, kept), unbooked)
   return { book, replace, skippedUndated, skippedOutsideCycle, skippedSuperseded: inScope.length - book.length, skippedFuture }
 }

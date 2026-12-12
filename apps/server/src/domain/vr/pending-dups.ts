@@ -19,6 +19,16 @@ export function withoutConfirmed(booked: readonly VrFillRow[], confirmed: readon
   return left
 }
 
+/** The booked fills left once each row has taken out at most one fill equal to it in side, shares, price and date (the order price is ignored: a typed fill usually has none). */
+export function withoutShownRows(booked: readonly VrFillRow[], rows: readonly VrPendingRow[]): VrFillRow[] {
+  const left = [...booked]
+  for (const r of rows) {
+    const i = left.findIndex((f) => f.side === r.side && f.shares === r.shares && f.price === r.price && f.filledOn === r.filledOn)
+    if (i >= 0) left.splice(i, 1)
+  }
+  return left
+}
+
 function rawFill(r: VrPendingRow): RawFill {
   return {
     side: r.side, ticker: '', shares: r.shares, price: formatUsd(r.price), date: r.filledOn,

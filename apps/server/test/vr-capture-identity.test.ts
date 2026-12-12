@@ -99,4 +99,26 @@ describe('ingestVrCapture: identity at intake', () => {
     await s.take(img(1), [idf()])
     expect((await s.shown())).toEqual([])
   })
+
+  test('a screenshot that shows a fill the owner typed after rejecting its first read: Confirm all keeps the typed fill', async () => {
+    const s = await setup()
+    await s.take(img(1), [idf()])
+    const [first] = await s.rows('pending')
+    await s.repos.vrPendingRepo.reject(s.runId, first!.id)
+    const typed = await s.book('buy', 3, 443_900n, '2026-11-09')
+    expect(await s.take(img(2), [idf(), idf({ shares: 6, price: '43.00', orderPrice: '43.00', orderTime: '09:45:00' })])).toEqual({ waiting: 1, dropped: 1, possibleDuplicates: 0 })
+    expect(await s.confirmAll()).toMatchObject({ confirmed: 1, replaced: 0 })
+    expect(s.h.vr.fills.map((f) => f.id)).toContain(typed)
+    expect(s.h.vr.fills.map((f) => f.shares).sort()).toEqual([3, 6])
+  })
+
+  test('the same after a first read without a date: the typed fill stays and the undated row keeps waiting', async () => {
+    const s = await setup()
+    await s.take(img(1), [idf({ date: undefined })])
+    const typed = await s.book('buy', 3, 443_900n, TODAY)
+    expect(await s.take(img(2), [idf({ date: TODAY }), idf({ date: TODAY, shares: 6, price: '43.00', orderPrice: '43.00', orderTime: '09:45:00' })])).toEqual({ waiting: 1, dropped: 1, possibleDuplicates: 0 })
+    expect(await s.confirmAll()).toMatchObject({ confirmed: 1, replaced: 0, skippedUndated: 1 })
+    expect(s.h.vr.fills.map((f) => f.id)).toContain(typed)
+    expect(s.h.vr.fills.map((f) => f.shares).sort()).toEqual([3, 6])
+  })
 })
