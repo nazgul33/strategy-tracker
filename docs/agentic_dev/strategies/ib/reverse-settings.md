@@ -1,0 +1,47 @@
+# IB: Reverse, the settings check and the web fields
+Scope: the settings check of the reverse values, `reverseFrom` (from the order day, now or next), the question in the settings modal and the fields on the web.
+Read with: [Reverse](reverse.md), [Engine](engine.md), [Day log](day-log.md).
+Main code: `apps/server/src/domain/ib/settings-check.ts`, `apps/server/src/http/routes/ib-settings.ts`, `apps/web/src/components/ib/IbSettingsModal.tsx`, `apps/web/src/components/ib/IbReverseChoice.tsx`
+
+## The settings check
+`POST /api/ib/runs/:id/settings/check` (`checkIbSettings`) takes the save's body, whole (every setting and the fee rate, with both reverse keys when present). It runs under the run lock and may freeze the next cycle as every read does; it writes nothing else. It answers 200 `{ flip: 'enters' | 'leaves' | null, deferrable, date, t, reverseDay, aboveTenths }`: whether the order day's plan would be reverse, or no longer reverse, with the whole proposed save (the threshold, the price trigger, a fee rate and the other settings, replayed with the change the save would write and the latest cycle's proposed fee rate) against the plan as it is.
+- `date` is the order day; `t` and `reverseDay` are the proposed morning's; `aboveTenths` is the value that would apply, resolved.
+- `flip` is null for a run that is not active and for a blocked plan (`planView` blocked: a pause, a hold, an expected split, a split block, an ended cycle, no close: `blockedNow`).
+- `deferrable` is true only when `flip` is not null and the same proposal with the reverse-settings change dated the next trading day, the rest of the save as it is, gives no flip on the order day. It is false for a null flip and for a flip the reverse settings do not cause, such as a fee rate that tips stay condition 2 (the cash cannot buy one share at the last close).
+
+Errors: 404 `not found` for no run; then 400 `invalid <field>` as the save answers it (`invalid reverseAboveTenths` included).
+- Code: `apps/server/src/http/routes/ib-settings.ts` (`ibSettingsRouter`), `apps/server/src/domain/ib/settings-check.ts` (`checkIbSettings`), `apps/server/src/domain/ib/plan-blocked.ts` (`blockedNow`)
+- Tests: `apps/server/test/ib-settings-check.test.ts`, `apps/server/test/http-ib-settings-reverse.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-04-ib-t-rework-design.md` (The check and the question)
+
+## `reverseFrom`: from the order day, now or next
+`POST /api/ib/runs/:id/settings` takes an optional `reverseFrom`, checked before the body's settings:
+- absent: the change is dated the order day and nothing is sent (204);
+- `'next'`: the change is dated the trading day after the order day (204);
+- `'now'`: the change is dated the order day, then `sendChangedOrders(..., { onlyReplace: true })` sends the replacing orders and the answer is 200 `{ resent, delivered }`. `resent` is true when the replacing orders were logged and recorded or a chat got them (`delivered`: a chat got them), not when no orders were sent for the day, nor when the orders equal the last sent ones. The orders replace the earlier ones and the reason line names the value;
+- any other value: 400 `invalid reverseFrom`.
+
+Errors in order: 404 `not found` (no run), 400 `invalid reverseFrom`, 400 `invalid <field>`, 404 `not found` (the run is gone under the lock).
+
+The choice is honoured only for an active run whose order-day plan is not blocked (`reverseChoiceApplies`). `updateIbSettings` takes the owner's choice (`IbReverseFrom`, from the route's `reverseFrom`) and judges it itself, under its own lock, from the run as it stood before the save (`reverseChoiceApplies` and `blockedNow`). A choice that is not honoured is read as absent: the change saves from the order day and nothing is sent, so orders are never sent by themselves except when the owner chooses "now". `updateIbSettings` answers null for no run, otherwise `{ honoured, changeOn }`: `honoured` is false when the choice was read as absent, and `changeOn` is the day of the change row written, or null. The route sends the replacing orders only for `reverseFrom: 'now'` that was honoured, through [`httpNotify`](telegram.md#httpnotify-one-broadcast-for-the-ib-routes-that-send). The choice applies to the two reverse settings only; the other fields of the save behave as ever.
+- Code: `apps/server/src/http/routes/ib-settings.ts` (`ibSettingsRouter`), `apps/server/src/domain/ib/runs.ts` (`updateIbSettings`, `IbReverseFrom`, `IbSettingsSaved`), `apps/server/src/domain/ib/plan-blocked.ts` (`reverseChoiceApplies`, `blockedNow`), `apps/server/src/wire/ib-orders.ts` (`sendChangedOrders`)
+- Tests: `apps/server/test/http-ib-settings-reverse.test.ts`, `apps/server/test/ib-reverse-save.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-03-ib-reverse-threshold-design.md` (The owner's decisions, 4; Calls made after the builder check, 4 and 5)
+
+## The question in the settings modal
+The web modal (`apps/web/src/components/ib/IbSettingsModal.tsx`) calls the check before every save of an active run, with the whole proposed body, so a fee-rate change that tips a stay condition is asked about too. Each of the keys `reverseAboveTenths` and `reverseOnPrice` is sent only when its field differs from the stored value (`apps/web/src/components/ib/ibSettingsBody.ts`; an emptied threshold is sent as null). A paused or closed run saves in one request.
+
+The modal asks only when `flip` is not null (`apps/web/src/components/ib/IbReverseChoice.tsx`):
+- "Enter reverse mode now and resend orders" (or "Leave reverse mode now and resend orders"): `reverseFrom: 'now'`;
+- "Start from the next trading day": `'next'`, shown only when the check's `deferrable` is true (a missing field reads as false);
+- Cancel: nothing is saved.
+
+The modal words a flip by `deferrable` and by its own body, with no field of its own on the check. `deferrable: true` with a body that does not carry `reverseOnPrice` is the owner's question about the threshold alone (`ib.reverseChoice.enters` / `leaves`, with {value}). `false` or absent, or a body that carries the box, says that the new settings as a whole cause the flip (`ib.reverseChoice.entersSettings` / `leavesSettings`: a flip caused by the checkbox, the fee rate or several settings together). After a save the modal says `ib.settingsSavedResent` when the answer's `resent` and `delivered` are true, `ib.settingsSavedLogged` ("... logged but not delivered to Telegram") when `resent` is true and `delivered` is not (in the warning tone, as `ib.fetchRef.storedLogged`), else `ib.settingsSaved`.
+- Code: `apps/web/src/components/ib/IbSettingsModal.tsx` (`IbSettingsModal`), `apps/web/src/components/ib/IbReverseChoice.tsx` (`reverseChoiceWording`, `IbReverseChoice`), `apps/web/src/components/ib/ibSettingsBody.ts` (`settingsBody`), `apps/web/src/api.ib.ts` (`checkSettings`, `saveSettings`)
+- Tests: `apps/web/src/components/ib/IbReverseChoice.test.tsx`, `apps/web/src/components/ib/IbSettingsModalReverse.test.tsx`, `apps/web/src/components/ib/IbSettingsModalReverseMore.test.tsx`, `apps/web/src/components/ib/ibSettingsBody.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-03-ib-reverse-followups-design.md` (3. The wording of a flip)
+
+## The fields on the web
+The threshold field is on the create form, the settings modal and the simulator's form: one field component, `ReverseAboveField` (empty means N − 1, shown as its placeholder), with `apps/web/src/components/ib/reverseText.ts` for the input text, the range check and the tenths (a number of up to three digits with at most one decimal). The modal also checks a changed value against the current cycle's splits (`cycleSplits`: `ib.invalidReverseAboveCycle`), and names a stored value that the new split count cannot hold (`ib.invalidReverseAboveSplits`). The price-trigger checkbox ("Also enter reverse mode when the last close falls below average × (1 − accepted volatility range)", `ib.reverseOnPriceLabel`) is on the same three, one component, `ReverseOnPriceField`. The create form and the simulator's form get both through `IbSettingsFields`.
+- Code: `apps/web/src/components/ib/ReverseAboveField.tsx` (`ReverseAboveField`), `apps/web/src/components/ib/ReverseOnPriceField.tsx` (`ReverseOnPriceField`), `apps/web/src/components/ib/reverseText.ts` (`parseReverseText`, `reverseInputText`, `reverseFitsSplits`), `apps/web/src/components/ib/IbSettingsFields.tsx` (`IbSettingsFields`), `apps/web/src/components/ib/IbSettingsModal.tsx` (`cycleSplits`)
+- Tests: `apps/web/src/components/ib/ReverseAboveField.test.tsx`, `apps/web/src/components/ib/ReverseOnPriceField.test.tsx`, `apps/web/src/components/ib/reverseText.test.ts`, `apps/web/src/components/ib/IbCreateFormReverse.test.tsx`

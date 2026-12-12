@@ -1,0 +1,41 @@
+# MR: The morning pipeline and the order lifecycle
+Scope: how a mean-reversion run's orders are planned each morning and end: the 07:30 pipeline, the unconfirmed-orders line, stale orders and cancelling an order (by hand and by closing the run).
+Read with: [Engine](engine.md), [Booking](booking.md), [Edits, deletes and recalculation](edits.md), [Telegram](telegram.md), [States](states.md), [Routes](api.md), [runs-and-locks.md](../../shared/runs-and-locks.md), [prices-and-closes.md](../../shared/prices-and-closes.md), [notices.md](../../shared/notices.md), [jobs.md](../../shared/jobs.md).
+Main code: `apps/server/src/pipeline/day.ts`, `apps/server/src/pipeline/day-plan.ts`, `apps/server/src/pipeline/close.ts`, `apps/server/src/domain/order-ops.ts`, `apps/server/src/http/routes/order-cancel.ts`.
+
+## Stale orders
+At the start of each morning pipeline `rollStale` marks every `open` order of every run dated before today `stale`: its day ended without a booked fill. It is a scheduled job, not an owner write: a close cancels its run's open orders itself ([Cancelling an order](#cancelling-an-order)), so the roll finds none of a closed run. A failing roll is logged and the morning goes on; the orders it missed stay `open` and are rolled by a later morning. A stale order still takes a late fill of its day (see [Booking](booking.md)).
+- Code: `apps/server/src/domain/order-ops.ts` (`rollStale`), `apps/server/src/db/repos.ts` (`markStale`)
+- Tests: `apps/server/test/booking.test.ts`, `apps/server/test/day-failures.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-10-strategy-tracker-design.md` (Unbooked fills)
+
+## Cancelling an order
+`POST /api/runs/:id/orders/:orderId/cancel` with `{ reason }` cancels an `open` order of that run. The reason is one of `broker-filled`, `strategy-change`, `stale-price` and `other` (else 400 `invalid-reason`); an unknown order or one of another run answers 404 `order-not-found`, one that is not `open` 409 `order-not-open`. The reason is stored in `cancel_reason`, and the `order-cancelled` notice goes out through `broadcastNotice` against the run ([notices.md](../../shared/notices.md)). Closing a run (`PATCH /api/runs/:id` to `closed`, or `POST /api/runs/bulk-status`, per run it closes) cancels every `open` order of that run, on any date, with the reason `strategy-change` (`cancelOpenOrders`, `CLOSE_CANCEL_REASON`, written through the order repo, not `cancelOrder`: the status write already holds the run lock). It runs under that lock just before the status write (two repositories, no shared transaction: a failure between leaves an active run with cancelled orders that a retried close finishes, not a closed run with orders nothing can cancel); a refused transition, a pause and a VR or IB close cancel none. The answer then carries `cancelledOrders` and, when it is above 0, one `run-closed-orders-cancelled` notice per closed run says to cancel them at the broker too ([Order and booking notices](telegram.md#order-and-booking-notices)). The cancel route is a status write under the run lock, which a closed run refuses first (409 `run-closed`, no order read, no notice: [a closed run is a record](edits.md#a-closed-run-is-a-record)).
+- Code: `apps/server/src/domain/order-ops.ts` (`cancelOrder`, `cancelOpenOrders`, `CLOSE_CANCEL_REASON`, `CANCEL_REASONS`), `apps/server/src/http/routes/order-cancel.ts` (`orderCancelRouter`), `apps/server/src/http/routes/runs-status.ts` (`runsStatusRouter`), `apps/server/src/http/close-notice.ts` (`announceClosedRun`)
+- Tests: `apps/server/test/booking-guards.test.ts`, `apps/server/test/http-orders.test.ts`, `apps/server/test/http-closed-writes.test.ts`, `apps/server/test/http-close-cancels-orders.test.ts`, `apps/server/test/wire-close-orders.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-11-cancel-reason-design.md`
+
+## The morning pipeline
+The 07:30 New York job (`runMorningPipeline`): after the weekend guard, the closed-day notice and the calendar cross-check ([jobs.md](../../shared/jobs.md)), it rolls stale orders, plans every `active` MR run (paused and closed runs are not planned; a paused run is only asked its split question), then runs the Value Rebalancing step and the close catch-up. Each MR run, one at a time:
+0. A split of the ticker that no answer covers holds the run ([the split hold](../../shared/run-split-holds-jobs.md#the-morning-plan-and-the-split-hold)): it is asked its question once (or, holding no shares, answered by itself) and a held run plans nothing and sends one line (`split-hold-digest-line`, kind `split-held`); it counts as completed.
+1. A run that already has orders dated today is skipped with the notice `run-already-planned` and counts as completed.
+2. The last close is fetched and checked (`fetchCheckedClose`: it must be dated the previous trading day, [prices-and-closes.md](../../shared/prices-and-closes.md)); a missing one sends `warn-data-error` naming the run's id and ticker, recorded against the run, and the run fails.
+3. Under the run lock: the orders-today check again, the hold again (the close fetch may have recorded a split), then the state is loaded, aged to today (`ageState`) and planned (`computeOrders`) on the close read through the run's answers (C9, [closes through an answer](../../shared/run-split-holds.md#closes-through-an-answer)), the unconfirmed-orders notices are added, and the orders (status `open`, dated today) and the aged state are written in one transaction.
+4. The digest is sent and recorded (`digest`); see the next section for what is marked afterwards.
+
+Any throw inside a run sends `warn-run-error` for that run and counts it as failed; the other runs go on. The result is `weekend`, `closed`, `conflict`, `data-error` (some run failed and none completed) or `sent`. A throw outside the runs sends `warn-pipeline-error` (no run) and rethrows. The manual trigger (`POST /api/trigger/morning`, [jobs.md](../../shared/jobs.md)) is safe to repeat: a planned run is skipped, so after a failed-run warning only that run is planned, and a run with no orders today is planned, and since the ages are derived from the buy dates, planning a day again gives the same ages.
+- Code: `apps/server/src/pipeline/day.ts` (`runMorningPipeline`, `planRun`, `processRun`, `skipPlanned`), `apps/server/src/pipeline/day-plan.ts` (`computeAndSave`, `sendDigest`), `apps/server/src/pipeline/close.ts` (`fetchCheckedClose`)
+- Tests: `apps/server/test/day.test.ts`, `apps/server/test/day-split-hold.test.ts`, `apps/server/test/day-failures.test.ts`, `apps/server/test/day-data-error.test.ts`, `apps/server/test/day-run-lock.test.ts`, `apps/server/test/day-notices.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-23-pipeline-notices-and-system-feed-design.md`, `docs/superpowers/specs/2026-11-23-digest-data-error-and-orders-ticker-design.md`
+
+## The unconfirmed-orders line
+Inside the run lock the plan reads the run's `stale` orders whose `reported_at` is null (`listUnreportedStale`) and adds one `unconfirmed` notice per trade date, oldest first, with the count of that date ("⚠️ Unconfirmed orders from {date}: {count}"). Only when at least one copy of the digest was recorded are those orders stamped `reported_at` (`markReported`; a failure is logged), so each one is named exactly once, and named again the next morning when the digest could not be recorded or the stamp failed. A partially filled order stays `open` (see [A partial sell](booking-sells.md#a-partial-sell)), so it rolls to `stale` and is counted here too.
+- Code: `apps/server/src/pipeline/day-plan.ts` (`computeAndSave`, `sendDigest`), `apps/server/src/db/repos.ts` (`listUnreportedStale`, `markReported`)
+- Tests: `apps/server/test/day-unconfirmed.test.ts`
+- Spec: `docs/superpowers/specs/2026-11-23-notice-followups-design.md`
+
+## Removed or legacy
+- A run closed before closing cancelled its open orders (#263) can still hold `open` orders on old rows; the next `rollStale` marks them `stale` and nothing cancels them.
+
+## Known limits
+- If the status write fails after a close has cancelled the run's open orders, no summary notice is sent, and the retried close cancels 0 orders and stays silent: [wave 4 followups](../../../superpowers/followups/2026-12-12-wave4-followups.md).

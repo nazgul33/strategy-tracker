@@ -7,30 +7,29 @@ import type { ReactNode } from 'react';
 
 import type { RunStatus } from '../api';
 import { ibApi } from '../api.ib';
-import { IbClosedRecord } from '../components/ib/IbClosedRecord';
 import { IbCorrectionsPanel } from '../components/ib/IbCorrectionsPanel';
 import { IbExpectedSplitBanner } from '../components/ib/IbExpectedSplitBanner';
 import { IbFillsPanel } from '../components/ib/IbFillsPanel';
 import { IbHoldBanner } from '../components/ib/IbHoldBanner';
 import { IbOrdersPanel } from '../components/ib/IbOrdersPanel';
+import { IbPendingBanners } from '../components/ib/IbPendingBanners';
 import { IbPendingPanel } from '../components/ib/IbPendingPanel';
+import { IbRunHeader } from '../components/ib/IbRunHeader';
 import { IbRunCyclesPanel } from '../components/ib/IbRunCyclesPanel';
 import { IbSettingsModal } from '../components/ib/IbSettingsModal';
 import { IbSplitBanner } from '../components/ib/IbSplitBanner';
 import { IbSplitMergeBanner } from '../components/ib/IbSplitMergeBanner';
 import { IbSplitMismatchLine } from '../components/ib/IbSplitMismatchLine';
+import { IbStatusConfirmModal } from '../components/ib/IbStatusConfirmModal';
 import { IbSummary } from '../components/ib/IbSummary';
-import { countText } from '../components/ib/ibAssumedText';
 import { UploadDialog } from '../components/forms/UploadDialog';
 import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
 import { useAsync } from '../components/hooks';
 import { NotificationsPanel } from '../components/RunPanels';
-import { Badge, Button, Card, ErrorNote, Modal, Spinner } from '../components/ui';
+import { Button, Card, ErrorNote, Spinner } from '../components/ui';
 import { errorText } from '../errortext';
-import { useStamp } from '../displayZone';
-import { costPercentText } from '../format';
 import { useT } from '../i18n';
-import { enumLabelKey, runActions, runStatusTone } from '../viewmodels';
+import { runActions } from '../viewmodels';
 
 type Tab = 'fills' | 'pending' | 'corrections' | 'cycles' | 'alerts';
 
@@ -44,7 +43,6 @@ const TABS: { id: Tab; labelKey: string }[] = [
 
 export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pending' }) {
   const t = useT();
-  const stamp = useStamp();
   const { data, error, loading, reload } = useAsync(() => ibApi.getRun(id), [id]);
   const [tab, setTab] = useState<Tab>(initialTab ?? 'fills');
   const [panelKey, setPanelKey] = useState(0);
@@ -140,42 +138,15 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
 
   return root(
     <>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold">
-            {run.name}
-            <span className="font-mono text-sm text-muted-foreground">{run.ticker}</span>
-            <Badge tone={runStatusTone(run.status)}>{t(enumLabelKey('status', run.status))}</Badge>
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {costPercentText(run.costPpm)} · {stamp(run.createdAt)}
-          </p>
-          <IbClosedRecord run={run} />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {actions.map((action) =>
-            action === 'close' ? (
-              <Button key={action} variant="danger" disabled={busyStatus !== null} onClick={() => setConfirming('close')}>
-                {t('actionClose')}
-              </Button>
-            ) : (
-              <Button
-                key={action}
-                variant={action === 'pause' ? 'secondary' : 'primary'}
-                busy={busyStatus === (action === 'pause' ? 'paused' : 'active')}
-                disabled={busyStatus !== null}
-                onClick={() => pressStatus(action)}
-              >
-                {t(action === 'pause' ? 'actionPause' : 'actionResume')}
-              </Button>
-            ),
-          )}
-          <Button data-testid="uploadScreenshot" variant="secondary" onClick={() => setUploadOpen(true)}>
-            {t('upload.title')}
-          </Button>
-          {run.status !== 'closed' && <Button onClick={() => setShowSettings(true)}>{t('ib.settings')}</Button>}
-        </div>
-      </div>
+      <IbRunHeader
+        run={run}
+        actions={actions}
+        busyStatus={busyStatus}
+        onAskClose={() => setConfirming('close')}
+        onPressStatus={pressStatus}
+        onUpload={() => setUploadOpen(true)}
+        onSettings={() => setShowSettings(true)}
+      />
 
       {actionError !== null && <ErrorNote message={actionError} />}
 
@@ -184,19 +155,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       <IbSplitBanner runId={id} splits={data.plan.assumedSplits} block={data.plan.splitBlock} today={data.today} lastClose={data.lastClose?.close ?? null} closed={closed} onChanged={splitAnswered} />
       {!closed && <IbSplitMergeBanner runId={id} block={data.plan.splitBlock} onChanged={splitAnswered} />}
       <IbSplitMismatchLine mismatches={data.plan.splitMismatches} />
-      {data.pendingCount > 0 && (
-        <div data-testid="ibAssumedBanner" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
-          <p className="text-sm">{countText(t, 'ib.assumed.banner', data.pendingCount)}</p>
-          <Button onClick={openPending}>{t('ib.assumed.bannerOpen')}</Button>
-        </div>
-      )}
-
-      {data.waitingCount > 0 && (
-        <div data-testid="ibWaitingBanner" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
-          <p className="text-sm">{countText(t, 'ib.waiting.banner', data.waitingCount)}</p>
-          <Button onClick={openPending}>{t('ib.assumed.bannerOpen')}</Button>
-        </div>
-      )}
+      <IbPendingBanners pendingCount={data.pendingCount} waitingCount={data.waitingCount} onOpenPending={openPending} />
 
       <Card>
         <IbSummary detail={data} onChanged={() => void reload()} />
@@ -238,31 +197,13 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       </Card>
 
       {confirming !== null && (
-        <Modal
-          title={t(confirming === 'close' ? 'actionClose' : 'actionPause')}
-          onClose={() => setConfirming(null)}
-          dismissible={busyStatus === null}
-        >
-          <div className="mb-4 space-y-2 text-sm">
-            {confirming === 'close' && <p>{t('confirmClose')}</p>}
-            {confirming === 'close' && <p>{t('ib.closeFreezes')}</p>}
-            {ordersSentToday && <p>{t('ib.closeAssumes')}</p>}
-          </div>
-          <div className="flex justify-end gap-2">
-            <Button disabled={busyStatus !== null} onClick={() => setConfirming(null)}>
-              {t('cancel')}
-            </Button>
-            <Button
-              variant={confirming === 'close' ? 'danger' : 'primary'}
-              busy={busyStatus === (confirming === 'close' ? 'closed' : 'paused')}
-              onClick={() => {
-                void setStatus(confirming === 'close' ? 'closed' : 'paused').then(() => setConfirming(null));
-              }}
-            >
-              {t('confirm')}
-            </Button>
-          </div>
-        </Modal>
+        <IbStatusConfirmModal
+          confirming={confirming}
+          busyStatus={busyStatus}
+          ordersSentToday={ordersSentToday}
+          onDismiss={() => setConfirming(null)}
+          onConfirm={setStatus}
+        />
       )}
 
       {uploadOpen && (

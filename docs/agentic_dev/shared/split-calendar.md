@@ -133,7 +133,7 @@ The diagram shows the usual moves; the precedence table above is authoritative (
 4. [The refusal](split-calendar-refusal.md#a-read-that-lacks-most-of-the-listed-entries-is-refused) may refuse the answer (`refused`): nothing is stored but its state, the owner is asked, and the read goes on to step 8.
 5. It applies the complete answer (`applyAnswer`).
 6. It stores the read time (`splitCalendarReadAt`, the job's instant); a failure to store it is logged and the read stands.
-7. It sends the orders the gone entries held back: for every ticker of an active IB run (read before step 5) with an entry that this read turned gone (gone after the answer, not before), it calls `sendWaitingOrders` (label `a calendar read`, [the sender](../strategies/ib/split-expected.md#the-waiting-orders-sender)) before the notices, so the orders message comes first. The runs it sent, by ticker, go to the notice. A failure here is logged (`[split-calendar] sending the orders of the entries gone failed:`) and the read goes on. The sender stops at the day's real close, so the 20:15 read sends nothing, and a second read finds nothing waiting.
+7. It sends the orders the gone entries held back: for every ticker of an active IB run (read before step 5) with an entry that this read turned gone (gone after the answer, not before), it calls `sendWaitingOrders` (label `a calendar read`, [the sender](../strategies/ib/split-after.md#the-waiting-orders-sender)) before the notices, so the orders message comes first. The runs it sent, by ticker, go to the notice. A failure here is logged (`[split-calendar] sending the orders of the entries gone failed:`) and the read goes on. The sender stops at the day's real close, so the 20:15 read sends nothing, and a second read finds nothing waiting.
 8. It tells the owner: [the advance notice](split-calendar-notice.md#the-advance-notice) (`notifySplitCalendar`), then the decision messages (`notifySplitDecisions`, [Split decisions](split-decisions.md#the-decision-messages)).
 
 It answers `{ rows, announced }` (the rows of the answer and the entries told; the cron logs `split calendar: N rows, N told`), `refused` or `failed`. It takes no run lock (the sender of step 7 takes each run's own) and changes no run or price (the sender logs the sent orders and lifts the run's day hold) and never throws: anything that throws is logged and answers `failed`. The job table is in `docs/agentic_dev/shared/jobs.md`.
@@ -146,7 +146,7 @@ Split out: [the advance notice](split-calendar-notice.md#the-advance-notice) (`n
 
 ## Who reads the entries
 - The collector looks for an open entry's factor in the candles and holds the ticker on it: `docs/agentic_dev/shared/candles-collect.md` (`calendarFactorsOf`).
-- A hold's explanation, the owner's decisions, the routes and the Settings lists: [Split decisions](split-decisions.md).
+- A hold's explanation, the owner's decisions, the routes: [Split decisions](split-decisions.md); the Settings lists: [Split decisions on the web](split-decisions-web.md).
 - An Infinite Buying run blocked by an expected split: [split-expected.md](../strategies/ib/split-expected.md#when-a-run-is-blocked-by-an-expected-split) (`expectedSplitOf`).
 - The split announcement's "not on the split calendar" line: `docs/agentic_dev/shared/splits.md`.
 - The daily candle notice's decision and stale lines: `docs/agentic_dev/shared/candles-health.md`.

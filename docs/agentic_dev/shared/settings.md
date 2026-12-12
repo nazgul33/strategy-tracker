@@ -1,6 +1,6 @@
 # Shared: Settings route and page
 Scope: the `settings` table, `GET` and `PUT /api/settings` (each field, its check and its error), when a saved value takes effect, the default cost the forms read, and the Settings page's form and its save rule.
-Read with: [candles-ui.md](candles-ui.md), [capture-and-bot.md](capture-and-bot.md), [split-decisions.md](split-decisions.md), [web-shell.md](web-shell.md).
+Read with: [candles-ui.md](candles-ui.md), [capture-and-bot.md](capture-and-bot.md), [split-decisions.md](split-decisions.md), [split-decisions-web.md](split-decisions-web.md), [web-shell.md](web-shell.md).
 Main code: `apps/server/src/http/routes/settings.ts`, `apps/server/src/wire/deps.ts`, `apps/server/src/main.ts`, `apps/web/src/pages/Settings.tsx`, `apps/web/src/defaultcost.ts`
 
 ## The settings table
@@ -39,7 +39,7 @@ Read on every use, so a change applies without a restart: `visionApiKey` (every 
 - Tests: `apps/server/test/http-settings.test.ts`, `apps/web/src/defaultcost.test.ts`, `apps/web/src/components/hooksCost.test.tsx`
 
 ## The Settings page's form
-`SettingsPage` (`#/settings`) reads `GET /api/settings` and shows a spinner until it has, or the error alone when the read failed. The form (`noValidate`: the server checks, so an out-of-range value is sent as typed) has, in order: "Vision API base URL", "Vision model", "Vision API key" (a password field, always empty; its placeholder "A key is stored. Leave blank to keep it." while `hasVisionApiKey`), "Vision read time limit (seconds)" (a number field, 5 to 240, with the hint "5 to 240. Applies to the next screenshot, on the web and on Telegram."), "Digest language" (English or Korean, `langEn` and `langKo`) and the extra tickers field ([the candle list's field](candles-ui.md#the-settings-field-and-the-candle-table)). Under the form come the split decisions, the calendar table and the candle table ([the Settings page reads both lists](split-decisions.md#the-settings-page-reads-both-lists)).
+`SettingsPage` (`#/settings`) reads `GET /api/settings` and shows a spinner until it has, or the error alone when the read failed. The form (`noValidate`: the server checks, so an out-of-range value is sent as typed) has, in order: "Vision API base URL", "Vision model", "Vision API key" (a password field, always empty; its placeholder "A key is stored. Leave blank to keep it." while `hasVisionApiKey`), "Vision read time limit (seconds)" (a number field, 5 to 240, with the hint "5 to 240. Applies to the next screenshot, on the web and on Telegram."), "Digest language" (English or Korean, `langEn` and `langKo`) and the extra tickers field ([the candle list's field](candles-ui.md#the-settings-field-and-the-candle-table)). Under the form come the split decisions, the calendar table and the candle table ([the Settings page reads both lists](split-decisions-web.md#the-settings-page-reads-both-lists)).
 - Code: `apps/web/src/pages/Settings.tsx` (`SettingsPage`), `apps/web/src/api.ts` (`getSettings`), `apps/web/src/api.types.ts` (`SettingsDto`)
 - Tests: `apps/web/src/pages/Settings.test.tsx`
 

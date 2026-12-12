@@ -1,4 +1,5 @@
 import { describe, test, expect, spyOn } from 'bun:test'
+import { readdirSync } from 'node:fs'
 import { makeCaptureHandlers, type CaptureDeps } from '../src/wire/capture'
 import { makeFakes } from './http-fakes'
 import { LEAK_KEY, keyEchoFetch, keyParts } from './wire-capture-fakes'
@@ -127,9 +128,13 @@ describe('could not read fills replies', () => {
 
   // The empty strategy group and the 'rejected' outcome cannot be reached through the handlers
   // (see extractFills and ingestCapture), so their wiring is pinned on the source of both
-  // wire/capture-route.ts (which emits bad-extract) and wire/capture.ts (which replies to it).
+  // wire/capture-route.ts (which emits bad-extract) and the other wire/capture*.ts files (which reply to it), scanned together.
   test('every "could not read fills" reply goes through the one recording helper', async () => {
-    const src = await Bun.file(new URL('../src/wire/capture.ts', import.meta.url)).text()
+    const wireDir = new URL('../src/wire/', import.meta.url)
+    const replyFiles = readdirSync(wireDir)
+      .filter((f) => /^capture.*\.ts$/.test(f) && f !== 'capture-route.ts' && f !== 'capture-bad-extract-message.ts')
+      .sort()
+    const src = (await Promise.all(replyFiles.map((f) => Bun.file(new URL(f, wireDir)).text()))).join('\n')
     const core = await Bun.file(new URL('../src/wire/capture-route.ts', import.meta.url)).text()
     const msg = await Bun.file(new URL('../src/wire/capture-bad-extract-message.ts', import.meta.url)).text()
     expect(src.match(/badExtractMessage\(/g)).toHaveLength(1)

@@ -1,7 +1,7 @@
 # VR: Telegram
 Scope: what the bot tells the owner about VR runs: the morning messages, the reply to a screenshot taken in for a VR run, and the VR blocks of `/status` and `/orders`.
 Read with: [method.md](method.md), [capture.md](capture.md), [web.md](web.md), [states.md](states.md).
-Main code: `packages/telegram/src/vr.ts`, `packages/telegram/src/i18n.ts`, `apps/server/src/pipeline/vr-day.ts`, `apps/server/src/wire/vr-status.ts`, `apps/server/src/wire/vr-capture-message.ts`, `apps/server/src/wire/capture.ts`
+Main code: `packages/telegram/src/vr.ts`, `packages/telegram/src/i18n-vr.ts`, `apps/server/src/pipeline/vr-day.ts`, `apps/server/src/wire/vr-status.ts`, `apps/server/src/wire/vr-capture-message.ts`, `apps/server/src/wire/capture.ts`
 
 ## How the messages go out
 The morning messages go through `notifyDay`: every allowed chat gets them and the `notifications` table records them under the run's id (no run for `vr-list-error`), so they show on the run page's Alerts tab and in the system notices feed (`docs/agentic_dev/shared/notices.md`). Each send names a log kind (`vr-buy`, `vr-cycle`, `vr-held`, `data-error`, `run-error`, `vr-list-error`), a label of the server log only: `notifications` has no kind column. Texts are in the catalog in English and Korean, in the language of the digest. An amount is `$` and `formatUsd` of its cents (two decimals, no thousands separator), the sign before the dollar (`-$12.34` for a negative Pool); a price is `$` and `formatUsd` of its myriadths (two decimals, up to four when the third or fourth is not 0).
@@ -26,7 +26,7 @@ Sent when cycle 1 opens or a cycle rolls, kind `vr-cycle`. Lines, in order: `vr-
 - `vr-warn-list-error` (kind `vr-list-error`): the VR runs could not be loaded; mean-reversion runs were processed as usual.
 
 When each is sent: [the hold](capture.md#waiting-fills-hold-the-next-cycle-step), [the morning job](method.md#the-morning-job-serves-the-active-vr-runs).
-- Code: `apps/server/src/pipeline/vr-day.ts` (`processVrRuns`, `processVrRun`), `packages/telegram/src/i18n.ts` (`vr-cycle-held`, `vr-cycle-held-question`, `vr-warn-data-error`, `vr-warn-run-error`, `vr-warn-list-error`)
+- Code: `apps/server/src/pipeline/vr-day.ts` (`processVrRuns`, `processVrRun`), `packages/telegram/src/i18n-vr.ts` (`vr-cycle-held`, `vr-cycle-held-question`, `vr-warn-data-error`, `vr-warn-run-error`, `vr-warn-list-error`)
 - Tests: `apps/server/test/vr-day-hold.test.ts`, `apps/server/test/vr-day.test.ts`
 
 ## The reply to a screenshot
@@ -41,6 +41,6 @@ The photo queue, the strategy question and the other capture replies are shared 
 
 ## /status and /orders
 `/status` adds one block per `active` VR run: `vr-run-line` ("VR run #{id} {ticker}"), `vr-holdings` ("Shares: {shares}  Pool: {pool}") and `vr-target` with the latest cycle's V and band, or `vr-no-cycle` ("No cycle yet"). `/orders` adds one block per active VR run that has rungs left ([what is left of the ladder](method.md#what-is-left-of-the-ladder)): `vr-run-line` and each side's rungs as in the cycle message, with no line for an empty side; a run with no cycle, no share or no rung left adds nothing. The reads are not locked. A VR run held for a split ([the split hold](../../shared/run-split-holds-jobs.md#telegram-status-orders-and-the-notice)) adds a line `split-hold-status-line` before the blocks, to both commands. Where the VR blocks go among the strategies' and the answer when there is no block: [commands](../../shared/capture-and-bot.md#commands).
-- Code: `apps/server/src/wire/vr-status.ts` (`vrStatusBlocks`, `vrOrdersBlocks`), `packages/telegram/src/vr.ts` (`renderVrStatus`, `renderVrOrders`), `apps/server/src/wire/capture.ts` (`onStatus`, `onOrders`)
+- Code: `apps/server/src/wire/vr-status.ts` (`vrStatusBlocks`, `vrOrdersBlocks`), `packages/telegram/src/vr.ts` (`renderVrStatus`, `renderVrOrders`), `apps/server/src/wire/capture-status.ts` (`onStatus`, `onOrders`)
 - Tests: `apps/server/test/wire-vr-status.test.ts`, `packages/telegram/test/vr.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Server: Telegram)

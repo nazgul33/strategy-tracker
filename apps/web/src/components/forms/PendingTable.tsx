@@ -1,28 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, api, ungroupUsd, usdFeeOrNull, usdOrNull, usdToCents, type PendingFillDto, type PendingOverrides } from '../../api';
+import { ApiError, api, type PendingFillDto, type PendingOverrides } from '../../api';
 import { autoFeeUsd } from '../../autofee';
 import { errorText, isSplitRefusal } from '../../errortext';
 import { costPercentText } from '../../format';
 import { useT } from '../../i18n';
-import { patchRowValues, pendingEdits, standingIssues, type RowValues } from '../../pendingvalues';
+import { patchRowValues, type RowValues } from '../../pendingvalues';
 import { useAsync, useRefreshOnFocus } from '../hooks';
-import { EmptyNote, TableWrap, Th } from '../ui';
+import { EmptyNote, TableWrap } from '../ui';
 import { DefaultFeePrompt } from './DefaultFeePrompt';
 import { KeepImagePrompt } from './KeepImagePrompt';
 import { KeepNoticeList, useKeepNotices, type KeepNotices } from './KeepNotices';
 import { PendingReviewDialog } from './PendingReviewDialog';
 import { PendingRow, initialRowValues } from './PendingRow';
-
-// An action waiting on a prompt: first the default-fee popup (a blank fee on
-// confirm), then the keep/discard prompt. `values` is what the row held when the
-// button was pressed; the overrides, both prompts and the post all follow it.
-interface Decision {
-  row: PendingFillDto;
-  values: RowValues;
-  action: 'confirm' | 'reject';
-  overrides: PendingOverrides | undefined;
-  stage: 'fee' | 'keep';
-}
+import { PendingTableHead } from './PendingTableHead';
+import { asksAboutImage, buildOverrides, type Decision } from './pendingDecision';
 
 // Unrecognized screenshot fills. Every field is one control pre-filled with what
 // vision detected; confirm sends only the fields that differ from that
@@ -74,42 +65,6 @@ export function PendingTable({
     setEdited((prev) => ({ ...prev, [r.id]: patchRowValues(r, prev[r.id] ?? initialRowValues(r), patch) }));
   const setValues = (r: PendingFillDto, values: RowValues) => setEdited((prev) => ({ ...prev, [r.id]: values }));
 
-  const buildOverrides = (r: PendingFillDto, v: RowValues, bucket: string): PendingOverrides | undefined => {
-    const invalid = () => new Error(t('pendingInvalidOverride'));
-    // A field vision missed stays unbooked until it is filled in: left blank it reads as
-    // unedited, and the server would substitute its own value (the capture date for a date).
-    if (standingIssues(r, v).some((f) => f !== 'ticker')) throw new Error(t('pendingNeedsOverride'));
-    const body: PendingOverrides = {};
-    for (const field of pendingEdits(r, v)) {
-      if (field === 'side') {
-        if (v.side !== 'buy' && v.side !== 'sell') throw invalid();
-        body.side = v.side;
-      } else if (field === 'shares') {
-        // Digits only: Number() would read "1e1" as 10 and "0x10" as 16.
-        const n = /^\d+$/.test(v.shares.trim()) ? Number(v.shares) : NaN;
-        if (!Number.isInteger(n) || n <= 0) throw invalid();
-        body.shares = n;
-      } else if (field === 'price') {
-        const price = usdOrNull(ungroupUsd(v.price));
-        if (price === null) throw invalid();
-        body.price = price;
-      } else if (field === 'filledOn') {
-        if (v.filledOn.trim() === '') throw invalid();
-        body.filledOn = v.filledOn;
-      } else if (v.fee.trim() === '') {
-        body.feeCents = null;
-      } else {
-        const fee = usdFeeOrNull(v.fee);
-        const cents = fee === null ? null : usdToCents(fee);
-        if (cents === null) throw invalid();
-        body.feeCents = cents;
-      }
-    }
-    // Excludes an unset side (''), which has no bucket selector.
-    if ((v.side === 'sell' || v.side === 'buy') && bucket !== '') body.bucketIdx = Number(bucket);
-    return Object.keys(body).length > 0 ? body : undefined;
-  };
-
   const reportError = async (err: unknown, row?: PendingFillDto) => {
     if (err instanceof ApiError && err.code === 'choose-bucket' && row) {
       setRefused((prev) => ({ ...prev, [row.id]: true }));
@@ -160,18 +115,12 @@ export function PendingTable({
     }
   };
 
-  // A vision misread is only plausible when there is a screenshot to keep, the
-  // row really was a vision reading (a legacy row has no snapshot to be wrong
-  // against), and the operator either corrected it or threw it out.
-  const asksAboutImage = ({ row, values, action }: Decision) =>
-    row.hasImage && row.detected !== null && (action === 'reject' || pendingEdits(row, values).length > 0);
-
   const act = async (r: PendingFillDto, action: 'confirm' | 'reject') => {
     setActionError(null);
     const values = valuesFor(r);
     let overrides: PendingOverrides | undefined;
     try {
-      if (action === 'confirm') overrides = buildOverrides(r, values, buckets[r.id] ?? '');
+      if (action === 'confirm') overrides = buildOverrides(t, r, values, buckets[r.id] ?? '');
     } catch (err) {
       await reportError(err);
       return;
@@ -206,22 +155,7 @@ export function PendingTable({
         <EmptyNote>{t('pendingEmpty')}</EmptyNote>
       ) : (
         <TableWrap separate>
-          <thead>
-            <tr>
-              <Th>{t('pendingColDate')}</Th>
-              <Th>{t('pendingColTicker')}</Th>
-              <Th>{t('pendingColSide')}</Th>
-              <Th className="text-right">{t('pendingColQty')}</Th>
-              <Th className="text-right">{t('pendingColPrice')}</Th>
-              <Th className="text-right">{t('pendingColFee')}</Th>
-              <Th>{t('pendingColBucket')}</Th>
-              <Th>
-                <span className="sr-only">{t('pendingColScreenshot')}</span>
-              </Th>
-              <Th>{t('pendingColDetected')}</Th>
-              <Th className="sticky right-0 bg-card pl-3">{t('pendingColActions')}</Th>
-            </tr>
-          </thead>
+          <PendingTableHead />
           <tbody>
             {visible.map((r) => (
               <PendingRow

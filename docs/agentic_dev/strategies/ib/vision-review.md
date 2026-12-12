@@ -61,7 +61,7 @@ The picture is [`GET /api/captures/:id/image`](../../shared/vision-review.md#the
 - Spec: `docs/superpowers/specs/2026-12-01-ib-vision-review-design.md` ("How it works": "The page")
 
 ## The two strategies' lists stay apart
-IB's two routes neither list nor delete a capture without an IB record; mean reversion's do the same for a capture without an MR record (`captureImageRepo.discard` answers false; [MR's list and delete](../mr/capture.md#mrs-vision-review-list-and-delete)).
+IB's two routes neither list nor delete a capture without an IB record; mean reversion's do the same for a capture without an MR record (`captureImageRepo.discard` answers false; [MR's list and delete](../mr/capture-confirm.md#mrs-vision-review-list-and-delete)).
 - Code: `apps/server/src/db/repos-vision.ts` (`listKept`, `listKeptIb`, `discard`), `apps/server/src/db/repos-ib-vision.ts` (`discard`)
 - Tests: `apps/server/test/http-vision-review.test.ts`, `apps/server/test/db-vision-review-kinds.test.ts`
 
@@ -70,7 +70,7 @@ On the Pending tab (`apps/web/src/components/ib/IbPendingRows.tsx` with `apps/we
 - Asking is not an action: nothing is busy and nothing is sent until a choice is made.
 - "Keep for review" (`keepImageKeep`) sends the action with `keepImage: true`; "Don't keep" (the catalog's `keepImageDiscard`) sends it with no `keepImage`. A screenshot that is not kept is deleted once its last fill is decided; the two body texts (`keepImageRejectBody`, `keepImageEditedBody`) say so.
 - Closing the dialog (Escape, the close button) cancels and sends nothing.
-- The confirm sends [`seen`](web-entries.md#confirm-reject-and-confirm-all-on-the-web) from the row as it was when the button was pressed, before the question. `ibApi.confirmPending(id, row, keepImage)` in `apps/web/src/api.ib.ts` (a fourth argument carries the cycle-end acceptance) adds `keepImage` only when true; `rejectPending` does the same.
+- The confirm sends [`seen`](web-pending.md#confirm-reject-and-confirm-all-on-the-web) from the row as it was when the button was pressed, before the question. `ibApi.confirmPending(id, row, keepImage)` in `apps/web/src/api.ib.ts` (a fourth argument carries the cycle-end acceptance) adds `keepImage` only when true; `rejectPending` does the same.
 - While a question is open no row action, Edit or Confirm all starts (`ask`, the edit handler and the Confirm all button check `asking`).
 
 The question's state and guards (`keepAsk`, `asking`, `ask`, `closeAsk`, `choose`) are the hook `useKeepAsk`; `ask` also does nothing while a row action runs (`acting`).

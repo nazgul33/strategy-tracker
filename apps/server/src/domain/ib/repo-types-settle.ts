@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import type { NewIbFill } from './repo-types'
+import type { NewIbFill } from './repo-types-fills'
 
 export type IbSettledHow = 'assumed' | 'manual'
 export interface IbSettledDayRow {
@@ -19,8 +19,6 @@ export interface IbSettleRow {
   id: number; runId: number; cycleId: number; how: IbSettleHow; endedCycle: boolean; fillHighId: number; correctionHighId: number
   at: number; fillCount: number; fillIds: number[]
 }
-/** What an accepted cycle end writes with a write that is no settle (decision 16): a record `{ how: 'close', endedCycle: true }`, ruling B's fills and an `assumed` mark for each day. The record is written even when `days` and `fills` are empty. */
-export interface IbClosing { cycleId: number; days: ISODate[]; fills: NewIbFill[] }
 export interface IbSettledDayRepo {
   /** Ascending tradeDate. */
   listForRun(runId: number): Promise<IbSettledDayRow[]>

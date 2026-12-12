@@ -61,7 +61,7 @@ The walk keeps `K`, the unused turns per cent of cash (`(N − T) ÷ cash`, a fr
 
 ## The normal daily budget
 The normal daily budget is `cash / (N − T)` of the morning's books, at most the cash: all the cash when N − T is 1 or less. `ibBudgetCents` in `packages/strategies/src/ib/math.ts` gives it rounded half up to the cent for the plan's `budgetCents`; the orders size themselves on the exact fraction. The orders are sized on `B / (1 + fee rate)`. On the cycle's first morning T is 0, so the budget is `cash / N`. A later `first-buy` morning (no share held and nothing sold yet) keeps the cycle's T and its budget `cash / (N − T)`: while the first buy has not filled T is still 0 and the budget `cash / N`; after a split that took the last share before any sell T is what the buys made it. `IbCycleParams.costPpm` is required, so that a replay judges the stay conditions with the cycle's fee rate.
-- Code: `packages/strategies/src/ib/math.ts` (`ibBudgetCents`), `packages/strategies/src/ib/orders.ts` (`budget`), `packages/strategies/src/ib/types.ts` (`IbCycleParams`), `apps/server/src/domain/ib/view.ts` (`planView`)
+- Code: `packages/strategies/src/ib/math.ts` (`ibBudgetCents`), `packages/strategies/src/ib/orders.ts` (`budget`), `packages/strategies/src/ib/types.ts` (`IbCycleParams`), `apps/server/src/domain/ib/view-plan.ts` (`planView`)
 - Tests: `packages/strategies/test/ib-books-t.test.ts`, `packages/strategies/test/ib-orders.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-04-ib-t-rework-design.md` (2. The normal-mode budget)
 
@@ -80,7 +80,7 @@ It leaves when none holds; with no last close it stays. Entry and exit take effe
 
 ## A reverse day's orders
 A reverse day's buy is `cash / 4`, at most `cash / (N − T)`, whatever the trigger. The sell quantity is `max(1, floor(2 × shares / N))`. The star price is the mean of the morning's previous closes (up to five), rounded to the cent; with none the plan has no orders and warns `missing-close`, and with fewer than five it warns `short-closes`. The server never reaches the empty reverse day: with the previous trading day's close missing, `planView` blocks every mode with `no-close`, because that day is "not counted yet", so its assumed fills are not in the books and T, the mode and whether today is reverse day 1 are not known (a day-1 market-on-close sell planned on them could have the wrong quantity). On reverse day 1, and on any day whose buy amount cannot buy one share at the star price less one cent, the day is one market-on-close sell and no buy. On the other days it is a LOC sell at the star price and a LOC buy at the star price less one cent, with the ladder and the big-number cap as in normal mode. A reverse day places no take-profit and no quarter sell.
-- Code: `packages/strategies/src/ib/orders.ts` (`reverseDay`, `budget`), `packages/strategies/src/ib/math.ts` (`reverseStarPrice`), `apps/server/src/domain/ib/view.ts` (`planView`)
+- Code: `packages/strategies/src/ib/orders.ts` (`reverseDay`, `budget`), `packages/strategies/src/ib/math.ts` (`reverseStarPrice`), `apps/server/src/domain/ib/view-plan.ts` (`planView`)
 - Tests: `packages/strategies/test/ib-orders-reverse.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-28-ib-v4-method.md` (11.7)
 

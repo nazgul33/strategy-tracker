@@ -80,7 +80,7 @@ What the plan, its reviews and the execution added:
 
 ## Left open
 
-- **For G10: 223.4 and N4** (D4): removing an owner's split, and the merge, check only the active and paused runs on the ticker; a closed run whose booked fills sell out without the split would find its cycle ended on its next read, with no acceptance and no record. It is recorded here next to **139.6** (fills and corrections on a closed run are accepted) and **#153**, and in the leftovers issue G8 opens for G10; the line stays in [splits](../../agentic_dev/strategies/ib/splits.md#known-limits).
+- **For G10: 223.4 and N4** (D4): removing an owner's split, and the merge, check only the active and paused runs on the ticker; a closed run whose booked fills sell out without the split would find its cycle ended on its next read, with no acceptance and no record. It is recorded here next to **139.6** (fills and corrections on a closed run are accepted) and **#153**, and in the leftovers issue G8 opens for G10; the line stays in [splits](../../agentic_dev/strategies/ib/split-owner.md#known-limits).
 - **The Korean of the new texts**: #224.
 - **For the owner, `README.md` (the owner's document) is stale or silent in these places** (line numbers at 14e2c02; the build did not edit it):
   - Lines 265 to 269 ("Booked fills must stand on their own: a fill that only fits together with an earlier assumed fill is refused until you settle the earlier day."): a typed sell-out that needs still-assumed buys of earlier days now asks once: the warning lists those days, and accepting it books them together with the sell-out (a fill that needs them and ends no cycle is still refused until you settle).
