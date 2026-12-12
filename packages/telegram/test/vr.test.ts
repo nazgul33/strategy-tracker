@@ -116,6 +116,21 @@ describe('the small VR messages', () => {
     expect(renderVrStatus(base, 'ko')).toContain('VR 런 #100001 TQQQ')
   })
 
+  test('renderVrStatus marks a paused run and counts waiting fills', () => {
+    const base = { runId: 100001, ticker: 'TQQQ', shares: 177, poolCents: 80000, vCents: 935000, bandMinCents: 794750, bandMaxCents: 1075250 }
+    expect(renderVrStatus({ ...base, paused: true, waiting: 2 }, 'en'))
+      .toBe('VR run #100001 TQQQ\nPaused.\nShares: 177  Pool: $800.00\nV: $9350.00  Band: $7947.50 – $10752.50\nFills waiting to be confirmed: 2')
+    expect(renderVrStatus({ ...base, waiting: 0 }, 'en')).not.toContain('waiting')
+    expect(renderVrStatus({ ...base, paused: true, waiting: 2 }, 'ko')).toContain('일시정지')
+  })
+
+  test('renderVrOrders prints the held line and the buy instruction', () => {
+    expect(renderVrOrders({ runId: 100001, ticker: 'TQQQ', buy: [], sell: SELL, held: true }, 'en').split('\n').slice(0, 2))
+      .toEqual(['VR run #100001 TQQQ', 'Held for a split: answer it on the run page before using these orders.'])
+    expect(renderVrOrders({ runId: 100001, ticker: 'TQQQ', buy: [], sell: [], instruction: { shares: 187, targetCents: 935000, lastClose: 500000n } }, 'en'))
+      .toBe('VR run #100001 TQQQ\nBuy 187 sh (target $9350.00 ÷ last close). Order type is your choice.')
+  })
+
   test('renderVrOrders, uniform and mixed, and an empty side is left out', () => {
     const rows = EN_CYCLE.split('\n').slice(5)
     expect(renderVrOrders({ runId: 100001, ticker: 'TQQQ', buy: BUY, sell: SELL }, 'en'))
