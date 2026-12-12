@@ -9,7 +9,7 @@ Under `apps/web/src/components/ib/` unless a path is given; the rule column link
 | File | What it shows or does | Rule |
 | --- | --- | --- |
 | `apps/web/src/pages/IbRuns.tsx` | The runs list and the create dialog | [The runs list](web.md#the-runs-list) |
-| `apps/web/src/pages/IbRun.tsx`, `IbClosedRecord.tsx` | The run page; the closed run's date line | [The run page](web.md#the-run-page), [closed](web.md#a-closed-run-on-the-page) |
+| `apps/web/src/pages/IbRun.tsx`, `IbRunHeader.tsx`, `IbPendingBanners.tsx`, `IbStatusConfirmModal.tsx`, `IbClosedRecord.tsx` | The run page; its header, its two Pending banners and its close or pause question; the closed run's date line | [The run page](web.md#the-run-page), [closed](web.md#a-closed-run-on-the-page) |
 | `apps/web/src/pages/IbPending.tsx` | The IB Pending page | [The IB Pending page](web.md#the-ib-pending-page) |
 | `apps/web/src/pages/IbSim.tsx`, `apps/web/src/pages/IbSimRun.tsx` | The simulator's form and result page | [sim.md](sim.md#the-form-page) |
 | `IbCreateForm.tsx`, `IbSettingsFields.tsx` | The create form; the settings fields it shares with the simulator | [The runs list](web.md#the-runs-list), [the fields](reverse.md#the-fields-on-the-web) |
