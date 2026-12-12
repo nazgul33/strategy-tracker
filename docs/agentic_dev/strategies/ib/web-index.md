@@ -35,6 +35,8 @@ Under `apps/web/src/components/ib/` unless a path is given; the rule column link
 | `IbCorrectionsPanel.tsx`, `IbCashDialog.tsx` | The Corrections tab; the cash adjustment | [The Corrections tab](web.md#the-corrections-tab), [cash corrections](writes.md#cash-corrections) |
 | `IbSplitDialog.tsx` | A split entered by hand, with the replace step | [split-owner.md](split-owner.md#replacing-an-earlier-answer) |
 | `IbManualDialog.tsx` | "Fix shares and price" | [split-fix-shares.md](split-fix-shares.md#the-dialog-and-what-answers-a-split) |
+| `ibManualFigures.ts` | The shares, average price and cash "Fix shares and price" fills in from a split ratio and the books before the split | [split-fix-shares.md](split-fix-shares.md#the-dialog-and-what-answers-a-split) |
+| `useConfirmAction.ts` | The confirm step the split banners and the Corrections tab share: the open question, a busy flag until the run is read again, the worded error | [web-confirm.md](web-confirm.md#one-hook-for-the-confirm-step) |
 | `IbHoldBanner.tsx` | The split-hold banner and its three answers | [split-holds.md](split-holds.md#the-holds-view) |
 | `IbExpectedSplitBanner.tsx` | The expected-split banner | [The expected-split banner](web.md#the-expected-split-banner) |
 | `IbSplitBanner.tsx` | The assumed splits and their answers | [split-holds.md](split-holds.md#the-books-block-and-ib-split-answer-first), [splits.md](splits.md#answering-a-split) |

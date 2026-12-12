@@ -32,7 +32,7 @@ A declared fee is booked as given. With none, the fee is `feeCents(price, shares
 - Automatic: the lowest mergeable bucket whose buy date is the fill's date takes it, so a day's buy placed as several broker orders lands in one bucket. Else `nextBuyBucketIndex(state, filledOn)`: the planner's rule ([The daily buy](engine.md#the-daily-buy)) minus every empty bucket that a sell tranche dated the fill's date closed (no sell and buy on one day in one bucket); none left: `no-empty-bucket`. A new bucket takes the fill's date as its buy date and stores its age as of today (`bucketAge`), so a fill booked late is dated and aged from the real fill date, and one booked before the 07:30 plan is no older than the plan finds it ([Ages and the forced exit](engine.md#ages-and-the-forced-exit)).
 - Then the run's first `buy_loc` dated the fill's date with status `open` or `stale` flips to `filled`, whatever the fill's share count (a late buy flips the stale order of its day); with none nothing flips.
 - Code: `apps/server/src/domain/booking.ts` (`bookUnlocked`), `packages/core/src/fills.ts` (`sameDayBuyBucketIndex`, `nextBuyBucketIndex`)
-- Tests: `apps/server/test/booking-buy-merge.test.ts`, `apps/server/test/booking-buy-bucket.test.ts`, `packages/core/test/fills-buckets.test.ts`, `apps/server/test/booking.test.ts`
+- Tests: `apps/server/test/booking-buy-merge.test.ts`, `apps/server/test/booking-buy-bucket.test.ts`, `packages/core/test/fills.test.ts`, `packages/core/test/fills-buckets.test.ts`, `apps/server/test/booking.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-buy-add-to-bucket-design.md`, `docs/superpowers/specs/2026-11-14-buy-next-bucket-design.md`, `docs/superpowers/specs/2026-12-11-mr-move-sell-design.md`
 
 ## Adding a buy to a held bucket

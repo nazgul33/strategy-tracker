@@ -37,11 +37,11 @@ The shared page ([vision-review.md](../../shared/vision-review.md)) reads MR's e
 - Tests: `apps/server/test/vision-review.test.ts`, `apps/server/test/db-vision-review.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-16-pending-vision-review-design.md` (Server surface)
 
-## Removed or legacy
-- A pending row from before the snapshot (`detected_at` null) has no detected values: `GET /api/pending` gives it `detected: null` and it is never `edited`. A row decided before `fee_override` existed has it null and rebuilds as "no override".
-
 ## Known limits
-Details: `docs/superpowers/followups/2026-11-17-pending-vision-review-followups.md`.
 - The block on a date vision did not read is the web's: a hand-written confirm without `filledOn` books the substituted date.
 - `fee_overridden` means "an override was present": a hand-written `feeCents: null` on a row with no fee read records `fee_overridden` true with `edited` false.
 - The Vision review delete takes no run lock: a kept screenshot whose rejected row was captured again can lose its image while the new pending row still points at it (that row then reads `hasImage: false`).
+Details: `docs/superpowers/followups/2026-11-17-pending-vision-review-followups.md`.
+
+## Removed or legacy
+- A pending row from before the snapshot (`detected_at` null) has no detected values: `GET /api/pending` gives it `detected: null` and it is never `edited`. A row decided before `fee_override` existed has it null and rebuilds as "no override".
