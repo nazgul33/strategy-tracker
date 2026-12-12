@@ -132,6 +132,14 @@ describe('VrPendingPanel confirm all', () => {
     expect(container.querySelectorAll('tbody tr')).toHaveLength(4);
   });
 
+  it('Confirm all then Cancel keeps the earlier summary and panel error', async () => {
+    await h.confirmAll();
+    expect(byId('vrConfirmAllSummary')).not.toBeNull();
+    await h.clickId('vrPendingConfirmAll');
+    await h.click('Cancel');
+    expect(byId('vrConfirmAllSummary')).not.toBeNull();
+  });
+
   it('a row action after the summary clears it', async () => {
     await h.confirmAll();
     expect(byId('vrConfirmAllSummary')).not.toBeNull();

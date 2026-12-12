@@ -107,6 +107,8 @@ describe('Idempotency-Key on VR adds', () => {
     await mountCash();
     await h.type('vrCashAmountInput', '100.00');
     await h.submit();
+    expect(keys).toHaveLength(3);
+    expect(keys[2]).toMatch(/^[A-Za-z0-9-]{1,64}$/);
     expect(keys[2]).not.toBe(keys[0]!);
   });
 });

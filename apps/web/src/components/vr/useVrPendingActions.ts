@@ -10,11 +10,10 @@ import { usePendingActions } from '../pending/usePendingActions';
 
 export interface VrPendingSummary {
   result: VrConfirmAllResult;
-  rows: VrPendingDto[];
 }
 
-/** `rows` is the list as the page shows it, `read` reads it again and `onChanged` lets the run page read the run again. */
-export function useVrPendingActions(runId: number, rows: VrPendingDto[], read: () => Promise<void>, onChanged: () => void) {
+/** `read` reads the list again and `onChanged` lets the run page read the run again. */
+export function useVrPendingActions(runId: number, read: () => Promise<void>, onChanged: () => void) {
   const t = useT();
   const { busy, rowErrors, setRowErrors, summary, setSummary, panelError, setPanelError, acting, clearNotes, refresh, exclusive, settle } =
     usePendingActions<VrPendingSummary>(read, onChanged);
@@ -44,7 +43,6 @@ export function useVrPendingActions(runId: number, rows: VrPendingDto[], read: (
   const openPreview = () =>
     exclusive('all', async () => {
       setRowErrors({});
-      clearNotes();
       try {
         setPreview(await vrApi.previewConfirmAll(runId));
       } catch (err) {
@@ -61,14 +59,14 @@ export function useVrPendingActions(runId: number, rows: VrPendingDto[], read: (
   const confirmPreview = () =>
     exclusive('all', async () => {
       if (preview === null) return;
-      const snapshot = rows;
+      clearNotes();
       try {
         const result = await vrApi.confirmAllPending(runId, {
           rowIds: preview.book.map((r) => r.id),
           replaceFillIds: preview.replace.map((f) => f.id),
         });
         setPreview(null);
-        setSummary({ result, rows: snapshot });
+        setSummary({ result });
         await refresh();
       } catch (err) {
         setPreview(null);

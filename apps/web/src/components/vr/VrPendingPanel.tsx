@@ -25,7 +25,7 @@ export function VrPendingPanel({
   const t = useT();
   const { data, error, loading, reading, read } = usePendingList(() => vrApi.listPending(runId), [runId], refreshKey);
   const [editing, setEditing] = useState<VrPendingDto | null>(null);
-  const { busy, rowErrors, setRowErrors, summary, panelError, preview, decide, openPreview, cancelPreview, confirmPreview, settle } = useVrPendingActions(runId, data ?? [], read, onChanged);
+  const { busy, rowErrors, setRowErrors, summary, panelError, preview, decide, openPreview, cancelPreview, confirmPreview, settle } = useVrPendingActions(runId, read, onChanged);
 
   const saved = () => {
     if (editing) setRowErrors((prev) => ({ ...prev, [editing.id]: '' }));

@@ -34,10 +34,10 @@ export function VrCashPanel({ runId, today, onChanged, closed = false }: VrPanel
       Promise.all([
         vrApi.listCash(runId),
         vrApi.listCycles(runId),
-        // The split rows are an addition: a failed read leaves the movements as they are.
+        // The split rows are an addition: a failed read (null) leaves the movements as they are and adds a note.
         runSplitsApi.get(runId).then(
           (view) => view.answers,
-          () => [],
+          () => null,
         ),
       ]),
     [runId],
@@ -48,7 +48,7 @@ export function VrCashPanel({ runId, today, onChanged, closed = false }: VrPanel
     if (loading) return <Spinner />;
     if (error) return <VrPanelState error={error} onRetry={() => void reload()} />;
     const [moves, cycles, answers] = data ?? [[], [], []];
-    const rows = withSplitRows(moves, answers);
+    const rows = withSplitRows(moves, answers ?? []);
     const seqById = new Map(cycles.map((c) => [c.id, c.seq]));
     const cycleText = (m: VrCashDto) => {
       const seq = m.cycleId === null ? undefined : seqById.get(m.cycleId);
@@ -123,6 +123,11 @@ export function VrCashPanel({ runId, today, onChanged, closed = false }: VrPanel
               )}
             </tbody>
           </TableWrap>
+        )}
+        {answers === null && (
+          <p className="mt-2 text-xs text-muted-foreground" data-testid="vrSplitCashReadFailed">
+            {t('vr.splitCashReadFailed')}
+          </p>
         )}
       </>
     );
