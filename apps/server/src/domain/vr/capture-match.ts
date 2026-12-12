@@ -81,7 +81,10 @@ export function matchVrFills(existing: readonly VrExisting[], incoming: readonly
   return { rows: m.rows.map(({ fill, dupPrice }) => ({ fill, dupPrice })), dropped: m.drops.length }
 }
 
-export function matchVrFillsUsing(existing: readonly VrExisting[], incoming: readonly RawFill[], today: ISODate): VrMatchUsing {
+/** `noDrop(fill, entry)` true: the fill may be marked against the entry but never dropped against it (two different orders). */
+export type VrNoDrop = (fill: RawFill, entry: VrExisting) => boolean
+
+export function matchVrFillsUsing(existing: readonly VrExisting[], incoming: readonly RawFill[], today: ISODate, noDrop?: VrNoDrop): VrMatchUsing {
   const entries: Entry[] = existing.map((e) => ({ ...e, orderPrice: knownOrderPrice(e.orderPrice), used: false, src: e }))
     .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
   const all: Incoming[] = incoming.map((fill, index) => ({
@@ -112,7 +115,8 @@ export function matchVrFillsUsing(existing: readonly VrExisting[], incoming: rea
     if (i === 2) covered = coveredLots()
     for (const x of canonical) {
       if (x.out !== undefined) continue
-      const e = entries.find((c) => !c.used && c.orderPrice === null && pass(x, c)) ?? entries.find((c) => !c.used && pass(x, c))
+      const ok = (c: Entry) => !c.used && pass(x, c) && !(noDrop?.(x.fill, c.src) ?? false)
+      const e = entries.find((c) => c.orderPrice === null && ok(c)) ?? entries.find(ok)
       if (e) { e.used = true; x.out = 'drop'; x.by = e.src }
     }
   })

@@ -40,9 +40,10 @@ describe('matchVrCapture: the identity pass', () => {
     expect(m.rows.map((r) => [r.dupPrice, r.updates?.id])).toEqual([[parseUsd('44.30'), 5]])
   })
 
-  test('another order time is another order: the heuristic passes decide', () => {
+  test('another order time is another order: kept and marked against the entry, never dropped', () => {
     const m = matchVrCapture([idEx('booked', 11, 3, '44.39')], [idInc(3, '44.39', { orderTime: '09:40:00' })], TODAY)
-    expect(m.drops.map((d) => d.entry.id)).toEqual([11])
+    expect(m.drops).toEqual([])
+    expect(m.rows.map((r) => [r.dupPrice, r.updates])).toEqual([[parseUsd('44.39'), null]])
   })
 
   test('an identified fill against a typed fill uses the heuristic rules, and the drop names the typed fill', () => {
@@ -82,6 +83,13 @@ describe('matchVrCapture: the identity pass', () => {
 })
 
 describe('matchVrFillsUsing: the heuristic result names the entry of a drop', () => {
+  test('a noDrop predicate keeps the fill (marked by rule A) and leaves the entry unused', () => {
+    const entries = [ex('booked', 11, 3, '44.39', '44.39')]
+    const got = matchVrFillsUsing(entries, [inc(3, '44.39', '44.39')], TODAY, () => true)
+    expect(got.drops).toEqual([])
+    expect(got.rows.map((r) => r.dupPrice)).toEqual([parseUsd('44.39')])
+  })
+
   test('a drop carries the entry it used up, and matchVrFills stays as it was', () => {
     const entries = [ex('waiting', 5, 3, '44.39', '44.39'), ex('booked', 11, 3, '44.39', '44.39')]
     const got = matchVrFillsUsing(entries, [inc(3, '44.39', '44.39')], TODAY)

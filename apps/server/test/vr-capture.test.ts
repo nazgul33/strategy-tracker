@@ -243,6 +243,14 @@ describe('ingestVrCapture: identity at intake', () => {
     expect((await s.shown())).toHaveLength(1)
   })
 
+  test('a scrolled screenshot of another order with equal values: it waits marked and the booked fill is not shown', async () => {
+    const s = await setup()
+    await bookIdentified(s)
+    expect(await s.take(img(1), [idf({ orderTime: '09:40:00' })])).toEqual({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
+    expect((await s.rows('pending'))[0]).toMatchObject({ dupPrice: 443_900n, orderTime: '09:40:00' })
+    expect(await s.shown()).toEqual([])
+  })
+
   test('a screenshot of new rows leaves no shown record', async () => {
     const s = await setup()
     await s.take(img(1), [idf()])

@@ -17,7 +17,7 @@ VR fills are typed in on the run page ([books.md](books.md#typing-a-fill)) or ar
 4. stores the screenshot only when at least one row was written (an image over 8 MiB is not stored and a failed store is logged; neither blocks the rows).
 
 Nothing from a screenshot is booked by itself: a waiting row becomes a `vr_fills` row (source `capture`) only when it is confirmed. A row carries the fill's side, shares and price, the fee read (in cents; null when none was read: it is computed from the run's trade cost at confirm), the date read or, for a fill with no date in the screenshot, the day the screenshot arrived (`receivedOn` of a parked Telegram photo, else today) with `date_read` false, the possible-duplicate price `dup_price` (null when not marked) and the order price read (null when the view shows none or shows 0). A fill dated after today is kept as read. The outcome is `duplicate` or `{ waiting, dropped, possibleDuplicates }` (rows written, fills dropped, rows written with a mark).
-- Code: `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`, `VrCaptureOutcome`), `apps/server/src/domain/capture-image.ts` (`storeCaptureImage`, `MAX_IMAGE_BYTES`), `apps/server/src/db/repos-vr.ts` (`insertMany`)
+- Code: `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`, `VrCaptureOutcome`), `apps/server/src/domain/capture-image.ts` (`storeCaptureImage`, `MAX_IMAGE_BYTES`), `apps/server/src/db/repos-vr.ts` (`insertCapture`)
 - Tests: `apps/server/test/vr-capture.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-26-vr-capture-design.md` (VR intake)
 
@@ -54,10 +54,10 @@ A screenshot fill is *identified* when its date, order type (주문구분), orde
 - the same identity, executed shares and price: the fill is dropped and recorded as *shown* (`vr_capture_shown`: `fill_id` for a booked entry, `pending_id` for a waiting or rejected one, `updates` false);
 - the same identity, other executed shares or price (more of the order executed): the fill is kept as a waiting row with `dup_price` the entry's price and recorded as *updating* that entry (`updates` true, pointing at the entry, not the new row); with several entries of one identity the booked one comes first;
 - two fills of one identity in one screenshot are twins: they skip this pass and keep the twin rule. The entries of an identity this pass settled are not offered to the heuristic passes;
-- every other fill goes through the heuristic passes; their drops are recorded as shown with the entry each used (`matchVrFillsUsing`). A record is never written without an entry id, and a screenshot read again writes only the records it lacks.
+- every other fill goes through the heuristic passes; their drops are recorded as shown with the entry each used (`matchVrFillsUsing`), except that an identified fill never drops against an identified entry of another identity (another order time, type, quantity or price is another order): the passes may only mark it (`VrNoDrop`), so a misread time is marked, not lost. A record is never written without an entry id, and a screenshot read again writes only the records it lacks.
 
 A kept row stores the identity it read (`order_type`, `ordered_shares`, `order_time`; null when not read) and [confirming](#confirming-a-row) copies it to the fill, so a later screenshot matches the booked fill exactly. Confirm all reads the shown records ([Confirm all](confirm-all.md#confirm-all)).
-- Code: `apps/server/src/domain/vr/capture-identity.ts` (`matchVrCapture`, `fillIdentity`, `entryIdentity`), `apps/server/src/domain/vr/capture-match.ts` (`matchVrFillsUsing`), `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`), `apps/server/src/db/repos-vr.ts` (`insertCapture`)
+- Code: `apps/server/src/domain/vr/capture-identity.ts` (`matchVrCapture`, `fillIdentity`, `entryIdentity`), `apps/server/src/domain/vr/capture-match.ts` (`matchVrFillsUsing`, `VrNoDrop`), `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`), `apps/server/src/db/repos-vr.ts` (`insertCapture`)
 - Tests: `apps/server/test/vr-capture-match-identity.test.ts`, `apps/server/test/vr-capture.test.ts`
 - Spec: `docs/superpowers/decisions/2026-12-12-vr-fixes.md` (Addendum A, R13, R14, R16)
 
