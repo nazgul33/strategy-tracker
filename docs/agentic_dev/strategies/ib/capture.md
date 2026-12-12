@@ -3,7 +3,7 @@ Scope: how the fills of a broker screenshot become waiting rows of an IB run, an
 Read with: [pending.md](pending.md), [vision-review.md](vision-review.md), [States](states-more.md#waiting-screenshot-row).
 Main code: `apps/server/src/domain/ib/capture.ts`, `apps/server/src/domain/ib/capture-match.ts`, `apps/server/src/domain/ib/pending-labels.ts`, `apps/server/src/domain/ib/pending-days.ts`, `apps/server/src/domain/ib/pending-dups.ts`, `apps/server/src/domain/ib/pending-list.ts`, `apps/server/src/db/repos-ib-pending.ts`
 
-Routing (which run or strategy a screenshot is for, the Telegram strategy question, the upload route and the vision time limit) is shared: see [capture-and-bot.md](../../shared/capture-and-bot.md#one-routing-core-for-telegram-and-the-web). This file starts where the routed fills reach an IB run (the capture event `ib-outcome`).
+Routing (which run or strategy a screenshot is for, the Telegram strategy question, the upload route and the vision time limit) is shared: see [capture-and-bot.md](../../shared/capture-and-bot.md#one-routing-core-for-telegram-and-the-web) and, for the upload route, [capture-upload.md](../../shared/capture-upload.md#post-apicaptures-the-web-upload). This file starts where the routed fills reach an IB run (the capture event `ib-outcome`).
 
 ## The intake writes waiting rows and books nothing
 `ingestIbCapture` takes the fills of one screenshot for one IB run:
