@@ -11,7 +11,8 @@ import type { RawFill } from '@st/ingest'
 //  - Drops are decided in a canonical order of the fills, never in screenshot order, so the result does not depend on
 //    the order of the rows (the kept rows still come back in screenshot order).
 //  - A rejected entry marks only where both order prices are known, so a rejected fill read again with a misread cannot
-//    return as a plain row, while an unknown order price never marks against it.
+//    return as a plain row, while an unknown order price never marks against it, except in mark D below (a fill that a
+//    limit entry of its lot kept from dropping).
 //  - A fill whose order price is unknown drops against an entry whose order price is known only when the fills of that lot
 //    are at least as many as the entries; otherwise it cannot be told from a new rung of the lot and is marked.
 //  - A market fill (an order price that reads 0) drops only against an entry without an order price; against a limit
@@ -74,7 +75,7 @@ export function matchVrFills(existing: readonly VrExisting[], incoming: readonly
     fill, side: fill.side, shares: fill.shares, price: parseUsd(fill.price), date: fill.date ?? today, op: knownOrderPrice(fill.orderPrice),
     market: isMarketOrderPrice(fill.orderPrice), out: undefined,
   }))
-  const key = (x: Incoming) => JSON.stringify([x.side, x.date, x.fill.date == null, x.shares, x.price.toString(), x.op?.toString() ?? '', x.fill.fee ?? ''])
+  const key = (x: Incoming) => JSON.stringify([x.side, x.date, x.fill.date == null, x.shares, x.price.toString(), x.market ? 0 : 1, x.op?.toString() ?? '', x.fill.fee ?? ''])
   const canonical = [...all].sort((a, b) => { const ka = key(a), kb = key(b); return ka < kb ? -1 : ka > kb ? 1 : 0 })
 
   const sameDay = (x: Incoming, e: Entry) => e.side === x.side && e.filledOn === x.date
@@ -98,7 +99,7 @@ export function matchVrFills(existing: readonly VrExisting[], incoming: readonly
     if (i === 2) covered = coveredLots()
     for (const x of canonical) {
       if (x.out !== undefined) continue
-      const e = entries.find((c) => !c.used && pass(x, c))
+      const e = entries.find((c) => !c.used && c.orderPrice === null && pass(x, c)) ?? entries.find((c) => !c.used && pass(x, c))
       if (e) { e.used = true; x.out = 'drop' }
     }
   })

@@ -185,3 +185,11 @@ describe('what a fill that cannot be told apart from an entry may and may not lo
     expect(run([], [inc(3, '44.50', '0')])).toEqual({ dropped: 0, rows: [[3, '44.50', '0', null]] })
   })
 })
+
+describe('a market fill and a fill without an order price share one entry without an order price', () => {
+  test('both orders of the rows give two dropped', () => {
+    const entries = [ex('booked', 3, '44.39'), ex('booked', 3, '44.39', '44.39')]
+    expect(run(entries, [inc(3, '44.39'), inc(3, '44.39', '0')])).toEqual({ dropped: 2, rows: [] })
+    expect(run(entries, [inc(3, '44.39', '0'), inc(3, '44.39')])).toEqual({ dropped: 2, rows: [] })
+  })
+})

@@ -263,6 +263,8 @@ describe('the result does not depend on the order of the incoming fills', () => 
     ['a twin pair in one screenshot', [ex('booked', 3, '44.00')], [inc(3, '44.39', '44.39'), inc(3, '44.39', '44.39'), inc(4, '44.39', '44.39', { fee: '0.10' }), inc(3, '43.00', '43.00')]],
     ['fewer fills without an order price than entries of the lot', [ex('waiting', 3, '42.00', '44.39'), ex('waiting', 3, '42.00', '43.66')],
       [inc(3, '42.00'), inc(3, '42.00', '44.39'), inc(3, '42.00', '0')]],
+    ['a market fill and an unknown fill against one entry without an order price and one with', [ex('booked', 3, '44.39'), ex('booked', 3, '44.39', '44.39')],
+      [inc(3, '44.39'), inc(3, '44.39', '0')]],
     ['a market fill and a row read twice', [ex('booked', 3, '44.39')], [inc(3, '44.39', '0'), inc(3, '44.39', '44.39'), inc(3, '44.39', '44.39')]],
     ['mixed known and unknown order prices', [ex('waiting', 3, '42.00'), ex('waiting', 3, '42.00', '44.39')], [inc(3, '42.00'), inc(3, '42.00', '43.66')]],
   ]
