@@ -15,7 +15,7 @@ Routing (which run or strategy a screenshot is for, the Telegram strategy questi
 6. The image is stored (`storeCaptureImage`) only when at least one row was written.
 
 Nothing from a screenshot is booked by itself: a fill appears in `ib_fills` only through a confirm (see [pending.md](pending.md#a-confirm-books-the-row-as-a-typed-fill)).
-- Code: `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`, `IbCaptureOutcome`), `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/vr/capture-match.ts` (`knownOrderPrice`), `apps/server/src/db/repos-ib-pending.ts` (`insertMany`, `hasAnyForCapture`), `apps/server/src/wire/capture-route.ts` (`ib-outcome`)
+- Code: `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`, `IbCaptureOutcome`), `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/ib/capture-match.ts` (`knownOrderPrice`), `apps/server/src/db/repos-ib-pending.ts` (`insertMany`, `hasAnyForCapture`), `apps/server/src/wire/capture-route.ts` (`ib-outcome`)
 - Tests: `apps/server/test/ib-capture.test.ts`, `apps/server/test/capture-route-ib.test.ts`, `apps/server/test/capture-route-ib-pinned.test.ts`, `apps/server/test/wire-capture-ib.test.ts`, `apps/server/test/wire-capture-queue-ib.test.ts`, `apps/server/test/db-ib-pending.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "Intake")
 
@@ -45,8 +45,8 @@ No job, no order computation and no cycle step reads `ib_pending_fills`. The run
 - Code: `apps/server/src/db/repos-ib-pending.ts` (`countPending`)
 
 ## Matching against what the run has
-`matchIbFills` is VR's rule (`matchVrFills`) with one cell changed: `MatchRules.markOtherOrderSameFill` is false for IB (VR has it true). In IB every LOC order of a side fills at the same close and every ladder row is one share, so an incoming fill and an entry of the same side, day, shares and price whose order prices are both known and differ is the normal case: it is kept unmarked. Everything else is VR's: drops (only drops use an entry up, decided in a canonical order), marks (never use an entry up; a rejected entry marks only where both order prices are known) and twins. The rules are described in [vr/capture.md](../vr/capture.md#matching-against-what-the-run-already-has).
-- Code: `apps/server/src/domain/ib/capture-match.ts` (`matchIbFills`, `existingEntry`, `rowAsFill`), `apps/server/src/domain/vr/capture-match.ts` (`matchVrFills`, `MatchRules`)
+`matchIbFills` is IB's own copy of VR's matcher (`matchVrFills`), with one rule left out: IB never marks an entry of the same side, day, shares and price under a different known order price (VR does). In IB every LOC order of a side fills at the same close and every ladder row is one share, so an incoming fill and an entry of the same side, day, shares and price whose order prices are both known and differ is the normal case: it is kept unmarked. Everything else is as in VR: drops (only drops use an entry up, decided in a canonical order), marks (never use an entry up; a rejected entry marks only where both order prices are known) and twins. The rules are described in [vr/capture.md](../vr/capture.md#matching-against-what-the-run-already-has).
+- Code: `apps/server/src/domain/ib/capture-match.ts` (`matchIbFills`, `existingEntry`, `rowAsFill`, `IbExisting`, `IbMatch`)
 - Tests: `apps/server/test/ib-capture-match.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "Intake" rule 2), `docs/superpowers/specs/2026-11-26-vr-capture-design.md` ("VR intake" rule 2)
 
