@@ -9,7 +9,7 @@ Every message the app sends on its own goes through `broadcastNotice` ([notices.
 - Tests: `packages/telegram/test/i18n.test.ts`
 
 ## The morning digest
-One digest per planned run (log kind `digest`, [the morning pipeline](engine.md#the-morning-pipeline)), its lines in this order:
+One digest per planned run (log kind `digest`, [the morning pipeline](engine-morning.md#the-morning-pipeline)), its lines in this order:
 1. `header`: "{name}  {ticker}".
 2. `trade-date`: "Trade date: {date}  Last close: {price} ({lastDate})".
 3. The buy: "Buy  LOC  {shares} sh  @ {limit}  → bucket {n}".
@@ -25,12 +25,12 @@ The age is the order's own `ageDays` (else the state's age of the bucket); with 
 - `no-bucket-available`: "no bucket available" (no empty bucket for the buy, [the daily buy](engine.md#the-daily-buy)).
 - `shares-zero`: "shares zero" (the bucket budget buys no share at the limit).
 - `cut-loss-immediate`: "⚠️ {n} stop trigger(s) already at or above the last close — the stop may fire as soon as it is placed" ([the cut-loss stop](engine.md#the-cut-loss-stop)).
-- `unconfirmed`: "⚠️ Unconfirmed orders from {date}: {count}", one per trade date, oldest first ([the unconfirmed-orders line](engine.md#the-unconfirmed-orders-line)).
+- `unconfirmed`: "⚠️ Unconfirmed orders from {date}: {count}", one per trade date, oldest first ([the unconfirmed-orders line](engine-morning.md#the-unconfirmed-orders-line)).
 - Code: `packages/strategies/src/mean-reversion.ts` (`computeOrders`), `packages/telegram/src/i18n.ts` (`CATALOG`)
 - Tests: `apps/server/test/day-notices.test.ts`, `apps/server/test/day-unconfirmed.test.ts`
 
 ## The morning warnings
-When each is sent: [the morning pipeline](engine.md#the-morning-pipeline).
+When each is sent: [the morning pipeline](engine-morning.md#the-morning-pipeline).
 - `warn-data-error` (log kind `data-error`): "Market data error — run #{id} {ticker}: last close unavailable or stale. Today's orders for this run could not be computed."
 - `warn-run-error` (log kind `run-error`): "Morning pipeline error — run #{id} {ticker}: today's orders could not be planned. Check this run's Orders tab in the web app; if today's orders are missing, run the morning pipeline again."
 - `run-already-planned` (log kind `already-planned`): "ℹ️ Run #{id} {ticker}: today's orders were already planned, so this run was not planned again."
@@ -39,8 +39,8 @@ When each is sent: [the morning pipeline](engine.md#the-morning-pipeline).
 - Tests: `apps/server/test/day-failures.test.ts`, `apps/server/test/day-data-error.test.ts`
 
 ## Order and booking notices
-- `order-cancelled` (log kind `order-cancelled`, after a cancel on the web, [cancelling an order](engine.md#cancelling-an-order)): "🚫 Cancelled: {kind} bucket {bucket} — {reason} ({price})", the kind as stored (`sell_loc`) and the reason `reason-broker-filled` "filled elsewhere at broker", `reason-strategy-change` "strategy change", `reason-stale-price` "price no longer valid" or `reason-other` "other".
-- `run-closed-orders-cancelled` (log kind `run-closed-orders-cancelled`, after a close that cancelled at least one open order, once per closed run, [cancelling an order](engine.md#cancelling-an-order)): "🚫 Run #{id} {ticker} closed. Open orders cancelled here: {count}. Cancel any still live at your broker."
+- `order-cancelled` (log kind `order-cancelled`, after a cancel on the web, [cancelling an order](engine-morning.md#cancelling-an-order)): "🚫 Cancelled: {kind} bucket {bucket} — {reason} ({price})", the kind as stored (`sell_loc`) and the reason `reason-broker-filled` "filled elsewhere at broker", `reason-strategy-change` "strategy change", `reason-stale-price` "price no longer valid" or `reason-other` "other".
+- `run-closed-orders-cancelled` (log kind `run-closed-orders-cancelled`, after a close that cancelled at least one open order, once per closed run, [cancelling an order](engine-morning.md#cancelling-an-order)): "🚫 Run #{id} {ticker} closed. Open orders cancelled here: {count}. Cancel any still live at your broker."
 - `sibling-cancelled`: "⚠️ Run #{id} {ticker}: cancel bucket {bucket} {leg} (${limit}) at your broker — the other leg already filled, so this order is no longer needed."; `sibling-cancelled-market` the same without the limit.
 - `buy-removed-cancelled`: "⚠️ Run #{id} {ticker}: cancel bucket {bucket} {leg} (${limit}) at your broker — the buy it was placed for was deleted, so this order is no longer needed."; `buy-removed-cancelled-market` without the limit.
 - `sell-attributed`: "ℹ️ Run #{id} {ticker}: sell {shares} sh @ ${price} was booked to {chosen}. Also possible: {alts}. {why}"; a leg reads "bucket {bucket} {leg} (${limit}, ${distance} away)" (`sell-attributed-alt`), "bucket {bucket} {leg} (${limit}, ${distance} from the order price)" when `order-price` decided (`sell-attributed-alt-order-price`), "bucket {bucket} {leg} (${limit}, {legShares} sh)" when `ordered-shares` decided (`sell-attributed-alt-limit`; a market sell "bucket {bucket} {leg} ({legShares} sh)", `sell-attributed-alt-market-shares`) or, for a market sell otherwise, "bucket {bucket} {leg}" (their order and separator: [the attribution notice](booking-orders.md#the-attribution-notice)); `{why}` is `sell-attributed-why-<rule>` (one sentence per rule: the limit nearest the order price, which it names as `${orderPrice}`, the ordered quantity, named as `{orderedShares} sh`, the bucket holding exactly {shares} shares, the price nearest the fill price, the bucket bought earliest).
@@ -60,7 +60,7 @@ Which lines come, and when, is [what Telegram says about a capture](capture.md#w
 - Tests: `apps/server/test/wire-capture-photo.test.ts`, `apps/server/test/capture-replies.test.ts`
 
 ## Yes and No
-The Yes and No buttons ([Telegram Yes and No](capture.md#telegram-yes-and-no)) sit in one row (`buildPendingKeyboard`) and stay on the message. The bot hands every press that is none of `cs:`, `sc:`, `ib:` and `sp:` to `onConfirm`, after the parked-photo check ([a chat with a parked photo answers nothing else](../../shared/capture-and-bot.md#a-chat-with-a-parked-photo-answers-nothing-else)); data that is not `yes:` or `no:` with a canonical id gets no reply. What a press does: [Telegram Yes and No](capture.md#telegram-yes-and-no). The answers: `booked` "Booked {ticker} {side} {shares} sh @ ${price} on {date} into bucket {bucket}" (`booked-no-bucket` without the bucket); `rejected-line` "Rejected — fill discarded."; a refusal `confirm-err-<code>`, such as `confirm-err-already-handled` "Already handled — this fill was already confirmed or rejected.", `confirm-err-choose-bucket` "The tracker cannot tell which bucket sold this — choose the bucket in the web app's Pending view." or `confirm-err-ticker-mismatch` "Ticker does not match the run — tap No to reject this fill, then re-capture.", `confirm-err-run-closed` "This run is closed: its fills can no longer be booked. Tap No to reject this fill." ([a closed run is a record](edits.md#a-closed-run-is-a-record)); any code without a line `confirm-err-unknown` "Could not confirm this fill ({code})."
+The Yes and No buttons ([Telegram Yes and No](capture-confirm.md#telegram-yes-and-no)) sit in one row (`buildPendingKeyboard`) and stay on the message. The bot hands every press that is none of `cs:`, `sc:`, `ib:` and `sp:` to `onConfirm`, after the parked-photo check ([a chat with a parked photo answers nothing else](../../shared/capture-and-bot.md#a-chat-with-a-parked-photo-answers-nothing-else)); data that is not `yes:` or `no:` with a canonical id gets no reply. What a press does: [Telegram Yes and No](capture-confirm.md#telegram-yes-and-no). The answers: `booked` "Booked {ticker} {side} {shares} sh @ ${price} on {date} into bucket {bucket}" (`booked-no-bucket` without the bucket); `rejected-line` "Rejected — fill discarded."; a refusal `confirm-err-<code>`, such as `confirm-err-already-handled` "Already handled — this fill was already confirmed or rejected.", `confirm-err-choose-bucket` "The tracker cannot tell which bucket sold this — choose the bucket in the web app's Pending view." or `confirm-err-ticker-mismatch` "Ticker does not match the run — tap No to reject this fill, then re-capture.", `confirm-err-run-closed` "This run is closed: its fills can no longer be booked. Tap No to reject this fill." ([a closed run is a record](edits.md#a-closed-run-is-a-record)); any code without a line `confirm-err-unknown` "Could not confirm this fill ({code})."
 - Code: `packages/telegram/src/bot.ts` (`createBot`, `buildPendingKeyboard`), `apps/server/src/wire/capture-confirm.ts` (`onConfirm`, `CONFIRM_ERROR_KEYS`)
 - Tests: `apps/server/test/wire-capture-confirm.test.ts`, `apps/server/test/capture-route-closed.test.ts`, `packages/telegram/test/bot.test.ts`
 

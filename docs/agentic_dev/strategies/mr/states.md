@@ -23,9 +23,9 @@ stateDiagram-v2
 | `closed` | (none) | `PATCH` answers 409 `invalid transition`; bulk-status skips it | `RUN_TRANSITIONS` |
 
 What each status means for mean reversion:
-- `active`: the 07:30 morning pipeline plans it (orders, ages, digest: [the morning pipeline](engine.md#the-morning-pipeline)); a screenshot handed in for the strategy `mr` can land on it ([how a screenshot reaches an MR run](capture.md#how-a-screenshot-reaches-an-mr-run)); `/status` lists it.
+- `active`: the 07:30 morning pipeline plans it (orders, ages, digest: [the morning pipeline](engine-morning.md#the-morning-pipeline)); a screenshot handed in for the strategy `mr` can land on it ([how a screenshot reaches an MR run](capture.md#how-a-screenshot-reaches-an-mr-run)); `/status` lists it.
 - `paused`: not planned, so no order is written and its stored ages do not move (they move only when a morning plans the run, when a buy opens a bucket ([a buy](booking.md#a-buy)) or when a rebuild runs, [the state follows the fill history](booking.md#the-state-follows-the-fill-history); every one of them stores the trading-day age since the buy date, so the first morning after a resume finds the right age; the readers show today's ages meanwhile, [Ages and the forced exit](engine.md#ages-and-the-forced-exit)); it is no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job still count it.
-- `closed`: not planned and no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job all leave it out; final. The close cancels the run's open orders ([cancelling an order](engine.md#cancelling-an-order)), and every owner write on its books is refused ([a closed run is a record](edits.md#a-closed-run-is-a-record)).
+- `closed`: not planned and no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job all leave it out; final. The close cancels the run's open orders ([cancelling an order](engine-morning.md#cancelling-an-order)), and every owner write on its books is refused ([a closed run is a record](edits.md#a-closed-run-is-a-record)).
 - Active and paused: a pinned screenshot reaches the run, and fills, pending confirms, corrections, the pool, the gaps and the cut-loss can be written. Pausing cancels no order: an open one rolls to `stale` the next morning. Closed: only Reject, a correction's dismiss and the gaps and cut-loss edit remain ([a closed run is a record](edits.md#a-closed-run-is-a-record)).
 - Code: `apps/server/src/http/routes/runs-status.ts` (`RUN_STATUSES_SERVER`, `runsStatusRouter`), `apps/server/src/domain/run-transitions.ts` (`RUN_TRANSITIONS`), `apps/server/src/db/repos-mr-runs.ts` (`getMrRunRepos`, `updateStatus`, `updateStatusMany`), `apps/server/src/pipeline/day.ts` (`runMorningPipeline`), `apps/server/src/wire/capture-status.ts` (`onStatus`), `apps/server/src/wire/capture-route.ts` (`activeCandidates`)
 - Tests: `apps/server/test/http-runs.test.ts`, `apps/server/test/day.test.ts`
@@ -80,13 +80,13 @@ stateDiagram-v2
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
 | (none) | `open` | the morning plan writes the day's orders, dated today, with the aged state in one transaction | `planRun`, `saveStateWithOrders` |
-| `open` | `stale` | the next morning's roll: every `open` order dated before today ([stale orders](engine.md#stale-orders)) | `rollStale`, `markStale` |
+| `open` | `stale` | the next morning's roll: every `open` order dated before today ([stale orders](engine-morning.md#stale-orders)) | `rollStale`, `markStale` |
 | `open` or `stale` | `filled` | a buy booked on its date flips the run's first `buy_loc` of that date; a sell that empties its bucket flips the order it was attributed to ([the order that flips](booking-orders.md#the-order-that-flips)) | `bookUnlocked`, `retireLegs` |
-| `open` | `cancelled` | the owner's cancel with a reason ([cancelling an order](engine.md#cancelling-an-order)) | `cancelOrder` |
-| `open` | `cancelled` | the run is closed: every `open` order of the run, on any date, reason `strategy-change` ([cancelling an order](engine.md#cancelling-an-order)) | `cancelOpenOrders` |
+| `open` | `cancelled` | the owner's cancel with a reason ([cancelling an order](engine-morning.md#cancelling-an-order)) | `cancelOrder` |
+| `open` | `cancelled` | the run is closed: every `open` order of the run, on any date, reason `strategy-change` ([cancelling an order](engine-morning.md#cancelling-an-order)) | `cancelOpenOrders` |
 | `open` or `stale` | `cancelled` | a sell, an edit or a delete empties the order's bucket: reason `broker-filled` after a sell, `other` after a removed buy ([retiring the legs](booking.md#retiring-the-legs-of-an-emptied-bucket)) | `retireLegs` |
 
-A partial sell leaves its order as it was ([a partial sell](booking.md#a-partial-sell)). Two columns ride along and are not states: `cancel_reason` (`broker-filled`, `strategy-change`, `stale-price` or `other`, `CANCEL_REASONS`) and `reported_at` (set once the digest that named the stale order as unconfirmed was recorded, [the unconfirmed-orders line](engine.md#the-unconfirmed-orders-line)).
+A partial sell leaves its order as it was ([a partial sell](booking-sells.md#a-partial-sell)). Two columns ride along and are not states: `cancel_reason` (`broker-filled`, `strategy-change`, `stale-price` or `other`, `CANCEL_REASONS`) and `reported_at` (set once the digest that named the stale order as unconfirmed was recorded, [the unconfirmed-orders line](engine-morning.md#the-unconfirmed-orders-line)).
 - Code: `apps/server/src/db/schema.ts` (`mrOrders`), `apps/server/src/domain/repo-types.ts` (`OrderStatus`, `OrderKind`), `apps/server/src/domain/order-ops.ts` (`rollStale`, `cancelOrder`, `cancelOpenOrders`, `CANCEL_REASONS`), `apps/server/src/domain/retire-legs.ts` (`retireLegs`), `apps/server/src/domain/booking.ts` (`bookUnlocked`)
 - Tests: `apps/server/test/booking.test.ts`, `apps/server/test/retire-legs.test.ts`, `apps/server/test/http-orders.test.ts`
 
@@ -105,8 +105,8 @@ stateDiagram-v2
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
 | (none) | `pending` | a fill the dedup found fresh ([the pending row](capture.md#the-pending-row)) | `ingestCapture` |
-| `pending` | `confirmed` | a confirm booked through the one booking path ([confirming a pending fill](capture.md#confirming-a-pending-fill)); a booking refusal leaves it `pending` | `confirmPendingFill`, `bookUnlocked` |
-| `pending` | `rejected` | a reject ([rejecting a pending fill](capture.md#rejecting-a-pending-fill)) | `rejectPendingFill` |
+| `pending` | `confirmed` | a confirm booked through the one booking path ([confirming a pending fill](capture-confirm.md#confirming-a-pending-fill)); a booking refusal leaves it `pending` | `confirmPendingFill`, `bookUnlocked` |
+| `pending` | `rejected` | a reject ([rejecting a pending fill](capture-confirm.md#rejecting-a-pending-fill)) | `rejectPendingFill` |
 
 Flags, not states: `needsBucket`, `dateAfterToday`, `mergeHint` and a substituted date ([flags on a pending row](capture.md#flags-on-a-pending-row)). A `pending` row counts against a re-read of the same trades; a `rejected` one does not ([duplicates and conflicts](capture.md#duplicates-and-conflicts)). `fee_override` (`none`, `cleared`, `set`; null while pending, for a reject and for a row decided before the column existed) says how the confirm treated the fee.
 - Code: `apps/server/src/db/schema.ts` (`mrPendingFills`), `apps/server/src/domain/repo-types.ts` (`PendingStatus`, `FeeOverrideKind`), `apps/server/src/db/repos.ts` (`decide`), `apps/server/src/domain/confirm-pending.ts` (`confirmPendingFill`, `rejectPendingFill`)
@@ -142,7 +142,7 @@ stateDiagram-v2
 | `parsed`, a predicate true | `parsed`, both false | its last `pending` row confirmed or rejected and no `open` correction of it left | `confirmPendingFill`, `rejectPendingFill`, `applyCorrection`, `dismissCorrection` |
 | both false | by the new read | the same screenshot again: the row is reused and its status written again (`parsed` or `unparseable`), `bookedEarlier` when it has a `confirmed` row ([the capture row and a re-sent screenshot](capture.md#the-capture-row-and-a-re-sent-screenshot)) | `claimCapture` |
 
-The life of the image (kept or deleted with the last decision) is [the MR side of vision review](capture.md#the-mr-side-of-vision-review).
+The life of the image (kept or deleted with the last decision) is [the MR side of vision review](capture-confirm.md#the-mr-side-of-vision-review).
 - Code: `apps/server/src/db/schema.ts` (`captures`), `apps/server/src/domain/repo-types.ts` (`CaptureStatus`), `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/db/repos.ts` (`hasLiveForCapture`, `hasOpenForCapture`), `apps/server/src/domain/booking.ts` (`ingestCapture`)
 - Tests: `apps/server/test/capture-claim.test.ts`, `apps/server/test/booking-capture-reupload.test.ts`
 
@@ -203,16 +203,16 @@ stateDiagram-v2
 | `mr_fills.side`, `mr_pending_fills.side`, `mr_fill_corrections.side` | `buy`, `sell` | VARCHAR typed `'buy' \| 'sell'` |
 | `mr_pending_fills.status` | `pending`, `confirmed`, `rejected` | [a pending fill](#a-pending-fill) |
 | `mr_pending_fills.fee_override` | `none`, `cleared`, `set`, null | how the confirm treated the fee |
-| `mr_vision_reviews.outcome` | `confirmed`, `rejected` | [the MR side of vision review](capture.md#the-mr-side-of-vision-review) |
+| `mr_vision_reviews.outcome` | `confirmed`, `rejected` | [the MR side of vision review](capture-confirm.md#the-mr-side-of-vision-review) |
 | `mr_fill_corrections.status` | `open`, `applied`, `dismissed` | [a correction](#a-correction) |
 | `captures.status` | `parsed`, `unparseable` written; `pending`, `duplicate`, `confirmed` in the enum | [a screenshot's capture row](#a-screenshots-capture-row) |
 | `mr_ledger.kind` | the kinds of [the state follows the fill history](booking.md#the-state-follows-the-fill-history) | VARCHAR(32); an `adjust` row's `ref.reason` values are listed there too |
 | `mr_sim_runs.draft` | true, false | [a simulation](#a-simulation) |
 | `CaptureOutcome` | `duplicate`, `rejected`, `{ pending }`, `{ pending, conflicts }`, `{ conflicts }` | what a take-in did ([what Telegram says about a capture](capture.md#what-telegram-says-about-a-capture)) |
 | `ConflictCorrection.status` | `open`, `dismissed`, `fill-gone` | what a conflict with a booked fill did |
-| `SellOrderType` | `target`, `stop`, `market`, `unknown` | [a sell's order type](booking.md#a-sells-order-type) |
+| `SellOrderType` | `target`, `stop`, `market`, `unknown` | [a sell's order type](booking-sells.md#a-sells-order-type) |
 | `AttributionRule` | `order-price`, `ordered-shares`, `shares`, `price`, `older` | [the attribution notice](booking-orders.md#the-attribution-notice) |
-| `MorningResult` | `weekend`, `closed`, `conflict`, `data-error`, `sent` | [the morning pipeline](engine.md#the-morning-pipeline) |
+| `MorningResult` | `weekend`, `closed`, `conflict`, `data-error`, `sent` | [the morning pipeline](engine-morning.md#the-morning-pipeline) |
 | `SimEvent` | `fill`, `skipped` (reason `stop-preempted` or `insufficient-cash`) | [the fill model](sim.md#the-fill-model) |
 - Code: `apps/server/src/db/schema.ts` (`strategyRuns`, `mrBuckets`, `mrOrders`, `mrFills`, `mrPendingFills`, `mrVisionReviews`, `mrFillCorrections`, `captures`, `mrLedger`, `mrSimRuns`), `apps/server/src/domain/repo-types.ts` (`FillSource`, `CaptureStatus`, `FeeOverrideKind`), `apps/server/src/domain/booking.ts` (`CaptureOutcome`), `apps/server/src/domain/capture-dedup.ts` (`ConflictCorrection`), `apps/server/src/domain/order-type.ts` (`SellOrderType`), `apps/server/src/domain/sell-match.ts` (`AttributionRule`), `apps/server/src/pipeline/day.ts` (`MorningResult`), `apps/server/src/sim/sim.ts` (`SimEvent`)
 - Tests: `apps/server/test/db-mr-split.test.ts`
