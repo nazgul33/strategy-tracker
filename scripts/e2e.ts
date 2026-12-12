@@ -10,8 +10,8 @@
  * endpoint on 127.0.0.1). Bars, closes and the calendar cross-check are injected —
  * nothing here touches Yahoo or howmanytradingdays.com.
  *
- * Flow: scratch DB st_e2e_<ts> (created + always dropped) → migrations → login
- * through the real Hono app → seeded run create → photo capture through
+ * Flow: scratch DB st_e2e_<ts> (created + always dropped) → migrations → the opening (scripts/e2e-mr-opening.ts):
+ * login through the real Hono app → seeded run create → photo capture through
  * wire/capture against a fake vision model → duplicate guard → HTTP pending
  * confirm → state asserts → morning digest (+ cut-loss stops) → web viewmodels → stop-fill booking →
  * order-type attribution + future-dated fills → moving a sell between buckets + a buy into a chosen bucket → sim drafts (cached bars) → screenshot retention + vision review → web screenshot upload → deterministic sim → Value Rebalancing → VR screenshots →
