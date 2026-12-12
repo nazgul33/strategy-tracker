@@ -3,6 +3,7 @@
 import type { IbSettingsCheckDto } from '../../api.ib.types';
 import { useT } from '../../i18n';
 import { Button } from '../ui';
+import type { IbSettingsBody } from './ibSettingsBody';
 import { reverseInputText } from './reverseText';
 
 type Wording = 'ib.reverseChoice.enters' | 'ib.reverseChoice.leaves' | 'ib.reverseChoice.entersSettings' | 'ib.reverseChoice.leavesSettings';
@@ -11,7 +12,7 @@ type Wording = 'ib.reverseChoice.enters' | 'ib.reverseChoice.leaves' | 'ib.rever
  * The threshold is named only when it alone caused the flip: the check says that dating the change the next trading day avoids it
  * (`deferrable`) and the save does not carry the price-trigger box. Otherwise the new settings as a whole did.
  */
-export function reverseChoiceWording(check: IbSettingsCheckDto, body: object): Wording {
+export function reverseChoiceWording(check: IbSettingsCheckDto, body: Partial<IbSettingsBody>): Wording {
   const byThreshold = check.deferrable === true && !('reverseOnPrice' in body);
   if (check.flip === 'enters') return byThreshold ? 'ib.reverseChoice.enters' : 'ib.reverseChoice.entersSettings';
   return byThreshold ? 'ib.reverseChoice.leaves' : 'ib.reverseChoice.leavesSettings';
@@ -27,7 +28,7 @@ export function IbReverseChoice({
 }: {
   check: IbSettingsCheckDto;
   /** The save's body, which says whether the price-trigger box is part of it. */
-  body: object;
+  body: Partial<IbSettingsBody>;
   busy: boolean;
   onNow: () => void;
   onNext: () => void;
