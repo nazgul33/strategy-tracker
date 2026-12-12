@@ -1,11 +1,11 @@
 /**
- * Demo seed: a database of nine Infinite Buying runs to look at in a browser, built with the real jobs and routes, so that every page of the
+ * Demo seed: a database of ten Infinite Buying runs to look at in a browser, built with the real jobs and routes, so that every page of the
  * assumed-fills, screenshot-intake and candle-health features has something to show. Not part of the tests; the operator smoke (scripts/e2e.ts) is the check.
  *
  *   bun scripts/demo-seed.ts [database] [--at <ISO instant>]      (from the repository root; MariaDB container st-mariadb-test on 127.0.0.1:3307)
  *
  * `database` defaults to st_demo_ib and must start with st_demo_: the script drops and recreates that database (no other one is touched),
- * applies the migrations, seeds the runs on fake tickers DEMOA..DEMOI over the trading days that end "today" (New York), verifies them through
+ * applies the migrations, seeds the runs on fake tickers DEMOA..DEMOJ over the trading days that end "today" (New York), verifies them through
  * the in-process HTTP app and prints a table. The database stays for a server to be started against it.
  *   A  take-profit and a buy on one day, assumed     B  three kinds of days, one flagged     C  the cycle looks finished (assumed sell-out)
  *   D  many unsettled days                           E  closed with a day to settle           F  assumes from a later day
@@ -13,6 +13,7 @@
  *      upload sends a sample picture), and one kept screenshot with an edited, confirmed fill and a rejected one (Vision review page)
  *   H  blocked by a split the calendar lists for today (1 : 10), with a second entry five trading days ahead
  *   I  an early take-profit seen by a pre-market candle of today
+ *   J  a take-profit filled after the close (seen by a post-market candle) and booked
  *   and the states: DEMOX held for changed prices, DEMOY failing, and a refused split calendar read (twelve keys, unanswered)
  *
  * Without `--at` the real clock is used and the script refuses after 16:00 New York and on a day the market is closed, because then the real
@@ -35,7 +36,7 @@ import type { VisionFill } from './e2e-ctx'
 import { check, checkCount, type Made, type Shared } from './demo-seed-kit'
 import { storyG } from './demo-seed-capture'
 import { storyA, storyB, storyC, storyD, storyE, storyF } from './demo-seed-runs'
-import { seedStates, storyH, storyI, verifySplits } from './demo-seed-splits'
+import { seedStates, storyH, storyI, storyJ, verifySplits } from './demo-seed-splits'
 import { describe, verify } from './demo-seed-verify'
 
 const PARENT_URL = 'mysql://root:test@127.0.0.1:3307/'
@@ -159,7 +160,7 @@ async function main(): Promise<void> {
     const s: Shared = { db, repos, http, c: { ok: check, req, token }, sent, today, at: instant, P, upload }
 
     const made: Made[] = []
-    for (const story of [storyA, storyB, storyC, storyD, storyE, storyF, storyG, storyH, storyI]) {
+    for (const story of [storyA, storyB, storyC, storyD, storyE, storyF, storyG, storyH, storyI, storyJ]) {
       const m = await story(s)
       made.push(m)
       console.log(`  seeded ${m.label}: #${m.id} ${m.name}`)
