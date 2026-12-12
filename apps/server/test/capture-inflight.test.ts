@@ -81,9 +81,18 @@ describe('the capture route counts a screenshot while it is read and taken in', 
     expect(r.inflight.count()).toBe(0)
   })
 
-  test('a throwing read still ends it', async () => {
-    const r = routed((async () => { throw new Error('boom') }) as unknown as typeof fetch)
-    await r.run().catch(() => {})
-    expect(r.inflight.count()).toBe(0)
+  test('a failure that makes the route reject still ends it', async () => {
+    const inflight = makeCaptureInflight()
+    const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
+    const route = makeCaptureRouting({
+      repos: fakes.repos,
+      vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'settings' },
+      getVisionApiKey: async () => { throw new Error('settings down') },
+      today: () => '2026-11-10',
+      fetchImpl: visionFetch as unknown as typeof fetch,
+      inflight,
+    })
+    await expect(route({ image: { base64: PNG_B64, mime: 'image/png' }, pinnedRunId: null, strategy: 'mr' }, async () => {})).rejects.toThrow('settings down')
+    expect(inflight.count()).toBe(0)
   })
 })

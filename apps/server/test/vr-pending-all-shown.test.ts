@@ -148,6 +148,53 @@ describe('confirmAllVrPending: a shown entry counts on the day and side it was s
   })
 })
 
+describe('confirmAllVrPending: shown records and own confirmed rows together', () => {
+  test('a confirmed row protects a different equal fill, not the shown one twice', async () => {
+    const t = await setup()
+    await seedCycle(t.s, t.id)
+    const shownFill = await seedFill(t.s, t.id, 'buy', 10, 451_500n, 0, DAY)
+    const confirmedRow = await t.seed({ captureId: 8, shares: 10, price: 451_500n })
+    await confirmVrPending(t.run, confirmedRow, t.deps)
+    const bookedByRow = t.s.f.vr.fills.find((f) => f.id !== shownFill)!.id
+    await showed(t, 8, { fillId: shownFill })
+    await t.seed({ captureId: 8, shares: 6, price: 443_900n })
+    expect(await press(t)).toEqual({ confirmed: 1, replaced: 0, ...ZEROS })
+    expect(t.s.f.vr.fills.map((f) => f.id)).toEqual(expect.arrayContaining([shownFill, bookedByRow]))
+    expect(t.s.f.vr.fills).toHaveLength(3)
+  })
+
+  test('with a third equal fill the confirmed row still protects only one of the unshown ones', async () => {
+    const t = await setup()
+    await seedCycle(t.s, t.id)
+    const shownFill = await seedFill(t.s, t.id, 'buy', 10, 451_500n, 0, DAY)
+    const extra = await seedFill(t.s, t.id, 'buy', 10, 451_500n, 0, DAY)
+    const confirmedRow = await t.seed({ captureId: 8, shares: 10, price: 451_500n })
+    await confirmVrPending(t.run, confirmedRow, t.deps)
+    await showed(t, 8, { fillId: shownFill })
+    await t.seed({ captureId: 8, shares: 6, price: 443_900n })
+    expect(await press(t)).toEqual({ confirmed: 1, replaced: 1, ...ZEROS })
+    expect(t.s.f.vr.fills.map((f) => f.id)).toContain(shownFill)
+    expect(t.s.f.vr.fills).toHaveLength(3)
+    expect(t.s.f.vr.fills.filter((f) => f.id === extra || f.source === 'capture')).toHaveLength(2)
+  })
+
+  test('shown records before the cycle start or after today are ignored', async () => {
+    const t = await setup()
+    await seedCycle(t.s, t.id)
+    const BEFORE = '2026-10-30', AFTER = '2026-11-11'
+    const early = await seedFill(t.s, t.id, 'buy', 4, 451_500n, 0, BEFORE)
+    const late = await seedFill(t.s, t.id, 'buy', 4, 451_500n, 0, AFTER)
+    await showed(t, 20, { fillId: early, filledOn: BEFORE })
+    await showed(t, 20, { fillId: late, filledOn: AFTER })
+    const old = await t.seed({ captureId: 7, shares: 3, price: 443_900n })
+    const early1 = await t.seed({ captureId: 8, shares: 2, price: 443_900n, filledOn: BEFORE })
+    const late1 = await t.seed({ captureId: 8, shares: 2, price: 443_900n, filledOn: AFTER })
+    expect(await press(t)).toEqual({ confirmed: 1, replaced: 0, ...ZEROS, skippedOutsideCycle: 1, skippedFuture: 1 })
+    expect([await t.status(old), await t.status(early1), await t.status(late1)]).toEqual(['confirmed', 'pending', 'pending'])
+    expect(t.s.f.vr.fills.map((f) => f.id)).toEqual(expect.arrayContaining([early, late]))
+  })
+})
+
 describe('confirmAllVrPending: the identity of a booked row', () => {
   test('a fill booked by Confirm all keeps the row\'s order type, ordered shares, order time and order price', async () => {
     const t = await setup()

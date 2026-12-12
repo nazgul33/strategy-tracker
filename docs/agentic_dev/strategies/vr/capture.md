@@ -58,7 +58,7 @@ A screenshot fill is *identified* when its date, order type (주문구분), orde
 
 A kept row stores the identity it read (`order_type`, `ordered_shares`, `order_time`; null when not read) and [confirming](#confirming-a-row) copies it to the fill, so a later screenshot matches the booked fill exactly. Confirm all reads the shown records ([Confirm all](confirm-all.md#confirm-all)).
 - Code: `apps/server/src/domain/vr/capture-identity.ts` (`matchVrCapture`, `fillIdentity`, `entryIdentity`), `apps/server/src/domain/vr/capture-match.ts` (`matchVrFillsUsing`, `VrNoDrop`), `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`), `apps/server/src/db/repos-vr.ts` (`insertCapture`)
-- Tests: `apps/server/test/vr-capture-match-identity.test.ts`, `apps/server/test/vr-capture.test.ts`
+- Tests: `apps/server/test/vr-capture-match-identity.test.ts`, `apps/server/test/vr-capture-identity.test.ts`
 - Spec: `docs/superpowers/decisions/2026-12-12-vr-fixes.md` (Addendum A, R13, R14, R16)
 
 ## Waiting rows

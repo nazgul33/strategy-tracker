@@ -102,7 +102,11 @@ export function matchVrFillsUsing(existing: readonly VrExisting[], incoming: rea
   const coveredLots = (): Set<string> => {
     const unknown = new Map<string, number>(), limit = new Map<string, number>()
     for (const x of all) if (x.out === undefined && x.op === null && !x.market) unknown.set(lot(x), (unknown.get(lot(x)) ?? 0) + 1)
-    for (const e of entries) if (!e.used && e.orderPrice !== null) limit.set(lot({ ...e, date: e.filledOn }), (limit.get(lot({ ...e, date: e.filledOn })) ?? 0) + 1)
+    for (const e of entries) {
+      if (e.used || e.orderPrice === null) continue
+      const k = lot({ ...e, date: e.filledOn })
+      limit.set(k, (limit.get(k) ?? 0) + 1)
+    }
     return new Set([...unknown].filter(([k, n]) => n >= (limit.get(k) ?? 0)).map(([k]) => k))
   }
   let covered = new Set<string>()

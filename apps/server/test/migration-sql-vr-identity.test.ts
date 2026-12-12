@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { fileURLToPath } from 'node:url'
 
-export const THE_COLLATION = 'ALTER TABLE `vr_idempotency_keys` MODIFY COLUMN `idem_key` varchar(64) COLLATE ascii_bin NOT NULL;'
+const THE_COLLATION = 'ALTER TABLE `vr_idempotency_keys` MODIFY COLUMN `idem_key` varchar(64) COLLATE ascii_bin NOT NULL;'
 
 describe('VR identity migration', () => {
   const migrationsDir = fileURLToPath(new URL('../db/migrations/', import.meta.url))
@@ -44,6 +44,7 @@ describe('VR identity migration', () => {
 
   test('0049 makes the idempotency key case-sensitive with a hand-written statement, which regenerating the migration would drop', async () => {
     const { text, stmts } = await statements()
+    expect(stmts).toHaveLength(10)
     expect(stmts).toContain(THE_COLLATION)
     expect(stmts.at(-1)).toBe(THE_COLLATION)
     expect(text).not.toMatch(/DROP|RENAME/i)
