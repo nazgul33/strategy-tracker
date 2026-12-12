@@ -121,14 +121,16 @@ describe('http: the VR split gates answer 409', () => {
     expect(s.f.vr.fills).toHaveLength(0)
   })
 
-  test('POST pending confirm-all on a held run lists split-held in refused; a pre-split row books', async () => {
+  test('POST pending confirm-all on a held run: 409 split-held for the whole press, the rows stay pending', async () => {
     const s = await seed()
     const held = await s.pend()
     const before = await s.pend({ filledOn: '2026-12-07', captureId: 8 })
-    const res = await s.req('POST', `${s.base}/pending/confirm-all`)
-    expect(res.status).toBe(200)
-    expect(res.body).toMatchObject({ confirmed: 1, refused: [{ id: held, error: 'split-held' }] })
-    expect((await s.f.repos.vrPendingRepo.get(s.runId, before))!.status).toBe('confirmed')
+    const preview = (await s.req('GET', `${s.base}/pending/confirm-all`)).body
+    const seen = { rowIds: preview.book.map((r: { id: number }) => r.id), replaceFillIds: [] }
+    expect(seen.rowIds).toHaveLength(2)
+    expect(await s.req('POST', `${s.base}/pending/confirm-all`, { seen })).toEqual(SPLIT_HELD)
+    expect([(await s.f.repos.vrPendingRepo.get(s.runId, held))!.status, (await s.f.repos.vrPendingRepo.get(s.runId, before))!.status]).toEqual(['pending', 'pending'])
+    expect(s.f.vr.fills).toHaveLength(0)
   })
 
   test('POST pending confirm after an answer: a pre-split row is split-answered, a later one books', async () => {

@@ -1,15 +1,23 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
-import { confirmAllVrPending, confirmVrPending, editVrPending, listVrPending, rejectVrPending, type VrPendingDeps } from '../../domain/vr/pending'
+import { confirmAllVrPending, confirmVrPending, editVrPending, listVrPending, previewVrConfirmAll, rejectVrPending, type VrConfirmAllDeps, type VrConfirmAllSeen } from '../../domain/vr/pending'
 import { vrRouteHelpers } from './vr-entries'
+
+const isIds = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => Number.isInteger(x))
+
+/** A body without a well-formed `seen` is read as no list seen: the press is refused as changed. */
+function readSeen(v: any): VrConfirmAllSeen | null {
+  return isIds(v?.rowIds) && isIds(v?.replaceFillIds) ? { rowIds: v.rowIds, replaceFillIds: v.replaceFillIds } : null
+}
 
 export function vrPendingRouter(deps: HttpDeps): Hono {
   const r = new Hono()
-  const pendingDeps = (): VrPendingDeps => ({ repos: deps.repos, today: deps.today() })
+  const pendingDeps = (): VrConfirmAllDeps => ({ repos: deps.repos, today: deps.today() })
   const { readBody, runRoute, entryRoute } = vrRouteHelpers(deps)
 
   r.get('/runs/:id/pending', runRoute(async (c, run) => c.json(jsonBig(await listVrPending(run, pendingDeps())))))
-  r.post('/runs/:id/pending/confirm-all', runRoute(async (c, run) => c.json(jsonBig(await confirmAllVrPending(run, pendingDeps())))))
+  r.get('/runs/:id/pending/confirm-all', runRoute(async (c, run) => c.json(jsonBig(await previewVrConfirmAll(run, pendingDeps())))))
+  r.post('/runs/:id/pending/confirm-all', runRoute(async (c, run) => c.json(jsonBig(await confirmAllVrPending(run, pendingDeps(), readSeen((await readBody(c))?.seen))))))
   r.put('/runs/:id/pending/:pid', entryRoute(async (c, run, pid) => {
     await editVrPending(run, pid, await readBody(c), pendingDeps())
     return c.body(null, 204)

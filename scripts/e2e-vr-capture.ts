@@ -35,6 +35,11 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
     c.ok(res.status === 201, `POST /api/vr/runs ${ticker} -> 201`)
     return ((await jsonOf(res)) as { id: number }).id
   }
+  // Confirm all as the owner presses it: the preview first, then the press with the ids the preview listed.
+  const confirmAll = async (id: number) => {
+    const preview = (await jsonOf(await call('GET', `/vr/runs/${id}/pending/confirm-all`))) as { book: { id: number }[]; replace: { id: number }[] }
+    return call('POST', `/vr/runs/${id}/pending/confirm-all`, { seen: { rowIds: preview.book.map((r) => r.id), replaceFillIds: preview.replace.map((f) => f.id) } })
+  }
   const openingBuy = async (id: number, shares: number): Promise<void> => {
     const res = await call('POST', `/vr/runs/${id}/fills`, { side: 'buy', shares, price: '180.00', fee: '0.50', filledOn: today })
     c.ok(res.status === 201, `POST /api/vr/runs/${id}/fills opening buy ${shares} sh @ 180.00 -> 201`)
@@ -145,14 +150,19 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   const next = await upload([{ side: 'buy', ticker: 'VRCA', shares: rung2.shares, price: formatUsd(BigInt(rung2.price)), date: today, orderPrice: formatUsd(BigInt(rung2.price)) }],
     pngOf('e2e-vr-capture-a3', 'vr-a3.png'), a)
   c.ok(JSON.stringify(next) === outcomeOf(a, 'VRCA', { waiting: 1, dropped: 0, possibleDuplicates: 0 }), `a second screenshot of the day with the next rung's fill -> waiting 1, not marked: ${JSON.stringify(next)}`)
-  const allA = await call('POST', `/vr/runs/${a}/pending/confirm-all`, {})
-  c.ok(allA.status === 200 && JSON.stringify(await jsonOf(allA)) === JSON.stringify({ confirmed: 1, refused: [], skippedDuplicates: 0, skippedUndated: 0 }), 'confirm all books it: confirmed 1')
-  c.ok((await detail(a)).books.shares === 288 + rung2.shares, `VRCA holds ${288 + rung2.shares} sh`)
-  const misread = await upload([{ side: 'buy', ticker: 'VRCA', shares: rung.shares, price: formatUsd(rungPrice - 100n), date: today, orderPrice: formatUsd(rungPrice) }],
+  const buysToday = (await fillsOf(a)).filter((f) => f.side === 'buy' && f.filledOn === today)
+  c.ok(buysToday.length === 3, `VRCA has 3 buys dated today before Confirm all: the opening buy, the rung fill and the edited fill (got ${buysToday.length})`)
+  const kept = 288 - buysToday.reduce((n, f) => n + f.shares, 0)
+  const allA = await confirmAll(a)
+  c.ok(allA.status === 200 && JSON.stringify(await jsonOf(allA)) === JSON.stringify({ confirmed: 1, replaced: 3, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0 }),
+    'confirm all books it and replaces the three buys of that day: confirmed 1, replaced 3')
+  c.ok((await detail(a)).books.shares === kept + rung2.shares, `VRCA holds ${kept + rung2.shares} sh: the screenshot is the truth for its day and side`)
+  const rung2Price = BigInt(rung2.price)
+  const misread = await upload([{ side: 'buy', ticker: 'VRCA', shares: rung2.shares, price: formatUsd(rung2Price - 100n), date: today, orderPrice: formatUsd(rung2Price) }],
     pngOf('e2e-vr-capture-a4', 'vr-a4.png'), a)
-  c.ok(JSON.stringify(misread) === outcomeOf(a, 'VRCA', { waiting: 1, dropped: 0, possibleDuplicates: 1 }), `a fill with the booked rung fill's order price and another price -> marked: ${JSON.stringify(misread)}`)
+  c.ok(JSON.stringify(misread) === outcomeOf(a, 'VRCA', { waiting: 1, dropped: 0, possibleDuplicates: 1 }), `a fill with the booked second rung fill's order price and another price -> marked: ${JSON.stringify(misread)}`)
   const [marked] = await pendingOf(a)
-  c.ok(marked?.dupPrice === rung.price && marked.orderPrice === rung.price, `it cites ${rung.price} and carries order price ${rung.price}`)
+  c.ok(marked?.dupPrice === rung2.price && marked.orderPrice === rung2.price, `it cites ${rung2.price} and carries order price ${rung2.price}`)
   c.ok((await call('POST', `/vr/runs/${a}/pending/${marked.id}/reject`, {})).status === 204, 'reject it: nothing waits on VRCA again')
 
   // ---- 6. the hold: waiting fills stop the morning cycle step ----------------
@@ -161,9 +171,9 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   const heldRead: VisionFill[] = [{ side: 'buy', ticker: 'VRCB', shares: 1, price: '179.00' }] // undated: the capture date is used
   const heldEvents = await upload(heldRead, pngOf('e2e-vr-capture-b', 'vr-b.png'), b)
   c.ok(JSON.stringify(heldEvents) === outcomeOf(b, 'VRCB', { waiting: 1, dropped: 0, possibleDuplicates: 0 }), `VRCB upload -> waiting 1: ${JSON.stringify(heldEvents)}`)
-  const all = await call('POST', `/vr/runs/${b}/pending/confirm-all`, {})
+  const all = await confirmAll(b)
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 1 }),
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, replaced: 0, skippedUndated: 1, skippedOutsideCycle: 0, skippedSuperseded: 0 }),
     `confirm all leaves the row whose date was not read waiting: skippedUndated 1, confirmed 0: ${JSON.stringify(allBody)}`)
   const waitingB = await pendingOf(b)
   c.ok(waitingB.length === 1 && waitingB[0].dateRead === false && (await detail(b)).pendingCount === 1, 'the undated row is still waiting after confirm all (pendingCount 1)')

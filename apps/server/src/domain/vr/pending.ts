@@ -1,23 +1,15 @@
-import { DomainError, type ISODate } from '@st/core'
+import { DomainError } from '@st/core'
 import { formatUsd } from '@st/core/money'
-import type { SplitHoldRepos } from '../run-split-hold'
 import { withRunLock } from '../run-lock'
 import { checkNewVrFill, parseVrFillBody, VrNotFoundError } from './booking'
-import { requireOpenVrRun, requireOpenVrRunNow } from './closed'
+import { requireOpenVrRunNow } from './closed'
 import { parseOrderPriceField } from './order-price-field'
 import { loadShownMarks } from './pending-dups'
-import type { VrPendingPatch, VrPendingRow, VrRepos, VrRunRow } from './repo-types'
+import { dropImageIfDone, pendingViews, type VrPendingDeps, type VrPendingView } from './pending-support'
+import type { VrPendingPatch, VrPendingRow, VrRunRow } from './repo-types'
 
-export interface VrPendingDeps {
-  repos: Pick<VrRepos, 'vrRunRepo' | 'vrPendingRepo' | 'vrFillRepo' | 'vrCashRepo'> & SplitHoldRepos & {
-    captureImageRepo: { deleteFor(captureId: number): Promise<void>; existingIds(ids: number[]): Promise<Set<number>> }
-  }
-  today: ISODate
-}
-
-export interface VrPendingView extends Omit<VrPendingRow, 'runId' | 'status'> { dateAfterToday: boolean; hasImage: boolean }
-
-export interface VrConfirmAllResult { confirmed: number; refused: { id: number; error: string }[]; skippedDuplicates: number; skippedUndated: number }
+export type { VrPendingDeps, VrPendingView } from './pending-support'
+export { confirmAllVrPending, previewVrConfirmAll, type VrConfirmAllDeps, type VrConfirmAllPreview, type VrConfirmAllResult, type VrConfirmAllSeen } from './pending-all'
 
 async function loadPending(run: VrRunRow, id: number, deps: VrPendingDeps): Promise<VrPendingRow> {
   const row = await deps.repos.vrPendingRepo.get(run.id, id)
@@ -26,27 +18,8 @@ async function loadPending(run: VrRunRow, id: number, deps: VrPendingDeps): Prom
   return row
 }
 
-// The decision is committed already, so any failure here is only logged: the screenshot sweep removes an orphan at the next start.
-async function dropImageIfDone(captureId: number, deps: VrPendingDeps): Promise<void> {
-  try {
-    if (await deps.repos.vrPendingRepo.hasPendingForCapture(captureId)) return
-    await deps.repos.captureImageRepo.deleteFor(captureId)
-  } catch (e) {
-    console.error('capture image delete failed:', captureId, String(e))
-  }
-}
-
-/** `dupPrice` is the mark shown now: the stored one, else a match against the fills booked since. */
 export async function listVrPending(run: VrRunRow, deps: VrPendingDeps): Promise<VrPendingView[]> {
-  const rows = await deps.repos.vrPendingRepo.listForRun(run.id, 'pending')
-  const [withImage, marks] = await Promise.all([
-    deps.repos.captureImageRepo.existingIds([...new Set(rows.map((r) => r.captureId))]),
-    loadShownMarks(run.id, rows, deps.repos, deps.today),
-  ])
-  return rows.map((r) => ({
-    id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
-    dateAfterToday: r.filledOn > deps.today, dupPrice: marks.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), createdAt: r.createdAt,
-  }))
+  return pendingViews(run.id, await deps.repos.vrPendingRepo.listForRun(run.id, 'pending'), deps)
 }
 
 export function editVrPending(run: VrRunRow, id: number, body: any, deps: VrPendingDeps): Promise<void> {
@@ -91,28 +64,4 @@ export function rejectVrPending(run: VrRunRow, id: number, deps: VrPendingDeps):
     if (!(await deps.repos.vrPendingRepo.reject(run.id, id))) throw new DomainError('vr-not-pending')
     await dropImageIfDone(row.captureId, deps)
   })
-}
-
-/** Rows that may duplicate an entry, and rows whose date was only guessed, stay waiting; the rest go in buys first, so a same-day buy and sell both book. The lock is taken per row. */
-export async function confirmAllVrPending(run: VrRunRow, deps: VrPendingDeps): Promise<VrConfirmAllResult> {
-  requireOpenVrRun(run)
-  const rows = await deps.repos.vrPendingRepo.listForRun(run.id, 'pending')
-  const notDuplicate = rows.filter((r) => r.dupPrice === null)
-  const result: VrConfirmAllResult = { confirmed: 0, refused: [], skippedDuplicates: rows.length - notDuplicate.length, skippedUndated: notDuplicate.filter((r) => !r.dateRead).length }
-  const side = (r: VrPendingRow) => (r.side === 'buy' ? 0 : 1)
-  const order = notDuplicate.filter((r) => r.dateRead)
-    .sort((a, b) => side(a) - side(b) || (a.filledOn < b.filledOn ? -1 : a.filledOn > b.filledOn ? 1 : 0) || a.id - b.id)
-  for (const r of order) {
-    try {
-      await confirmVrPending(run, r.id, deps)
-      result.confirmed++
-    } catch (e) {
-      // A close that landed mid-press ends it: the rows booked before stay booked, as for any other error that is not a refusal of one row.
-      if (e instanceof DomainError && e.kind === 'run-closed') throw e
-      if (e instanceof DomainError) result.refused.push({ id: r.id, error: e.kind })
-      else if (e instanceof VrNotFoundError) result.refused.push({ id: r.id, error: 'vr-not-pending' })
-      else throw e
-    }
-  }
-  return result
 }

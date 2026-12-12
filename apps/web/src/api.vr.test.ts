@@ -50,7 +50,8 @@ const ROWS: Row[] = [
   ['updatePending', (a) => a.updatePending(5, 31, FILL), 'PUT', '/api/vr/runs/5/pending/31', { side: 'buy', shares: 3, price: '45.15', fee: '0.09', filledOn: '2026-12-08' }],
   ['confirmPending', (a) => a.confirmPending(5, 31), 'POST', '/api/vr/runs/5/pending/31/confirm', {}],
   ['rejectPending', (a) => a.rejectPending(5, 31), 'POST', '/api/vr/runs/5/pending/31/reject', {}],
-  ['confirmAllPending', (a) => a.confirmAllPending(5), 'POST', '/api/vr/runs/5/pending/confirm-all', {}],
+  ['previewConfirmAll', (a) => a.previewConfirmAll(5), undefined, '/api/vr/runs/5/pending/confirm-all'],
+  ['confirmAllPending', (a) => a.confirmAllPending(5, { rowIds: [31, 32], replaceFillIds: [9] }), 'POST', '/api/vr/runs/5/pending/confirm-all', { seen: { rowIds: [31, 32], replaceFillIds: [9] } }],
 ];
 
 describe('VrApi verbs, URLs and bodies', () => {
@@ -184,9 +185,9 @@ describe('VrApi pending results', () => {
   });
 
   test('confirmAllPending resolves to the result', async () => {
-    const result = { confirmed: 2, refused: [{ id: 34, error: 'fill-date-in-future' }], skippedDuplicates: 1, skippedUndated: 0 };
+    const result = { confirmed: 2, replaced: 1, skippedUndated: 0, skippedOutsideCycle: 1, skippedSuperseded: 0 };
     const { api } = recorder(200, result);
-    await expect(api.confirmAllPending(5)).resolves.toEqual(result);
+    await expect(api.confirmAllPending(5, { rowIds: [31], replaceFillIds: [] })).resolves.toEqual(result);
   });
 
   test('listPending resolves to the rows', async () => {

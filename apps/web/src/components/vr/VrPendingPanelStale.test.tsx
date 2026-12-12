@@ -10,7 +10,7 @@ import { holdNext } from '../../testing/holdFetch';
 import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { VR_PENDING } from '../../testing/vr';
-import { NOT_PENDING, SERVER_ERROR, OFFLINE, confirmAll, confirm, reject, put, list } from '../../testing/vrPendingStale';
+import { NOT_PENDING, SERVER_ERROR, OFFLINE, previewAll, confirmAll, confirm, reject, put, list } from '../../testing/vrPendingStale';
 
 GlobalRegistrator.register();
 
@@ -62,6 +62,7 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
     changed = 0;
     gets = 0;
     calls = installFetchStub([
+      previewAll,
       confirmAll,
       confirm,
       reject,

@@ -98,6 +98,13 @@ export async function checkNewVrFill(run: VrRunRow, patch: VrFillPatch, deps: Vr
   checkBooks(rows, await deps.repos.vrCashRepo.listForRun(run.id), splits)
 }
 
+/** The split gate (for the days `dates`), shares and books checks of the whole set of fills a write leaves. Call inside the run lock. */
+export async function checkVrFillSet(run: VrRunRow, rows: readonly VrFillPatch[], dates: ISODate[], deps: VrCheckDeps): Promise<void> {
+  const splits = await gate(run, dates, deps)
+  checkTotal(rows, splits)
+  checkBooks(rows, await deps.repos.vrCashRepo.listForRun(run.id), splits)
+}
+
 export async function addVrFill(routeRun: VrRunRow, body: unknown, deps: VrBookingDeps): Promise<number> {
   const patch = parseVrFillBody(body, routeRun.costPpm)
   return withRunLock(routeRun.id, async () => {

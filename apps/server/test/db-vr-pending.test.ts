@@ -4,7 +4,7 @@ import { sql, type SQL } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { CHOICE_TTL_MS } from '../src/domain/capture-choice'
-import type { NewVrFill, NewVrPending, NewVrRun } from '../src/domain/vr/repo-types'
+import { VrPendingChangedError, type NewVrFill, type NewVrPending, type NewVrRun } from '../src/domain/vr/repo-types'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -137,6 +137,61 @@ describeIf('db integration: VR pending fills and capture choices', () => {
     expect((await repos.vrPendingRepo.get(run, id))!.status).toBe('pending')
     expect(await repos.vrFillRepo.listForRun(run)).toEqual([])
     expect(await repos.vrFillRepo.listForRun(other)).toEqual([])
+  })
+
+  describe('confirmReplacing', () => {
+    const setupReplace = async () => {
+      const run = await newRun()
+      const cap = await newCapture(run)
+      const [a, b] = await repos.vrPendingRepo.insertMany([row(run, cap), row(run, cap)]) as [number, number]
+      const typed = await repos.vrFillRepo.insert({ ...fill(run), shares: 24, source: 'manual' })
+      const untouched = await repos.vrFillRepo.insert({ ...fill(run), filledOn: '2026-11-02', source: 'manual' })
+      return { run, a, b, typed, untouched }
+    }
+    const state = async (run: number) => ({
+      fills: await repos.vrFillRepo.listForRun(run),
+      rows: (await repos.vrPendingRepo.listForRun(run)).map((r) => [r.id, r.status]),
+    })
+
+    test('marks the rows, deletes the fills and inserts the new ones together', async () => {
+      const { run, a, b, typed, untouched } = await setupReplace()
+      await repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a, b], deleteFillIds: [typed], fills: [fill(run, { shares: 12 }), fill(run, { shares: 12, orderPrice: 443_900n })] })
+      const after = await state(run)
+      expect(after.rows).toEqual([[a, 'confirmed'], [b, 'confirmed']])
+      expect(after.fills.map((f) => f.id)).toContain(untouched)
+      expect(after.fills.map((f) => f.id)).not.toContain(typed)
+      expect(after.fills.filter((f) => f.filledOn === '2026-11-03').map((f) => f.shares).sort()).toEqual([12, 12])
+    })
+
+    test('confirmReplacing is one transaction: a failing insert leaves every fill and row as it was', async () => {
+      const { run, a, b, typed } = await setupReplace()
+      const before = await state(run)
+      await expect(repos.vrPendingRepo.confirmReplacing({
+        runId: run, rowIds: [a, b], deleteFillIds: [typed], fills: [fill(run, { shares: 12 }), fill(run, { shares: 2 ** 31 })],
+      })).rejects.toThrow()
+      expect(await state(run)).toEqual(before)
+    })
+
+    test('a row that is not pending, or a fill that is gone, throws VrPendingChangedError and writes nothing', async () => {
+      const { run, a, b, typed } = await setupReplace()
+      await repos.vrPendingRepo.reject(run, b)
+      const before = await state(run)
+      await expect(repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a, b], deleteFillIds: [typed], fills: [fill(run)] })).rejects.toBeInstanceOf(VrPendingChangedError)
+      expect(await state(run)).toEqual(before)
+      await expect(repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a], deleteFillIds: [typed, typed + 9_999], fills: [fill(run)] })).rejects.toBeInstanceOf(VrPendingChangedError)
+      expect(await state(run)).toEqual(before)
+      const other = await newRun()
+      await expect(repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a], deleteFillIds: [], fills: [fill(other)] })).rejects.toThrow('another run')
+      expect(await state(run)).toEqual(before)
+    })
+
+    test("another run's fill id is not deleted", async () => {
+      const { run, a } = await setupReplace()
+      const other = await newRun()
+      const foreign = await repos.vrFillRepo.insert({ ...fill(other), source: 'manual' })
+      await expect(repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a], deleteFillIds: [foreign], fills: [] })).rejects.toBeInstanceOf(VrPendingChangedError)
+      expect(await repos.vrFillRepo.get(other, foreign)).not.toBeNull()
+    })
   })
 
   test('hasAnyForCapture is true for a row in any status and false without one', async () => {

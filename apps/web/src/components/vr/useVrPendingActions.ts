@@ -42,11 +42,16 @@ export function useVrPendingActions(runId: number, rows: VrPendingDto[], read: (
       setRowErrors({});
       clearNotes();
       try {
-        const result = await vrApi.confirmAllPending(runId);
+        // The list the owner sees is the one the press books: the preview's ids go back as `seen`.
+        const preview = await vrApi.previewConfirmAll(runId);
+        const result = await vrApi.confirmAllPending(runId, {
+          rowIds: preview.book.map((r) => r.id),
+          replaceFillIds: preview.replace.map((f) => f.id),
+        });
         setSummary({ result, rows: snapshot });
         await refresh();
       } catch (err) {
-        // The server books row by row, so some may have been booked before it failed.
+        // The press is all or nothing, but a lost answer may hide a booked one: say it here, then look again.
         setPanelError(`${errorText(err, t, 'vrErr')} ${t('vr.confirmAllMaybeBooked')}`);
         await refresh();
       }

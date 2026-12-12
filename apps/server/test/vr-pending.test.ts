@@ -175,22 +175,6 @@ describe('a run closed after the route read it', () => {
     expect(await t.s.f.repos.vrPendingRepo.get(t.id, pid)).toMatchObject({ shares: 10, price: 451_500n, status: 'pending' })
     expect(t.s.f.vr.fills).toHaveLength(0)
   })
-
-  test('a close in the middle of Confirm all stops the press: the later rows stay waiting', async () => {
-    const t = await setup()
-    const first = await t.seed({ filledOn: '2026-11-03' })
-    const second = await t.seed({ filledOn: '2026-11-04', price: 443_900n }, false)
-    const realConfirm = t.s.f.repos.vrPendingRepo.confirm
-    t.s.f.repos.vrPendingRepo.confirm = async (...a) => {
-      const id = await realConfirm(...a)
-      await t.s.f.repos.vrRunRepo.updateStatus(t.id, 'closed')
-      return id
-    }
-    expect(await code(confirmAllVrPending(t.run, t.deps))).toBe('run-closed')
-    expect(await t.status(first)).toBe('confirmed')
-    expect(await t.status(second)).toBe('pending')
-    expect(t.s.f.vr.fills).toHaveLength(1)
-  })
 })
 
 describe('a closed run', () => {
@@ -202,7 +186,7 @@ describe('a closed run', () => {
     const closed = (await t.s.f.repos.vrRunRepo.get(t.id))!
     expect(await code(editVrPending(closed, a, { side: 'buy', shares: 4, price: '44.39', filledOn: '2026-11-09' }, t.deps))).toBe('run-closed')
     expect(await code(confirmVrPending(closed, a, t.deps))).toBe('run-closed')
-    expect(await code(confirmAllVrPending(closed, t.deps))).toBe('run-closed')
+    expect(await code(confirmAllVrPending(closed, t.deps, { rowIds: [], replaceFillIds: [] }))).toBe('run-closed')
     expect(t.s.f.vr.fills).toHaveLength(0)
     expect(await t.status(a)).toBe('pending')
     await rejectVrPending(closed, b, t.deps)

@@ -84,6 +84,14 @@ export interface VrPendingRow {
 export type NewVrPending = Omit<VrPendingRow, 'id' | 'status' | 'createdAt'>
 /** `orderPrice` absent keeps the stored one (null clears it); `dateRead` absent keeps the stored flag. */
 export type VrPendingPatch = Pick<VrPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'> & { orderPrice?: bigint | null; dateRead?: boolean }
+/** `confirmReplacing` found a row no longer pending or a fill gone: nothing was written. */
+export class VrPendingChangedError extends Error {
+  constructor() {
+    super('vr pending changed')
+    this.name = 'VrPendingChangedError'
+  }
+}
+export interface VrConfirmReplacing { runId: number; rowIds: number[]; deleteFillIds: number[]; fills: NewVrFill[] }
 export interface VrPendingRepo {
   /** Ascending filledOn, then id; every status when omitted. */
   listForRun(runId: number, status?: VrPendingStatus): Promise<VrPendingRow[]>
@@ -93,6 +101,8 @@ export interface VrPendingRepo {
   update(runId: number, id: number, patch: VrPendingPatch): Promise<boolean>
   /** One transaction: mark the row confirmed if still pending, then insert the fill. The fill id, or null (nothing written) when the row was not pending. */
   confirm(runId: number, id: number, fill: NewVrFill): Promise<number | null>
+  /** One transaction: mark every row confirmed, delete every fill of the run, insert the fills. VrPendingChangedError (nothing written) when a row is not pending or a fill is gone. */
+  confirmReplacing(input: VrConfirmReplacing): Promise<void>
   /** Only a row still pending. */
   reject(runId: number, id: number): Promise<boolean>
   countPending(runId: number): Promise<number>

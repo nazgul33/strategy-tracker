@@ -6,7 +6,9 @@ import type {
   VrCashDto,
   VrCashEdit,
   VrCashInput,
+  VrConfirmAllPreview,
   VrConfirmAllResult,
+  VrConfirmAllSeen,
   VrCreateInput,
   VrCycleDto,
   VrFillDto,
@@ -39,7 +41,8 @@ export interface VrApi {
   updatePending(id: number, pendingId: number, input: VrPendingInput): Promise<void>;
   confirmPending(id: number, pendingId: number, seen?: { marked: boolean }): Promise<{ fillId: number }>;
   rejectPending(id: number, pendingId: number): Promise<void>;
-  confirmAllPending(id: number): Promise<VrConfirmAllResult>;
+  previewConfirmAll(id: number): Promise<VrConfirmAllPreview>;
+  confirmAllPending(id: number, seen: VrConfirmAllSeen): Promise<VrConfirmAllResult>;
 }
 
 const CREATE_KEYS = ['initialStockCents', 'g', 'formula', 'bandPpm', 'spendLimitPpm', 'cycleDepositCents', 'costPpm'] as const;
@@ -119,7 +122,9 @@ export function createVrApi(http: Http, opts: { getToken: () => string | null } 
     confirmPending: (id, pendingId, seen) =>
       send<{ fillId: number }>('POST', `${base(id)}/pending/${pendingId}/confirm`, seen === undefined ? undefined : { seen: { marked: seen.marked } }),
     rejectPending: (id, pendingId) => send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`).then(() => undefined),
-    confirmAllPending: (id) => send<VrConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`),
+    previewConfirmAll: (id) => get<VrConfirmAllPreview>(`${base(id)}/pending/confirm-all`),
+    confirmAllPending: (id, seen) =>
+      send<VrConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`, { seen: { rowIds: seen.rowIds, replaceFillIds: seen.replaceFillIds } }),
   };
 }
 
