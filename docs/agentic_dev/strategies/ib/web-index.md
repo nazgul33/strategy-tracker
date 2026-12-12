@@ -12,9 +12,9 @@ Under `apps/web/src/components/ib/` unless a path is given; the rule column link
 | `apps/web/src/pages/IbRun.tsx`, `IbRunHeader.tsx`, `IbPendingBanners.tsx`, `IbStatusConfirmModal.tsx`, `IbClosedRecord.tsx` | The run page; its header, its two Pending banners and its close or pause question; the closed run's date line | [The run page](web.md#the-run-page), [closed](web.md#a-closed-run-on-the-page) |
 | `apps/web/src/pages/IbPending.tsx` | The IB Pending page | [The IB Pending page](web.md#the-ib-pending-page) |
 | `apps/web/src/pages/IbSim.tsx`, `apps/web/src/pages/IbSimRun.tsx` | The simulator's form and result page | [sim.md](sim.md#the-form-page) |
-| `IbCreateForm.tsx`, `IbSettingsFields.tsx` | The create form; the settings fields it shares with the simulator | [The runs list](web.md#the-runs-list), [the fields](reverse.md#the-fields-on-the-web) |
-| `IbSettingsModal.tsx`, `ibSettingsBody.ts`, `IbReverseChoice.tsx` | The settings dialog, its body and the flip question | [reverse.md](reverse.md#the-question-in-the-settings-modal) |
-| `ReverseAboveField.tsx`, `ReverseOnPriceField.tsx`, `reverseText.ts` | The threshold field, the price-trigger box, the threshold text | [reverse.md](reverse.md#the-fields-on-the-web) |
+| `IbCreateForm.tsx`, `IbSettingsFields.tsx` | The create form; the settings fields it shares with the simulator | [The runs list](web.md#the-runs-list), [the fields](reverse-settings.md#the-fields-on-the-web) |
+| `IbSettingsModal.tsx`, `ibSettingsBody.ts`, `IbReverseChoice.tsx` | The settings dialog, its body and the flip question | [reverse.md](reverse-settings.md#the-question-in-the-settings-modal) |
+| `ReverseAboveField.tsx`, `ReverseOnPriceField.tsx`, `reverseText.ts` | The threshold field, the price-trigger box, the threshold text | [reverse.md](reverse-settings.md#the-fields-on-the-web) |
 | `IbReverseLine.tsx` | The threshold line and Take back under the summary | [reverse.md](reverse.md#the-run-details-reverse-and-the-summary-line) |
 | `IbSummary.tsx` | The cycle line and the stats | [The summary](web.md#the-summary) |
 | `IbOrdersPanel.tsx`, `IbOrderTable.tsx` | The day's orders, notes and buttons; the order table | [The Orders panel](web.md#the-orders-panel) |
