@@ -1,6 +1,6 @@
 # Shared subsystems: agent index
 
-Scope: what every strategy uses: run status and run locks, the Telegram bot and the capture queue, the capture route and vision limits, vision review, notices, prices and closes, recorded splits, intraday candles, the split calendar, the dashboard, the job schedule, the settings, the web shell and the migrations.
+Scope: what every strategy uses: run status and run locks, the Telegram bot and the capture queue, the capture route and vision limits, vision review, notices, prices and closes, recorded splits, intraday candles, the split calendar, the dashboard, the job schedule, the settings, the web shell, stored timestamps and the migrations.
 
 ## Topics
 
@@ -32,6 +32,7 @@ Scope: what every strategy uses: run status and run locks, the Telegram bot and 
 | [jobs.md](jobs.md) | Every cron job with its time, function and owning topic; start-up; the reminder, the December nudge, the calendar cross-check, the manual morning trigger | `apps/server/src/pipeline/wire.ts` |
 | [settings.md](settings.md) | `GET` and `PUT /api/settings` (each field's check, when a saved value takes effect), the default cost, the Settings page's form and save rule | `apps/server/src/http/routes/settings.ts` |
 | [web-shell.md](web-shell.md) | Addresses, the two-row menu, "not available yet" pages, sign-in, the web and Telegram catalogs, theme, worded errors, dialogs | `apps/web/src/routes.ts` |
+| [timestamps.md](timestamps.md) | Stored timestamps are UTC: the UTC session on every pooled connection, a plain stamp on the wire, who writes and reads a timestamp column. | `apps/server/src/db/client.ts` |
 | [migrations.md](migrations.md) | How a migration is made and applied, and the notes of each migration that has one (hand-edited statements and the tests that pin them) | `apps/server/db/migrations/` |
 | [design-record.md](design-record.md) | The specs, plans and followups behind the shared subsystems | none |
 

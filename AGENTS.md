@@ -25,7 +25,7 @@ The detail of every strategy and subsystem lives in the indexed tree under `docs
 | [`docs/agentic_dev/strategies/mr/README.md`](docs/agentic_dev/strategies/mr/README.md) | Mean reversion: runs, buckets, orders and fills, the engine, booking and edits, screenshot fills, the simulator, web, Telegram, routes. |
 | [`docs/agentic_dev/strategies/vr/README.md`](docs/agentic_dev/strategies/vr/README.md) | Value Rebalancing: runs, cycles and the ladder, books, screenshot fills, web, Telegram, routes. |
 | [`docs/agentic_dev/strategies/ib/README.md`](docs/agentic_dev/strategies/ib/README.md) | Infinite Buying: states, the engine, T and replay, reverse mode, the 04:30 job, assumed fills, writes and cycle ends, settles, splits, screenshot intake, the cycle view, the simulator, web, Telegram, routes, the feature history. |
-| [`docs/agentic_dev/shared/README.md`](docs/agentic_dev/shared/README.md) | What every strategy uses: run status and locks, the bot and capture queue, vision review, notices, prices and closes, recorded splits, intraday candles, the split calendar, the dashboard, the job schedule, settings, the web shell, the migrations. |
+| [`docs/agentic_dev/shared/README.md`](docs/agentic_dev/shared/README.md) | What every strategy uses: run status and locks, the bot and capture queue, vision review, notices, prices and closes, recorded splits, intraday candles, the split calendar, the dashboard, the job schedule, settings, the web shell, stored timestamps, the migrations. |
 | [`docs/agentic_dev/testing/README.md`](docs/agentic_dev/testing/README.md) | The test detail: DB-gated suites and scratch databases, fixtures and fakes, the e2e smoke stories, the demo seed, the measuring scripts. |
 
 Rules for the tree:
@@ -106,6 +106,7 @@ The NYSE calendar is committed static data (`NYSE_YEARS` in `packages/calendar/s
 - Money via `@st/core/money` bigint myriadths — never float; cost in integer ppm.
 - Strategy-specific tables carry a prefix (`mr_` mean reversion; `vr_` value rebalancing; `ib_` infinite buying). Shared tables: `strategy_runs`, `captures`, `capture_images`, `capture_choices`, `notifications`, `settings`, `price_history`, `price_splits`, `price_split_pending`, `price_bars`, `price_bar_tickers`, `split_calendar`, `run_split_answers`, `run_split_asks`, `bar_coverage`.
 - All user-facing copy via en/ko catalogs.
+- Stored timestamps are UTC: every DB session runs in UTC, and a plain `YYYY-MM-DD HH:MM:SS` on the wire is UTC ([`docs/agentic_dev/shared/timestamps.md`](docs/agentic_dev/shared/timestamps.md)).
 - Schedules in `America/New_York`.
 - `fetch` always injectable for tests.
 - Commit style: `feat|fix|docs|test|refactor|chore:`.

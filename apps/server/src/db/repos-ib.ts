@@ -220,7 +220,7 @@ export function getIbRepos(db: Db): IbRepos {
       return rows.map((r) => ({ ...r, at: Number(r.at) }))
     },
     async insert({ at, ...row }) {
-      // A TIMESTAMP column: FROM_UNIXTIME reads the epoch seconds in the session's zone and the column stores the instant, whatever the zone.
+      // A TIMESTAMP column: the session is UTC, so FROM_UNIXTIME turns the epoch seconds into the UTC text the column stores.
       const [res] = await db.insert(s.ibDayLogs).values(at === undefined ? row : { ...row, createdAt: sql`FROM_UNIXTIME(${at})` })
       return res.insertId
     },
