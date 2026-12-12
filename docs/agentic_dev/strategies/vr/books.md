@@ -53,8 +53,8 @@ An add reads the kind first (`invalid-kind` for any other value), then the amoun
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Books)
 
 ## Writes take the run lock; a closed run refuses them
-Every write of fills, cash movements, waiting rows and settings is serialized per run with `withRunLock`; reads are not locked. Under the lock every fill and cash write (add, edit, delete) and the settings update call `requireOpenVrRun` first: a closed run answers 409 `run-closed` and changes nothing. A paused run still takes them. Rejecting a waiting row stays allowed on a closed run.
-- Code: `apps/server/src/domain/run-lock.ts` (`withRunLock`), `apps/server/src/domain/vr/booking.ts` (`addVrFill`, `addVrCash`)
+Every write of fills, cash movements, waiting rows and settings is serialized per run with `withRunLock`; reads are not locked. Under the lock every fill and cash write (add, edit, delete) and the settings update call `requireOpenVrRunNow` first, which reads the run again (a close that took the lock after the route read it still refuses; a run gone is 404) and whose fresh row the write then uses: a closed run answers 409 `run-closed` and changes nothing. A paused run still takes them. Rejecting a waiting row stays allowed on a closed run.
+- Code: `apps/server/src/domain/run-lock.ts` (`withRunLock`), `apps/server/src/domain/vr/booking.ts` (`addVrFill`, `addVrCash`), `apps/server/src/domain/vr/closed.ts` (`requireOpenVrRun`, `requireOpenVrRunNow`)
 - Tests: `apps/server/test/http-vr-fills.test.ts`
 
 ## The size of a cycle's money

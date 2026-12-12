@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { feeCents } from '@st/core/money'
+import { addVrFill } from '../src/domain/vr/booking'
 import { newVrRun, seedCycle, seedFill, vrSetup } from './vr-http-fixture'
 
 const BUY = { side: 'buy', shares: 10, price: '45.15', filledOn: '2026-11-04' }
@@ -203,6 +204,18 @@ describe('a closed run', () => {
     expect(await s.req('PUT', `${s.url}/${fillId}`, BUY)).toEqual(closed)
     expect(await s.req('DELETE', `${s.url}/${fillId}`)).toEqual(closed)
     expect(s.f.vr.fills).toHaveLength(1)
+  })
+})
+
+describe('a run closed between the route read and the write', () => {
+  test('answers 409 run-closed and stores nothing', async () => {
+    const s = await withRun()
+    const stale = (await s.f.repos.vrRunRepo.get(s.id))!
+    await s.f.repos.vrRunRepo.updateStatus(s.id, 'closed')
+    const deps = { repos: s.f.repos, today: '2026-11-10' }
+    const closed = { kind: 'run-closed' }
+    await expect(addVrFill(stale, BUY, deps)).rejects.toMatchObject(closed)
+    expect(s.f.vr.fills).toHaveLength(0)
   })
 })
 

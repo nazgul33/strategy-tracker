@@ -6,14 +6,19 @@ import { withRunLock } from '../run-lock'
 import { vrSplitGate } from '../split-gate'
 import { isInt32 } from '../int32'
 import type { VrCashMoveRow, VrCashPatch, VrFillPatch, VrRepos, VrRunRow } from './repo-types'
-import { requireOpenVrRun } from './closed'
+import { requireOpenVrRunNow, VrNotFoundError } from './closed'
 import { vrSplitsOf } from './split-read'
 
-export class VrNotFoundError extends Error {}
+export { VrNotFoundError }
 
-export interface VrBookingDeps {
+/** What the date, gate, share and books checks of a fill read. */
+export interface VrCheckDeps {
   repos: Pick<VrRepos, 'vrFillRepo' | 'vrCashRepo'> & SplitHoldRepos
   today: ISODate
+}
+
+export interface VrBookingDeps extends VrCheckDeps {
+  repos: VrCheckDeps['repos'] & Pick<VrRepos, 'vrRunRepo'>
 }
 
 const MAX_NOTE = 255
@@ -73,19 +78,19 @@ function checkBooks(fills: readonly VrFillPatch[], moves: VrCashMove[], splits: 
   }
 }
 
-function checkFillDate(patch: VrFillPatch, deps: VrBookingDeps): void {
+function checkFillDate(patch: VrFillPatch, deps: VrCheckDeps): void {
   if (patch.filledOn > deps.today) throw new DomainError('fill-date-in-future')
 }
 
 /** The split gate of a write that touches fills dated `dates`; answers the splits the run's answers make, for the books the write is checked against. */
-const gate = async (run: VrRunRow, dates: ISODate[], deps: VrBookingDeps, opts: { held?: boolean } = {}): Promise<VrSplit[]> =>
+const gate = async (run: VrRunRow, dates: ISODate[], deps: VrCheckDeps, opts: { held?: boolean } = {}): Promise<VrSplit[]> =>
   vrSplitsOf(await vrSplitGate(deps.repos, run, dates, deps.today, opts))
 
 /** A cash move is money and is never gated; its books are read through the answers as the run's page reads them. */
-const splitsOf = async (run: VrRunRow, deps: VrBookingDeps): Promise<VrSplit[]> => vrSplitsOf(await deps.repos.runSplitRepo.listForRun(run.id))
+const splitsOf = async (run: VrRunRow, deps: VrCheckDeps): Promise<VrSplit[]> => vrSplitsOf(await deps.repos.runSplitRepo.listForRun(run.id))
 
 /** The date, split gate, share and books checks a new fill gets. Call inside the run lock. */
-export async function checkNewVrFill(run: VrRunRow, patch: VrFillPatch, deps: VrBookingDeps): Promise<void> {
+export async function checkNewVrFill(run: VrRunRow, patch: VrFillPatch, deps: VrCheckDeps): Promise<void> {
   checkFillDate(patch, deps)
   const splits = await gate(run, [patch.filledOn], deps)
   const rows = [...(await deps.repos.vrFillRepo.listForRun(run.id)), patch]
@@ -93,18 +98,18 @@ export async function checkNewVrFill(run: VrRunRow, patch: VrFillPatch, deps: Vr
   checkBooks(rows, await deps.repos.vrCashRepo.listForRun(run.id), splits)
 }
 
-export async function addVrFill(run: VrRunRow, body: unknown, deps: VrBookingDeps): Promise<number> {
-  const patch = parseVrFillBody(body, run.costPpm)
-  return withRunLock(run.id, async () => {
-    requireOpenVrRun(run)
+export async function addVrFill(routeRun: VrRunRow, body: unknown, deps: VrBookingDeps): Promise<number> {
+  const patch = parseVrFillBody(body, routeRun.costPpm)
+  return withRunLock(routeRun.id, async () => {
+    const run = await requireOpenVrRunNow(deps.repos.vrRunRepo, routeRun.id)
     await checkNewVrFill(run, patch, deps)
     return deps.repos.vrFillRepo.insert({ runId: run.id, ...patch, source: 'manual' })
   })
 }
 
-export async function editVrFill(run: VrRunRow, fillId: number, body: unknown, deps: VrBookingDeps): Promise<void> {
-  await withRunLock(run.id, async () => {
-    requireOpenVrRun(run)
+export async function editVrFill(routeRun: VrRunRow, fillId: number, body: unknown, deps: VrBookingDeps): Promise<void> {
+  await withRunLock(routeRun.id, async () => {
+    const run = await requireOpenVrRunNow(deps.repos.vrRunRepo, routeRun.id)
     const old = await deps.repos.vrFillRepo.get(run.id, fillId)
     if (!old) throw new VrNotFoundError()
     const patch = parseVrFillBody(body, run.costPpm)
@@ -117,9 +122,9 @@ export async function editVrFill(run: VrRunRow, fillId: number, body: unknown, d
   })
 }
 
-export async function deleteVrFill(run: VrRunRow, fillId: number, deps: VrBookingDeps): Promise<void> {
-  await withRunLock(run.id, async () => {
-    requireOpenVrRun(run)
+export async function deleteVrFill(routeRun: VrRunRow, fillId: number, deps: VrBookingDeps): Promise<void> {
+  await withRunLock(routeRun.id, async () => {
+    const run = await requireOpenVrRunNow(deps.repos.vrRunRepo, routeRun.id)
     const old = await deps.repos.vrFillRepo.get(run.id, fillId)
     if (!old) throw new VrNotFoundError()
     // A held run may delete: it is how the owner clears the fills an answer waits on; only an answer refuses.
@@ -131,7 +136,7 @@ export async function deleteVrFill(run: VrRunRow, fillId: number, deps: VrBookin
   })
 }
 
-function parseCashFields(kind: VrCashKind, body: any, deps: VrBookingDeps): VrCashPatch {
+function parseCashFields(kind: VrCashKind, body: any, deps: VrCheckDeps): VrCashPatch {
   const amount = body?.amountCents
   const signOk = kind === 'withdraw' ? (amount as number) < 0 : kind === 'adjust' ? amount !== 0 : (amount as number) > 0
   if (!isInt32(amount) || !signOk) throw new DomainError('invalid-amount')
@@ -142,21 +147,21 @@ function parseCashFields(kind: VrCashKind, body: any, deps: VrBookingDeps): VrCa
   return { amountCents: amount, movedOn: body.movedOn, note: note === undefined || note === null || note === '' ? null : note }
 }
 
-export async function addVrCash(run: VrRunRow, body: unknown, deps: VrBookingDeps): Promise<number> {
+export async function addVrCash(routeRun: VrRunRow, body: unknown, deps: VrBookingDeps): Promise<number> {
   const kind = (body as any)?.kind
   if (!CASH_KINDS.includes(kind)) throw new DomainError('invalid-kind')
   const patch = parseCashFields(kind, body, deps)
   if (kind === 'open') throw new DomainError('vr-open-required')
-  return withRunLock(run.id, async () => {
-    requireOpenVrRun(run)
+  return withRunLock(routeRun.id, async () => {
+    const run = await requireOpenVrRunNow(deps.repos.vrRunRepo, routeRun.id)
     checkBooks(await deps.repos.vrFillRepo.listForRun(run.id), [...(await deps.repos.vrCashRepo.listForRun(run.id)), { kind, ...patch }], await splitsOf(run, deps))
     return deps.repos.vrCashRepo.insert({ runId: run.id, kind, ...patch, cycleId: null })
   })
 }
 
-export async function editVrCash(run: VrRunRow, cashId: number, body: unknown, deps: VrBookingDeps): Promise<void> {
-  await withRunLock(run.id, async () => {
-    requireOpenVrRun(run)
+export async function editVrCash(routeRun: VrRunRow, cashId: number, body: unknown, deps: VrBookingDeps): Promise<void> {
+  await withRunLock(routeRun.id, async () => {
+    const run = await requireOpenVrRunNow(deps.repos.vrRunRepo, routeRun.id)
     const move: VrCashMoveRow | null = await deps.repos.vrCashRepo.get(run.id, cashId)
     if (!move) throw new VrNotFoundError()
     const patch = parseCashFields(move.kind, body, deps)
@@ -166,9 +171,9 @@ export async function editVrCash(run: VrRunRow, cashId: number, body: unknown, d
   })
 }
 
-export async function deleteVrCash(run: VrRunRow, cashId: number, deps: VrBookingDeps): Promise<void> {
-  await withRunLock(run.id, async () => {
-    requireOpenVrRun(run)
+export async function deleteVrCash(routeRun: VrRunRow, cashId: number, deps: VrBookingDeps): Promise<void> {
+  await withRunLock(routeRun.id, async () => {
+    const run = await requireOpenVrRunNow(deps.repos.vrRunRepo, routeRun.id)
     const move = await deps.repos.vrCashRepo.get(run.id, cashId)
     if (!move) throw new VrNotFoundError()
     if (move.kind === 'open') throw new DomainError('vr-open-required')

@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test'
+import { addVrCash } from '../src/domain/vr/booking'
 import { newVrRun, seedCycle, vrSetup } from './vr-http-fixture'
 
 async function withRun() {
@@ -187,6 +188,16 @@ describe('GET /api/vr/runs/:id/cash', () => {
     const again = (await s.req('GET', s.url)).body
     expect(again.map((m: { movedOn: string }) => m.movedOn)).toEqual(['2026-11-10', '2026-11-05', '2026-11-02'])
     expect(again[2].beforeCycle).toBe(true)
+  })
+})
+
+describe('a run closed between the route read and the write', () => {
+  test('answers 409 run-closed and stores nothing', async () => {
+    const s = await withRun()
+    const stale = (await s.f.repos.vrRunRepo.get(s.id))!
+    await s.f.repos.vrRunRepo.updateStatus(s.id, 'closed')
+    await expect(addVrCash(stale, dep, { repos: s.f.repos, today: '2026-11-10' })).rejects.toMatchObject({ kind: 'run-closed' })
+    expect(s.f.vr.cash).toHaveLength(1)
   })
 })
 
