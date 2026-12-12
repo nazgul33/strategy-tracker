@@ -5,6 +5,7 @@ import {
   type NewVrCashMove, type NewVrCycle, type NewVrFill, type NewVrRun, type SharedRunRepo, type SharedRunRow, type VrCashMoveRow, type VrCashPatch,
   type VrCashRepo, type VrCycleRepo, type VrCycleRow, type VrFillPatch, type VrFillRepo, type VrFillRow, type VrPendingPatch, type VrPendingRepo, type VrPendingRow, type VrPendingStatus, type NewVrPending,
   type VrRepos, type VrRunRepo, type VrRunRow, type VrDayNoticeRepo, type VrDayNoticeKind, type VrIdempotencyRepo, type VrIdempotencyRow, type VrIdempotencyWrite,
+  type NewVrShown, type VrCaptureShown, type VrCaptureShownRepo, type VrShownRow,
 } from '../src/domain/vr/repo-types'
 import type { ISODate } from '@st/core'
 import type { VrSettings } from '@st/strategies/value-rebalancing'
@@ -25,6 +26,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
   const fills: VrFillRow[] = []
   const cash: VrCashMoveRow[] = []
   const pending: VrPendingRow[] = []
+  const shown: VrShownRow[] = []
   const dayNotices = new Set<string>()
   const idempotency: (VrIdempotencyRow & { runId: number; key: string })[] = []
 
@@ -78,7 +80,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     async get(runId: number, id: number) { const f = fills.find((x) => x.id === id && x.runId === runId); return f ? { ...f } : null },
     async insert(f: NewVrFill, idem?: VrIdempotencyWrite) {
       const id = nextId(fills)
-      fills.push({ ...f, orderPrice: f.orderPrice ?? null, id, createdAt: FAKE_CREATED_AT })
+      fills.push({ ...f, orderPrice: f.orderPrice ?? null, orderType: f.orderType ?? null, orderedShares: f.orderedShares ?? null, orderTime: f.orderTime ?? null, id, createdAt: FAKE_CREATED_AT })
       if (idem) idempotency.push({ runId: f.runId, key: idem.key, route: idem.route, bodyHash: idem.bodyHash, entityId: id, createdAt: new Date() })
       return id
     },
@@ -114,13 +116,23 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
   // A row whose confirm insert is still running reads pending, as it does in the database until the transaction commits; a second write finds it taken.
   const confirming = new Set<number>()
   const findPending = (runId: number, id: number) => pending.find((p) => p.id === id && p.runId === runId && p.status === 'pending' && !confirming.has(p.id))
+  const insertRows = (rows: NewVrPending[]) => rows.map((r) => {
+    const id = nextId(pending)
+    pending.push({ ...r, orderType: r.orderType ?? null, orderedShares: r.orderedShares ?? null, orderTime: r.orderTime ?? null, id, status: 'pending', createdAt: FAKE_CREATED_AT })
+    return id
+  })
   const vrPendingRepo = {
     async listForRun(runId: number, status?: VrPendingStatus) {
       return pending.filter((p) => p.runId === runId && (status === undefined || p.status === status)).sort(byDateThenId((p) => p.filledOn)).map((p) => ({ ...p }))
     },
     async get(runId: number, id: number) { const p = pending.find((x) => x.id === id && x.runId === runId); return p ? { ...p } : null },
-    async insertMany(rows: NewVrPending[]) {
-      return rows.map((r) => { const id = nextId(pending); pending.push({ ...r, id, status: 'pending', createdAt: FAKE_CREATED_AT }); return id })
+    async insertMany(rows: NewVrPending[]) { return insertRows(rows) },
+    async insertCapture(rows: NewVrPending[], recs: VrCaptureShown[]) {
+      const bad = recs.find((r) => r.pendingIndex !== undefined && (r.pendingIndex < 0 || r.pendingIndex >= rows.length))
+      if (bad) throw new Error(`insertCapture: pendingIndex ${bad.pendingIndex} is outside the ${rows.length} rows`)
+      const ids = insertRows(rows)
+      for (const r of recs) shown.push(shownRow(r.pendingIndex === undefined ? r : { ...r, pendingId: ids[r.pendingIndex]! }))
+      return ids
     },
     async update(runId: number, id: number, p: VrPendingPatch) {
       const r = findPending(runId, id)
@@ -149,6 +161,16 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     async hasAnyForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId) },
   } satisfies VrPendingRepo
 
+  const shownRow = (r: NewVrShown): VrShownRow =>
+    ({ captureId: r.captureId, runId: r.runId, filledOn: r.filledOn, side: r.side, fillId: r.fillId ?? null, pendingId: r.pendingId ?? null, updates: r.updates ?? false })
+  const vrCaptureShownRepo = {
+    async insertMany(rows: NewVrShown[]) { for (const r of rows) shown.push(shownRow(r)) },
+    async listForRun(runId: number, from?: ISODate) {
+      return shown.map((r, i) => ({ r, i })).filter(({ r }) => r.runId === runId && (from === undefined || r.filledOn >= from))
+        .sort((a, b) => (a.r.filledOn < b.r.filledOn ? -1 : a.r.filledOn > b.r.filledOn ? 1 : a.i - b.i)).map(({ r }) => ({ ...r }))
+    },
+  } satisfies VrCaptureShownRepo
+
   const noticeKey = (runId: number, day: ISODate, kind: VrDayNoticeKind) => `${runId}|${day}|${kind}`
   const vrDayNoticeRepo = {
     async has(runId: number, day: ISODate, kind: VrDayNoticeKind) { return dayNotices.has(noticeKey(runId, day, kind)) },
@@ -169,7 +191,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     },
   } satisfies VrIdempotencyRepo
 
-  return { repos: { sharedRunRepo, vrRunRepo, vrCycleRepo, vrFillRepo, vrCashRepo, vrPendingRepo, vrDayNoticeRepo, vrIdempotencyRepo }, runs, cycles, fills, cash, pending, dayNotices, idempotency }
+  return { repos: { sharedRunRepo, vrRunRepo, vrCycleRepo, vrFillRepo, vrCashRepo, vrPendingRepo, vrDayNoticeRepo, vrIdempotencyRepo, vrCaptureShownRepo }, runs, cycles, fills, cash, pending, shown, dayNotices, idempotency }
 }
 
 type _vr = Expect<IsNever<ArityMismatches<ReturnType<typeof makeVrFakes>['repos'], VrRepos & { sharedRunRepo: SharedRunRepo }>>>

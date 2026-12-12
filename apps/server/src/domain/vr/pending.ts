@@ -15,7 +15,7 @@ export interface VrPendingDeps {
   today: ISODate
 }
 
-export interface VrPendingView extends Omit<VrPendingRow, 'runId' | 'status'> { dateAfterToday: boolean; hasImage: boolean }
+export interface VrPendingView extends Omit<VrPendingRow, 'runId' | 'status' | 'orderType' | 'orderedShares' | 'orderTime'> { dateAfterToday: boolean; hasImage: boolean }
 
 export interface VrConfirmAllResult { confirmed: number; refused: { id: number; error: string }[]; skippedDuplicates: number; skippedUndated: number }
 

@@ -4,9 +4,10 @@ import * as s from './schema'
 import type { Db } from './db-type'
 import { isDuplicateKey } from './duplicate-key'
 import { getVrNoticeRepos } from './repos-vr-notices'
+import { getVrShownRepos, shownValues } from './repos-vr-shown'
 import {
   VrNameTakenError,
-  type SharedRunRepo, type VrCashRepo, type VrCycleRepo, type VrFillRepo, type VrPendingRepo, type VrPendingStatus, type VrRunRepo, type VrRunRow,
+  type NewVrPending, type SharedRunRepo, type VrCashRepo, type VrCycleRepo, type VrFillRepo, type VrPendingRepo, type VrPendingStatus, type VrRunRepo, type VrRunRow,
 } from '../domain/vr/repo-types'
 
 const sharedColumns = {
@@ -145,6 +146,19 @@ export function getVrRepos(db: Db) {
     return rows.length > 0
   }
 
+  async function insertRows(tx: Pick<Db, 'insert'>, rows: NewVrPending[]) {
+    const ids: number[] = []
+    for (const r of rows) {
+      const [res] = await tx.insert(s.vrPendingFills).values({
+        runId: r.runId, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee,
+        filledOn: r.filledOn, dateRead: r.dateRead, dupPrice: r.dupPrice, orderPrice: r.orderPrice,
+        orderType: r.orderType ?? null, orderedShares: r.orderedShares ?? null, orderTime: r.orderTime ?? null,
+      })
+      ids.push(res.insertId)
+    }
+    return ids
+  }
+
   const vrPendingRepo = {
     async listForRun(runId, status?) {
       return db.select().from(s.vrPendingFills)
@@ -157,15 +171,19 @@ export function getVrRepos(db: Db) {
     },
     async insertMany(rows) {
       if (rows.length === 0) return []
+      return db.transaction((tx) => insertRows(tx, rows))
+    },
+    async insertCapture(rows, shown) {
+      if (rows.length === 0 && shown.length === 0) return []
       return db.transaction(async (tx) => {
-        const ids: number[] = []
-        for (const r of rows) {
-          const [res] = await tx.insert(s.vrPendingFills).values({
-            runId: r.runId, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee,
-            filledOn: r.filledOn, dateRead: r.dateRead, dupPrice: r.dupPrice, orderPrice: r.orderPrice,
-          })
-          ids.push(res.insertId)
-        }
+        const ids = await insertRows(tx, rows)
+        const values = shown.map((r) => {
+          if (r.pendingIndex === undefined) return shownValues(r)
+          const id = ids[r.pendingIndex]
+          if (id === undefined) throw new Error(`insertCapture: pendingIndex ${r.pendingIndex} is outside the ${rows.length} rows`)
+          return shownValues({ ...r, pendingId: id })
+        })
+        if (values.length > 0) await tx.insert(s.vrCaptureShown).values(values)
         return ids
       })
     },
@@ -200,5 +218,5 @@ export function getVrRepos(db: Db) {
     async hasAnyForCapture(captureId) { return hasPendingWithStatus(captureId) },
   } satisfies VrPendingRepo
 
-  return { sharedRunRepo, vrRunRepo, vrCycleRepo, vrFillRepo, vrCashRepo, vrPendingRepo, ...getVrNoticeRepos(db) }
+  return { sharedRunRepo, vrRunRepo, vrCycleRepo, vrFillRepo, vrCashRepo, vrPendingRepo, ...getVrNoticeRepos(db), ...getVrShownRepos(db) }
 }

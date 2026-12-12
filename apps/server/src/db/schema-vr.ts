@@ -47,6 +47,9 @@ export const vrFills = mysqlTable('vr_fills', {
   filledOn: date('filled_on', { mode: 'string' }).notNull(),
   source: mysqlEnum('source', ['manual', 'capture']).notNull(),
   orderPrice: bigint('order_price', { mode: 'bigint' }),
+  orderType: varchar('order_type', { length: 32 }),
+  orderedShares: int('ordered_shares'),
+  orderTime: char('order_time', { length: 8 }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   runIdx: index('vr_fills_run_idx').on(t.runId),
@@ -77,11 +80,29 @@ export const vrPendingFills = mysqlTable('vr_pending_fills', {
   dateRead: boolean('date_read').notNull(),
   dupPrice: bigint('dup_price', { mode: 'bigint' }),
   orderPrice: bigint('order_price', { mode: 'bigint' }),
+  orderType: varchar('order_type', { length: 32 }),
+  orderedShares: int('ordered_shares'),
+  orderTime: char('order_time', { length: 8 }),
   status: mysqlEnum('status', ['pending', 'confirmed', 'rejected']).notNull().default('pending'),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   runStatusIdx: index('vr_pending_fills_run_status_idx').on(t.runId, t.status),
   captureIdx: index('vr_pending_fills_capture_idx').on(t.captureId),
+}))
+
+export const vrCaptureShown = mysqlTable('vr_capture_shown', {
+  id: int('id').primaryKey().autoincrement(),
+  captureId: int('capture_id').notNull(),
+  runId: int('run_id').notNull(),
+  filledOn: date('filled_on', { mode: 'string' }).notNull(),
+  side: varchar('side', { length: 8 }).$type<'buy' | 'sell'>().notNull(),
+  fillId: int('fill_id'),
+  pendingId: int('pending_id'),
+  updates: boolean('updates').notNull().default(false),
+  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({
+  runDaySideIdx: index('vr_capture_shown_run_day_side_idx').on(t.runId, t.filledOn, t.side),
+  captureIdx: index('vr_capture_shown_capture_idx').on(t.captureId),
 }))
 
 export const vrDayNotices = mysqlTable('vr_day_notices', {

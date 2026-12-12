@@ -49,9 +49,14 @@ export interface VrCycleRepo {
 export interface VrFillRow {
   id: number; runId: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; source: 'manual' | 'capture'
   orderPrice: bigint | null    // read from the screenshot or typed; null when none was read or typed
+  orderType: string | null      // the screenshot's order type (주문구분), as read; null for a typed fill or a view without the column
+  orderedShares: number | null  // the screenshot's order quantity (주문수량), not the executed shares
+  orderTime: string | null      // the screenshot's order time (주문시간) as HH:MM:SS
   createdAt: string
 }
-export type NewVrFill = Omit<VrFillRow, 'id' | 'createdAt' | 'orderPrice'> & { orderPrice?: bigint | null }
+/** The identity fields are null when absent. */
+export type NewVrFill = Omit<VrFillRow, 'id' | 'createdAt' | 'orderPrice' | 'orderType' | 'orderedShares' | 'orderTime'>
+  & { orderPrice?: bigint | null; orderType?: string | null; orderedShares?: number | null; orderTime?: string | null }
 /** `orderPrice` absent keeps the stored one (null clears it). */
 export type VrFillPatch = Pick<VrFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'> & { orderPrice?: bigint | null }
 export interface VrFillRepo {
@@ -82,9 +87,14 @@ export interface VrPendingRow {
   filledOn: ISODate; dateRead: boolean   // false = the screenshot had no date and the reading day was used
   dupPrice: bigint | null       // price of the booked, waiting or rejected entry, or another row of the same screenshot, this may duplicate
   orderPrice: bigint | null     // read from the screenshot; null when the view has none or showed 0
+  orderType: string | null      // identity fields as on VrFillRow; null when the view has no such column
+  orderedShares: number | null
+  orderTime: string | null
   status: VrPendingStatus; createdAt: string
 }
-export type NewVrPending = Omit<VrPendingRow, 'id' | 'status' | 'createdAt'>
+/** The identity fields are null when absent. */
+export type NewVrPending = Omit<VrPendingRow, 'id' | 'status' | 'createdAt' | 'orderType' | 'orderedShares' | 'orderTime'>
+  & { orderType?: string | null; orderedShares?: number | null; orderTime?: string | null }
 /** `orderPrice` absent keeps the stored one (null clears it); `dateRead` absent keeps the stored flag. */
 export type VrPendingPatch = Pick<VrPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'> & { orderPrice?: bigint | null; dateRead?: boolean }
 export interface VrPendingRepo {
@@ -92,6 +102,8 @@ export interface VrPendingRepo {
   listForRun(runId: number, status?: VrPendingStatus): Promise<VrPendingRow[]>
   get(runId: number, id: number): Promise<VrPendingRow | null>
   insertMany(rows: NewVrPending[]): Promise<number[]>
+  /** One transaction: the waiting rows, then the shown records (a record with `pendingIndex` points at `rows[pendingIndex]`); the ids of the rows. An index outside `rows` throws and writes nothing. */
+  insertCapture(rows: NewVrPending[], shown: VrCaptureShown[]): Promise<number[]>
   /** Only a row still pending; false otherwise. */
   update(runId: number, id: number, patch: VrPendingPatch): Promise<boolean>
   /** One transaction: mark the row confirmed if still pending, then insert the fill. The fill id, or null (nothing written) when the row was not pending. */
@@ -102,6 +114,21 @@ export interface VrPendingRepo {
   hasPendingForCapture(captureId: number): Promise<boolean>
   /** A row of the capture in any status. */
   hasAnyForCapture(captureId: number): Promise<boolean>
+}
+
+/** What a screenshot showed on a day and side: a booked fill (`fillId`) or a waiting, confirmed or rejected row (`pendingId`); `updates` marks a row that updates the entry it points at (more of the same order executed). */
+export interface VrShownRow {
+  captureId: number; runId: number; filledOn: ISODate; side: 'buy' | 'sell'
+  fillId: number | null; pendingId: number | null; updates: boolean
+}
+/** `fillId`, `pendingId` and `updates` absent are null, null and false. */
+export type NewVrShown = Omit<VrShownRow, 'fillId' | 'pendingId' | 'updates'> & { fillId?: number | null; pendingId?: number | null; updates?: boolean }
+/** A shown record of `insertCapture`: `pendingIndex` points at a row of the same insert and wins over `pendingId`. */
+export type VrCaptureShown = NewVrShown & { pendingIndex?: number }
+export interface VrCaptureShownRepo {
+  insertMany(rows: NewVrShown[]): Promise<void>
+  /** Ascending filledOn, then id; only days on or after `from` when given. */
+  listForRun(runId: number, from?: ISODate): Promise<VrShownRow[]>
 }
 
 /** The once-a-day messages a VR run sends: the held day, the split-held day and the cycle message. */
@@ -125,5 +152,5 @@ export interface VrIdempotencyRepo {
 
 export interface VrRepos {
   vrRunRepo: VrRunRepo; vrCycleRepo: VrCycleRepo; vrFillRepo: VrFillRepo; vrCashRepo: VrCashRepo; vrPendingRepo: VrPendingRepo
-  vrDayNoticeRepo: VrDayNoticeRepo; vrIdempotencyRepo: VrIdempotencyRepo
+  vrDayNoticeRepo: VrDayNoticeRepo; vrIdempotencyRepo: VrIdempotencyRepo; vrCaptureShownRepo: VrCaptureShownRepo
 }

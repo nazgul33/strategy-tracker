@@ -95,7 +95,7 @@ describe('cycleFillsThroughAnswers', () => {
 
 describe('ladderOf through an answer', () => {
   const row = (id: number, side: 'buy' | 'sell', shares: number, filledOn: string): VrFillRow =>
-    ({ id, runId: 1, side, shares, price: 400_000n, fee: 0, filledOn, source: 'manual', orderPrice: null, createdAt: FAKE_CREATED_AT })
+    ({ id, runId: 1, side, shares, price: 400_000n, fee: 0, filledOn, source: 'manual', orderPrice: null, orderType: null, orderedShares: null, orderTime: null, createdAt: FAKE_CREATED_AT })
 
   test('a 4-for-1 after one sell rung of 2 sold before it: the rung is 8 and counts 8 sold', () => {
     const c = cycle({ openShares: 176, buyLot: 3, sellLot: 2, createdAt: '2026-12-01 07:30:00' })
@@ -126,7 +126,7 @@ describe('ladderOf through an answer', () => {
 
 describe('buildVrDetail through answers', () => {
   const open: VrCashMoveRow = { id: 1, runId: 1, kind: 'open', amountCents: 1_000_000, movedOn: '2026-11-01', note: null, cycleId: null, createdAt: FAKE_CREATED_AT }
-  const buyRow: VrFillRow = { id: 1, runId: 1, side: 'buy', shares: 100, price: 400_000n, fee: 0, filledOn: '2026-11-02', source: 'manual', orderPrice: null, createdAt: FAKE_CREATED_AT }
+  const buyRow: VrFillRow = { id: 1, runId: 1, side: 'buy', shares: 100, price: 400_000n, fee: 0, filledOn: '2026-11-02', source: 'manual', orderPrice: null, orderType: null, orderedShares: null, orderTime: null, createdAt: FAKE_CREATED_AT }
   const base = { run, fills: [buyRow], moves: [open], cycle: cycle(), lastClose: { date: '2026-12-09', close: 100_000n }, today: '2026-12-10', pendingCount: 0 }
 
   test('shares, the cycle and the ladder read in the new terms', () => {

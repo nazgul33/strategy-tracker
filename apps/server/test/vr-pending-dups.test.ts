@@ -54,10 +54,10 @@ describe('the marks the list shows', () => {
 describe('vrShownMarks', () => {
   const pending = (over: Partial<VrPendingRow> = {}): VrPendingRow => ({
     id: 1, runId: 5, captureId: 7, side: 'buy', shares: 10, price: 451_500n, fee: null, filledOn: '2026-11-09', dateRead: true, dupPrice: null, orderPrice: null,
-    status: 'pending', createdAt: '2026-11-10 00:00:00', ...over,
+    orderType: null, orderedShares: null, orderTime: null, status: 'pending', createdAt: '2026-11-10 00:00:00', ...over,
   })
   const booked = (id: number, over: Partial<VrFillRow> = {}): VrFillRow =>
-    ({ id, runId: 5, side: 'buy', shares: 10, price: 451_500n, fee: 0, filledOn: '2026-11-09', source: 'manual', orderPrice: null, createdAt: '2026-11-10 00:00:00', ...over })
+    ({ id, runId: 5, side: 'buy', shares: 10, price: 451_500n, fee: 0, filledOn: '2026-11-09', source: 'manual', orderPrice: null, orderType: null, orderedShares: null, orderTime: null, createdAt: '2026-11-10 00:00:00', ...over })
 
   test('a row the matcher would drop shows its own price; one with no booked entry shows null', () => {
     const marks = vrShownMarks([pending({ id: 1 }), pending({ id: 2, shares: 99 })], [booked(1)], [], '2026-11-10')
