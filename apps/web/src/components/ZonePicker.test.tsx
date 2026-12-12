@@ -123,6 +123,15 @@ describe('ZonePicker', () => {
     expect(zones()).toEqual(['Asia/Seoul']);
   });
 
+  it('a typed UTC with no zone list stores utc', async () => {
+    localStorage.setItem(ZONE_KEY, 'Europe/Paris');
+    await render([]);
+    await type('UTC');
+    await enter();
+    expect(localStorage.getItem(ZONE_KEY)).toBe('utc');
+    expect(closed).toBe(1);
+  });
+
   it('closing changes nothing', async () => {
     await render();
     await act(async () => {

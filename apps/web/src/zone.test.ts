@@ -6,6 +6,14 @@ describe('parseZone', () => {
   it('keeps utc, local, ny and an IANA name', () => {
     for (const zone of ['utc', 'local', 'ny', 'Asia/Seoul']) expect(parseZone(zone)).toBe(zone);
   });
+  it('stores an IANA name in its canonical form', () => {
+    expect(parseZone('asia/seoul')).toBe('Asia/Seoul');
+  });
+  it('maps a name that is UTC to utc and one that is New York to ny', () => {
+    expect(parseZone('UTC')).toBe('utc');
+    expect(parseZone('etc/utc')).toBe('utc');
+    expect(parseZone('america/new_york')).toBe('ny');
+  });
   it('answers utc for nothing or a name that is no zone', () => {
     for (const stored of [null, '', 'Mars/Phobos', 'seoul']) expect(parseZone(stored)).toBe('utc');
   });
@@ -76,5 +84,10 @@ describe('searchZones', () => {
   it('offers a typed zone when no listed name matches', () => {
     expect(searchZones([], 'Asia/Seoul')).toEqual(['Asia/Seoul']);
     expect(searchZones([], 'Mars/Phobos')).toEqual([]);
+  });
+  it('offers a typed zone in its canonical form', () => {
+    expect(searchZones([], 'asia/seoul')).toEqual(['Asia/Seoul']);
+    expect(searchZones([], 'UTC')).toEqual(['utc']);
+    expect(searchZones([], 'america/new_york')).toEqual(['ny']);
   });
 });

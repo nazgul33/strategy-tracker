@@ -16,11 +16,19 @@ export function isZone(name: string): boolean {
   }
 }
 
+/** A valid zone name in its canonical form (`asia/seoul` → `Asia/Seoul`), `utc` or `ny` for those two; null when it is no zone. */
+export function canonicalZone(name: string): DisplayZone | null {
+  if (!isZone(name)) return null;
+  const canonical = new Intl.DateTimeFormat('en-US', { timeZone: name }).resolvedOptions().timeZone;
+  if (canonical === 'UTC' || canonical === 'Etc/UTC') return 'utc';
+  return canonical === NY_ZONE ? 'ny' : canonical;
+}
+
 /** A stored setting → a display zone; anything that is none of the four kinds is `utc`. */
 export function parseZone(stored: string | null): DisplayZone {
   if (stored === null) return 'utc';
   if (stored === 'utc' || stored === 'local' || stored === 'ny') return stored;
-  return isZone(stored) ? stored : 'utc';
+  return canonicalZone(stored) ?? 'utc';
 }
 
 /** The browser's own time zone name; `UTC` when it gives none. */
@@ -69,6 +77,6 @@ export function searchZones(names: string[], query: string): string[] {
   const wanted = words(query.trim());
   const found = names.filter((name) => words(name).includes(wanted));
   if (found.length > 0) return found;
-  const typed = query.trim();
-  return isZone(typed) ? [typed] : [];
+  const typed = canonicalZone(query.trim());
+  return typed === null ? [] : [typed];
 }
