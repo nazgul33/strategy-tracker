@@ -17,6 +17,14 @@ test('main reports the boot sweep\'s expired screenshots after the bot exists', 
   expect(src.indexOf(call)).toBeGreaterThan(src.indexOf('await runBootSweeps('))
 })
 
+test('main asks again about the re-queued screenshots after the bot exists and the expired ones were reported', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const call = 'handlers.reportRequeued(swept.requeued)'
+  expect(src).toContain(call)
+  expect(src.indexOf(call)).toBeGreaterThan(src.indexOf('createBot('))
+  expect(src.indexOf(call)).toBeGreaterThan(src.indexOf('handlers.reportExpired(swept.expiredChoices)'))
+})
+
 test('main runs the IB start-up pass after it starts the jobs, without awaiting it', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
   const call = 'await runIbStartupPass('

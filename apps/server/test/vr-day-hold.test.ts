@@ -45,11 +45,27 @@ describe('VR morning job: a Telegram photo waiting for its strategy holds the cy
     expect(f.notifications).toEqual([expect.objectContaining({ runId: vrId, chatId: 'c1', text: HELD_QUESTION })])
   })
 
+  test('claimed but not yet taken in still holds the cycle; once the take-in has finished, the next run opens it', async () => {
+    const { f, deps, sent } = await dueWithWaiting(0, AT)
+    const id = await question(f)
+    await runMorningPipeline(deps)
+    expect(await f.repos.captureChoiceRepo.answer(id, 'vr')).toBe(true)
+    sent.length = 0
+    expect(await runMorningPipeline(deps)).toBe('sent')
+    expect(f.vr.cycles).toHaveLength(1)
+    expect(sent).toEqual([HELD_QUESTION])
+    await f.repos.captureChoiceRepo.finish(id)
+    sent.length = 0
+    expect(await runMorningPipeline(deps)).toBe('sent')
+    expect(f.vr.cycles).toHaveLength(2)
+  })
+
   test('answered, the next run opens the cycle', async () => {
     const { f, deps, sent, vrId } = await dueWithWaiting(0, AT)
     const id = await question(f)
     await runMorningPipeline(deps)
     expect(await f.repos.captureChoiceRepo.answer(id, 'vr')).toBe(true)
+    await f.repos.captureChoiceRepo.finish(id)
     sent.length = 0
     expect(await runMorningPipeline(deps)).toBe('sent')
     expect(f.vr.cycles).toHaveLength(2)

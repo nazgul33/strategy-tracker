@@ -9,7 +9,7 @@ export function unfrozen(id: number) {
   }
 }
 
-export function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sweepOrphans?: () => Promise<number[]>; listUnfrozenKept?: () => Promise<any[]>; sweepPendingDelivery?: () => Promise<number>; deleteOlderThan?: (d: Date) => Promise<{ chatId: string; unanswered: number }[]> } = {}) {
+export function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sweepOrphans?: () => Promise<number[]>; listUnfrozenKept?: () => Promise<any[]>; sweepPendingDelivery?: () => Promise<number>; deleteOlderThan?: (d: Date) => Promise<{ chatId: string; unanswered: number }[]>; requeueUnfinished?: () => Promise<{ chatId: string; count: number }[]> } = {}) {
   const draftArgs: Date[] = []
   const choiceCutoffs: Date[] = []
   const inserted: number[] = []
@@ -41,6 +41,10 @@ export function makeRepos(over: { sweepDrafts?: (d: Date) => Promise<number>; sw
       deleteOlderThan: async (d: Date) => {
         choiceCutoffs.push(d)
         return over.deleteOlderThan ? over.deleteOlderThan(d) : []
+      },
+      requeueUnfinished: async () => {
+        calls.push('requeueUnfinished')
+        return over.requeueUnfinished ? over.requeueUnfinished() : []
       },
     },
     ibDayLogRepo: {

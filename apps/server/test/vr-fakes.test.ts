@@ -110,6 +110,8 @@ describe('fake captureChoiceRepo', () => {
     const before = (await c.captureChoiceRepo.get(id))!
     expect(await c.captureChoiceRepo.answer(id, 'vr')).toBe(true)
     expect(before.image.base64).toBe('QUJD')
+    expect(await c.captureChoiceRepo.get(id)).toEqual({ ...before, answer: 'vr' })
+    await c.captureChoiceRepo.finish(id)
     const after = (await c.captureChoiceRepo.get(id))!
     expect(after).toEqual({ ...before, answer: 'vr', image: { base64: '', mime: 'image/png' } })
     expect(await c.captureChoiceRepo.answer(id, 'mr')).toBe(false)
@@ -126,6 +128,8 @@ describe('fake captureChoiceRepo', () => {
     await c.captureChoiceRepo.park(q('b'))
     const answered = await c.captureChoiceRepo.park(q('b'))
     await c.captureChoiceRepo.answer(answered, 'mr')
+    expect(await c.captureChoiceRepo.countOpen(cutoff())).toBe(3)
+    await c.captureChoiceRepo.finish(answered)
     expect(await c.captureChoiceRepo.countOpen(cutoff())).toBe(2)
     expect(await c.captureChoiceRepo.countOpen(clock.now)).toBe(2)
     expect(await c.captureChoiceRepo.countOpen(new Date(clock.now.getTime() + 1000))).toBe(0)

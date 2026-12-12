@@ -110,6 +110,8 @@ async function main(): Promise<void> {
   }
   // After the bot exists, so the line reaches Telegram; without a bot, send only logs.
   await handlers.reportExpired(swept.expiredChoices)
+  // The photos a take-in never finished are asked about again (a chat's queue moves on, so it needs the bot too).
+  await handlers.reportRequeued(swept.requeued)
 
   // one recorder for every price request: the close jobs and the bar cache
   const recordSplits = makeSplitRecorder({
