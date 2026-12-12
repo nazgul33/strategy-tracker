@@ -224,18 +224,25 @@ describeIf('db integration: VR pending fills and capture choices', () => {
       expect((await repos.captureChoiceRepo.front(c, cutoff()))!.askedAt).toBe(got.askedAt)
     })
 
-    test('answer claims once, empties the image, and two racing answers yield exactly one true', async () => {
+    test('answer keeps the image, finish empties it, cancel empties it at once, and two racing answers yield exactly one true', async () => {
       const id = await park(chat(), randomBytes(64 * 1024).toString('base64'))
       const before = (await repos.captureChoiceRepo.get(id))!
       expect(before.image.base64.length).toBeGreaterThan(0)
       const answeredAt = () => selectRows<{ answered_at: unknown }>(sql`SELECT answered_at FROM capture_choices WHERE id = ${id}`)
       expect((await answeredAt())[0]!.answered_at).toBeNull()
       expect(await repos.captureChoiceRepo.answer(id, 'vr')).toBe(true)
-      const after = (await repos.captureChoiceRepo.get(id))!
-      expect(after).toEqual({ ...before, answer: 'vr', image: { base64: '', mime: 'image/jpeg' } })
+      const claimed = (await repos.captureChoiceRepo.get(id))!
+      expect(claimed).toEqual({ ...before, answer: 'vr' })
       expect((await answeredAt())[0]!.answered_at).not.toBeNull()
       expect(await repos.captureChoiceRepo.answer(id, 'mr')).toBe(false)
-      expect(await repos.captureChoiceRepo.get(id)).toEqual(after)
+      expect(await repos.captureChoiceRepo.get(id)).toEqual(claimed)
+      await repos.captureChoiceRepo.finish(id)
+      const after = (await repos.captureChoiceRepo.get(id))!
+      expect(after).toEqual({ ...before, answer: 'vr', image: { base64: '', mime: 'image/jpeg' } })
+
+      const cancelled = await park(chat(), randomBytes(1024).toString('base64'))
+      expect(await repos.captureChoiceRepo.answer(cancelled, 'cancel')).toBe(true)
+      expect((await repos.captureChoiceRepo.get(cancelled))!).toMatchObject({ answer: 'cancel', image: { base64: '' } })
 
       const racing = await park(chat())
       const results = await Promise.all([repos.captureChoiceRepo.answer(racing, 'mr'), repos.captureChoiceRepo.answer(racing, 'cancel')])
@@ -250,9 +257,41 @@ describeIf('db integration: VR pending fills and capture choices', () => {
       expect(await repos.captureChoiceRepo.countOpen(cutoff())).toBe(base + 2)
       const answered = await park(chat())
       await repos.captureChoiceRepo.answer(answered, 'mr')
+      expect(await repos.captureChoiceRepo.countOpen(cutoff())).toBe(base + 3) // claimed but unfinished: its image is still there
+      await repos.captureChoiceRepo.finish(answered)
+      expect(await repos.captureChoiceRepo.countOpen(cutoff())).toBe(base + 2)
+      const cancelled = await park(chat())
+      await repos.captureChoiceRepo.answer(cancelled, 'cancel')
       expect(await repos.captureChoiceRepo.countOpen(cutoff())).toBe(base + 2)
       await age(open)
       expect(await repos.captureChoiceRepo.countOpen(cutoff())).toBe(base + 1)
+    })
+
+    test('requeueUnfinished resets claimed rows that still hold an image, per chat, and leaves finished, cancelled and open rows alone', async () => {
+      const [a, b] = [chat(), chat()]
+      const a1 = await park(a)
+      const a2 = await park(a, 'QUJD', { pinnedRunId: 5 })
+      const done = await park(a)
+      const cancelled = await park(a)
+      const open = await park(a)
+      const b1 = await park(b)
+      await repos.captureChoiceRepo.markAsked(a1)
+      for (const id of [a1, a2, done, b1]) await repos.captureChoiceRepo.answer(id, 'mr')
+      await repos.captureChoiceRepo.finish(done)
+      await repos.captureChoiceRepo.answer(cancelled, 'cancel')
+      // rows other tests left behind may be re-queued too; only this test's chats are compared
+      const report = (await repos.captureChoiceRepo.requeueUnfinished()).filter((r) => r.chatId === a || r.chatId === b)
+      expect([...report].sort((x, y) => x.chatId.localeCompare(y.chatId))).toEqual([{ chatId: a, count: 2 }, { chatId: b, count: 1 }].sort((x, y) => x.chatId.localeCompare(y.chatId)))
+      const row = async (id: number) => (await repos.captureChoiceRepo.get(id))!
+      expect(await row(a1)).toMatchObject({ answer: null, askedAt: null, image: { base64: 'QUJD' } })
+      expect(await row(b1)).toMatchObject({ answer: null, askedAt: null, image: { base64: 'QUJD' } })
+      const stamps = await selectRows<{ answered_at: unknown }>(sql`SELECT answered_at FROM capture_choices WHERE id = ${a1}`)
+      expect(stamps[0]!.answered_at).toBeNull()
+      expect(await row(a2)).toMatchObject({ answer: null, pinnedRunId: 5 })
+      expect(await row(done)).toMatchObject({ answer: 'mr', image: { base64: '' } })
+      expect(await row(cancelled)).toMatchObject({ answer: 'cancel', image: { base64: '' } })
+      expect(await row(open)).toMatchObject({ answer: null })
+      expect((await repos.captureChoiceRepo.requeueUnfinished()).filter((r) => r.chatId === a || r.chatId === b)).toEqual([])
     })
 
     test('deleteOlderThan reports unanswered rows per chat and leaves chats with none out', async () => {

@@ -34,6 +34,7 @@ const CHOICES: ReadonlyMap<string, { answer: ChoiceAnswer; strategy: CaptureStra
 const brief = (e: unknown): string => String(e).slice(0, 300);
 
 type Target = { strategy: CaptureStrategy } | { pinnedRunId: number };
+export type Requeued = { chatId: string; count: number }[];
 type Advanced = { front: ChoiceFront | null; asked: boolean };
 
 export function makeQueueHandlers(deps: QueueDeps): {
@@ -41,6 +42,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
   onChoice(chatId: string, cbData: string): Promise<void>;
   blocked(chatId: string): Promise<boolean>;
   reportExpired(expired: Expired): Promise<void>;
+  reportRequeued(requeued: Requeued): Promise<void>;
 } {
   const { lang } = deps;
   const repo = deps.repos.captureChoiceRepo;
@@ -107,9 +109,22 @@ export function makeQueueHandlers(deps: QueueDeps): {
     } catch (e) {
       console.error(takeInLog, { id, ...target }, brief(e));
       await safeSend(chatId, t('capture-choice-failed', lang, { strategy: label }));
+      await finish(id);
       return;
     }
+    // The row keeps its screenshot until here: a server that stops mid take-in leaves it for the boot to ask about again.
+    await finish(id);
     if (replyFailed) await safeSend(chatId, t('capture-choice-reply-failed', lang, { strategy: label }));
+  }
+
+  // A failure to empty the image only leaves a row the next boot asks about again, and a duplicate is safe.
+  async function finish(id: number | null): Promise<void> {
+    if (id === null) return;
+    try {
+      await repo.finish(id);
+    } catch (e) {
+      console.error('[capture] emptying a taken-in screenshot failed:', { id }, brief(e));
+    }
   }
 
   // A pinned row at the front is taken in without a question. Only the one that moves the row from open takes it in.
@@ -119,7 +134,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
     await carryOut(chatId, front.id, { pinnedRunId: front.pinnedRunId }, choice.image, choice.receivedOn);
   }
 
-  const questionExtra = (front: ChoiceFront): Record<string, unknown> => {
+  const questionExtra = (front: Pick<ChoiceFront, 'id' | 'messageId'>): Record<string, unknown> => {
     const labels = {
       mr: t(STRATEGY_LABEL_KEYS.mr, lang), vr: t(STRATEGY_LABEL_KEYS.vr, lang), ib: t(STRATEGY_LABEL_KEYS.ib, lang), cancel: t('capture-choice-cancel', lang),
     };
@@ -238,15 +253,15 @@ export function makeQueueHandlers(deps: QueueDeps): {
     } catch (e) {
       console.error('[capture] reading the strategy question failed:', { id }, brief(e));
       await reportExpired(expired);
-      // The bot took the buttons off the pressed message, and the row was already asked, so the reply brings them back.
-      let again: Record<string, unknown> | undefined;
+      // The bot took the buttons off the pressed message, so the reply brings them back, built from the pressed id:
+      // when the queue cannot be read either, or its front is another row, there is no photo message to reply to.
+      let front: ChoiceFront | null = null;
       try {
-        const front = await repo.front(chatId, cutoff());
-        if (front?.id === id) again = questionExtra(front);
+        front = await repo.front(chatId, cutoff());
       } catch (frontError) {
         console.error('[capture] reading the screenshot queue failed:', brief(frontError));
       }
-      await safeSend(chatId, t('capture-choice-read-failed', lang), again);
+      await safeSend(chatId, t('capture-choice-read-failed', lang), questionExtra(front?.id === id ? front : { id, messageId: null }));
       await advance(chatId);
       return;
     }
@@ -263,5 +278,19 @@ export function makeQueueHandlers(deps: QueueDeps): {
     await advance(chatId);
   }
 
-  return { onPhoto, onChoice, blocked, reportExpired };
+  // Boot, once the bot exists: each chat with photos taken back from a take-in that never finished is told, then its
+  // queue moves on (the question is asked again). A failure for one chat never stops the next.
+  async function reportRequeued(requeued: Requeued): Promise<void> {
+    for (const { chatId, count } of requeued) {
+      if (count <= 0) continue;
+      await safeSend(chatId, t('capture-requeued', lang, { n: count }));
+      try {
+        await advance(chatId);
+      } catch (e) {
+        console.error('[capture] asking about the re-queued screenshots failed:', brief(e));
+      }
+    }
+  }
+
+  return { onPhoto, onChoice, blocked, reportExpired, reportRequeued };
 }

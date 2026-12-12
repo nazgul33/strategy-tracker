@@ -117,5 +117,5 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
   const onConfirm = makeConfirmHandler(deps, lang);
   const { onStatus, onOrders } = makeStatusHandlers(deps, lang);
 
-  return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders, blocked: queue.blocked, reportExpired: queue.reportExpired };
+  return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders, blocked: queue.blocked, reportExpired: queue.reportExpired, reportRequeued: queue.reportRequeued };
 }

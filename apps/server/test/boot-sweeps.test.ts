@@ -8,7 +8,7 @@ describe('runBootSweeps', () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
       const { repos, orphanCalls } = makeRepos({ sweepDrafts: async () => { throw new Error('lock timeout') } })
-      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [] })
+      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [], requeued: [] })
       expect(err).toHaveBeenCalledTimes(1)
       expect(orphanCalls()).toBe(1)
     } finally {
@@ -22,7 +22,7 @@ describe('runBootSweeps', () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
       const { repos } = makeRepos({ sweepOrphans: async () => { throw new Error('db down') } })
-      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [] })
+      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [], requeued: [] })
       expect(err).toHaveBeenCalledTimes(1)
     } finally {
       err.mockRestore()
@@ -58,7 +58,7 @@ describe('runBootSweeps', () => {
     try {
       const { repos, inserted, orphanCalls, calls } = makeRepos({ listUnfrozenKept: async () => [unfrozen(5), unfrozen(8)] })
       await runBootSweeps(repos, now)
-      expect(calls).toEqual(['sweepDrafts', 'sweepOrphans', 'listUnfrozenKept'])
+      expect(calls).toEqual(['sweepDrafts', 'sweepOrphans', 'listUnfrozenKept', 'requeueUnfinished'])
       expect(orphanCalls()).toBe(1)
       expect(inserted).toEqual([5, 8])
       expect(log).toHaveBeenCalledWith('[main] rebuilt review records for pending fill ids: 5, 8')
@@ -83,7 +83,7 @@ describe('runBootSweeps', () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
       const { repos, orphanCalls } = makeRepos({ listUnfrozenKept: async () => { throw new Error('db down') } })
-      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [] })
+      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [], requeued: [] })
       expect(err).toHaveBeenCalledTimes(1)
       expect(String(err.mock.calls[0]![0])).toContain('review record rebuild failed (continuing):')
       expect(orphanCalls()).toBe(1)
@@ -109,11 +109,11 @@ describe('runBootSweeps', () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
       const counts = [{ chatId: 'a', unanswered: 2 }, { chatId: 'b', unanswered: 1 }]
-      expect(await runBootSweeps(makeRepos({ deleteOlderThan: async () => counts }).repos, now)).toEqual({ expiredChoices: counts })
-      expect(await runBootSweeps(makeRepos().repos, now)).toEqual({ expiredChoices: [] })
+      expect(await runBootSweeps(makeRepos({ deleteOlderThan: async () => counts }).repos, now)).toEqual({ expiredChoices: counts, requeued: [] })
+      expect(await runBootSweeps(makeRepos().repos, now)).toEqual({ expiredChoices: [], requeued: [] })
       const failing = makeRepos({ deleteOlderThan: async () => { throw new Error('db down') } })
-      expect(await runBootSweeps(failing.repos, now)).toEqual({ expiredChoices: [] })
-      expect(failing.calls).toEqual(['sweepDrafts', 'sweepOrphans', 'listUnfrozenKept'])
+      expect(await runBootSweeps(failing.repos, now)).toEqual({ expiredChoices: [], requeued: [] })
+      expect(failing.calls).toEqual(['sweepDrafts', 'sweepOrphans', 'listUnfrozenKept', 'requeueUnfinished'])
     } finally {
       err.mockRestore()
       log.mockRestore()
@@ -136,10 +136,39 @@ describe('runBootSweeps', () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
       const { repos, calls } = makeRepos({ deleteOlderThan: async () => { throw new Error('db down') } })
-      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [] })
+      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [], requeued: [] })
       expect(err).toHaveBeenCalledTimes(1)
       expect(String(err.mock.calls[0]![0])).toContain('expired question sweep failed (continuing):')
-      expect(calls).toEqual(['sweepDrafts', 'sweepOrphans', 'listUnfrozenKept'])
+      expect(calls).toEqual(['sweepDrafts', 'sweepOrphans', 'listUnfrozenKept', 'requeueUnfinished'])
+    } finally {
+      err.mockRestore()
+      log.mockRestore()
+    }
+  })
+
+  test('an unfinished claimed row is re-queued and counted per chat', async () => {
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const counts = [{ chatId: 'a', count: 2 }, { chatId: 'b', count: 1 }]
+      const { repos, calls } = makeRepos({ requeueUnfinished: async () => counts })
+      const swept = await runBootSweeps(repos, now)
+      expect(swept.requeued).toEqual(counts)
+      expect(calls.at(-1)).toBe('requeueUnfinished')
+      expect(log).toHaveBeenCalledWith('[main] re-queued 3 unfinished screenshot(s)')
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  test('a failing re-queue is logged and returns none, and the other steps still ran', async () => {
+    const err = spyOn(console, 'error').mockImplementation(() => {})
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      const counts = [{ chatId: 'a', unanswered: 2 }]
+      const { repos } = makeRepos({ requeueUnfinished: async () => { throw new Error('db down') }, deleteOlderThan: async () => counts })
+      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: counts, requeued: [] })
+      expect(err).toHaveBeenCalledTimes(1)
+      expect(String(err.mock.calls[0]![0])).toContain('screenshot re-queue failed (continuing):')
     } finally {
       err.mockRestore()
       log.mockRestore()
@@ -173,7 +202,7 @@ describe('runBootSweeps', () => {
     try {
       const counts = [{ chatId: 'a', unanswered: 2 }]
       const { repos } = makeRepos({ sweepPendingDelivery: async () => { throw new Error('db down') }, deleteOlderThan: async () => counts })
-      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: counts })
+      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: counts, requeued: [] })
       expect(err).toHaveBeenCalledTimes(1)
       expect(String(err.mock.calls[0]![0])).toContain('IB delivery sweep failed (continuing):')
     } finally {
