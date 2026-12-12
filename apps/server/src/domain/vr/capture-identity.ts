@@ -46,7 +46,10 @@ export function matchVrCapture(existing: readonly VrExisting[], incoming: readon
   })
 
   // The entries of a claimed identity are accounted for; the heuristic passes see the rest of the entries and the rest of the fills.
+  // Identified fills go first, by identity: they may drop against fewer entries, so each takes an entry before an unidentified fill can, and
+  // the outcome does not depend on the order of the rows (equal fills keep their order, which changes nothing).
   const rest = incoming.map((_, i) => i).filter((i) => !decided.has(i))
+    .sort((a, b) => ((keys[a] === null ? 1 : 0) - (keys[b] === null ? 1 : 0)) || ((keys[a] ?? '') < (keys[b] ?? '') ? -1 : (keys[a] ?? '') > (keys[b] ?? '') ? 1 : 0))
   const heuristic = matchVrFillsUsing(existing.filter((e) => !claimed.has(entryIdentity(e) ?? '')), rest.map((i) => incoming[i]!), today, otherOrder)
   const kept = new Map(heuristic.rows.map((r) => [rest[r.index]!, r]))
   const dropped = new Map(heuristic.drops.map((d) => [rest[d.index]!, d.entry]))

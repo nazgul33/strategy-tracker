@@ -76,6 +76,17 @@ describe('matchVrCapture: the identity pass', () => {
     expect(m.rows).toHaveLength(1)
   })
 
+  test('swapping an identified fill and a fill of equal values with no time gives the same result', () => {
+    const entries = [ex('booked', 12, 3, '44.39', '44.39'), idEx('booked', 11, 3, '44.39')]
+    const x = idInc(3, '44.39', { orderTime: '09:40:00' }), y = idInc(3, '44.39', { orderTime: undefined })
+    const used = (fills: RawFill[]) => { const m = matchVrCapture(entries, fills, TODAY); return { rows: m.rows.length, drops: m.drops.map((d) => [d.fill === x ? 'x' : 'y', d.entry.id]).sort() } }
+    expect(used([x, y])).toEqual({ rows: 0, drops: [['x', 12], ['y', 11]] })
+    expect(used([y, x])).toEqual(used([x, y]))
+    const lone = (fills: RawFill[]) => matchVrCapture([entries[1]!], fills, TODAY).rows.map((r) => r.fill === x ? 'x' : 'y')
+    expect(lone([x, y])).toEqual(['x'])
+    expect(lone([y, x])).toEqual(['x'])
+  })
+
   test('the rows come back in screenshot order', () => {
     const m = matchVrCapture([idEx('booked', 11, 2, '44.30', '44.39')], [inc(1, '40.00', '40.00'), idInc(3, '44.39'), inc(1, '41.00', '41.00')], TODAY)
     expect(m.rows.map((r) => r.fill.price)).toEqual(['40.00', '44.39', '41.00'])
