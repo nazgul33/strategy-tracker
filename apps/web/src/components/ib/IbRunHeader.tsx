@@ -43,7 +43,7 @@ export function IbRunHeader({
       <div className="flex flex-wrap items-center gap-2">
         {actions.map((action) =>
           action === 'close' ? (
-            <Button key={action} variant="danger" disabled={busyStatus !== null} onClick={onAskClose}>
+            <Button key={action} variant="danger" disabled={busyStatus !== null} onClick={() => onAskClose()}>
               {t('actionClose')}
             </Button>
           ) : (
