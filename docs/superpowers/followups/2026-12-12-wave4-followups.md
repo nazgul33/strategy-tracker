@@ -15,12 +15,12 @@ Agent docs: [A closed run is a record](../../agentic_dev/strategies/mr/edits.md#
 ## Deferred
 
 - `docs/agentic_dev/shared/capture-and-bot.md` is at 25,551 of 25,600 bytes and `docs/agentic_dev/testing/README.md` at 8,188 of 8,192: the next change to either must split or trim first.
-- No test of a refused capture's `Original error:` in the middle of a line.
-- The move dialog's double-press test does not isolate the ready guard from the busy state.
-- `PendingTableBucket` has no test of a stale empty bucket.
-- The upload popup's Close button is enabled while a Retry runs.
-- An upload popup unmounted mid-batch makes the host reload on a page that is unmounting: one wasted GET.
+- No test of a refused capture's `Original error:` in the middle of a line. Done (wave 6).
+- The move dialog's double-press test does not isolate the ready guard from the busy state. Done (wave 6).
+- `PendingTableBucket` has no test of a stale empty bucket. Done (wave 6).
+- The upload popup's Close button is enabled while a Retry runs. Done (wave 6): the popup is locked while a Retry runs.
+- An upload popup unmounted mid-batch makes the host reload on a page that is unmounting: one wasted GET. Done (wave 6): the hosts skip the reload once unmounted (`useMounted`).
 - Test files over the ~300-line convention: `apps/web/src/uploadlines.test.ts`, `apps/web/src/components/forms/FillDialogBucket.test.tsx`, `apps/web/src/components/SystemNotices.test.tsx`, `apps/server/test/booking-notifier.test.ts`.
 - `apps/server/src/http/routes/runs.ts` is at about 301 lines; the next route added needs a split first.
-- `buildCreateRun` has no direct unit tests; the create form's tests cover it through the form.
+- `buildCreateRun` has no direct unit tests; the create form's tests cover it through the form. Done (wave 6).
 - `docs/agentic_dev/strategies/ib/glossary.md` and `docs/agentic_dev/strategies/ib/web-index.md` have sections without a `- Code:` line.

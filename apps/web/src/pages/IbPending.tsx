@@ -5,7 +5,7 @@ import { useState } from 'react';
 
 import { ibApi } from '../api.ib';
 import { UploadDialog } from '../components/forms/UploadDialog';
-import { useAsync } from '../components/hooks';
+import { useAsync, useMounted } from '../components/hooks';
 import { countText } from '../components/ib/ibAssumedText';
 import { Button, Card, EmptyNote, ErrorNote, Spinner } from '../components/ui';
 import { useT } from '../i18n';
@@ -14,6 +14,8 @@ export function IbPendingPage() {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => ibApi.listRuns(), []);
   const [uploadOpen, setUploadOpen] = useState(false);
+  // The popup tells its host once when it is unmounted mid-batch; a host that is going away reads nothing again.
+  const mounted = useMounted();
   const shown = (data ?? []).filter((r) => r.pendingCount > 0 || r.waitingCount > 0);
 
   return (
@@ -60,6 +62,7 @@ export function IbPendingPage() {
         <UploadDialog
           target={{ strategy: 'ib' }}
           onClose={({ uploaded, goToPending }) => {
+            if (!mounted.current) return;
             setUploadOpen(false);
             // "Go to pending" lands on this same page, so it re-reads like a plain close.
             if (uploaded || goToPending) void reload();

@@ -3,12 +3,15 @@ import { useState } from 'react';
 import { CorrectionList } from '../components/forms/CorrectionList';
 import { PendingTable } from '../components/forms/PendingTable';
 import { UploadDialog } from '../components/forms/UploadDialog';
+import { useMounted } from '../components/hooks';
 import { Button, Card, SectionTitle } from '../components/ui';
 import { useT } from '../i18n';
 
 export function PendingPage() {
   const t = useT();
   const [uploadOpen, setUploadOpen] = useState(false);
+  // The popup tells its host once when it is unmounted mid-batch; a host that is going away reads nothing again.
+  const mounted = useMounted();
   // Bumped after an upload: the table re-reads in place, the corrections remount.
   const [refresh, setRefresh] = useState(0);
   return (
@@ -28,6 +31,7 @@ export function PendingPage() {
         <UploadDialog
           target={{ strategy: 'mr' }}
           onClose={({ uploaded, goToPending }) => {
+            if (!mounted.current) return;
             setUploadOpen(false);
             // "Go to pending" lands on this same page, so it refreshes like a plain close.
             if (uploaded || goToPending) setRefresh((r) => r + 1);

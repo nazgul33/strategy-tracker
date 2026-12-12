@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import type { RunStatus } from '../api';
 import { BucketBoard } from '../components/BucketBoard';
-import { useAsync } from '../components/hooks';
+import { useAsync, useMounted } from '../components/hooks';
 import { PriceChart } from '../components/PriceChart';
 import { RecalcResultModal, type RecalcResult } from '../components/RecalcSummary';
 import { EditRunModal } from '../components/forms/EditRunModal';
@@ -51,6 +51,8 @@ export function RunDetailPage({
   const [showClose, setShowClose] = useState(false);
   const [showPool, setShowPool] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  // The popup tells its host once when it is unmounted mid-batch; a host that is going away reads nothing again.
+  const mounted = useMounted();
   const [uploadKey, setUploadKey] = useState(0);
   const [recalcResult, setRecalcResult] = useState<RecalcResult | null>(null);
   const [latestClose, setLatestClose] = useState<string | null>(null);
@@ -217,6 +219,7 @@ export function RunDetailPage({
         <UploadDialog
           target={{ runId: run.id }}
           onClose={({ uploaded, goToPending }: UploadCloseOutcome) => {
+            if (!mounted.current) return;
             setUploadOpen(false);
             if (!uploaded) return;
             setUploadKey((k) => k + 1);

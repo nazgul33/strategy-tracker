@@ -72,6 +72,21 @@ export function useAsync<T>(fn: () => Promise<T>, deps: readonly unknown[]): Asy
 }
 
 /**
+ * A ref that is true while the component is mounted. React 18 runs a parent's effect cleanups before its children's,
+ * so a child that reports on unmount (the upload popup's `onClose`) finds its host already marked as gone.
+ */
+export function useMounted(): { readonly current: boolean } {
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  return mounted;
+}
+
+/**
  * Cost percent text state, prefilled from the server default (fetched once per
  * page, see `defaultcost.ts`). A value the operator typed before the default
  * arrived is never overwritten. `loadFailed` is true when the default could not
