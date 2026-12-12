@@ -21,12 +21,14 @@ import {
   Th,
 } from '../components/ui';
 import { errorText } from '../errortext';
-import { centsUsd, costPercentText, isoDateTime } from '../format';
+import { useStamp } from '../displayZone';
+import { centsUsd, costPercentText } from '../format';
 import { useT } from '../i18n';
 import { RUN_STATUSES, bulkPlan, enumLabelKey } from '../viewmodels';
 
 export function RunsListPage() {
   const t = useT();
+  const stamp = useStamp();
   const { data, error, loading, reload } = useAsync(() => api.listRuns(), []);
   const [filter, setFilter] = useState<string>('active');
   const [showNew, setShowNew] = useState(false);
@@ -232,7 +234,7 @@ export function RunsListPage() {
                     <div className="text-[11px] text-muted-foreground">{costPercentText(r.costPpm)}</div>
                   </Td>
                   <Td><RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} /></Td>
-                  <Td className="whitespace-nowrap tabular-nums text-muted-foreground">{isoDateTime(r.createdAt)}</Td>
+                  <Td className="whitespace-nowrap tabular-nums text-muted-foreground">{stamp(r.createdAt)}</Td>
                 </tr>
               ))}
             </tbody>

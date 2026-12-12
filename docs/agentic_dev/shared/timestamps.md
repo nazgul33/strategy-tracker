@@ -1,6 +1,6 @@
 # Shared: Stored timestamps
 Scope: how the app stores and reads a moment in time: the UTC session of every database connection, what a plain `YYYY-MM-DD HH:MM:SS` on the wire means, and who writes and reads a `TIMESTAMP` column.
-Read with: [migrations.md](migrations.md), [web-shell.md](web-shell.md), [notices.md](notices.md).
+Read with: [migrations.md](migrations.md), [web-shell.md](web-shell.md#the-display-time-zone), [notices.md](notices.md).
 Main code: `apps/server/src/db/client.ts`, `apps/server/src/db/schema.ts`
 
 ## Every session is UTC

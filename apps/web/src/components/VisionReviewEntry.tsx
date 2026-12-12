@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useState } from 'react';
 import type { DetectedDto, VisionReviewEntryDto, VisionReviewFillDto } from '../api.types';
-import { centsUsd, isoDate, isoDateTime, priceUsd } from '../format';
+import { useStamp } from '../displayZone';
+import { centsUsd, isoDate, priceUsd } from '../format';
 import { useT } from '../i18n';
 import { ScreenshotLink } from './ScreenshotLink';
 import { Badge, Button, Card, ErrorNote, TableWrap, Td, Th } from './ui';
@@ -138,6 +139,7 @@ export function VisionReviewEntry({
   onCancel?: () => void;
 }) {
   const t = useT();
+  const stamp = useStamp();
   const [armed, setArmed] = useState(false);
   const [refocusDelete, setRefocusDelete] = useState(false);
   const arm = () => {
@@ -163,7 +165,7 @@ export function VisionReviewEntry({
           <a href={runHref} className="text-xs text-primary underline">
             {t('visionReviewRun', { id: entry.runId })}
           </a>
-          <span className="text-xs tabular-nums text-muted-foreground">{isoDateTime(entry.createdAt)}</span>
+          <span className="text-xs tabular-nums text-muted-foreground">{stamp(entry.createdAt)}</span>
           <span className="text-xs tabular-nums text-muted-foreground">{Math.max(1, Math.round(entry.byteLen / 1024))} KB</span>
           {!armed && (
             <Button className="ml-auto" variant="danger" autoFocus={refocusDelete} onClick={arm}>

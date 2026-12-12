@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, it, test } from 'bun:test';
 
 import { costInputText, costPercentText, gapText, isoDate, isoDateTime, nyDate, nyDateTime } from './format';
 
@@ -26,24 +26,30 @@ describe('isoDate', () => {
 });
 
 describe('isoDateTime', () => {
-  test('a bare date renders as the date (no fake midnight timestamp)', () => {
-    expect(isoDateTime('2026-01-05')).toBe('2026-01-05');
+  it('reads a plain server stamp as UTC and shows it in the given zone', () => {
+    expect(isoDateTime('2026-12-11 23:03:02', 'UTC')).toBe('2026-12-11 23:03');
+    expect(isoDateTime('2026-12-11 23:03:02', 'Europe/Paris')).toBe('2026-12-12 00:03');
+    expect(isoDateTime('2026-12-11 23:03:02', 'America/New_York')).toBe('2026-12-11 18:03');
+    expect(isoDateTime('2026-12-11 23:03:02', 'Asia/Seoul')).toBe('2026-12-12 08:03');
   });
-
-  test('naive server wall-clock values are shown as-is, not timezone-shifted', () => {
-    expect(isoDateTime('2026-01-05 14:30:00')).toBe('2026-01-05 14:30');
-    expect(isoDateTime('2026-01-05T14:30:00')).toBe('2026-01-05 14:30');
+  it('never shifts a bare date, in any zone', () => {
+    for (const zone of ['UTC', 'Europe/Paris', 'America/New_York', 'Asia/Seoul', 'Pacific/Kiritimati', 'Pacific/Pago_Pago'])
+      expect(isoDateTime('2026-12-11', zone)).toBe('2026-12-11');
   });
-
-  test('instant values are rendered as date and time in the viewer timezone', () => {
-    // The viewer's offset is unknown here, so pin the shape, not the digits.
-    expect(isoDateTime('2026-01-05T00:00:00.000Z')).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
-    expect(isoDateTime('2026-01-05T23:30:00+09:00')).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+  it('reads every form of one instant alike', () => {
+    for (const iso of ['2026-12-11 23:03:02', '2026-12-11T23:03:02', '2026-12-11T23:03', '2026-12-11 23:03:02.500',
+      '2026-12-11T23:03:02Z', '2026-12-11T23:03:02.000Z', '2026-12-12T08:03:02+09:00', '2026-12-11T18:03:02-05:00'])
+      expect(isoDateTime(iso, 'Europe/Paris')).toBe('2026-12-12 00:03');
   });
-
-  test('null or garbage renders as an em dash', () => {
-    expect(isoDateTime(null)).toBe('—');
-    expect(isoDateTime('bogus')).toBe('—');
+  it('follows the daylight saving time of the zone', () => {
+    expect(isoDateTime('2026-03-29 00:30:00', 'Europe/Paris')).toBe('2026-03-29 01:30');
+    expect(isoDateTime('2026-03-29 01:30:00', 'Europe/Paris')).toBe('2026-03-29 03:30');
+    expect(isoDateTime('2026-11-01 05:30:00', 'America/New_York')).toBe('2026-11-01 01:30');
+    expect(isoDateTime('2026-11-01 06:30:00', 'America/New_York')).toBe('2026-11-01 01:30');
+  });
+  it('shows a dash for nothing or garbage, and UTC for a zone that is none', () => {
+    for (const iso of [null, undefined, '', 'bogus']) expect(isoDateTime(iso, 'UTC')).toBe('—');
+    expect(isoDateTime('2026-12-11 23:03:02', 'Mars/Phobos')).toBe('2026-12-11 23:03');
   });
 });
 

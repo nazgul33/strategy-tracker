@@ -11,7 +11,8 @@ import { IbSimPrepare } from '../components/ib/sim/IbSimPrepare';
 import { SIM_TICKER_RE, simDefaults, simRangeError, simToday } from '../components/ib/sim/ibSimForm';
 import { ibSimFailure } from '../components/ib/sim/ibSimErrors';
 import { Button, Card, EmptyNote, ErrorNote, Field, Input, Modal, SectionTitle, Spinner, TableWrap, Td, Th } from '../components/ui';
-import { centsUsd, costInputText, isoDateTime, signedCentsUsd } from '../format';
+import { useStamp } from '../displayZone';
+import { centsUsd, costInputText, signedCentsUsd } from '../format';
 import { errorText } from '../errortext';
 import { isPercentText, percentTextToPpm } from '../gaps';
 import { useT } from '../i18n';
@@ -30,6 +31,7 @@ const TONE_CLASS = { positive: 'text-positive', negative: 'text-destructive', ne
 
 export function IbSimPage({ again, bars = priceBarsApi, sims = ibSimApi }: IbSimPageProps) {
   const t = useT();
+  const stamp = useStamp();
   const list = useAsync(() => sims.list(), []);
   const [ticker, setTicker] = useState('');
   const [range, setRange] = useState(() => simDefaults(simToday()));
@@ -189,7 +191,7 @@ export function IbSimPage({ again, bars = priceBarsApi, sims = ibSimApi }: IbSim
                   </Td>
                   <Td className="text-right tabular-nums">{centsUsd(sim.poolCents)}</Td>
                   <Td className={`text-right tabular-nums ${TONE_CLASS[toneFor(sim.resultCents)]}`}>{signedCentsUsd(sim.resultCents)}</Td>
-                  <Td className="whitespace-nowrap tabular-nums text-muted-foreground">{isoDateTime(sim.createdAt)}</Td>
+                  <Td className="whitespace-nowrap tabular-nums text-muted-foreground">{stamp(sim.createdAt)}</Td>
                   <Td className="text-right">
                     <Button data-testid={`ibSimDelete-${sim.id}`} onClick={() => setDeleting(sim.id)}>
                       {t('ib.sim.delete')}

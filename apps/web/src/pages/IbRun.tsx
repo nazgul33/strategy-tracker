@@ -27,7 +27,8 @@ import { useAsync } from '../components/hooks';
 import { NotificationsPanel } from '../components/RunPanels';
 import { Badge, Button, Card, ErrorNote, Modal, Spinner } from '../components/ui';
 import { errorText } from '../errortext';
-import { costPercentText, isoDateTime } from '../format';
+import { useStamp } from '../displayZone';
+import { costPercentText } from '../format';
 import { useT } from '../i18n';
 import { enumLabelKey, runActions, runStatusTone } from '../viewmodels';
 
@@ -43,6 +44,7 @@ const TABS: { id: Tab; labelKey: string }[] = [
 
 export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pending' }) {
   const t = useT();
+  const stamp = useStamp();
   const { data, error, loading, reload } = useAsync(() => ibApi.getRun(id), [id]);
   const [tab, setTab] = useState<Tab>(initialTab ?? 'fills');
   const [panelKey, setPanelKey] = useState(0);
@@ -146,7 +148,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
             <Badge tone={runStatusTone(run.status)}>{t(enumLabelKey('status', run.status))}</Badge>
           </h1>
           <p className="text-sm text-muted-foreground">
-            {costPercentText(run.costPpm)} · {isoDateTime(run.createdAt)}
+            {costPercentText(run.costPpm)} · {stamp(run.createdAt)}
           </p>
           <IbClosedRecord run={run} />
         </div>

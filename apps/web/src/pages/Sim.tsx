@@ -8,7 +8,8 @@ import type { SimRunDto } from '../api';
 import { SimConfigFields } from '../components/forms/SimConfigFields';
 import { useAsync, useDefaultCostText } from '../components/hooks';
 import { Button, Card, EmptyNote, ErrorNote, Field, Input, Modal, SectionTitle, Spinner, TableWrap, Td, Th } from '../components/ui';
-import { centsUsd, costPercentText, isoDate, isoDateTime, todayIso } from '../format';
+import { useStamp } from '../displayZone';
+import { centsUsd, costPercentText, isoDate, todayIso } from '../format';
 import { useT } from '../i18n';
 import { parseSimTicker, simFieldFlags, validateSimConfig } from '../simconfig';
 import type { SimConfigForm } from '../simconfig';
@@ -18,6 +19,7 @@ type ConfigRest = Omit<SimConfigForm, 'cost'>;
 
 function SimTable({ rows, onDiscard }: { rows: SimRunDto[]; onDiscard?: (id: number) => void }) {
   const t = useT();
+  const stamp = useStamp();
   return (
     <TableWrap>
       <thead>
@@ -46,7 +48,7 @@ function SimTable({ rows, onDiscard }: { rows: SimRunDto[]; onDiscard?: (id: num
             </Td>
             <Td className="text-right tabular-nums">{centsUsd(sim.poolCents)}</Td>
             <Td className="text-right tabular-nums">{costPercentText(sim.costPpm)}</Td>
-            <Td className="whitespace-nowrap tabular-nums text-muted-foreground">{isoDateTime(sim.createdAt)}</Td>
+            <Td className="whitespace-nowrap tabular-nums text-muted-foreground">{stamp(sim.createdAt)}</Td>
             {onDiscard && (
               <Td className="text-right">
                 <Button data-testid={`simDiscardRow-${sim.id}`} onClick={() => onDiscard(sim.id)}>

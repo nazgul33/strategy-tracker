@@ -1,4 +1,5 @@
 import { parseUsd } from '@st/core/money';
+import { isZone } from './zone';
 
 /**
  * Formatting helpers for values coming off the API.
@@ -141,29 +142,46 @@ export function isoDate(iso: string | null | undefined): string {
   return match ? match[1] : '—';
 }
 
+const zoneFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** One formatter per zone name, kept; a name that is no zone gets UTC. */
+function formatterFor(timeZone: string): Intl.DateTimeFormat {
+  let formatter = zoneFormatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: isZone(timeZone) ? timeZone : 'UTC',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    zoneFormatters.set(timeZone, formatter);
+  }
+  return formatter;
+}
+
+const STAMP = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+const STAMP_WITH_ZONE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?([Zz]|[+-]\d{2}:?\d{2})$/;
+
 /**
- * Datetime value from the API → `YYYY-MM-DD HH:MM`, a naive wall-clock string
- * with no timezone jargon:
- *  - bare date (`2026-01-05`) → as-is; a fake ` 00:00` would be a lie.
- *  - locale-free server stamps (`2026-01-05 09:05[:SS]`, `2026-01-05T09:05`)
- *    → as-is: these are already New York wall-clock times from the server.
- *  - explicit offset or `Z` (`…T09:05:00Z`, `…T09:05:00+09:00`) → rendered in
- *    the browser's own zone.
+ * Datetime value from the API → `YYYY-MM-DD HH:MM` in `timeZone` (an IANA name; UTC when it is none):
+ *  - bare date (`2026-01-05`) → as-is, in every zone; a fake ` 00:00` would be a lie and a shift would move the day.
+ *  - plain server stamps (`2026-01-05 09:05[:SS]`, `2026-01-05T09:05`) are UTC, not New York wall-clock times.
+ *  - a stamp with `Z` or an offset is that instant.
  * `null`/garbage → `—`.
  */
-export function isoDateTime(iso: string | null | undefined): string {
+export function isoDateTime(iso: string | null | undefined, timeZone: string): string {
   if (!iso) return '—';
-  const bare = iso.match(/^\d{4}-\d{2}-\d{2}$/);
-  if (bare) return bare[0];
-  const naive = iso.match(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/);
-  if (naive && !/[Zz]|[+-]\d{2}:?\d{2}$/.test(iso)) return naive[0].replace('T', ' ');
-  const date = new Date(iso);
+  if (ISO_DATE.test(iso)) return iso;
+  let date: Date;
+  if (STAMP.test(iso)) date = new Date(`${iso.replace(' ', 'T')}Z`);
+  else if (STAMP_WITH_ZONE.test(iso)) date = new Date(iso.replace(' ', 'T'));
+  else return '—';
   if (Number.isNaN(date.getTime())) return '—';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return (
-    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ` +
-    `${pad(date.getHours())}:${pad(date.getMinutes())}`
-  );
+  const part = Object.fromEntries(formatterFor(timeZone).formatToParts(date).map((p) => [p.type, p.value]));
+  return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
 }
 
 const nyFormatter = new Intl.DateTimeFormat('en-US', {

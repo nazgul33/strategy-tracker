@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import type { NotificationDto } from '../api';
-import { isoDateTime } from '../format';
+import { useStamp } from '../displayZone';
 import { useT } from '../i18n';
 import { clampPage, PAGE_SIZES, pageCount, pageOfIndex, slicePage } from '../paging';
 import type { PageSize } from '../paging';
@@ -16,6 +16,7 @@ function newestFirst(a: NotificationDto, b: NotificationDto): number {
 
 export function NoticeList({ notifications, highlightId }: { notifications: NotificationDto[]; highlightId?: number }) {
   const t = useT();
+  const stamp = useStamp();
   const marked = useRef<HTMLTableRowElement | null>(null);
   const sorted = useMemo(() => [...notifications].sort(newestFirst), [notifications]);
   const hitIndex = highlightId === undefined ? -1 : sorted.findIndex((n) => n.id === highlightId);
@@ -48,7 +49,7 @@ export function NoticeList({ notifications, highlightId }: { notifications: Noti
             const hit = highlightId !== undefined && n.id === highlightId;
             return (
               <tr key={n.id} ref={hit ? marked : undefined} aria-current={hit ? 'true' : undefined} className={hit ? 'bg-primary/10' : undefined}>
-                <Td className="whitespace-nowrap tabular-nums text-muted-foreground">{isoDateTime(n.sentAt)}</Td>
+                <Td className="whitespace-nowrap tabular-nums text-muted-foreground">{stamp(n.sentAt)}</Td>
                 <Td className="whitespace-pre-wrap">{n.text}</Td>
                 {/* 'web' must match WEB_ONLY_CHAT_ID in apps/server/src/wire/broadcast.ts */}
                 <Td className="text-right font-mono text-[11px] text-muted-foreground">{n.chatId === 'web' ? t('notifChatWeb') : n.chatId}</Td>
