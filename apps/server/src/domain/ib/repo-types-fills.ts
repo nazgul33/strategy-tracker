@@ -1,6 +1,5 @@
 import type { ISODate } from '@st/core'
 import type { IbDayPlace } from '@st/strategies/infinite-buying'
-import type { IbClosing } from './repo-types-settle'
 
 export interface IbFillRow {
   id: number; runId: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate
@@ -13,6 +12,8 @@ export interface IbFillRow {
 }
 /** `dayPart` absent: the fill is at the close. */
 export type NewIbFill = Omit<IbFillRow, 'id' | 'createdAt' | 'dayPart'> & { dayPart?: IbDayPlace }
+/** What an accepted cycle end writes with a write that is no settle (decision 16): a record `{ how: 'close', endedCycle: true }`, ruling B's fills and an `assumed` mark for each day. The record is written even when `days` and `fills` are empty. */
+export interface IbClosing { cycleId: number; days: ISODate[]; fills: NewIbFill[] }
 /** An edit never changes orderPrice, and changes the source only of an assumed fill, which becomes manual. `dayPart` absent: the stored one stays. */
 export type IbFillPatch = Pick<IbFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn' | 'orderKind'> & { dayPart?: IbDayPlace }
 export interface IbFillRepo {

@@ -1,6 +1,5 @@
 import type { ISODate } from '@st/core'
-import type { NewIbFill } from './repo-types-fills'
-import type { IbClosing } from './repo-types-settle'
+import type { IbClosing, NewIbFill } from './repo-types-fills'
 
 export type IbPendingStatus = 'pending' | 'confirmed' | 'rejected'
 export interface IbPendingRow {
