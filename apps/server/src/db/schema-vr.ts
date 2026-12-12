@@ -1,4 +1,4 @@
-import { mysqlTable, int, bigint, boolean, varchar, date, timestamp, mysqlEnum, index, uniqueIndex } from 'drizzle-orm/mysql-core'
+import { mysqlTable, int, bigint, boolean, varchar, char, date, timestamp, mysqlEnum, index, uniqueIndex, primaryKey } from 'drizzle-orm/mysql-core'
 
 export const vrRuns = mysqlTable('vr_runs', {
   runId: int('run_id').primaryKey(),
@@ -16,17 +16,17 @@ export const vrCycles = mysqlTable('vr_cycles', {
   seq: int('seq').notNull(),
   scheduledStart: date('scheduled_start', { mode: 'string' }).notNull(),
   startDate: date('start_date', { mode: 'string' }).notNull(),
-  vCents: int('v_cents').notNull(),
-  bandMinCents: int('band_min_cents').notNull(),
-  bandMaxCents: int('band_max_cents').notNull(),
+  vCents: bigint('v_cents', { mode: 'number' }).notNull(),
+  bandMinCents: bigint('band_min_cents', { mode: 'number' }).notNull(),
+  bandMaxCents: bigint('band_max_cents', { mode: 'number' }).notNull(),
   openShares: int('open_shares').notNull(),
-  openPoolCents: int('open_pool_cents').notNull(),
-  buyBudgetCents: int('buy_budget_cents').notNull(),
+  openPoolCents: bigint('open_pool_cents', { mode: 'number' }).notNull(),
+  buyBudgetCents: bigint('buy_budget_cents', { mode: 'number' }).notNull(),
   buyLot: int('buy_lot').notNull(),
   sellLot: int('sell_lot').notNull(),
   prevClose: bigint('prev_close', { mode: 'bigint' }),
-  evalCents: int('eval_cents'),
-  poolBeforeCents: int('pool_before_cents'),
+  evalCents: bigint('eval_cents', { mode: 'number' }),
+  poolBeforeCents: bigint('pool_before_cents', { mode: 'number' }),
   g: int('g').notNull(),
   formula: mysqlEnum('formula', ['basic', 'skill']).notNull(),
   depositCents: int('deposit_cents').notNull().default(0),
@@ -82,4 +82,25 @@ export const vrPendingFills = mysqlTable('vr_pending_fills', {
 }, (t) => ({
   runStatusIdx: index('vr_pending_fills_run_status_idx').on(t.runId, t.status),
   captureIdx: index('vr_pending_fills_capture_idx').on(t.captureId),
+}))
+
+export const vrDayNotices = mysqlTable('vr_day_notices', {
+  runId: int('run_id').notNull(),
+  day: date('day', { mode: 'string' }).notNull(),
+  kind: varchar('kind', { length: 24 }).$type<'vr-held' | 'vr-split-held' | 'vr-cycle'>().notNull(),
+  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.runId, t.day, t.kind] }),
+}))
+
+export const vrIdempotencyKeys = mysqlTable('vr_idempotency_keys', {
+  runId: int('run_id').notNull(),
+  idemKey: varchar('idem_key', { length: 64 }).notNull(),
+  route: varchar('route', { length: 8 }).$type<'fill' | 'cash'>().notNull(),
+  bodyHash: char('body_hash', { length: 64 }).notNull(),
+  entityId: int('entity_id').notNull(),
+  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+}, (t) => ({
+  pk: primaryKey({ columns: [t.runId, t.idemKey] }),
+  createdIdx: index('vr_idempotency_keys_created_idx').on(t.createdAt),
 }))

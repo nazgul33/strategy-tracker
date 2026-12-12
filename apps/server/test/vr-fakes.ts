@@ -4,8 +4,9 @@ import {
   VrNameTakenError,
   type NewVrCashMove, type NewVrCycle, type NewVrFill, type NewVrRun, type SharedRunRepo, type SharedRunRow, type VrCashMoveRow, type VrCashPatch,
   type VrCashRepo, type VrCycleRepo, type VrCycleRow, type VrFillPatch, type VrFillRepo, type VrFillRow, type VrPendingPatch, type VrPendingRepo, type VrPendingRow, type VrPendingStatus, type NewVrPending,
-  type VrRepos, type VrRunRepo, type VrRunRow,
+  type VrRepos, type VrRunRepo, type VrRunRow, type VrDayNoticeRepo, type VrDayNoticeKind, type VrIdempotencyRepo, type VrIdempotencyRow,
 } from '../src/domain/vr/repo-types'
+import type { ISODate } from '@st/core'
 import type { VrSettings } from '@st/strategies/value-rebalancing'
 import { FAKE_CREATED_AT } from './booking-fakes'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
@@ -24,6 +25,8 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
   const fills: VrFillRow[] = []
   const cash: VrCashMoveRow[] = []
   const pending: VrPendingRow[] = []
+  const dayNotices = new Set<string>()
+  const idempotency: (VrIdempotencyRow & { runId: number; key: string })[] = []
 
   const sharedRunRepo = {
     async getMany(ids: number[]) {
@@ -131,7 +134,26 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     async hasAnyForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId) },
   } satisfies VrPendingRepo
 
-  return { repos: { sharedRunRepo, vrRunRepo, vrCycleRepo, vrFillRepo, vrCashRepo, vrPendingRepo }, runs, cycles, fills, cash, pending }
+  const noticeKey = (runId: number, day: ISODate, kind: VrDayNoticeKind) => `${runId}|${day}|${kind}`
+  const vrDayNoticeRepo = {
+    async has(runId: number, day: ISODate, kind: VrDayNoticeKind) { return dayNotices.has(noticeKey(runId, day, kind)) },
+    async put(runId: number, day: ISODate, kind: VrDayNoticeKind) { dayNotices.add(noticeKey(runId, day, kind)) },
+  } satisfies VrDayNoticeRepo
+
+  const vrIdempotencyRepo = {
+    async get(runId: number, key: string) {
+      const r = idempotency.find((x) => x.runId === runId && x.key === key)
+      return r ? { route: r.route, bodyHash: r.bodyHash, entityId: r.entityId, createdAt: r.createdAt } : null
+    },
+    async sweep(olderThan: Date) {
+      const keep = idempotency.filter((x) => x.createdAt.getTime() >= olderThan.getTime())
+      const n = idempotency.length - keep.length
+      idempotency.splice(0, idempotency.length, ...keep)
+      return n
+    },
+  } satisfies VrIdempotencyRepo
+
+  return { repos: { sharedRunRepo, vrRunRepo, vrCycleRepo, vrFillRepo, vrCashRepo, vrPendingRepo, vrDayNoticeRepo, vrIdempotencyRepo }, runs, cycles, fills, cash, pending, dayNotices, idempotency }
 }
 
 type _vr = Expect<IsNever<ArityMismatches<ReturnType<typeof makeVrFakes>['repos'], VrRepos & { sharedRunRepo: SharedRunRepo }>>>

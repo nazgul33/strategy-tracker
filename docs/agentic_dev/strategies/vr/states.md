@@ -139,6 +139,12 @@ stateDiagram-v2
 - Code: `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`), `apps/server/src/domain/vr/pending.ts` (`dropImageIfDone`), `apps/server/src/domain/capture-image.ts` (`storeCaptureImage`), `apps/server/src/db/repos-vr.ts` (`hasAnyForCapture`, `hasPendingForCapture`)
 - Tests: `apps/server/test/vr-capture.test.ts`, `apps/server/test/vr-pending.test.ts`
 
+## A day notice
+`vr_day_notices` marks a once-a-day message a run has sent, keyed (`run_id`, `day`, `kind`); `put` of a key that is there is ignored and `has` reads it. The kinds (`VrDayNoticeKind`) are `vr-held` (the held-day message), `vr-split-held` (the split-held message) and `vr-cycle` (the cycle message of the cycle that started on `day`). The migration marks every cycle already opened with a `vr-cycle` row, so the first morning after the deploy does not send those cycle messages again. The buy instruction (`vr-buy`) has no notice: it re-sends each morning, as mean reversion's plan does. `vr_idempotency_keys` (`vrIdempotencyRepo`: `get` a run's key, `sweep` the keys stored before a cutoff, across runs) holds the keys of typed fills and cash movements: route `fill` or `cash`, a 64-character hash of the body and the id the first request created.
+- Code: `apps/server/src/db/schema-vr.ts` (`vrDayNotices`, `vrIdempotencyKeys`), `apps/server/src/db/repos-vr-notices.ts` (`getVrNoticeRepos`), `apps/server/src/domain/vr/repo-types.ts` (`VrDayNoticeKind`, `VrDayNoticeRepo`, `VrIdempotencyRepo`)
+- Tests: `apps/server/test/db-vr.test.ts`, `apps/server/test/migration-sql-vr-fixes.test.ts`
+- Spec: `docs/superpowers/decisions/2026-12-12-vr-fixes.md` (ruling 9, R8)
+
 ## Enums of the VR tables
 | Column or type | Values | Meaning |
 | --- | --- | --- |
@@ -148,6 +154,8 @@ stateDiagram-v2
 | `vr_cash_moves.kind` | `open`, `deposit`, `withdraw`, `adjust` | [cash movements](books.md#cash-movements) |
 | `vr_pending_fills.status` | `pending`, `confirmed`, `rejected` | [a waiting screenshot row](#a-waiting-screenshot-row) |
 | `vr_cycles.v_kept` | true, false | the formula gave 0 or less and V was kept |
+| `vr_day_notices.kind` | `vr-held`, `vr-split-held`, `vr-cycle` | a VARCHAR typed `VrDayNoticeKind`: [a day notice](#a-day-notice) |
+| `vr_idempotency_keys.route` | `fill`, `cash` | a VARCHAR typed `'fill' \| 'cash'` |
 | `VrCaptureOutcome` | `duplicate`, or `{ waiting, dropped, possibleDuplicates }` | what an intake did |
 | `VrExisting.kind` | `booked`, `waiting`, `rejected` | the matcher's entries, tried in that order |
 | the morning outcome | `vr-buy`, `vr-cycle`, `vr-held`, `needs-close`, none | [the morning step](#the-morning-step) |
