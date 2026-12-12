@@ -1,7 +1,9 @@
 import type { ISODate } from '@st/core'
+import { formatUsd } from '@st/core/money'
 import type { SplitHoldRepos } from '../run-split-hold'
+import { parseVrFillBody } from './booking'
 import { loadShownMarks } from './pending-dups'
-import type { VrPendingRow, VrRepos } from './repo-types'
+import type { NewVrFill, VrPendingRow, VrRepos } from './repo-types'
 
 export interface VrPendingDeps {
   repos: Pick<VrRepos, 'vrRunRepo' | 'vrPendingRepo' | 'vrFillRepo' | 'vrCashRepo'> & SplitHoldRepos & {
@@ -11,6 +13,17 @@ export interface VrPendingDeps {
 }
 
 export interface VrPendingView extends Omit<VrPendingRow, 'runId' | 'status' | 'orderType' | 'orderedShares' | 'orderTime'> { dateAfterToday: boolean; hasImage: boolean }
+
+/**
+ * The fill a waiting row books, without its run: the row passes the format checks of a typed fill (the read may be a price of 0 or a fee beyond the
+ * INT range) and keeps its order price and identity (order type, ordered shares, order time), so a later screenshot matches the fill exactly.
+ */
+export function rowPatch(row: VrPendingRow, costPpm: number): Omit<NewVrFill, 'runId'> {
+  const p = parseVrFillBody({
+    side: row.side, shares: row.shares, price: formatUsd(row.price), fee: row.fee === null ? undefined : formatUsd(BigInt(row.fee) * 100n), filledOn: row.filledOn,
+  }, costPpm)
+  return { ...p, source: 'capture', orderPrice: row.orderPrice, orderType: row.orderType, orderedShares: row.orderedShares, orderTime: row.orderTime }
+}
 
 // The decision is committed already, so any failure here is only logged: the screenshot sweep removes an orphan at the next start.
 export async function dropImageIfDone(captureId: number, deps: VrPendingDeps): Promise<void> {

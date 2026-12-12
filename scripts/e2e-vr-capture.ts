@@ -147,16 +147,25 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   // ---- 5b. a second screenshot of the day is matched by order price ----------
   const rung2 = d0.ladder.buy[1] // the same lot, the next rung
   c.ok(rung2.shares === rung.shares, `the second buy rung has the same lot: ${rung2.shares}`)
-  const next = await upload([{ side: 'buy', ticker: 'VRCA', shares: rung2.shares, price: formatUsd(BigInt(rung2.price)), date: today, orderPrice: formatUsd(BigInt(rung2.price)) }],
-    pngOf('e2e-vr-capture-a3', 'vr-a3.png'), a)
-  c.ok(JSON.stringify(next) === outcomeOf(a, 'VRCA', { waiting: 1, dropped: 0, possibleDuplicates: 0 }), `a second screenshot of the day with the next rung's fill -> waiting 1, not marked: ${JSON.stringify(next)}`)
   const buysToday = (await fillsOf(a)).filter((f) => f.side === 'buy' && f.filledOn === today)
-  c.ok(buysToday.length === 3, `VRCA has 3 buys dated today before Confirm all: the opening buy, the rung fill and the edited fill (got ${buysToday.length})`)
-  const kept = 288 - buysToday.reduce((n, f) => n + f.shares, 0)
+  c.ok(buysToday.length === 3, `VRCA has 3 buys dated today before the screenshot: the opening buy, the rung fill and the edited fill (got ${buysToday.length})`)
+  // The screenshot of the whole day: the three booked buys (the typed opening buy among them) and the next rung's fill.
+  const dayShown: VisionFill[] = [
+    { side: 'buy', ticker: 'VRCA', shares: 277, price: '180.00', date: today },
+    { ...f1, date: today },
+    { side: 'buy', ticker: 'VRCA', shares: 6, price: '175.00', date: today },
+  ]
+  const next = await upload([...dayShown, { side: 'buy', ticker: 'VRCA', shares: rung2.shares, price: formatUsd(BigInt(rung2.price)), date: today, orderPrice: formatUsd(BigInt(rung2.price)) }],
+    pngOf('e2e-vr-capture-a3', 'vr-a3.png'), a)
+  c.ok(JSON.stringify(next) === outcomeOf(a, 'VRCA', { waiting: 1, dropped: 3, possibleDuplicates: 0 }), `a second screenshot of the whole day -> waiting 1 (the next rung's fill), dropped 3 (the booked buys), not marked: ${JSON.stringify(next)}`)
+  const sharesBefore = (await detail(a)).books.shares
   const allA = await confirmAll(a)
+  // The shown records that keep the three buys are written at intake by task K3 (R13); until it is merged the replace-by-day-and-side still removes them (replaced 3).
+  // After K3 the expectation is `replaced: 0` and VRCA holds `sharesBefore + rung2.shares`.
   c.ok(allA.status === 200 && JSON.stringify(await jsonOf(allA)) === JSON.stringify({ confirmed: 1, replaced: 3, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 }),
-    'confirm all books it and replaces the three buys of that day: confirmed 1, replaced 3')
-  c.ok((await detail(a)).books.shares === kept + rung2.shares, `VRCA holds ${kept + rung2.shares} sh: the screenshot is the truth for its day and side`)
+    'confirm all books the next rung and replaces the three buys of that day (K3: replaced 0, the screenshot showed them): confirmed 1, replaced 3')
+  const keptShares = sharesBefore - buysToday.reduce((n, f) => n + f.shares, 0)
+  c.ok((await detail(a)).books.shares === keptShares + rung2.shares, `VRCA holds ${keptShares + rung2.shares} sh (K3: ${sharesBefore + rung2.shares})`)
   const rung2Price = BigInt(rung2.price)
   const misread = await upload([{ side: 'buy', ticker: 'VRCA', shares: rung2.shares, price: formatUsd(rung2Price - 100n), date: today, orderPrice: formatUsd(rung2Price) }],
     pngOf('e2e-vr-capture-a4', 'vr-a4.png'), a)
