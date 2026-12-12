@@ -71,3 +71,19 @@ test('the HTTP server allows 255 idle seconds, and the capture deps read the tim
   expect(src).toContain('modelSource: visionSource(settings.visionModel)')
   expect(src).toContain('resolveVisionApiKey((await repos.settingsRepo.getAll()).visionApiKey, env.visionApiKey)')
 })
+
+test('shutdown stops the bot and the server, waits for the reads in flight, then closes the database', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const shutdown = src.slice(src.indexOf('const shutdown = async'))
+  const at = (needle: string) => { const i = shutdown.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  expect(at('limitWithin(')).toBeLessThan(at('drainReads(captureInflight'))
+  expect(at('bot?.stop()')).toBeLessThan(at('drainReads(captureInflight'))
+  expect(at('server.stop()')).toBeLessThan(at('drainReads(captureInflight'))
+  expect(at('drainReads(captureInflight')).toBeLessThan(at('closeDb()'))
+})
+
+test('main hands the morning job the ask-only retry of the unasked strategy questions', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  expect(src).toContain('askUnasked: handlers.askUnasked')
+  expect(src).toContain('requeueStranded: handlers.requeueStranded')
+})

@@ -19,10 +19,23 @@ const BOT_INFO = {
   can_connect_to_business_bots: false,
 } as const
 
-function harness(opts: { getFileFails?: boolean; sendFails?: boolean; lang?: 'en' | 'ko' } = {}) {
+function harness(
+  opts: {
+    getFileFails?: boolean
+    getFileHangs?: boolean
+    sendFails?: boolean
+    lang?: 'en' | 'ko'
+    fetchImpl?: typeof fetch
+    downloadTimeoutMs?: number
+    fileSize?: number
+  } = {},
+) {
   const photos: string[] = []
   const sent: string[] = []
+  let getFileCalls = 0
   const bot = createBot({
+    fetchImpl: opts.fetchImpl,
+    downloadTimeoutMs: opts.downloadTimeoutMs,
     token: '1:x',
     allowedChatIds: ['111'],
     lang: opts.lang,
@@ -35,8 +48,14 @@ function harness(opts: { getFileFails?: boolean; sendFails?: boolean; lang?: 'en
     blocked: () => false,
   })
   bot.botInfo = BOT_INFO as never
-  bot.api.config.use(async (_prev, method, payload) => {
+  bot.api.config.use(async (_prev, method, payload, signal) => {
     if (method === 'getFile') {
+      getFileCalls++
+      if (opts.getFileHangs) {
+        return new Promise((_res, rej) => {
+          signal?.addEventListener('abort', () => rej(new Error('aborted')))
+        }) as never
+      }
       if (opts.getFileFails) throw new Error('getFile down')
       return { ok: true, result: { file_id: 'f', file_unique_id: 'u', file_path: 'p.jpg' } } as never
     }
@@ -53,10 +72,10 @@ function harness(opts: { getFileFails?: boolean; sendFails?: boolean; lang?: 'en
         message_id: 1,
         date: 0,
         chat: { id: chat, type: 'private', first_name: 'u' },
-        photo: [{ file_id: 'f', file_unique_id: 'u', width: 1, height: 1 }],
+        photo: [{ file_id: 'f', file_unique_id: 'u', width: 1, height: 1, file_size: opts.fileSize }],
       },
     } as never)
-  return { photos, sent, photo }
+  return { photos, sent, photo, getFileCalls: () => getFileCalls }
 }
 
 const quiet = () => spyOn(console, 'error').mockImplementation(() => {})
@@ -115,6 +134,100 @@ describe('a photo that cannot be downloaded', () => {
       await h.photo()
       expect(h.photos).toEqual([])
       expect(log.mock.calls.map((c) => String(c[0]))).toContain('[bot] photo download reply failed:')
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  test('a download that never resolves times out with photo-download-failed and no onPhoto', async () => {
+    const log = quiet()
+    try {
+      let aborted = false
+      const never = ((_url: unknown, init?: { signal?: AbortSignal }) =>
+        new Promise((_res, rej) => {
+          init?.signal?.addEventListener('abort', () => {
+            aborted = true
+            rej(new Error('aborted'))
+          })
+        })) as unknown as typeof fetch
+      const h = harness({ fetchImpl: never, downloadTimeoutMs: 20 })
+      await h.photo()
+      expect(aborted).toBe(true)
+      expect(h.photos).toEqual([])
+      expect(h.sent).toEqual([t('photo-download-failed', 'en')])
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  test('a getFile that never resolves times out with photo-download-failed and no onPhoto', async () => {
+    const log = quiet()
+    try {
+      const h = harness({ getFileHangs: true, downloadTimeoutMs: 20 })
+      await h.photo()
+      expect(h.photos).toEqual([])
+      expect(h.sent).toEqual([t('photo-download-failed', 'en')])
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  test('a content-length over the cap is refused and the body is cancelled', async () => {
+    const log = quiet()
+    let cancelled = false
+    const body = new ReadableStream<Uint8Array>({
+      pull(c) {
+        c.enqueue(new Uint8Array(1))
+      },
+      cancel() {
+        cancelled = true
+      },
+    })
+    const fetchImpl = (async () =>
+      new Response(body, { headers: { 'content-length': String(8 * 1024 * 1024 + 1) } })) as unknown as typeof fetch
+    try {
+      const h = harness({ fetchImpl })
+      await h.photo()
+      expect(cancelled).toBe(true)
+      expect(h.photos).toEqual([])
+      expect(h.sent).toEqual([t('photo-download-failed', 'en')])
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  test('a photo over 8 MB by file_size is refused without downloading', async () => {
+    const log = quiet()
+    let calls = 0
+    const fetchImpl = (async () => {
+      calls++
+      return new Response('x')
+    }) as unknown as typeof fetch
+    try {
+      const h = harness({ fetchImpl, fileSize: 8 * 1024 * 1024 + 1 })
+      await h.photo()
+      expect(calls).toBe(0)
+      expect(h.getFileCalls()).toBe(0)
+      expect(h.photos).toEqual([])
+      expect(h.sent).toEqual([t('photo-download-failed', 'en')])
+    } finally {
+      log.mockRestore()
+    }
+  })
+
+  test('a body over the cap is refused', async () => {
+    const log = quiet()
+    let calls = 0
+    const fetchImpl = (async () => {
+      calls++
+      return new Response(new Uint8Array(8 * 1024 * 1024 + 1))
+    }) as unknown as typeof fetch
+    try {
+      const h = harness({ fetchImpl })
+      await h.photo()
+      expect(calls).toBe(1)
+      expect(h.photos).toEqual([])
+      expect(h.sent).toEqual([t('photo-download-failed', 'en')])
     } finally {
       log.mockRestore()
     }

@@ -39,7 +39,7 @@ export async function applyCorrection(id: number, deps: FillBookingDeps): Promis
     // rebookFillUnlocked, not rebookFill: the lock is not reentrant.
     const { deltaCents, cancelledIds } = await rebookFillUnlocked(row.runId, {
       fillId: fill.id,
-      shares: fill.shares,
+      shares: row.proposedShares ?? fill.shares,
       priceStr: formatUsd(row.proposedPrice),
       feeCents: row.proposedFee ?? fill.fee,
       filledOn: fill.filledOn,

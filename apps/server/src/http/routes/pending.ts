@@ -56,7 +56,7 @@ export function pendingRouter(deps: HttpDeps): Hono {
     ))
     return c.json(jsonBig(rows.map((p) => {
       // feeOverride is server-internal (boot-repair bookkeeping), so it is dropped with the detected* fields.
-      const { detectedSide, detectedShares, detectedPrice, detectedFilledOn, detectedFee, detectedOrderType, detectedOrderPrice, detectedOrderedShares, detectedAt, feeOverride, ...row } = p
+      const { detectedSide, detectedShares, detectedPrice, detectedFilledOn, detectedFee, detectedOrderType, detectedOrderPrice, detectedOrderedShares, detectedOrderTime, detectedAt, feeOverride, ...row } = p
       const { costPpm, runClosed, state, needing, orders } = perRun.get(p.runId)!
       return {
         ...row,

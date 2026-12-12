@@ -125,6 +125,11 @@ export function IbPendingRowTable({ rows, busy, busyRow, rowErrors, warnDays = [
                     </span>
                   )}
                 </div>
+                {r.grownFrom !== null && (
+                  <p data-testid={`ibPendingGrown-${r.id}`} className="mt-1 text-xs text-warning">
+                    {t('ib.pendingRows.grown', { booked: r.grownFrom, n: r.shares })}
+                  </p>
+                )}
               </Td>
               <Td className="text-right">
                 <PendingRowActions

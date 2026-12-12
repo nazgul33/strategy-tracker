@@ -56,6 +56,7 @@ export interface CorrectionDto {
   bookedFee: number; // cents
   proposedPrice: string; // myriadths as string
   proposedFee: number | null; // cents
+  proposedShares: number | null; // null = keep the booked shares
   status: string;
   stale: boolean;
   createdAt: string;

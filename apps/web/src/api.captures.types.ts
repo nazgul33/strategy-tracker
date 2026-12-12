@@ -4,10 +4,10 @@ import type { IbPendingLabel } from './api.ib.pending.types';
 
 export interface CapturePendingRowDto { id: number; runId: number; captureId: number | null; side: 'buy' | 'sell'; ticker: string; shares: number; price: string; fee: string | null; filledOn: string; detectedFilledOn: string | null; status: string; needsBucket: boolean; dateAfterToday: boolean; mergeHint: boolean }
 
-interface CaptureConflictBaseDto { side: 'buy' | 'sell'; ticker: string; shares: number; extractedPrice: string; extractedFee: string | null; filledOn: string }
+interface CaptureConflictBaseDto { side: 'buy' | 'sell'; ticker: string; shares: number; extractedPrice: string; extractedFee: string | null; filledOn: string; /** Present when the read shows more shares than the cited row: that row's shares. */ grewFrom?: number; /** The order is booked in several fills (their count and total shares): flagged, no correction. */ several?: { count: number; shares: number } }
 
 export type CaptureConflictDto =
-  | (CaptureConflictBaseDto & { matchedKind: 'booked'; bookedId: number; bookedPrice: string; correction: { id: number; status: 'open' | 'dismissed' } | { id: null; status: 'fill-gone' } | null })
+  | (CaptureConflictBaseDto & { matchedKind: 'booked'; bookedId: number; bookedPrice: string; correction: { id: number; status: 'open' | 'dismissed' } | { id: null; status: 'fill-gone' | 'several' } | null })
   | (CaptureConflictBaseDto & { matchedKind: 'pending'; pendingId: number; pendingPrice: string });
 
 export type CaptureOutcomeDto = 'duplicate' | 'rejected' | { pending?: CapturePendingRowDto[]; conflicts?: CaptureConflictDto[]; bookedEarlier?: true };

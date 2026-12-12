@@ -1,6 +1,7 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { readdirSync } from 'node:fs'
 import { makeCaptureHandlers, type CaptureDeps } from '../src/wire/capture'
+import { makeInlineLane } from '../src/wire/capture-lane'
 import { makeFakes } from './http-fakes'
 import { LEAK_KEY, keyEchoFetch, keyParts } from './wire-capture-fakes'
 
@@ -24,6 +25,7 @@ function setup(over: Partial<CaptureDeps> = {}) {
   f.repos.notificationRepo.insert = async (n) => { events.push(`insert:${n.chatId}`); await insert(n) }
   const questions: string[] = []
   const handlers = makeCaptureHandlers({
+    lane: makeInlineLane(),
     repos: f.repos,
     vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'm', modelSource: 'env' },
     getVisionApiKey: async () => ({ key: 'k', source: 'env' as const }),

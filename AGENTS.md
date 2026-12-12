@@ -75,7 +75,7 @@ Rules for the tree:
 - `docker compose up` (app listens on 127.0.0.1:8080 by default)
 - E2E smoke (see Test matrix for the scratch DB): `TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun scripts/e2e.ts`
 - Demo seed for looking at the IB pages in a browser (not a test), from the repo root: `bun scripts/demo-seed.ts [database] [--at <ISO instant>]`; what it builds, its refusals and how to serve it: [`docs/agentic_dev/testing/tools.md`](docs/agentic_dev/testing/tools.md#the-demo-seed).
-- Drizzle migrations (every migration's notes, what was edited by hand and which test pins it: [`docs/agentic_dev/shared/migrations.md`](docs/agentic_dev/shared/migrations.md)):
+- Drizzle migrations (every migration's notes, what was edited by hand and which test pins it: [`docs/agentic_dev/shared/migrations.md`](docs/agentic_dev/shared/migrations.md) up to 0039, [`docs/agentic_dev/shared/migrations-2.md`](docs/agentic_dev/shared/migrations-2.md) from 0040; new notes go into the latter):
   1. Edit `apps/server/src/db/schema.ts` (or a file it re-exports, `apps/server/src/db/schema-*.ts`).
   2. Run `bun run --cwd apps/server db:generate`; it writes the SQL into `apps/server/db/migrations/` and the snapshots into `apps/server/db/migrations/meta/`.
   3. Migrations are applied at server start-up (`applyMigrations` in `apps/server/src/db/client.ts`, resolved from `process.cwd()`), so every entry point runs from the repo root.

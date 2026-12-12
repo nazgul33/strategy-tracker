@@ -164,6 +164,8 @@ export interface VrPendingDto {
   /** Price of the booked, waiting or rejected entry, or another row of the same screenshot, this may duplicate. */
   dupPrice: string | null;
   hasImage: boolean;
+  /** The booked fill this row updates (more of the same order executed); a single Confirm replaces it. null when it updates none. */
+  updatesFill: { id: number; shares: number } | null;
   createdAt: string;
 }
 

@@ -92,11 +92,11 @@ const gate = async (run: VrRunRow, dates: ISODate[], deps: VrCheckDeps, opts: { 
 /** A cash move is money and is never gated; its books are read through the answers as the run's page reads them. */
 const splitsOf = async (run: VrRunRow, deps: VrCheckDeps): Promise<VrSplit[]> => vrSplitsOf(await deps.repos.runSplitRepo.listForRun(run.id))
 
-/** The date, split gate, share and books checks a new fill gets. Call inside the run lock. */
-export async function checkNewVrFill(run: VrRunRow, patch: VrFillPatch, deps: VrCheckDeps): Promise<void> {
+/** The date, split gate, share and books checks a new fill gets; `replacesFillId` is a booked fill the new one takes the place of. Call inside the run lock. */
+export async function checkNewVrFill(run: VrRunRow, patch: VrFillPatch, deps: VrCheckDeps, replacesFillId?: number): Promise<void> {
   checkFillDate(patch, deps)
   const splits = await gate(run, [patch.filledOn], deps)
-  const rows = [...(await deps.repos.vrFillRepo.listForRun(run.id)), patch]
+  const rows = [...(await deps.repos.vrFillRepo.listForRun(run.id)).filter((f) => f.id !== replacesFillId), patch]
   checkTotal(rows, splits)
   checkBooks(rows, await deps.repos.vrCashRepo.listForRun(run.id), splits)
 }

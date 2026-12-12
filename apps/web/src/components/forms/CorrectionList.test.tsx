@@ -33,6 +33,7 @@ const ROW: CorrectionDto = {
   bookedFee: 0,
   proposedPrice: '640700',
   proposedFee: 203,
+  proposedShares: null,
   status: 'open',
   createdAt: '2026-11-15 00:00:00',
   stale: false,
@@ -142,6 +143,13 @@ describe('CorrectionList', () => {
     expect(text).toContain('$64.07');
     expect(text).toContain('$0.00 → $2.03');
     expect(container.textContent).toContain('Corrections (from screenshots)');
+  });
+
+  it('shows the change in shares when the screenshot read more', async () => {
+    stub([{ ...ROW, id: 1, bookedShares: 4, proposedShares: 10 }, { ...ROW, id: 2, bookedShares: 44, proposedShares: null }, { ...ROW, id: 3, bookedShares: 44, proposedShares: 44 }]);
+    await render();
+    const cells = [...container.querySelectorAll('tbody tr')].map((tr) => tr.querySelectorAll('td')[3]!.textContent);
+    expect(cells).toEqual(['4 → 10', '44', '44']);
   });
 
   it('omits the fee arrow when the fee is unchanged or not proposed', async () => {

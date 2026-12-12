@@ -24,7 +24,7 @@ The run stores `cutLossPpm` 35000 (3.5 %); the morning plan holds one open `stop
 ## Order types and a future-dated fill
 - Files: `scripts/e2e-order-type.ts`
 
-Order-type attribution and a future-dated fill, each on a run of its own: OTWO holds two buckets where a sell at 160.00 fits bucket 0's stop and bucket 1's target, so an untyped sell is the owner's choice (a confirm without a bucket answers 422 `choose-bucket`, the same confirm with `overrides.bucketIdx` 200); OTYP holds one bucket, for a captured stop-market sell that needs no bucket choice. A manual fill dated the day after today answers 422 `fill-date-in-future` and books nothing.
+Order-type attribution and a future-dated fill, each on a run of its own: OTWO holds two buckets where a sell at 160.00 fits bucket 0's stop and bucket 1's target, so an untyped sell is the owner's choice (a confirm without a bucket answers 422 `choose-bucket`, the same confirm with `overrides.bucketIdx` 200); OTYP holds one bucket, for a captured stop-market sell that needs no bucket choice. A manual fill dated the day after today answers 422 `fill-date-in-future` and books nothing. Last, a grown order on OTYP: a sell of one share of a 3-share LOC order (order time 22:00:25) is confirmed, and the same order read again with 2 shares filled adds no pending row and no fill, only one open correction on that fill with `proposedShares` 2.
 - Code: `scripts/e2e-order-type.ts` (`checkOrderType`)
 
 ## Moving fills and a buy into a chosen bucket

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { parseUsd } from '@st/core';
 import { t } from '@st/telegram/i18n';
 import { makeCaptureHandlers } from '../src/wire/capture';
+import { makeInlineLane } from '../src/wire/capture-lane';
 import { DATE_NOTICE_EN, NOTICE_EN, PNG_B64, activeRun, makeCapture, makeCaptureFakes, multiVisionFetch, photoAs } from './wire-capture-fakes';
 
 const ADVICE_EN = 'This is a vision setup problem, not the screenshot. A URL or model changed in Settings applies after a server restart.';
@@ -60,6 +61,7 @@ describe('capture onPhoto — dedup and failures', () => {
     const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] });
     const sent: { chatId: string; text: string; extra?: Record<string, unknown> }[] = [];
     const handlers = makeCaptureHandlers({
+      lane: makeInlineLane(),
       repos: fakes.repos,
       vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'env' },
       getVisionApiKey: async () => ({ key: 'test-vision-key', source: 'env' as const }),

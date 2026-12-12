@@ -155,12 +155,26 @@ describeIf('db integration: VR pending fills and capture choices', () => {
 
     test('marks the rows, deletes the fills and inserts the new ones together', async () => {
       const { run, a, b, typed, untouched } = await setupReplace()
-      await repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a, b], deleteFillIds: [typed], fills: [fill(run, { shares: 12 }), fill(run, { shares: 12, orderPrice: 443_900n })] })
+      const ids = await repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a, b], deleteFillIds: [typed], fills: [fill(run, { shares: 12 }), fill(run, { shares: 12, orderPrice: 443_900n })] })
       const after = await state(run)
+      expect(ids).toHaveLength(2)
+      expect(after.fills.filter((f) => ids.includes(f.id)).map((f) => f.shares)).toEqual([12, 12])
       expect(after.rows).toEqual([[a, 'confirmed'], [b, 'confirmed']])
       expect(after.fills.map((f) => f.id)).toContain(untouched)
       expect(after.fills.map((f) => f.id)).not.toContain(typed)
       expect(after.fills.filter((f) => f.filledOn === '2026-11-03').map((f) => f.shares).sort()).toEqual([12, 12])
+    })
+
+    test('one row replacing one fill: the returned id is the inserted fill, the old fill is gone, and a refusal leaves both', async () => {
+      const { run, a, typed, untouched } = await setupReplace()
+      const before = await state(run)
+      await expect(repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a], deleteFillIds: [typed], fills: [fill(run, { shares: 2 ** 31 })] })).rejects.toThrow()
+      expect(await state(run)).toEqual(before)
+      const [id] = await repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a], deleteFillIds: [typed], fills: [fill(run, { shares: 30 })] })
+      const after = await state(run)
+      expect(after.fills.map((f) => f.id).sort()).toEqual([untouched, id!].sort())
+      expect(await repos.vrFillRepo.get(run, id!)).toMatchObject({ shares: 30 })
+      expect(after.rows.find(([rid]) => rid === a)).toEqual([a, 'confirmed'])
     })
 
     test('confirmReplacing is one transaction: a failing insert leaves every fill and row as it was', async () => {
@@ -269,9 +283,9 @@ describeIf('db integration: VR pending fills and capture choices', () => {
       const front = (await repos.captureChoiceRepo.front(a, cutoff()))!
       expect(front).toEqual({ id: first, messageId: 42, pinnedRunId: null, askedAt: null })
       expect('image' in front).toBe(false)
-      await repos.captureChoiceRepo.answer(first, 'mr')
+      await repos.captureChoiceRepo.answer(first, 'mr', new Date('2000-01-01T00:00:00Z'))
       expect((await repos.captureChoiceRepo.front(a, cutoff()))!.id).toBe(second)
-      await repos.captureChoiceRepo.answer(second, 'cancel')
+      await repos.captureChoiceRepo.answer(second, 'cancel', new Date('2000-01-01T00:00:00Z'))
       expect(await repos.captureChoiceRepo.front(a, cutoff())).toBeNull()
     })
 
@@ -290,22 +304,22 @@ describeIf('db integration: VR pending fills and capture choices', () => {
       expect(before.image.base64.length).toBeGreaterThan(0)
       const answeredAt = () => selectRows<{ answered_at: unknown }>(sql`SELECT answered_at FROM capture_choices WHERE id = ${id}`)
       expect((await answeredAt())[0]!.answered_at).toBeNull()
-      expect(await repos.captureChoiceRepo.answer(id, 'vr')).toBe(true)
+      expect(await repos.captureChoiceRepo.answer(id, 'vr', new Date('2000-01-01T00:00:00Z'))).toBe(true)
       const claimed = (await repos.captureChoiceRepo.get(id))!
       expect(claimed).toEqual({ ...before, answer: 'vr' })
       expect((await answeredAt())[0]!.answered_at).not.toBeNull()
-      expect(await repos.captureChoiceRepo.answer(id, 'mr')).toBe(false)
+      expect(await repos.captureChoiceRepo.answer(id, 'mr', new Date('2000-01-01T00:00:00Z'))).toBe(false)
       expect(await repos.captureChoiceRepo.get(id)).toEqual(claimed)
       await repos.captureChoiceRepo.finish(id)
       const after = (await repos.captureChoiceRepo.get(id))!
       expect(after).toEqual({ ...before, answer: 'vr', image: { base64: '', mime: 'image/jpeg' } })
 
       const cancelled = await park(chat(), randomBytes(1024).toString('base64'))
-      expect(await repos.captureChoiceRepo.answer(cancelled, 'cancel')).toBe(true)
+      expect(await repos.captureChoiceRepo.answer(cancelled, 'cancel', new Date('2000-01-01T00:00:00Z'))).toBe(true)
       expect((await repos.captureChoiceRepo.get(cancelled))!).toMatchObject({ answer: 'cancel', image: { base64: '' } })
 
       const racing = await park(chat())
-      const results = await Promise.all([repos.captureChoiceRepo.answer(racing, 'mr'), repos.captureChoiceRepo.answer(racing, 'cancel')])
+      const results = await Promise.all([repos.captureChoiceRepo.answer(racing, 'mr', new Date('2000-01-01T00:00:00Z')), repos.captureChoiceRepo.answer(racing, 'cancel', new Date('2000-01-01T00:00:00Z'))])
       expect(results.filter(Boolean)).toHaveLength(1)
       expect((await repos.captureChoiceRepo.get(racing))!.answer).toBe(results[0] ? 'mr' : 'cancel')
     })
@@ -319,14 +333,14 @@ describeIf('db integration: VR pending fills and capture choices', () => {
       expect(listed.filter((r) => r.pinnedRunId === 41)).toHaveLength(1)
       const claimedBefore = listed.filter((r) => r.claimed).length
       const answered = await park(chat())
-      await repos.captureChoiceRepo.answer(answered, 'mr')
+      await repos.captureChoiceRepo.answer(answered, 'mr', new Date('2000-01-01T00:00:00Z'))
       const withClaimed = await repos.captureChoiceRepo.listOpen(cutoff())
       expect(withClaimed.length).toBe(base + 3) // claimed but unfinished: its image is still there
       expect(withClaimed.filter((r) => r.claimed)).toHaveLength(claimedBefore + 1)
       await repos.captureChoiceRepo.finish(answered)
       expect((await repos.captureChoiceRepo.listOpen(cutoff())).length).toBe(base + 2)
       const cancelled = await park(chat())
-      await repos.captureChoiceRepo.answer(cancelled, 'cancel')
+      await repos.captureChoiceRepo.answer(cancelled, 'cancel', new Date('2000-01-01T00:00:00Z'))
       expect((await repos.captureChoiceRepo.listOpen(cutoff())).length).toBe(base + 2)
       await age(open)
       expect((await repos.captureChoiceRepo.listOpen(cutoff())).length).toBe(base + 1)
@@ -341,9 +355,9 @@ describeIf('db integration: VR pending fills and capture choices', () => {
       const open = await park(a)
       const b1 = await park(b)
       await repos.captureChoiceRepo.markAsked(a1)
-      for (const id of [a1, a2, done, b1]) await repos.captureChoiceRepo.answer(id, 'mr')
+      for (const id of [a1, a2, done, b1]) await repos.captureChoiceRepo.answer(id, 'mr', new Date('2000-01-01T00:00:00Z'))
       await repos.captureChoiceRepo.finish(done)
-      await repos.captureChoiceRepo.answer(cancelled, 'cancel')
+      await repos.captureChoiceRepo.answer(cancelled, 'cancel', new Date('2000-01-01T00:00:00Z'))
       // rows other tests left behind may be re-queued too; only this test's chats are compared
       const report = (await repos.captureChoiceRepo.requeueUnfinished()).filter((r) => r.chatId === a || r.chatId === b)
       expect([...report].sort((x, y) => x.chatId.localeCompare(y.chatId))).toEqual([{ chatId: a, count: 2 }, { chatId: b, count: 1 }].sort((x, y) => x.chatId.localeCompare(y.chatId)))
@@ -359,14 +373,53 @@ describeIf('db integration: VR pending fills and capture choices', () => {
       expect((await repos.captureChoiceRepo.requeueUnfinished()).filter((r) => r.chatId === a || r.chatId === b)).toEqual([])
     })
 
+    test('answer claims only a row created at or after the cutoff: an old row a sweep has not deleted yet is not claimed', async () => {
+      const c = chat()
+      const old = await park(c)
+      const fresh = await park(c)
+      await age(old)
+      expect(await repos.captureChoiceRepo.answer(old, 'mr', cutoff())).toBe(false)
+      expect(await repos.captureChoiceRepo.get(old)).toMatchObject({ answer: null, image: { base64: 'QUJD' } })
+      expect(await repos.captureChoiceRepo.answer(fresh, 'mr', cutoff())).toBe(true)
+      expect(await repos.captureChoiceRepo.answer(old, 'mr', new Date(Date.now() - 10 * CHOICE_TTL_MS))).toBe(true)
+    })
+
+    test('requeueUnfinished leaves the rows its live callback names, and asks it only for locked claimed rows', async () => {
+      const c = chat()
+      const mine = await park(c)
+      const stranded = await park(c)
+      const open = await park(c)
+      for (const id of [mine, stranded]) await repos.captureChoiceRepo.answer(id, 'mr', new Date('2000-01-01T00:00:00Z'))
+      const asked: number[] = []
+      const report = await repos.captureChoiceRepo.requeueUnfinished((id) => { asked.push(id); return id === mine })
+      expect(report.filter((r) => r.chatId === c)).toEqual([{ chatId: c, count: 1 }])
+      expect(asked).toContain(mine)
+      expect(asked).not.toContain(open)
+      expect(await repos.captureChoiceRepo.get(mine)).toMatchObject({ answer: 'mr' })
+      expect(await repos.captureChoiceRepo.get(stranded)).toMatchObject({ answer: null, askedAt: null })
+      expect(await repos.captureChoiceRepo.get(open)).toMatchObject({ answer: null })
+      expect((await repos.captureChoiceRepo.requeueUnfinished((id) => id === mine)).filter((r) => r.chatId === c)).toEqual([])
+    })
+
+    test('requeueUnfinished with every candidate live (or none) changes nothing', async () => {
+      const c = chat()
+      const mine = await park(c)
+      await repos.captureChoiceRepo.answer(mine, 'mr', new Date('2000-01-01T00:00:00Z'))
+      expect(await repos.captureChoiceRepo.requeueUnfinished(() => true)).toEqual([])
+      expect(await repos.captureChoiceRepo.get(mine)).toMatchObject({ answer: 'mr' })
+      await repos.captureChoiceRepo.finish(mine)
+      expect((await repos.captureChoiceRepo.requeueUnfinished(() => true)).filter((r) => r.chatId === c)).toEqual([])
+      expect((await repos.captureChoiceRepo.requeueUnfinished()).filter((r) => r.chatId === c)).toEqual([])
+    })
+
     test('deleteOlderThan reports unanswered rows per chat and leaves chats with none out', async () => {
       const [a, b] = [chat(), chat()]
       const oldA1 = await park(a)
       const oldA2 = await park(a)
       const oldAnsweredA = await park(a)
       const oldAnsweredB = await park(b)
-      await repos.captureChoiceRepo.answer(oldAnsweredA, 'mr')
-      await repos.captureChoiceRepo.answer(oldAnsweredB, 'cancel')
+      await repos.captureChoiceRepo.answer(oldAnsweredA, 'mr', new Date('2000-01-01T00:00:00Z'))
+      await repos.captureChoiceRepo.answer(oldAnsweredB, 'cancel', new Date('2000-01-01T00:00:00Z'))
       await age(oldA1, oldA2, oldAnsweredA, oldAnsweredB)
       const fresh = await park(b)
       // rows other tests left behind may be swept too; only this test's chats are compared

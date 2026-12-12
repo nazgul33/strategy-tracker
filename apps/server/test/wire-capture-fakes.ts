@@ -5,6 +5,7 @@ import type { NewCapture, NewFill, NewLedgerEntry, NewNotification, NewOrder, Ne
 import type { CaptureImageInsert } from '../src/db/repos-vision';
 import type { VisionReviewInsert } from '../src/domain/vision-review';
 import { makeCaptureHandlers, type CaptureRepos } from '../src/wire/capture';
+import { makeInlineLane } from '../src/wire/capture-lane';
 import { fakeCorrectionRepo } from './fake-corrections';
 import { makeVrFakes } from './vr-fakes';
 import { makeIbFakes } from './ib-fakes';
@@ -146,6 +147,7 @@ export function makeCapture(opts: FakeOpts & { today?: string; fetchImpl?: typeo
   const fakes = makeCaptureFakes(opts);
   const sent: { chatId: string; text: string; extra?: Record<string, unknown> }[] = [];
   const handlers = makeCaptureHandlers({
+    lane: makeInlineLane(),
     repos: fakes.repos,
     vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'env' },
     getVisionApiKey: async () => ({ key: 'test-vision-key', source: 'env' as const }),

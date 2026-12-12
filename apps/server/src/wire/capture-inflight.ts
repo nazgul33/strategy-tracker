@@ -34,3 +34,26 @@ export function makeCaptureInflight(): CaptureInflight {
     },
   }
 }
+
+/** The longest a shutdown waits for the reads in flight before it closes the database. */
+export const SHUTDOWN_WAIT_CAP_MS = 8000
+
+/** Shutdown: waits for the reads in flight, at most the vision time limit and never more than 8 s; true when none is left. */
+export function drainReads(inflight: CaptureInflight, visionLimitMs: number, sleep: (ms: number) => Promise<void>): Promise<boolean> {
+  return inflight.waitIdle(Math.min(visionLimitMs, SHUTDOWN_WAIT_CAP_MS), sleep)
+}
+
+/** Shutdown: the vision time limit, or the 8 s cap when the read has not answered within `ms` (1 s) or throws; an unreachable database must not delay the drain. */
+export async function limitWithin(read: () => Promise<number>, ms = 1000): Promise<number> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      read(),
+      new Promise<number>((resolve) => { timer = setTimeout(() => resolve(SHUTDOWN_WAIT_CAP_MS), ms) }),
+    ])
+  } catch {
+    return SHUTDOWN_WAIT_CAP_MS
+  } finally {
+    clearTimeout(timer)
+  }
+}

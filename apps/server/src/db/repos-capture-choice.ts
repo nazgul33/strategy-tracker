@@ -1,4 +1,4 @@
-import { eq, and, asc, gte, isNull, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
+import { eq, and, asc, gte, inArray, isNull, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db } from './db-type'
 import type { CaptureChoiceRepo, CaptureChoiceRow } from '../domain/capture-choice'
@@ -41,10 +41,11 @@ export function getCaptureChoiceRepos(db: Db) {
     // The guard sits in the WHERE clause, so two presses racing on one question cannot both match.
     // The screenshot stays until `finish`, so a crash between the claim and the take-in loses nothing: only Cancel
     // has no take-in to wait for and empties it in the same UPDATE.
-    async answer(id, answer) {
+    // The 24-hour rule is in the same WHERE: a row the sweep has not deleted yet is not claimed once it is old.
+    async answer(id, answer, cutoff) {
       const [res] = await db.update(s.captureChoices)
         .set(answer === 'cancel' ? { answer, answeredAt: sql`now()`, imageBase64: '' } : { answer, answeredAt: sql`now()` })
-        .where(and(eq(s.captureChoices.id, id), isNull(s.captureChoices.answer)))
+        .where(and(eq(s.captureChoices.id, id), isNull(s.captureChoices.answer), gte(s.captureChoices.createdAt, at(cutoff))))
       return res.affectedRows === 1
     },
     async finish(id) {
@@ -68,15 +69,18 @@ export function getCaptureChoiceRepos(db: Db) {
         .where(and(or(isNull(s.captureChoices.answer), ne(s.captureChoices.imageBase64, '')), gte(s.captureChoices.createdAt, at(cutoff))))
       return rows.map((r) => ({ pinnedRunId: r.pinnedRunId, claimed: r.answer !== null }))
     },
-    // The rows are locked before they are reset, so a take-in finishing now either lands first (and the row is left
+    // A plain scan runs first and the locking transaction opens only when some candidate is not live. The rows are locked before they are reset, so a take-in finishing now either lands first (and the row is left
     // alone) or waits until the reset is done.
-    async requeueUnfinished() {
+    async requeueUnfinished(live?: (id: number) => boolean) {
       const unfinished = and(isNotNull(s.captureChoices.answer), ne(s.captureChoices.imageBase64, ''))
+      const candidates = await db.select({ id: s.captureChoices.id }).from(s.captureChoices).where(unfinished)
+      if (!candidates.some((r) => !live || !live(r.id))) return []
       return db.transaction(async (tx) => {
-        const rows = await tx.select({ id: s.captureChoices.id, chatId: s.captureChoices.chatId }).from(s.captureChoices)
+        const locked = await tx.select({ id: s.captureChoices.id, chatId: s.captureChoices.chatId }).from(s.captureChoices)
           .where(unfinished).for('update')
+        const rows = live ? locked.filter((r) => !live(r.id)) : locked
         if (rows.length === 0) return []
-        await tx.update(s.captureChoices).set({ answer: null, answeredAt: null, askedAt: null }).where(unfinished)
+        await tx.update(s.captureChoices).set({ answer: null, answeredAt: null, askedAt: null }).where(inArray(s.captureChoices.id, rows.map((r) => r.id)))
         const counts = new Map<string, number>()
         for (const r of rows) counts.set(r.chatId, (counts.get(r.chatId) ?? 0) + 1)
         return [...counts].map(([chatId, count]) => ({ chatId, count }))

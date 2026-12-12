@@ -112,6 +112,6 @@ describe('listVrPending', () => {
     const rows = await listVrPending(t.run, t.deps)
     expect(rows.map((r) => r.id)).toEqual([early, late])
     expect(rows.map((r) => [r.dateAfterToday, r.hasImage])).toEqual([[false, false], [true, true]])
-    expect(rows[0]).toEqual({ id: early, captureId: 8, side: 'buy', shares: 10, price: 451_500n, fee: null, filledOn: '2026-11-02', dateRead: true, dupPrice: null, orderPrice: null, dateAfterToday: false, hasImage: false, createdAt: expect.any(String) })
+    expect(rows[0]).toEqual({ id: early, captureId: 8, side: 'buy', shares: 10, price: 451_500n, fee: null, filledOn: '2026-11-02', dateRead: true, dupPrice: null, orderPrice: null, dateAfterToday: false, hasImage: false, updatesFill: null, createdAt: expect.any(String) })
   })
 })

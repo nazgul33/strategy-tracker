@@ -4,6 +4,9 @@ import { defaultIbSettings } from '@st/strategies/infinite-buying';
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing';
 import type { Lang } from '@st/telegram/i18n';
 import { makeCaptureHandlers } from '../src/wire/capture';
+import { makeInlineLane } from '../src/wire/capture-lane';
+import type { Lane } from '../src/wire/capture-lane';
+import { makeCaptureInflight } from '../src/wire/capture-inflight';
 import { PNG_B64, activeRun, makeCaptureFakes } from './wire-capture-fakes';
 
 export const visionOf = (fills: object[]) =>
@@ -28,7 +31,28 @@ export const hangs = (async (_url: unknown, init?: RequestInit) => new Promise((
   init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
 })) as unknown as typeof fetch;
 
-export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fetchImpl?: typeof fetch; vrTicker?: string; ib?: boolean; visionTimeoutMs?: number; chats?: string[] } = {}) {
+// A vision endpoint that answers each request only when the test lets it: `release()` answers the oldest one waiting.
+export function gated() {
+  const waiting: (() => void)[] = [];
+  const state = { started: 0, running: 0, peak: 0 };
+  const fetchImpl = (async () => {
+    state.started++;
+    state.running++;
+    state.peak = Math.max(state.peak, state.running);
+    await new Promise<void>((resolve) => waiting.push(resolve));
+    state.running--;
+    const content = JSON.stringify({ fills: THREE });
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) } as unknown as Response;
+  }) as unknown as typeof fetch;
+  return { fetchImpl, state, release: () => waiting.shift()?.() };
+}
+
+export const tick = async (until: () => boolean): Promise<void> => {
+  for (let i = 0; i < 200 && !until(); i++) await new Promise((r) => setTimeout(r, 1));
+  if (!until()) throw new Error('the awaited state never came');
+};
+
+export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fetchImpl?: typeof fetch; vrTicker?: string; ib?: boolean; visionTimeoutMs?: number; chats?: string[]; lane?: Lane | null } = {}) {
   const clock = { now: new Date('2026-11-10T15:00:00Z') };
   let today = '2026-11-10';
   const runs = [activeRun(1, 'TQQQ')];
@@ -45,8 +69,23 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fe
   const vision = { calls: 0, impl: o.fetchImpl ?? visionOf(o.fills ?? THREE) };
   const sent: { chatId: string; text: string; extra?: Record<string, unknown> }[] = [];
   // the next `next` sends throw (Infinity: every send), as when Telegram rejects messages
-  const fail = { next: 0 };
+  // `only`: the send attempts, counted from `calls`, that throw whatever `next` says
+  const fail: { next: number; calls: number; only: number[] } = { next: 0, calls: 0, only: [] };
+  // the typing signal: what was sent, and the repeating timer (`tick()` fires it once; `stopped` counts the clears)
+  const typing = { sent: [] as { chatId: string; action: string }[], ms: [] as number[], stopped: 0, fail: false, fns: [] as (() => void)[] };
+  const inflight = makeCaptureInflight();
   const handlers = makeCaptureHandlers({
+    lane: o.lane === null ? undefined : o.lane ?? makeInlineLane(),
+    inflight,
+    chatAction: async (chatId, action) => {
+      if (typing.fail) throw new Error('telegram rejected the signal');
+      typing.sent.push({ chatId, action });
+    },
+    every: (fn, ms) => {
+      typing.fns.push(fn);
+      typing.ms.push(ms);
+      return () => { typing.stopped++; typing.fns.splice(typing.fns.indexOf(fn), 1); };
+    },
     repos: fakes.repos,
     vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'env' },
     getVisionApiKey: async () => ({ key: 'k', source: 'env' as const }),
@@ -57,6 +96,8 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fe
     allowedChatIds: o.chats ?? [],
     fetchImpl: ((...args: Parameters<typeof fetch>) => { vision.calls++; return vision.impl(...args); }) as typeof fetch,
     send: async (chatId, text, extra) => {
+      fail.calls++;
+      if (fail.only.includes(fail.calls)) throw new Error('telegram rejected the message');
       if (fail.next > 0) {
         fail.next--;
         throw new Error('telegram rejected the message');
@@ -70,6 +111,8 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fe
     sent,
     fail,
     vision,
+    typing,
+    inflight,
     handlers,
     photo: async (messageId?: number, chatId = '777') => { await handlers.onPhoto(chatId, { base64: PNG_B64, mime: 'image/png' }, undefined, messageId); },
     press: async (data: string, chatId = '777') => { await handlers.onChoice(chatId, data); },

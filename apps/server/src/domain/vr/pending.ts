@@ -3,8 +3,9 @@ import { withRunLock } from '../run-lock'
 import { checkNewVrFill, parseVrFillBody, VrNotFoundError } from './booking'
 import { requireOpenVrRunNow } from './closed'
 import { loadShownMarks } from './pending-dups'
+import { loadUpdatedFills } from './pending-updates'
 import { dropImageIfDone, pendingViews, rowPatch, type VrPendingDeps, type VrPendingView } from './pending-support'
-import type { VrPendingPatch, VrPendingRow, VrRunRow } from './repo-types'
+import { VrPendingChangedError, type VrPendingPatch, type VrPendingRow, type VrRunRow } from './repo-types'
 
 export type { VrPendingDeps, VrPendingView } from './pending-support'
 export { confirmAllVrPending, previewVrConfirmAll, type VrConfirmAllDeps, type VrConfirmAllPreview, type VrConfirmAllResult, type VrConfirmAllSeen } from './pending-all'
@@ -33,6 +34,19 @@ export function editVrPending(run: VrRunRow, id: number, body: any, deps: VrPend
   })
 }
 
+const sameCapture = async (runId: number, row: VrPendingRow, deps: VrPendingDeps) =>
+  (await deps.repos.vrPendingRepo.listForRun(runId, 'pending')).filter((r) => r.captureId === row.captureId)
+
+/** Books the row and deletes the fill it updates in one transaction, and answers the new fill's id. A row not waiting any more, or a fill gone since, is `vr-pending-changed`. */
+async function confirmReplacing(run: VrRunRow, row: VrPendingRow, patch: ReturnType<typeof rowPatch>, deleteFillId: number, deps: VrPendingDeps): Promise<number> {
+  try {
+    return (await deps.repos.vrPendingRepo.confirmReplacing({ runId: run.id, rowIds: [row.id], deleteFillIds: [deleteFillId], fills: [{ runId: run.id, ...patch }] }))[0]!
+  } catch (e) {
+    if (e instanceof VrPendingChangedError) throw new DomainError('vr-pending-changed')
+    throw e
+  }
+}
+
 /** `seen` is what the owner saw: a row shown unmarked that is marked now (or the reverse) is `vr-pending-changed`, and nothing is written. */
 export function confirmVrPending(run: VrRunRow, id: number, deps: VrPendingDeps, seen?: { marked: boolean }): Promise<number> {
   return withRunLock(run.id, async () => {
@@ -45,8 +59,9 @@ export function confirmVrPending(run: VrRunRow, id: number, deps: VrPendingDeps,
     }
     // The row passes the format checks of a typed fill, and the fill keeps its order price and identity: the same patch Confirm all books.
     const patch = rowPatch(row, fresh.costPpm)
-    await checkNewVrFill(fresh, patch, deps)
-    const fillId = await deps.repos.vrPendingRepo.confirm(run.id, id, { runId: run.id, ...patch })
+    const updated = (await loadUpdatedFills(run.id, await sameCapture(run.id, row, deps), deps.repos)).get(row.id)
+    await checkNewVrFill(fresh, patch, deps, updated?.id)
+    const fillId = updated === undefined ? await deps.repos.vrPendingRepo.confirm(run.id, id, { runId: run.id, ...patch }) : await confirmReplacing(fresh, row, patch, updated.id, deps)
     if (fillId === null) throw new DomainError('vr-not-pending')
     await dropImageIfDone(row.captureId, deps)
     return fillId

@@ -101,6 +101,23 @@ describeIf('db integration', () => {
     expect((await repos.fillRepo.listForRun(runId))[0]).toMatchObject({ shares: 5, orderType: 'stop', orderPrice: 0n, orderedShares: 4 })
   })
 
+  test('fillRepo: a buy\'s order evidence and the order time round-trip, an edit keeps them', async () => {
+    const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'FT' + Date.now(), name: 'fill-time-' + Date.now(), poolCents: 1000, costPpm: 10 })
+    const base = { runId, bucketIdx: 0, side: 'buy' as const, ticker: 'F', shares: 4, price: 971000n, fee: 0, filledOn: '2026-01-05', source: 'capture' as const }
+    await repos.fillRepo.insert({ ...base, orderType: 'unknown', orderPrice: 971000n, orderedShares: 4, orderTime: '22:00:25' })
+    await repos.fillRepo.insert({ ...base, source: 'manual' })
+    const [timed, plain] = await repos.fillRepo.listForRun(runId)
+    expect(timed).toMatchObject({ orderType: 'unknown', orderPrice: 971000n, orderedShares: 4, orderTime: '22:00:25' })
+    expect(plain).toMatchObject({ orderType: null, orderTime: null })
+    await repos.fillRepo.update(runId, timed!.id, { shares: 5 })
+    expect((await repos.fillRepo.listForRun(runId))[0]).toMatchObject({ shares: 5, orderTime: '22:00:25' })
+  })
+
+  test('capture_choices has an index on (chat_id, created_at)', async () => {
+    const rows = await selectRows<{ COLUMN_NAME: string; SEQ_IN_INDEX: number }>(sql`select COLUMN_NAME, SEQ_IN_INDEX from information_schema.statistics where table_schema = database() and table_name = 'capture_choices' and index_name = 'capture_choices_chat_created_idx' order by SEQ_IN_INDEX`)
+    expect(rows.map((r) => r.COLUMN_NAME)).toEqual(['chat_id', 'created_at'])
+  })
+
   test('fillRepo: update is run-scoped, listForRun is id-ascending, deleteById is run-scoped', async () => {
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'FE' + Date.now(), name: 'fill-edit-' + Date.now(), poolCents: 1000, costPpm: 10 })
     const otherId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'FX' + Date.now(), name: 'fill-edit-other-' + Date.now(), poolCents: 1000, costPpm: 10 })

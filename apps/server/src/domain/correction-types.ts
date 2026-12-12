@@ -3,15 +3,15 @@ import type { ISODate } from '@st/core'
 export type CorrectionStatus = 'open' | 'applied' | 'dismissed'
 
 // A proposed price/fee fix for an already-booked fill. booked* fields are a
-// snapshot of the fill at proposal time; proposedFee null = keep the booked fee.
+// snapshot of the fill at proposal time; proposedFee null = keep the booked fee; proposedShares null = keep the booked shares.
 export interface CorrectionRow {
   id: number; runId: number; fillId: number; captureId: number | null
   side: 'buy' | 'sell'; ticker: string; bookedShares: number; bookedFilledOn: ISODate
-  bookedPrice: bigint; bookedFee: number; proposedPrice: bigint; proposedFee: number | null
+  bookedPrice: bigint; bookedFee: number; proposedPrice: bigint; proposedFee: number | null; proposedShares: number | null
   status: CorrectionStatus; createdAt: string
 }
 
-export type NewCorrection = Omit<CorrectionRow, 'id' | 'status' | 'createdAt'>
+export type NewCorrection = Omit<CorrectionRow, 'id' | 'status' | 'createdAt' | 'proposedShares'> & { proposedShares?: number | null }
 
 export interface CorrectionRepo {
   insert(c: NewCorrection): Promise<number>

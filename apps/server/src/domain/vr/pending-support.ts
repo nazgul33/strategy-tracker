@@ -3,16 +3,21 @@ import { formatUsd } from '@st/core/money'
 import type { SplitHoldRepos } from '../run-split-hold'
 import { parseVrFillBody } from './booking'
 import { loadShownMarks } from './pending-dups'
+import { loadUpdatedFills, type VrUpdatedFill } from './pending-updates'
 import type { NewVrFill, VrPendingRow, VrRepos } from './repo-types'
 
 export interface VrPendingDeps {
-  repos: Pick<VrRepos, 'vrRunRepo' | 'vrPendingRepo' | 'vrFillRepo' | 'vrCashRepo'> & SplitHoldRepos & {
+  repos: Pick<VrRepos, 'vrRunRepo' | 'vrPendingRepo' | 'vrFillRepo' | 'vrCashRepo' | 'vrCaptureShownRepo'> & SplitHoldRepos & {
     captureImageRepo: { deleteFor(captureId: number): Promise<void>; existingIds(ids: number[]): Promise<Set<number>> }
   }
   today: ISODate
 }
 
-export interface VrPendingView extends Omit<VrPendingRow, 'runId' | 'status' | 'orderType' | 'orderedShares' | 'orderTime'> { dateAfterToday: boolean; hasImage: boolean }
+export interface VrPendingView extends Omit<VrPendingRow, 'runId' | 'status' | 'orderType' | 'orderedShares' | 'orderTime'> {
+  dateAfterToday: boolean; hasImage: boolean
+  /** The booked fill this row updates (more of the same order executed): a single Confirm replaces it. */
+  updatesFill: VrUpdatedFill | null
+}
 
 /**
  * The fill a waiting row books, without its run: the row passes the format checks of a typed fill (the read may be a price of 0 or a fee beyond the
@@ -37,12 +42,13 @@ export async function dropImageIfDone(captureId: number, deps: VrPendingDeps): P
 
 /** `dupPrice` is the mark shown now: the stored one, else a match against the fills booked since. */
 export async function pendingViews(runId: number, rows: readonly VrPendingRow[], deps: VrPendingDeps): Promise<VrPendingView[]> {
-  const [withImage, marks] = await Promise.all([
+  const [withImage, marks, updates] = await Promise.all([
     deps.repos.captureImageRepo.existingIds([...new Set(rows.map((r) => r.captureId))]),
     loadShownMarks(runId, rows, deps.repos, deps.today),
+    loadUpdatedFills(runId, rows, deps.repos),
   ])
   return rows.map((r) => ({
     id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
-    dateAfterToday: r.filledOn > deps.today, dupPrice: marks.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), createdAt: r.createdAt,
+    dateAfterToday: r.filledOn > deps.today, dupPrice: marks.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), updatesFill: updates.get(r.id) ?? null, createdAt: r.createdAt,
   }))
 }

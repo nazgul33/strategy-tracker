@@ -208,7 +208,7 @@ export function getVrRepos(db: Db) {
     },
     async confirmReplacing({ runId, rowIds, deleteFillIds, fills }) {
       if (fills.some((f) => f.runId !== runId)) throw new Error(`confirmReplacing: a fill of another run than ${runId}`)
-      await db.transaction(async (tx) => {
+      return db.transaction(async (tx) => {
         for (const id of rowIds) {
           const [res] = await tx.update(s.vrPendingFills).set({ status: 'confirmed' }).where(pendingWhere(runId, id))
           if (res.affectedRows === 0) throw new VrPendingChangedError()
@@ -217,7 +217,9 @@ export function getVrRepos(db: Db) {
           const [res] = await tx.delete(s.vrFills).where(and(eq(s.vrFills.id, id), eq(s.vrFills.runId, runId)))
           if (res.affectedRows === 0) throw new VrPendingChangedError()
         }
-        for (const f of fills) await tx.insert(s.vrFills).values(f)
+        const ids: number[] = []
+        for (const f of fills) ids.push((await tx.insert(s.vrFills).values(f))[0].insertId)
+        return ids
       })
     },
     async reject(runId, id) {

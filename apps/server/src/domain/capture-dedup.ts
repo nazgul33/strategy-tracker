@@ -1,6 +1,9 @@
 import { parseUsd, type ISODate } from '@st/core'
 import { formatUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
+import {
+  fillEntryKey, incomingIdentity, pendingEntryKey, type FillIdentity, type IdentityFill, type IdentityPending,
+} from './capture-identity'
 
 /** A re-extracted fill that matches an existing booked/pending fill on everything
  * but price: the same trade with a price discrepancy — never a new row. */
@@ -12,11 +15,21 @@ interface ConflictBase {
   /** Canonical fee from the raw fill; null when the screenshot showed none. */
   extractedFee: string | null
   filledOn: ISODate
+  /** Set when the screenshot shows more executed shares than the cited row (the same order read later):
+   * the row's shares. Absent otherwise. */
+  grewFrom?: number
+  /** Set when the order is booked in several fills whose shares add up to less than the read: how many and their total.
+   * The conflict is flagged only: no share change is proposed. Absent otherwise. */
+  several?: { count: number; shares: number }
 }
 
 /** Set by recordCorrections for booked-fill conflicts; the matcher leaves null.
- * 'fill-gone': the cited booked fill vanished before a correction could be recorded. */
-export type ConflictCorrection = { id: number; status: 'open' | 'dismissed' } | { id: null; status: 'fill-gone' } | null
+ * 'fill-gone': the cited booked fill vanished before a correction could be recorded.
+ * 'several': the conflict is flagged `several`, so no correction exists for it. */
+export type ConflictCorrection =
+  | { id: number; status: 'open' | 'dismissed' }
+  | { id: null; status: 'fill-gone' | 'several' }
+  | null
 
 /** Discriminated on `matchedKind`: the conflict cites either a booked fill
  * (and may carry a correction) or a still-pending row (never a correction). */
@@ -34,7 +47,7 @@ export interface CaptureMatch {
 // Only the dedup-relevant fields of a booked fill, declared here so this module
 // stays independent of booking.ts (which imports the matcher, never the other
 // way round). FillRow satisfies it structurally.
-interface ExistingFill {
+interface ExistingFill extends IdentityFill {
   id: number
   side: 'buy' | 'sell'
   ticker: string
@@ -45,7 +58,7 @@ interface ExistingFill {
 
 // Same for a pending row: real repositories hand back bigint prices, test
 // doubles may hand back strings, and canon() settles both spellings.
-interface ExistingPending {
+interface ExistingPending extends IdentityPending {
   id: number
   runId: number
   side: 'buy' | 'sell'
@@ -80,12 +93,50 @@ function looseKey(side: string, ticker: string, shares: number, filledOn: string
   return `${side}|${ticker}|${shares}|${filledOn}`
 }
 
+/** One booked fill or waiting row the matcher can consume once.
+ * `idKey` is its order identity (capture-identity.ts), null when unidentified. */
+interface Entry {
+  kind: 'fill' | 'pending'; id: number; shares: number; price: string
+  exact: string; loose: string; idKey: string | null; used: boolean
+}
+
+// An identified fill against an entry of the same identity: the same order.
+// Raw type text meets a waiting row's, classified meets a booked fill's.
+const sameOrder = (id: FillIdentity | null, e: Entry): boolean =>
+  id !== null && e.idKey !== null && e.idKey === (e.kind === 'pending' ? id.raw : id.classed)
+// Two identified rows of different identity are two orders: the exact and loose rules never join them.
+const otherOrder = (id: FillIdentity | null, e: Entry): boolean => id !== null && e.idKey !== null && !sameOrder(id, e)
+
+const fillEntry = (b: ExistingFill): Entry => ({
+  kind: 'fill', id: b.id, shares: b.shares, price: canon(b.price),
+  exact: dedupKey(b.side, b.ticker, b.shares, b.price, b.filledOn),
+  loose: looseKey(b.side, b.ticker, b.shares, b.filledOn), idKey: fillEntryKey(b), used: false,
+})
+
+const pendingEntry = (p: ExistingPending): Entry => ({
+  kind: 'pending', id: p.id, shares: p.shares, price: canon(p.price),
+  exact: dedupKey(p.side, p.ticker, p.shares, p.price, p.filledOn),
+  loose: looseKey(p.side, p.ticker, p.shares, p.filledOn), idKey: pendingEntryKey(p), used: false,
+})
+
+type Decision =
+  | { kind: 'drop' }
+  | { kind: 'conflict'; entry: Entry; grewFrom?: number; several?: { count: number; shares: number } }
+
 /**
  * Split extracted fills into fresh trades and re-detections of trades already
  * on the books. Called from ingestCapture inside the per-run lock, so the rows
  * it reads cannot move underneath it.
  * Booked fills are loaded before pending rows so a conflict prefers to cite a
  * booked fill over a still-pending row of the same trade.
+ * An identified fill (capture-identity.ts) is first compared with the entries of its own order:
+ * the same shares and price is a duplicate (dropped); fewer shares than the order's largest entry is an
+ * older view (dropped); more shares is a grown order and another price at the same shares a price
+ * discrepancy, each a conflict citing the entry (booked entries first). An order booked in several
+ * fills is compared by their total instead: at least the read is an older view, less is a conflict
+ * flagged `several` with no share proposal. Then the exact and loose
+ * rules run for the rest, never joining two identified rows of different identity. Two fills of one
+ * identity in one image are twins and take only those rules.
  */
 export async function matchCapturedFills(
   repos: CaptureTradeReader,
@@ -93,70 +144,74 @@ export async function matchCapturedFills(
   extracted: readonly RawFill[],
   today: ISODate,
 ): Promise<CaptureMatch> {
-  const remaining = new Map<string, number>()
-  const bump = (k: string) => remaining.set(k, (remaining.get(k) ?? 0) + 1)
-  // Same-trade-ignoring-price multiset; booked rows first so a conflict
-  // prefers to cite a booked fill over a still-pending row.
-  type LooseHit = { kind: 'fill' | 'pending'; id: number; price: string }
-  const loose = new Map<string, LooseHit[]>()
-  const putLoose = (lk: string, hit: LooseHit) => {
-    const list = loose.get(lk)
-    if (list) list.push(hit)
-    else loose.set(lk, [hit])
-  }
-  for (const b of await repos.fillRepo.listForRun(runId)) {
-    bump(dedupKey(b.side, b.ticker, b.shares, b.price, b.filledOn))
-    putLoose(looseKey(b.side, b.ticker, b.shares, b.filledOn), { kind: 'fill', id: b.id, price: canon(b.price) })
-  }
-  for (const p of await repos.pendingRepo.listPending()) {
-    if (p.runId !== runId) continue
-    bump(dedupKey(p.side, p.ticker, p.shares, p.price, p.filledOn))
-    putLoose(looseKey(p.side, p.ticker, p.shares, p.filledOn), { kind: 'pending', id: p.id, price: canon(p.price) })
-  }
-  // Phase 1: exact signatures are true duplicates and are consumed first —
-  // and they consume their loose twin too, so a loose match can never steal
-  // a re-send of the same trade. Result is independent of row order.
-  const survivors: RawFill[] = []
-  for (const f of extracted) {
-    const filledOn = f.date ?? today
-    const k = dedupKey(f.side, f.ticker, f.shares, f.price, filledOn)
-    const n = remaining.get(k) ?? 0
-    if (n > 0) {
-      remaining.set(k, n - 1)
-      const lk = looseKey(f.side, f.ticker, f.shares, filledOn)
-      const list = loose.get(lk)
-      if (list) {
-        // The exact-key hit guarantees this trade's loose entry at the same
-        // canonical price is still in the list: every row that counts toward
-        // `remaining` also put one there, and each duplicate consumes one of
-        // each. So findIndex cannot miss here.
-        const same = list.findIndex((h) => h.price === canon(f.price))
-        list.splice(same, 1)
-        if (list.length === 0) loose.delete(lk)
-      }
-      continue
+  const entries: Entry[] = []
+  for (const b of await repos.fillRepo.listForRun(runId)) entries.push(fillEntry(b))
+  for (const p of await repos.pendingRepo.listPending()) if (p.runId === runId) entries.push(pendingEntry(p))
+
+  const ids = extracted.map(incomingIdentity)
+  const seen = new Map<string, number>()
+  for (const id of ids) if (id) for (const k of [id.raw, id.classed]) seen.set(k, (seen.get(k) ?? 0) + 1)
+  const decided = new Map<number, Decision>()
+
+  // Identity pre-pass: a fill alone of its identity in the image is compared with the entries of that order.
+  extracted.forEach((f, i) => {
+    const id = ids[i]!
+    if (id === null || (seen.get(id.raw) ?? 0) !== 1 || (seen.get(id.classed) ?? 0) !== 1) return
+    const same = entries.filter((e) => !e.used && sameOrder(id, e))
+    if (same.length === 0) return
+    for (const e of same) e.used = true
+    const booked = same.filter((e) => e.kind === 'fill')
+    if (booked.length > 1) {
+      const total = booked.reduce((n, e) => n + e.shares, 0)
+      const several = { count: booked.length, shares: total }
+      decided.set(i, total >= f.shares ? { kind: 'drop' } : { kind: 'conflict', entry: booked[0]!, several })
+      return
     }
-    survivors.push(f)
+    const largest = same.reduce((a, e) => (e.shares > a.shares ? e : a))
+    if (f.shares < largest.shares || same.some((e) => e.shares === f.shares && e.price === canon(f.price))) {
+      decided.set(i, { kind: 'drop' })
+      return
+    }
+    const entry = same.find((e) => e.shares === f.shares) ?? same.find((e) => e.kind === 'fill') ?? same[0]!
+    decided.set(i, entry.shares < f.shares ? { kind: 'conflict', entry, grewFrom: entry.shares } : { kind: 'conflict', entry })
+  })
+
+  // Identified fills go first in the exact and loose passes, so each takes an entry of its own order
+  // before an unidentified one can.
+  const order = extracted.map((_, i) => i).filter((i) => !decided.has(i))
+    .sort((a, b) => (ids[a] === null ? 1 : 0) - (ids[b] === null ? 1 : 0))
+  // Phase 1: exact signatures are true duplicates and are consumed first,
+  // so a loose match can never steal a re-send of the same trade.
+  const survivors: number[] = []
+  for (const i of order) {
+    const f = extracted[i]!
+    const k = dedupKey(f.side, f.ticker, f.shares, f.price, f.date ?? today)
+    const e = entries.find((x) => !x.used && x.exact === k && !otherOrder(ids[i]!, x))
+    if (e) { e.used = true; decided.set(i, { kind: 'drop' }) } else survivors.push(i)
   }
-  // Phase 2: what remains and still matches an existing trade on everything
-  // but price is a conflict, not a new row; anything else is fresh.
+  // Phase 2: what remains and still matches an existing trade on everything but price is a conflict, not a new row.
+  for (const i of survivors) {
+    const f = extracted[i]!
+    const lk = looseKey(f.side, f.ticker, f.shares, f.date ?? today)
+    const e = entries.find((x) => !x.used && x.loose === lk && !otherOrder(ids[i]!, x))
+    if (e) { e.used = true; decided.set(i, { kind: 'conflict', entry: e }) }
+  }
+
   const fresh: RawFill[] = []
   const conflicts: CaptureConflict[] = []
-  for (const f of survivors) {
-    const filledOn = f.date ?? today
-    const lk = looseKey(f.side, f.ticker, f.shares, filledOn)
-    const hit = loose.get(lk)?.shift()
-    if (hit) {
-      if (loose.get(lk)?.length === 0) loose.delete(lk)
-      const base = {
-        side: f.side, ticker: f.ticker, shares: f.shares, extractedPrice: canon(f.price),
-        extractedFee: f.fee != null ? canon(f.fee) : null, filledOn,
-      }
-      if (hit.kind === 'fill') conflicts.push({ ...base, matchedKind: 'booked', bookedId: hit.id, bookedPrice: hit.price, correction: null })
-      else conflicts.push({ ...base, matchedKind: 'pending', pendingId: hit.id, pendingPrice: hit.price })
-      continue
+  extracted.forEach((f, i) => {
+    const d = decided.get(i)
+    if (d === undefined) { fresh.push(f); return }
+    if (d.kind === 'drop') return
+    const base = {
+      side: f.side, ticker: f.ticker, shares: f.shares, extractedPrice: canon(f.price),
+      extractedFee: f.fee != null ? canon(f.fee) : null, filledOn: f.date ?? today,
+      ...(d.grewFrom !== undefined ? { grewFrom: d.grewFrom } : {}),
+      ...(d.several !== undefined ? { several: d.several } : {}),
     }
-    fresh.push(f)
-  }
+    const e = d.entry
+    if (e.kind === 'fill') conflicts.push({ ...base, matchedKind: 'booked', bookedId: e.id, bookedPrice: e.price, correction: null })
+    else conflicts.push({ ...base, matchedKind: 'pending', pendingId: e.id, pendingPrice: e.price })
+  })
   return { fresh, conflicts }
 }

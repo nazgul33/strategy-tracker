@@ -1,6 +1,7 @@
 // The opening of the operator smoke: login, a seeded mean-reversion run, a photo capture and its duplicate, the confirm, the morning digest,
 // the planned stops and the web view model. Returns what the later steps share.
 import { makeCaptureHandlers } from '../apps/server/src/wire/capture'
+import { makeInlineLane } from '../apps/server/src/wire/capture-lane'
 import { runMorningPipeline, type DayDeps } from '../apps/server/src/pipeline/day'
 import { bucketCells } from '../apps/web/src/viewmodels'
 import { DEFAULT_MR_PARAMS } from '../packages/strategies/src/mean-reversion'
@@ -49,6 +50,7 @@ export async function checkMrOpening(
   // ---- photo capture through wire/capture → fake vision → pending row ------
   const captureMsgs: { text: string; extra?: Record<string, unknown> }[] = []
   const capture = makeCaptureHandlers({
+    lane: makeInlineLane(),
     repos,
     vision: { baseUrl: `http://127.0.0.1:${vision.port}/v1`, baseUrlSource: 'env', model: 'e2e-vision', modelSource: 'env' },
     getVisionApiKey: async () => ({ key: 'e2e-key', source: 'env' as const }),

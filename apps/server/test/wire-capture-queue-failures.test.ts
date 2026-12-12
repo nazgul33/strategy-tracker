@@ -1,11 +1,13 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { buildChoiceKeyboard } from '@st/telegram';
+import { buildChoiceKeyboard, buildPendingKeyboard } from '@st/telegram';
 import { t } from '@st/telegram/i18n';
 import { PNG_B64 } from './wire-capture-fakes';
+import type { Asker } from './wire-capture-question-fixture';
 import { LABELS_EN, MR_FAILED, QUESTION_EN, QUEUED_EN, VR_FAILED, asked, asker, hangs, silenced } from './wire-capture-question-fixture';
 
 const READ_FAILED = 'Could not read the question. Press the button again, or send the screenshot again.';
 const MR_REPLY_FAILED = 'The screenshot was taken in for Mean reversion, but the reply could not be sent. Check the pending fills in the web app.';
+const MR_REPLY_NONE = 'The reply about this Mean reversion screenshot could not be sent. It added no new pending fills.';
 const VR_REPLY_FAILED = 'The screenshot was taken in for VR, but the reply could not be sent. Check the pending fills in the web app.';
 
 describe('a take-in that throws', () => {
@@ -43,13 +45,70 @@ describe('a take-in that throws', () => {
 });
 
 describe('a take-in that worked but whose reply failed', () => {
-  test('m: the owner is told the screenshot was taken in, not to send it again', async () => {
+  test('m: the first of three MR fill messages fails: fills 2 and 3 still arrive, then the fallback says it was taken in', async () => {
     const a = await asked();
     a.fail.next = 1;
     await silenced(() => a.press('cs:1:m'));
     expect(a.pending).toHaveLength(3);
-    expect(a.sent).toEqual([{ chatId: '777', text: MR_REPLY_FAILED, extra: undefined }]);
-    expect(a.sent[0]!.text).not.toContain('Send the screenshot again');
+    expect(a.sent).toHaveLength(3);
+    expect(a.sent[1]!.extra).toEqual({ reply_markup: buildPendingKeyboard(String(a.pending[2]!.id)) });
+    expect(a.sent.at(-1)).toEqual({ chatId: '777', text: MR_REPLY_FAILED, extra: undefined });
+    expect(a.sent.at(-1)!.text).not.toContain('Send the screenshot again');
+  });
+
+  test('the second of three MR fill messages fails: fills 1 and 3 still arrive, then the fallback', async () => {
+    const a = await asked();
+    a.fail.calls = 0;
+    a.fail.only = [2];
+    await silenced(() => a.press('cs:1:m'));
+    expect(a.pending).toHaveLength(3);
+    expect(a.sent).toHaveLength(3);
+    expect(a.sent[0]!.text).toContain('$45.15');
+    expect(a.sent[1]!.text).toContain('sell 2 sh @ $47.00');
+    expect(a.sent[1]!.extra).toEqual({ reply_markup: buildPendingKeyboard(String(a.pending[2]!.id)) });
+    expect(a.sent[2]!.text).toBe(MR_REPLY_FAILED);
+  });
+
+  test('every MR fill message failing still sends the fallback once', async () => {
+    const a = await asked();
+    a.fail.calls = 0;
+    a.fail.only = [1, 2, 3];
+    await silenced(() => a.press('cs:1:m'));
+    expect(a.sent.map((m) => m.text)).toEqual([MR_REPLY_FAILED]);
+  });
+
+  test('a duplicate whose reply fails gets the none wording', async () => {
+    const a = await asked();
+    await a.press('cs:1:m');
+    await a.photo();
+    a.sent.length = 0;
+    a.fail.next = 1;
+    await silenced(() => a.press('cs:2:m'));
+    expect(a.sent.map((m) => m.text)).toEqual([MR_REPLY_NONE]);
+    expect(a.pending).toHaveLength(3);
+  });
+
+  test('a refusal whose reply fails gets the none wording, and a VR screenshot with waiting fills keeps the other', async () => {
+    const none = await asked({ vr: false });
+    none.runs.length = 0;
+    none.fail.next = 1;
+    await silenced(() => none.press('cs:1:m'));
+    expect(none.sent.map((m) => m.text)).toEqual([MR_REPLY_NONE]);
+    const some = await asked();
+    some.fail.next = 1;
+    await silenced(() => some.press('cs:1:v'));
+    expect(some.sent.map((m) => m.text)).toEqual([VR_REPLY_FAILED]);
+  });
+
+  test('the none wording is in Korean for a Korean setup, with the placeholder filled', async () => {
+    const a = await asked({ lang: 'ko' });
+    await a.press('cs:1:m');
+    await a.photo();
+    a.sent.length = 0;
+    a.fail.next = 1;
+    await silenced(() => a.press('cs:2:m'));
+    expect(a.sent[0]!.text).toBe(t('capture-choice-reply-failed-none', 'ko', { strategy: t('capture-choice-mr', 'ko') }));
+    expect(a.sent[0]!.text).not.toContain('{');
   });
 
   test('v: the same for VR', async () => {
@@ -233,22 +292,101 @@ describe('the question read failing', () => {
     expect(a.sent).toEqual([]);
   });
 
-  test('a failing sweep on a press: the read-failed line, the row still unanswered with its image, nothing routed', async () => {
+  test('a failing sweep still takes a press in: it is logged and the answer is not affected', async () => {
     const a = await asked();
     a.repos.captureChoiceRepo.deleteOlderThan = async () => { throw new Error('db down'); };
     const err = spyOn(console, 'error').mockImplementation(() => {});
     try {
       await a.press('cs:1:v');
-      expect(err).toHaveBeenCalledTimes(1);
-      expect(String(err.mock.calls[0]![0])).toContain('reading the strategy question failed');
+      expect(String(err.mock.calls.map((c) => c[0]))).toContain('expired screenshot sweep failed');
+      expect(String(err.mock.calls.map((c) => c[0]))).not.toContain('reading the strategy question failed');
     } finally {
       err.mockRestore();
     }
-    expect(a.sent).toEqual([{ chatId: '777', text: READ_FAILED, extra: { reply_markup: buildChoiceKeyboard('1', LABELS_EN) } }]);
-    expect(a.choices[0]).toMatchObject({ answer: null, image: { base64: PNG_B64, mime: 'image/png' } });
+    expect(a.sent.map((m) => m.text)).not.toContain(READ_FAILED);
+    expect(a.vr.pending).toHaveLength(3);
+    expect(a.choices[0]).toMatchObject({ answer: 'vr', image: { base64: '' } });
+  });
+
+  test('a row older than 24 h left by the failed sweep is expired, not claimed', async () => {
+    const a = await asked();
+    a.hours(25);
+    a.repos.captureChoiceRepo.deleteOlderThan = async () => { throw new Error('db down'); };
+    await silenced(() => a.press('cs:1:v'));
+    expect(a.sent.map((m) => m.text)).toEqual([t('capture-choice-expired', 'en')]);
+    expect(a.choices[0]).toMatchObject({ answer: null, image: { base64: PNG_B64 } });
     expect(a.vision.calls).toBe(0);
-    expect(a.captures).toHaveLength(0);
     expect(a.vr.pending).toHaveLength(0);
   });
 
+  test('a claim cannot take an old row even when no sweep ran: the cutoff is in the claim', async () => {
+    const a = await asked();
+    a.hours(25);
+    const cutoff = new Date(a.clock.now.getTime() - 24 * 3_600_000);
+    expect(await a.repos.captureChoiceRepo.answer(1, 'mr', cutoff)).toBe(false);
+    expect(await a.repos.captureChoiceRepo.answer(1, 'mr', new Date(cutoff.getTime() - 3_600_000))).toBe(true);
+  });
+
+});
+
+
+describe('a claimed row nobody reads', () => {
+  const strand = (a: Asker) => {
+    const repo = a.repos.captureChoiceRepo;
+    const real = repo.answer;
+    // the claim committed and then the call threw: the owner sees the read-failed reply, and no read was queued
+    repo.answer = async (...args: Parameters<typeof real>) => { await real(...args); throw new Error('answer committed then threw'); };
+    return () => { repo.answer = real; };
+  };
+
+  test('a stranded claim with no read in flight is re-queued', async () => {
+    const a = await asked();
+    const restore = strand(a);
+    await silenced(() => a.press('cs:1:v'));
+    restore();
+    expect(a.choices[0]).toMatchObject({ answer: 'vr', image: { base64: PNG_B64 } });
+    expect(a.vision.calls).toBe(0);
+    a.sent.length = 0;
+    expect(await a.handlers.blocked('777')).toBe(true);
+    expect(a.choices[0]!.answer).toBeNull();
+    expect(a.sent.map((m) => m.text)).toEqual([QUESTION_EN]);
+    await a.press('cs:1:v');
+    expect(a.vr.pending).toHaveLength(3);
+  });
+
+  test('pressing the button again after an answer that committed and then threw claims and reads the row', async () => {
+    const a = await asked();
+    const restore = strand(a);
+    await silenced(() => a.press('cs:1:v'));
+    restore();
+    expect(a.choices[0]).toMatchObject({ answer: 'vr', image: { base64: PNG_B64 } });
+    a.sent.length = 0;
+    await a.press('cs:1:v');
+    expect(a.sent.map((m) => m.text)).not.toContain(t('capture-choice-answered', 'en'));
+    expect(a.vr.pending).toHaveLength(3);
+    expect(a.choices[0]).toMatchObject({ answer: 'vr', image: { base64: '' } });
+  });
+
+  test('a stranded claim is re-queued by the next photo too', async () => {
+    const a = await asked();
+    const restore = strand(a);
+    await silenced(() => a.press('cs:1:v'));
+    restore();
+    a.sent.length = 0;
+    await a.photo(2);
+    expect(a.choices[0]!.answer).toBeNull();
+    expect(a.sent.map((m) => m.text)).toEqual([QUESTION_EN, QUEUED_EN]);
+  });
+
+  test('a finish that threw leaves the row claimed with its image; the next sweep asks again and a second take-in is a duplicate', async () => {
+    const a = await asked();
+    const repo = a.repos.captureChoiceRepo;
+    const real = repo.finish;
+    repo.finish = async () => { throw new Error('db-down'); };
+    await silenced(() => a.press('cs:1:m'));
+    repo.finish = real;
+    expect(a.choices[0]).toMatchObject({ answer: 'mr', image: { base64: PNG_B64 } });
+    expect(await a.handlers.blocked('777')).toBe(true);
+    expect(a.choices[0]!.answer).toBeNull();
+  });
 });

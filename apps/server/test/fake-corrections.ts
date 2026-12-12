@@ -10,7 +10,7 @@ export function fakeCorrectionRepo() {
   const repo = {
     async insert(c) {
       const id = seq++
-      store.push({ ...c, captureId: c.captureId ?? null, proposedFee: c.proposedFee ?? null, id, status: 'open', createdAt: '2026-11-15 00:00:00' })
+      store.push({ ...c, captureId: c.captureId ?? null, proposedFee: c.proposedFee ?? null, proposedShares: c.proposedShares ?? null, id, status: 'open', createdAt: '2026-11-15 00:00:00' })
       return id
     },
     async get(id) {

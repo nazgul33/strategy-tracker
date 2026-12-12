@@ -49,7 +49,7 @@ describeIf('db integration: IB pending fills', () => {
 
   test('the answer ib is accepted by capture_choices', async () => {
     const id = await repos.captureChoiceRepo.park({ chatId: 'ib-' + uniq(), messageId: 1, pinnedRunId: null, image: { base64: 'QUJD', mime: 'image/png' }, receivedOn: '2026-11-30' })
-    expect(await repos.captureChoiceRepo.answer(id, 'ib')).toBe(true)
+    expect(await repos.captureChoiceRepo.answer(id, 'ib', new Date('2000-01-01T00:00:00Z'))).toBe(true)
     expect((await repos.captureChoiceRepo.get(id))!.answer).toBe('ib')
   })
 })

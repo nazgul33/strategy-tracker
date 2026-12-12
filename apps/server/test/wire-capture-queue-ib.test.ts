@@ -101,12 +101,13 @@ describe('a failure on an IB photo names IB', () => {
 });
 
 describe('a photo pinned to an IB run', () => {
-  test('is read at once, never parked, and answered with the IB line', async () => {
+  test('is parked, read at once, and answered with the IB line', async () => {
     const a = await asker({ ib: true });
     const ibId = a.ib.runs[0]!.id;
     await a.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }, `#${ibId}`, 5);
     expect(a.vision.calls).toBe(1);
-    expect(a.choices).toHaveLength(0);
+    expect(a.choices).toHaveLength(1);
+    expect(a.choices[0]).toMatchObject({ answer: 'pinned', image: { base64: '' } });
     expect(a.sent.map((m) => m.text)).not.toContain(QUESTION_EN);
     expect(a.sent).toHaveLength(1);
     expect(a.sent[0]!.text.startsWith(`IB run #${ibId} TQQQ: fills waiting: ${THREE.length}.`)).toBe(true);

@@ -1,4 +1,4 @@
-import { mysqlTable, bigint, boolean, int, varchar, text, longtext, date, timestamp, json, mysqlEnum, primaryKey, index, customType } from 'drizzle-orm/mysql-core'
+import { mysqlTable, bigint, char, boolean, int, varchar, text, longtext, date, timestamp, json, mysqlEnum, primaryKey, index, customType } from 'drizzle-orm/mysql-core'
 
 // drizzle-orm/mysql-core has no blob helper; LONGBLOB needs a custom type.
 const longblob = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'longblob' })
@@ -91,6 +91,8 @@ export const mrPendingFills = mysqlTable('mr_pending_fills', {
   detectedOrderType: varchar('detected_order_type', { length: 32 }),
   detectedOrderPrice: bigint('detected_order_price', { mode: 'bigint' }),
   detectedOrderedShares: int('detected_ordered_shares'),
+  // The order time the screenshot showed ("HH:MM:SS"), null when its table had no 주문시간 column.
+  detectedOrderTime: char('detected_order_time', { length: 8 }),
   detectedAt: timestamp('detected_at', { mode: 'string' }),
   // How the confirm treated the fee, written by the statement that flips the row (null: still
   // pending, rejected, or decided before this column existed). Only the boot repair reads it.
@@ -147,6 +149,8 @@ export const mrFillCorrections = mysqlTable('mr_fill_corrections', {
   bookedFee: int('booked_fee').notNull(),
   proposedPrice: bigint('proposed_price', { mode: 'bigint' }).notNull(),
   proposedFee: int('proposed_fee'),
+  // A grown order's new share count; null = keep the booked shares.
+  proposedShares: int('proposed_shares'),
   status: mysqlEnum('status', ['open', 'applied', 'dismissed']).notNull().default('open'),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
@@ -164,10 +168,11 @@ export const mrFills = mysqlTable('mr_fills', {
   fee: int('fee').notNull(),
   filledOn: date('filled_on', { mode: 'string' }).notNull(),
   source: mysqlEnum('source', ['capture', 'manual', 'seed']).notNull(),
-  // What the screenshot said about the order this sell was booked with; null for a manual fill, a seed and a buy.
+  // What the screenshot said about the order this fill was booked with; null for a manual fill and a seed.
   orderType: varchar('order_type', { length: 16 }).$type<'target' | 'stop' | 'market' | 'unknown'>(),
   orderPrice: bigint('order_price', { mode: 'bigint' }),
   orderedShares: int('ordered_shares'),
+  orderTime: char('order_time', { length: 8 }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 })
 
@@ -286,7 +291,9 @@ export const captureChoices = mysqlTable('capture_choices', {
   askedAt: timestamp('asked_at', { mode: 'string' }),
   answer: mysqlEnum('answer', ['mr', 'vr', 'ib', 'cancel', 'pinned']),
   answeredAt: timestamp('answered_at', { mode: 'string' }),
-})
+}, (t) => ({
+  chatCreatedIdx: index('capture_choices_chat_created_idx').on(t.chatId, t.createdAt),
+}))
 
 export * from './schema-vr'
 export * from './schema-ib'

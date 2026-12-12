@@ -12,7 +12,7 @@ export function spiedHook(hook: DailyChangedHook): { hook: DailyChangedHook; cal
   return { hook: spied, calls }
 }
 
-export interface VisionFill { side: string; ticker: string; shares: number; price: string; fee?: string; date?: string; orderType?: string; orderPrice?: string; orderedShares?: number | string }
+export interface VisionFill { side: string; ticker: string; shares: number; price: string; fee?: string; date?: string; orderType?: string; orderPrice?: string; orderedShares?: number | string; orderTime?: string }
 
 /** The bot's handlers called directly, with the messages they send and the fills the fake vision endpoint answers with. */
 export interface E2eBot {
