@@ -107,7 +107,7 @@ A key longer than 8 characters is never shown whole in an error detail. Wherever
 - Tests: `apps/server/test/capture-image.test.ts`
 
 ## The start-up sweeps
-Before the bot, the cron jobs and the HTTP server start, `runBootSweeps` runs six steps in order, each logging its own failure and never stopping the boot:
+Before them `main` stores `vrShownFrom` once ([VR's watermark](../strategies/vr/confirm-all.md#screenshots-read-before-shown-records-were-kept)). Before the bot, the cron jobs and the HTTP server start, `runBootSweeps` runs six steps in order, each logging its own failure and never stopping the boot:
 1. mean reversion's sim draft sweep (`sweepDrafts`; [what it deletes](../strategies/mr/sim.md#the-draft-sweep-at-start));
 2. orphaned screenshots (`sweepOrphans`);
 3. the rebuild of the review record of a kept mean-reversion screenshot whose decision crashed before its freeze (`refreezeKept`);
