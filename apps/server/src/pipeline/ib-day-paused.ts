@@ -1,0 +1,62 @@
+import type { ISODate } from '@st/calendar'
+import { renderIbPausedDay, renderIbSplitHold } from '@st/telegram/ib'
+import { dayDelivery, provisionalOnly } from '../domain/ib/delivery'
+import { ibNowOf } from '../domain/ib/order-day'
+import type { IbRunRow } from '../domain/ib/repo-types'
+import { resendIfChanged } from '../domain/ib/resend'
+import type { IbSplitBlock } from '../domain/ib/split-block'
+import { logPaused, pauseForJump } from '../domain/ib/split-hold'
+import { withRunLock } from '../domain/run-lock'
+import { sendIbOrders } from '../wire/ib-orders'
+import type { DayDeps } from './day'
+import type { IbOutcome } from './ib-day-skip'
+import { notifyDay } from './notify'
+
+type Outcome = IbOutcome
+
+/**
+ * A run whose orders went out today and whose newest orders message is a `morning` or `resend` row sent to no chat (`dayDelivery`): the day's
+ * plan is logged as a `resend` row and sent again (`resendIfChanged` with `undelivered`; it answers null for a blocked plan or once another
+ * message got through, and nothing is written then). `failed` when that send reaches no chat either, so that the next pass tries again.
+ */
+export async function sendAgain(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<Outcome> {
+  const { repos } = deps
+  if (run.status !== 'active' || !(await dayDelivery(repos.ibDayLogRepo, run.id, today)).retry) return 'nothing'
+  const fresh = await resendIfChanged(run, deps.digestLang, { repos, ...ibNowOf(deps) }, { undelivered: true })
+  if (fresh === null) return 'nothing'
+  try {
+    const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
+    const { delivery } = await sendIbOrders(notify, repos.ibDayLogRepo, run.id, fresh, fresh.plan, deps.digestLang)
+    return delivery === 'none' ? 'failed' : 'sent'
+  } finally {
+    fresh.turn.done()
+  }
+}
+
+/** A run whose plan is blocked by a pre-market jump: paused with a hold and the message, outside the run lock (`pauseForJump` takes it). */
+export async function holdForJump(deps: DayDeps, id: number, today: ISODate, block: Extract<IbSplitBlock, { kind: 'jump' }>): Promise<Outcome> {
+  const held = await pauseForJump(deps.repos, id, today, block)
+  if (!held) return 'nothing'
+  const provisional = await provisionalOnly(deps.repos.ibDayLogRepo, id, today)
+  await notifyDay(deps, id, renderIbSplitHold({ ...held.view, provisional }, deps.digestLang), 'ib-split')
+  return 'paused'
+}
+
+/**
+ * One `paused` row per run and day, for a run the owner paused or that a hold covers. The call that writes the row, with assumed days open,
+ * sends the paused line once the lock is released (`ib-paused`; it carries no orders and is not logged in `ib_day_logs`).
+ */
+export async function pausedDay(deps: DayDeps, id: number, today: ISODate): Promise<Outcome> {
+  const { repos } = deps
+  const line = await withRunLock(id, async () => {
+    const run = await repos.ibRunRepo.get(id)
+    if (!run || run.status !== 'paused') return null
+    if (await repos.ibDayLogRepo.latestForDate(id, today, ['paused'])) return { days: 0, run }
+    return { days: await logPaused(repos, run, today), run }
+  })
+  if (line === null) return 'nothing'
+  if (line.days > 0) {
+    await notifyDay(deps, id, renderIbPausedDay({ name: line.run.name, ticker: line.run.ticker, days: line.days }, deps.digestLang), 'ib-paused')
+  }
+  return 'paused'
+}

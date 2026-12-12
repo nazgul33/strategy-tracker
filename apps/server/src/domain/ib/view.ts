@@ -1,115 +1,28 @@
 import type { ISODate } from '@st/core'
 import { roundDiv } from '@st/core/money'
 import { prevTradingDay } from '@st/calendar'
-import {
-  formatT, ibBooks, ibBudgetCents, ibCloseAt, ibPlan, splitBand,
-  type IbDayKind, type IbExplainStep, type IbMode, type IbMorning, type IbOrder, type IbRef, type IbSettings, type IbShaping, type IbWarning,
-} from '@st/strategies/infinite-buying'
-import type { RunStatus } from '../repo-types'
+import { formatT, ibBooks, ibCloseAt, splitBand, type IbMorning } from '@st/strategies/infinite-buying'
 import { assumption, countedFillsOf, type IbAssumption } from './assumed'
-import { assumedExplain, assumedForPlan, settledByFills, warnDays, type IbAssumedDayView, type IbEarlyView } from './assumed-views'
+import { settledByFills, warnDays } from './assumed-views'
 import { cashLanding } from './cash-rule'
 import { asOfDay, closedOnOf } from './closed'
 import type { IbExpectedSplit } from './expected-split'
-import { paramsOf, type IbParts } from './load'
-import type { IbCycleRow, IbRefPriceRow, IbRunRow, IbSettleRow, IbSplitTrigger } from './repo-types'
+import type { IbParts } from './load'
+import type { IbCycleRow, IbRefPriceRow, IbRunRow, IbSettleRow } from './repo-types'
 import { fillDay, orderDay, type NyNow } from './order-day'
 import { orderDto, sameOrders } from './order-wire'
-import { reverseView, type IbReverseView } from './reverse-view'
-import { lastSettleView, type IbLastSettleView } from './settle-undo'
+import { reverseView } from './reverse-view'
+import { lastSettleView } from './settle-undo'
 import { sliceOf } from './slice'
 import { holdSplitOn, openSplitHold } from './split-hold-rule'
 import type { IbSplitBlock } from './split-block'
-import { assumedSplitViews, splitMismatchViews, type IbAssumedSplitView, type IbSplitMismatchView } from './split-views'
-import { cycleViewOf, type IbCycleView } from './view-cycles'
+import { planFor } from './view-plan'
+import { cycleViewOf } from './view-cycles'
+import type { IbBooksView, IbPlanView, IbRunDetail, IbRunSummary, IbRunView, IbSplitHoldView } from './view-types'
 
 export { cycleViews, type IbCycleView, type IbLaterSplit } from './view-cycles'
-
-export interface IbRunView {
-  id: number; name: string; ticker: string; status: RunStatus; costPpm: number; createdAt: string
-  holdReason: 'split-suspected' | null; settings: IbSettings
-  /** The first day the run assumes fills for; null: it assumes none. */
-  assumeFrom: ISODate | null
-  /** The New York date the run was closed; null for a run that is not closed. */
-  closedOn: ISODate | null
-}
-export interface IbPlanView {
-  date: ISODate; provisional: boolean
-  blocked: 'paused' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books' | 'split-jump' | 'no-close' | 'no-funds' | 'unsettled' | null
-  kind: IbDayKind; mode: IbMode; reverseDay: number; reverseEnteredOn: ISODate | null; reverseReason: 't' | 'price' | null
-  t: string; shares: number; avg: bigint | null; cashCents: number
-  budgetCents: number; buyAmountCents: number; starPrice: bigint | null; starPpm: number | null
-  ref: IbRef | null; lastClose: bigint | null; prevCloses: bigint[]
-  orders: IbOrder[]; warnings: IbWarning[]; explain: IbExplainStep[]
-  /** The recorded splits the run has not answered yet; the figures above already count them. */
-  assumedSplits: IbAssumedSplitView[]
-  /** The assumed days the plan says: the open ones and the day before `date`. The figures above already count their fills. */
-  assumedDays: IbAssumedDayView[]
-  /** The newest finished day while its orders wait for its close: nothing of it is counted yet. */
-  notCountedYet: ISODate | null
-  /** That day shaped as an assumed day (close and high null, no flag, no rows) with its `book`; null when there is none. Not logged. */
-  closePendingDay: IbAssumedDayView | null
-  /** A take-profit fill is booked dated the plan's day (`takeProfitBookedOn`). Logged; a row logged before it was kept lacks it: false. */
-  takeProfitBooked: boolean
-  /** On an `unsettled` plan: the not-counted-yet day when the wait is for that day's close only (`waitingClose`); null for every other plan. */
-  waitingClose: ISODate | null
-  /**
-   * The days whose take-profit alone is assumed from the candles before their close is counted. The run's books count a `why: 'assumed'` one at once;
-   * the plan's figures count only one dated before the plan's day (the order day's own early fill counts from the next morning).
-   */
-  early: IbEarlyView[]
-  /** The calendar entry no answer covers yet: the plan is `split-expected` while it is set (and the run is not paused). */
-  expectedSplit: IbExpectedSplit | null
-  /** The split the owner has to deal with first (`splitBlockFor`): the plan is `split-<kind>` while it is set, unless the run is paused or a calendar entry blocks it. */
-  splitBlock: IbSplitBlock | null
-  /** The answers to a recorded split whose ratio is not the recorded one (`splitMismatchViews`); kept on a blocked plan too. */
-  splitMismatches: IbSplitMismatchView[]
-  /** The threshold, in tenths, the plan's morning used (resolved: never null). Logged with the state. */
-  reverseAboveTenths: number
-  /** Whether the price trigger applied to the plan's morning. Logged with the state. */
-  reverseOnPrice: boolean
-}
-export interface IbBooksView {
-  shares: number; avg: bigint | null; cashCents: number; surplusCents: number; evalCents: number | null; valueCents: number | null
-  /** The fees of the booked fills of every cycle and of the assumed fills that count (the early take-profits included). */
-  runFeesCents: number
-}
-export interface IbSplitHoldView {
-  prevDate: ISODate | null; prevClose: bigint | null; lastDate: ISODate | null; lastClose: bigint | null
-  suggested: { ratioNum: number; ratioDen: number } | null
-  /** What raised the hold; null for a hold stored before the evidence was kept (and for none). */
-  trigger: IbSplitTrigger | null
-  /** The day a split would take effect for the hold (`holdSplitOn`); null for none. */
-  splitOn: ISODate | null
-}
-export interface IbRunDetail {
-  run: IbRunView; today: ISODate; /** The New York time of the read, 'HH:MM'. */ nowTime: string; fillDate: ISODate; lastClose: { date: ISODate; close: bigint } | null
-  cycle: IbCycleView; books: IbBooksView; plan: IbPlanView; splitHold: IbSplitHoldView | null
-  /** The open assumed days of the latest cycle, flagged ones included. */
-  pendingCount: number
-  /** The run's waiting screenshot rows. */
-  waitingCount: number
-  /** How the orders sent for the plan's day stand to the plan's orders (`sentAgainst`): none sent, the same, or not the same any more. */
-  sent: 'none' | 'same' | 'differs'
-  /** `warnDays`': the days a typed fill would settle. */
-  warnDays: { date: ISODate; assumedFills: number | null }[]
-  /** `settledByFills`': the days that would be assumed days but for their booked fills, with those fills' ids. */
-  settledByFills: { date: ISODate; fillIds: number[] }[]
-  /** The reverse threshold on the order day, and the change that waits to apply (`reverseView`). */
-  reverse: IbReverseView
-  /** Whether a cash correction is accepted now: the run is not closed, and the latest cycle has no buy and does not wait to be settled (`cashLanding`). */
-  cashAdjustable: boolean
-  /** The newest settle record of the latest cycle (`lastSettleView`): null when it has none. */
-  lastSettle: IbLastSettleView | null
-  /** The plan's day's newest orders message (a provisional one included) was sent to no chat: its delivery is `none` (`dayDelivery`). */
-  undelivered: boolean
-}
-export interface IbRunSummary extends IbRunView {
-  cycleSeq: number; kind: IbDayKind; reverseDay: number; t: string; shares: number; cashCents: number; surplusCents: number; valueCents: number | null
-  pendingCount: number
-  /** The run's waiting screenshot rows. */
-  waitingCount: number
-}
+export { planFor, planView, type IbPlanSite } from './view-plan'
+export type { IbBooksView, IbPlanView, IbRunDetail, IbRunSummary, IbRunView, IbSplitHoldView } from './view-types'
 
 export function runView(r: IbRunRow): IbRunView {
   return {
@@ -121,89 +34,6 @@ export function runView(r: IbRunRow): IbRunView {
       ...(r.reverseOnPrice ? { reverseOnPrice: true } : {}),
     },
   }
-}
-
-const shapingOf = (r: IbRunRow): IbShaping => ({
-  takeProfitPpm: r.takeProfitPpm, takeProfitType: r.takeProfitType, acceptancePpm: r.acceptancePpm, firstBigPpm: r.firstBigPpm,
-  midBigPpm: r.midBigPpm, ladderCoverPpm: r.ladderCoverPpm, ladderMaxRows: r.ladderMaxRows,
-})
-
-/**
- * `date` is the order day; it differs from the morning's date only when the cycle ended on an earlier morning.
- * `waiting` is `ensureCycle`'s: an ended cycle is then `unsettled` (its end rests on an assumption), not short of funds. `waitingClose` is
- * `ensureCycle`'s too and is set on an `unsettled` plan only (absent: null).
- * `assumedSplits` is `assumedSplitViews`' and is kept on a blocked plan too.
- * `assumedDays`, `notCountedYet` and `early` are `assumedForPlan`'s, and so are `closePendingDay` and `takeProfitBooked` (both optional): they are kept on a blocked plan too, and the steps that explain the days
- * come before the plan's own, which a blocked plan does not have. `assumedDays`, `notCountedYet` and `early` are required (a caller that has none passes none, on purpose); the other two are optional.
- * `expectedSplit` is `expectedSplitFor`'s, required for the same reason: a plan read back as it was logged passes none. With one, a plan
- * that is not `paused` is `split-expected` and has no orders, whatever the closes and the cycle say.
- * `splitPending` is `readForPlan`'s (default false: a caller that does not read the pending splits): while set, a plan that is not `paused`
- * is `split-pending`, read with no last close (the stored closes are on the old basis) and no orders, whatever the calendar and the books say.
- * `splitBlock` is `splitBlockFor`'s, required for the same reason (a caller that has none passes null on purpose): a plan that is neither
- * `paused` nor `split-expected` is then `split-merge`, `split-books` or `split-jump`, with no orders, before the cycle's end and the close are
- * looked at. `splitMismatches` is `splitMismatchViews`'; it and the block are kept on a blocked plan too.
- */
-export function planView(i: {
-  run: IbRunRow; cycle: IbCycleRow; morning: IbMorning; storedRef: IbRefPriceRow | null; date?: ISODate; waiting?: boolean; waitingClose?: ISODate | null
-  assumedSplits: IbAssumedSplitView[]; assumedDays: IbAssumedDayView[]; notCountedYet: ISODate | null; early: IbEarlyView[]; expectedSplit: IbExpectedSplit | null
-  /** `assumedForPlan`'s; absent: null and false. */ closePendingDay?: IbAssumedDayView | null; takeProfitBooked?: boolean
-  splitBlock: IbSplitBlock | null; splitMismatches: IbSplitMismatchView[]; splitPending?: boolean
-}): IbPlanView {
-  const { run, cycle, morning: m, storedRef } = i
-  const lastClose = i.splitPending === true ? null : m.lastClose
-  const { assumedDays } = i
-  const assumedSteps = assumedExplain(assumedDays)
-  const base: IbPlanView = {
-    date: i.date ?? m.date, provisional: false, blocked: null, kind: m.kind, mode: m.mode, reverseDay: m.reverseDay, reverseEnteredOn: m.reverseEnteredOn,
-    reverseReason: m.reverseReason, t: formatT(m.t), shares: m.books.shares, avg: m.books.shares > 0 ? m.books.avg : null,
-    cashCents: m.books.cashCents, budgetCents: ibBudgetCents(m.books.cashCents, m.t, cycle.splits), buyAmountCents: 0, starPrice: null,
-    starPpm: null, ref: null, lastClose, prevCloses: m.prevCloses, orders: [], warnings: m.warnings, explain: assumedSteps,
-    assumedSplits: i.assumedSplits, assumedDays, notCountedYet: i.notCountedYet, closePendingDay: i.closePendingDay ?? null, takeProfitBooked: i.takeProfitBooked ?? false,
-    waitingClose: null, early: i.early, expectedSplit: i.expectedSplit, splitBlock: i.splitBlock, splitMismatches: i.splitMismatches,
-    reverseAboveTenths: m.reverseAboveTenths ?? (cycle.splits - 1) * 10, reverseOnPrice: m.reverseOnPrice,
-  }
-  if (run.status !== 'active' || m.kind === 'held') return { ...base, blocked: 'paused' }
-  if (i.splitPending === true) return { ...base, blocked: 'split-pending' }
-  if (i.expectedSplit !== null) return { ...base, blocked: 'split-expected' }
-  if (i.splitBlock !== null) return { ...base, blocked: `split-${i.splitBlock.kind}` }
-  if (m.kind === 'cycle-ended') return i.waiting ? { ...base, blocked: 'unsettled', waitingClose: i.waitingClose ?? null } : { ...base, blocked: 'no-funds' }
-  if (lastClose === null || lastClose <= 0n) return { ...base, blocked: 'no-close' }
-  const ref: IbRef = storedRef ? { price: storedRef.price, source: storedRef.source } : { price: lastClose, source: 'provisional-close' }
-  // `ibPlan` reads the threshold from the morning (`m.reverseAboveTenths`), never from `cycle.reverse`: only the replay calls `reverseAboveOn`.
-  const plan = ibPlan(m, { cycle: paramsOf(cycle), ref, shaping: shapingOf(run), costPpm: cycle.costPpm })
-  return {
-    ...base, provisional: storedRef === null, ref, buyAmountCents: plan.buyAmountCents, starPrice: plan.starPrice, starPpm: plan.starPpm,
-    orders: plan.orders, warnings: plan.warnings, explain: [...assumedSteps, ...plan.explain],
-  }
-}
-
-/**
- * What a site says about the plan it builds; `planFor` fills the rest from the parts. A site names every argument it does not share with the
- * others, so a deliberate difference shows at the call: `run` overrides the parts' run (a log check reads a row as an active run's), `storedRef`,
- * `expectedSplit` and `splitBlock` are required (a site with none passes null on purpose), and `assumed` is the assumption the plan stands on and
- * the day it is cut at (`assumedForPlan`); null: no assumed days and no assumed splits.
- */
-export interface IbPlanSite {
-  run?: IbRunRow
-  storedRef: IbRefPriceRow | null
-  date?: ISODate
-  waiting?: boolean
-  waitingClose?: ISODate | null
-  expectedSplit: IbExpectedSplit | null
-  splitBlock: IbSplitBlock | null
-  splitPending?: boolean
-  assumed: { days: IbAssumption; on: ISODate } | null
-}
-
-/** The day's plan from the parts: `planView` with the assumed splits, the assumed days of the site's cut and the split mismatches filled in. */
-export function planFor(parts: IbParts, cycle: IbCycleRow, morning: IbMorning, site: IbPlanSite): IbPlanView {
-  const { run, assumed, ...rest } = site
-  return planView({
-    ...rest, run: run ?? parts.run, cycle, morning,
-    assumedSplits: assumed === null ? [] : assumedSplitViews(parts, cycle),
-    ...(assumed === null ? { assumedDays: [], notCountedYet: null, early: [] } : assumedForPlan(assumed.days, assumed.on)),
-    splitMismatches: splitMismatchViews(parts, cycle),
-  })
 }
 
 // Rows come in ascending trade date; the newest is last. Its date and price only: the views carry no high.

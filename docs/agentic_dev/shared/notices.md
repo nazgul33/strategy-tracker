@@ -25,5 +25,5 @@ The panel sits under the runs table of the mean-reversion runs page (`#/mr`). It
 
 ## A run's own notices
 `GET /api/runs/:id/notifications` lists every row of one run, every chat (the query sets no order). It reads `notifications` by run id and checks no run, so it serves the notices tab of every strategy's run page, labelled "Alerts" (`tabNotifications`; tab id `notifications` on a mean-reversion run, `alerts` on a VR or IB run), through `NotificationsPanel` with `NoticeList`; an id that is not a positive whole number answers `[]`. Only the mean-reversion run page takes a highlighted notice from its address (`?tab=notifications&notice=<id>`).
-- Code: `apps/server/src/http/routes/runs.ts` (`runsRouter`), `apps/server/src/db/repos.ts` (`listForRun`), `apps/web/src/components/RunPanels.tsx` (`NotificationsPanel`), `apps/web/src/components/NoticeList.tsx` (`NoticeList`)
+- Code: `apps/server/src/http/routes/runs-books.ts` (`runsBooksRouter`), `apps/server/src/db/repos.ts` (`listForRun`), `apps/web/src/components/RunPanels.tsx` (`NotificationsPanel`), `apps/web/src/components/NoticeList.tsx` (`NoticeList`)
 - Tests: `apps/web/src/components/NoticeList.test.tsx`

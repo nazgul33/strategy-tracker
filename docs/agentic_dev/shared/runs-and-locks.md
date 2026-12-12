@@ -1,12 +1,12 @@
 # Shared: Runs and run locks
 Scope: the `strategy_runs` row every run of every strategy has, run status and its transitions, the per-run lock and the multi-run lock.
 Read with: [capture-and-bot.md](capture-and-bot.md), [dashboard.md](dashboard.md), [jobs.md](jobs.md).
-Main code: `apps/server/src/db/schema.ts`, `apps/server/src/domain/run-lock.ts`, `apps/server/src/http/routes/runs.ts`, `apps/server/src/db/repos-mr-runs.ts`, `apps/server/src/db/repos-vr.ts`
+Main code: `apps/server/src/db/schema.ts`, `apps/server/src/domain/run-lock.ts`, `apps/server/src/http/routes/runs.ts`, `apps/server/src/http/routes/runs-create.ts`, `apps/server/src/http/routes/runs-status.ts`, `apps/server/src/db/repos-mr-runs.ts`, `apps/server/src/db/repos-vr.ts`
 
 ## A run is a `strategy_runs` row plus its strategy's row
 Every run, of any strategy, has one row in the shared table `strategy_runs`: `id` (one id space for all three strategies), `strategy_key` (`mean-reversion`, `value-rebalancing` or `infinite-buying`), `ticker` (at most 16 characters), `name` (unique across every strategy), `cost_ppm`, `status` and `created_at`. The strategy's own settings and state live in a row keyed by `run_id` in `mr_runs`, `vr_runs` or `ib_runs`; the create of a run writes both in one transaction. A name that is taken answers 409 `name-taken` on the MR create route, 409 `vr-name-taken` on the VR create route and 409 `ib-name-taken` on the IB one (the unique index `strategy_runs_name_unique`).
 A run's ticker is stored as the create request sent it (the web trims and upper-cases it first; the VR and IB creates refuse one over 16 characters). The price, split and candle repositories and the removal check compare and store tickers as `normTicker` writes them: trimmed, upper-case, cut to 16 characters.
-- Code: `apps/server/src/db/schema.ts` (`strategyRuns`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`), `apps/server/src/db/duplicate-key.ts` (`isDuplicateKey`), `apps/server/src/db/repos-ib.ts` (`IbNameTakenError`), `apps/server/src/db/repos-mr-runs.ts` (`MrNameTakenError`), `apps/server/src/http/routes/runs.ts` (`runsRouter`), `apps/server/src/domain/vr/runs.ts` (`parseVrCreate`), `apps/server/src/domain/ib/runs.ts` (`parseIbCreate`), `apps/server/src/domain/ticker.ts` (`normTicker`)
+- Code: `apps/server/src/db/schema.ts` (`strategyRuns`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`), `apps/server/src/db/duplicate-key.ts` (`isDuplicateKey`), `apps/server/src/db/repos-ib.ts` (`IbNameTakenError`), `apps/server/src/db/repos-mr-runs.ts` (`MrNameTakenError`), `apps/server/src/http/routes/runs-create.ts` (`runsCreateRouter`), `apps/server/src/domain/vr/runs.ts` (`parseVrCreate`), `apps/server/src/domain/ib/runs.ts` (`parseIbCreate`), `apps/server/src/domain/ticker.ts` (`normTicker`)
 - Spec: `docs/superpowers/specs/2026-11-24-mr-table-split-design.md`
 
 ## `runRepo` returns mean-reversion runs only
@@ -27,7 +27,7 @@ stateDiagram-v2
 ```
 
 What reads the status: the capture route matches a strategy's screenshots against its `active` runs only ([capture-and-bot.md](capture-and-bot.md#scoped-by-strategy-each-ticker-to-one-active-run)); the dashboard and the close jobs count `active` and `paused` runs, and the close jobs also cover a closed IB run's close day ([dashboard.md](dashboard.md), [prices-and-closes.md](prices-and-closes.md#which-tickers-the-close-jobs-cover)).
-- Code: `apps/server/src/http/routes/runs.ts` (`RUN_STATUSES_SERVER`, `runsRouter`), `apps/server/src/domain/run-transitions.ts` (`RUN_TRANSITIONS`), `apps/server/src/domain/vr/runs.ts` (`setVrStatus`), `apps/server/src/domain/ib/runs.ts` (`setIbStatus`)
+- Code: `apps/server/src/http/routes/runs-status.ts` (`RUN_STATUSES_SERVER`, `runsStatusRouter`), `apps/server/src/domain/run-transitions.ts` (`RUN_TRANSITIONS`), `apps/server/src/domain/vr/runs.ts` (`setVrStatus`), `apps/server/src/domain/ib/runs.ts` (`setIbStatus`)
 - Spec: `docs/superpowers/specs/2026-11-11-run-lifecycle-bulk-status-design.md`
 
 ## `withRunLock`: one in-process lock per run, not reentrant
