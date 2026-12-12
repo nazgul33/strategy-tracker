@@ -2,8 +2,10 @@
 // A step that is stored already is skipped; a failed step stops the run and can be tried again from there.
 import { useEffect, useRef, useState } from 'react';
 
+import { ApiError } from '../../../api.call';
 import { ibSimApi, type IbSimApi, type IbSimBody } from '../../../api.ib.sim';
 import { priceBarsApi, type BarReadyDto, type PriceBarsApi } from '../../../api.pricebars';
+import type { Translate } from '../../../errortext';
 import { useT } from '../../../i18n';
 import { Button, Modal } from '../../ui';
 import { ibSimFailure, type IbSimStep } from './ibSimErrors';
@@ -27,7 +29,7 @@ export interface IbSimPrepareProps {
   sims?: Pick<IbSimApi, 'dailyPrices' | 'run'>;
 }
 
-const initialLines = (ready: BarReadyDto, heldText: string): Line[] => {
+const initialLines = (ready: BarReadyDto, t: Translate): Line[] => {
   const lines: Line[] = [
     ready.bars30m === 'done' ? { state: 'done', already: true } : { state: 'wait' },
     ready.bars1h === 'done' ? { state: 'done', already: true } : { state: 'wait' },
@@ -36,7 +38,7 @@ const initialLines = (ready: BarReadyDto, heldText: string): Line[] => {
   ];
   // A held ticker's candles cannot be collected: the first line that would need a request says why, and nothing is requested.
   const first = lines.findIndex((l) => l.state !== 'done');
-  if (ready.held && first >= 0) lines[first] = { state: 'failed', text: heldText, retry: false };
+  if (ready.held && first >= 0) lines[first] = { state: 'failed', ...ibSimFailure(t, new ApiError(409, 'ticker-held')) };
   return lines;
 };
 
@@ -44,7 +46,7 @@ const ICON: Record<Line['state'], string> = { wait: '·', running: '↻', done: 
 
 export function IbSimPrepare({ body, ready, onDone, onClose, bars = priceBarsApi, sims = ibSimApi }: IbSimPrepareProps) {
   const t = useT();
-  const [lines, setLines] = useState<Line[]>(() => initialLines(ready, t('ib.sim.err.ticker-held')));
+  const [lines, setLines] = useState<Line[]>(() => initialLines(ready, t));
   const running = useRef<Promise<unknown> | null>(null);
   const stopped = useRef(false);
   const started = useRef(false);

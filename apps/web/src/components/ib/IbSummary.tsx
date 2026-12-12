@@ -30,10 +30,11 @@ export function IbSummary({ detail, onChanged }: { detail: IbRunDetailDto; onCha
         <Stat label={t('ib.colCash')} value={centsUsd(books.cashCents)} />
         <Stat label={t('ib.statSurplus')} value={centsUsd(books.surplusCents)} />
         <Stat label={t('ib.statPool')} value={centsUsd(cycle.poolCents)} />
-        <Stat
-          label={t(typeof plan.budgetCents === 'number' ? 'ib.statBudget' : 'ib.statUnit')}
-          value={centsUsd(plan.budgetCents ?? plan.unitCents ?? null)}
-        />
+        {typeof plan.budgetCents === 'number' ? (
+          <Stat label={t('ib.statBudget')} value={centsUsd(plan.budgetCents)} />
+        ) : (
+          <Stat label={t('ib.statUnit')} value={centsUsd(plan.unitCents ?? null)} />
+        )}
         <Stat label={t('ib.statFees')} value={centsUsd(books.runFeesCents)} />
         <Stat
           label={t('ib.colValue')}

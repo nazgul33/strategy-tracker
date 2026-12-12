@@ -671,6 +671,7 @@
   "ib.split.title": "Enter split ratio",
   "ib.splitAssumed.breaks": "As assumed, this split leaves the books below zero, so no orders go out. Answer it with Fix shares and price or No split.",
   "ib.splitAssumed.confirm": "Split as assumed",
+  "ib.splitAssumed.named": "{label} {date}",
   "ib.splitAssumed.noSplitConfirm": "Say there was no split? The run goes back to its old share count and reads prices as if they had not been adjusted.",
   "ib.splitAssumed.remove": "Remove this split",
   "ib.splitAssumed.removeConfirm": "Remove the split you entered? Prices and share counts are read as if it had never been entered.",

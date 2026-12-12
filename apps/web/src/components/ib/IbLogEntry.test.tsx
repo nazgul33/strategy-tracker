@@ -148,12 +148,35 @@ describe('IbLogEntry', () => {
     ]);
   });
 
-  it('words the refusal of an entry that stopped being checkable after the log was loaded', async () => {
+  it('an entry that stopped being checkable after the log was loaded gets the note in place of the button, and no repeated refusal', async () => {
     check.status = 409;
     check.json = { error: 'ib-log-not-checkable' };
     await h.clickId('ibLogCheck');
-    expect(document.querySelector('[role="alert"]')!.textContent).toBe('This row belongs to an earlier cycle or a closed run and cannot be re-checked.');
+    expect(text('ibLogNotCheckable')).toBe('This row belongs to an earlier cycle or a closed run and cannot be re-checked.');
+    expect(container.querySelector('[data-testid="ibLogCheck"]')).toBeNull();
+    expect(document.querySelector('[role="alert"]')).toBeNull();
     expect(container.querySelector('[data-testid="ibCheckResult"]')).toBeNull();
+    expect(urls.filter((u) => u.endsWith('/check'))).toHaveLength(1);
+  });
+
+  it('another entry put in its place starts fresh: its button, no refusal, no earlier result', async () => {
+    check.status = 409;
+    check.json = { error: 'ib-log-not-checkable' };
+    await h.clickId('ibLogCheck');
+    expect(container.querySelector('[data-testid="ibLogCheck"]')).toBeNull();
+    await act(async () => root.render(d(IbLogEntry, { runId: 5, entry: ibLog({ id: 22 }) })));
+    await h.flush();
+    expect(container.querySelector('[data-testid="ibLogCheck"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="ibLogNotCheckable"]')).toBeNull();
+    check.url = '/log/22/check';
+    check.status = 200;
+    check.json = IB_CHECK_SAME;
+    await h.clickId('ibLogCheck');
+    expect(container.querySelector('[data-testid="ibCheckResult"]')).not.toBeNull();
+    await act(async () => root.render(d(IbLogEntry, { runId: 5, entry: ibLog({ id: 23 }) })));
+    await h.flush();
+    expect(container.querySelector('[data-testid="ibCheckResult"]')).toBeNull();
+    check.url = '/log/21/check';
   });
 
   it('says "no difference" when the check finds none', async () => {
@@ -163,7 +186,7 @@ describe('IbLogEntry', () => {
     expect(container.querySelector('[data-testid="ibCheckFields"]')).toBeNull();
   });
 
-  it('shows the fields that differ, worded and formatted, and both order tables', async () => {
+  it('shows the fields that differ, worded and formatted, and the orders now', async () => {
     check.json = IB_CHECK_DIFF;
     await h.clickId('ibLogCheck');
     expect(tableRows('ibCheckFields')).toEqual([
@@ -174,8 +197,15 @@ describe('IbLogEntry', () => {
       ['Reference price', '$60.00', '$61.00'],
     ]);
     expect(container.textContent).not.toContain('No difference');
-    expect(tableRows('ibCheckLogged')).toHaveLength(7);
     expect(tableRows('ibCheckNow')).toEqual([['Buy', 'Limit on close (LOC)', '9', '$71.99', 'Main buy', '']]);
+  });
+
+  it('the logged orders show once: in the entry, not again in the comparison', async () => {
+    check.json = IB_CHECK_DIFF;
+    await h.clickId('ibLogCheck');
+    expect(tableRows('ibLogOrders')).toHaveLength(7);
+    expect(container.querySelector('[data-testid="ibCheckLogged"]')).toBeNull();
+    expect([...container.querySelectorAll('h4')].filter((h4) => h4.textContent === 'Logged orders')).toHaveLength(1);
   });
 
   it('words a reverse day with the day number of each side', async () => {
@@ -231,6 +261,16 @@ describe('IbLogEntry', () => {
     const child = elementByTestId('slotChild');
     expect(orders.compareDocumentPosition(child) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(container.querySelector('[data-testid="ibExplain"]')).not.toBeNull();
+  });
+
+  it('with an orders slot the logged orders are not in the entry, so the comparison shows them', async () => {
+    await act(async () => root.render(null));
+    await act(async () => root.render(d(IbLogEntry, { runId: 5, entry: IB_LOG, orders: d('p', null, 'slot orders') })));
+    await h.flush();
+    check.json = IB_CHECK_DIFF;
+    await h.clickId('ibLogCheck');
+    expect(tableRows('ibCheckLogged')).toHaveLength(7);
+    expect(tableRows('ibCheckNow')).toHaveLength(1);
   });
 
   it('words an unreachable server', async () => {

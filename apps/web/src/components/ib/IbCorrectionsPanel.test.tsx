@@ -226,7 +226,7 @@ describe('IbCorrectionsPanel', () => {
     expect(h.dialogOpen()).toBe(false);
   });
 
-  it('the tab has no Fix shares and price button; the banners keep theirs', () => {
+  it('the tab has no Fix shares and price button', () => {
     expect(document.querySelector('[data-testid="ibCorrManual"]')).toBeNull();
     expect([...container.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Fix shares and price');
   });

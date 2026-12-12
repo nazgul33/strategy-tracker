@@ -20,7 +20,7 @@ function Opened({ day }: { day: IbSimDayDetailDto }) {
     <div className="grid gap-4 lg:grid-cols-2">
       <div className="space-y-3">
         <div data-testid={`ibSimDayState-${day.date}`}>
-          <IbLogState state={day.state} title={t('ib.sim.stateTitle')} />
+          <IbLogState state={day.state} title={t('ib.sim.stateTitle')} simulated />
         </div>
         <section data-testid={`ibSimDayOrders-${day.date}`} className="space-y-1">
           <h4 className="text-sm font-semibold">{t('ib.sim.ordersTitle')}</h4>
