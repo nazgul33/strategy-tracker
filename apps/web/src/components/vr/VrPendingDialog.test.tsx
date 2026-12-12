@@ -269,4 +269,12 @@ describe('VrPendingDialog', () => {
     expect(calls).toHaveLength(0);
     expect(saved).toEqual(['close']);
   });
+
+  it('a row whose date was not read says that saving confirms the date; a dated row says nothing', async () => {
+    await mount(VR_PENDING[2]!);
+    expect(VR_PENDING[2]!.dateRead).toBe(false);
+    expect(document.querySelector('[data-testid="vrPendingDateConfirmHint"]')!.textContent).toBe('Saving confirms this date.');
+    await mount(VR_PENDING[1]!);
+    expect(document.querySelector('[data-testid="vrPendingDateConfirmHint"]')).toBeNull();
+  });
 });
