@@ -4,7 +4,7 @@ Read with: [README.md](README.md), [e2e-ib.md](e2e-ib.md), [unit-and-db.md](unit
 Main code: `scripts/demo-seed.ts`, `scripts/demo-seed-kit.ts`, `scripts/demo-seed-runs.ts`, `scripts/demo-seed-capture.ts`, `scripts/demo-seed-splits.ts`, `scripts/demo-seed-verify.ts`, `scripts/measure-ib-routes.ts`, `scripts/measure-ib-routes-seed.ts`, `scripts/measure-bar-backfill.ts`, `scripts/ib-run-log.ts`
 
 ## Reading an IB run's log rows (`ibRunLog`)
-`scripts/ib-run-log.ts` is not a smoke step: `ibRunLog(get, runId, limit = 50)` reads a run's daily log rows (each as the day detail's row, with `at`), newest id first, at most `limit`, through the cycle view's routes (`GET /api/ib/runs/:id/cycles`, then every cycle's `/cycles/:seq/days` pages of 100, then `/cycles/:seq/days/:date` for each day). The IB kit's `k.log()` (`scripts/e2e-ib-kit.ts`) and `scripts/demo-seed-verify.ts` use it.
+`scripts/ib-run-log.ts` is not a smoke step: `ibRunLog(get, runId, limit = 50)` reads a run's daily log rows (each as the day detail's row, with `at`), newest id first, at most `limit`, through the cycle view's routes (`GET /api/ib/runs/:id/cycles`, then every cycle's `/cycles/:seq/days` pages of 100, then `/cycles/:seq/days/:date` for each day). The IB kit's `k.log()` (`scripts/e2e-ib-kit.ts`) and `scripts/demo-seed-verify.ts` use it. It stops reading once it has `limit` rows, then sorts by id, so it is exact only while log ids rise with trade dates (every writer keeps that); the server tests' `listIbLog` (`apps/server/test/ib-http-fixture.ts`) reads every row, in pages of 100 days.
 - Code: `scripts/ib-run-log.ts` (`ibRunLog`), `scripts/e2e-ib-kit.ts` (`makeIbKit`), `scripts/demo-seed-verify.ts` (`verify`)
 
 ## The demo seed
