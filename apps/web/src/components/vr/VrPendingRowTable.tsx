@@ -62,7 +62,12 @@ export function VrPendingRowTable({ rows, busy, busyRow, rowErrors, closed = fal
                     <Badge tone="danger">{t('vr.pendingAfterToday')}</Badge>
                   </span>
                 )}
-                {r.dupPrice !== null && (
+                {r.updatesFill !== null && (
+                  <span data-testid={`vrPendingUpdates-${r.id}`}>
+                    <Badge tone="warning">{t('vr.pendingUpdatesFill', { shares: r.updatesFill.shares })}</Badge>
+                  </span>
+                )}
+                {r.dupPrice !== null && r.updatesFill === null && (
                   <span data-testid={`vrPendingDup-${r.id}`}>
                     <Badge tone="warning">{t('vr.pendingPossibleDuplicate', { price: readPriceUsd(r.dupPrice) })}</Badge>
                   </span>

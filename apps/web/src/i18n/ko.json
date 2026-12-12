@@ -1454,6 +1454,7 @@
   "vr.pendingFillLine": "{date} {side} {shares}주 @ {price}",
   "vr.pendingNoDate": "스크린샷에 날짜 없음",
   "vr.pendingPossibleDuplicate": "{price}에 체결된 항목(기록됨, 대기 중 또는 반려됨)과 중복 가능",
+  "vr.pendingUpdatesFill": "기록된 {shares}주 체결을 갱신함: 확인하면 그 체결을 대체합니다",
   "vr.poolNegative": "Pool이 0보다 적습니다. 현금 내역을 증권사 기록과 대조해 보세요.",
   "vr.profit": "손익",
   "vr.rungsLeft": "{total}단계 중 {left}단계 남음",

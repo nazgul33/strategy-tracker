@@ -155,12 +155,26 @@ describeIf('db integration: VR pending fills and capture choices', () => {
 
     test('marks the rows, deletes the fills and inserts the new ones together', async () => {
       const { run, a, b, typed, untouched } = await setupReplace()
-      await repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a, b], deleteFillIds: [typed], fills: [fill(run, { shares: 12 }), fill(run, { shares: 12, orderPrice: 443_900n })] })
+      const ids = await repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a, b], deleteFillIds: [typed], fills: [fill(run, { shares: 12 }), fill(run, { shares: 12, orderPrice: 443_900n })] })
       const after = await state(run)
+      expect(ids).toHaveLength(2)
+      expect(after.fills.filter((f) => ids.includes(f.id)).map((f) => f.shares)).toEqual([12, 12])
       expect(after.rows).toEqual([[a, 'confirmed'], [b, 'confirmed']])
       expect(after.fills.map((f) => f.id)).toContain(untouched)
       expect(after.fills.map((f) => f.id)).not.toContain(typed)
       expect(after.fills.filter((f) => f.filledOn === '2026-11-03').map((f) => f.shares).sort()).toEqual([12, 12])
+    })
+
+    test('one row replacing one fill: the returned id is the inserted fill, the old fill is gone, and a refusal leaves both', async () => {
+      const { run, a, typed, untouched } = await setupReplace()
+      const before = await state(run)
+      await expect(repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a], deleteFillIds: [typed], fills: [fill(run, { shares: 2 ** 31 })] })).rejects.toThrow()
+      expect(await state(run)).toEqual(before)
+      const [id] = await repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a], deleteFillIds: [typed], fills: [fill(run, { shares: 30 })] })
+      const after = await state(run)
+      expect(after.fills.map((f) => f.id).sort()).toEqual([untouched, id!].sort())
+      expect(await repos.vrFillRepo.get(run, id!)).toMatchObject({ shares: 30 })
+      expect(after.rows.find(([rid]) => rid === a)).toEqual([a, 'confirmed'])
     })
 
     test('confirmReplacing is one transaction: a failing insert leaves every fill and row as it was', async () => {

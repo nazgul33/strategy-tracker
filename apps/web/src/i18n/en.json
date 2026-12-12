@@ -1454,6 +1454,7 @@
   "vr.pendingFillLine": "{side} {shares} @ {price} on {date}",
   "vr.pendingNoDate": "date not in the screenshot",
   "vr.pendingPossibleDuplicate": "possible duplicate of a fill at {price} (booked, waiting or rejected)",
+  "vr.pendingUpdatesFill": "updates the booked fill of {shares} shares: Confirm replaces it",
   "vr.poolNegative": "The Pool is below zero. Check the cash movements against the broker.",
   "vr.profit": "Profit",
   "vr.rungsLeft": "{left} of {total} rungs left",
