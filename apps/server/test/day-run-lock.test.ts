@@ -28,7 +28,8 @@ describe('day pipeline run lock', () => {
     }
     return { f, runId, deps }
   }
-  const tick = () => new Promise<void>((r) => setTimeout(r, 5))
+  // The locks and the fakes are promise chains: a macrotask turn lets every queued step that can run, run.
+  const tick = () => new Promise<void>((r) => setImmediate(r))
   const deferred = () => {
     let resolve!: () => void
     const promise = new Promise<void>((r) => { resolve = r })
