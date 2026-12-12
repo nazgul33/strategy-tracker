@@ -139,13 +139,20 @@ describe('the IB 04:30 job: several runs', () => {
     }
   })
 
+  // A lock taker queued behind a holder runs after the holder's `fn` returns, so it cannot answer before a macrotask goes by; one with the lock free answers in microtasks.
+  const lockState = (runId: number): Promise<string> =>
+    Promise.race([withRunLock(runId, async () => 'free'), new Promise<string>((r) => setTimeout(() => r('locked'), 0))])
+
+  test('the lock probe reports a held lock', async () => {
+    const { runId } = await ibDaySetup()
+    expect(await withRunLock(runId, () => lockState(runId))).toBe('locked')
+    expect(await lockState(runId)).toBe('free')
+  })
+
   test('no message is sent while the run lock is held', async () => {
     const { deps, runId } = await ibDaySetup()
     const seen: string[] = []
-    deps.send = async () => {
-      const probe = withRunLock(runId, async () => 'free')
-      seen.push(await Promise.race([probe, new Promise<string>((r) => setTimeout(() => r('locked'), 100))]))
-    }
+    deps.send = async () => { seen.push(await lockState(runId)) }
     await runIbMorning(deps, { kind: 'early' })
     expect(seen).toEqual(['free'])
   })
@@ -162,10 +169,10 @@ describe('the IB 04:30 job: paused, closed and ended', () => {
     expect(JSON.parse(f.ib.logs[0]!.ordersJson)).toEqual([])
     expect(sent).toEqual([])
     expect(preCalls).toEqual([])
-    expect(fetched).toEqual([])
+    expect(fetched).toEqual(['TQQQ']) // the split step asks about a paused run's ticker too (#247.1)
     expect(await runIbMorning(deps, { kind: 'retry' })).toBe('idle') // its paused row serves it
     expect(f.ib.logs).toHaveLength(1)
-    expect(fetched).toEqual([])
+    expect(fetched).toEqual(['TQQQ'])
   })
 
   test('a closed run is ignored', async () => {

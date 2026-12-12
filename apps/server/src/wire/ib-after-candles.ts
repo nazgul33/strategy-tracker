@@ -8,6 +8,7 @@ import { ibNowOf, orderDay } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import { unsettledWithSent } from '../domain/ib/resend'
 import type { IbSendDeps } from '../domain/ib/resend'
+import { withRunLock } from '../domain/run-lock'
 import type { IbPlanView } from '../domain/ib/view'
 import type { DayDeps } from '../pipeline/day'
 import { notifyDay } from '../pipeline/notify'
@@ -49,7 +50,7 @@ async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbSendDeps, dates
   const text = ibOrdersNotice(run.id, renderIbWaitingAfterCandles(view, deps.digestLang), plan, deps.digestLang)
   const { recorded } = await notifyDay(deps, run.id, text, 'ib-waiting')
   if (recorded < 1) return false
-  await ibDayNoticeRepo.put(run.id, plan.date, WAITING)
+  await withRunLock(run.id, () => ibDayNoticeRepo.put(run.id, plan.date, WAITING))
   return true
 }
 

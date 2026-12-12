@@ -49,7 +49,7 @@ export async function tellSplitFraction(env: ReplaceEnv, ticker: string, runs: r
     if (recorded < 1) return false
     for (const run of named) {
       try {
-        await env.repos.ibDayNoticeRepo.put(run.id, move.day, KIND)
+        await withRunLock(run.id, () => env.repos.ibDayNoticeRepo.put(run.id, move.day, KIND))
       } catch (e) {
         console.error('[ib-split-fraction] mark failed:', { runId: run.id }, String(e))
       }
