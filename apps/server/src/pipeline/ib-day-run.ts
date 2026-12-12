@@ -1,6 +1,7 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
 import { renderIbOrders, renderIbSplitHold } from '@st/telegram/ib'
 import { t } from '@st/telegram/i18n'
+import { normTicker } from '../db/repos-bars'
 import { epochSeconds, logRow, ordersViewOf } from '../domain/ib/day-log'
 import { expectedSplitNow } from '../domain/ib/expected-split'
 import type { IbHoldEvidence, IbRunRow } from '../domain/ib/repo-types'
@@ -15,7 +16,7 @@ import { pauseForSplit } from '../domain/ib/split-hold'
 import { withRunLock } from '../domain/run-lock'
 import { takeSendTurn } from '../domain/send-turns'
 import { sendIbOrdersFrom } from '../wire/ib-orders'
-import { fetchClose } from './close'
+import { fetchCloseOutcome, type CloseOutcome } from './close'
 import type { DayDeps } from './day'
 import { holdForJump, pausedDay, sendAgain } from './ib-day-paused'
 import { skippedDay, type IbOutcome } from './ib-day-skip'
@@ -24,9 +25,20 @@ import { notifyDay } from './notify'
 
 /**
  * `late`: a `retry` or `final` pass, where the `missing` trigger of the split check counts; `splitPending`: the pass-start request reported a
- * split of the run's ticker that could not be recorded; `retried`: the run was planned once more in this pass already.
+ * split of the run's ticker that could not be recorded; `retried`: the run was planned once more in this pass already; `asked`: the pass's
+ * own last-close requests by normalized ticker (`askedClose`).
  */
-export interface Pass { late: boolean; splitPending: boolean; retried?: boolean }
+export interface Pass { late: boolean; splitPending: boolean; retried?: boolean; asked?: Map<string, Promise<CloseOutcome>> }
+
+/** A run's own last-close request, made once per ticker in a pass: the runs after the first on a ticker read its outcome. */
+function askedClose(deps: DayDeps, pass: Pass, ticker: string, today: ISODate): Promise<CloseOutcome> {
+  const key = normTicker(ticker)
+  const known = pass.asked?.get(key)
+  if (known) return known
+  const outcome = fetchCloseOutcome(deps, ticker, today)
+  pass.asked?.set(key, outcome)
+  return outcome
+}
 
 export async function processRun(deps: DayDeps, run: IbRunRow, today: ISODate, pass: Pass): Promise<IbOutcome> {
   try {
@@ -58,7 +70,8 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
   const prev2 = prevTradingDay(prev)
   let closes = await repos.priceHistoryRepo.listForTicker(listed.ticker)
   if (closeOn(closes, prev) === null) {
-    await fetchClose(deps, listed.ticker, today)
+    // A split its own request reports and the recorder cannot record is a pending split, not a missing close.
+    if ((await askedClose(deps, pass, listed.ticker, today)).splitsPending) return afterWaiting(await skippedDay(deps, listed.id, today, 'split-pending', pass.retried))
     closes = await repos.priceHistoryRepo.listForTicker(listed.ticker)
   }
   const lastClose = closeOn(closes, prev)
