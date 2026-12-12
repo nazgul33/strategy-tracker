@@ -162,6 +162,7 @@ async function main(): Promise<void> {
     remindParked: handlers.remindParked,
     askUnasked: handlers.askUnasked,
     requeueStranded: handlers.requeueStranded,
+    takeInPinned: handlers.takeInPinnedFronts,
   }
   dailyChanged = makeDailyChangedHook(dayDeps)
   splitCalendarAnswer.ready((tk, k) => answerRefusal(dayDeps, tk, k))

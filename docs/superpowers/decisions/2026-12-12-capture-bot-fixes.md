@@ -56,6 +56,7 @@ Started 2026-12-12 from `main` at `0b106035`. Issues: #146, #114, #127, #100. So
 - **M2 fee at record time.** A grown order's correction stores its proposed fee when it is recorded (the fee read, else the cost computed on the new shares), so the list shows what Apply books.
 - **Several booked fills of one order are compared by their sum.** A read with at least that many shares is dropped; fewer is flagged as a conflict with no correction and no share proposal (`capture-conflict-several`).
 - **Ruling 8 holds for every morning run.** The unasked-question retry runs in a `finally` of the morning pipeline: weekends, closed days, conflicts and failures included.
-- **Stranded claims are re-queued in the morning and on a press.** `requeueStranded()` runs after the wait for reads and before the VR walk, and `onChoice` runs it before it claims; an open correction counts as stored for the fallback wording.
+- **Ruling 8 amended (2026-12-13).** The morning may start the read of a pinned front row on the lane (not awaited) before it waits for reads and walks the VR runs; `askUnasked` itself still only asks.
+- **Stranded claims are re-queued in the morning and on a press.** `requeueStranded()` runs before the pinned take-in, the wait for reads and the VR walk (amended 2026-12-13: it ran after the wait), and `onChoice` runs it before it claims; an open correction counts as stored for the fallback wording.
 - **Shutdown reads its limit within 1 s.** The settings read is raced against 1 s and falls back to the 8 s cap.
 - **VR taken rows are per capture.** The rows a single Confirm replaces are found per capture, so the list and the Confirm agree (V1 review).

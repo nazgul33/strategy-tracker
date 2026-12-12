@@ -49,6 +49,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
   remindParked(): Promise<void>;
   askUnasked(): Promise<void>;
   requeueStranded(): Promise<void>;
+  takeInPinnedFronts(): Promise<void>;
   laneIds(): Set<number>;
   settled(): Promise<void>;
 } {
@@ -129,20 +130,26 @@ export function makeQueueHandlers(deps: QueueDeps): {
   // asks about the oldest waiting un-pinned one unless a question is already open. Returns that oldest row (null
   // when there is none or it could not be read), whether the question was sent just now and the pinned rows taken in.
   // A question that cannot be sent stays un-asked and is tried again on the next photo or message, and each morning.
+  // The loop of `advance` without the question: claims each pinned front row, ends on the first un-pinned one (or none).
+  async function drainPinned(chatId: string, claimed: number[]): Promise<ChoiceFront | null> {
+    let front: ChoiceFront | null = null;
+    let tried = -1;
+    for (;;) {
+      const cut = cutoff();
+      front = await repo.front(chatId, cut);
+      if (front?.pinnedRunId == null) return front;
+      if (await takeInPinned(chatId, { ...front, pinnedRunId: front.pinnedRunId }, cut)) claimed.push(front.id);
+      else if (front.id === tried) return null;
+      tried = front.id;
+    }
+  }
+
   function advance(chatId: string): Promise<Advanced> {
     return serial(chatId, async () => {
       let front: ChoiceFront | null = null;
       const claimed: number[] = [];
       try {
-        let tried = -1;
-        for (;;) {
-          const cut = cutoff();
-          front = await repo.front(chatId, cut);
-          if (front?.pinnedRunId == null) break;
-          if (await takeInPinned(chatId, { ...front, pinnedRunId: front.pinnedRunId }, cut)) claimed.push(front.id);
-          else if (front.id === tried) { front = null; break; }
-          tried = front.id;
-        }
+        front = await drainPinned(chatId, claimed);
       } catch (e) {
         console.error('[capture] reading the screenshot queue failed:', brief(e));
         return { front: null, asked: false, claimed };
@@ -278,5 +285,17 @@ export function makeQueueHandlers(deps: QueueDeps): {
     }
   }
 
-  return { onPhoto, onChoice, blocked, reportExpired, reportRequeued, remindParked, askUnasked, requeueStranded, laneIds: () => lane.ids(), settled: () => lane.settled() };
+  // The morning job, before it waits for reads: each chat whose front row is pinned gets it claimed and its read queued on the lane
+  // (never waited for), as `advance` does; no question is asked here. A failure for one chat never stops the next.
+  async function takeInPinnedFronts(): Promise<void> {
+    for (const chatId of deps.chatIds) {
+      try {
+        await serial(chatId, () => drainPinned(chatId, []));
+      } catch (e) {
+        console.error('[capture] taking in the pinned screenshots failed:', brief(e));
+      }
+    }
+  }
+
+  return { onPhoto, onChoice, blocked, reportExpired, reportRequeued, remindParked, askUnasked, requeueStranded, takeInPinnedFronts, laneIds: () => lane.ids(), settled: () => lane.settled() };
 }

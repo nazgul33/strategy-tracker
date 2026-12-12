@@ -86,4 +86,5 @@ test('main hands the morning job the ask-only retry of the unasked strategy ques
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
   expect(src).toContain('askUnasked: handlers.askUnasked')
   expect(src).toContain('requeueStranded: handlers.requeueStranded')
+  expect(src).toContain('takeInPinned: handlers.takeInPinnedFronts')
 })

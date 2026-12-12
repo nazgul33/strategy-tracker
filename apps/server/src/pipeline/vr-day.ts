@@ -51,9 +51,11 @@ export async function processVrRuns(deps: DayDeps, today: ISODate): Promise<{ co
     await notifyDay(deps, null, t('vr-warn-list-error', deps.digestLang), 'vr-list-error')
     return { completed: 0, failed: 1 }
   }
-  await waitForReads(deps, runs, today)
   // A claimed screenshot with no read behind it holds every run as "queued" and is never asked about: open again, it is a question the walk sees and the reminder asks.
   await requeueStrandedClaims(deps)
+  // A pinned front row (re-opened or never claimed) is claimed and its read queued, so the wait below sees it in flight.
+  await takeInPinnedFronts(deps)
+  await waitForReads(deps, runs, today)
   let completed = 0
   let failed = 0
   const seen: Seen = { parked: false }
@@ -82,6 +84,15 @@ async function requeueStrandedClaims(deps: DayDeps): Promise<void> {
     await deps.requeueStranded()
   } catch (e) {
     console.error('morning VR run: re-queueing the stranded screenshots failed:', String(e))
+  }
+}
+
+async function takeInPinnedFronts(deps: DayDeps): Promise<void> {
+  if (!deps.takeInPinned) return
+  try {
+    await deps.takeInPinned()
+  } catch (e) {
+    console.error('morning VR run: taking in the pinned screenshots failed:', String(e))
   }
 }
 
