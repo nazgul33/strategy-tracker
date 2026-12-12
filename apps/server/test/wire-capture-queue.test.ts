@@ -168,3 +168,59 @@ describe('the parked-question reminder', () => {
     expect(a.sent).toEqual([]);
   });
 });
+
+describe('askUnasked', () => {
+  const parkBy = (a: Awaited<ReturnType<typeof asker>>, chatId: string, pinnedRunId: number | null, messageId = 42) =>
+    a.repos.captureChoiceRepo.park({ chatId, messageId, pinnedRunId, image: { base64: PNG_B64, mime: 'image/png' }, receivedOn: '2026-11-10' });
+
+  test('a question whose send failed is asked, with its buttons, and marked asked', async () => {
+    const a = await asker({ chats: ['777'] });
+    a.fail.next = 1;
+    await silenced(() => a.photo(42));
+    expect(a.sent).toEqual([]);
+    expect(a.choices[0]!.askedAt).toBeNull();
+    await a.handlers.askUnasked();
+    expect(a.sent).toEqual([{
+      chatId: '777',
+      text: QUESTION_EN,
+      extra: { reply_markup: buildChoiceKeyboard('1', LABELS_EN), reply_parameters: { message_id: 42, allow_sending_without_reply: true } },
+    }]);
+    expect(a.choices[0]!.askedAt).not.toBeNull();
+  });
+
+  test('an asked question and an empty chat get nothing, and an asked one is not repeated', async () => {
+    const a = await asker({ chats: ['777', '888'] });
+    await a.photo(42);
+    a.sent.length = 0;
+    await a.handlers.askUnasked();
+    expect(a.sent).toEqual([]);
+  });
+
+  test('a pinned row at the front is never claimed or read, and nothing is asked behind it', async () => {
+    const a = await asker({ chats: ['777'] });
+    await parkBy(a, '777', 1);
+    await parkBy(a, '777', null);
+    await a.handlers.askUnasked();
+    expect(a.sent).toEqual([]);
+    expect(a.vision.calls).toBe(0);
+    expect(a.choices.map((c) => c.answer)).toEqual([null, null]);
+  });
+
+  test('a failing send for one chat does not stop the next chat', async () => {
+    const a = await asker({ chats: ['777', '888'] });
+    await parkBy(a, '777', null, 1);
+    await parkBy(a, '888', null, 2);
+    a.fail.next = 1;
+    await silenced(() => a.handlers.askUnasked());
+    expect(a.sent.map((m) => m.chatId)).toEqual(['888']);
+    expect(a.choices.map((c) => c.askedAt === null)).toEqual([true, false]);
+  });
+
+  test('a front row older than 24 hours is not asked', async () => {
+    const a = await asker({ chats: ['777'] });
+    await parkBy(a, '777', null);
+    a.hours(25);
+    await a.handlers.askUnasked();
+    expect(a.sent).toEqual([]);
+  });
+});

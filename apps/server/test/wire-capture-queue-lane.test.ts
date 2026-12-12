@@ -193,6 +193,42 @@ describe('a read runs off the update handler', () => {
   });
 });
 
+describe('a claim with a read behind it', () => {
+  test('a read waiting in the lane is not re-queued by a later photo or blocking check', async () => {
+    const { a, gate } = await live();
+    await pinned(a, 10);
+    await pinned(a, 11);
+    await tick(() => gate.state.started === 1);
+    expect(a.handlers.laneIds()).toEqual(new Set([1, 2]));
+    await a.photo(12);
+    expect(await a.handlers.blocked('777')).toBe(true);
+    expect(a.choices.map((c) => c.answer)).toEqual(['pinned', 'pinned', null]);
+    expect(gate.state.started).toBe(1);
+    gate.release();
+    await tick(() => gate.state.started === 2);
+    gate.release();
+    await a.handlers.settled();
+    expect(a.pending).toHaveLength(3);
+  });
+});
+
+describe('a press while the claimed read runs', () => {
+  test('a second press on the same row is answered "already answered": the running read is not re-queued', async () => {
+    const { a, gate } = await live();
+    await a.photo(10);
+    await a.press('cs:1:m');
+    await tick(() => gate.state.started === 1);
+    a.sent.length = 0;
+    await a.press('cs:1:m');
+    expect(a.sent.map((m) => m.text)).toEqual(['This question was already answered — nothing more was taken in. If no reply followed your first answer, send the screenshot again.']);
+    expect(a.choices[0]!.answer).toBe('mr');
+    expect(gate.state.started).toBe(1);
+    gate.release();
+    await a.handlers.settled();
+    expect(a.pending).toHaveLength(3);
+  });
+});
+
 describe('the default lane', () => {
   test('handlers built without a lane do not wait for the read: a pinned onPhoto resolves before the vision is released', async () => {
     const gate = gated();

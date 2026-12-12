@@ -54,6 +54,10 @@ export interface DayDeps {
   captureInflight?: CaptureInflight
   /** optional: asks again about the Telegram questions still parked; called once per morning when a VR run is held by one */
   remindParked?: () => Promise<void>
+  /** optional: asks the Telegram questions whose send failed (never claims or reads a pinned photo); called at the end of every morning pipeline run, whatever it answers or throws */
+  askUnasked?: () => Promise<void>
+  /** optional: opens again the claimed screenshots no read is behind (a take-in step that threw after its write); called before the VR runs are walked, after the wait for reads */
+  requeueStranded?: () => Promise<void>
   /** optional: the wait between two checks of the reads in flight; real time by default (tests pass a fake) */
   sleep?: (ms: number) => Promise<void>
 }
@@ -73,6 +77,9 @@ export async function runMorningPipeline(deps: DayDeps): Promise<MorningResult> 
     console.error('morning pipeline failed:', String(e))
     await notifyDay(deps, null, t('warn-pipeline-error', deps.digestLang), 'pipeline-error')
     throw e
+  } finally {
+    // The end of every run, whatever it answered or threw (a weekend, a closed day, a conflict): a question whose send failed is asked again.
+    await askUnaskedQuestions(deps)
   }
 }
 
@@ -132,6 +139,16 @@ async function morningPipeline(deps: DayDeps): Promise<MorningResult> {
   await catchUpCloses(deps, today)
 
   return numFailed > 0 && numCompleted === 0 ? 'data-error' : 'sent'
+}
+
+// A strategy question whose send failed is asked again each trading morning, whatever the VR runs hold. Never throws.
+async function askUnaskedQuestions(deps: DayDeps): Promise<void> {
+  if (!deps.askUnasked) return
+  try {
+    await deps.askUnasked()
+  } catch (e) {
+    console.error('morning pipeline: asking the unasked strategy questions failed:', String(e))
+  }
 }
 
 // One run never takes the others down: any throw is logged and warned about here.

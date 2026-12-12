@@ -7,6 +7,7 @@ import { broadcastNotice } from './broadcast';
 import { badExtractMessage } from './capture-bad-extract-message';
 import { makeConfirmHandler } from './capture-confirm';
 import { makeQueueHandlers } from './capture-queue';
+import { brief } from './capture-queue-parts';
 import { pendingMessage } from './capture-pending-message';
 import { makeCaptureRouting } from './capture-route';
 import type { BadExtractEvent, CaptureEvent, CaptureStrategy } from './capture-route';
@@ -90,18 +91,29 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
     }
     const pending = 'pending' in outcome ? outcome.pending : [];
     const conflicts = 'conflicts' in outcome ? outcome.conflicts : [];
+    // A message that fails to send never stops the ones after it (each fill message carries its own Yes / No buttons):
+    // every send is tried and the failures are thrown once at the end, so the caller words the fallback.
+    let failed = 0;
+    let first: unknown;
+    const attempt = async (text: string, extra?: Record<string, unknown>): Promise<void> => {
+      try {
+        await deps.send(chatId, text, extra);
+      } catch (e) {
+        if (failed++ === 0) first = e;
+      }
+    };
     if (pending.length > 0 && conflicts.length > 0) {
-      await deps.send(chatId, t('capture-conflicts-head', lang));
+      await attempt(t('capture-conflicts-head', lang));
     }
-    for (const c of conflicts) await deps.send(chatId, conflictLine(c));
+    for (const c of conflicts) await attempt(conflictLine(c));
     if (pending.length > 0 && 'bookedEarlier' in outcome && outcome.bookedEarlier) {
-      await deps.send(chatId, t('capture-booked-earlier', lang));
+      await attempt(t('capture-booked-earlier', lang));
     }
     for (const row of pending) {
       const { text, buttons } = pendingMessage(row, lang);
-      if (buttons) await deps.send(chatId, text, { reply_markup: buildPendingKeyboard(String(row.id)) });
-      else await deps.send(chatId, text);
+      await attempt(text, buttons ? { reply_markup: buildPendingKeyboard(String(row.id)) } : undefined);
     }
+    if (failed > 0) throw new Error(`${failed} of the outcome messages could not be sent; the first: ${brief(first)}`);
   }
 
   function conflictLine(c: CaptureConflict): string {
@@ -126,5 +138,5 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
   const onConfirm = makeConfirmHandler(deps, lang);
   const { onStatus, onOrders } = makeStatusHandlers(deps, lang);
 
-  return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders, blocked: queue.blocked, reportExpired: queue.reportExpired, reportRequeued: queue.reportRequeued, remindParked: queue.remindParked, laneIds: queue.laneIds, settled: queue.settled };
+  return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders, blocked: queue.blocked, reportExpired: queue.reportExpired, reportRequeued: queue.reportRequeued, remindParked: queue.remindParked, askUnasked: queue.askUnasked, requeueStranded: queue.requeueStranded, laneIds: queue.laneIds, settled: queue.settled };
 }

@@ -24,7 +24,7 @@ import { makeAfterSplitAnswer, makeSplitHoldStart } from './pipeline/split-hold-
 import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
-import { makeCaptureInflight } from './wire/capture-inflight'
+import { drainReads, limitWithin, makeCaptureInflight } from './wire/capture-inflight'
 import { makeCaptureRouting } from './wire/capture-route'
 import { parseEnv, resolveVisionApiKey, resolveVisionTimeoutMs, todayEt, visionSource } from './wire/deps'
 import { makeIbActions } from './wire/ib-actions'
@@ -160,6 +160,8 @@ async function main(): Promise<void> {
     splitSweep: { fetchBars: fetchDailyBarsAndSplits },
     captureInflight,
     remindParked: handlers.remindParked,
+    askUnasked: handlers.askUnasked,
+    requeueStranded: handlers.requeueStranded,
   }
   dailyChanged = makeDailyChangedHook(dayDeps)
   splitCalendarAnswer.ready((tk, k) => answerRefusal(dayDeps, tk, k))
@@ -232,6 +234,15 @@ async function main(): Promise<void> {
       console.error('[main] bot stop failed:', e)
     }
     server.stop()
+    // A read still running when the database closes would lose its take-in (the row stays claimed for the next boot).
+    try {
+      const limitMs = await limitWithin(async () => resolveVisionTimeoutMs((await repos.settingsRepo.getAll()).visionTimeoutSec))
+      if (!(await drainReads(captureInflight, limitMs, (ms) => new Promise((done) => setTimeout(done, ms))))) {
+        console.warn('[main] a screenshot read was still in flight at shutdown:', { inflight: captureInflight.count() })
+      }
+    } catch (e) {
+      console.error('[main] waiting for screenshot reads failed:', e)
+    }
     try {
       await closeDb()
     } catch (e) {

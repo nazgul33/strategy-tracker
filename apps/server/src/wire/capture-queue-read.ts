@@ -5,7 +5,7 @@ import type { CaptureChoiceRepo } from '../domain/capture-choice';
 import type { CaptureInflight } from './capture-inflight';
 import type { Lane } from './capture-lane';
 import type { CaptureEvent, CaptureStrategy, RouteCapture, RouteCaptureRequest } from './capture-route';
-import { brief } from './capture-queue-parts';
+import { brief, storedRows } from './capture-queue-parts';
 import { STRATEGY_LABEL_KEYS } from './strategy-labels';
 
 export const TYPING_EVERY_MS = 4000;
@@ -74,9 +74,11 @@ export function makeReader(deps: ReadDeps): { read(chatId: string, id: number, t
       ? { image, pinnedRunId: null, strategy: target.strategy, receivedOn }
       : { image, pinnedRunId: target.pinnedRunId, receivedOn };
     let replyFailed = false;
+    let stored = false;
     try {
       try {
         await deps.route(request, async (event) => {
+          stored ||= storedRows(event);
           try {
             await deps.reply(chatId, event);
           } catch (e) {
@@ -89,7 +91,7 @@ export function makeReader(deps: ReadDeps): { read(chatId: string, id: number, t
         await deps.safeSend(chatId, t('capture-choice-failed', lang, { strategy: label }));
         return;
       }
-      if (replyFailed) await deps.safeSend(chatId, t('capture-choice-reply-failed', lang, { strategy: label }));
+      if (replyFailed) await deps.safeSend(chatId, t(stored ? 'capture-choice-reply-failed' : 'capture-choice-reply-failed-none', lang, { strategy: label }));
     } finally {
       // The row keeps its screenshot until here: a server that stops mid take-in leaves it for the boot to ask about again.
       await finish(id);

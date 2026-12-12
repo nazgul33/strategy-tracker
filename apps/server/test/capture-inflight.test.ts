@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { makeCaptureRouting } from '../src/wire/capture-route'
-import { makeCaptureInflight } from '../src/wire/capture-inflight'
+import { SHUTDOWN_WAIT_CAP_MS, drainReads, limitWithin, makeCaptureInflight } from '../src/wire/capture-inflight'
 import { PNG_B64, activeRun, makeCaptureFakes, visionFetch } from './wire-capture-fakes'
 
 // A sleep that moves a fake clock instead of waiting; `after` runs once the clock has moved.
@@ -94,5 +94,46 @@ describe('the capture route counts a screenshot while it is read and taken in', 
     })
     await expect(route({ image: { base64: PNG_B64, mime: 'image/png' }, pinnedRunId: null, strategy: 'mr' }, async () => {})).rejects.toThrow('settings down')
     expect(inflight.count()).toBe(0)
+  })
+})
+
+describe('drainReads (shutdown)', () => {
+  test('shutdown waits for a read in flight up to the cap', async () => {
+    const inflight = makeCaptureInflight()
+    const end = inflight.begin()
+    const releasing = clock((elapsed) => { if (elapsed === 3000) end() })
+    expect(await drainReads(inflight, 60_000, releasing.sleep)).toBe(true)
+    expect(releasing.slept).toEqual([1000, 1000, 1000])
+
+    inflight.begin()
+    const stuck = clock()
+    expect(await drainReads(inflight, 60_000, stuck.sleep)).toBe(false)
+    expect(stuck.elapsed()).toBe(SHUTDOWN_WAIT_CAP_MS)
+    expect(SHUTDOWN_WAIT_CAP_MS).toBe(8000)
+
+    const shortLimit = clock()
+    expect(await drainReads(inflight, 3000, shortLimit.sleep)).toBe(false)
+    expect(shortLimit.elapsed()).toBe(3000)
+  })
+
+  test('nothing in flight returns at once without sleeping', async () => {
+    const c = clock()
+    expect(await drainReads(makeCaptureInflight(), 60_000, c.sleep)).toBe(true)
+    expect(c.slept).toEqual([])
+  })
+})
+
+describe('limitWithin (shutdown)', () => {
+  test('the limit read answers: its value; a read that never answers or throws: the 8 s cap', async () => {
+    expect(await limitWithin(async () => 5000, 50)).toBe(5000)
+    expect(await limitWithin(() => new Promise<number>(() => {}), 20)).toBe(SHUTDOWN_WAIT_CAP_MS)
+    expect(await limitWithin(async () => { throw new Error('db down') }, 50)).toBe(SHUTDOWN_WAIT_CAP_MS)
+  })
+
+  test('the default wait is one second', async () => {
+    const started = Date.now()
+    expect(await limitWithin(() => new Promise<number>(() => {}))).toBe(SHUTDOWN_WAIT_CAP_MS)
+    expect(Date.now() - started).toBeGreaterThanOrEqual(900)
+    expect(Date.now() - started).toBeLessThan(3000)
   })
 })

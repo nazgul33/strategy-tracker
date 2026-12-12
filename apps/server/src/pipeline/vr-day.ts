@@ -52,6 +52,8 @@ export async function processVrRuns(deps: DayDeps, today: ISODate): Promise<{ co
     return { completed: 0, failed: 1 }
   }
   await waitForReads(deps, runs, today)
+  // A claimed screenshot with no read behind it holds every run as "queued" and is never asked about: open again, it is a question the walk sees and the reminder asks.
+  await requeueStrandedClaims(deps)
   let completed = 0
   let failed = 0
   const seen: Seen = { parked: false }
@@ -72,6 +74,15 @@ export async function processVrRuns(deps: DayDeps, today: ISODate): Promise<{ co
     }
   }
   return { completed, failed }
+}
+
+async function requeueStrandedClaims(deps: DayDeps): Promise<void> {
+  if (!deps.requeueStranded) return
+  try {
+    await deps.requeueStranded()
+  } catch (e) {
+    console.error('morning VR run: re-queueing the stranded screenshots failed:', String(e))
+  }
 }
 
 /** What the walk learned that the end of the morning needs: some run was held by a question that is still parked. */

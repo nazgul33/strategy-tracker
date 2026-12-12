@@ -101,12 +101,18 @@ describe('blocked', () => {
     expect(a.sent).toEqual([]);
   });
 
-  test('the reminder cannot be sent: false, logged, nothing escapes', async () => {
+  test('blocked holds the update when its reply fails', async () => {
     const a = await asker();
     await a.photo(42);
     a.sent.length = 0;
     a.fail.next = 1;
-    await silenced(async () => expect(await a.handlers.blocked('777')).toBe(false));
+    const err = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(await a.handlers.blocked('777')).toBe(true);
+      expect(String(err.mock.calls.map((c) => c[0]))).toContain('reply to the owner failed');
+    } finally {
+      err.mockRestore();
+    }
     expect(a.sent).toEqual([]);
   });
 });

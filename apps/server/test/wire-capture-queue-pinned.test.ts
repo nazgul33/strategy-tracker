@@ -152,3 +152,20 @@ describe.each(['get', 'answer'] as const)('%s throws while a pinned row at the f
     });
   });
 });
+
+describe('advance with a pinned row that cannot be claimed', () => {
+  test('a claim that returns false twice for the same pinned front row stops the loop: nothing is asked or read, the chat is not blocked', async () => {
+    const a = await asker();
+    const repo = a.repos.captureChoiceRepo;
+    let tries = 0;
+    repo.answer = async () => { tries++; return false; };
+    await a.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }, '#1', 5);
+    expect(tries).toBe(2);
+    expect(a.sent).toEqual([]);
+    expect(a.vision.calls).toBe(0);
+    expect(a.choices[0]).toMatchObject({ pinnedRunId: 1, answer: null });
+    tries = 0;
+    expect(await a.handlers.blocked('777')).toBe(false);
+    expect(tries).toBe(2);
+  });
+});

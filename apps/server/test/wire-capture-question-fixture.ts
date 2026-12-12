@@ -69,7 +69,8 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fe
   const vision = { calls: 0, impl: o.fetchImpl ?? visionOf(o.fills ?? THREE) };
   const sent: { chatId: string; text: string; extra?: Record<string, unknown> }[] = [];
   // the next `next` sends throw (Infinity: every send), as when Telegram rejects messages
-  const fail = { next: 0 };
+  // `only`: the send attempts, counted from `calls`, that throw whatever `next` says
+  const fail: { next: number; calls: number; only: number[] } = { next: 0, calls: 0, only: [] };
   // the typing signal: what was sent, and the repeating timer (`tick()` fires it once; `stopped` counts the clears)
   const typing = { sent: [] as { chatId: string; action: string }[], ms: [] as number[], stopped: 0, fail: false, fns: [] as (() => void)[] };
   const inflight = makeCaptureInflight();
@@ -95,6 +96,8 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fe
     allowedChatIds: o.chats ?? [],
     fetchImpl: ((...args: Parameters<typeof fetch>) => { vision.calls++; return vision.impl(...args); }) as typeof fetch,
     send: async (chatId, text, extra) => {
+      fail.calls++;
+      if (fail.only.includes(fail.calls)) throw new Error('telegram rejected the message');
       if (fail.next > 0) {
         fail.next--;
         throw new Error('telegram rejected the message');

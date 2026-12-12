@@ -118,7 +118,7 @@ describe('VR morning job: the bounded wait for screenshot reads in flight', () =
   async function claimedPhoto(f: Awaited<ReturnType<typeof setup>>['f']) {
     const id = await f.repos.captureChoiceRepo.park({ chatId: 'c1', messageId: 7, pinnedRunId: null, image: { base64: 'QUJD', mime: 'image/png' }, receivedOn: '2026-12-07' })
     f.choices.find((c) => c.id === id)!.createdAt = new Date(NOW.getTime() - 3_600_000).toISOString().slice(0, 19).replace('T', ' ')
-    expect(await f.repos.captureChoiceRepo.answer(id, 'vr')).toBe(true)
+    expect(await f.repos.captureChoiceRepo.answer(id, 'vr', new Date('2000-01-01T00:00:00Z'))).toBe(true)
     return id
   }
 
