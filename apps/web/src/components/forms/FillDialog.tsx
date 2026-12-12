@@ -4,45 +4,25 @@ import { autoFeeUsd } from '../../autofee';
 import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
 import { centsToUsdText, isoDate, priceInputValue, todayIso } from '../../format';
-import type { FillDto, HeldBucketDto } from '../../api.types';
 import { RecalcResultModal, type RecalcResult } from '../RecalcSummary';
-import { Button, Field, Input, Modal, Select } from '../ui';
+import { Button, Field, Modal, Select } from '../ui';
 import { BucketSelect } from './BucketSelect';
 import { FillDeleteStep } from './FillDeleteStep';
+import { FillDialogFields } from './FillDialogFields';
 import { buildManualInput, buildUpdatePayload } from './fillDialogInput';
 import { useDayOrders, withDayOrders } from './fillDialogOrders';
+import type { FillDialogProps } from './fillDialogProps';
 
 // Kept as an export of this module for its existing importers; the derivation itself
 // is shared with the pending-fill rows.
 export { autoFeeUsd };
+export type { FillDialogProps };
 
 // Shared fill dialog (Modal): add mode posts a manual fill, modify mode (a
 // `fill` prop) PUTs qty/price/fee/date — side stays locked because the server
 // treats it as immutable. With `deletable`, the footer gains Delete →
 // an in-dialog confirm step (the server only allows deleting a bucket's last
 // fill; that error maps through fillErr.*).
-export interface FillDialogProps {
-  runId: number;
-  costPpm?: number;
-  /** When present the dialog edits this fill instead of adding a new one. */
-  fill?: FillDto;
-  /** Show the Delete step (fill is the bucket's last one). */
-  deletable?: boolean;
-  /** Fill lives in a closed bucket: edits re-book cash on a settled bucket. */
-  bucketClosed?: boolean;
-  initialSide?: 'buy' | 'sell';
-  /** Add mode only: the run's held buckets a sell can be booked to. */
-  heldBuckets?: HeldBucketDto[];
-  /** Add mode only: the held buckets a buy can be added to (not force-sell). */
-  mergeableBuckets?: HeldBucketDto[];
-  /** Add mode only: the indexes of the empty buckets a buy can start. */
-  emptyBuckets?: number[];
-  /** Add mode only: the server's New York date, the default for a new fill. */
-  today?: string;
-  onClose: () => void;
-  onSaved: () => void;
-}
-
 export function FillDialog({
   runId,
   costPpm,
@@ -209,56 +189,26 @@ export function FillDialog({
             />
           </Field>
         )}
-        <Field label={t('manualQty')}>
-          <Input
-            data-testid="manualSharesInput"
-            value={shares}
-            onChange={(e) => {
-              const v = e.target.value;
-              setShares(v);
-              syncAutoFee(v, price);
-            }}
-            inputMode="numeric"
-            required
-          />
-        </Field>
-        <Field label={t('manualPrice')} hint={t('manualPriceHint')}>
-          <Input
-            data-testid="manualPriceInput"
-            value={price}
-            onChange={(e) => {
-              const v = e.target.value;
-              setPrice(v);
-              syncAutoFee(shares, v);
-            }}
-            inputMode="decimal"
-            placeholder="349.99"
-            required
-          />
-        </Field>
-        <Field label={`${t('manualFee')} (${t('optional')})`}>
-          <Input
-            data-testid="manualFeeInput"
-            value={fee}
-            onChange={(e) => {
-              const v = e.target.value;
-              setFee(v);
-              setFeeTouched(v.trim() !== '');
-              if (v.trim() === '') syncAutoFee(shares, price);
-            }}
-            inputMode="decimal"
-            placeholder="1.50"
-          />
-        </Field>
-        <Field label={t('manualFilledOn')}>
-          <Input
-            type="date"
-            data-testid="manualDateInput"
-            value={filledOn}
-            onChange={(e) => setFilledOn(e.target.value)}
-            required
-          />
-        </Field>
+        <FillDialogFields
+          shares={shares}
+          price={price}
+          fee={fee}
+          filledOn={filledOn}
+          onShares={(v) => {
+            setShares(v);
+            syncAutoFee(v, price);
+          }}
+          onPrice={(v) => {
+            setPrice(v);
+            syncAutoFee(shares, v);
+          }}
+          onFee={(v) => {
+            setFee(v);
+            setFeeTouched(v.trim() !== '');
+            if (v.trim() === '') syncAutoFee(shares, price);
+          }}
+          onFilledOn={setFilledOn}
+        />
         {closedNote}
         {errorLine}
         <div className="flex items-center gap-3">
