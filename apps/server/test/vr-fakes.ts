@@ -1,7 +1,7 @@
 import { VALUE_REBALANCING } from '@st/strategies/value-rebalancing'
 import type { RunStatus } from '../src/domain/repo-types'
 import {
-  VrNameTakenError,
+  VrNameTakenError, VrPendingChangedError, type VrConfirmReplacing,
   type NewVrCashMove, type NewVrCycle, type NewVrFill, type NewVrRun, type SharedRunRepo, type SharedRunRow, type VrCashMoveRow, type VrCashPatch,
   type VrCashRepo, type VrCycleRepo, type VrCycleRow, type VrFillPatch, type VrFillRepo, type VrFillRow, type VrPendingPatch, type VrPendingRepo, type VrPendingRow, type VrPendingStatus, type NewVrPending,
   type VrRepos, type VrRunRepo, type VrRunRow, type VrDayNoticeRepo, type VrDayNoticeKind, type VrIdempotencyRepo, type VrIdempotencyRow, type VrIdempotencyWrite,
@@ -142,6 +142,15 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
       } finally {
         confirming.delete(r.id)
       }
+    },
+    async confirmReplacing({ runId, rowIds, deleteFillIds, fills: add }: VrConfirmReplacing) {
+      if (add.some((f) => f.runId !== runId)) throw new Error(`confirmReplacing: a fill of another run than ${runId}`)
+      const rows = rowIds.map((id) => findPending(runId, id))
+      if (rows.some((r) => !r) || deleteFillIds.some((id) => !fills.some((f) => f.id === id && f.runId === runId))) throw new VrPendingChangedError()
+      // All checks are done before the first write, so a throw leaves everything as it was, as the database transaction does.
+      for (const id of deleteFillIds) await vrFillRepo.deleteById(runId, id)
+      for (const f of add) await vrFillRepo.insert(f)
+      for (const r of rows) r!.status = 'confirmed'
     },
     async reject(runId: number, id: number) { const r = findPending(runId, id); if (!r) return false; r.status = 'rejected'; return true },
     async countPending(runId: number) { return pending.filter((p) => p.runId === runId && p.status === 'pending').length },

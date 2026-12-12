@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { VrNotFoundError } from '../src/domain/vr/booking'
-import { confirmAllVrPending, confirmVrPending, editVrPending, listVrPending, rejectVrPending } from '../src/domain/vr/pending'
+import { confirmVrPending, editVrPending, listVrPending, rejectVrPending } from '../src/domain/vr/pending'
 import type { NewVrPending } from '../src/domain/vr/repo-types'
 import { code, setup } from './vr-pending-fixture'
 
@@ -115,64 +115,3 @@ describe('listVrPending', () => {
     expect(rows[0]).toEqual({ id: early, captureId: 8, side: 'buy', shares: 10, price: 451_500n, fee: null, filledOn: '2026-11-02', dateRead: true, dupPrice: null, orderPrice: null, dateAfterToday: false, hasImage: false, createdAt: expect.any(String) })
   })
 })
-
-describe('confirmAllVrPending', () => {
-  test('buys are confirmed before sells, so a same-day buy and sell both book even when the sell is listed first', async () => {
-    const t = await setup()
-    const sell = await t.seed({ side: 'sell', shares: 5, filledOn: '2026-11-09' })
-    const buy = await t.seed({ side: 'buy', shares: 5, filledOn: '2026-11-09' }, false)
-    expect(await confirmAllVrPending(t.run, t.deps)).toEqual({ confirmed: 2, refused: [], skippedDuplicates: 0, skippedUndated: 0 })
-    const fills = t.s.f.vr.fills
-    expect(fills).toHaveLength(2)
-    expect(fills.find((f) => f.side === 'buy')!.id).toBeLessThan(fills.find((f) => f.side === 'sell')!.id)
-    expect([await t.status(sell), await t.status(buy)]).toEqual(['confirmed', 'confirmed'])
-  })
-
-  test('within a side the earlier date goes first', async () => {
-    const t = await setup()
-    await t.seed({ filledOn: '2026-11-09' })
-    await t.seed({ filledOn: '2026-11-03' }, false)
-    await confirmAllVrPending(t.run, t.deps)
-    const idOn = (d: string) => t.s.f.vr.fills.find((f) => f.filledOn === d)!.id
-    expect(idOn('2026-11-03')).toBeLessThan(idOn('2026-11-09'))
-  })
-
-  test('a refused row is reported and the others continue', async () => {
-    const t = await setup()
-    const future = await t.seed({ filledOn: '2026-11-11' })
-    const ok = await t.seed({ price: 443_900n }, false)
-    expect(await confirmAllVrPending(t.run, t.deps)).toEqual({ confirmed: 1, refused: [{ id: future, error: 'fill-date-in-future' }], skippedDuplicates: 0, skippedUndated: 0 })
-    expect(await t.status(future)).toBe('pending')
-    expect(await t.status(ok)).toBe('confirmed')
-  })
-
-  test('rows with a dupPrice are skipped, counted and stay waiting', async () => {
-    const t = await setup()
-    const dup = await t.seed({ dupPrice: 443_900n })
-    await t.seed({ price: 443_900n, shares: 3 }, false)
-    expect(await confirmAllVrPending(t.run, t.deps)).toEqual({ confirmed: 1, refused: [], skippedDuplicates: 1, skippedUndated: 0 })
-    expect(await t.status(dup)).toBe('pending')
-  })
-
-  test('a row with a guessed date stays waiting and is counted as undated; it confirms by itself', async () => {
-    const t = await setup()
-    const undated = await t.seed({ dateRead: false })
-    await t.seed({ price: 443_900n }, false)
-    expect(await confirmAllVrPending(t.run, t.deps)).toEqual({ confirmed: 1, refused: [], skippedDuplicates: 0, skippedUndated: 1 })
-    expect(await t.status(undated)).toBe('pending')
-    await confirmVrPending(t.run, undated, t.deps)
-    expect(await t.status(undated)).toBe('confirmed')
-  })
-
-  test('a row that is both a possible duplicate and undated is counted once, as a duplicate', async () => {
-    const t = await setup()
-    await t.seed({ dateRead: false, dupPrice: 443_900n })
-    expect(await confirmAllVrPending(t.run, t.deps)).toEqual({ confirmed: 0, refused: [], skippedDuplicates: 1, skippedUndated: 0 })
-  })
-
-  test('nothing waiting gives zeros', async () => {
-    const t = await setup()
-    expect(await confirmAllVrPending(t.run, t.deps)).toEqual({ confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0 })
-  })
-})
-

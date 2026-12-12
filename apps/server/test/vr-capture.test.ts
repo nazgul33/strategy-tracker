@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import type { RawFill } from '@st/ingest'
 import { ingestVrCapture } from '../src/domain/vr/capture'
-import { confirmAllVrPending, confirmVrPending, editVrPending, rejectVrPending } from '../src/domain/vr/pending'
+import { confirmAllVrPending, confirmVrPending, editVrPending, previewVrConfirmAll, rejectVrPending } from '../src/domain/vr/pending'
 import { fakeRepos } from './booking-fakes'
 import { makeFakes } from './http-fakes'
 
@@ -21,7 +21,11 @@ async function setup() {
   const rows = (status?: 'pending' | 'confirmed' | 'rejected') => repos.vrPendingRepo.listForRun(runId, status)
   const book = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string) =>
     repos.vrFillRepo.insert({ runId, side, shares, price, fee: 0, filledOn, source: 'manual' })
-  return { h, b, repos, run, runId, deps, take, rows, book }
+  const confirmAll = async () => {
+    const p = await previewVrConfirmAll(run, deps)
+    return confirmAllVrPending(run, deps, { rowIds: p.book.map((r) => r.id), replaceFillIds: p.replace.map((f) => f.id) })
+  }
+  return { h, b, repos, run, runId, deps, take, rows, book, confirmAll }
 }
 
 describe('ingestVrCapture: first take-in', () => {
@@ -185,12 +189,13 @@ describe('ingestVrCapture: the order price', () => {
   const rung = (p: string) => fill({ price: p, orderPrice: p })
   const plain = (p: string) => fill({ price: p })
 
-  test('a second screenshot of the same ladder day: the new rung fills wait unmarked and Confirm all books them', async () => {
+  test('a second screenshot of the same ladder day: the new rung fills wait unmarked and Confirm all books the newest screenshot only', async () => {
     const s = await setup()
     expect(await s.take(img(1), [rung('44.39'), rung('43.66'), rung('42.95')])).toEqual({ waiting: 3, dropped: 0, possibleDuplicates: 0 })
     expect(await s.take(img(2), [rung('42.95'), rung('42.26'), rung('41.59')])).toEqual({ waiting: 2, dropped: 1, possibleDuplicates: 0 })
-    expect(await confirmAllVrPending(s.run, s.deps)).toEqual({ confirmed: 5, refused: [], skippedDuplicates: 0, skippedUndated: 0 })
-    expect(s.h.vr.fills.map((f) => f.orderPrice)).toEqual([443_900n, 436_600n, 429_500n, 422_600n, 415_900n])
+    expect(await s.confirmAll()).toEqual({ confirmed: 2, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 3, skippedFuture: 0 })
+    expect(s.h.vr.fills.map((f) => f.orderPrice)).toEqual([422_600n, 415_900n])
+    expect(await s.rows('pending')).toHaveLength(3)
   })
 
   test('the same fills without order prices are marked, as before', async () => {
@@ -222,12 +227,11 @@ describe('ingestVrCapture: the order price', () => {
     expect(await s.take(img(1), [rung('44.39')])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
   })
 
-  test('a reading that repeats one row: both wait, one is marked, and Confirm all books one fill and leaves the twin waiting', async () => {
+  test('a reading that repeats one row: both wait, one is marked, and Confirm all books both (the screenshot is the truth)', async () => {
     const s = await setup()
     expect(await s.take(img(1), [rung('44.39'), rung('44.39')])).toEqual({ waiting: 2, dropped: 0, possibleDuplicates: 1 })
-    expect(await confirmAllVrPending(s.run, s.deps)).toEqual({ confirmed: 1, refused: [], skippedDuplicates: 1, skippedUndated: 0 })
-    expect(s.h.vr.fills).toHaveLength(1)
-    expect(await s.rows('pending')).toHaveLength(1)
-    expect((await s.rows('pending'))[0]).toMatchObject({ dupPrice: 443_900n })
+    expect(await s.confirmAll()).toEqual({ confirmed: 2, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 })
+    expect(s.h.vr.fills).toHaveLength(2)
+    expect(await s.rows('pending')).toHaveLength(0)
   })
 })

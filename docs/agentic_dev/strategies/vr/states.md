@@ -107,10 +107,10 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | (none) | `pending` | a kept fill of a screenshot taken in for the run | `ingestVrCapture`, `insertMany` |
 | `pending` | `pending` | `PUT /api/vr/runs/:id/pending/:pid` | `editVrPending` |
-| `pending` | `confirmed` | confirm or Confirm all, in one transaction with the inserted fill | `confirmVrPending`, `confirmAllVrPending`, `vrPendingRepo` |
+| `pending` | `confirmed` | confirm, or Confirm all, in one transaction with the inserted fill (Confirm all also deletes the replaced fills in it) | `confirmVrPending`, `confirmAllVrPending`, `vrPendingRepo` |
 | `pending` | `rejected` | reject | `rejectVrPending` |
 
-Flags of a waiting row, not states: `dup_price` set (a possible duplicate: Confirm all leaves it; the list shows the stored mark or a fresh match against the booked fills, [waiting rows](capture.md#waiting-rows)), `date_read` false (no date in the screenshot: Confirm all leaves it) and `dateAfterToday` (worked out at each read: a confirm is refused with `fill-date-in-future` until the date is edited). An edit sets `date_read` true. A closed run takes no edit, confirm or Confirm all (`run-closed`); reject stays allowed. A rejected row stays an entry of the matcher; a confirmed row is not (its fill is).
+Flags of a waiting row, not states: `dup_price` set (a possible duplicate: it guards the single confirm, Confirm all books it; the list shows the stored mark or a fresh match against the booked fills, [waiting rows](capture.md#waiting-rows)), `date_read` false (no date in the screenshot: Confirm all leaves it) and `dateAfterToday` (worked out at each read: a confirm is refused with `fill-date-in-future` until the date is edited). An edit sets `date_read` true. A closed run takes no edit, confirm or Confirm all (`run-closed`); reject stays allowed. A rejected row stays an entry of the matcher; a confirmed row is not (its fill is).
 - Code: `apps/server/src/db/schema-vr.ts` (`vrPendingFills`), `apps/server/src/domain/vr/repo-types.ts` (`VrPendingStatus`), `apps/server/src/db/repos-vr.ts` (`vrPendingRepo`), `apps/server/src/domain/vr/pending.ts` (`confirmVrPending`, `rejectVrPending`, `editVrPending`)
 - Tests: `apps/server/test/vr-pending.test.ts`, `apps/server/test/db-vr-pending.test.ts`
 

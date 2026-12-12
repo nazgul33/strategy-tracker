@@ -5,7 +5,7 @@ import type { Db } from './db-type'
 import { isDuplicateKey } from './duplicate-key'
 import { getVrNoticeRepos } from './repos-vr-notices'
 import {
-  VrNameTakenError,
+  VrNameTakenError, VrPendingChangedError,
   type SharedRunRepo, type VrCashRepo, type VrCycleRepo, type VrFillRepo, type VrPendingRepo, type VrPendingStatus, type VrRunRepo, type VrRunRow,
 } from '../domain/vr/repo-types'
 
@@ -185,6 +185,20 @@ export function getVrRepos(db: Db) {
         if (res.affectedRows === 0) return null
         const [ins] = await tx.insert(s.vrFills).values(fill)
         return ins.insertId
+      })
+    },
+    async confirmReplacing({ runId, rowIds, deleteFillIds, fills }) {
+      if (fills.some((f) => f.runId !== runId)) throw new Error(`confirmReplacing: a fill of another run than ${runId}`)
+      await db.transaction(async (tx) => {
+        for (const id of rowIds) {
+          const [res] = await tx.update(s.vrPendingFills).set({ status: 'confirmed' }).where(pendingWhere(runId, id))
+          if (res.affectedRows === 0) throw new VrPendingChangedError()
+        }
+        for (const id of deleteFillIds) {
+          const [res] = await tx.delete(s.vrFills).where(and(eq(s.vrFills.id, id), eq(s.vrFills.runId, runId)))
+          if (res.affectedRows === 0) throw new VrPendingChangedError()
+        }
+        for (const f of fills) await tx.insert(s.vrFills).values(f)
       })
     },
     async reject(runId, id) {

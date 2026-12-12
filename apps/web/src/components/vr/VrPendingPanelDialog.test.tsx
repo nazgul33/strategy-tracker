@@ -9,7 +9,7 @@ import { holdNext } from '../../testing/holdFetch';
 import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { VR_PENDING, VR_PENDING_FINE } from '../../testing/vr';
-import { NOT_PENDING, SERVER_ERROR, OFFLINE, confirmAll, confirm, reject, put, list } from '../../testing/vrPendingStale';
+import { NOT_PENDING, SERVER_ERROR, OFFLINE, previewAll, confirmAll, confirm, reject, put, list } from '../../testing/vrPendingStale';
 
 GlobalRegistrator.register();
 
@@ -60,6 +60,7 @@ describe('VrPendingPanel dialogs after a request that was not simply refused', (
     changed = 0;
     gets = 0;
     calls = installFetchStub([
+      previewAll,
       confirmAll,
       confirm,
       reject,
@@ -142,7 +143,7 @@ describe('VrPendingPanel dialogs after a request that was not simply refused', (
     });
 
     it('clears an earlier Confirm all summary', async () => {
-      confirmAll.json = { confirmed: 1, refused: [], skippedDuplicates: 0, skippedUndated: 0 };
+      confirmAll.json = { confirmed: 1, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 };
       await h.clickId('vrPendingConfirmAll');
       expect(byId('vrConfirmAllSummary')).not.toBeNull();
       await h.clickId('vrPendingEdit-31');

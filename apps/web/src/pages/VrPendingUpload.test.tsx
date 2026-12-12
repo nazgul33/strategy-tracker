@@ -169,7 +169,7 @@ describe('VrPendingPage', () => {
       });
 
       it('a Confirm all summary on screen survives the refresh after an upload', async () => {
-        const result = { confirmed: 2, refused: [], skippedDuplicates: 0, skippedUndated: 0 };
+        const result = { confirmed: 2, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 };
         confirmAll.json = result;
         stubUploads([DUPLICATE_5]);
         await render();

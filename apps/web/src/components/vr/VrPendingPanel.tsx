@@ -58,7 +58,7 @@ export function VrPendingPanel({
             <ErrorNote message={panelError} />
           </div>
         )}
-        {summary && <VrConfirmAllSummary result={summary.result} rows={summary.rows} />}
+        {summary && <VrConfirmAllSummary result={summary.result} />}
         {error === undefined &&
           (rows.length === 0 ? (
             <EmptyNote>{t('vr.pendingEmpty')}</EmptyNote>
