@@ -102,7 +102,7 @@ What the plan, its reviews and the execution added:
 - **The 07:30 morning with no run at all** no longer asks the cross-check (decision 5).
 - **`calendar-uncovered` repeats on a manual morning re-run** the same morning (accepted; the spec says each trading morning).
 - **Test A is one-sided and test B reads only the last half hour**: a regular day whose closing auction moved more than 2% from the 15:30 candle's last trade is judged without candles (logged); the cost is stated in the spec's decision 1.
-- **The smoke's `ladderRows` restates the engine's ladder descent** (the cover and the row cap come from the defaults); a change of the descent in `packages/strategies/src/ib/orders.ts` needs the story's expected messages to change with it.
+- **The smoke's `ladderRows` restates the engine's ladder descent** (the cover and the row cap come from the defaults); a change of the descent in `packages/strategies/src/ib/orders.ts` needs the story's expected messages to change with it. Done: `ladderRows` now takes the rows from `ibReplay` and `ibPlan` (#251).
 
 ## Left open
 
