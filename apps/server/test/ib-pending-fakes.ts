@@ -17,6 +17,8 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
   }
   /** Stores the record like the unique index on `pending_fill_id` does: a second one for a row throws. */
   const freeze = (r: NewIbVisionReview, keep: boolean) => {
+    // A screenshot that is gone (a discard committed first) leaves nothing to record or keep, as in the real repo.
+    if (!images.some((i) => i.captureId === r.captureId)) return
     if (reviews.some((x) => x.pendingFillId === r.pendingFillId)) throw new Error('duplicate pending_fill_id')
     reviews.push({ ...r, id: ++lastReviewId, createdAt: FAKE_CREATED_AT })
     if (keep) for (const i of images) if (i.captureId === r.captureId) i.keep = true

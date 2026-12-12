@@ -115,7 +115,19 @@ describeIf('db integration: IB decisions write a record and can keep the screens
     expect(await repos.ibFillRepo.listForRun(run)).toEqual([])
   })
 
-  test('a decision racing a discard of the same screenshot locks the image row first, as the discard does: neither is a deadlock victim', async () => {
+  /** Polls until a statement on `capture_images` waits for a row lock (`innodb_trx` is server-wide, so it is filtered by the table), 5 s at most. The server keeps one snapshot of `innodb_trx` until 100 ms have passed with no read, so the polls are 150 ms apart: faster ones would keep reading the first, empty one. */
+  async function waitForLockWait(): Promise<void> {
+    const deadline = Date.now() + 5000
+    while (Date.now() < deadline) {
+      const [rows] = await db.execute(sql`SELECT COUNT(*) AS n FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT' AND trx_query LIKE '%capture_images%'`) as unknown as [{ n: number | string }[]]
+      if (Number(rows[0]!.n) > 0) return
+      await new Promise((resolve) => setTimeout(resolve, 150))
+    }
+    throw new Error('no transaction reached LOCK WAIT within 5 s')
+  }
+
+  /** A kept screenshot with one decided row; a discard holds its image row open while `decide` runs on the second row, then commits and deletes both. */
+  async function raceWithDiscard(decide: (run: number, cap: number, id: number) => Promise<unknown>) {
     const run = await newRun()
     const cap = await newCapture(run)
     const [first, second] = await repos.ibPendingRepo.insertMany([row(run, cap), row(run, cap)]) as [number, number]
@@ -133,11 +145,26 @@ describeIf('db integration: IB decisions write a record and can keep the screens
       await tx.delete(s.captureImages).where(eq(s.captureImages.captureId, cap))
     })
     await holding
-    const deciding = repos.ibPendingRepo.reject(run, second, { review: review(run, cap, second, 'rejected'), keep: true })
-    // Long enough for the decision to reach its first lock wait: written first, its record would now be waiting to be locked by the discard's delete.
-    await new Promise((r) => setTimeout(r, 300))
+    const deciding = decide(run, cap, second)
+    await waitForLockWait()
     release()
     expect((await Promise.allSettled([discarding, deciding])).map((r) => r.status)).toEqual(['fulfilled', 'fulfilled'])
+    return { run, cap, second }
+  }
+
+  test('a reject racing a discard of the same screenshot locks the image row first, as the discard does: no deadlock, and no record is left without its picture', async () => {
+    const { run, cap, second } = await raceWithDiscard((r, c, id) => repos.ibPendingRepo.reject(r, id, { review: review(r, c, id, 'rejected'), keep: true }))
+    expect((await repos.ibPendingRepo.get(run, second))!.status).toBe('rejected')
+    expect(await hasImage(cap)).toBe(false)
+    expect(await recordsOf(cap)).toEqual([])
+  })
+
+  test('a confirm racing a discard still books its fill and flips the row, and writes no record and no keep for the vanished screenshot', async () => {
+    const { run, cap, second } = await raceWithDiscard((r, c, id) => repos.ibPendingRepo.confirm(r, id, fill(r), { review: review(r, c, id), keep: true }))
+    expect((await repos.ibPendingRepo.get(run, second))!.status).toBe('confirmed')
+    expect(await repos.ibFillRepo.listForRun(run)).toHaveLength(1)
+    expect(await hasImage(cap)).toBe(false)
+    expect(await recordsOf(cap)).toEqual([])
   })
 
   test('confirm of a row that is not waiting writes no fill, no record and no flag', async () => {
