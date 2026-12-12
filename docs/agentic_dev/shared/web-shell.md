@@ -49,6 +49,12 @@ The web shows every stored timestamp (a notice's sent time, a run's or sim's cre
 - Tests: `apps/web/src/zone.test.ts`, `apps/web/src/displayZone.test.tsx`, `apps/web/src/format.test.ts`, `apps/web/src/components/NoticeList.test.tsx`, `apps/web/src/components/forms/PendingRow.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-12-display-timezone-design.md`
 
+## Event times carry ET
+`nyDateTime` answers `YYYY-MM-DD HH:MM ET` and `nyClock` `HH:MM ET` (`ET`, not translated: en and ko both read "ET"), so every text that embeds an event time of the New York clock (a candle's half hour, a sent time, the split calendar's last read, the last settle) names its zone without a word of its own in the catalogs. `nyDate` is a New York calendar day, `YYYY-MM-DD` with no code, and `—` stays `—`. A stored timestamp shown by `useStamp` follows [the display zone](#the-display-time-zone) and has no code. Column heads and prose that name New York ("Newest (New York)", "17:00 New York time") stay as they are.
+- Code: `apps/web/src/format.ts` (`ET`, `nyDateTime`, `nyClock`, `nyDate`)
+- Tests: `apps/web/src/nyClock.test.ts`, `apps/web/src/format.test.ts`, `apps/web/src/catalog.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-12-display-timezone-design.md`
+
 ## Worded errors
 Every screen words a failed request with `errorText(err, t, keyPrefix?)`: no connection is `errNetwork`; a server code that the screen's own prefix has copy for (`fillErr.<code>`, `captureErr.<code>`, ...) is that copy; a 5xx answer or an `http-5xx` code is `errServer` ("The server had a problem ({code}). ..."); any other answer is `errRequest` ("The request failed ({code})."), so the code stays visible; anything else is its message. `isRefusal` is true for a 422, which leaves the server's data as it was. `useAsync` words its `error` this way and keeps the raw `failure`. It keeps only the latest call's outcome: a request counter covers a dependency change and `reload` in every mix, so an older answer or failure, or any outcome after unmount, never touches `data`, `error`, `failure` or `loading`, and `loading` ends with the latest call.
 - Code: `apps/web/src/errortext.ts` (`errorText`, `isRefusal`), `apps/web/src/components/hooks.tsx` (`useAsync`)

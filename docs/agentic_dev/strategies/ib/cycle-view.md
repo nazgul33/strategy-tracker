@@ -88,7 +88,7 @@ The page remounts the tab (its panel key) when a tab is selected and after a res
 - Tests: `apps/web/src/components/ib/IbRunCyclesPanel.test.tsx`, `apps/web/src/pages/IbRunCyclesRefresh.test.tsx`
 
 ## The Sent and Filled cells
-The Sent cell (`runSentText`) lists each sent row's New York time (`nyClock`), a resend as "resent HH:MM" (`ib.cycles.sent.resend`), joined by " · "; a day with no sent row shows its head row's kind (`logKindText`), or "—" when it has no head.
+The Sent cell (`runSentText`) lists each sent row's New York time (`nyClock`, "HH:MM ET": [event times](../../shared/web-shell.md#event-times-carry-et)), a resend as "resent HH:MM ET" (`ib.cycles.sent.resend`), joined by " · "; a day with no sent row shows its head row's kind (`logKindText`), or "—" when it has no head.
 
 The Filled cell (`runFilledText`), in this order of precedence:
 1. a flag: the flag's text alone; a `no-close` flag with an `early` entry says that only its take-profit is assumed ([`assumedFlagText`](assumed.md#a-day-the-app-cannot-judge-is-flagged)), the opened day's flag too (`IbRunDayDetail` takes the cell's `early`);

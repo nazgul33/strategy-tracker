@@ -71,10 +71,10 @@ describe('IbRunDayDetail', () => {
 
   it('shows the head row, its time with the orders it replaced, and a link that shows the earlier row', async () => {
     expect(urls).toEqual(['/api/ib/runs/5/cycles/3/days/2026-12-01']);
-    expect(q('ibRunDayHead')!.textContent).toBe('Sent 11:00 (replaced the 04:30 orders)');
+    expect(q('ibRunDayHead')!.textContent).toBe('Sent 11:00 ET (replaced the 04:30 ET orders)');
     expect(entries()).toEqual(['32']);
-    expect(h.button('show the 04:30 row')).toBeTruthy();
-    await h.click('show the 04:30 row');
+    expect(h.button('show the 04:30 ET row')).toBeTruthy();
+    await h.click('show the 04:30 ET row');
     expect(entries()).toEqual(['32', '31']);
     expect(h.button('hide the earlier rows')).toBeTruthy();
     await h.click('hide the earlier rows');
@@ -84,20 +84,20 @@ describe('IbRunDayDetail', () => {
   it('says how many earlier rows there are when there are several', async () => {
     const third = { ...IB_RUN_DAY_DETAIL.rows[0]!, id: 33, kind: 'resend' as const, at: '2026-12-01T17:00:00.000Z' };
     await mount({ ...IB_RUN_DAY_DETAIL, rows: [...IB_RUN_DAY_DETAIL.rows, third], headId: 33 });
-    expect(q('ibRunDayHead')!.textContent).toBe('Sent 12:00 (replaced the 11:00 orders)');
+    expect(q('ibRunDayHead')!.textContent).toBe('Sent 12:00 ET (replaced the 11:00 ET orders)');
     expect(h.button('show the 2 earlier rows')).toBeTruthy();
   });
 
   it('a row written after the head is a later row, shown on its own and not under the earlier link', async () => {
     const provisional = { ...IB_RUN_DAY_DETAIL.rows[0]!, id: 33, kind: 'provisional' as const, at: '2026-12-01T17:00:00.000Z' };
     await mount({ ...IB_RUN_DAY_DETAIL, rows: [...IB_RUN_DAY_DETAIL.rows, provisional] });
-    expect(q('ibRunDayHead')!.textContent).toBe('Sent 11:00 (replaced the 04:30 orders)');
+    expect(q('ibRunDayHead')!.textContent).toBe('Sent 11:00 ET (replaced the 04:30 ET orders)');
     expect(entries()).toEqual(['32', '33']);
-    expect(q('ibRunDayRowTitle-33')!.textContent).toBe('Provisional view 12:00');
-    expect(h.button('show the 04:30 row')).toBeTruthy();
-    await h.click('show the 04:30 row');
+    expect(q('ibRunDayRowTitle-33')!.textContent).toBe('Provisional view 12:00 ET');
+    expect(h.button('show the 04:30 ET row')).toBeTruthy();
+    await h.click('show the 04:30 ET row');
     expect(entries()).toEqual(['32', '33', '31']);
-    expect(q('ibRunDayRowTitle-31')!.textContent).toBe('Sent 04:30');
+    expect(q('ibRunDayRowTitle-31')!.textContent).toBe('Sent 04:30 ET');
     await h.click('hide the earlier rows');
     expect(entries()).toEqual(['32', '33']);
   });
@@ -105,7 +105,7 @@ describe('IbRunDayDetail', () => {
   it('a head row that was only sent once has no "replaced" and no link when it is the only row', async () => {
     const only = IB_RUN_DAY_DETAIL.rows[0]!;
     await mount({ ...IB_RUN_DAY_DETAIL, rows: [only], headId: only.id, assumed: null, open: false });
-    expect(q('ibRunDayHead')!.textContent).toBe('Sent 04:30');
+    expect(q('ibRunDayHead')!.textContent).toBe('Sent 04:30 ET');
     expect(container.querySelector('[data-testid="ibRunDayEarlier"]')).toBeNull();
   });
 
@@ -146,7 +146,7 @@ describe('IbRunDayDetail', () => {
     const noClose = { ...IB_RUN_DAY_DETAIL, assumed: { ...IB_RUN_DAY_DETAIL.assumed!, flag: 'no-close' as const, rows: [] }, open: true };
     await mount(noClose, { shares: 75, seen: { by: 'candle', at: '2026-12-01T15:00:00.000Z', session: 'regular' } });
     expect(q('ibRunDayFlag')!.textContent).toBe(
-      "No close is stored for that day. Only its take-profit is assumed filled (its price was reached in the half hour from 10:00, regular session); book that day's fills.",
+      "No close is stored for that day. Only its take-profit is assumed filled (its price was reached in the half hour from 10:00 ET, regular session); book that day's fills.",
     );
     await mount(noClose);
     expect(q('ibRunDayFlag')!.textContent).toBe("No close is stored for that day. Nothing is assumed; book that day's fills.");

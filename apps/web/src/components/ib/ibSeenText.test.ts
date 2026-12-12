@@ -18,14 +18,14 @@ describe('sessionText', () => {
 
 describe('earlyNote', () => {
   it('says where the price was reached and that it is assumed filled, with the half hour in New York time', () => {
-    expect(earlyNote(en, ibEarly())).toBe('Price reached in the half hour from 10:00 (regular session); assumed filled.');
-    expect(earlyNote(en, ibEarly({ seen: SEEN_1730, place: 'after-close' }))).toBe('Price reached in the half hour from 17:30 (after hours); assumed filled.');
-    expect(earlyNote(en, ibEarly({ seen: SEEN_0400 }))).toBe('Price reached in the half hour from 04:00 (pre-market); assumed filled.');
+    expect(earlyNote(en, ibEarly())).toBe('Price reached in the half hour from 10:00 ET (regular session); assumed filled.');
+    expect(earlyNote(en, ibEarly({ seen: SEEN_1730, place: 'after-close' }))).toBe('Price reached in the half hour from 17:30 ET (after hours); assumed filled.');
+    expect(earlyNote(en, ibEarly({ seen: SEEN_0400 }))).toBe('Price reached in the half hour from 04:00 ET (pre-market); assumed filled.');
   });
 
   it('says that nothing is assumed when the price was reached and the books do not fit', () => {
     expect(earlyNote(en, ibEarly({ why: 'misfit' }))).toBe(
-      "Price reached in the half hour from 10:00 (regular session); nothing is assumed, because it does not fit this run's fills.",
+      "Price reached in the half hour from 10:00 ET (regular session); nothing is assumed, because it does not fit this run's fills.",
     );
   });
 
@@ -35,7 +35,7 @@ describe('earlyNote', () => {
 
   it('can name the order it is about', () => {
     expect(earlyNote(en, ibEarly(), true)).toBe(
-      'Take profit 6 @ $73.04. Price reached in the half hour from 10:00 (regular session); assumed filled.',
+      'Take profit 6 @ $73.04. Price reached in the half hour from 10:00 ET (regular session); assumed filled.',
     );
   });
 
@@ -53,10 +53,10 @@ describe('earlyNote', () => {
 describe('earlyPendingText', () => {
   it('names the day, where the price was reached and that the rest is judged at the close', () => {
     expect(earlyPendingText(en, ibEarly())).toBe(
-      '2026-12-08: take-profit assumed filled (price reached in the half hour from 10:00, regular session); the rest is judged at the close.',
+      '2026-12-08: take-profit assumed filled (price reached in the half hour from 10:00 ET, regular session); the rest is judged at the close.',
     );
     expect(earlyPendingText(en, ibEarly({ seen: SEEN_1730, place: 'after-close' }))).toBe(
-      '2026-12-08: take-profit assumed filled (price reached in the half hour from 17:30, after hours); the rest is judged at the close.',
+      '2026-12-08: take-profit assumed filled (price reached in the half hour from 17:30 ET, after hours); the rest is judged at the close.',
     );
     expect(earlyPendingText(ko, ibEarly())).not.toMatch(/[{}]|ib\./);
   });

@@ -99,9 +99,9 @@ describe('IbRunCyclesPanel', () => {
   it('the day row has the Sent column: "04:30 · resent 11:00"', () => {
     const heads = [...q('ibRunCycleDays-3')!.querySelectorAll('thead th')].map((th) => th.textContent);
     expect(heads).toEqual(['Day', 'Mode', 'T', 'Reference', 'Close', 'Sent', 'Filled', 'Shares', 'Average price', 'Cash']);
-    expect(cells('ibRunDay-2026-12-01').slice(5, 7)).toEqual(['04:30 · resent 11:00', 'assumed bought 6']);
-    expect(cells('ibRunDay-2026-11-30').slice(5, 7)).toEqual(['04:30', 'booked bought 6']);
-    expect(cells('ibRunDay-2026-12-02').slice(4, 7)).toEqual(['—', '04:30', 'not counted yet']);
+    expect(cells('ibRunDay-2026-12-01').slice(5, 7)).toEqual(['04:30 ET · resent 11:00 ET', 'assumed bought 6']);
+    expect(cells('ibRunDay-2026-11-30').slice(5, 7)).toEqual(['04:30 ET', 'booked bought 6']);
+    expect(cells('ibRunDay-2026-12-02').slice(4, 7)).toEqual(['—', '04:30 ET', 'not counted yet']);
   });
 
   it('opening a day reads its detail', async () => {

@@ -80,7 +80,7 @@ describe('IbSettleUndo', () => {
 
   it('says what the settle was, for which days and when, and offers Undo', async () => {
     await mount();
-    expect(text('ibSettleUndoLine')).toBe('Last settle: Filled as assumed for 2026-12-07, 2026-12-08 (3 fills), 2026-12-09 09:35 New York.');
+    expect(text('ibSettleUndoLine')).toBe('Last settle: Filled as assumed for 2026-12-07, 2026-12-08 (3 fills), 2026-12-09 09:35 ET.');
     expect(text('ibSettleUndoButton')).toBe('Undo');
     expect(byId('ibSettleUndoBlocked')).toBeNull();
   });

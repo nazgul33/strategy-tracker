@@ -30,7 +30,7 @@ afterAll(() => {
 });
 
 const EARLY_1000 =
-  '2026-12-10: take-profit assumed filled (price reached in the half hour from 10:00, regular session); the rest is judged at the close.';
+  '2026-12-10: take-profit assumed filled (price reached in the half hour from 10:00 ET, regular session); the rest is judged at the close.';
 
 describe('IbPendingPanel early days', () => {
   let container: HTMLDivElement;

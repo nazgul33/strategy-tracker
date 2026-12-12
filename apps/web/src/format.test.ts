@@ -120,23 +120,23 @@ describe('costInputText', () => {
 
 describe('nyDateTime', () => {
   test('an instant is shown as New York wall-clock time, in winter and in summer', () => {
-    expect(nyDateTime('2026-11-09T20:30:00Z')).toBe('2026-11-09 15:30');
-    expect(nyDateTime('2026-07-01T19:30:00Z')).toBe('2026-07-01 15:30');
+    expect(nyDateTime('2026-11-09T20:30:00Z')).toBe('2026-11-09 15:30 ET');
+    expect(nyDateTime('2026-07-01T19:30:00Z')).toBe('2026-07-01 15:30 ET');
   });
 
   test('the New York date can be the day before the UTC one', () => {
-    expect(nyDateTime('2026-11-10T00:30:00.000Z')).toBe('2026-11-09 19:30');
+    expect(nyDateTime('2026-11-10T00:30:00.000Z')).toBe('2026-11-09 19:30 ET');
   });
 
   test('either side of a clock change', () => {
-    expect(nyDateTime('2026-11-01T05:59:00Z')).toBe('2026-11-01 01:59');
-    expect(nyDateTime('2026-11-01T07:00:00Z')).toBe('2026-11-01 02:00');
-    expect(nyDateTime('2026-03-08T06:59:00Z')).toBe('2026-03-08 01:59');
-    expect(nyDateTime('2026-03-08T07:00:00Z')).toBe('2026-03-08 03:00');
+    expect(nyDateTime('2026-11-01T05:59:00Z')).toBe('2026-11-01 01:59 ET');
+    expect(nyDateTime('2026-11-01T07:00:00Z')).toBe('2026-11-01 02:00 ET');
+    expect(nyDateTime('2026-03-08T06:59:00Z')).toBe('2026-03-08 01:59 ET');
+    expect(nyDateTime('2026-03-08T07:00:00Z')).toBe('2026-03-08 03:00 ET');
   });
 
   test('midnight is 00:00, never 24:00', () => {
-    expect(nyDateTime('2026-11-09T05:00:00Z')).toBe('2026-11-09 00:00');
+    expect(nyDateTime('2026-11-09T05:00:00Z')).toBe('2026-11-09 00:00 ET');
   });
 
   test('null, empty and garbage render as an em dash', () => {
@@ -150,10 +150,10 @@ describe('nyDateTime', () => {
     const saved = process.env.TZ;
     try {
       process.env.TZ = 'Asia/Seoul';
-      expect(nyDateTime('2026-11-09T20:30:00')).toBe('2026-11-09 15:30');
-      expect(nyDateTime('2026-11-09T20:30')).toBe('2026-11-09 15:30');
-      expect(nyDateTime('2026-11-09T20:30:00Z')).toBe('2026-11-09 15:30');
-      expect(nyDateTime('2026-11-10T05:30:00+09:00')).toBe('2026-11-09 15:30');
+      expect(nyDateTime('2026-11-09T20:30:00')).toBe('2026-11-09 15:30 ET');
+      expect(nyDateTime('2026-11-09T20:30')).toBe('2026-11-09 15:30 ET');
+      expect(nyDateTime('2026-11-09T20:30:00Z')).toBe('2026-11-09 15:30 ET');
+      expect(nyDateTime('2026-11-10T05:30:00+09:00')).toBe('2026-11-09 15:30 ET');
     } finally {
       // the runner defaults to UTC without setting TZ, so deleting the variable would fall back to the machine's zone
       process.env.TZ = saved ?? 'Etc/UTC';

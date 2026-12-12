@@ -15,8 +15,8 @@ const CANDLE = { by: 'candle', at: '2026-12-01T15:00:00.000Z', session: 'regular
 
 describe('runSentText', () => {
   it('lists the first row by its time and each later one as resent, in New York time', () => {
-    expect(runSentText(t, { sent: [M, R], headKind: 'resend' })).toBe('04:30 · resent 11:00');
-    expect(runSentText(t, { sent: [M], headKind: 'morning' })).toBe('04:30');
+    expect(runSentText(t, { sent: [M, R], headKind: 'resend' })).toBe('04:30 ET · resent 11:00 ET');
+    expect(runSentText(t, { sent: [M], headKind: 'morning' })).toBe('04:30 ET');
   });
 
   it('a day with no sent row says what its head row was, or "—" with none', () => {
@@ -26,7 +26,7 @@ describe('runSentText', () => {
   });
 
   it('is in Korean for Korean', () => {
-    expect(runSentText(tr('ko'), { sent: [M, R], headKind: 'resend' })).not.toBe('04:30 · resent 11:00');
+    expect(runSentText(tr('ko'), { sent: [M, R], headKind: 'resend' })).not.toBe('04:30 ET · resent 11:00 ET');
   });
 });
 
@@ -53,12 +53,12 @@ describe('runFilledText', () => {
 
   it('an assumed take-profit is worded as the simulator words it', () => {
     const assumed = { bought: 0, sold: 0, takeProfit: { outcome: 'filled', shares: 27, place: 'before-close', seen: CANDLE } } as const;
-    expect(runFilledText(t, { filled: { ...NONE, assumed }, sent: [M] })).toBe('assumed take-profit reached 10:00 (regular session): sold 27');
+    expect(runFilledText(t, { filled: { ...NONE, assumed }, sent: [M] })).toBe('assumed take-profit reached 10:00 ET (regular session): sold 27');
   });
 
   it('an early take-profit is named with its half hour and session', () => {
     expect(runFilledText(t, { filled: { ...NONE, early: { shares: 6, seen: CANDLE }, notCountedYet: true }, sent: [M] })).toBe(
-      'take-profit 6 assumed (half hour from 10:00, regular session) · not counted yet',
+      'take-profit 6 assumed (half hour from 10:00 ET, regular session) · not counted yet',
     );
   });
 
@@ -71,7 +71,7 @@ describe('runFilledText', () => {
     expect(runFilledText(t, { filled: today, sent: [M] })).toBe('orders out');
     expect(runFilledText(tr('ko'), { filled: today, sent: [M] })).not.toBe('orders out');
     expect(runFilledText(t, { filled: { ...today, booked: { bought: 6, sold: 0 } }, sent: [M] })).toBe('booked bought 6');
-    expect(runFilledText(t, { filled: { ...today, early: { shares: 6, seen: CANDLE } }, sent: [M] })).toBe('take-profit 6 assumed (half hour from 10:00, regular session)');
+    expect(runFilledText(t, { filled: { ...today, early: { shares: 6, seen: CANDLE } }, sent: [M] })).toBe('take-profit 6 assumed (half hour from 10:00 ET, regular session)');
     expect(runFilledText(t, { filled: { ...today, flag: 'misfit' }, sent: [M] })).toBe(assumedFlagText(t, 'misfit'));
     expect(runFilledText(t, { filled: today, sent: [] })).toBe('—');
   });
@@ -88,7 +88,7 @@ describe('runFilledText', () => {
   it('a no-close day whose early take-profit counts does not say nothing is assumed', () => {
     const noClose = { ...NONE, flag: 'no-close', early: { shares: 6, seen: CANDLE } } as const;
     expect(runFilledText(t, { filled: noClose, sent: [M] })).toBe(
-      "No close is stored for that day. Only its take-profit is assumed filled (its price was reached in the half hour from 10:00, regular session); book that day's fills.",
+      "No close is stored for that day. Only its take-profit is assumed filled (its price was reached in the half hour from 10:00 ET, regular session); book that day's fills.",
     );
     expect(runFilledText(t, { filled: { ...noClose, early: null }, sent: [M] })).toBe(assumedFlagText(t, 'no-close'));
     expect(runFilledText(t, { filled: { ...noClose, flag: 'misfit' }, sent: [M] })).toBe(assumedFlagText(t, 'misfit'));

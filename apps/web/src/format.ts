@@ -196,28 +196,37 @@ const nyFormatter = new Intl.DateTimeFormat('en-US', {
 
 const NO_ZONE = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
 
-/**
- * An ISO instant (`…Z` or with an offset) → `YYYY-MM-DD HH:MM` in New York wall-clock time, whatever the browser's zone is.
- * A date-time with no zone (`2026-11-09T20:30:00`, `2026-11-09T20:30`) is read as UTC, so that every browser shows the same time.
- * `null`/empty/garbage → `—`.
- */
-export function nyDateTime(iso: string | null | undefined): string {
-  if (!iso) return '—';
+/** The zone code that follows a New York event time; it is not translated. */
+export const ET = 'ET';
+
+/** An ISO instant → `YYYY-MM-DD HH:MM` in New York wall-clock time, with no zone code; null for `—`. */
+function nyStamp(iso: string | null | undefined): string | null {
+  if (!iso) return null;
   const date = new Date(NO_ZONE.test(iso) ? `${iso.replace(' ', 'T')}Z` : iso);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return null;
   const part = Object.fromEntries(nyFormatter.formatToParts(date).map((p) => [p.type, p.value]));
   return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}`;
 }
 
-/** An ISO instant → `HH:MM`, the New York wall-clock time of `nyDateTime`. `null`/empty/garbage → `—`. */
-export function nyClock(iso: string | null | undefined): string {
-  const text = nyDateTime(iso);
-  return text === '—' ? text : text.slice(11);
+/**
+ * An ISO instant (`…Z` or with an offset) → `YYYY-MM-DD HH:MM ET` in New York wall-clock time, whatever the browser's zone is.
+ * A date-time with no zone (`2026-11-09T20:30:00`, `2026-11-09T20:30`) is read as UTC, so that every browser shows the same time.
+ * `null`/empty/garbage → `—`.
+ */
+export function nyDateTime(iso: string | null | undefined): string {
+  const stamp = nyStamp(iso);
+  return stamp === null ? '—' : `${stamp} ${ET}`;
 }
 
-/** An ISO instant → `YYYY-MM-DD`, the New York date of `nyDateTime`. `null`/empty/garbage → `—`. */
+/** An ISO instant → `HH:MM ET`, the New York wall-clock time of `nyDateTime`. `null`/empty/garbage → `—`. */
+export function nyClock(iso: string | null | undefined): string {
+  const stamp = nyStamp(iso);
+  return stamp === null ? '—' : `${stamp.slice(11)} ${ET}`;
+}
+
+/** An ISO instant → `YYYY-MM-DD`, the New York date of `nyDateTime`, with no zone code. `null`/empty/garbage → `—`. */
 export function nyDate(iso: string | null | undefined): string {
-  return nyDateTime(iso).slice(0, 10);
+  return nyStamp(iso)?.slice(0, 10) ?? '—';
 }
 
 /** `YYYY-MM-DD` for a Date, in the browser's local calendar. */
