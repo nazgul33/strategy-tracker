@@ -24,7 +24,7 @@ export function useAddFill(reload: () => Promise<unknown>) {
   return { open, opening, openFill, close: () => setOpen(false) };
 }
 
-export function RunAddFillDialog({ run, onClose, onSaved }: { run: RunDetailDto; onClose: () => void; onSaved: () => void }) {
+export function RunAddFillDialog({ run, onClose, onSaved, onStale }: { run: RunDetailDto; onClose: () => void; onSaved: () => void; onStale?: () => void }) {
   return (
     <FillDialog
       runId={run.id}
@@ -36,6 +36,7 @@ export function RunAddFillDialog({ run, onClose, onSaved }: { run: RunDetailDto;
       emptyBuckets={emptyBucketsOf(run.state.buckets)}
       onClose={onClose}
       onSaved={onSaved}
+      onStale={onStale}
     />
   );
 }

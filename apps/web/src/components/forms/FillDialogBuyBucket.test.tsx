@@ -144,6 +144,7 @@ describe('FillDialog bucket select for a buy', () => {
     const body = postedBody();
     expect(body.side).toBe('buy');
     expect('bucketIdx' in body).toBe(false);
+    expect('bucketIntent' in body).toBe(false);
   });
 
   it('start bucket 3 posts bucketIdx 2', async () => {
@@ -153,6 +154,7 @@ describe('FillDialog bucket select for a buy', () => {
     const body = postedBody();
     expect(body.side).toBe('buy');
     expect(body.bucketIdx).toBe(2);
+    expect(body.bucketIntent).toBe('start');
   });
 
   it('add to bucket 1 posts bucketIdx 0', async () => {
@@ -160,6 +162,7 @@ describe('FillDialog bucket select for a buy', () => {
     await choose(bucketSelect(), '0');
     await fillAndAdd();
     expect(postedBody().bucketIdx).toBe(0);
+    expect(postedBody().bucketIntent).toBe('add');
   });
 
   it('the sell options are unchanged and a buy choice does not leak into a sell', async () => {

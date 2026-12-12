@@ -20,4 +20,6 @@ export interface FillDialogProps {
   today?: string;
   onClose: () => void;
   onSaved: () => void;
+  /** Add mode only: the server refused the buy's bucket as changed (409 `bucket-changed`); the host re-reads the run so the buckets offered are current. */
+  onStale?: () => void;
 }

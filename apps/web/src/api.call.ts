@@ -20,6 +20,7 @@ export type ApiErrorCode =
   | 'no-fill'
   | 'invalid-fill'
   | 'immutable-field'
+  | 'bucket-changed'
   | 'bucket-not-empty'
   | 'bucket-not-found'
   | 'bucket-not-held'

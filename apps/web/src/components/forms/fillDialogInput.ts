@@ -1,10 +1,12 @@
-import { ungroupUsd, usdFeeOrNull, usdOrNull, type FillUpdatePayload, type ManualFillInput } from '../../api';
+import { ungroupUsd, usdFeeOrNull, usdOrNull, type BucketIntent, type FillUpdatePayload, type ManualFillInput } from '../../api';
 import { usdTextToCents } from '../../format';
 
 /** The typed fields of the fill dialog, as text. */
 export interface FillDialogFields {
   side: 'buy' | 'sell';
   bucket: string;
+  /** What a buy's bucket choice was when made; unused for a sell and for Automatic. */
+  bucketIntent?: BucketIntent;
   shares: string;
   price: string;
   fee: string;
@@ -32,7 +34,7 @@ export function buildUpdatePayload({ shares, price, fee, filledOn }: FillDialogF
 }
 
 /** Client-side guards mirroring the server's checks (same messages as the API docs). */
-export function buildManualInput({ side, bucket, shares, price, fee, filledOn }: FillDialogFields): Built<ManualFillInput> {
+export function buildManualInput({ side, bucket, bucketIntent, shares, price, fee, filledOn }: FillDialogFields): Built<ManualFillInput> {
   const priceUsd = usdOrNull(ungroupUsd(price));
   if (priceUsd === null) return fail('manualInvalidPrice');
   if (!wholeShares(shares)) return fail('manualInvalidQty');
@@ -40,5 +42,6 @@ export function buildManualInput({ side, bucket, shares, price, fee, filledOn }:
   if (fee.trim() !== '' && feeUsd === null) return fail('manualInvalidFee');
   if (!ISO_DATE.test(filledOn)) return fail('manualInvalidDate');
   const bucketIdx = bucket !== '' ? Number(bucket) : undefined;
-  return { ok: true, value: { side, shares: Number(shares), price: priceUsd, fee: feeUsd ?? undefined, filledOn, bucketIdx } };
+  const intent = side === 'buy' && bucketIdx !== undefined ? bucketIntent : undefined;
+  return { ok: true, value: { side, shares: Number(shares), price: priceUsd, fee: feeUsd ?? undefined, filledOn, bucketIdx, bucketIntent: intent } };
 }

@@ -23,8 +23,12 @@ export interface PendingOverrides {
   price?: string; // "12.34"
   filledOn?: string; // YYYY-MM-DD
   feeCents?: number | null;
-  bucketIdx?: number; // sell only; omitted = automatic
+  bucketIdx?: number; // the 0-based bucket a sell closes, or a buy adds to or starts; omitted = automatic
+  bucketIntent?: BucketIntent; // a buy's choice only: what the page read the bucket as; omitted = no check
 }
+
+/** What a buy's bucket choice was when it was made: 'start' (an empty bucket) or 'add' (to a held one). A changed bucket is refused 409 `bucket-changed`. */
+export type BucketIntent = 'start' | 'add';
 
 /** Body of POST /runs/:id/fills — USD strings; the ticker is the run's own, server-stamped. */
 export interface ManualFillInput {
@@ -34,6 +38,7 @@ export interface ManualFillInput {
   fee?: string; // "0.50" or omitted
   filledOn: string; // YYYY-MM-DD
   bucketIdx?: number; // the 0-based bucket a buy is added to or starts, or a sell closes; omitted = automatic
+  bucketIntent?: BucketIntent; // a buy's choice only; omitted = no check
 }
 
 /** Body of POST /runs/:id/fills/move: the ticked fills of one bucket and the 0-based bucket they go to. */

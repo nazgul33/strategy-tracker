@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ApiError, api, type PendingFillDto, type PendingOverrides } from '../../api';
+import { ApiError, api, type BucketIntent, type PendingFillDto, type PendingOverrides } from '../../api';
 import { autoFeeUsd } from '../../autofee';
 import { errorText, isSplitRefusal } from '../../errortext';
 import { costPercentText } from '../../format';
@@ -49,6 +49,8 @@ export function PendingTable({
   const own = useKeepNotices();
   const notices = inherited ?? own;
   const [buckets, setBuckets] = useState<Record<number, string>>({});
+  // What each row's buy choice read as when it was picked (start an empty bucket, add to a held one); the server checks it.
+  const [intents, setIntents] = useState<Record<number, BucketIntent | undefined>>({});
   // Rows whose last confirm the server refused with `choose-bucket`.
   const [refused, setRefused] = useState<Record<number, true>>({});
   const [edited, setEdited] = useState<Record<number, RowValues>>({});
@@ -76,6 +78,12 @@ export function PendingTable({
     } else if (isSplitRefusal(err) || (err instanceof ApiError && err.code === 'run-closed')) {
       // The run is held for a split, or was closed meanwhile: the row is untouched and stays pending (Reject still works).
       setActionError(errorText(err, t));
+    } else if (err instanceof ApiError && err.code === 'bucket-changed' && row) {
+      // The row is untouched and stays pending: ask again on the buckets as they are now.
+      setActionError(t('fillErr.bucket-changed', { n: Number(buckets[row.id]) + 1 }));
+      setBuckets((prev) => ({ ...prev, [row.id]: '' }));
+      setIntents((prev) => ({ ...prev, [row.id]: undefined }));
+      await reload();
     } else if (err instanceof ApiError && err.status === 409) {
       setActionError(t('pendingAlreadyHandled'));
       await reload();
@@ -120,7 +128,7 @@ export function PendingTable({
     const values = valuesFor(r);
     let overrides: PendingOverrides | undefined;
     try {
-      if (action === 'confirm') overrides = buildOverrides(t, r, values, buckets[r.id] ?? '');
+      if (action === 'confirm') overrides = buildOverrides(t, r, values, buckets[r.id] ?? '', intents[r.id]);
     } catch (err) {
       await reportError(err);
       return;
@@ -170,6 +178,7 @@ export function PendingTable({
                 bucket={buckets[r.id] ?? ''}
                 onBucketChange={(value) => {
                   setBuckets((prev) => ({ ...prev, [r.id]: value }));
+                  setIntents((prev) => ({ ...prev, [r.id]: value === '' ? undefined : r.emptyBuckets?.includes(Number(value)) ? 'start' : 'add' }));
                   // Only a concrete bucket answers the refusal; a switch back to Automatic leaves the mark as it is.
                   if (value === '') return;
                   setRefused((prev) => {
