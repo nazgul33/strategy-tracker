@@ -87,7 +87,7 @@ describe('T in the books walk', () => {
     for (const m of ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10'] as const) expect(step(m).t).toEqual(ibBooks(cycle, lossStory, [], m).t)
   })
 
-  test('730 trading days of fills: T\'s denominator is at most 10⁹ × the largest cash the walk held', () => {
+  test('730 trading days of fills: T\'s denominator is the pool until a sell, then 10⁹ × the cash left after the last sell, whatever the buys since', () => {
     const big: IbCycleParams = { ...cycle, startDate: '2024-01-02', poolCents: 100_000_000, splits: 40 }
     const days: ISODate[] = []
     for (let d: ISODate = '2024-01-02', i = 0; i < 730; d = nextTradingDay(d), i++) days.push(d)
@@ -97,15 +97,15 @@ describe('T in the books walk', () => {
       if (i % 5 === 4) fills.push(fill(2 * i + 2, 'sell', 1, 101_000n, d))
     })
     const step = ibBooksStepper(big, fills, [])
-    let max = big.poolCents
-    let last = step(days[0]!)
-    for (let i = 1; i < days.length; i++) {
-      last = step(days[i]!)
-      if (i % 5 === 0) max = Math.max(max, last.cashCents)
-    }
-    last = step(nextTradingDay(days[days.length - 1]!))
-    max = Math.max(max, last.cashCents)
-    expect(last.t.den <= 1_000_000_000n * BigInt(max)).toBe(true)
+    const mornings = [...days, nextTradingDay(days[days.length - 1]!)]
+    let den = BigInt(big.poolCents)
+    mornings.forEach((m, i) => {
+      const b = step(m)
+      if (i > 0 && i % 5 === 0) den = 1_000_000_000n * BigInt(b.cashCents)
+      if (i > 0) expect(b.t.den).toBe(den)
+    })
+    expect(den).toBeLessThanOrEqual(1_000_000_000n * BigInt(big.poolCents))
+    expect(den).toBeGreaterThan(BigInt(big.poolCents))
   })
 
   describe('no cash left', () => {
