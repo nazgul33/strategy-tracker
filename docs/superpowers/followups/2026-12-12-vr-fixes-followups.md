@@ -104,9 +104,11 @@ Web, `apps/web/src/i18n/ko.json` (new, unless marked changed):
 - `vr.confirmAllSuperseded`: "같은 날짜와 매수/매도 구분을 더 최신 스크린샷이 다루고 있어 대기로 남긴 이전 스크린샷의 체결: {n}건."
 - `vr.confirmAllOutsideCycle`: "현재 사이클 시작일 이전이라 대기로 남긴 체결: {n}건."
 - `vr.confirmAllFuture`: "오늘 이후 날짜라 대기로 남긴 체결: {n}건."
-- `vr.confirmAllNothing`: "모두 확인으로 기록할 수 있는 대기 체결이 없어 기록할 항목이 없습니다."
+- `vr.confirmAllNothing`: "모두 확인으로 기록할 수 있는 대기 체결이 없습니다."
 - `vr.confirmAllOrderPrice`: "주문단가 {price}"
-- `vr.cycleDrift`: "이 사이클은 {open}주로 시작했습니다. 장부는 사이클 자체 체결을 제외하고 지금 {expected}주입니다. 남은 사다리는 시작 수량을 기준으로 유지됩니다."
+- `vr.cycleDrift`: "이 사이클은 {open}주로 시작했습니다. 장부는 사이클 자체 체결을 제외하고 지금 {expected}주입니다. 남은 사다리는 시작 수량을 기준으로 유지되며, 매도 단계는 보유 수량을 넘지 않도록 제한됩니다."
+- `vr.pendingDateConfirmHint`: "저장하면 이 날짜가 확인됩니다."
+- `vr.confirmAllMaybeBooked`: "응답을 받지 못했지만 모두 확인이 이미 기록되었을 수 있습니다. 아래 목록을 확인하세요."
 - `vr.deleteOpeningFillNote`: "대신 수정하세요. 삭제한 뒤 다시 입력하면 사다리에 포함되어 계산됩니다."
 - `vr.earlierCycleNote` (changed): "저장했습니다. 이 항목은 현재 사이클 시작 전 날짜이므로 이전 사이클의 V 값은 다시 계산되지 않으며, 현재 사이클의 사다리는 시작 수량을 기준으로 유지됩니다."
 - `vrErr.invalid-order-price`: "주문단가는 $0 초과, 소수점 4자리 이하로 입력하거나 비워 두세요."
@@ -116,7 +118,7 @@ Web, `apps/web/src/i18n/ko.json` (new, unless marked changed):
 - Removed (unused since the Confirm-all rework): `vr.confirmAllLeftDuplicates`, `vr.confirmAllRefusedHead`, `vr.confirmAllRefusedRow`.
 
 Telegram, `packages/telegram/src/i18n-capture.ts`, `packages/telegram/src/i18n-vr.ts` and `packages/telegram/src/i18n-split-holds.ts` (new, unless marked changed):
-- `capture-requeued`: "서버가 멈췄을 때 읽고 있던 스크린샷이 대기열로 돌아왔습니다 ({n}건). 다시 묻겠습니다."
+- `capture-requeued`: "서버가 멈췄을 때 읽고 있던 스크린샷이 대기열로 돌아왔습니다 ({n}건). 다시 읽겠습니다. 런을 지정하지 않은 스크린샷은 전략을 먼저 다시 묻겠습니다."
 - `vr-cycle-held-queued`: "{name}  {ticker} — 이 런의 스크린샷이 대기열에 있고 읽는 중입니다. 반영될 때까지 사이클 진행을 기다립니다."
 - `vr-cycle-held-overdue`: "사이클 진행 예정일은 {due}였습니다. {reanchor}에도 보류 중이면 보류가 풀린 날부터 일정이 다시 시작되며, 건너뛴 사이클의 입금은 반영되지 않습니다."
 - `vr-cycle-reanchored`: "일정이 오늘부터 다시 시작되었습니다. 다음 사이클은 {next}에 시작합니다."
