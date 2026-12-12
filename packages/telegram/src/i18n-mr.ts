@@ -1,0 +1,61 @@
+import type { MsgEntry } from './i18n'
+
+/** Mean-reversion status, orders, buckets, cancel and sell-attribution texts. */
+export const MR_CATALOG: Record<string, MsgEntry> = {
+  'unknown-run': { en: 'No run with id {id}.', ko: 'id {id}인 런이 없습니다.' },
+  'no-runs': { en: 'No runs yet — start one from the web app.', ko: '아직 런이 없습니다 — 웹 앱에서 시작하세요.' },
+  'status-run-line': { en: 'Run #{id} {ticker}', ko: '런 #{id} {ticker}' },
+  'status-cash': { en: 'Cash: ${amount}', ko: '현금: ${amount}' },
+  'no-orders': { en: 'No orders due on {date}.', ko: '{date}에 만료된 주문이 없습니다.' },
+  'orders-line': { en: '#{id} {kind} {shares} sh @ ${price}', ko: '#{id} {kind} {shares}주 @ ${price}' },
+  'orders-run-missing': { en: 'run #{id}', ko: '런 #{id}' },
+  'bucket-idle': { en: 'Bucket {index}: idle', ko: '버킷 {index}: 유휴' },
+  'bucket-held': { en: 'Bucket {index}: held {shares} sh @ ${price}', ko: '버킷 {index}: {shares}주 보유 @ ${price}' },
+  'bucket-force-sell': { en: 'Bucket {index}: FORCE SELL {shares} sh @ ${price}', ko: '버킷 {index}: 강제 매도 {shares}주 @ ${price}' },
+  'vision-not-configured': { en: 'Vision is not configured — set VISION_BASE_URL and VISION_MODEL.', ko: '비전 설정이 없습니다 — VISION_BASE_URL과 VISION_MODEL을 설정하세요.' },
+  'run-closed-orders-cancelled': { en: '🚫 Run #{id} {ticker} closed. Open orders cancelled here: {count}. Cancel any still live at your broker.', ko: '🚫 런 #{id} {ticker} 종료. 여기서 취소한 미체결 주문: {count}건. 증권사에 아직 남아 있는 주문도 취소하세요.' },
+  'order-cancelled': { en: '🚫 Cancelled: {kind} bucket {bucket} — {reason} ({price})', ko: '🚫 취소: {kind} 버킷 {bucket} — {reason} ({price})' },
+  'sibling-cancelled': { en: '⚠️ Run #{id} {ticker}: cancel bucket {bucket} {leg} (${limit}) at your broker — the other leg already filled, so this order is no longer needed.', ko: '⚠️ 런 #{id} {ticker}: 증권사에서 버킷 {bucket} {leg} (${limit}) 주문을 취소하세요 — 반대편 주문이 이미 체결되어 이 주문은 더 이상 필요하지 않습니다.' },
+  'sibling-cancelled-market': { en: '⚠️ Run #{id} {ticker}: cancel bucket {bucket} {leg} at your broker — the other leg already filled, so this order is no longer needed.', ko: '⚠️ 런 #{id} {ticker}: 증권사에서 버킷 {bucket} {leg} 주문을 취소하세요 — 반대편 주문이 이미 체결되어 이 주문은 더 이상 필요하지 않습니다.' },
+  'buy-removed-cancelled': { en: '⚠️ Run #{id} {ticker}: cancel bucket {bucket} {leg} (${limit}) at your broker — the buy it was placed for was deleted, so this order is no longer needed.', ko: '⚠️ 런 #{id} {ticker}: 증권사에서 버킷 {bucket} {leg} (${limit}) 주문을 취소하세요 — 이 주문의 근거였던 매수 체결이 삭제되어 더 이상 필요하지 않습니다.' },
+  'buy-removed-cancelled-market': { en: '⚠️ Run #{id} {ticker}: cancel bucket {bucket} {leg} at your broker — the buy it was placed for was deleted, so this order is no longer needed.', ko: '⚠️ 런 #{id} {ticker}: 증권사에서 버킷 {bucket} {leg} 주문을 취소하세요 — 이 주문의 근거였던 매수 체결이 삭제되어 더 이상 필요하지 않습니다.' },
+  'leg-sell_loc': { en: 'target', ko: '목표가 매도' },
+  'leg-stop_sell': { en: 'stop', ko: '손절 매도' },
+  'leg-market_sell': { en: 'market sell', ko: '시장가 매도' },
+  'sell-attributed-alt': { en: 'bucket {bucket} {leg} (${limit}, ${distance} away)', ko: '버킷 {bucket} {leg} (${limit}, ${distance} 차이)' },
+  'sell-attributed-alt-order-price': { en: 'bucket {bucket} {leg} (${limit}, ${distance} from the order price)', ko: '버킷 {bucket} {leg} (${limit}, 주문단가와 ${distance} 차이)' },
+  'sell-attributed-alt-limit': { en: 'bucket {bucket} {leg} (${limit}, {legShares} sh)', ko: '버킷 {bucket} {leg} (${limit}, {legShares}주)' },
+  'sell-attributed-alt-market': { en: 'bucket {bucket} {leg}', ko: '버킷 {bucket} {leg}' },
+  'sell-attributed-alt-market-shares': { en: 'bucket {bucket} {leg} ({legShares} sh)', ko: '버킷 {bucket} {leg} ({legShares}주)' },
+  'sell-attributed': {
+    en: 'ℹ️ Run #{id} {ticker}: sell {shares} sh @ ${price} was booked to {chosen}. Also possible: {alts}. {why}',
+    ko: 'ℹ️ 런 #{id} {ticker}: 매도 {shares}주 @ ${price} 체결을 {chosen}에 기록했습니다. 다른 후보: {alts}. {why}',
+  },
+  'sell-attributed-why-order-price': {
+    en: 'More than one order of this type could have filled; the one whose limit is nearest the order price on the screenshot (${orderPrice}) was chosen.',
+    ko: '체결된 주문으로 볼 수 있는 이 유형의 주문이 둘 이상입니다. 스크린샷의 주문단가(${orderPrice})에 지정가가 가장 가까운 주문을 선택했습니다.',
+  },
+  'sell-attributed-why-ordered-shares': {
+    en: 'More than one order of this type could have filled; the one placed for the ordered quantity on the screenshot ({orderedShares} sh) was chosen.',
+    ko: '체결된 주문으로 볼 수 있는 이 유형의 주문이 둘 이상입니다. 스크린샷의 주문수량({orderedShares}주)으로 낸 주문을 선택했습니다.',
+  },
+  'sell-attributed-why-shares': {
+    en: 'More than one order of this type could have filled; the bucket holding exactly {shares} shares was chosen.',
+    ko: '체결된 주문으로 볼 수 있는 이 유형의 주문이 둘 이상입니다. 정확히 {shares}주를 보유한 버킷을 선택했습니다.',
+  },
+  'sell-attributed-why-price': {
+    en: 'More than one order of this type could have filled; the one whose price is nearest the fill price was chosen.',
+    ko: '체결된 주문으로 볼 수 있는 이 유형의 주문이 둘 이상입니다. 가격이 체결가에 가장 가까운 주문을 선택했습니다.',
+  },
+  'sell-attributed-why-older': {
+    en: 'More than one order of this type could have filled and nothing else told them apart; the bucket bought earliest was chosen.',
+    ko: '체결된 주문으로 볼 수 있는 이 유형의 주문이 둘 이상이고 다른 단서로는 구분할 수 없어, 가장 먼저 매수한 버킷을 선택했습니다.',
+  },
+  'cut-loss-immediate': { en: '⚠️ {n} stop trigger(s) already at or above the last close — the stop may fire as soon as it is placed', ko: '⚠️ 손절 발동가 {n}건이 이미 최근 종가 이상입니다 — 주문하자마자 체결될 수 있습니다' },
+  'stop-verb': { en: 'Sell', ko: '매도' },
+  'stop-label': { en: 'trigger', ko: '발동가' },
+  'reason-broker-filled': { en: 'filled elsewhere at broker', ko: '증권사에서 별도 체결' },
+  'reason-strategy-change': { en: 'strategy change', ko: '전략 변경' },
+  'reason-stale-price': { en: 'price no longer valid', ko: '가격 무효화' },
+  'reason-other': { en: 'other', ko: '기타' },
+}
