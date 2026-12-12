@@ -3,7 +3,37 @@ import { Bot } from 'grammy'
 import { t } from './i18n'
 import type { Lang } from './i18n'
 
+export const PHOTO_DOWNLOAD_TIMEOUT_MS = 30_000
+/** Mirrors `MAX_IMAGE_BYTES` in `apps/server/src/domain/capture-image.ts` (the web upload cap); packages never import apps. */
+export const MAX_PHOTO_BYTES = 8 * 1024 * 1024
+
+async function readCapped(res: Response, cap: number): Promise<Buffer> {
+  if (!res.body) {
+    const all = Buffer.from(await res.arrayBuffer())
+    if (all.length > cap) throw new Error('photo too large')
+    return all
+  }
+  const reader = res.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.length
+    if (total > cap) {
+      await reader.cancel().catch(() => {})
+      throw new Error('photo too large')
+    }
+    chunks.push(value)
+  }
+  return Buffer.concat(chunks)
+}
+
 export interface BotDeps {
+  /** The file download's fetch; defaults to the global one. */
+  fetchImpl?: typeof fetch
+  /** The time limit of getFile plus the download; defaults to `PHOTO_DOWNLOAD_TIMEOUT_MS`. */
+  downloadTimeoutMs?: number
   token: string
   allowedChatIds: string[]
   lang?: Lang
@@ -61,12 +91,21 @@ export function createBot(deps: BotDeps): Bot {
     let base64: string
     let mime: string
     try {
-      const file = await ctx.api.getFile(photo.file_id)
+      if ((photo.file_size ?? 0) > MAX_PHOTO_BYTES) throw new Error('photo too large')
+      // One deadline for getFile and the download; grammY types the signal as its own shim.
+      const signal = AbortSignal.timeout(deps.downloadTimeoutMs ?? PHOTO_DOWNLOAD_TIMEOUT_MS)
+      const file = await ctx.api.getFile(photo.file_id, signal as never)
       const url = `https://api.telegram.org/file/bot${deps.token}/${file.file_path}`
-      const res = await fetch(url)
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const buf = await res.arrayBuffer()
-      base64 = Buffer.from(buf).toString('base64')
+      const res = await (deps.fetchImpl ?? fetch)(url, { signal })
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => {})
+        throw new Error(`HTTP ${res.status}`)
+      }
+      if (Number(res.headers.get('content-length') ?? 0) > MAX_PHOTO_BYTES) {
+        await res.body?.cancel().catch(() => {})
+        throw new Error('photo too large')
+      }
+      base64 = (await readCapped(res, MAX_PHOTO_BYTES)).toString('base64')
       // Bot API 9 dropped mime_type from File — photos always arrive as JPEG.
       mime = (file as { mime_type?: string }).mime_type ?? 'image/jpeg'
     } catch (e) {
