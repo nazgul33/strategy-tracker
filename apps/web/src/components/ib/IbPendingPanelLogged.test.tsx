@@ -120,12 +120,14 @@ describe('IbSettingsModal when the changed orders were logged but not delivered'
 
   it('shows ib.settingsSavedLogged when resent and not delivered, and ib.settingsSavedResent when delivered', async () => {
     modal.save.json = NOT_DELIVERED;
+    await modal.type('ibLadderRowsInput', '25');
     await modal.press('Save');
     expect(modal.statusText()).toBe('Settings saved. The changed orders were logged but not delivered to Telegram.');
     modal.stop();
     modal.start();
     modal.save.json = { resent: true, delivered: true };
     await modal.mount();
+    await modal.type('ibLadderRowsInput', '25');
     await modal.press('Save');
     expect(modal.statusText()).toBe('Settings saved. The changed orders were sent to Telegram, replacing the earlier ones.');
   });
@@ -147,6 +149,7 @@ describe('IbSettingsModal tones', () => {
     [{ resent: true, delivered: false }, 'text-warning'],
   ])('the saved note of %j has the tone %s', async (answer, tone) => {
     modal.save.json = answer;
+    await modal.type('ibLadderRowsInput', '25');
     await modal.press('Save');
     const note = document.querySelector('[role="status"]')!;
     expect(note.className).toContain(tone);

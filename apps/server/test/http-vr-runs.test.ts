@@ -203,11 +203,19 @@ describe('POST /api/vr/runs/:id/settings', () => {
     })
   }
 
-  test('an absent field is a 400', async () => {
+  test('a field the body leaves out keeps the stored value, even one another save changed since the form was read', async () => {
     const s = await vrSetup()
     const id = await newVrRun(s)
-    const { g: _g, ...rest } = full
-    expect(await s.req('POST', `/api/vr/runs/${id}/settings`, rest)).toEqual({ status: 400, body: { error: 'invalid g' } })
+    expect(await s.req('POST', `/api/vr/runs/${id}/settings`, { cycleDepositCents: 7_000 })).toEqual({ status: 204, body: null })
+    expect(await s.req('POST', `/api/vr/runs/${id}/settings`, { g: 20 })).toEqual({ status: 204, body: null })
+    expect(s.f.vr.runs[0]).toMatchObject({ g: 20, formula: 'skill', bandPpm: 150_000, spendLimitPpm: 500_000, cycleDepositCents: 7_000 })
+  })
+
+  test('a body with none of the settings is a 400 and changes nothing', async () => {
+    const s = await vrSetup()
+    const id = await newVrRun(s)
+    expect(await s.req('POST', `/api/vr/runs/${id}/settings`, {})).toEqual({ status: 400, body: { error: 'invalid settings' } })
+    expect(s.f.vr.runs[0]).toMatchObject({ g: 10, formula: 'skill' })
   })
 })
 

@@ -33,9 +33,9 @@ export interface IbApi {
   getRun(id: number): Promise<IbRunDetailDto>;
   setStatus(id: number, status: RunStatus): Promise<void>;
   /** What the save would do to the order day's mode; `flip` null (or absent) means nothing to ask. */
-  checkSettings(id: number, s: IbSettingsDto & { costPpm: number }): Promise<IbSettingsCheckDto>;
+  checkSettings(id: number, s: Partial<IbSettingsDto> & { costPpm?: number }): Promise<IbSettingsCheckDto>;
   /** `from` says when a changed reverse threshold applies when the check found a flip: 'now' (resolves `{ resent, delivered }`) or 'next'. A 204 resolves undefined. */
-  saveSettings(id: number, s: IbSettingsDto & { costPpm: number }, from?: 'now' | 'next'): Promise<{ resent: boolean; delivered: boolean } | undefined>;
+  saveSettings(id: number, s: Partial<IbSettingsDto> & { costPpm?: number }, from?: 'now' | 'next'): Promise<{ resent: boolean; delivered: boolean } | undefined>;
   /** Takes back a reverse-threshold change dated after the order day; nothing is sent. */
   takeBackReverseChange(id: number, date: string): Promise<void>;
   /** Newest first. */
@@ -135,7 +135,7 @@ function createBody(input: IbCreateInput): Record<string, unknown> {
 }
 
 // `reverseAboveTenths` and `reverseOnPrice` go only when given (null clears the threshold); `reverseFrom` only when the owner chose.
-function settingsBody(s: IbSettingsDto & { costPpm: number }, from?: 'now' | 'next'): Record<string, unknown> {
+function settingsBody(s: Partial<IbSettingsDto> & { costPpm?: number }, from?: 'now' | 'next'): Record<string, unknown> {
   const body: Record<string, unknown> = Object.fromEntries(SETTING_KEYS.filter((key) => s[key] !== undefined).map((key) => [key, s[key]]));
   if (from !== undefined) body.reverseFrom = from;
   return body;

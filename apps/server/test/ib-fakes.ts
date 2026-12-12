@@ -104,7 +104,7 @@ export function makeIbFakes(opts: {
       const r = runs.find((x) => x.id === id)
       if (r) { r.status = status; r.holdReason = holdReason; if (status === 'closed' && closedOn !== undefined) r.closedOn ??= closedOn }
     },
-    async updateSettings(id: number, v: IbSettings, costPpm: number, rewrite?: IbReverseRewrite) {
+    async updateSettings(id: number, v: IbSettings, costPpm: number | undefined, rewrite?: IbReverseRewrite) {
       const r = runs.find((x) => x.id === id)
       if (rewrite !== undefined) {
         if (rewrite.runId !== id) throw new Error(`ib reverse rewrite for run ${rewrite.runId} was given with the settings of run ${id}`)
@@ -114,14 +114,15 @@ export function makeIbFakes(opts: {
       Object.assign(r, {
         splits: v.splits, poolCents: v.poolCents, volatilityPpm: v.volatilityPpm, compounding: v.compounding, takeProfitPpm: v.takeProfitPpm,
         takeProfitType: v.takeProfitType, acceptancePpm: v.acceptancePpm, firstBigPpm: v.firstBigPpm, midBigPpm: v.midBigPpm,
-        ladderCoverPpm: v.ladderCoverPpm, ladderMaxRows: v.ladderMaxRows, costPpm,
+        ladderCoverPpm: v.ladderCoverPpm, ladderMaxRows: v.ladderMaxRows,
+        ...(costPpm === undefined ? {} : { costPpm }),
       })
       if (v.reverseAboveTenths === null) delete r.reverseAboveTenths
       else if (v.reverseAboveTenths !== undefined) r.reverseAboveTenths = v.reverseAboveTenths
       if (v.reverseOnPrice === false) delete r.reverseOnPrice
       else if (v.reverseOnPrice === true) r.reverseOnPrice = true
       const latest = cycles.filter((c) => c.runId === id).sort((a, b) => b.seq - a.seq)[0]
-      if (latest) latest.costPpm = costPpm
+      if (latest && costPpm !== undefined) latest.costPpm = costPpm
       if (rewrite !== undefined) reverse.applyRewrite(rewrite)
     },
   } satisfies IbRunRepo

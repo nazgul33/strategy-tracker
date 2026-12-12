@@ -37,6 +37,7 @@ const ROWS: Row[] = [
   ['getRun', (a) => a.getRun(5), undefined, '/api/vr/runs/5'],
   ['setStatus', (a) => a.setStatus(5, 'paused'), 'PATCH', '/api/vr/runs/5', { status: 'paused' }],
   ['saveSettings', (a) => a.saveSettings(5, SETTINGS), 'POST', '/api/vr/runs/5/settings', SETTINGS],
+  ['saveSettings, one field', (a) => a.saveSettings(5, { g: 20 }), 'POST', '/api/vr/runs/5/settings', { g: 20 }],
   ['listCycles', (a) => a.listCycles(5), undefined, '/api/vr/runs/5/cycles'],
   ['listFills', (a) => a.listFills(5), undefined, '/api/vr/runs/5/fills'],
   ['addFill', (a) => a.addFill(5, FILL), 'POST', '/api/vr/runs/5/fills', { side: 'buy', shares: 3, price: '45.15', fee: '0.09', filledOn: '2026-12-08' }],

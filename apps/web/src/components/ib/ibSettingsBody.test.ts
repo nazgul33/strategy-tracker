@@ -11,16 +11,26 @@ const formOf = (stored = STORED, over: Partial<IbModalForm> = {}): IbModalForm =
   reverseOnPrice: stored.reverseOnPrice === true,
   ...over,
 });
-const make = (over: Partial<IbModalForm> = {}, stored: IbSettingsDto = STORED) =>
-  settingsBody({ form: formOf(stored, over), stored, currentSplits: stored.splits, cost: '0.07' });
+const make = (over: Partial<IbModalForm> = {}, stored: IbSettingsDto = STORED, cost = '0.07') =>
+  settingsBody({ form: formOf(stored, over), stored, storedCostPpm: 700, currentSplits: stored.splits, cost });
 
 describe('settingsBody', () => {
-  it('an unchanged form is the stored settings and the fee rate, with no reverse key', () => {
-    expect(make()).toEqual({ body: { ...IB_SETTINGS, costPpm: 700 } });
+  it('an unchanged form has nothing to send', () => {
+    expect(make()).toEqual({ unchanged: true });
+  });
+
+  it('a form that changed one field sends only that field', () => {
+    expect(make({ volatility: '12' })).toEqual({ body: { volatilityPpm: 120_000 } });
+    expect(make({ pool: '25000', compounding: !STORED.compounding })).toEqual({ body: { poolCents: 2_500_000, compounding: !STORED.compounding } });
+  });
+
+  it('sends the fee rate only when it differs from the stored one', () => {
+    expect(make({}, STORED, '0.100')).toEqual({ body: { costPpm: 1000 } });
+    expect(make({ volatility: '12' }, STORED, '0.07')).not.toHaveProperty('body.costPpm');
   });
 
   it('sends reverseAboveTenths only when changed (null when emptied)', () => {
-    expect(make({ reverseAbove: '17.4' })).toEqual({ body: { ...IB_SETTINGS, costPpm: 700, reverseAboveTenths: 174 } });
+    expect(make({ reverseAbove: '17.4' })).toEqual({ body: { reverseAboveTenths: 174 } });
     const stored = { ...STORED, reverseAboveTenths: 174 };
     const same = make({}, stored);
     expect('body' in same && 'reverseAboveTenths' in same.body).toBe(false);
@@ -47,11 +57,11 @@ describe('settingsBody', () => {
   });
 
   it('refuses a changed threshold that does not fit the current cycle, and a bad fee rate', () => {
-    expect(settingsBody({ form: formOf(STORED, { splits: 40, reverseAbove: '30' }), stored: STORED, currentSplits: 20, cost: '0.07' })).toEqual({
+    expect(settingsBody({ form: formOf(STORED, { splits: 40, reverseAbove: '30' }), stored: STORED, storedCostPpm: 700, currentSplits: 20, cost: '0.07' })).toEqual({
       errorKey: 'ib.invalidReverseAboveCycle',
       params: { splits: 20 },
     });
     expect(make({ pool: '' })).toEqual({ errorKey: 'ib.invalidPool' });
-    expect(settingsBody({ form: formOf(), stored: STORED, currentSplits: 20, cost: 'x' })).toEqual({ errorKey: 'runInvalidCostPpm' });
+    expect(settingsBody({ form: formOf(), stored: STORED, storedCostPpm: 700, currentSplits: 20, cost: 'x' })).toEqual({ errorKey: 'runInvalidCostPpm' });
   });
 });

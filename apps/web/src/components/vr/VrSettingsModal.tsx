@@ -7,7 +7,7 @@ import { errorText } from '../../errortext';
 import { centsToUsdText } from '../../format';
 import { useT } from '../../i18n';
 import { Button, ErrorNote, Field, Input, Modal, Select } from '../ui';
-import { formulaLabelKey, parseVrSettingsText, ppmInputText } from './vrText';
+import { changedVrSettings, formulaLabelKey, parseVrSettingsText, ppmInputText } from './vrText';
 
 const FORMULAS: VrFormula[] = ['skill', 'basic'];
 
@@ -31,9 +31,14 @@ export function VrSettingsModal({ run, onClose, onSaved }: { run: VrRunDto; onCl
       setError(t(parsed.errorKey));
       return;
     }
+    const changed = changedVrSettings(parsed.settings, s);
+    if (Object.keys(changed).length === 0) {
+      setError(t('settingsUnchanged'));
+      return;
+    }
     setBusy(true);
     try {
-      await vrApi.saveSettings(run.id, parsed.settings);
+      await vrApi.saveSettings(run.id, changed);
       setSaved(true);
       onSaved();
     } catch (err) {

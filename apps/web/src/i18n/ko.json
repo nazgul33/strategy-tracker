@@ -1132,6 +1132,7 @@
   "settingsSave": "설정 저장",
   "settingsSaved": "설정이 저장되었습니다.",
   "settingsTitle": "설정",
+  "settingsUnchanged": "바뀐 설정이 없어 아무것도 보내지 않았습니다.",
   "settingsVisionApiKey": "Vision API 키",
   "settingsVisionApiKeySet": "키가 저장되어 있습니다. 그대로 두려면 비워 두세요.",
   "settingsVisionBaseUrl": "Vision API 베이스 URL",

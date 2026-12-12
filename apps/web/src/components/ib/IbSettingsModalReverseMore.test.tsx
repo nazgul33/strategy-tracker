@@ -98,9 +98,10 @@ describe('IbSettingsModal reverse threshold, more', () => {
 
     await mount(withBox(true));
     expect(inputByTestId('ibReverseOnPrice').checked).toBe(true);
+    await type('ibVolatilityInput', '25');
     await press('Save');
     expect('reverseOnPrice' in (calls[2]!.body as object)).toBe(false);
-    expect(calls[2]!.body).toEqual(BASE_BODY);
+    expect(calls[2]!.body).toEqual({ volatilityPpm: 250_000 });
 
     await mount(withBox(true));
     await tick();

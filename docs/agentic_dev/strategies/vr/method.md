@@ -24,8 +24,8 @@ One transaction writes the `strategy_runs` row (strategy key `value-rebalancing`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Starting a run)
 
 ## Changing the settings
-`POST /api/vr/runs/:id/settings` takes all five settings (`g`, `formula`, `bandPpm`, `spendLimitPpm`, `cycleDepositCents`, checked in that order with the ranges above and no default: an absent one is 400 `invalid <field>`) and writes them on `vr_runs` under the run lock. A cycle stores its own band, budget, lots, G, formula and deposit when it opens, so a change applies from the next cycle that opens. A closed run refuses it with 409 `run-closed` ([writes take the run lock; a closed run refuses them](books.md#writes-take-the-run-lock-a-closed-run-refuses-them)); the web's button: [the settings fields and dialog](web.md#the-settings-fields-and-dialog).
-- Code: `apps/server/src/domain/vr/runs.ts` (`parseVrSettings`, `updateVrSettings`), `apps/server/src/http/routes/vr.ts` (`vrRouter`)
+`POST /api/vr/runs/:id/settings` takes any of the five settings (`g`, `formula`, `bandPpm`, `spendLimitPpm`, `cycleDepositCents`, checked in that order with the ranges above), merges them under the run lock over the stored ones (a field left out keeps its value; none given is 400 `invalid settings`) and writes the five on `vr_runs`. A cycle stores its own band, budget, lots, G, formula and deposit when it opens, so a change applies from the next cycle that opens. A closed run refuses it with 409 `run-closed` ([writes take the run lock; a closed run refuses them](books.md#writes-take-the-run-lock-a-closed-run-refuses-them)); the web's button: [the settings fields and dialog](web.md#the-settings-fields-and-dialog).
+- Code: `apps/server/src/domain/vr/runs.ts` (`parseVrSettings`, `patchVrSettings`), `apps/server/src/http/routes/vr.ts` (`vrRouter`)
 - Tests: `apps/server/test/http-vr-runs.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Each cycle)
 

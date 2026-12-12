@@ -94,9 +94,9 @@ export function getIbRepos(db: Db): IbRepos {
           ...(v.reverseAboveTenths === undefined ? {} : { reverseAboveTenths: v.reverseAboveTenths }),
           ...(v.reverseOnPrice === undefined ? {} : { reverseOnPrice: v.reverseOnPrice }),
         }).where(eq(s.ibRuns.runId, id))
-        await tx.update(s.strategyRuns).set({ costPpm }).where(eq(s.strategyRuns.id, id))
+        if (costPpm !== undefined) await tx.update(s.strategyRuns).set({ costPpm }).where(eq(s.strategyRuns.id, id))
         const latest = await tx.select({ id: s.ibCycles.id }).from(s.ibCycles).where(eq(s.ibCycles.runId, id)).orderBy(desc(s.ibCycles.seq)).limit(1)
-        if (latest[0]) await tx.update(s.ibCycles).set({ costPpm }).where(eq(s.ibCycles.id, latest[0].id))
+        if (costPpm !== undefined && latest[0]) await tx.update(s.ibCycles).set({ costPpm }).where(eq(s.ibCycles.id, latest[0].id))
         if (rewrite !== undefined) await rewriteReverseChanges(tx, id, rewrite)
       })
     },

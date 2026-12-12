@@ -27,9 +27,10 @@ function intIn(field: string, v: unknown, min: number, max: number): number {
 
 const present = (v: unknown) => v !== undefined
 
-/** Create applies defaults for absent fields; a settings update (`withDefaults` false) requires all five. */
-export function parseVrSettings(body: any, withDefaults: boolean): VrSettings {
-  const pick = (k: keyof VrSettings) => (present(body?.[k]) || !withDefaults ? body?.[k] : DEFAULT_VR_SETTINGS[k])
+/** Create applies defaults for absent fields; with `withDefaults` false (and no `base`) every one of the five is required. */
+export function parseVrSettings(body: any, withDefaults: boolean, base?: VrSettings): VrSettings {
+  const fallback = base ?? (withDefaults ? DEFAULT_VR_SETTINGS : null)
+  const pick = (k: keyof VrSettings) => (present(body?.[k]) || fallback === null ? body?.[k] : fallback[k])
   const g = intIn('g', pick('g'), 1, 1000)
   const formula = pick('formula')
   if (formula !== 'basic' && formula !== 'skill') throw new VrBadInput('formula')
@@ -73,13 +74,20 @@ export async function setVrStatus(
   })
 }
 
-/** False when the run does not exist. */
-export function updateVrSettings(repo: Pick<VrRunRepo, 'get' | 'updateSettings'>, id: number, s: VrSettings): Promise<boolean> {
+const VR_KEYS: (keyof VrSettings)[] = ['g', 'formula', 'bandPpm', 'spendLimitPpm', 'cycleDepositCents']
+
+/**
+ * A settings update that names only what changes: under the run lock the body is merged over the stored run, so a field the body leaves out
+ * keeps its stored value. A body carrying none of the five is VrBadInput('settings'). False when the run does not exist.
+ */
+export function patchVrSettings(repo: Pick<VrRunRepo, 'get' | 'updateSettings'>, id: number, body: unknown): Promise<boolean> {
   return withRunLock(id, async () => {
     const run = await repo.get(id)
     if (!run) return false
     requireOpenVrRun(run)
-    await repo.updateSettings(id, s)
+    if (!VR_KEYS.some((k) => present((body as any)?.[k]))) throw new VrBadInput('settings')
+    const stored = { g: run.g, formula: run.formula, bandPpm: run.bandPpm, spendLimitPpm: run.spendLimitPpm, cycleDepositCents: run.cycleDepositCents }
+    await repo.updateSettings(id, parseVrSettings(body, false, stored))
     return true
   })
 }

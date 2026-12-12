@@ -90,10 +90,12 @@ export function IbSettingsModal({
         reverseOnPrice,
       },
       stored: s,
+      storedCostPpm: run.costPpm,
       currentSplits,
       cost,
     });
     if ('errorKey' in made) return setError(t(made.errorKey, made.params));
+    if ('unchanged' in made) return setError(t('settingsUnchanged'));
     const { body } = made;
     if (run.status !== 'active') return guarded(() => persist(body));
     await guarded(async () => {

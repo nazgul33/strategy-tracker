@@ -85,6 +85,24 @@ describe('checkIbSettings', () => {
     expect(f.ib.cycles[0]!.costPpm).toBe(0)
   })
 
+  test('a check without a fee rate previews the latest cycle at its own rate, as the save leaves it', async () => {
+    const f = makeFakes()
+    const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', '2026-12-01'))
+    await ibFill(f, runId, 'buy', 150, 100_000n, '2026-12-03')
+    await seedCloses(f, 'TQQQ', [['2026-12-07', 100_000n]])
+    await f.repos.ibDayLogRepo.insert({
+      runId, tradeDate: '2026-12-07', kind: 'morning', engineVersion: 3, explainJson: '[]', stateJson: JSON.stringify({ cycleSeq: 1 }),
+      ordersJson: JSON.stringify([orderDto(order('buy', 'loc', 'main', 100_000n, 40))]),
+    })
+    f.ib.cycles[0]!.costPpm = 700
+    const run = (await f.repos.ibRunRepo.get(runId))!
+    expect(run.costPpm).toBe(0)
+    // the cycle's own 700 already makes the day reverse: a save with no fee rate leaves it so, one that writes 0 leaves reverse mode
+    expect(await checkIbSettings(run, base(), undefined, { repos: f.repos, now: AM })).toMatchObject({ flip: null, reverseDay: 1 })
+    expect(await checkIbSettings(run, base(), 0, { repos: f.repos, now: AM })).toMatchObject({ flip: 'leaves' })
+    expect(f.ib.cycles[0]!.costPpm).toBe(700)
+  })
+
   test('deferrable: a fee-only flip is false even with a threshold in the body that is not what flips it; a threshold-only flip is true', async () => {
     const f = makeFakes()
     const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', '2026-12-01'))

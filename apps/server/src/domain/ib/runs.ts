@@ -85,6 +85,30 @@ export function parseIbSettings(body: any, defaults: IbSettings | null): { setti
   }
 }
 
+const SETTING_KEYS = [
+  'splits', 'poolCents', 'volatilityPpm', 'takeProfitPpm', 'takeProfitType', 'acceptancePpm', 'firstBigPpm', 'midBigPpm', 'ladderCoverPpm',
+  'ladderMaxRows', 'compounding', 'reverseAboveTenths', 'reverseOnPrice', 'costPpm',
+] as const
+
+/**
+ * A settings body over a stored run: a field the body leaves out keeps the run's value, the fee rate included (`costPpm` undefined: it is not
+ * written). The two reverse keys stay absent unless the body has them, so a body without them never moves a change row. A body carrying none
+ * of the settings is IbBadInput('settings').
+ */
+export function parseIbSettingsPatch(body: any, run: IbRunRow): { settings: IbSettings; costPpm: number | undefined } {
+  if (!SETTING_KEYS.some((k) => present(body?.[k]))) throw new IbBadInput('settings')
+  const { reverseAboveTenths: _t, reverseOnPrice: _p, ...kept } = run
+  return parseIbSettings(body, defaultsOf(kept))
+}
+
+function defaultsOf(r: IbSettings): IbSettings {
+  return {
+    splits: r.splits, poolCents: r.poolCents, volatilityPpm: r.volatilityPpm, takeProfitPpm: r.takeProfitPpm, takeProfitType: r.takeProfitType,
+    acceptancePpm: r.acceptancePpm, firstBigPpm: r.firstBigPpm, midBigPpm: r.midBigPpm, ladderCoverPpm: r.ladderCoverPpm,
+    ladderMaxRows: r.ladderMaxRows, compounding: r.compounding,
+  }
+}
+
 export function parseIbCreate(body: any, defaultCostPpm: number, today: ISODate): NewIbRun {
   if (!nonEmpty(body?.name) || body.name.length > MAX_NAME) throw new IbBadInput('name')
   if (!nonEmpty(body?.ticker) || body.ticker.length > MAX_TICKER) throw new IbBadInput('ticker')
@@ -192,29 +216,42 @@ export interface IbSettingsSaved {
 export function updateIbSettings(
   runId: number, s: IbSettings, costPpm: number, deps: IbPlanDeps, choice?: IbReverseFrom,
 ): Promise<IbSettingsSaved | null> {
-  return withRunLock(runId, async () => {
-    const run = await deps.repos.ibRunRepo.get(runId)
-    if (!run) return null
-    refuseClosed(run)
-    // the run is not closed here (`refuseClosed`), so the order day is the day it works with
-    const target = orderDay(deps.now)
-    const planned = choice === undefined ? null : await readForPlan(run, deps)
-    const { parts, cycle, morning, waiting } = planned ?? (await ensureCycle(run, deps.repos, target))
-    const honoured = planned !== null && reverseChoiceApplies(planned)
-    const carried = carriedOf(s)
-    const resolved = carried.tenths !== undefined ? carried.tenths : (run.reverseAboveTenths ?? null)
-    checkReverseFits(resolved, [cycle.splits, s.splits])
-    // A cycle that has ended with no funds is never touched: the next one opens with the run's values, which this save sets. One that waits
-    // to be settled may go on (settled as not filled), so it gets the rows.
-    const day = honoured && choice === 'next-day' ? nextTradingDay(target) : target
-    const rows = (carried.tenths !== undefined || carried.onPrice !== undefined) && (morning.kind !== 'cycle-ended' || waiting) ? withChange(parts, cycle, day, carried) : null
-    const rewrite = rows === null ? undefined : { runId, cycleId: cycle.id, from: day, rows }
-    // With a rewrite the run holds what its last row says, so that the run's values and the replay never drift apart.
-    const last = rows?.[rows.length - 1]
-    const { reverseAboveTenths: _t, reverseOnPrice: _p, ...rest } = s
-    const stored = last !== undefined ? { reverseAboveTenths: last.reverseAboveTenths, reverseOnPrice: last.reverseOnPrice }
-      : { ...(carried.tenths !== undefined ? { reverseAboveTenths: carried.tenths } : {}), ...(carried.onPrice !== undefined ? { reverseOnPrice: carried.onPrice } : {}) }
-    await deps.repos.ibRunRepo.updateSettings(runId, { ...rest, ...stored }, costPpm, rewrite)
-    return { honoured, changeOn: rewrite === undefined ? null : day }
-  })
+  return withRunLock(runId, () => writeLocked(runId, () => ({ settings: s, costPpm }), deps, choice))
+}
+
+/**
+ * `updateIbSettings` for a body that names only what changes: under the run lock the body is merged over the stored run
+ * (`parseIbSettingsPatch`), so a stale form never puts back a value another save has changed. A body with no cost leaves the fee rates alone.
+ */
+export function patchIbSettings(runId: number, body: unknown, deps: IbPlanDeps, choice?: IbReverseFrom): Promise<IbSettingsSaved | null> {
+  return withRunLock(runId, () => writeLocked(runId, (run) => parseIbSettingsPatch(body, run), deps, choice))
+}
+
+async function writeLocked(
+  runId: number, parse: (run: IbRunRow) => { settings: IbSettings; costPpm: number | undefined }, deps: IbPlanDeps, choice?: IbReverseFrom,
+): Promise<IbSettingsSaved | null> {
+  const run = await deps.repos.ibRunRepo.get(runId)
+  if (!run) return null
+  refuseClosed(run)
+  const { settings: s, costPpm } = parse(run)
+  // the run is not closed here (`refuseClosed`), so the order day is the day it works with
+  const target = orderDay(deps.now)
+  const planned = choice === undefined ? null : await readForPlan(run, deps)
+  const { parts, cycle, morning, waiting } = planned ?? (await ensureCycle(run, deps.repos, target))
+  const honoured = planned !== null && reverseChoiceApplies(planned)
+  const carried = carriedOf(s)
+  const resolved = carried.tenths !== undefined ? carried.tenths : (run.reverseAboveTenths ?? null)
+  checkReverseFits(resolved, [cycle.splits, s.splits])
+  // A cycle that has ended with no funds is never touched: the next one opens with the run's values, which this save sets. One that waits
+  // to be settled may go on (settled as not filled), so it gets the rows.
+  const day = honoured && choice === 'next-day' ? nextTradingDay(target) : target
+  const rows = (carried.tenths !== undefined || carried.onPrice !== undefined) && (morning.kind !== 'cycle-ended' || waiting) ? withChange(parts, cycle, day, carried) : null
+  const rewrite = rows === null ? undefined : { runId, cycleId: cycle.id, from: day, rows }
+  // With a rewrite the run holds what its last row says, so that the run's values and the replay never drift apart.
+  const last = rows?.[rows.length - 1]
+  const { reverseAboveTenths: _t, reverseOnPrice: _p, ...rest } = s
+  const stored = last !== undefined ? { reverseAboveTenths: last.reverseAboveTenths, reverseOnPrice: last.reverseOnPrice }
+    : { ...(carried.tenths !== undefined ? { reverseAboveTenths: carried.tenths } : {}), ...(carried.onPrice !== undefined ? { reverseOnPrice: carried.onPrice } : {}) }
+  await deps.repos.ibRunRepo.updateSettings(runId, { ...rest, ...stored }, costPpm, rewrite)
+  return { honoured, changeOn: rewrite === undefined ? null : day }
 }

@@ -41,10 +41,10 @@ export interface IbRunRepo {
   updateStatus(id: number, status: RunStatus, holdReason: 'split-suspected' | null, closedOn?: ISODate): Promise<void>
   /**
    * One transaction: ib_runs (reverse_above_tenths only when s.reverseAboveTenths !== undefined, reverse_on_price only when s.reverseOnPrice !== undefined),
-   * strategy_runs.cost_ppm, the latest cycle's cost_ppm, and with `rewrite`: the rewrite's cycle has its rows from `rewrite.from` on replaced by
+   * strategy_runs.cost_ppm and the latest cycle's cost_ppm (both only when `costPpm` is given), and with `rewrite`: the rewrite's cycle has its rows from `rewrite.from` on replaced by
    * `rewrite.rows`. No earlier cycle changes.
    */
-  updateSettings(id: number, s: IbSettings, costPpm: number, rewrite?: IbReverseRewrite): Promise<void>
+  updateSettings(id: number, s: IbSettings, costPpm: number | undefined, rewrite?: IbReverseRewrite): Promise<void>
 }
 
 export interface IbCycleRow {

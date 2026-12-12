@@ -8,12 +8,20 @@ import { reverseFitsSplits, reverseInputText } from './reverseText';
 /** The dialog's fields as the inputs hold them, the price-trigger box included. */
 export type IbModalForm = IbSettingsText & { reverseOnPrice: boolean };
 
-export type IbSettingsBody = IbSettingsDto & { costPpm: number };
+/** Only the settings the owner changed; the server keeps every one the body leaves out. */
+export type IbSettingsBody = Partial<IbSettingsDto> & { costPpm?: number };
 
-export type SettingsBodyResult = { body: IbSettingsBody } | { errorKey: string; params?: Record<string, string | number> };
+/** `unchanged`: the form holds what is stored, so nothing is posted. */
+export type SettingsBodyResult = { body: IbSettingsBody } | { unchanged: true } | { errorKey: string; params?: Record<string, string | number> };
 
-export function settingsBody(i: { form: IbModalForm; stored: IbSettingsDto; currentSplits: IbSplits; cost: string }): SettingsBodyResult {
-  const { form, stored, currentSplits, cost } = i;
+export function settingsBody(i: {
+  form: IbModalForm;
+  stored: IbSettingsDto;
+  storedCostPpm: number;
+  currentSplits: IbSplits;
+  cost: string;
+}): SettingsBodyResult {
+  const { form, stored, storedCostPpm, currentSplits, cost } = i;
   // A value left as stored that the new split count cannot hold is named as such, before the generic range message.
   const storedTenths = stored.reverseAboveTenths;
   if (
@@ -35,12 +43,12 @@ export function settingsBody(i: { form: IbModalForm; stored: IbSettingsDto; curr
     return { errorKey: 'ib.invalidReverseAboveCycle', params: { splits: currentSplits } };
   }
   const boxChanged = form.reverseOnPrice !== (stored.reverseOnPrice ?? false);
-  return {
-    body: {
-      ...rest,
-      ...(changed ? { reverseAboveTenths: proposed } : {}),
-      ...(boxChanged ? { reverseOnPrice: form.reverseOnPrice } : {}),
-      costPpm: percentTextToPpm(cost.trim(), 3),
-    },
+  const typedCost = percentTextToPpm(cost.trim(), 3);
+  const body: IbSettingsBody = {
+    ...Object.fromEntries(Object.entries(rest).filter(([key, value]) => value !== stored[key as keyof IbSettingsDto])),
+    ...(changed ? { reverseAboveTenths: proposed } : {}),
+    ...(boxChanged ? { reverseOnPrice: form.reverseOnPrice } : {}),
+    ...(typedCost !== storedCostPpm ? { costPpm: typedCost } : {}),
   };
+  return Object.keys(body).length === 0 ? { unchanged: true } : { body };
 }

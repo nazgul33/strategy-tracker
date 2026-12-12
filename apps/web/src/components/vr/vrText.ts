@@ -53,6 +53,11 @@ export interface VrSettingsText {
 
 export const VR_DEFAULT_SETTINGS_TEXT: VrSettingsText = { g: '10', formula: 'skill', band: '15', spendLimit: '50', deposit: '0' };
 
+/** The fields of `typed` that differ from `stored`: what a settings save sends (the server keeps the rest). Empty: nothing to send. */
+export function changedVrSettings(typed: VrSettingsDto, stored: VrSettingsDto): Partial<VrSettingsDto> {
+  return Object.fromEntries(Object.entries(typed).filter(([key, value]) => value !== stored[key as keyof VrSettingsDto]));
+}
+
 /** The client checks of the five settings fields, in form order; stops at the first failure. */
 export function parseVrSettingsText(s: VrSettingsText): { settings: VrSettingsDto } | { errorKey: string } {
   const gText = s.g.trim();

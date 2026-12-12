@@ -95,7 +95,17 @@ describe('VrSettingsModal', () => {
     expect(document.activeElement).toBe(inputByTestId('vrGInput'));
   });
 
-  it('sends the settings in ppm and cents', async () => {
+  it('sends only the fields that changed, and posts nothing for an untouched form', async () => {
+    await save();
+    expect(calls).toHaveLength(0);
+    expect(alertText()).toBe(lookup('en', 'settingsUnchanged'));
+    await type('vrDepositInput', '50');
+    await save();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toEqual({ method: 'POST', url: '/api/vr/runs/5/settings', body: { cycleDepositCents: 5_000 } });
+  });
+
+  it('sends every field that changed, in ppm and cents', async () => {
     await type('vrBandInput', '12.5');
     await type('vrSpendLimitInput', '0');
     await type('vrDepositInput', '-250');
@@ -135,6 +145,7 @@ describe('VrSettingsModal', () => {
   it('words a server error and keeps the form open', async () => {
     post.status = 400;
     post.json = { error: 'invalid bandPpm' };
+    await type('vrGInput', '20');
     await save();
     expect(alertText()).toBe('The request failed (invalid bandPpm).');
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
@@ -149,6 +160,7 @@ describe('VrSettingsModal', () => {
 
   it('words a network failure and keeps the form open', async () => {
     goOffline('POST', '/settings');
+    await type('vrGInput', '20');
     await save();
     expect(alertText()).toBe(lookup('en', 'errNetwork'));
     expect(inputByTestId('vrGInput')).toBeTruthy();
@@ -156,6 +168,7 @@ describe('VrSettingsModal', () => {
   });
 
   it('shows the saved view with Close after a successful save', async () => {
+    await type('vrGInput', '20');
     await save();
     expect(document.querySelector('[role="status"]')!.textContent).toBe('Settings saved. They apply from the next cycle.');
     expect(saved).toBe(1);

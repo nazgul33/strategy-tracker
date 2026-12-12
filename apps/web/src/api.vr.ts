@@ -27,7 +27,8 @@ export interface VrApi {
   createRun(input: VrCreateInput): Promise<{ id: number }>;
   getRun(id: number): Promise<VrRunDetailDto>;
   setStatus(id: number, status: RunStatus): Promise<void>;
-  saveSettings(id: number, s: VrSettingsDto): Promise<void>;
+  /** Only the fields given are changed; the server keeps the others. */
+  saveSettings(id: number, s: Partial<VrSettingsDto>): Promise<void>;
   listCycles(id: number): Promise<VrCycleDto[]>;
   listFills(id: number): Promise<VrFillDto[]>;
   addFill(id: number, f: VrFillInput, opts?: { idempotencyKey?: string }): Promise<{ id: number }>;
@@ -100,11 +101,11 @@ export function createVrApi(http: Http, opts: { getToken: () => string | null } 
     setStatus: (id, status) => send<unknown>('PATCH', base(id), { status }).then(() => undefined),
     saveSettings: (id, s) =>
       send<unknown>('POST', `${base(id)}/settings`, {
-        g: s.g,
-        formula: s.formula,
-        bandPpm: s.bandPpm,
-        spendLimitPpm: s.spendLimitPpm,
-        cycleDepositCents: s.cycleDepositCents,
+        ...(s.g !== undefined ? { g: s.g } : {}),
+        ...(s.formula !== undefined ? { formula: s.formula } : {}),
+        ...(s.bandPpm !== undefined ? { bandPpm: s.bandPpm } : {}),
+        ...(s.spendLimitPpm !== undefined ? { spendLimitPpm: s.spendLimitPpm } : {}),
+        ...(s.cycleDepositCents !== undefined ? { cycleDepositCents: s.cycleDepositCents } : {}),
       }).then(() => undefined),
     listCycles: (id) => get<VrCycleDto[]>(`${base(id)}/cycles`),
     listFills: (id) => get<VrFillDto[]>(`${base(id)}/fills`),
