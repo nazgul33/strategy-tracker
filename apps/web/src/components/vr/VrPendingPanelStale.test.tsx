@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
+import { holdNext } from '../../testing/holdFetch';
 import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { VR_PENDING } from '../../testing/vr';
@@ -45,8 +46,8 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
   const btn = (id: string) => elementByTestId(id) as HTMLButtonElement;
   const panelError = () => byId('vrPendingPanelError')?.textContent ?? null;
 
-  const mount = async () => {
-    await act(async () => root.render(d(VrPendingPanel, { runId: 5, costPpm: 700, onChanged: () => (changed += 1) })));
+  const mount = async (refreshKey?: number) => {
+    await act(async () => root.render(d(VrPendingPanel, { runId: 5, costPpm: 700, onChanged: () => (changed += 1), refreshKey })));
     await h.flush();
   };
 
@@ -57,6 +58,7 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
     reject.json = undefined;
     put.json = undefined;
     list.json = VR_PENDING;
+    list.status = 200;
     changed = 0;
     gets = 0;
     calls = installFetchStub([
@@ -66,6 +68,9 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
       put,
       {
         url: '/pending',
+        get status() {
+          return list.status;
+        },
         get json() {
           gets += 1;
           return list.json;
@@ -196,5 +201,45 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
     await h.clickId('vrPendingConfirmAll');
     expect(panelError()).not.toBeNull();
     expect(container.textContent).toContain('No screenshot fills are waiting.');
+  });
+
+  it('two clicks before the page has drawn the first send one request', async () => {
+    await act(async () => {
+      btn('vrPendingConfirm-31').click();
+      btn('vrPendingConfirm-31').click();
+    });
+    await h.flush();
+    expect(calls.filter((c) => c.method === 'POST' && c.url.endsWith('/confirm'))).toHaveLength(1);
+  });
+
+  it('while a re-read started by refreshKey runs, every row button and Confirm all are disabled', async () => {
+    await mount(0);
+    const held = holdNext('GET', '/pending');
+    await mount(1);
+    for (const id of [31, 32, 33, 34]) {
+      for (const kind of ['Confirm', 'Reject', 'Edit']) expect(btn(`vrPending${kind}-${id}`).disabled).toBe(true);
+    }
+    expect(btn('vrPendingConfirmAll').disabled).toBe(true);
+    await act(async () => held.release());
+    await h.flush();
+    expect(btn('vrPendingConfirm-32').disabled).toBe(false);
+    expect(btn('vrPendingEdit-32').disabled).toBe(false);
+    expect(btn('vrPendingConfirmAll').disabled).toBe(false);
+  });
+
+  it('a failed Confirm all whose re-read also fails shows the maybe-booked warning beside the list error and Retry', async () => {
+    confirmAll.status = 500;
+    confirmAll.json = { error: 'boom' };
+    list.status = 500;
+    list.json = { error: 'boom' };
+    await h.clickId('vrPendingConfirmAll');
+    expect(panelError()).toBe(`${SERVER_ERROR} Some rows may have been booked before this failed. Check the list below.`);
+    expect(h.findButton('Retry')).toBeDefined();
+    expect(container.querySelector('table')).toBeNull();
+    list.status = 200;
+    list.json = VR_PENDING;
+    await h.click('Retry');
+    expect(rows()).toHaveLength(4);
+    expect(h.findButton('Retry')).toBeUndefined();
   });
 });

@@ -133,6 +133,17 @@ describe('VrPendingPanel', () => {
     expect(btn('vrPendingReject-34').disabled).toBe(false);
   });
 
+  it('the disabled Confirm of a row dated after today is described by its hint, and row buttons are named by their row', () => {
+    const hint = byId('vrPendingFutureHint-34')!;
+    expect(hint.id).not.toBe('');
+    expect(btn('vrPendingConfirm-34').disabled).toBe(true);
+    expect(btn('vrPendingConfirm-34').getAttribute('aria-describedby')).toBe(hint.id);
+    expect(btn('vrPendingConfirm-31').getAttribute('aria-describedby')).toBeNull();
+    expect(btn('vrPendingEdit-31').getAttribute('aria-label')).toBe('Edit: Buy 3 @ $44.39 on 2026-12-08');
+    expect(btn('vrPendingConfirm-31').getAttribute('aria-label')).toBe('Confirm: Buy 3 @ $44.39 on 2026-12-08');
+    expect(btn('vrPendingReject-33').getAttribute('aria-label')).toBe('Reject: Sell 2 @ $61.10 on 2026-12-09');
+  });
+
   it('shows the empty note and keeps Confirm all disabled for an empty list', async () => {
     list.json = [];
     await act(async () => root.render(null));

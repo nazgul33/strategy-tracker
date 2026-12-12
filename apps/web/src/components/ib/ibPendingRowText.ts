@@ -2,9 +2,9 @@
 import type { IbPendingDto, IbPendingLabel, IbPendingOrderDto } from '../../api.ib.pending.types';
 import type { IbAssumedDayDto, IbAssumedRowDto } from '../../api.ib.types';
 import type { Translate } from '../../errortext';
-import { isoDate, priceUsd } from '../../format';
+import { priceUsd } from '../../format';
 import type { BadgeTone } from '../../viewmodels';
-import { readPriceUsd } from '../vr/vrText';
+import { pendingFillText as fillText } from '../pending/pendingText';
 import { assumedOutcomeText } from './ibAssumedText';
 import { orderTypeText, rowKindText } from './ibText';
 
@@ -52,14 +52,9 @@ export function orderLineText(t: Translate, order: OrderFields): string {
 export const pendingOutcomeText = (t: Translate, order: IbPendingOrderDto & { outcome: NonNullable<IbPendingOrderDto['outcome']> }): string =>
   assumedOutcomeText(t, order);
 
-/** A fill as the confirm-all summary names it: side, shares, price (as read) and date. */
+/** A fill as the confirm-all summary and the row's buttons name it: side, shares, price (as read) and date. */
 export const pendingFillText = (t: Translate, row: Pick<IbPendingDto, 'side' | 'shares' | 'price' | 'filledOn'>): string =>
-  t('ib.pendingRows.fillLine', {
-    side: t(row.side === 'buy' ? 'orderSideBuy' : 'orderSideSell'),
-    shares: row.shares,
-    price: readPriceUsd(row.price),
-    date: isoDate(row.filledOn),
-  });
+  fillText(t, row, 'ib.pendingRows.fillLine');
 
 const sameOrder = (a: Pick<IbAssumedRowDto, 'side' | 'kind' | 'price' | 'shares'>, b: OrderFields): boolean =>
   a.side === b.side && a.kind === b.kind && a.price === b.price && a.shares === b.shares;

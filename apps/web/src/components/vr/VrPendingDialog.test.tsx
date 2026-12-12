@@ -47,7 +47,7 @@ describe('VrPendingDialog', () => {
           row,
           onClose: () => saved.push('close'),
           onSaved: () => saved.push('saved'),
-          onStale: () => saved.push('stale'),
+          onStale: (message?: string) => saved.push(message === undefined ? 'stale' : `stale:${message}`),
         }),
       ),
     );
@@ -168,16 +168,20 @@ describe('VrPendingDialog', () => {
     expect(saved).toEqual([]);
   });
 
-  it('words a 409 vr-not-pending', async () => {
+  it('words a 409 vr-not-pending, closes at once and hands the reason to the panel', async () => {
     put.status = 409;
     put.json = { error: 'vr-not-pending' };
     await mount();
     await h.submit();
-    expect(h.errorText()).toBe('This fill is no longer waiting: it was already confirmed or rejected.');
-    expect(h.dialogOpen()).toBe(true);
-    expect(saved).toEqual([]);
-    await h.click('Cancel');
-    expect(saved).toEqual(['stale', 'close']);
+    expect(saved).toEqual(['stale:This fill is no longer waiting: it was already confirmed or rejected.', 'close']);
+  });
+
+  it('gives the error the alert role', async () => {
+    put.status = 422;
+    put.json = { error: 'invalid-price' };
+    await mount();
+    await h.submit();
+    expect(document.querySelector('[data-testid="error"]')!.getAttribute('role')).toBe('alert');
   });
 
   it('words a 409 split-held as a refusal: stays open and closing does not report a stale row', async () => {

@@ -5,6 +5,7 @@ import type { IbConfirmAllResult, IbPendingDto } from '../../api.ib.pending.type
 import { errorText } from '../../errortext';
 import { isoDate } from '../../format';
 import { useT } from '../../i18n';
+import { ConfirmAllSummary } from '../pending/ConfirmAllSummary';
 import { pendingFillText } from './ibPendingRowText';
 import { resentText } from './ibText';
 
@@ -22,24 +23,21 @@ export function IbConfirmAllSummary({ result, rows }: { result: IbConfirmAllResu
   };
 
   const resent = resentText(t, result);
+  const refused = result.refused.map((r) => ({
+    id: r.id,
+    text:
+      r.by === undefined
+        ? t('ib.confirmAll.refusedRow', { fill: fillText(r.id), reason: codeText(r.error, r.closedOn) })
+        : t('ib.confirmAll.heldRow', { fill: fillText(r.id), other: fillText(r.by) }),
+  }));
 
   return (
-    <div role="status" data-testid="ibConfirmAllSummary" className="mb-3 rounded-md bg-muted px-2 py-1.5 text-sm">
-      <p data-testid="ibConfirmAllBooked">{t('ib.confirmAll.booked', { n: result.confirmed })}</p>
-      {result.refused.length > 0 && (
-        <>
-          <p>{t('ib.confirmAll.refusedHead')}</p>
-          <ul data-testid="ibConfirmAllRefused">
-            {result.refused.map((r) => (
-              <li key={r.id}>
-                {r.by === undefined
-                  ? t('ib.confirmAll.refusedRow', { fill: fillText(r.id), reason: codeText(r.error, r.closedOn) })
-                  : t('ib.confirmAll.heldRow', { fill: fillText(r.id), other: fillText(r.by) })}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+    <ConfirmAllSummary
+      testIdPrefix="ibConfirmAll"
+      booked={t('ib.confirmAll.booked', { n: result.confirmed })}
+      refusedHead={t('ib.confirmAll.refusedHead')}
+      refused={refused}
+    >
       {result.skippedClosedCycle > 0 && <p>{t('ib.confirmAll.leftClosedCycle', { n: result.skippedClosedCycle })}</p>}
       {result.skippedSettledByHand > 0 && <p>{t('ib.confirmAll.leftSettledByHand', { n: result.skippedSettledByHand })}</p>}
       {result.skippedDuplicates > 0 && <p>{t('ib.confirmAll.leftDuplicates', { n: result.skippedDuplicates })}</p>}
@@ -48,6 +46,6 @@ export function IbConfirmAllSummary({ result, rows }: { result: IbConfirmAllResu
       {result.cycleEnds !== null && <p>{t('ib.confirmAll.cycleEnds', { date: isoDate(result.cycleEnds.date), seq: result.cycleEnds.seq })}</p>}
       {result.cycleEndBlocked !== null && <p>{t('ib.confirmAll.cycleEndBlocked', { date: isoDate(result.cycleEndBlocked.date) })}</p>}
       {resent !== null && <p>{resent}</p>}
-    </div>
+    </ConfirmAllSummary>
   );
 }

@@ -959,6 +959,7 @@
   "pendingRejected": "반려됨",
   "pendingReviewDone": "완료",
   "pendingReviewTitle": "스크린샷과 비교",
+  "pendingRowAction": "{fill} {action}",
   "pendingRunClosed": "종료된 런입니다. 반려만 할 수 있습니다.",
   "pendingScreenshotAlt": "캡처 스크린샷",
   "pendingTickerMismatch": "티커가 런과 일치하지 않습니다 — 이 행을 반려하고 다시 캡처하세요.",

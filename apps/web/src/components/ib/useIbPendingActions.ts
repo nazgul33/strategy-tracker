@@ -1,17 +1,15 @@
 // The actions of the IB Pending tab's rows: one at a time (a confirm, a reject, Confirm all, or the re-read that follows an edit), the notes
 // they leave, the cycle-end warning of a confirm or of Confirm all and the early-loss step of a confirm. The panel (`IbPendingRows`) draws what this holds.
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { ApiError } from '../../api';
 import { ibApi } from '../../api.ib';
 import type { IbConfirmAllResult, IbPendingDto } from '../../api.ib.pending.types';
 import { errorText, isRefusal } from '../../errortext';
 import { useT } from '../../i18n';
+import { usePendingActions } from '../pending/usePendingActions';
 import { ibWriteErrorText } from './cycleEndText';
 import type { IbResent } from './ibText';
 import { useCycleEndAccept } from './useCycleEndAccept';
-
-// One action at a time; 'list' is the re-read that follows an edit.
-export type PendingBusy = number | 'all' | 'list' | null;
 
 /** The summary of two presses of "Confirm all": what the newer says, with the rows booked by both and the newest press that resent deciding `delivered`. */
 function addPress(older: IbConfirmAllResult, newer: IbConfirmAllResult): IbConfirmAllResult {
@@ -33,42 +31,12 @@ export function useIbPendingActions(
   onAction?: () => void,
 ) {
   const t = useT();
-  const [busy, setBusy] = useState<PendingBusy>(null);
-  const [rowErrors, setRowErrors] = useState<Record<number, string>>({});
-  const [summary, setSummary] = useState<PendingSummary | null>(null);
-  const [panelError, setPanelError] = useState<string | null>(null);
   // What the last confirm said of the changed orders; null when it sent none.
   const [resent, setResent] = useState<IbResent | null>(null);
-  // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
-  const acting = useRef(false);
+  const { busy, rowErrors, setRowErrors, summary, setSummary, panelError, setPanelError, acting, clearNotes, refresh, exclusive, settle } =
+    usePendingActions<PendingSummary>(read, onChanged, onAction, () => setResent(null));
   const { withAccept, dialog } = useCycleEndAccept();
   const [lost, setLost] = useState<{ row: IbPendingDto; keepImage: boolean | undefined; dates: string[]; token: string | undefined } | null>(null);
-
-  const clearNotes = () => {
-    onAction?.();
-    setSummary(null);
-    setPanelError(null);
-    setResent(null);
-  };
-
-  // Re-reads the list, then lets the run page re-read its books, counts and assumed days.
-  const refresh = async () => {
-    await read();
-    onChanged();
-  };
-
-  // Runs one action: the second call before the first has ended is dropped.
-  const exclusive = async (who: PendingBusy, run: () => Promise<void>) => {
-    if (acting.current) return;
-    acting.current = true;
-    setBusy(who);
-    try {
-      await run();
-    } finally {
-      acting.current = false;
-      setBusy(null);
-    }
-  };
 
   // A confirm that would end the cycle asks first; Accept makes this same request again with the warning's token, and nothing else ever carries it.
   // A confirm that makes another day's early sale stop counting (409 `ib-early-sale-lost`) opens the early-loss step (`lost`); "Save anyway" makes that
@@ -150,14 +118,6 @@ export function useIbPendingActions(
         if (stopped.carried !== null) setSummary({ result: stopped.carried, rows: snapshot });
         await refresh();
       }
-    });
-
-  // After an edit is saved, or after the dialog found its row already decided: stay busy until the list is back.
-  const settle = (message?: string) =>
-    exclusive('list', async () => {
-      clearNotes();
-      if (message !== undefined) setPanelError(message);
-      await refresh();
     });
 
   return { busy, rowErrors, setRowErrors, summary, panelError, resent, acting, decide, confirmAll, settle, dialog, earlyLoss };
