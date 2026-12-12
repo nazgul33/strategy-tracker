@@ -25,7 +25,7 @@ export interface SplitAnswerRepos extends Omit<SplitHoldRepos, 'runSplitRepo'> {
   /** C4 asks instead of answering by itself while the run has fills it has not booked yet: its pending rows and the open capture choices. */
   pendingRepo: Pick<PendingRepo, 'listPending'>
   vrPendingRepo: Pick<VrPendingRepo, 'countPending'>
-  captureChoiceRepo: Pick<CaptureChoiceRepo, 'countOpen'>
+  captureChoiceRepo: Pick<CaptureChoiceRepo, 'listOpen'>
   runSplitRepo: RunSplitRepo
   priceHistoryRepo: { latestDate(ticker: string): Promise<string | null>; listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint }[]> }
 }

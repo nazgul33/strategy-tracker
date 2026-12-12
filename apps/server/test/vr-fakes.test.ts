@@ -104,7 +104,7 @@ describe('fake captureChoiceRepo', () => {
     expect((await c.captureChoiceRepo.get(id))!.askedAt).toBe('2026-11-01 12:00:00')
   })
 
-  test('answer claims once, empties the image, and two racing answers yield exactly one true', async () => {
+  test('answer claims once and keeps the image until finish empties it, and two racing answers yield exactly one true', async () => {
     const c = makeChoiceFakes(() => clock.now)
     const id = await c.captureChoiceRepo.park(q())
     const before = (await c.captureChoiceRepo.get(id))!
@@ -121,18 +121,18 @@ describe('fake captureChoiceRepo', () => {
     expect(results.filter(Boolean)).toHaveLength(1)
   })
 
-  test('countOpen counts unanswered unexpired rows in every chat, and a row created exactly at the cutoff', async () => {
+  test('listOpen lists unanswered and claimed-unfinished rows in every chat, with their pinned run, and a row created exactly at the cutoff', async () => {
     const c = makeChoiceFakes(() => clock.now)
-    expect(await c.captureChoiceRepo.countOpen(cutoff())).toBe(0)
+    expect((await c.captureChoiceRepo.listOpen(cutoff())).length).toBe(0)
     await c.captureChoiceRepo.park(q('a'))
-    await c.captureChoiceRepo.park(q('b'))
+    await c.captureChoiceRepo.park(q('b', { pinnedRunId: 7 }))
     const answered = await c.captureChoiceRepo.park(q('b'))
     await c.captureChoiceRepo.answer(answered, 'mr')
-    expect(await c.captureChoiceRepo.countOpen(cutoff())).toBe(3)
+    expect((await c.captureChoiceRepo.listOpen(cutoff())).map((r) => r.pinnedRunId)).toEqual([null, 7, null])
     await c.captureChoiceRepo.finish(answered)
-    expect(await c.captureChoiceRepo.countOpen(cutoff())).toBe(2)
-    expect(await c.captureChoiceRepo.countOpen(clock.now)).toBe(2)
-    expect(await c.captureChoiceRepo.countOpen(new Date(clock.now.getTime() + 1000))).toBe(0)
+    expect((await c.captureChoiceRepo.listOpen(cutoff())).length).toBe(2)
+    expect((await c.captureChoiceRepo.listOpen(clock.now)).length).toBe(2)
+    expect((await c.captureChoiceRepo.listOpen(new Date(clock.now.getTime() + 1000))).length).toBe(0)
   })
 
   test('deleteOlderThan reports unanswered rows per chat and leaves chats with none out', async () => {

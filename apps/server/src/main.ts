@@ -23,6 +23,7 @@ import { makeAfterSplitAnswer, makeSplitHoldStart } from './pipeline/split-hold-
 import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
+import { makeCaptureInflight } from './wire/capture-inflight'
 import { makeCaptureRouting } from './wire/capture-route'
 import { parseEnv, resolveVisionApiKey, resolveVisionTimeoutMs, todayEt, visionSource } from './wire/deps'
 import { makeIbActions } from './wire/ib-actions'
@@ -62,13 +63,15 @@ async function main(): Promise<void> {
   let bot: ReturnType<typeof createBot> | null = null
   const send: CaptureDeps['send'] = makeSend(() => bot?.api ?? null)
 
-  // one routing core for the Telegram handlers and the web upload route
+  // one routing core for the Telegram handlers and the web upload route; the one in-flight counter is the morning job's too
+  const captureInflight = makeCaptureInflight()
   const captureRouteDeps = {
     repos,
     vision: { baseUrl: visionBaseUrl, baseUrlSource: visionSource(settings.visionBaseUrl), model: visionModel, modelSource: visionSource(settings.visionModel) },
     getVisionApiKey: async () => resolveVisionApiKey((await repos.settingsRepo.getAll()).visionApiKey, env.visionApiKey),
     getVisionTimeoutMs: async () => resolveVisionTimeoutMs((await repos.settingsRepo.getAll()).visionTimeoutSec),
     today: todayEt,
+    inflight: captureInflight,
   }
   const handlers = makeCaptureHandlers({
     ...captureRouteDeps,
@@ -153,6 +156,8 @@ async function main(): Promise<void> {
       ownerTickers: () => ownerBarTickers(repos.settingsRepo),
     },
     splitSweep: { fetchBars: fetchDailyBarsAndSplits },
+    captureInflight,
+    remindParked: handlers.remindParked,
   }
   dailyChanged = makeDailyChangedHook(dayDeps)
   splitCalendarAnswer.ready((tk, k) => answerRefusal(dayDeps, tk, k))

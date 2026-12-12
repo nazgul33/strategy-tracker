@@ -106,19 +106,19 @@ describe('a claimed row during its take-in', () => {
     const real = a.vision.impl;
     const during: number[] = [];
     a.vision.impl = (async (...args: Parameters<typeof fetch>) => {
-      during.push(await repo.countOpen(dayAgo(a)));
+      during.push((await repo.listOpen(dayAgo(a))).length);
       return real(...args);
     }) as typeof fetch;
-    expect(await repo.countOpen(dayAgo(a))).toBe(1);
+    expect((await repo.listOpen(dayAgo(a))).length).toBe(1);
     await a.press('cs:1:m');
     expect(during).toEqual([1]);
-    expect(await repo.countOpen(dayAgo(a))).toBe(0);
+    expect((await repo.listOpen(dayAgo(a))).length).toBe(0);
   });
 
   test('a cancelled row is not open: Cancel empties the image at once', async () => {
     const a = await asked();
     await a.press('cs:1:x');
-    expect(await a.repos.captureChoiceRepo.countOpen(dayAgo(a))).toBe(0);
+    expect((await a.repos.captureChoiceRepo.listOpen(dayAgo(a))).length).toBe(0);
     expect(a.choices[0]).toMatchObject({ answer: 'cancel', image: { base64: '' } });
   });
 });

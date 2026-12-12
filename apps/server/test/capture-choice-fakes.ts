@@ -40,7 +40,9 @@ export function makeChoiceFakes(now: () => Date = () => new Date()) {
       const c = choices.find((x) => x.id === id)
       if (c) c.image = { ...c.image, base64: '' }
     },
-    async countOpen(cutoff: Date) { return choices.filter((x) => (x.answer === null || unfinished(x)) && ms(x.createdAt) >= from(cutoff)).length },
+    async listOpen(cutoff: Date) {
+      return choices.filter((x) => (x.answer === null || unfinished(x)) && ms(x.createdAt) >= from(cutoff)).map((x) => ({ pinnedRunId: x.pinnedRunId }))
+    },
     async requeueUnfinished() {
       const counts = new Map<string, number>()
       for (const c of choices) {

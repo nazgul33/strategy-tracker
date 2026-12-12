@@ -202,6 +202,17 @@ describeIf('db integration: value rebalancing repositories', () => {
     expect(rows).toHaveLength(1)
   })
 
+  test('vrDayNoticeRepo drop removes one (run, day, kind) row and ignores a missing one', async () => {
+    const runId = await repos.vrRunRepo.create(newVr())
+    const n = repos.vrDayNoticeRepo
+    await n.put(runId, '2026-11-09', 'vr-held')
+    await n.put(runId, '2026-11-09', 'vr-split-held')
+    await n.drop(runId, '2026-11-09', 'vr-held')
+    await n.drop(runId, '2026-11-09', 'vr-held')
+    expect(await n.has(runId, '2026-11-09', 'vr-held')).toBe(false)
+    expect(await n.has(runId, '2026-11-09', 'vr-split-held')).toBe(true)
+  })
+
   test('vrIdempotencyRepo sweep deletes rows older than the cutoff only', async () => {
     const runId = await repos.vrRunRepo.create(newVr())
     const put = (key: string, at: string) => db.execute(sql`INSERT INTO vr_idempotency_keys (run_id, idem_key, route, body_hash, entity_id, created_at) VALUES (${runId}, ${key}, 'fill', ${'a'.repeat(64)}, 7, ${at})`)

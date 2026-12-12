@@ -63,10 +63,9 @@ export function getCaptureChoiceRepos(db: Db) {
         return [...unanswered].map(([chatId, n]) => ({ chatId, unanswered: n }))
       })
     },
-    async countOpen(cutoff) {
-      const [row] = await db.select({ n: sql<number>`count(*)` }).from(s.captureChoices)
+    async listOpen(cutoff) {
+      return db.select({ pinnedRunId: s.captureChoices.pinnedRunId }).from(s.captureChoices)
         .where(and(or(isNull(s.captureChoices.answer), ne(s.captureChoices.imageBase64, '')), gte(s.captureChoices.createdAt, at(cutoff))))
-      return Number(row?.n ?? 0)
     },
     // The rows are locked before they are reset, so a take-in finishing now either lands first (and the row is left
     // alone) or waits until the reset is done.
