@@ -671,6 +671,7 @@
   "ib.split.title": "분할 비율 입력",
   "ib.splitAssumed.breaks": "이 분할을 가정하면 장부가 0 아래로 내려가 주문이 나가지 않습니다. 수량과 가격 수정 또는 분할 아님으로 답하세요.",
   "ib.splitAssumed.confirm": "가정대로 분할",
+  "ib.splitAssumed.named": "{label} {date}",
   "ib.splitAssumed.noSplitConfirm": "분할이 없었다고 답할까요? 런은 이전 보유 수량으로 돌아가고 가격은 조정되지 않은 것으로 읽습니다.",
   "ib.splitAssumed.remove": "이 분할 삭제",
   "ib.splitAssumed.removeConfirm": "직접 입력한 분할을 삭제할까요? 가격과 보유 수량은 입력하지 않았던 것처럼 읽습니다.",

@@ -28,9 +28,6 @@ interface IbSplitBannerProps {
   onChanged: () => Promise<void>;
 }
 
-/** A button's name with its split's date, so that two splits' buttons differ for a screen reader. */
-const named = (label: string, date: string) => `${label} ${date}`;
-
 /** Nothing without a split. The state lives below, so a refusal shown for one split is gone once nothing is assumed. */
 export function IbSplitBanner(props: IbSplitBannerProps) {
   return props.splits.length === 0 ? null : <AssumedSplits {...props} />;
@@ -38,6 +35,8 @@ export function IbSplitBanner(props: IbSplitBannerProps) {
 
 function AssumedSplits({ runId, splits, block = null, today, lastClose = null, closed = false, onChanged }: IbSplitBannerProps) {
   const t = useT();
+  // A button's name with its split's date, so that two splits' buttons differ for a screen reader.
+  const named = (label: string, date: string) => t('ib.splitAssumed.named', { label, date });
   const { open, ask: show, busy, error, done, run } = useConfirmAction<NonNullable<Open>>(onChanged, (err) => ibWriteErrorText(err, t));
   const { withAccept, dialog } = useCycleEndAccept();
   // The split the last send was for: a refusal with no question open shows under that split.

@@ -58,7 +58,6 @@ export function IbSplitMergeBanner({ runId, block, onChanged }: IbSplitMergeBann
         {t('ib.splitMerge.text', words)}
       </p>
       {gone !== null && <ErrorNote message={gone} />}
-      {asked === null && error !== null && <ErrorNote message={error} />}
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" data-testid="ibSplitMergeUse" disabled={busy} onClick={() => ask('merge')}>
           {t('ib.splitMerge.merge', words)}

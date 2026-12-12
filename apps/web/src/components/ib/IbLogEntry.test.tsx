@@ -159,6 +159,26 @@ describe('IbLogEntry', () => {
     expect(urls.filter((u) => u.endsWith('/check'))).toHaveLength(1);
   });
 
+  it('another entry put in its place starts fresh: its button, no refusal, no earlier result', async () => {
+    check.status = 409;
+    check.json = { error: 'ib-log-not-checkable' };
+    await h.clickId('ibLogCheck');
+    expect(container.querySelector('[data-testid="ibLogCheck"]')).toBeNull();
+    await act(async () => root.render(d(IbLogEntry, { runId: 5, entry: ibLog({ id: 22 }) })));
+    await h.flush();
+    expect(container.querySelector('[data-testid="ibLogCheck"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="ibLogNotCheckable"]')).toBeNull();
+    check.url = '/log/22/check';
+    check.status = 200;
+    check.json = IB_CHECK_SAME;
+    await h.clickId('ibLogCheck');
+    expect(container.querySelector('[data-testid="ibCheckResult"]')).not.toBeNull();
+    await act(async () => root.render(d(IbLogEntry, { runId: 5, entry: ibLog({ id: 23 }) })));
+    await h.flush();
+    expect(container.querySelector('[data-testid="ibCheckResult"]')).toBeNull();
+    check.url = '/log/21/check';
+  });
+
   it('says "no difference" when the check finds none', async () => {
     await h.clickId('ibLogCheck');
     expect(urls.at(-1)).toBe('/api/ib/runs/5/log/21/check');

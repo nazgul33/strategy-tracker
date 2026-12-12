@@ -16,7 +16,19 @@ import { IbLogState } from './IbLogState';
 import { IbOrderTable } from './IbOrderTable';
 import { laterSplitTexts } from './ibEntryText';
 
-export function IbLogEntry({ runId, entry, orders, children }: { runId: number; entry: IbLogDto; orders?: ReactNode; children?: ReactNode }) {
+interface IbLogEntryProps {
+  runId: number;
+  entry: IbLogDto;
+  orders?: ReactNode;
+  children?: ReactNode;
+}
+
+/** Another entry in the same place starts fresh: its check, its refusal and its not-checkable note are its own. */
+export function IbLogEntry(props: IbLogEntryProps) {
+  return <OpenEntry key={props.entry.id} {...props} />;
+}
+
+function OpenEntry({ runId, entry, orders, children }: IbLogEntryProps) {
   const t = useT();
   const [check, setCheck] = useState<IbLogCheckDto | null>(null);
   const [busy, setBusy] = useState(false);
