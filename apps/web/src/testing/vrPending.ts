@@ -11,7 +11,7 @@ export const pending7 = { url: '/api/vr/runs/7/pending', gets: 0, body: [VR_PEND
 export const confirm = { method: 'POST' as const, url: '/pending/31/confirm', status: 201, json: { fillId: 50 } as unknown };
 export const confirmAll = { method: 'POST' as const, url: '/pending/confirm-all', status: 200, json: {} as unknown };
 
-export const previewAll = { url: '/pending/confirm-all', status: 200, json: { book: [], replace: [], skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 } as unknown };
+export const previewAll = { url: '/pending/confirm-all', status: 200, json: { book: [VR_PENDING[0]!, VR_PENDING[1]!], replace: [], skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 } as unknown };
 
 export const vrPendingRoutes = [previewAll, confirm, confirmAll, pending5, pending6, pending7, list];
 

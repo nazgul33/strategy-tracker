@@ -16,7 +16,7 @@ Each strategy keeps its own test ids (a `testIdPrefix` of `vrPending` or `ibPend
 - Tests: `apps/web/src/components/pending/usePendingActions.test.tsx`, `apps/web/src/components/vr/VrPendingPanelStale.test.tsx`
 
 ## The row buttons
-`PendingRowActions` draws Edit, Confirm and Reject, then the strategy's notes (`children`), the hint of a row dated after today and the row's refusal (`role="alert"`). Each button's `aria-label` names its row (`pendingRowAction`: "{action}: {fill}", Korean "{fill} {action}"; the fill is "Buy 3 @ $44.39 on 2026-12-08"). A row dated after today has Confirm disabled and described by its hint (`aria-describedby`, the hint's id is `{prefix}FutureHint-{id}`). Every button is disabled while any action or read runs.
+`PendingRowActions` draws Edit, Confirm and Reject, then the strategy's notes (`children`), the hint of a row dated after today and the row's refusal (`role="alert"`). Each button's `aria-label` names its row (`pendingRowAction`: "{action}: {fill}", Korean "{fill} {action}"; the fill is "Buy 3 @ $44.39 on 2026-12-08"). A row dated after today has Confirm disabled and described by its hint (`aria-describedby`, the hint's id is `{prefix}FutureHint-{id}`). Every button is disabled while any action or read runs. `canEdit` and `canConfirm` (default true) hide Edit and Confirm (VR hides both on a closed run; Reject stays).
 - Code: `apps/web/src/components/pending/PendingRowActions.tsx` (`PendingRowActions`), `apps/web/src/components/vr/VrPendingRowTable.tsx` (`VrPendingRowTable`)
 - Tests: `apps/web/src/components/pending/PendingRowActions.test.tsx`, `apps/web/src/components/vr/VrPendingPanel.test.tsx`
 
@@ -26,7 +26,7 @@ Each strategy keeps its own test ids (a `testIdPrefix` of `vrPending` or `ibPend
 - Tests: `apps/web/src/components/pending/PendingRowDialog.test.tsx`, `apps/web/src/components/vr/VrPendingDialog.test.tsx`, `apps/web/src/components/vr/VrPendingPanelDialog.test.tsx`, `apps/web/src/components/ib/IbPendingRowDialog.test.tsx`
 
 ## The Confirm all frame and the price text
-`ConfirmAllSummary` draws "Booked", the refused list and the strategy's own lines as `children`, under the ids `{prefix}Summary`, `{prefix}Booked` and `{prefix}Refused`. `readPriceUsd` words a price read from a screenshot (two decimals, up to four when the third or fourth is not 0, so a reading is never shown rounded; "—" for a non-integer); `pendingFillText` words a fill ("Buy 3 @ $44.39 on 2026-12-08") with the strategy's own key.
+`ConfirmAllSummary` draws "Booked", the refused list (IB's; `refusedHead` and `refused` are optional, VR refuses the whole press and passes none) and the strategy's own lines as `children`, under the ids `{prefix}Summary`, `{prefix}Booked` and `{prefix}Refused`. `readPriceUsd` words a price read from a screenshot (two decimals, up to four when the third or fourth is not 0, so a reading is never shown rounded; "—" for a non-integer); `pendingFillText` words a fill ("Buy 3 @ $44.39 on 2026-12-08") with the strategy's own key.
 - Code: `apps/web/src/components/pending/ConfirmAllSummary.tsx` (`ConfirmAllSummary`), `apps/web/src/components/pending/pendingText.ts` (`readPriceUsd`, `pendingFillText`)
 - Tests: `apps/web/src/components/pending/ConfirmAllSummary.test.tsx`, `apps/web/src/components/pending/pendingText.test.ts`
 

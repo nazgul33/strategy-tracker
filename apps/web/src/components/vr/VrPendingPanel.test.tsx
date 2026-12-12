@@ -172,7 +172,7 @@ describe('VrPendingPanel', () => {
     const before = gets;
     await h.clickId('vrPendingConfirm-31');
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toEqual({ method: 'POST', url: '/api/vr/runs/5/pending/31/confirm', body: {} });
+    expect(calls[0]).toEqual({ method: 'POST', url: '/api/vr/runs/5/pending/31/confirm', body: { seen: { marked: false } } });
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);
     expect(rows()).toHaveLength(3);

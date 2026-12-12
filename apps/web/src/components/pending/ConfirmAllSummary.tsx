@@ -6,13 +6,13 @@ export interface ConfirmAllSummaryProps {
   /** `vrConfirmAll` or `ibConfirmAll`: the ids are `{prefix}Summary`, `{prefix}Booked` and `{prefix}Refused`. */
   testIdPrefix: string;
   booked: string;
-  /** The heading of the refused list. */
-  refusedHead: string;
-  refused: { id: number; text: string }[];
+  /** The heading of the refused list; a strategy that refuses the whole press (VR) has none. */
+  refusedHead?: string;
+  refused?: { id: number; text: string }[];
   children?: ReactNode;
 }
 
-export function ConfirmAllSummary({ testIdPrefix, booked, refusedHead, refused, children }: ConfirmAllSummaryProps) {
+export function ConfirmAllSummary({ testIdPrefix, booked, refusedHead = '', refused = [], children }: ConfirmAllSummaryProps) {
   return (
     <div role="status" data-testid={`${testIdPrefix}Summary`} className="mb-3 rounded-md bg-muted px-2 py-1.5 text-sm">
       <p data-testid={`${testIdPrefix}Booked`}>{booked}</p>

@@ -178,7 +178,7 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
     confirmAll.json = { error: 'boom' };
     list.json = VR_PENDING.filter((r) => r.id === 33 || r.id === 34);
     const before = gets;
-    await h.clickId('vrPendingConfirmAll');
+    await h.confirmAll();
     expect(panelError()).toBe(`${SERVER_ERROR} Some rows may have been booked before this failed. Check the list below.`);
     expect(byId('vrConfirmAllSummary')).toBeNull();
     expect(gets).toBe(before + 1);
@@ -189,7 +189,7 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
   it('a Confirm all that never got an answer says the same', async () => {
     goOffline('POST', '/confirm-all');
     const before = gets;
-    await h.clickId('vrPendingConfirmAll');
+    await h.confirmAll();
     expect(panelError()).toBe(`${OFFLINE} Some rows may have been booked before this failed. Check the list below.`);
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);
@@ -199,7 +199,7 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
     confirmAll.status = 500;
     confirmAll.json = { error: 'boom' };
     list.json = [];
-    await h.clickId('vrPendingConfirmAll');
+    await h.confirmAll();
     expect(panelError()).not.toBeNull();
     expect(container.textContent).toContain('No screenshot fills are waiting.');
   });
@@ -233,7 +233,7 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
     confirmAll.json = { error: 'boom' };
     list.status = 500;
     list.json = { error: 'boom' };
-    await h.clickId('vrPendingConfirmAll');
+    await h.confirmAll();
     expect(panelError()).toBe(`${SERVER_ERROR} Some rows may have been booked before this failed. Check the list below.`);
     expect(h.findButton('Retry')).toBeDefined();
     expect(container.querySelector('table')).toBeNull();
