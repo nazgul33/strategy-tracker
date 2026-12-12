@@ -167,6 +167,16 @@ describe('VrPendingPanel dialogs after a request that was not simply refused', (
       expect(rows()).toHaveLength(3);
     });
 
+    it('closes at once on 409 and the panel words why', async () => {
+      put.status = 409;
+      put.json = { error: 'vr-not-pending' };
+      await h.clickId('vrPendingEdit-32');
+      expect(h.dialogOpen()).toBe(true);
+      await h.submit();
+      expect(h.dialogOpen()).toBe(false);
+      expect(panelError()).toBe(NOT_PENDING);
+    });
+
     it('a save answered 500 keeps the dialog open, and closing it re-reads the list and reports the change', async () => {
       put.status = 500;
       put.json = { error: 'boom' };

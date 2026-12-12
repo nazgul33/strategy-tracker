@@ -35,6 +35,8 @@ export interface PendingRowDialogProps<V> {
   save: (value: V) => Promise<void>;
   /** More fields of the strategy, after the date. */
   extra?: ReactNode;
+  /** True: a split hold's 409 is a refusal and stays in the dialog (VR); false: every 409 closes it (IB). */
+  keepOpenOnSplit409?: boolean;
   onClose: () => void;
   onSaved: () => void;
   /**
@@ -44,7 +46,7 @@ export interface PendingRowDialogProps<V> {
   onStale: (message?: string) => void;
 }
 
-export function PendingRowDialog<V>({ testIdPrefix, titleKey, feeHintKey, errorPrefix, costPpm, row, check, save, extra, onClose, onSaved, onStale }: PendingRowDialogProps<V>) {
+export function PendingRowDialog<V>({ testIdPrefix, titleKey, feeHintKey, errorPrefix, costPpm, row, check, save, extra, keepOpenOnSplit409 = false, onClose, onSaved, onStale }: PendingRowDialogProps<V>) {
   const t = useT();
   const [side, setSide] = useState<Side>(row.side);
   const [shares, setShares] = useState(String(row.shares));
@@ -79,7 +81,7 @@ export function PendingRowDialog<V>({ testIdPrefix, titleKey, feeHintKey, errorP
       onClose();
     } catch (err) {
       const message = errorText(err, t, errorPrefix);
-      if (err instanceof ApiError && err.status === 409 && !isSplitRefusal(err)) {
+      if (err instanceof ApiError && err.status === 409 && !(keepOpenOnSplit409 && isSplitRefusal(err))) {
         onStale(message);
         onClose();
         return;

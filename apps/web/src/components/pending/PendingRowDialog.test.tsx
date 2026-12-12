@@ -33,6 +33,7 @@ describe('PendingRowDialog', () => {
   let events: string[];
   let saves: unknown[];
   let outcome: () => Promise<void>;
+  let keepOpen: boolean;
 
   const mount = async () => {
     await act(async () =>
@@ -50,6 +51,7 @@ describe('PendingRowDialog', () => {
             return outcome();
           },
           extra: d('p', { 'data-testid': 'extra' }, 'more'),
+          keepOpenOnSplit409: keepOpen,
           onClose: () => events.push('close'),
           onSaved: () => events.push('saved'),
           onStale: (message?: string) => events.push(message === undefined ? 'stale' : `stale:${message}`),
@@ -63,6 +65,7 @@ describe('PendingRowDialog', () => {
     events = [];
     saves = [];
     outcome = async () => {};
+    keepOpen = false;
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -115,7 +118,15 @@ describe('PendingRowDialog', () => {
     expect(events).toEqual(['stale:This fill is no longer waiting: it was already confirmed or rejected.', 'close']);
   });
 
-  it('a split hold (409) stays open as a refusal and closing reports nothing', async () => {
+  it('a split hold (409) closes at once like any 409 by default', async () => {
+    outcome = () => Promise.reject(new ApiError(409, 'split-held', {}));
+    await mount();
+    await h.submit();
+    expect(events).toEqual(['stale:The run is held for a split. Answer the split first.', 'close']);
+  });
+
+  it('with keepOpenOnSplit409 a split hold (409) stays open as a refusal and closing reports nothing', async () => {
+    keepOpen = true;
     outcome = () => Promise.reject(new ApiError(409, 'split-held', {}));
     await mount();
     await h.submit();

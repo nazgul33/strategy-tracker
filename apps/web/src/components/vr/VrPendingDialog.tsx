@@ -29,6 +29,7 @@ export function VrPendingDialog({ runId, costPpm, row, onClose, onSaved, onStale
       row={row}
       check={vrFillChecks}
       save={(value) => vrApi.updatePending(runId, row.id, value)}
+      keepOpenOnSplit409
       onClose={onClose}
       onSaved={onSaved}
       onStale={onStale}

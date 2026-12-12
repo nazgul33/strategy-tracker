@@ -6,7 +6,7 @@ Main code: `apps/web/src/components/pending/usePendingList.ts`, `apps/web/src/co
 Each strategy keeps its own test ids (a `testIdPrefix` of `vrPending` or `ibPending`), its own wording (catalog keys passed as props; no key is shared between the strategies) and its own requests. `useKeepAsk` (the keep question) stays IB's.
 
 ## The list read
-`usePendingList` reads the list once, then again when `refreshKey` changes or `read()` is called (a Retry, or an action's re-read). `reading` is true during every read after the first, whatever started it; both panels disable every row button and "Confirm all" while it is true, because the rows on screen are stale until the read lands. A failed read keeps the old rows in `data` and sets `error`: the panels draw the error with Retry and no rows, and keep every note of an action beside it (a failed Confirm all's "may have been booked" line stays above the list error).
+`usePendingList` reads the list once, then again when `refreshKey` changes or `read()` is called (a Retry, or an action's re-read). `reading` is true during every read after the first, whatever started it; both panels disable every row button and "Confirm all" while it is true, because the rows on screen are stale until the read lands. A failed read keeps the old rows in `data` and sets `error`: the panels draw the error with Retry first, no rows, and the notes of the last action below it (a failed Confirm all's "may have been booked" line is the panel error under the list error).
 - Code: `apps/web/src/components/pending/usePendingList.ts` (`usePendingList`)
 - Tests: `apps/web/src/components/pending/usePendingList.test.tsx`, `apps/web/src/components/vr/VrPendingPanelStale.test.tsx`
 
@@ -21,9 +21,9 @@ Each strategy keeps its own test ids (a `testIdPrefix` of `vrPending` or `ibPend
 - Tests: `apps/web/src/components/pending/PendingRowActions.test.tsx`, `apps/web/src/components/vr/VrPendingPanel.test.tsx`
 
 ## The edit dialog
-`PendingRowDialog` holds Side, Shares, Price, Fee and the date, the strategy's client checks (`check`) and its save (`save`); the strategy adds more fields through `extra` (IB's "Which order"). A second submit made before the first has ended is dropped. A 409 that is not a split hold closes the dialog at once and hands the worded reason to `onStale(message)`, so the panel shows it and reads the list again; a split hold's 409 is a refusal and stays in the dialog. A failure that is not a refusal keeps the dialog open and closing it reads the list again. The error line has `role="alert"`.
+`PendingRowDialog` holds Side, Shares, Price, Fee and the date, the strategy's client checks (`check`) and its save (`save`); the strategy adds more fields through `extra` (IB's "Which order"). A second submit made before the first has ended is dropped. A 409 closes the dialog at once and hands the worded reason to `onStale(message)`, so the panel shows it and reads the list again; with `keepOpenOnSplit409` (VR sets it, IB does not) a split hold's 409 is a refusal and stays in the dialog. A failure that is not a refusal keeps the dialog open and closing it reads the list again. The error line has `role="alert"`.
 - Code: `apps/web/src/components/pending/PendingRowDialog.tsx` (`PendingRowDialog`), `apps/web/src/components/vr/VrPendingDialog.tsx` (`VrPendingDialog`), `apps/web/src/components/ib/IbPendingRowDialog.tsx` (`IbPendingRowDialog`)
-- Tests: `apps/web/src/components/pending/PendingRowDialog.test.tsx`, `apps/web/src/components/vr/VrPendingDialog.test.tsx`, `apps/web/src/components/ib/IbPendingRowDialog.test.tsx`
+- Tests: `apps/web/src/components/pending/PendingRowDialog.test.tsx`, `apps/web/src/components/vr/VrPendingDialog.test.tsx`, `apps/web/src/components/vr/VrPendingPanelDialog.test.tsx`, `apps/web/src/components/ib/IbPendingRowDialog.test.tsx`
 
 ## The Confirm all frame and the price text
 `ConfirmAllSummary` draws "Booked", the refused list and the strategy's own lines as `children`, under the ids `{prefix}Summary`, `{prefix}Booked` and `{prefix}Refused`. `readPriceUsd` words a price read from a screenshot (two decimals, up to four when the third or fourth is not 0, so a reading is never shown rounded; "—" for a non-integer); `pendingFillText` words a fill ("Buy 3 @ $44.39 on 2026-12-08") with the strategy's own key.
@@ -32,4 +32,4 @@ Each strategy keeps its own test ids (a `testIdPrefix` of `vrPending` or `ibPend
 
 ## Removed or legacy
 - `readPriceUsd` was in `vrText.ts`; `vrText.ts` still re-exports it.
-- The VR panel drew a list error in place of the whole tab (`VrPanelState`); it now draws it above the buttons and notes.
+- The VR panel drew a list error in place of the whole tab (`VrPanelState`); it now draws it first, with the buttons and notes below.
