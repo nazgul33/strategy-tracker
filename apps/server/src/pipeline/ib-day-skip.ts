@@ -69,7 +69,7 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
     if (await repos.ibDayLogRepo.latestForDate(id, today, ['skipped'])) return reason === 'no-funds' ? null : ('waiting' as const)
     if (DAY_HOLD_REASONS.has(reason)) await repos.ibHoldRepo.insert({ runId: id, fromDate: today, toDate: nextTradingDay(today), reason: 'no-data' })
     await repos.ibDayLogRepo.insert(logRow('skipped', id, cycle.seq, plan))
-    return { run: fresh, plan, reason, provisional: await provisionalOnly(repos.ibDayLogRepo, id, today), turn: takeSendTurn(repos, id) }
+    return { run: fresh, plan, reason, provisional: await provisionalOnly(repos.ibDayLogRepo, id, today), turn: takeSendTurn(repos.ibDayLogRepo, id) }
   })
   if (step === null) return 'nothing'
   if (typeof step === 'string') return step

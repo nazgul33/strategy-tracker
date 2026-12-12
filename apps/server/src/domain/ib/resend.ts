@@ -130,7 +130,7 @@ async function logPlan(
   const logId = await deps.repos.ibDayLogRepo.insert(logRow(sentFromNow ? 'resend' : 'provisional', parts.run.id, cycle.seq, plan, at))
   return guardPending(deps.repos, logId, async () => {
     if (sentFromNow) await liftDayHold(deps.repos, parts.run.id, plan.date)
-    return { logId, chunks, turn: takeSendTurn(deps.repos, parts.run.id) }
+    return { logId, chunks, turn: takeSendTurn(deps.repos.ibDayLogRepo, parts.run.id) }
   })
 }
 

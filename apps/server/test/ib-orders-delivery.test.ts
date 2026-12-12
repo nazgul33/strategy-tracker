@@ -66,7 +66,7 @@ describe('sendIbOrders writes the delivery of its row', () => {
       expect(await sendIbOrders(s.notify(), s.f.repos.ibDayLogRepo, s.runId, l, broken, 'en')).toEqual({ delivery: 'none', recorded: 0 })
       expect(s.delivery(l.logId)).toBe('none')
       expect(s.sent).toEqual([])
-      expect(await s.waits(takeSendTurn(s.f.repos, s.runId).wait())).toBe(true) // the turn of the failed send is done
+      expect(await s.waits(takeSendTurn(s.f.repos.ibDayLogRepo, s.runId).wait())).toBe(true) // the turn of the failed send is done
     } finally {
       restore()
     }
@@ -96,7 +96,7 @@ describe('sendIbOrders writes the delivery of its row', () => {
     first.turn.done()
     await sending
     expect(s.sent).toHaveLength(1)
-    expect(await s.waits(takeSendTurn(s.f.repos, s.runId).wait())).toBe(true)
+    expect(await s.waits(takeSendTurn(s.f.repos.ibDayLogRepo, s.runId).wait())).toBe(true)
   })
 })
 

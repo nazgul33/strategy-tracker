@@ -105,7 +105,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     const logId = await repos.ibDayLogRepo.insert(logRow('morning', run.id, cycle.seq, plan, epochSeconds(deps.now)))
     const logged = await guardPending(repos, logId, async () => {
       await liftDayHold(repos, run.id, today)
-      return { logId, chunks, turn: takeSendTurn(repos, run.id) }
+      return { logId, chunks, turn: takeSendTurn(repos.ibDayLogRepo, run.id) }
     })
     return { outcome: 'sent' as const, run, logged, plan }
   })
