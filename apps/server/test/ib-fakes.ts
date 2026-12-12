@@ -71,7 +71,8 @@ export function makeIbFakes(opts: {
   const reverse = makeIbReverseFake(cycles, runs)
   const cycleId = idSource()
   const fillId = idSource()
-  const addFill = (f: NewIbFill): number => { const id = fillId(fills); fills.push({ ...f, dayPart: f.dayPart ?? 'close', id, createdAt: FAKE_CREATED_AT }); return id }
+  // The shares column is an INT: a larger value is refused, as the real repository refuses it.
+  const addFill = (f: NewIbFill): number => { if (f.shares > 2 ** 31 - 1) throw new Error(`ib fill shares ${f.shares} is out of range`); const id = fillId(fills); fills.push({ ...f, dayPart: f.dayPart ?? 'close', id, createdAt: FAKE_CREATED_AT }); return id }
   const settleFake = makeIbSettleFake({ fills, settled, corrections, addFill })
   const correctionId = idSource()
   const holdId = idSource()

@@ -36,6 +36,8 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
     },
     async get(runId: number, id: number) { const p = pending.find((x) => x.id === id && x.runId === runId); return p ? { ...p } : null },
     async insertMany(rows: NewIbPending[]) {
+      // The shares column is an INT: one row beyond it refuses the whole insert, as the real transaction rolls back.
+      if (rows.some((r) => r.shares > 2 ** 31 - 1)) throw new Error('ib pending shares is out of range')
       return rows.map((r) => {
         const id = (lastId = Math.max(lastId, ...pending.map((p) => p.id)) + 1)
         pending.push({
