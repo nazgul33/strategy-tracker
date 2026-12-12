@@ -20,3 +20,8 @@ Confirm all replaces, by day and side: for each (trade day, side) the waiting ro
 A screenshot read before the deploy that keeps shown records has none, so it would replace the fills it showed. At each start, before the start-up sweeps, `ensureVrShownFrom` stores the highest `captures.id` (0 with none) in the `settings` key `vrShownFrom` when the key is absent; a key that is present (an empty one too) is never touched, and a failure is logged (`[main] could not store vrShownFrom:`) and never stops the start. `loadPlan` reads it (`shownFromOf`: absent or not a whole number is 0) and `planVrConfirmAll` takes it as `shownFrom`: a (day, side) whose newest screenshot's capture id is at or below it books its rows as above and replaces nothing.
 - Code: `apps/server/src/wire/vr-shown-from.ts` (`ensureVrShownFrom`), `apps/server/src/domain/vr/repo-types.ts` (`VR_SHOWN_FROM`), `apps/server/src/domain/vr/pending-all.ts` (`shownFromOf`), `apps/server/src/domain/vr/pending-plan.ts` (`planVrConfirmAll`), `apps/server/src/db/repos.ts` (`maxId`), `apps/server/src/main.ts` (`main`)
 - Tests: `apps/server/test/vr-pending-all-legacy.test.ts`, `apps/server/test/vr-shown-from.test.ts`, `apps/server/test/db-capture.test.ts`
+
+## Known limits
+One line each; the details are in `docs/superpowers/followups/2026-12-12-vr-fixes-followups.md`.
+- The press compares ids only (`sameIds` in `apps/server/src/domain/vr/pending-all.ts`): a row edited (in another tab, say) between the preview and the press books its edited values.
+- A confirmed row without an identity keeps the fill it booked by value only: once the owner edits that fill, Confirm all replaces it (the preview lists it).
