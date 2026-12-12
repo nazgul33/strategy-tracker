@@ -1,3 +1,4 @@
+import { addDays, isTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import { parseUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
@@ -10,9 +11,17 @@ import type { RawFill } from '@st/ingest'
 //  - Drops are decided in a canonical order of the fills, never in screenshot order, so the result does not depend on
 //    the order of the rows (the kept rows still come back in screenshot order).
 //  - A rejected entry marks only where both order prices are known, so a rejected fill read again with a misread cannot
-//    return as a plain row, while an unknown order price never marks against it.
+//    return as a plain row, while an unknown order price never marks against it, except in mark D below (a fill that a
+//    limit entry of its lot kept from dropping).
+//  - A fill whose order price is unknown drops against an entry whose order price is known only when the fills of that lot
+//    are at least as many as the entries; otherwise it cannot be told from a new rung of the lot and is marked.
+//  - A market fill (an order price that reads 0) drops only against an entry without an order price; against a limit
+//    entry of the same lot it is marked.
+//  - A fill equal to an entry but for a day within MARK_TRADING_DAYS trading days, under the same known order price, is
+//    marked (a misread date). A fill priced beyond its own limit (a buy above it, a sell below it) is marked at its own price.
 //  - Last, twins: kept fills of one screenshot with the same side, date and known order price are most likely one row read
-//    twice, so all but the first (in canonical order) are marked, citing the first. Nothing is dropped or used up by this.
+//    twice, so all but the first (in canonical order, a dropped fill included) are marked, citing the first. Nothing is
+//    dropped or used up by this.
 
 export interface VrExisting {
   kind: 'booked' | 'waiting' | 'rejected'
@@ -32,8 +41,30 @@ export function knownOrderPrice(v: string | bigint | null | undefined): bigint |
   return p > 0n ? p : null
 }
 
+/** Whether the order price read is a market order's 0, as against missing, empty or unreadable. */
+function isMarketOrderPrice(v: string | null | undefined): boolean {
+  if (v === null || v === undefined || v === '') return false
+  try { return parseUsd(v) === 0n } catch { return false }
+}
+
+export const MARK_TRADING_DAYS = 5
+
+/** The trading days after `from` up to and including `to` (either order), the day itself excluded; null past a window that cannot hold the limit. */
+export function tradingDaysApart(a: ISODate, b: ISODate): number | null {
+  const [from, to] = a <= b ? [a, b] : [b, a]
+  let n = 0
+  for (let d = addDays(from, 1), i = 0; d <= to; d = addDays(d, 1), i++) {
+    if (i > 20) return null
+    if (isTradingDay(d)) n++
+  }
+  return n
+}
+
 interface Entry extends VrExisting { used: boolean }
-interface Incoming { fill: RawFill; side: 'buy' | 'sell'; shares: number; price: bigint; date: ISODate; op: bigint | null; out: 'drop' | bigint | null | undefined }
+interface Incoming {
+  fill: RawFill; side: 'buy' | 'sell'; shares: number; price: bigint; date: ISODate; op: bigint | null; market: boolean
+  out: 'drop' | bigint | null | undefined
+}
 
 const KIND_ORDER = { booked: 0, waiting: 1, rejected: 2 } as const
 
@@ -41,25 +72,37 @@ export function matchVrFills(existing: readonly VrExisting[], incoming: readonly
   const entries: Entry[] = existing.map((e) => ({ ...e, orderPrice: knownOrderPrice(e.orderPrice), used: false }))
     .sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
   const all: Incoming[] = incoming.map((fill) => ({
-    fill, side: fill.side, shares: fill.shares, price: parseUsd(fill.price), date: fill.date ?? today, op: knownOrderPrice(fill.orderPrice), out: undefined,
+    fill, side: fill.side, shares: fill.shares, price: parseUsd(fill.price), date: fill.date ?? today, op: knownOrderPrice(fill.orderPrice),
+    market: isMarketOrderPrice(fill.orderPrice), out: undefined,
   }))
-  const key = (x: Incoming) => JSON.stringify([x.side, x.date, x.fill.date == null, x.shares, x.price.toString(), x.op?.toString() ?? '', x.fill.fee ?? ''])
+  const key = (x: Incoming) => JSON.stringify([x.side, x.date, x.fill.date == null, x.shares, x.price.toString(), x.market ? 0 : 1, x.op?.toString() ?? '', x.fill.fee ?? ''])
   const canonical = [...all].sort((a, b) => { const ka = key(a), kb = key(b); return ka < kb ? -1 : ka > kb ? 1 : 0 })
 
   const sameDay = (x: Incoming, e: Entry) => e.side === x.side && e.filledOn === x.date
   const sameFill = (x: Incoming, e: Entry) => sameDay(x, e) && e.shares === x.shares && e.price === x.price
+  const lot = (x: { side: string; date: string; shares: number; price: bigint }) => JSON.stringify([x.side, x.date, x.shares, x.price.toString()])
+  // The lots whose fills without an order price are at least as many as the limit entries the first two passes left: the
+  // fills can be told to be those entries' own, so they may drop against them. Fewer, and a fill may be a new rung.
+  const coveredLots = (): Set<string> => {
+    const unknown = new Map<string, number>(), limit = new Map<string, number>()
+    for (const x of all) if (x.out === undefined && x.op === null && !x.market) unknown.set(lot(x), (unknown.get(lot(x)) ?? 0) + 1)
+    for (const e of entries) if (!e.used && e.orderPrice !== null) limit.set(lot({ ...e, date: e.filledOn }), (limit.get(lot({ ...e, date: e.filledOn })) ?? 0) + 1)
+    return new Set([...unknown].filter(([k, n]) => n >= (limit.get(k) ?? 0)).map(([k]) => k))
+  }
+  let covered = new Set<string>()
   const drops: ((x: Incoming, e: Entry) => boolean)[] = [
     (x, e) => sameFill(x, e) && x.op !== null && e.orderPrice === x.op,
     (x, e) => sameFill(x, e) && x.op !== null && e.orderPrice === null,
-    (x, e) => sameFill(x, e) && x.op === null,
+    (x, e) => sameFill(x, e) && x.op === null && (e.orderPrice === null || (!x.market && covered.has(lot(x)))),
   ]
-  for (const pass of drops) {
+  drops.forEach((pass, i) => {
+    if (i === 2) covered = coveredLots()
     for (const x of canonical) {
       if (x.out !== undefined) continue
-      const e = entries.find((c) => !c.used && pass(x, c))
+      const e = entries.find((c) => !c.used && c.orderPrice === null && pass(x, c)) ?? entries.find((c) => !c.used && pass(x, c))
       if (e) { e.used = true; x.out = 'drop' }
     }
-  }
+  })
 
   // A rejected entry takes part only where both order prices are known.
   const kindOk = (e: Entry, bothKnown: boolean) => e.kind !== 'rejected' || bothKnown
@@ -68,16 +111,24 @@ export function matchVrFills(existing: readonly VrExisting[], incoming: readonly
     kindOk(e, true) && !e.used && sameFill(x, e) && x.op !== null && e.orderPrice !== null && e.orderPrice !== x.op
   const markC = (x: Incoming, e: Entry) =>
     kindOk(e, false) && !e.used && sameDay(x, e) && e.shares === x.shares && e.price !== x.price && (x.op === null || e.orderPrice === null)
+  // The same fill that the drops left, because its order price cannot be told from the entry's: no order price against a
+  // limit entry the unknowns of the lot do not cover, or a market order against a limit entry.
+  const markD = (x: Incoming, e: Entry) => !e.used && sameFill(x, e) && x.op === null && e.orderPrice !== null
+  const markNear = (x: Incoming, e: Entry) =>
+    x.op !== null && e.orderPrice === x.op && e.side === x.side && e.shares === x.shares && e.price === x.price && e.filledOn !== x.date &&
+    (tradingDaysApart(e.filledOn, x.date) ?? Infinity) <= MARK_TRADING_DAYS
+  const impossible = (x: Incoming) => x.op !== null && (x.side === 'buy' ? x.price > x.op : x.price < x.op)
   for (const x of all) {
     if (x.out !== undefined) continue
-    const cite = entries.find((e) => markA(x, e)) ?? entries.find((e) => markB(x, e)) ?? entries.find((e) => markC(x, e))
-    x.out = cite ? cite.price : null
+    const cite = entries.find((e) => markA(x, e)) ?? entries.find((e) => markB(x, e)) ?? entries.find((e) => markNear(x, e))
+      ?? entries.find((e) => markC(x, e)) ?? entries.find((e) => markD(x, e))
+    x.out = cite ? cite.price : impossible(x) ? x.price : null
   }
 
   // Twins: the first of each group (canonical order) stays as it is; the others, if still unmarked, cite it.
   const leaders = new Map<string, Incoming>()
   for (const x of canonical) {
-    if (x.out === 'drop' || x.op === null) continue
+    if (x.op === null) continue
     const group = JSON.stringify([x.side, x.date, x.op.toString()])
     const leader = leaders.get(group)
     if (leader === undefined) leaders.set(group, x)
