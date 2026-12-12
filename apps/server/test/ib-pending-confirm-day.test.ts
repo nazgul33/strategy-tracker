@@ -182,6 +182,37 @@ describe('the kind a confirm books is the row\'s, labelled with all the day\'s w
   })
 })
 
+describe('the place a day\'s rows are ranked by is the place they are stored with', () => {
+  test('a take-profit row of a run that turned LOC after the press began is ranked and stored at the close, after the buy', async () => {
+    const t = await confirmSetup()
+    await t.fill('buy', 100, 315_000n, A_START)
+    await t.sent(A_DAY, [order('buy', 'loc', 'main', 366_000n, 12), order('sell', 'loc', 'take-profit', 362_000n, 75)])
+    await t.close(A_DAY, 365_000n)
+    // The sell has the lower id, and ranks first only when it is taken as a limit order (before the close).
+    await t.pending({ side: 'sell', shares: 75, price: 365_000n, orderPrice: 362_000n })
+    await t.pending({ shares: 12, price: 365_000n, orderPrice: 366_000n }, false)
+    // The run row the press holds is from before the owner saved the take-profit as LOC; the lock re-reads it.
+    t.f.ib.runs.find((r) => r.id === t.runId)!.takeProfitType = 'loc'
+    expect(t.run.takeProfitType).toBe('normal')
+    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, confirmed: 2 })
+    const stored = (await booked(t)).filter((f) => f.source === 'capture')
+    expect(stored.map((f) => [f.orderKind, f.dayPart])).toEqual([['main', 'close'], ['take-profit', 'close']])
+    expect(stored[0]!.id).toBeLessThan(stored[1]!.id)
+  })
+
+  test('a take-profit sell reached before the close is ranked first and stored before the close', async () => {
+    const t = await confirmSetup()
+    await t.fill('buy', 100, 315_000n, A_START)
+    await t.sent(A_DAY, [order('buy', 'loc', 'main', 314_000n, 12), order('sell', 'limit', 'take-profit', 362_000n, 75)])
+    await t.close(A_DAY, 310_200n, 365_000n)
+    await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
+    await t.pending({ side: 'sell', shares: 75, price: 362_000n, orderPrice: 362_000n }, false)
+    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, confirmed: 2 })
+    const stored = (await booked(t)).filter((f) => f.source === 'capture')
+    expect(stored.map((f) => [f.orderKind, f.dayPart])).toEqual([['take-profit', 'before-close'], ['main', 'close']])
+  })
+})
+
 describe('a day read alone is the day as the full list shows it', () => {
   test('labels, order and marks of each day are the same', async () => {
     const { t, buy, sell } = await twoOpenDays()

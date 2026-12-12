@@ -89,9 +89,10 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
     const placed = await listIbPendingPlaced(run, deps, [day], read.parts)
     const rows = placed.map((p) => p.view)
     const judgedOf = new Map(placed.map((p) => [p.view.id, p.judged]))
-    // The place `bookIbFillsLocked` stores each row with: a confirmed row is never read with the box.
+    // The place each row is stored with: a confirmed row is never read with the box, and the run is the one re-read under the lock. It is
+    // handed to the booking as `judged`, which `placeOfFill` always takes, so the place the rank sort uses is the place that is stored.
     const placeOf = (r: IbPendingView): IbDayPlace =>
-      placeOfFill({ orderKind: r.bookKind, takeProfitType: run.takeProfitType, afterClose: false, judged: judgedOf.get(r.id) })
+      placeOfFill({ orderKind: r.bookKind, takeProfitType: read.run.takeProfitType, afterClose: false, judged: judgedOf.get(r.id) })
     const closed = rows.filter((r) => r.cycleClosed)
     const open = rows.filter((r) => !r.cycleClosed)
     const byHand = open.filter((r) => r.settledByHand)
@@ -112,7 +113,7 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
     if (attempt.length === 0) { skipped(); return none }
     const stored = new Map((await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')).map((r) => [r.id, r]))
     const refuse = (error: string) => { for (const r of attempt) result.refused.push({ id: r.id, error }) }
-    const bodyOf = (r: IbPendingView) => ({ body: confirmBody(r, r.bookKind ?? undefined), orderPrice: r.orderPrice, judged: judgedOf.get(r.id) })
+    const bodyOf = (r: IbPendingView) => ({ body: confirmBody(r, r.bookKind ?? undefined), orderPrice: r.orderPrice, judged: placeOf(r) })
     let ended = false
     const store = async (fills: NewIbFill[], closing: IbClosing | undefined) => {
       ended = closing !== undefined
