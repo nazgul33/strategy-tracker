@@ -6,6 +6,7 @@ import { elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { vrDialogHelpers } from '../../testing/vrDialog';
+import { splitAnswer } from '../../testing/runSplits';
 import { VR_CASH, VR_CYCLE } from '../../testing/vr';
 
 GlobalRegistrator.register();
@@ -44,6 +45,7 @@ describe('VrCashPanel', () => {
   let calls: FetchCalls;
   let changed = 0;
   let cashGets = 0;
+  const split = { status: 200, json: { hold: null, prefill: null, answers: [] } as unknown };
   const cash = { status: 200, json: CASH as unknown };
   const cycles = { status: 200, json: [{ ...VR_CYCLE, id: 8, seq: 2 }] as unknown };
 
@@ -58,12 +60,23 @@ describe('VrCashPanel', () => {
     cash.status = 200;
     cash.json = CASH;
     cycles.status = 200;
+    split.status = 200;
+    split.json = { hold: null, prefill: null, answers: [] };
     changed = 0;
     cashGets = 0;
     calls = installFetchStub([
       post,
       put,
       del,
+      {
+        url: '/api/runs/5/split',
+        get status() {
+          return split.status;
+        },
+        get json() {
+          return split.json;
+        },
+      },
       {
         url: '/cycles',
         get status() {
@@ -156,6 +169,50 @@ describe('VrCashPanel', () => {
     expect(cashGets).toBe(before + 1);
     expect(changed).toBe(1);
     expect(cells(2)).toEqual(['Deposit', 'Opening cash']);
+  });
+
+  it('a split answer\'s cash in lieu is listed read-only', async () => {
+    cash.json = [WD, DEPOSIT, OPEN];
+    split.json = {
+      hold: null,
+      prefill: null,
+      answers: [
+        splitAnswer({ id: 1, runId: 5, effectiveOn: '2026-11-30', cashInLieuCents: 2500 }),
+        splitAnswer({ id: 2, runId: 5, effectiveOn: '2026-12-02', kind: 'none', cashInLieuCents: 100, numerator: null, denominator: null }),
+        splitAnswer({ id: 3, runId: 5, effectiveOn: '2026-12-03', kind: 'edited', cashInLieuCents: 0 }),
+      ],
+    };
+    await act(async () => root.render(null));
+    await mount();
+    expect(cells(1).map((c) => c.slice(0, 10))).toEqual(['2026-12-01', '2026-11-30', '2026-11-23', '2026-11-05']);
+    const row = [...container.querySelectorAll('tbody tr')].find((tr) => tr.textContent!.includes('2026-11-30'))!;
+    expect([...row.querySelectorAll('td')].map((td) => td.textContent)).toEqual([
+      '2026-11-30',
+      'Split',
+      '+$25.00',
+      'Cash in lieu of fractional shares from a split.',
+      '',
+      '',
+    ]);
+    expect(row.querySelectorAll('button')).toHaveLength(0);
+  });
+
+  it('keeps the cash movements when the split answers cannot be read', async () => {
+    split.status = 500;
+    split.json = { error: 'boom' };
+    await act(async () => root.render(null));
+    await mount();
+    expect(cells(2)).toEqual(['Deposit', 'Withdrawal', 'Opening cash']);
+    expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('a closed run lists the movements without Add, Edit or Delete', async () => {
+    await act(async () => root.render(d(VrCashPanel, { ...props(), closed: true })));
+    await h.flush();
+    expect(cells(2)).toEqual(['Deposit', 'Withdrawal', 'Opening cash']);
+    expect(document.querySelector('[data-testid="vrAddCash"]')).toBeNull();
+    expect(container.querySelectorAll('tbody button')).toHaveLength(0);
+    expect([...container.querySelectorAll('th')].map((th) => th.textContent)).not.toContain('Actions');
   });
 
   it('shows an empty note and keeps the Add button', async () => {

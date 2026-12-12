@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import { vrApi } from '../../api.vr';
 import type { VrFillDto, VrFillInput, VrSide } from '../../api.vr.types';
 import { autoFeeUsd } from '../../autofee';
-import { errorText } from '../../errortext';
+import { errorText, isRefusal } from '../../errortext';
 import { centsToUsdText, isoDate, priceInputValue } from '../../format';
 import { useT } from '../../i18n';
 import { Button, Field, Input, Modal, Select } from '../ui';
@@ -35,11 +35,18 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
   const [filledOn, setFilledOn] = useState(fill ? isoDate(fill.filledOn) : today);
   const [feeTouched, setFeeTouched] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A failure that is not a refusal leaves the server's data in doubt: closing the dialog reads the list and the books again.
+  const [stale, setStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>(startOnDelete && fill ? 'delete' : 'form');
 
   const finish = () => {
     onSaved();
+    onClose();
+  };
+
+  const close = () => {
+    if (stale) onSaved();
     onClose();
   };
 
@@ -79,6 +86,7 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
       if (earlier) setStep('earlier');
       else finish();
     } catch (err) {
+      if (!isRefusal(err)) setStale(true);
       setError(errorText(err, t, 'vrErr'));
     } finally {
       setBusy(false);
@@ -94,6 +102,7 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
       if (fill.beforeCycle) setStep('earlierDeleted');
       else finish();
     } catch (err) {
+      if (!isRefusal(err)) setStale(true);
       setError(errorText(err, t, 'vrErr'));
     } finally {
       setBusy(false);
@@ -134,10 +143,10 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
         onDelete={() => void remove()}
         onBack={() => {
           setError(null);
-          if (startOnDelete) onClose();
+          if (startOnDelete) close();
           else setStep('form');
         }}
-        onClose={onClose}
+        onClose={close}
       >
         {errorLine}
       </VrDeleteStep>
@@ -145,7 +154,7 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
   }
 
   return (
-    <Modal title={fill ? t('dialog.editFill') : t('dialog.addFill')} onClose={onClose} closeOnEscape={false}>
+    <Modal title={fill ? t('dialog.editFill') : t('dialog.addFill')} onClose={close} closeOnEscape={false}>
       <form onSubmit={(e) => void submit(e)} className="space-y-3">
         <Field label={t('manualSide')}>
           <Select
@@ -210,7 +219,7 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
         </Field>
         {errorLine}
         <div className="flex items-center gap-3">
-          <Button onClick={onClose}>{t('cancel')}</Button>
+          <Button onClick={close}>{t('cancel')}</Button>
           {fill && (
             <Button
               data-testid="vrFillDeleteBtn"

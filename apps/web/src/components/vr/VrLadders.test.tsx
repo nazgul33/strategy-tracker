@@ -35,7 +35,7 @@ describe('VrLadders', () => {
 
   const render = (detail: VrRunDetailDto) => act(async () => root.render(d(VrLadders, { detail })));
   const only = (shown: string) => {
-    for (const id of ['vrBuyInstruction', 'vrBuyPending', 'vrLadderNextCycle', 'vrBuyLadder', 'vrSellLadder']) {
+    for (const id of ['vrClosedNoOrders', 'vrBuyInstruction', 'vrBuyPending', 'vrLadderNextCycle', 'vrBuyLadder', 'vrSellLadder']) {
       if (id === shown || (shown === 'ladders' && (id === 'vrBuyLadder' || id === 'vrSellLadder'))) {
         expect(byId(id), id).not.toBeNull();
       } else {
@@ -98,7 +98,28 @@ describe('VrLadders', () => {
       }),
     );
     only('vrBuyInstruction');
-    expect(byId('vrBuyInstruction')!.textContent).toBe('Buy 203 shares, about $9,350.00 at the last close of $46.00 on 2026-12-08.');
+    expect(byId('vrBuyInstruction')!.textContent).toBe('Buy 203 shares (target $9,350.00 ÷ the last close of $46.00 on 2026-12-08).');
+  });
+
+  it("the buy instruction names the target and the close, not 'about'", async () => {
+    await render(
+      vrDetail({
+        lastClose: { date: '2026-12-08', close: '459950' },
+        books: { ...VR_DETAIL.books, shares: 0 },
+        buyInstruction: { shares: 203, targetCents: 935_000 },
+        ladder: EMPTY,
+      }),
+    );
+    const text = byId('vrBuyInstruction')!.textContent!;
+    expect(text).toBe('Buy 203 shares (target $9,350.00 ÷ the last close of $45.995 on 2026-12-08).');
+    expect(text).not.toContain('about');
+  });
+
+  it('a closed run shows no orders', async () => {
+    const closed = vrDetail({ buyInstruction: { shares: 203, targetCents: 935_000 } });
+    await render({ ...closed, run: { ...closed.run, status: 'closed' } });
+    only('vrClosedNoOrders');
+    expect(byId('vrClosedNoOrders')!.textContent).toBe('This run is closed; it has no orders.');
   });
 
   it('says the target is below one share instead of "buy 0 shares"', async () => {

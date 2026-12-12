@@ -1,8 +1,10 @@
 // Cash tab of a VR run: the cash movements newest first, with add, edit and delete.
 import { useState } from 'react';
+import { runSplitsApi } from '../../api.runsplits';
 import { vrApi } from '../../api.vr';
 import type { VrCashDto } from '../../api.vr.types';
-import { signedCentsUsd } from '../../format';
+import type { RunSplitAnswerDto } from '../../api.runsplits.types';
+import { isoDate, signedCentsUsd } from '../../format';
 import { useT } from '../../i18n';
 import { enumLabelKey } from '../../viewmodels';
 import { useAsync } from '../hooks';
@@ -11,11 +13,33 @@ import { VrCashDialog } from './VrCashDialog';
 import { VrEntryDate, type VrPanelProps } from './VrFillsPanel';
 import { VrPanelState } from './VrPanelState';
 
-export function VrCashPanel({ runId, today, onChanged }: VrPanelProps) {
+type CashRow = { move: VrCashDto } | { split: RunSplitAnswerDto };
+
+/** Split answers that paid cash in lieu, as read-only rows placed among the movements (newest first, the movements keep their order). */
+function withSplitRows(moves: VrCashDto[], answers: RunSplitAnswerDto[]): CashRow[] {
+  const rows: CashRow[] = moves.map((move) => ({ move }));
+  const paid = answers.filter((a) => a.kind !== 'none' && a.cashInLieuCents !== 0);
+  for (const split of [...paid].sort((a, b) => b.effectiveOn.localeCompare(a.effectiveOn))) {
+    const at = rows.findIndex((row) => 'move' in row && row.move.movedOn < split.effectiveOn);
+    rows.splice(at === -1 ? rows.length : at, 0, { split });
+  }
+  return rows;
+}
+
+export function VrCashPanel({ runId, today, onChanged, closed = false }: VrPanelProps) {
   const t = useT();
   // A movement carries its cycle's row id; the cycles give the number to show.
   const { data, error, loading, reload } = useAsync(
-    () => Promise.all([vrApi.listCash(runId), vrApi.listCycles(runId)]),
+    () =>
+      Promise.all([
+        vrApi.listCash(runId),
+        vrApi.listCycles(runId),
+        // The split rows are an addition: a failed read leaves the movements as they are.
+        runSplitsApi.get(runId).then(
+          (view) => view.answers,
+          () => [],
+        ),
+      ]),
     [runId],
   );
   const [dialog, setDialog] = useState<{ move?: VrCashDto; deleting?: boolean } | null>(null);
@@ -23,7 +47,8 @@ export function VrCashPanel({ runId, today, onChanged }: VrPanelProps) {
   const body = () => {
     if (loading) return <Spinner />;
     if (error) return <VrPanelState error={error} onRetry={() => void reload()} />;
-    const [moves, cycles] = data ?? [[], []];
+    const [moves, cycles, answers] = data ?? [[], [], []];
+    const rows = withSplitRows(moves, answers);
     const seqById = new Map(cycles.map((c) => [c.id, c.seq]));
     const cycleText = (m: VrCashDto) => {
       const seq = m.cycleId === null ? undefined : seqById.get(m.cycleId);
@@ -31,12 +56,14 @@ export function VrCashPanel({ runId, today, onChanged }: VrPanelProps) {
     };
     return (
       <>
-        <div className="mb-3 flex justify-end">
-          <Button variant="primary" data-testid="vrAddCash" onClick={() => setDialog({})}>
-            {t('vr.addCash')}
-          </Button>
-        </div>
-        {moves.length === 0 ? (
+        {!closed && (
+          <div className="mb-3 flex justify-end">
+            <Button variant="primary" data-testid="vrAddCash" onClick={() => setDialog({})}>
+              {t('vr.addCash')}
+            </Button>
+          </div>
+        )}
+        {rows.length === 0 ? (
           <EmptyNote>{t('vr.cashEmpty')}</EmptyNote>
         ) : (
           <TableWrap>
@@ -47,35 +74,53 @@ export function VrCashPanel({ runId, today, onChanged }: VrPanelProps) {
                 <Th className="text-right">{t('vr.colAmount')}</Th>
                 <Th>{t('manualNote')}</Th>
                 <Th>{t('vr.colCycle')}</Th>
-                <Th className="text-right">{t('fillColActions')}</Th>
+                {!closed && <Th className="text-right">{t('fillColActions')}</Th>}
               </tr>
             </thead>
             <tbody>
-              {moves.map((m) => (
-                <tr key={m.id}>
-                  <Td className="whitespace-nowrap tabular-nums">
-                    <VrEntryDate date={m.movedOn} earlier={m.beforeCycle} />
-                  </Td>
-                  <Td>
-                    <Badge tone="neutral">{t(enumLabelKey('vr.kind', m.kind))}</Badge>
-                  </Td>
-                  <Td className="text-right tabular-nums">{signedCentsUsd(m.amountCents)}</Td>
-                  <Td>{m.note ?? ''}</Td>
-                  <Td className="whitespace-nowrap">{cycleText(m)}</Td>
-                  <Td className="text-right">
-                    <div className="flex justify-end gap-2">
-                      <Button data-testid={`vrCashEdit-${m.id}`} onClick={() => setDialog({ move: m })}>
-                        {t('fillEdit')}
-                      </Button>
-                      {m.kind !== 'open' && (
-                        <Button data-testid={`vrCashDelete-${m.id}`} onClick={() => setDialog({ move: m, deleting: true })}>
-                          {t('dialog.delete')}
-                        </Button>
-                      )}
-                    </div>
-                  </Td>
-                </tr>
-              ))}
+              {rows.map((row) =>
+                'split' in row ? (
+                  <tr key={`split-${row.split.id}`} data-testid={`vrCashSplit-${row.split.id}`}>
+                    <Td className="whitespace-nowrap tabular-nums">{isoDate(row.split.effectiveOn)}</Td>
+                    <Td>
+                      <Badge tone="neutral">{t('vr.cashKindSplit')}</Badge>
+                    </Td>
+                    <Td className="text-right tabular-nums">{signedCentsUsd(row.split.cashInLieuCents)}</Td>
+                    <Td>{t('vr.splitCashNote')}</Td>
+                    <Td />
+                    {!closed && <Td />}
+                  </tr>
+                ) : (
+                  <tr key={row.move.id}>
+                    <Td className="whitespace-nowrap tabular-nums">
+                      <VrEntryDate date={row.move.movedOn} earlier={row.move.beforeCycle} />
+                    </Td>
+                    <Td>
+                      <Badge tone="neutral">{t(enumLabelKey('vr.kind', row.move.kind))}</Badge>
+                    </Td>
+                    <Td className="text-right tabular-nums">{signedCentsUsd(row.move.amountCents)}</Td>
+                    <Td>{row.move.note ?? ''}</Td>
+                    <Td className="whitespace-nowrap">{cycleText(row.move)}</Td>
+                    {!closed && (
+                      <Td className="text-right">
+                        <div className="flex justify-end gap-2">
+                          <Button data-testid={`vrCashEdit-${row.move.id}`} onClick={() => setDialog({ move: row.move })}>
+                            {t('fillEdit')}
+                          </Button>
+                          {row.move.kind !== 'open' && (
+                            <Button
+                              data-testid={`vrCashDelete-${row.move.id}`}
+                              onClick={() => setDialog({ move: row.move, deleting: true })}
+                            >
+                              {t('dialog.delete')}
+                            </Button>
+                          )}
+                        </div>
+                      </Td>
+                    )}
+                  </tr>
+                ),
+              )}
             </tbody>
           </TableWrap>
         )}

@@ -4,7 +4,7 @@ import { centsUsd, isoDate, priceUsd, signedCentsUsd } from '../../format';
 import { useT } from '../../i18n';
 import { pnlBadgeTone, toneFor } from '../../viewmodels';
 import { Stat } from '../ui';
-import { formulaLabelKey } from './vrText';
+import { formulaLabelKey, readPriceUsd } from './vrText';
 
 export function VrSummary({ detail }: { detail: VrRunDetailDto }) {
   const t = useT();
@@ -43,7 +43,7 @@ export function VrSummary({ detail }: { detail: VrRunDetailDto }) {
           sub={
             detail.lastClose === null
               ? undefined
-              : t('vr.valueAt', { close: priceUsd(detail.lastClose.close), date: isoDate(detail.lastClose.date) })
+              : t('vr.valueAt', { close: readPriceUsd(detail.lastClose.close), date: isoDate(detail.lastClose.date) })
           }
         />
         <Stat label={t('vr.netInvested')} value={centsUsd(b.netInvestedCents)} />

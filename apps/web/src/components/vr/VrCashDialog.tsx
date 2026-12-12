@@ -10,9 +10,8 @@ import { usdToCents } from '../../usd';
 import { enumLabelKey } from '../../viewmodels';
 import { Button, Field, Input, Modal, Select } from '../ui';
 import { VrDeleteStep } from './VrDeleteStep';
-import { signedUsdTextToCents } from './vrText';
+import { VR_MAX_CENTS, signedUsdTextToCents } from './vrText';
 
-const MAX_CENTS = 2_147_483_647;
 const MAX_NOTE = 255;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ADD_KINDS: VrCashInput['kind'][] = ['deposit', 'withdraw', 'adjust'];
@@ -46,7 +45,7 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
   const signedAmount = (): number | string => {
     const cents = kind === 'adjust' ? signedUsdTextToCents(amount) : usdToCents(amount);
     if (cents === null || cents === 0) return t(kind === 'adjust' ? 'vr.invalidAdjustAmount' : 'vr.invalidCashAmount');
-    if (Math.abs(cents) > MAX_CENTS) return t('vr.cashAmountTooLarge');
+    if (Math.abs(cents) > VR_MAX_CENTS) return t('vr.cashAmountTooLarge');
     return kind === 'withdraw' ? -cents : cents;
   };
 
