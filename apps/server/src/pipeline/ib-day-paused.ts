@@ -12,7 +12,6 @@ import type { DayDeps } from './day'
 import type { IbOutcome } from './ib-day-skip'
 import { notifyDay } from './notify'
 
-
 /**
  * A run whose orders went out today and whose newest orders message is a `morning` or `resend` row sent to no chat (`dayDelivery`): the day's
  * plan is logged as a `resend` row and sent again (`resendIfChanged` with `undelivered`; it answers null for a blocked plan or once another
