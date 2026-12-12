@@ -69,10 +69,12 @@ export function getCaptureChoiceRepos(db: Db) {
         .where(and(or(isNull(s.captureChoices.answer), ne(s.captureChoices.imageBase64, '')), gte(s.captureChoices.createdAt, at(cutoff))))
       return rows.map((r) => ({ pinnedRunId: r.pinnedRunId, claimed: r.answer !== null }))
     },
-    // The rows are locked before they are reset, so a take-in finishing now either lands first (and the row is left
+    // A plain scan runs first and the locking transaction opens only when some candidate is not live. The rows are locked before they are reset, so a take-in finishing now either lands first (and the row is left
     // alone) or waits until the reset is done.
     async requeueUnfinished(live?: (id: number) => boolean) {
       const unfinished = and(isNotNull(s.captureChoices.answer), ne(s.captureChoices.imageBase64, ''))
+      const candidates = await db.select({ id: s.captureChoices.id }).from(s.captureChoices).where(unfinished)
+      if (!candidates.some((r) => !live || !live(r.id))) return []
       return db.transaction(async (tx) => {
         const locked = await tx.select({ id: s.captureChoices.id, chatId: s.captureChoices.chatId }).from(s.captureChoices)
           .where(unfinished).for('update')

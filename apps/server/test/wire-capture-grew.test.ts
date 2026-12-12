@@ -36,7 +36,7 @@ describe('capture onPhoto — a grown order', () => {
   test('against a waiting row: one conflict line, no new row', async () => {
     const h = await grewAgainst('pending', 'en');
     expect(h.sent.map((s) => s.text)).toEqual([
-      '⚠️ Conflict: buy NVDA on 2026-11-10 — the screenshot shows 10 sh @ $180.50, but pending row #1 has 4 sh @ $180.50. Resolve that row first: confirm it with 10 sh, or confirm it and send this screenshot again.',
+      '⚠️ Conflict: buy NVDA on 2026-11-10 — the screenshot shows 10 sh @ $180.50, but pending row #1 has 4 sh @ $180.50. Resolve that row first: edit it to 10 sh in the web app and confirm it, or confirm it and send this screenshot again.',
     ]);
     expect(h.pending.length).toBe(1);
   });
@@ -44,7 +44,7 @@ describe('capture onPhoto — a grown order', () => {
   test('against a waiting row, in ko', async () => {
     const h = await grewAgainst('pending', 'ko');
     expect(h.sent.map((s) => s.text)).toEqual([
-      '⚠️ 충돌: 2026-11-10 NVDA buy — 스크린샷에는 10주 @ $180.50, 대기 중 행 #1에는 4주 @ $180.50입니다. 먼저 해당 행을 처리하세요: 10주로 확인하거나, 확인한 뒤 이 스크린샷을 다시 보내세요.',
+      '⚠️ 충돌: 2026-11-10 NVDA buy — 스크린샷에는 10주 @ $180.50, 대기 중 행 #1에는 4주 @ $180.50입니다. 먼저 해당 행을 처리하세요: 웹 앱에서 10주로 수정한 뒤 확인하거나, 확인한 뒤 이 스크린샷을 다시 보내세요.',
     ]);
   });
 

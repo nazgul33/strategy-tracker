@@ -69,7 +69,7 @@ describe('captureEventLines', () => {
   test('a grown order is worded by the shares, against a waiting row and a booked fill', () => {
     const lines = captureEventLines(outcome({ conflicts: [{ ...pendingConflict, shares: 10, grewFrom: 4 }, { ...booked({ id: 1, status: 'open' }), shares: 10, grewFrom: 4 }] }), t);
     expect(view(lines)).toEqual([
-      { tone: 'warn', depth: 0, text: 'Buy NVDA on 2026-11-20 — read 10 sh @ $130.00, but pending row #44 has 4 sh @ $129.50. Resolve that row first: confirm it with 10 sh, or confirm it and send this screenshot again.', href: undefined },
+      { tone: 'warn', depth: 0, text: 'Buy NVDA on 2026-11-20 — read 10 sh @ $130.00, but pending row #44 has 4 sh @ $129.50. Resolve that row first: edit it to 10 sh in the web app and confirm it, or confirm it and send this screenshot again.', href: undefined },
       { tone: 'warn', depth: 0, text: 'Buy NVDA on 2026-11-20 — read 10 sh @ $130.00, but booked fill #12 has 4 sh @ $131.00. Correction listed in Pending.', href: undefined },
     ]);
   });

@@ -1287,7 +1287,7 @@
   "upload.conflict": "{side} {shares} {ticker} on {date} — read ${extracted}, booked fill #{id} has ${dupPrice}. Correction listed in Pending.",
   "upload.conflictDismissed": "{side} {shares} {ticker} on {date} — read ${extracted}, booked fill #{id} has ${dupPrice}. You dismissed this correction before; not listed again.",
   "upload.conflictGone": "{side} {shares} {ticker} on {date} — read ${extracted}, but booked fill #{id} no longer exists. Nothing to correct.",
-  "upload.conflictGrew": "{side} {ticker} on {date} — read {shares} sh @ ${extracted}, but pending row #{id} has {from} sh @ ${dupPrice}. Resolve that row first: confirm it with {shares} sh, or confirm it and send this screenshot again.",
+  "upload.conflictGrew": "{side} {ticker} on {date} — read {shares} sh @ ${extracted}, but pending row #{id} has {from} sh @ ${dupPrice}. Resolve that row first: edit it to {shares} sh in the web app and confirm it, or confirm it and send this screenshot again.",
   "upload.conflictGrewBooked": "{side} {ticker} on {date} — read {shares} sh @ ${extracted}, but booked fill #{id} has {from} sh @ ${dupPrice}. Correction listed in Pending.",
   "upload.conflictGrewDismissed": "{side} {ticker} on {date} — booked fill #{id}: {from} → {shares} sh @ ${extracted}. You dismissed this correction before; not listed again.",
   "upload.conflictPending": "{side} {shares} {ticker} on {date} — read ${extracted}, but pending row #{id} has ${dupPrice}. Resolve that row first.",

@@ -1287,7 +1287,7 @@
   "upload.conflict": "{date} {ticker} {side} {shares}주 — 읽은 가격 ${extracted}, 기록된 체결 #{id} 가격 ${dupPrice}. 수정 제안은 '확인 대기'에서 처리하세요.",
   "upload.conflictDismissed": "{date} {ticker} {side} {shares}주 — 읽은 가격 ${extracted}, 기록된 체결 #{id} 가격 ${dupPrice}. 이전에 무시한 수정 제안이므로 다시 표시하지 않습니다.",
   "upload.conflictGone": "{date} {ticker} {side} {shares}주 — 읽은 가격 ${extracted}, 기록된 체결 #{id}이(가) 더 이상 없습니다. 수정할 항목이 없습니다.",
-  "upload.conflictGrew": "{date} {ticker} {side} — 읽은 값 {shares}주 @ ${extracted}, 대기 중 행 #{id}은(는) {from}주 @ ${dupPrice}. 먼저 해당 행을 처리하세요: {shares}주로 확인하거나, 확인한 뒤 이 스크린샷을 다시 보내세요.",
+  "upload.conflictGrew": "{date} {ticker} {side} — 읽은 값 {shares}주 @ ${extracted}, 대기 중 행 #{id}은(는) {from}주 @ ${dupPrice}. 먼저 해당 행을 처리하세요: 웹 앱에서 {shares}주로 수정한 뒤 확인하거나, 확인한 뒤 이 스크린샷을 다시 보내세요.",
   "upload.conflictGrewBooked": "{date} {ticker} {side} — 읽은 값 {shares}주 @ ${extracted}, 기록된 체결 #{id}은(는) {from}주 @ ${dupPrice}. 수정 제안은 '확인 대기'에서 처리하세요.",
   "upload.conflictGrewDismissed": "{date} {ticker} {side} — 기록된 체결 #{id}: {from} → {shares}주 @ ${extracted}. 이전에 무시한 수정 제안이므로 다시 표시하지 않습니다.",
   "upload.conflictPending": "{date} {ticker} {side} {shares}주 — 읽은 가격 ${extracted}, 대기 중 행 #{id} 가격 ${dupPrice}. 먼저 해당 행을 처리하세요.",

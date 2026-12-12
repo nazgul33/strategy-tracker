@@ -401,6 +401,17 @@ describeIf('db integration: VR pending fills and capture choices', () => {
       expect((await repos.captureChoiceRepo.requeueUnfinished((id) => id === mine)).filter((r) => r.chatId === c)).toEqual([])
     })
 
+    test('requeueUnfinished with every candidate live (or none) changes nothing', async () => {
+      const c = chat()
+      const mine = await park(c)
+      await repos.captureChoiceRepo.answer(mine, 'mr', new Date('2000-01-01T00:00:00Z'))
+      expect(await repos.captureChoiceRepo.requeueUnfinished(() => true)).toEqual([])
+      expect(await repos.captureChoiceRepo.get(mine)).toMatchObject({ answer: 'mr' })
+      await repos.captureChoiceRepo.finish(mine)
+      expect((await repos.captureChoiceRepo.requeueUnfinished(() => true)).filter((r) => r.chatId === c)).toEqual([])
+      expect((await repos.captureChoiceRepo.requeueUnfinished()).filter((r) => r.chatId === c)).toEqual([])
+    })
+
     test('deleteOlderThan reports unanswered rows per chat and leaves chats with none out', async () => {
       const [a, b] = [chat(), chat()]
       const oldA1 = await park(a)
