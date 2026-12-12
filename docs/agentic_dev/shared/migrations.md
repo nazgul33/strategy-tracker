@@ -138,3 +138,9 @@ All plain output, each pinned whole in `apps/server/test/migration-sql-price-bar
 - Code: `apps/server/db/migrations/0048_vr_fixes_foundation.sql`, `apps/server/db/migrations/meta/_journal.json`, `apps/server/src/db/schema-vr.ts` (`vrCycles`, `vrDayNotices`, `vrIdempotencyKeys`)
 - Tests: `apps/server/test/migration-sql-vr-fixes.test.ts`, `apps/server/test/db-vr.test.ts`
 - Spec: `docs/superpowers/decisions/2026-12-12-vr-fixes.md` (rulings 2 and 9, R8)
+
+## 0049: VR fill identity, what a screenshot showed, and a case-sensitive idempotency key
+`0049_vr_identity.sql` (`drizzle-kit generate --name vr_identity`, plus one hand-appended statement) adds the nullable `order_type` VARCHAR 32, `ordered_shares` INT and `order_time` CHAR 8 to `vr_fills` and `vr_pending_fills`, and creates `vr_capture_shown` (`id`, `capture_id`, `run_id`, `filled_on`, `side`, nullable `fill_id` and `pending_id`, `updates` default false, `created_at`; indexes on (`run_id`, `filled_on`, `side`) and on `capture_id`), see [a fill's identity](../strategies/vr/states.md#a-fills-identity-and-what-a-screenshot-showed). It ends with the hand-appended `ALTER TABLE vr_idempotency_keys MODIFY COLUMN idem_key varchar(64) COLLATE ascii_bin NOT NULL;`, which makes a key case-sensitive (the column's collation is not in the Drizzle schema, so regenerating the migration drops it); pinned whole in `apps/server/test/migration-sql-vr-identity.test.ts`. No backfill: stored rows read null identity.
+- Code: `apps/server/db/migrations/0049_vr_identity.sql`, `apps/server/db/migrations/meta/_journal.json`, `apps/server/src/db/schema-vr.ts` (`vrFills`, `vrPendingFills`, `vrCaptureShown`)
+- Tests: `apps/server/test/migration-sql-vr-identity.test.ts`, `apps/server/test/db-vr.test.ts`
+- Spec: `docs/superpowers/decisions/2026-12-12-vr-fixes.md` (addendum A, R16)

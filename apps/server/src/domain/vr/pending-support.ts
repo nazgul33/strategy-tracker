@@ -10,7 +10,7 @@ export interface VrPendingDeps {
   today: ISODate
 }
 
-export interface VrPendingView extends Omit<VrPendingRow, 'runId' | 'status'> { dateAfterToday: boolean; hasImage: boolean }
+export interface VrPendingView extends Omit<VrPendingRow, 'runId' | 'status' | 'orderType' | 'orderedShares' | 'orderTime'> { dateAfterToday: boolean; hasImage: boolean }
 
 // The decision is committed already, so any failure here is only logged: the screenshot sweep removes an orphan at the next start.
 export async function dropImageIfDone(captureId: number, deps: VrPendingDeps): Promise<void> {

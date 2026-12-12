@@ -67,6 +67,38 @@ describe('fake hasAnyForCapture', () => {
   })
 })
 
+describe('fake identity columns and shown records', () => {
+  const identity = { orderType: '매수', orderedShares: 12, orderTime: '09:31:05' }
+
+  test('rows and fills keep the identity, null when absent; confirm copies what the fill carries', async () => {
+    const f = makeVrFakes()
+    const [a, b] = await f.repos.vrPendingRepo.insertMany([pendingRow(7, identity), pendingRow(7)])
+    expect(await f.repos.vrPendingRepo.get(7, a!)).toMatchObject(identity)
+    expect(await f.repos.vrPendingRepo.get(7, b!)).toMatchObject({ orderType: null, orderedShares: null, orderTime: null })
+    const booked = (await f.repos.vrPendingRepo.confirm(7, a!, fillFor(7, identity)))!
+    expect(await f.repos.vrFillRepo.get(7, booked)).toMatchObject(identity)
+    const plain = await f.repos.vrFillRepo.insert(fillFor(7))
+    expect(await f.repos.vrFillRepo.get(7, plain)).toMatchObject({ orderType: null, orderedShares: null, orderTime: null })
+  })
+
+  test('insertCapture resolves a pendingIndex, lists from a date, and writes nothing on a bad index', async () => {
+    const f = makeVrFakes()
+    const ids = await f.repos.vrPendingRepo.insertCapture(
+      [pendingRow(7, { captureId: 5 }), pendingRow(7, { captureId: 5 })],
+      [{ captureId: 5, runId: 7, filledOn: '2026-11-03', side: 'buy', pendingIndex: 1, updates: true }, { captureId: 5, runId: 7, filledOn: '2026-11-09', side: 'sell', fillId: 3 }],
+    )
+    expect(await f.repos.vrCaptureShownRepo.listForRun(7)).toEqual([
+      { captureId: 5, runId: 7, filledOn: '2026-11-03', side: 'buy', fillId: null, pendingId: ids[1]!, updates: true },
+      { captureId: 5, runId: 7, filledOn: '2026-11-09', side: 'sell', fillId: 3, pendingId: null, updates: false },
+    ])
+    expect((await f.repos.vrCaptureShownRepo.listForRun(7, '2026-11-04')).map((r) => r.fillId)).toEqual([3])
+    const before = f.pending.length
+    await expect(f.repos.vrPendingRepo.insertCapture([pendingRow(7)], [{ captureId: 6, runId: 7, filledOn: '2026-11-03', side: 'buy', pendingIndex: 4 }])).rejects.toThrow()
+    expect(f.pending).toHaveLength(before)
+    expect(f.shown).toHaveLength(2)
+  })
+})
+
 describe('fake captureChoiceRepo', () => {
   const q = (chatId = 'c', over: { messageId?: number | null; pinnedRunId?: number | null } = {}) =>
     ({ chatId, messageId: 42, pinnedRunId: null, ...over, image: { base64: 'QUJD', mime: 'image/png' }, receivedOn: '2026-11-01' })
