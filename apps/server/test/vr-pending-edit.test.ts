@@ -7,11 +7,34 @@ import { code, setup } from './vr-pending-fixture'
 describe('editVrPending', () => {
   const GOOD = { side: 'sell', shares: 4, price: '61.10', fee: '0.50', filledOn: '2026-11-08' }
 
-  test('stores the typed values (USD strings), keeps dupPrice, dateRead and the order price', async () => {
+  test('stores the typed values (USD strings), keeps dupPrice and the order price', async () => {
     const t = await setup()
-    const pid = await t.seed({ dupPrice: 443_900n, dateRead: false, orderPrice: 443_900n })
+    const pid = await t.seed({ dupPrice: 443_900n, orderPrice: 443_900n })
     await editVrPending(t.run, pid, GOOD, t.deps)
-    expect(await t.s.f.repos.vrPendingRepo.get(t.id, pid)).toMatchObject({ side: 'sell', shares: 4, price: 611_000n, fee: 50, filledOn: '2026-11-08', dupPrice: 443_900n, dateRead: false, orderPrice: 443_900n, status: 'pending' })
+    expect(await t.s.f.repos.vrPendingRepo.get(t.id, pid)).toMatchObject({ side: 'sell', shares: 4, price: 611_000n, fee: 50, filledOn: '2026-11-08', dupPrice: 443_900n, dateRead: true, orderPrice: 443_900n, status: 'pending' })
+  })
+
+  test('an edit that sends filledOn marks the date read', async () => {
+    const t = await setup()
+    const pid = await t.seed({ dateRead: false })
+    await editVrPending(t.run, pid, GOOD, t.deps)
+    expect((await t.s.f.repos.vrPendingRepo.get(t.id, pid))!.dateRead).toBe(true)
+  })
+
+  test('an edit sets the order price; absent keeps it; 0 clears it; junk is invalid-order-price', async () => {
+    const t = await setup()
+    const pid = await t.seed({ orderPrice: 443_900n })
+    const orderPrice = async () => (await t.s.f.repos.vrPendingRepo.get(t.id, pid))!.orderPrice
+    await editVrPending(t.run, pid, { ...GOOD, orderPrice: '45.50' }, t.deps)
+    expect(await orderPrice()).toBe(455_000n)
+    await editVrPending(t.run, pid, GOOD, t.deps)
+    expect(await orderPrice()).toBe(455_000n)
+    for (const junk of ['abc', '-1', 'NaN', true]) {
+      expect(await code(editVrPending(t.run, pid, { ...GOOD, orderPrice: junk }, t.deps))).toBe('invalid-order-price')
+    }
+    expect(await orderPrice()).toBe(455_000n)
+    await editVrPending(t.run, pid, { ...GOOD, orderPrice: '0' }, t.deps)
+    expect(await orderPrice()).toBeNull()
   })
 
   test('an empty, null or absent fee is stored as null', async () => {

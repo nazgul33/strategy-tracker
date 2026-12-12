@@ -31,6 +31,23 @@ describe('fake vrPendingRepo.confirm behaves like the real one', () => {
     expect(f.fills).toHaveLength(0)
   })
 
+  test('get() reads pending while the confirm\'s insert is held open', async () => {
+    const f = makeVrFakes()
+    const [id] = await f.repos.vrPendingRepo.insertMany([pendingRow(7)])
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const realInsert = f.repos.vrFillRepo.insert
+    f.repos.vrFillRepo.insert = async (fill) => { await held; return realInsert(fill) }
+    const confirming = f.repos.vrPendingRepo.confirm(7, id!, fillFor(7))
+    expect((await f.repos.vrPendingRepo.get(7, id!))!.status).toBe('pending')
+    expect(await f.repos.vrPendingRepo.listForRun(7, 'pending')).toHaveLength(1)
+    expect(await f.repos.vrPendingRepo.confirm(7, id!, fillFor(7))).toBeNull()
+    release()
+    expect(typeof (await confirming)).toBe('number')
+    expect((await f.repos.vrPendingRepo.get(7, id!))!.status).toBe('confirmed')
+    expect(f.fills).toHaveLength(1)
+  })
+
   test('a fill for another run throws before anything is written', async () => {
     const f = makeVrFakes()
     const [id] = await f.repos.vrPendingRepo.insertMany([pendingRow(7)])

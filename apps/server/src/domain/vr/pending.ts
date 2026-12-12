@@ -3,7 +3,10 @@ import { formatUsd } from '@st/core/money'
 import type { SplitHoldRepos } from '../run-split-hold'
 import { withRunLock } from '../run-lock'
 import { checkNewVrFill, parseVrFillBody, VrNotFoundError } from './booking'
-import type { VrPendingRow, VrRepos, VrRunRow } from './repo-types'
+import { requireOpenVrRun } from './closed'
+import { parseOrderPriceField } from './order-price-field'
+import { loadShownMarks } from './pending-dups'
+import type { VrPendingPatch, VrPendingRow, VrRepos, VrRunRow } from './repo-types'
 
 export interface VrPendingDeps {
   repos: Pick<VrRepos, 'vrPendingRepo' | 'vrFillRepo' | 'vrCashRepo'> & SplitHoldRepos & {
@@ -33,28 +36,43 @@ async function dropImageIfDone(captureId: number, deps: VrPendingDeps): Promise<
   }
 }
 
+/** `dupPrice` is the mark shown now: the stored one, else a match against the fills booked since. */
 export async function listVrPending(run: VrRunRow, deps: VrPendingDeps): Promise<VrPendingView[]> {
   const rows = await deps.repos.vrPendingRepo.listForRun(run.id, 'pending')
-  const withImage = await deps.repos.captureImageRepo.existingIds([...new Set(rows.map((r) => r.captureId))])
+  const [withImage, marks] = await Promise.all([
+    deps.repos.captureImageRepo.existingIds([...new Set(rows.map((r) => r.captureId))]),
+    loadShownMarks(run.id, rows, deps.repos, deps.today),
+  ])
   return rows.map((r) => ({
     id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
-    dateAfterToday: r.filledOn > deps.today, dupPrice: r.dupPrice, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), createdAt: r.createdAt,
+    dateAfterToday: r.filledOn > deps.today, dupPrice: marks.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), createdAt: r.createdAt,
   }))
 }
 
 export function editVrPending(run: VrRunRow, id: number, body: any, deps: VrPendingDeps): Promise<void> {
   return withRunLock(run.id, async () => {
+    requireOpenVrRun(run)
     await loadPending(run, id, deps)
     const noFee = body?.fee === undefined || body.fee === null || body.fee === ''
     const p = parseVrFillBody(noFee ? { ...body, fee: undefined } : body, run.costPpm)
-    const patch = { side: p.side, shares: p.shares, price: p.price, fee: noFee ? null : p.fee, filledOn: p.filledOn }
+    const orderPrice = parseOrderPriceField(body?.orderPrice)
+    // A body that carries a date is the owner's: the row's date is read from then on.
+    const patch: VrPendingPatch = { side: p.side, shares: p.shares, price: p.price, fee: noFee ? null : p.fee, filledOn: p.filledOn, dateRead: true }
+    if (orderPrice !== undefined) patch.orderPrice = orderPrice
     if (!(await deps.repos.vrPendingRepo.update(run.id, id, patch))) throw new DomainError('vr-not-pending')
   })
 }
 
-export function confirmVrPending(run: VrRunRow, id: number, deps: VrPendingDeps): Promise<number> {
+/** `seen` is what the owner saw: a row shown unmarked that is marked now (or the reverse) is `vr-pending-changed`, and nothing is written. */
+export function confirmVrPending(run: VrRunRow, id: number, deps: VrPendingDeps, seen?: { marked: boolean }): Promise<number> {
   return withRunLock(run.id, async () => {
+    requireOpenVrRun(run)
     const row = await loadPending(run, id, deps)
+    if (seen !== undefined) {
+      const marks = await loadShownMarks(run.id, [row], deps.repos, deps.today)
+      const marked = (marks.get(row.id) ?? null) !== null
+      if (marked !== seen.marked) throw new DomainError('vr-pending-changed')
+    }
     // The row passes the format checks of a typed fill: the read may be a price of 0 or a fee beyond the INT range.
     const patch = parseVrFillBody({
       side: row.side, shares: row.shares, price: formatUsd(row.price), fee: row.fee === null ? undefined : formatUsd(BigInt(row.fee) * 100n), filledOn: row.filledOn,
@@ -77,6 +95,7 @@ export function rejectVrPending(run: VrRunRow, id: number, deps: VrPendingDeps):
 
 /** Rows that may duplicate an entry, and rows whose date was only guessed, stay waiting; the rest go in buys first, so a same-day buy and sell both book. The lock is taken per row. */
 export async function confirmAllVrPending(run: VrRunRow, deps: VrPendingDeps): Promise<VrConfirmAllResult> {
+  requireOpenVrRun(run)
   const rows = await deps.repos.vrPendingRepo.listForRun(run.id, 'pending')
   const notDuplicate = rows.filter((r) => r.dupPrice === null)
   const result: VrConfirmAllResult = { confirmed: 0, refused: [], skippedDuplicates: rows.length - notDuplicate.length, skippedUndated: notDuplicate.filter((r) => !r.dateRead).length }

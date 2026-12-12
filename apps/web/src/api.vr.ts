@@ -37,7 +37,7 @@ export interface VrApi {
   deleteCash(id: number, cashId: number): Promise<void>;
   listPending(id: number): Promise<VrPendingDto[]>;
   updatePending(id: number, pendingId: number, input: VrPendingInput): Promise<void>;
-  confirmPending(id: number, pendingId: number): Promise<{ fillId: number }>;
+  confirmPending(id: number, pendingId: number, seen?: { marked: boolean }): Promise<{ fillId: number }>;
   rejectPending(id: number, pendingId: number): Promise<void>;
   confirmAllPending(id: number): Promise<VrConfirmAllResult>;
 }
@@ -57,6 +57,12 @@ function createBody(input: VrCreateInput): Record<string, unknown> {
 function fillBody(f: VrFillInput): Record<string, unknown> {
   const body: Record<string, unknown> = { side: f.side, shares: f.shares, price: f.price, filledOn: f.filledOn };
   if (f.fee !== undefined && f.fee !== '') body.fee = f.fee;
+  return body;
+}
+
+function pendingBody(f: VrPendingInput): Record<string, unknown> {
+  const body = fillBody(f);
+  if (f.orderPrice !== undefined) body.orderPrice = f.orderPrice;
   return body;
 }
 
@@ -109,8 +115,9 @@ export function createVrApi(http: Http, opts: { getToken: () => string | null } 
     deleteCash: (id, cashId) => send<unknown>('DELETE', `${base(id)}/cash/${cashId}`).then(() => undefined),
     listPending: (id) => get<VrPendingDto[]>(`${base(id)}/pending`),
     updatePending: (id, pendingId, input) =>
-      send<unknown>('PUT', `${base(id)}/pending/${pendingId}`, fillBody(input)).then(() => undefined),
-    confirmPending: (id, pendingId) => send<{ fillId: number }>('POST', `${base(id)}/pending/${pendingId}/confirm`),
+      send<unknown>('PUT', `${base(id)}/pending/${pendingId}`, pendingBody(input)).then(() => undefined),
+    confirmPending: (id, pendingId, seen) =>
+      send<{ fillId: number }>('POST', `${base(id)}/pending/${pendingId}/confirm`, seen === undefined ? undefined : { seen: { marked: seen.marked } }),
     rejectPending: (id, pendingId) => send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`).then(() => undefined),
     confirmAllPending: (id) => send<VrConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`),
   };

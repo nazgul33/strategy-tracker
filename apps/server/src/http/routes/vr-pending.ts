@@ -14,7 +14,11 @@ export function vrPendingRouter(deps: HttpDeps): Hono {
     await editVrPending(run, pid, await readBody(c), pendingDeps())
     return c.body(null, 204)
   }, 'pid'))
-  r.post('/runs/:id/pending/:pid/confirm', entryRoute(async (c, run, pid) => c.json({ fillId: await confirmVrPending(run, pid, pendingDeps()) }, 201), 'pid'))
+  r.post('/runs/:id/pending/:pid/confirm', entryRoute(async (c, run, pid) => {
+    const marked = (await readBody(c))?.seen?.marked
+    const seen = typeof marked === 'boolean' ? { marked } : undefined
+    return c.json({ fillId: await confirmVrPending(run, pid, pendingDeps(), seen) }, 201)
+  }, 'pid'))
   r.post('/runs/:id/pending/:pid/reject', entryRoute(async (c, run, pid) => {
     await rejectVrPending(run, pid, pendingDeps())
     return c.body(null, 204)
