@@ -1,6 +1,6 @@
 # MR: States
 Scope: every state machine of a mean-reversion run: the run status, a bucket, an order, a pending fill, a screenshot's capture row, a correction and a simulation, and the enums the MR tables hold.
-Read with: [engine.md](engine.md), [booking.md](booking.md), [edits.md](edits.md), [capture.md](capture.md), [sim.md](sim.md), [api.md](api.md), [web.md](web.md), [runs-and-locks.md](../../shared/runs-and-locks.md).
+Read with: [engine.md](engine.md), [engine-morning.md](engine-morning.md), [booking.md](booking.md), [booking-sells.md](booking-sells.md), [edits.md](edits.md), [capture.md](capture.md), [capture-confirm.md](capture-confirm.md), [sim.md](sim.md), [api.md](api.md), [web.md](web.md), [runs-and-locks.md](../../shared/runs-and-locks.md).
 Main code: `apps/server/src/db/schema.ts`, `apps/server/src/domain/repo-types.ts`, `packages/core/src/domain.ts`, `packages/core/src/fills.ts`, `apps/server/src/http/routes/runs-create.ts`, `apps/server/src/http/routes/runs-status.ts`, `apps/server/src/domain/retire-legs.ts`, `apps/server/src/domain/capture-claim.ts`, `apps/server/src/domain/correction-types.ts`
 
 ## Run status

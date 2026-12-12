@@ -1,6 +1,6 @@
 # MR: Telegram
 Scope: what the bot tells the owner about mean-reversion runs: the morning digest and its notice lines, the morning warnings, the order and booking notices, the reply to a screenshot taken in for an MR run with its Yes and No buttons, and the MR blocks of `/status` and `/orders`.
-Read with: [engine.md](engine.md), [booking.md](booking.md), [capture.md](capture.md), [web.md](web.md), [web-pending.md](web-pending.md), [states.md](states.md), [capture-and-bot.md](../../shared/capture-and-bot.md), [notices.md](../../shared/notices.md), [jobs.md](../../shared/jobs.md).
+Read with: [engine.md](engine.md), [engine-morning.md](engine-morning.md), [booking.md](booking.md), [capture.md](capture.md), [capture-confirm.md](capture-confirm.md), [web.md](web.md), [web-pending.md](web-pending.md), [states.md](states.md), [capture-and-bot.md](../../shared/capture-and-bot.md), [notices.md](../../shared/notices.md), [jobs.md](../../shared/jobs.md).
 Main code: `packages/telegram/src/digest.ts`, `packages/telegram/src/i18n.ts`, `packages/telegram/src/bot.ts`, `apps/server/src/pipeline/day.ts`, `apps/server/src/wire/booking-notifier.ts`, `apps/server/src/wire/capture.ts`, `apps/server/src/wire/capture-confirm.ts`, `apps/server/src/wire/capture-status.ts`, `apps/server/src/wire/capture-pending-message.ts`
 
 ## How the messages go out

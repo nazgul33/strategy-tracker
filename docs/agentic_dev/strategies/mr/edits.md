@@ -1,6 +1,6 @@
 # MR: Edits, deletes and recalculation
 Scope: the changes to a mean-reversion run's fill history after booking: editing and deleting a fill, moving fills to another bucket, recalculating the run from its fills, applying or dismissing a correction proposed from a screenshot, and why no order is reopened.
-Read with: [Booking](booking.md), [Engine](engine.md), [Screenshot fills](capture.md), [States](states.md), [Web pages](web.md), [Routes](api.md).
+Read with: [Booking](booking.md), [Engine](engine.md), [The morning pipeline](engine-morning.md), [Screenshot fills](capture.md), [Confirm, reject and vision review](capture-confirm.md), [States](states.md), [Web pages](web.md), [Routes](api.md).
 Main code: `apps/server/src/domain/recompute.ts`, `apps/server/src/domain/move-fills.ts`, `apps/server/src/domain/corrections.ts`, `apps/server/src/domain/correction-types.ts`, `apps/server/src/http/routes/fills.ts`, `apps/server/src/http/routes/corrections.ts`.
 
 ## Editing a fill

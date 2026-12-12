@@ -88,7 +88,7 @@ The test is per run, on the run's own share basis. A run with no shares gets no 
 The hold is raised right where the price is stored: `holdSplitJumps(env, ticker, runs)` (never throws) runs after a store whose own insert wrote the row (`storedNow`) and before `replaceProvisional`. For each active run on the ticker, under its lock, it reads the plan and the block (the calendar is read only for a jump, and a run an expected split blocks is not held), and for a `jump` calls `pauseForJump` (`pauseForSplit` with the trigger `premarket` and the last close and the price as evidence) outside the lock. It then sends one message (kind `ib-split`; [its lines](telegram.md#split-hold-fraction-and-merge-messages), with the cancel line when orders were sent today). The held runs are left out of the replacement, so a price that arrives at 05:00 after provisional orders went out at 04:30 holds the run and no replacement follows.
 
 It runs from:
-- `finalizeReference` (every pass of the 04:30 job, through its step before the loop, and the candle job's reference step, at any hour of the order day; see [morning.md](reference.md#finalizereference-store-hold-tell-replace));
+- `finalizeReference` (every pass of the 04:30 job, through its step before the loop, and the candle job's reference step, at any hour of the order day; see [reference.md](reference.md#finalizereference-store-hold-tell-replace));
 - `POST /api/ib/runs/:id/reference`, when the press's own insert stored the row;
 - the resume route (`PATCH /api/ib/runs/:id` to `active` on the order day, for that run: a price stored while it was paused);
 - the 04:30 loop (`planRun`: a plan blocked `split-jump`, a reference stored while the run was paused and then resumed; `holdForJump`).
