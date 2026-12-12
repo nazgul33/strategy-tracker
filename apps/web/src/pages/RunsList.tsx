@@ -6,29 +6,16 @@ import { api } from '../api';
 import type { RunStatus } from '../api';
 import { CreateRunForm } from '../components/forms/CreateRunForm';
 import { useAsync } from '../components/hooks';
-import { RunStatusCell } from '../components/RunStatusCell';
 import { SystemNotices } from '../components/SystemNotices';
-import {
-  Button,
-  Card,
-  EmptyNote,
-  ErrorNote,
-  Modal,
-  Select,
-  Spinner,
-  TableWrap,
-  Td,
-  Th,
-} from '../components/ui';
+import { Button, Card, EmptyNote, ErrorNote, Modal, Select, Spinner } from '../components/ui';
 import { errorText } from '../errortext';
-import { useStamp } from '../displayZone';
-import { centsUsd, costPercentText } from '../format';
 import { useT } from '../i18n';
 import { RUN_STATUSES, bulkPlan, enumLabelKey } from '../viewmodels';
+import { RunsListBulkBar } from './RunsListBulkBar';
+import { RunsListTable } from './RunsListTable';
 
 export function RunsListPage() {
   const t = useT();
-  const stamp = useStamp();
   const { data, error, loading, reload } = useAsync(() => api.listRuns(), []);
   const [filter, setFilter] = useState<string>('active');
   const [showNew, setShowNew] = useState(false);
@@ -152,28 +139,13 @@ export function RunsListPage() {
       {bulkError !== null && <ErrorNote message={bulkError} />}
 
       {selected.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded border border-border bg-muted/40 px-3 py-2">
-          <span className="text-sm font-medium">{t('bulkSelected', { count: selected.size })}</span>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              busy={bulkBusy}
-              disabled={bulkBusy || plan.pause.length === 0}
-              onClick={() => void runBulk(plan.pause, 'paused')}
-            >
-              {t('bulkPause')} ({plan.pause.length})
-            </Button>
-            <Button
-              busy={bulkBusy}
-              disabled={bulkBusy || plan.resume.length === 0}
-              onClick={() => void runBulk(plan.resume, 'active')}
-            >
-              {t('bulkResume')} ({plan.resume.length})
-            </Button>
-            <Button variant="danger" disabled={plan.close.length === 0} onClick={() => setShowBulkClose(true)}>
-              {t('bulkClose')} ({plan.close.length})
-            </Button>
-          </div>
-        </div>
+        <RunsListBulkBar
+          count={selected.size}
+          plan={plan}
+          busy={bulkBusy}
+          onRun={(ids, status) => void runBulk(ids, status)}
+          onAskClose={() => setShowBulkClose(true)}
+        />
       )}
 
       <Card>
@@ -187,58 +159,13 @@ export function RunsListPage() {
         ) : runs.length === 0 ? (
           <EmptyNote>{t('runEmpty')}</EmptyNote>
         ) : (
-          <TableWrap>
-            <thead>
-              <tr>
-                <Th>
-                  <input
-                    type="checkbox"
-                    aria-label={t('bulkSelectAll')}
-                    checked={allVisibleSelected}
-                    onChange={() => toggleAllVisible()}
-                    className="h-3.5 w-3.5 accent-primary"
-                  />
-                </Th>
-                <Th>{t('runColId')}</Th>
-                <Th>{t('runColTicker')}</Th>
-                <Th>{t('runColStrategy')}</Th>
-                <Th className="text-right">{t('runColPool')}</Th>
-                <Th>{t('runColStatus')}</Th>
-                <Th>{t('runColStarted')}</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.map((r) => (
-                <tr key={r.id} className="hover:bg-muted/50">
-                  <Td>
-                    <input
-                      type="checkbox"
-                      aria-label={r.name}
-                      checked={selected.has(r.id)}
-                      onChange={() => toggleRow(r.id)}
-                      className="h-3.5 w-3.5 accent-primary"
-                    />
-                  </Td>
-                  <Td className="tabular-nums text-muted-foreground">{r.id}</Td>
-                  <Td>
-                    <a href={`#/mr/${r.id}`} className="font-medium text-primary hover:underline">
-                      {r.name}
-                    </a>
-                    <div className="font-mono text-[11px] text-muted-foreground">{r.ticker}</div>
-                  </Td>
-                  <Td className="text-muted-foreground">
-                    {r.strategyKey === 'mean-reversion' ? t('runStrategyMr') : r.strategyKey}
-                  </Td>
-                  <Td className="text-right tabular-nums">
-                    {centsUsd(r.poolCents)}
-                    <div className="text-[11px] text-muted-foreground">{costPercentText(r.costPpm)}</div>
-                  </Td>
-                  <Td><RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} /></Td>
-                  <Td className="whitespace-nowrap tabular-nums text-muted-foreground">{stamp(r.createdAt)}</Td>
-                </tr>
-              ))}
-            </tbody>
-          </TableWrap>
+          <RunsListTable
+            runs={runs}
+            selected={selected}
+            allVisibleSelected={allVisibleSelected}
+            onToggleAll={toggleAllVisible}
+            onToggleRow={toggleRow}
+          />
         )}
       </Card>
 
