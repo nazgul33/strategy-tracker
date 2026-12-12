@@ -85,6 +85,7 @@ describe('RunDetailPage upload button', () => {
   });
 
   afterEach(() => {
+    window.location.hash = '';
     act(() => root.unmount());
     container.remove();
     restoreFetch();
@@ -135,6 +136,17 @@ describe('RunDetailPage upload button', () => {
     await upload();
     await click('uploadGoToPending');
     await flush();
+    expect(buttonByText('Pending').className).toContain('bg-primary');
+  });
+
+  it('the result link to the address the page already has selects the Pending tab and closes the dialog', async () => {
+    await mount([OUTCOME]);
+    await upload();
+    window.location.hash = '#/mr/1?tab=pending';
+    await act(async () => (document.querySelector('[data-upload-result] a') as HTMLAnchorElement).click());
+    await flush();
+    expect(document.querySelector('[data-testid="uploadSubmit"]')).toBeNull();
+    expect(document.querySelector('[data-upload-result]')).toBeNull();
     expect(buttonByText('Pending').className).toContain('bg-primary');
   });
 

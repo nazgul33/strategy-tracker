@@ -50,7 +50,8 @@ const ROWS: Row[] = [
   ['updatePending', (a) => a.updatePending(5, 31, FILL), 'PUT', '/api/vr/runs/5/pending/31', { side: 'buy', shares: 3, price: '45.15', fee: '0.09', filledOn: '2026-12-08' }],
   ['confirmPending', (a) => a.confirmPending(5, 31), 'POST', '/api/vr/runs/5/pending/31/confirm', {}],
   ['rejectPending', (a) => a.rejectPending(5, 31), 'POST', '/api/vr/runs/5/pending/31/reject', {}],
-  ['confirmAllPending', (a) => a.confirmAllPending(5), 'POST', '/api/vr/runs/5/pending/confirm-all', {}],
+  ['previewConfirmAll', (a) => a.previewConfirmAll(5), undefined, '/api/vr/runs/5/pending/confirm-all'],
+  ['confirmAllPending', (a) => a.confirmAllPending(5, { rowIds: [31, 32], replaceFillIds: [9] }), 'POST', '/api/vr/runs/5/pending/confirm-all', { seen: { rowIds: [31, 32], replaceFillIds: [9] } }],
 ];
 
 describe('VrApi verbs, URLs and bodies', () => {
@@ -70,6 +71,14 @@ describe('VrApi verbs, URLs and bodies', () => {
     const { calls, api } = recorder();
     await api.listRuns();
     expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');
+  });
+
+  test('addFill and addCash send the Idempotency-Key header only when given a key', async () => {
+    const { calls, api } = recorder();
+    await api.addFill(5, FILL, { idempotencyKey: 'k-1' });
+    await api.addFill(5, FILL);
+    await api.addCash(5, { kind: 'deposit', amountCents: 1, movedOn: '2026-12-02' }, { idempotencyKey: 'k-2' });
+    expect(calls.map((c) => new Headers(c.init?.headers).get('idempotency-key'))).toEqual(['k-1', null, 'k-2']);
   });
 
   test('GETs resolve to the parsed body', async () => {
@@ -149,6 +158,22 @@ describe('VrApi optional body keys', () => {
     for (const c of calls) expect('fee' in JSON.parse(String(c.init?.body))).toBe(false);
   });
 
+  test('updatePending sends the order price only when given', async () => {
+    const { calls, api } = recorder(204);
+    await api.updatePending(5, 31, FILL);
+    await api.updatePending(5, 31, { ...FILL, orderPrice: '44.39' });
+    const bodies = calls.map((c) => JSON.parse(String(c.init?.body)) as Record<string, unknown>);
+    expect('orderPrice' in bodies[0]!).toBe(false);
+    expect(bodies[1]!.orderPrice).toBe('44.39');
+  });
+
+  test('confirmPending sends what the owner saw only when given', async () => {
+    const { calls, api } = recorder(201, { fillId: 44 });
+    await api.confirmPending(5, 31);
+    await api.confirmPending(5, 31, { marked: false });
+    expect(calls.map((c) => JSON.parse(String(c.init?.body)))).toEqual([{}, { seen: { marked: false } }]);
+  });
+
   test('cash bodies omit the note unless given', async () => {
     const { calls, api } = recorder();
     await api.addCash(5, { kind: 'withdraw', amountCents: -100, movedOn: '2026-12-01' });
@@ -168,9 +193,9 @@ describe('VrApi pending results', () => {
   });
 
   test('confirmAllPending resolves to the result', async () => {
-    const result = { confirmed: 2, refused: [{ id: 34, error: 'fill-date-in-future' }], skippedDuplicates: 1, skippedUndated: 0 };
+    const result = { confirmed: 2, replaced: 1, skippedUndated: 0, skippedOutsideCycle: 1, skippedSuperseded: 0, skippedFuture: 0 };
     const { api } = recorder(200, result);
-    await expect(api.confirmAllPending(5)).resolves.toEqual(result);
+    await expect(api.confirmAllPending(5, { rowIds: [31], replaceFillIds: [] })).resolves.toEqual(result);
   });
 
   test('listPending resolves to the rows', async () => {

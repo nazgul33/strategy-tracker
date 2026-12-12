@@ -2,12 +2,14 @@ import { Hono, type Context } from 'hono'
 import { DomainError } from '@st/core'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
-import { isSplitConflict } from '../split-conflict'
+import { refusalStatus } from '../split-conflict'
 import { addVrCash, addVrFill, deleteVrCash, deleteVrFill, editVrCash, editVrFill, VrNotFoundError, type VrBookingDeps } from '../../domain/vr/booking'
 import type { VrRunRow } from '../../domain/vr/repo-types'
+import { parseIdempotencyKey } from '../../domain/vr/idempotency'
 import { cashView, fillView } from '../../domain/vr/view'
 
 const NOT_FOUND = { error: 'not found' }
+const CONFLICTS: readonly string[] = ['vr-not-pending', 'vr-pending-changed', 'run-closed', 'idempotency-key-reused']
 
 export async function vrRunParam(deps: HttpDeps, raw: string): Promise<VrRunRow | null> {
   const id = parseId(raw)
@@ -16,7 +18,7 @@ export async function vrRunParam(deps: HttpDeps, raw: string): Promise<VrRunRow 
 
 export function vrFail(c: Context, e: unknown) {
   if (e instanceof VrNotFoundError) return c.json(NOT_FOUND, 404)
-  if (e instanceof DomainError) return c.json({ error: e.kind }, e.kind === 'vr-not-pending' || isSplitConflict(e) ? 409 : 422)
+  if (e instanceof DomainError) return c.json({ error: e.kind }, e.kind === 'invalid-idempotency-key' ? 400 : CONFLICTS.includes(e.kind) ? 409 : refusalStatus(e))
   throw e
 }
 
@@ -55,7 +57,7 @@ export function vrEntriesRouter(deps: HttpDeps): Hono {
     const [rows, cycle] = await Promise.all([deps.repos.vrFillRepo.listForRun(run.id), deps.repos.vrCycleRepo.latest(run.id)])
     return c.json(jsonBig(rows.reverse().map((f) => fillView(f, cycle))))
   }))
-  r.post('/runs/:id/fills', runRoute(async (c, run) => c.json({ id: await addVrFill(run, await readBody(c), bookingDeps()) }, 201)))
+  r.post('/runs/:id/fills', runRoute(async (c, run) => c.json({ id: await addVrFill(run, await readBody(c), bookingDeps(), parseIdempotencyKey(c.req.header('Idempotency-Key'))) }, 201)))
   r.put('/runs/:id/fills/:fillId', entryRoute(async (c, run, fillId) => {
     await editVrFill(run, fillId, await readBody(c), bookingDeps())
     return c.body(null, 204)
@@ -69,7 +71,7 @@ export function vrEntriesRouter(deps: HttpDeps): Hono {
     const [rows, cycle] = await Promise.all([deps.repos.vrCashRepo.listForRun(run.id), deps.repos.vrCycleRepo.latest(run.id)])
     return c.json(jsonBig(rows.reverse().map((m) => cashView(m, cycle))))
   }))
-  r.post('/runs/:id/cash', runRoute(async (c, run) => c.json({ id: await addVrCash(run, await readBody(c), bookingDeps()) }, 201)))
+  r.post('/runs/:id/cash', runRoute(async (c, run) => c.json({ id: await addVrCash(run, await readBody(c), bookingDeps(), parseIdempotencyKey(c.req.header('Idempotency-Key'))) }, 201)))
   r.put('/runs/:id/cash/:cashId', entryRoute(async (c, run, cashId) => {
     await editVrCash(run, cashId, await readBody(c), bookingDeps())
     return c.body(null, 204)

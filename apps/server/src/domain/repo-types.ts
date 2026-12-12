@@ -204,7 +204,7 @@ export interface DayRepoSurface extends RepoSurface, VrRepos, IbRepos {
   /** An IB run's parts carry the stored candles of the days its assumption may judge. */
   priceBarRepo: Pick<PriceBarRepo, 'barsOn'>
   /** Every VR run's cycle is held while a Telegram screenshot waits for its strategy. */
-  captureChoiceRepo: Pick<CaptureChoiceRepo, 'countOpen'>
+  captureChoiceRepo: Pick<CaptureChoiceRepo, 'listOpen'>
   bucketRepo: RepoSurface['bucketRepo'] & {
     /** One transaction, orders first: both are written or neither is. */
     saveStateWithOrders(runId: number, state: RunState, orders: NewOrder[]): Promise<void>

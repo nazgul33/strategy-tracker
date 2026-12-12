@@ -3,9 +3,11 @@ import { VALUE_REBALANCING } from '@st/strategies/value-rebalancing'
 import * as s from './schema'
 import type { Db } from './db-type'
 import { isDuplicateKey } from './duplicate-key'
+import { getVrNoticeRepos } from './repos-vr-notices'
+import { getVrShownRepos, shownValues } from './repos-vr-shown'
 import {
-  VrNameTakenError,
-  type SharedRunRepo, type VrCashRepo, type VrCycleRepo, type VrFillRepo, type VrPendingRepo, type VrPendingStatus, type VrRunRepo, type VrRunRow,
+  VrNameTakenError, VrPendingChangedError,
+  type NewVrPending, type SharedRunRepo, type VrCashRepo, type VrCycleRepo, type VrFillRepo, type VrPendingRepo, type VrPendingStatus, type VrRunRepo, type VrRunRow,
 } from '../domain/vr/repo-types'
 
 const sharedColumns = {
@@ -74,7 +76,9 @@ export function getVrRepos(db: Db) {
         const [res] = await tx.insert(s.vrCycles).values(cycle)
         const cycleId = res.insertId
         if (deposit) await tx.insert(s.vrCashMoves).values({ ...deposit, cycleId })
-        return cycleId
+        const [row] = await tx.select().from(s.vrCycles).where(eq(s.vrCycles.id, cycleId))
+        if (!row) throw new Error('cycle missing after open')
+        return row
       })
     },
   } satisfies VrCycleRepo
@@ -85,13 +89,20 @@ export function getVrRepos(db: Db) {
       const rows = await db.select().from(s.vrFills).where(and(eq(s.vrFills.id, id), eq(s.vrFills.runId, runId)))
       return rows[0] ?? null
     },
-    async insert(f) {
-      const [res] = await db.insert(s.vrFills).values(f)
-      return res.insertId
+    async insert(f, idem?) {
+      if (!idem) {
+        const [res] = await db.insert(s.vrFills).values(f)
+        return res.insertId
+      }
+      return db.transaction(async (tx) => {
+        const [res] = await tx.insert(s.vrFills).values(f)
+        await tx.insert(s.vrIdempotencyKeys).values({ runId: f.runId, idemKey: idem.key, route: idem.route, bodyHash: idem.bodyHash, entityId: res.insertId })
+        return res.insertId
+      })
     },
     async update(runId, id, p) {
       await db.update(s.vrFills)
-        .set({ side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn })
+        .set({ side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, ...(p.orderPrice === undefined ? {} : { orderPrice: p.orderPrice }) })
         .where(and(eq(s.vrFills.id, id), eq(s.vrFills.runId, runId)))
     },
     async deleteById(runId, id) {
@@ -105,9 +116,16 @@ export function getVrRepos(db: Db) {
       const rows = await db.select().from(s.vrCashMoves).where(and(eq(s.vrCashMoves.id, id), eq(s.vrCashMoves.runId, runId)))
       return rows[0] ?? null
     },
-    async insert(m) {
-      const [res] = await db.insert(s.vrCashMoves).values(m)
-      return res.insertId
+    async insert(m, idem?) {
+      if (!idem) {
+        const [res] = await db.insert(s.vrCashMoves).values(m)
+        return res.insertId
+      }
+      return db.transaction(async (tx) => {
+        const [res] = await tx.insert(s.vrCashMoves).values(m)
+        await tx.insert(s.vrIdempotencyKeys).values({ runId: m.runId, idemKey: idem.key, route: idem.route, bodyHash: idem.bodyHash, entityId: res.insertId })
+        return res.insertId
+      })
     },
     async update(runId, id, p) {
       await db.update(s.vrCashMoves)
@@ -128,6 +146,19 @@ export function getVrRepos(db: Db) {
     return rows.length > 0
   }
 
+  async function insertRows(tx: Pick<Db, 'insert'>, rows: NewVrPending[]) {
+    const ids: number[] = []
+    for (const r of rows) {
+      const [res] = await tx.insert(s.vrPendingFills).values({
+        runId: r.runId, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee,
+        filledOn: r.filledOn, dateRead: r.dateRead, dupPrice: r.dupPrice, orderPrice: r.orderPrice,
+        orderType: r.orderType ?? null, orderedShares: r.orderedShares ?? null, orderTime: r.orderTime ?? null,
+      })
+      ids.push(res.insertId)
+    }
+    return ids
+  }
+
   const vrPendingRepo = {
     async listForRun(runId, status?) {
       return db.select().from(s.vrPendingFills)
@@ -140,21 +171,29 @@ export function getVrRepos(db: Db) {
     },
     async insertMany(rows) {
       if (rows.length === 0) return []
+      return db.transaction((tx) => insertRows(tx, rows))
+    },
+    async insertCapture(rows, shown) {
+      if (rows.length === 0 && shown.length === 0) return []
       return db.transaction(async (tx) => {
-        const ids: number[] = []
-        for (const r of rows) {
-          const [res] = await tx.insert(s.vrPendingFills).values({
-            runId: r.runId, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee,
-            filledOn: r.filledOn, dateRead: r.dateRead, dupPrice: r.dupPrice, orderPrice: r.orderPrice,
-          })
-          ids.push(res.insertId)
-        }
+        const ids = await insertRows(tx, rows)
+        const values = shown.map((r) => {
+          if (r.pendingIndex === undefined) return shownValues(r)
+          const id = Number.isInteger(r.pendingIndex) ? ids[r.pendingIndex] : undefined
+          if (id === undefined) throw new Error(`insertCapture: pendingIndex ${r.pendingIndex} is outside the ${rows.length} rows`)
+          return shownValues({ ...r, pendingId: id })
+        })
+        for (const v of values) if (v.fillId === null && v.pendingId === null) throw new Error('insertCapture: a shown record needs a fillId or a pendingId')
+        if (values.length > 0) await tx.insert(s.vrCaptureShown).values(values)
         return ids
       })
     },
     async update(runId, id, p) {
       const [res] = await db.update(s.vrPendingFills)
-        .set({ side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn })
+        .set({
+          side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn,
+          ...(p.orderPrice === undefined ? {} : { orderPrice: p.orderPrice }), ...(p.dateRead === undefined ? {} : { dateRead: p.dateRead }),
+        })
         .where(pendingWhere(runId, id))
       return res.affectedRows > 0
     },
@@ -167,6 +206,20 @@ export function getVrRepos(db: Db) {
         return ins.insertId
       })
     },
+    async confirmReplacing({ runId, rowIds, deleteFillIds, fills }) {
+      if (fills.some((f) => f.runId !== runId)) throw new Error(`confirmReplacing: a fill of another run than ${runId}`)
+      await db.transaction(async (tx) => {
+        for (const id of rowIds) {
+          const [res] = await tx.update(s.vrPendingFills).set({ status: 'confirmed' }).where(pendingWhere(runId, id))
+          if (res.affectedRows === 0) throw new VrPendingChangedError()
+        }
+        for (const id of deleteFillIds) {
+          const [res] = await tx.delete(s.vrFills).where(and(eq(s.vrFills.id, id), eq(s.vrFills.runId, runId)))
+          if (res.affectedRows === 0) throw new VrPendingChangedError()
+        }
+        for (const f of fills) await tx.insert(s.vrFills).values(f)
+      })
+    },
     async reject(runId, id) {
       const [res] = await db.update(s.vrPendingFills).set({ status: 'rejected' }).where(pendingWhere(runId, id))
       return res.affectedRows > 0
@@ -177,9 +230,8 @@ export function getVrRepos(db: Db) {
       return r?.n ?? 0
     },
     async hasPendingForCapture(captureId) { return hasPendingWithStatus(captureId, 'pending') },
-    async hasConfirmedForCapture(captureId) { return hasPendingWithStatus(captureId, 'confirmed') },
     async hasAnyForCapture(captureId) { return hasPendingWithStatus(captureId) },
   } satisfies VrPendingRepo
 
-  return { sharedRunRepo, vrRunRepo, vrCycleRepo, vrFillRepo, vrCashRepo, vrPendingRepo }
+  return { sharedRunRepo, vrRunRepo, vrCycleRepo, vrFillRepo, vrCashRepo, vrPendingRepo, ...getVrNoticeRepos(db), ...getVrShownRepos(db) }
 }

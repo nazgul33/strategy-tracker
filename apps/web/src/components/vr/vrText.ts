@@ -1,29 +1,18 @@
 // Pure VR text helpers shared by the create form, the settings dialog and the run page.
 import type { VrFormula, VrSettingsDto } from '../../api.vr.types';
-import { priceUsd } from '../../format';
 import { isPercentText, percentTextToPpm, ppmToPercentText } from '../../gaps';
 import { usdToCents } from '../../usd';
 
 export const VR_TICKER_RE = /^[A-Za-z.]{1,10}$/;
 export const VR_MAX_NAME = 128;
+/** The largest amount in cents the server stores (a signed 32-bit INT). */
+export const VR_MAX_CENTS = 2_147_483_647;
 
 export function formulaLabelKey(f: VrFormula): string {
   return f === 'basic' ? 'vr.formulaBasic' : 'vr.formulaSkill';
 }
 
-/**
- * A price read from a screenshot (myriadth string) as `$44.39`, or with up to four decimals when the third or fourth
- * is not zero (`$44.3912`, `$44.391`), so a reading is never shown rounded. Bigint math only; `—` for a non-integer.
- */
-export function readPriceUsd(myriadths: string): string {
-  const whole = myriadths.trim();
-  if (!/^\d+$/.test(whole)) return '—';
-  const value = BigInt(whole);
-  const fraction = (value % 10_000n).toString().padStart(4, '0');
-  if (fraction.endsWith('00')) return priceUsd(whole);
-  const dollars = priceUsd((value - (value % 10_000n)).toString()).slice(0, -3);
-  return `${dollars}.${fraction.replace(/0+$/, '')}`;
-}
+export { readPriceUsd } from '../pending/pendingText';
 
 /** Display text for a ppm percent: 150_000 → `15%`, 125_000 → `12.5%`, 0 → `0%`. Integer math only. */
 export function ppmPercent(ppm: number): string {
@@ -76,6 +65,7 @@ export function parseVrSettingsText(s: VrSettingsText): { settings: VrSettingsDt
   if (!isPercentText(spendLimit, 4)) return { errorKey: 'vr.invalidSpendLimit' };
   const cycleDepositCents = signedUsdTextToCents(s.deposit);
   if (cycleDepositCents === null) return { errorKey: 'vr.invalidDeposit' };
+  if (Math.abs(cycleDepositCents) > VR_MAX_CENTS) return { errorKey: 'vr.cashAmountTooLarge' };
   return {
     settings: { g, formula: s.formula, bandPpm, spendLimitPpm: percentTextToPpm(spendLimit, 4), cycleDepositCents },
   };

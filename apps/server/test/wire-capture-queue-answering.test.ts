@@ -1,6 +1,6 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import { t } from '@st/telegram/i18n';
-import { sha256 } from '../src/domain/booking';
+import { sha256 } from '../src/domain/hash';
 import { runBootSweeps } from '../src/wire/boot-sweeps';
 import { vrCaptureMessage } from '../src/wire/vr-capture-message';
 import { DATE_NOTICE_EN, PNG_B64 } from './wire-capture-fakes';

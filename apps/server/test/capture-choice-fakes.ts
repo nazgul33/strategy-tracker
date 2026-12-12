@@ -11,6 +11,7 @@ export function makeChoiceFakes(now: () => Date = () => new Date()) {
   // The real repository compares in whole seconds, so the cutoff is floored the same way.
   const from = (cutoff: Date) => Math.floor(cutoff.getTime() / 1000) * 1000
   const open = (cutoff: Date) => choices.filter((x) => x.answer === null && ms(x.createdAt) >= from(cutoff))
+  const unfinished = (x: CaptureChoiceRow) => x.answer !== null && x.image.base64 !== ''
 
   const captureChoiceRepo = {
     async park(c: NewCaptureChoice) {
@@ -32,10 +33,26 @@ export function makeChoiceFakes(now: () => Date = () => new Date()) {
       const c = choices.find((x) => x.id === id)
       if (!c || c.answer !== null) return false
       c.answer = a
-      c.image = { ...c.image, base64: '' } // a new object: a copy handed out by `get` keeps its image
+      if (a === 'cancel') c.image = { ...c.image, base64: '' } // a new object: a copy handed out by `get` keeps its image
       return true
     },
-    async countOpen(cutoff: Date) { return open(cutoff).length },
+    async finish(id: number) {
+      const c = choices.find((x) => x.id === id)
+      if (c) c.image = { ...c.image, base64: '' }
+    },
+    async listOpen(cutoff: Date) {
+      return choices.filter((x) => (x.answer === null || unfinished(x)) && ms(x.createdAt) >= from(cutoff)).map((x) => ({ pinnedRunId: x.pinnedRunId, claimed: x.answer !== null }))
+    },
+    async requeueUnfinished() {
+      const counts = new Map<string, number>()
+      for (const c of choices) {
+        if (!unfinished(c)) continue
+        c.answer = null
+        c.askedAt = null
+        counts.set(c.chatId, (counts.get(c.chatId) ?? 0) + 1)
+      }
+      return [...counts].map(([chatId, count]) => ({ chatId, count }))
+    },
     async deleteOlderThan(cutoff: Date) {
       const unanswered = new Map<string, number>()
       for (let i = choices.length - 1; i >= 0; i--) {

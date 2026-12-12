@@ -41,6 +41,12 @@ export function vrDialogHelpers(act: typeof ReactAct) {
     await flush();
   }
 
+  /** Confirm all as the owner does it: press it, read the preview, press Confirm. */
+  async function confirmAll() {
+    await clickId('vrPendingConfirmAll');
+    await clickId('vrConfirmAllConfirm');
+  }
+
   /** The dialog's own submit button (a panel behind it can carry a button with the same text). */
   async function submit() {
     await act(async () => (document.querySelector('[role="dialog"] button[type="submit"]') as HTMLButtonElement).click());
@@ -67,5 +73,5 @@ export function vrDialogHelpers(act: typeof ReactAct) {
   const dialogOpen = (): boolean => document.querySelector('[role="dialog"]') !== null;
   const value = (id: string): string => inputByTestId(id).value;
 
-  return { flush, type, choose, findButton, button, click, clickId, submit, submitForm, pressEscape, errorText, dialogOpen, value };
+  return { flush, type, choose, findButton, button, click, clickId, confirmAll, submit, submitForm, pressEscape, errorText, dialogOpen, value };
 }

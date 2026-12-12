@@ -28,7 +28,7 @@ export const hangs = (async (_url: unknown, init?: RequestInit) => new Promise((
   init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
 })) as unknown as typeof fetch;
 
-export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fetchImpl?: typeof fetch; vrTicker?: string; ib?: boolean; visionTimeoutMs?: number } = {}) {
+export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fetchImpl?: typeof fetch; vrTicker?: string; ib?: boolean; visionTimeoutMs?: number; chats?: string[] } = {}) {
   const clock = { now: new Date('2026-11-10T15:00:00Z') };
   let today = '2026-11-10';
   const runs = [activeRun(1, 'TQQQ')];
@@ -54,7 +54,7 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fe
     today: () => today,
     now: () => clock.now,
     lang: o.lang,
-    allowedChatIds: [],
+    allowedChatIds: o.chats ?? [],
     fetchImpl: ((...args: Parameters<typeof fetch>) => { vision.calls++; return vision.impl(...args); }) as typeof fetch,
     send: async (chatId, text, extra) => {
       if (fail.next > 0) {

@@ -4,8 +4,9 @@ import { useState, type FormEvent } from 'react';
 import { vrApi } from '../../api.vr';
 import type { VrFillDto, VrFillInput, VrSide } from '../../api.vr.types';
 import { autoFeeUsd } from '../../autofee';
-import { errorText } from '../../errortext';
+import { errorText, isRefusal } from '../../errortext';
 import { centsToUsdText, isoDate, priceInputValue } from '../../format';
+import { newIdempotencyKey } from '../../idempotencyKey';
 import { useT } from '../../i18n';
 import { Button, Field, Input, Modal, Select } from '../ui';
 import { VrDeleteStep } from './VrDeleteStep';
@@ -32,14 +33,25 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
   const [shares, setShares] = useState(fill ? String(fill.shares) : '');
   const [price, setPrice] = useState(fill ? priceInputValue(fill.price) : '');
   const [fee, setFee] = useState(fill ? centsToUsdText(fill.fee) : '');
+  const storedOrderPrice = fill ? priceInputValue(fill.orderPrice) : '';
+  const [orderPrice, setOrderPrice] = useState(storedOrderPrice);
   const [filledOn, setFilledOn] = useState(fill ? isoDate(fill.filledOn) : today);
   const [feeTouched, setFeeTouched] = useState(false);
   const [busy, setBusy] = useState(false);
+  // A failure that is not a refusal leaves the server's data in doubt: closing the dialog reads the list and the books again.
+  const [stale, setStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>(startOnDelete && fill ? 'delete' : 'form');
+  // One key per dialog open: a retry after a lost answer sends the same key, so the server books the add once.
+  const [idempotencyKey] = useState(newIdempotencyKey);
 
   const finish = () => {
     onSaved();
+    onClose();
+  };
+
+  const close = () => {
+    if (stale) onSaved();
     onClose();
   };
 
@@ -49,12 +61,14 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
 
   // The request body, or the message of the first failed client check.
   const input = (): VrFillInput | string => {
-    const checked = vrFillChecks(t, { side, shares, price, fee, filledOn });
+    const checked = vrFillChecks(t, { side, shares, price, fee, filledOn, orderPrice });
     if ('error' in checked) return checked.error;
     // An add on the auto fee sends none (the server computes it); an edit always sends the shown one, or the server
     // would recompute it and overwrite a fee the operator set earlier.
     const sendFee = fill !== undefined || feeTouched;
-    return { ...checked.value, fee: sendFee ? checked.value.fee : undefined };
+    // The order price goes only when it was typed (an add) or changed (an edit; emptied, it clears the stored one).
+    const sendOrderPrice = orderPrice.trim() !== storedOrderPrice;
+    return { ...checked.value, fee: sendFee ? checked.value.fee : undefined, orderPrice: sendOrderPrice ? checked.value.orderPrice : undefined };
   };
 
   const submit = async (e: FormEvent) => {
@@ -70,7 +84,7 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
     try {
       let id = fill?.id;
       if (fill) await vrApi.updateFill(runId, fill.id, body);
-      else id = (await vrApi.addFill(runId, body)).id;
+      else id = (await vrApi.addFill(runId, body, { idempotencyKey })).id;
       // Only the server knows where the current cycle starts; a failed re-read just skips the note.
       const earlier = await vrApi.listFills(runId).then(
         (rows) => rows.find((r) => r.id === id)?.beforeCycle === true,
@@ -79,6 +93,7 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
       if (earlier) setStep('earlier');
       else finish();
     } catch (err) {
+      if (!isRefusal(err)) setStale(true);
       setError(errorText(err, t, 'vrErr'));
     } finally {
       setBusy(false);
@@ -94,6 +109,7 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
       if (fill.beforeCycle) setStep('earlierDeleted');
       else finish();
     } catch (err) {
+      if (!isRefusal(err)) setStale(true);
       setError(errorText(err, t, 'vrErr'));
     } finally {
       setBusy(false);
@@ -134,18 +150,23 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
         onDelete={() => void remove()}
         onBack={() => {
           setError(null);
-          if (startOnDelete) onClose();
+          if (startOnDelete) close();
           else setStep('form');
         }}
-        onClose={onClose}
+        onClose={close}
       >
+        {fill.inOpen && (
+          <p data-testid="vrDeleteOpeningFillNote" className="mt-2 rounded-md bg-warning/10 px-2 py-1.5 text-sm text-warning">
+            {t('vr.deleteOpeningFillNote')}
+          </p>
+        )}
         {errorLine}
       </VrDeleteStep>
     );
   }
 
   return (
-    <Modal title={fill ? t('dialog.editFill') : t('dialog.addFill')} onClose={onClose} closeOnEscape={false}>
+    <Modal title={fill ? t('dialog.editFill') : t('dialog.addFill')} onClose={close} closeOnEscape={false}>
       <form onSubmit={(e) => void submit(e)} className="space-y-3">
         <Field label={t('manualSide')}>
           <Select
@@ -185,6 +206,15 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
             required
           />
         </Field>
+        <Field label={`${t('vr.colOrderPrice')} (${t('optional')})`}>
+          <Input
+            data-testid="vrFillOrderPriceInput"
+            value={orderPrice}
+            onChange={(e) => setOrderPrice(e.target.value)}
+            inputMode="decimal"
+            placeholder="349.99"
+          />
+        </Field>
         <Field label={`${t('manualFee')} (${t('optional')})`}>
           <Input
             data-testid="vrFillFeeInput"
@@ -210,7 +240,7 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
         </Field>
         {errorLine}
         <div className="flex items-center gap-3">
-          <Button onClick={onClose}>{t('cancel')}</Button>
+          <Button onClick={close}>{t('cancel')}</Button>
           {fill && (
             <Button
               data-testid="vrFillDeleteBtn"

@@ -31,7 +31,7 @@ describe('the VR books through an answer, in the jobs and messages', () => {
     await answerRun(f, vrId)
     const [status] = await vrStatusBlocks(f.repos, 'en')
     expect(status).toContain('Shares: 400  Pool: $5002.50')
-    const [orders] = await vrOrdersBlocks(f.repos, 'en')
+    const [orders] = await vrOrdersBlocks(f.repos, 'en', '2026-12-07')
     expect(orders).toContain('Sell 25 rungs, 4 sh each:')
   })
 

@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { feeCents } from '@st/core/money'
+import { addVrFill } from '../src/domain/vr/booking'
 import { newVrRun, seedCycle, seedFill, vrSetup } from './vr-http-fixture'
 
 const BUY = { side: 'buy', shares: 10, price: '45.15', filledOn: '2026-11-04' }
@@ -32,6 +33,32 @@ describe('POST /api/vr/runs/:id/fills', () => {
     expect(s.f.vr.fills[0]!.fee).toBe(125)
     await s.req('POST', s.url, { ...BUY, fee: '0' })
     expect(s.f.vr.fills[1]!.fee).toBe(0)
+  })
+
+  test('a typed fill keeps its order price; 0 or empty is stored as null; junk is 422 invalid-order-price', async () => {
+    const s = await withRun()
+    expect((await s.req('POST', s.url, { ...BUY, orderPrice: '45.50' })).status).toBe(201)
+    for (const empty of ['0', '', null, undefined]) expect((await s.req('POST', s.url, { ...BUY, orderPrice: empty })).status).toBe(201)
+    expect(s.f.vr.fills.map((f) => f.orderPrice)).toEqual([455_000n, null, null, null, null])
+    expect((await s.req('GET', s.url)).body.map((f: any) => f.orderPrice).sort()).toEqual(['455000', null, null, null, null])
+    for (const junk of ['abc', '-1', '1.23456', true, {}]) {
+      expect(await s.req('POST', s.url, { ...BUY, orderPrice: junk })).toEqual({ status: 422, body: { error: 'invalid-order-price' } })
+    }
+    expect(s.f.vr.fills).toHaveLength(5)
+  })
+
+  test('an edit without orderPrice keeps it; with one it replaces it; 0 clears it; junk is 422', async () => {
+    const s = await withRun()
+    const id = (await s.req('POST', s.url, { ...BUY, orderPrice: '45.50' })).body.id
+    const stored = () => s.f.vr.fills.find((f) => f.id === id)!.orderPrice
+    expect((await s.req('PUT', `${s.url}/${id}`, { ...BUY, shares: 11 })).status).toBe(204)
+    expect(stored()).toBe(455_000n)
+    await s.req('PUT', `${s.url}/${id}`, { ...BUY, orderPrice: '44.39' })
+    expect(stored()).toBe(443_900n)
+    expect(await s.req('PUT', `${s.url}/${id}`, { ...BUY, orderPrice: 'abc' })).toEqual({ status: 422, body: { error: 'invalid-order-price' } })
+    expect(stored()).toBe(443_900n)
+    await s.req('PUT', `${s.url}/${id}`, { ...BUY, orderPrice: '0' })
+    expect(stored()).toBeNull()
   })
 
   const bad: [string, Record<string, unknown>][] = [
@@ -108,6 +135,37 @@ describe('fills that the books cannot hold', () => {
   })
 })
 
+describe('the price cap, the date floor and the check order', () => {
+  const UNSAFE = '900719925475.0000'
+
+  test('a huge price with no fee is invalid-price, not invalid-fee', async () => {
+    const s = await withRun()
+    expect(await s.req('POST', s.url, { ...BUY, price: UNSAFE })).toEqual({ status: 422, body: { error: 'invalid-price' } })
+    const fillId = await seedFill(s, s.id, 'buy', 10, 451_500n, 0, '2026-11-01')
+    expect(await s.req('PUT', `${s.url}/${fillId}`, { ...BUY, price: UNSAFE })).toEqual({ status: 422, body: { error: 'invalid-price' } })
+  })
+
+  test('the largest price under the cap with no fee to compute is accepted', async () => {
+    const s = await withRun()
+    const res = await s.req('POST', s.url, { ...BUY, shares: 1, price: '900719925474.0991', fee: '0' })
+    expect(res.status).toBe(201)
+    expect(s.f.vr.fills[0]).toMatchObject({ shares: 1, price: 9_007_199_254_740_991n, fee: 0 })
+  })
+
+  for (const day of ['0000-02-29', '0999-12-31']) {
+    test(`${day} is 422 invalid-date`, async () => {
+      const s = await withRun()
+      expect(await s.req('POST', s.url, { ...BUY, filledOn: day })).toEqual({ status: 422, body: { error: 'invalid-date' } })
+    })
+  }
+
+  test('an oversell with an unsafe cost answers vr-negative-shares', async () => {
+    const s = await withRun()
+    await seedFill(s, s.id, 'buy', 10, 451_500n, 0, '2026-11-01')
+    expect(await s.req('POST', s.url, { side: 'sell', shares: 2_000_000_000, price: '90071992547.0000', fee: '0', filledOn: '2026-11-04' })).toEqual({ status: 422, body: { error: 'vr-negative-shares' } })
+  })
+})
+
 describe('PUT /api/vr/runs/:id/fills/:fillId', () => {
   test('replaces the fill, recomputes an absent fee and keeps the source', async () => {
     const s = await withRun()
@@ -169,6 +227,32 @@ describe('DELETE /api/vr/runs/:id/fills/:fillId', () => {
   })
 })
 
+describe('a closed run', () => {
+  test('refuses every fill write with 409 run-closed', async () => {
+    const s = await withRun()
+    const fillId = await seedFill(s, s.id, 'buy', 10, 451_500n, 0, '2026-11-01')
+    await s.req('PATCH', `/api/vr/runs/${s.id}`, { status: 'closed' })
+    const closed = { status: 409, body: { error: 'run-closed' } }
+    expect(await s.req('POST', s.url, BUY)).toEqual(closed)
+    expect(await s.req('PUT', `${s.url}/${fillId}`, BUY)).toEqual(closed)
+    expect(await s.req('DELETE', `${s.url}/${fillId}`)).toEqual(closed)
+    expect(s.f.vr.fills).toHaveLength(1)
+    expect(s.f.vr.fills[0]).toMatchObject({ id: fillId, side: 'buy', shares: 10, price: 451_500n, fee: 0, filledOn: '2026-11-01', source: 'manual' })
+  })
+})
+
+describe('a run closed between the route read and the write', () => {
+  test('answers 409 run-closed and stores nothing', async () => {
+    const s = await withRun()
+    const stale = (await s.f.repos.vrRunRepo.get(s.id))!
+    await s.f.repos.vrRunRepo.updateStatus(s.id, 'closed')
+    const deps = { repos: s.f.repos, today: '2026-11-10' }
+    const closed = { kind: 'run-closed' }
+    await expect(addVrFill(stale, BUY, deps)).rejects.toMatchObject(closed)
+    expect(s.f.vr.fills).toHaveLength(0)
+  })
+})
+
 describe('GET /api/vr/runs/:id/fills', () => {
   test('newest first, price as a string, beforeCycle against the current cycle', async () => {
     const s = await withRun()
@@ -179,8 +263,8 @@ describe('GET /api/vr/runs/:id/fills', () => {
     const { status, body } = await s.req('GET', s.url)
     expect(status).toBe(200)
     expect(body).toEqual([
-      { id: 2, side: 'buy', shares: 2, price: '460000', fee: 1, filledOn: '2026-11-04', source: 'manual', createdAt: body[0].createdAt, beforeCycle: false },
-      { id: 1, side: 'buy', shares: 10, price: '451500', fee: 3, filledOn: '2026-11-01', source: 'manual', createdAt: body[1].createdAt, beforeCycle: true },
+      { id: 2, side: 'buy', shares: 2, price: '460000', orderPrice: null, fee: 1, filledOn: '2026-11-04', source: 'manual', createdAt: body[0].createdAt, beforeCycle: false, inOpen: false },
+      { id: 1, side: 'buy', shares: 10, price: '451500', orderPrice: null, fee: 3, filledOn: '2026-11-01', source: 'manual', createdAt: body[1].createdAt, beforeCycle: true, inOpen: false },
     ])
   })
 
@@ -189,5 +273,15 @@ describe('GET /api/vr/runs/:id/fills', () => {
     const other = await newVrRun(s, { name: 'other' })
     await seedFill(s, other, 'buy', 1, 100_000n, 0, '2026-11-01')
     expect((await s.req('GET', s.url)).body).toEqual([])
+  })
+
+  test('two concurrent sells of the whole position: one 201, one 422 vr-negative-shares', async () => {
+    const s = await withRun()
+    await seedFill(s, s.id, 'buy', 10, 451_500n, 0, '2026-11-01')
+    const sell = { ...BUY, side: 'sell', shares: 10 }
+    const results = await Promise.all([s.req('POST', s.url, sell), s.req('POST', s.url, sell)])
+    expect(results.map((r) => r.status).sort()).toEqual([201, 422])
+    expect(results.find((r) => r.status === 422)!.body).toEqual({ error: 'vr-negative-shares' })
+    expect(s.f.vr.fills).toHaveLength(2)
   })
 })

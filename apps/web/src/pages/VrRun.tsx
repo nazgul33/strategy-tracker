@@ -11,6 +11,7 @@ import { NotificationsPanel } from '../components/RunPanels';
 import { SplitHoldBanner } from '../components/SplitHoldBanner';
 import { Badge, Button, Card, ErrorNote, Modal, Spinner } from '../components/ui';
 import { VrCashPanel } from '../components/vr/VrCashPanel';
+import { VrCycleDriftNote } from '../components/vr/VrCycleDriftNote';
 import { VrCyclesPanel } from '../components/vr/VrCyclesPanel';
 import { VrFillsPanel } from '../components/vr/VrFillsPanel';
 import { VrLadders } from '../components/vr/VrLadders';
@@ -86,6 +87,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   }
 
   const { run } = data;
+  const closed = run.status === 'closed';
   const panelProps = { runId: id, costPpm: run.costPpm, today: data.today, onChanged: () => void reload() };
 
   return root(
@@ -119,16 +121,22 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
               </Button>
             ),
           )}
-          <Button data-testid="uploadScreenshot" variant="secondary" onClick={() => setUploadOpen(true)}>
-            {t('upload.title')}
-          </Button>
-          {run.status !== 'closed' && <Button onClick={() => setShowSettings(true)}>{t('vr.settings')}</Button>}
+          {!closed && (
+            <>
+              <Button data-testid="uploadScreenshot" variant="secondary" onClick={() => setUploadOpen(true)}>
+                {t('upload.title')}
+              </Button>
+              <Button onClick={() => setShowSettings(true)}>{t('vr.settings')}</Button>
+            </>
+          )}
         </div>
       </div>
 
       {actionError !== null && <ErrorNote message={actionError} />}
 
-      <SplitHoldBanner key={panelKey} runId={id} closed={run.status === 'closed'} onChanged={() => { setPanelKey((k) => k + 1); return reload(); }} />
+      <SplitHoldBanner key={panelKey} runId={id} closed={closed} onChanged={() => { setPanelKey((k) => k + 1); return reload(); }} />
+
+      {!closed && data.cycleDrift !== null && <VrCycleDriftNote drift={data.cycleDrift} />}
 
       <Card>
         <VrSummary detail={data} />
@@ -156,9 +164,9 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       </div>
 
       <Card>
-        {tab === 'fills' && <VrFillsPanel key={`f${panelKey}`} {...panelProps} />}
-        {tab === 'pending' && <VrPendingPanel key={`p${panelKey}`} {...panelProps} />}
-        {tab === 'cash' && <VrCashPanel key={`c${panelKey}`} {...panelProps} />}
+        {tab === 'fills' && <VrFillsPanel key={`f${panelKey}`} {...panelProps} closed={closed} />}
+        {tab === 'pending' && <VrPendingPanel key={`p${panelKey}`} {...panelProps} closed={closed} />}
+        {tab === 'cash' && <VrCashPanel key={`c${panelKey}`} {...panelProps} closed={closed} />}
         {tab === 'cycles' && <VrCyclesPanel key={`y${panelKey}`} runId={id} />}
         {tab === 'alerts' && <NotificationsPanel key={`n${panelKey}`} runId={id} />}
       </Card>

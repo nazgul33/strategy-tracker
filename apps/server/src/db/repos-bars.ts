@@ -124,6 +124,11 @@ export function getBarRepos(
         .where(eq(s.priceHistory.ticker, normTicker(ticker))).orderBy(desc(s.priceHistory.tradeDate)).limit(1)
       return rows[0]?.tradeDate ?? null
     },
+    async latestClose(ticker: string): Promise<{ tradeDate: ISODate; close: bigint } | null> {
+      const rows = await db.select({ tradeDate: s.priceHistory.tradeDate, close: s.priceHistory.close }).from(s.priceHistory)
+        .where(eq(s.priceHistory.ticker, normTicker(ticker))).orderBy(desc(s.priceHistory.tradeDate)).limit(1)
+      return rows[0] ?? null
+    },
     async listForTicker(ticker: string, from?: string) {
       const where = from
         ? and(eq(s.priceHistory.ticker, normTicker(ticker)), gte(s.priceHistory.tradeDate, from))

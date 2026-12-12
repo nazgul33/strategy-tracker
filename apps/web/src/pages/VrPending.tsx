@@ -53,7 +53,7 @@ export function VrPendingPage() {
                   </a>
                   <div className="font-mono text-[11px] text-muted-foreground">{r.ticker}</div>
                 </div>
-                <VrPendingPanel runId={r.id} costPpm={r.costPpm} refreshKey={refresh} onChanged={() => void reload()} />
+                <VrPendingPanel runId={r.id} costPpm={r.costPpm} closed={r.status === 'closed'} refreshKey={refresh} onChanged={() => void reload()} />
               </Card>
             </section>
           ))}

@@ -87,6 +87,13 @@ describe('vrText', () => {
       });
     });
 
+    it('refuses a per-cycle deposit or withdrawal beyond the INT32 cent limit', () => {
+      expect(parseVrSettingsText({ ...base, deposit: '21474836.48' })).toEqual({ errorKey: 'vr.cashAmountTooLarge' });
+      expect(parseVrSettingsText({ ...base, deposit: '-21474836.48' })).toEqual({ errorKey: 'vr.cashAmountTooLarge' });
+      expect(parseVrSettingsText({ ...base, deposit: '21474836.47' })).toHaveProperty('settings');
+      expect(parseVrSettingsText({ ...base, deposit: '-21474836.47' })).toHaveProperty('settings');
+    });
+
     it('rejects G above 1000 and fractional G', () => {
       for (const g of ['1001', '2.5', '', '-1', '1e2']) expect(parseVrSettingsText({ ...base, g })).toEqual({ errorKey: 'vr.invalidG' });
     });

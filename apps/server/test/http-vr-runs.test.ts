@@ -30,13 +30,21 @@ describe('POST /api/vr/runs', () => {
 
   test('a name of 128 characters and a ticker of 16 are accepted', async () => {
     const s = await vrSetup()
-    expect((await s.req('POST', '/api/vr/runs', { ...BASE, name: 'n'.repeat(128), ticker: 't'.repeat(16) })).status).toBe(201)
-    expect(s.f.vr.runs[0]).toMatchObject({ name: 'n'.repeat(128), ticker: 't'.repeat(16) })
+    expect((await s.req('POST', '/api/vr/runs', { ...BASE, name: 'n'.repeat(128), ticker: 'T'.repeat(16) })).status).toBe(201)
+    expect(s.f.vr.runs[0]).toMatchObject({ name: 'n'.repeat(128), ticker: 'T'.repeat(16) })
   })
 
-  test('the default stock share is checked after it is applied', async () => {
+  test('cash 1 without initial stock creates the run', async () => {
     const s = await vrSetup()
-    expect(await s.req('POST', '/api/vr/runs', { ...BASE, cashCents: 1 })).toEqual({ status: 400, body: { error: 'invalid initialStockCents' } })
+    expect((await s.req('POST', '/api/vr/runs', { ...BASE, cashCents: 1 })).status).toBe(201)
+    expect(s.f.vr.runs[0]).toMatchObject({ initialVCents: 0 })
+  })
+
+  test('a ticker \' tqqq\' is stored as \'TQQQ\', and a blank one is invalid', async () => {
+    const s = await vrSetup()
+    expect((await s.req('POST', '/api/vr/runs', { ...BASE, ticker: ' tqqq' })).status).toBe(201)
+    expect(s.f.vr.runs[0]).toMatchObject({ ticker: 'TQQQ' })
+    expect(await s.req('POST', '/api/vr/runs', { ...BASE, name: 'other', ticker: '   ' })).toEqual({ status: 400, body: { error: 'invalid ticker' } })
   })
 
   const bad: [string, Record<string, unknown>][] = [
@@ -87,6 +95,23 @@ describe('GET /api/vr/runs', () => {
     await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-11-09', close: 460_000n }])
     const [row] = (await s.req('GET', '/api/vr/runs')).body
     expect(row).toMatchObject({ shares: 100, poolCents: 1_000_000 - 450_000, vCents: 935_000, valueCents: 460_000 + 550_000 })
+  })
+
+  test('the runs list reads one latest close per ticker', async () => {
+    const s = await vrSetup()
+    await newVrRun(s, { name: 'a', ticker: 'TQQQ' })
+    await newVrRun(s, { name: 'b', ticker: 'TQQQ' })
+    await newVrRun(s, { name: 'c', ticker: 'SOXL' })
+    await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-11-06', close: 450_000n }, { ticker: 'TQQQ', tradeDate: '2026-11-09', close: 460_000n }])
+    const repo = s.f.repos.priceHistoryRepo
+    const latest: string[] = []
+    const lists: string[] = []
+    const { latestClose, listForTicker } = repo
+    repo.latestClose = async (t: string) => { latest.push(t); return latestClose(t) }
+    repo.listForTicker = async (t: string, from?: string) => { lists.push(t); return listForTicker(t, from) }
+    expect((await s.req('GET', '/api/vr/runs')).status).toBe(200)
+    expect([...latest].sort()).toEqual(['SOXL', 'TQQQ'])
+    expect(lists).toEqual([])
   })
 })
 
@@ -153,12 +178,20 @@ describe('PATCH /api/vr/runs/:id', () => {
 describe('POST /api/vr/runs/:id/settings', () => {
   const full = { g: 20, formula: 'basic', bandPpm: 100_000, spendLimitPpm: 250_000, cycleDepositCents: 1_000 }
 
-  test('stores the full settings in any status', async () => {
+  test('stores the full settings while the run is open or paused', async () => {
+    const s = await vrSetup()
+    const id = await newVrRun(s)
+    await s.req('PATCH', `/api/vr/runs/${id}`, { status: 'paused' })
+    expect(await s.req('POST', `/api/vr/runs/${id}/settings`, full)).toEqual({ status: 204, body: null })
+    expect(s.f.vr.runs[0]).toMatchObject(full)
+  })
+
+  test('a closed run refuses settings with 409 run-closed', async () => {
     const s = await vrSetup()
     const id = await newVrRun(s)
     await s.req('PATCH', `/api/vr/runs/${id}`, { status: 'closed' })
-    expect(await s.req('POST', `/api/vr/runs/${id}/settings`, full)).toEqual({ status: 204, body: null })
-    expect(s.f.vr.runs[0]).toMatchObject(full)
+    expect(await s.req('POST', `/api/vr/runs/${id}/settings`, full)).toEqual({ status: 409, body: { error: 'run-closed' } })
+    expect(s.f.vr.runs[0]).toMatchObject({ g: 10, formula: 'skill' })
   })
 
   for (const [field, patch] of [['g', { g: 0 }], ['formula', { formula: 'x' }], ['bandPpm', { bandPpm: 0 }], ['spendLimitPpm', { spendLimitPpm: -1 }], ['cycleDepositCents', { cycleDepositCents: 0.5 }]] as const) {
@@ -209,5 +242,17 @@ describe('an MR run or a malformed id', () => {
         expect(await s.req(method, path, body)).toEqual({ status: 404, body: { error: 'not found' } })
       }
     }
+  })
+})
+
+describe('an unexpected failure', () => {
+  test('a thrown handler answers JSON {error:\'internal\'} with 500', async () => {
+    const s = await vrSetup()
+    const id = await newVrRun(s)
+    s.f.repos.vrCycleRepo.latest = async () => { throw new Error('boom') }
+    const res = await s.app.request(`/api/vr/runs/${id}`, { headers: s.auth })
+    expect(res.status).toBe(500)
+    expect(res.headers.get('content-type')).toContain('application/json')
+    expect(await res.json()).toEqual({ error: 'internal' })
   })
 })

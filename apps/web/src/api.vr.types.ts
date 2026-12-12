@@ -90,6 +90,8 @@ export interface VrRunDetailDto {
   budgetLeftCents: number | null;
   buyInstruction: { shares: number; targetCents: number } | null;
   ladder: VrLadderDto;
+  /** The shares the book should hold against the shares the cycle opened with; null when they agree. */
+  cycleDrift: { expectedShares: number; openShares: number } | null;
   pendingCount: number;
 }
 
@@ -98,11 +100,15 @@ export interface VrFillDto {
   side: VrSide;
   shares: number;
   price: string;
+  /** The order's limit price, read from the screenshot or typed with the fill; null when none was given (and for a view without one). */
+  orderPrice: string | null;
   fee: number;
   filledOn: string;
   source: 'manual' | 'capture';
   createdAt: string;
   beforeCycle: boolean;
+  /** Dated in the current cycle but booked before it opened: part of the cycle's opening count, not of its ladder. */
+  inOpen: boolean;
 }
 
 export interface VrCashDto {
@@ -136,6 +142,8 @@ export interface VrFillInput {
   price: string;
   fee?: string;
   filledOn: string;
+  /** A USD string; absent keeps the stored order price on an edit, "0" or "" clears it. */
+  orderPrice?: string;
 }
 
 /** A fill read from a screenshot, waiting on the run's Pending tab. Prices are myriadth strings, fee is cents. */
@@ -166,13 +174,35 @@ export interface VrPendingInput {
   price: string;
   fee?: string;
   filledOn: string;
+  /** A USD string; absent keeps the stored order price, "0" or "" clears it. */
+  orderPrice?: string;
+}
+
+/** What Confirm all would do: the rows it books and the booked fills it replaces (the fills of every day and side the rows cover), and the rows it leaves waiting. */
+export interface VrConfirmAllPreview {
+  book: VrPendingDto[];
+  replace: VrFillDto[];
+  skippedUndated: number;
+  skippedOutsideCycle: number;
+  skippedSuperseded: number;
+  /** Rows dated after today. */
+  skippedFuture: number;
+}
+
+/** The ids the owner saw in the preview; the server refuses the press (409 vr-pending-changed) when the list differs now. */
+export interface VrConfirmAllSeen {
+  rowIds: number[];
+  replaceFillIds: number[];
 }
 
 export interface VrConfirmAllResult {
   confirmed: number;
-  refused: { id: number; error: string }[];
-  skippedDuplicates: number;
+  replaced: number;
   skippedUndated: number;
+  skippedOutsideCycle: number;
+  skippedSuperseded: number;
+  /** Rows dated after today. */
+  skippedFuture: number;
 }
 
 export interface VrCashInput {

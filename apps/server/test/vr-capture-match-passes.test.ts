@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { formatUsd, parseUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
-import { knownOrderPrice, matchVrFills, type VrExisting } from '../src/domain/vr/capture-match'
+import { knownOrderPrice, matchVrFills, tradingDaysApart, type VrExisting } from '../src/domain/vr/capture-match'
 
 const D = '2026-11-09'
 const TODAY = '2026-11-10'
@@ -65,25 +65,31 @@ describe('days of a ladder', () => {
     expect(run([ex('booked', 3, '44.39', '44.39')], [inc(3, '44.39', '44.39', { side: 'sell' })])).toEqual({ dropped: 0, rows: [[3, '44.39', '44.39', null]] })
   })
 
-  describe('a gap open: five rungs all fill at 42.00', () => {
+  describe('a gap open: five rungs all fill at 40.00', () => {
     const ops = ['44.39', '43.66', '42.95', '42.26', '41.59', '40.93']
-    const at = (i: number) => inc(3, '42.00', ops[i])
-    const seen = ops.slice(0, 3).map((o) => ex('waiting', 3, '42.00', o))
+    const at = (i: number) => inc(3, '40.00', ops[i])
+    const seen = ops.slice(0, 3).map((o) => ex('waiting', 3, '40.00', o))
 
     test('rows 3 to 5 after rows 1 to 3: the repeated row is dropped, the two new ones are marked', () => {
-      expect(run(seen, [at(2), at(3), at(4)])).toEqual({ dropped: 1, rows: [[3, '42.00', '42.26', '42.00'], [3, '42.00', '41.59', '42.00']] })
+      expect(run(seen, [at(2), at(3), at(4)])).toEqual({ dropped: 1, rows: [[3, '40.00', '42.26', '40.00'], [3, '40.00', '41.59', '40.00']] })
     })
     test('rows 1 to 5 after rows 1 to 3: three dropped, two plain', () => {
-      expect(run(seen, [0, 1, 2, 3, 4].map(at))).toEqual({ dropped: 3, rows: [[3, '42.00', '42.26', null], [3, '42.00', '41.59', null]] })
+      expect(run(seen, [0, 1, 2, 3, 4].map(at))).toEqual({ dropped: 3, rows: [[3, '40.00', '42.26', null], [3, '40.00', '41.59', null]] })
     })
     test('rows 3 to 6: one dropped, three marked, whatever the order of the rows', () => {
       for (const order of perms([2, 3, 4, 5])) {
         const got = run(seen, order.map(at))
         expect(got.dropped).toBe(1)
         expect(got.rows).toHaveLength(3)
-        expect(got.rows.every((r) => r[3] === '42.00')).toBe(true)
+        expect(got.rows.every((r) => r[3] === '40.00')).toBe(true)
       }
     })
+  })
+
+  test('a typed fill with an order price keeps another rung\'s fill at the same price', () => {
+    expect(run([ex('booked', 3, '40.00', '44.39')], [inc(3, '40.00', '43.66'), inc(3, '40.00', '44.39')]))
+      .toEqual({ dropped: 1, rows: [[3, '40.00', '43.66', null]] })
+    expect(run([ex('booked', 3, '40.00', '44.39')], [inc(3, '40.00', '43.66')])).toEqual({ dropped: 0, rows: [[3, '40.00', '43.66', '40.00']] })
   })
 
   describe('the multi-day view has no order prices', () => {
@@ -184,8 +190,8 @@ describe('twins inside one screenshot', () => {
     expect(run([], [inc(3, '44.39'), inc(3, '44.39')])).toEqual({ dropped: 0, rows: [[3, '44.39', null, null], [3, '44.39', null, null]] })
   })
 
-  test('five rungs filled at 42.00 with five different order prices are all plain', () => {
-    const got = run([], ['44.39', '43.66', '42.95', '42.26', '41.59'].map((o) => inc(3, '42.00', o)))
+  test('five rungs filled at 40.00 with five different order prices are all plain', () => {
+    const got = run([], ['44.39', '43.66', '42.95', '42.26', '41.59'].map((o) => inc(3, '40.00', o)))
     expect(got.rows.map((r) => r[3])).toEqual([null, null, null, null, null])
   })
 
@@ -200,7 +206,7 @@ describe('twins inside one screenshot', () => {
 })
 
 describe('known limits (one order price unknown)', () => {
-  test('known limit, not a guarantee: two rows without order prices that are really two other rungs are both dropped', () => {
+  test('known limit, not a guarantee: as many rows without order prices as entries of other rungs are all dropped', () => {
     expect(run([ex('waiting', 3, '42.00', '44.39'), ex('waiting', 3, '42.00', '43.66')], [inc(3, '42.00'), inc(3, '42.00')])).toEqual({ dropped: 2, rows: [] })
   })
 
@@ -208,8 +214,45 @@ describe('known limits (one order price unknown)', () => {
     expect(run([ex('booked', 3, '42.00')], [inc(3, '42.00', '43.66')])).toEqual({ dropped: 1, rows: [] })
   })
 
-  test('known limit, not a guarantee: a price and an order price misread alike come back plain', () => {
+  test('a price and an order price misread alike come back plain when no order or day is close', () => {
     expect(run([ex('booked', 3, '44.39', '44.39')], [inc(3, '43.60', '43.60')])).toEqual({ dropped: 0, rows: [[3, '43.60', '43.60', null]] })
+  })
+})
+
+describe('the same order read again on a near day', () => {
+  // 2026-11-09 is a Monday; Thanksgiving, 2026-11-26, is closed
+  const day = (date: string) => ({ date })
+  const entry = (filledOn = D) => [ex('booked', 3, '44.39', '44.39', { filledOn })]
+
+  test('one trading day later: marked with the entry price, never dropped', () => {
+    expect(run(entry(), [inc(3, '44.39', '44.39', day('2026-11-10'))])).toEqual({ dropped: 0, rows: [[3, '44.39', '44.39', '44.39']] })
+    expect(run(entry('2026-11-10'), [inc(3, '44.39', '44.39', day(D))])).toEqual({ dropped: 0, rows: [[3, '44.39', '44.39', '44.39']] })
+  })
+
+  test('another order price on the next day stays plain', () => {
+    expect(run(entry(), [inc(3, '44.39', '44.60', day('2026-11-10'))])).toEqual({ dropped: 0, rows: [[3, '44.39', '44.60', null]] })
+  })
+
+  test('another lot or side stays plain', () => {
+    expect(run(entry(), [inc(4, '44.39', '44.39', day('2026-11-10'))]).rows.map((r) => r[3])).toEqual([null])
+    expect(run(entry(), [inc(3, '44.00', '44.39', day('2026-11-10'))]).rows.map((r) => r[3])).toEqual([null])
+    expect(run(entry(), [inc(3, '44.39', '44.39', { date: '2026-11-10', side: 'sell' })]).rows.map((r) => r[3])).toEqual([null])
+  })
+
+  test('five trading days away is marked, six is plain', () => {
+    expect(run(entry(), [inc(3, '44.39', '44.39', day('2026-11-16'))]).rows.map((r) => r[3])).toEqual(['44.39'])
+    expect(run(entry(), [inc(3, '44.39', '44.39', day('2026-11-17'))]).rows.map((r) => r[3])).toEqual([null])
+  })
+
+  test('weekends and holidays do not count', () => {
+    expect(run(entry('2026-11-25'), [inc(3, '44.39', '44.39', day('2026-12-03'))]).rows.map((r) => r[3])).toEqual(['44.39'])
+    expect(run(entry('2026-11-25'), [inc(3, '44.39', '44.39', day('2026-12-04'))]).rows.map((r) => r[3])).toEqual([null])
+    expect(run(entry('2026-11-20'), [inc(3, '44.39', '44.39', day('2026-11-23'))]).rows.map((r) => r[3])).toEqual(['44.39'])
+  })
+
+  test('a rejected entry marks too, and an entry that a drop used up still marks', () => {
+    expect(run([ex('rejected', 3, '44.39', '44.39')], [inc(3, '44.39', '44.39', day('2026-11-10'))]).rows.map((r) => r[3])).toEqual(['44.39'])
+    expect(run(entry(), [inc(3, '44.39', '44.39'), inc(3, '44.39', '44.39', day('2026-11-10'))])).toEqual({ dropped: 1, rows: [[3, '44.39', '44.39', '44.39']] })
   })
 })
 
@@ -217,13 +260,18 @@ describe('the result does not depend on the order of the incoming fills', () => 
   const key = (rows: { fill: RawFill; dupPrice: bigint | null }[]) =>
     rows.map((r) => JSON.stringify([r.fill.shares, r.fill.price, r.fill.orderPrice ?? null, r.fill.fee ?? null, r.fill.date ?? null, r.dupPrice?.toString() ?? null])).sort()
   const inputs: [string, VrExisting[], RawFill[]][] = [
-    ['a gap open', [ex('waiting', 3, '42.00', '44.39'), ex('waiting', 3, '42.00', '43.66'), ex('waiting', 3, '42.00', '42.95')],
-      [inc(3, '42.00', '42.95'), inc(3, '42.00', '42.26'), inc(3, '42.00', '41.59'), inc(3, '42.00', '40.93')]],
+    ['a gap open', [ex('waiting', 3, '40.00', '44.39'), ex('waiting', 3, '40.00', '43.66'), ex('waiting', 3, '40.00', '42.95')],
+      [inc(3, '40.00', '42.95'), inc(3, '40.00', '42.26'), inc(3, '40.00', '41.59'), inc(3, '40.00', '40.93')]],
     ['(a) without order prices', [ex('waiting', 3, '44.39', '44.39'), ex('waiting', 3, '43.66', '43.66'), ex('waiting', 3, '42.95', '42.95')],
       [inc(3, '42.95'), inc(3, '42.26'), inc(3, '41.59')]],
     ['a misread order price next to a real rung', [ex('booked', 3, '42.00', '44.39')], [inc(3, '42.00', '46.00'), inc(3, '42.00', '45.15')]],
     ['fills that differ only in the fee', [ex('booked', 3, '42.00')], [inc(3, '42.00', undefined, { fee: '0.10' }), inc(3, '42.00')]],
     ['a twin pair in one screenshot', [ex('booked', 3, '44.00')], [inc(3, '44.39', '44.39'), inc(3, '44.39', '44.39'), inc(4, '44.39', '44.39', { fee: '0.10' }), inc(3, '43.00', '43.00')]],
+    ['fewer fills without an order price than entries of the lot', [ex('waiting', 3, '42.00', '44.39'), ex('waiting', 3, '42.00', '43.66')],
+      [inc(3, '42.00'), inc(3, '42.00', '44.39'), inc(3, '42.00', '0')]],
+    ['a market fill and an unknown fill against one entry without an order price and one with', [ex('booked', 3, '44.39'), ex('booked', 3, '44.39', '44.39')],
+      [inc(3, '44.39'), inc(3, '44.39', '0')]],
+    ['a market fill and a row read twice', [ex('booked', 3, '44.39')], [inc(3, '44.39', '0'), inc(3, '44.39', '44.39'), inc(3, '44.39', '44.39')]],
     ['mixed known and unknown order prices', [ex('waiting', 3, '42.00'), ex('waiting', 3, '42.00', '44.39')], [inc(3, '42.00'), inc(3, '42.00', '43.66')]],
   ]
   test.each(inputs)('%s', (_name, existing, incoming) => {
@@ -233,5 +281,19 @@ describe('the result does not depend on the order of the incoming fills', () => 
       expect(got.dropped).toBe(first.dropped)
       expect(key(got.rows)).toEqual(key(first.rows))
     }
+  })
+})
+
+describe('the distance between two days outside the calendar\'s covered years', () => {
+  test('it counts weekdays only, without throwing', () => {
+    expect(tradingDaysApart('2035-03-02', '2035-03-05')).toBe(1)
+    expect(tradingDaysApart('2035-03-05', '2035-03-09')).toBe(4)
+    expect(tradingDaysApart('2035-03-09', '2035-03-05')).toBe(4)
+    expect(tradingDaysApart('2035-03-03', '2035-03-04')).toBe(0)
+  })
+
+  test('a fill matches an entry of another day in such a year by the same rules', () => {
+    const got = matchVrFills([ex('booked', 3, '44.39', '44.39', { filledOn: '2035-03-05' })], [inc(3, '44.39', '44.39', { date: '2035-03-05' })], '2035-03-06')
+    expect(got.dropped).toBe(1)
   })
 })

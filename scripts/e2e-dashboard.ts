@@ -21,8 +21,8 @@ type ClosesRepo = {
   upsertMany(rows: { ticker: string; tradeDate: string; close: bigint }[]): Promise<number>
   listForTicker(ticker: string, from?: string): Promise<{ tradeDate: string; close: bigint }[]>
 }
-interface Expected { id: number; ticker: string; shares: number; cashCents: number }
-interface Want { id: number; shares: number; cashCents: number; stockCents: number | null; valueCents: number; close: string | null; closeDate: string | null; closeMark: string | null }
+interface Expected { id: number; name: string; ticker: string; status: string; shares: number; cashCents: number; pendingCount: number }
+interface Want { id: number; name: string; ticker: string; status: string; pendingCount: number; shares: number; cashCents: number; stockCents: number | null; valueCents: number; close: string | null; closeDate: string | null; closeMark: string | null }
 
 export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps, ph: ClosesRepo, http: HttpDeps): Promise<void> {
   const prev = prevTradingDay(today)
@@ -35,11 +35,13 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
     const mrAll = (await get('/runs')) as any[]
     const vrAll = (await get('/vr/runs')) as any[]
     const mr: Expected[] = []
+    const waitingOf = (runId: number, rows: any[]) => rows.filter((p) => p.runId === runId).length
+    const mrPending = (await get('/pending')) as any[]
     for (const r of mrAll.filter(live).sort((a, b) => a.id - b.id)) {
       const s = (await get(`/runs/${r.id}`)).state
-      mr.push({ id: r.id, ticker: r.ticker, shares: s.buckets.filter((b: any) => b.state !== 'empty').reduce((n: number, b: any) => n + b.shares, 0), cashCents: s.cashCents })
+      mr.push({ id: r.id, name: r.name, ticker: r.ticker, status: r.status, pendingCount: waitingOf(r.id, mrPending), shares: s.buckets.filter((b: any) => b.state !== 'empty').reduce((n: number, b: any) => n + b.shares, 0), cashCents: s.cashCents })
     }
-    const vr = vrAll.filter(live).sort((a, b) => a.id - b.id).map((r): Expected => ({ id: r.id, ticker: r.ticker, shares: r.shares, cashCents: r.poolCents }))
+    const vr = vrAll.filter(live).sort((a, b) => a.id - b.id).map((r): Expected => ({ id: r.id, name: r.name, ticker: r.ticker, status: r.status, pendingCount: r.pendingCount, shares: r.shares, cashCents: r.poolCents }))
     const closed = (all: any[]) => new Set<number>(all.filter((r) => !live(r)).map((r) => r.id))
     return [mr, vr, closed(mrAll), closed(vrAll)]
   }
@@ -60,9 +62,9 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
       const last = lastOf(e)
       const stockCents = e.shares === 0 ? 0 : last ? evalCents(e.shares, last.close) : null
       const closeMark = e.shares > 0 && !stored.get(e.ticker) ? 'missing' : last && newest !== null && last.tradeDate < newest ? 'older' : null
-      return { id: e.id, shares: e.shares, cashCents: e.cashCents, stockCents, valueCents: (stockCents ?? 0) + e.cashCents, close: last ? last.close.toString() : null, closeDate: last ? last.tradeDate : null, closeMark }
+      return { id: e.id, name: e.name, ticker: e.ticker, status: e.status, pendingCount: e.pendingCount, shares: e.shares, cashCents: e.cashCents, stockCents, valueCents: (stockCents ?? 0) + e.cashCents, close: last ? last.close.toString() : null, closeDate: last ? last.tradeDate : null, closeMark }
     }
-    const got = (r: any): Want => ({ id: r.id, shares: r.shares, cashCents: r.cashCents, stockCents: r.stockCents, valueCents: r.valueCents, close: r.close, closeDate: r.closeDate, closeMark: r.closeMark })
+    const got = (r: any): Want => ({ id: r.id, name: r.name, ticker: r.ticker, status: r.status, pendingCount: r.waiting, shares: r.shares, cashCents: r.cashCents, stockCents: r.stockCents, valueCents: r.valueCents, close: r.close, closeDate: r.closeDate, closeMark: r.closeMark })
 
     const groups: [string, Expected[], Set<number>][] = [['mean-reversion', mr, closedMr], ['value-rebalancing', vr, closedVr], ['infinite-buying', [], new Set()]]
     groups.forEach(([name, exp, closedHere], n) => {
@@ -71,7 +73,7 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
       c.ok(JSON.stringify(g.runs.map((r: any) => r.id)) === JSON.stringify(exp.map((e) => e.id)),
         `dashboard ${when}, ${name}: lists every active or paused run (ids ${exp.map((e) => e.id).join(',')}) in id order, ${closedHere.size} closed run(s) left out; got ${g.runs.map((r: any) => r.id).join(',')}`)
       const bad = g.runs.filter((r: any, i: number) => JSON.stringify(got(r)) !== JSON.stringify(wants[i]))
-      c.ok(bad.length === 0, `dashboard ${when}, ${name}: shares, cash, stock, value, close and mark of all ${wants.length} row(s) match the lists and the stored closes${bad.length ? ` — off: ${JSON.stringify(bad.map((r: any) => [got(r), wants.find((w) => w.id === r.id)]))}` : ''}`)
+      c.ok(bad.length === 0, `dashboard ${when}, ${name}: name, ticker, status, waiting count, shares, cash, stock, value, close and mark of all ${wants.length} row(s) match the lists and the stored closes${bad.length ? ` — off: ${JSON.stringify(bad.map((r: any) => [got(r), wants.find((w) => w.id === r.id)]))}` : ''}`)
       const total = wants.reduce((s, w) => s + w.valueCents, 0)
       c.ok(g.totalCents === total && g.incomplete === wants.some((w) => w.closeMark === 'missing') && g.olderClose === wants.some((w) => w.closeMark === 'older'),
         `dashboard ${when}, ${name}: total ${total}c, incomplete ${g.incomplete}, olderClose ${g.olderClose} as recomputed (got ${g.totalCents}c)`)
@@ -95,11 +97,33 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
   c.ok(pause.status === 200 && (await jsonOf(pause)).ok === true, 'PATCH /api/vr/runs/:id paused -> 200 ok')
   c.ok((await ph.listForTicker('VRDB')).length === 0, 'nothing is stored for VRDB yet')
 
+  // ---- two more paused VR runs, each on a ticker of its own: VRDN with the close of `prev`, VRDO with a close older than that, so the page marks it 'older'
+  const older = prevTradingDay(prev)
+  const paused = async (name: string, ticker: string, shares: number, price: string): Promise<number> => {
+    const res = await c.req('POST', '/vr/runs', { name, ticker, cashCents: 1_000_000 }, c.token)
+    c.ok(res.status === 201, `POST /api/vr/runs ${ticker} -> 201`)
+    const runId = ((await jsonOf(res)) as { id: number }).id
+    const bought = await c.req('POST', `/vr/runs/${runId}/fills`, { side: 'buy', shares, price, fee: '0.50', filledOn: today }, c.token)
+    c.ok(bought.status === 201, `${ticker} opening buy ${shares} sh @ ${price} -> 201`)
+    const stopped = await c.req('PATCH', `/vr/runs/${runId}`, { status: 'paused' }, c.token)
+    c.ok(stopped.status === 200, `${ticker} paused -> 200`)
+    return runId
+  }
+  const newId = await paused('E2E VR newer close', 'VRDN', 4, '170.00')
+  const oldId = await paused('E2E VR older close', 'VRDO', 5, '150.00')
+  await ph.upsertMany([{ ticker: 'VRDN', tradeDate: prev, close: 1_700_000n }, { ticker: 'VRDO', tradeDate: older, close: 1_500_000n }])
+
   const d1 = await checkAgainstLists('before the morning')
   const row1 = d1.groups[1].runs.find((r: any) => r.id === id)
   c.ok(row1?.status === 'paused' && row1.shares === 27 && row1.close === null && row1.closeDate === null && row1.closeMark === 'missing' && row1.stockCents === null
     && row1.cashCents === 513_950 && row1.valueCents === 513_950 && d1.groups[1].incomplete === true,
     `VRDB row before the morning: 27 sh, no close, 'missing', value = Pool 513950c, VR group incomplete: ${JSON.stringify(row1)}`)
+
+  const rowOld = d1.groups[1].runs.find((r: any) => r.id === oldId)
+  const rowNew = d1.groups[1].runs.find((r: any) => r.id === newId)
+  c.ok(rowNew?.closeDate === prev && rowNew.closeMark === null && d1.closeDate === prev, `VRDN row before the morning: its close of ${prev} is the newest stored, no mark: ${JSON.stringify(rowNew)}`)
+  c.ok(rowOld?.name === 'E2E VR older close' && rowOld.ticker === 'VRDO' && rowOld.status === 'paused' && rowOld.waiting === 0 && rowOld.close === '1500000' && rowOld.closeDate === older && rowOld.closeMark === 'older' && d1.groups[1].olderClose === true,
+    `VRDO row before the morning: its close of ${older} is marked 'older' than the newest stored close, and the VR group says so: ${JSON.stringify(rowOld)}`)
 
   const catchUp: DayDeps = {
     ...storingCloses(dayDeps, ph),
@@ -141,6 +165,7 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
 
   const closed = await c.req('PATCH', `/vr/runs/${id}`, { status: 'closed' }, c.token)
   c.ok(closed.status === 200, 'VRDB run closes -> 200')
+  for (const other of [newId, oldId]) c.ok((await c.req('PATCH', `/vr/runs/${other}`, { status: 'closed' }, c.token)).status === 200, `VR run ${other} closes -> 200`)
   const d3 = await get('/dashboard')
-  c.ok(!d3.groups[1].runs.some((r: any) => r.id === id), 'a closed VRDB run is gone from the dashboard')
+  c.ok(!d3.groups[1].runs.some((r: any) => r.id === id || r.id === oldId || r.id === newId), 'the closed VRDB, VRDN and VRDO runs are gone from the dashboard')
 }

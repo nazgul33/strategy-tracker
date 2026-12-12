@@ -91,6 +91,7 @@ describe('IbRunPage upload button', () => {
   });
 
   afterEach(() => {
+    window.location.hash = '';
     act(() => root.unmount());
     container.remove();
     restoreFetch();
@@ -151,6 +152,17 @@ describe('IbRunPage upload button', () => {
     expect(lines[0]!.getAttribute('href')).toBe('#/ib/5?tab=pending');
     expect(lines[0]!.textContent).toBe('SOXL → IB run #5: 2 waiting on its Pending tab');
     expect(document.querySelector('[data-upload-result]')!.textContent).toContain('Of those: 1 as expected, 1 differing from the order');
+  });
+
+  it('the result link to the address the page already has selects the Pending tab and closes the dialog', async () => {
+    await mount([IB_WAITING]);
+    await upload();
+    window.location.hash = '#/ib/5?tab=pending';
+    await act(async () => (document.querySelector('[data-upload-result] a') as HTMLAnchorElement).click());
+    await flush();
+    expect(document.querySelector('[data-testid="uploadSubmit"]')).toBeNull();
+    expect(document.querySelector('[data-upload-result]')).toBeNull();
+    expect(tabButton('pending').className).toContain('bg-primary');
   });
 
   it('a waiting outcome for this run makes Go to pending the main button', async () => {

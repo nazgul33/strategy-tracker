@@ -22,7 +22,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
   const lang: Lang = deps.lang ?? 'en';
   const routeCapture = makeCaptureRouting(deps);
   const queue = makeQueueHandlers({
-    repos: deps.repos, lang, today: deps.today, now: deps.now ?? (() => new Date()), send: deps.send, route: routeCapture, reply,
+    repos: deps.repos, lang, chatIds: deps.allowedChatIds, today: deps.today, now: deps.now ?? (() => new Date()), send: deps.send, route: routeCapture, reply,
   });
 
   // A failed read, worded by kind: recorded for System notices (no run) and then sent, to the asking chat only.
@@ -117,5 +117,5 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
   const onConfirm = makeConfirmHandler(deps, lang);
   const { onStatus, onOrders } = makeStatusHandlers(deps, lang);
 
-  return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders, blocked: queue.blocked, reportExpired: queue.reportExpired };
+  return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders, blocked: queue.blocked, reportExpired: queue.reportExpired, reportRequeued: queue.reportRequeued, remindParked: queue.remindParked };
 }

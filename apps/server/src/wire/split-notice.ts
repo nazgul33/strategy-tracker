@@ -11,6 +11,8 @@ import type { RecordedContext } from '../market/splits'
 import { broadcastNotice, type BroadcastDeps } from './broadcast'
 import { todayEt } from './deps'
 import { cycleAssumes } from '../domain/ib/split-cycles-rule'
+import { tradingDayOf } from '../domain/run-split-hold'
+import { SPLIT_HOLD_FROM } from '../domain/run-split-types'
 import { mrVrSplitGroups, type MrVrSplitGroups, type SplitNoticeHoldRepos } from './split-notice-holds'
 
 interface RunLine { id: number; name: string; ticker: string; status: string; createdAt?: string }
@@ -134,6 +136,21 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
     return mrVrSplitGroups(holdRepos, runs, split, { today: todayEt(deps.now?.() ?? new Date()), lang: deps.lang })
   }
 
+  /** True when an MR or VR run on the ticker began before the split's day and yet none is held because the split predates `splitHoldFrom` (or none is stored). False with no hold reads given: nothing was read, so the notice makes no claim. */
+  async function predatesHold(runs: RunLine[], split: NewPriceSplit): Promise<boolean> {
+    const { splitCalendarRepo, settingsRepo, runSplitRepo } = repos
+    if (!splitCalendarRepo || !settingsRepo || !runSplitRepo) return false
+    const day = tradingDayOf(split.effectiveOn)
+    if (!runs.some((r) => (r.createdAt ?? '').slice(0, 10) < day)) return false
+    try {
+      const stored = (await settingsRepo.getAll())[SPLIT_HOLD_FROM]
+      return stored === undefined || stored === '' || day < stored
+    } catch (e) {
+      console.error('[splits] split notice: splitHoldFrom could not be read:', normTicker(split.ticker), split.effectiveOn, String(e))
+      return false
+    }
+  }
+
   return async (split, ctx) => {
     if (!ctx.announce) return
     const { replacedOwner, refreshed, amendedFrom } = ctx
@@ -153,9 +170,10 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
       const ibRuns = await ibStillAssuming(named(ibOnTicker), split)
       const others = await otherGroups(otherOnTicker, split)
       const affected = ibRuns.length + others.held.length + others.answered.length + others.answerDiffers.length
+      const noneAffected = affected === 0 && ibOnTicker.length + otherOnTicker.length > 0
       view = {
         ...head, ...(await ibGroups(ibRuns, split)), ...others, nearOwnerSplit: near, notOnCalendar: await notOnCalendar(split),
-        older: ctx.older, noneAffected: affected === 0 && ibOnTicker.length + otherOnTicker.length > 0,
+        older: ctx.older, noneAffected, noneNew: noneAffected && (await predatesHold(otherOnTicker, split)),
       }
     } catch (e) {
       // The split is recorded either way (the head says whether the stored prices were refreshed): say that much.

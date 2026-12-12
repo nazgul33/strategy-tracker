@@ -59,6 +59,12 @@ export function cycle1(runId: number, over: Partial<NewVrCycle> = {}): NewVrCycl
   }
 }
 
+/** Opens a cycle and records its message as sent, as the migration did for the cycles open before the deploy. */
+export async function openCycle(f: Fakes, cycle: NewVrCycle) {
+  await f.repos.vrCycleRepo.open(cycle, null)
+  await f.repos.vrDayNoticeRepo.put(cycle.runId, cycle.startDate, 'vr-cycle')
+}
+
 export const WARN_EN = (id: number, tk: string) => `VR market data error — the last close for ${tk} is missing or out of date, so run #${id} was skipped this morning. It will be retried on the next morning run; orders already placed are not affected.`
 export const RUN_ERR = (id: number, tk: string) => `VR run error — run #${id} (${tk}) could not be processed this morning. Open the run's page in the web app to check it.`
 export const LIST_ERR = 'VR run error — the Value Rebalancing runs could not be loaded this morning; mean-reversion runs were processed as usual.'

@@ -6,7 +6,9 @@ import type {
   VrCashDto,
   VrCashEdit,
   VrCashInput,
+  VrConfirmAllPreview,
   VrConfirmAllResult,
+  VrConfirmAllSeen,
   VrCreateInput,
   VrCycleDto,
   VrFillDto,
@@ -28,18 +30,19 @@ export interface VrApi {
   saveSettings(id: number, s: VrSettingsDto): Promise<void>;
   listCycles(id: number): Promise<VrCycleDto[]>;
   listFills(id: number): Promise<VrFillDto[]>;
-  addFill(id: number, f: VrFillInput): Promise<{ id: number }>;
+  addFill(id: number, f: VrFillInput, opts?: { idempotencyKey?: string }): Promise<{ id: number }>;
   updateFill(id: number, fillId: number, f: VrFillInput): Promise<void>;
   deleteFill(id: number, fillId: number): Promise<void>;
   listCash(id: number): Promise<VrCashDto[]>;
-  addCash(id: number, c: VrCashInput): Promise<{ id: number }>;
+  addCash(id: number, c: VrCashInput, opts?: { idempotencyKey?: string }): Promise<{ id: number }>;
   updateCash(id: number, cashId: number, c: VrCashEdit): Promise<void>;
   deleteCash(id: number, cashId: number): Promise<void>;
   listPending(id: number): Promise<VrPendingDto[]>;
   updatePending(id: number, pendingId: number, input: VrPendingInput): Promise<void>;
-  confirmPending(id: number, pendingId: number): Promise<{ fillId: number }>;
+  confirmPending(id: number, pendingId: number, seen?: { marked: boolean }): Promise<{ fillId: number }>;
   rejectPending(id: number, pendingId: number): Promise<void>;
-  confirmAllPending(id: number): Promise<VrConfirmAllResult>;
+  previewConfirmAll(id: number): Promise<VrConfirmAllPreview>;
+  confirmAllPending(id: number, seen: VrConfirmAllSeen): Promise<VrConfirmAllResult>;
 }
 
 const CREATE_KEYS = ['initialStockCents', 'g', 'formula', 'bandPpm', 'spendLimitPpm', 'cycleDepositCents', 'costPpm'] as const;
@@ -57,7 +60,12 @@ function createBody(input: VrCreateInput): Record<string, unknown> {
 function fillBody(f: VrFillInput): Record<string, unknown> {
   const body: Record<string, unknown> = { side: f.side, shares: f.shares, price: f.price, filledOn: f.filledOn };
   if (f.fee !== undefined && f.fee !== '') body.fee = f.fee;
+  if (f.orderPrice !== undefined) body.orderPrice = f.orderPrice;
   return body;
+}
+
+function pendingBody(f: VrPendingInput): Record<string, unknown> {
+  return fillBody(f);
 }
 
 function cashBody(c: VrCashEdit & { kind?: VrCashInput['kind'] }): Record<string, unknown> {
@@ -77,10 +85,10 @@ export function createVrApi(http: Http, opts: { getToken: () => string | null } 
     return out;
   };
   const get = <T>(url: string): Promise<T> => call<T>(http, url, { headers: headers() });
-  const send = <T>(method: string, url: string, body?: unknown): Promise<T> =>
+  const send = <T>(method: string, url: string, body?: unknown, idempotencyKey?: string): Promise<T> =>
     call<T>(http, url, {
       method,
-      headers: headers({ 'content-type': 'application/json' }),
+      headers: headers({ 'content-type': 'application/json', ...(idempotencyKey === undefined ? {} : { 'Idempotency-Key': idempotencyKey }) }),
       body: JSON.stringify(body ?? {}),
     });
   const base = (id: number) => `/api/vr/runs/${id}`;
@@ -100,19 +108,22 @@ export function createVrApi(http: Http, opts: { getToken: () => string | null } 
       }).then(() => undefined),
     listCycles: (id) => get<VrCycleDto[]>(`${base(id)}/cycles`),
     listFills: (id) => get<VrFillDto[]>(`${base(id)}/fills`),
-    addFill: (id, f) => send<{ id: number }>('POST', `${base(id)}/fills`, fillBody(f)),
+    addFill: (id, f, opts) => send<{ id: number }>('POST', `${base(id)}/fills`, fillBody(f), opts?.idempotencyKey),
     updateFill: (id, fillId, f) => send<unknown>('PUT', `${base(id)}/fills/${fillId}`, fillBody(f)).then(() => undefined),
     deleteFill: (id, fillId) => send<unknown>('DELETE', `${base(id)}/fills/${fillId}`).then(() => undefined),
     listCash: (id) => get<VrCashDto[]>(`${base(id)}/cash`),
-    addCash: (id, c) => send<{ id: number }>('POST', `${base(id)}/cash`, cashBody(c)),
+    addCash: (id, c, opts) => send<{ id: number }>('POST', `${base(id)}/cash`, cashBody(c), opts?.idempotencyKey),
     updateCash: (id, cashId, c) => send<unknown>('PUT', `${base(id)}/cash/${cashId}`, cashBody(c)).then(() => undefined),
     deleteCash: (id, cashId) => send<unknown>('DELETE', `${base(id)}/cash/${cashId}`).then(() => undefined),
     listPending: (id) => get<VrPendingDto[]>(`${base(id)}/pending`),
     updatePending: (id, pendingId, input) =>
-      send<unknown>('PUT', `${base(id)}/pending/${pendingId}`, fillBody(input)).then(() => undefined),
-    confirmPending: (id, pendingId) => send<{ fillId: number }>('POST', `${base(id)}/pending/${pendingId}/confirm`),
+      send<unknown>('PUT', `${base(id)}/pending/${pendingId}`, pendingBody(input)).then(() => undefined),
+    confirmPending: (id, pendingId, seen) =>
+      send<{ fillId: number }>('POST', `${base(id)}/pending/${pendingId}/confirm`, seen === undefined ? undefined : { seen: { marked: seen.marked } }),
     rejectPending: (id, pendingId) => send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`).then(() => undefined),
-    confirmAllPending: (id) => send<VrConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`),
+    previewConfirmAll: (id) => get<VrConfirmAllPreview>(`${base(id)}/pending/confirm-all`),
+    confirmAllPending: (id, seen) =>
+      send<VrConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`, { seen: { rowIds: seen.rowIds, replaceFillIds: seen.replaceFillIds } }),
   };
 }
 

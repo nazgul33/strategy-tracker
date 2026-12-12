@@ -262,6 +262,22 @@ describe('loadDashboard', () => {
     expect(d.groups[1].runs.map((r) => [r.id, r.status])).toEqual([[vp, 'paused']])
   })
 
+  test('dashboard de-duplicates closes across ticker spellings', async () => {
+    const f = makeFakes()
+    await f.repos.runRepo.create(mrInput('A', heldState(), 'TQQQ'))
+    await f.repos.vrRunRepo.create(vrInput('Q', ' tqqq'))
+    const calls: string[] = []
+    const repos = {
+      ...f.repos,
+      priceHistoryRepo: {
+        ...f.repos.priceHistoryRepo,
+        latestClose: async (t: string) => { calls.push(t); return f.repos.priceHistoryRepo.latestClose(t) },
+      },
+    }
+    await loadDashboard({ repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
+    expect(calls).toEqual(['TQQQ'])
+  })
+
   test('the closes of a ticker are read once however many runs use it', async () => {
     const f = makeFakes()
     await f.repos.runRepo.create(mrInput('A', heldState(), 'TQQQ'))
@@ -269,12 +285,18 @@ describe('loadDashboard', () => {
     await f.repos.vrRunRepo.create(vrInput('Q', 'TQQQ'))
     await f.repos.vrRunRepo.create(vrInput('S', 'SOXL'))
     const calls: string[] = []
+    const lists: string[] = []
     const repos = {
       ...f.repos,
-      priceHistoryRepo: { listForTicker: async (t: string) => { calls.push(t); return f.repos.priceHistoryRepo.listForTicker(t) } },
+      priceHistoryRepo: {
+        ...f.repos.priceHistoryRepo,
+        latestClose: async (t: string) => { calls.push(t); return f.repos.priceHistoryRepo.latestClose(t) },
+        listForTicker: async (t: string) => { lists.push(t); return f.repos.priceHistoryRepo.listForTicker(t) },
+      },
     }
     await loadDashboard({ repos, today: TODAY, expectedClose: EXPECTED, ibAssumeBefore: ORDER_DAY })
     expect(calls.filter((t) => t === 'TQQQ')).toHaveLength(1)
     expect(calls.filter((t) => t === 'SOXL')).toHaveLength(1)
+    expect(lists).toEqual([])
   })
 })

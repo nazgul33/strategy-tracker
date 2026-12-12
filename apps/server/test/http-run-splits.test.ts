@@ -172,6 +172,22 @@ describe('DELETE /api/runs/:id/split-answers/:answerId', () => {
     expect(v.f.runSplits.answers).toHaveLength(0)
   })
 
+  test('a VR take-back sends the taken-back line', async () => {
+    const v = await vrWorld()
+    const { body } = await v.call('POST', `/runs/${v.runId}/split-answers`, confirm)
+    v.f.sent.length = 0
+    v.f.notifications.length = 0
+    expect((await v.call('DELETE', `/runs/${v.runId}/split-answers/${body.answer.id}`)).status).toBe(204)
+    const line = 'The split answer for SOXL was taken back. The ladder sent after it no longer applies, and the run is held again.'
+    expect(v.f.sent).toEqual([{ chatId: '42', text: line }])
+    expect(v.f.notifications.map((n) => n.text)).toEqual([line])
+    const m = await mrWorld()
+    const posted = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
+    m.f.sent.length = 0
+    expect((await m.call('DELETE', `/runs/${m.runId}/split-answers/${posted.body.answer.id}`)).status).toBe(204)
+    expect(m.f.sent).toEqual([])
+  })
+
   test('409 split-answer-used after a fill booked after the answer', async () => {
     const m = await mrWorld()
     const { body } = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)

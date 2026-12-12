@@ -176,6 +176,28 @@ describe('VrCreateForm', () => {
     expect(alertText()).toBe(lookup('en', key));
   });
 
+  it('fee 21474836.48 and cash 21474836.48 are refused on the client', async () => {
+    await fillValid({ vrCashInput: '21474836.48' });
+    await submit();
+    expect(stub).toHaveLength(0);
+    expect(alertText()).toBe(lookup('en', 'vr.cashAmountTooLarge'));
+    await fillValid({ vrCashInput: '21474836.47', vrStockInput: '21474836.48' });
+    await submit();
+    expect(stub).toHaveLength(0);
+    expect(alertText()).toBe(lookup('en', 'vr.invalidInitialStock'));
+    await fillValid({ vrCashInput: '21474836.47', vrStockInput: '10000', vrDepositInput: '21474836.48' });
+    await submit();
+    expect(stub).toHaveLength(0);
+    expect(alertText()).toBe(lookup('en', 'vr.cashAmountTooLarge'));
+  });
+
+  it('accepts the largest cash the server takes', async () => {
+    await fillValid({ vrCashInput: '21474836.47', vrStockInput: '10000' });
+    await submit();
+    expect(stub).toHaveLength(1);
+    expect(body().cashCents).toBe(2_147_483_647);
+  });
+
   it('accepts a stock equal to the cash and a spend limit of 0', async () => {
     await fillValid({ vrStockInput: '10000', vrSpendLimitInput: '0' });
     await submit();
@@ -210,10 +232,17 @@ describe('VrCreateForm', () => {
     expect(created).toEqual([]);
   });
 
+  it('the created line names the id once', async () => {
+    await fillValid();
+    await submit();
+    const text = document.querySelector('[role="status"]')?.textContent ?? '';
+    expect(text.split('#7')).toHaveLength(2);
+  });
+
   it('shows a status note with a link to the new run', async () => {
     await fillValid();
     await submit();
-    expect(document.querySelector('[role="status"]')?.textContent).toContain('VR run #7 created');
+    expect(document.querySelector('[role="status"]')?.textContent).toBe('VR run created: #7');
     const link = document.querySelector('a[href="#/vr/7"]') as HTMLAnchorElement;
     expect(created).toEqual([]);
     await act(async () => link.click());

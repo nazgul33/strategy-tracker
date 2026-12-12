@@ -26,12 +26,12 @@ What each status means for VR:
 - `active`: the morning job serves it; a screenshot handed in for the strategy `vr` can land on it; `/status` and `/orders` list it.
 - `paused`: the morning job skips it (a run paused between the job's list and its lock is skipped too, and once active again it opens at most one cycle); it is no candidate for an un-pinned screenshot; the dashboard still values it.
 - `closed`: as paused, and the dashboard leaves it out; the run page's status and Settings buttons: [the run page](web.md#the-run-page), [the settings fields and dialog](web.md#the-settings-fields-and-dialog).
-- Every status: a pinned screenshot reaches the run, and the writes are taken ([writes take the run lock, whatever the status](books.md#writes-take-the-run-lock-whatever-the-status)).
+- Every status: a pinned screenshot reaches the run; fill, cash and settings writes are taken unless the run is closed ([writes take the run lock; a closed run refuses them](books.md#writes-take-the-run-lock-a-closed-run-refuses-them)).
 - Code: `apps/server/src/http/routes/runs-status.ts` (`RUN_STATUSES_SERVER`), `apps/server/src/domain/run-transitions.ts` (`RUN_TRANSITIONS`), `apps/server/src/domain/vr/runs.ts` (`setVrStatus`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`), `apps/server/src/db/schema.ts` (`strategyRuns`)
 - Tests: `apps/server/test/http-vr-runs.test.ts`, `apps/server/test/vr-day-schedule.test.ts`
 
 ## The morning step
-A run's phase is not stored: the morning job reads it from the latest `vr_cycles` row, the books and the waiting rows, and answers one of `vr-buy`, `vr-cycle`, `vr-held`, `needs-close` or nothing (`Decision`, `Held`, `NEEDS_CLOSE`). The order of the checks is [the morning job's decision](method.md#the-morning-jobs-decision).
+A run's phase is not stored: the morning job reads it from the latest `vr_cycles` row, the books and the waiting rows, and answers one of `vr-buy`, `vr-cycle`, `vr-held`, `vr-split-held`, `needs-close` or nothing (`Decision`, `Held`, `SplitHeld`, `NEEDS_CLOSE`). A paused run is not stepped: the job only runs `holdStepOfPaused` on it (its split question, or its own answer). The order of the checks is [the morning job's decision](method.md#the-morning-jobs-decision).
 
 ```mermaid
 stateDiagram-v2
@@ -59,12 +59,13 @@ stateDiagram-v2
 | In cycle, shares held | same | a morning before the due day: nothing (no message, nothing written) | `decide`, `cycleDue` |
 | In cycle, any | same, the next cycle | the due morning with a usable close and nothing waiting: roll (a cycle that opened with no share has no ladder until the next one) | `decide`, `nextScheduledStart` |
 | In cycle, no share | same | a morning before the due day: buy instruction, target the cycle's V | `decide` |
+| any phase | same | a split of the ticker holds the run before any close, book or cycle is read: `vr-split-held`, the held line is sent and no cycle or book is written (the step may store the split question and a notice, and a run with no shares is answered automatically and the morning goes on; [the VR step and the split hold](../../shared/run-split-holds-jobs.md#the-vr-step-and-the-split-hold)) | `decide`, `processVrRun`, `SplitHeld` |
 | any phase with something due | same | a waiting row or a parked Telegram photo: `vr-held`, nothing written ([the hold](capture.md#waiting-fills-hold-the-next-cycle-step)) | `decide`, `processVrRun` |
 | any phase with something due | same | no usable close: `needs-close`, the data-error message, the run counts as failed | `decide`, `processVrRun` |
 | in cycle | same | the cycle started today: nothing (no second cycle on one day) | `decide` |
 | any | (changed by a write) | a fill or cash movement typed, edited or deleted, or a waiting row confirmed | `addVrFill`, `confirmVrPending` |
 
-- Code: `apps/server/src/pipeline/vr-day.ts` (`decide`, `Decision`, `Held`, `NEEDS_CLOSE`, `processVrRun`), `packages/strategies/src/value-rebalancing.ts` (`cycleDue`, `nextScheduledStart`)
+- Code: `apps/server/src/pipeline/vr-day.ts` (`decide`, `Decision`, `Held`, `SplitHeld`, `NEEDS_CLOSE`, `processVrRun`, `processVrRuns`), `apps/server/src/pipeline/split-hold-step.ts` (`holdStepOfPaused`), `packages/strategies/src/value-rebalancing.ts` (`cycleDue`, `nextScheduledStart`)
 - Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-hold.test.ts`, `apps/server/test/vr-day-schedule.test.ts`
 
 ## A ladder rung
@@ -106,10 +107,10 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | (none) | `pending` | a kept fill of a screenshot taken in for the run | `ingestVrCapture`, `insertMany` |
 | `pending` | `pending` | `PUT /api/vr/runs/:id/pending/:pid` | `editVrPending` |
-| `pending` | `confirmed` | confirm or Confirm all, in one transaction with the inserted fill | `confirmVrPending`, `confirmAllVrPending`, `vrPendingRepo` |
+| `pending` | `confirmed` | confirm, or Confirm all, in one transaction with the inserted fill (Confirm all also deletes the replaced fills in it) | `confirmVrPending`, `confirmAllVrPending`, `vrPendingRepo` |
 | `pending` | `rejected` | reject | `rejectVrPending` |
 
-Flags of a waiting row, not states: `dup_price` set (a possible duplicate: Confirm all leaves it), `date_read` false (no date in the screenshot: Confirm all leaves it) and `dateAfterToday` (worked out at each read: a confirm is refused with `fill-date-in-future` until the date is edited). A rejected row stays an entry of the matcher; a confirmed row is not (its fill is).
+Flags of a waiting row, not states: `dup_price` set (a possible duplicate: it guards the single confirm, Confirm all books it; the list shows the stored mark or a fresh match against the booked fills, [waiting rows](capture.md#waiting-rows)), `date_read` false (no date in the screenshot: Confirm all leaves it) and `dateAfterToday` (worked out at each read: a confirm is refused with `fill-date-in-future` until the date is edited). An edit sets `date_read` true. A closed run takes no edit, confirm or Confirm all (`run-closed`); reject stays allowed. A rejected row stays an entry of the matcher; a confirmed row is not (its fill is).
 - Code: `apps/server/src/db/schema-vr.ts` (`vrPendingFills`), `apps/server/src/domain/vr/repo-types.ts` (`VrPendingStatus`), `apps/server/src/db/repos-vr.ts` (`vrPendingRepo`), `apps/server/src/domain/vr/pending.ts` (`confirmVrPending`, `rejectVrPending`, `editVrPending`)
 - Tests: `apps/server/test/vr-pending.test.ts`, `apps/server/test/db-vr-pending.test.ts`
 
@@ -139,6 +140,18 @@ stateDiagram-v2
 - Code: `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`), `apps/server/src/domain/vr/pending.ts` (`dropImageIfDone`), `apps/server/src/domain/capture-image.ts` (`storeCaptureImage`), `apps/server/src/db/repos-vr.ts` (`hasAnyForCapture`, `hasPendingForCapture`)
 - Tests: `apps/server/test/vr-capture.test.ts`, `apps/server/test/vr-pending.test.ts`
 
+## A day notice
+`vr_day_notices` marks a once-a-day message a run has sent, keyed (`run_id`, `day`, `kind`); `put` of a key that is there is ignored, `has` reads it and `drop` removes it (a claim whose notice recorded nothing). The kinds (`VrDayNoticeKind`) are `vr-held` (the held-day message), `vr-split-held` (the split-held message) and `vr-cycle` (the cycle message of the cycle that started on `day`). The migration marks every cycle already opened with a `vr-cycle` row, so the first morning after the deploy does not send those cycle messages again. The buy instruction (`vr-buy`) has no notice: it re-sends each morning, as mean reversion's plan does. `vr_idempotency_keys` (`vrIdempotencyRepo`: `get` a run's key, `sweep` the keys stored before a cutoff, across runs) holds the keys of typed fills and cash movements (a key is case-sensitive: `idem_key` is `ascii_bin`): route `fill` or `cash`, a 64-character hash of the body and the id the first request created.
+- Code: `apps/server/src/db/schema-vr.ts` (`vrDayNotices`, `vrIdempotencyKeys`), `apps/server/src/db/repos-vr-notices.ts` (`getVrNoticeRepos`), `apps/server/src/domain/vr/repo-types.ts` (`VrDayNoticeKind`, `VrDayNoticeRepo`, `VrIdempotencyRepo`)
+- Tests: `apps/server/test/db-vr.test.ts`, `apps/server/test/migration-sql-vr-fixes.test.ts`
+- Spec: `docs/superpowers/decisions/2026-12-12-vr-fixes.md` (ruling 9, R8)
+
+## A fill's identity and what a screenshot showed
+`vr_fills` and `vr_pending_fills` carry three nullable identity columns read from the screenshot: `order_type` (the order type, 주문구분; VARCHAR 32), `ordered_shares` (the order quantity, 주문수량, not the executed shares) and `order_time` (the order time, 주문시간, `HH:MM:SS`; CHAR 8). With the date, the order price and the run's ticker they identify a screenshot fill on its day; a typed fill and a view without those columns have them null. Absent on an insert they are null; `confirm` stores what the `NewVrFill` it is given carries (copying them from the row is the caller's job). `vr_capture_shown` (`vrCaptureShownRepo`: `insertMany`, `listForRun(runId, from?)`, ascending `filled_on` then id) records what each screenshot showed: its capture, run, day and side, and the entry it matched: a booked fill (`fill_id`) or a waiting, confirmed or rejected row (`pending_id`), and `updates` true when the screenshot's row is the same order read later with more executed (it updates that entry). `vrPendingRepo.insertCapture(rows, shown)` writes the waiting rows and the shown records in one transaction; a record with `pendingIndex` points at `rows[pendingIndex]` of the same insert, an index outside the rows throws and writes nothing. Nothing reads these yet beyond the repositories.
+- Code: `apps/server/src/db/schema-vr.ts` (`vrFills`, `vrPendingFills`, `vrCaptureShown`), `apps/server/src/db/repos-vr-shown.ts` (`getVrShownRepos`), `apps/server/src/db/repos-vr.ts` (`insertCapture`), `apps/server/src/domain/vr/repo-types.ts` (`VrShownRow`, `NewVrShown`, `VrCaptureShown`, `VrCaptureShownRepo`)
+- Tests: `apps/server/test/db-vr-identity.test.ts`, `apps/server/test/vr-fakes.test.ts`, `apps/server/test/migration-sql-vr-identity.test.ts`
+- Spec: `docs/superpowers/decisions/2026-12-12-vr-fixes.md` (addendum A: rulings 13 and 14, R13 to R16)
+
 ## Enums of the VR tables
 | Column or type | Values | Meaning |
 | --- | --- | --- |
@@ -146,11 +159,15 @@ stateDiagram-v2
 | `vr_fills.source` | `manual`, `capture` | typed, or a confirmed screenshot row |
 | `vr_fills.side`, `vr_pending_fills.side` | `buy`, `sell` | a VARCHAR typed `'buy' \| 'sell'` |
 | `vr_cash_moves.kind` | `open`, `deposit`, `withdraw`, `adjust` | [cash movements](books.md#cash-movements) |
+| `vr_capture_shown.side` | `buy`, `sell` | the side of the row the screenshot showed |
+| `vr_capture_shown.updates` | true, false | the screenshot's row is the same order read later with more executed ([a fill's identity](#a-fills-identity-and-what-a-screenshot-showed)) |
 | `vr_pending_fills.status` | `pending`, `confirmed`, `rejected` | [a waiting screenshot row](#a-waiting-screenshot-row) |
 | `vr_cycles.v_kept` | true, false | the formula gave 0 or less and V was kept |
+| `vr_day_notices.kind` | `vr-held`, `vr-split-held`, `vr-cycle` | a VARCHAR typed `VrDayNoticeKind`: [a day notice](#a-day-notice) |
+| `vr_idempotency_keys.route` | `fill`, `cash` | a VARCHAR typed `'fill' \| 'cash'` |
 | `VrCaptureOutcome` | `duplicate`, or `{ waiting, dropped, possibleDuplicates }` | what an intake did |
 | `VrExisting.kind` | `booked`, `waiting`, `rejected` | the matcher's entries, tried in that order |
-| the morning outcome | `vr-buy`, `vr-cycle`, `vr-held`, `needs-close`, none | [the morning step](#the-morning-step) |
+| the morning outcome | `vr-buy`, `vr-cycle`, `vr-held`, `vr-split-held`, `needs-close`, none | [the morning step](#the-morning-step) |
 
 - Code: `apps/server/src/db/schema-vr.ts` (`vrRuns`, `vrCycles`, `vrFills`, `vrCashMoves`, `vrPendingFills`), `packages/strategies/src/value-rebalancing.ts` (`VrFormula`, `VrCashKind`), `apps/server/src/domain/vr/capture.ts` (`VrCaptureOutcome`), `apps/server/src/domain/vr/capture-match.ts` (`VrExisting`)
 - Tests: `apps/server/test/db-vr.test.ts`

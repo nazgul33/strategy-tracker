@@ -143,6 +143,26 @@ describe('VrFillDialog errors', () => {
     expect(h.findButton('Delete for real')).toBeDefined();
   });
 
+  it('409 split-held on add and split-answered on edit are worded', async () => {
+    post.status = 409;
+    post.json = { error: 'split-held' };
+    await mount();
+    await fillForm();
+    await h.submit();
+    expect(h.errorText()).toBe(lookup('en', 'splitErr.split-held'));
+    expect(h.dialogOpen()).toBe(true);
+    expect(saved).toBe(0);
+    act(() => root.unmount());
+    root = createRoot(container);
+    put.status = 409;
+    put.json = { error: 'split-answered' };
+    await mount({ fill: VR_FILLS[0] });
+    await h.click('Save');
+    expect(h.errorText()).toBe(lookup('en', 'splitErr.split-answered'));
+    expect(h.dialogOpen()).toBe(true);
+    expect(saved).toBe(0);
+  });
+
   it('words a server-side price error', async () => {
     post.status = 422;
     post.json = { error: 'invalid-price' };

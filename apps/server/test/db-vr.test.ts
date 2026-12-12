@@ -110,10 +110,11 @@ describeIf('db integration: value rebalancing repositories', () => {
     const first = await repos.vrCycleRepo.open(newCycle(runId, 1), null)
     expect((await repos.vrCycleRepo.listForRun(runId)).map((c) => c.seq)).toEqual([1, 2])
     const latest = (await repos.vrCycleRepo.latest(runId))!
-    expect(latest).toMatchObject({ id: second, seq: 2, prevClose: 1_234_500n, evalCents: 900_000, poolBeforeCents: 200_000, depositCents: 7_000, vKept: true, formula: 'skill', g: 10 })
-    expect((await repos.vrCycleRepo.listForRun(runId))[0]).toMatchObject({ id: first, prevClose: null, evalCents: null, poolBeforeCents: null, vKept: false })
+    expect(second).toEqual(latest)
+    expect(latest).toMatchObject({ id: second.id, seq: 2, prevClose: 1_234_500n, evalCents: 900_000, poolBeforeCents: 200_000, depositCents: 7_000, vKept: true, formula: 'skill', g: 10 })
+    expect((await repos.vrCycleRepo.listForRun(runId))[0]).toMatchObject({ id: first.id, prevClose: null, evalCents: null, poolBeforeCents: null, vKept: false })
     const moves = await repos.vrCashRepo.listForRun(runId)
-    expect(moves.filter((m) => m.kind === 'deposit').map((m) => m.cycleId)).toEqual([second])
+    expect(moves.filter((m) => m.kind === 'deposit').map((m) => m.cycleId)).toEqual([second.id])
   })
 
   test('openFillId round-trips and the column defaults to 0', async () => {
@@ -152,6 +153,13 @@ describeIf('db integration: value rebalancing repositories', () => {
 
     await repos.vrFillRepo.update(a, early1, { side: 'sell', shares: 4, price: 600_000n, fee: 5, filledOn: '2026-11-10' })
     expect(await repos.vrFillRepo.get(a, early1)).toMatchObject({ side: 'sell', shares: 4, price: 600_000n, fee: 5, filledOn: '2026-11-10', source: 'manual' })
+    const patch = { side: 'sell' as const, shares: 4, price: 600_000n, fee: 5, filledOn: '2026-11-10' }
+    await repos.vrFillRepo.update(a, early1, { ...patch, orderPrice: 590_000n })
+    expect((await repos.vrFillRepo.get(a, early1))!.orderPrice).toBe(590_000n)
+    await repos.vrFillRepo.update(a, early1, patch)
+    expect((await repos.vrFillRepo.get(a, early1))!.orderPrice).toBe(590_000n)
+    await repos.vrFillRepo.update(a, early1, { ...patch, orderPrice: null })
+    expect((await repos.vrFillRepo.get(a, early1))!.orderPrice).toBeNull()
     await repos.vrFillRepo.deleteById(a, early2)
     expect((await repos.vrFillRepo.listForRun(a)).map((f) => f.id)).toEqual([late, early1])
   })
@@ -177,5 +185,82 @@ describeIf('db integration: value rebalancing repositories', () => {
     expect(await repos.vrCashRepo.get(a, late)).toMatchObject({ kind: 'adjust', amountCents: -700, movedOn: '2026-11-21', note: 'fix' })
     await repos.vrCashRepo.deleteById(a, early2)
     expect((await repos.vrCashRepo.listForRun(a)).map((m) => m.id)).toEqual([opening.id, early1, late])
+  })
+
+  test('a cycle with money above INT32 round-trips', async () => {
+    const runId = await repos.vrRunRepo.create(newVr())
+    const big = 3_000_000_000
+    await repos.vrCycleRepo.open(newCycle(runId, 1, { vCents: big, bandMinCents: big - 1, bandMaxCents: big, openPoolCents: big, buyBudgetCents: big, evalCents: big, poolBeforeCents: big }), null)
+    expect(await repos.vrCycleRepo.latest(runId)).toMatchObject({ vCents: big, bandMinCents: big - 1, bandMaxCents: big, openPoolCents: big, buyBudgetCents: big, evalCents: big, poolBeforeCents: big })
+  })
+
+  test('vrDayNoticeRepo put is idempotent and has reads it', async () => {
+    const runId = await repos.vrRunRepo.create(newVr())
+    const other = await repos.vrRunRepo.create(newVr())
+    const n = repos.vrDayNoticeRepo
+    expect(await n.has(runId, '2026-11-09', 'vr-held')).toBe(false)
+    await n.put(runId, '2026-11-09', 'vr-held')
+    await n.put(runId, '2026-11-09', 'vr-held')
+    expect(await n.has(runId, '2026-11-09', 'vr-held')).toBe(true)
+    expect(await n.has(runId, '2026-11-09', 'vr-split-held')).toBe(false)
+    expect(await n.has(runId, '2026-11-10', 'vr-held')).toBe(false)
+    expect(await n.has(other, '2026-11-09', 'vr-held')).toBe(false)
+    const rows = await selectRows(sql`SELECT kind FROM vr_day_notices WHERE run_id = ${runId}`)
+    expect(rows).toHaveLength(1)
+  })
+
+  test('vrDayNoticeRepo drop removes one (run, day, kind) row and ignores a missing one', async () => {
+    const runId = await repos.vrRunRepo.create(newVr())
+    const n = repos.vrDayNoticeRepo
+    await n.put(runId, '2026-11-09', 'vr-held')
+    await n.put(runId, '2026-11-09', 'vr-split-held')
+    await n.drop(runId, '2026-11-09', 'vr-held')
+    await n.drop(runId, '2026-11-09', 'vr-held')
+    expect(await n.has(runId, '2026-11-09', 'vr-held')).toBe(false)
+    expect(await n.has(runId, '2026-11-09', 'vr-split-held')).toBe(true)
+  })
+
+  test('vrIdempotencyRepo sweep deletes rows older than the cutoff only', async () => {
+    const runId = await repos.vrRunRepo.create(newVr())
+    const put = (key: string, at: string) => db.execute(sql`INSERT INTO vr_idempotency_keys (run_id, idem_key, route, body_hash, entity_id, created_at) VALUES (${runId}, ${key}, 'fill', ${'a'.repeat(64)}, 7, ${at})`)
+    await put('old-1', '2020-01-01 00:00:00')
+    await put('old-2', '2020-06-01 12:00:00')
+    await put('fresh', '2026-12-01 00:00:00')
+    expect(await repos.vrIdempotencyRepo.get(runId, 'missing')).toBeNull()
+    expect(await repos.vrIdempotencyRepo.get(runId, 'old-1')).toEqual({ route: 'fill', bodyHash: 'a'.repeat(64), entityId: 7, createdAt: new Date('2020-01-01T00:00:00Z') })
+    expect(await repos.vrIdempotencyRepo.sweep(new Date('2021-01-01T00:00:00Z'))).toBe(2)
+    expect(await repos.vrIdempotencyRepo.get(runId, 'old-1')).toBeNull()
+    expect(await repos.vrIdempotencyRepo.get(runId, 'old-2')).toBeNull()
+    expect(await repos.vrIdempotencyRepo.get(runId, 'fresh')).not.toBeNull()
+    expect(await repos.vrIdempotencyRepo.sweep(new Date('2021-01-01T00:00:00Z'))).toBe(0)
+  })
+
+  test('the key row and the fill commit together; a failing fill insert leaves no key', async () => {
+    const runId = await repos.vrRunRepo.create(newVr())
+    const fill = { runId, side: 'buy' as const, shares: 10, price: 451_500n, fee: 3, filledOn: '2026-11-04', source: 'manual' as const }
+    const fillId = await repos.vrFillRepo.insert(fill, { key: 'fill-key', route: 'fill', bodyHash: 'c'.repeat(64) })
+    expect(await repos.vrIdempotencyRepo.get(runId, 'fill-key')).toMatchObject({ route: 'fill', bodyHash: 'c'.repeat(64), entityId: fillId })
+    const cashId = await repos.vrCashRepo.insert({ runId, kind: 'deposit', amountCents: 5_000, movedOn: '2026-11-05', note: null, cycleId: null }, { key: 'cash-key', route: 'cash', bodyHash: 'd'.repeat(64) })
+    expect(await repos.vrIdempotencyRepo.get(runId, 'cash-key')).toMatchObject({ route: 'cash', entityId: cashId })
+
+    const fills = async () => Number((await selectRows<{ n: number }>(sql`SELECT COUNT(*) AS n FROM vr_fills WHERE run_id = ${runId}`))[0]!.n)
+    const before = await fills()
+    await expect(repos.vrFillRepo.insert({ ...fill, shares: null as unknown as number }, { key: 'lost-key', route: 'fill', bodyHash: 'e'.repeat(64) })).rejects.toThrow()
+    expect(await fills()).toBe(before)
+    expect(await repos.vrIdempotencyRepo.get(runId, 'lost-key')).toBeNull()
+
+    // the key row failing (a key this run already stores) rolls the fill back too
+    await expect(repos.vrFillRepo.insert(fill, { key: 'fill-key', route: 'fill', bodyHash: 'c'.repeat(64) })).rejects.toThrow()
+    expect(await fills()).toBe(before)
+  })
+
+  test('idempotency keys that differ only in case are two keys', async () => {
+    const runId = await repos.vrRunRepo.create(newVr())
+    const put = (key: string) => db.execute(sql`INSERT INTO vr_idempotency_keys (run_id, idem_key, route, body_hash, entity_id) VALUES (${runId}, ${key}, 'fill', ${'a'.repeat(64)}, 1)`)
+    await put('Abc-1')
+    await put('abc-1')
+    expect(await repos.vrIdempotencyRepo.get(runId, 'ABC-1')).toBeNull()
+    expect(await repos.vrIdempotencyRepo.get(runId, 'Abc-1')).not.toBeNull()
+    await expect(put('Abc-1')).rejects.toThrow()
   })
 })

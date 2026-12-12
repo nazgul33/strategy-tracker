@@ -87,6 +87,45 @@ describe('VR cycle schedule', () => {
     expect(f.vr.cycles[2]).toMatchObject({ seq: 3, startDate: '2027-01-08', scheduledStart: '2027-01-08' })
   })
 
+  test('rolled on 12-31 under the anchor, rolls again on 01-04, and the first roll says the cycle is short', async () => {
+    const { f, deps, sent, setDay } = await setup()
+    setDay('2026-12-31', '2026-12-30')
+    await runMorningPipeline(deps)
+    expect(f.vr.cycles[1]).toMatchObject({ seq: 2, scheduledStart: '2026-12-21', startDate: '2026-12-31' })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toContain('VR cycle 2: 2026-12-31 to 2027-01-03')
+    expect(sent[0]).toContain('This cycle is short: the next one is due on 2027-01-04, on the original schedule.')
+    expect(sent[0]).not.toContain('restarted')
+
+    sent.length = 0
+    setDay('2027-01-04', '2026-12-31')
+    await runMorningPipeline(deps)
+    expect(f.vr.cycles[2]).toMatchObject({ seq: 3, scheduledStart: '2027-01-04', startDate: '2027-01-04' })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toContain('VR cycle 3: 2027-01-04 to 2027-01-17')
+    expect(sent[0]).not.toContain('short')
+    expect(sent[0]).not.toContain('restarted')
+  })
+
+  test('a re-anchored cycle says the schedule moved', async () => {
+    const { f, deps, sent, setDay } = await setup()
+    setDay('2027-01-04', '2026-12-31')
+    await runMorningPipeline(deps)
+    expect(f.vr.cycles[1]).toMatchObject({ seq: 2, scheduledStart: '2027-01-04', startDate: '2027-01-04' })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toContain('The schedule restarted today; the next cycle is due on 2027-01-18.')
+    expect(sent[0]).not.toContain('short')
+  })
+
+  test('a roll on the due day itself says nothing about the schedule', async () => {
+    const { deps, sent, setDay } = await setup()
+    setDay('2026-12-21', '2026-12-18')
+    await runMorningPipeline(deps)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).not.toContain('short')
+    expect(sent[0]).not.toContain('restarted')
+  })
+
   test('a closed run is skipped too', async () => {
     const { f, deps, fetched, vrId } = await setup()
     await f.repos.vrRunRepo.updateStatus(vrId, 'closed')

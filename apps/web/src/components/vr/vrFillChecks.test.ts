@@ -49,4 +49,33 @@ describe('vrFillChecks', () => {
     expect(vrFillChecks(t, { ...OK, ...BAD, price: '45.15', shares: '3' })).toEqual({ error: 'manualInvalidFee' });
     expect(vrFillChecks(t, { ...OK, ...BAD, price: '45.15', shares: '3', fee: '' })).toEqual({ error: 'manualInvalidDate' });
   });
+
+  it('fee 1,234.50 is accepted and sent ungrouped', () => {
+    expect(vrFillChecks(t, { ...OK, fee: '1,234.50' })).toEqual({
+      value: { side: 'buy', shares: 3, price: '45.15', fee: '1234.50', filledOn: '2026-12-08' },
+    });
+  });
+
+  it('fee 21474836.48 is refused on the client, the INT32 cent limit itself is accepted', () => {
+    expect(vrFillChecks(t, { ...OK, fee: '21474836.48' })).toEqual({ error: 'vr.feeTooLarge' });
+    expect(vrFillChecks(t, { ...OK, fee: '21,474,836.48' })).toEqual({ error: 'vr.feeTooLarge' });
+    expect(vrFillChecks(t, { ...OK, fee: '999999999' })).toEqual({ error: 'vr.feeTooLarge' });
+    expect(vrFillChecks(t, { ...OK, fee: '21474836.47' })).toHaveProperty('value');
+  });
+
+  it('checks the order price with the server rule: blank, zero and a positive USD amount pass', () => {
+    expect(vrFillChecks(t, OK)).not.toHaveProperty('value.orderPrice');
+    expect(vrFillChecks(t, { ...OK, orderPrice: '  ' })).toEqual({
+      value: { side: 'buy', shares: 3, price: '45.15', fee: '0.09', filledOn: '2026-12-08', orderPrice: '' },
+    });
+    expect(vrFillChecks(t, { ...OK, orderPrice: '0' })).toHaveProperty('value.orderPrice', '0');
+    expect(vrFillChecks(t, { ...OK, orderPrice: ' 1,234.5 ' })).toHaveProperty('value.orderPrice', '1234.5');
+    expect(vrFillChecks(t, { ...OK, orderPrice: '44.3912' })).toHaveProperty('value.orderPrice', '44.3912');
+  });
+
+  it('words a bad order price as invalid-order-price', () => {
+    for (const bad of ['abc', '-1', '1.23456', '44,3', '1e3']) {
+      expect(vrFillChecks(t, { ...OK, orderPrice: bad })).toEqual({ error: 'vrErr.invalid-order-price' });
+    }
+  });
 });

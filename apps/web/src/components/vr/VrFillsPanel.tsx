@@ -8,12 +8,15 @@ import { useAsync } from '../hooks';
 import { Badge, Button, EmptyNote, Spinner, TableWrap, Td, Th } from '../ui';
 import { VrFillDialog } from './VrFillDialog';
 import { VrPanelState } from './VrPanelState';
+import { readPriceUsd } from './vrText';
 
 export interface VrPanelProps {
   runId: number;
   costPpm: number;
   today: string;
   onChanged: () => void;
+  /** A closed run takes no writes: its Fills and Cash tabs hide the buttons. */
+  closed?: boolean;
 }
 
 const NUM = 'text-right tabular-nums';
@@ -36,7 +39,7 @@ export function VrEntryDate({ date, earlier }: { date: string; earlier: boolean 
   );
 }
 
-export function VrFillsPanel({ runId, costPpm, today, onChanged }: VrPanelProps) {
+export function VrFillsPanel({ runId, costPpm, today, onChanged, closed = false }: VrPanelProps) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => vrApi.listFills(runId), [runId]);
   const [dialog, setDialog] = useState<{ fill?: VrFillDto; deleting?: boolean } | null>(null);
@@ -47,11 +50,13 @@ export function VrFillsPanel({ runId, costPpm, today, onChanged }: VrPanelProps)
     const fills = data ?? [];
     return (
       <>
-        <div className="mb-3 flex justify-end">
-          <Button variant="primary" data-testid="vrAddFill" onClick={() => setDialog({})}>
-            {t('dialog.addFill')}
-          </Button>
-        </div>
+        {!closed && (
+          <div className="mb-3 flex justify-end">
+            <Button variant="primary" data-testid="vrAddFill" onClick={() => setDialog({})}>
+              {t('dialog.addFill')}
+            </Button>
+          </div>
+        )}
         {fills.length === 0 ? (
           <EmptyNote>{t('fillEmpty')}</EmptyNote>
         ) : (
@@ -63,7 +68,8 @@ export function VrFillsPanel({ runId, costPpm, today, onChanged }: VrPanelProps)
                 <Th className="text-right">{t('vr.colShares')}</Th>
                 <Th className="text-right">{t('fillColPrice')}</Th>
                 <Th className="text-right">{t('fillColFee')}</Th>
-                <Th className="text-right">{t('fillColActions')}</Th>
+                <Th className="text-right">{t('vr.colOrderPrice')}</Th>
+                {!closed && <Th className="text-right">{t('fillColActions')}</Th>}
               </tr>
             </thead>
             <tbody>
@@ -88,16 +94,19 @@ export function VrFillsPanel({ runId, costPpm, today, onChanged }: VrPanelProps)
                   <Td className={NUM}>{f.shares}</Td>
                   <Td className={NUM}>{priceUsd(f.price)}</Td>
                   <Td className={NUM}>{centsUsd(f.fee)}</Td>
-                  <Td className="text-right">
-                    <div className="flex justify-end gap-2">
-                      <Button data-testid={`vrFillEdit-${f.id}`} onClick={() => setDialog({ fill: f })}>
-                        {t('fillEdit')}
-                      </Button>
-                      <Button data-testid={`vrFillDelete-${f.id}`} onClick={() => setDialog({ fill: f, deleting: true })}>
-                        {t('dialog.delete')}
-                      </Button>
-                    </div>
-                  </Td>
+                  <Td className={NUM}>{f.orderPrice === null ? '' : readPriceUsd(f.orderPrice)}</Td>
+                  {!closed && (
+                    <Td className="text-right">
+                      <div className="flex justify-end gap-2">
+                        <Button data-testid={`vrFillEdit-${f.id}`} onClick={() => setDialog({ fill: f })}>
+                          {t('fillEdit')}
+                        </Button>
+                        <Button data-testid={`vrFillDelete-${f.id}`} onClick={() => setDialog({ fill: f, deleting: true })}>
+                          {t('dialog.delete')}
+                        </Button>
+                      </div>
+                    </Td>
+                  )}
                 </tr>
               ))}
             </tbody>

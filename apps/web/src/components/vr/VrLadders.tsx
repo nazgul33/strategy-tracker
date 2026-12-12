@@ -3,6 +3,7 @@ import type { VrRunDetailDto, VrRungDto } from '../../api.vr.types';
 import { centsUsd, isoDate, priceUsd } from '../../format';
 import { useT } from '../../i18n';
 import { EmptyNote, TableWrap, Td, Th } from '../ui';
+import { readPriceUsd } from './vrText';
 
 function LadderSide({ testId, title, rungs, total }: { testId: string; title: string; rungs: VrRungDto[]; total: number }) {
   const t = useT();
@@ -39,13 +40,20 @@ export function VrLadders({ detail }: { detail: VrRunDetailDto }) {
   const t = useT();
   const { buyInstruction, lastClose, books, cycle, ladder } = detail;
 
+  if (detail.run.status === 'closed') {
+    return (
+      <p data-testid="vrClosedNoOrders" className="text-sm text-muted-foreground">
+        {t('vr.closedNoOrders')}
+      </p>
+    );
+  }
   if (buyInstruction !== null && lastClose !== null) {
     return (
       <p data-testid="vrBuyInstruction" className="text-sm">
         {t(buyInstruction.shares > 0 ? 'vr.buyInstruction' : 'vr.buyInstructionSmall', {
           shares: buyInstruction.shares,
           amount: centsUsd(buyInstruction.targetCents),
-          close: priceUsd(lastClose.close),
+          close: readPriceUsd(lastClose.close),
           date: isoDate(lastClose.date),
         })}
       </p>

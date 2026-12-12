@@ -3,6 +3,18 @@ import type { E2eCtx, VisionFill } from './e2e-ctx'
 
 type Msg = { text: string; extra?: Record<string, unknown> }
 
+/** A PNG-typed upload whose bytes are `text`; distinct text is a distinct screenshot to the hash guard. */
+export const pngOf = (text: string, name: string) => new File([Buffer.from(text)], name, { type: 'image/png' })
+
+/** The multipart form of `POST /api/captures`: the image, pinned to a run or scoped to a strategy (or neither). */
+export function formOf(image: File, target?: { runId: number } | { strategy: 'mr' | 'vr' }): FormData {
+  const form = new FormData()
+  form.append('image', image)
+  if (target && 'runId' in target) form.append('runId', String(target.runId))
+  if (target && 'strategy' in target) form.append('strategy', target.strategy)
+  return form
+}
+
 /** ctx.photo: sends an un-pinned photo, answers the strategy question, and removes the question from `captureMsgs`. */
 export function makePhoto(
   capture: Pick<ReturnType<typeof makeCaptureHandlers>, 'onPhoto' | 'onChoice'>,

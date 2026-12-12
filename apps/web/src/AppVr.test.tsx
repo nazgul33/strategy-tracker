@@ -4,8 +4,9 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from './testing/fetchStub';
-import { setInputValue } from './testing/dom';
+import { elementByTestId, setInputValue } from './testing/dom';
 import { VR_APP_ROUTES } from './testing/vr';
+import { imageFile, pickFiles, stubUploads } from './testing/upload';
 
 GlobalRegistrator.register();
 
@@ -34,6 +35,8 @@ async function flush() {
     });
   }
 }
+
+const nav = (href: string) => document.querySelector(`[data-testid="topnav"] a[href="${href}"]`)!;
 
 const EMPTY_GROUP = { totalCents: 0, incomplete: false, olderClose: false, runs: [] };
 const EMPTY_DASH = {
@@ -79,7 +82,6 @@ describe('App VR routes', () => {
   it('#/vr lists the VR runs with the VR nav item active', async () => {
     await open('#/vr');
     expect(document.body.textContent).toContain('TQQQ lump sum');
-    const nav = (href: string) => document.querySelector(`[data-testid="topnav"] a[href="${href}"]`)!;
     expect(nav('#/vr').textContent).toBe('VR');
     expect(nav('#/vr').classList.contains('bg-muted')).toBe(true);
     expect(nav('#/mr').classList.contains('bg-muted')).toBe(false);
@@ -120,7 +122,24 @@ describe('App VR routes', () => {
     expect(document.querySelector('[data-testid="vrFillsPanel"]')).toBeNull();
   });
 
-  const nav = (href: string) => document.querySelector(`[data-testid="topnav"] a[href="${href}"]`)!;
+  it('the result link to the open address closes the dialog and shows Pending on the same page', async () => {
+    await open('#/vr/1?tab=pending');
+    stubUploads([{ json: { events: [{ type: 'vr-outcome', runId: 1, ticker: 'TQQQ', outcome: { waiting: 2, dropped: 0, possibleDuplicates: 0 } }] } }]);
+    const first = document.querySelector('[data-testid="vr-run-page"]')!;
+    await act(async () => (elementByTestId('uploadScreenshot') as HTMLButtonElement).click());
+    await flush();
+    await pickFiles(act, [imageFile('vr-1.png')]);
+    await act(async () => (elementByTestId('uploadSubmit') as HTMLButtonElement).click());
+    await flush();
+    const link = document.querySelector('[data-upload-result] a') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('#/vr/1?tab=pending');
+    await act(async () => link.click());
+    await flush();
+    expect(document.querySelector('[data-testid="uploadSubmit"]')).toBeNull();
+    expect(document.querySelector('[data-testid="vrPendingPanel"]')).not.toBeNull();
+    expect(first.isConnected).toBe(true);
+  });
+
   const expectDashboardLanding = () => {
     expect(document.querySelector('[data-testid="dashboard-page"]')).not.toBeNull();
     const first = document.querySelectorAll('[data-testid="topnav"] a')[0]!;

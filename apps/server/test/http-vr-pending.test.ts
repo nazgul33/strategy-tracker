@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { feeCents } from '@st/core/money'
 import type { NewVrPending } from '../src/domain/vr/repo-types'
 import { createRun, json } from './http-fakes'
-import { newVrRun, vrSetup } from './vr-http-fixture'
+import { newVrRun, seedCycle, seedFill, vrSetup } from './vr-http-fixture'
 
 const NOT_FOUND = { status: 404, body: { error: 'not found' } }
 const NOT_PENDING = { status: 409, body: { error: 'vr-not-pending' } }
@@ -53,6 +53,12 @@ describe('PUT /api/vr/runs/:id/pending/:pid', () => {
     expect(await s.f.repos.vrPendingRepo.get(s.id, pid)).toMatchObject({ shares: 4, price: 443_900n, fee: 25, filledOn: '2026-11-09' })
   })
 
+  test('a huge price with fee 0 on PUT /pending is 422 invalid-price', async () => {
+    const s = await withRun()
+    const pid = await s.seed()
+    expect(await s.req('PUT', `${s.base}/${pid}`, { ...GOOD, price: '900719925475.0000', fee: '0' })).toEqual({ status: 422, body: { error: 'invalid-price' } })
+  })
+
   test('422 with the code, 409 for a decided row, 404 for an unknown id', async () => {
     const s = await withRun()
     const pid = await s.seed()
@@ -96,21 +102,68 @@ describe('POST /api/vr/runs/:id/pending/:pid/reject', () => {
   })
 })
 
-describe('POST /api/vr/runs/:id/pending/confirm-all', () => {
-  test('200 with the result', async () => {
+describe('GET and POST /api/vr/runs/:id/pending/confirm-all', () => {
+  const seenOf = async (s: Awaited<ReturnType<typeof withRun>>) => {
+    const p = (await s.req('GET', `${s.base}/confirm-all`)).body
+    return { rowIds: p.book.map((r: { id: number }) => r.id), replaceFillIds: p.replace.map((f: { id: number }) => f.id) }
+  }
+
+  test('the preview lists the rows to book and the fills to replace, with the skipped counts', async () => {
     const s = await withRun()
-    await s.seed()
-    const future = await s.seed({ filledOn: '2026-11-11', captureId: 8 }, false)
-    await s.seed({ dupPrice: 443_900n, captureId: 9 }, false)
+    await seedCycle(s, s.id)
+    const typed = await seedFill(s, s.id, 'buy', 24, 451_500n, 0, '2026-11-09')
+    const row = await s.seed({ shares: 12 })
     await s.seed({ dateRead: false, captureId: 10 }, false)
-    expect(await s.req('POST', `${s.base}/confirm-all`)).toEqual({
-      status: 200, body: { confirmed: 1, refused: [{ id: future, error: 'fill-date-in-future' }], skippedDuplicates: 1, skippedUndated: 1 },
+    await s.seed({ filledOn: '2026-11-01', captureId: 11 }, false)
+    await s.seed({ shares: 1, captureId: 3 }, false)
+    await s.seed({ filledOn: '2026-11-11', captureId: 12 }, false)
+    const res = await s.req('GET', `${s.base}/confirm-all`)
+    expect(res.status).toBe(200)
+    expect(Object.keys(res.body).sort()).toEqual(['book', 'replace', 'skippedFuture', 'skippedOutsideCycle', 'skippedSuperseded', 'skippedUndated'])
+    expect(res.body.book).toEqual([expect.objectContaining({ id: row, shares: 12, price: '451500', hasImage: true })])
+    expect(res.body.replace).toEqual([expect.objectContaining({ id: typed, shares: 24, source: 'manual', beforeCycle: false })])
+    expect([res.body.skippedUndated, res.body.skippedOutsideCycle, res.body.skippedSuperseded, res.body.skippedFuture]).toEqual([1, 1, 1, 1])
+    expect(s.f.vr.fills).toHaveLength(1)
+  })
+
+  test('the POST replaces the day and answers 200 with the counts', async () => {
+    const s = await withRun()
+    await seedCycle(s, s.id)
+    await seedFill(s, s.id, 'buy', 24, 451_500n, 0, '2026-11-09')
+    await s.seed({ shares: 12 })
+    await s.seed({ shares: 12, price: 443_900n }, false)
+    expect(await s.req('POST', `${s.base}/confirm-all`, { seen: await seenOf(s) })).toEqual({
+      status: 200, body: { confirmed: 2, replaced: 1, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 },
     })
+    expect(s.f.vr.fills.map((f) => [f.shares, f.source])).toEqual([[12, 'capture'], [12, 'capture']])
   })
 
   test('nothing waiting gives zeros', async () => {
     const s = await withRun()
-    expect(await s.req('POST', `${s.base}/confirm-all`)).toEqual({ status: 200, body: { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0 } })
+    expect(await s.req('GET', `${s.base}/confirm-all`)).toEqual({ status: 200, body: { book: [], replace: [], skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 } })
+    expect(await s.req('POST', `${s.base}/confirm-all`, { seen: { rowIds: [], replaceFillIds: [] } })).toEqual({
+      status: 200, body: { confirmed: 0, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 },
+    })
+  })
+
+  test('a seen that differs, a missing seen and a malformed seen are 409 vr-pending-changed and write nothing', async () => {
+    const s = await withRun()
+    await s.seed()
+    const CHANGED = { status: 409, body: { error: 'vr-pending-changed' } }
+    expect(await s.req('POST', `${s.base}/confirm-all`, { seen: { rowIds: [], replaceFillIds: [] } })).toEqual(CHANGED)
+    expect(await s.req('POST', `${s.base}/confirm-all`)).toEqual(CHANGED)
+    expect(await s.req('POST', `${s.base}/confirm-all`, { seen: { rowIds: 'x', replaceFillIds: [] } })).toEqual(CHANGED)
+    expect(s.f.vr.fills).toHaveLength(0)
+  })
+
+  test('negative shares are 422 vr-negative-shares', async () => {
+    const s = await withRun()
+    await seedCycle(s, s.id)
+    await seedFill(s, s.id, 'buy', 10, 451_500n, 0, '2026-11-05')
+    await seedFill(s, s.id, 'sell', 8, 451_500n, 0, '2026-11-09')
+    await s.seed({ filledOn: '2026-11-05', shares: 5 })
+    expect(await s.req('POST', `${s.base}/confirm-all`, { seen: await seenOf(s) })).toEqual({ status: 422, body: { error: 'vr-negative-shares' } })
+    expect(s.f.vr.fills).toHaveLength(2)
   })
 })
 
@@ -125,6 +178,7 @@ describe('run and row scoping, authentication', () => {
       expect(await s.req('POST', `${base}/1/confirm`)).toEqual(NOT_FOUND)
       expect(await s.req('POST', `${base}/1/reject`)).toEqual(NOT_FOUND)
       expect(await s.req('POST', `${base}/confirm-all`)).toEqual(NOT_FOUND)
+      expect(await s.req('GET', `${base}/confirm-all`)).toEqual(NOT_FOUND)
     }
   })
 
@@ -159,5 +213,38 @@ describe('pendingCount', () => {
     await s.req('POST', `${s.base}/${second}/confirm`)
     expect((await s.req('GET', `/api/vr/runs/${s.id}`)).body.pendingCount).toBe(1)
     expect((await s.req('GET', '/api/vr/runs')).body[0].pendingCount).toBe(1)
+  })
+})
+
+describe('the guard, closed runs and order prices', () => {
+  test('a confirm that sends a stale seen is 409 vr-pending-changed and books nothing', async () => {
+    const s = await withRun()
+    const pid = await s.seed()
+    await seedFill(s, s.id, 'buy', 10, 451_500n, 0, '2026-11-09')
+    expect(await s.req('POST', `${s.base}/${pid}/confirm`, { seen: { marked: false } })).toEqual({ status: 409, body: { error: 'vr-pending-changed' } })
+    expect(s.f.vr.fills).toHaveLength(1)
+    expect((await s.req('GET', s.base)).body[0].dupPrice).toBe('451500')
+    expect((await s.req('POST', `${s.base}/${pid}/confirm`, { seen: { marked: true } })).status).toBe(201)
+  })
+
+  test('a closed run answers 409 run-closed on edit, confirm and confirm-all; reject answers 204', async () => {
+    const s = await withRun()
+    const pid = await s.seed()
+    const other = await s.seed({ captureId: 8 }, false)
+    await s.f.repos.vrRunRepo.updateStatus(s.id, 'closed')
+    const CLOSED = { status: 409, body: { error: 'run-closed' } }
+    expect(await s.req('PUT', `${s.base}/${pid}`, GOOD)).toEqual(CLOSED)
+    expect(await s.req('POST', `${s.base}/${pid}/confirm`)).toEqual(CLOSED)
+    expect(await s.req('POST', `${s.base}/confirm-all`, { seen: { rowIds: [], replaceFillIds: [] } })).toEqual(CLOSED)
+    expect(await s.req('POST', `${s.base}/${other}/reject`)).toEqual({ status: 204, body: null })
+    expect(s.f.vr.fills).toHaveLength(0)
+  })
+
+  test('an edit takes an order price; junk is 422 invalid-order-price', async () => {
+    const s = await withRun()
+    const pid = await s.seed()
+    expect(await s.req('PUT', `${s.base}/${pid}`, { ...GOOD, orderPrice: '44.39' })).toEqual({ status: 204, body: null })
+    expect((await s.req('GET', s.base)).body[0].orderPrice).toBe('443900')
+    expect(await s.req('PUT', `${s.base}/${pid}`, { ...GOOD, orderPrice: 'abc' })).toEqual({ status: 422, body: { error: 'invalid-order-price' } })
   })
 })

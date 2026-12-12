@@ -160,6 +160,28 @@ describe('extract order columns', () => {
     expect(fills).toEqual([{ ...EXPECTED_SELL, date: '2026-11-20' }]);
   });
 
+  test('orderTime "22:00:25" is kept', async () => {
+    const fills = await fillsOf([{ ...SELL, orderTime: '22:00:25' }]);
+    expect(fills).toEqual([{ ...EXPECTED_SELL, orderTime: '22:00:25' }]);
+  });
+
+  test('a malformed order time is dropped, the fill stays', async () => {
+    const fills = await fillsOf(['24:00:00', '2:00:25', '22:00', '2026-11-23', '22:00:25 KST', 2200, true, ['22:00:25']].map((orderTime) => ({ ...SELL, orderTime })));
+    expect(fills).toHaveLength(8);
+    for (const fill of fills) expect('orderTime' in fill).toBe(false);
+  });
+
+  test('a row without an order time has no orderTime key', async () => {
+    const [fill] = await fillsOf([SELL]);
+    expect('orderTime' in fill).toBe(false);
+  });
+
+  test('the prompt names the 주문시간 column as orderTime', () => {
+    expect(MPOP_FILL_EXTRACTION_PROMPT).toContain('orderTime');
+    expect(MPOP_FILL_EXTRACTION_PROMPT).toMatch(/orderTime[^\n]*주문시간/);
+    expect(MPOP_FILL_EXTRACTION_PROMPT).toContain('"orderTime":"22:00:25"');
+  });
+
   test('the prompt asks for the order columns', () => {
     for (const s of ['orderType', 'orderPrice', 'orderedShares', '매도/STOP(시장가)', '정정(매도)', 'NEVER 주문단가']) {
       expect(MPOP_FILL_EXTRACTION_PROMPT).toContain(s);

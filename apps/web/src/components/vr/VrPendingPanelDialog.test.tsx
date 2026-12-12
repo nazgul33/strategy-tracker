@@ -9,7 +9,7 @@ import { holdNext } from '../../testing/holdFetch';
 import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { VR_PENDING, VR_PENDING_FINE } from '../../testing/vr';
-import { NOT_PENDING, SERVER_ERROR, OFFLINE, confirmAll, confirm, reject, put, list } from '../../testing/vrPendingStale';
+import { NOT_PENDING, SERVER_ERROR, OFFLINE, previewAll, confirmAll, confirm, reject, put, list } from '../../testing/vrPendingStale';
 
 GlobalRegistrator.register();
 
@@ -60,6 +60,7 @@ describe('VrPendingPanel dialogs after a request that was not simply refused', (
     changed = 0;
     gets = 0;
     calls = installFetchStub([
+      previewAll,
       confirmAll,
       confirm,
       reject,
@@ -142,8 +143,8 @@ describe('VrPendingPanel dialogs after a request that was not simply refused', (
     });
 
     it('clears an earlier Confirm all summary', async () => {
-      confirmAll.json = { confirmed: 1, refused: [], skippedDuplicates: 0, skippedUndated: 0 };
-      await h.clickId('vrPendingConfirmAll');
+      confirmAll.json = { confirmed: 1, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 };
+      await h.confirmAll();
       expect(byId('vrConfirmAllSummary')).not.toBeNull();
       await h.clickId('vrPendingEdit-31');
       await h.submit();
@@ -152,22 +153,29 @@ describe('VrPendingPanel dialogs after a request that was not simply refused', (
   });
 
   describe('a dialog whose row was decided elsewhere', () => {
-    it('words vr-not-pending in the dialog, and closing it re-reads the list and reports the change', async () => {
+    it('closes at once on vr-not-pending, words it in the panel, re-reads the list and reports the change', async () => {
       put.status = 409;
       put.json = { error: 'vr-not-pending' };
       list.json = VR_PENDING.filter((r) => r.id !== 31);
       await h.clickId('vrPendingEdit-31');
-      await h.submit();
-      expect(h.errorText()).toBe(NOT_PENDING);
-      expect(h.dialogOpen()).toBe(true);
-      expect(changed).toBe(0);
       const before = gets;
-      await h.click('Cancel');
+      await h.submit();
       expect(h.dialogOpen()).toBe(false);
+      expect(panelError()).toBe(NOT_PENDING);
       expect(gets).toBe(before + 1);
       expect(changed).toBe(1);
       expect(byId('vrPendingConfirm-31')).toBeNull();
       expect(rows()).toHaveLength(3);
+    });
+
+    it('closes at once on 409 and the panel words why', async () => {
+      put.status = 409;
+      put.json = { error: 'vr-not-pending' };
+      await h.clickId('vrPendingEdit-32');
+      expect(h.dialogOpen()).toBe(true);
+      await h.submit();
+      expect(h.dialogOpen()).toBe(false);
+      expect(panelError()).toBe(NOT_PENDING);
     });
 
     it('a save answered 500 keeps the dialog open, and closing it re-reads the list and reports the change', async () => {

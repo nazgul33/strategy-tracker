@@ -6,6 +6,7 @@ import {
 import type { RunStatus } from '../repo-types'
 import type { RunSplitAnswerRow } from '../run-split-types'
 import type { VrCashMoveRow, VrCycleRow, VrFillRow, VrRunRow } from './repo-types'
+import { countsInCycle, cycleDrift, type VrCycleDrift } from './drift'
 import { cycleFillsThroughAnswers, cycleThroughAnswers, vrSplitsOf } from './split-read'
 
 export interface VrSettingsDto { g: number; formula: VrFormula; bandPpm: number; spendLimitPpm: number; cycleDepositCents: number }
@@ -27,9 +28,15 @@ export interface VrRunDetail {
   cycle: VrCycleView | null; budgetLeftCents: number | null
   buyInstruction: { shares: number; targetCents: number } | null
   ladder: VrLadder
+  /** The shares the book should hold against the shares the cycle opened with, null when they agree (`cycleDrift`). */
+  cycleDrift: VrCycleDrift | null
   pendingCount: number
 }
-export interface VrFillView { id: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; source: 'manual' | 'capture'; createdAt: string; beforeCycle: boolean }
+export interface VrFillView {
+  id: number; side: 'buy' | 'sell'; shares: number; price: bigint; orderPrice: bigint | null; fee: number; filledOn: ISODate; source: 'manual' | 'capture'; createdAt: string; beforeCycle: boolean
+  /** Dated in the current cycle but booked before it opened: its shares are in the cycle's opening count, not counted against the ladder. */
+  inOpen: boolean
+}
 export interface VrCashView { id: number; kind: VrCashMoveRow['kind']; amountCents: number; movedOn: ISODate; note: string | null; cycleId: number | null; createdAt: string; beforeCycle: boolean }
 
 /** `answers`: the run's split answers; the books, the cycle and the ladder are read through them (none: as stored). */
@@ -68,7 +75,11 @@ export function cycleView(c: VrCycleRow): VrCycleView {
 const beforeStart = (date: ISODate, cycle: VrCycleRow | null) => cycle !== null && date < cycle.startDate
 
 export function fillView(f: VrFillRow, cycle: VrCycleRow | null): VrFillView {
-  return { id: f.id, side: f.side, shares: f.shares, price: f.price, fee: f.fee, filledOn: f.filledOn, source: f.source, createdAt: f.createdAt, beforeCycle: beforeStart(f.filledOn, cycle) }
+  return {
+    id: f.id, side: f.side, shares: f.shares, price: f.price, orderPrice: f.orderPrice, fee: f.fee, filledOn: f.filledOn, source: f.source, createdAt: f.createdAt,
+    beforeCycle: beforeStart(f.filledOn, cycle),
+    inOpen: cycle !== null && f.filledOn >= cycle.startDate && f.id <= cycle.openFillId,
+  }
 }
 
 export function cashView(m: VrCashMoveRow, cycle: VrCycleRow | null): VrCashView {
@@ -87,19 +98,35 @@ function booksOf(i: VrViewInput, fills: VrFill[]): VrBooksView {
 
 /** The fills that count against the cycle's ladder and budget: booked after it opened and dated on or after its start. */
 export function cycleFills(cycle: VrCycleRow, fills: readonly VrFillRow[]): VrFill[] {
-  return fills.filter((f) => f.id > cycle.openFillId && f.filledOn >= cycle.startDate).map(toEngineFill)
+  return fills.filter((f) => countsInCycle(cycle, f)).map(toEngineFill)
 }
 
-/** The ladder of the cycle row as stored, read through the answers created after it: the lots scale and its pre-split fills count in the new terms. */
+/** The rungs in order up to `cap` shares in all, the last one cut short when it straddles the cap. */
+function trimRungs(rungs: readonly VrRung[], cap: number): VrRung[] {
+  const out: VrRung[] = []
+  let left = cap
+  for (const r of rungs) {
+    if (left <= 0) break
+    out.push(r.shares <= left ? r : { ...r, shares: left })
+    left -= r.shares
+  }
+  return out
+}
+
+/**
+ * The ladder of the cycle row as stored, read through the answers created after it: the lots scale and its pre-split fills count in the new terms.
+ * The sell rungs also never offer more than the opening ladder's cap on the shares held now (all but one: the ladder never sells the run out), so an
+ * edit or a late fill that left fewer shares than the cycle opened with trims them from the last rung.
+ */
 export function ladderOf(stored: VrCycleRow | null, shares: number, fills: readonly VrFillRow[], answers: readonly RunSplitAnswerRow[] = []): VrLadder {
-  if (stored === null || stored.openShares === 0 || shares === 0) return { buy: [], sell: [], buyTotal: 0, sellTotal: 0 }
+  if (stored === null || stored.openShares <= 0 || shares <= 0) return { buy: [], sell: [], buyTotal: 0, sellTotal: 0 }
   const cycle = cycleThroughAnswers(stored, answers)
   const buyAll = buyRungs({ minCents: cycle.bandMinCents, openShares: cycle.openShares, lot: cycle.buyLot, budgetCents: cycle.buyBudgetCents, poolCents: cycle.openPoolCents })
   const sellAll = sellRungs({ maxCents: cycle.bandMaxCents, openShares: cycle.openShares, lot: cycle.sellLot })
   const counted = cycleFillsThroughAnswers(cycleFills(cycle, fills), stored, answers)
   return {
     buy: remainingRungs(buyAll, sharesInCycle(counted, cycle.startDate, 'buy')),
-    sell: remainingRungs(sellAll, sharesInCycle(counted, cycle.startDate, 'sell')),
+    sell: trimRungs(remainingRungs(sellAll, sharesInCycle(counted, cycle.startDate, 'sell')), shares - 1),
     buyTotal: buyAll.length,
     sellTotal: sellAll.length,
   }
@@ -117,8 +144,9 @@ export function buildVrDetail(i: VrViewInput & { today: ISODate }): VrRunDetail 
     books,
     cycle: i.cycle === null ? null : cycleView(cycleThroughAnswers(i.cycle, answers)),
     budgetLeftCents: i.cycle === null ? null : Math.max(0, i.cycle.buyBudgetCents - spentInCycleCents(cycleFills(i.cycle, i.fills), i.cycle.startDate)),
-    buyInstruction: books.shares === 0 && i.lastClose !== null ? { shares: buyInstructionShares(target, i.lastClose.close), targetCents: target } : null,
+    buyInstruction: books.shares <= 0 && i.lastClose !== null ? { shares: buyInstructionShares(target, i.lastClose.close), targetCents: target } : null,
     ladder: ladderOf(i.cycle, books.shares, i.fills, answers),
+    cycleDrift: i.cycle === null ? null : cycleDrift(i.cycle, books.shares, i.fills, answers),
     pendingCount: i.pendingCount,
   }
 }

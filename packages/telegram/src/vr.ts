@@ -7,13 +7,23 @@ export interface VrCycleView {
   lastClose: bigint; lastCloseDate: string
   vCents: number; bandMinCents: number; bandMaxCents: number; shares: number; poolCents: number; budgetCents: number
   depositCents: number; vKept: boolean
+  /** Set when the cycle does not follow the plain 14-day step: it started late under the anchor (short) or the anchor restarted (reanchored). `nextDueOn` is the day the next cycle is due. */
+  schedule?: { kind: 'short' | 'reanchored'; nextDueOn: string } | null
   buy: VrRungView[]; sell: VrRungView[]
   /** Set instead of a ladder when the run holds no shares. */
   instruction: { shares: number; targetCents: number } | null
 }
 export interface VrBuyView { runId: number; name: string; ticker: string; shares: number; targetCents: number; lastClose: bigint; lastCloseDate: string }
-export interface VrStatusView { runId: number; ticker: string; shares: number; poolCents: number; vCents: number | null; bandMinCents: number | null; bandMaxCents: number | null }
-export interface VrOrdersView { runId: number; ticker: string; buy: VrRungView[]; sell: VrRungView[] }
+export interface VrStatusView {
+  runId: number; ticker: string; shares: number; poolCents: number; vCents: number | null; bandMinCents: number | null; bandMaxCents: number | null
+  paused?: boolean; waiting?: number
+}
+export interface VrOrdersView {
+  runId: number; ticker: string; buy: VrRungView[]; sell: VrRungView[]
+  held?: boolean
+  /** The buy line of a run that holds no shares. */
+  instruction?: { shares: number; targetCents: number; lastClose: bigint } | null
+}
 
 const MAX_CHUNK = 4000
 const PRICES_PER_ROW = 5
@@ -63,6 +73,7 @@ export function renderVrCycle(v: VrCycleView, lang: Lang): string[] {
   ]
   if (v.depositCents !== 0) lines.push(t(v.depositCents > 0 ? 'vr-deposit' : 'vr-withdraw', lang, { amount: usd(Math.abs(v.depositCents)) }))
   if (v.vKept) lines.push(t('vr-v-kept', lang))
+  if (v.schedule) lines.push(t(v.schedule.kind === 'short' ? 'vr-cycle-short' : 'vr-cycle-reanchored', lang, { next: v.schedule.nextDueOn }))
   if (v.instruction) lines.push(t('vr-no-ladder', lang), buyLine(v.instruction.shares, v.instruction.targetCents, v.lastClose, lang))
   else lines.push(...side(v.buy, 'buy', lang, true), ...side(v.sell, 'sell', lang, true))
   return chunk(lines)
@@ -80,11 +91,19 @@ export function renderVrStatus(v: VrStatusView, lang: Lang): string {
   const hasCycle = v.vCents !== null && v.bandMinCents !== null && v.bandMaxCents !== null
   return [
     t('vr-run-line', lang, { id: v.runId, ticker: v.ticker }),
+    ...(v.paused ? [t('vr-paused-line', lang)] : []),
     t('vr-holdings', lang, { shares: v.shares, pool: usd(v.poolCents) }),
     hasCycle ? targetLine(v.vCents!, v.bandMinCents!, v.bandMaxCents!, lang) : t('vr-no-cycle', lang),
+    ...((v.waiting ?? 0) > 0 ? [t('vr-waiting', lang, { n: v.waiting! })] : []),
   ].join('\n')
 }
 
 export function renderVrOrders(v: VrOrdersView, lang: Lang): string {
-  return [t('vr-run-line', lang, { id: v.runId, ticker: v.ticker }), ...side(v.buy, 'buy', lang, false), ...side(v.sell, 'sell', lang, false)].join('\n')
+  return [
+    t('vr-run-line', lang, { id: v.runId, ticker: v.ticker }),
+    ...(v.held ? [t('vr-orders-held', lang)] : []),
+    ...(v.instruction ? [buyLine(v.instruction.shares, v.instruction.targetCents, v.instruction.lastClose, lang)] : []),
+    ...side(v.buy, 'buy', lang, false),
+    ...side(v.sell, 'sell', lang, false),
+  ].join('\n')
 }

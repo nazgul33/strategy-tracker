@@ -109,6 +109,7 @@ export const VR_DETAIL: VrRunDetailDto = {
     buyTotal: 3,
     sellTotal: 22,
   },
+  cycleDrift: null,
   pendingCount: 0,
 };
 
@@ -120,8 +121,8 @@ export function vrDetail(over: Partial<VrRunDetailDto> & { id?: number; name?: s
 
 /** Newest first, as the server sends them. */
 export const VR_FILLS: VrFillDto[] = [
-  { id: 12, side: 'buy', shares: 3, price: '451500', fee: 9, filledOn: '2026-12-08', source: 'manual', createdAt: '2026-12-08 16:10:00', beforeCycle: false },
-  { id: 11, side: 'buy', shares: 176, price: '511300', fee: 112, filledOn: '2026-11-06', source: 'manual', createdAt: '2026-11-06 16:10:00', beforeCycle: true },
+  { id: 12, side: 'buy', shares: 3, price: '451500', orderPrice: null, fee: 9, filledOn: '2026-12-08', source: 'manual', createdAt: '2026-12-08 16:10:00', beforeCycle: false, inOpen: false },
+  { id: 11, side: 'buy', shares: 176, price: '511300', orderPrice: null, fee: 112, filledOn: '2026-11-06', source: 'manual', createdAt: '2026-11-06 16:10:00', beforeCycle: true, inOpen: false },
 ];
 
 /** Waiting rows, ascending date as the server sends them. 33 had no date in the screenshot; 34 is dated after today. */

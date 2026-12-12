@@ -193,7 +193,7 @@ describe('VrRunPage', () => {
       ladder: EMPTY,
     });
     await render();
-    expect(byId('vrBuyInstruction')!.textContent).toBe('Buy 203 shares, about $9,350.00 at the last close of $46.00 on 2026-12-08.');
+    expect(byId('vrBuyInstruction')!.textContent).toBe('Buy 203 shares (target $9,350.00 ÷ the last close of $46.00 on 2026-12-08).');
     expect(byId('vrBuyLadder')).toBeNull();
     expect(byId('vrSellLadder')).toBeNull();
   });
@@ -213,7 +213,7 @@ describe('VrRunPage', () => {
     expect(stat('Budget left')).toBe('—');
     expect(statValueEl('Budget left').nextElementSibling).toBeNull();
     expect(stat('G · formula')).toBe('10 · Skill formula');
-    expect(byId('vrBuyInstruction')!.textContent).toBe('Buy 195 shares, about $9,000.00 at the last close of $46.00 on 2026-12-08.');
+    expect(byId('vrBuyInstruction')!.textContent).toBe('Buy 195 shares (target $9,000.00 ÷ the last close of $46.00 on 2026-12-08).');
   });
 
   it('says the instruction arrives with the morning message when there is no close', async () => {

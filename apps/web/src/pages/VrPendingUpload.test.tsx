@@ -169,13 +169,14 @@ describe('VrPendingPage', () => {
       });
 
       it('a Confirm all summary on screen survives the refresh after an upload', async () => {
-        const result = { confirmed: 2, refused: [], skippedDuplicates: 0, skippedUndated: 0 };
+        const result = { confirmed: 2, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 };
         confirmAll.json = result;
         stubUploads([DUPLICATE_5]);
         await render();
         pending5.body = [];
         list.body = [{ ...run5, pendingCount: 0 }, run6];
         await click('vrPendingConfirmAll');
+        await click('vrConfirmAllConfirm');
         expect(elementByTestId('vrConfirmAllBooked').textContent).toBe('Booked: 2.');
 
         await upload();

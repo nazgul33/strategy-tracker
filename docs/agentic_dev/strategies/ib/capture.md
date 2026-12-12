@@ -15,7 +15,7 @@ Routing (which run or strategy a screenshot is for, the Telegram strategy questi
 6. The image is stored (`storeCaptureImage`) only when at least one row was written.
 
 Nothing from a screenshot is booked by itself: a fill appears in `ib_fills` only through a confirm (see [pending.md](pending.md#a-confirm-books-the-row-as-a-typed-fill)).
-- Code: `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`, `IbCaptureOutcome`), `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/vr/capture-match.ts` (`knownOrderPrice`), `apps/server/src/db/repos-ib-pending.ts` (`insertMany`, `hasAnyForCapture`), `apps/server/src/wire/capture-route.ts` (`ib-outcome`)
+- Code: `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`, `IbCaptureOutcome`), `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/ib/capture-match.ts` (`knownOrderPrice`), `apps/server/src/db/repos-ib-pending.ts` (`insertMany`, `hasAnyForCapture`), `apps/server/src/wire/capture-route.ts` (`ib-outcome`)
 - Tests: `apps/server/test/ib-capture.test.ts`, `apps/server/test/capture-route-ib.test.ts`, `apps/server/test/capture-route-ib-pinned.test.ts`, `apps/server/test/wire-capture-ib.test.ts`, `apps/server/test/wire-capture-queue-ib.test.ts`, `apps/server/test/db-ib-pending.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "Intake")
 
@@ -45,10 +45,16 @@ No job, no order computation and no cycle step reads `ib_pending_fills`. The run
 - Code: `apps/server/src/db/repos-ib-pending.ts` (`countPending`)
 
 ## Matching against what the run has
-`matchIbFills` is VR's rule (`matchVrFills`) with one cell changed: `MatchRules.markOtherOrderSameFill` is false for IB (VR has it true). In IB every LOC order of a side fills at the same close and every ladder row is one share, so an incoming fill and an entry of the same side, day, shares and price whose order prices are both known and differ is the normal case: it is kept unmarked. Everything else is VR's: drops (only drops use an entry up, decided in a canonical order), marks (never use an entry up; a rejected entry marks only where both order prices are known) and twins. The rules are described in [vr/capture.md](../vr/capture.md#matching-against-what-the-run-already-has).
-- Code: `apps/server/src/domain/ib/capture-match.ts` (`matchIbFills`, `existingEntry`, `rowAsFill`), `apps/server/src/domain/vr/capture-match.ts` (`matchVrFills`, `MatchRules`)
+`matchIbFills` is IB's own, frozen matcher; it shares no code with VR's `matchVrFills`, and a change to VR's rules does not reach it. The fills are matched against the run's booked, waiting and rejected entries by side, date, shares, price and the order price read from the screenshot. An order price counts as known only when it is present and above 0 (a market order shows 0); a typed fill has none. An undated fill is matched on the day the screenshot arrived. In IB every LOC order of a side fills at the same close and every ladder row is one share, so an incoming fill and an entry of the same side, day, shares and price whose order prices are both known and differ is the normal case: it is kept unmarked (there is no mark for it).
+
+- **Drops first**, and only drops use an entry up (one entry cancels one fill). Three passes over the incoming fills in a canonical order (by side, date, dated or not, shares, price, order price, fee; never the order of the rows in the screenshot): same side, date, shares and price with (1) both order prices known and equal, (2) the fill's known and the entry's unknown, (3) the fill's unknown, whatever the entry's. Entries are tried booked first, then waiting, then rejected (the matcher sorts them itself). Rejected rows drop like any other entry.
+- **Marks** next, for every kept fill: a mark never drops a fill and never uses an entry up, so several fills can be marked against one entry. The first that finds an entry gives the mark, `dup_price` being that entry's price: (A) same side and date and both order prices known and equal, whatever the shares and price (the same order read twice with a misread, or a partial fill), against any entry, one already used by a drop and a rejected one included; (C) same side, date and shares, another price, either order price unknown, against an entry no drop used that is not a rejected one (a rejected row marks only where both order prices are known).
+- **Twins** last: kept fills of one screenshot with the same side, date and known order price are most likely one row read twice; in canonical order the first of each group stays as it is and every other one still unmarked is marked, citing the first's price. A dropped fill does not lead a group. Nothing is dropped or used up by this.
+
+The kept rows come back in screenshot order. A mark is the safe direction: "Confirm all" never books a marked row.
+- Code: `apps/server/src/domain/ib/capture-match.ts` (`matchIbFills`, `existingEntry`, `rowAsFill`, `IbExisting`, `IbMatch`)
 - Tests: `apps/server/test/ib-capture-match.test.ts`
-- Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "Intake" rule 2), `docs/superpowers/specs/2026-11-26-vr-capture-design.md` ("VR intake" rule 2)
+- Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "Intake" rule 2), `docs/superpowers/specs/2026-11-26-vr-capture-design.md` ("VR intake" rule 2, the rules IB's copy started from)
 
 ## The label of a waiting row
 A waiting row has one of six labels: `as-expected`, `differs`, `already-booked`, `not-expected`, `no-orders`, `not-checked` (`labelRows`). The label is computed on every read and never stored, whether the day is settled, assumed or flagged. Its inputs, per day of the rows:

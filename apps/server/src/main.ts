@@ -8,6 +8,7 @@ import { fetchSplitCalendar } from '@st/market-data/split-calendar'
 import { applyMigrations, closeDb, getDb } from './db/client'
 import { getRepos } from './db/repos'
 import { ensureSplitHoldFrom } from './wire/split-hold-from'
+import { ensureVrShownFrom } from './wire/vr-shown-from'
 import type { DailyChanged } from './db/repos-bars'
 import { ownerBarTickers } from './domain/bar-tickers'
 import { createApp } from './http/app'
@@ -23,6 +24,7 @@ import { makeAfterSplitAnswer, makeSplitHoldStart } from './pipeline/split-hold-
 import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
+import { makeCaptureInflight } from './wire/capture-inflight'
 import { makeCaptureRouting } from './wire/capture-route'
 import { parseEnv, resolveVisionApiKey, resolveVisionTimeoutMs, todayEt, visionSource } from './wire/deps'
 import { makeIbActions } from './wire/ib-actions'
@@ -46,6 +48,8 @@ async function main(): Promise<void> {
   const repos = getRepos(db, { onDailyChanged: (ticker, dates) => dailyChanged?.(ticker, dates) })
   // The first start after the deploy: a split dated before today holds no mean reversion or VR run.
   await ensureSplitHoldFrom(repos.settingsRepo, todayEt())
+  // The first start after the deploy: the VR screenshots read before it have no shown records, so Confirm all replaces nothing on their days.
+  await ensureVrShownFrom(repos.settingsRepo, repos.captureRepo)
   // The owner's answer to a refused split calendar, ready once `dayDeps` is built; a press before that waits for it.
   const splitCalendarAnswer = lateAnswer()
 
@@ -62,13 +66,15 @@ async function main(): Promise<void> {
   let bot: ReturnType<typeof createBot> | null = null
   const send: CaptureDeps['send'] = makeSend(() => bot?.api ?? null)
 
-  // one routing core for the Telegram handlers and the web upload route
+  // one routing core for the Telegram handlers and the web upload route; the one in-flight counter is the morning job's too
+  const captureInflight = makeCaptureInflight()
   const captureRouteDeps = {
     repos,
     vision: { baseUrl: visionBaseUrl, baseUrlSource: visionSource(settings.visionBaseUrl), model: visionModel, modelSource: visionSource(settings.visionModel) },
     getVisionApiKey: async () => resolveVisionApiKey((await repos.settingsRepo.getAll()).visionApiKey, env.visionApiKey),
     getVisionTimeoutMs: async () => resolveVisionTimeoutMs((await repos.settingsRepo.getAll()).visionTimeoutSec),
     today: todayEt,
+    inflight: captureInflight,
   }
   const handlers = makeCaptureHandlers({
     ...captureRouteDeps,
@@ -151,6 +157,8 @@ async function main(): Promise<void> {
       ownerTickers: () => ownerBarTickers(repos.settingsRepo),
     },
     splitSweep: { fetchBars: fetchDailyBarsAndSplits },
+    captureInflight,
+    remindParked: handlers.remindParked,
   }
   dailyChanged = makeDailyChangedHook(dayDeps)
   splitCalendarAnswer.ready((tk, k) => answerRefusal(dayDeps, tk, k))
@@ -211,6 +219,9 @@ async function main(): Promise<void> {
     },
   })
   console.log(`[main] listening on :${env.port} (static: ${hasDist ? 'apps/web/dist' : 'none'})`)
+  // The photos a take-in never finished are asked about again or, pinned, read again at once (a chat's queue moves on, so it needs the bot too).
+  // Not awaited: a pinned photo's vision read can take minutes, and the start goes on meanwhile.
+  void handlers.reportRequeued(swept.requeued).catch((e) => console.error('[main] re-queued screenshots failed:', e))
 
   const shutdown = async (): Promise<void> => {
     for (const job of jobs) job.stop()

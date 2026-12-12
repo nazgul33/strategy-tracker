@@ -1,10 +1,11 @@
 // Cycles tab: one row per cycle, newest first as the server sends them.
 import { vrApi } from '../../api.vr';
-import { centsUsd, isoDate, priceUsd } from '../../format';
+import { centsUsd, isoDate, signedCentsUsd } from '../../format';
 import { useT } from '../../i18n';
 import { useAsync } from '../hooks';
 import { Badge, EmptyNote, Spinner, TableWrap, Td, Th } from '../ui';
 import { VrPanelState } from './VrPanelState';
+import { readPriceUsd } from './vrText';
 
 const NUM = 'text-right tabular-nums';
 
@@ -51,9 +52,9 @@ export function VrCyclesPanel({ runId }: { runId: number }) {
             <Td className={NUM}>{c.openShares}</Td>
             <Td className={NUM}>{centsUsd(c.openPoolCents)}</Td>
             <Td className={NUM}>{centsUsd(c.buyBudgetCents)}</Td>
-            <Td className={NUM}>{priceUsd(c.prevClose)}</Td>
+            <Td className={NUM}>{c.prevClose === null ? '—' : readPriceUsd(c.prevClose)}</Td>
             <Td className={NUM}>{centsUsd(c.evalCents)}</Td>
-            <Td className={NUM}>{centsUsd(c.depositCents)}</Td>
+            <Td className={NUM}>{signedCentsUsd(c.depositCents)}</Td>
           </tr>
         ))}
       </tbody>

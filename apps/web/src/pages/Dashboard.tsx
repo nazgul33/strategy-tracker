@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ApiError } from '../api';
 import { dashboardApi, type DashboardGroupDto, type DashboardRowDto, type DashboardStrategy } from '../api.dashboard';
 import { useAsync } from '../components/hooks';
-import { readPriceUsd } from '../components/vr/vrText';
+import { readPriceUsd } from '../components/pending/pendingText';
 import { Badge, Button, Card, EmptyNote, ErrorNote, Spinner, TableWrap, Td, Th } from '../components/ui';
 import { centsUsd, isoDate } from '../format';
 import { useT } from '../i18n';

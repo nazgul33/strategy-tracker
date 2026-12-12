@@ -3,16 +3,16 @@
 import { useState, type FormEvent } from 'react';
 import { vrApi } from '../../api.vr';
 import type { VrCashDto, VrCashInput, VrCashKind } from '../../api.vr.types';
-import { errorText } from '../../errortext';
+import { errorText, isRefusal } from '../../errortext';
 import { centsToUsdText, isoDate, signedCentsUsd } from '../../format';
+import { newIdempotencyKey } from '../../idempotencyKey';
 import { useT } from '../../i18n';
 import { usdToCents } from '../../usd';
 import { enumLabelKey } from '../../viewmodels';
 import { Button, Field, Input, Modal, Select } from '../ui';
 import { VrDeleteStep } from './VrDeleteStep';
-import { signedUsdTextToCents } from './vrText';
+import { VR_MAX_CENTS, signedUsdTextToCents } from './vrText';
 
-const MAX_CENTS = 2_147_483_647;
 const MAX_NOTE = 255;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ADD_KINDS: VrCashInput['kind'][] = ['deposit', 'withdraw', 'adjust'];
@@ -39,14 +39,23 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
   const [movedOn, setMovedOn] = useState(move ? isoDate(move.movedOn) : today);
   const [note, setNote] = useState(move?.note ?? '');
   const [busy, setBusy] = useState(false);
+  // A failure that is not a refusal leaves the server's data in doubt: closing the dialog reads the list and the books again.
+  const [stale, setStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<'form' | 'delete'>(startOnDelete && deletable ? 'delete' : 'form');
+  // One key per dialog open: a retry after a lost answer sends the same key, so the server books the add once.
+  const [idempotencyKey] = useState(newIdempotencyKey);
+
+  const close = () => {
+    if (stale) onSaved();
+    onClose();
+  };
 
   // The signed cents of the typed amount, or the message of the failed check.
   const signedAmount = (): number | string => {
     const cents = kind === 'adjust' ? signedUsdTextToCents(amount) : usdToCents(amount);
     if (cents === null || cents === 0) return t(kind === 'adjust' ? 'vr.invalidAdjustAmount' : 'vr.invalidCashAmount');
-    if (Math.abs(cents) > MAX_CENTS) return t('vr.cashAmountTooLarge');
+    if (Math.abs(cents) > VR_MAX_CENTS) return t('vr.cashAmountTooLarge');
     return kind === 'withdraw' ? -cents : cents;
   };
 
@@ -63,10 +72,14 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
     try {
       // An edit always sends the note: the server stores an absent one as empty and would wipe a kept note.
       if (move) await vrApi.updateCash(runId, move.id, { amountCents, movedOn, note: text });
-      else await vrApi.addCash(runId, { kind: kind as VrCashInput['kind'], amountCents, movedOn, note: text === '' ? undefined : text });
+      else {
+        const input = { kind: kind as VrCashInput['kind'], amountCents, movedOn, note: text === '' ? undefined : text };
+        await vrApi.addCash(runId, input, { idempotencyKey });
+      }
       onSaved();
       onClose();
     } catch (err) {
+      if (!isRefusal(err)) setStale(true);
       setError(errorText(err, t, 'vrErr'));
     } finally {
       setBusy(false);
@@ -82,6 +95,7 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
       onSaved();
       onClose();
     } catch (err) {
+      if (!isRefusal(err)) setStale(true);
       setError(errorText(err, t, 'vrErr'));
     } finally {
       setBusy(false);
@@ -102,10 +116,10 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
         onDelete={() => void remove()}
         onBack={() => {
           setError(null);
-          if (startOnDelete) onClose();
+          if (startOnDelete) close();
           else setStep('form');
         }}
-        onClose={onClose}
+        onClose={close}
       >
         {errorLine}
       </VrDeleteStep>
@@ -113,7 +127,7 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
   }
 
   return (
-    <Modal title={move ? t('vr.editCash') : t('vr.addCash')} onClose={onClose} closeOnEscape={false}>
+    <Modal title={move ? t('vr.editCash') : t('vr.addCash')} onClose={close} closeOnEscape={false}>
       <form onSubmit={(e) => void submit(e)} className="space-y-3">
         <Field label={t('vr.colKind')}>
           {move ? (
@@ -148,7 +162,7 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
         </Field>
         {errorLine}
         <div className="flex items-center gap-3">
-          <Button onClick={onClose}>{t('cancel')}</Button>
+          <Button onClick={close}>{t('cancel')}</Button>
           {deletable && (
             <Button
               data-testid="vrCashDeleteBtn"

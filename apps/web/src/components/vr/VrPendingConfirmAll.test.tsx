@@ -1,11 +1,12 @@
-// VrPendingPanel: Confirm all and its summary (booked, refused with reasons, rows left to decide one by one).
+// VrPendingPanel: Confirm all and its summary (booked, rows left to decide one by one); the preview is in VrPendingConfirmAllPreview.test.tsx.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
+import { previewAll } from '../../testing/vrPendingStale';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { vrDialogHelpers } from '../../testing/vrDialog';
-import { VR_PENDING, VR_PENDING_FINE } from '../../testing/vr';
+import { VR_FILLS, VR_PENDING } from '../../testing/vr';
 
 GlobalRegistrator.register();
 
@@ -27,8 +28,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const RESULT = { confirmed: 1, refused: [{ id: 34, error: 'fill-date-in-future' }], skippedDuplicates: 1, skippedUndated: 1 };
-const FUTURE = 'The trade date is after today (New York time).';
+const RESULT = { confirmed: 1, replaced: 1, skippedUndated: 1, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 };
 
 const confirmAll = { method: 'POST' as const, url: '/pending/confirm-all', status: 200, json: RESULT as unknown };
 const confirm = { method: 'POST' as const, url: '/confirm', status: 201, json: { fillId: 50 } as unknown };
@@ -43,7 +43,6 @@ describe('VrPendingPanel confirm all', () => {
 
   const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const text = (id: string) => byId(id)?.textContent ?? null;
-  const refusedItems = () => [...document.querySelectorAll('[data-testid="vrConfirmAllRefused"] li')].map((li) => li.textContent);
 
   beforeEach(async () => {
     confirmAll.status = 200;
@@ -53,6 +52,7 @@ describe('VrPendingPanel confirm all', () => {
     changed = 0;
     gets = 0;
     calls = installFetchStub([
+      previewAll,
       confirmAll,
       confirm,
       {
@@ -78,65 +78,39 @@ describe('VrPendingPanel confirm all', () => {
     restoreFetch();
   });
 
-  it('posts confirm-all, shows the three numbers and the refused row from the old list, then re-reads', async () => {
+  it('reads the preview, posts its ids as seen, shows the numbers, then re-reads', async () => {
+    previewAll.json = { book: [VR_PENDING[0]!, VR_PENDING[1]!], replace: [VR_FILLS[0]!], skippedUndated: 1, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 };
     list.json = VR_PENDING.filter((r) => r.id === 32 || r.id === 33 || r.id === 34);
     const before = gets;
-    await h.clickId('vrPendingConfirmAll');
+    await h.confirmAll();
     expect(calls).toHaveLength(1);
-    expect(calls[0]).toEqual({ method: 'POST', url: '/api/vr/runs/5/pending/confirm-all', body: {} });
+    expect(calls[0]).toEqual({
+      method: 'POST',
+      url: '/api/vr/runs/5/pending/confirm-all',
+      body: { seen: { rowIds: [31, 32], replaceFillIds: [VR_FILLS[0]!.id] } },
+    });
     expect(text('vrConfirmAllBooked')).toBe('Booked: 1.');
-    expect(text('vrConfirmAllLeftDuplicates')).toBe('Possible duplicates left to decide one by one: 1.');
     expect(text('vrConfirmAllLeftUndated')).toBe('Rows without a date from the screenshot, left to decide one by one: 1.');
-    expect(refusedItems()).toEqual([`Buy 3 @ $43.66 on 2026-12-10 — ${FUTURE}`]);
+    expect(byId('vrConfirmAllRefused')).toBeNull();
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);
     expect(container.querySelectorAll('tbody tr')).toHaveLength(3);
   });
 
-  it('describes a refused id that is not in the list as #id, and words an unknown code generically', async () => {
-    confirmAll.json = {
-      confirmed: 0,
-      refused: [
-        { id: 99, error: 'fill-date-in-future' },
-        { id: 31, error: 'weird-code' },
-      ],
-      skippedDuplicates: 0,
-      skippedUndated: 0,
-    };
-    await h.clickId('vrPendingConfirmAll');
-    expect(refusedItems()).toEqual([`#99 — ${FUTURE}`, 'Buy 3 @ $44.39 on 2026-12-08 — The request failed (weird-code).']);
-  });
-
-  it('words vr-negative-shares and vr-not-pending', async () => {
-    confirmAll.json = {
-      confirmed: 0,
-      refused: [
-        { id: 33, error: 'vr-negative-shares' },
-        { id: 31, error: 'vr-not-pending' },
-      ],
-      skippedDuplicates: 0,
-      skippedUndated: 0,
-    };
-    await h.clickId('vrPendingConfirmAll');
-    expect(refusedItems()).toEqual([
-      'Sell 2 @ $61.10 on 2026-12-09 — This change would leave the run with fewer than 0 shares. Check the sells that come after it.',
-      'Buy 3 @ $44.39 on 2026-12-08 — This fill is no longer waiting: it was already confirmed or rejected.',
-    ]);
-  });
-
-  it('shows every count, zero included, and no refused list when nothing was refused', async () => {
-    confirmAll.json = { confirmed: 4, refused: [], skippedDuplicates: 0, skippedUndated: 0 };
-    await h.clickId('vrPendingConfirmAll');
+  it('a left-to-decide line with 0 is not shown', async () => {
+    confirmAll.json = { ...RESULT, confirmed: 4, skippedUndated: 2 };
+    await h.confirmAll();
     expect(text('vrConfirmAllBooked')).toBe('Booked: 4.');
-    expect(text('vrConfirmAllLeftDuplicates')).toBe('Possible duplicates left to decide one by one: 0.');
-    expect(text('vrConfirmAllLeftUndated')).toBe('Rows without a date from the screenshot, left to decide one by one: 0.');
-    expect(byId('vrConfirmAllRefused')).toBeNull();
+    expect(text('vrConfirmAllLeftUndated')).toBe('Rows without a date from the screenshot, left to decide one by one: 2.');
+    confirmAll.json = { ...RESULT, skippedUndated: 0 };
+    await h.confirmAll();
+    expect(byId('vrConfirmAllLeftUndated')).toBeNull();
   });
 
   it('keeps the summary above the empty note when everything was booked', async () => {
-    confirmAll.json = { confirmed: 4, refused: [], skippedDuplicates: 0, skippedUndated: 0 };
+    confirmAll.json = { ...RESULT, confirmed: 4, skippedUndated: 0 };
     list.json = [];
-    await h.clickId('vrPendingConfirmAll');
+    await h.confirmAll();
     expect(container.textContent).toContain('No screenshot fills are waiting.');
     expect(text('vrConfirmAllBooked')).toBe('Booked: 4.');
     const summary = byId('vrConfirmAllSummary')!;
@@ -144,34 +118,30 @@ describe('VrPendingPanel confirm all', () => {
     expect(summary.compareDocumentPosition(empty) & 4).toBe(4);
   });
 
-  it('quotes a refused price in full', async () => {
-    list.json = [VR_PENDING_FINE];
-    await act(async () => root.render(null));
-    await act(async () =>
-      root.render(d(VrPendingPanel, { runId: 5, costPpm: 700, onChanged: () => (changed += 1) })),
-    );
-    await h.flush();
-    confirmAll.json = { confirmed: 0, refused: [{ id: 35, error: 'fill-date-in-future' }], skippedDuplicates: 0, skippedUndated: 0 };
-    await h.clickId('vrPendingConfirmAll');
-    expect(refusedItems()).toEqual([`Buy 3 @ $44.3912 on 2026-12-08 — ${FUTURE}`]);
-  });
-
   it('shows the server text when the request fails, with no summary; the list is re-read and the change reported', async () => {
     confirmAll.status = 500;
     confirmAll.json = { error: 'boom' };
     const before = gets;
-    await h.clickId('vrPendingConfirmAll');
+    await h.confirmAll();
     expect(byId('vrConfirmAllSummary')).toBeNull();
     expect(text('vrPendingPanelError')).toBe(
-      'The server had a problem (boom). Try again; if it keeps failing, check the server log. Some rows may have been booked before this failed. Check the list below.',
+      'The server had a problem (boom). Try again; if it keeps failing, check the server log. The press may have been booked before the answer was lost. Check the list below.',
     );
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);
     expect(container.querySelectorAll('tbody tr')).toHaveLength(4);
   });
 
-  it('a row action after the summary clears it', async () => {
+  it('Confirm all then Cancel keeps the earlier summary and panel error', async () => {
+    await h.confirmAll();
+    expect(byId('vrConfirmAllSummary')).not.toBeNull();
     await h.clickId('vrPendingConfirmAll');
+    await h.click('Cancel');
+    expect(byId('vrConfirmAllSummary')).not.toBeNull();
+  });
+
+  it('a row action after the summary clears it', async () => {
+    await h.confirmAll();
     expect(byId('vrConfirmAllSummary')).not.toBeNull();
     await h.clickId('vrPendingConfirm-31');
     expect(byId('vrConfirmAllSummary')).toBeNull();
@@ -180,11 +150,11 @@ describe('VrPendingPanel confirm all', () => {
   it('a new Confirm all replaces the failure note of the last one', async () => {
     confirmAll.status = 500;
     confirmAll.json = { error: 'boom' };
-    await h.clickId('vrPendingConfirmAll');
+    await h.confirmAll();
     expect(document.querySelector('[role="alert"]')).not.toBeNull();
     confirmAll.status = 200;
     confirmAll.json = RESULT;
-    await h.clickId('vrPendingConfirmAll');
+    await h.confirmAll();
     expect(document.querySelector('[role="alert"]')).toBeNull();
     expect(byId('vrConfirmAllSummary')).not.toBeNull();
   });

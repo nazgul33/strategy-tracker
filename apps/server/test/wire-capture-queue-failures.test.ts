@@ -27,7 +27,7 @@ describe('a take-in that throws', () => {
 
   test('the same for VR', async () => {
     const a = await asked();
-    a.repos.vrPendingRepo.insertMany = async () => { throw new Error('db-down'); };
+    a.repos.vrPendingRepo.insertCapture = async () => { throw new Error('db-down'); };
     await silenced(() => a.press('cs:1:v'));
     expect(a.sent.map((m) => m.text)).toEqual([VR_FAILED]);
     expect(a.vr.pending).toHaveLength(0);
@@ -74,6 +74,68 @@ describe('a take-in that worked but whose reply failed', () => {
     await silenced(() => a.press('cs:1:m'));
     expect(a.pending).toHaveLength(3);
     expect(a.sent).toEqual([]);
+  });
+});
+
+describe('a claimed row during its take-in', () => {
+  const dayAgo = (a: Awaited<ReturnType<typeof asker>>) => new Date(a.clock.now.getTime() - 24 * 3_600_000);
+
+  test('a claimed row keeps its image until the take-in finishes', async () => {
+    const a = await asked();
+    const real = a.vision.impl;
+    const seen: unknown[] = [];
+    a.vision.impl = (async (...args: Parameters<typeof fetch>) => {
+      seen.push({ answer: a.choices[0]!.answer, image: a.choices[0]!.image.base64 });
+      return real(...args);
+    }) as typeof fetch;
+    await a.press('cs:1:m');
+    expect(seen).toEqual([{ answer: 'mr', image: PNG_B64 }]);
+    expect(a.choices[0]).toMatchObject({ answer: 'mr', image: { base64: '' } });
+  });
+
+  test('a take-in that fails still empties the image: the owner was told to send it again', async () => {
+    const a = await asked();
+    a.repos.pendingRepo.insert = async () => { throw new Error('db-down'); };
+    await silenced(() => a.press('cs:1:m'));
+    expect(a.choices[0]).toMatchObject({ answer: 'mr', image: { base64: '' } });
+  });
+
+  test('a finish that throws: the reply still goes out, the failure is logged and nothing escapes', async () => {
+    const a = await asked();
+    a.repos.captureChoiceRepo.finish = async () => { throw new Error('db-down'); };
+    const err = spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await a.press('cs:1:m');
+      expect(a.pending).toHaveLength(3);
+      expect(a.sent.length).toBeGreaterThan(0);
+      expect(a.sent.map((m) => m.text)).not.toContain(MR_FAILED);
+      expect(String(err.mock.calls.map((c) => c[0]))).toContain('emptying a taken-in screenshot failed');
+      expect(a.choices[0]).toMatchObject({ answer: 'mr', image: { base64: PNG_B64 } });
+    } finally {
+      err.mockRestore();
+    }
+  });
+
+  test('a claimed but unfinished row counts as open', async () => {
+    const a = await asked();
+    const repo = a.repos.captureChoiceRepo;
+    const real = a.vision.impl;
+    const during: number[] = [];
+    a.vision.impl = (async (...args: Parameters<typeof fetch>) => {
+      during.push((await repo.listOpen(dayAgo(a))).length);
+      return real(...args);
+    }) as typeof fetch;
+    expect((await repo.listOpen(dayAgo(a))).length).toBe(1);
+    await a.press('cs:1:m');
+    expect(during).toEqual([1]);
+    expect((await repo.listOpen(dayAgo(a))).length).toBe(0);
+  });
+
+  test('a cancelled row is not open: Cancel empties the image at once', async () => {
+    const a = await asked();
+    await a.press('cs:1:x');
+    expect((await a.repos.captureChoiceRepo.listOpen(dayAgo(a))).length).toBe(0);
+    expect(a.choices[0]).toMatchObject({ answer: 'cancel', image: { base64: '' } });
   });
 });
 
@@ -144,23 +206,23 @@ describe('the question read failing', () => {
     expect(a.choices[0]!.answer).toBe('vr');
   });
 
-  test('when the front row cannot be read either, the reply goes out without buttons and nothing throws', async () => {
+  test('a failed read replies with the question\'s buttons', async () => {
     const a = await asked();
     flaky(a, 'get');
     const repo = a.repos.captureChoiceRepo;
     repo.front = async () => { throw new Error('front failed'); };
     await silenced(() => a.press('cs:1:v'));
-    expect(a.sent).toEqual([{ chatId: '777', text: READ_FAILED, extra: undefined }]);
+    expect(a.sent).toEqual([{ chatId: '777', text: READ_FAILED, extra: { reply_markup: buildChoiceKeyboard('1', LABELS_EN) } }]);
     expect(a.choices[0]!.answer).toBeNull();
   });
 
-  test('when the front row is another one, the reply goes out without buttons', async () => {
+  test('when the front row is another one, the buttons are still built from the pressed id', async () => {
     const a = await asked();
     await a.photo();
     a.sent.length = 0;
     flaky(a, 'get');
     await silenced(() => a.press('cs:2:v'));
-    expect(a.sent).toEqual([{ chatId: '777', text: READ_FAILED, extra: undefined }]);
+    expect(a.sent).toEqual([{ chatId: '777', text: READ_FAILED, extra: { reply_markup: buildChoiceKeyboard('2', LABELS_EN) } }]);
   });
 
   test('a failing read-failed send does not escape', async () => {

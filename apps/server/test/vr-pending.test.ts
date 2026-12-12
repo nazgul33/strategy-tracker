@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { feeCents } from '@st/core/money'
 import { VrNotFoundError } from '../src/domain/vr/booking'
-import { confirmVrPending, editVrPending, rejectVrPending } from '../src/domain/vr/pending'
+import { confirmAllVrPending, confirmVrPending, editVrPending, rejectVrPending } from '../src/domain/vr/pending'
 import type { NewVrPending } from '../src/domain/vr/repo-types'
 import { newVrRun, seedFill } from './vr-http-fixture'
 import { TODAY, code, setup } from './vr-pending-fixture'
@@ -14,6 +14,15 @@ describe('confirmVrPending', () => {
     expect(t.s.f.vr.fills).toHaveLength(1)
     expect(t.s.f.vr.fills[0]).toMatchObject({ id: fillId, runId: t.id, side: 'buy', shares: 10, price: 451_500n, filledOn: '2026-11-09', source: 'capture', fee: feeCents(451_500n, 10, 700), orderPrice: 443_900n })
     expect(await t.status(pid)).toBe('confirmed')
+  })
+
+  test('a confirmed row\'s fill keeps its identity', async () => {
+    const t = await setup()
+    const pid = await t.seed({ orderPrice: 443_900n, orderType: '매수/LOC', orderedShares: 10, orderTime: '09:31:05' })
+    await confirmVrPending(t.run, pid, t.deps)
+    expect(t.s.f.vr.fills[0]).toMatchObject({ orderPrice: 443_900n, orderType: '매수/LOC', orderedShares: 10, orderTime: '09:31:05' })
+    await confirmVrPending(t.run, await t.seed({ captureId: 8 }), t.deps)
+    expect(t.s.f.vr.fills[1]).toMatchObject({ orderType: null, orderedShares: null, orderTime: null })
   })
 
   test('a fee that was read is used as it is', async () => {
@@ -131,5 +140,65 @@ describe('confirmVrPending: a failure after the commit', () => {
       await rejectVrPending(t.run, pid, t.deps)
       expect(await t.status(pid)).toBe('rejected')
     } finally { console.error = log }
+  })
+})
+
+describe('confirmVrPending: the single-confirm guard', () => {
+  test('a confirm of a row seen unmarked that a fill booked since now marks is 409 vr-pending-changed and writes nothing', async () => {
+    const t = await setup()
+    const pid = await t.seed({ orderPrice: 443_900n })
+    await seedFill(t.s, t.id, 'buy', 10, 451_500n, 0, '2026-11-09')
+    expect(await code(confirmVrPending(t.run, pid, t.deps, { marked: false }))).toBe('vr-pending-changed')
+    expect(await t.status(pid)).toBe('pending')
+    expect(t.s.f.vr.fills).toHaveLength(1)
+    expect(t.s.f.captureImages).toHaveLength(1)
+  })
+
+  test('a row seen marked that is marked still confirms; so does a confirm that sends no seen', async () => {
+    const t = await setup()
+    await seedFill(t.s, t.id, 'buy', 10, 451_500n, 0, '2026-11-09')
+    const a = await t.seed()
+    const b = await t.seed({ captureId: 8 }, false)
+    await confirmVrPending(t.run, a, t.deps, { marked: true })
+    await confirmVrPending(t.run, b, t.deps)
+    expect(t.s.f.vr.fills).toHaveLength(3)
+  })
+
+  test('a row seen marked that is not marked any more is changed too', async () => {
+    const t = await setup()
+    const pid = await t.seed()
+    expect(await code(confirmVrPending(t.run, pid, t.deps, { marked: true }))).toBe('vr-pending-changed')
+    expect(await t.status(pid)).toBe('pending')
+  })
+})
+
+describe('a run closed after the route read it', () => {
+  test('edit and confirm read the run again under the lock: both answer run-closed and write nothing', async () => {
+    const t = await setup()
+    const pid = await t.seed()
+    const stale = t.run
+    await t.s.f.repos.vrRunRepo.updateStatus(t.id, 'closed')
+    expect(stale.status).toBe('active')
+    expect(await code(editVrPending(stale, pid, { side: 'buy', shares: 4, price: '44.39', filledOn: '2026-11-09' }, t.deps))).toBe('run-closed')
+    expect(await code(confirmVrPending(stale, pid, t.deps))).toBe('run-closed')
+    expect(await t.s.f.repos.vrPendingRepo.get(t.id, pid)).toMatchObject({ shares: 10, price: 451_500n, status: 'pending' })
+    expect(t.s.f.vr.fills).toHaveLength(0)
+  })
+})
+
+describe('a closed run', () => {
+  test('refuses edit, confirm and Confirm all with run-closed; reject still works', async () => {
+    const t = await setup()
+    const a = await t.seed()
+    const b = await t.seed({ price: 443_900n }, false)
+    await t.s.f.repos.vrRunRepo.updateStatus(t.id, 'closed')
+    const closed = (await t.s.f.repos.vrRunRepo.get(t.id))!
+    expect(await code(editVrPending(closed, a, { side: 'buy', shares: 4, price: '44.39', filledOn: '2026-11-09' }, t.deps))).toBe('run-closed')
+    expect(await code(confirmVrPending(closed, a, t.deps))).toBe('run-closed')
+    expect(await code(confirmAllVrPending(closed, t.deps, { rowIds: [], replaceFillIds: [] }))).toBe('run-closed')
+    expect(t.s.f.vr.fills).toHaveLength(0)
+    expect(await t.status(a)).toBe('pending')
+    await rejectVrPending(closed, b, t.deps)
+    expect(await t.status(b)).toBe('rejected')
   })
 })

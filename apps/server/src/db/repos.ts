@@ -1,4 +1,4 @@
-import { eq, and, sql, inArray, isNull, lt, desc } from 'drizzle-orm'
+import { eq, and, sql, inArray, isNull, lt, desc, max } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db } from './db-type'
 import { getMrRunRepos } from './repos-mr-runs'
@@ -131,7 +131,7 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
     },
   } satisfies CorrectionRepo
 
-  const captureRepo = {
+  const captureCore = {
     async findByHash(runId: number, hash: string): Promise<{ id: number; status: CaptureStatus } | null> {
       const rows = await db.select({ id: s.captures.id, status: s.captures.status }).from(s.captures)
         .where(and(eq(s.captures.runId, runId), eq(s.captures.imageHash, hash))).limit(1)
@@ -152,6 +152,14 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
       }
     },
   } satisfies CaptureRepo
+  const captureRepo = {
+    ...captureCore,
+    /** The highest captures id, 0 with none (read once at start: `ensureVrShownFrom`). */
+    async maxId(): Promise<number> {
+      const rows = await db.select({ id: max(s.captures.id) }).from(s.captures)
+      return rows[0]?.id ?? 0
+    },
+  }
 
   const ledgerRepo = {
     async insert(l: NewLedgerEntry): Promise<void> { await db.insert(s.mrLedger).values(l) },

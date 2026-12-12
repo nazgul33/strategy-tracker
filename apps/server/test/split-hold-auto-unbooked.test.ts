@@ -95,3 +95,44 @@ describe('C4 asks while a fill before the split may be unbooked: a VR run with n
     expect(w.asked()).toHaveLength(1)
   })
 })
+
+describe('a photo pinned to another run does not block the zero-share auto answer', () => {
+  const park = (w: World, pinnedRunId: number | null) =>
+    w.f.repos.captureChoiceRepo.park({ chatId: 'c1', messageId: 1, pinnedRunId, image: { base64: 'QUJD', mime: 'image/png' }, receivedOn: DAY_BEFORE })
+
+  test('MR: a choice pinned to the other run is ignored, one pinned to the run or not pinned asks', async () => {
+    const other = await setup({ mr: [0, 0] })
+    await park(other, other.mrIds[1]!)
+    await runMorningPipeline(other.deps)
+    expect(other.f.runSplits.answers.map((a) => [a.runId, a.kind])).toEqual([[other.mrIds[0], 'auto']])
+    expect(other.asked()).toHaveLength(1)
+    expect(other.asked()[0]).toContain(`run #${other.mrIds[1]} `)
+
+    const own = await setup({ mr: [0] })
+    await park(own, own.mrIds[0]!)
+    await runMorningPipeline(own.deps)
+    expect(kinds(own)).toEqual([])
+    expect(own.asked()).toHaveLength(1)
+
+    const open = await setup({ mr: [0] })
+    await park(open, null)
+    await runMorningPipeline(open.deps)
+    expect(kinds(open)).toEqual([])
+    expect(open.asked()).toHaveLength(1)
+  })
+
+  test('VR: a choice pinned to another run is ignored, one pinned to the run asks', async () => {
+    const over = { fetchLastClose: async () => ({ date: DAY_BEFORE, close: 500_000n }) }
+    const other = await setup({ vr: true, over })
+    await park(other, other.vrId + 1)
+    await runMorningPipeline(other.deps)
+    expect(kinds(other)).toEqual(['auto'])
+    expect(other.asked()).toEqual([])
+
+    const own = await setup({ vr: true, over })
+    await park(own, own.vrId)
+    await runMorningPipeline(own.deps)
+    expect(kinds(own)).toEqual([])
+    expect(own.asked()).toHaveLength(1)
+  })
+})

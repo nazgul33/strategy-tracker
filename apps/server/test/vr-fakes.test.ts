@@ -31,6 +31,23 @@ describe('fake vrPendingRepo.confirm behaves like the real one', () => {
     expect(f.fills).toHaveLength(0)
   })
 
+  test('get() reads pending while the confirm\'s insert is held open', async () => {
+    const f = makeVrFakes()
+    const [id] = await f.repos.vrPendingRepo.insertMany([pendingRow(7)])
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => { release = resolve })
+    const realInsert = f.repos.vrFillRepo.insert
+    f.repos.vrFillRepo.insert = async (fill) => { await held; return realInsert(fill) }
+    const confirming = f.repos.vrPendingRepo.confirm(7, id!, fillFor(7))
+    expect((await f.repos.vrPendingRepo.get(7, id!))!.status).toBe('pending')
+    expect(await f.repos.vrPendingRepo.listForRun(7, 'pending')).toHaveLength(1)
+    expect(await f.repos.vrPendingRepo.confirm(7, id!, fillFor(7))).toBeNull()
+    release()
+    expect(typeof (await confirming)).toBe('number')
+    expect((await f.repos.vrPendingRepo.get(7, id!))!.status).toBe('confirmed')
+    expect(f.fills).toHaveLength(1)
+  })
+
   test('a fill for another run throws before anything is written', async () => {
     const f = makeVrFakes()
     const [id] = await f.repos.vrPendingRepo.insertMany([pendingRow(7)])
@@ -47,6 +64,54 @@ describe('fake hasAnyForCapture', () => {
     await f.repos.vrPendingRepo.reject(7, b!)
     await f.repos.vrPendingRepo.confirm(7, c!, fillFor(7))
     expect(await Promise.all([1, 2, 3, 4].map((id) => f.repos.vrPendingRepo.hasAnyForCapture(id)))).toEqual([true, true, true, false])
+  })
+})
+
+describe('fake ids are never handed out again, as the database\'s auto-increment', () => {
+  test('a deleted fill\'s or cash movement\'s id, and the last fill id after Confirm all deletes it, are not reused', async () => {
+    const f = makeVrFakes()
+    const first = await f.repos.vrFillRepo.insert(fillFor(7))
+    await f.repos.vrFillRepo.deleteById(7, first)
+    expect(await f.repos.vrFillRepo.insert(fillFor(7))).toBe(first + 1)
+    const move = await f.repos.vrCashRepo.insert({ runId: 7, kind: 'deposit', amountCents: 100, movedOn: '2026-11-03', note: null, cycleId: null })
+    await f.repos.vrCashRepo.deleteById(7, move)
+    expect(await f.repos.vrCashRepo.insert({ runId: 7, kind: 'deposit', amountCents: 100, movedOn: '2026-11-03', note: null, cycleId: null })).toBe(move + 1)
+    const [row] = await f.repos.vrPendingRepo.insertMany([pendingRow(7)])
+    const last = Math.max(...f.fills.map((x) => x.id))
+    await f.repos.vrPendingRepo.confirmReplacing({ runId: 7, rowIds: [row!], deleteFillIds: [last], fills: [fillFor(7)] })
+    expect(f.fills.map((x) => x.id)).toEqual([last + 1])
+  })
+})
+
+describe('fake identity columns and shown records', () => {
+  const identity = { orderType: '매수', orderedShares: 12, orderTime: '09:31:05' }
+
+  test('rows and fills keep the identity, null when absent; confirm copies what the fill carries', async () => {
+    const f = makeVrFakes()
+    const [a, b] = await f.repos.vrPendingRepo.insertMany([pendingRow(7, identity), pendingRow(7)])
+    expect(await f.repos.vrPendingRepo.get(7, a!)).toMatchObject(identity)
+    expect(await f.repos.vrPendingRepo.get(7, b!)).toMatchObject({ orderType: null, orderedShares: null, orderTime: null })
+    const booked = (await f.repos.vrPendingRepo.confirm(7, a!, fillFor(7, identity)))!
+    expect(await f.repos.vrFillRepo.get(7, booked)).toMatchObject(identity)
+    const plain = await f.repos.vrFillRepo.insert(fillFor(7))
+    expect(await f.repos.vrFillRepo.get(7, plain)).toMatchObject({ orderType: null, orderedShares: null, orderTime: null })
+  })
+
+  test('insertCapture resolves a pendingIndex, lists from a date, and writes nothing on a bad index', async () => {
+    const f = makeVrFakes()
+    const ids = await f.repos.vrPendingRepo.insertCapture(
+      [pendingRow(7, { captureId: 5 }), pendingRow(7, { captureId: 5 })],
+      [{ captureId: 5, runId: 7, filledOn: '2026-11-03', side: 'buy', pendingIndex: 1, updates: true }, { captureId: 5, runId: 7, filledOn: '2026-11-09', side: 'sell', fillId: 3 }],
+    )
+    expect(await f.repos.vrCaptureShownRepo.listForRun(7)).toEqual([
+      { captureId: 5, runId: 7, filledOn: '2026-11-03', side: 'buy', fillId: null, pendingId: ids[1]!, updates: true },
+      { captureId: 5, runId: 7, filledOn: '2026-11-09', side: 'sell', fillId: 3, pendingId: null, updates: false },
+    ])
+    expect((await f.repos.vrCaptureShownRepo.listForRun(7, '2026-11-04')).map((r) => r.fillId)).toEqual([3])
+    const before = f.pending.length
+    await expect(f.repos.vrPendingRepo.insertCapture([pendingRow(7)], [{ captureId: 6, runId: 7, filledOn: '2026-11-03', side: 'buy', pendingIndex: 4 }])).rejects.toThrow()
+    expect(f.pending).toHaveLength(before)
+    expect(f.shown).toHaveLength(2)
   })
 })
 
@@ -87,12 +152,14 @@ describe('fake captureChoiceRepo', () => {
     expect((await c.captureChoiceRepo.get(id))!.askedAt).toBe('2026-11-01 12:00:00')
   })
 
-  test('answer claims once, empties the image, and two racing answers yield exactly one true', async () => {
+  test('answer claims once and keeps the image until finish empties it, and two racing answers yield exactly one true', async () => {
     const c = makeChoiceFakes(() => clock.now)
     const id = await c.captureChoiceRepo.park(q())
     const before = (await c.captureChoiceRepo.get(id))!
     expect(await c.captureChoiceRepo.answer(id, 'vr')).toBe(true)
     expect(before.image.base64).toBe('QUJD')
+    expect(await c.captureChoiceRepo.get(id)).toEqual({ ...before, answer: 'vr' })
+    await c.captureChoiceRepo.finish(id)
     const after = (await c.captureChoiceRepo.get(id))!
     expect(after).toEqual({ ...before, answer: 'vr', image: { base64: '', mime: 'image/png' } })
     expect(await c.captureChoiceRepo.answer(id, 'mr')).toBe(false)
@@ -102,16 +169,19 @@ describe('fake captureChoiceRepo', () => {
     expect(results.filter(Boolean)).toHaveLength(1)
   })
 
-  test('countOpen counts unanswered unexpired rows in every chat, and a row created exactly at the cutoff', async () => {
+  test('listOpen lists unanswered and claimed-unfinished rows in every chat, with their pinned run, and a row created exactly at the cutoff', async () => {
     const c = makeChoiceFakes(() => clock.now)
-    expect(await c.captureChoiceRepo.countOpen(cutoff())).toBe(0)
+    expect((await c.captureChoiceRepo.listOpen(cutoff())).length).toBe(0)
     await c.captureChoiceRepo.park(q('a'))
-    await c.captureChoiceRepo.park(q('b'))
+    await c.captureChoiceRepo.park(q('b', { pinnedRunId: 7 }))
     const answered = await c.captureChoiceRepo.park(q('b'))
     await c.captureChoiceRepo.answer(answered, 'mr')
-    expect(await c.captureChoiceRepo.countOpen(cutoff())).toBe(2)
-    expect(await c.captureChoiceRepo.countOpen(clock.now)).toBe(2)
-    expect(await c.captureChoiceRepo.countOpen(new Date(clock.now.getTime() + 1000))).toBe(0)
+    expect((await c.captureChoiceRepo.listOpen(cutoff())).map((r) => r.pinnedRunId)).toEqual([null, 7, null])
+    expect((await c.captureChoiceRepo.listOpen(cutoff())).map((r) => r.claimed)).toEqual([false, false, true])
+    await c.captureChoiceRepo.finish(answered)
+    expect((await c.captureChoiceRepo.listOpen(cutoff())).length).toBe(2)
+    expect((await c.captureChoiceRepo.listOpen(clock.now)).length).toBe(2)
+    expect((await c.captureChoiceRepo.listOpen(new Date(clock.now.getTime() + 1000))).length).toBe(0)
   })
 
   test('deleteOlderThan reports unanswered rows per chat and leaves chats with none out', async () => {

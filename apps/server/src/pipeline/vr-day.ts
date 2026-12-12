@@ -4,8 +4,7 @@ import {
   type VrBooks,
 } from '@st/strategies/value-rebalancing'
 import { t } from '@st/telegram/i18n'
-import { renderVrBuyInstruction, renderVrCycle } from '@st/telegram/vr'
-import { CHOICE_TTL_MS } from '../domain/capture-choice'
+import { renderVrBuyInstruction, renderVrCycle, type VrCycleView } from '@st/telegram/vr'
 import { withRunLock } from '../domain/run-lock'
 import type { DayRepoSurface } from '../domain/repo-types'
 import type { SplitRunRef } from '../domain/run-split-answer'
@@ -18,16 +17,21 @@ import { fetchClose, type CheckedClose } from './close'
 import type { DayDeps } from './day'
 import { notifyDay } from './notify'
 import { closeThrough, holdStep, holdStepOfPaused, sendHeldLine } from './split-hold-step'
+import { scheduleOf, sendVrNoticeOnce, storedScheduleOf } from './vr-day-notices'
+import { holdCauses, isHeld, waitForReads } from './vr-day-wait'
 
-// `close`: the checked close in the terms of the run's books, read through its answered splits (C9).
+// `close`: the checked close in the terms of the run's books, read through its answered splits (C9). `schedule`: how the cycle's schedule
+// differs from the plain 14-day step, for its message. A 'vr-cycle' decision is a cycle opened now or the message of the latest cycle sent
+// again because no `vr-cycle` day notice records it.
 export type Decision =
   | { kind: 'vr-buy'; targetCents: number; close: CheckedClose }
-  | { kind: 'vr-cycle'; cycle: VrCycleRow; books: VrBooks; fills: VrFillRow[]; answers: RunSplitAnswerRow[]; close: CheckedClose }
+  | { kind: 'vr-cycle'; cycle: VrCycleRow; books: VrBooks; fills: VrFillRow[]; answers: RunSplitAnswerRow[]; close: CheckedClose; schedule: VrCycleView['schedule'] }
 // Something is due this morning but there is no usable close to act on.
 const NEEDS_CLOSE = 'needs-close'
-// Something is due, but screenshot fills wait for a decision, so the books are not final.
-// `waiting` counts the fills; zero means only an unanswered Telegram question holds the run.
-type Held = { kind: 'vr-held'; waiting: number }
+// Something is due, but screenshot fills wait for a decision, so the books are not final. `waiting` counts the fills; `question` is an
+// open Telegram screenshot that names no run, `queued` one pinned to this run (see `holdCauses`). A cycle step that is due carries the day it
+// was due and the day the 28-day re-anchor rule restarts the schedule (`nextScheduledStart`); both are null when no step is due.
+type Held = { kind: 'vr-held'; waiting: number; question: boolean; queued: boolean; dueOn: ISODate | null; reanchorOn: ISODate | null }
 // A split of the ticker holds the run until the owner answers: no cycle, no instruction, no close read.
 type SplitHeld = { kind: 'vr-split-held'; hold: HeldSplit }
 type Outcome = Decision | Held | SplitHeld | typeof NEEDS_CLOSE | null
@@ -47,25 +51,38 @@ export async function processVrRuns(deps: DayDeps, today: ISODate): Promise<{ co
     await notifyDay(deps, null, t('vr-warn-list-error', deps.digestLang), 'vr-list-error')
     return { completed: 0, failed: 1 }
   }
+  await waitForReads(deps, runs, today)
   let completed = 0
   let failed = 0
+  const seen: Seen = { parked: false }
   for (const run of runs) {
     if (run.status === 'paused') {
       await holdStepOfPaused(deps, refOf(run), today)
       continue
     }
-    if ((await processVrRun(deps, run, today)) === 'completed') completed++
+    if ((await processVrRun(deps, run, today, seen)) === 'completed') completed++
     else failed++
+  }
+  // Once, after the runs: a run held by a parked question tells the owner the question is still open.
+  if (seen.parked && deps.remindParked) {
+    try {
+      await deps.remindParked()
+    } catch (e) {
+      console.error('morning VR run: reminding about a parked question failed:', String(e))
+    }
   }
   return { completed, failed }
 }
 
-async function processVrRun(deps: DayDeps, listed: VrRunRow, today: ISODate): Promise<'completed' | 'failed'> {
+/** What the walk learned that the end of the morning needs: some run was held by a question that is still parked. */
+type Seen = { parked: boolean }
+
+export async function processVrRun(deps: DayDeps, listed: VrRunRow, today: ISODate, seen?: Seen): Promise<'completed' | 'failed'> {
   try {
     // A held run is asked and says so before anything reads its close; a run with no shares is answered by itself and goes on.
     const first = await holdStep(deps, refOf(listed), today)
     if (first.hold !== null) {
-      await sendHeldLine(deps, refOf(listed), first.hold, 'vr-split-held')
+      await sendHeldLine(deps, refOf(listed), first.hold, 'vr-split-held', today)
       return 'completed'
     }
     const fetched = await fetchClose(deps, listed.ticker, today)
@@ -79,14 +96,12 @@ async function processVrRun(deps: DayDeps, listed: VrRunRow, today: ISODate): Pr
     if (!step) return 'completed'
     const { run, outcome } = step
     if (outcome !== null && typeof outcome === 'object' && outcome.kind === 'vr-split-held') {
-      await sendHeldLine(deps, refOf(run), outcome.hold, 'vr-split-held')
+      await sendHeldLine(deps, refOf(run), outcome.hold, 'vr-split-held', today)
       return 'completed'
     }
     if (outcome !== null && typeof outcome === 'object' && outcome.kind === 'vr-held') {
-      const text = outcome.waiting > 0
-        ? t('vr-cycle-held', deps.digestLang, { name: run.name, ticker: run.ticker, n: outcome.waiting })
-        : t('vr-cycle-held-question', deps.digestLang, { name: run.name, ticker: run.ticker })
-      await notifyDay(deps, run.id, text, 'vr-held')
+      if (seen && outcome.question) seen.parked = true
+      await sendVrNoticeOnce(deps, run.id, today, 'vr-held', heldText(outcome, run, deps.digestLang))
       return 'completed'
     }
     if (outcome === NEEDS_CLOSE) {
@@ -94,14 +109,25 @@ async function processVrRun(deps: DayDeps, listed: VrRunRow, today: ISODate): Pr
       return 'failed'
     }
     if (!fetched) console.log('morning VR run: close missing or stale, nothing due:', { runId: run.id, ticker: run.ticker })
-    // The buy instruction is sent again on every run of the pipeline that day, as MR re-notifies a planned run.
-    if (outcome) await notifyDay(deps, run.id, renderVrCycleMessage(outcome, run, deps.digestLang), outcome.kind)
+    // The buy instruction is sent again on every run of the pipeline that day, as MR re-notifies a planned run. A cycle's message is sent
+    // until a copy of it is recorded.
+    if (outcome?.kind === 'vr-cycle') await sendVrNoticeOnce(deps, run.id, outcome.cycle.startDate, 'vr-cycle', renderVrCycleMessage(outcome, run, deps.digestLang))
+    else if (outcome) await notifyDay(deps, run.id, renderVrCycleMessage(outcome, run, deps.digestLang), outcome.kind)
     return 'completed'
   } catch (e) {
     console.error('morning VR run failed:', { runId: listed.id, ticker: listed.ticker }, String(e))
     await notifyDay(deps, listed.id, t('vr-warn-run-error', deps.digestLang, { id: listed.id, ticker: listed.ticker }), 'run-error')
     return 'failed'
   }
+}
+
+function heldText(held: Held, run: VrRunRow, lang: DayDeps['digestLang']): string {
+  const base = held.waiting > 0
+    ? t('vr-cycle-held', lang, { name: run.name, ticker: run.ticker, n: held.waiting })
+    : t(held.question ? 'vr-cycle-held-question' : 'vr-cycle-held-queued', lang, { name: run.name, ticker: run.ticker })
+  // A hold of a due step names the due day and the re-anchor day, from the due day on.
+  if (held.dueOn === null || held.reanchorOn === null) return base
+  return base + '\n' + t('vr-cycle-held-overdue', lang, { due: held.dueOn, reanchor: held.reanchorOn })
 }
 
 async function decide(repos: DayRepoSurface, run: VrRunRow, today: ISODate, checked: CheckedClose | null, now: Date): Promise<Outcome> {
@@ -115,16 +141,16 @@ async function decide(repos: DayRepoSurface, run: VrRunRow, today: ISODate, chec
   const answers = await repos.runSplitRepo.listForRun(run.id)
   const books = vrBooks(fills.map(toEngineFill), moves, vrSplitsOf(answers))
   const openFillId = fills.reduce((max, f) => Math.max(max, f.id), 0)
-  const waiting = await repos.vrPendingRepo.countPending(run.id)
-  // A Telegram screenshot still waiting for its strategy may turn into fills dated before this cycle's start, so it holds every VR run.
-  const asked = await repos.captureChoiceRepo.countOpen(new Date(now.getTime() - CHOICE_TTL_MS))
-  const held: Held | null = waiting > 0 || asked > 0 ? { kind: 'vr-held', waiting } : null
+  // A Telegram screenshot still waiting for its strategy may turn into fills dated before this cycle's start, so it holds every VR run; one
+  // pinned to this run holds it too, and one pinned to another run does not.
+  const causes = await holdCauses(repos, run, now)
+  const held: Held | null = isHeld(causes) ? { kind: 'vr-held', ...causes, dueOn: null, reanchorOn: null } : null
 
-  const open = async (cycle: NewVrCycle, deposit: Omit<NewVrCashMove, 'cycleId'> | null, close: CheckedClose): Promise<Decision> => {
-    await repos.vrCycleRepo.open(cycle, deposit)
-    const row = await repos.vrCycleRepo.latest(run.id)
-    if (!row) throw new Error('cycle missing after open')
-    return { kind: 'vr-cycle', cycle: row, books, fills, answers, close }
+  const open = async (
+    cycle: NewVrCycle, deposit: Omit<NewVrCashMove, 'cycleId'> | null, close: CheckedClose, previous: VrCycleRow | null,
+  ): Promise<Decision> => {
+    const row = await repos.vrCycleRepo.open(cycle, deposit)
+    return { kind: 'vr-cycle', cycle: row, books, fills, answers, close, schedule: scheduleOf(row, previous) }
   }
 
   // Waiting fills hold every step that acts on the books, before the close is looked at.
@@ -140,13 +166,18 @@ async function decide(repos: DayRepoSurface, run: VrRunRow, today: ISODate, chec
       openShares: books.shares, openPoolCents: books.poolCents,
       buyBudgetCents: buyBudgetCents(books.poolCents, run.spendLimitPpm), buyLot: buyLot(books.shares), sellLot: sellLot(books.shares),
       prevClose: null, evalCents: null, poolBeforeCents: null, g: run.g, formula: run.formula, depositCents: 0, vKept: false, openFillId,
-    }, null, fetched)
+    }, null, fetched, null)
   }
 
-  if (latest.startDate >= today) return null
   const due = cycleDue(latest.scheduledStart, today)
+  // A cycle whose message no day notice records (a crash or a failed insert after it opened) is sent again; its books are read, not changed.
+  if (!due && !(await repos.vrDayNoticeRepo.has(run.id, latest.startDate, 'vr-cycle'))) {
+    if (!fetched) return null
+    return { kind: 'vr-cycle', cycle: latest, books, fills, answers, close: fetched, schedule: await storedScheduleOf(repos, latest) }
+  }
+  if (latest.startDate >= today) return null
   if (!due && books.shares > 0) return null
-  if (held) return held
+  if (held) return due ? { ...held, dueOn: addDays(latest.scheduledStart, VR_CYCLE_DAYS), reanchorOn: addDays(latest.scheduledStart, 2 * VR_CYCLE_DAYS) } : held
   if (!fetched) return NEEDS_CLOSE
   if (!due) return { kind: 'vr-buy', targetCents: latest.vCents, close: fetched }
 
@@ -162,7 +193,7 @@ async function decide(repos: DayRepoSurface, run: VrRunRow, today: ISODate, chec
     openShares: books.shares, openPoolCents: pool, buyBudgetCents: buyBudgetCents(pool, run.spendLimitPpm),
     buyLot: buyLot(books.shares), sellLot: sellLot(books.shares),
     prevClose: close, evalCents: evalNow, poolBeforeCents: books.poolCents, g: run.g, formula: run.formula, depositCents: deposit, vKept: kept, openFillId,
-  }, deposit === 0 ? null : { runId: run.id, kind: deposit > 0 ? 'deposit' : 'withdraw', amountCents: deposit, movedOn: today, note: null }, fetched)
+  }, deposit === 0 ? null : { runId: run.id, kind: deposit > 0 ? 'deposit' : 'withdraw', amountCents: deposit, movedOn: today, note: null }, fetched, latest)
 }
 
 /**
@@ -179,13 +210,14 @@ export function renderVrCycleMessage(d: Decision, run: VrRunRow, lang: DayDeps['
     }, lang)
   }
   const c = cycleThroughAnswers(d.cycle, d.answers)
-  const holds = c.openShares > 0
+  // A cycle opened with shares but a run that holds none now has no ladder to show: the instruction stands in.
+  const holds = c.openShares > 0 && d.books.shares > 0
   const ladder = holds ? ladderOf(d.cycle, d.books.shares, d.fills, d.answers) : { buy: [], sell: [] }
   const chunks = renderVrCycle({
     runId: run.id, name: run.name, ticker: run.ticker, seq: c.seq, startDate: c.startDate, endDate: addDays(c.scheduledStart, VR_CYCLE_DAYS - 1),
     lastClose: fetched.close, lastCloseDate: fetched.closeDate,
     vCents: c.vCents, bandMinCents: c.bandMinCents, bandMaxCents: c.bandMaxCents, shares: c.openShares, poolCents: c.openPoolCents, budgetCents: c.buyBudgetCents,
-    depositCents: c.depositCents, vKept: c.vKept, buy: ladder.buy, sell: ladder.sell,
+    depositCents: c.depositCents, vKept: c.vKept, schedule: d.schedule, buy: ladder.buy, sell: ladder.sell,
     instruction: holds ? null : { shares: buyInstructionShares(c.vCents, fetched.close), targetCents: c.vCents },
   }, lang)
   return { record: chunks.join('\n'), send: chunks }

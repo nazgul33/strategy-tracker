@@ -13,6 +13,7 @@ import { fetchCheckedClose } from './close'
 import { anyLiveRun, catchUpCloses } from './close-catchup'
 import { computeAndSave, sendDigest } from './day-plan'
 import { notifyDay } from './notify'
+import type { CaptureInflight } from '../wire/capture-inflight'
 import type { PriceBarsDeps } from './price-bars'
 import type { SplitCalendarDeps } from './split-calendar'
 import { closeThrough, holdStep, holdStepOfPaused, sendHeldLine } from './split-hold-step'
@@ -49,6 +50,12 @@ export interface DayDeps {
   splitCalendar?: SplitCalendarDeps
   /** optional: the daily split sweep's provider read; absent, `sweepSplits` answers 'off' */
   splitSweep?: SplitSweepDeps
+  /** optional: the screenshot reads running now; the VR morning job waits for them (at most the vision time limit plus 10 s) before it rolls a cycle */
+  captureInflight?: CaptureInflight
+  /** optional: asks again about the Telegram questions still parked; called once per morning when a VR run is held by one */
+  remindParked?: () => Promise<void>
+  /** optional: the wait between two checks of the reads in flight; real time by default (tests pass a fake) */
+  sleep?: (ms: number) => Promise<void>
 }
 
 export type MorningResult = 'weekend' | 'closed' | 'conflict' | 'data-error' | 'sent'

@@ -1,3 +1,5 @@
+import { t } from '@st/telegram/i18n'
+import { broadcastNotice } from '../../wire/broadcast'
 import { Hono, type Context } from 'hono'
 import { DomainError } from '@st/core'
 import { MAX_SPLIT_PART } from '@st/market-data'
@@ -83,6 +85,11 @@ export function runSplitsRouter(deps: HttpDeps): Hono {
       await takeBackSplit(deps.repos, run, answerId, deps.today())
     } catch (e) {
       return refuse(c, e)
+    }
+    // VR re-sent its ladder after the answer and that message stays in the chat: say it no longer applies. MR's take-back cancels its orders by itself.
+    if (run.strategy === 'vr') {
+      const text = t('split-hold-taken-back', deps.defaultSettings.digestLang, { ticker: run.ticker })
+      await broadcastNotice({ allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }, run.id, text, { kind: 'split-hold-taken-back', extra: { answerId } })
     }
     return c.body(null, 204)
   })

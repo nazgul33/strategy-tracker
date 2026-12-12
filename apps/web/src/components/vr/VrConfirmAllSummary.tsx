@@ -1,44 +1,18 @@
-// What Confirm all did: how many rows were booked, each refused row with its reason, and the rows left waiting.
-import { ApiError, type ApiErrorCode } from '../../api';
-import type { VrConfirmAllResult, VrPendingDto } from '../../api.vr.types';
-import { errorText } from '../../errortext';
-import { isoDate } from '../../format';
+// What Confirm all did: how many rows were booked, how many booked fills they replaced and the rows left waiting (a line only when its count is above 0).
+import type { VrConfirmAllResult } from '../../api.vr.types';
 import { useT } from '../../i18n';
-import { readPriceUsd } from './vrText';
+import { ConfirmAllSummary } from '../pending/ConfirmAllSummary';
 
-/** `rows` is the list as it was before Confirm all: the server names a refused row by id only. */
-export function VrConfirmAllSummary({ result, rows }: { result: VrConfirmAllResult; rows: VrPendingDto[] }) {
+export function VrConfirmAllSummary({ result }: { result: VrConfirmAllResult }) {
   const t = useT();
 
-  const codeText = (code: string): string =>
-    errorText(new ApiError(code === 'vr-not-pending' ? 409 : 422, code as ApiErrorCode), t, 'vrErr');
-
-  const fillText = (id: number): string => {
-    const row = rows.find((r) => r.id === id);
-    if (!row) return `#${id}`;
-    return t('vr.pendingFillLine', {
-      side: t(row.side === 'buy' ? 'orderSideBuy' : 'orderSideSell'),
-      shares: row.shares,
-      price: readPriceUsd(row.price),
-      date: isoDate(row.filledOn),
-    });
-  };
-
   return (
-    <div role="status" data-testid="vrConfirmAllSummary" className="mb-3 rounded-md bg-muted px-2 py-1.5 text-sm">
-      <p data-testid="vrConfirmAllBooked">{t('vr.confirmAllBooked', { n: result.confirmed })}</p>
-      {result.refused.length > 0 && (
-        <>
-          <p>{t('vr.confirmAllRefusedHead', { n: result.refused.length })}</p>
-          <ul data-testid="vrConfirmAllRefused">
-            {result.refused.map((r) => (
-              <li key={r.id}>{t('vr.confirmAllRefusedRow', { fill: fillText(r.id), reason: codeText(r.error) })}</li>
-            ))}
-          </ul>
-        </>
-      )}
-      <p data-testid="vrConfirmAllLeftDuplicates">{t('vr.confirmAllLeftDuplicates', { n: result.skippedDuplicates })}</p>
-      <p data-testid="vrConfirmAllLeftUndated">{t('vr.confirmAllLeftUndated', { n: result.skippedUndated })}</p>
-    </div>
+    <ConfirmAllSummary testIdPrefix="vrConfirmAll" booked={t('vr.confirmAllBooked', { n: result.confirmed })}>
+      {result.replaced > 0 && <p data-testid="vrConfirmAllReplaced">{t('vr.confirmAllReplaced', { n: result.replaced })}</p>}
+      {result.skippedUndated > 0 && <p data-testid="vrConfirmAllLeftUndated">{t('vr.confirmAllLeftUndated', { n: result.skippedUndated })}</p>}
+      {result.skippedOutsideCycle > 0 && <p data-testid="vrConfirmAllOutsideCycle">{t('vr.confirmAllOutsideCycle', { n: result.skippedOutsideCycle })}</p>}
+      {result.skippedSuperseded > 0 && <p data-testid="vrConfirmAllSuperseded">{t('vr.confirmAllSuperseded', { n: result.skippedSuperseded })}</p>}
+      {result.skippedFuture > 0 && <p data-testid="vrConfirmAllFuture">{t('vr.confirmAllFuture', { n: result.skippedFuture })}</p>}
+    </ConfirmAllSummary>
   );
 }

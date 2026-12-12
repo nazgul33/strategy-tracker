@@ -47,17 +47,36 @@ describe('a screenshot pinned to a closed MR run', () => {
     });
   }
 
-  for (const kind of ['vr', 'ib'] as const) {
-    test(`a pin to a closed ${kind.toUpperCase()} run is still taken in: no run-closed, the vision call happens`, async () => {
+  test('a pinned upload to a closed VR run is refused: one run-closed event, no vision call, nothing stored', async () => {
+    const r = ivRouting({ fetchImpl: visionOf([TQ()]) });
+    const id = await r.vrRun();
+    await r.repos.vrRunRepo.updateStatus(id, 'closed');
+    await r.run(id);
+    expect(r.events).toEqual([{ type: 'run-closed', runId: id, ticker: 'TQQQ' }]);
+    expect(r.visionCalls()).toBe(0);
+    expect(r.captures).toEqual([]);
+    expect(r.vr.pending).toEqual([]);
+  });
+
+  for (const status of ['active', 'paused'] as const) {
+    test(`a pin to a ${status} VR run is still taken in`, async () => {
       const r = ivRouting({ fetchImpl: visionOf([TQ()]) });
-      const id = kind === 'vr' ? await r.vrRun() : await r.ibRun();
-      if (kind === 'vr') await r.repos.vrRunRepo.updateStatus(id, 'closed');
-      else await r.repos.ibRunRepo.updateStatus(id, 'closed', null);
+      const id = await r.vrRun();
+      await r.repos.vrRunRepo.updateStatus(id, status);
       await r.run(id);
-      expect(r.events.map((e) => e.type)).toEqual([`${kind}-outcome`]);
+      expect(r.events.map((e) => e.type)).toEqual(['vr-outcome']);
       expect(r.visionCalls()).toBe(1);
     });
   }
+
+  test('a pin to a closed IB run is still taken in: no run-closed, the vision call happens', async () => {
+    const r = ivRouting({ fetchImpl: visionOf([TQ()]) });
+    const id = await r.ibRun();
+    await r.repos.ibRunRepo.updateStatus(id, 'closed', null);
+    await r.run(id);
+    expect(r.events.map((e) => e.type)).toEqual(['ib-outcome']);
+    expect(r.visionCalls()).toBe(1);
+  });
 
   test('Telegram: a pinned photo of a closed run is answered in en and ko, nothing stored', async () => {
     for (const lang of ['en', 'ko'] as const) {

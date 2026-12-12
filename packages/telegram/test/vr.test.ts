@@ -54,6 +54,21 @@ describe('renderVrCycle', () => {
     expect(renderVrCycle({ ...VIEW, vKept: true }, 'en')[0]).toContain('V kept from the last cycle: the formula gave zero or less.')
   })
 
+  test('a short cycle and a re-anchored one say when the next is due, after the books and before the ladder', () => {
+    const short = renderVrCycle({ ...VIEW, schedule: { kind: 'short', nextDueOn: '2027-01-04' } }, 'en')[0]!
+    expect(short).toContain('Deposit booked for this cycle: $250.00\nThis cycle is short: the next one is due on 2027-01-04, on the original schedule.\nBuy 3 rungs')
+    const moved = renderVrCycle({ ...VIEW, vKept: true, schedule: { kind: 'reanchored', nextDueOn: '2027-01-18' } }, 'en')[0]!
+    expect(moved).toContain('V kept from the last cycle: the formula gave zero or less.\nThe schedule restarted today; the next cycle is due on 2027-01-18.\nBuy 3 rungs')
+    expect(short).not.toContain('restarted')
+    expect(moved).not.toContain('short')
+    for (const schedule of [null, undefined]) expect(renderVrCycle({ ...VIEW, schedule }, 'en')).toEqual([EN_CYCLE])
+    for (const kind of ['short', 'reanchored'] as const) {
+      const ko = renderVrCycle({ ...VIEW, schedule: { kind, nextDueOn: '2027-01-04' } }, 'ko')[0]!
+      expect(ko).toContain('2027-01-04')
+      expect(ko).not.toContain('{')
+    }
+  })
+
   test('the instruction replaces the ladder when the run holds no shares', () => {
     const text = renderVrCycle({ ...VIEW, shares: 0, buy: [], sell: [], instruction: { shares: 100, targetCents: 520943 } }, 'en')[0]!
     expect(text).toContain('No shares held, so this cycle has no ladder.')
@@ -114,6 +129,21 @@ describe('the small VR messages', () => {
       .toBe('VR run #100001 TQQQ\nShares: 0  Pool: $10000.00\nNo cycle yet')
     expect(renderVrStatus({ ...base, poolCents: -1234 }, 'en')).toContain('Pool: -$12.34')
     expect(renderVrStatus(base, 'ko')).toContain('VR 런 #100001 TQQQ')
+  })
+
+  test('renderVrStatus marks a paused run and counts waiting fills', () => {
+    const base = { runId: 100001, ticker: 'TQQQ', shares: 177, poolCents: 80000, vCents: 935000, bandMinCents: 794750, bandMaxCents: 1075250 }
+    expect(renderVrStatus({ ...base, paused: true, waiting: 2 }, 'en'))
+      .toBe('VR run #100001 TQQQ\nPaused.\nShares: 177  Pool: $800.00\nV: $9350.00  Band: $7947.50 – $10752.50\nFills waiting to be confirmed: 2')
+    expect(renderVrStatus({ ...base, waiting: 0 }, 'en')).not.toContain('waiting')
+    expect(renderVrStatus({ ...base, paused: true, waiting: 2 }, 'ko')).toContain('일시정지')
+  })
+
+  test('renderVrOrders prints the held line and the buy instruction', () => {
+    expect(renderVrOrders({ runId: 100001, ticker: 'TQQQ', buy: [], sell: SELL, held: true }, 'en').split('\n').slice(0, 2))
+      .toEqual(['VR run #100001 TQQQ', 'Held for a split: answer it on the run page before using these orders.'])
+    expect(renderVrOrders({ runId: 100001, ticker: 'TQQQ', buy: [], sell: [], instruction: { shares: 187, targetCents: 935000, lastClose: 500000n } }, 'en'))
+      .toBe('VR run #100001 TQQQ\nBuy 187 sh (target $9350.00 ÷ last close). Order type is your choice.')
   })
 
   test('renderVrOrders, uniform and mixed, and an empty side is left out', () => {

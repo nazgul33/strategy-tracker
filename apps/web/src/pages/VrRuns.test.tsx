@@ -100,6 +100,16 @@ describe('VrRunsPage', () => {
     expect(cells(fresh)).toEqual(['SOXL freshSOXL', 'Paused', '0', '$5,000.00', '—', '—', '']);
   });
 
+  it('a negative Pool cell is warned', async () => {
+    list.body = [{ ...VR_SUMMARY, poolCents: -1_230 }, VR_SUMMARY_FRESH];
+    await render();
+    const [first, second] = [...container.querySelectorAll('tbody tr')];
+    const pool = (row: Element) => row.querySelectorAll('td')[3]!;
+    expect(pool(first!).textContent).toBe('-$12.30');
+    expect(pool(first!).className).toContain('text-warning');
+    expect(pool(second!).className).not.toContain('text-warning');
+  });
+
   it('shows the number waiting per run, linked to its Pending tab, and nothing when 0', async () => {
     list.body = [{ ...VR_SUMMARY, pendingCount: 3 }, VR_SUMMARY_FRESH];
     await render();
@@ -111,6 +121,19 @@ describe('VrRunsPage', () => {
     expect(second!.querySelector('a[href*="tab=pending"]')).toBeNull();
     const heads = [...container.querySelectorAll('thead th')];
     expect(heads.at(-1)!.textContent).toBe('Waiting');
+  });
+
+  it('in Korean the Waiting column reads as a count', async () => {
+    localStorage.setItem('st-lang', 'ko');
+    try {
+      const { LangProvider } = await import('../i18n');
+      await act(async () => root.render(d(LangProvider, null, d(VrRunsPage))));
+      await flush();
+      const heads = [...container.querySelectorAll('thead th')];
+      expect(heads.at(-1)!.textContent).toBe('대기 건수');
+    } finally {
+      localStorage.removeItem('st-lang');
+    }
   });
 
   it('shows the empty note', async () => {

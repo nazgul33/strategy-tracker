@@ -1,5 +1,6 @@
 import { DomainError, type ISODate } from '@st/core'
 import { t, type Lang } from '@st/telegram/i18n'
+import { buildSplitHoldKeyboard } from '@st/telegram'
 import { renderSplitHoldFigures } from '@st/telegram/split-holds'
 import { answerSplit, findSplitRun, splitView, type SplitAnswerRepos, type SplitRunRef } from '../domain/run-split-answer'
 import { storedAnswerText } from './split-hold-text'
@@ -8,7 +9,7 @@ export interface SplitHoldActionDeps {
   repos: SplitAnswerRepos
   /** A press only ever comes from one of them. */
   allowedChatIds: string[]
-  send: (chatId: string, text: string) => Promise<void>
+  send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
   lang: Lang
   today: () => ISODate
   /** What follows a stored answer (the day's orders of the run); left out, nothing does. A throw is logged and the reply stands. */
@@ -26,6 +27,8 @@ export function lateAfterSplitAnswer(): { run: (runId: number) => Promise<void>;
   return { run: (runId) => ready.then((f) => f(runId)), ready: (f) => resolve(f) }
 }
 
+/** The format before the cash in lieu was part of the data: a press of it is answered as out of date. */
+const OLD_CONFIRM = /^sp:c:[1-9]\d*:\d{4}-\d{2}-\d{2}$/
 const PRESS = /^sp:(?:(c):(\d+):(\d{4}-\d{2}-\d{2}):(\d{1,15})|(n):(\d+):(\d{4}-\d{2}-\d{2}))$/
 
 export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(chatId: string, cbData: string): Promise<void> } {
@@ -38,7 +41,7 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
   }
 
   /** The reply to a press, and whether it stored an answer. Never throws. */
-  async function answer(runId: number, day: ISODate, confirmedCash: number | null): Promise<{ text: string; stored: boolean }> {
+  async function answer(runId: number, day: ISODate, confirmedCash: number | null): Promise<{ text: string; stored: boolean; extra?: Record<string, unknown> }> {
     let run: SplitRunRef | null = null
     try {
       run = await findSplitRun(repos, runId)
@@ -47,7 +50,11 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
       if (view.hold === null || view.hold.effectiveOn !== day || view.prefill === null) return { text: await settled(run, day), stored: false }
       const { sharesBefore, sharesAfter, cashInLieuCents } = view.prefill
       if (confirmedCash !== null && sharesAfter !== null && cashInLieuCents !== null && confirmedCash !== cashInLieuCents) {
-        return { text: `${t('split-hold-stale', lang)}\n${renderSplitHoldFigures({ sharesBefore, sharesAfter, cashInLieuCents }, lang)}`, stored: false }
+        const labels = { confirm: t('split-hold-btn-confirm', lang), none: t('split-hold-btn-none', lang) }
+        return {
+          text: `${t('split-hold-stale', lang)}\n${renderSplitHoldFigures({ sharesBefore, sharesAfter, cashInLieuCents }, lang)}`, stored: false,
+          extra: { reply_markup: buildSplitHoldKeyboard(run.id, day, cashInLieuCents, labels) },
+        }
       }
       const input = { effectiveOn: day, sharesBefore: view.prefill.sharesBefore }
       const row = await answerSplit(repos, run, confirmedCash === null ? { ...input, kind: 'none' } : { ...input, kind: 'confirmed', cashInLieuCents: confirmedCash }, deps.today())
@@ -69,13 +76,18 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
 
   // The reply is sent outside the answer's error handling: a reply that cannot be sent is thrown to the bot, not followed by a second line.
   async function onSplitHold(chatId: string, cbData: string): Promise<void> {
+    if (OLD_CONFIRM.test(cbData) && deps.allowedChatIds.includes(chatId)) {
+      await deps.send(chatId, t('split-hold-stale', lang))
+      return
+    }
     const m = PRESS.exec(cbData)
     if (!m || !deps.allowedChatIds.includes(chatId)) return
     const confirm = m[1] === 'c'
     const runId = Number(confirm ? m[2] : m[6])
     if (!Number.isSafeInteger(runId) || runId < 1) return
-    const { text, stored } = await answer(runId, (confirm ? m[3] : m[7]) as ISODate, confirm ? Number(m[4]) : null)
-    await deps.send(chatId, text)
+    const { text, stored, extra } = await answer(runId, (confirm ? m[3] : m[7]) as ISODate, confirm ? Number(m[4]) : null)
+    if (extra === undefined) await deps.send(chatId, text)
+    else await deps.send(chatId, text, extra)
     if (!stored || deps.afterSplitAnswer === undefined) return
     try {
       await deps.afterSplitAnswer(runId)

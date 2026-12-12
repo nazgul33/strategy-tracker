@@ -42,22 +42,29 @@ export interface VrCycleRepo {
   /** Ascending seq. */
   listForRun(runId: number): Promise<VrCycleRow[]>
   latest(runId: number): Promise<VrCycleRow | null>
-  /** One transaction: the cycle row, then the deposit move carrying its id. */
-  open(cycle: NewVrCycle, deposit: Omit<NewVrCashMove, 'cycleId'> | null): Promise<number>
+  /** One transaction: the cycle row, then the deposit move carrying its id. Answers the inserted row. */
+  open(cycle: NewVrCycle, deposit: Omit<NewVrCashMove, 'cycleId'> | null): Promise<VrCycleRow>
 }
 
 export interface VrFillRow {
   id: number; runId: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; source: 'manual' | 'capture'
-  orderPrice: bigint | null    // read from the screenshot; null for a typed fill or a view without one
+  orderPrice: bigint | null    // read from the screenshot or typed; null when none was read or typed
+  orderType: string | null      // the screenshot's order type (주문구분), as read; null for a typed fill or a view without the column
+  orderedShares: number | null  // the screenshot's order quantity (주문수량), not the executed shares
+  orderTime: string | null      // the screenshot's order time (주문시간) as HH:MM:SS
   createdAt: string
 }
-export type NewVrFill = Omit<VrFillRow, 'id' | 'createdAt' | 'orderPrice'> & { orderPrice?: bigint | null }
-export type VrFillPatch = Pick<VrFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'>
+/** The identity fields are null when absent. */
+export type NewVrFill = Omit<VrFillRow, 'id' | 'createdAt' | 'orderPrice' | 'orderType' | 'orderedShares' | 'orderTime'>
+  & { orderPrice?: bigint | null; orderType?: string | null; orderedShares?: number | null; orderTime?: string | null }
+/** `orderPrice` absent keeps the stored one (null clears it). */
+export type VrFillPatch = Pick<VrFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'> & { orderPrice?: bigint | null }
 export interface VrFillRepo {
   /** Ascending filledOn, then id. */
   listForRun(runId: number): Promise<VrFillRow[]>
   get(runId: number, id: number): Promise<VrFillRow | null>
-  insert(f: NewVrFill): Promise<number>
+  /** With `idem`, the key row is written in the same transaction as the fill. */
+  insert(f: NewVrFill, idem?: VrIdempotencyWrite): Promise<number>
   update(runId: number, id: number, patch: VrFillPatch): Promise<void>
   deleteById(runId: number, id: number): Promise<void>
 }
@@ -67,7 +74,8 @@ export interface VrCashRepo {
   /** Ascending movedOn, then id. */
   listForRun(runId: number): Promise<VrCashMoveRow[]>
   get(runId: number, id: number): Promise<VrCashMoveRow | null>
-  insert(m: NewVrCashMove): Promise<number>
+  /** With `idem`, the key row is written in the same transaction as the movement. */
+  insert(m: NewVrCashMove, idem?: VrIdempotencyWrite): Promise<number>
   update(runId: number, id: number, patch: VrCashPatch): Promise<void>
   deleteById(runId: number, id: number): Promise<void>
 }
@@ -79,26 +87,86 @@ export interface VrPendingRow {
   filledOn: ISODate; dateRead: boolean   // false = the screenshot had no date and the reading day was used
   dupPrice: bigint | null       // price of the booked, waiting or rejected entry, or another row of the same screenshot, this may duplicate
   orderPrice: bigint | null     // read from the screenshot; null when the view has none or showed 0
+  orderType: string | null      // identity fields as on VrFillRow; null when the view has no such column
+  orderedShares: number | null
+  orderTime: string | null
   status: VrPendingStatus; createdAt: string
 }
-export type NewVrPending = Omit<VrPendingRow, 'id' | 'status' | 'createdAt'>
-export type VrPendingPatch = Pick<VrPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'>
+/** The identity fields are null when absent. */
+export type NewVrPending = Omit<VrPendingRow, 'id' | 'status' | 'createdAt' | 'orderType' | 'orderedShares' | 'orderTime'>
+  & { orderType?: string | null; orderedShares?: number | null; orderTime?: string | null }
+/** `orderPrice` absent keeps the stored one (null clears it); `dateRead` absent keeps the stored flag. */
+export type VrPendingPatch = Pick<VrPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'> & { orderPrice?: bigint | null; dateRead?: boolean }
+/** `confirmReplacing` found a row no longer pending or a fill gone: nothing was written. */
+export class VrPendingChangedError extends Error {
+  constructor() {
+    super('vr pending changed')
+    this.name = 'VrPendingChangedError'
+  }
+}
+export interface VrConfirmReplacing { runId: number; rowIds: number[]; deleteFillIds: number[]; fills: NewVrFill[] }
 export interface VrPendingRepo {
   /** Ascending filledOn, then id; every status when omitted. */
   listForRun(runId: number, status?: VrPendingStatus): Promise<VrPendingRow[]>
   get(runId: number, id: number): Promise<VrPendingRow | null>
   insertMany(rows: NewVrPending[]): Promise<number[]>
+  /** One transaction: the waiting rows, then the shown records (a record with `pendingIndex` points at `rows[pendingIndex]`); the ids of the rows. An index outside `rows` throws and writes nothing. */
+  insertCapture(rows: NewVrPending[], shown: VrCaptureShown[]): Promise<number[]>
   /** Only a row still pending; false otherwise. */
   update(runId: number, id: number, patch: VrPendingPatch): Promise<boolean>
   /** One transaction: mark the row confirmed if still pending, then insert the fill. The fill id, or null (nothing written) when the row was not pending. */
   confirm(runId: number, id: number, fill: NewVrFill): Promise<number | null>
+  /** One transaction: mark every row confirmed, delete the fills `deleteFillIds` names (of this run only), insert the fills. VrPendingChangedError (nothing written) when a row is not pending or a fill is gone. */
+  confirmReplacing(input: VrConfirmReplacing): Promise<void>
   /** Only a row still pending. */
   reject(runId: number, id: number): Promise<boolean>
   countPending(runId: number): Promise<number>
   hasPendingForCapture(captureId: number): Promise<boolean>
-  hasConfirmedForCapture(captureId: number): Promise<boolean>
   /** A row of the capture in any status. */
   hasAnyForCapture(captureId: number): Promise<boolean>
 }
 
-export interface VrRepos { vrRunRepo: VrRunRepo; vrCycleRepo: VrCycleRepo; vrFillRepo: VrFillRepo; vrCashRepo: VrCashRepo; vrPendingRepo: VrPendingRepo }
+/** What a screenshot showed on a day and side: a booked fill (`fillId`) or a waiting, confirmed or rejected row (`pendingId`); `updates` marks a row that updates the entry it points at (more of the same order executed). */
+export interface VrShownRow {
+  captureId: number; runId: number; filledOn: ISODate; side: 'buy' | 'sell'
+  fillId: number | null; pendingId: number | null; updates: boolean
+}
+/** `fillId`, `pendingId` and `updates` absent are null, null and false. */
+export type NewVrShown = Omit<VrShownRow, 'fillId' | 'pendingId' | 'updates'> & { fillId?: number | null; pendingId?: number | null; updates?: boolean }
+/** A shown record of `insertCapture`: `pendingIndex` points at a row of the same insert and wins over `pendingId`. */
+export type VrCaptureShown = NewVrShown & { pendingIndex?: number }
+export interface VrCaptureShownRepo {
+  insertMany(rows: NewVrShown[]): Promise<void>
+  /** Ascending filledOn, then id; only days on or after `from` when given. */
+  listForRun(runId: number, from?: ISODate): Promise<VrShownRow[]>
+}
+
+/**
+ * The settings key that holds the highest `captures.id` at the first start after shown records were kept: a (day, side) whose newest
+ * screenshot is at or below it was read without them, so Confirm all books its rows and replaces nothing there.
+ */
+export const VR_SHOWN_FROM = 'vrShownFrom'
+
+/** The once-a-day messages a VR run sends: the held day, the split-held day and the cycle message. */
+export type VrDayNoticeKind = 'vr-held' | 'vr-split-held' | 'vr-cycle'
+export interface VrDayNoticeRepo {
+  has(runId: number, day: ISODate, kind: VrDayNoticeKind): Promise<boolean>
+  /** A second put of the same (run, day, kind) is ignored. */
+  put(runId: number, day: ISODate, kind: VrDayNoticeKind): Promise<void>
+  /** Removes the row of the (run, day, kind), if there is one: a notice claimed by a put whose send recorded nothing. */
+  drop(runId: number, day: ISODate, kind: VrDayNoticeKind): Promise<void>
+}
+
+/** The key a keyed POST stores with its entry. */
+export interface VrIdempotencyWrite { key: string; route: 'fill' | 'cash'; bodyHash: string }
+export interface VrIdempotencyRow { route: 'fill' | 'cash'; bodyHash: string; entityId: number; createdAt: Date }
+export interface VrIdempotencyRepo {
+  get(runId: number, key: string): Promise<VrIdempotencyRow | null>
+  /** Deletes every key stored before `olderThan`, of every run; the number deleted. */
+  sweep(olderThan: Date): Promise<number>
+}
+
+export interface VrRepos {
+  vrRunRepo: VrRunRepo; vrCycleRepo: VrCycleRepo; vrFillRepo: VrFillRepo; vrCashRepo: VrCashRepo; vrPendingRepo: VrPendingRepo
+  vrDayNoticeRepo: VrDayNoticeRepo; vrIdempotencyRepo: VrIdempotencyRepo; vrCaptureShownRepo: VrCaptureShownRepo
+}

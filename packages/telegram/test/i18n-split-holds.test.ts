@@ -11,6 +11,7 @@ describe('the split hold texts', () => {
       'split-hold-already', 'split-hold-answered', 'split-hold-answered-auto-unknown', 'split-hold-answered-none', 'split-hold-answered-none-unknown', 'split-hold-auto-line', 'split-hold-btn-confirm', 'split-hold-btn-none',
       'split-hold-digest-line', 'split-hold-failed', 'split-hold-figures', 'split-hold-fills-after', 'split-hold-question', 'split-hold-question-no-ratio', 'split-hold-ratio-needed', 'split-hold-ratio-unknown', 'split-hold-source-calendar',
       'split-hold-source-owner', 'split-hold-source-provider', 'split-hold-stale', 'split-hold-status-line',
+      'split-hold-taken-back', 'split-notice-none-new',
       'split-recorded-answer-differs', 'split-recorded-answered', 'split-recorded-held', 'split-recorded-no-split',
     ])
     for (const [key, entry] of Object.entries(SPLIT_HOLD_CATALOG)) {

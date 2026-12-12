@@ -66,7 +66,7 @@ export function VrRunsPage() {
                   </Td>
                   <Td><RunStatusCell id={r.id} status={r.status} splitHold={r.splitHold} /></Td>
                   <Td className="text-right tabular-nums">{r.shares}</Td>
-                  <Td className="text-right tabular-nums">{centsUsd(r.poolCents)}</Td>
+                  <Td className={`text-right tabular-nums${r.poolCents < 0 ? ' text-warning' : ''}`}>{centsUsd(r.poolCents)}</Td>
                   <Td className="text-right tabular-nums">{centsUsd(r.vCents)}</Td>
                   <Td className="text-right tabular-nums">{centsUsd(r.valueCents)}</Td>
                   <Td className="text-right tabular-nums">

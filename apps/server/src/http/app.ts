@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import type { ISODate } from '@st/core'
 import type { RepoSurface } from '../domain/booking'
 import type { CaptureChoiceRepo } from '../domain/capture-choice'
 import type { PoolBucketRepo } from '../domain/pool-edit'
@@ -25,6 +26,8 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
     oldestDate(ticker: string): Promise<string | null>
     /** The newest stored day of the ticker, null when it has none. */
     latestDate(ticker: string): Promise<string | null>
+    /** The newest stored day of the ticker with its close, null when it has none. */
+    latestClose(ticker: string): Promise<{ tradeDate: ISODate; close: bigint } | null>
     /** Inserts the finished days that are not stored, never updates one; answers the dates inserted, ascending. */
     insertMissingCloses(ticker: string, rows: { date: string; close: bigint; high: bigint | null }[]): Promise<string[]>
   }
@@ -106,6 +109,10 @@ export function jsonBig(x: unknown): unknown {
 export function createApp(deps: HttpDeps): Hono {
   const app = new Hono()
   app.use('*', authMiddleware(deps.sessionSecret))
+  app.onError((e, c) => {
+    console.error('unhandled request error:', c.req.method, c.req.path, String(e))
+    return c.json({ error: 'internal' }, 500)
+  })
   app.post('/api/login', async (c) => {
     const body = await c.req.json().catch(() => ({}))
     if (!body || body.password !== deps.password) {

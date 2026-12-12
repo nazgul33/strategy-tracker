@@ -68,7 +68,7 @@ export function makeStatusHandlers(deps: CaptureDeps, lang: Lang) {
         blocks.push([header, ...byRun.get(runId)!].join('\n'));
       }
     }
-    blocks.push(...(await vrOrdersBlocks(deps.repos, lang)));
+    blocks.push(...(await vrOrdersBlocks(deps.repos, lang, date)));
     blocks.push(...(await ibOrdersBlocks(deps.repos, lang, date, orderDay(nyNowOf(deps)))));
     if (blocks.length === 0) {
       await deps.send(chatId, t('no-orders', lang, { date }));

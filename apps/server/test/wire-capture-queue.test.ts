@@ -123,3 +123,47 @@ describe('asking', () => {
     expect(a.choices[0]!.createdAt).toBe('2026-11-11 16:00:00');
   });
 });
+
+describe('the parked-question reminder', () => {
+  test('remindParked sends an un-asked question with its buttons and marks it asked', async () => {
+    const a = await asker({ chats: ['777'] });
+    await a.repos.captureChoiceRepo.park({ chatId: '777', messageId: 42, pinnedRunId: null, image: { base64: PNG_B64, mime: 'image/png' }, receivedOn: '2026-11-10' });
+    expect(a.choices[0]!.askedAt).toBeNull();
+    await a.handlers.remindParked();
+    expect(a.sent).toEqual([{
+      chatId: '777',
+      text: QUESTION_EN,
+      extra: {
+        reply_markup: buildChoiceKeyboard('1', LABELS_EN),
+        reply_parameters: { message_id: 42, allow_sending_without_reply: true },
+      },
+    }]);
+    expect(a.choices[0]!.askedAt).not.toBeNull();
+  });
+
+  test('remindParked re-sends the open question with its buttons when it was asked already', async () => {
+    const a = await asker({ chats: ['777'] });
+    await a.photo(42);
+    a.sent.length = 0;
+    await a.handlers.remindParked();
+    expect(a.sent).toEqual([{
+      chatId: '777',
+      text: t('capture-choice-first', 'en'),
+      extra: {
+        reply_markup: buildChoiceKeyboard('1', LABELS_EN),
+        reply_parameters: { message_id: 42, allow_sending_without_reply: true },
+      },
+    }]);
+  });
+
+  test('remindParked says nothing when no question is open, and a send that fails does not throw', async () => {
+    const a = await asker({ chats: ['777', '888'] });
+    await a.handlers.remindParked();
+    expect(a.sent).toEqual([]);
+    await a.photo(42, '888');
+    a.sent.length = 0;
+    a.fail.next = Infinity;
+    await silenced(() => a.handlers.remindParked());
+    expect(a.sent).toEqual([]);
+  });
+});
