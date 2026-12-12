@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import type { RunStatus } from '../api';
 import { BucketBoard } from '../components/BucketBoard';
-import { useAsync, useMounted } from '../components/hooks';
+import { useAsync, useMounted, useRefreshOnFocus } from '../components/hooks';
 import { PriceChart } from '../components/PriceChart';
 import { RecalcResultModal, type RecalcResult } from '../components/RecalcSummary';
 import { EditRunModal } from '../components/forms/EditRunModal';
@@ -40,6 +40,8 @@ export function RunDetailPage({
   // Owned here, not inside the table: switching tabs remounts the pending
   // panel, and a warning the operator has not dismissed must survive that.
   const keepNotices = useKeepNotices();
+  // A pool, gap or fill changed in another tab shows when this one is looked at again.
+  useRefreshOnFocus(() => void reload());
 
   const [tab, setTab] = useState<RunTab>(initialTab ?? 'orders');
   // Only the deep-linked visit highlights; the first tab switch drops it for good.
@@ -201,6 +203,7 @@ export function RunDetailPage({
           runClosed={runClosed}
           onClose={() => setShowPool(false)}
           onSaved={() => void reload()}
+          onStale={() => void reload()}
         />
       )}
       {addFill.open && (

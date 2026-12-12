@@ -199,7 +199,7 @@ describe('DELETE /api/runs/:id/split-answers/:answerId', () => {
   test('409 split-answer-used after a pool edit or a change of the books since the answer', async () => {
     const m = await mrWorld()
     const { body } = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
-    await m.call('POST', `/runs/${m.runId}/pool`, { amountCents: 1_005_000 })
+    await m.call('POST', `/runs/${m.runId}/pool`, { amountCents: 1_005_000, fromPoolCents: 1_000_000 })
     expect(await m.call('DELETE', `/runs/${m.runId}/split-answers/${body.answer.id}`)).toEqual({ status: 409, body: { error: 'split-answer-used' } })
     const n = await mrWorld()
     const posted = await n.call('POST', `/runs/${n.runId}/split-answers`, confirm)

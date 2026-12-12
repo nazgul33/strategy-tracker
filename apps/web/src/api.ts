@@ -55,7 +55,8 @@ export interface Api {
   getRun(id: number): Promise<RunDetailDto>;
   setRunStatus(id: number, status: RunStatus): Promise<void>;
   bulkSetRunStatus(ids: number[], status: RunStatus): Promise<number>;
-  setPool(id: number, amountCents: number): Promise<void>;
+  /** Sets the pool to `amountCents` if it still is `fromPoolCents`; a pool changed meanwhile is a 409 `pool-changed` (its body carries `poolCents`). */
+  setPool(id: number, amountCents: number, fromPoolCents: number): Promise<void>;
   setGaps(id: number, input: { buyGapPpm: number; sellGapPpm: number; cutLossPpm: number }): Promise<void>;
   priceHistory(id: number, start?: string, to?: string): Promise<PriceHistoryDto>;
   listOrders(id: number, date?: string): Promise<OrderDto[]>;
@@ -146,7 +147,7 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
     setRunStatus: (id, status) => send<{ ok: true }>('PATCH', `/api/runs/${id}`, { status }).then(() => undefined),
     bulkSetRunStatus: (ids, status) =>
       send<{ updated: number }>('POST', '/api/runs/bulk-status', { ids, status }).then((r) => r.updated),
-    setPool: (id, amountCents) => send<{ ok: true }>('POST', `/api/runs/${id}/pool`, { amountCents }).then(() => undefined),
+    setPool: (id, amountCents, fromPoolCents) => send<{ ok: true }>('POST', `/api/runs/${id}/pool`, { amountCents, fromPoolCents }).then(() => undefined),
     setGaps: (id, input) => send<{ ok: true }>('POST', `/api/runs/${id}/gaps`, input).then(() => undefined),
     priceHistory: (id, start, to) => {
       const q = new URLSearchParams();

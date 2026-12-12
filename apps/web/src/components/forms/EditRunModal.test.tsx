@@ -2,6 +2,7 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { inputByTestId, setInputValue } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { goOffline } from '../../testing/offline';
@@ -39,19 +40,6 @@ const BUCKETS: BucketDto[] = [
 
 let calls: FetchCalls;
 let saved = 0;
-
-function setInputValue(el: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
-  setter.call(el, value);
-  el.dispatchEvent(new Event('input', { bubbles: true }));
-  el.dispatchEvent(new Event('change', { bubbles: true }));
-}
-
-function inputByTestId(id: string): HTMLInputElement {
-  const el = document.querySelector(`[data-testid="${id}"]`);
-  if (!el || !(el instanceof HTMLInputElement)) throw new Error(`input [${id}] not found`);
-  return el;
-}
 
 function saveButton(): HTMLButtonElement {
   const btn = document.querySelector('[data-testid="runSaveBtn"]');
@@ -103,6 +91,7 @@ describe('EditRunModal cut-loss', () => {
           onSaved: () => {
             saved += 1;
           },
+          onStale: () => undefined,
         }),
       );
     });
@@ -128,9 +117,10 @@ describe('EditRunModal cut-loss', () => {
     expect(inputByTestId('gapSellInput').value).toBe('1');
     expect(inputByTestId('cutLossInput').value).toBe('3.5');
 
+    await type('gapSellInput', '1.5'); // one changed field sends all three
     await save();
     const gaps = calls.find((c) => c.url.includes('/gaps'));
-    expect(gaps!.body).toEqual({ buyGapPpm: 25_000, sellGapPpm: 10_000, cutLossPpm: 35_000 });
+    expect(gaps!.body).toEqual({ buyGapPpm: 25_000, sellGapPpm: 15_000, cutLossPpm: 35_000 });
     expect(saved).toBe(1);
   });
 
@@ -138,9 +128,10 @@ describe('EditRunModal cut-loss', () => {
     await render({ initialCutLossPpm: 0 });
     expect(inputByTestId('cutLossInput').value).toBe('');
 
+    await type('gapBuyInput', '3');
     await save();
     const gaps = calls.find((c) => c.url.includes('/gaps'));
-    expect(gaps!.body).toEqual({ buyGapPpm: 25_000, sellGapPpm: 10_000, cutLossPpm: 0 });
+    expect(gaps!.body).toEqual({ buyGapPpm: 30_000, sellGapPpm: 10_000, cutLossPpm: 0 });
   });
 
   it('saves an edited cut-loss as ppm', async () => {
@@ -258,6 +249,7 @@ describe('EditRunModal cut-loss', () => {
             onSaved: () => {
               saved += 1;
             },
+            onStale: () => undefined,
           }),
       );
     }
@@ -280,6 +272,7 @@ describe('EditRunModal cut-loss', () => {
     restoreFetch();
     calls = installFetchStub([{ method: 'POST', url: '', status: 422, json: { error: 'invalid-body' } }]);
     await render();
+    await type('gapBuyInput', '3');
     await save();
     expect(alertText()).toBe('gap update failed (invalid-body)');
     expect(saved).toBe(0);
@@ -287,6 +280,7 @@ describe('EditRunModal cut-loss', () => {
 
   it('a save with the server unreachable is worded', async () => {
     await render();
+    await type('gapBuyInput', '3');
     goOffline('POST');
     await save();
     expect(alertText()).toBe('Could not reach the server. Check the connection and try again.');

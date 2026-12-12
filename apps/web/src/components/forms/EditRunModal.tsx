@@ -1,18 +1,22 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api, ApiError, usdToCents } from '../../api';
 import type { BucketDto } from '../../api';
 import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
 import { cutLossToPpm, gapToPpm, isCutLossText, isGapText, ppmToPercentText } from '../../gaps';
-import { priceUsd } from '../../format';
+import { centsToUsdText, priceUsd } from '../../format';
 import { stopCheckUnavailable, underwaterStopCount } from '../../cutloss';
 import { poolAfterTopUp } from '../../viewmodels';
 import { Button, ErrorNote, Field, Input, Modal } from '../ui';
 
 // Combined run edit: pool top-up + buy/sell price gaps + cut-loss, one Save.
 // The pool field is a top-up (the endpoint sets an absolute amount, so we send
-// current + addition); the gap and cut-loss fields are percent text in, integer
-// ppm out (blank = 0 = strategy default / off). A new cut-loss can put the stop
+// the pool the dialog opened with + addition, and that pool as `fromPoolCents`: a pool
+// changed since is refused 409 `pool-changed`, worded here, re-read through `onStale`,
+// the typed amount kept). A save whose pool step succeeded and whose gaps step failed
+// sends only the gaps on retry; the gaps are sent only when one of the three fields
+// differs from what the dialog loaded. The gap and cut-loss fields are percent text in,
+// integer ppm out (blank = 0 = strategy default / off). A new cut-loss can put the stop
 // above the market for buckets already down; that is warned about (from the
 // held buckets and latest close passed in), never blocked.
 export function EditRunModal({
@@ -26,6 +30,7 @@ export function EditRunModal({
   runClosed = false,
   onClose,
   onSaved,
+  onStale,
 }: {
   runId: number;
   poolCents: number;
@@ -39,6 +44,8 @@ export function EditRunModal({
   runClosed?: boolean;
   onClose: () => void;
   onSaved: () => void;
+  /** The pool changed since the dialog opened, or a step saved before another failed: the host re-reads the run. */
+  onStale: () => void;
 }) {
   const t = useT();
   const [amount, setAmount] = useState('');
@@ -49,6 +56,15 @@ export function EditRunModal({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
+  // The pool the top-up is added to and compared against on the server; a refusal moves it to the pool now.
+  const [fromPool, setFromPool] = useState(poolCents);
+  const [poolSaved, setPoolSaved] = useState(false);
+  const [sentNothing, setSentNothing] = useState(false);
+  const loaded = useRef({
+    buy: ppmToPercentText(initialBuyPpm),
+    sell: ppmToPercentText(initialSellPpm),
+    cutLoss: ppmToPercentText(initialCutLossPpm, 1),
+  }).current;
 
   const cutLossValid = cutLoss === '' || isCutLossText(cutLoss);
   const gapsValid = (buyGap === '' || isGapText(buyGap)) && (sellGap === '' || isGapText(sellGap)) && cutLossValid;
@@ -56,32 +72,57 @@ export function EditRunModal({
   const underwater = underwaterStopCount(buckets, cutLossPpm, latestClose);
   const closeUnknown = stopCheckUnavailable(buckets, cutLossPpm, latestClose);
 
+  const gapsChanged = buyGap !== loaded.buy || sellGap !== loaded.sell || cutLoss !== loaded.cutLoss;
+  // A save with no top-up and the gaps as loaded sends nothing: it says so, and it is not a save.
+  const nothingChanged = sentNothing && !gapsChanged && (runClosed || poolSaved || amount === '');
+
   const submit = async () => {
     if (busy || !gapsValid) return;
     let total: number | null = null;
-    if (!runClosed && amount !== '') {
+    if (!runClosed && !poolSaved && amount !== '') {
       const add = usdToCents(amount);
-      total = add === null ? null : poolAfterTopUp(poolCents, add);
+      total = add === null ? null : poolAfterTopUp(fromPool, add);
       if (total === null) {
         setFieldError(t('poolInvalidAmount'));
         return;
       }
     }
+    if (total === null && !gapsChanged && !poolSaved) {
+      setSentNothing(true);
+      return;
+    }
+    setSentNothing(false);
     setBusy(true);
     setSubmitError(null);
+    let poolDone = false;
     try {
-      if (total !== null) await api.setPool(runId, total);
-      await api.setGaps(runId, {
-        buyGapPpm: gapToPpm(buyGap),
-        sellGapPpm: gapToPpm(sellGap),
-        cutLossPpm,
-      });
+      if (total !== null) {
+        try {
+          await api.setPool(runId, total, fromPool);
+          poolDone = true;
+          setPoolSaved(true);
+        } catch (err) {
+          const now = err instanceof ApiError && err.code === 'pool-changed' ? err.body.poolCents : null;
+          if (typeof now === 'number' && Number.isInteger(now)) {
+            setFromPool(now);
+            setSubmitError(t('poolChanged', { pool: centsToUsdText(now) }));
+            onStale();
+          } else setSubmitError(errorText(err, t));
+          return;
+        }
+      }
+      if (gapsChanged) {
+        try {
+          await api.setGaps(runId, { buyGapPpm: gapToPpm(buyGap), sellGapPpm: gapToPpm(sellGap), cutLossPpm });
+        } catch (err) {
+          if (err instanceof ApiError && err.code !== 'run-closed') setSubmitError(`${t('runDetail.gapSaveFailed')} (${err.code})`);
+          else setSubmitError(errorText(err, t));
+          if (poolDone) onStale();
+          return;
+        }
+      }
       setSaved(true);
       onSaved();
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'run-closed') setSubmitError(errorText(err, t));
-      else if (err instanceof ApiError) setSubmitError(`${t('runDetail.gapSaveFailed')} (${err.code})`);
-      else setSubmitError(errorText(err, t));
     } finally {
       setBusy(false);
     }
@@ -102,11 +143,17 @@ export function EditRunModal({
         <div className="space-y-3">
           {fieldError !== null && <ErrorNote message={fieldError} />}
           {submitError !== null && <ErrorNote message={submitError} />}
+          {nothingChanged && (
+            <div role="status" data-testid="poolNothingChanged" className="rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
+              {t('poolNothingChanged')}
+            </div>
+          )}
           {!runClosed && (
             <Field label={t('poolAddAmount')}>
               <Input
                 data-testid="poolTopupInput"
                 value={amount}
+                disabled={poolSaved}
                 onChange={(e) => {
                   setAmount(e.target.value);
                   setFieldError(null);

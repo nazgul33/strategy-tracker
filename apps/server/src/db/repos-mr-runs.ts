@@ -4,7 +4,7 @@ import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
 import { isDuplicateKey } from './duplicate-key'
 import { parseState, serializeState } from '../domain/state-json'
-import { MrNameTakenError, type NewOrder, type NewRun, type RunRepo, type RunRow, type RunStatus } from '../domain/repo-types'
+import { MrNameTakenError, type NewLedgerEntry, type NewOrder, type NewRun, type RunRepo, type RunRow, type RunStatus } from '../domain/repo-types'
 
 // Key order is the RunRow key order.
 const runColumns = {
@@ -93,10 +93,12 @@ export function getMrRunRepos(db: Db) {
         await saveStateWith(tx, runId, state)
       })
     },
-    async saveStateWithPool(runId: number, state: RunState, poolCents: number) {
+    async saveStateWithPool(runId: number, state: RunState, poolCents: number, ledgerEntry: NewLedgerEntry) {
       await db.transaction(async (tx) => {
         await tx.update(s.mrRuns).set({ poolCents }).where(eq(s.mrRuns.runId, runId))
         await saveStateWith(tx, runId, state)
+        await tx.insert(s.mrPoolEdits).values({ runId, poolCents })
+        await tx.insert(s.mrLedger).values(ledgerEntry)
       })
     },
     async loadState(runId: number): Promise<RunState> {

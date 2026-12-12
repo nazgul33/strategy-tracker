@@ -107,7 +107,7 @@ describe('http runs', () => {
     const auth = { Authorization: `Bearer ${token}` }
     const cr = await app.request('/api/runs', { method: 'POST', body: JSON.stringify({ name: 'r', ticker: 'A', costPpm: 0, poolCents: 100 }), headers: { 'content-type': 'application/json', ...auth } })
     const { id } = await cr.json()
-    const pr = await app.request(`/api/runs/${id}/pool`, { method: 'POST', body: JSON.stringify({ amountCents: 200 }), headers: { 'content-type': 'application/json', ...auth } })
+    const pr = await app.request(`/api/runs/${id}/pool`, { method: 'POST', body: JSON.stringify({ amountCents: 200, fromPoolCents: 100 }), headers: { 'content-type': 'application/json', ...auth } })
     expect(pr.status).toBe(200)
     const run = f.runs.find((x) => x.id === id)!
     expect(run.poolCents).toBe(200)
@@ -125,7 +125,7 @@ describe('http runs', () => {
     const before = await row()
     expect(before).toMatchObject({ cashCents: 850_000, valueCents: 850_000 })
 
-    const pr = await app.request(`/api/runs/${id}/pool`, { method: 'POST', body: JSON.stringify({ amountCents: 1_500_000 }), headers: { ...json, ...auth } })
+    const pr = await app.request(`/api/runs/${id}/pool`, { method: 'POST', body: JSON.stringify({ amountCents: 1_500_000, fromPoolCents: 1_000_000 }), headers: { ...json, ...auth } })
 
     expect(pr.status).toBe(200)
     expect(await pr.json()).toEqual({ ok: true })

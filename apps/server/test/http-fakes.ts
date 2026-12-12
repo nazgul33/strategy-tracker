@@ -1,6 +1,6 @@
 import { applyBuyFill, type RunState } from '@st/core'
 import type { HttpDeps, HttpRepoSurface } from '../src/http/app'
-import { MrNameTakenError, type DayRepoSurface, type NewOrder, type RunRow, type RunStatus } from '../src/domain/repo-types'
+import { MrNameTakenError, type DayRepoSurface, type NewLedgerEntry, type NewOrder, type RunRow, type RunStatus } from '../src/domain/repo-types'
 import type { PoolBucketRepo } from '../src/domain/pool-edit'
 import { fakeCorrectionRepo } from './fake-corrections'
 import { fakeSimRepo } from './fake-sim'
@@ -38,7 +38,9 @@ export function makeFakes() {
       await orderRepo.insertMany(os)
       await bucketRepo.saveState(runId, state)
     },
-    async saveStateWithPool(runId: number, state: RunState, poolCents: number) {
+    async saveStateWithPool(runId: number, state: RunState, poolCents: number, ledgerEntry: NewLedgerEntry) {
+      await poolEditRepo.insert({ runId, poolCents })
+      await ledgerRepo.insert(ledgerEntry)
       await bucketRepo.saveState(runId, state)
       await runRepo.updatePool(runId, poolCents)
     },

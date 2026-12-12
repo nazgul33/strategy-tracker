@@ -29,6 +29,7 @@ export type ApiErrorCode =
   | 'same-bucket'
   | 'move-planned-since'
   | 'run-closed'
+  | 'pool-changed'
   | 'choose-bucket'
   | 'fill-date-in-future'
   | 'invalid-fill-date'
