@@ -69,8 +69,11 @@ describe('VrPendingPanel guards', () => {
     await mount();
     confirm.status = 409;
     confirm.json = { error: 'vr-pending-changed' };
+    list.json = VR_PENDING.filter((r) => r.id !== 32);
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(4);
     await h.clickId('vrPendingConfirm-32');
     expect(byId('vrPendingPanelError')?.textContent).toContain('Nothing was booked.');
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(3);
   });
 
   it('a closed run shows only Reject', async () => {

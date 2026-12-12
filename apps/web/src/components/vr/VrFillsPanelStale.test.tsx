@@ -26,6 +26,7 @@ afterAll(() => {
 });
 
 const post = { method: 'POST' as const, url: '/fills', status: 201, json: { id: 13 } as unknown };
+const put = { method: 'PUT' as const, url: '/fills/', status: 204, json: undefined as unknown };
 const del = { method: 'DELETE' as const, url: '/fills/', status: 204, json: undefined as unknown };
 
 describe('VrFillsPanel stale dialogs', () => {
@@ -45,10 +46,12 @@ describe('VrFillsPanel stale dialogs', () => {
     post.status = 201;
     post.json = { id: 13 };
     del.status = 204;
+    put.status = 204;
     changed = 0;
     gets = 0;
     installFetchStub([
       post,
+      put,
       del,
       {
         url: '/fills',
@@ -89,6 +92,19 @@ describe('VrFillsPanel stale dialogs', () => {
     post.json = { error: 'fill-date-in-future' };
     await addFill();
     expect(h.dialogOpen()).toBe(true);
+    await h.click('Cancel');
+    expect(h.dialogOpen()).toBe(false);
+    expect(gets).toBe(2);
+    expect(changed).toBe(1);
+  });
+
+  it('a 404 on an edit then close triggers a second listFills', async () => {
+    put.status = 404;
+    put.json = { error: 'not found' };
+    await h.clickId('vrFillEdit-12');
+    await h.submit();
+    expect(h.dialogOpen()).toBe(true);
+    expect(gets).toBe(1);
     await h.click('Cancel');
     expect(h.dialogOpen()).toBe(false);
     expect(gets).toBe(2);

@@ -204,6 +204,9 @@ describe('VrCashPanel', () => {
     await mount();
     expect(cells(2)).toEqual(['Deposit', 'Withdrawal', 'Opening cash']);
     expect(document.querySelector('[role="alert"]')).toBeNull();
+    expect(document.querySelector('[data-testid="vrSplitCashReadFailed"]')?.textContent).toBe(
+      'Split cash in lieu could not be read, so it is not listed here.',
+    );
   });
 
   it('a closed run lists the movements without Add, Edit or Delete', async () => {

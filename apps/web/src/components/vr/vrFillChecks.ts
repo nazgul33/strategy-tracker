@@ -13,7 +13,7 @@ export interface VrFillText {
   price: string;
   fee: string;
   filledOn: string;
-  /** The order price field as typed; absent for a form without one (the waiting-row dialog). */
+  /** The order price field as typed; absent for a form without the field. */
   orderPrice?: string;
 }
 
