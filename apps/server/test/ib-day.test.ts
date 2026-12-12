@@ -162,10 +162,10 @@ describe('the IB 04:30 job: paused, closed and ended', () => {
     expect(JSON.parse(f.ib.logs[0]!.ordersJson)).toEqual([])
     expect(sent).toEqual([])
     expect(preCalls).toEqual([])
-    expect(fetched).toEqual([])
+    expect(fetched).toEqual(['TQQQ']) // the split step asks about a paused run's ticker too (#247.1)
     expect(await runIbMorning(deps, { kind: 'retry' })).toBe('idle') // its paused row serves it
     expect(f.ib.logs).toHaveLength(1)
-    expect(fetched).toEqual([])
+    expect(fetched).toEqual(['TQQQ'])
   })
 
   test('a closed run is ignored', async () => {

@@ -53,7 +53,7 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     ])
   })
 
-  test('asks once per ticker of the active runs on every pass', async () => {
+  test('asks once per ticker of the active and paused runs on every pass', async () => {
     const s = await ibDaySetup()
     await addIbRun(s.f, 'TQQQ', 'T2')
     await addIbRun(s.f, 'SOXL', 'Sx')
@@ -66,9 +66,9 @@ describe('the IB 04:30 job: a split the provider reports', () => {
     s.f.repos.ibDayLogRepo.insert = async (row) => { events.push(`log ${row.kind}`); return insert(row) }
 
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 3, paused: 1, skipped: 0, waiting: 0, failed: 0 })
-    expect(events).toEqual(['ask TQQQ', 'ask SOXL', 'log morning', 'log morning', 'log morning', 'log paused'])
+    expect(events).toEqual(['ask TQQQ', 'ask SOXL', 'ask UPRO', 'log morning', 'log morning', 'log morning', 'log paused'])
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 1, skipped: 0, waiting: 0, failed: 0 })
-    expect(s.fetched).toEqual(['TQQQ', 'SOXL', 'TQQQ', 'SOXL'])
+    expect(s.fetched).toEqual(['TQQQ', 'SOXL', 'UPRO', 'TQQQ', 'SOXL', 'UPRO'])
     expect(s.f.ib.logs).toHaveLength(4)
   })
 
