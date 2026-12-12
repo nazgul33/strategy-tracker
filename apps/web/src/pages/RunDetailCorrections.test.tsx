@@ -57,6 +57,7 @@ const CORRECTION: CorrectionDto = {
   bookedFee: 0,
   proposedPrice: '640700',
   proposedFee: 203,
+  proposedShares: null,
   status: 'open',
   createdAt: '2026-11-15 00:00:00',
   stale: false,

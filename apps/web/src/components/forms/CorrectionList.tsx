@@ -7,7 +7,7 @@ import { useAsync } from '../hooks';
 import { Button, Card, SectionTitle, TableWrap, Td, Th } from '../ui';
 
 // Open fill corrections proposed from later screenshots (booked → proposed
-// price/fee). Renders nothing while the (run-filtered) list is empty and the
+// shares/price/fee). Renders nothing while the (run-filtered) list is empty and the
 // load succeeded (a failed load shows its error), so a host can mount it
 // unconditionally. `framed` wraps the section in its own Card
 // (the Pending page); the run tab is already inside a Card.
@@ -83,13 +83,17 @@ export function CorrectionList({
           <tbody>
             {visible.map((r) => {
               const stale = r.stale || staleIds.has(r.id);
+              const sharesChanged = r.proposedShares !== null && r.proposedShares !== r.bookedShares;
               const feeChanged = r.proposedFee !== null && r.proposedFee !== r.bookedFee;
               return (
                 <tr key={r.id}>
                   <Td className="whitespace-nowrap font-medium">{t('correctionFill', { id: r.fillId })}</Td>
                   <Td className="font-medium">{r.ticker}</Td>
                   <Td>{t(r.side === 'buy' ? 'orderSideBuy' : 'orderSideSell')}</Td>
-                  <Td className="text-right tabular-nums">{r.bookedShares}</Td>
+                  <Td className="whitespace-nowrap text-right tabular-nums">
+                    {r.bookedShares}
+                    {sharesChanged && ` → ${r.proposedShares}`}
+                  </Td>
                   <Td className="whitespace-nowrap tabular-nums">{isoDate(r.bookedFilledOn)}</Td>
                   <Td className="whitespace-nowrap text-right tabular-nums">
                     {priceUsd(r.bookedPrice)} → {priceUsd(r.proposedPrice)}

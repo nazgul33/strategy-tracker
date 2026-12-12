@@ -107,13 +107,20 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
   function conflictLine(c: CaptureConflict): string {
     const base = { ticker: c.ticker, side: c.side, shares: c.shares, date: c.filledOn, extracted: c.extractedPrice };
     if (c.matchedKind === 'pending') {
-      return t('capture-conflict-pending', lang, { ...base, id: c.pendingId, dupPrice: c.pendingPrice });
+      const key = c.grewFrom !== undefined ? 'capture-conflict-grew' : 'capture-conflict-pending';
+      return t(key, lang, { ...base, id: c.pendingId, dupPrice: c.pendingPrice, from: c.grewFrom ?? c.shares });
     }
     if (c.correction?.status === 'fill-gone') {
       return t('capture-conflict-gone', lang, { ...base, id: c.bookedId });
     }
-    const key = c.correction?.status === 'dismissed' ? 'capture-conflict-dismissed' : 'capture-conflict';
-    return t(key, lang, { ...base, id: c.bookedId, dupPrice: c.bookedPrice });
+    const booked = { ...base, id: c.bookedId, dupPrice: c.bookedPrice, from: c.grewFrom ?? c.shares };
+    if (c.several) {
+      return t('capture-conflict-several', lang, { ...booked, count: c.several.count, from: c.several.shares });
+    }
+    if (c.correction?.status === 'dismissed') {
+      return t(c.grewFrom !== undefined ? 'capture-conflict-grew-dismissed' : 'capture-conflict-dismissed', lang, booked);
+    }
+    return t(c.grewFrom !== undefined ? 'capture-conflict-grew-booked' : 'capture-conflict', lang, booked);
   }
 
   const onConfirm = makeConfirmHandler(deps, lang);

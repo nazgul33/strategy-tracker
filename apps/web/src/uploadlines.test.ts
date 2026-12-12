@@ -66,6 +66,25 @@ describe('captureEventLines', () => {
     ]);
   });
 
+  test('a grown order is worded by the shares, against a waiting row and a booked fill', () => {
+    const lines = captureEventLines(outcome({ conflicts: [{ ...pendingConflict, shares: 10, grewFrom: 4 }, { ...booked({ id: 1, status: 'open' }), shares: 10, grewFrom: 4 }] }), t);
+    expect(view(lines)).toEqual([
+      { tone: 'warn', depth: 0, text: 'Buy NVDA on 2026-11-20 — read 10 sh @ $130.00, but pending row #44 has 4 sh @ $129.50. Resolve that row first: confirm it with 10 sh, or confirm it and send this screenshot again.', href: undefined },
+      { tone: 'warn', depth: 0, text: 'Buy NVDA on 2026-11-20 — read 10 sh @ $130.00, but booked fill #12 has 4 sh @ $131.00. Correction listed in Pending.', href: undefined },
+    ]);
+  });
+
+  test('a grown order that was dismissed, and an order booked in several fills', () => {
+    const lines = captureEventLines(outcome({ conflicts: [
+      { ...booked({ id: 1, status: 'dismissed' }), shares: 10, grewFrom: 4 },
+      { ...booked({ id: null, status: 'several' }), shares: 10, several: { count: 2, shares: 7 } },
+    ] }), t);
+    expect(view(lines)).toEqual([
+      { tone: 'info', depth: 0, text: 'Buy NVDA on 2026-11-20 — booked fill #12: 4 → 10 sh @ $130.00. You dismissed this correction before; not listed again.', href: undefined },
+      { tone: 'warn', depth: 0, text: 'Buy NVDA on 2026-11-20 — read 10 sh @ $130.00, but this order is booked in 2 fills (7 sh in all, the first is #12). Check the fills yourself; no correction was made.', href: undefined },
+    ]);
+  });
+
   test('duplicate', () => {
     expect(view(captureEventLines(outcome('duplicate'), t))).toEqual([
       { tone: 'info', depth: 0, text: 'Already uploaded, nothing new — every fill is booked or pending, or a correction is waiting in Pending.', href: undefined },
