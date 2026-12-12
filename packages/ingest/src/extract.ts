@@ -1,5 +1,5 @@
 export interface VisionConfig { baseUrl: string; apiKey: string; model: string; maxTokens: number; today?: string }
-export interface RawFill { side: 'buy' | 'sell'; ticker: string; shares: number; price: string; fee?: string; date?: string; orderType?: string; orderPrice?: string; orderedShares?: number }
+export interface RawFill { side: 'buy' | 'sell'; ticker: string; shares: number; price: string; fee?: string; date?: string; orderType?: string; orderPrice?: string; orderedShares?: number; orderTime?: string }
 export type ExtractResult = { ok: true; fills: RawFill[] } | { ok: false; reason: 'http' | 'unparseable' | 'incompatible' | 'empty'; detail: string }
 
 import { MPOP_FILL_EXTRACTION_PROMPT } from './prompt';
@@ -12,6 +12,7 @@ const SHARES_RE = /^\d+$/;
 const ZERO_RE = /^0+(\.0+)?$/;
 const ORDER_PRICE_RE = /^\d{1,9}(\.\d{1,4})?$/;
 const MAX_ORDERED_SHARES = 1_000_000_000;
+const ORDER_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
 
@@ -67,6 +68,8 @@ function normalizeFill(raw: any): RawFill | null {
   if (orderPrice !== null && ORDER_PRICE_RE.test(orderPrice)) f.orderPrice = orderPrice;
   const orderedShares = Number(readNumeric(raw?.orderedShares));
   if (Number.isInteger(orderedShares) && orderedShares >= 1 && orderedShares <= MAX_ORDERED_SHARES) f.orderedShares = orderedShares;
+  const orderTime = typeof raw?.orderTime === 'string' ? raw.orderTime.trim() : '';
+  if (ORDER_TIME_RE.test(orderTime)) f.orderTime = orderTime;
   return f;
 }
 
