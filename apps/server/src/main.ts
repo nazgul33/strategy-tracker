@@ -116,8 +116,6 @@ async function main(): Promise<void> {
   }
   // After the bot exists, so the line reaches Telegram; without a bot, send only logs.
   await handlers.reportExpired(swept.expiredChoices)
-  // The photos a take-in never finished are asked about again (a chat's queue moves on, so it needs the bot too).
-  await handlers.reportRequeued(swept.requeued)
 
   // one recorder for every price request: the close jobs and the bar cache
   const recordSplits = makeSplitRecorder({
@@ -221,6 +219,9 @@ async function main(): Promise<void> {
     },
   })
   console.log(`[main] listening on :${env.port} (static: ${hasDist ? 'apps/web/dist' : 'none'})`)
+  // The photos a take-in never finished are asked about again or, pinned, read again at once (a chat's queue moves on, so it needs the bot too).
+  // Not awaited: a pinned photo's vision read can take minutes, and the start goes on meanwhile.
+  void handlers.reportRequeued(swept.requeued).catch((e) => console.error('[main] re-queued screenshots failed:', e))
 
   const shutdown = async (): Promise<void> => {
     for (const job of jobs) job.stop()

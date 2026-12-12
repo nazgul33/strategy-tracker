@@ -50,8 +50,8 @@ export const CAPTURE_CATALOG: Record<string, MsgEntry> = {
     ko: '전략을 선택하기 전에 만료된 스크린샷: {n}건 (스크린샷은 24시간 동안 보관됩니다). 다시 보내세요.',
   },
   'capture-requeued': {
-    en: "A screenshot I was reading when the server stopped is back in the queue ({n}). I'll ask about it again.",
-    ko: '서버가 멈췄을 때 읽고 있던 스크린샷이 대기열로 돌아왔습니다 ({n}건). 다시 묻겠습니다.',
+    en: "A screenshot I was reading when the server stopped is back in the queue ({n}). I'll read it again, asking for its strategy first if it named no run.",
+    ko: '서버가 멈췄을 때 읽고 있던 스크린샷이 대기열로 돌아왔습니다 ({n}건). 다시 읽겠습니다. 런을 지정하지 않은 스크린샷은 전략을 먼저 다시 묻겠습니다.',
   },
   'capture-choice-answered': { en: 'This question was already answered — nothing more was taken in. If no reply followed your first answer, send the screenshot again.', ko: '이미 답한 질문입니다 — 추가로 받아들인 것은 없습니다. 첫 답변 뒤에 회신이 오지 않았다면 스크린샷을 다시 보내 주세요.' },
   'capture-choice-park-failed': {
