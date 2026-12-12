@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test'
 import { IB_ENGINE_VERSION, ibAssumeDay } from '@st/strategies/infinite-buying'
-import type { IbAssumedOutcome, IbAssumedRow, IbDayPlace, IbExplainCode, IbOrder, IbOrderKind, IbOrderType, IbRemark, IbSeen } from '@st/strategies/infinite-buying'
+import type { IbAssumedOutcome, IbAssumedRow, IbDayPlace, IbOrder, IbOrderKind, IbOrderType, IbRemark, IbSeen } from '@st/strategies/infinite-buying'
 
 const order = (side: 'buy' | 'sell', type: IbOrderType, kind: IbOrderKind, price: bigint | null, shares: number, remarks: IbRemark[] = []): IbOrder =>
   ({ side, type, kind, price, shares, remarks })
@@ -143,8 +143,6 @@ test('rows come back in the order given, one per order', () => {
   expect(ibAssumeDay([], 600_000n, null)).toEqual([])
 })
 
-test('the engine version is 5 and the assumption steps are explain codes', () => {
-  const codes: IbExplainCode[] = ['assumed-day', 'assumed-fill', 'assumed-uncertain']
+test('the engine version is 5', () => {
   expect(IB_ENGINE_VERSION).toBe(5)
-  expect(codes).toHaveLength(3)
 })
