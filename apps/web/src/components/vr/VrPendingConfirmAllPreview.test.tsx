@@ -100,7 +100,7 @@ describe('VrPendingPanel Confirm all preview', () => {
     const books = [...document.querySelectorAll('[data-testid^="vrConfirmAllBookRow-"]')].map((e) => e.textContent);
     expect(books).toEqual([
       'Buy 3 @ $44.39 on 2026-12-08 · order price $44.39',
-      'Buy 3 @ $44.40 on 2026-12-08',
+      'Buy 3 @ $44.40 on 2026-12-08 · possible duplicate of a fill at $44.39 (booked, waiting or rejected)',
     ]);
     const replaces = [...document.querySelectorAll('[data-testid^="vrConfirmAllReplaceRow-"]')].map((e) => e.textContent);
     expect(replaces).toHaveLength(1);
