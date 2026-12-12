@@ -60,7 +60,7 @@ stateDiagram-v2
 
 A `force_sell` bucket takes no added buy (`bucket-not-mergeable`; a bucket due today counts as `force_sell` here before the morning marks it, [Ages and the forced exit](engine.md#ages-and-the-forced-exit)) and gets one `market_sell` a morning in place of its target and stop.
 - Code: `packages/core/src/domain.ts` (`BucketState`, `Bucket`), `packages/core/src/fills.ts` (`applyBuyFill`, `addBuyFill`, `applySellFill`, `isMergeableBucket`), `packages/strategies/src/mean-reversion.ts` (`ageState`), `apps/server/src/domain/recompute.ts` (`rebuildState`)
-- Tests: `packages/core/test/fills.test.ts`, `apps/server/test/rebooking.test.ts`
+- Tests: `packages/core/test/fills.test.ts`, `packages/core/test/fills-age.test.ts`, `packages/core/test/fills-buckets.test.ts`, `apps/server/test/rebooking.test.ts`
 
 ## An order
 `mr_orders.status` is `open`, `filled`, `stale` or `cancelled` (`OrderStatus`); `kind` is `buy_loc`, `sell_loc`, `stop_sell` or `market_sell` ([order kinds](engine.md#order-kinds)). Orders are never reopened ([orders are never reopened](edits.md#orders-are-never-reopened)).
