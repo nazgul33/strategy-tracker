@@ -84,6 +84,7 @@ Found by the build:
 - **A take-profit screenshot row confirmed on a day not counted yet** is stored before the close whatever the candle says (the place of the order it is labelled against is judged without the close; the window is the hour between 16:00 and the evening close). **Changed by G11a**: it is stored with the place the day's candle judgement gives ([the followups](2026-12-09-ib-safe-candles-followups.md)).
 - **The Telegram line `ib-ref-premarket` says "pre-market price at 04:30"** also when the day's reference is the close of the 04:00 candle (found by the smoke: "Reference price: $9.25 (pre-market price at 04:30)" for a run resumed at 07:15 and read at 07:30). The page and the log say `premarket` for both.
 - **A reading of the run page can write the day's reference price** (from 07:30, when none is stored and the 04:00 candle is): the first writer wins, as the spec says, so the page and the send use one price.
+- **The `settle-waiting` and `split-fraction` claims are not atomic** (#251): `tellWaiting` and `tellSplitFraction` read the mark, send, then `put` the mark under the run lock; two concurrent senders can both pass the read and both send. The take-profit mark's claim-and-undo pattern would close it and is a bigger change.
 
 ## Deferred follow-ups
 

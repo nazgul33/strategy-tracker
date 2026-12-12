@@ -20,7 +20,7 @@ An orders message (`morning`, `resend`, `provisional` row) goes out through `sen
 - Tests: `apps/server/test/http-ib-notify.test.ts`
 
 ## Marks in ib_day_notices
-`ib_day_notices` (migration `0033`; the kind `split-fraction` from `0039`) has `run_id`, `trade_date`, `kind` (`take-profit`, `settle-waiting` or `split-fraction`) and `created_at`; the first three are the primary key. `ibDayNoticeRepo.has(runId, tradeDate, kind)` reads a mark, `put` writes one (a second put keeps the row) and `remove` deletes one. `take-profit` marks the take-profit line per run and New York day and is removed (`remove`, no row is no error) when that line is taken back ([the withdrawal](telegram-take-profit.md#the-take-profit-line)), `settle-waiting` the waiting message after gained candles per run and order day, `split-fraction` the fractional split notice per named run and split day. Both are written after the broadcast, under the run lock (`withRunLock`), as the take-profit mark is.
+`ib_day_notices` (migration `0033`; the kind `split-fraction` from `0039`) has `run_id`, `trade_date`, `kind` (`take-profit`, `settle-waiting` or `split-fraction`) and `created_at`; the first three are the primary key. `ibDayNoticeRepo.has(runId, tradeDate, kind)` reads a mark, `put` writes one (a second put keeps the row) and `remove` deletes one. `take-profit` marks the take-profit line per run and New York day and is removed (`remove`, no row is no error) when that line is taken back ([the withdrawal](telegram-take-profit.md#the-take-profit-line)), `settle-waiting` the waiting message after gained candles per run and order day, `split-fraction` the fractional split notice per named run and split day. Each mark is written by a `put` after the broadcast, and that `put` takes the run lock (`withRunLock`).
 - Code: `apps/server/src/db/schema-ib.ts` (`ibDayNotices`), `apps/server/src/db/repos-ib.ts` (`ibDayNoticeRepo`), `apps/server/src/wire/ib-after-candles.ts` (`tellWaiting`), `apps/server/src/wire/ib-split-fraction.ts` (`tellSplitFraction`)
 - Tests: `apps/server/test/ib-day-notice-lock.test.ts`, `apps/server/test/db-ib-day-notices.test.ts`, `apps/server/test/migration-sql-ib-notices.test.ts`
 
@@ -65,3 +65,4 @@ A screenshot taken in for an IB run (event `ib-outcome`) is answered in its chat
 ## Known limits
 All in the [candles-in-use followups](../../../superpowers/followups/2026-12-01-ib-candles-in-use-followups.md):
 - The step after a candle run waits for a running morning pass with no upper bound and logs one line when it starts to wait.
+- The `settle-waiting` and `split-fraction` claims are not atomic: the read of the mark, the send and the `put` are separate steps, so two concurrent senders can both send.

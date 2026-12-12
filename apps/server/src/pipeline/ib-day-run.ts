@@ -35,7 +35,7 @@ function askedClose(deps: DayDeps, pass: Pass, ticker: string, today: ISODate): 
   const key = normTicker(ticker)
   const known = pass.asked?.get(key)
   if (known) return known
-  const outcome = fetchCloseOutcome(deps, ticker, today)
+  const outcome = fetchCloseOutcome(deps, key, today)
   pass.asked?.set(key, outcome)
   return outcome
 }

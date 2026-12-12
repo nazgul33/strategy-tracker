@@ -41,4 +41,15 @@ describe('a close a run asks for itself', () => {
       restore()
     }
   })
+
+  test('a run spelled with spaces and lower case is asked as the normalized ticker, as the pass-start request is', async () => {
+    const restore = silence()
+    try {
+      const s = await ibDaySetup({}, { ticker: ' tqqq', close: 'throw' })
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 0, paused: 0, skipped: 1, waiting: 0, failed: 0 })
+      expect(s.fetched).toEqual(['TQQQ', 'TQQQ'])
+    } finally {
+      restore()
+    }
+  })
 })
