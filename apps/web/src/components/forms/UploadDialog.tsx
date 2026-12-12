@@ -98,7 +98,7 @@ export function UploadDialog({ target, onClose }: { target: UploadTarget; onClos
             ))}
           </ul>
         )}
-        {phase === 'done' && <UploadResults items={items} onRetry={retry} />}
+        {phase === 'done' && <UploadResults items={items} onRetry={retry} onSameAddress={() => onClose({ uploaded: true, goToPending: true })} />}
         <div className="flex justify-end gap-2">
           {phase === 'done' ? (
             <>

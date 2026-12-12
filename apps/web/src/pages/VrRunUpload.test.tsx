@@ -165,6 +165,18 @@ describe('VrRunPage upload button', () => {
     expect(link.textContent).toBe('TQQQ → VR run #5: 2 waiting on its Pending tab');
   });
 
+  it('the result link to the address the page already has selects the Pending tab and closes the dialog', async () => {
+    await mount([VR_WAITING]);
+    await upload();
+    window.location.hash = '#/vr/5?tab=pending';
+    await act(async () => (document.querySelector('[data-upload-result] a') as HTMLAnchorElement).click());
+    await flush();
+    expect(document.querySelector('[data-testid="uploadSubmit"]')).toBeNull();
+    expect(document.querySelector('[data-upload-result]')).toBeNull();
+    expect(tabButton('pending').className).toContain('bg-primary');
+    window.location.hash = '';
+  });
+
   it('a waiting outcome pinned to this run makes Go to pending the main button', async () => {
     await mount([VR_WAITING]);
     await upload();

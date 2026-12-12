@@ -142,6 +142,8 @@ export function captureEventLines(event: CaptureEventDto, t: Translate): UploadL
       return [line('info', 0, t('upload.pinNomatch', { ticker: event.ticker, id: event.runId }))];
     case 'pin-skipped':
       return [line('info', 0, t('upload.pinSkipped', { tickers: event.tickers.join(', '), id: event.runId }))];
+    default:
+      return [line('info', 0, t('upload.unknownEvent'))];
   }
 }
 

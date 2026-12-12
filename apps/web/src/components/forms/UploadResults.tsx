@@ -15,7 +15,15 @@ const TONE_CLASS: Record<UploadLineTone, string> = {
 const DEPTH_CLASS = ['', 'pl-4', 'pl-8'] as const;
 
 /** Per-file result lines once every upload has answered. */
-export function UploadResults({ items, onRetry }: { items: UploadItem[]; onRetry: (key: number) => void }) {
+export function UploadResults({
+  items,
+  onRetry,
+  onSameAddress,
+}: {
+  items: UploadItem[];
+  onRetry: (key: number) => void;
+  onSameAddress?: () => void;
+}) {
   const t = useT();
   return (
     <div className="space-y-3">
@@ -32,7 +40,17 @@ export function UploadResults({ items, onRetry }: { items: UploadItem[]; onRetry
                 {l.href === undefined ? (
                   <span className="min-w-0 break-words">{l.text}</span>
                 ) : (
-                  <a href={l.href} className="min-w-0 break-words text-primary underline">
+                  <a
+                    href={l.href}
+                    className="min-w-0 break-words text-primary underline"
+                    onClick={(ev) => {
+                      // The router reacts to hashchange only, so a link to the address already shown does nothing.
+                      if (onSameAddress && l.href === window.location.hash) {
+                        ev.preventDefault();
+                        onSameAddress();
+                      }
+                    }}
+                  >
                     {l.text}
                   </a>
                 )}

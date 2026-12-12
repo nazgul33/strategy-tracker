@@ -11,6 +11,13 @@ describe('captureEventLines', () => {
     href: undefined,
   } as const;
 
+  test('an event type this page does not know gives one info line asking for a reload', () => {
+    const unknown = { type: 'something-new' } as unknown as Parameters<typeof captureEventLines>[0];
+    expect(view(captureEventLines(unknown, t))).toEqual([
+      { tone: 'info', depth: 0, text: 'This result needs a newer page. Reload to see it.', href: undefined },
+    ]);
+  });
+
   test('rejected', () => {
     expect(view(captureEventLines(outcome('rejected'), t))).toEqual([emptyLine]);
   });

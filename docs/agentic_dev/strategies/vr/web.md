@@ -75,6 +75,4 @@ A server code is worded by `vrErr.<code>` when the catalog has it (`vr-name-take
 
 ## Known limits
 One line each; the details are in `docs/superpowers/followups/2026-11-26-vr-capture-followups.md`.
-- A result line's link to `#/vr/<id>?tab=pending` does nothing when the address already reads so (the tab is not written back to the address); "Go to pending" works.
 - The Confirm all summary names refused rows from the list as it was before the press, which can be stale.
-- The Korean runs-list column reuses the Pending tab's label, so it does not read as a count.

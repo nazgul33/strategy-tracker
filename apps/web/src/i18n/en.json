@@ -1317,6 +1317,7 @@
   "upload.stopping": "Stopping after this file…",
   "upload.submit": "Upload ({count})",
   "upload.title": "Upload screenshot",
+  "upload.unknownEvent": "This result needs a newer page. Reload to see it.",
   "upload.unsent": "not sent",
   "upload.visionIncompatibleAdvice": "Make sure the configured vision API is OpenAI-compatible. A URL or model changed in Settings applies after a server restart.",
   "upload.visionInUse": "In use: model {model} ({modelSource}), URL {baseUrl} ({baseUrlSource}), key ({keySource}).",
