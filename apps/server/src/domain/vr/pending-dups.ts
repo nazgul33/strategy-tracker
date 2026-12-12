@@ -10,7 +10,7 @@ const sameValue = (a: Valued, b: Valued) =>
   a.side === b.side && a.shares === b.shares && a.price === b.price && a.filledOn === b.filledOn && (a.orderPrice ?? null) === (b.orderPrice ?? null)
 
 /** The booked fills left once each confirmed row has taken out at most one fill equal to it in value. */
-function withoutConfirmed(booked: readonly VrFillRow[], confirmed: readonly VrPendingRow[]): VrFillRow[] {
+export function withoutConfirmed(booked: readonly VrFillRow[], confirmed: readonly VrPendingRow[]): VrFillRow[] {
   const left = [...booked]
   for (const c of confirmed) {
     const i = left.findIndex((f) => sameValue(f, c))

@@ -15,13 +15,13 @@ export interface VrConfirmAllDeps extends VrPendingDeps {
 /** What the owner saw before the press: the ids of the rows to book and of the fills to replace. */
 export interface VrConfirmAllSeen { rowIds: number[]; replaceFillIds: number[] }
 
-export interface VrConfirmAllResult { confirmed: number; replaced: number; skippedUndated: number; skippedOutsideCycle: number; skippedSuperseded: number }
+export interface VrConfirmAllResult { confirmed: number; replaced: number; skippedUndated: number; skippedOutsideCycle: number; skippedSuperseded: number; skippedFuture: number }
 
-export interface VrConfirmAllPreview { book: VrPendingView[]; replace: VrFillView[]; skippedUndated: number; skippedOutsideCycle: number; skippedSuperseded: number }
+export interface VrConfirmAllPreview { book: VrPendingView[]; replace: VrFillView[]; skippedUndated: number; skippedOutsideCycle: number; skippedSuperseded: number; skippedFuture: number }
 
 async function loadPlan(run: VrRunRow, deps: VrConfirmAllDeps) {
   const [rows, fills, cycle] = await Promise.all([
-    deps.repos.vrPendingRepo.listForRun(run.id, 'pending'), deps.repos.vrFillRepo.listForRun(run.id), deps.repos.vrCycleRepo.latest(run.id),
+    deps.repos.vrPendingRepo.listForRun(run.id), deps.repos.vrFillRepo.listForRun(run.id), deps.repos.vrCycleRepo.latest(run.id),
   ])
   return { plan: planVrConfirmAll(run, rows, fills, cycle, deps.today), fills, cycle }
 }
@@ -31,7 +31,7 @@ function sameIds(a: readonly number[], b: readonly number[]): boolean {
   return a.length === b.length && [...a].sort((x, y) => x - y).every((id, i) => id === sorted[i])
 }
 
-const skips = (p: VrConfirmAllPlan) => ({ skippedUndated: p.skippedUndated, skippedOutsideCycle: p.skippedOutsideCycle, skippedSuperseded: p.skippedSuperseded })
+const skips = (p: VrConfirmAllPlan) => ({ skippedUndated: p.skippedUndated, skippedOutsideCycle: p.skippedOutsideCycle, skippedSuperseded: p.skippedSuperseded, skippedFuture: p.skippedFuture })
 
 /** The rows Confirm all would book and the fills it would replace, as the owner is shown them. */
 export async function previewVrConfirmAll(run: VrRunRow, deps: VrConfirmAllDeps): Promise<VrConfirmAllPreview> {

@@ -143,7 +143,7 @@ describe('VrPendingPanel dialogs after a request that was not simply refused', (
     });
 
     it('clears an earlier Confirm all summary', async () => {
-      confirmAll.json = { confirmed: 1, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0 };
+      confirmAll.json = { confirmed: 1, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 };
       await h.clickId('vrPendingConfirmAll');
       expect(byId('vrConfirmAllSummary')).not.toBeNull();
       await h.clickId('vrPendingEdit-31');

@@ -154,7 +154,7 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok(buysToday.length === 3, `VRCA has 3 buys dated today before Confirm all: the opening buy, the rung fill and the edited fill (got ${buysToday.length})`)
   const kept = 288 - buysToday.reduce((n, f) => n + f.shares, 0)
   const allA = await confirmAll(a)
-  c.ok(allA.status === 200 && JSON.stringify(await jsonOf(allA)) === JSON.stringify({ confirmed: 1, replaced: 3, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0 }),
+  c.ok(allA.status === 200 && JSON.stringify(await jsonOf(allA)) === JSON.stringify({ confirmed: 1, replaced: 3, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 }),
     'confirm all books it and replaces the three buys of that day: confirmed 1, replaced 3')
   c.ok((await detail(a)).books.shares === kept + rung2.shares, `VRCA holds ${kept + rung2.shares} sh: the screenshot is the truth for its day and side`)
   const rung2Price = BigInt(rung2.price)
@@ -173,7 +173,7 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok(JSON.stringify(heldEvents) === outcomeOf(b, 'VRCB', { waiting: 1, dropped: 0, possibleDuplicates: 0 }), `VRCB upload -> waiting 1: ${JSON.stringify(heldEvents)}`)
   const all = await confirmAll(b)
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, replaced: 0, skippedUndated: 1, skippedOutsideCycle: 0, skippedSuperseded: 0 }),
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, replaced: 0, skippedUndated: 1, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 }),
     `confirm all leaves the row whose date was not read waiting: skippedUndated 1, confirmed 0: ${JSON.stringify(allBody)}`)
   const waitingB = await pendingOf(b)
   c.ok(waitingB.length === 1 && waitingB[0].dateRead === false && (await detail(b)).pendingCount === 1, 'the undated row is still waiting after confirm all (pendingCount 1)')

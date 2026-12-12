@@ -28,7 +28,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const RESULT = { confirmed: 1, replaced: 1, skippedUndated: 1, skippedOutsideCycle: 0, skippedSuperseded: 0 };
+const RESULT = { confirmed: 1, replaced: 1, skippedUndated: 1, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 };
 
 const confirmAll = { method: 'POST' as const, url: '/pending/confirm-all', status: 200, json: RESULT as unknown };
 const confirm = { method: 'POST' as const, url: '/confirm', status: 201, json: { fillId: 50 } as unknown };
@@ -79,7 +79,7 @@ describe('VrPendingPanel confirm all', () => {
   });
 
   it('reads the preview, posts its ids as seen, shows the numbers, then re-reads', async () => {
-    previewAll.json = { book: [{ id: 31 }, { id: 32 }], replace: [{ id: 9 }], skippedUndated: 1, skippedOutsideCycle: 0, skippedSuperseded: 0 };
+    previewAll.json = { book: [{ id: 31 }, { id: 32 }], replace: [{ id: 9 }], skippedUndated: 1, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 };
     list.json = VR_PENDING.filter((r) => r.id === 32 || r.id === 33 || r.id === 34);
     const before = gets;
     await h.clickId('vrPendingConfirmAll');

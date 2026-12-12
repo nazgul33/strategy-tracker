@@ -193,7 +193,7 @@ describe('ingestVrCapture: the order price', () => {
     const s = await setup()
     expect(await s.take(img(1), [rung('44.39'), rung('43.66'), rung('42.95')])).toEqual({ waiting: 3, dropped: 0, possibleDuplicates: 0 })
     expect(await s.take(img(2), [rung('42.95'), rung('42.26'), rung('41.59')])).toEqual({ waiting: 2, dropped: 1, possibleDuplicates: 0 })
-    expect(await s.confirmAll()).toEqual({ confirmed: 2, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 3 })
+    expect(await s.confirmAll()).toEqual({ confirmed: 2, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 3, skippedFuture: 0 })
     expect(s.h.vr.fills.map((f) => f.orderPrice)).toEqual([422_600n, 415_900n])
     expect(await s.rows('pending')).toHaveLength(3)
   })
@@ -230,7 +230,7 @@ describe('ingestVrCapture: the order price', () => {
   test('a reading that repeats one row: both wait, one is marked, and Confirm all books both (the screenshot is the truth)', async () => {
     const s = await setup()
     expect(await s.take(img(1), [rung('44.39'), rung('44.39')])).toEqual({ waiting: 2, dropped: 0, possibleDuplicates: 1 })
-    expect(await s.confirmAll()).toEqual({ confirmed: 2, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0 })
+    expect(await s.confirmAll()).toEqual({ confirmed: 2, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 })
     expect(s.h.vr.fills).toHaveLength(2)
     expect(await s.rows('pending')).toHaveLength(0)
   })

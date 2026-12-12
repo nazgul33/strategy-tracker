@@ -116,12 +116,13 @@ describe('GET and POST /api/vr/runs/:id/pending/confirm-all', () => {
     await s.seed({ dateRead: false, captureId: 10 }, false)
     await s.seed({ filledOn: '2026-11-01', captureId: 11 }, false)
     await s.seed({ shares: 1, captureId: 3 }, false)
+    await s.seed({ filledOn: '2026-11-11', captureId: 12 }, false)
     const res = await s.req('GET', `${s.base}/confirm-all`)
     expect(res.status).toBe(200)
-    expect(Object.keys(res.body).sort()).toEqual(['book', 'replace', 'skippedOutsideCycle', 'skippedSuperseded', 'skippedUndated'])
+    expect(Object.keys(res.body).sort()).toEqual(['book', 'replace', 'skippedFuture', 'skippedOutsideCycle', 'skippedSuperseded', 'skippedUndated'])
     expect(res.body.book).toEqual([expect.objectContaining({ id: row, shares: 12, price: '451500', hasImage: true })])
     expect(res.body.replace).toEqual([expect.objectContaining({ id: typed, shares: 24, source: 'manual', beforeCycle: false })])
-    expect([res.body.skippedUndated, res.body.skippedOutsideCycle, res.body.skippedSuperseded]).toEqual([1, 1, 1])
+    expect([res.body.skippedUndated, res.body.skippedOutsideCycle, res.body.skippedSuperseded, res.body.skippedFuture]).toEqual([1, 1, 1, 1])
     expect(s.f.vr.fills).toHaveLength(1)
   })
 
@@ -132,16 +133,16 @@ describe('GET and POST /api/vr/runs/:id/pending/confirm-all', () => {
     await s.seed({ shares: 12 })
     await s.seed({ shares: 12, price: 443_900n }, false)
     expect(await s.req('POST', `${s.base}/confirm-all`, { seen: await seenOf(s) })).toEqual({
-      status: 200, body: { confirmed: 2, replaced: 1, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0 },
+      status: 200, body: { confirmed: 2, replaced: 1, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 },
     })
     expect(s.f.vr.fills.map((f) => [f.shares, f.source])).toEqual([[12, 'capture'], [12, 'capture']])
   })
 
   test('nothing waiting gives zeros', async () => {
     const s = await withRun()
-    expect(await s.req('GET', `${s.base}/confirm-all`)).toEqual({ status: 200, body: { book: [], replace: [], skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0 } })
+    expect(await s.req('GET', `${s.base}/confirm-all`)).toEqual({ status: 200, body: { book: [], replace: [], skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 } })
     expect(await s.req('POST', `${s.base}/confirm-all`, { seen: { rowIds: [], replaceFillIds: [] } })).toEqual({
-      status: 200, body: { confirmed: 0, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0 },
+      status: 200, body: { confirmed: 0, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 },
     })
   })
 

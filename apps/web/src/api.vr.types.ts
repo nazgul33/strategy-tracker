@@ -181,6 +181,8 @@ export interface VrConfirmAllPreview {
   skippedUndated: number;
   skippedOutsideCycle: number;
   skippedSuperseded: number;
+  /** Rows dated after today. */
+  skippedFuture: number;
 }
 
 /** The ids the owner saw in the preview; the server refuses the press (409 vr-pending-changed) when the list differs now. */
@@ -195,6 +197,8 @@ export interface VrConfirmAllResult {
   skippedUndated: number;
   skippedOutsideCycle: number;
   skippedSuperseded: number;
+  /** Rows dated after today. */
+  skippedFuture: number;
 }
 
 export interface VrCashInput {

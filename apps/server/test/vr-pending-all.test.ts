@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { feeCents } from '@st/core/money'
-import { confirmAllVrPending, previewVrConfirmAll } from '../src/domain/vr/pending'
+import { confirmAllVrPending, confirmVrPending, previewVrConfirmAll } from '../src/domain/vr/pending'
 import { SPLIT_HOLD_FROM } from '../src/domain/run-split-types'
 import { seedCycle, seedFill } from './vr-http-fixture'
 import { code, setup } from './vr-pending-fixture'
@@ -13,7 +13,7 @@ const seenOf = async (t: T) => {
 }
 const press = async (t: T) => confirmAllVrPending(t.run, t.deps, await seenOf(t))
 const shares = (t: T) => t.s.f.vr.fills.reduce((n, f) => n + (f.side === 'buy' ? f.shares : -f.shares), 0)
-const ZEROS = { skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0 }
+const ZEROS = { skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 }
 
 describe('confirmAllVrPending: replace by day and side', () => {
   test("a typed total of 24 is replaced by the screenshot's 12 and 12 on that day and side", async () => {
@@ -77,6 +77,41 @@ describe('confirmAllVrPending: replace by day and side', () => {
     expect(t.s.f.vr.fills.map((f) => f.side)).toEqual(['buy', 'sell'])
   })
 
+  test("a row of the screenshot confirmed by hand stays booked: Confirm all books the other two and replaces nothing", async () => {
+    const t = await setup()
+    await seedCycle(t.s, t.id)
+    const a = await t.seed({ shares: 4, price: 451_500n })
+    await t.seed({ shares: 5, price: 443_900n }, false)
+    await t.seed({ shares: 6, price: 436_600n }, false)
+    await confirmVrPending(t.run, a, t.deps)
+    const handBooked = t.s.f.vr.fills.map((f) => f.id)
+    expect(await press(t)).toEqual({ confirmed: 2, replaced: 0, ...ZEROS })
+    expect(t.s.f.vr.fills.map((f) => f.shares).sort()).toEqual([4, 5, 6])
+    expect(t.s.f.vr.fills.find((f) => f.shares === 4)!.id).toBe(handBooked[0]!)
+    expect(shares(t)).toBe(15)
+  })
+
+  test('a typed total beside one hand-confirmed row of the screenshot is replaced; the hand-confirmed fill stays', async () => {
+    const t = await setup()
+    await seedCycle(t.s, t.id)
+    const a = await t.seed({ shares: 4, price: 451_500n })
+    await t.seed({ shares: 5, price: 443_900n }, false)
+    await confirmVrPending(t.run, a, t.deps)
+    await seedFill(t.s, t.id, 'buy', 20, 440_000n, 0, '2026-11-09')
+    expect(await press(t)).toEqual({ confirmed: 1, replaced: 1, ...ZEROS })
+    expect(t.s.f.vr.fills.map((f) => [f.shares, f.source]).sort()).toEqual([[4, 'capture'], [5, 'capture']])
+  })
+
+  test('only the newest capture\'s confirmed rows are kept: a confirmed row of an older screenshot does not protect its fill', async () => {
+    const t = await setup()
+    await seedCycle(t.s, t.id)
+    const old = await t.seed({ captureId: 7, shares: 4, price: 451_500n })
+    await confirmVrPending(t.run, old, t.deps)
+    await t.seed({ captureId: 8, shares: 5, price: 443_900n }, false)
+    expect(await press(t)).toEqual({ confirmed: 1, replaced: 1, ...ZEROS })
+    expect(t.s.f.vr.fills.map((f) => f.shares)).toEqual([5])
+  })
+
   test('twins inside one screenshot are both booked', async () => {
     const t = await setup()
     await seedCycle(t.s, t.id)
@@ -117,11 +152,11 @@ describe('confirmAllVrPending: replace by day and side', () => {
     expect(t.s.f.vr.fills.map((f) => f.shares)).toEqual([9])
   })
 
-  test('a row dated after today stays waiting', async () => {
+  test('a row dated after today stays waiting and is counted skippedFuture', async () => {
     const t = await setup()
     await seedCycle(t.s, t.id)
     const future = await t.seed({ filledOn: '2026-11-11' })
-    expect(await press(t)).toEqual({ confirmed: 0, replaced: 0, ...ZEROS })
+    expect(await press(t)).toEqual({ confirmed: 0, replaced: 0, ...ZEROS, skippedFuture: 1 })
     expect(await t.status(future)).toBe('pending')
   })
 
@@ -247,7 +282,7 @@ describe('previewVrConfirmAll', () => {
     expect(p.book[0]).toMatchObject({ id: a, shares: 12, hasImage: true, dateAfterToday: false })
     expect(p.replace.map((f) => f.id)).toEqual([typed])
     expect(p.replace[0]).toMatchObject({ shares: 24, beforeCycle: false, source: 'manual' })
-    expect({ u: p.skippedUndated, o: p.skippedOutsideCycle, s: p.skippedSuperseded }).toEqual({ u: 1, o: 0, s: 1 })
+    expect({ u: p.skippedUndated, o: p.skippedOutsideCycle, s: p.skippedSuperseded, f: p.skippedFuture }).toEqual({ u: 1, o: 0, s: 1, f: 0 })
     expect(await t.status(older)).toBe('pending')
     expect(t.s.f.vr.fills).toHaveLength(2)
   })

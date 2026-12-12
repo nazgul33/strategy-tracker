@@ -185,7 +185,7 @@ describe('VrApi pending results', () => {
   });
 
   test('confirmAllPending resolves to the result', async () => {
-    const result = { confirmed: 2, replaced: 1, skippedUndated: 0, skippedOutsideCycle: 1, skippedSuperseded: 0 };
+    const result = { confirmed: 2, replaced: 1, skippedUndated: 0, skippedOutsideCycle: 1, skippedSuperseded: 0, skippedFuture: 0 };
     const { api } = recorder(200, result);
     await expect(api.confirmAllPending(5, { rowIds: [31], replaceFillIds: [] })).resolves.toEqual(result);
   });
