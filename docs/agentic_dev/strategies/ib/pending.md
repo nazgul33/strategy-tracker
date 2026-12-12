@@ -125,7 +125,7 @@ An error that is not a `DomainError` ends the press as `IbConfirmAllAborted`, wh
 - `#/ib/pending` ([the IB Pending page](web.md#the-ib-pending-page));
 - the dashboard's waiting figure of an IB run ([dashboard.md](../../shared/dashboard.md#shares-cash-and-waiting-of-each-strategy));
 - `/status` ([telegram-days.md](telegram-days.md#status-and-orders)).
-- Code: `apps/server/src/domain/ib/runs.ts` (`loadIbDetail`, `loadIbSummaries`), `apps/server/src/domain/ib/view.ts` (`buildIbDetail`, `buildIbSummary`), `apps/server/src/domain/dashboard.ts` (`ibWaiting`), `apps/server/src/wire/ib-status.ts` (`ibStatusBlocks`), `packages/telegram/src/ib.ts` (`renderIbStatus`), `apps/web/src/pages/IbRun.tsx` (`openCount`), `apps/web/src/pages/IbRuns.tsx` (`waitingCount`), `apps/web/src/pages/IbPending.tsx` (`waitingCount`)
+- Code: `apps/server/src/domain/ib/runs.ts` (`loadIbDetail`, `loadIbSummaries`), `apps/server/src/domain/ib/view.ts` (`buildIbDetail`, `buildIbSummary`), `apps/server/src/domain/dashboard.ts` (`ibWaiting`), `apps/server/src/wire/ib-status.ts` (`ibStatusBlocks`), `packages/telegram/src/ib-status.ts` (`renderIbStatus`), `apps/web/src/pages/IbRun.tsx` (`openCount`), `apps/web/src/pages/IbRuns.tsx` (`waitingCount`), `apps/web/src/pages/IbPending.tsx` (`waitingCount`)
 - Tests: `apps/server/test/http-ib-runs-assumed.test.ts`, `apps/server/test/dashboard-ib.test.ts`, `apps/web/src/pages/IbPending.test.tsx`, `apps/web/src/pages/IbRunPending.test.tsx`
 
 ## Where the rows are shown and uploaded

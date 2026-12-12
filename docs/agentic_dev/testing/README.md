@@ -25,9 +25,9 @@ The order `scripts/e2e.ts` runs:
 
 | # | What | Script | Doc |
 | --- | --- | --- | --- |
-| 1 | Login, a seeded mean-reversion run, a photo capture and its duplicate, the confirm, the morning digest | `scripts/e2e.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#the-mean-reversion-opening) |
+| 1 | Login, a seeded mean-reversion run, a photo capture and its duplicate, the confirm, the morning digest | `scripts/e2e-mr-opening.ts` (`checkMrOpening`) | [e2e-mr-vr.md](e2e-mr-vr.md#the-mean-reversion-opening) |
 | 2 | The planned cut-loss stops | `scripts/e2e-cutloss.ts` (`checkPlannedStops`) | [e2e-mr-vr.md](e2e-mr-vr.md#cut-loss) |
-| 3 | The web view model and an operator cancel | `scripts/e2e.ts`, `scripts/e2e-order-cancel.ts` (`checkOrderCancel`) | [e2e-mr-vr.md](e2e-mr-vr.md#the-mean-reversion-opening) |
+| 3 | The web view model and an operator cancel | `scripts/e2e-mr-opening.ts`, `scripts/e2e-order-cancel.ts` (`checkOrderCancel`) | [e2e-mr-vr.md](e2e-mr-vr.md#the-mean-reversion-opening) |
 | 4 | A sell booked at a stop trigger | `scripts/e2e-cutloss.ts` (`checkStopBooking`) | [e2e-mr-vr.md](e2e-mr-vr.md#cut-loss) |
 | 5 | Order-type attribution and a future-dated fill | `scripts/e2e-order-type.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#order-types-and-a-future-dated-fill) |
 | 5a | Moving a sell to another bucket (orders untouched) and a manual buy into a chosen empty bucket | `scripts/e2e-move-fills.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#moving-fills-and-a-buy-into-a-chosen-bucket) |
@@ -47,7 +47,7 @@ The order `scripts/e2e.ts` runs:
 | 18 | RFZ: the split calendar's refusal of a list that lacks 8 of 13 upcoming rows, Keep, a stale press, Accept, the entries turning gone (called by step 17) | `scripts/e2e-split-calendar-refusal.ts` | [e2e-candles-health.md](e2e-candles-health.md#rfz-the-split-calendars-refusal) |
 | 19 | SHMR, SHRT and SHVR (G15, #234): an MR run held for a listed 1-for-10 split, one held for a split with no readable ratio, and a VR run held for a recorded 4-for-1 split, answered on Telegram and on the web | `scripts/e2e-split-holds.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#the-split-hold-stories) |
 
-`scripts/e2e.ts` calls steps 16, 17 and 19 as one line, through `scripts/e2e-last-steps.ts` (`checkLastSteps`), so that the file stays under its size.
+`scripts/e2e.ts` calls steps 16, 17 and 19 as one line, through `scripts/e2e-last-steps.ts` (`checkLastSteps`).
 
 Each story's fakes (the price provider, the chart endpoint, the split calendar's list) are described with the story.
 - Code: `scripts/e2e.ts` (`main`), `scripts/e2e-ctx.ts` (`ok`, `checksPassed`)

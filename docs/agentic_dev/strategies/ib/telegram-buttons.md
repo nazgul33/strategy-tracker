@@ -5,7 +5,7 @@ Main code: `packages/telegram/src/ib-assumed.ts`, `packages/telegram/src/ib-cycl
 
 ## Assumed splits and ratio mismatches
 One line per recorded split the run has not answered (`assumedSplitLines`): `ib-assumed-split` ("The provider reports a {num}-for-{den} split on {date}. Assumed until you answer: {shares} shares at {avg}, was {sharesBefore} at {avgBefore}."), `ib-assumed-split-owner` for an owner's split, the `-flat` forms (`ib-assumed-split-flat`, `ib-assumed-split-owner-flat`) when the run holds no shares, and the emptied forms (`ib-assumed-split-emptied`, `ib-assumed-split-owner-emptied`) when the split takes the last share (`sharesBefore > 0`, `shares === 0`), which point at "fix shares and price" with the cash received. Then once `ib-assumed-split-how`. Then, oldest first, one `ib-split-ratio-mismatch` per answer whose ratio is not the recorded one ("Your answer to the split of {date} is {num}-for-{den}; the recorded split is {rnum}-for-{rden}. Take the answer back on the run's page and answer again."). The rules: [splits.md](splits.md#a-recorded-split-of-the-latest-cycle-is-assumed-until-answered).
-- Code: `packages/telegram/src/ib-assumed.ts` (`assumedSplitLines`, `assumedSplitLine`), `packages/telegram/src/ib.ts` (`IbSplitMismatchLine`)
+- Code: `packages/telegram/src/ib-assumed.ts` (`assumedSplitLines`, `assumedSplitLine`), `packages/telegram/src/ib-views.ts` (`IbSplitMismatchLine`)
 - Tests: `packages/telegram/test/ib.test.ts`, `packages/telegram/test/ib-assumed-emptied.test.ts` (the emptied-split line), `packages/telegram/test/ib-orders-mismatch.test.ts` (the ratio-mismatch line)
 
 ## Assumed days in a message
