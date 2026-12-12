@@ -13,7 +13,7 @@ const outcomes = (rows: IbAssumedRow[]): IbAssumedOutcome[] => rows.map((r) => r
 test('a LOC buy fills at the close when the close is at or below its price', () => {
   const o = order('buy', 'loc', 'main', 314_000n, 12)
   expect(ibAssumeDay([o], 310_200n, null)).toEqual([filled(o, 310_200n)])
-  expect(ibAssumeDay([o], 314_000n, null)[0]!.outcome).toBe('filled')
+  expect(ibAssumeDay([o], 314_000n, null)).toEqual([filled(o, 314_000n)])
   expect(ibAssumeDay([o], 314_100n, null)).toEqual([none(o, 'not-filled')])
 })
 
