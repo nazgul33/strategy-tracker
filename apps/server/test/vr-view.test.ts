@@ -191,9 +191,12 @@ describe('cycle drift and the sell ladder after an edit', () => {
 
   test('an answer created after the cycle suppresses the check', () => {
     const o = opening()
-    const edited = [o, fill('sell', 10, 500_000n, 0, '2026-11-02')]
-    expect(detail(edited, { cycle: base(o), answers: [answer] }).cycleDrift).toBeNull()
-    expect(detail(edited, { cycle: base(o), answers: [{ ...answer, effectiveOn: '2026-11-01', sharesBefore: 0, sharesAfter: 0, createdAt: '2026-11-10 09:00:00' }] }).cycleDrift).toEqual({ expectedShares: 90, openShares: 100 })
+    // A late sell of 10 leaves 90 held; a 2:1 split of those 90 gives 180 in the books but scales the cycle's 100 opening shares to 200.
+    const late = [o, fill('sell', 10, 500_000n, 0, '2026-11-02')]
+    const split: RunSplitAnswerRow = { ...answer, sharesBefore: 90, sharesAfter: 180 }
+    expect(detail(late, { cycle: base(o), answers: [split] }).cycleDrift).toBeNull()
+    // The same answer created before the cycle (cycle createdAt is 2026-11-15) is no reason to skip the check.
+    expect(detail(late, { cycle: base(o), answers: [{ ...split, createdAt: '2026-11-10 09:00:00' }] }).cycleDrift).toEqual({ expectedShares: 180, openShares: 100 })
   })
 
   test('a deleted and re-entered opening fill reports drift -n', () => {
