@@ -157,6 +157,31 @@ describe('IbSplitBanner', () => {
     expect(changed).toBe(0);
   });
 
+  describe('two assumed splits', () => {
+    const EARLIER = '2026-12-03';
+    const mountTwo = () => mount([IB_ASSUMED_SPLIT, { ...IB_ASSUMED_SPLIT, effectiveOn: EARLIER }]);
+
+    it('every button is named with its split date, so no two share a name', async () => {
+      await mountTwo();
+      const names = [...container.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent);
+      expect(new Set(names).size).toBe(names.length);
+      expect(byId(`ibSplitAsAssumed-${EARLIER}`)!.getAttribute('aria-label')).toBe(`Split as assumed ${EARLIER}`);
+      expect(byId(`ibSplitNo-${DAY}`)!.getAttribute('aria-label')).toBe(`No split ${DAY}`);
+    });
+
+    it('a refusal shows under the split it answered, not under the banner title', async () => {
+      post.status = 422;
+      post.json = { error: 'ib-split-answered' };
+      await mountTwo();
+      await h.clickId(`ibSplitAsAssumed-${EARLIER}`);
+      const alert = document.querySelector('[role="alert"]')!;
+      expect(alert.textContent).toBe('That split is already answered. Take the answer back first.');
+      expect(byId(`ibSplitBlock-${EARLIER}`)!.contains(alert)).toBe(true);
+      expect(byId(`ibSplitBlock-${DAY}`)!.contains(alert)).toBe(false);
+      expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    });
+  });
+
   it('a refusal is gone once nothing is assumed, and does not come back with a later split', async () => {
     post.status = 422;
     post.json = { error: 'ib-split-answered' };
