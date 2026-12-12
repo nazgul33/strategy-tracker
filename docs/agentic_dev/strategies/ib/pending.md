@@ -1,7 +1,7 @@
 # IB: Waiting screenshot rows, confirm and "Confirm all"
 Scope: the routes of an IB run's waiting screenshot rows (list, edit, confirm, reject, "Confirm all"), what a confirm books and the counts of waiting rows; "Confirm all" is in [pending-all.md](pending-all.md).
 Read with: [pending-all.md](pending-all.md), [capture.md](capture.md), [vision-review.md](vision-review.md), [web-entries.md](web-entries.md), [States](states-more.md#waiting-screenshot-row).
-Main code: `apps/server/src/http/routes/ib-pending.ts`, `apps/server/src/domain/ib/pending.ts`, `apps/server/src/domain/ib/pending-list.ts`, `apps/server/src/domain/ib/pending-all.ts`, `apps/server/src/domain/ib/booking.ts`, `apps/server/src/db/repos-ib-pending.ts`, `apps/web/src/components/ib/IbPendingRows.tsx`
+Main code: `apps/server/src/http/routes/ib-pending.ts`, `apps/server/src/domain/ib/pending.ts`, `apps/server/src/domain/ib/pending-list.ts`, `apps/server/src/domain/ib/booking.ts`, `apps/server/src/db/repos-ib-pending.ts`, `apps/web/src/components/ib/IbPendingRows.tsx`
 
 How rows arrive, their labels and their marks: [capture.md](capture.md). What a decision records and whether the screenshot is kept: [vision-review.md](vision-review.md).
 

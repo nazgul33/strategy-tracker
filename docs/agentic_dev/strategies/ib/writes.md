@@ -1,7 +1,7 @@
 # IB: Writes
 Scope: the rules every write of an IB run's fills, corrections and splits follows: the books checks and `ib-settle-first`, the order of checks, the lock of an ended cycle, the early sale that stops counting, cash and "fix shares and price" corrections; a write that ends a cycle (409 and 422) is in [writes-ends.md](writes-ends.md).
 Read with: [writes-ends.md](writes-ends.md), [Assumed fills](assumed.md), [Settles](settles.md), [Splits and answers](splits.md), [States](states.md#cycle).
-Main code: `apps/server/src/domain/ib/entry.ts`, `apps/server/src/domain/ib/slice.ts`, `apps/server/src/domain/ib/cycle-end.ts`, `apps/server/src/domain/ib/write-errors.ts`, `apps/server/src/domain/ib/booking.ts`, `apps/server/src/domain/ib/corrections.ts`, `apps/server/src/domain/ib/cash-rule.ts`, `apps/server/src/domain/ib/early-loss.ts`, `apps/server/src/domain/ib/cycles.ts`, `apps/server/src/http/routes/ib-entries.ts`
+Main code: `apps/server/src/domain/ib/entry.ts`, `apps/server/src/domain/ib/slice.ts`, `apps/server/src/domain/ib/write-errors.ts`, `apps/server/src/domain/ib/booking.ts`, `apps/server/src/domain/ib/corrections.ts`, `apps/server/src/domain/ib/cash-rule.ts`, `apps/server/src/domain/ib/early-loss.ts`, `apps/server/src/domain/ib/cycles.ts`, `apps/server/src/http/routes/ib-entries.ts`
 
 ## Booked entries stand on their own
 The booked entries of an IB run always pass the books check and the cycle-end check on their own: no booked fill rests on an assumed one. `checkWrite` runs for every write of fills, corrections and splits, on `now` (the run as stored) and `then` (the run as the write would leave it), with the latest cycle (`landing`):

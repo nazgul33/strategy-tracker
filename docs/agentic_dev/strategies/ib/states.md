@@ -1,7 +1,7 @@
 # IB: States
 Scope: every state machine of an Infinite Buying run (run status, cycle, mode, day), each as a diagram and a transition table, and why no cycle opens on an assumption; plan blocked and the day's reference price are in [states-plan.md](states-plan.md); the split, pair, hold, waiting-row and settle-record machines are in [states-more.md](states-more.md).
 Read with: [states-plan.md](states-plan.md), [states-more.md](states-more.md), [Engine](engine.md), [Assumed fills](assumed.md), [Writes](writes.md), [The 04:30 job](morning.md), [Reference price](reference.md).
-Main code: `apps/server/src/db/schema-ib.ts`, `packages/strategies/src/ib/types.ts`, `packages/strategies/src/ib/replay.ts`, `apps/server/src/domain/ib/view.ts`, `apps/server/src/domain/ib/cycles.ts`, `apps/server/src/domain/ib/entry.ts`, `apps/server/src/domain/ib/assumed.ts`
+Main code: `apps/server/src/db/schema-ib.ts`, `packages/strategies/src/ib/types.ts`, `packages/strategies/src/ib/replay.ts`, `apps/server/src/domain/ib/cycles.ts`, `apps/server/src/domain/ib/entry.ts`, `apps/server/src/domain/ib/assumed.ts`
 
 No state here is a rule of its own: each table row sums a transition up and links the section that owns the rule. What is stored: the run status and `hold_reason`, the cycle rows, the holds, the answers (corrections), the recorded splits with `kept_apart`, the day marks, the sent and logged rows, the reference prices, the waiting rows and the settle records. What is worked out on every read from them: a cycle's state, the mode, a day's state, the plan's block and a waiting row's label.
 

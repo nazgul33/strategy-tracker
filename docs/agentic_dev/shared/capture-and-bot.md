@@ -1,7 +1,7 @@
 # Shared: Telegram bot and screenshot capture
 Scope: the bot (allowed chats, commands, the parked-photo queue in `capture_choices`), the routing of a screenshot to a run or a strategy, the vision read and its failures, stored screenshots and the start-up sweeps.
 Read with: [capture-upload.md](capture-upload.md) (the web upload route and popup), [notices.md](notices.md), [vision-review.md](vision-review.md), [runs-and-locks.md](runs-and-locks.md), [web-shell.md](web-shell.md).
-Main code: `packages/telegram/src/bot.ts`, `apps/server/src/wire/capture.ts`, `apps/server/src/wire/capture-queue.ts`, `apps/server/src/wire/capture-route.ts`, `apps/server/src/http/routes/captures.ts`, `apps/server/src/db/repos-capture-choice.ts`, `apps/server/src/wire/boot-sweeps.ts`
+Main code: `packages/telegram/src/bot.ts`, `apps/server/src/wire/capture.ts`, `apps/server/src/wire/capture-queue.ts`, `apps/server/src/wire/capture-route.ts`, `apps/server/src/db/repos-capture-choice.ts`, `apps/server/src/wire/boot-sweeps.ts`
 
 What each strategy does with the fills it is handed is in `docs/agentic_dev/strategies/mr/capture.md`, `docs/agentic_dev/strategies/vr/capture.md` and `docs/agentic_dev/strategies/ib/capture.md`.
 

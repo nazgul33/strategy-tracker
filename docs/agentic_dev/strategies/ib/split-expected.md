@@ -1,7 +1,7 @@
 # IB: Runs blocked by an expected split
 Scope: an IB run whose ticker has a split the split calendar lists and nothing has answered, and how the 04:30 job waits on that and on the other split blocks. What follows a recorded split (`makeIbAfterSplit`) is in [split-after.md](split-after.md).
 Read with: [Splits and answers](splits.md), [After a recorded split](split-after.md), [Split holds and the plan's split block](split-holds.md), [The 04:30 job](morning.md), [Split pairs](split-pairs.md), [States](states-plan.md#plan-blocked).
-Main code: `apps/server/src/domain/ib/expected-split.ts`, `apps/server/src/domain/ib/view.ts`, `apps/server/src/domain/ib/view-plan.ts`, `apps/server/src/domain/ib/runs.ts`, `apps/server/src/pipeline/ib-day.ts`, `apps/server/src/pipeline/ib-day-run.ts`, `apps/server/src/http/routes/split-calendar.ts`
+Main code: `apps/server/src/domain/ib/expected-split.ts`, `apps/server/src/domain/ib/view-plan.ts`, `apps/server/src/domain/ib/runs.ts`, `apps/server/src/pipeline/ib-day.ts`, `apps/server/src/pipeline/ib-day-run.ts`, `apps/server/src/http/routes/split-calendar.ts`
 
 The calendar's entries, `isOpen`, `answeredBy` and `near` are in [split-calendar.md](../../shared/split-calendar.md#recorded-answered-and-near); the 04:30 job's passes are in [morning.md](morning.md), the day's reference price and `replaceProvisional` in [reference.md](reference.md); the message words are in [telegram-days.md](telegram-days.md#skipped-day-messages).
 

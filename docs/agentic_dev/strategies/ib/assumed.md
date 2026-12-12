@@ -1,7 +1,7 @@
 # IB: Assumed fills
 Scope: the days an IB run assumes filled, what a day's close implies for each sent order, flags and the fit of the books, the day itself (early take-profits); the candles, the take-profit judged by them and the candle guard are in [assumed-candles.md](assumed-candles.md); a fill's place in its day is in [Settles](settles.md#a-fill-has-a-place-in-its-day).
 Read with: [assumed-candles.md](assumed-candles.md), [Settles](settles.md), [Writes](writes.md), [Day log](day-log.md), [States](states.md#day).
-Main code: `apps/server/src/domain/ib/assumed.ts`, `apps/server/src/domain/ib/assumed-fit.ts`, `apps/server/src/domain/ib/assumed-early.ts`, `apps/server/src/domain/ib/day-judgement.ts`, `apps/server/src/domain/ib/slice.ts`, `packages/strategies/src/ib/assume.ts`, `packages/strategies/src/ib/take-profit.ts`, `packages/strategies/src/ib/books.ts`
+Main code: `apps/server/src/domain/ib/assumed.ts`, `apps/server/src/domain/ib/assumed-fit.ts`, `apps/server/src/domain/ib/assumed-early.ts`, `apps/server/src/domain/ib/day-judgement.ts`, `apps/server/src/domain/ib/slice.ts`, `packages/strategies/src/ib/assume.ts`, `packages/strategies/src/ib/books.ts`
 
 ## Assumed fills count in the books and are never stored
 An IB run's books count assumed fills next to the booked ones, worked out on every read and never stored. `sliceOf` is the booked entries plus the counted assumed fills (those of the assumed days and the early take-profits, latest cycle only); `bookedSliceOf` is the booked entries alone; `countedFillsOf` lists every counted assumed fill: the days' first, then the early ones.
