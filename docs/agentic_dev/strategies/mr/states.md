@@ -1,7 +1,7 @@
 # MR: States
 Scope: every state machine of a mean-reversion run: the run status, a bucket, an order, a pending fill, a screenshot's capture row, a correction and a simulation, and the enums the MR tables hold.
 Read with: [engine.md](engine.md), [booking.md](booking.md), [edits.md](edits.md), [capture.md](capture.md), [sim.md](sim.md), [api.md](api.md), [web.md](web.md), [runs-and-locks.md](../../shared/runs-and-locks.md).
-Main code: `apps/server/src/db/schema.ts`, `apps/server/src/domain/repo-types.ts`, `packages/core/src/domain.ts`, `packages/core/src/fills.ts`, `apps/server/src/http/routes/runs.ts`, `apps/server/src/domain/retire-legs.ts`, `apps/server/src/domain/capture-claim.ts`, `apps/server/src/domain/correction-types.ts`
+Main code: `apps/server/src/db/schema.ts`, `apps/server/src/domain/repo-types.ts`, `packages/core/src/domain.ts`, `packages/core/src/fills.ts`, `apps/server/src/http/routes/runs-create.ts`, `apps/server/src/http/routes/runs-status.ts`, `apps/server/src/domain/retire-legs.ts`, `apps/server/src/domain/capture-claim.ts`, `apps/server/src/domain/correction-types.ts`
 
 ## Run status
 `strategy_runs.status` is `active`, `paused` or `closed` (`RunStatus`); the table of moves, `RUN_TRANSITIONS`, with `POST /api/runs/bulk-status` ([run status and its transitions](../../shared/runs-and-locks.md#run-status-and-its-transitions)), which rows the status writes touch ([`runRepo`](../../shared/runs-and-locks.md#runrepo-returns-mean-reversion-runs-only)) and which routes take no run lock ([`withRunLock`](../../shared/runs-and-locks.md#withrunlock-one-in-process-lock-per-run-not-reentrant)) are shared. A mean-reversion run is created `active` by `POST /api/runs`. `PATCH /api/runs/:id` checks the status value (400 `invalid status`), then that the id is a mean-reversion run (404 `not found`), then the move (409 `invalid transition`).
@@ -17,9 +17,9 @@ stateDiagram-v2
 
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
-| (none) | `active` | `POST /api/runs` (with its seed, when given) | `runsRouter`, `create` |
-| `active` | `paused` or `closed` | `PATCH /api/runs/:id`, `POST /api/runs/bulk-status` | `runsRouter`, `updateStatus`, `updateStatusMany` |
-| `paused` | `active` or `closed` | the same two routes | `runsRouter`, `updateStatusMany` |
+| (none) | `active` | `POST /api/runs` (with its seed, when given) | `runsCreateRouter`, `create` |
+| `active` | `paused` or `closed` | `PATCH /api/runs/:id`, `POST /api/runs/bulk-status` | `runsStatusRouter`, `updateStatus`, `updateStatusMany` |
+| `paused` | `active` or `closed` | the same two routes | `runsStatusRouter`, `updateStatusMany` |
 | `closed` | (none) | `PATCH` answers 409 `invalid transition`; bulk-status skips it | `RUN_TRANSITIONS` |
 
 What each status means for mean reversion:
@@ -27,7 +27,7 @@ What each status means for mean reversion:
 - `paused`: not planned, so no order is written and its stored ages do not move (they move only when a morning plans the run, when a buy opens a bucket ([a buy](booking.md#a-buy)) or when a rebuild runs, [the state follows the fill history](booking.md#the-state-follows-the-fill-history); every one of them stores the trading-day age since the buy date, so the first morning after a resume finds the right age; the readers show today's ages meanwhile, [Ages and the forced exit](engine.md#ages-and-the-forced-exit)); it is no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job still count it.
 - `closed`: not planned and no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job all leave it out; final. The close cancels the run's open orders ([cancelling an order](engine.md#cancelling-an-order)), and every owner write on its books is refused ([a closed run is a record](edits.md#a-closed-run-is-a-record)).
 - Active and paused: a pinned screenshot reaches the run, and fills, pending confirms, corrections, the pool, the gaps and the cut-loss can be written. Pausing cancels no order: an open one rolls to `stale` the next morning. Closed: only Reject, a correction's dismiss and the gaps and cut-loss edit remain ([a closed run is a record](edits.md#a-closed-run-is-a-record)).
-- Code: `apps/server/src/http/routes/runs.ts` (`RUN_STATUSES_SERVER`, `runsRouter`), `apps/server/src/domain/run-transitions.ts` (`RUN_TRANSITIONS`), `apps/server/src/db/repos-mr-runs.ts` (`getMrRunRepos`, `updateStatus`, `updateStatusMany`), `apps/server/src/pipeline/day.ts` (`runMorningPipeline`), `apps/server/src/wire/capture.ts` (`onStatus`), `apps/server/src/wire/capture-route.ts` (`activeCandidates`)
+- Code: `apps/server/src/http/routes/runs-status.ts` (`RUN_STATUSES_SERVER`, `runsStatusRouter`), `apps/server/src/domain/run-transitions.ts` (`RUN_TRANSITIONS`), `apps/server/src/db/repos-mr-runs.ts` (`getMrRunRepos`, `updateStatus`, `updateStatusMany`), `apps/server/src/pipeline/day.ts` (`runMorningPipeline`), `apps/server/src/wire/capture-status.ts` (`onStatus`), `apps/server/src/wire/capture-route.ts` (`activeCandidates`)
 - Tests: `apps/server/test/http-runs.test.ts`, `apps/server/test/day.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-11-run-lifecycle-bulk-status-design.md`
 

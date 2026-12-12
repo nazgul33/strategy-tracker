@@ -16,7 +16,7 @@ A price is stored with the source `premarket` by `ibRefPriceRepo.insertIfAbsent`
 
 ## A provisional plan
 A day with no stored reference goes out *provisional*: `planView` takes the replay's last close (through the run's splits and answers, `ibCloseAt`) as the reference, source `provisional-close`, `provisional: true`. A last close of 0 or below is no close (`blocked: 'no-close'`), and the engine's `ibPlan` throws for a reference of 0 or below. The logged state carries `provisional: true`, and the message and the run page carry the provisional line (`ib-provisional`, `ib.provisional`; [texts](telegram.md#the-provisional-line-and-the-replacement-lines)). The plan's `ref.source` is `premarket`, or `provisional-close` for a provisional plan. A ticker whose candles are stopped has no candle of the day: its orders stay provisional until a pass or the button gets the provider's price.
-- Code: `apps/server/src/domain/ib/view.ts` (`planView`), `packages/strategies/src/ib/replay.ts` (`ibCloseAt`), `packages/strategies/src/ib/orders.ts` (`ibPlan`)
+- Code: `apps/server/src/domain/ib/view-plan.ts` (`planView`), `packages/strategies/src/ib/replay.ts` (`ibCloseAt`), `packages/strategies/src/ib/orders.ts` (`ibPlan`)
 - Tests: `apps/server/test/ib-premarket-pass.test.ts`, `apps/server/test/ib-day-reference-candle.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md` (decisions 1 and 9)
 

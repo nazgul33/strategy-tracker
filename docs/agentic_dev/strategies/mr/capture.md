@@ -1,7 +1,7 @@
 # MR: Screenshot fills
 Scope: what happens to a broker screenshot taken in for a mean-reversion run: the split by ticker, the capture row and re-sent screenshots, duplicates and conflicts, correction proposals, the pending row and its flags, confirm and reject (web and Telegram Yes / No), and the MR side of vision review.
 Read with: [Booking](booking.md), [Edits, deletes and recalculation](edits.md), [Engine](engine.md), [States](states.md), [Web pages, pending fills](web-pending.md), [Telegram](telegram.md), [Routes](api.md), [capture-and-bot.md](../../shared/capture-and-bot.md), [vision-review.md](../../shared/vision-review.md).
-Main code: `apps/server/src/domain/booking.ts`, `apps/server/src/domain/capture-claim.ts`, `apps/server/src/domain/capture-dedup.ts`, `apps/server/src/domain/capture-corrections.ts`, `apps/server/src/domain/pending-flags.ts`, `apps/server/src/domain/confirm-pending.ts`, `apps/server/src/domain/vision-review.ts`, `apps/server/src/wire/capture.ts`, `apps/server/src/wire/capture-pending-message.ts`.
+Main code: `apps/server/src/domain/booking.ts`, `apps/server/src/domain/capture-claim.ts`, `apps/server/src/domain/capture-dedup.ts`, `apps/server/src/domain/capture-corrections.ts`, `apps/server/src/domain/pending-flags.ts`, `apps/server/src/domain/confirm-pending.ts`, `apps/server/src/domain/vision-review.ts`, `apps/server/src/wire/capture.ts`, `apps/server/src/wire/capture-confirm.ts`, `apps/server/src/wire/capture-pending-message.ts`.
 
 ## How a screenshot reaches an MR run
 The shared routing ([capture-and-bot.md](../../shared/capture-and-bot.md)) hands an MR run the fills of its own ticker: a pinned run (any status) its own ticker's fills, a screenshot scoped to `mr` each ticker group whose ticker has exactly one active MR run. The take-in is `ingestCapture(runId, image, extract, deps)`, with `today` the day the screenshot arrived; its answer is the routing's `outcome` event. A read that failed or found no fill never reaches it.
@@ -81,7 +81,7 @@ A row with any of these is sent on Telegram without Yes / No buttons, with one l
 
 ## Telegram Yes and No
 An unflagged row is sent with two buttons, Yes (`yes:<id>`) and No (`no:<id>`); the answer goes to the chat the button was pressed in. Yes confirms with no overrides and never keeps the screenshot, then answers `booked` with the bucket the booking wrote on the row (`booked-no-bucket` should it be missing); a refusal answers its own line (`CONFIRM_ERROR_KEYS`: `confirm-err-choose-bucket`, `confirm-err-fill-date-in-future`, `confirm-err-already-handled` and the rest; any other code `confirm-err-unknown`). No rejects without keeping the screenshot and answers `rejected-line`, or `confirm-err-already-handled`. A Yes on a closed run's row answers `confirm-err-run-closed` and leaves the row pending ([a closed run is a record](edits.md#a-closed-run-is-a-record)).
-- Code: `apps/server/src/wire/capture.ts` (`makeCaptureHandlers`, `CONFIRM_ERROR_KEYS`), `packages/telegram/src/bot.ts` (`buildPendingKeyboard`)
+- Code: `apps/server/src/wire/capture.ts` (`makeCaptureHandlers`), `apps/server/src/wire/capture-confirm.ts` (`CONFIRM_ERROR_KEYS`), `packages/telegram/src/bot.ts` (`buildPendingKeyboard`)
 - Tests: `apps/server/test/wire-capture-confirm.test.ts`, `apps/server/test/capture-route-closed.test.ts`
 - Spec: `docs/superpowers/decisions/2026-11-22-followup-issues.md` (ruling 7)
 

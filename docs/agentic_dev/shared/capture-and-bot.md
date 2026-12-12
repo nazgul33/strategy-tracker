@@ -14,7 +14,7 @@ Every send made through `makeSend` has a time limit: `sendMessage` gets `AbortSi
 
 ## Commands
 `/start` and `/help` answer catalog texts. `/status` lists every active run: mean-reversion runs with their cash and buckets, then the VR and IB blocks. `/orders` lists today's mean-reversion orders under one `Run #{id} {ticker}` header per run (ascending run id; a run missing from the list gets `orders-run-missing`), then the VR open rungs and the IB orders; with nothing to list it answers `no-runs` or `no-orders`. Blocks are packed into messages of at most 4000 characters, split only between blocks. The VR and IB blocks are in `docs/agentic_dev/strategies/vr/telegram.md` and `docs/agentic_dev/strategies/ib/telegram.md`.
-- Code: `apps/server/src/wire/capture.ts` (`onStatus`, `onOrders`), `apps/server/src/wire/send-blocks.ts` (`packBlocks`, `sendBlocks`)
+- Code: `apps/server/src/wire/capture-status.ts` (`onStatus`, `onOrders`), `apps/server/src/wire/send-blocks.ts` (`packBlocks`, `sendBlocks`)
 - Tests: `apps/server/test/wire.test.ts`, `apps/server/test/wire-capture-status.test.ts`
 
 ## A chat with a parked photo answers nothing else

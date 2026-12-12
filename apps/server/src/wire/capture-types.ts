@@ -1,0 +1,30 @@
+import type { Lang } from '@st/telegram/i18n';
+
+import type { RepoSurface } from '../domain/booking';
+import type { CaptureChoiceRepo } from '../domain/capture-choice';
+import type { PendingRepo } from '../domain/repo-types';
+import type { IbLoadRepos } from '../domain/ib/load';
+import type { IbRepos } from '../domain/ib/repo-types';
+import type { VrRepos } from '../domain/vr/repo-types';
+import type { CaptureRouteDeps } from './capture-route';
+
+export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos {
+  pendingRepo: PendingRepo;
+  captureChoiceRepo: CaptureChoiceRepo;
+  /** `/status` loads an IB run's parts: the stored closes of its ticker and the recorded splits its books count. */
+  priceHistoryRepo: IbLoadRepos['priceHistoryRepo'];
+  priceSplitRepo: IbLoadRepos['priceSplitRepo'];
+  /** Part of what an IB run is read through (`IbLoadRepos`); `/status` only loads its parts and reads no plan. */
+  splitCalendarRepo: IbLoadRepos['splitCalendarRepo'];
+  priceBarRepo: IbLoadRepos['priceBarRepo'];
+}
+
+export interface CaptureDeps extends CaptureRouteDeps {
+  repos: CaptureRepos;
+  lang?: Lang;
+  // the clock a waiting screenshot's 24 hours run on
+  now?: () => Date;
+  // chats told about booking notices; empty: recorded for the web only
+  allowedChatIds: string[];
+  send(chatId: string, text: string, extra?: Record<string, unknown>): Promise<void>;
+}

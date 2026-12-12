@@ -12,7 +12,7 @@ A split hold is a run with `holdReason` `split-suspected` and an open `ib_holds`
 - `premarket`: the pre-market jump ([below](#the-pre-market-jump)).
 
 While a run is held, `PATCH /api/ib/runs/:id` to `active` is refused with 409 `ib-split-hold`: a split hold ends only by [an answer that covers it](#which-answer-covers-a-hold) or [a recorded split that explains it](#a-recorded-split-releases-the-holds-it-explains).
-- Code: `apps/server/src/domain/ib/split-hold.ts` (`pauseForSplit`, `logPaused`), `apps/server/src/domain/ib/repo-types.ts` (`IbHoldEvidence`), `apps/server/src/domain/ib/runs.ts` (`setIbStatus`)
+- Code: `apps/server/src/domain/ib/split-hold.ts` (`pauseForSplit`, `logPaused`), `apps/server/src/domain/ib/repo-types-day.ts` (`IbHoldEvidence`), `apps/server/src/domain/ib/runs.ts` (`setIbStatus`)
 - Tests: `apps/server/test/ib-split-hold-evidence.test.ts`, `apps/server/test/db-ib-holds-evidence.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 7)
 
@@ -20,7 +20,7 @@ While a run is held, `PATCH /api/ib/runs/:id` to `active` is refused with 409 `i
 On each pass, after the pending-split and expected-split checks and before the last-close check, the 04:30 job runs `splitSuspected` for an active run on the closes of the two trading days before today, `prev2` and `prev` (a missing close of `prev` is fetched once first). It suspects a split when the two closes fall in a split band (`splitBand`), or when neither is stored while an older close is (only on a `retry` or `final` pass). Two kinds of record suppress both triggers: a recorded split dated after the earlier of the two days and on or before the later (`prev2 < day ≤ prev`), and an answer (a split, manual or no-split correction) dated the later day or after. Two missing closes raise the hold only on a `retry` or `final` pass, from 07:00 (154.5, kept as decided: an `early` pass skips the day `no-data` instead, and a close that arrives at 05:00 or 06:00 should not have held the run; the skipped run is not served, so the 07:00 pass reaches the check). A suspected run is paused with the `closes` evidence (both closes) or the `missing` one (no prices), one message goes out (kind `ib-split`, `renderIbSplitHold`) and the pass counts it `paused`.
 
 The bands are whole-number ratios only (2-for-1 to 100-for-1 and the reverse): for k from 2 to 100, the first that fits wins; a later close within 85% to 115% of k times the earlier is a 1-for-k reverse split, and k times the later close within 85% to 115% of the earlier is a k-for-1 split; a price of 0 or below is no band.
-- Code: `apps/server/src/domain/ib/split-check.ts` (`splitSuspected`, `closeOn`), `apps/server/src/pipeline/ib-day.ts` (`planRun`), `packages/strategies/src/ib/math.ts` (`splitBand`)
+- Code: `apps/server/src/domain/ib/split-check.ts` (`splitSuspected`, `closeOn`), `apps/server/src/pipeline/ib-day-run.ts` (`planRun`), `packages/strategies/src/ib/math.ts` (`splitBand`)
 - Tests: `apps/server/test/ib-day-split.test.ts`, `apps/server/test/ib-split-hold-evidence.test.ts`, `packages/strategies/test/ib-math.test.ts` (`splitBand` and `splitFraction`)
 - Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 14)
 
@@ -60,7 +60,7 @@ The run detail's hold view (`splitHoldView`, `IbSplitHoldView`) reads the hold r
 3. `jump`: `splitJumpOf` ([the pre-market jump](#the-pre-market-jump)).
 
 The plan is then `blocked` `split-merge`, `split-books` or `split-jump` with no orders; their place among the blocked values is in [the order `planView` checks them](states.md#plan-blocked). `IbPlanView.splitBlock` keeps the block on a blocked plan and the logged state carries it (`IbSplitBlockDto`: a jump's two prices are decimal strings); the run detail has it, and `blockedNow` passes the computed block. `readForPlan` reads the day's stored reference and works the block out under the run lock, so `orderDayPlan`, `loadIbDetail`, "Resend" and every send after a settle, a confirm or a gained day read it, and a blocked plan sends nothing without a check of its own; the 04:30 loop works it out with the reference it read. How the 04:30 job treats each block: [waiting](split-expected.md#merge-and-books-blocks-wait-a-jump-holds). The run page words each blocked state (`ib.blocked.splitMerge`, `splitBooks`, `splitJump` in `apps/web/src/components/ib/ibText.ts`).
-- Code: `apps/server/src/domain/ib/split-block.ts` (`splitBlockFor`, `IbSplitBlock`, `IbSplitBlockDto`), `apps/server/src/domain/ib/view.ts` (`planView`), `apps/server/src/domain/ib/log-check.ts` (`loggedSplitBlock`), `apps/server/src/domain/ib/plan-blocked.ts` (`blockedNow`), `apps/server/src/domain/ib/runs.ts` (`readForPlan`)
+- Code: `apps/server/src/domain/ib/split-block.ts` (`splitBlockFor`, `IbSplitBlock`, `IbSplitBlockDto`), `apps/server/src/domain/ib/view-plan.ts` (`planView`), `apps/server/src/domain/ib/log-check.ts` (`loggedSplitBlock`), `apps/server/src/domain/ib/plan-blocked.ts` (`blockedNow`), `apps/server/src/domain/ib/runs.ts` (`readForPlan`)
 - Tests: `apps/server/test/ib-split-block.test.ts`, `apps/server/test/ib-plan-split-block.test.ts`, `apps/server/test/ib-log-check-split-block.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 3)
 
@@ -94,7 +94,7 @@ It runs from:
 - the 04:30 loop (`planRun`: a plan blocked `split-jump`, a reference stored while the run was paused and then resumed; `holdForJump`).
 
 "Resend", settles, confirms and gained days read the plan only. The answers are the hold's three; a dateless "no split" to a `premarket` hold is dated the hold's own day, so the plan is final at once on the stored price and the owner presses "Resend" (the page reads `differs` when provisional orders went out).
-- Code: `apps/server/src/domain/ib/split-check.ts` (`splitJumpOf`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/domain/ib/split-hold.ts` (`pauseForJump`), `apps/server/src/wire/ib-premarket.ts` (`finalizeReference`), `apps/server/src/http/routes/ib-reference.ts` (`ibReferenceRouter`), `apps/server/src/http/routes/ib.ts` (`holdSplitJumps`), `apps/server/src/pipeline/ib-day.ts` (`planRun`, `holdForJump`)
+- Code: `apps/server/src/domain/ib/split-check.ts` (`splitJumpOf`), `apps/server/src/wire/ib-split-jump.ts` (`holdSplitJumps`), `apps/server/src/domain/ib/split-hold.ts` (`pauseForJump`), `apps/server/src/wire/ib-premarket.ts` (`finalizeReference`), `apps/server/src/http/routes/ib-reference.ts` (`ibReferenceRouter`), `apps/server/src/http/routes/ib.ts` (`holdSplitJumps`), `apps/server/src/pipeline/ib-day-run.ts` (`planRun`), `apps/server/src/pipeline/ib-day-paused.ts` (`holdForJump`)
 - Tests: `apps/server/test/ib-split-jump.test.ts`, `apps/server/test/ib-day-split-jump.test.ts`, `apps/server/test/ib-day-split-jump-flat.test.ts`, `apps/server/test/http-ib-reference-jump.test.ts`, `apps/server/test/ib-day-split-blocks.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 5)
 

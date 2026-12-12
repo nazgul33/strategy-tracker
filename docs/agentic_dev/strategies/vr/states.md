@@ -27,7 +27,7 @@ What each status means for VR:
 - `paused`: the morning job skips it (a run paused between the job's list and its lock is skipped too, and once active again it opens at most one cycle); it is no candidate for an un-pinned screenshot; the dashboard still values it.
 - `closed`: as paused, and the dashboard leaves it out; the run page's status and Settings buttons: [the run page](web.md#the-run-page), [the settings fields and dialog](web.md#the-settings-fields-and-dialog).
 - Every status: a pinned screenshot reaches the run, and the writes are taken ([writes take the run lock, whatever the status](books.md#writes-take-the-run-lock-whatever-the-status)).
-- Code: `apps/server/src/http/routes/runs.ts` (`RUN_STATUSES_SERVER`), `apps/server/src/domain/run-transitions.ts` (`RUN_TRANSITIONS`), `apps/server/src/domain/vr/runs.ts` (`setVrStatus`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`), `apps/server/src/db/schema.ts` (`strategyRuns`)
+- Code: `apps/server/src/http/routes/runs-status.ts` (`RUN_STATUSES_SERVER`), `apps/server/src/domain/run-transitions.ts` (`RUN_TRANSITIONS`), `apps/server/src/domain/vr/runs.ts` (`setVrStatus`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`), `apps/server/src/db/schema.ts` (`strategyRuns`)
 - Tests: `apps/server/test/http-vr-runs.test.ts`, `apps/server/test/vr-day-schedule.test.ts`
 
 ## The morning step

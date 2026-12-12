@@ -41,7 +41,7 @@ Main code: `apps/server/src/wire/split-hold-ask.ts`, `apps/server/src/wire/split
 
 ## Telegram: /status, /orders and the notice
 `splitHoldStatusLines(repos, today, lang)` gives one line for each held MR and VR run, MR first, active or paused (`split-hold-status-line`: `MR run #7 "soxl-mr" (SOXL): held for the split of 2027-03-14.`); a run whose hold cannot be read is logged (`split hold status failed:`) and left out. `onStatus` and `onOrders` start their blocks with these lines. The split notice names the held runs and the runs that answered: [the split notice](split-notice.md#the-split-notice).
-- Code: `apps/server/src/wire/split-hold-status.ts` (`splitHoldStatusLines`), `apps/server/src/wire/capture.ts` (`onStatus`, `onOrders`), `packages/telegram/src/split-holds.ts` (`renderSplitHoldStatusLine`)
+- Code: `apps/server/src/wire/split-hold-status.ts` (`splitHoldStatusLines`), `apps/server/src/wire/capture-status.ts` (`onStatus`, `onOrders`), `packages/telegram/src/split-holds.ts` (`renderSplitHoldStatusLine`)
 - Tests: `apps/server/test/split-hold-status.test.ts`, `apps/server/test/wire-capture-status.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-10-mr-vr-split-pause-design.md` (decisions 8 and 9)
 
