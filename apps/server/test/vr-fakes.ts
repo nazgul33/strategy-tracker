@@ -171,8 +171,10 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
       if (rows.some((r) => !r) || deleteFillIds.some((id) => !fills.some((f) => f.id === id && f.runId === runId))) throw new VrPendingChangedError()
       // All checks are done before the first write, so a throw leaves everything as it was, as the database transaction does.
       for (const id of deleteFillIds) await vrFillRepo.deleteById(runId, id)
-      for (const f of add) await vrFillRepo.insert(f)
+      const ids: number[] = []
+      for (const f of add) ids.push(await vrFillRepo.insert(f))
       for (const r of rows) r!.status = 'confirmed'
+      return ids
     },
     async reject(runId: number, id: number) { const r = findPending(runId, id); if (!r) return false; r.status = 'rejected'; return true },
     async countPending(runId: number) { return pending.filter((p) => p.runId === runId && p.status === 'pending').length },

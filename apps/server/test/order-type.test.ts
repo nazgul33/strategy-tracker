@@ -37,11 +37,12 @@ describe('kindOfType', () => {
 
 describe('evidenceOf', () => {
   test('classifies the stored text and carries the price and quantity', () => {
-    expect(evidenceOf({ detectedOrderType: '매도/LOC', detectedOrderPrice: 650000n, detectedOrderedShares: 44 })).toEqual({ type: 'target', orderPrice: 650000n, orderedShares: 44 })
+    expect(evidenceOf({ detectedOrderType: '매도/LOC', detectedOrderPrice: 650000n, detectedOrderedShares: 44 })).toEqual({ type: 'target', orderPrice: 650000n, orderedShares: 44, orderTime: null })
+    expect(evidenceOf({ detectedOrderType: '매수/LOC', detectedOrderTime: '22:00:25' })).toEqual({ type: 'unknown', orderPrice: null, orderedShares: null, orderTime: '22:00:25' })
   })
 
   test('a row with no order columns carries no evidence', () => {
-    expect(evidenceOf({})).toEqual(NO_EVIDENCE)
+    expect(evidenceOf({})).toEqual({ ...NO_EVIDENCE, orderTime: null })
     expect(NO_EVIDENCE).toEqual({ type: 'unknown', orderPrice: null, orderedShares: null })
   })
 })

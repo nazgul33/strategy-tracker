@@ -48,6 +48,31 @@ describe('a booked fill remembers the order it was booked with (#102)', () => {
     expect(lastFill(f)).toMatchObject({ side: 'buy', orderType: null, orderPrice: null, orderedShares: null })
   })
 
+  test('a confirmed buy stores its order evidence and order time', async () => {
+    const { f } = await confirmed({ side: 'buy', ticker: 'AAPL', shares: 3, price: '50.00', date: D, orderType: '매수/LOC', orderPrice: '50.0000', orderedShares: 3, orderTime: '22:00:25' }, null, 'FILL-BUY')
+    expect(lastFill(f)).toMatchObject({ side: 'buy', source: 'capture', orderType: 'unknown', orderPrice: parseUsd('50.00'), orderedShares: 3, orderTime: '22:00:25' })
+  })
+
+  test('a confirmed sell stores its order time', async () => {
+    const { f } = await confirmed({ side: 'sell', ticker: 'AAPL', shares: 10, price: '103.00', date: D, orderType: '매도/LOC', orderPrice: '103.0000', orderedShares: 10, orderTime: '22:01:02' }, null, 'FILL-SELL-TIME')
+    expect(lastFill(f)).toMatchObject({ orderType: 'target', orderTime: '22:01:02' })
+  })
+
+  test('a buy read without an order time stores null for it', async () => {
+    const { f } = await confirmed({ side: 'buy', ticker: 'AAPL', shares: 3, price: '50.00', date: D, orderedShares: 3 }, null, 'FILL-BUY-NOTIME')
+    expect(lastFill(f)).toMatchObject({ side: 'buy', orderTime: null, orderedShares: 3 })
+  })
+
+  test('ingestCapture stores the detected order time', async () => {
+    const run = await sellSetup(held, LEGS)
+    await ingestCapture(run.runId, { base64: 'ING-TIME', mime: 'image/png' }, { ok: true, fills: [
+      { side: 'sell', ticker: 'AAPL', shares: 4, price: '97.10', date: D, orderType: STOP_TYPE, orderTime: '22:00:25' },
+      { side: 'sell', ticker: 'AAPL', shares: 3, price: '97.20', date: D },
+    ] }, run.deps)
+    const rows = await run.deps.repos.pendingRepo.listPending()
+    expect(rows.map((r) => r.detectedOrderTime)).toEqual(['22:00:25', null])
+  })
+
   test('a manual fill and a seed store null for all three', async () => {
     const { f, deps, runId } = await heldRun([{ shares: 10, price: '100.00', filledOn: '2026-11-01' }], LEGS)
     await manualFill(runId, { side: 'sell', shares: 4, price: '97.10', filledOn: D }, deps)

@@ -2,6 +2,7 @@ import { describe, test, expect, spyOn } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { t } from '@st/telegram/i18n'
 import { runMorningPipeline } from '../src/pipeline/day'
+import { makeQueueHandlers } from '../src/wire/capture-queue'
 import { BUY_HEAD, WARN_EN, buy, cycle1, openCycle, sell, setup, waitingFill } from './vr-day-fixture'
 
 const HELD = (n: number) =>
@@ -53,7 +54,7 @@ describe('VR morning job: a Telegram photo waiting for its strategy holds the cy
     const { f, deps, sent } = await dueWithWaiting(0, AT)
     const id = await question(f)
     await runMorningPipeline(deps)
-    expect(await f.repos.captureChoiceRepo.answer(id, 'vr')).toBe(true)
+    expect(await f.repos.captureChoiceRepo.answer(id, 'vr', new Date('2000-01-01T00:00:00Z'))).toBe(true)
     sent.length = 0
     expect(await runMorningPipeline(deps)).toBe('sent')
     expect(f.vr.cycles).toHaveLength(1)
@@ -68,7 +69,7 @@ describe('VR morning job: a Telegram photo waiting for its strategy holds the cy
     const { f, deps, sent, vrId } = await dueWithWaiting(0, AT)
     const id = await question(f)
     await runMorningPipeline(deps)
-    expect(await f.repos.captureChoiceRepo.answer(id, 'vr')).toBe(true)
+    expect(await f.repos.captureChoiceRepo.answer(id, 'vr', new Date('2000-01-01T00:00:00Z'))).toBe(true)
     await f.repos.captureChoiceRepo.finish(id)
     sent.length = 0
     expect(await runMorningPipeline(deps)).toBe('sent')
@@ -80,7 +81,7 @@ describe('VR morning job: a Telegram photo waiting for its strategy holds the cy
     const { f, deps, sent, vrId } = await dueWithWaiting(0, AT)
     const id = await question(f)
     await runMorningPipeline(deps)
-    expect(await f.repos.captureChoiceRepo.answer(id, 'cancel')).toBe(true)
+    expect(await f.repos.captureChoiceRepo.answer(id, 'cancel', new Date('2000-01-01T00:00:00Z'))).toBe(true)
     sent.length = 0
     expect(await runMorningPipeline(deps)).toBe('sent')
     expect(f.vr.cycles).toHaveLength(2)
@@ -371,11 +372,46 @@ describe('VR morning job: what holds a run, and the reminder about a parked ques
   test('a claimed photo pinned to this run still holds, until it is finished', async () => {
     const { f, deps, vrId } = await dueWithWaiting(0, AT)
     const id = await question(f, 10, vrId)
-    await f.repos.captureChoiceRepo.answer(id, 'pinned')
+    await f.repos.captureChoiceRepo.answer(id, 'pinned', new Date('2000-01-01T00:00:00Z'))
     await runMorningPipeline(deps)
     expect(f.vr.cycles).toHaveLength(1)
     await f.repos.captureChoiceRepo.finish(id)
     await runMorningPipeline(deps)
+    expect(f.vr.cycles).toHaveLength(2)
+  })
+
+  test('a stranded claim in a quiet chat is opened again by the morning and asked about; it no longer holds as a queued read', async () => {
+    const sentToChat: { chatId: string; text: string }[] = []
+    const { f, deps, vrId, sent } = await dueWithWaiting(0, AT)
+    const queue = makeQueueHandlers({
+      repos: { captureChoiceRepo: f.repos.captureChoiceRepo }, lang: 'en', chatIds: ['c1'], today: () => '2026-12-07', now: () => NOW,
+      send: async (chatId, text) => { sentToChat.push({ chatId, text }) }, route: async () => {}, reply: async () => {},
+    })
+    deps.requeueStranded = queue.requeueStranded
+    deps.remindParked = queue.remindParked
+    const id = await question(f)
+    // claimed, then the take-in's last step threw: image kept, no read anywhere
+    expect(await f.repos.captureChoiceRepo.answer(id, 'vr', new Date('2000-01-01T00:00:00Z'))).toBe(true)
+    expect(await runMorningPipeline(deps)).toBe('sent')
+    expect(f.choices.find((c) => c.id === id)).toMatchObject({ answer: null })
+    expect(sent).toEqual([HELD_QUESTION + DUE_LINE])
+    expect(sentToChat.map((m) => m.chatId)).toEqual(['c1'])
+    expect(sentToChat[0]!.text).toBe('Which strategy is this screenshot for?')
+    expect(f.vr.cycles).toHaveLength(1)
+    await f.repos.captureChoiceRepo.answer(id, 'cancel', new Date('2000-01-01T00:00:00Z'))
+    expect(await runMorningPipeline(deps)).toBe('sent')
+    expect(f.vr.cycles).toHaveLength(2)
+    void vrId
+  })
+
+  test('a failing re-queue does not fail the morning', async () => {
+    const { f, deps } = await dueWithWaiting(0, { ...AT, requeueStranded: async () => { throw new Error('db down') } })
+    const err = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await runMorningPipeline(deps)).toBe('sent')
+    } finally {
+      err.mockRestore()
+    }
     expect(f.vr.cycles).toHaveLength(2)
   })
 

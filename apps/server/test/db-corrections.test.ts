@@ -62,6 +62,10 @@ describeIf('db integration', () => {
 
     const id2 = await repos.correctionRepo.insert({ ...input, captureId: null, proposedPrice: parseUsd('63.50'), proposedFee: null })
     expect((await repos.correctionRepo.get(id2))?.proposedFee).toBeNull()
+    expect((await repos.correctionRepo.get(id2))?.proposedShares).toBeNull()
+    const id4 = await repos.correctionRepo.insert({ ...input, proposedShares: 271 })
+    expect((await repos.correctionRepo.get(id4))?.proposedShares).toBe(271)
+    expect(await repos.correctionRepo.decide(id4, 'dismissed')).toBe(true)
     expect((await repos.correctionRepo.get(id2))?.captureId).toBeNull()
     expect(await repos.correctionRepo.decide(id2, 'applied')).toBe(true)
     expect(await repos.correctionRepo.listBlocking(fillId, parseUsd('63.50'))).toEqual([])

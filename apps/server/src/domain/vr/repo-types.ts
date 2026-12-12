@@ -116,8 +116,8 @@ export interface VrPendingRepo {
   update(runId: number, id: number, patch: VrPendingPatch): Promise<boolean>
   /** One transaction: mark the row confirmed if still pending, then insert the fill. The fill id, or null (nothing written) when the row was not pending. */
   confirm(runId: number, id: number, fill: NewVrFill): Promise<number | null>
-  /** One transaction: mark every row confirmed, delete the fills `deleteFillIds` names (of this run only), insert the fills. VrPendingChangedError (nothing written) when a row is not pending or a fill is gone. */
-  confirmReplacing(input: VrConfirmReplacing): Promise<void>
+  /** One transaction: mark every row confirmed, delete the fills `deleteFillIds` names (of this run only), insert the fills; the ids of the inserted fills, in order. VrPendingChangedError (nothing written) when a row is not pending or a fill is gone. */
+  confirmReplacing(input: VrConfirmReplacing): Promise<number[]>
   /** Only a row still pending. */
   reject(runId: number, id: number): Promise<boolean>
   countPending(runId: number): Promise<number>

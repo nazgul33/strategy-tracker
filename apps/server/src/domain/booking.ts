@@ -56,7 +56,7 @@ export interface BookInput {
   source: FillSource
   bucketIdx?: number | null  // the operator's bucket (a buy adds to that held bucket or starts that empty one); null/undefined = automatic
   bucketIntent?: BucketIntent | null  // a buy's reading of bucketIdx on the page: 'start' an empty bucket or 'add' to a mergeable held one; checked under the lock, absent = no check
-  order?: OrderEvidence  // sell only: what the screenshot said about the order; absent = no evidence
+  order?: OrderEvidence  // what the screenshot said about the order; absent = no evidence
   beforeWrite?: () => Promise<void>  // runs once every refusal has passed, right before the first write (the pending flip); a throw books nothing
   feeOverride?: FeeOverrideKind  // the KIND of fee override, stored on the pending row; read only with pendingId, absent = 'none'
 }
@@ -81,8 +81,8 @@ export function finalFeeCents(run: { costPpm: number }, price: bigint, shares: n
   return feeCentsOverride !== null ? feeCentsOverride : feeCents(price, shares, run.costPpm)
 }
 
-// What the booked fill remembers of its screenshot's order; no evidence (a manual fill, a buy) stores nulls.
-const fillEvidence = (order: OrderEvidence | undefined) => ({ orderType: order?.type ?? null, orderPrice: order?.orderPrice ?? null, orderedShares: order?.orderedShares ?? null })
+// What the booked fill remembers of its screenshot's order; no evidence (a manual fill, a seed) stores nulls.
+const fillEvidence = (order: OrderEvidence | undefined) => ({ orderType: order?.type ?? null, orderPrice: order?.orderPrice ?? null, orderedShares: order?.orderedShares ?? null, orderTime: order?.orderTime ?? null })
 
 export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise<BookedOutcome> {
   if (input.bucketIdx != null && !(Number.isInteger(input.bucketIdx) && input.bucketIdx >= 0)) throw new Error('invalid-bucket')
@@ -190,6 +190,7 @@ export async function ingestCapture(runId: number, image: { base64: string; mime
       const detectedOrderType = f.orderType ?? null
       const detectedOrderPrice = f.orderPrice != null ? parseUsd(f.orderPrice) : null
       const detectedOrderedShares = f.orderedShares ?? null
+      const detectedOrderTime = f.orderTime ?? null
       const pendingId = await repos.pendingRepo.insert({
         runId, captureId, bucketIdx: null, side: f.side, ticker: f.ticker, shares: f.shares,
         price: parseUsd(f.price), fee: feeCentsVal, filledOn, status: 'pending',
@@ -197,7 +198,7 @@ export async function ingestCapture(runId: number, image: { base64: string; mime
         // rather than taking the filledOn substitute.
         detectedSide: f.side, detectedShares: f.shares, detectedPrice: parseUsd(f.price),
         detectedFilledOn: f.date ?? null, detectedFee: feeCentsVal, detectedAt: deps.today,
-        detectedOrderType, detectedOrderPrice, detectedOrderedShares,
+        detectedOrderType, detectedOrderPrice, detectedOrderedShares, detectedOrderTime,
       })
       pendingRows.push({
         id: pendingId, runId, captureId, side: f.side, ticker: f.ticker, shares: f.shares,
@@ -206,7 +207,7 @@ export async function ingestCapture(runId: number, image: { base64: string; mime
         filledOn, detectedFilledOn: f.date ?? null, status: 'pending',
         needsBucket: false, dateAfterToday: filledOn > deps.today, mergeHint: false,
       })
-      flagRows.push({ id: pendingId, side: f.side, shares: f.shares, price: parseUsd(f.price), filledOn, evidence: evidenceOf({ detectedOrderType, detectedOrderPrice, detectedOrderedShares }) })
+      flagRows.push({ id: pendingId, side: f.side, shares: f.shares, price: parseUsd(f.price), filledOn, evidence: evidenceOf({ detectedOrderType, detectedOrderPrice, detectedOrderedShares, detectedOrderTime }) })
     }
     if (pendingRows.length > 0) await storeCaptureImage(repos, captureId, image)
     const needingBucket = await rowsNeedingBucket(repos, runId, flagRows, deps.today)

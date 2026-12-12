@@ -29,9 +29,9 @@ export function makeChoiceFakes(now: () => Date = () => new Date()) {
       const c = choices.find((x) => x.id === id)
       if (c) c.askedAt = stamp()
     },
-    async answer(id: number, a: ChoiceAnswer) {
+    async answer(id: number, a: ChoiceAnswer, cutoff: Date) {
       const c = choices.find((x) => x.id === id)
-      if (!c || c.answer !== null) return false
+      if (!c || c.answer !== null || ms(c.createdAt) < from(cutoff)) return false
       c.answer = a
       if (a === 'cancel') c.image = { ...c.image, base64: '' } // a new object: a copy handed out by `get` keeps its image
       return true
@@ -43,10 +43,10 @@ export function makeChoiceFakes(now: () => Date = () => new Date()) {
     async listOpen(cutoff: Date) {
       return choices.filter((x) => (x.answer === null || unfinished(x)) && ms(x.createdAt) >= from(cutoff)).map((x) => ({ pinnedRunId: x.pinnedRunId, claimed: x.answer !== null }))
     },
-    async requeueUnfinished() {
+    async requeueUnfinished(live?: (id: number) => boolean) {
       const counts = new Map<string, number>()
       for (const c of choices) {
-        if (!unfinished(c)) continue
+        if (!unfinished(c) || live?.(c.id)) continue
         c.answer = null
         c.askedAt = null
         counts.set(c.chatId, (counts.get(c.chatId) ?? 0) + 1)

@@ -4,6 +4,10 @@ export type ExtractResult = { ok: true; fills: RawFill[] } | { ok: false; reason
 
 import { MPOP_FILL_EXTRACTION_PROMPT } from './prompt';
 import { maskKey } from './mask-key';
+import { readCapped } from './read-capped';
+
+const MAX_OK_BODY = 1_048_576;
+const MAX_ERROR_BODY = 65_536;
 
 // The bounds keep a read figure inside what the books store: a price of 9 digits before the point, a fee whose cents fit INT.
 const PRICE_RE = /^\d{1,9}(\.\d{1,4})?$/;
@@ -152,14 +156,19 @@ export async function extractFills(
   if (!res.ok) {
     let errBody = '';
     try {
-      const t = typeof res.text === 'function' ? await res.text() : '';
-      if (typeof t === 'string') errBody = t;
+      errBody = (await readCapped(res, MAX_ERROR_BODY, { refuseOnLength: false })).text;
     } catch {}
     return { ok: false, reason: 'http', detail: visionErrorDetail(res.status, errBody, cfg.apiKey) };
   }
   let json: any;
   try {
-    json = await res.json();
+    if (res.body && typeof res.body.getReader === 'function') {
+      const { text, over } = await readCapped(res, MAX_OK_BODY);
+      if (over) return { ok: false, reason: 'incompatible', detail: 'response body too large' };
+      json = JSON.parse(text);
+    } else {
+      json = await res.json();
+    }
   } catch (e) {
     // Only a parse failure says something about the API; a dropped or aborted read does not.
     if (e instanceof SyntaxError) return { ok: false, reason: 'incompatible', detail: 'response body not json' };

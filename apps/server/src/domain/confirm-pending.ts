@@ -77,7 +77,8 @@ export async function confirmPendingFill(pendingId: number, overrides: ConfirmOv
       beforeWrite: opts?.keepImage === true && pending.captureId != null ? () => repos.captureImageRepo.setKeep(pending.captureId!) : undefined,
       bucketIdx: overrides?.bucketIdx ?? null,
       bucketIntent: overrides?.bucketIntent ?? null,
-      order: side === 'sell' ? evidenceOf(pending) : undefined,
+      // A buy keeps its evidence for the identity match; a row the operator flipped from a sell to a buy keeps none (the evidence is of a sell order).
+      order: side === 'sell' || side === pending.side ? evidenceOf(pending) : undefined,
       // the kind of the override; the local `feeOverride` is its value (undefined = none, null = cleared)
       feeOverride: feeOverride === undefined ? 'none' : feeOverride === null ? 'cleared' : 'set',
     }, deps)

@@ -55,11 +55,18 @@ function badExtractLines(event: Extract<CaptureEventDto, { type: 'bad-extract' }
 
 function conflictLine(c: CaptureConflictDto, t: Translate): UploadLine {
   const common = { side: sideText(c.side, t), shares: c.shares, ticker: c.ticker, date: c.filledOn, extracted: c.extractedPrice };
-  if (c.matchedKind === 'pending') return line('warn', 0, t('upload.conflictPending', { ...common, id: c.pendingId, dupPrice: c.pendingPrice }));
-  const params = { ...common, id: c.bookedId, dupPrice: c.bookedPrice };
+  const from = c.grewFrom ?? c.shares;
+  if (c.matchedKind === 'pending') {
+    const key = c.grewFrom === undefined ? 'upload.conflictPending' : 'upload.conflictGrew';
+    return line('warn', 0, t(key, { ...common, id: c.pendingId, dupPrice: c.pendingPrice, from }));
+  }
+  const params = { ...common, id: c.bookedId, dupPrice: c.bookedPrice, from };
   if (c.correction?.status === 'fill-gone') return line('warn', 0, t('upload.conflictGone', params));
-  if (c.correction?.status === 'dismissed') return line('info', 0, t('upload.conflictDismissed', params));
-  return line('warn', 0, t('upload.conflict', params));
+  if (c.several) return line('warn', 0, t('upload.conflictSeveral', { ...params, count: c.several.count, from: c.several.shares }));
+  if (c.correction?.status === 'dismissed') {
+    return line('info', 0, t(c.grewFrom === undefined ? 'upload.conflictDismissed' : 'upload.conflictGrewDismissed', params));
+  }
+  return line('warn', 0, t(c.grewFrom === undefined ? 'upload.conflict' : 'upload.conflictGrewBooked', params));
 }
 
 function rowLines(r: CapturePendingRowDto, t: Translate): UploadLine[] {

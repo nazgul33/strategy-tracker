@@ -6,6 +6,7 @@ import type { PendingRepo } from '../domain/repo-types';
 import type { IbLoadRepos } from '../domain/ib/load';
 import type { IbRepos } from '../domain/ib/repo-types';
 import type { VrRepos } from '../domain/vr/repo-types';
+import type { QueueDeps } from './capture-queue';
 import type { CaptureRouteDeps } from './capture-route';
 
 export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos {
@@ -27,4 +28,8 @@ export interface CaptureDeps extends CaptureRouteDeps {
   // chats told about booking notices; empty: recorded for the web only
   allowedChatIds: string[];
   send(chatId: string, text: string, extra?: Record<string, unknown>): Promise<void>;
+  // The reader lane of the capture queue (the default is a real one; tests pass an inline lane) and the typing signal sent while a read runs.
+  lane?: QueueDeps['lane'];
+  chatAction?: QueueDeps['chatAction'];
+  every?: QueueDeps['every'];
 }

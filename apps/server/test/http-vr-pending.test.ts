@@ -31,10 +31,10 @@ describe('GET /api/vr/runs/:id/pending', () => {
     const res = await s.req('GET', s.base)
     expect(res.status).toBe(200)
     expect(res.body.map((r: { id: number }) => r.id)).toEqual([early, late])
-    expect(Object.keys(res.body[0]).sort()).toEqual(['captureId', 'createdAt', 'dateAfterToday', 'dateRead', 'dupPrice', 'fee', 'filledOn', 'hasImage', 'id', 'orderPrice', 'price', 'shares', 'side'])
+    expect(Object.keys(res.body[0]).sort()).toEqual(['captureId', 'createdAt', 'dateAfterToday', 'dateRead', 'dupPrice', 'fee', 'filledOn', 'hasImage', 'id', 'orderPrice', 'price', 'shares', 'side', 'updatesFill'])
     expect(res.body[0]).toEqual({
       id: early, captureId: 8, side: 'buy', shares: 10, price: '451500', fee: 32, filledOn: '2026-11-02', dateRead: true, dateAfterToday: false,
-      dupPrice: null, orderPrice: null, hasImage: false, createdAt: expect.any(String),
+      dupPrice: null, orderPrice: null, hasImage: false, updatesFill: null, createdAt: expect.any(String),
     })
     expect(res.body[1]).toMatchObject({ id: late, dateAfterToday: true, hasImage: true, dupPrice: '443900', orderPrice: '443900', fee: null })
   })

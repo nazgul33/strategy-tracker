@@ -7,6 +7,7 @@ import { broadcastNotice } from './broadcast';
 import { badExtractMessage } from './capture-bad-extract-message';
 import { makeConfirmHandler } from './capture-confirm';
 import { makeQueueHandlers } from './capture-queue';
+import { brief } from './capture-queue-parts';
 import { pendingMessage } from './capture-pending-message';
 import { makeCaptureRouting } from './capture-route';
 import type { BadExtractEvent, CaptureEvent, CaptureStrategy } from './capture-route';
@@ -20,9 +21,11 @@ export type { CaptureDeps, CaptureRepos } from './capture-types';
 
 export function makeCaptureHandlers(deps: CaptureDeps) {
   const lang: Lang = deps.lang ?? 'en';
-  const routeCapture = makeCaptureRouting(deps);
+  // the queue counts a read in `deps.inflight` from its claim, so its route must not count it again
+  const routeCapture = makeCaptureRouting({ ...deps, inflight: undefined });
   const queue = makeQueueHandlers({
     repos: deps.repos, lang, chatIds: deps.allowedChatIds, today: deps.today, now: deps.now ?? (() => new Date()), send: deps.send, route: routeCapture, reply,
+    inflight: deps.inflight, lane: deps.lane, chatAction: deps.chatAction, every: deps.every,
   });
 
   // A failed read, worded by kind: recorded for System notices (no run) and then sent, to the asking chat only.
@@ -88,34 +91,52 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
     }
     const pending = 'pending' in outcome ? outcome.pending : [];
     const conflicts = 'conflicts' in outcome ? outcome.conflicts : [];
+    // A message that fails to send never stops the ones after it (each fill message carries its own Yes / No buttons):
+    // every send is tried and the failures are thrown once at the end, so the caller words the fallback.
+    let failed = 0;
+    let first: unknown;
+    const attempt = async (text: string, extra?: Record<string, unknown>): Promise<void> => {
+      try {
+        await deps.send(chatId, text, extra);
+      } catch (e) {
+        if (failed++ === 0) first = e;
+      }
+    };
     if (pending.length > 0 && conflicts.length > 0) {
-      await deps.send(chatId, t('capture-conflicts-head', lang));
+      await attempt(t('capture-conflicts-head', lang));
     }
-    for (const c of conflicts) await deps.send(chatId, conflictLine(c));
+    for (const c of conflicts) await attempt(conflictLine(c));
     if (pending.length > 0 && 'bookedEarlier' in outcome && outcome.bookedEarlier) {
-      await deps.send(chatId, t('capture-booked-earlier', lang));
+      await attempt(t('capture-booked-earlier', lang));
     }
     for (const row of pending) {
       const { text, buttons } = pendingMessage(row, lang);
-      if (buttons) await deps.send(chatId, text, { reply_markup: buildPendingKeyboard(String(row.id)) });
-      else await deps.send(chatId, text);
+      await attempt(text, buttons ? { reply_markup: buildPendingKeyboard(String(row.id)) } : undefined);
     }
+    if (failed > 0) throw new Error(`${failed} of the outcome messages could not be sent; the first: ${brief(first)}`);
   }
 
   function conflictLine(c: CaptureConflict): string {
     const base = { ticker: c.ticker, side: c.side, shares: c.shares, date: c.filledOn, extracted: c.extractedPrice };
     if (c.matchedKind === 'pending') {
-      return t('capture-conflict-pending', lang, { ...base, id: c.pendingId, dupPrice: c.pendingPrice });
+      const key = c.grewFrom !== undefined ? 'capture-conflict-grew' : 'capture-conflict-pending';
+      return t(key, lang, { ...base, id: c.pendingId, dupPrice: c.pendingPrice, from: c.grewFrom ?? c.shares });
     }
     if (c.correction?.status === 'fill-gone') {
       return t('capture-conflict-gone', lang, { ...base, id: c.bookedId });
     }
-    const key = c.correction?.status === 'dismissed' ? 'capture-conflict-dismissed' : 'capture-conflict';
-    return t(key, lang, { ...base, id: c.bookedId, dupPrice: c.bookedPrice });
+    const booked = { ...base, id: c.bookedId, dupPrice: c.bookedPrice, from: c.grewFrom ?? c.shares };
+    if (c.several) {
+      return t('capture-conflict-several', lang, { ...booked, count: c.several.count, from: c.several.shares });
+    }
+    if (c.correction?.status === 'dismissed') {
+      return t(c.grewFrom !== undefined ? 'capture-conflict-grew-dismissed' : 'capture-conflict-dismissed', lang, booked);
+    }
+    return t(c.grewFrom !== undefined ? 'capture-conflict-grew-booked' : 'capture-conflict', lang, booked);
   }
 
   const onConfirm = makeConfirmHandler(deps, lang);
   const { onStatus, onOrders } = makeStatusHandlers(deps, lang);
 
-  return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders, blocked: queue.blocked, reportExpired: queue.reportExpired, reportRequeued: queue.reportRequeued, remindParked: queue.remindParked };
+  return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders, blocked: queue.blocked, reportExpired: queue.reportExpired, reportRequeued: queue.reportRequeued, remindParked: queue.remindParked, askUnasked: queue.askUnasked, requeueStranded: queue.requeueStranded, laneIds: queue.laneIds, settled: queue.settled };
 }

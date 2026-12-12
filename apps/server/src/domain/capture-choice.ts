@@ -17,14 +17,14 @@ export interface CaptureChoiceRepo {
   /** The chat's oldest unanswered row created at or after the cutoff, without its image. */
   front(chatId: string, cutoff: Date): Promise<ChoiceFront | null>
   markAsked(id: number): Promise<void>
-  /** True only for the call that moved the row from open to answered. The image stays (a crash mid take-in must not lose the photo) except for `cancel`, which empties it in the same step. */
-  answer(id: number, answer: ChoiceAnswer): Promise<boolean>
+  /** True only for the call that moved the row from open to answered, and only a row created at or after the cutoff (a row older than that is the 24-hour rule's, whether or not a sweep has deleted it yet). The image stays (a crash mid take-in must not lose the photo) except for `cancel`, which empties it in the same step. */
+  answer(id: number, answer: ChoiceAnswer, cutoff: Date): Promise<boolean>
   /** Empties the image of a claimed row once its take-in has run (taken in, or failed and reported). */
   finish(id: number): Promise<void>
   /** Deletes rows created before the cutoff. Returns, per chat, how many of them were unanswered (chats with none are left out). */
   deleteOlderThan(cutoff: Date): Promise<{ chatId: string; unanswered: number }[]>
   /** Rows created at or after the cutoff, in any chat, that are unanswered or claimed but unfinished (answered, image still held), each with the run its caption named (null: none) and whether it is claimed (its take-in is under way). */
   listOpen(cutoff: Date): Promise<{ pinnedRunId: number | null; claimed: boolean }[]>
-  /** Boot: resets `answer`, `answered_at` and `asked_at` of every claimed but unfinished row, so it is asked about again. Returns the count per chat. */
-  requeueUnfinished(): Promise<{ chatId: string; count: number }[]>
+  /** Resets `answer`, `answered_at` and `asked_at` of every claimed but unfinished row, so it is asked about again; a row `live` answers true for (its read is queued or starting in this process) is left alone, and `live` is asked after the rows are locked. Returns the count per chat. */
+  requeueUnfinished(live?: (id: number) => boolean): Promise<{ chatId: string; count: number }[]>
 }

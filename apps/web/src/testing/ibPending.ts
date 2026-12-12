@@ -22,6 +22,7 @@ const base = {
   orderKind: null,
   bookKind: null,
   settledByHand: false,
+  grownFrom: null,
 } satisfies Partial<IbPendingDto>;
 
 /** One row per label: 41 as expected, 42 differs, 43 already booked, 44 not expected, 45 no orders, 46 not checked. */
