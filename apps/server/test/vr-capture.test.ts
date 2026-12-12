@@ -262,13 +262,13 @@ describe('ingestVrCapture: the order price', () => {
   const rung = (p: string) => fill({ price: p, orderPrice: p })
   const plain = (p: string) => fill({ price: p })
 
-  test('a second screenshot of the same ladder day: the new rung fills wait unmarked and Confirm all books the newest screenshot only', async () => {
+  test('a second screenshot of the same ladder day: the new rung fills wait unmarked and Confirm all books the newest screenshot with the older row it showed', async () => {
     const s = await setup()
     expect(await s.take(img(1), [rung('44.39'), rung('43.66'), rung('42.95')])).toEqual({ waiting: 3, dropped: 0, possibleDuplicates: 0 })
     expect(await s.take(img(2), [rung('42.95'), rung('42.26'), rung('41.59')])).toEqual({ waiting: 2, dropped: 1, possibleDuplicates: 0 })
-    expect(await s.confirmAll()).toEqual({ confirmed: 2, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 3, skippedFuture: 0 })
-    expect(s.h.vr.fills.map((f) => f.orderPrice)).toEqual([422_600n, 415_900n])
-    expect(await s.rows('pending')).toHaveLength(3)
+    expect(await s.confirmAll()).toEqual({ confirmed: 3, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 2, skippedFuture: 0 })
+    expect(s.h.vr.fills.map((f) => f.orderPrice).sort()).toEqual([415_900n, 422_600n, 429_500n])
+    expect(await s.rows('pending')).toHaveLength(2)
   })
 
   test('the same fills without order prices are marked, as before', async () => {

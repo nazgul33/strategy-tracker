@@ -160,12 +160,9 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok(JSON.stringify(next) === outcomeOf(a, 'VRCA', { waiting: 1, dropped: 3, possibleDuplicates: 0 }), `a second screenshot of the whole day -> waiting 1 (the next rung's fill), dropped 3 (the booked buys), not marked: ${JSON.stringify(next)}`)
   const sharesBefore = (await detail(a)).books.shares
   const allA = await confirmAll(a)
-  // The shown records that keep the three buys are written at intake by task K3 (R13); until it is merged the replace-by-day-and-side still removes them (replaced 3).
-  // After K3 the expectation is `replaced: 0` and VRCA holds `sharesBefore + rung2.shares`.
-  c.ok(allA.status === 200 && JSON.stringify(await jsonOf(allA)) === JSON.stringify({ confirmed: 1, replaced: 3, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 }),
-    'confirm all books the next rung and replaces the three buys of that day (K3: replaced 0, the screenshot showed them): confirmed 1, replaced 3')
-  const keptShares = sharesBefore - buysToday.reduce((n, f) => n + f.shares, 0)
-  c.ok((await detail(a)).books.shares === keptShares + rung2.shares, `VRCA holds ${keptShares + rung2.shares} sh (K3: ${sharesBefore + rung2.shares})`)
+  c.ok(allA.status === 200 && JSON.stringify(await jsonOf(allA)) === JSON.stringify({ confirmed: 1, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 }),
+    'confirm all books the next rung and replaces none of the three buys the screenshot showed: confirmed 1, replaced 0')
+  c.ok((await detail(a)).books.shares === sharesBefore + rung2.shares, `VRCA holds ${sharesBefore + rung2.shares} sh: the three buys stay and the next rung is added`)
   const rung2Price = BigInt(rung2.price)
   const misread = await upload([{ side: 'buy', ticker: 'VRCA', shares: rung2.shares, price: formatUsd(rung2Price - 100n), date: today, orderPrice: formatUsd(rung2Price) }],
     pngOf('e2e-vr-capture-a4', 'vr-a4.png'), a)
