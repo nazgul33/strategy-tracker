@@ -32,17 +32,20 @@ VR screenshot fills are matched against the run's booked, waiting and rejected e
 
 | | order prices both known and equal, or either unknown | both known and different |
 | --- | --- | --- |
-| same shares and price | dropped | kept, marked |
+| same shares and price | dropped (see the group count and the market order below) | kept, marked |
 | same shares, other price | kept, marked (citing the entry's price) | kept, plain: another rung |
 | other shares | plain when either is unknown; marked when both are known and equal | kept, plain |
 
 How the code settles it:
 - **Drops first**, and only drops use an entry up (one entry cancels one fill). Three passes over the incoming fills in a canonical order (by side, date, dated or not, shares, price, order price, fee; never the order of the rows in the screenshot, so the result does not depend on it): same side, date, shares and price with (1) both order prices known and equal, (2) the fill's known and the entry's unknown, (3) the fill's unknown. Entries are tried booked first, then waiting, then rejected (the matcher sorts them itself). Rejected rows drop like any other entry.
-- **Marks** next, for every kept fill: a mark never drops a fill and never uses an entry up, so several fills can be marked against one entry. The first that finds an entry gives the mark, `dup_price` being that entry's price: (A) same side and date and both order prices known and equal, whatever the shares and price (the same order read twice with a misread, or a partial fill), against any entry, one already used by a drop and a rejected one included; (B) same side, date, shares and price with both order prices known and different, against an entry no drop used, rejected ones included; (C) same side, date and shares, another price, either order price unknown, against an entry no drop used that is not a rejected one (a rejected row marks only where both order prices are known).
-- **Twins** last: kept fills of one screenshot with the same side, date and known order price are most likely one row read twice (the broker shows one row per order); in canonical order the first of each group stays as it is and every other one still unmarked is marked, citing the first's price. Nothing is dropped or used up by this.
+- **The group count** limits pass 3 against an entry whose order price is known. After passes 1 and 2, the fills of a lot (side, date, shares, price) that carry no order price drop against such entries only when they are at least as many as the unused entries of the lot with a known order price (a multi-day view of five rungs at one price drops all five); with fewer, the fill may be a new rung and is marked instead (see mark D). An entry with no order price always takes such a fill.
+- **A market fill** (an order price that reads 0, not an empty or unreadable one) drops only against an entry with no order price (a typed fill, or a market fill stored with none). Against an unused entry of the same lot with a known order price it is marked (mark D).
+- **Marks** next, for every kept fill: a mark never drops a fill and never uses an entry up, so several fills can be marked against one entry. The first that finds an entry gives the mark, `dup_price` being that entry's price: (A) same side and date and both order prices known and equal, whatever the shares and price (the same order read twice with a misread, or a partial fill), against any entry, one already used by a drop and a rejected one included; (B) same side, date, shares and price with both order prices known and different, against an entry no drop used, rejected ones included; (near day) same side, shares, price and known order price as an entry dated another day within `MARK_TRADING_DAYS` (5) trading days either way (`tradingDaysApart`, counted with the NYSE calendar; weekends and holidays do not count), against any entry (a misread date, or an undated fill sent the next day); (C) same side, date and shares, another price, either order price unknown, against an entry no drop used that is not a rejected one (a rejected row marks only where both order prices are known); (D) same side, date, shares and price, the fill's order price unknown or market, against an entry no drop used whose order price is known, a rejected one included.
+- **An impossible price** last among the marks, for a fill no entry marked: a buy read above its own known order price, or a sell read below it, cannot have filled at that limit (a swapped or misread figure), and is marked with `dup_price` its own price. An order price of 0 or unknown is exempt.
+- **Twins** at the end: fills of one screenshot with the same side, date and known order price are most likely one row read twice (the broker shows one row per order); in canonical order the first of each group leads, a fill that was dropped included, and every other one still unmarked is marked, citing the leader's price. Nothing is dropped or used up by this.
 
-The kept rows come back in screenshot order. Rule B (same side, day, shares and price under different known order prices) is marked for VR; IB has its own copy of the matcher without it (`docs/agentic_dev/strategies/ib/capture.md`). A mark is the safe direction: Confirm all never books a marked row.
-- Code: `apps/server/src/domain/vr/capture-match.ts` (`matchVrFills`, `knownOrderPrice`, `KIND_ORDER`)
+The kept rows come back in screenshot order. Rule B (same side, day, shares and price under different known order prices) is marked for VR; IB has its own, frozen copy of the matcher without it and without the later rules ([IB's matching](../ib/capture.md#matching-against-what-the-run-has)). A mark is the safe direction: Confirm all never books a marked row.
+- Code: `apps/server/src/domain/vr/capture-match.ts` (`matchVrFills`, `knownOrderPrice`, `KIND_ORDER`, `tradingDaysApart`, `MARK_TRADING_DAYS`)
 - Tests: `apps/server/test/vr-capture-match.test.ts`, `apps/server/test/vr-capture-match-passes.test.ts`, `apps/server/test/vr-capture.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-26-vr-capture-design.md` (VR intake, rule 2)
 
@@ -87,12 +90,11 @@ A cycle records its opening shares and Pool and anchors its ladder on them, so i
 
 ## Known limits
 One line each; the details are in `docs/superpowers/followups/2026-11-26-vr-capture-followups.md`.
-- A view without an order price (the multi-day view, typed fills) keeps the old rules: a second same-day screenshot has its new rung fills marked, and an equal later fill is dropped.
+- A view without an order price (the multi-day view, typed fills) keeps the old rules: a second same-day screenshot has its new rung fills marked, and an equal later fill is dropped when the fills of its lot are at least as many as the lot's entries (else it is marked).
 - Several rungs filled at one price: a second screenshot that does not repeat the earlier rows gets its new rows marked.
-- A misread of both the fill price and the order price in a second image comes back plain; a misread date brings every row back as new.
-- A row read twice whose first copy is dropped against a typed fill leaves the second copy plain; a twin group can end with every row marked.
+- A misread of both the fill price and the order price in a second image comes back plain; a misread date more than 5 trading days off brings every row back as new.
+- A twin group can end with every row marked.
 - A stored order price that was itself misread cannot be corrected; a mistaken reject is permanent (no undo).
 - A mark can cite a rejected row, which no screen lists.
-- A market order equal in lot, price and day to a booked rung fill whose row is not in the screenshot is dropped.
 - Confirming one row by hand has no duplicate check.
 - A screenshot uploaded after a roll whose fill is dated before the new cycle's start counts in neither the new ladder nor its opening numbers, like a late typed fill.
