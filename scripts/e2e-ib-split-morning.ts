@@ -8,13 +8,13 @@
  *              final on 5.02); a split entered for that day is refused while the "no split" stands (409 `ib-split-answer-exists`) and replaces it
  *              when asked to; its answer is taken back and "fix shares and price" books 199 shares with 5.02 of cash for the fraction
  *   day 3      the pre-market price 4.00 is 4/5 of the last close 5.00: the orders go out and one `ib-split-fraction` message says what it may be
- * The story books nothing after day 1 but the corrections, and settles day 2 as nothing filled, so that none of its orders is assumed.
+ * The story books nothing after day 1 but the corrections, and settles days 2 and 3 as nothing filled (`k.settle`), so that none of their orders is assumed.
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { t } from '../packages/telegram/src/i18n'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
-import { runIbMorning } from '../apps/server/src/pipeline/ib-day'
+import { runIbMorning, type IbMorningResult } from '../apps/server/src/pipeline/ib-day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { F } from './e2e-ib-fills-kit'
 import { makeIbKit, px, SPLITS, usd, type IbKit } from './e2e-ib-kit'
@@ -108,6 +108,7 @@ async function jumpHold(k: IbKit, http: HttpDeps, pre: Record<string, string>): 
 async function noSplitThenSplit(k: IbKit, http: HttpDeps): Promise<{ splitId: number }> {
   const { c } = k
   const runs = `/ib/runs/${k.state.id}`
+  const sentBefore = k.httpSent.length
   const none = await k.send('POST', `${runs}/corrections`, { kind: 'none' })
   const noneId = (await jsonOf(none)).id as number
   const answered = await k.detail()
@@ -125,6 +126,9 @@ async function noSplitThenSplit(k: IbKit, http: HttpDeps): Promise<{ splitId: nu
   const stored = (await k.get(`${runs}/corrections`)) as any[]
   c.ok(refused.status === 409 && refusal.error === 'ib-split-answer-exists' && refusal.answer.kind === 'none' && refusal.answer.id === noneId && stored.length === 1 && stored[0].kind === 'none',
     `POST /splits 2:1 dated ${M(2)} -> 409 ib-split-answer-exists naming the "no split" (#${noneId}); nothing is written`)
+  const refusedSent = k.httpSent.length
+  const ownerRows = (await k.repos.priceSplitRepo.listForTicker(SM)).filter((s) => s.source === 'owner')
+  c.ok(refusedSent === sentBefore && ownerRows.length === 0, `the "no split" answer and the refused split send nothing, and no owner's split row is stored for ${SM}: ${refusedSent - sentBefore} sent, ${ownerRows.length} owner rows`)
   const replaced = await k.send('POST', `${runs}/splits`, { ...body, replaceAnswer: noneId })
   const result = await jsonOf(replaced)
   const after = (await k.get(`${runs}/corrections`)) as any[]
@@ -179,6 +183,8 @@ async function sendOnce(k: IbKit, method: string, path: string) {
 async function morning(k: IbKit, http: HttpDeps, day: ISODate, last = false, hhmm = '04:30') {
   clock(http, day, hhmm)
   const before = k.texts().length
-  const counts: any = await runIbMorning({ ...k.deps(day), now: () => http.now!() }, { kind: last ? 'retry' : 'early' })
+  const result: IbMorningResult = await runIbMorning({ ...k.deps(day), now: () => http.now!() }, { kind: last ? 'retry' : 'early' })
+  if (typeof result === 'string') throw new Error(`the ${hhmm} pass of ${day} ended as "${result}"`)
+  const counts = result
   return { counts, msgs: k.texts().slice(before) }
 }
