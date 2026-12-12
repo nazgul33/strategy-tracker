@@ -13,23 +13,32 @@ import type { DayDeps } from './day'
 const WAIT_EXTRA_MS = 10_000
 
 /**
- * What holds a run's cycle step: fills waiting for a decision (`waiting`), a Telegram screenshot not pinned to a run that is open or claimed
- * but not taken in yet (`question`; it may turn into fills of any run), and a screenshot pinned to this run that is open or claimed but not
- * taken in yet (`queued`). A screenshot pinned to another run holds nothing here.
+ * What holds a run's cycle step: fills waiting for a decision (`waiting`), a Telegram screenshot not pinned to a run that is still unanswered
+ * (`question`; it may turn into fills of any run), and a screenshot pinned to this run that is open or claimed but not taken in yet, or one not
+ * pinned that is claimed (answered) and being taken in (`queued`). A screenshot pinned to another run holds nothing here.
  */
 export interface HoldCauses { waiting: number; question: boolean; queued: boolean }
 
-export async function holdCauses(repos: DayRepoSurface, run: VrRunRow, now: Date): Promise<HoldCauses> {
+/** `reading: 'skip'` leaves out the claimed screenshots: their reads are in flight, which the wait covers. */
+export async function holdCauses(repos: DayRepoSurface, run: VrRunRow, now: Date, reading: 'hold' | 'skip' = 'hold'): Promise<HoldCauses> {
   const waiting = await repos.vrPendingRepo.countPending(run.id)
-  const open = await repos.captureChoiceRepo.listOpen(new Date(now.getTime() - CHOICE_TTL_MS))
-  return { waiting, question: open.some((r) => r.pinnedRunId === null), queued: open.some((r) => r.pinnedRunId === run.id) }
+  const open = (await repos.captureChoiceRepo.listOpen(new Date(now.getTime() - CHOICE_TTL_MS))).filter((r) => reading === 'hold' || !r.claimed)
+  const mine = (r: { pinnedRunId: number | null }) => r.pinnedRunId === null || r.pinnedRunId === run.id
+  return {
+    waiting,
+    question: open.some((r) => r.pinnedRunId === null && !r.claimed),
+    queued: open.some((r) => mine(r) && (r.claimed || r.pinnedRunId === run.id)),
+  }
 }
 
 export const isHeld = (c: HoldCauses): boolean => c.waiting > 0 || c.question || c.queued
 
-/** Whether the run is due to roll to its next cycle or to get its cycle 1 this morning, and no hold stops it (waiting rows, photos or an unanswered split). */
+/**
+ * Whether the run is due to roll to its next cycle or to get its cycle 1 this morning, and no hold stops it (waiting rows, photos or an
+ * unanswered split). A claimed screenshot does not count here: its read is in flight, so the wait applies.
+ */
 async function dueToStep(repos: DayRepoSurface, run: VrRunRow, today: ISODate, now: Date): Promise<boolean> {
-  if (isHeld(await holdCauses(repos, run, now))) return false
+  if (isHeld(await holdCauses(repos, run, now, 'skip'))) return false
   const ref = { id: run.id, strategy: 'vr' as const, ticker: run.ticker, status: run.status, createdAt: run.createdAt }
   if ((await loadSplitHold(repos, ref, today)).hold !== null) return false
   const latest = await repos.vrCycleRepo.latest(run.id)

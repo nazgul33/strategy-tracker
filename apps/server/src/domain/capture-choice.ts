@@ -23,8 +23,8 @@ export interface CaptureChoiceRepo {
   finish(id: number): Promise<void>
   /** Deletes rows created before the cutoff. Returns, per chat, how many of them were unanswered (chats with none are left out). */
   deleteOlderThan(cutoff: Date): Promise<{ chatId: string; unanswered: number }[]>
-  /** Rows created at or after the cutoff, in any chat, that are unanswered or claimed but unfinished (answered, image still held), each with the run its caption named (null: none). */
-  listOpen(cutoff: Date): Promise<{ pinnedRunId: number | null }[]>
+  /** Rows created at or after the cutoff, in any chat, that are unanswered or claimed but unfinished (answered, image still held), each with the run its caption named (null: none) and whether it is claimed (its take-in is under way). */
+  listOpen(cutoff: Date): Promise<{ pinnedRunId: number | null; claimed: boolean }[]>
   /** Boot: resets `answer`, `answered_at` and `asked_at` of every claimed but unfinished row, so it is asked about again. Returns the count per chat. */
   requeueUnfinished(): Promise<{ chatId: string; count: number }[]>
 }

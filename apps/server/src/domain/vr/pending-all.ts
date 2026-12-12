@@ -4,7 +4,7 @@ import { checkVrFillSet } from './booking'
 import { requireOpenVrRunNow } from './closed'
 import { planVrConfirmAll, type VrConfirmAllPlan } from './pending-plan'
 import { dropImageIfDone, pendingViews, rowPatch, type VrPendingDeps, type VrPendingView } from './pending-support'
-import { VrPendingChangedError, type NewVrFill, type VrRepos, type VrRunRow } from './repo-types'
+import { VR_SHOWN_FROM, VrPendingChangedError, type NewVrFill, type VrRepos, type VrRunRow } from './repo-types'
 import { fillView, type VrFillView } from './view'
 
 export interface VrConfirmAllDeps extends VrPendingDeps {
@@ -18,12 +18,18 @@ export interface VrConfirmAllResult { confirmed: number; replaced: number; skipp
 
 export interface VrConfirmAllPreview { book: VrPendingView[]; replace: VrFillView[]; skippedUndated: number; skippedOutsideCycle: number; skippedSuperseded: number; skippedFuture: number }
 
+/** The stored `vrShownFrom`; 0 (no screenshot counts as read before shown records were kept) when absent or not a whole number. */
+export function shownFromOf(settings: Record<string, string>): number {
+  const v = settings[VR_SHOWN_FROM]
+  return v !== undefined && /^\d+$/.test(v) ? Number(v) : 0
+}
+
 async function loadPlan(run: VrRunRow, deps: VrConfirmAllDeps) {
-  const [rows, fills, cycle] = await Promise.all([
-    deps.repos.vrPendingRepo.listForRun(run.id), deps.repos.vrFillRepo.listForRun(run.id), deps.repos.vrCycleRepo.latest(run.id),
+  const [rows, fills, cycle, settings] = await Promise.all([
+    deps.repos.vrPendingRepo.listForRun(run.id), deps.repos.vrFillRepo.listForRun(run.id), deps.repos.vrCycleRepo.latest(run.id), deps.repos.settingsRepo.getAll(),
   ])
   const shown = await deps.repos.vrCaptureShownRepo.listForRun(run.id, cycle?.startDate)
-  return { plan: planVrConfirmAll(run, rows, fills, shown, cycle, deps.today), fills, cycle }
+  return { plan: planVrConfirmAll(run, rows, fills, shown, cycle, deps.today, shownFromOf(settings)), fills, cycle }
 }
 
 function sameIds(a: readonly number[], b: readonly number[]): boolean {

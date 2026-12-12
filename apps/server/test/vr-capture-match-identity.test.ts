@@ -40,6 +40,18 @@ describe('matchVrCapture: the identity pass', () => {
     expect(m.rows.map((r) => [r.dupPrice, r.updates?.id])).toEqual([[parseUsd('44.30'), 5]])
   })
 
+  test('the same identity with fewer executed shares is an older view of the order: dropped against the entry, never an update', () => {
+    const m = matchVrCapture([idEx('waiting', 5, 3, '44.30')], [idInc(2, '44.39')], TODAY)
+    expect(m.rows).toEqual([])
+    expect(m.drops.map((d) => d.entry.id)).toEqual([5])
+  })
+
+  test('with several entries of one identity, a fill with fewer shares than the largest drops against the largest', () => {
+    const entries = [idEx('booked', 11, 1, '44.39'), idEx('waiting', 5, 3, '44.39')]
+    expect(matchVrCapture(entries, [idInc(1, '44.39')], TODAY).drops.map((d) => d.entry.id)).toEqual([5])
+    expect(matchVrCapture(entries, [idInc(3, '44.39')], TODAY).drops.map((d) => d.entry.id)).toEqual([5])
+  })
+
   test('another order time is another order: kept and marked against the entry, never dropped', () => {
     const m = matchVrCapture([idEx('booked', 11, 3, '44.39')], [idInc(3, '44.39', { orderTime: '09:40:00' })], TODAY)
     expect(m.drops).toEqual([])

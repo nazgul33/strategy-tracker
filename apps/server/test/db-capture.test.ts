@@ -196,4 +196,11 @@ describeIf('db integration', () => {
     expect(second.pending.length).toBe(1)
     expect(second.bookedEarlier).toBe(true)
   })
+
+  test('captureRepo.maxId answers the highest captures id', async () => {
+    const ticker = 'MI' + Date.now()
+    const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'max-id-' + Date.now(), poolCents: 1_000_000, costPpm: 10 })
+    const { id } = await repos.captureRepo.insert({ runId, chatId: null, imageHash: 'MAX-ID-' + Date.now(), status: 'parsed' })
+    expect(await repos.captureRepo.maxId()).toBe(id!)
+  })
 })

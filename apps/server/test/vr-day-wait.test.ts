@@ -1,4 +1,5 @@
 import { describe, test, expect, spyOn } from 'bun:test'
+import { t } from '@st/telegram/i18n'
 import { runMorningPipeline } from '../src/pipeline/day'
 import { makeCaptureInflight } from '../src/wire/capture-inflight'
 import { setup as splitSetup } from './split-hold-jobs-fixture'
@@ -110,5 +111,48 @@ describe('VR morning job: the bounded wait for screenshot reads in flight', () =
     expect(s.slept).toEqual([])
     expect(w.f.vr.cycles).toHaveLength(1)
     expect(w.sent.some((x) => x.includes('is held for the split'))).toBe(true)
+  })
+
+  // A Telegram photo that names no run, answered and being read (claimed, image still held), parked an hour before NOW.
+  const NOW = new Date('2026-12-07T13:00:00Z')
+  async function claimedPhoto(f: Awaited<ReturnType<typeof setup>>['f']) {
+    const id = await f.repos.captureChoiceRepo.park({ chatId: 'c1', messageId: 7, pinnedRunId: null, image: { base64: 'QUJD', mime: 'image/png' }, receivedOn: '2026-12-07' })
+    f.choices.find((c) => c.id === id)!.createdAt = new Date(NOW.getTime() - 3_600_000).toISOString().slice(0, 19).replace('T', ' ')
+    expect(await f.repos.captureChoiceRepo.answer(id, 'vr')).toBe(true)
+    return id
+  }
+
+  test('a photo claimed and being read does not skip the wait: the run waits, and rolls once the read ends', async () => {
+    const captureInflight = makeCaptureInflight()
+    const end = captureInflight.begin()
+    let finish = () => {}
+    const s = sleeper((n) => { if (n === 2) { finish(); end() } })
+    const { f, deps, sent } = await dueRun({ captureInflight, sleep: s.sleep, now: () => NOW })
+    const id = await claimedPhoto(f)
+    finish = () => { void f.repos.captureChoiceRepo.finish(id) }
+    await runMorningPipeline(deps)
+    expect(s.slept).toEqual([1000, 1000])
+    expect(f.vr.cycles).toHaveLength(2)
+    expect(sent.some((x) => x.includes('is held'))).toBe(false)
+  })
+
+  test('a photo still claimed after the wait holds the run with the queued wording, not the question, and no reminder', async () => {
+    const captureInflight = makeCaptureInflight()
+    captureInflight.begin()
+    const s = sleeper()
+    let reminded = 0
+    const { f, deps, sent } = await dueRun({ captureInflight, sleep: s.sleep, now: () => NOW, remindParked: async () => { reminded++ } })
+    await f.repos.settingsRepo.set('visionTimeoutSec', '30')
+    await claimedPhoto(f)
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await runMorningPipeline(deps)
+    } finally {
+      warn.mockRestore()
+    }
+    expect(s.slept).toHaveLength(40)
+    expect(f.vr.cycles).toHaveLength(1)
+    expect(sent[0]!.startsWith(t('vr-cycle-held-queued', 'en', { name: 'Q', ticker: 'TQQQ' }))).toBe(true)
+    expect(reminded).toBe(0)
   })
 })

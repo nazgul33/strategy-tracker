@@ -8,6 +8,7 @@ import { fetchSplitCalendar } from '@st/market-data/split-calendar'
 import { applyMigrations, closeDb, getDb } from './db/client'
 import { getRepos } from './db/repos'
 import { ensureSplitHoldFrom } from './wire/split-hold-from'
+import { ensureVrShownFrom } from './wire/vr-shown-from'
 import type { DailyChanged } from './db/repos-bars'
 import { ownerBarTickers } from './domain/bar-tickers'
 import { createApp } from './http/app'
@@ -47,6 +48,8 @@ async function main(): Promise<void> {
   const repos = getRepos(db, { onDailyChanged: (ticker, dates) => dailyChanged?.(ticker, dates) })
   // The first start after the deploy: a split dated before today holds no mean reversion or VR run.
   await ensureSplitHoldFrom(repos.settingsRepo, todayEt())
+  // The first start after the deploy: the VR screenshots read before it have no shown records, so Confirm all replaces nothing on their days.
+  await ensureVrShownFrom(repos.settingsRepo, repos.captureRepo)
   // The owner's answer to a refused split calendar, ready once `dayDeps` is built; a press before that waits for it.
   const splitCalendarAnswer = lateAnswer()
 
@@ -113,8 +116,6 @@ async function main(): Promise<void> {
   }
   // After the bot exists, so the line reaches Telegram; without a bot, send only logs.
   await handlers.reportExpired(swept.expiredChoices)
-  // The photos a take-in never finished are asked about again (a chat's queue moves on, so it needs the bot too).
-  await handlers.reportRequeued(swept.requeued)
 
   // one recorder for every price request: the close jobs and the bar cache
   const recordSplits = makeSplitRecorder({
@@ -218,6 +219,9 @@ async function main(): Promise<void> {
     },
   })
   console.log(`[main] listening on :${env.port} (static: ${hasDist ? 'apps/web/dist' : 'none'})`)
+  // The photos a take-in never finished are asked about again or, pinned, read again at once (a chat's queue moves on, so it needs the bot too).
+  // Not awaited: a pinned photo's vision read can take minutes, and the start goes on meanwhile.
+  void handlers.reportRequeued(swept.requeued).catch((e) => console.error('[main] re-queued screenshots failed:', e))
 
   const shutdown = async (): Promise<void> => {
     for (const job of jobs) job.stop()

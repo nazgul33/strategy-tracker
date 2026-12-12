@@ -116,7 +116,7 @@ export interface VrPendingRepo {
   update(runId: number, id: number, patch: VrPendingPatch): Promise<boolean>
   /** One transaction: mark the row confirmed if still pending, then insert the fill. The fill id, or null (nothing written) when the row was not pending. */
   confirm(runId: number, id: number, fill: NewVrFill): Promise<number | null>
-  /** One transaction: mark every row confirmed, delete every fill of the run, insert the fills. VrPendingChangedError (nothing written) when a row is not pending or a fill is gone. */
+  /** One transaction: mark every row confirmed, delete the fills `deleteFillIds` names (of this run only), insert the fills. VrPendingChangedError (nothing written) when a row is not pending or a fill is gone. */
   confirmReplacing(input: VrConfirmReplacing): Promise<void>
   /** Only a row still pending. */
   reject(runId: number, id: number): Promise<boolean>
@@ -140,6 +140,12 @@ export interface VrCaptureShownRepo {
   /** Ascending filledOn, then id; only days on or after `from` when given. */
   listForRun(runId: number, from?: ISODate): Promise<VrShownRow[]>
 }
+
+/**
+ * The settings key that holds the highest `captures.id` at the first start after shown records were kept: a (day, side) whose newest
+ * screenshot is at or below it was read without them, so Confirm all books its rows and replaces nothing there.
+ */
+export const VR_SHOWN_FROM = 'vrShownFrom'
 
 /** The once-a-day messages a VR run sends: the held day, the split-held day and the cycle message. */
 export type VrDayNoticeKind = 'vr-held' | 'vr-split-held' | 'vr-cycle'

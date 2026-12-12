@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { confirmVrPending, editVrPending, listVrPending } from '../src/domain/vr/pending'
-import { vrShownMarks } from '../src/domain/vr/pending-dups'
+import { vrShownMarks, withoutConfirmed } from '../src/domain/vr/pending-dups'
 import type { VrFillRow, VrPendingRow } from '../src/domain/vr/repo-types'
 import { seedFill } from './vr-http-fixture'
 import { setup } from './vr-pending-fixture'
@@ -76,5 +76,34 @@ describe('vrShownMarks', () => {
   test('a confirmed row of another capture excludes nothing', () => {
     const confirmed = pending({ id: 9, status: 'confirmed', captureId: 8 })
     expect(vrShownMarks([pending()], [booked(1)], [confirmed], '2026-11-10').get(1)).toBe(451_500n)
+  })
+})
+
+describe('withoutConfirmed: identified confirmed rows find their fill by identity first', () => {
+  const ID = { orderType: '매수', orderedShares: 10, orderTime: '09:31:00', orderPrice: 452_000n }
+  const row = (id: number, over: Partial<VrPendingRow> = {}): VrPendingRow => ({
+    id, runId: 5, captureId: 7, side: 'buy', shares: 4, price: 451_500n, fee: null, filledOn: '2026-11-09', dateRead: true, dupPrice: null,
+    orderPrice: null, orderType: null, orderedShares: null, orderTime: null, status: 'confirmed', createdAt: '2026-11-10 00:00:00', ...over,
+  })
+  const fill = (id: number, over: Partial<VrFillRow> = {}): VrFillRow =>
+    ({ id, runId: 5, side: 'buy', shares: 4, price: 451_500n, fee: 0, filledOn: '2026-11-09', source: 'manual', orderPrice: null, orderType: null, orderedShares: null, orderTime: null, createdAt: '2026-11-10 00:00:00', ...over })
+  const left = (fills: VrFillRow[], rows: VrPendingRow[]) => withoutConfirmed(fills, rows).map((f) => f.id)
+
+  test('the fill the row booked, edited since (price, shares, date), is still the row\'s, and a typed fill equal in value is not', () => {
+    const edited = fill(1, { ...ID, source: 'capture', price: 450_000n, shares: 5, filledOn: '2026-11-06' })
+    expect(left([fill(2, { orderPrice: 452_000n }), edited], [row(9, ID)])).toEqual([2])
+  })
+
+  test('of several fills of the identity, the one equal in value goes first, then the one with the same shares', () => {
+    const older = fill(1, { ...ID, source: 'capture', shares: 4 })
+    const newer = fill(2, { ...ID, source: 'capture', shares: 10, price: 450_000n })
+    expect(left([older, newer], [row(9, { ...ID, shares: 10, price: 450_000n })])).toEqual([1])
+    expect(left([older, newer], [row(9, { ...ID, shares: 10, price: 449_000n })])).toEqual([1])
+  })
+
+  test('an identified row whose fill is gone, or an unidentified row, falls back to value; another side is never the row\'s', () => {
+    expect(left([fill(1, { orderPrice: 452_000n })], [row(9, ID)])).toEqual([])
+    expect(left([fill(1)], [row(9)])).toEqual([])
+    expect(left([fill(1, { ...ID, side: 'sell' })], [row(9, { ...ID, shares: 5 })])).toEqual([1])
   })
 })

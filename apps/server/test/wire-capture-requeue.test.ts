@@ -5,7 +5,7 @@ import { PNG_B64 } from './wire-capture-fakes';
 import { QUESTION_EN, asker, silenced } from './wire-capture-question-fixture';
 import type { Asker } from './wire-capture-question-fixture';
 
-const REQUEUED_EN = (n: number) => `A screenshot I was reading when the server stopped is back in the queue (${n}). I'll ask about it again.`;
+const REQUEUED_EN = (n: number) => `A screenshot I was reading when the server stopped is back in the queue (${n}). I'll read it again, asking for its strategy first if it named no run.`;
 
 // A row the server claimed (answered) and then stopped on, before the take-in finished: the answer is set and the image is still there.
 const claimed = (id: number, over: Partial<CaptureChoiceRow> = {}): CaptureChoiceRow => ({
@@ -64,6 +64,7 @@ describe('a photo parked across a crash', () => {
     const a = await asker();
     a.choices.push(claimed(1, { pinnedRunId: 1, answer: 'pinned', askedAt: null }));
     await boot(a);
+    expect(a.sent[0]!.text).toBe(REQUEUED_EN(1));
     expect(a.sent.map((m) => m.text)).not.toContain(QUESTION_EN);
     expect(a.pending).toHaveLength(3);
     expect(a.choices[0]).toMatchObject({ answer: 'pinned', image: { base64: '' } });

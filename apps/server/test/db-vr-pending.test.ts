@@ -317,9 +317,12 @@ describeIf('db integration: VR pending fills and capture choices', () => {
       const listed = await repos.captureChoiceRepo.listOpen(cutoff())
       expect(listed.length).toBe(base + 2)
       expect(listed.filter((r) => r.pinnedRunId === 41)).toHaveLength(1)
+      const claimedBefore = listed.filter((r) => r.claimed).length
       const answered = await park(chat())
       await repos.captureChoiceRepo.answer(answered, 'mr')
-      expect((await repos.captureChoiceRepo.listOpen(cutoff())).length).toBe(base + 3) // claimed but unfinished: its image is still there
+      const withClaimed = await repos.captureChoiceRepo.listOpen(cutoff())
+      expect(withClaimed.length).toBe(base + 3) // claimed but unfinished: its image is still there
+      expect(withClaimed.filter((r) => r.claimed)).toHaveLength(claimedBefore + 1)
       await repos.captureChoiceRepo.finish(answered)
       expect((await repos.captureChoiceRepo.listOpen(cutoff())).length).toBe(base + 2)
       const cancelled = await park(chat())

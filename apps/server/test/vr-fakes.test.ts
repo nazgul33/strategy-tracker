@@ -67,6 +67,22 @@ describe('fake hasAnyForCapture', () => {
   })
 })
 
+describe('fake ids are never handed out again, as the database\'s auto-increment', () => {
+  test('a deleted fill\'s or cash movement\'s id, and the last fill id after Confirm all deletes it, are not reused', async () => {
+    const f = makeVrFakes()
+    const first = await f.repos.vrFillRepo.insert(fillFor(7))
+    await f.repos.vrFillRepo.deleteById(7, first)
+    expect(await f.repos.vrFillRepo.insert(fillFor(7))).toBe(first + 1)
+    const move = await f.repos.vrCashRepo.insert({ runId: 7, kind: 'deposit', amountCents: 100, movedOn: '2026-11-03', note: null, cycleId: null })
+    await f.repos.vrCashRepo.deleteById(7, move)
+    expect(await f.repos.vrCashRepo.insert({ runId: 7, kind: 'deposit', amountCents: 100, movedOn: '2026-11-03', note: null, cycleId: null })).toBe(move + 1)
+    const [row] = await f.repos.vrPendingRepo.insertMany([pendingRow(7)])
+    const last = Math.max(...f.fills.map((x) => x.id))
+    await f.repos.vrPendingRepo.confirmReplacing({ runId: 7, rowIds: [row!], deleteFillIds: [last], fills: [fillFor(7)] })
+    expect(f.fills.map((x) => x.id)).toEqual([last + 1])
+  })
+})
+
 describe('fake identity columns and shown records', () => {
   const identity = { orderType: '매수', orderedShares: 12, orderTime: '09:31:05' }
 
@@ -161,6 +177,7 @@ describe('fake captureChoiceRepo', () => {
     const answered = await c.captureChoiceRepo.park(q('b'))
     await c.captureChoiceRepo.answer(answered, 'mr')
     expect((await c.captureChoiceRepo.listOpen(cutoff())).map((r) => r.pinnedRunId)).toEqual([null, 7, null])
+    expect((await c.captureChoiceRepo.listOpen(cutoff())).map((r) => r.claimed)).toEqual([false, false, true])
     await c.captureChoiceRepo.finish(answered)
     expect((await c.captureChoiceRepo.listOpen(cutoff())).length).toBe(2)
     expect((await c.captureChoiceRepo.listOpen(clock.now)).length).toBe(2)
