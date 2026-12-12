@@ -1398,6 +1398,7 @@
   "vr.confirmAllPreviewBook": "These waiting fills will be booked ({n}):",
   "vr.confirmAllPreviewTitle": "Confirm all: review before booking",
   "vr.confirmAllReplaced": "Replaced: {n}.",
+  "vr.confirmAllReplaceNote": "The booked fills listed above will be deleted. Fills you typed or edited by hand are only kept if this screenshot shows them; re-enter any you still need afterwards, or confirm rows one by one instead.",
   "vr.confirmAllReplaces": "These booked fills are on the same days and sides, and will be deleted and replaced by the rows above ({n}):",
   "vr.confirmAllSuperseded": "Rows of an older screenshot for a day and side that a newer screenshot covers, left waiting: {n}.",
   "vr.created": "VR run created:",

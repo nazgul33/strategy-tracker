@@ -105,6 +105,7 @@ describe('VrPendingPanel Confirm all preview', () => {
     const replaces = [...document.querySelectorAll('[data-testid^="vrConfirmAllReplaceRow-"]')].map((e) => e.textContent);
     expect(replaces).toHaveLength(1);
     expect(replaces[0]).toContain(`on ${VR_FILLS[0]!.filledOn}`);
+    expect(text('vrConfirmAllReplaceNote')).toContain('The booked fills listed above will be deleted.');
     expect(text('vrConfirmAllPreviewUndated')).toBe('Rows without a date from the screenshot, left to decide one by one: 1.');
     expect(text('vrConfirmAllPreviewOutsideCycle')).toBe("Rows dated before the current cycle's start, left waiting: 2.");
     expect(text('vrConfirmAllPreviewSuperseded')).toBe('Rows of an older screenshot for a day and side that a newer screenshot covers, left waiting: 3.');
@@ -128,6 +129,7 @@ describe('VrPendingPanel Confirm all preview', () => {
     await h.clickId('vrPendingConfirmAll');
     for (const id of ['Undated', 'OutsideCycle', 'Superseded', 'Future']) expect(byId(`vrConfirmAllPreview${id}`)).toBeNull();
     expect(byId('vrConfirmAllReplaces')).toBeNull();
+    expect(byId('vrConfirmAllReplaceNote')).toBeNull();
     expect(byId('vrConfirmAllBookRow-31')).not.toBeNull();
   });
 
