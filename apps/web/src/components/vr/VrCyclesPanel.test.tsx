@@ -97,6 +97,19 @@ describe('VrCyclesPanel', () => {
     expect(container.querySelectorAll('span[title]')).toHaveLength(1);
   });
 
+  it('close 459950 renders $45.995 in the Cycles tab', async () => {
+    route.json = [{ ...VR_CYCLE, prevClose: '459950' }, { ...C2, prevClose: '443912' }];
+    await render();
+    expect(cells(bodyRows()[0]!)[7]).toBe('$45.995');
+    expect(cells(bodyRows()[1]!)[7]).toBe('$44.3912');
+  });
+
+  it('the deposit column is signed', async () => {
+    route.json = [{ ...VR_CYCLE, depositCents: 25_000 }, C2, C1];
+    await render();
+    expect(bodyRows().map((r) => cells(r)[9])).toEqual(['+$250.00', '-$250.00', '$0.00']);
+  });
+
   it('shows a dash for the close and E of the first cycle', async () => {
     await render();
     const first = cells(bodyRows()[2]!);

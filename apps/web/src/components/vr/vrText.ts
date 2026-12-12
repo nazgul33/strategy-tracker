@@ -5,6 +5,8 @@ import { usdToCents } from '../../usd';
 
 export const VR_TICKER_RE = /^[A-Za-z.]{1,10}$/;
 export const VR_MAX_NAME = 128;
+/** The largest amount in cents the server stores (a signed 32-bit INT). */
+export const VR_MAX_CENTS = 2_147_483_647;
 
 export function formulaLabelKey(f: VrFormula): string {
   return f === 'basic' ? 'vr.formulaBasic' : 'vr.formulaSkill';
@@ -63,6 +65,7 @@ export function parseVrSettingsText(s: VrSettingsText): { settings: VrSettingsDt
   if (!isPercentText(spendLimit, 4)) return { errorKey: 'vr.invalidSpendLimit' };
   const cycleDepositCents = signedUsdTextToCents(s.deposit);
   if (cycleDepositCents === null) return { errorKey: 'vr.invalidDeposit' };
+  if (Math.abs(cycleDepositCents) > VR_MAX_CENTS) return { errorKey: 'vr.cashAmountTooLarge' };
   return {
     settings: { g, formula: s.formula, bandPpm, spendLimitPpm: percentTextToPpm(spendLimit, 4), cycleDepositCents },
   };

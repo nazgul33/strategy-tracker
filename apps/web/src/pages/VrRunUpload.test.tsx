@@ -105,12 +105,17 @@ describe('VrRunPage upload button', () => {
     restoreFetch();
   });
 
-  for (const status of ['active', 'paused', 'closed'] as RunStatus[]) {
+  for (const status of ['active', 'paused'] as RunStatus[]) {
     it(`shows Upload screenshot for a ${status} run`, async () => {
       await mount([], { ...VR_DETAIL, run: { ...VR_RUN, status } });
       expect(elementByTestId('uploadScreenshot').textContent).toBe('Upload screenshot');
     });
   }
+
+  it('hides Upload screenshot for a closed run', async () => {
+    await mount([], { ...VR_DETAIL, run: { ...VR_RUN, status: 'closed' } });
+    expect(document.querySelector('[data-testid="uploadScreenshot"]')).toBeNull();
+  });
 
   it('the run page upload still sends its runId and no strategy', async () => {
     await mount([VR_DUP]);

@@ -12,6 +12,7 @@ import { useDefaultCostText } from '../hooks';
 import { Button, Field, Input, Select } from '../ui';
 import {
   VR_DEFAULT_SETTINGS_TEXT,
+  VR_MAX_CENTS as MAX_CENTS,
   VR_MAX_NAME,
   VR_TICKER_RE,
   formulaLabelKey,
@@ -60,6 +61,7 @@ export function VrCreateForm({
     if (name.trim().length > VR_MAX_NAME) return fail('vr.invalidName');
     if (!VR_TICKER_RE.test(ticker.trim())) return fail('runInvalidTicker');
     if (cashCents === null || cashCents <= 0) return fail('vr.invalidCash');
+    if (cashCents > MAX_CENTS) return fail('vr.cashAmountTooLarge');
     const stockCents = stockText === null ? halfCents(cashCents) : usdToCents(stockText);
     if (stockCents === null || stockCents <= 0 || stockCents > cashCents) return fail('vr.invalidInitialStock');
     const parsed = parseVrSettingsText({ g, formula, band, spendLimit, deposit });
@@ -89,7 +91,7 @@ export function VrCreateForm({
     return (
       <div className="space-y-4">
         <div role="status" className="rounded border border-positive/40 bg-positive/10 px-3 py-2 text-sm text-positive">
-          {t('vr.created', { id: createdId })}{' '}
+          {t('vr.created')}{' '}
           <a href={`#/vr/${createdId}`} className="font-medium underline" onClick={() => onCreated(createdId)}>
             #{createdId}
           </a>
