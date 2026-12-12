@@ -745,6 +745,7 @@
   "ib.waitingRunLine": "{n} screenshot fills waiting",
   "ib.waitingRunLineOne": "1 screenshot fill waiting",
   "ib.warning.forcedMinimum": "The budget does not cover one share, so one share is ordered.",
+  "ib.warning.gapCloses": "The stored closes skip a trading day, so the five-day price includes an older close.",
   "ib.warning.missingClose": "A stored close is missing; the numbers use the closes that exist.",
   "ib.warning.noCash": "There is not enough cash for one share, so no buy orders are placed today.",
   "ib.warning.refFallback": "No pre-market price was available, so the last close is the reference price.",

@@ -16,6 +16,11 @@ const buysOf = (orders: IbOrder[]) => orders.filter((o) => o.side === 'buy')
 const sellsOf = (orders: IbOrder[]) => orders.filter((o) => o.side === 'sell')
 
 describe('ib reverse mode orders', () => {
+  test('gap-closes warns on a reverse day only', () => {
+    expect(run({ ...reverse(), gapCloses: true }).warnings).toContain('gap-closes')
+    expect(run(reverse()).warnings).not.toContain('gap-closes')
+    expect(run({ ...reverse(), kind: 'second-half', mode: 'normal', gapCloses: true }).warnings).not.toContain('gap-closes')
+  })
   test('day 2: a quarter-cash buy with its ladder and one LOC sell', () => {
     const p = run(reverse())
     expect(buysOf(p.orders).map((o) => [o.kind, o.price, o.shares])).toEqual([

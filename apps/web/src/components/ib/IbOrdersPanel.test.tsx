@@ -111,7 +111,7 @@ describe('IbOrdersPanel', () => {
       { side: 'buy', type: 'loc', kind: 'ladder', price: '120000', shares: 1, remarks: ['below-range', 'forced-minimum'] },
       { side: 'sell', type: 'loc', kind: 'reverse-sell', price: '913000', shares: 9, remarks: ['above-range'] },
     ];
-    await render(withPlan(ibPlan({ orders, warnings: ['forced-minimum', 'ref-fallback', 'missing-close', 'short-closes'] })));
+    await render(withPlan(ibPlan({ orders, warnings: ['forced-minimum', 'ref-fallback', 'missing-close', 'short-closes', 'gap-closes'] })));
     expect(rows().map((r) => r[5])).toEqual([
       'big number (rows above it merged)',
       'below order price acceptance range; forced minimum of one share',
@@ -123,6 +123,7 @@ describe('IbOrdersPanel', () => {
       'No pre-market price was available, so the last close is the reference price.',
       'A stored close is missing; the numbers use the closes that exist.',
       'Fewer than five closes exist, so the five-day price uses the ones there are.',
+      'The stored closes skip a trading day, so the five-day price includes an older close.',
     ]);
   });
 

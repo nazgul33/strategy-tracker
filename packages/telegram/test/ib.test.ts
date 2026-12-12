@@ -94,7 +94,7 @@ describe('renderIbOrders', () => {
 
   test('every remark and every warning is worded', () => {
     const remarks = ['above-range', 'below-range', 'forced-minimum', 'big-number']
-    const warnings = ['forced-minimum', 'no-cash', 'missing-close', 'short-closes']
+    const warnings = ['forced-minimum', 'no-cash', 'missing-close', 'short-closes', 'gap-closes']
     const out = text({ ...FIRST_HALF, orders: [order('buy', 'loc', 'main', 718_000n, 3, remarks)], warnings })
     expect(out).toContain('above order price acceptance range')
     expect(out).toContain('below order price acceptance range')

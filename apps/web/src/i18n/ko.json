@@ -745,6 +745,7 @@
   "ib.waitingRunLine": "스크린샷 체결 {n}건 대기 중",
   "ib.waitingRunLineOne": "스크린샷 체결 1건 대기 중",
   "ib.warning.forcedMinimum": "예산이 1주에 못 미쳐 1주를 주문합니다.",
+  "ib.warning.gapCloses": "저장된 종가가 거래일을 건너뛰고 있어 닷새 평균 가격에 더 이전 종가가 들어갔습니다.",
   "ib.warning.missingClose": "저장된 종가가 빠져 있어 있는 종가로 계산했습니다.",
   "ib.warning.noCash": "현금이 한 주를 사기에도 부족해 오늘은 매수 주문을 내지 않습니다.",
   "ib.warning.refFallback": "프리마켓 가격이 없어 최근 종가를 기준가로 썼습니다.",
