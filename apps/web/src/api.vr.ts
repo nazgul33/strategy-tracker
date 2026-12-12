@@ -28,11 +28,11 @@ export interface VrApi {
   saveSettings(id: number, s: VrSettingsDto): Promise<void>;
   listCycles(id: number): Promise<VrCycleDto[]>;
   listFills(id: number): Promise<VrFillDto[]>;
-  addFill(id: number, f: VrFillInput): Promise<{ id: number }>;
+  addFill(id: number, f: VrFillInput, opts?: { idempotencyKey?: string }): Promise<{ id: number }>;
   updateFill(id: number, fillId: number, f: VrFillInput): Promise<void>;
   deleteFill(id: number, fillId: number): Promise<void>;
   listCash(id: number): Promise<VrCashDto[]>;
-  addCash(id: number, c: VrCashInput): Promise<{ id: number }>;
+  addCash(id: number, c: VrCashInput, opts?: { idempotencyKey?: string }): Promise<{ id: number }>;
   updateCash(id: number, cashId: number, c: VrCashEdit): Promise<void>;
   deleteCash(id: number, cashId: number): Promise<void>;
   listPending(id: number): Promise<VrPendingDto[]>;
@@ -82,10 +82,10 @@ export function createVrApi(http: Http, opts: { getToken: () => string | null } 
     return out;
   };
   const get = <T>(url: string): Promise<T> => call<T>(http, url, { headers: headers() });
-  const send = <T>(method: string, url: string, body?: unknown): Promise<T> =>
+  const send = <T>(method: string, url: string, body?: unknown, idempotencyKey?: string): Promise<T> =>
     call<T>(http, url, {
       method,
-      headers: headers({ 'content-type': 'application/json' }),
+      headers: headers({ 'content-type': 'application/json', ...(idempotencyKey === undefined ? {} : { 'Idempotency-Key': idempotencyKey }) }),
       body: JSON.stringify(body ?? {}),
     });
   const base = (id: number) => `/api/vr/runs/${id}`;
@@ -105,11 +105,11 @@ export function createVrApi(http: Http, opts: { getToken: () => string | null } 
       }).then(() => undefined),
     listCycles: (id) => get<VrCycleDto[]>(`${base(id)}/cycles`),
     listFills: (id) => get<VrFillDto[]>(`${base(id)}/fills`),
-    addFill: (id, f) => send<{ id: number }>('POST', `${base(id)}/fills`, fillBody(f)),
+    addFill: (id, f, opts) => send<{ id: number }>('POST', `${base(id)}/fills`, fillBody(f), opts?.idempotencyKey),
     updateFill: (id, fillId, f) => send<unknown>('PUT', `${base(id)}/fills/${fillId}`, fillBody(f)).then(() => undefined),
     deleteFill: (id, fillId) => send<unknown>('DELETE', `${base(id)}/fills/${fillId}`).then(() => undefined),
     listCash: (id) => get<VrCashDto[]>(`${base(id)}/cash`),
-    addCash: (id, c) => send<{ id: number }>('POST', `${base(id)}/cash`, cashBody(c)),
+    addCash: (id, c, opts) => send<{ id: number }>('POST', `${base(id)}/cash`, cashBody(c), opts?.idempotencyKey),
     updateCash: (id, cashId, c) => send<unknown>('PUT', `${base(id)}/cash/${cashId}`, cashBody(c)).then(() => undefined),
     deleteCash: (id, cashId) => send<unknown>('DELETE', `${base(id)}/cash/${cashId}`).then(() => undefined),
     listPending: (id) => get<VrPendingDto[]>(`${base(id)}/pending`),

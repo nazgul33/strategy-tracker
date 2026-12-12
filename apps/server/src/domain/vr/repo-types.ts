@@ -58,7 +58,8 @@ export interface VrFillRepo {
   /** Ascending filledOn, then id. */
   listForRun(runId: number): Promise<VrFillRow[]>
   get(runId: number, id: number): Promise<VrFillRow | null>
-  insert(f: NewVrFill): Promise<number>
+  /** With `idem`, the key row is written in the same transaction as the fill. */
+  insert(f: NewVrFill, idem?: VrIdempotencyWrite): Promise<number>
   update(runId: number, id: number, patch: VrFillPatch): Promise<void>
   deleteById(runId: number, id: number): Promise<void>
 }
@@ -68,7 +69,8 @@ export interface VrCashRepo {
   /** Ascending movedOn, then id. */
   listForRun(runId: number): Promise<VrCashMoveRow[]>
   get(runId: number, id: number): Promise<VrCashMoveRow | null>
-  insert(m: NewVrCashMove): Promise<number>
+  /** With `idem`, the key row is written in the same transaction as the movement. */
+  insert(m: NewVrCashMove, idem?: VrIdempotencyWrite): Promise<number>
   update(runId: number, id: number, patch: VrCashPatch): Promise<void>
   deleteById(runId: number, id: number): Promise<void>
 }
@@ -110,6 +112,8 @@ export interface VrDayNoticeRepo {
   put(runId: number, day: ISODate, kind: VrDayNoticeKind): Promise<void>
 }
 
+/** The key a keyed POST stores with its entry. */
+export interface VrIdempotencyWrite { key: string; route: 'fill' | 'cash'; bodyHash: string }
 export interface VrIdempotencyRow { route: 'fill' | 'cash'; bodyHash: string; entityId: number; createdAt: Date }
 export interface VrIdempotencyRepo {
   get(runId: number, key: string): Promise<VrIdempotencyRow | null>
