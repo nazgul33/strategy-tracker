@@ -23,7 +23,7 @@ export function vrSplitsOf(answers: readonly RunSplitAnswerRow[]): VrSplit[] {
  * order. Stored times have whole seconds and the test is strict (`>`), so a cycle and an answer made in the same second read as answer-first:
  * the cycle is taken to be in the answer's terms already (`takeBackSplit` is as strict the other way: `>=` is "a cycle since").
  */
-function after(cycle: Pick<VrCycleRow, 'createdAt'>, answers: readonly RunSplitAnswerRow[]): RunSplitAnswerRow[] {
+export function answersAfterCycle(cycle: Pick<VrCycleRow, 'createdAt'>, answers: readonly RunSplitAnswerRow[]): RunSplitAnswerRow[] {
   return [...answers].sort(byDay).filter((a) => (
     a.kind !== 'none' && a.numerator !== null && a.denominator !== null && a.sharesBefore > 0 && (a.sharesAfter ?? 0) > 0 && a.createdAt > cycle.createdAt
   ))
@@ -37,7 +37,7 @@ const scale = (x: number, to: bigint, from: bigint): number => Number(roundDiv(B
  */
 export function cycleThroughAnswers(cycle: VrCycleRow, answers: readonly RunSplitAnswerRow[]): VrCycleRow {
   let c = cycle
-  for (const a of after(cycle, answers)) {
+  for (const a of answersAfterCycle(cycle, answers)) {
     const to = BigInt(a.sharesAfter!)
     const from = BigInt(a.sharesBefore)
     c = {
@@ -53,7 +53,7 @@ export function cycleThroughAnswers(cycle: VrCycleRow, answers: readonly RunSpli
 
 /** The cycle's fills dated before an answer's day, in the terms of the answers created after the cycle: their shares times `numerator / denominator`, half up. */
 export function cycleFillsThroughAnswers(fills: readonly VrFill[], cycle: VrCycleRow, answers: readonly RunSplitAnswerRow[]): VrFill[] {
-  const through = after(cycle, answers)
+  const through = answersAfterCycle(cycle, answers)
   return fills.map((f) => {
     let shares = f.shares
     for (const a of through) if (f.filledOn < a.effectiveOn) shares = scale(shares, BigInt(a.numerator!), BigInt(a.denominator!))

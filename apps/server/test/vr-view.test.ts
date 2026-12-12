@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { DEFAULT_VR_SETTINGS, avgCost, vrBooks } from '@st/strategies/value-rebalancing'
 import type { VrCashMoveRow, VrCycleRow, VrFillRow, VrRunRow } from '../src/domain/vr/repo-types'
+import type { RunSplitAnswerRow } from '../src/domain/run-split-types'
 import { buildVrDetail, buildVrSummary, cashView, fillView, lastCloseOf, toEngineFill } from '../src/domain/vr/view'
 import { FAKE_CREATED_AT } from './booking-fakes'
 
@@ -166,7 +167,85 @@ describe('fills that were booked before the cycle opened', () => {
   })
 })
 
+describe('cycle drift and the sell ladder after an edit', () => {
+  const opening = (shares = 100) => fill('buy', shares, 500_000n, 0, '2026-11-03')
+  const base = (o: VrFillRow, over: Partial<VrCycleRow> = {}): VrCycleRow => ({ ...cycle, openShares: 100, sellLot: 1, openFillId: o.id, ...over })
+  const answer: RunSplitAnswerRow = {
+    id: 1, runId: 1, ticker: 'TQQQ', effectiveOn: '2026-11-20', numerator: 2, denominator: 1, kind: 'confirmed', sharesAfter: 200, cashInLieuCents: 0,
+    sharesBefore: 100, stateBefore: null, createdAt: '2026-11-20 09:00:00', createdAtMs: 0,
+  }
+  const sellTotal = (d: ReturnType<typeof detail>) => d.ladder.sell.reduce((n, r) => n + r.shares, 0)
+
+  test('a fill booked after the open and dated before the start reports drift', () => {
+    const o = opening()
+    const d = detail([o, fill('sell', 10, 500_000n, 0, '2026-11-02')], { cycle: base(o) })
+    expect(d.cycleDrift).toEqual({ expectedShares: 90, openShares: 100 })
+  })
+
+  test('a plain cycle with counted fills reports none', () => {
+    const o = opening()
+    const d = detail([o, fill('buy', 3, 451_500n, 0, '2026-11-04'), fill('sell', 1, 611_000n, 0, '2026-11-05')], { cycle: base(o) })
+    expect(d.cycleDrift).toBeNull()
+    expect(detail([], { cycle: null }).cycleDrift).toBeNull()
+  })
+
+  test('an answer created after the cycle suppresses the check', () => {
+    const o = opening()
+    // A late sell of 10 leaves 90 held; a 2:1 split of those 90 gives 180 in the books but scales the cycle's 100 opening shares to 200.
+    const late = [o, fill('sell', 10, 500_000n, 0, '2026-11-02')]
+    const split: RunSplitAnswerRow = { ...answer, sharesBefore: 90, sharesAfter: 180 }
+    expect(detail(late, { cycle: base(o), answers: [split] }).cycleDrift).toBeNull()
+    // The same answer created before the cycle (cycle createdAt is 2026-11-15) is no reason to skip the check.
+    expect(detail(late, { cycle: base(o), answers: [{ ...split, createdAt: '2026-11-10 09:00:00' }] }).cycleDrift).toEqual({ expectedShares: 180, openShares: 100 })
+  })
+
+  test('a deleted and re-entered opening fill reports drift -n', () => {
+    const gone = opening()
+    const again = opening()
+    const d = detail([again], { cycle: base(gone) })
+    expect(again.id).toBeGreaterThan(gone.id)
+    expect(d.cycleDrift).toEqual({ expectedShares: 0, openShares: 100 })
+  })
+
+  test('an edited pre-cycle fill reports drift', () => {
+    const o = opening(95)
+    expect(detail([o], { cycle: base(o) }).cycleDrift).toEqual({ expectedShares: 95, openShares: 100 })
+  })
+
+  test('the sell ladder never offers more than the shares held after an edit', () => {
+    const o = opening(10)
+    const d = detail([o], { cycle: base(o) })
+    expect(d.books.shares).toBe(10)
+    expect(sellTotal(d)).toBe(9)
+    expect(d.ladder.sell.length).toBe(9)
+    expect(d.ladder.sellTotal).toBeGreaterThan(9)
+    const whole = detail([opening()], { cycle: base(o) }).ladder.sell
+    expect(d.ladder.sell).toEqual(whole.slice(0, 9))
+  })
+
+  test('the sell ladder after a late sell of 95 offers at most the cap on 5', () => {
+    const o = opening()
+    const d = detail([o, fill('sell', 95, 500_000n, 0, '2026-11-02')], { cycle: base(o, { sellLot: 2 }) })
+    expect(d.books.shares).toBe(5)
+    expect(sellTotal(d)).toBe(4)
+    expect(d.ladder.sell.map((r) => r.shares)).toEqual([2, 2])
+    const odd = detail([o, fill('sell', 94, 500_000n, 0, '2026-11-02')], { cycle: base(o, { sellLot: 2 }) })
+    expect(odd.ladder.sell.map((r) => r.shares)).toEqual([2, 2, 1])
+  })
+
+  test('a held single share offers no sell rung', () => {
+    const o = opening(1)
+    expect(detail([o], { cycle: base(o) }).ladder.sell).toEqual([])
+  })
+})
+
 describe('entry views', () => {
+  test('fillView carries the order price', () => {
+    const f = { ...fill('buy', 1, 100_000n, 0, '2026-11-04'), orderPrice: 99_500n }
+    expect(fillView(f, cycle).orderPrice).toBe(99_500n)
+    expect(fillView(fill('buy', 1, 100_000n, 0, '2026-11-04'), cycle).orderPrice).toBeNull()
+  })
+
   test('beforeCycle is true only for entries dated before the cycle start', () => {
     const f = (filledOn: string) => fill('buy', 1, 100_000n, 0, filledOn)
     expect(fillView(f('2026-11-02'), cycle).beforeCycle).toBe(true)
@@ -181,7 +260,7 @@ describe('entry views', () => {
 
   test('views carry the wire fields only', () => {
     expect(Object.keys(fillView(fill('buy', 1, 100_000n, 2, '2026-11-04'), cycle)).sort()).toEqual(
-      ['beforeCycle', 'createdAt', 'fee', 'filledOn', 'id', 'price', 'shares', 'side', 'source'])
+      ['beforeCycle', 'createdAt', 'fee', 'filledOn', 'id', 'orderPrice', 'price', 'shares', 'side', 'source'])
     expect(Object.keys(cashView(open, cycle)).sort()).toEqual(['amountCents', 'beforeCycle', 'createdAt', 'cycleId', 'id', 'kind', 'movedOn', 'note'])
   })
 })

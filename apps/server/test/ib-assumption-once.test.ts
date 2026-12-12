@@ -157,7 +157,7 @@ describe('the dashboard reads an IB ticker once', () => {
     const splits: string[] = []
     const repos = {
       ...f.repos,
-      priceHistoryRepo: { listForTicker: async (t: string, from?: string) => { closes.push(t); return f.repos.priceHistoryRepo.listForTicker(t, from) } },
+      priceHistoryRepo: { ...f.repos.priceHistoryRepo, listForTicker: async (t: string, from?: string) => { closes.push(t); return f.repos.priceHistoryRepo.listForTicker(t, from) } },
       priceSplitRepo: { ...f.repos.priceSplitRepo, listForTicker: async (t: string) => { splits.push(t); return f.repos.priceSplitRepo.listForTicker(t) } },
     }
     const d = await loadDashboard({ repos, today: '2026-11-26', expectedClose: '2026-11-25', ibAssumeBefore: '2026-11-27' })

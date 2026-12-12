@@ -86,6 +86,14 @@ describeIf('insertMissingCloses, latestDate and the changed-close log on the rea
     expect(await priceHistoryRepo.latestDate(T.toLowerCase())).toBe('2027-05-05')
   })
 
+  test('latestClose answers the newest stored date with its close, null for none', async () => {
+    const T = 'BK' + Date.now()
+    const { priceHistoryRepo } = getRepos(db)
+    expect(await priceHistoryRepo.latestClose(T)).toBeNull()
+    await seedPriceHistory(db, [{ ticker: T, tradeDate: '2027-05-05', close: 7n }, { ticker: T, tradeDate: '2027-05-03', close: 3n }])
+    expect(await priceHistoryRepo.latestClose(T.toLowerCase())).toEqual({ tradeDate: '2027-05-05', close: 7n })
+  })
+
   test('a changed close logs one line with both values and the writer; an equal close, a new row, a high-only change and insertMissingCloses log none', async () => {
     const T = 'BC' + Date.now()
     const log = spyOn(console, 'log').mockImplementation(() => {})

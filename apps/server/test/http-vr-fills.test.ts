@@ -229,8 +229,8 @@ describe('GET /api/vr/runs/:id/fills', () => {
     const { status, body } = await s.req('GET', s.url)
     expect(status).toBe(200)
     expect(body).toEqual([
-      { id: 2, side: 'buy', shares: 2, price: '460000', fee: 1, filledOn: '2026-11-04', source: 'manual', createdAt: body[0].createdAt, beforeCycle: false },
-      { id: 1, side: 'buy', shares: 10, price: '451500', fee: 3, filledOn: '2026-11-01', source: 'manual', createdAt: body[1].createdAt, beforeCycle: true },
+      { id: 2, side: 'buy', shares: 2, price: '460000', orderPrice: null, fee: 1, filledOn: '2026-11-04', source: 'manual', createdAt: body[0].createdAt, beforeCycle: false },
+      { id: 1, side: 'buy', shares: 10, price: '451500', orderPrice: null, fee: 3, filledOn: '2026-11-01', source: 'manual', createdAt: body[1].createdAt, beforeCycle: true },
     ])
   })
 

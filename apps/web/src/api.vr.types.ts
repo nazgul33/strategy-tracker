@@ -90,6 +90,8 @@ export interface VrRunDetailDto {
   budgetLeftCents: number | null;
   buyInstruction: { shares: number; targetCents: number } | null;
   ladder: VrLadderDto;
+  /** The shares the book should hold against the shares the cycle opened with; null when they agree. */
+  cycleDrift: { expectedShares: number; openShares: number } | null;
   pendingCount: number;
 }
 
@@ -98,6 +100,8 @@ export interface VrFillDto {
   side: VrSide;
   shares: number;
   price: string;
+  /** The order's limit price read from the screenshot; null for a typed fill or a view without one. */
+  orderPrice: string | null;
   fee: number;
   filledOn: string;
   source: 'manual' | 'capture';
