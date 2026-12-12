@@ -30,7 +30,7 @@ describe('http corrections', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual([{
       id, runId, fillId: sell.id, captureId: null, side: 'sell', ticker: 'SOXL', bookedShares: 44, bookedFilledOn: '2026-11-10',
-      bookedPrice: '660300', bookedFee: 203, proposedPrice: '640700', proposedFee: 203,
+      bookedPrice: '660300', bookedFee: 203, proposedPrice: '640700', proposedFee: 203, proposedShares: null,
       status: 'open', createdAt: '2026-11-15 00:00:00', stale: false,
     }])
   })

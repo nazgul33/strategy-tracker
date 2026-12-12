@@ -28,11 +28,11 @@ export interface PendingDecisionPatch { side: 'buy' | 'sell'; shares: number; pr
 
 export type FillSource = 'capture' | 'manual' | 'seed'
 
-// orderType, orderPrice and orderedShares are what the screenshot said about the order a sell was booked with (order-type.ts);
-// null or absent for a manual fill, a seed and a buy: nothing is known.
+// orderType, orderPrice, orderedShares and orderTime are what the screenshot said about the order a fill was booked with (order-type.ts);
+// null or absent for a manual fill and a seed: nothing is known. A buy's orderType is always 'unknown' (the classifier reads sells only).
 export interface FillRow {
   id: number; runId: number; bucketIdx: number; side: 'buy' | 'sell'; ticker: string; shares: number; price: bigint; fee: number; filledOn: ISODate; source: FillSource
-  orderType?: SellOrderType | null; orderPrice?: bigint | null; orderedShares?: number | null
+  orderType?: SellOrderType | null; orderPrice?: bigint | null; orderedShares?: number | null; orderTime?: string | null
 }
 
 export type NewFill = Omit<FillRow, 'id'>
@@ -107,7 +107,7 @@ export interface PendingRow extends ReviewedPendingRow {
   captureId: number | null; bucketIdx: number | null; side: 'buy' | 'sell'; shares: number; price: bigint
   fee: number | null; filledOn: ISODate; status: PendingStatus; createdAt: string
   feeOverride?: FeeOverrideKind | null   // server-internal: how the confirm treated the fee; never sent to a client
-  detectedOrderType?: string | null; detectedOrderPrice?: bigint | null; detectedOrderedShares?: number | null
+  detectedOrderType?: string | null; detectedOrderPrice?: bigint | null; detectedOrderedShares?: number | null; detectedOrderTime?: string | null
 }
 
 export type NewPending = Omit<PendingRow, 'id' | 'createdAt'>

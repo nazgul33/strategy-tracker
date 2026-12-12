@@ -167,7 +167,7 @@ describeIf('db integration', () => {
     const ticker = 'OC' + uniq
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'order-cols-' + uniq, poolCents: 1_000_000, costPpm: 10 })
     const base = { runId, captureId: null, bucketIdx: null, side: 'sell' as const, ticker, shares: 44, price: parseUsd('64.07'), fee: null, filledOn: '2026-11-12', status: 'pending' as const, ...NO_SNAPSHOT }
-    const stopId = await repos.pendingRepo.insert({ ...base, detectedOrderType: '매도/STOP(시장가)', detectedOrderPrice: 0n, detectedOrderedShares: 44 })
+    const stopId = await repos.pendingRepo.insert({ ...base, detectedOrderType: '매도/STOP(시장가)', detectedOrderPrice: 0n, detectedOrderedShares: 44, detectedOrderTime: '22:00:25' })
     const limitId = await repos.pendingRepo.insert({ ...base, detectedOrderType: '매도/보통(지정가)', detectedOrderPrice: parseUsd('64.07'), detectedOrderedShares: 44 })
     const bareId = await repos.pendingRepo.insert({ ...base, detectedOrderType: null, detectedOrderPrice: null, detectedOrderedShares: null })
     const rows = (await repos.pendingRepo.listPending()).filter((r) => r.runId === runId)
@@ -177,6 +177,7 @@ describeIf('db integration', () => {
     expect(orderOf(stopId)).toEqual({ type: '매도/STOP(시장가)', price: 0n, shares: 44 })
     expect(orderOf(limitId)).toEqual({ type: '매도/보통(지정가)', price: parseUsd('64.07'), shares: 44 })
     expect(orderOf(bareId)).toEqual({ type: null, price: null, shares: null })
+    expect([stopId, limitId, bareId].map((id) => byId(id).detectedOrderTime)).toEqual(['22:00:25', null, null])
   })
 
   test('ingestCapture flags a re-read of a capture that already has a confirmed row', async () => {

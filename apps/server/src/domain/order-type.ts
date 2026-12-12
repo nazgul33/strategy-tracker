@@ -1,5 +1,6 @@
 export type SellOrderType = 'target' | 'stop' | 'market' | 'unknown'
-export interface OrderEvidence { type: SellOrderType; orderPrice: bigint | null; orderedShares: number | null }
+// orderTime is the "HH:MM:SS" the screenshot showed; absent or null = none.
+export interface OrderEvidence { type: SellOrderType; orderPrice: bigint | null; orderedShares: number | null; orderTime?: string | null }
 export const NO_EVIDENCE: OrderEvidence = { type: 'unknown', orderPrice: null, orderedShares: null }
 
 // The broker's order-type text ("매도/STOP(시장가)", "매도/LOC", ...). The tests run in this
@@ -22,11 +23,11 @@ export function kindOfType(type: SellOrderType): 'sell_loc' | 'stop_sell' | 'mar
   }
 }
 
-export function evidenceOf(row: { detectedOrderType?: string | null; detectedOrderPrice?: bigint | null; detectedOrderedShares?: number | null }): OrderEvidence {
-  return { type: classifyOrderType(row.detectedOrderType), orderPrice: row.detectedOrderPrice ?? null, orderedShares: row.detectedOrderedShares ?? null }
+export function evidenceOf(row: { detectedOrderType?: string | null; detectedOrderPrice?: bigint | null; detectedOrderedShares?: number | null; detectedOrderTime?: string | null }): OrderEvidence {
+  return { type: classifyOrderType(row.detectedOrderType), orderPrice: row.detectedOrderPrice ?? null, orderedShares: row.detectedOrderedShares ?? null, orderTime: row.detectedOrderTime ?? null }
 }
 
 // The evidence a booked fill kept (mr_fills.order_type and its two values); a fill with none is an unknown type.
-export function evidenceOfFill(row: { orderType?: SellOrderType | null; orderPrice?: bigint | null; orderedShares?: number | null }): OrderEvidence {
-  return { type: row.orderType ?? 'unknown', orderPrice: row.orderPrice ?? null, orderedShares: row.orderedShares ?? null }
+export function evidenceOfFill(row: { orderType?: SellOrderType | null; orderPrice?: bigint | null; orderedShares?: number | null; orderTime?: string | null }): OrderEvidence {
+  return { type: row.orderType ?? 'unknown', orderPrice: row.orderPrice ?? null, orderedShares: row.orderedShares ?? null, orderTime: row.orderTime ?? null }
 }
