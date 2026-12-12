@@ -61,6 +61,14 @@ describeIf('db integration: IB pending fills', () => {
     expect(await repos.ibPendingRepo.countPending(other)).toBe(0)
   })
 
+  test('insertMany rolls every row back when one cannot be stored', async () => {
+    const run = await newRun()
+    const cap = await newCapture(run)
+    await expect(repos.ibPendingRepo.insertMany([row(run, cap), row(run, cap, { shares: 3 }), row(run, cap, { shares: 2 ** 31 })])).rejects.toThrow()
+    expect(await repos.ibPendingRepo.listForRun(run)).toEqual([])
+    expect(await repos.ibPendingRepo.hasAnyForCapture(cap)).toBe(false)
+  })
+
   test('listForRun orders by day then id and filters by status', async () => {
     const run = await newRun()
     const cap = await newCapture(run)
