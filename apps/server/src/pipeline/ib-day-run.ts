@@ -22,7 +22,6 @@ import { skippedDay, type IbOutcome } from './ib-day-skip'
 import { noticeOnce } from './ib-morning-state'
 import { notifyDay } from './notify'
 
-type Outcome = IbOutcome
 
 /**
  * `late`: a `retry` or `final` pass, where the `missing` trigger of the split check counts; `splitPending`: the pass-start request reported a
@@ -30,7 +29,7 @@ type Outcome = IbOutcome
  */
 export interface Pass { late: boolean; splitPending: boolean; retried?: boolean }
 
-export async function processRun(deps: DayDeps, run: IbRunRow, today: ISODate, pass: Pass): Promise<Outcome> {
+export async function processRun(deps: DayDeps, run: IbRunRow, today: ISODate, pass: Pass): Promise<IbOutcome> {
   try {
     return await planRun(deps, run, today, pass)
   } catch (e) {
@@ -42,12 +41,12 @@ export async function processRun(deps: DayDeps, run: IbRunRow, today: ISODate, p
   }
 }
 
-async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pass): Promise<Outcome> {
+async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pass): Promise<IbOutcome> {
   const { splitPending } = pass
   const { repos } = deps
   // A run that was blocked when the pass looked and is not any more under the skip's lock is planned once more in this pass; the second
   // time `skippedDay` writes the skip from the plan it reads, or counts the run `failed` for the next pass.
-  const afterWaiting = async (outcome: Outcome | 'replan'): Promise<Outcome> =>
+  const afterWaiting = async (outcome: IbOutcome | 'replan'): Promise<IbOutcome> =>
     outcome === 'replan' ? planRun(deps, listed, today, { ...pass, retried: true }) : outcome
   if (await repos.ibDayLogRepo.latestForDate(listed.id, today, SENT_KINDS)) return sendAgain(deps, listed, today)
   if (listed.status === 'paused') return pausedDay(deps, listed.id, today)
