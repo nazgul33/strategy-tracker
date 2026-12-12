@@ -101,4 +101,22 @@ export interface VrPendingRepo {
   hasAnyForCapture(captureId: number): Promise<boolean>
 }
 
-export interface VrRepos { vrRunRepo: VrRunRepo; vrCycleRepo: VrCycleRepo; vrFillRepo: VrFillRepo; vrCashRepo: VrCashRepo; vrPendingRepo: VrPendingRepo }
+/** The once-a-day messages a VR run sends: the held day, the split-held day and the cycle message. */
+export type VrDayNoticeKind = 'vr-held' | 'vr-split-held' | 'vr-cycle'
+export interface VrDayNoticeRepo {
+  has(runId: number, day: ISODate, kind: VrDayNoticeKind): Promise<boolean>
+  /** A second put of the same (run, day, kind) is ignored. */
+  put(runId: number, day: ISODate, kind: VrDayNoticeKind): Promise<void>
+}
+
+export interface VrIdempotencyRow { route: 'fill' | 'cash'; bodyHash: string; entityId: number; createdAt: Date }
+export interface VrIdempotencyRepo {
+  get(runId: number, key: string): Promise<VrIdempotencyRow | null>
+  /** Deletes every key stored before `olderThan`, of every run; the number deleted. */
+  sweep(olderThan: Date): Promise<number>
+}
+
+export interface VrRepos {
+  vrRunRepo: VrRunRepo; vrCycleRepo: VrCycleRepo; vrFillRepo: VrFillRepo; vrCashRepo: VrCashRepo; vrPendingRepo: VrPendingRepo
+  vrDayNoticeRepo: VrDayNoticeRepo; vrIdempotencyRepo: VrIdempotencyRepo
+}

@@ -3,6 +3,7 @@ import { VALUE_REBALANCING } from '@st/strategies/value-rebalancing'
 import * as s from './schema'
 import type { Db } from './db-type'
 import { isDuplicateKey } from './duplicate-key'
+import { getVrNoticeRepos } from './repos-vr-notices'
 import {
   VrNameTakenError,
   type SharedRunRepo, type VrCashRepo, type VrCycleRepo, type VrFillRepo, type VrPendingRepo, type VrPendingStatus, type VrRunRepo, type VrRunRow,
@@ -181,5 +182,5 @@ export function getVrRepos(db: Db) {
     async hasAnyForCapture(captureId) { return hasPendingWithStatus(captureId) },
   } satisfies VrPendingRepo
 
-  return { sharedRunRepo, vrRunRepo, vrCycleRepo, vrFillRepo, vrCashRepo, vrPendingRepo }
+  return { sharedRunRepo, vrRunRepo, vrCycleRepo, vrFillRepo, vrCashRepo, vrPendingRepo, ...getVrNoticeRepos(db) }
 }

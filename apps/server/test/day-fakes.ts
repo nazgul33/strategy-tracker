@@ -70,11 +70,11 @@ export function makeRepos() {
     visionReviewRepo: { insertIgnore: async (_row) => {}, listForCaptures: async (_captureIds) => [], deleteFor: async (_captureId) => {} },
     ledgerRepo,
   } satisfies DayRepoSurface
-  const { runs: vrRuns, cycles: vrCycles, fills: vrFills, cash: vrCash, pending: vrPending } = vrFakes
+  const { runs: vrRuns, cycles: vrCycles, fills: vrFills, cash: vrCash, pending: vrPending, dayNotices: vrDayNotices, idempotency: vrIdempotency } = vrFakes
   const { runs: ibRuns, cycles: ibCycles, fills: ibFills, corrections: ibCorrections, holds: ibHolds, refs: ibRefs, logs: ibLogs } = ibFakes
   return {
     repos, runs, orders, notifications, priceHistory, priceSplits, runSplits,
-    vr: { runs: vrRuns, cycles: vrCycles, fills: vrFills, cash: vrCash, pending: vrPending },
+    vr: { runs: vrRuns, cycles: vrCycles, fills: vrFills, cash: vrCash, pending: vrPending, dayNotices: vrDayNotices, idempotency: vrIdempotency },
     ib: { runs: ibRuns, cycles: ibCycles, fills: ibFills, corrections: ibCorrections, holds: ibHolds, refs: ibRefs, logs: ibLogs },
   }
 }

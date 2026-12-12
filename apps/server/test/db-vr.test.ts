@@ -178,4 +178,41 @@ describeIf('db integration: value rebalancing repositories', () => {
     await repos.vrCashRepo.deleteById(a, early2)
     expect((await repos.vrCashRepo.listForRun(a)).map((m) => m.id)).toEqual([opening.id, early1, late])
   })
+
+  test('a cycle with money above INT32 round-trips', async () => {
+    const runId = await repos.vrRunRepo.create(newVr())
+    const big = 3_000_000_000
+    await repos.vrCycleRepo.open(newCycle(runId, 1, { vCents: big, bandMinCents: big - 1, bandMaxCents: big, openPoolCents: big, buyBudgetCents: big, evalCents: big, poolBeforeCents: big }), null)
+    expect(await repos.vrCycleRepo.latest(runId)).toMatchObject({ vCents: big, bandMinCents: big - 1, bandMaxCents: big, openPoolCents: big, buyBudgetCents: big, evalCents: big, poolBeforeCents: big })
+  })
+
+  test('vrDayNoticeRepo put is idempotent and has reads it', async () => {
+    const runId = await repos.vrRunRepo.create(newVr())
+    const other = await repos.vrRunRepo.create(newVr())
+    const n = repos.vrDayNoticeRepo
+    expect(await n.has(runId, '2026-11-09', 'vr-held')).toBe(false)
+    await n.put(runId, '2026-11-09', 'vr-held')
+    await n.put(runId, '2026-11-09', 'vr-held')
+    expect(await n.has(runId, '2026-11-09', 'vr-held')).toBe(true)
+    expect(await n.has(runId, '2026-11-09', 'vr-split-held')).toBe(false)
+    expect(await n.has(runId, '2026-11-10', 'vr-held')).toBe(false)
+    expect(await n.has(other, '2026-11-09', 'vr-held')).toBe(false)
+    const rows = await selectRows(sql`SELECT kind FROM vr_day_notices WHERE run_id = ${runId}`)
+    expect(rows).toHaveLength(1)
+  })
+
+  test('vrIdempotencyRepo sweep deletes rows older than the cutoff only', async () => {
+    const runId = await repos.vrRunRepo.create(newVr())
+    const put = (key: string, at: string) => db.execute(sql`INSERT INTO vr_idempotency_keys (run_id, idem_key, route, body_hash, entity_id, created_at) VALUES (${runId}, ${key}, 'fill', ${'a'.repeat(64)}, 7, ${at})`)
+    await put('old-1', '2020-01-01 00:00:00')
+    await put('old-2', '2020-06-01 12:00:00')
+    await put('fresh', '2026-12-01 00:00:00')
+    expect(await repos.vrIdempotencyRepo.get(runId, 'missing')).toBeNull()
+    expect(await repos.vrIdempotencyRepo.get(runId, 'old-1')).toEqual({ route: 'fill', bodyHash: 'a'.repeat(64), entityId: 7, createdAt: new Date('2020-01-01T00:00:00Z') })
+    expect(await repos.vrIdempotencyRepo.sweep(new Date('2021-01-01T00:00:00Z'))).toBe(2)
+    expect(await repos.vrIdempotencyRepo.get(runId, 'old-1')).toBeNull()
+    expect(await repos.vrIdempotencyRepo.get(runId, 'old-2')).toBeNull()
+    expect(await repos.vrIdempotencyRepo.get(runId, 'fresh')).not.toBeNull()
+    expect(await repos.vrIdempotencyRepo.sweep(new Date('2021-01-01T00:00:00Z'))).toBe(0)
+  })
 })
