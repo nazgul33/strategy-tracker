@@ -122,6 +122,32 @@ describe('confirmAllVrPending: what the screenshot showed', () => {
   })
 })
 
+describe('confirmAllVrPending: a shown entry counts on the day and side it was shown for', () => {
+  const OTHER = '2026-11-08'
+
+  test('a waiting row shown on one day and edited to another is superseded there by that day\'s newer screenshot', async () => {
+    const t = await setup()
+    await seedCycle(t.s, t.id)
+    const moved = await t.seed({ captureId: 7, shares: 3, price: 451_500n, filledOn: OTHER })
+    await showed(t, 8, { pendingId: moved })
+    const own = await t.seed({ captureId: 8, shares: 6, price: 443_900n })
+    const newer = await t.seed({ captureId: 9, shares: 5, price: 436_600n, filledOn: OTHER })
+    expect(await press(t)).toEqual({ confirmed: 2, replaced: 0, ...ZEROS, skippedSuperseded: 1 })
+    expect([await t.status(moved), await t.status(own), await t.status(newer)]).toEqual(['pending', 'confirmed', 'confirmed'])
+  })
+
+  test('a booked fill shown on one day and edited to another is not protected there', async () => {
+    const t = await setup()
+    await seedCycle(t.s, t.id)
+    const moved = await seedFill(t.s, t.id, 'buy', 4, 451_500n, 0, OTHER)
+    await showed(t, 8, { fillId: moved })
+    await t.seed({ captureId: 8, shares: 6, price: 443_900n })
+    await t.seed({ captureId: 9, shares: 5, price: 436_600n, filledOn: OTHER })
+    expect(await press(t)).toEqual({ confirmed: 2, replaced: 1, ...ZEROS })
+    expect(t.s.f.vr.fills.map((f) => f.shares).sort()).toEqual([5, 6])
+  })
+})
+
 describe('confirmAllVrPending: the identity of a booked row', () => {
   test('a fill booked by Confirm all keeps the row\'s order type, ordered shares, order time and order price', async () => {
     const t = await setup()

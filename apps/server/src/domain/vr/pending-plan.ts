@@ -57,12 +57,15 @@ export function planVrConfirmAll(
   records.forEach(seenCapture)
   const isNewest = (r: { filledOn: ISODate; side: string; captureId: number }) => newest.get(key(r.filledOn, r.side)) === r.captureId
   const ofNewest = records.filter(isNewest)
-  const showedFill = new Set(ofNewest.filter((s) => s.fillId !== null && !s.updates).map((s) => s.fillId!))
-  const showedRow = new Set(ofNewest.filter((s) => s.pendingId !== null && !s.updates).map((s) => s.pendingId!))
-  const book = inScope.filter((r) => isNewest(r) || showedRow.has(r.id)).sort(byDateThenId)
+  // A record counts on the (day, side) it was made for: an entry edited to another day or side since is not shown there.
+  const entryKey = (s: VrShownRow, id: number) => `${key(s.filledOn, s.side)}#${id}`
+  const showedFill = new Set(ofNewest.filter((s) => s.fillId !== null && !s.updates).map((s) => entryKey(s, s.fillId!)))
+  const showedRow = new Set(ofNewest.filter((s) => s.pendingId !== null && !s.updates).map((s) => entryKey(s, s.pendingId!)))
+  const rowShown = (r: VrPendingRow) => showedRow.has(`${key(r.filledOn, r.side)}#${r.id}`)
+  const book = inScope.filter((r) => isNewest(r) || rowShown(r)).sort(byDateThenId)
   const days = new Set(book.map((r) => key(r.filledOn, r.side)))
-  const candidates = fills.filter((f) => f.runId === run.id && (start === null || f.filledOn >= start) && days.has(key(f.filledOn, f.side)) && !showedFill.has(f.id))
-  const kept = confirmed.filter((r) => isNewest(r) || showedRow.has(r.id)).sort((a, b) => a.id - b.id)
+  const candidates = fills.filter((f) => f.runId === run.id && (start === null || f.filledOn >= start) && days.has(key(f.filledOn, f.side)) && !showedFill.has(`${key(f.filledOn, f.side)}#${f.id}`))
+  const kept = confirmed.filter((r) => isNewest(r) || rowShown(r)).sort((a, b) => a.id - b.id)
   const replace = withoutConfirmed(candidates, kept)
   return { book, replace, skippedUndated, skippedOutsideCycle, skippedSuperseded: inScope.length - book.length, skippedFuture }
 }
