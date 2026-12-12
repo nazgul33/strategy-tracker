@@ -79,7 +79,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     async insert(f: NewVrFill) { const id = nextId(fills); fills.push({ ...f, orderPrice: f.orderPrice ?? null, id, createdAt: FAKE_CREATED_AT }); return id },
     async update(runId: number, id: number, p: VrFillPatch) {
       const f = fills.find((x) => x.id === id && x.runId === runId)
-      if (f) Object.assign(f, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn })
+      if (f) Object.assign(f, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn }, p.orderPrice === undefined ? {} : { orderPrice: p.orderPrice })
     },
     async deleteById(runId: number, id: number) {
       const i = fills.findIndex((x) => x.id === id && x.runId === runId)

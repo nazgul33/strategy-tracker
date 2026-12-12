@@ -94,7 +94,7 @@ export function getVrRepos(db: Db) {
     },
     async update(runId, id, p) {
       await db.update(s.vrFills)
-        .set({ side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn })
+        .set({ side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, ...(p.orderPrice === undefined ? {} : { orderPrice: p.orderPrice }) })
         .where(and(eq(s.vrFills.id, id), eq(s.vrFills.runId, runId)))
     },
     async deleteById(runId, id) {

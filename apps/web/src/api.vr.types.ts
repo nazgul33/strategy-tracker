@@ -140,6 +140,8 @@ export interface VrFillInput {
   price: string;
   fee?: string;
   filledOn: string;
+  /** A USD string; absent keeps the stored order price on an edit, "0" or "" clears it. */
+  orderPrice?: string;
 }
 
 /** A fill read from a screenshot, waiting on the run's Pending tab. Prices are myriadth strings, fee is cents. */

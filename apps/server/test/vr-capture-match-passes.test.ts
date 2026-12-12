@@ -86,6 +86,12 @@ describe('days of a ladder', () => {
     })
   })
 
+  test('a typed fill with an order price keeps another rung\'s fill at the same price', () => {
+    expect(run([ex('booked', 3, '40.00', '44.39')], [inc(3, '40.00', '43.66'), inc(3, '40.00', '44.39')]))
+      .toEqual({ dropped: 1, rows: [[3, '40.00', '43.66', null]] })
+    expect(run([ex('booked', 3, '40.00', '44.39')], [inc(3, '40.00', '43.66')])).toEqual({ dropped: 0, rows: [[3, '40.00', '43.66', '40.00']] })
+  })
+
   describe('the multi-day view has no order prices', () => {
     const ops = ['44.39', '43.66', '42.95', '42.26', '41.59']
     test('single-day first, multi-day after: five dropped', () => {

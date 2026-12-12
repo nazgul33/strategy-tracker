@@ -35,6 +35,32 @@ describe('POST /api/vr/runs/:id/fills', () => {
     expect(s.f.vr.fills[1]!.fee).toBe(0)
   })
 
+  test('a typed fill keeps its order price; 0 or empty is stored as null; junk is 422 invalid-order-price', async () => {
+    const s = await withRun()
+    expect((await s.req('POST', s.url, { ...BUY, orderPrice: '45.50' })).status).toBe(201)
+    for (const empty of ['0', '', null, undefined]) expect((await s.req('POST', s.url, { ...BUY, orderPrice: empty })).status).toBe(201)
+    expect(s.f.vr.fills.map((f) => f.orderPrice)).toEqual([455_000n, null, null, null, null])
+    expect((await s.req('GET', s.url)).body.map((f: any) => f.orderPrice).sort()).toEqual(['455000', null, null, null, null])
+    for (const junk of ['abc', '-1', '1.23456', true, {}]) {
+      expect(await s.req('POST', s.url, { ...BUY, orderPrice: junk })).toEqual({ status: 422, body: { error: 'invalid-order-price' } })
+    }
+    expect(s.f.vr.fills).toHaveLength(5)
+  })
+
+  test('an edit without orderPrice keeps it; with one it replaces it; 0 clears it; junk is 422', async () => {
+    const s = await withRun()
+    const id = (await s.req('POST', s.url, { ...BUY, orderPrice: '45.50' })).body.id
+    const stored = () => s.f.vr.fills.find((f) => f.id === id)!.orderPrice
+    expect((await s.req('PUT', `${s.url}/${id}`, { ...BUY, shares: 11 })).status).toBe(204)
+    expect(stored()).toBe(455_000n)
+    await s.req('PUT', `${s.url}/${id}`, { ...BUY, orderPrice: '44.39' })
+    expect(stored()).toBe(443_900n)
+    expect(await s.req('PUT', `${s.url}/${id}`, { ...BUY, orderPrice: 'abc' })).toEqual({ status: 422, body: { error: 'invalid-order-price' } })
+    expect(stored()).toBe(443_900n)
+    await s.req('PUT', `${s.url}/${id}`, { ...BUY, orderPrice: '0' })
+    expect(stored()).toBeNull()
+  })
+
   const bad: [string, Record<string, unknown>][] = [
     ['invalid-side', { side: 'hold' }], ['invalid-side', { side: undefined }],
     ['invalid-shares', { shares: 0 }], ['invalid-shares', { shares: 1.5 }], ['invalid-shares', { shares: '3' }], ['invalid-shares', { shares: 2_147_483_648 }],

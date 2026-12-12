@@ -52,7 +52,8 @@ export interface VrFillRow {
   createdAt: string
 }
 export type NewVrFill = Omit<VrFillRow, 'id' | 'createdAt' | 'orderPrice'> & { orderPrice?: bigint | null }
-export type VrFillPatch = Pick<VrFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'>
+/** `orderPrice` absent keeps the stored one (null clears it). */
+export type VrFillPatch = Pick<VrFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'> & { orderPrice?: bigint | null }
 export interface VrFillRepo {
   /** Ascending filledOn, then id. */
   listForRun(runId: number): Promise<VrFillRow[]>
