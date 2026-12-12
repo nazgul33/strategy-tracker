@@ -3,6 +3,7 @@ import { emptyState, applyBuyFill, type ISODate, type RunState } from '@st/core'
 import { parseUsd } from '@st/core/money'
 import { manualFill, type FillBookingDeps } from '../src/domain/booking'
 import { createApp } from '../src/http/app'
+import { confirmPendingFill, ingestCapture, type PendingFillRow } from '../src/domain/booking'
 import { fakeRepos, silentNotifier, NO_SNAPSHOT } from './booking-fakes'
 import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
 
@@ -85,6 +86,28 @@ describe('a manual buy with a bucket intent', () => {
     await expect(s.buy(null, 'start')).rejects.toThrow('invalid-bucket')
     await expect(s.buy(undefined, 'add')).rejects.toThrow('invalid-bucket')
     s.untouched()
+  })
+})
+
+describe('a pending confirm with a stale bucketIntent and keepImage', () => {
+  test('is refused bucket-changed before the keep is written: the flag stays down and the row pending', async () => {
+    const f = fakeRepos()
+    const deps: FillBookingDeps = { repos: f.repos, today: TODAY, notify: silentNotifier }
+    const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'keep', poolCents: 10_000_000, costPpm: 0, initialRunState: emptyState(10) })
+    const png = { base64: Buffer.from('fake-png-bytes').toString('base64'), mime: 'image/png' }
+    const out = await ingestCapture(runId, png, { ok: true, fills: [{ side: 'buy', ticker: 'AAPL', shares: 5, price: '50.00', fee: '0.05', date: T }] }, deps) as { pending: PendingFillRow[] }
+    const pid = out.pending[0]!.id
+    const captureId = out.pending[0]!.captureId!
+    // Another fill takes bucket 3 (index 2) after the page read it as empty.
+    await f.repos.bucketRepo.saveState(runId, applyBuyFill(emptyState(10), 2, 10, parseUsd('50.00'), 0, OLD))
+    const keeps: number[] = []
+    const setKeep = f.repos.captureImageRepo.setKeep
+    f.repos.captureImageRepo.setKeep = async (id: number) => { keeps.push(id); await setKeep(id) }
+    await expect(confirmPendingFill(pid, { bucketIdx: 2, bucketIntent: 'start' }, deps, { keepImage: true })).rejects.toMatchObject({ kind: 'bucket-changed' })
+    expect(keeps).toEqual([])
+    expect(f._stores.captureImages[0]).toMatchObject({ captureId, keep: false })
+    expect(f._stores.pending.find((p: any) => p.id === pid)!.status).toBe('pending')
+    expect(f._stores.fills).toEqual([])
   })
 })
 
