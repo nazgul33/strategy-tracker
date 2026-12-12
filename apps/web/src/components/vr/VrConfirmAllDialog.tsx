@@ -56,6 +56,7 @@ export function VrConfirmAllDialog({ preview, busy, onConfirm, onCancel }: VrCon
                 </li>
               ))}
             </ul>
+            <p data-testid="vrConfirmAllReplaceNote" className="mt-1 text-muted-foreground">{t('vr.confirmAllReplaceNote')}</p>
           </div>
         )}
         {left.map(([id, key, n]) => n > 0 && <p key={id} data-testid={`vrConfirmAllPreview${id}`}>{t(key, { n })}</p>)}

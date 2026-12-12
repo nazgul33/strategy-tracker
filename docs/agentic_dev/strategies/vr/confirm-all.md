@@ -24,4 +24,5 @@ A screenshot read before the deploy that keeps shown records has none, so it wou
 ## Known limits
 One line each; the details are in `docs/superpowers/followups/2026-12-12-vr-fixes-followups.md`.
 - The press compares ids only (`sameIds` in `apps/server/src/domain/vr/pending-all.ts`): a row edited (in another tab, say) between the preview and the press books its edited values.
-- A confirmed row without an identity keeps the fill it booked by value only: once the owner edits that fill, Confirm all replaces it (the preview lists it).
+- A hand-confirmed row's fill is matched by order identity, then by value, and both keys include the order price. So once the owner edits that fill (its order price for any row; price, shares, date or order price for a row without an identity), Confirm all on its day and side deletes it and books nothing in its place. The preview lists it and warns (`vr.confirmAllReplaceNote`) (#279).
+- The identity match ignores the day, so the same order time on two days of one press can protect the other day's fill (#279).
