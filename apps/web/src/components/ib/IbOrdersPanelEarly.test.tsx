@@ -28,8 +28,8 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const ASSUMED = 'Price reached in the half hour from 10:00 (regular session); assumed filled.';
-const MISFIT = "Price reached in the half hour from 10:00 (regular session); nothing is assumed, because it does not fit this run's fills.";
+const ASSUMED = 'Price reached in the half hour from 10:00 ET (regular session); assumed filled.';
+const MISFIT = "Price reached in the half hour from 10:00 ET (regular session); nothing is assumed, because it does not fit this run's fills.";
 
 describe('IbOrdersPanel early take-profit', () => {
   let container: HTMLDivElement;
@@ -67,7 +67,7 @@ describe('IbOrdersPanel early take-profit', () => {
 
   it('words a candle at 17:30 after hours', async () => {
     await render({ early: [ibEarly({ seen: SEEN_1730, place: 'after-close' })] });
-    expect(notes()[0]!.textContent).toBe('Price reached in the half hour from 17:30 (after hours); assumed filled.');
+    expect(notes()[0]!.textContent).toBe('Price reached in the half hour from 17:30 ET (after hours); assumed filled.');
   });
 
   it('says that nothing is assumed when the price was reached and the books do not fit', async () => {

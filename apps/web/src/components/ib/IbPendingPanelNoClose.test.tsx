@@ -31,7 +31,7 @@ afterAll(() => {
 
 const PLAIN = "No close is stored for that day. Nothing is assumed; book that day's fills.";
 const WITH_SALE =
-  "No close is stored for that day. Only its take-profit is assumed filled (its price was reached in the half hour from 10:00, regular session); book that day's fills.";
+  "No close is stored for that day. Only its take-profit is assumed filled (its price was reached in the half hour from 10:00 ET, regular session); book that day's fills.";
 
 describe('IbPendingPanel no-close day with an early take-profit', () => {
   let container: HTMLDivElement;

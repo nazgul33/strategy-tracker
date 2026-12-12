@@ -23,14 +23,14 @@ const OLDER = { date: '2026-12-09', side: 'buy', type: 'loc', kind: 'main', shar
 describe('explainSentence of a filled take-profit', () => {
   it('says the half hour and the session of a candle in the regular session or the pre-market', () => {
     expect(explainSentence(en, step('assumed-fill', TP))).toBe(
-      '2026-12-09: Sell Limit order 75 @ $36.20 (Take profit) is assumed filled at $36.20: its price was reached in the half hour from 10:00 (regular session).',
+      '2026-12-09: Sell Limit order 75 @ $36.20 (Take profit) is assumed filled at $36.20: its price was reached in the half hour from 10:00 ET (regular session).',
     );
-    expect(explainSentence(en, step('assumed-fill', { ...TP, at: '2026-12-09T09:00:00.000Z', session: 'pre' }))).toContain('from 04:00 (pre-market).');
+    expect(explainSentence(en, step('assumed-fill', { ...TP, at: '2026-12-09T09:00:00.000Z', session: 'pre' }))).toContain('from 04:00 ET (pre-market).');
   });
 
   it('says so when it filled after the close', () => {
     expect(explainSentence(en, step('assumed-fill', AFTER))).toBe(
-      '2026-12-09: Sell Limit order 75 @ $36.20 (Take profit) is assumed filled at $36.20: its price was reached in the half hour from 17:30 (after hours), after the close.',
+      '2026-12-09: Sell Limit order 75 @ $36.20 (Take profit) is assumed filled at $36.20: its price was reached in the half hour from 17:30 ET (after hours), after the close.',
     );
   });
 

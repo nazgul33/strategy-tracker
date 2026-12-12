@@ -250,6 +250,6 @@ describe('CreateRunForm cost field', () => {
   });
 
   it('ko copy for the note', () => {
-    expect(lookup('ko', 'costDefaultFailed')).toBe('기본 비용을 불러오지 못했습니다. 직접 입력하세요.');
+    expect(lookup('ko', 'costDefaultFailed')).toBe('수수료 설정을 불러오지 못했습니다. 직접 입력하세요.');
   });
 });

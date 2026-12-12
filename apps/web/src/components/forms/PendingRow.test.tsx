@@ -14,6 +14,7 @@ const { act } = await import('react');
 const { PendingTable } = await import('./PendingTable');
 const { PendingRow } = await import('./PendingRow');
 const { LangProvider } = await import('../../i18n');
+const { DisplayZoneProvider } = await import('../../displayZone');
 const { lookup } = await import('../../i18n/catalog');
 
 const d = React.createElement;
@@ -262,5 +263,53 @@ describe('PendingRow blank fee', () => {
 
   it('ko copy', () => {
     expect(lookup('ko', 'pendingFeeAutoPlaceholder', { fee: '4.94' })).toBe('자동 $4.94');
+  });
+});
+
+describe('PendingRow Detected', () => {
+  let container: HTMLDivElement;
+  let root: ReturnType<typeof createRoot>;
+
+  beforeEach(() => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+    localStorage.removeItem('st-zone');
+  });
+
+  async function renderIn(zone: string) {
+    act(() => root.unmount());
+    root = createRoot(container);
+    localStorage.setItem('st-zone', zone);
+    const values: RowValues = { filledOn: '2026-11-10', side: 'buy', shares: '10', price: '12345.00', fee: '1.00', feeTouched: false };
+    const props = {
+      row: { ...ROW, createdAt: '2026-12-11 23:03:02' },
+      values,
+      onChange: () => {},
+      onOpenSideBySide: () => {},
+      onConfirm: () => {},
+      bucket: '',
+      onBucketChange: () => {},
+      bucketRefused: false,
+      onReject: () => {},
+      busy: false,
+    };
+    await act(async () => {
+      root.render(d(LangProvider, null, d(DisplayZoneProvider, null, d('table', null, d('tbody', null, d(PendingRow, props))))));
+    });
+    return {
+      detected: [...container.querySelectorAll('tbody tr td')].find((td) => /^\d{4}-\d{2}-\d{2}$/.test(td.textContent ?? ''))?.textContent,
+      tradeDate: (container.querySelector('input[type="date"]') as HTMLInputElement).value,
+    };
+  }
+
+  it('Detected follows the display zone and the trade date does not', async () => {
+    expect(await renderIn('utc')).toEqual({ detected: '2026-12-11', tradeDate: '2026-11-10' });
+    expect(await renderIn('Europe/Paris')).toEqual({ detected: '2026-12-12', tradeDate: '2026-11-10' });
   });
 });

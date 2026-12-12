@@ -732,7 +732,7 @@
   "ib.undo.howAssumed": "Filled as assumed",
   "ib.undo.howClose": "the cycle end",
   "ib.undo.howManual": "Edit and book",
-  "ib.undo.line": "Last settle: {how} for {days} ({n} fills), {time} New York.",
+  "ib.undo.line": "Last settle: {how} for {days} ({n} fills), {time}.",
   "ib.undo.title": "Undo this settle?",
   "ib.valueAt": "at {close} on {date}",
   "ib.volatilityHint": "The star percent runs from this value down to its negative as T grows. Follows the ticker (20 for SOXL, 15 otherwise) until you change it.",
@@ -1102,7 +1102,7 @@
   "settings.splits.neverRead": "The calendar has not been read yet.",
   "settings.splits.ratio": "{n}-for-{d}",
   "settings.splits.ratioRaw": "\"{text}\"",
-  "settings.splits.readAt": "Last read {time} (New York)",
+  "settings.splits.readAt": "Last read {time}",
   "settings.splits.refusal": "The newest list lacks {missing} of the {listed} upcoming splits it listed before (since {date}), for example {examples}. The list is refused and nothing from it is stored until the splits are listed again or you accept it.",
   "settings.splits.refusalAccept": "Accept the new list",
   "settings.splits.refusalKeep": "Keep refusing",
@@ -1469,5 +1469,13 @@
   "vrErr.vr-negative-shares": "This change would leave the run with fewer than 0 shares. Check the sells that come after it.",
   "vrErr.vr-not-pending": "This fill is no longer waiting: it was already confirmed or rejected.",
   "vrErr.vr-open-required": "The opening cash cannot be added or deleted; edit its amount or date instead.",
-  "vrErr.vr-too-large": "This entry is too large for the books. Check the amounts."
+  "vrErr.vr-too-large": "This entry is too large for the books. Check the amounts.",
+  "zone.choose": "Choose a zone…",
+  "zone.hint": "Stored times are shown in this time zone. Times marked ET are New York time. Trading dates never change.",
+  "zone.label": "Time zone",
+  "zone.local": "Local",
+  "zone.none": "No time zone matches.",
+  "zone.ny": "New York",
+  "zone.pickTitle": "Choose a time zone",
+  "zone.search": "Search time zones"
 }

@@ -9,7 +9,7 @@ const toRow = (r: typeof s.captureChoices.$inferSelect): CaptureChoiceRow => ({
   receivedOn: r.readOn, createdAt: r.createdAt, askedAt: r.askedAt, answer: r.answer,
 })
 
-// FROM_UNIXTIME is in the session zone, like the TIMESTAMP column it is compared with.
+// The session is UTC, so FROM_UNIXTIME gives the UTC text the TIMESTAMP column it is compared with holds.
 const at = (cutoff: Date) => sql`FROM_UNIXTIME(${Math.floor(cutoff.getTime() / 1000)})`
 
 export function getCaptureChoiceRepos(db: Db) {

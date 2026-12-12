@@ -205,7 +205,7 @@ export function PendingTable({
       {visible.length === 0 ? (
         <EmptyNote>{t('pendingEmpty')}</EmptyNote>
       ) : (
-        <TableWrap>
+        <TableWrap separate>
           <thead>
             <tr>
               <Th>{t('pendingColDate')}</Th>

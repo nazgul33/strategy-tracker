@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { setToken } from '../api';
 import { useT } from '../i18n';
 import { ThemeLangToggle } from './ThemeLangToggle';
+import { ZonePicker } from './ZonePicker';
+import { ZoneSelect } from './ZoneSelect';
 
 export type NavStrategy = 'mr' | 'vr' | 'ib';
 export type NavSection = 'runs' | 'pending' | 'visionReview' | 'sim';
@@ -38,6 +41,7 @@ export function Layout({
   children: ReactNode;
 }) {
   const t = useT();
+  const [picking, setPicking] = useState(false);
   return (
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
@@ -61,7 +65,8 @@ export function Layout({
               </a>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+            <ZoneSelect onChoose={() => setPicking(true)} />
             <ThemeLangToggle />
             <button
               type="button"
@@ -100,6 +105,7 @@ export function Layout({
       <footer className="mx-auto max-w-6xl px-4 pb-8 text-center text-[11px] text-muted-foreground">
         {t('appName')}
       </footer>
+      {picking && <ZonePicker onClose={() => setPicking(false)} />}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 // Run detail header: title block and the lifecycle / add-fill / upload actions row.
 import type { RunDetailDto, RunStatus } from '../api';
-import { centsUsd, costPercentText, isoDateTime } from '../format';
+import { useStamp } from '../displayZone';
+import { centsUsd, costPercentText } from '../format';
 import { useT } from '../i18n';
 import { enumLabelKey, runActions, runStatusTone } from '../viewmodels';
 import { Badge, Button } from './ui';
@@ -29,6 +30,7 @@ export function RunHeader({
   runClosed?: boolean;
 }) {
   const t = useT();
+  const stamp = useStamp();
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
@@ -39,7 +41,7 @@ export function RunHeader({
         </h1>
         <p className="text-sm text-muted-foreground">
           {run.strategyKey === 'mean-reversion' ? t('runStrategyMr') : run.strategyKey} · {costPercentText(run.costPpm)}{' '}
-          · {centsUsd(run.poolCents)} · {isoDateTime(run.createdAt)}
+          · {centsUsd(run.poolCents)} · {stamp(run.createdAt)}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">

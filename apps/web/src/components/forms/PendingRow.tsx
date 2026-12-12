@@ -1,6 +1,7 @@
 import { api, type PendingFillDto } from '../../api';
+import { useStamp } from '../../displayZone';
 import { useT } from '../../i18n';
-import { isoDate, priceInputValue } from '../../format';
+import { priceInputValue } from '../../format';
 import { autoFeeUsd } from '../../autofee';
 import { bucketRequired, dateAfterToday, orderLine } from '../../pendingchoice';
 import { feeIsDerived, standingIssues, type RowField, type RowValues } from '../../pendingvalues';
@@ -73,6 +74,7 @@ export function PendingRow({
   busy,
 }: PendingRowProps) {
   const t = useT();
+  const stamp = useStamp();
   // Every missed field is flagged until the operator has filled it in.
   const issues = standingIssues(row, values);
   const dateLate = dateAfterToday(row, values);
@@ -219,7 +221,7 @@ export function PendingRow({
             </div>
           )}
         </Td>
-        <Td className="whitespace-nowrap text-muted-foreground tabular-nums">{isoDate(row.createdAt)}</Td>
+        <Td className="whitespace-nowrap text-muted-foreground tabular-nums">{stamp(row.createdAt).slice(0, 10)}</Td>
         <Td className="sticky right-0 bg-card pl-3">
           <div className="flex flex-col gap-1 sm:flex-row sm:gap-2">
             {row.runClosed === true ? (

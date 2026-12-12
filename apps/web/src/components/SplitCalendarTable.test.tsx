@@ -161,13 +161,13 @@ describe('SplitCalendarTable', () => {
 
   it('says when the calendar was last read, in New York time', async () => {
     await render(splitBoard({ entries: [splitEntryRow('upcoming')], readAt: '2026-12-01T13:05:00.000Z' }));
-    expect(container.querySelector('[data-split-read]')?.textContent).toBe('Last read 2026-12-01 08:05 (New York)');
+    expect(container.querySelector('[data-split-read]')?.textContent).toBe('Last read 2026-12-01 08:05 ET');
     expect(container.querySelector('[data-split-stale]')).toBeNull();
   });
 
   it('warns when the calendar was last read more than two days ago; never read says only that (the server also sends stale then, which would be false)', async () => {
     await render(splitBoard({ entries: [splitEntryRow('upcoming')], readAt: '2026-11-28T13:05:00.000Z', stale: true }));
-    expect(container.querySelector('[data-split-read]')?.textContent).toBe('Last read 2026-11-28 08:05 (New York)');
+    expect(container.querySelector('[data-split-read]')?.textContent).toBe('Last read 2026-11-28 08:05 ET');
     expect(container.querySelector('[data-split-stale]')?.textContent).toBe('The calendar could not be read for more than two days; this list may be out of date.');
     await render(splitBoard({ readAt: null, stale: true }));
     expect(container.querySelector('[data-split-read]')?.textContent).toBe('The calendar has not been read yet.');
@@ -192,7 +192,7 @@ describe('SplitCalendarTable', () => {
     ]);
     expect([...rowOf(1).querySelectorAll('button')].map((b) => b.textContent)).toEqual(['무시']);
     expect([...rowOf(6).querySelectorAll('button')].map((b) => b.textContent)).toEqual(['되돌리기']);
-    expect(container.querySelector('[data-split-read]')?.textContent).toBe('마지막으로 읽은 시각 2026-11-28 08:05 (뉴욕)');
+    expect(container.querySelector('[data-split-read]')?.textContent).toBe('마지막으로 읽은 시각 2026-11-28 08:05 ET');
     expect(container.querySelector('[data-split-stale]')?.textContent).toBe('분할 일정을 이틀 넘게 읽지 못했습니다. 이 목록이 최신이 아닐 수 있습니다.');
     await render(splitBoard(), 'ko');
     expect(container.textContent).toContain('내 티커에 올라 있는 분할이 없습니다.');

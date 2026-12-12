@@ -5,6 +5,7 @@ import { computeOrders } from '@st/strategies';
 import en from './i18n/en.json';
 import ko from './i18n/ko.json';
 import { lookup } from './i18n/catalog';
+import { nyClock, nyDateTime } from './format';
 
 const enEntries = Object.entries(en as Record<string, string>);
 const koEntries = Object.entries(ko as Record<string, string>);
@@ -98,6 +99,18 @@ describe('i18n catalogs', () => {
       })
       .map(([key]) => key);
     expect(mismatches).toEqual([]);
+  });
+
+  test('the zone code reads the same in en and ko', () => {
+    const sent = { time: nyClock('2026-12-08T09:30:00.000Z') };
+    expect(lookup('en', 'ib.cycles.detail.sent', sent)).toBe('Sent 04:30 ET');
+    expect(lookup('ko', 'ib.cycles.detail.sent', sent)).toBe('04:30 ET 발송');
+    const readAt = { time: nyDateTime('2026-12-11T17:15:00Z') };
+    expect(lookup('en', 'settings.splits.readAt', readAt)).toBe('Last read 2026-12-11 12:15 ET');
+    expect(lookup('ko', 'settings.splits.readAt', readAt)).toBe('마지막으로 읽은 시각 2026-12-11 12:15 ET');
+    const undo = { how: 'H', days: 'D', n: 2, time: '2026-12-11 12:15 ET' };
+    expect(lookup('en', 'ib.undo.line', undo)).toBe('Last settle: H for D (2 fills), 2026-12-11 12:15 ET.');
+    expect(lookup('ko', 'ib.undo.line', undo)).toBe('마지막 확정: D, H (체결 2건), 2026-12-11 12:15 ET.');
   });
 });
 

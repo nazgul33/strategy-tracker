@@ -10,6 +10,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { PendingTable } = await import('./PendingTable');
+const { TableWrap } = await import('../ui');
 const { lookup } = await import('../../i18n/catalog');
 
 const d = React.createElement;
@@ -154,6 +155,39 @@ describe('pending row hints and phone-width layout', () => {
     const headers = container.querySelectorAll('thead th').length;
     expect(headers).toBe(10);
     expect(bodyRows()[1]!.querySelector('td')!.getAttribute('colspan')).toBe(String(headers));
+  });
+
+  it('the pinned cells keep the ordinary row border and the pending table draws it in the separate model', async () => {
+    await render(ROW);
+    const cells = bodyRows()[0]!.querySelectorAll('td');
+    const heads = container.querySelectorAll('thead th');
+    const pinned = [cells[cells.length - 1]!, heads[heads.length - 1]!];
+    for (const cell of pinned) {
+      for (const cls of ['sticky', 'right-0', 'bg-card', 'border-b']) expect(cell.classList.contains(cls)).toBe(true);
+      expect(cell.className).not.toContain('!border-b-0');
+      expect(cell.className).not.toContain('shadow');
+    }
+    const table = container.querySelector('table')!;
+    expect(table.classList.contains('border-separate')).toBe(true);
+    expect(table.classList.contains('border-spacing-0')).toBe(true);
+    expect(table.classList.contains('border-collapse')).toBe(false);
+  });
+
+  it('every row border is a bottom border only, so no line doubles between rows', async () => {
+    await render(MISSED_DATE);
+    for (const cell of container.querySelectorAll('tbody td, thead th')) {
+      expect(cell.classList.contains('border-b')).toBe(true);
+      expect(cell.className).not.toMatch(/(^|\s)border-(t|y)\b/);
+    }
+  });
+
+  it('another table keeps the collapsed border model', async () => {
+    await act(async () => {
+      root.render(d(TableWrap, null, d('tbody')));
+    });
+    const table = container.querySelector('table')!;
+    expect(table.classList.contains('border-collapse')).toBe(true);
+    expect(table.classList.contains('border-separate')).toBe(false);
   });
 
   it('no message row when nothing is missing', async () => {

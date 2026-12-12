@@ -11,6 +11,7 @@ const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { NoticeList } = await import('./NoticeList');
 const { LangProvider } = await import('../i18n');
+const { DisplayZoneProvider } = await import('../displayZone');
 
 const d = React.createElement;
 
@@ -31,12 +32,14 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.appendChild(container);
   localStorage.removeItem('st-lang');
+  localStorage.removeItem('st-zone');
 });
 
 afterEach(() => {
   if (root) act(() => root.unmount());
   container.remove();
   localStorage.removeItem('st-lang');
+  localStorage.removeItem('st-zone');
 });
 
 afterAll(() => {
@@ -62,6 +65,16 @@ describe('NoticeList', () => {
     localStorage.setItem('st-lang', 'ko');
     await render(d(NoticeList, { notifications: rows }));
     expect(chatCells()).toEqual(['42', '웹 전용']);
+  });
+});
+
+describe('NoticeList time', () => {
+  it('a notice time follows the display zone', async () => {
+    localStorage.setItem('st-zone', 'Europe/Paris');
+    const notice = { id: 3, runId: 7, chatId: '42', text: 'late', sentAt: '2026-12-11 23:03:02' };
+    root = createRoot(container);
+    await act(() => root.render(d(LangProvider, null, d(DisplayZoneProvider, null, d(NoticeList, { notifications: [notice] })))));
+    expect(container.querySelector('tbody tr td:nth-child(1)')?.textContent).toBe('2026-12-12 00:03');
   });
 });
 

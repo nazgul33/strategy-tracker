@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import type { NoticeEntryDto } from '../api';
 import { errorText } from '../errortext';
-import { isoDateTime } from '../format';
+import { useStamp } from '../displayZone';
 import { useT } from '../i18n';
 import { noticeLine } from '../noticeline';
 import { handleUnauthorized, useAsync } from './hooks';
@@ -15,6 +15,7 @@ import { Button, Card, EmptyNote, ErrorNote, SectionTitle, Spinner, TableWrap, T
 
 export function SystemNotices() {
   const t = useT();
+  const stamp = useStamp();
   const first = useAsync(() => api.listNotices(), []);
   const [older, setOlder] = useState<NoticeEntryDto[]>([]);
   const [cursor, setCursor] = useState<number | null | undefined>(undefined);
@@ -80,7 +81,7 @@ export function SystemNotices() {
                 const inline = e.runId === null || e.ticker === null;
                 return (
                   <tr key={e.id}>
-                    <Td className="whitespace-nowrap tabular-nums text-muted-foreground">{isoDateTime(e.sentAt)}</Td>
+                    <Td className="whitespace-nowrap tabular-nums text-muted-foreground">{stamp(e.sentAt)}</Td>
                     <Td className="whitespace-nowrap text-muted-foreground">
                       {e.runId === null ? t('systemNoticesSystem') : `#${e.runId}${e.ticker === null ? '' : ` ${e.ticker}`}`}
                     </Td>

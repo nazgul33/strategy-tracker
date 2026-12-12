@@ -18,13 +18,13 @@ const TAKE_PROFIT: IbAssumedRowDto = {
 
 describe('assumedOutcomeText of a take-profit seen in a candle', () => {
   it('says the half hour and the session', () => {
-    expect(assumedOutcomeText(en, TAKE_PROFIT)).toBe('filled (price reached in the half hour from 10:00, regular session)');
-    expect(assumedOutcomeText(en, { ...TAKE_PROFIT, seen: SEEN_0400 })).toBe('filled (price reached in the half hour from 04:00, pre-market)');
+    expect(assumedOutcomeText(en, TAKE_PROFIT)).toBe('filled (price reached in the half hour from 10:00 ET, regular session)');
+    expect(assumedOutcomeText(en, { ...TAKE_PROFIT, seen: SEEN_0400 })).toBe('filled (price reached in the half hour from 04:00 ET, pre-market)');
   });
 
   it('says so when the place is after the close', () => {
     expect(assumedOutcomeText(en, { ...TAKE_PROFIT, place: 'after-close', seen: SEEN_1730 })).toBe(
-      'filled (price reached in the half hour from 17:30, after hours, after the close)',
+      'filled (price reached in the half hour from 17:30 ET, after hours, after the close)',
     );
   });
 

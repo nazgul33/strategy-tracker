@@ -42,7 +42,7 @@ describe('simFilledText', () => {
     expect(simFilledText(en, day({ bought: 9, takeProfit: { outcome: 'uncertain' } }))).toBe('bought 9 · take-profit not reached');
     expect(
       simFilledText(en, day({ sold: 134, takeProfit: { outcome: 'filled', shares: 402, place: 'before-close', seen: CANDLE } })),
-    ).toBe('take-profit reached 10:30 (regular session): sold 402 · sold 134 at the close');
+    ).toBe('take-profit reached 10:30 ET (regular session): sold 402 · sold 134 at the close');
     expect(simFilledText(en, day({ sold: 44 }))).toBe('sold 44 at the close');
     expect(simFilledText(en, day({ bought: 4 }))).toBe('bought 4');
   });
@@ -53,14 +53,14 @@ describe('simFilledText', () => {
     expect(simFilledText(en, tp({ by: 'day-high' }))).toBe("take-profit reached (the day's high): sold 7");
     expect(simFilledText(en, tp(null))).toBe('take-profit filled: sold 7');
     expect(simFilledText(en, tp({ by: 'candle', at: '2025-07-22T21:30:00Z', session: 'post' }, 'after-close'))).toBe(
-      'take-profit reached 17:30 (after hours), after the close: sold 7',
+      'take-profit reached 17:30 ET (after hours), after the close: sold 7',
     );
   });
 
   it('puts a take-profit after the close last', () => {
     const after = { outcome: 'filled', shares: 7, place: 'after-close', seen: { by: 'candle', at: '2025-07-22T21:30:00Z', session: 'post' } } as const;
     expect(simFilledText(en, day({ bought: 2, sold: 3, takeProfit: after }))).toBe(
-      'bought 2 · sold 3 at the close · take-profit reached 17:30 (after hours), after the close: sold 7',
+      'bought 2 · sold 3 at the close · take-profit reached 17:30 ET (after hours), after the close: sold 7',
     );
   });
 

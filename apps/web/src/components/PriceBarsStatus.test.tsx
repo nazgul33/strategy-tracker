@@ -131,7 +131,7 @@ describe('PriceBarsStatus', () => {
 
     const aaa = cells('AAA');
     expect([aaa[0], aaa[1], aaa[2], aaa[3], aaa[6]]).toEqual(['AAA', 'Run', '1234', '56', 'Up to date']);
-    expect([aaa[4], aaa[5]]).toEqual(['2026-10-05 09:30', '2026-11-09 15:00']);
+    expect([aaa[4], aaa[5]]).toEqual(['2026-10-05 09:30 ET', '2026-11-09 15:00 ET']);
     expect(cells('BBB')).toEqual(['BBB', 'Listed', '0', '0', '—', '—', 'Filling in history']);
     expect(cells('CCC')[6]).toBe('Behind');
     expect(cells('DDD')[6]).toBe('Stopped: needs your decision');
