@@ -1,22 +1,12 @@
 import { describe, test, expect } from 'bun:test'
-import { ibBooks } from '@st/strategies/infinite-buying'
 import { confirmIbPending, listIbPending } from '../src/domain/ib/pending'
 import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { settleAsAssumed } from '../src/domain/ib/settle'
-import { sliceOf } from '../src/domain/ib/slice'
-import { A_DAY, A_NEXT, A_START, DAY_ORDERS, latestCycle, order } from './ib-assumed-fixture'
-import { confirmSetup, seenOf, threeDays, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { A_DAY, A_NEXT, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
+import { confirmSetup, seenOf, threeDays, ZEROS, books, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
-const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null }
 const labels = async (t: ConfirmSetup) => (await listIbPending(t.run, t.deps)).map((r) => [r.id, r.label])
 const captured = async (t: ConfirmSetup) => (await t.f.repos.ibFillRepo.listForRun(t.runId)).filter((f) => f.source === 'capture')
-
-async function books(t: ConfirmSetup) {
-  const p = await t.partsAt(WED)
-  const slice = sliceOf(p, latestCycle(p))
-  const b = ibBooks(slice.cycle, slice.fills, slice.corrections)
-  return { shares: b.shares, avg: b.avg, cashCents: b.cashCents }
-}
 
 /** 100 shares held; 12-07's close of $30.00 fills both buys of 12: the main one (LOC @ 31.40) and the average one (LOC @ 30.55). */
 async function bothBuys(): Promise<ConfirmSetup> {

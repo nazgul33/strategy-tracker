@@ -1,9 +1,8 @@
 import { describe, test, expect } from 'bun:test'
 import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { A_DAY, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
-import { confirmSetup } from './ib-pending-confirm-fixture'
+import { confirmSetup, ZEROS } from './ib-pending-confirm-fixture'
 
-const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null }
 const status = async (t: Awaited<ReturnType<typeof confirmSetup>>, id: number) => (await t.f.repos.ibPendingRepo.get(t.runId, id))!.status
 
 describe('"Confirm all" names the fill a refused day failed on', () => {

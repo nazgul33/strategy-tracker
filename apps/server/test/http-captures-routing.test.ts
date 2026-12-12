@@ -3,6 +3,7 @@ import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { createApp } from '../src/http/app'
 import { makeCaptureRouting } from '../src/wire/capture-route'
+import { NO_ORDERS } from './capture-route-ib-fixture'
 import { form, png, post } from './http-captures-fixture'
 import { loginAs, makeDeps, makeFakes } from './http-fakes'
 
@@ -48,7 +49,7 @@ describe('POST /api/captures with the real routing and both strategies', () => {
     expect(await res.json()).toEqual({ events: [{ type: 'vr-outcome', runId: vrId, ticker: 'TQQQ', outcome: { waiting: 2, dropped: 0, possibleDuplicates: 0 } }] })
   })
 
-  const IB_OUTCOME = { waiting: 2, dropped: 0, possibleDuplicates: 0, labels: { 'as-expected': 0, differs: 0, 'already-booked': 0, 'not-expected': 0, 'no-orders': 2, 'not-checked': 0 } }
+  const IB_OUTCOME = { waiting: 2, dropped: 0, possibleDuplicates: 0, labels: NO_ORDERS(2) }
 
   test('a scoped ib upload answers with an ib-outcome for the IB run only', async () => {
     const { app, f, ibId } = await shared()

@@ -2,6 +2,7 @@ import { describe, test, expect, spyOn } from 'bun:test'
 import { createRun, json } from './http-fakes'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS } from './ib-assumed-fixture'
 import { WED_AM, assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
+import { foreignPending } from './ib-pending-confirm-fixture'
 
 const NOT_FOUND = { status: 404, body: { error: 'not found' } }
 const NOT_PENDING = { status: 409, body: { error: 'ib-not-pending' } }
@@ -189,7 +190,7 @@ describe('scoping and authentication', () => {
     for (const rid of [mr, vr, 'abc', 999_999]) expect(await s.req('POST', `/api/ib/runs/${rid}/pending/1/confirm`)).toEqual(NOT_FOUND)
     expect(await s.req('POST', s.at('abc'))).toEqual(NOT_FOUND)
     const other = (await s.req('POST', '/api/ib/runs', { name: 'other', ticker: 'SOXL', poolCents: 200_000 })).body.id as number
-    const [foreign] = await s.f.repos.ibPendingRepo.insertMany([{ runId: other, captureId: 9, side: 'buy', shares: 1, price: 10_000n, fee: 0, filledOn: A_START, dateRead: true, dupPrice: null, orderPrice: null }])
+    const [foreign] = await s.f.repos.ibPendingRepo.insertMany([foreignPending(other, A_START)])
     expect(await s.req('POST', s.at(foreign!), NOT_LISTED)).toEqual(NOT_FOUND)
     expect((await s.f.repos.ibPendingRepo.get(other, foreign!))!.status).toBe('pending')
   })

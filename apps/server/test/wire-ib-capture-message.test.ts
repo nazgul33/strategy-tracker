@@ -3,9 +3,10 @@ import { t, type Lang } from '@st/telegram/i18n'
 import type { IbCaptureOutcome } from '../src/domain/ib/capture'
 import type { IbPendingLabel } from '../src/domain/ib/pending-labels'
 import { ibCaptureMessage } from '../src/wire/ib-capture-message'
+import { ZERO_LABELS } from './capture-route-ib-fixture'
 
 const labels = (l: Partial<Record<IbPendingLabel, number>> = {}): Record<IbPendingLabel, number> =>
-  ({ 'as-expected': 0, differs: 0, 'already-booked': 0, 'not-expected': 0, 'no-orders': 0, 'not-checked': 0, ...l })
+  ({ ...ZERO_LABELS, ...l })
 
 const waiting = (n: number, extra: { dropped?: number; possibleDuplicates?: number; labels?: Partial<Record<IbPendingLabel, number>> } = {}): IbCaptureOutcome =>
   ({ waiting: n, dropped: extra.dropped ?? 0, possibleDuplicates: extra.possibleDuplicates ?? 0, labels: labels(extra.labels) })

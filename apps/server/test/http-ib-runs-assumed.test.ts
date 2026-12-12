@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { A_DAY, A_NEXT, DAY_ORDERS } from './ib-assumed-fixture'
 import { assumedHttp, fillBody } from './ib-assumed-http-fixture'
+import { foreignPending } from './ib-pending-confirm-fixture'
 
 /** Tuesday 2026-12-08, 10:00 New York: Monday can be an assumed day. */
 const TUE_AM = '2026-12-08T15:00:00Z'
@@ -63,7 +64,7 @@ describe('GET /api/ib/runs/:id with assumed days', () => {
     expect(await list()).toMatchObject([{ pendingCount: 1, waitingCount: 2 }])
     // Another run's rows are not counted; a decided row stops counting.
     const other = (await s.req('POST', '/api/ib/runs', { name: 'other', ticker: 'SOXL', poolCents: 200_000 })).body.id as number
-    await s.f.repos.ibPendingRepo.insertMany([{ runId: other, captureId: 9, side: 'buy', shares: 1, price: 10_000n, fee: 0, filledOn: A_DAY, dateRead: true, dupPrice: null, orderPrice: null }])
+    await s.f.repos.ibPendingRepo.insertMany([foreignPending(other, A_DAY)])
     await s.req('POST', `/api/ib/runs/${s.runId}/pending/${first}/reject`)
     expect(await detail()).toMatchObject({ waitingCount: 1 })
     expect((await list()).map((r: { id: number; waitingCount: number }) => [r.id, r.waitingCount])).toEqual([[s.runId, 1], [other, 1]])

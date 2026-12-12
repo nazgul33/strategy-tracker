@@ -1,6 +1,7 @@
 import { DomainError } from '@st/core'
+import { ibBooks } from '@st/strategies/infinite-buying'
 import { listIbPending, type IbPendingDeps, type IbSeen } from '../src/domain/ib/pending'
-import type { IbRunRow } from '../src/domain/ib/repo-types'
+import type { IbRunRow, NewIbPending } from '../src/domain/ib/repo-types'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_DAY, A_NEXT, DAY_ORDERS, assumedOf, assumedSetup, latestCycle } from './ib-assumed-fixture'
 import { nyNow } from './ny-now-fixture'
@@ -19,6 +20,13 @@ export async function seenOf(t: { run: IbRunRow; deps: IbPendingDeps }, id: numb
   const r = (await listIbPending(t.run, t.deps)).find((x) => x.id === id)!
   return { label: r.label, kind: r.bookKind, marked: r.dupPrice !== null }
 }
+
+/** What `confirmAllIbPending` answers when it books nothing and skips nothing. */
+export const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null }
+
+/** A waiting row of another run (the caller creates it), a buy of one share of capture 9. */
+export const foreignPending = (runId: number, filledOn: string): NewIbPending =>
+  ({ runId, captureId: 9, side: 'buy', shares: 1, price: 10_000n, fee: 0, filledOn, dateRead: true, dupPrice: null, orderPrice: null })
 
 /** The assumed-fills run behind domain deps with the clock on `WED`. */
 export async function confirmSetup(ticker?: string, now: IbPendingDeps['now'] = NOW) {
@@ -53,4 +61,12 @@ export async function threeDays(): Promise<ConfirmSetup> {
   await t.sent(A_NEXT, DAY_ORDERS)
   await t.close(A_NEXT, 320_000n)
   return t
+}
+
+/** The books the readers show on `WED`: the booked fills plus the assumed fills that count. */
+export async function books(t: ConfirmSetup) {
+  const p = await t.partsAt(WED)
+  const slice = sliceOf(p, latestCycle(p))
+  const b = ibBooks(slice.cycle, slice.fills, slice.corrections)
+  return { shares: b.shares, avg: b.avg, cashCents: b.cashCents }
 }
