@@ -110,6 +110,23 @@ describe('IbSplitMergeBanner', () => {
     expect(changed).toBe(3);
     await mount(null);
     expect(alertText()).toBe('This was decided already.');
+    // A merge question that comes back, or a new send, starts without the old words.
+    await mount(MERGE);
+    expect(alertText()).toBeNull();
+  });
+
+  it('the "decided already" words go when the owner sends again', async () => {
+    await mount(MERGE);
+    post.status = 409;
+    post.json = { error: 'ib-split-no-pair' };
+    await h.clickId('ibSplitMergeApart');
+    await h.click('Confirm');
+    expect(alertText()).toBe('This was decided already.');
+    post.status = 204;
+    post.json = {};
+    await h.clickId('ibSplitMergeApart');
+    await h.click('Confirm');
+    expect(alertText()).toBeNull();
   });
 
   it('a refusal that names runs is worded with them and stays in the dialog', async () => {

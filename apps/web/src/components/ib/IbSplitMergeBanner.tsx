@@ -1,6 +1,6 @@
 // Shown while a split the owner entered and the provider's split of the same ratio a few days off both count (`plan.splitBlock` of kind
 // `merge`): no orders go out until the owner says whether they are the same split (the owner's moves to the provider's day) or two.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { ApiError } from '../../api';
 import { ibApi } from '../../api.ib';
@@ -27,9 +27,15 @@ export function IbSplitMergeBanner({ runId, block, onChanged }: IbSplitMergeBann
   // A refusal that the page's next reading makes moot (the pair is gone) is kept, so that the owner still reads why the banner went.
   const [gone, setGone] = useState<string | null>(null);
   const { withAccept, dialog } = useCycleEndAccept();
+  // A merge question that appears (again) starts without the words of an older one.
+  const questionOn = block?.kind === 'merge' ? block.ownerOn : null;
+  useEffect(() => {
+    if (questionOn !== null) setGone(null);
+  }, [questionOn]);
 
   const send = (action: Action, ownerOn: string) =>
     run(async () => {
+      setGone(null);
       try {
         // Cancelled at the warning (`null`): nothing was written.
         return (await withAccept((acceptCycleEnd) => ibApi.mergeSplit(runId, ownerOn, action, { acceptCycleEnd }))) !== null;
