@@ -15,7 +15,12 @@ import type { Expect, IsNever, ArityMismatches } from './type-assert'
 // VR run ids start above every run id the host fakes hand out or tests pick by hand.
 export const VR_FAKE_RUN_ID_BASE = 100_000
 
-const nextId = (rows: { id: number }[]) => Math.max(0, ...rows.map((r) => r.id)) + 1
+// One counter per table, never lowered: a deleted row's id is not handed out again, as the database's auto-increment does
+// (a row a test pushes by hand with its own id moves the counter past it).
+const idCounter = () => {
+  let last = 0
+  return (rows: { id: number }[]) => (last = Math.max(last, ...rows.map((r) => r.id)) + 1)
+}
 const byDateThenId = <T extends { id: number }>(date: (r: T) => string) => (a: T, b: T) => (date(a) < date(b) ? -1 : date(a) > date(b) ? 1 : a.id - b.id)
 
 /** In-memory VR repositories. `otherRuns` is read on every call, so rows a test pushes later are found. */
@@ -29,6 +34,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
   const shown: VrShownRow[] = []
   const dayNotices = new Set<string>()
   const idempotency: (VrIdempotencyRow & { runId: number; key: string })[] = []
+  const nextCycleId = idCounter(), nextFillId = idCounter(), nextCashId = idCounter(), nextPendingId = idCounter()
 
   const sharedRunRepo = {
     async getMany(ids: number[]) {
@@ -49,7 +55,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
         g: input.g, formula: input.formula, bandPpm: input.bandPpm, spendLimitPpm: input.spendLimitPpm, cycleDepositCents: input.cycleDepositCents,
         initialVCents: input.initialVCents,
       })
-      cash.push({ id: nextId(cash), runId: id, kind: 'open', amountCents: input.openingCashCents, movedOn: input.openedOn, note: null, cycleId: null, createdAt: FAKE_CREATED_AT })
+      cash.push({ id: nextCashId(cash), runId: id, kind: 'open', amountCents: input.openingCashCents, movedOn: input.openedOn, note: null, cycleId: null, createdAt: FAKE_CREATED_AT })
       return id
     },
     async updateStatus(id: number, status: RunStatus) { const r = runs.find((x) => x.id === id); if (r) r.status = status },
@@ -67,10 +73,10 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     },
     async open(cycle: NewVrCycle, deposit: Omit<NewVrCashMove, 'cycleId'> | null) {
       if (cycles.some((c) => c.runId === cycle.runId && c.seq === cycle.seq)) throw new Error('duplicate (runId, seq)')
-      const id = nextId(cycles)
+      const id = nextCycleId(cycles)
       const row = { ...cycle, id, createdAt: FAKE_CREATED_AT }
       cycles.push(row)
-      if (deposit) cash.push({ ...deposit, cycleId: id, id: nextId(cash), createdAt: FAKE_CREATED_AT })
+      if (deposit) cash.push({ ...deposit, cycleId: id, id: nextCashId(cash), createdAt: FAKE_CREATED_AT })
       return { ...row }
     },
   } satisfies VrCycleRepo
@@ -79,7 +85,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     async listForRun(runId: number) { return fills.filter((f) => f.runId === runId).sort(byDateThenId((f) => f.filledOn)).map((f) => ({ ...f })) },
     async get(runId: number, id: number) { const f = fills.find((x) => x.id === id && x.runId === runId); return f ? { ...f } : null },
     async insert(f: NewVrFill, idem?: VrIdempotencyWrite) {
-      const id = nextId(fills)
+      const id = nextFillId(fills)
       fills.push({ ...f, orderPrice: f.orderPrice ?? null, orderType: f.orderType ?? null, orderedShares: f.orderedShares ?? null, orderTime: f.orderTime ?? null, id, createdAt: FAKE_CREATED_AT })
       if (idem) idempotency.push({ runId: f.runId, key: idem.key, route: idem.route, bodyHash: idem.bodyHash, entityId: id, createdAt: new Date() })
       return id
@@ -98,7 +104,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     async listForRun(runId: number) { return cash.filter((m) => m.runId === runId).sort(byDateThenId((m) => m.movedOn)).map((m) => ({ ...m })) },
     async get(runId: number, id: number) { const m = cash.find((x) => x.id === id && x.runId === runId); return m ? { ...m } : null },
     async insert(m: NewVrCashMove, idem?: VrIdempotencyWrite) {
-      const id = nextId(cash)
+      const id = nextCashId(cash)
       cash.push({ ...m, id, createdAt: FAKE_CREATED_AT })
       if (idem) idempotency.push({ runId: m.runId, key: idem.key, route: idem.route, bodyHash: idem.bodyHash, entityId: id, createdAt: new Date() })
       return id
@@ -117,7 +123,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
   const confirming = new Set<number>()
   const findPending = (runId: number, id: number) => pending.find((p) => p.id === id && p.runId === runId && p.status === 'pending' && !confirming.has(p.id))
   const insertRows = (rows: NewVrPending[]) => rows.map((r) => {
-    const id = nextId(pending)
+    const id = nextPendingId(pending)
     pending.push({ ...r, orderType: r.orderType ?? null, orderedShares: r.orderedShares ?? null, orderTime: r.orderTime ?? null, id, status: 'pending', createdAt: FAKE_CREATED_AT })
     return id
   })
