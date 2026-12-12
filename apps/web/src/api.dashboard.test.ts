@@ -73,6 +73,14 @@ describe('dashboardApi', () => {
     expect(err).toMatchObject({ status: 200, code: 'http-200' });
   });
 
+  test('a group of a strategy the page does not know is rejected as http-200, not left to throw in the page', async () => {
+    for (const strategy of ['grid', undefined, 7]) {
+      const { api } = recorder(200, { ...VALID, groups: [group('mean-reversion'), group('value-rebalancing'), { ...group('x'), strategy }] });
+      const err = await api.get().catch((e: unknown) => e);
+      expect(err).toMatchObject({ status: 200, code: 'http-200' });
+    }
+  });
+
   test('a 200 with a non-JSON body (a proxy sign-in page) rejects with an ApiError', async () => {
     const http: Http = async () => new Response('<html>sign in</html>', { status: 200, headers: { 'content-type': 'text/html' } });
     const err = await createDashboardApi(http, { getToken: () => 't' }).get().catch((e: unknown) => e);
