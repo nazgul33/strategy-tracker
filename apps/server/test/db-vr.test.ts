@@ -153,6 +153,13 @@ describeIf('db integration: value rebalancing repositories', () => {
 
     await repos.vrFillRepo.update(a, early1, { side: 'sell', shares: 4, price: 600_000n, fee: 5, filledOn: '2026-11-10' })
     expect(await repos.vrFillRepo.get(a, early1)).toMatchObject({ side: 'sell', shares: 4, price: 600_000n, fee: 5, filledOn: '2026-11-10', source: 'manual' })
+    const patch = { side: 'sell' as const, shares: 4, price: 600_000n, fee: 5, filledOn: '2026-11-10' }
+    await repos.vrFillRepo.update(a, early1, { ...patch, orderPrice: 590_000n })
+    expect((await repos.vrFillRepo.get(a, early1))!.orderPrice).toBe(590_000n)
+    await repos.vrFillRepo.update(a, early1, patch)
+    expect((await repos.vrFillRepo.get(a, early1))!.orderPrice).toBe(590_000n)
+    await repos.vrFillRepo.update(a, early1, { ...patch, orderPrice: null })
+    expect((await repos.vrFillRepo.get(a, early1))!.orderPrice).toBeNull()
     await repos.vrFillRepo.deleteById(a, early2)
     expect((await repos.vrFillRepo.listForRun(a)).map((f) => f.id)).toEqual([late, early1])
   })

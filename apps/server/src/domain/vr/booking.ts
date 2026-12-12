@@ -8,6 +8,7 @@ import { isInt32 } from '../int32'
 import type { VrCashMoveRow, VrCashPatch, VrFillPatch, VrRepos, VrRunRow } from './repo-types'
 import { requireOpenVrRunNow, VrNotFoundError } from './closed'
 import { vrSplitsOf } from './split-read'
+import { parseOrderPriceField } from './order-price-field'
 
 export { VrNotFoundError }
 
@@ -50,7 +51,8 @@ export function parseVrFillBody(body: any, costPpm: number): VrFillPatch {
   }
   if (!isInt32(fee)) throw new DomainError('invalid-fee')
   if (!isIsoDate(body?.filledOn) || body.filledOn < MIN_DATE) throw new DomainError('invalid-date')
-  return { side, shares, price, fee, filledOn: body.filledOn }
+  const orderPrice = parseOrderPriceField(body?.orderPrice)
+  return { side, shares, price, fee, filledOn: body.filledOn, ...(orderPrice === undefined ? {} : { orderPrice }) }
 }
 
 const engineFills = (rows: readonly VrFillPatch[]): VrFill[] => rows.map((f) => ({ side: f.side, shares: f.shares, price: f.price, feeCents: f.fee, filledOn: f.filledOn }))

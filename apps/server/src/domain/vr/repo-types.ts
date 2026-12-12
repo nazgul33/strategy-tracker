@@ -48,11 +48,12 @@ export interface VrCycleRepo {
 
 export interface VrFillRow {
   id: number; runId: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; source: 'manual' | 'capture'
-  orderPrice: bigint | null    // read from the screenshot; null for a typed fill or a view without one
+  orderPrice: bigint | null    // read from the screenshot or typed; null when none was read or typed
   createdAt: string
 }
 export type NewVrFill = Omit<VrFillRow, 'id' | 'createdAt' | 'orderPrice'> & { orderPrice?: bigint | null }
-export type VrFillPatch = Pick<VrFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'>
+/** `orderPrice` absent keeps the stored one (null clears it). */
+export type VrFillPatch = Pick<VrFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'> & { orderPrice?: bigint | null }
 export interface VrFillRepo {
   /** Ascending filledOn, then id. */
   listForRun(runId: number): Promise<VrFillRow[]>

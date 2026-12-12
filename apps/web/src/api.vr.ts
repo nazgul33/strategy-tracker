@@ -57,13 +57,12 @@ function createBody(input: VrCreateInput): Record<string, unknown> {
 function fillBody(f: VrFillInput): Record<string, unknown> {
   const body: Record<string, unknown> = { side: f.side, shares: f.shares, price: f.price, filledOn: f.filledOn };
   if (f.fee !== undefined && f.fee !== '') body.fee = f.fee;
+  if (f.orderPrice !== undefined) body.orderPrice = f.orderPrice;
   return body;
 }
 
 function pendingBody(f: VrPendingInput): Record<string, unknown> {
-  const body = fillBody(f);
-  if (f.orderPrice !== undefined) body.orderPrice = f.orderPrice;
-  return body;
+  return fillBody(f);
 }
 
 function cashBody(c: VrCashEdit & { kind?: VrCashInput['kind'] }): Record<string, unknown> {
