@@ -13,7 +13,7 @@ Every send made through `makeSend` has a time limit: `sendMessage` gets `AbortSi
 - Tests: `packages/telegram/test/bot.test.ts`, `apps/server/test/send.test.ts`
 
 ## Commands
-`/start` and `/help` answer catalog texts. `/status` lists every active run: mean-reversion runs with their cash and buckets, then the VR and IB blocks. `/orders` lists today's mean-reversion orders under one `Run #{id} {ticker}` header per run (ascending run id; a run missing from the list gets `orders-run-missing`), then the VR open rungs and the IB orders; with nothing to list it answers `no-runs` or `no-orders`. Blocks are packed into messages of at most 4000 characters, split only between blocks. The VR and IB blocks: `docs/agentic_dev/strategies/vr/telegram.md`, `docs/agentic_dev/strategies/ib/telegram.md`.
+`/start` and `/help` answer catalog texts. `/status` lists every active run: mean-reversion runs with their cash and buckets, then the VR and IB blocks (VR also lists its paused runs, and which VR runs `/orders` lists and when it adds a buy line: [the VR topic](../strategies/vr/telegram.md#status-and-orders)). `/orders` lists today's mean-reversion orders under one `Run #{id} {ticker}` header per run (ascending run id; a run missing from the list gets `orders-run-missing`), then the VR open rungs and the IB orders; with nothing to list it answers `no-runs` or `no-orders`. Blocks are packed into messages of at most 4000 characters, split only between blocks. The VR and IB blocks: `docs/agentic_dev/strategies/vr/telegram.md`, `docs/agentic_dev/strategies/ib/telegram.md`.
 - Code: `apps/server/src/wire/capture-status.ts` (`onStatus`, `onOrders`), `apps/server/src/wire/send-blocks.ts` (`packBlocks`, `sendBlocks`)
 - Tests: `apps/server/test/wire.test.ts`, `apps/server/test/wire-capture-status.test.ts`
 
@@ -58,7 +58,7 @@ A parked row is deleted 24 hours after it arrived (`CHOICE_TTL_MS`). `deleteOlde
 - Tests: `apps/server/test/capture-inflight.test.ts`
 
 ## The reminder about a parked question
-`remindParked()` (`makeQueueHandlers`, wired as `DayDeps.remindParked`) goes through each allowed chat and does what the blocking check does: an open question never asked is sent now (and marked asked), an asked one is repeated as `capture-choice-first` with its buttons; a chat with no open question gets nothing; a failure is logged. The morning VR step calls it once per pipeline run when some run is held by a question ([the hold](../strategies/vr/capture.md#waiting-fills-hold-the-next-cycle-step)).
+`remindParked()` (`makeQueueHandlers`, wired as `DayDeps.remindParked`) goes through each allowed chat and does what the blocking check does: an open question never asked is sent now (and marked asked), an asked one is repeated as `capture-choice-first` with its buttons; a chat with no open question gets nothing; a failure is logged. The morning VR step calls it once per pipeline run when some run is held by a question ([the hold](../strategies/vr/capture.md#waiting-fills-hold-the-next-cycle-step)). It reuses the queue's `blocked` path, so it also sweeps expired rows and may take in a pinned front row.
 - Code: `apps/server/src/wire/capture-queue.ts` (`remindParked`, `blocked`)
 - Tests: `apps/server/test/wire-capture-queue.test.ts`
 
@@ -123,4 +123,5 @@ The VR idempotency keys older than 24 hours are swept after those six (`vrIdempo
 
 ## Known limits
 - The bot handles one update at a time, so a vision read blocks its other answers; the Telegram photo download has no time limit: `docs/superpowers/followups/2026-11-29-strategy-menus-followups.md`.
+- A claimed-unfinished photo whose row passes the 24 h expiry before the next boot is deleted without a notice; an `answer()` that commits and then throws leaves a claimed row holding VR until boot or expiry; a press redelivered after a restart can race the boot re-ask (booking stays safe: a second take-in is a duplicate).
 - The capture error words' open points: `docs/superpowers/followups/2026-11-24-capture-error-messages-followups.md`.
