@@ -1,6 +1,6 @@
 import { parseUsd, type ISODate } from '@st/core'
 import { formatUsd } from '@st/core/money'
-import { bookUnlocked, finalFeeCents, type BookingDeps, type FillBookingDeps } from './booking'
+import { bookUnlocked, finalFeeCents, type BookingDeps, type BucketIntent, type FillBookingDeps } from './booking'
 import { withRunLock } from './run-lock'
 import { requireOpenRun } from './require-run'
 import { notifyBookingOutcome } from './booking-notify'
@@ -17,6 +17,8 @@ export interface ConfirmOverrides {
   side?: 'buy' | 'sell'
   feeCents?: number | null
   bucketIdx?: number | null
+  // A buy's reading of bucketIdx on the page ('start' an empty bucket, 'add' to a held one); a changed bucket refuses bucket-changed. Absent = no check.
+  bucketIntent?: BucketIntent | null
 }
 
 // When the operator asks to keep the screenshot, the keep flag is written inside the lock
@@ -26,7 +28,7 @@ export interface ConfirmOverrides {
 // - setKeep throws: nothing is booked or decided; the confirm fails as a whole
 //   and the operator retries.
 // - A booking refusal (invalid-bucket, bucket-not-found, bucket-not-held,
-//   bucket-not-mergeable, too-many-shares, no-empty-bucket, no-bucket-for-sell, choose-bucket,
+//   bucket-not-mergeable, bucket-changed, too-many-shares, no-empty-bucket, no-bucket-for-sell, choose-bucket,
 //   invalid-fill-date, fill-date-in-future) comes before the keep: the row stays pending and
 //   the image unkept, so a later confirm or reject decides the keep. Only a lost decide
 //   race (the row was decided outside this lock) is refused after it, with the image kept
@@ -74,6 +76,7 @@ export async function confirmPendingFill(pendingId: number, overrides: ConfirmOv
       source: 'capture',
       beforeWrite: opts?.keepImage === true && pending.captureId != null ? () => repos.captureImageRepo.setKeep(pending.captureId!) : undefined,
       bucketIdx: overrides?.bucketIdx ?? null,
+      bucketIntent: overrides?.bucketIntent ?? null,
       order: side === 'sell' ? evidenceOf(pending) : undefined,
       // the kind of the override; the local `feeOverride` is its value (undefined = none, null = cleared)
       feeOverride: feeOverride === undefined ? 'none' : feeOverride === null ? 'cleared' : 'set',
