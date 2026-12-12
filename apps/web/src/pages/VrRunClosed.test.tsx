@@ -83,6 +83,7 @@ describe('VrRunPage closed run', () => {
     expect(byId('vrClosedNoOrders')!.textContent).toBe('This run is closed; it has no orders.');
     for (const id of ['vrBuyInstruction', 'vrBuyLadder', 'vrSellLadder', 'vrLadderNextCycle', 'vrBuyPending']) expect(byId(id)).toBeNull();
     expect(buttons()).not.toContain('Settings');
+    expect(byId('uploadScreenshot')).toBeNull();
 
     expect(byId('vrFillsPanel')).not.toBeNull();
     expect(byId('vrAddFill')).toBeNull();
@@ -101,6 +102,7 @@ describe('VrRunPage closed run', () => {
     await render();
     expect(byId('vrClosedNoOrders')).toBeNull();
     expect(buttons()).toContain('Settings');
+    expect(byId('uploadScreenshot')).not.toBeNull();
     expect(byId('vrAddFill')).not.toBeNull();
     expect(byId('vrFillEdit-12')).not.toBeNull();
     await press('vrTab-cash');

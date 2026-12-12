@@ -119,10 +119,14 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
               </Button>
             ),
           )}
-          <Button data-testid="uploadScreenshot" variant="secondary" onClick={() => setUploadOpen(true)}>
-            {t('upload.title')}
-          </Button>
-          {!closed && <Button onClick={() => setShowSettings(true)}>{t('vr.settings')}</Button>}
+          {!closed && (
+            <>
+              <Button data-testid="uploadScreenshot" variant="secondary" onClick={() => setUploadOpen(true)}>
+                {t('upload.title')}
+              </Button>
+              <Button onClick={() => setShowSettings(true)}>{t('vr.settings')}</Button>
+            </>
+          )}
         </div>
       </div>
 

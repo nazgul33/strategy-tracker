@@ -215,6 +215,56 @@ describe('VrCashPanel', () => {
     expect([...container.querySelectorAll('th')].map((th) => th.textContent)).not.toContain('Actions');
   });
 
+  it('a 404 on save then Cancel reads the list and the books again; a 422 does not', async () => {
+    const addMovement = async () => {
+      await h.clickId('vrAddCash');
+      await h.type('vrCashAmountInput', '250');
+      await h.submit();
+    };
+    try {
+      post.status = 404;
+      post.json = { error: 'not found' };
+      const before = cashGets;
+      await addMovement();
+      expect(h.dialogOpen()).toBe(true);
+      expect(cashGets).toBe(before);
+      await h.click('Cancel');
+      expect(h.dialogOpen()).toBe(false);
+      expect(cashGets).toBe(before + 1);
+      expect(changed).toBe(1);
+
+      post.status = 422;
+      post.json = { error: 'cash-date-in-future' };
+      await addMovement();
+      expect(h.dialogOpen()).toBe(true);
+      await h.click('Cancel');
+      expect(h.dialogOpen()).toBe(false);
+      expect(cashGets).toBe(before + 1);
+      expect(changed).toBe(1);
+    } finally {
+      post.status = 201;
+      post.json = { id: 30 };
+    }
+  });
+
+  it('a lost answer on delete marks the dialog stale too', async () => {
+    del.status = 500;
+    del.json = { error: 'boom' };
+    try {
+      await h.clickId('vrCashDelete-23');
+      await h.click('Delete for real');
+      expect(h.dialogOpen()).toBe(true);
+      const before = cashGets;
+      await h.click('Cancel');
+      expect(h.dialogOpen()).toBe(false);
+      expect(cashGets).toBe(before + 1);
+      expect(changed).toBe(1);
+    } finally {
+      del.status = 204;
+      del.json = undefined;
+    }
+  });
+
   it('shows an empty note and keeps the Add button', async () => {
     cash.json = [];
     await act(async () => root.render(null));

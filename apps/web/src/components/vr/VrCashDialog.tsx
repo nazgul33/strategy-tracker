@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { vrApi } from '../../api.vr';
 import type { VrCashDto, VrCashInput, VrCashKind } from '../../api.vr.types';
-import { errorText } from '../../errortext';
+import { errorText, isRefusal } from '../../errortext';
 import { centsToUsdText, isoDate, signedCentsUsd } from '../../format';
 import { useT } from '../../i18n';
 import { usdToCents } from '../../usd';
@@ -38,8 +38,15 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
   const [movedOn, setMovedOn] = useState(move ? isoDate(move.movedOn) : today);
   const [note, setNote] = useState(move?.note ?? '');
   const [busy, setBusy] = useState(false);
+  // A failure that is not a refusal leaves the server's data in doubt: closing the dialog reads the list and the books again.
+  const [stale, setStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<'form' | 'delete'>(startOnDelete && deletable ? 'delete' : 'form');
+
+  const close = () => {
+    if (stale) onSaved();
+    onClose();
+  };
 
   // The signed cents of the typed amount, or the message of the failed check.
   const signedAmount = (): number | string => {
@@ -66,6 +73,7 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
       onSaved();
       onClose();
     } catch (err) {
+      if (!isRefusal(err)) setStale(true);
       setError(errorText(err, t, 'vrErr'));
     } finally {
       setBusy(false);
@@ -81,6 +89,7 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
       onSaved();
       onClose();
     } catch (err) {
+      if (!isRefusal(err)) setStale(true);
       setError(errorText(err, t, 'vrErr'));
     } finally {
       setBusy(false);
@@ -101,10 +110,10 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
         onDelete={() => void remove()}
         onBack={() => {
           setError(null);
-          if (startOnDelete) onClose();
+          if (startOnDelete) close();
           else setStep('form');
         }}
-        onClose={onClose}
+        onClose={close}
       >
         {errorLine}
       </VrDeleteStep>
@@ -112,7 +121,7 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
   }
 
   return (
-    <Modal title={move ? t('vr.editCash') : t('vr.addCash')} onClose={onClose} closeOnEscape={false}>
+    <Modal title={move ? t('vr.editCash') : t('vr.addCash')} onClose={close} closeOnEscape={false}>
       <form onSubmit={(e) => void submit(e)} className="space-y-3">
         <Field label={t('vr.colKind')}>
           {move ? (
@@ -147,7 +156,7 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
         </Field>
         {errorLine}
         <div className="flex items-center gap-3">
-          <Button onClick={onClose}>{t('cancel')}</Button>
+          <Button onClick={close}>{t('cancel')}</Button>
           {deletable && (
             <Button
               data-testid="vrCashDeleteBtn"
