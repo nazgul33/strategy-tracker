@@ -87,7 +87,7 @@ The spec's "Left open" list, with what the build added:
 - **No owner-visible marker for a dropped day** (decision 3): the log only. A "candles disagree with the close" note on the Cycles and Pending tabs stays an idea.
 - **A dropped sim day** logs the line under the sim's ticker and nothing more; the guard protects the books, and the sim reads the same rule through `assumption` ([the simulator](../../agentic_dev/strategies/ib/sim.md)).
 - **An early day's 40% line** (decision 2): a rise of 40% or a fall of about 29% or more within a day (`differs`, either way) drops that day's early judgement until its close is stored.
-- **More than 10 days of missing closes** (`apps/server/src/domain/ib/pending-days.ts`): the previous close is looked up at most 10 calendar days back, while `earlyDaysOf` reads it through `parts.closes` to the cycle start, so the two can read different previous closes.
+- **More than 10 days of missing closes** (`apps/server/src/domain/ib/pending-days.ts`): the previous close is looked up at most 10 calendar days back, while `earlyDaysOf` reads it through `parts.closes` to the cycle start, so the two can read different previous closes. Changed by #251 (IB wave 1): `loadDaysExpected` reads the stored closes from the same first day as `loadIbParts` (`closesFromOf`), so a day's previous close is the one `earlyDaysOf` finds however many days back.
 - **A ticker's first session** is judged by its candles with no check (no previous close).
 - **The other marks** (`settle-waiting` in `apps/server/src/wire/ib-after-candles.ts`, `split-fraction` in `apps/server/src/wire/ib-split-fraction.ts`) are still written without the lock.
 - **A crash between claiming a take-profit mark and sending its line** loses that line (decision 6); a failed undo leaves the claimed state ([the take-profit line](../../agentic_dev/strategies/ib/telegram-take-profit.md#known-limits)).
@@ -102,7 +102,7 @@ What the plan, its reviews and the execution added:
 - **The 07:30 morning with no run at all** no longer asks the cross-check (decision 5).
 - **`calendar-uncovered` repeats on a manual morning re-run** the same morning (accepted; the spec says each trading morning).
 - **Test A is one-sided and test B reads only the last half hour**: a regular day whose closing auction moved more than 2% from the 15:30 candle's last trade is judged without candles (logged); the cost is stated in the spec's decision 1.
-- **The smoke's `ladderRows` restates the engine's ladder descent** (the cover and the row cap come from the defaults); a change of the descent in `packages/strategies/src/ib/orders.ts` needs the story's expected messages to change with it.
+- **The smoke's `ladderRows` restates the engine's ladder descent** (the cover and the row cap come from the defaults); a change of the descent in `packages/strategies/src/ib/orders.ts` needs the story's expected messages to change with it. Done: `ladderRows` now takes the rows from `ibReplay` and `ibPlan` (#251).
 
 ## Left open
 

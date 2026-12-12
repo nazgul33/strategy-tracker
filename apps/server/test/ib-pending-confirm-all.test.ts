@@ -1,24 +1,13 @@
 import { describe, test, expect } from 'bun:test'
-import { ibBooks } from '@st/strategies/infinite-buying'
 import { listIbPending } from '../src/domain/ib/pending'
 import { confirmAllIbPending } from '../src/domain/ib/pending-all'
-import { sliceOf } from '../src/domain/ib/slice'
-import { A_DAY, A_NEXT, A_START, DAY_ORDERS, latestCycle, order } from './ib-assumed-fixture'
-import { confirmSetup, threeDays, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { A_DAY, A_NEXT, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
+import { confirmSetup, threeDays, WED, ZEROS, books, type ConfirmSetup } from './ib-pending-confirm-fixture'
 import { decideReject } from './ib-review-fixture'
 
-const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null }
 const labels = async (t: ConfirmSetup) => (await listIbPending(t.run, t.deps)).map((r) => [r.id, r.label])
 const statusOf = async (t: ConfirmSetup, id: number) => (await t.f.repos.ibPendingRepo.get(t.runId, id))!.status
 const booked = (t: ConfirmSetup) => t.f.repos.ibFillRepo.listForRun(t.runId)
-
-/** The books the readers show: the booked fills plus the assumed fills that count. */
-async function books(t: ConfirmSetup) {
-  const p = await t.partsAt(WED)
-  const slice = sliceOf(p, latestCycle(p))
-  const b = ibBooks(slice.cycle, slice.fills, slice.corrections)
-  return { shares: b.shares, avg: b.avg, cashCents: b.cashCents }
-}
 
 describe('confirmAllIbPending', () => {
   test('books the rows labelled as expected and leaves the others, with their counts', async () => {

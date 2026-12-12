@@ -1,10 +1,11 @@
 import { isTradingDay, type ISODate } from '@st/calendar'
 import { t } from '@st/telegram/i18n'
+import { normTicker } from '../db/repos-bars'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import type { IbPassKind } from '../domain/ib/session-close'
 import { noticeSplitFractions } from '../wire/ib-split-fraction'
 import { finalizePass } from '../wire/ib-premarket'
-import { fetchCloseOutcome } from './close'
+import { fetchCloseOutcome, type CloseOutcome } from './close'
 import { anyLiveRun } from './close-catchup'
 import type { DayDeps } from './day'
 import { unsentAtFinal, servedToday } from './ib-day-skip'
@@ -26,7 +27,7 @@ export type IbMorningResult = 'closed' | 'idle' | 'over' | 'market-closed' | Cou
 /**
  * The 04:30 job (and its 05:00, 06:00 and half-hourly retries until the day's cutoff): the day's orders of every active IB run, sent once, with a daily log row.
  * A run whose orders already went out today, by an earlier pass or by a resend, is left alone.
- * Every pass first asks the provider about each active run's ticker, so a split reported this morning is recorded before any run is planned.
+ * Every pass first asks the provider about each active or paused run's ticker, so a split reported this morning is recorded before any run is planned.
  * While a reported split could not be recorded, no run on that ticker is planned: its stored prices are still on the old basis.
  * A run on a ticker whose split the calendar lists and nothing has answered is not planned either (`split-expected`), whatever its closes.
  * The same holds for a plan blocked by a pair of splits that may be one (`split-merge`) or by an assumed split that breaks the books
@@ -71,8 +72,9 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
   const pending = await askForSplits(deps, runs, today)
   await noticeSplitFractions(deps, runs, today, pending)
   await finalizePass(deps, runs, pending)
+  const asked = new Map<string, Promise<CloseOutcome>>()
   for (const run of runs) {
-    const outcome = await processRun(deps, run, today, { late, splitPending: pending.has(run.ticker) })
+    const outcome = await processRun(deps, run, today, { late, splitPending: pending.has(normTicker(run.ticker)), asked })
     if (outcome !== 'nothing') counts[outcome]++
   }
   if (opts.kind === 'final') await unsentAtFinal(deps, listed, today)
@@ -96,13 +98,13 @@ async function servedOrUnknown(deps: DayDeps, run: IbRunRow, today: ISODate): Pr
 }
 
 /**
- * One last-close request per distinct ticker of the active runs: the splits the answer reports are handed to the recorder.
+ * One last-close request per distinct ticker (`normTicker`) of the active and paused runs: the splits the answer reports are handed to the recorder.
  * Answers the tickers with a reported split that could not be recorded. A provider that cannot be reached is not one of them:
  * the job goes on with what is stored, and a run still without its last close asks again in its own turn. Never throws.
  */
 async function askForSplits(deps: DayDeps, runs: readonly IbRunRow[], today: ISODate): Promise<Set<string>> {
   const pending = new Set<string>()
-  for (const ticker of new Set(runs.filter((r) => r.status === 'active').map((r) => r.ticker))) {
+  for (const ticker of new Set(runs.filter((r) => r.status === 'active' || r.status === 'paused').map((r) => normTicker(r.ticker)))) {
     if (await askTickerSplits(deps, ticker, today)) pending.add(ticker)
   }
   return pending

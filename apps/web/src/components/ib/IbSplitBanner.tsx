@@ -35,12 +35,18 @@ export function IbSplitBanner(props: IbSplitBannerProps) {
 
 function AssumedSplits({ runId, splits, block = null, today, lastClose = null, closed = false, onChanged }: IbSplitBannerProps) {
   const t = useT();
+  // A button's name with its split's date, so that two splits' buttons differ for a screen reader.
+  const named = (label: string, date: string) => t('ib.splitAssumed.named', { label, date });
   const { open, ask: show, busy, error, done, run } = useConfirmAction<NonNullable<Open>>(onChanged, (err) => ibWriteErrorText(err, t));
   const { withAccept, dialog } = useCycleEndAccept();
+  // The split the last send was for: a refusal with no question open shows under that split.
+  const [sentFor, setSentFor] = useState<string | null>(null);
 
   // Cancelled at the warning (`null`): nothing was written.
-  const send = (request: (accept: IbAccept) => Promise<unknown>) =>
-    run(async () => (await withAccept((acceptCycleEnd) => request({ acceptCycleEnd }))) !== null);
+  const send = (request: (accept: IbAccept) => Promise<unknown>, date: string | null = null) => {
+    setSentFor(date);
+    return run(async () => (await withAccept((acceptCycleEnd) => request({ acceptCycleEnd }))) !== null);
+  };
 
   const oldestFirst = [...splits].sort((a, b) => a.effectiveOn.localeCompare(b.effectiveOn));
   const fixing = open?.kind === 'manual' ? oldestFirst.find((s) => s.effectiveOn === open.date) : undefined;
@@ -81,12 +87,12 @@ function AssumedSplits({ runId, splits, block = null, today, lastClose = null, c
   return (
     <div data-testid="ibSplitBanner" className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
       <h2 className="text-sm font-semibold text-warning">{t('ib.splitAssumed.title')}</h2>
-      {open === null && error !== null && <ErrorNote message={error} />}
+      {open === null && error !== null && !oldestFirst.some((s) => s.effectiveOn === sentFor) && <ErrorNote message={error} />}
       {oldestFirst.map((s) => {
         // Answering the split as assumed would leave the books below zero: only the two answers that change the books are offered.
         const breaks = block?.kind === 'books' && block.effectiveOn === s.effectiveOn;
         return (
-          <div key={s.effectiveOn} className="space-y-2">
+          <div key={s.effectiveOn} data-testid={`ibSplitBlock-${s.effectiveOn}`} className="space-y-2">
             {breaks && (
               <p data-testid={`ibSplitBreaks-${s.effectiveOn}`} className="text-sm text-warning">
                 {t('ib.splitAssumed.breaks')}
@@ -95,25 +101,27 @@ function AssumedSplits({ runId, splits, block = null, today, lastClose = null, c
             <p data-testid={`ibSplitText-${s.effectiveOn}`} className="text-sm tabular-nums">
               {assumedSplitText(t, s)}
             </p>
+            {open === null && error !== null && sentFor === s.effectiveOn && <ErrorNote message={error} />}
             <div className="flex flex-wrap gap-2">
               {!breaks && (
                 <Button
                   variant="primary"
                   data-testid={`ibSplitAsAssumed-${s.effectiveOn}`}
+                  aria-label={named(t('ib.splitAssumed.confirm'), s.effectiveOn)}
                   disabled={busy}
-                  onClick={() => void send((accept) => ibApi.addCorrection(runId, { kind: 'split', effectiveOn: s.effectiveOn }, accept))}
+                  onClick={() => void send((accept) => ibApi.addCorrection(runId, { kind: 'split', effectiveOn: s.effectiveOn }, accept), s.effectiveOn)}
                 >
                   {t('ib.splitAssumed.confirm')}
                 </Button>
               )}
-              <Button data-testid={`ibSplitFix-${s.effectiveOn}`} disabled={busy} onClick={() => show({ kind: 'manual', date: s.effectiveOn })}>
+              <Button data-testid={`ibSplitFix-${s.effectiveOn}`} aria-label={named(t('ib.hold.fixShares'), s.effectiveOn)} disabled={busy} onClick={() => show({ kind: 'manual', date: s.effectiveOn })}>
                 {t('ib.hold.fixShares')}
               </Button>
-              <Button data-testid={`ibSplitNo-${s.effectiveOn}`} disabled={busy} onClick={() => show({ kind: 'none', date: s.effectiveOn })}>
+              <Button data-testid={`ibSplitNo-${s.effectiveOn}`} aria-label={named(t('ib.hold.noSplit'), s.effectiveOn)} disabled={busy} onClick={() => show({ kind: 'none', date: s.effectiveOn })}>
                 {t('ib.hold.noSplit')}
               </Button>
               {s.source === 'owner' && !closed && (
-                <Button data-testid={`ibSplitRemove-${s.effectiveOn}`} disabled={busy} onClick={() => show({ kind: 'remove', date: s.effectiveOn })}>
+                <Button data-testid={`ibSplitRemove-${s.effectiveOn}`} aria-label={named(t('ib.splitAssumed.remove'), s.effectiveOn)} disabled={busy} onClick={() => show({ kind: 'remove', date: s.effectiveOn })}>
                   {t('ib.splitAssumed.remove')}
                 </Button>
               )}

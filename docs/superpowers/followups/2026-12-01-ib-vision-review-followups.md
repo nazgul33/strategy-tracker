@@ -125,16 +125,23 @@ choice to the builder:
   nothing as read.
 - **A decision with keep and a delete of the same capture at the same instant take their locks in
   opposite order**, so the database may abort one of them: an error answer, nothing half written,
-  and a retry works.
+  and a retry works. Changed by #184 (IB wave 1): `freeze` locks the screenshot row first, as the
+  discard does, so a decision and a delete wait for each other instead of deadlocking; "Confirm all"
+  locks all its screenshots up front in ascending capture id, so two presses on different runs that
+  share screenshots cannot deadlock either.
 - **`keepImage: true` sent for a capture with no stored image** answers as usual and keeps nothing.
 - **"Don't keep" on a middle fill followed by "Keep for review" on a later one** keeps the
   screenshot with the first fill listed too: the first fill's record was written when it was
   decided, and the flag is raised by the later decision.
 - **A confirm with keep that races a delete of the same capture** (`DELETE /api/ib/vision-reviews/:id`
   while the confirm is in flight) can leave a record with no picture until the next start, when the
-  sweep removes it. The list keys on kept images, so the record is never shown.
+  sweep removes it. The list keys on kept images, so the record is never shown. Changed by #184 (IB
+  wave 1): the decision locks the image row first and, when a discard committed before it, writes no
+  record, so none is left to sweep.
 - **A decision that asks to keep when the image row is already gone** writes its record and the keep
-  update matches nothing; the record is removed by the next sweep.
+  update matches nothing; the record is removed by the next sweep. Changed by #184 (IB wave 1): a
+  decision whose image row is gone writes neither the record nor the keep; the decision itself
+  stands.
 - **A fee set by the owner on a row whose fee was read is `fee_overridden` only for a confirm**; a
   reject records no final values and no override.
 - **`isIbEdited` calls a row with `detected_at` set and a null read value edited**, except a null

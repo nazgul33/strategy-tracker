@@ -1,4 +1,4 @@
-import { eq, and, count, sql } from 'drizzle-orm'
+import { eq, and, count, inArray, sql } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db } from './db-type'
 import type { IbPendingRepo, IbPendingStatus, NewIbVisionReview } from '../domain/ib/repo-types'
@@ -16,8 +16,15 @@ function checkReview(runId: number, id: number, review: NewIbVisionReview) {
   }
 }
 
-/** The frozen record of a decision and, when asked, the keep flag of its screenshot: inside the decision's transaction, after the flip matched. */
+/**
+ * The frozen record of a decision and, when asked, the keep flag of its screenshot: inside the decision's transaction, after the flip matched.
+ * The screenshot's row is locked first, as `ibVisionReviewRepo.discard` locks it first, so a decision racing a discard of the same screenshot
+ * waits for it. When the row is gone (a discard committed first, or it was never stored) there is no picture to record: neither the record nor the keep is written, and
+ * the decision itself (the flip, the fill, the closing) stands.
+ */
 async function freeze(tx: Tx, review: NewIbVisionReview, keep: boolean) {
+  const [image] = await tx.select({ keep: s.captureImages.keep }).from(s.captureImages).where(eq(s.captureImages.captureId, review.captureId)).limit(1).for('update')
+  if (image === undefined) return
   await tx.insert(s.ibVisionReviews).values(review)
   if (keep) await tx.update(s.captureImages).set({ keep: true }).where(eq(s.captureImages.captureId, review.captureId))
 }
@@ -82,6 +89,11 @@ export function getIbPendingRepo(db: Db): IbPendingRepo {
       if (items.length === 0) return []
       try {
         return await db.transaction(async (tx) => {
+          // Every screenshot of the batch is locked once, in ascending capture id, so two presses on other runs that share screenshots
+          // cannot wait for each other in opposite orders; `freeze` then finds its row already locked by this transaction.
+          const captureIds = [...new Set(items.map((i) => i.review.captureId))]
+          await tx.select({ captureId: s.captureImages.captureId }).from(s.captureImages)
+            .where(inArray(s.captureImages.captureId, captureIds)).orderBy(s.captureImages.captureId).for('update')
           const ids: number[] = []
           for (const { id, fill, review } of items) {
             const [res] = await tx.update(s.ibPendingFills).set({ status: 'confirmed' }).where(pendingWhere(runId, id))

@@ -1,12 +1,13 @@
 // The state a plan was computed from: the figures, the assumed splits, the provisional and blocked notes and the warnings. Shared by a
-// daily-log entry and a simulated day; `title` replaces the heading.
+// daily-log entry and a simulated day; `title` replaces the heading and `simulated` leaves out the provisional note, whose Telegram
+// resend does not exist for a simulated day.
 import type { IbLogStateDto } from '../../api.ib.types';
 import { centsUsd, priceUsd } from '../../format';
 import { useT } from '../../i18n';
 import { assumedSplitTexts } from './ibEntryText';
 import { blockedText, modeText, ppmPercent, refSourceText, warningText } from './ibText';
 
-export function IbLogState({ state: s, title }: { state: IbLogStateDto; title?: string }) {
+export function IbLogState({ state: s, title, simulated }: { state: IbLogStateDto; title?: string; simulated?: boolean }) {
   const t = useT();
   const reverse = s.mode === 'reverse';
   const items: [string, string | number][] = [
@@ -43,7 +44,7 @@ export function IbLogState({ state: s, title }: { state: IbLogStateDto; title?: 
           ))}
         </div>
       )}
-      {s.provisional && <p className="text-sm text-warning">{t('ib.provisional')}</p>}
+      {s.provisional && !simulated && <p className="text-sm text-warning">{t('ib.provisional')}</p>}
       {s.blocked !== null && <p className="text-sm">{blockedText(t, s.blocked, s.waitingClose ?? null)}</p>}
       {s.warnings.length > 0 && (
         <ul className="list-disc space-y-1 pl-5 text-sm text-warning">

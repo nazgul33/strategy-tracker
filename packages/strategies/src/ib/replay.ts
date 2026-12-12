@@ -31,10 +31,17 @@ export function ibCloseAt(close: IbClose, priceSplits: readonly IbPriceSplit[], 
   return roundDiv(close.close * top, bottom)
 }
 
+const PPM = 1_000_000n
+
 function isHeld(holds: readonly IbHold[], d: ISODate): boolean {
   return holds.some((h) => h.fromDate <= d && (h.toDate === null || d < h.toDate))
 }
 
+/**
+ * The books, T and mode on the `target` morning, replayed from the cycle's first morning.
+ * Throws a RangeError when `target` is before that morning, or when it is not a trading day, unless the cycle
+ * ended on an earlier morning: the walk stops there and answers `cycle-ended` for that morning.
+ */
 export function ibReplay(i: {
   cycle: IbCycleParams
   fills: readonly IbFill[]
@@ -89,11 +96,11 @@ export function ibReplay(i: {
     }
 
     let kind: IbDayKind = 'reverse'
-    const line = reverseExitAbove(books.avg, cycle.volatilityPpm).num
+    const exit = reverseExitAbove(books.avg, cycle.volatilityPpm)
     const overT = cmpTenths(t, above) > 0
     if (mode === 'reverse') {
-      const below = lastClose === null || lastClose * 1_000_000n < line
-      const short = lastClose !== null && lastClose * (1_000_000n + BigInt(cycle.costPpm)) > BigInt(books.cashCents) * 100n * 1_000_000n
+      const below = lastClose === null || lastClose * exit.den < exit.num
+      const short = lastClose !== null && lastClose * (PPM + BigInt(cycle.costPpm)) > BigInt(books.cashCents) * 100n * PPM
       if (below || short || overT) {
         reverseDay++
       } else {
@@ -103,7 +110,7 @@ export function ibReplay(i: {
         reverseReason = null
       }
     } else {
-      const byPrice = onPrice && lastClose !== null && lastClose * 1_000_000n < line
+      const byPrice = onPrice && lastClose !== null && lastClose * exit.den < exit.num
       if (overT || byPrice) {
         mode = 'reverse'
         reverseDay = 1

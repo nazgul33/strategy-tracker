@@ -3,7 +3,7 @@ import type { ISODate } from '@st/core'
 import { ibAssumeDay } from '@st/strategies/infinite-buying'
 import { closeBefore } from './candle-check'
 import { dayPrices, judgeDay } from './day-judgement'
-import type { IbLoadRepos } from './load'
+import { closesFromOf, type IbLoadRepos } from './load'
 import type { IbDayExpected } from './pending-labels'
 import type { IbRunRow } from './repo-types'
 import { sentOrdersOf } from './sent-orders'
@@ -23,13 +23,17 @@ export async function loadDaysExpected(run: IbRunRow, dates: readonly ISODate[],
   const days = [...new Set(dates)].sort()
   const out = new Map<ISODate, IbDayExpected>()
   if (days.length === 0) return out
-  const [sentRows, stored, splits, corrections, bars] = await Promise.all([
+  const [sentRows, splits, corrections, bars] = await Promise.all([
     repos.ibDayLogRepo.sentForDates(run.id, days),
-    repos.priceHistoryRepo.listForTicker(run.ticker, addDays(days[0]!, -10)),
     repos.priceSplitRepo.listForTicker(run.ticker),
     repos.ibCorrectionRepo.listForRun(run.id),
     repos.priceBarRepo.barsOn(run.ticker, days),
   ])
+  // The closes are read from 20 days before `assume_from` (the first cycle's start, for a run created after migration 0023), where `loadIbParts`
+  // reads them from, so the previous close of a day is the one `earlyDaysOf` finds. A run with a null `assume_from` reads all of them.
+  const from = closesFromOf(run.assumeFrom ?? undefined)
+  const tenBefore = addDays(days[0]!, -10)
+  const stored = await repos.priceHistoryRepo.listForTicker(run.ticker, from !== undefined && from > tenBefore ? tenBefore : from)
   const closes = new Map(stored.map((r) => [r.tradeDate, r]))
   const sent = new Map(sentOrdersOf(sentRows).map((d) => [d.tradeDate, d]))
   const priceSplits = priceSplitsOf(splits, corrections, closedOnOf(run))

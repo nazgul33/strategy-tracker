@@ -16,7 +16,8 @@ function Orders({ title, orders, testId, emptyKey }: { title: string; orders: Ib
   );
 }
 
-export function IbLogCheckResult({ entry, check }: { entry: IbLogDto; check: IbLogCheckDto }) {
+/** `loggedShown`: the entry above shows its logged orders already, so the comparison gives only the orders now. */
+export function IbLogCheckResult({ entry, check, loggedShown = false }: { entry: IbLogDto; check: IbLogCheckDto; loggedShown?: boolean }) {
   const t = useT();
   const assumedNow = assumedSplitTexts(t, check.now.assumedSplits);
   if (check.same) {
@@ -56,8 +57,8 @@ export function IbLogCheckResult({ entry, check }: { entry: IbLogDto; check: IbL
       {check.ordersChanged && (
         <section className="space-y-3">
           <p className="text-sm">{t('ib.logOrdersChanged')}</p>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Orders title={t('ib.logLoggedOrders')} orders={entry.orders} testId="ibCheckLogged" emptyKey="ib.logNoOrders" />
+          <div className={loggedShown ? undefined : 'grid gap-4 lg:grid-cols-2'}>
+            {!loggedShown && <Orders title={t('ib.logLoggedOrders')} orders={entry.orders} testId="ibCheckLogged" emptyKey="ib.logNoOrders" />}
             <div className="space-y-2">
               <Orders title={t('ib.logNowOrders')} orders={check.now.orders} testId="ibCheckNow" emptyKey="ib.logNoOrdersNow" />
               {assumedNow.length > 0 && (

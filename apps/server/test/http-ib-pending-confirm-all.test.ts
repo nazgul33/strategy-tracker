@@ -2,10 +2,11 @@ import { describe, test, expect, spyOn } from 'bun:test'
 import { createRun, json } from './http-fakes'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS } from './ib-assumed-fixture'
 import { WED_AM, assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
+import { ZEROS as CONFIRM_ALL_ZEROS, foreignPending } from './ib-pending-confirm-fixture'
 
 const NOT_FOUND = { status: 404, body: { error: 'not found' } }
 const CHATS = ['42', '43']
-const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false, delivered: false }
+const ZEROS = { ...CONFIRM_ALL_ZEROS, resent: false, delivered: false }
 
 /** 100 shares booked; Monday's close of $30.00 fills the main buy and the average buy of 12 (assumed); Tuesday fills nothing. Wednesday's plan is final. */
 async function twoBuys(over: Parameters<typeof assumedHttp>[1] = { allowedChatIds: CHATS }) {
@@ -118,7 +119,7 @@ describe('scoping and authentication', () => {
     const vr = (await s.req('POST', '/api/vr/runs', { name: 'vr', ticker: 'SOXL', cashCents: 1_000_000 })).body.id as number
     for (const rid of [mr, vr, 'abc', 999_999]) expect(await s.req('POST', `/api/ib/runs/${rid}/pending/confirm-all`)).toEqual(NOT_FOUND)
     const other = (await s.req('POST', '/api/ib/runs', { name: 'other', ticker: 'SOXL', poolCents: 200_000 })).body.id as number
-    const [foreign] = await s.f.repos.ibPendingRepo.insertMany([{ runId: other, captureId: 9, side: 'buy', shares: 1, price: 10_000n, fee: 0, filledOn: A_DAY, dateRead: true, dupPrice: null, orderPrice: null }])
+    const [foreign] = await s.f.repos.ibPendingRepo.insertMany([foreignPending(other, A_DAY)])
     expect((await s.req('POST', s.all)).body).toMatchObject(ZEROS)
     expect((await s.f.repos.ibPendingRepo.get(other, foreign!))!.status).toBe('pending')
   })

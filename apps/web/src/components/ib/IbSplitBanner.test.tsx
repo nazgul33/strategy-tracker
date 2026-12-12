@@ -2,6 +2,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbAssumedSplitDto } from '../../api.ib.types';
+import { lookup } from '../../i18n/catalog';
 import { inputByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
@@ -155,6 +156,36 @@ describe('IbSplitBanner', () => {
     await h.clickId(`ibSplitAsAssumed-${DAY}`);
     expect(alertText()).toBe('That split is already answered. Take the answer back first.');
     expect(changed).toBe(0);
+  });
+
+  describe('two assumed splits', () => {
+    const EARLIER = '2026-12-03';
+    const mountTwo = () => mount([IB_ASSUMED_SPLIT, { ...IB_ASSUMED_SPLIT, effectiveOn: EARLIER }]);
+
+    it('every button is named with its split date, so no two share a name', async () => {
+      await mountTwo();
+      const names = [...container.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent);
+      expect(new Set(names).size).toBe(names.length);
+      expect(byId(`ibSplitAsAssumed-${EARLIER}`)!.getAttribute('aria-label')).toBe(`Split as assumed ${EARLIER}`);
+      expect(byId(`ibSplitNo-${DAY}`)!.getAttribute('aria-label')).toBe(`No split ${DAY}`);
+    });
+
+    it('the name is a catalog template, so each language orders label and date itself', () => {
+      expect(lookup('en', 'ib.splitAssumed.named', { label: 'No split', date: EARLIER })).toBe(`No split ${EARLIER}`);
+      expect(lookup('ko', 'ib.splitAssumed.named', { label: lookup('ko', 'ib.splitAssumed.confirm'), date: EARLIER })).toBe(`가정대로 분할 ${EARLIER}`);
+    });
+
+    it('a refusal shows under the split it answered, not under the banner title', async () => {
+      post.status = 422;
+      post.json = { error: 'ib-split-answered' };
+      await mountTwo();
+      await h.clickId(`ibSplitAsAssumed-${EARLIER}`);
+      const alert = document.querySelector('[role="alert"]')!;
+      expect(alert.textContent).toBe('That split is already answered. Take the answer back first.');
+      expect(byId(`ibSplitBlock-${EARLIER}`)!.contains(alert)).toBe(true);
+      expect(byId(`ibSplitBlock-${DAY}`)!.contains(alert)).toBe(false);
+      expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    });
   });
 
   it('a refusal is gone once nothing is assumed, and does not come back with a later split', async () => {

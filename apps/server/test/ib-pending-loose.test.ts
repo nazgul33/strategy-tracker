@@ -3,9 +3,8 @@ import { listIbPending } from '../src/domain/ib/pending'
 import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { settleAsAssumed, settleByHand } from '../src/domain/ib/settle'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS } from './ib-assumed-fixture'
-import { confirmSetup, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { confirmSetup, ZEROS, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
-const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null }
 
 /** 100 shares booked; 12-07's orders are main 12 and average 12, and its close of $30.00 fills both. */
 async function bothBuys(): Promise<ConfirmSetup> {

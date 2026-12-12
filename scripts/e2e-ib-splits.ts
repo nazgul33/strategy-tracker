@@ -14,6 +14,7 @@ import { t } from '../packages/telegram/src/i18n'
 import { renderSplitRecorded } from '../packages/telegram/src/splits'
 import { makeIbActions } from '../apps/server/src/wire/ib-actions'
 import { jsonOf } from './e2e-ctx'
+import { morning } from './e2e-ib-assumed-kit'
 import { D, NAME, TICKER, head, px, usd, type IbKit } from './e2e-ib-kit'
 
 type Later = { effectiveOn: ISODate; ratioNum: number; ratioDen: number; afterClose: boolean }
@@ -24,12 +25,11 @@ const figures = (d: any): string => JSON.stringify([d.books, { ...d.plan, assume
 const closesOf = async (k: IbKit): Promise<string> => [...(await k.stored())].map(([date, close]) => `${date} ${close}`).join(', ')
 const splitRows = async (k: IbKit) => (await k.repos.priceSplitRepo.listForTicker(TICKER)).map((s) => `${s.effectiveOn} ${s.numerator}:${s.denominator} ${s.source}`)
 
-/** Runs the job of `day` at `hhmm` and returns its counts and the new messages about IBTQ. */
+/** The job of `day` at `hhmm` (`morning` of e2e-ib-assumed-kit.ts: its counts and the new messages about IBTQ); no pass of these steps fails for a run. */
 async function pass(k: IbKit, day: ISODate, hhmm = '04:30') {
-  k.clock(day, hhmm)
-  const before = k.texts().length
-  const counts: any = await k.job(day)
-  return { counts, msgs: k.texts().slice(before) }
+  const res = await morning(k, day, false, hhmm)
+  k.c.ok(res.counts.failed === 0, `${day} ${hhmm}: the job failed for no run: ${JSON.stringify(res.counts)}`)
+  return res
 }
 
 /** A morning with nothing special: the job sends the orders of `day`. */

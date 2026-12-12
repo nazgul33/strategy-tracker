@@ -5,6 +5,9 @@ import { TICKER_LOCK_TRIES, withTickerLocks } from '../src/domain/ib/ticker-lock
 import type { IbRunRow } from '../src/domain/ib/repo-types'
 import { makeIbFakes } from './ib-fakes'
 
+// The locks are promise chains: a macrotask turn lets every queued step that can run, run.
+const tick = () => new Promise<void>((r) => setImmediate(r))
+
 const newRun = (ticker: string, name: string) => ({ ...defaultIbSettings(ticker, 2_000_000), ticker, name, costPpm: 0, startDate: '2026-11-01' })
 
 /** The fakes' run repository, with `onList` called before each list answers (a test adds runs there). */
@@ -32,15 +35,23 @@ describe('withTickerLocks', () => {
     const events: string[] = []
     let open!: () => void
     const gate = new Promise<void>((r) => { open = r })
-    const held = withTickerLocks('TQQQ', [900], repos, async () => { events.push('fn'); await gate; events.push('done') })
-    await new Promise((r) => setTimeout(r, 5))
+    const inside: Promise<void>[] = []
+    const held = withTickerLocks('TQQQ', [900], repos, async () => {
+      events.push('fn')
+      // taken from inside fn: queued behind fn's own hold of both locks
+      inside.push(withRunLock(a, async () => { events.push('inside a') }), withRunLock(900, async () => { events.push('inside extra') }))
+      await gate
+      events.push('done')
+    })
+    await tick()
+    expect(events).toEqual(['fn'])
     const waiters = [withRunLock(a, async () => { events.push('a') }), withRunLock(900, async () => { events.push('extra') })]
-    await new Promise((r) => setTimeout(r, 5))
+    await tick()
     expect(events).toEqual(['fn'])
     open()
-    await Promise.all([held, ...waiters])
+    await Promise.all([held, ...inside, ...waiters])
     expect(events.slice(0, 2)).toEqual(['fn', 'done'])
-    expect(events.slice(2).sort()).toEqual(['a', 'extra'])
+    expect(events.slice(2).sort()).toEqual(['a', 'extra', 'inside a', 'inside extra'])
   })
 
   test('the locks are let go when fn throws', async () => {

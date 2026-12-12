@@ -108,7 +108,7 @@ What the plan, its reviews and the execution added:
   - Line 843 ("Evening close job: stores the day's closing price for every active or paused run's ticker (…; no message, except the notice for a stock split …)"): the evening job also covers the ticker of an IB run closed that day (its close day), and the 19:00 run now sends one line when a close of the day is still missing, so "no message" is no longer true.
   - Line 841 ("Morning pipeline: digest with buy/sell LOCs, forced sells, notices"): silent on the 07:30 catch-up, which now re-checks yesterday's close of every held ticker (paused-only ones and a closed IB run's close day too) and sends one line when a recent close is still missing, and one final line per ticker whose close never came for five trading days.
   - Every close request now also stores the missing finished days of its ten-session answer; the README does not say so anywhere. The dashboard's note names the 17:00, 18:00 and 19:00 runs and the morning jobs.
-- **Hygiene**: `docs/superpowers/followups/2026-11-27-runs-dashboard-followups.md` still lists "The standing note names 17:00 only" as open; G9's decision 12 resolved it (see above).
+- **Hygiene**: `docs/superpowers/followups/2026-11-27-runs-dashboard-followups.md` marks "The standing note names 17:00 only" as "changed by G9" (resolved by decision 12; see above), like its four lines under "Closes and the evening job".
 
 ## Measured
 

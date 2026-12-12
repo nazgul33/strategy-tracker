@@ -32,6 +32,10 @@ describe('IbLogState', () => {
     await act(async () => root.render(d(IbLogState, { state })));
     return (elementByTestId('ibLogState').textContent ?? '').replace(/\s+/g, '');
   };
+  const renderWhole = async (state: IbLogStateDto, simulated?: boolean) => {
+    await act(async () => root.render(d(IbLogState, { state, simulated })));
+    return container.textContent ?? '';
+  };
 
   beforeEach(() => {
     container = document.createElement('div');
@@ -52,5 +56,11 @@ describe('IbLogState', () => {
     const unit = await render(IB_LOG.state);
     expect(unit).toContain('Unit$500.00');
     expect(unit).not.toContain('Dailybudget');
+  });
+
+  it('a provisional state says so, except in a simulated day, which has no Telegram resend to promise', async () => {
+    const state = { ...IB_LOG.state, provisional: true };
+    expect(await renderWhole(state)).toContain('Provisional:');
+    expect(await renderWhole(state, true)).not.toContain('Provisional:');
   });
 });

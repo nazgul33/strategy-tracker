@@ -6,7 +6,7 @@ Main code: `apps/server/src/http/routes/captures.ts`, `apps/web/src/components/f
 ## `POST /api/captures`: the web upload
 A multipart upload of one file, `image`, with exactly one of the form fields `runId` (a positive id) or `strategy` (`mr`, `vr` or `ib`). The checks, in order: 503 `vision-not-configured` (no vision URL or model at start); 413 `image-too-large` for a declared `Content-Length` over 8 MB plus 64 KB; 400 `invalid-body` for a body that is not one image with exactly one valid target (neither, both, a second `strategy`, any other value); 415 `unsupported-image` for a type other than JPEG, PNG, WebP and GIF; 413 `image-too-large` for a file over 8 MB; then the routing, whose throw is 500 `capture-failed`; a first event `unknown-run` is 404 `no-run`; otherwise 200 `{ events }` (prices as strings). Nothing is booked here: fills wait on the strategy's Pending page as for a Telegram photo. A reverse proxy in front of the app must allow 255 seconds per request and bodies of at least 9 MB.
 - Code: `apps/server/src/http/routes/captures.ts` (`capturesRouter`, `declaredTooLarge`, `MAX_UPLOAD_BODY_BYTES`), `apps/server/src/domain/capture-image.ts` (`ALLOWED_MIMES`, `MAX_IMAGE_BYTES`)
-- Tests: `apps/server/test/http-captures.test.ts`
+- Tests: `apps/server/test/http-captures.test.ts`, `apps/server/test/http-captures-routing.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-24-web-screenshot-upload-design.md`
 
 ## The upload popup

@@ -9,9 +9,11 @@
  *              a buy of an order the app never sent (not expected), the main buy read a second time at another price (a possible duplicate, marked
  *              at intake), a fill dated the day before the run began (no orders were sent that day) and a fill with no date read (it takes today,
  *              whose orders were sent this morning and have no close yet: not checked).
- *   Today      a second screenshot with the main and the average order of this morning, read a few cents under their prices: the main fill is
- *              corrected (its price), confirmed and kept, the average fill is rejected without keep. Both are decided, so nothing of it waits; the
- *              Vision review page lists it. A fill dated today counts from tomorrow's morning, so the plan of today does not change.
+ *   Today      a second screenshot with the main and the average order of this morning, read a few cents under their prices, a fill read with no
+ *              date and the ladder order of this morning: the main fill is corrected (its price), confirmed and kept, the average fill and the
+ *              undated one are rejected; the ladder fill is left waiting, and its "read" columns are emptied, as for a row stored before migration
+ *              `0026`. The Vision review page lists the three decided fills (the undated one with no date read). A fill dated today counts from
+ *              tomorrow's morning, so the plan of today does not change.
  */
 import { prevTradingDay } from '../packages/calendar/src/index'
 import { parseUsd } from '../packages/core/src/money'
@@ -67,22 +69,26 @@ export async function storyG(s: Shared): Promise<Made> {
   closeStory(st)
   return {
     id: st.id, name: st.name, ticker: st.ticker, label: 'G',
-    look: `Pending tab: 8 screenshot rows (as expected x2 with a take-profit, differs, not expected x2, no orders, not checked, already booked); the possible duplicates and the undated row stay out of Confirm all; Vision review: one kept screenshot`,
+    look: `Pending tab: 9 screenshot rows (as expected x2 with a take-profit, differs, not expected x2, no orders, not checked x2, already booked); the possible duplicates and the undated row stay out of Confirm all; Vision review: one kept screenshot, with a sibling of it still waiting`,
   }
 }
 
 /** The kept screenshot: through the real routes, as the owner does it on the Pending tab. */
 async function keptScreenshot(st: Story, orders: Wire[]): Promise<void> {
-  const [main, average] = [find(orders, 'main'), find(orders, 'average')]
+  const [main, average, ladder] = [find(orders, 'main'), find(orders, 'average'), find(orders, 'ladder')]
   // Read 7 cents under each order's price; one share each, so the fills are not twins of the undated row (three shares at 40.00).
   const read = (o: Wire): VisionFill => ({ side: o.side, ticker: DEMO_G, shares: o.shares, price: usdS(price(o) - 7n * TICK), date: st.s.today, orderPrice: usdS(o.price!) })
-  const events = await st.s.upload(st.id, 'demo-g-kept', [read(main), read(average)])
+  // A fill read with no date (two shares, so it is no twin of the other undated row) and the ladder order, read at its price, which stays waiting.
+  const undated: VisionFill = { side: 'buy', ticker: DEMO_G, shares: 2, price: '39.00' }
+  const events = await st.s.upload(st.id, 'demo-g-kept', [read(main), read(average), undated, { ...read(ladder), price: usdS(ladder.price!) }])
   const outcome = events[0]?.outcome
-  check(events.length === 1 && outcome.waiting === 2 && outcome.dropped === 0 && outcome.possibleDuplicates === 0 && outcome.labels['not-checked'] === 2,
-    `${DEMO_G}: the kept screenshot leaves 2 rows waiting, both for orders whose day has no close yet: ${JSON.stringify(events)}`)
+  check(events.length === 1 && outcome.waiting === 4 && outcome.dropped === 0 && outcome.possibleDuplicates === 0 && outcome.labels['not-checked'] === 4,
+    `${DEMO_G}: the kept screenshot leaves 4 rows waiting, all for orders whose day has no close yet: ${JSON.stringify(events)}`)
   const rows: any[] = await st.k.get(`/ib/runs/${st.id}/pending`)
-  const [mainRow, averageRow] = [main, average].map((o) => rows.find((r) => r.orderPrice === o.price && r.filledOn === st.s.today))
-  check(mainRow?.order?.kind === 'main' && averageRow?.order?.kind === 'average' && mainRow.edited === false, `${DEMO_G}: the two rows name the main and the average order`)
+  const [mainRow, averageRow, ladderRow] = [main, average, ladder].map((o) => rows.find((r) => r.orderPrice === o.price && r.filledOn === st.s.today))
+  const undatedRow = rows.find((r) => r.dateRead === false && r.shares === 2)
+  check(mainRow?.order?.kind === 'main' && averageRow?.order?.kind === 'average' && ladderRow?.order?.kind === 'ladder' && mainRow.edited === false && undatedRow !== undefined,
+    `${DEMO_G}: the rows name the main, the average and the ladder order, and one fill has no date read`)
   const edit = { side: 'buy', shares: main.shares, price: usdS(price(main) - 12n * TICK), filledOn: st.s.today }
   check((await st.k.send('PUT', `/ib/runs/${st.id}/pending/${mainRow.id}`, edit)).status === 204, `${DEMO_G}: the price of the main row corrected to ${edit.price} -> 204`)
   const seen = { label: mainRow.label, kind: mainRow.order.kind, marked: mainRow.dupPrice !== null }
@@ -90,6 +96,14 @@ async function keptScreenshot(st: Story, orders: Wire[]): Promise<void> {
   check(confirmed.status === 201, `${DEMO_G}: the corrected main fill confirmed with keepImage -> 201 (got ${confirmed.status})`)
   const rejected = await st.k.send('POST', `/ib/runs/${st.id}/pending/${averageRow.id}/reject`, { keepImage: false })
   check(rejected.status === 204, `${DEMO_G}: the average fill rejected without keep -> 204 (got ${rejected.status})`)
+  // The undated fill is rejected with keep, so that its record (no date read) stays on the Vision review page.
+  const noDate = await st.k.send('POST', `/ib/runs/${st.id}/pending/${undatedRow.id}/reject`, { keepImage: true })
+  check(noDate.status === 204, `${DEMO_G}: the fill with no date read rejected with keep -> 204 (got ${noDate.status})`)
+  // The ladder row is left waiting, as a row stored before migration 0026 is: none of what was read is remembered.
+  await st.s.db.$client.query(
+    'UPDATE ib_pending_fills SET detected_side = NULL, detected_shares = NULL, detected_price = NULL, detected_fee = NULL, detected_filled_on = NULL, detected_at = NULL WHERE id = ?',
+    [ladderRow.id],
+  )
 }
 
 const zero = () => ({ 'as-expected': 0, differs: 0, 'already-booked': 0, 'not-expected': 0, 'no-orders': 0, 'not-checked': 0 })
@@ -101,8 +115,8 @@ export async function verifyScreenshots(s: Shared, g: Made, get: (path: string) 
   const rows: any[] = await get(`/ib/runs/${g.id}/pending`)
   const by = (label: string) => rows.filter((r) => r.label === label)
   const counts = Object.fromEntries(Object.keys(zero()).map((l) => [l, by(l).length]))
-  check(rows.length === 8 && JSON.stringify(counts) === JSON.stringify({ 'as-expected': 2, differs: 1, 'already-booked': 1, 'not-expected': 2, 'no-orders': 1, 'not-checked': 1 }),
-    `G: eight rows wait: ${JSON.stringify(counts)}`)
+  check(rows.length === 9 && JSON.stringify(counts) === JSON.stringify({ 'as-expected': 2, differs: 1, 'already-booked': 1, 'not-expected': 2, 'no-orders': 1, 'not-checked': 2 }),
+    `G: nine rows wait: ${JSON.stringify(counts)}`)
   check(rows.every((r) => r.hasImage === true), 'G: every row still has its screenshot')
 
   const asExpected = by('as-expected')
@@ -116,19 +130,25 @@ export async function verifyScreenshots(s: Shared, g: Made, get: (path: string) 
   check(twin.dupPrice === mainRow.price && twin.orderPrice === mainRow.orderPrice && twin.price !== mainRow.price, "G: the main fill read twice is marked at intake, citing the first one's price")
   const none = by('no-orders')[0]
   check(none.order === null && none.filledOn < d.cycle.startDate && none.dateRead === true, 'G: a fill of the day before the run began has no orders')
-  const undated = by('not-checked')[0]
-  check(undated.dateRead === false && undated.filledOn === s.today, `G: the fill with no date read took today (${s.today}); today's orders have no close yet: not checked`)
+  const undated = by('not-checked').find((r) => r.dateRead === false)
+  check(undated.filledOn === s.today && by('not-checked').length === 2, `G: the fill with no date read took today (${s.today}); today's orders have no close yet: not checked`)
+  const ladderToday = by('not-checked').find((r) => r.dateRead === true)
+  check(ladderToday.order.kind === 'ladder' && ladderToday.filledOn === s.today && ladderToday.edited === false && ladderToday.hasImage === true,
+    "G: the ladder fill of the kept screenshot still waits, never edited (its read values were emptied, as for a row stored before migration 0026)")
   const booked = by('already-booked')[0]
   check(booked.filledOn === wed && booked.order.kind === 'main' && booked.dupPrice !== null,
     `G: the fill of ${wed}, booked as assumed since, is already booked and marked as a possible duplicate`)
   // Today's orders have no close yet, so the app cannot tie the main fill confirmed from the kept screenshot to one sent order: it is loose, and marks the waiting buy of its day.
-  check(rows.filter((r) => r.dupPrice !== null).length === 3 && undated.dupPrice !== null, 'G: three rows carry a mark: the twin, the already booked one and the undated one (today has a booked fill that no close ties to an order)')
+  check(rows.filter((r) => r.dupPrice !== null).length === 4 && undated.dupPrice !== null && ladderToday.dupPrice !== null, 'G: four rows carry a mark: the twin, the already booked one, the undated one and the waiting ladder fill (today has a booked fill that no close ties to an order)')
+
+  const [older] = (await s.db.$client.query("SELECT id FROM ib_pending_fills WHERE run_id = ? AND status = 'pending' AND detected_at IS NULL AND detected_price IS NULL", [g.id])) as unknown as [{ id: number }[]]
+  check(older.length === 1 && older[0]!.id === ladderToday.id, `G: one waiting row remembers nothing of the read, as a row stored before migration 0026: the ladder fill #${ladderToday.id}`)
 
   const fills: any[] = await get(`/ib/runs/${g.id}/fills`)
   check(fills.length === 3 && fills.some((f) => f.filledOn === wed && f.source === 'assumed' && f.orderKind === 'main') && fills.some((f) => f.filledOn === s.today && f.source === 'capture' && f.orderKind === 'main'),
     `G: ${wed} is booked as assumed, ${s.P(3)} by typed fills, and today's main fill was confirmed from the kept screenshot`)
-  check(d.waitingCount === 8 && d.pendingCount === 1 && d.plan.assumedDays.filter((x: any) => x.open).map((x: any) => x.date).join() === fri && d.sent === 'same' && listed.waitingCount === 8,
-    `G: the run page counts 8 waiting and 1 open day (${fri}), the runs list 8; the orders sent are the plan's`)
+  check(d.waitingCount === 9 && d.pendingCount === 1 && d.plan.assumedDays.filter((x: any) => x.open).map((x: any) => x.date).join() === fri && d.sent === 'same' && listed.waitingCount === 9,
+    `G: the run page counts 9 waiting and 1 open day (${fri}), the runs list 9; the orders sent are the plan's`)
   await verifyKept(s, g, get, raw)
 }
 
@@ -136,11 +156,13 @@ export async function verifyScreenshots(s: Shared, g: Made, get: (path: string) 
 async function verifyKept(s: Shared, g: Made, get: (path: string) => Promise<any>, raw: (path: string) => Promise<Response>): Promise<void> {
   const { entries } = await get('/ib/vision-reviews')
   const entry = entries[0]
-  check(entries.length === 1 && entry.runId === g.id && entry.ticker === DEMO_G && entry.fills.length === 2, `G: GET /api/ib/vision-reviews lists one screenshot, of run ${g.id}, with both fills`)
+  check(entries.length === 1 && entry.runId === g.id && entry.ticker === DEMO_G && entry.fills.length === 3, `G: GET /api/ib/vision-reviews lists one screenshot, of run ${g.id}, with its three decided fills`)
   const [first, second] = entry.fills
   check(first.outcome === 'confirmed' && first.edited === true && first.detected.price !== first.final.price && first.final.filledOn === s.today,
     `G: the first fill is confirmed and edited (read ${first.detected.price}, booked ${first.final.price}, myriadths)`)
   check(second.outcome === 'rejected' && second.edited === false && second.final === null, 'G: the second fill is rejected, not edited')
+  const third = entry.fills[2]
+  check(third.outcome === 'rejected' && third.detected.filledOn === null && third.detected.shares === 2 && third.final === null, 'G: the third fill, read with no date, is rejected and its record has no date read')
   const image = await raw(`/captures/${entry.captureId}/image`)
   check(image.status === 200 && (image.headers.get('content-type') ?? '').startsWith('image/') && entry.mime === image.headers.get('content-type'), `G: the image route serves the kept screenshot (${image.headers.get('content-type')})`)
   const sent = Buffer.from(await image.arrayBuffer())

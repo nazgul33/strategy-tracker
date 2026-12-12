@@ -30,3 +30,13 @@ test('POST /api/ib/sims with reverseOnPrice true stores it in the settings; a st
   expect(s.f.ibSim.sims[0]!.settings.reverseOnPrice).toBe(true)
   expect((await s.req('GET', '/api/ib/sims/1')).body.settings.reverseOnPrice).toBe(true)
 })
+
+test('reverseOnPrice is absent from the settings when the box is not sent, and false is stored as false when it is sent unchecked', async () => {
+  const s = await simHttp()
+  expect((await s.req('POST', '/api/ib/sims', s.form())).body).toEqual({ id: 1 })
+  expect((await s.req('POST', '/api/ib/sims', s.form({ reverseOnPrice: false }))).body).toEqual({ id: 2 })
+  expect('reverseOnPrice' in s.f.ibSim.sims[0]!.settings).toBe(false)
+  expect('reverseOnPrice' in (await s.req('GET', '/api/ib/sims/1')).body.settings).toBe(false)
+  expect(s.f.ibSim.sims[1]!.settings.reverseOnPrice).toBe(false)
+  expect((await s.req('GET', '/api/ib/sims/2')).body.settings.reverseOnPrice).toBe(false)
+})

@@ -100,10 +100,10 @@ const orderDayIsToday = (deps: DayDeps): boolean => {
   return orderDay(now) === now.today
 }
 
-/** The pass's step: `finalizeReference` for each distinct ticker of the active runs of `runs` that is not in `pending`, one after the other. */
+/** The pass's step: `finalizeReference` for each distinct ticker (`normTicker`) of the active runs of `runs` that is not in `pending` (normalized tickers), one after the other. */
 export async function finalizePass(deps: DayDeps, runs: readonly IbRunRow[], pending: ReadonlySet<string>): Promise<number> {
   let sent = 0
-  for (const ticker of new Set(runs.filter((r) => r.status === 'active').map((r) => r.ticker))) {
+  for (const ticker of new Set(runs.filter((r) => r.status === 'active').map((r) => normTicker(r.ticker)))) {
     if (!pending.has(ticker)) sent += await finalizeReference(deps, ticker, runs)
   }
   return sent

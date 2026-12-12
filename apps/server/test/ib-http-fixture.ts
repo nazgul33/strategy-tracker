@@ -25,12 +25,17 @@ export async function newIbRun(s: IbSetup, body: Record<string, unknown> = {}): 
   return res.body.id as number
 }
 
-/** Every daily log row of the run, newest id first, read through the cycle view's routes. */
+const DAYS_PAGE = 100
+
+/** Every daily log row of the run, newest id first, read through the cycle view's routes (the days of a cycle in pages of `DAYS_PAGE`). */
 export async function listIbLog(req: IbSetup['req'], runId: number): Promise<any[]> {
   const rows: any[] = []
   for (const cycle of (await req('GET', `/api/ib/runs/${runId}/cycles`)).body) {
-    const { days } = (await req('GET', `/api/ib/runs/${runId}/cycles/${cycle.seq}/days?limit=100`)).body
-    for (const day of days) rows.push(...(await req('GET', `/api/ib/runs/${runId}/cycles/${cycle.seq}/days/${day.date}`)).body.rows)
+    for (let offset = 0, total = 1; offset < total; offset += DAYS_PAGE) {
+      const { days, total: all } = (await req('GET', `/api/ib/runs/${runId}/cycles/${cycle.seq}/days?offset=${offset}&limit=${DAYS_PAGE}`)).body
+      total = all
+      for (const day of days) rows.push(...(await req('GET', `/api/ib/runs/${runId}/cycles/${cycle.seq}/days/${day.date}`)).body.rows)
+    }
   }
   return rows.sort((a, b) => b.id - a.id)
 }

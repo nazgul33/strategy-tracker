@@ -114,6 +114,11 @@ describe('ib replay', () => {
     expect(() => run([], '2026-12-06', { cycle: c })).toThrow(RangeError)
     expect(() => run([], '2026-12-06')).toThrow(RangeError)
   })
+  test('a target that is not a trading day throws, unless the cycle ended on an earlier morning', () => {
+    const ended = [buy(9, 110_000n, '2026-12-07'), sell(9, 120_000n, '2026-12-08')]
+    expect(run(ended, '2026-12-12')).toMatchObject({ kind: 'cycle-ended', date: '2026-12-09' })
+    expect(() => run([buy(9, 110_000n, '2026-12-07')], '2026-12-12')).toThrow(RangeError)
+  })
   test('prevCloses holds at most five closes, oldest first', () => {
     const days = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15']
     const closes = days.map((d, k) => close(d, BigInt(100_000 + k * 1_000)))

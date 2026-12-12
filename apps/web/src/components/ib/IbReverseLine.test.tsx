@@ -116,6 +116,17 @@ describe('IbReverseLine', () => {
     expect(takeBack()).toBeNull();
   });
 
+  it('closed: a pending price-box change is named without the button', async () => {
+    await mount({ ...SET, pending: { ...SET.pending!, onPrice: true } }, true);
+    expect(byId('ibReverseLine')!.textContent).toBe('Reverse mode above T 17.4 (from 2027-03-15: 18.0, price trigger on)');
+    expect(takeBack()).toBeNull();
+    await mount({ ...SET, onPrice: true, pending: { ...SET.pending!, onPrice: false } }, true);
+    expect(byId('ibReverseLine')!.textContent).toBe(
+      'Reverse mode above T 17.4 or on a close below average × (1 − accepted volatility range) (from 2027-03-15: 18.0, price trigger off)',
+    );
+    expect(takeBack()).toBeNull();
+  });
+
   it('is worded in Korean', async () => {
     await mount(SET, false, 'ko');
     expect(byId('ibReverseLine')!.textContent).toBe('리버스 모드 시작: T 17.4 초과 (2027-03-15부터 18.0, 되돌리기)');

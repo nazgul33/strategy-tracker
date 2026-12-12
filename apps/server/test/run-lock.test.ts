@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { withRunLock, withRunLocks } from '../src/domain/run-lock'
 
-const tick = () => new Promise<void>((r) => setTimeout(r, 5))
+// The locks are promise chains: a macrotask turn lets every queued step that can run, run.
+const tick = () => new Promise<void>((r) => setImmediate(r))
 
 function gate() {
   let open!: () => void
@@ -10,6 +11,18 @@ function gate() {
 }
 
 describe('withRunLocks', () => {
+  test('every lock is held inside fn: a taker of each id queued from inside fn has not run when fn returns', async () => {
+    const ran: number[] = []
+    const queued: Promise<void>[] = []
+    await withRunLocks([5, 3], async () => {
+      for (const id of [3, 5]) queued.push(withRunLock(id, async () => { ran.push(id) }))
+      await tick()
+      expect(ran).toEqual([])
+    })
+    await Promise.all(queued)
+    expect(ran.sort()).toEqual([3, 5])
+  })
+
   test('withRunLocks holds every lock while fn runs: a withRunLock of each id waits until fn returns', async () => {
     const g = gate()
     const events: string[] = []

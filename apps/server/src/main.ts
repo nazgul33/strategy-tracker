@@ -168,12 +168,15 @@ async function main(): Promise<void> {
   afterSplitAnswer.ready(makeAfterSplitAnswer(dayDeps))
   const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`))
   // A start-up on a trading day between 04:30 and the cutoff runs the IB pass at once; HTTP is served meanwhile (the pass never rejects).
-  // After it, whatever it answered, the orders that changed while the server was down are sent again (neither rejects).
+  // After it, whatever it answered or if it throws, the orders that changed while the server was down are sent again (neither should reject; a throw is logged).
   const logJob = (m: string): void => console.log(`[jobs] ${m}`)
   void (async () => {
-    await runIbStartupPass(dayDeps, logJob)
-    await runIbStartupResend(dayDeps, logJob)
-  })()
+    try {
+      await runIbStartupPass(dayDeps, logJob)
+    } finally {
+      await runIbStartupResend(dayDeps, logJob)
+    }
+  })().catch((e) => console.error('[main] IB start-up failed:', e))
 
   const app = createApp({
     repos,

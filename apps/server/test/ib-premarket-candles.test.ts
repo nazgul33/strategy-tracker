@@ -89,8 +89,13 @@ describe('the candle job stores the day\'s reference price from the 04:00 candle
     await gateReached // the pass has logged its provisional orders and holds their message
     s.candle(101_000n)
     s.at('04:33')
+    // The step stores the price without waiting for the pass; the gate is the insert itself, not a timer.
+    let stored!: () => void
+    const storedRef = new Promise<void>((r) => { stored = r })
+    const insertIfAbsent = s.f.repos.ibRefPriceRepo.insertIfAbsent.bind(s.f.repos.ibRefPriceRepo)
+    s.f.repos.ibRefPriceRepo.insertIfAbsent = async (row) => { const inserted = await insertIfAbsent(row); stored(); return inserted }
     const step = referenceAfterCandles(s.deps, STORED, yes)
-    await new Promise((r) => setTimeout(r, 20))
+    await storedRef
     expect(s.f.ib.refs).toEqual([REF])
     expect(s.sent).toHaveLength(0)
     release()

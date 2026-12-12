@@ -4,6 +4,8 @@ import { ApiError, call, type Http } from './api.call';
 
 export type DashboardStrategy = 'mean-reversion' | 'value-rebalancing' | 'infinite-buying';
 
+const STRATEGIES: readonly DashboardStrategy[] = ['mean-reversion', 'value-rebalancing', 'infinite-buying'];
+
 export interface DashboardRowDto {
   id: number;
   name: string;
@@ -51,7 +53,13 @@ function isDashboard(body: unknown): body is DashboardDto {
   return (
     Array.isArray(groups) &&
     groups.length === 3 &&
-    groups.every((g) => typeof g === 'object' && g !== null && Array.isArray((g as { runs?: unknown }).runs))
+    groups.every(
+      (g) =>
+        typeof g === 'object' &&
+        g !== null &&
+        STRATEGIES.includes((g as { strategy?: DashboardStrategy }).strategy as DashboardStrategy) &&
+        Array.isArray((g as { runs?: unknown }).runs),
+    )
   );
 }
 

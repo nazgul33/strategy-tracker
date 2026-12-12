@@ -8,20 +8,24 @@
  *
  * It makes a scratch database st_measure_<random> on that server, applies the migrations, seeds the run (`measure-ib-routes-seed.ts`: the
  * simulator's own 731-day result stored through the real repositories), calls the routes through the real Hono app in this process (one warm-up,
- * then 5 timed calls each) and always drops the scratch database again; no other database is touched.
+ * then 5 timed calls each) and always drops the scratch database again; no other database is touched. The routes are timed twice: on the run
+ * with one log row a day, then after `RESENDS_PER_DAY` `resend` rows more on every day (copies of the day's `morning` row, a minute apart).
  */
 import os from 'node:os'
 import { prevTradingDay } from '../packages/calendar/src/index'
 import { getDb, closeDb, applyMigrations } from '../apps/server/src/db/client'
 import { getRepos } from '../apps/server/src/db/repos'
 import { createApp, type HttpDeps } from '../apps/server/src/http/app'
+import { IB_ENGINE_VERSION } from '../packages/strategies/src/ib/types'
 import { simulateIb } from '../apps/server/src/sim/ib-sim'
-import { nyInstant } from '../apps/server/src/sim/ib-sim-prices'
+import { nyInstant, sentMoment } from '../apps/server/src/sim/ib-sim-prices'
 import { buildStory, COST_PPM, seedRun, TICKER, TRADING_DAYS } from './measure-ib-routes-seed'
 
 const PASSWORD = 'measure-password'
 const BAR_MS = 500
 const TIMED_CALLS = 5
+/** The second shape: this many `resend` rows on every day, next to its `morning` row (the first shape has one row a day). */
+const RESENDS_PER_DAY = 10
 
 async function main(): Promise<void> {
   const parentUrl = process.env.TEST_DATABASE_URL ?? ''
@@ -121,28 +125,48 @@ async function main(): Promise<void> {
       { label: 'POST settings, no key, no flip (context)', run: () => call('POST', `/ib/runs/${runId}/settings`, base) },
     ]
 
-    const results: { label: string; min: number; max: number }[] = []
-    for (const row of rows) {
-      const ok = (res: Response) => res.status === 200 || res.status === 204
-      const warm = await row.run()
-      if (!ok(warm)) throw new Error(`${row.label}: ${warm.status} ${await warm.text()}`)
-      const ms: number[] = []
-      for (let i = 0; i < TIMED_CALLS; i++) {
-        const t0 = process.hrtime.bigint()
-        const res = await row.run()
-        await res.clone().arrayBuffer()
-        ms.push(Number((process.hrtime.bigint() - t0) / 1_000_000n))
-        if (!ok(res)) throw new Error(`${row.label}: ${res.status} ${await res.text()}`)
-        await row.verify?.(res)
+    const timeRows = async (): Promise<{ label: string; min: number; max: number }[]> => {
+      const results: { label: string; min: number; max: number }[] = []
+      for (const row of rows) {
+        const ok = (res: Response) => res.status === 200 || res.status === 204
+        const warm = await row.run()
+        if (!ok(warm)) throw new Error(`${row.label}: ${warm.status} ${await warm.text()}`)
+        const ms: number[] = []
+        for (let i = 0; i < TIMED_CALLS; i++) {
+          const t0 = process.hrtime.bigint()
+          const res = await row.run()
+          await res.clone().arrayBuffer()
+          ms.push(Number((process.hrtime.bigint() - t0) / 1_000_000n))
+          if (!ok(res)) throw new Error(`${row.label}: ${res.status} ${await res.text()}`)
+          await row.verify?.(res)
+        }
+        results.push({ label: row.label, min: Math.min(...ms), max: Math.max(...ms) })
       }
-      results.push({ label: row.label, min: Math.min(...ms), max: Math.max(...ms) })
+      return results
     }
+    const results = await timeRows()
+
+    // The same routes on a run with many `resend` rows a day: each is a copy of the day's `morning` row (the orders stay the day's own).
+    // They are inserted after every morning row, so log ids do not rise with the trade date; that does not change the timings.
+    for (const d of sim.days) {
+      for (let i = 1; i <= RESENDS_PER_DAY; i++) {
+        await repos.ibDayLogRepo.insert({
+          runId, tradeDate: d.date, kind: 'resend', stateJson: d.stateJson, ordersJson: d.ordersJson, explainJson: d.explainJson, engineVersion: IB_ENGINE_VERSION,
+          at: sentMoment(d.date, d.candles) + 60 * i,
+        })
+      }
+    }
+    const crowded = await timeRows()
 
     const count = async (sql: string): Promise<number> => Number(((await db.$client.query(sql)) as [any[], unknown])[0][0].n)
     const [versionRows] = (await db.$client.query('SELECT VERSION() AS v')) as [any[], unknown]
-    console.log(`\nroute | min ms | max ms | over ${BAR_MS} ms`)
-    for (const r of results) console.log(`${r.label} | ${r.min} | ${r.max} | ${r.max > BAR_MS ? 'OVER' : 'no'}`)
-    console.log(`\nover the bar: ${results.filter((r) => r.max > BAR_MS).map((r) => r.label).join('; ') || 'none'}`)
+    const table = (heading: string, list: { label: string; min: number; max: number }[]): void => {
+      console.log(`\n${heading}\nroute | min ms | max ms | over ${BAR_MS} ms`)
+      for (const r of list) console.log(`${r.label} | ${r.min} | ${r.max} | ${r.max > BAR_MS ? 'OVER' : 'no'}`)
+      console.log(`over the bar: ${list.filter((r) => r.max > BAR_MS).map((r) => r.label).join('; ') || 'none'}`)
+    }
+    table('one log row a day', results)
+    table(`${RESENDS_PER_DAY} resend rows a day more (${await count(`SELECT COUNT(*) AS n FROM ib_day_logs WHERE run_id = ${runId}`)} log rows)`, crowded)
     console.log(`\ntrading days: ${TRADING_DAYS} (D ${orderDay}, sim days ${sim.days.length}, the last three before D not settled: from ${prevTradingDay(prevTradingDay(prevTradingDay(orderDay)))})`)
     const reverse = sim.days.map((d) => d.kind === 'reverse')
     const stretches = reverse.filter((r, i) => r && !reverse[i - 1]).length

@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'bun:test'
+import { describe, expect, it, spyOn } from 'bun:test'
 import { ibAssumeDay } from '@st/strategies/infinite-buying'
+import { closeBefore } from '../src/domain/ib/candle-check'
 import { orderDto } from '../src/domain/ib/order-wire'
 import { loadDaysExpected } from '../src/domain/ib/pending-days'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, assumedSetup, order } from './ib-assumed-fixture'
+import { candlesKit } from './ib-candles-fixture'
 
 type Setup = Awaited<ReturnType<typeof assumedSetup>>
 const read = async (s: Setup, dates: string[]) => loadDaysExpected((await s.f.repos.ibRunRepo.get(s.runId))!, dates, s.f.repos)
@@ -122,6 +124,27 @@ describe('what a day expected', () => {
     expect((await read(s, [A_DAY])).get(A_DAY)).toEqual({ date: A_DAY, rows: null, checked: false, close: null, high: null, orders: DAY_ORDERS,
       judgement: { order: DAY_ORDERS[3], outcome: 'uncertain', place: null, seen: null },
     })
+  })
+
+  it('the previous close is the newest one stored before the day, however long ago: the candles are checked against it as `earlyDaysOf` checks them', async () => {
+    const s = await assumedSetup()
+    const k = candlesKit(s.f, s.runId, A_TICKER)
+    await s.sent(A_DAY, DAY_ORDERS)
+    // 25 days before the order day, with no close between: beyond a 10-day look-back, inside the parts' read.
+    await s.close('2026-11-12', 310_000n)
+    k.candle(A_DAY, '10:00', 'regular', 465_000n)
+    const log = spyOn(console, 'log').mockImplementation(() => {})
+    let day
+    try {
+      day = (await read(s, [A_DAY])).get(A_DAY)!
+      expect(log.mock.calls).toEqual([["[ib-candles] dropped TQQQ 2026-12-07 (before): previous close of 2026-11-12 31.0000, a candle's close 46.5000; judged without candles"]])
+    } finally {
+      log.mockRestore()
+    }
+    expect(day).toMatchObject({ checked: false, close: null })
+    expect(day.judgement).toMatchObject({ outcome: 'uncertain', seen: null })
+    const parts = await s.partsAt(A_DAY)
+    expect(closeBefore(parts.closes, A_DAY)).toEqual({ date: '2026-11-12', close: 310_000n })
   })
 
   it('days are read together, once each; no dates give an empty answer', async () => {

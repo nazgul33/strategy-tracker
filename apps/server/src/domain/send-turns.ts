@@ -21,7 +21,7 @@ const realTimer: TurnTimer = {
 
 const tails = new WeakMap<object, Map<number, Promise<void>>>()
 
-/** Call inside the run lock right after the row is written. `scope`: the repositories object (every sender passes the one object). */
+/** Call inside the run lock right after the row is written. `scope`: the day-log repository (every sender passes `repos.ibDayLogRepo`, which a copy of the repositories object shares). */
 export function takeSendTurn(scope: object, runId: number, timer: TurnTimer = realTimer): SendTurn {
   let runs = tails.get(scope)
   if (!runs) {

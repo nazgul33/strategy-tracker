@@ -42,9 +42,12 @@ export function ibExplain(x: IbTrace): IbExplainStep[] {
     const line = reverseExitAbove(m.books.avg, cycle.volatilityPpm)
     const standard = (cycle.splits - 1) * 10
     const above = m.reverseAboveTenths ?? standard
-    const entered: Record<string, string | number> = { on: m.reverseEnteredOn ?? '', reason: m.reverseReason ?? '', day: m.reverseDay }
-    if (m.reverseReason === 't' && above !== standard) entered.above = tenthsText(above)
-    add('reverse-entered', entered)
+    // Without the day and the reason the line would read blank, so it is left out.
+    if (m.reverseEnteredOn !== null && m.reverseReason !== null) {
+      const entered: Record<string, string | number> = { on: m.reverseEnteredOn, reason: m.reverseReason, day: m.reverseDay }
+      if (m.reverseReason === 't' && above !== standard) entered.above = tenthsText(above)
+      add('reverse-entered', entered)
+    }
     add('reverse-stay-test', {
       lastClose: usd(m.lastClose),
       line: formatUsd(roundDiv(line.num, line.den)),

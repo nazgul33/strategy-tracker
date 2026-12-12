@@ -4,15 +4,15 @@ import { ingestIbCapture } from '../src/domain/ib/capture'
 import { listIbPending } from '../src/domain/ib/pending'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS, assumedSetup, order } from './ib-assumed-fixture'
 import { fakeRepos } from './booking-fakes'
+import { ZERO_LABELS } from './capture-route-ib-fixture'
 import { decideReject } from './ib-review-fixture'
 import { nyNow } from './ny-now-fixture'
 
 const TODAY = A_NEXT
 const img = (n: number) => ({ base64: Buffer.from(`ib-screenshot-${n}`).toString('base64'), mime: 'image/png' })
 const fill = (over: Partial<RawFill> = {}): RawFill => ({ side: 'buy', ticker: A_TICKER, shares: 12, price: '31.02', date: A_DAY, ...over })
-const ZERO = { 'as-expected': 0, differs: 0, 'already-booked': 0, 'not-expected': 0, 'no-orders': 0, 'not-checked': 0 }
-const counts = (waiting: number, dropped: number, possibleDuplicates = 0, labels: Partial<typeof ZERO> = {}) =>
-  ({ waiting, dropped, possibleDuplicates, labels: { ...ZERO, ...labels } })
+const counts = (waiting: number, dropped: number, possibleDuplicates = 0, labels: Partial<typeof ZERO_LABELS> = {}) =>
+  ({ waiting, dropped, possibleDuplicates, labels: { ...ZERO_LABELS, ...labels } })
 
 async function setup() {
   const s = await assumedSetup()

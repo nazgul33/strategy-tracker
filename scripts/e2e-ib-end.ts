@@ -31,7 +31,7 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   const day9: any = await k.job(D(9))
   const msgs9 = k.texts().slice(sentBefore)
   const post = k.at(D(9))
-  c.ok(day9.sent === 1 && day9.paused === 0 && msgs9.length === 1 && msgs9[0]!.includes(head(D(9), 1)) && k.extras.length === 1, `day 9: the split is recorded and answered, so the job sends the orders, with no button: ${JSON.stringify(day9)}`)
+  c.ok(day9.sent === 1 && day9.paused === 0 && day9.failed === 0 && msgs9.length === 1 && msgs9[0]!.includes(head(D(9), 1)) && k.extras.length === 1, `day 9: the split is recorded and answered, so the job sends the orders, with no button: ${JSON.stringify(day9)}`)
   c.ok(k.normalLines(D(9), false).every((l) => msgs9[0]!.includes(l)), `the message has the orders of the doubled position: ${k.normalLines(D(9), false).join(' | ')}`)
   const settled = (await k.detail()).plan
   c.ok(settled.provisional === false && settled.ref.source === 'premarket' && settled.ref.price === usd(k.PRE[D(9)]!).toString() && settled.assumedSplits.length === 0, 'the detail is final, at the pre-market price, with nothing assumed')
@@ -70,7 +70,7 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   const big = roundDiv(r10 * 1_100_000n, 100_000_000n) * 100n
   const unit2 = (BigInt(pool2) * 100n) / BigInt(SPLITS)
   const n2 = unit2 / big
-  c.ok(opened.sent === 1 && openMsgs.length === 1 && openMsgs[0]!.includes(head(D(10), 2)) && openMsgs[0]!.includes(row('buy', 'loc', 'main', n2, big)), `day 10: a first-buy message for cycle 2, ${n2} sh @ ${px(big)}`)
+  c.ok(opened.sent === 1 && opened.failed === 0 && openMsgs.length === 1 && openMsgs[0]!.includes(head(D(10), 2)) && openMsgs[0]!.includes(row('buy', 'loc', 'main', n2, big)), `day 10: a first-buy message for cycle 2, ${n2} sh @ ${px(big)}`)
   const cycles = (await k.get(`${runs}/cycles`)) as any[]
   c.ok(cycles.length === 2 && cycles[0].seq === 2 && cycles[0].startDate === D(10) && cycles[0].poolCents === pool2 && cycles[0].surplusCents === surplus2 && cycles[0].splits === SPLITS && cycles[0].ended === false
     && cycles[1].seq === 1 && cycles[1].ended === true && cycles[1].endDate === D(9), `GET /cycles: cycle 2 from ${D(10)} with pool ${pool2}c and surplus ${surplus2}c; cycle 1 ended ${D(9)}`)
@@ -107,9 +107,9 @@ export async function checkIbEnd(k: IbKit): Promise<void> {
   const quietBefore = k.texts().length
   const quiet: any = await k.job(D(15))
   const quietLog = (await k.log()).filter((e) => e.tradeDate === D(15))
-  c.ok(quiet.paused === 1 && quiet.sent === 0 && k.texts().length === quietBefore, 'day 15: the job sends nothing for the paused run')
+  c.ok(quiet.paused === 1 && quiet.sent === 0 && quiet.failed === 0 && k.texts().length === quietBefore, 'day 15: the job sends nothing for the paused run')
   const again: any = await k.job(D(15))
-  c.ok(quietLog.length === 1 && quietLog[0].kind === 'paused' && again.paused === 1 && (await k.log()).filter((e) => e.tradeDate === D(15)).length === 1, 'and writes one paused row, also after a second pass')
+  c.ok(quietLog.length === 1 && quietLog[0].kind === 'paused' && again.paused === 1 && again.failed === 0 && (await k.log()).filter((e) => e.tradeDate === D(15)).length === 1, 'and writes one paused row, also after a second pass')
   k.clock(D(15), '10:00')
   const blocked = await k.send('POST', `${runs}/resend`, {})
   c.ok(blocked.status === 409 && (await jsonOf(blocked)).error === 'ib-nothing-to-send', 'POST /resend for a paused run -> 409 ib-nothing-to-send')

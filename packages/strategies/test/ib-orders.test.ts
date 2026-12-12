@@ -137,6 +137,21 @@ describe('ib orders: ladder and remarks', () => {
   })
 })
 
+describe('ib orders: the edge of the acceptance range', () => {
+  const edge = { ...S, takeProfitPpm: 200_000, acceptancePpm: 250_000 }
+  const takeProfit = (ref: bigint) => sellsOf(soxl(ref, edge).orders).find((o) => o.kind === 'take-profit')!
+  const lowest = (ref: bigint) => buysOf(soxl(ref, edge).orders).filter((o) => o.kind === 'ladder').at(-1)!
+
+  test('a sell priced exactly at the top of the range is not marked; one a myriadth over it is', () => {
+    expect(takeProfit(584_320n)).toMatchObject({ price: 730_400n, remarks: [] })
+    expect(takeProfit(584_319n)).toMatchObject({ price: 730_400n, remarks: ['above-range'] })
+  })
+  test('a buy priced exactly at the bottom of the range is not marked; one a myriadth under it is', () => {
+    expect(lowest(606_000n)).toMatchObject({ price: 454_500n, remarks: [] })
+    expect(lowest(606_001n)).toMatchObject({ price: 454_500n, remarks: ['below-range'] })
+  })
+})
+
 describe('ib orders: other days and references', () => {
   test('held and cycle-ended mornings give no orders', () => {
     for (const kind of ['held', 'cycle-ended'] as const) {

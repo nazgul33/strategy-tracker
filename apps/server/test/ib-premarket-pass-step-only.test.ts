@@ -11,8 +11,10 @@ describe('inside a pass only the step before the loop stores the day\'s price', 
   test('a price that appears after the step is not stored by the loop: both runs go out provisional and the next pass\'s step replaces both once', async () => {
     const s = await premarketSetup()
     const b = await addIbRun(s.f, 'TQQQ', 'T2')
-    // The first request of the 04:30 pass (the step's) finds no price; every later request finds one.
-    Object.defineProperty(s.price, 'value', { get: () => (s.preCalls.length <= 1 ? null : 101_000n), configurable: true })
+    // The step of the 04:30 pass finds no price, and so does a loop that asks for the first run (the old loop did); the request for the second run of
+    // that loop, and every request of the 05:00 pass, finds one: with the old loop the second run would go out final, so the run itself fails.
+    let later = false
+    Object.defineProperty(s.price, 'value', { get: () => (later || s.preCalls.length > 2 ? 101_000n : null), configurable: true })
 
     expect(await s.pass('04:30')).toEqual({ ...NONE, sent: 2 })
     expect(s.preCalls).toHaveLength(1)
@@ -23,6 +25,7 @@ describe('inside a pass only the step before the loop stores the day\'s price', 
     expect(lastState(s.f, b).provisional).toBe(true)
     expect(s.sent).toHaveLength(2)
 
+    later = true
     expect(await s.pass('05:00')).toEqual(NONE)
     expect(s.f.ib.refs).toEqual([{ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 101_000n, source: 'premarket' }])
     expect(s.sent).toHaveLength(4)

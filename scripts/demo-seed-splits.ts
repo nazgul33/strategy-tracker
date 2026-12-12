@@ -1,6 +1,6 @@
 /**
  * The runs and states of the demo seed that show the candle health and the split calendar (see demo-seed.ts): H, an IB run blocked by a listed
- * split; I, an early take-profit seen by a candle; and the states: DEMOX held for changed prices, DEMOY failing, a refused calendar read.
+ * split; I, an early take-profit seen by a candle; J, a take-profit filled after the close, seen by a post-market candle and booked; and the states: DEMOX held for changed prices, DEMOY failing, a refused calendar read.
  * The provider is fake, so the candles, holds and outcomes are stored through the repositories, not fetched.
  */
 import { addDays, type ISODate } from '../packages/calendar/src/index'
@@ -11,7 +11,7 @@ import { SPLIT_CALENDAR_REFUSAL, judgeRead, readRefusal, type RefusalState } fro
 import { etTime } from '../apps/server/src/wire/deps'
 import { runIbMorning } from '../apps/server/src/pipeline/ib-day'
 import {
-  check, closeStory, createRun, find, firstBuy, mainOnly, openStory, playDay, price, sentOn, type Made, type Shared,
+  bookAssumed, check, closeOf, closeStory, createRun, find, firstBuy, mainOnly, morningOf, openStory, playDay, price, prices, sentOn, TICK, usdS, type Made, type Shared,
 } from './demo-seed-kit'
 import { ibRunLog } from './ib-run-log'
 
@@ -81,6 +81,46 @@ export async function storyI(s: Shared): Promise<Made> {
   return { id: st.id, name: st.name, ticker: st.ticker, label: 'I', look: 'Run page: the early take-profit, assumed, seen by the 05:00 pre-market candle; Settings: DEMOI has 3 candles' }
 }
 
+// ---- J: a take-profit filled after the close ------------------------------------------------------------------------------------------
+export async function storyJ(s: Shared): Promise<Made> {
+  const st = openStory(s, 'DEMOJ', 'J: take-profit after the close')
+  await createRun(st, s.P(4))
+  await playDay(st, s.P(4), firstBuy)
+  await bookAssumed(st, s.P(4))
+  for (const n of [3, 2]) {
+    await playDay(st, s.P(n), mainOnly)
+    await bookAssumed(st, s.P(n))
+  }
+  // Friday: the close is 0.50 under the main row and the regular session's high stays 0.30 over the close, under the take-profit; only the
+  // 16:00 post-market candle reaches the take-profit, so its limit sell is judged filled after the close. The owner types it.
+  const fri = s.P(1)
+  // The orders of that day are stamped with the story's clock, so that the 16:00 candle comes after them (the kit's job stamps the real time).
+  st.pre[fri] = st.closes[s.P(2)]!
+  st.k.clock(fri, '04:30')
+  const counts: any = await runIbMorning({ ...st.k.deps(fri), now: () => s.http.now!() }, { kind: 'early' })
+  check(counts.sent === 1, `DEMOJ ${fri}: the 04:30 job sent the run's orders (${JSON.stringify(counts)})`)
+  const orders = await sentOn(st, fri)
+  const main = price(find(orders, 'main'))
+  await closeOf(st, fri, prices(main - 50n * TICK, main - 20n * TICK))
+  const tp = price(find(orders, 'take-profit'))
+  const close = parseUsd(st.closes[fri]!)
+  const bars = [candle(fri, '15:30', 'regular', close, close + 30n * TICK), candle(fri, '16:00', 'post', close, tp + 100n)]
+  await s.repos.priceBarRepo.tickers.ensure('DEMOJ', 'run')
+  if ((await s.repos.priceBarRepo.store('DEMOJ', '30m', bars, s.today, '')) !== 'stored') throw new Error('DEMOJ: the candles were not stored')
+  const view = (await st.k.detail()).plan.assumedDays.find((x: any) => x.date === fri)
+  const filled = (view?.rows ?? []).filter((r: any) => r.outcome === 'filled')
+  check(filled.some((r: any) => r.kind === 'take-profit' && r.place === 'after-close' && r.seen?.session === 'post'), `DEMOJ ${fri}: the take-profit is assumed filled after the close, seen by the post-market candle`)
+  // The sell goes first, typed as the take-profit with the "after the close" box, then the buy at the close.
+  for (const r of [...filled.filter((x: any) => x.side === 'sell'), ...filled.filter((x: any) => x.side === 'buy')]) {
+    const body = { side: r.side, shares: r.shares, price: usdS(r.fillPrice), filledOn: fri, ...(r.kind === 'take-profit' ? { orderKind: 'take-profit', afterClose: true } : {}) }
+    const res = await st.k.send('POST', `/ib/runs/${st.id}/fills`, body)
+    check(res.status === 201, `DEMOJ ${fri}: typed ${r.side} ${r.shares} sh @ ${usdS(r.fillPrice)}${r.kind === 'take-profit' ? ' after the close' : ''} -> 201`)
+  }
+  await morningOf(st, s.today)
+  closeStory(st)
+  return { id: st.id, name: st.name, ticker: st.ticker, label: 'J', look: `Fills tab: the take-profit sell of ${fri} is placed after the close; the 16:00 post-market candle reached its price` }
+}
+
 // ---- the states: a held ticker, a failing ticker, a refused calendar ------------------------------------------------------------------
 export async function seedStates(s: Shared): Promise<void> {
   const { priceBarRepo, settingsRepo } = s.repos
@@ -102,7 +142,7 @@ export async function seedStates(s: Shared): Promise<void> {
   await settingsRepo.set(SPLIT_CALENDAR_REFUSAL, JSON.stringify(state))
 }
 
-// ---- the checks of this module: twelve ------------------------------------------------------------------------------------------------
+// ---- the checks of this module: thirteen ------------------------------------------------------------------------------------------------
 export async function verifySplits(s: Shared, made: Made[]): Promise<void> {
   const get = async (path: string): Promise<any> => {
     const res = await s.c.req('GET', path, undefined, s.c.token)
@@ -110,7 +150,9 @@ export async function verifySplits(s: Shared, made: Made[]): Promise<void> {
     return res.json()
   }
   const run = (label: string): Made => made.find((m) => m.label === label)!
-  const [h, i] = [run('H'), run('I')]
+  const [h, i, j] = [run('H'), run('I'), run('J')]
+  const fills = (await get(`/ib/runs/${j.id}/fills`)) as any[]
+  const sale = fills.find((f) => f.side === 'sell')
   const board = await get('/split-calendar')
   const entry = (ticker: string): any => board.entries.find((e: any) => e.ticker === ticker)
   const dh = await get(`/ib/runs/${h.id}`)
@@ -128,6 +170,7 @@ export async function verifySplits(s: Shared, made: Made[]): Promise<void> {
   check(early?.why === 'assumed' && early.seen.session === 'pre' && early.seen.at === nyInstant(s.today, '05:00').toISOString(),
     `DEMOI: the early take-profit is assumed, seen by the 05:00 pre-market candle: ${JSON.stringify(early?.seen)}`)
   check((row('DEMOI')?.state === 'backfilling' || row('DEMOI')?.state === 'ok') && row('DEMOI').count30m === 3, `DEMOI: the status route lists 3 candles, ${row('DEMOI')?.state}`)
+  check(fills.filter((f) => f.side === 'sell').length === 1 && sale.dayPart === 'after-close' && sale.filledOn === s.P(1), `DEMOJ: the one sell is the take-profit of ${s.P(1)}, placed after the close: ${JSON.stringify(sale)}`)
   check(row('DEMOX')?.state === 'terms-changed' && row('DEMOX').hold?.factorPpm === 2_000_000, `DEMOX: terms-changed with the hold's figures: ${JSON.stringify(row('DEMOX')?.hold)}`)
   check(board.decisions.some((d: any) => d.kind === 'prices-changed' && d.ticker === 'DEMOX'), "DEMOX: the board's decisions hold prices-changed")
   check(row('DEMOY')?.state === 'failing' && row('DEMOY').why === 'request-failed', `DEMOY: failing, request-failed: ${row('DEMOY')?.state} ${row('DEMOY')?.why}`)

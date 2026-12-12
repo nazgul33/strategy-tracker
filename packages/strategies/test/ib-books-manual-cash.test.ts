@@ -45,6 +45,16 @@ describe('a manual correction with cash', () => {
     expect(r).toMatchObject({ kind: 'cycle-ended', date: D2 })
   })
 
+  test('T keeps its value to the billionth: a T of 2/3 comes back as 0.666666667, rounded half up', () => {
+    const odd: IbCycleParams = { ...cycle, poolCents: 300_000 }
+    const fills = [buy(1, 10, 100_000n, D1)]
+    const before = ibBooks(odd, fills, [], D2).t
+    expect(before.num * 3n).toBe(before.den * 2n)
+    const after = ibBooks(odd, fills, [manual(1, D2, 10, 100_000n, 1_000)], D3)
+    expect(after.cashCents).toBe(291_000)
+    expect(after.t.num * 1_000_000_000n).toBe(666_666_667n * after.t.den)
+  })
+
   test('without cash reads as before: shares and average set, cash, T, realized and sells unchanged', () => {
     const fills = [buy(1, 100, 100_000n, D1)]
     const b = ibBooks(cycle, fills, [manual(1, D2, 99, 90_000n)], D3)
