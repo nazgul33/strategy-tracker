@@ -190,4 +190,14 @@ describe('GET /api/vr/runs/:id/fills', () => {
     await seedFill(s, other, 'buy', 1, 100_000n, 0, '2026-11-01')
     expect((await s.req('GET', s.url)).body).toEqual([])
   })
+
+  test('two concurrent sells of the whole position: one 201, one 422 vr-negative-shares', async () => {
+    const s = await withRun()
+    await seedFill(s, s.id, 'buy', 10, 451_500n, 0, '2026-11-01')
+    const sell = { ...BUY, side: 'sell', shares: 10 }
+    const results = await Promise.all([s.req('POST', s.url, sell), s.req('POST', s.url, sell)])
+    expect(results.map((r) => r.status).sort()).toEqual([201, 422])
+    expect(results.find((r) => r.status === 422)!.body).toEqual({ error: 'vr-negative-shares' })
+    expect(s.f.vr.fills).toHaveLength(2)
+  })
 })

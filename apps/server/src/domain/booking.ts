@@ -16,6 +16,7 @@ import { storeCaptureImage } from './capture-image'
 import type { FeeOverrideKind, FillSource, PendingDecisionPatch, RepoSurface } from './repo-types'
 import { requireOpenRun, requireRun } from './require-run'
 import { mrSplitGate } from './split-gate'
+import { sha256 } from './hash'
 
 // The conflict shape belongs to the dedup matcher, the order row to the sell
 // matcher and the repository surface to repo-types; re-exported here for the
@@ -28,14 +29,6 @@ export type { RepoSurface, PendingDecisionPatch, FillRow, LedgerRow } from './re
 export { confirmPendingFill, rejectPendingFill, type ConfirmOverrides } from './confirm-pending'
 // rollStale and cancelOrder live in order-ops (this file's size); re-exported for the same reason.
 export { rollStale, cancelOrder, CANCEL_REASONS } from './order-ops'
-
-export async function sha256(buf: Uint8Array): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', buf as any)
-  const bytes = new Uint8Array(digest)
-  let hex = ''
-  for (const b of bytes) hex += b.toString(16).padStart(2, '0')
-  return hex
-}
 
 export interface BookingDeps { repos: RepoSurface; today: ISODate }
 // Every function that books a fill takes a notifier, so the operator is always told about a cancelled leg or an ambiguous attribution.

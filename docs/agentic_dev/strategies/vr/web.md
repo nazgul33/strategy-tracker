@@ -26,7 +26,7 @@ The five settings are checked on the client in form order (`parseVrSettingsText`
 ## The run page
 `VrRunPage` has a header (name, ticker, status badge, trade cost and creation time) with the status buttons (`runActions`: an active run has Pause and Close, a paused one Resume and Close, a closed one none; Close asks `confirmClose` first; a failure is worded by `vrErr.*` under the header), "Upload screenshot" (any status; the upload dialog pinned to this run) and Settings. A run held for a split, or answered in the last 30 days, shows [the split hold banner](../../shared/run-split-holds-web.md#the-banner) under the header. Below come the summary, the ladders and the tabs Fills, Pending ("Pending {n}" with `vr.tabPendingCount` while rows wait), Cash, Cycles and Alerts (the run's notifications). Pressing a tab remounts its panel, which reads again, and reads the run again. What the page does when the upload dialog closes: [the upload popup](../../shared/capture-upload.md#the-upload-popup).
 - Code: `apps/web/src/pages/VrRun.tsx` (`VrRunPage`, `TABS`), `apps/web/src/viewmodels.ts` (`runActions`), `apps/web/src/components/RunPanels.tsx` (`NotificationsPanel`)
-- Tests: `apps/web/src/pages/VrRun.test.tsx`, `apps/web/src/pages/VrRunActions.test.tsx`, `apps/web/src/pages/VrRunUpload.test.tsx`
+- Tests: `apps/web/src/pages/VrRun.test.tsx`, `apps/web/src/pages/VrRunZone.test.tsx`, `apps/web/src/pages/VrRunActions.test.tsx`, `apps/web/src/pages/VrRunUpload.test.tsx`
 
 ## The summary and the ladders
 `VrSummary` shows the cycle line "Cycle {seq} · {start} – {end} · next cycle {next}" (`vr.cycleLine`; "No cycle yet." before cycle 1), then V, Band, "G · formula" (the cycle's, else the run's settings), Shares, Pool (in the warning tone below 0), Budget left "of {total}", Value "at {close} on {date}", Net invested, Profit and Average cost, and below them "The Pool is below zero. Check the cash movements against the broker." (`vr.poolNegative`) while the Pool is negative. `VrLadders` shows the first that holds: the buy instruction (`vr.buyInstruction`, or `vr.buyInstructionSmall` when it is 0 shares) when the detail carries one; `vr.buyInstructionPending` when the run holds no share and no close is stored; "The ladder starts with the next cycle." (`vr.ladderNextCycle`) with no cycle or a cycle that opened with no share; otherwise the Buy ladder and Sell ladder tables (shares and price per rung), each titled "{left} of {total} rungs left" (`vr.rungsLeft`), an empty side saying "No open rungs." (`vr.ladderEmpty`). The rules: [what is left of the ladder](method.md#what-is-left-of-the-ladder), [the buy instruction](method.md#the-buy-instruction).
@@ -44,7 +44,7 @@ The Cash tab lists the cash movements newest first: Date (with the "earlier cycl
 - Tests: `apps/web/src/components/vr/VrCashPanel.test.tsx`, `apps/web/src/components/vr/VrCashDialog.test.tsx`, `apps/web/src/components/vr/VrCashDialogChecks.test.tsx`
 
 ## The Cycles tab
-One row per cycle, newest first: Cycle, Dates (start – end), V (with the badge "V kept", hint `vr.vKeptHint`, when the formula gave 0 or less), Band, Opening shares, Opening Pool, Buy budget, Close (the close the roll used; empty for cycle 1), E and Deposit. "No cycle yet." before cycle 1.
+One row per cycle, newest first: Cycle, Dates (start – end), V (with the badge "V kept", hint `vr.vKeptHint`, when the formula gave 0 or less), Band, Opening shares, Opening Pool, Buy budget, Close (the close the roll used; shown as "—" for cycle 1, which has none), E ("—" for cycle 1) and Deposit. "No cycle yet." before cycle 1.
 - Code: `apps/web/src/components/vr/VrCyclesPanel.tsx` (`VrCyclesPanel`)
 - Tests: `apps/web/src/components/vr/VrCyclesPanel.test.tsx`
 
@@ -69,7 +69,7 @@ The upload dialog is shared (`docs/agentic_dev/shared/capture-upload.md`); a `vr
 - Tests: `apps/web/src/uploadlines.vr.test.ts`
 
 ## Error wording
-A server code is worded by `vrErr.<code>` when the catalog has it (`vr-name-taken`, `vr-negative-shares`, `vr-not-pending`, `vr-open-required`, `vr-too-large`, `fill-date-in-future`, `cash-date-in-future`, `invalid-side`, `invalid-shares`, `invalid-price`, `invalid-fee`, `invalid-date`, `invalid-amount`, `invalid-kind`, `invalid-note`), else by the generic request or server line with the code. A 422 is a refusal (nothing changed); any other failure leaves the server's data in doubt.
+A server code is worded by `vrErr.<code>` when the catalog has it (`vr-name-taken`, `vr-negative-shares`, `vr-not-pending`, `vr-open-required`, `vr-too-large`, `fill-date-in-future`, `cash-date-in-future`, `invalid-side`, `invalid-shares`, `invalid-price`, `invalid-fee`, `invalid-date`, `invalid-amount`, `invalid-kind`, `invalid-note`), then, for a split code (`split-held`, `split-answered`, ...), by `splitErr.<code>` (the same words on every screen), else by the generic request or server line with the code. `isRefusal` is true for a 422 or a split 409 (nothing changed); any other failure leaves the server's data in doubt.
 - Code: `apps/web/src/errortext.ts` (`errorText`, `isRefusal`)
 - Tests: `apps/web/src/components/vr/VrFillDialogErrors.test.tsx`
 

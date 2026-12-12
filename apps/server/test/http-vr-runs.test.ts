@@ -211,3 +211,15 @@ describe('an MR run or a malformed id', () => {
     }
   })
 })
+
+describe('an unexpected failure', () => {
+  test('a thrown handler answers JSON {error:\'internal\'} with 500', async () => {
+    const s = await vrSetup()
+    const id = await newVrRun(s)
+    s.f.repos.vrCycleRepo.latest = async () => { throw new Error('boom') }
+    const res = await s.app.request(`/api/vr/runs/${id}`, { headers: s.auth })
+    expect(res.status).toBe(500)
+    expect(res.headers.get('content-type')).toContain('application/json')
+    expect(await res.json()).toEqual({ error: 'internal' })
+  })
+})

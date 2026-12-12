@@ -1,7 +1,7 @@
 import type { ISODate } from '@st/core'
 import { centsFromUsd, parseUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
-import { sha256 } from '../booking'
+import { sha256 } from '../hash'
 import { claimCapture } from '../capture-claim'
 import { storeCaptureImage } from '../capture-image'
 import type { RepoSurface } from '../repo-types'

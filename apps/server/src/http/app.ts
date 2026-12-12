@@ -106,6 +106,10 @@ export function jsonBig(x: unknown): unknown {
 export function createApp(deps: HttpDeps): Hono {
   const app = new Hono()
   app.use('*', authMiddleware(deps.sessionSecret))
+  app.onError((e, c) => {
+    console.error('unhandled request error:', c.req.method, c.req.path, String(e))
+    return c.json({ error: 'internal' }, 500)
+  })
   app.post('/api/login', async (c) => {
     const body = await c.req.json().catch(() => ({}))
     if (!body || body.password !== deps.password) {
