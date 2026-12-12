@@ -43,7 +43,7 @@ export function UploadDialog({ target, onClose }: { target: UploadTarget; onClos
   const t = useT();
   const [refused, setRefused] = useState<UploadRefusal[]>([]);
   const [earlierWantedPending, setEarlierWantedPending] = useState(false);
-  const { phase, items, setItems, uploaded, stopping, start, stop, retry, reset } = useUploadBatch(target, () =>
+  const { phase, items, setItems, uploaded, stopping, retrying, start, stop, retry, reset } = useUploadBatch(target, () =>
     onClose({ uploaded: true, goToPending: false }),
   );
   const nextKey = useRef(0);
@@ -53,7 +53,7 @@ export function UploadDialog({ target, onClose }: { target: UploadTarget; onClos
   useEffect(() => {
     const panel = bodyRef.current?.closest<HTMLElement>('[data-modal-panel]');
     if (panel) keepFocusInPanel(panel);
-  }, [phase]);
+  }, [phase, retrying]);
 
   const add = useCallback((files: File[]) => {
     const accepted: UploadItem[] = [];
@@ -85,7 +85,7 @@ export function UploadDialog({ target, onClose }: { target: UploadTarget; onClos
   const close = (goToPending = false) => onClose({ uploaded, goToPending });
 
   return (
-    <Modal title={t('upload.title')} onClose={() => close()} dismissible={phase !== 'uploading'}>
+    <Modal title={t('upload.title')} onClose={() => close()} dismissible={phase !== 'uploading' && !retrying}>
       <div ref={bodyRef} className="space-y-4">
         {phase === 'picking' && <UploadPicker items={items} refused={refused} onAdd={add} onRemove={remove} onDismissRefusal={dismissRefusal} />}
         {phase === 'uploading' && (
@@ -106,11 +106,11 @@ export function UploadDialog({ target, onClose }: { target: UploadTarget; onClos
                 {t('upload.more')}
               </Button>
               {earlierWantedPending || wantsPending(items, target) ? (
-                <Button data-testid="uploadGoToPending" data-autofocus variant="primary" onClick={() => close(true)}>
+                <Button data-testid="uploadGoToPending" data-autofocus variant="primary" disabled={retrying} onClick={() => close(true)}>
                   {t('upload.goToPending')}
                 </Button>
               ) : (
-                <Button data-testid="uploadClose" data-autofocus variant="primary" onClick={() => close()}>
+                <Button data-testid="uploadClose" data-autofocus variant="primary" disabled={retrying} onClick={() => close()}>
                   {t('close')}
                 </Button>
               )}

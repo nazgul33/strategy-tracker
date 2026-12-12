@@ -15,6 +15,7 @@ export function useUploadBatch(target: UploadTarget, onLeftMidBatch: () => void)
   const [items, setItems] = useState<UploadItem[]>([]);
   const [uploaded, setUploaded] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [retryingCount, setRetryingCount] = useState(0);
   const phaseRef = useRef<UploadPhase>('picking');
   const mounted = useRef(true);
   const stopRequested = useRef(false);
@@ -71,7 +72,11 @@ export function useUploadBatch(target: UploadTarget, onLeftMidBatch: () => void)
     const item = items.find((i) => i.key === key);
     if (item === undefined || (item.state !== 'failed' && item.state !== 'done') || retrying.current.has(key)) return;
     retrying.current.add(key);
-    void send(item).finally(() => retrying.current.delete(key));
+    setRetryingCount((n) => n + 1);
+    void send(item).finally(() => {
+      retrying.current.delete(key);
+      if (mounted.current) setRetryingCount((n) => n - 1);
+    });
   }
 
   function reset() {
@@ -79,5 +84,5 @@ export function useUploadBatch(target: UploadTarget, onLeftMidBatch: () => void)
     setPhase('picking');
   }
 
-  return { phase, items, setItems, uploaded, stopping, start, stop, retry, reset };
+  return { phase, items, setItems, uploaded, stopping, retrying: retryingCount > 0, start, stop, retry, reset };
 }
