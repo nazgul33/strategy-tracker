@@ -166,10 +166,15 @@ export function EmptyNote({ children }: { children: ReactNode }) {
   return <div className="py-4 text-center text-sm text-muted-foreground">{children}</div>;
 }
 
-export function TableWrap({ children }: { children: ReactNode }) {
+// `separate` draws each cell's own bottom border inside its box (a table with a
+// sticky cell needs it: a collapsed border is centred on the grid line, and the
+// sticky cell's background paints over its half).
+export function TableWrap({ children, separate = false }: { children: ReactNode; separate?: boolean }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full border-collapse text-left text-xs">{children}</table>
+      <table className={`w-full ${separate ? 'border-separate border-spacing-0' : 'border-collapse'} text-left text-xs`}>
+        {children}
+      </table>
     </div>
   );
 }
