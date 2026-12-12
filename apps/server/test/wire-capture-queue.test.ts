@@ -70,11 +70,12 @@ describe('asking', () => {
     expect(a.vision.calls).toBe(0);
   });
 
-  test('a pinned photo is taken in at once with no question', async () => {
+  test('a pinned photo is parked and taken in at once with no question', async () => {
     const a = await asker();
     await a.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }, '#1', 5);
     expect(a.vision.calls).toBe(1);
-    expect(a.choices).toHaveLength(0);
+    expect(a.choices).toHaveLength(1);
+    expect(a.choices[0]).toMatchObject({ answer: 'pinned', image: { base64: '' } });
     expect(a.sent.map((m) => m.text)).not.toContain(QUESTION_EN);
     expect(a.pending).toHaveLength(3);
   });

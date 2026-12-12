@@ -19,7 +19,7 @@ const WAIT_EXTRA_MS = 10_000
  */
 export interface HoldCauses { waiting: number; question: boolean; queued: boolean }
 
-/** `reading: 'skip'` leaves out the claimed screenshots: their reads are in flight, which the wait covers. */
+/** `reading: 'skip'` leaves out the claimed screenshots: their reads are in flight (counted from the claim), which the wait covers. */
 export async function holdCauses(repos: DayRepoSurface, run: VrRunRow, now: Date, reading: 'hold' | 'skip' = 'hold'): Promise<HoldCauses> {
   const waiting = await repos.vrPendingRepo.countPending(run.id)
   const open = (await repos.captureChoiceRepo.listOpen(new Date(now.getTime() - CHOICE_TTL_MS))).filter((r) => reading === 'hold' || !r.claimed)

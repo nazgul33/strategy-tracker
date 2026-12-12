@@ -20,6 +20,7 @@ Scope: what every strategy uses; the topics are listed below.
 | [runs-and-locks.md](runs-and-locks.md) | `strategy_runs`, run status and its transitions, `runRepo` (mean reversion only), `withRunLock` and `withRunLocks` | `apps/server/src/domain/run-lock.ts` |
 | [capture-and-bot.md](capture-and-bot.md) | The Telegram bot, the parked-photo queue (`capture_choices`), the start-up sweeps | `apps/server/src/wire/capture-queue.ts` |
 | [capture-routing.md](capture-routing.md) | Routing a screenshot (pinned or by strategy), the vision read, its time limit, body caps and failures, the masked key, stored screenshots | `apps/server/src/wire/capture-route.ts` |
+| [capture-lane.md](capture-lane.md) | The per-chat reader lane: reads off the Telegram update loop, claim then queue, the typing signal, `laneIds` and `settled` | `apps/server/src/wire/capture-lane.ts` |
 | [capture-upload.md](capture-upload.md) | `POST /api/captures` and the upload popup. | `apps/server/src/http/routes/captures.ts` |
 | [vision-review.md](vision-review.md) | The Vision review page and entry card MR and IB share, the entry shape, the screenshot route | `apps/web/src/pages/VisionReview.tsx` |
 | [notices.md](notices.md) | `broadcastNotice`, the `notifications` table, the global feed route and the System notices panel | `apps/server/src/wire/broadcast.ts` |

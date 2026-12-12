@@ -9,7 +9,7 @@ const pinned = (a: Awaited<ReturnType<typeof asker>>, messageId: number) =>
   a.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }, '#1', messageId);
 
 describe('a pinned photo whose read times out', () => {
-  test('taken in at once: the time-out line, nothing taken in, nothing parked', async () => {
+  test('taken in at once: the time-out line, nothing taken in, the row finished', async () => {
     const a = await asker({ fetchImpl: hangs, visionTimeoutMs: 20 });
     await pinned(a, 11);
     expect(a.sent.map((m) => m.text)).toEqual([t('capture-vision-timeout', 'en')]);
@@ -18,7 +18,8 @@ describe('a pinned photo whose read times out', () => {
     expect(a.captures).toHaveLength(0);
     expect(a.pending).toHaveLength(0);
     expect(a.vr.pending).toHaveLength(0);
-    expect(a.choices).toHaveLength(0);
+    expect(a.choices).toHaveLength(1);
+    expect(a.choices[0]).toMatchObject({ answer: 'pinned', image: { base64: '' } });
   });
 
   test('queued behind an open question: at its turn the time-out line, nothing taken in, and the photo behind it is asked about', async () => {

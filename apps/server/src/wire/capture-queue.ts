@@ -3,13 +3,17 @@ import { t } from '@st/telegram/i18n';
 import type { Lang } from '@st/telegram/i18n';
 
 import { CHOICE_TTL_MS } from '../domain/capture-choice';
-import type { CaptureChoiceRepo, ChoiceAnswer, ChoiceFront } from '../domain/capture-choice';
+import type { CaptureChoiceRepo, ChoiceFront } from '../domain/capture-choice';
 import { parseId } from '../http/params';
 import { makeExpiryReporter } from './capture-expiry';
 import type { Expired } from './capture-expiry';
-import type { CaptureEvent, CaptureStrategy, RouteCapture, RouteCaptureRequest } from './capture-route';
+import type { CaptureInflight } from './capture-inflight';
+import { makeLane } from './capture-lane';
+import type { Lane } from './capture-lane';
+import type { CaptureEvent, RouteCapture } from './capture-route';
 import { CHOICES, brief, makeQuestionExtra, pinnedRunOf } from './capture-queue-parts';
-import { STRATEGY_LABEL_KEYS } from './strategy-labels';
+import { makeReader } from './capture-queue-read';
+import type { ReadDeps } from './capture-queue-read';
 
 export interface QueueDeps {
   repos: { captureChoiceRepo: CaptureChoiceRepo };
@@ -21,11 +25,19 @@ export interface QueueDeps {
   send(chatId: string, text: string, extra?: Record<string, unknown>): Promise<void>;
   route: RouteCapture;
   reply(chatId: string, event: CaptureEvent): Promise<void>;
+  /** The reader lane the claimed rows are read on; the default is a real one (tests pass an inline lane, which the handler waits for). */
+  lane?: Lane;
+  /** The reads in flight: counted from their claim, so `route` must not count them again. */
+  inflight?: CaptureInflight;
+  /** The "typing" chat action sent while a read runs. */
+  chatAction?: ReadDeps['chatAction'];
+  /** The timer behind the repeated typing signal. */
+  every?: ReadDeps['every'];
 }
 
-type Target = { strategy: CaptureStrategy } | { pinnedRunId: number };
 export type Requeued = { chatId: string; count: number }[];
-type Advanced = { front: ChoiceFront | null; asked: boolean };
+// `claimed`: the ids of the pinned rows this call took in (their reads are queued on the lane).
+type Advanced = { front: ChoiceFront | null; asked: boolean; claimed: number[] };
 
 export function makeQueueHandlers(deps: QueueDeps): {
   onPhoto: BotDeps['onPhoto'];
@@ -34,9 +46,12 @@ export function makeQueueHandlers(deps: QueueDeps): {
   reportExpired(expired: Expired): Promise<void>;
   reportRequeued(requeued: Requeued): Promise<void>;
   remindParked(): Promise<void>;
+  laneIds(): Set<number>;
+  settled(): Promise<void>;
 } {
   const { lang } = deps;
   const repo = deps.repos.captureChoiceRepo;
+  const lane = deps.lane ?? makeLane();
   const cutoff = () => new Date(deps.now().getTime() - CHOICE_TTL_MS);
 
   const reportExpired = makeExpiryReporter({ lang, send: (chatId, text) => deps.send(chatId, text) });
@@ -62,6 +77,8 @@ export function makeQueueHandlers(deps: QueueDeps): {
     }
   }
 
+  const { read } = makeReader({ repo, lang, route: deps.route, reply: deps.reply, safeSend, lane, inflight: deps.inflight, chatAction: deps.chatAction, every: deps.every });
+
   // One advance at a time per chat, so two photos arriving together cannot ask about the same row twice.
   const chains = new Map<string, Promise<unknown>>();
   function serial<T>(chatId: string, fn: () => Promise<T>): Promise<T> {
@@ -72,93 +89,48 @@ export function makeQueueHandlers(deps: QueueDeps): {
     return run;
   }
 
-  // Routes a waiting screenshot, for a strategy the owner chose or for the run its caption named. Taking in and
-  // replying fail separately and each failure is reported, never thrown. A failed take-in asks for the screenshot
-  // again; a failed reply must not, because the rows exist and sending again would only answer "duplicate".
-  // `id` is the parked row, or null for a pinned photo taken in at once (never parked). `receivedOn` is omitted
-  // for that photo, which is routed with today's date.
-  async function carryOut(chatId: string, id: number | null, target: Target, image: { base64: string; mime: string }, receivedOn?: string): Promise<void> {
-    const label = 'strategy' in target
-      ? t(STRATEGY_LABEL_KEYS[target.strategy], lang)
-      : t('capture-run-label', lang, { id: target.pinnedRunId });
-    const [replyLog, takeInLog] = 'strategy' in target
-      ? ['[capture] replying to the strategy answer failed:', '[capture] answering the strategy question failed:']
-      : ['[capture] replying for a pinned screenshot failed:', '[capture] taking in a pinned screenshot failed:'];
-    const request: RouteCaptureRequest = 'strategy' in target
-      ? { image, pinnedRunId: null, strategy: target.strategy, receivedOn }
-      : { image, pinnedRunId: target.pinnedRunId, receivedOn };
-    let replyFailed = false;
-    try {
-      try {
-        await deps.route(request, async (event) => {
-          try {
-            await deps.reply(chatId, event);
-          } catch (e) {
-            replyFailed = true;
-            console.error(replyLog, { id, ...target }, brief(e));
-          }
-        });
-      } catch (e) {
-        console.error(takeInLog, { id, ...target }, brief(e));
-        await safeSend(chatId, t('capture-choice-failed', lang, { strategy: label }));
-        return;
-      }
-      if (replyFailed) await safeSend(chatId, t('capture-choice-reply-failed', lang, { strategy: label }));
-    } finally {
-      // The row keeps its screenshot until here: a server that stops mid take-in leaves it for the boot to ask about again.
-      await finish(id);
-    }
-  }
-
-  // A failure to empty the image only leaves a row the next boot asks about again, and a duplicate is safe.
-  async function finish(id: number | null): Promise<void> {
-    if (id === null) return;
-    try {
-      await repo.finish(id);
-    } catch (e) {
-      console.error('[capture] emptying a taken-in screenshot failed:', { id }, brief(e));
-    }
-  }
-
-  // A pinned row at the front is taken in without a question. Only the one that moves the row from open takes it in.
-  async function takeInPinned(chatId: string, front: ChoiceFront & { pinnedRunId: number }): Promise<void> {
+  // A pinned row at the front is claimed without a question and its read is queued on the lane. Only the one that
+  // moves the row from open claims it.
+  async function takeInPinned(chatId: string, front: ChoiceFront & { pinnedRunId: number }): Promise<boolean> {
     const choice = await repo.get(front.id);
-    if (!choice || !(await repo.answer(front.id, 'pinned'))) return;
-    await carryOut(chatId, front.id, { pinnedRunId: front.pinnedRunId }, choice.image, choice.receivedOn);
+    if (!choice || !(await repo.answer(front.id, 'pinned'))) return false;
+    await read(chatId, front.id, { pinnedRunId: front.pinnedRunId }, choice.image, choice.receivedOn);
+    return true;
   }
 
   const questionExtra = makeQuestionExtra(lang);
 
-  // Takes in the pinned screenshots at the front of the chat's queue, then asks about the oldest waiting
-  // un-pinned one unless a question is already open. Returns that oldest row (null when there is none or it could
-  // not be read) and whether the question was sent just now.
+  // Claims the pinned screenshots at the front of the chat's queue (each read is queued, none is waited for), then
+  // asks about the oldest waiting un-pinned one unless a question is already open. Returns that oldest row (null
+  // when there is none or it could not be read), whether the question was sent just now and the pinned rows taken in.
   // A question that cannot be sent stays un-asked and is tried again on the next photo or message.
   function advance(chatId: string): Promise<Advanced> {
     return serial(chatId, async () => {
       let front: ChoiceFront | null = null;
+      const claimed: number[] = [];
       try {
         for (;;) {
           front = await repo.front(chatId, cutoff());
           if (front?.pinnedRunId == null) break;
-          await takeInPinned(chatId, { ...front, pinnedRunId: front.pinnedRunId });
+          if (await takeInPinned(chatId, { ...front, pinnedRunId: front.pinnedRunId })) claimed.push(front.id);
         }
       } catch (e) {
         console.error('[capture] reading the screenshot queue failed:', brief(e));
-        return { front: null, asked: false };
+        return { front: null, asked: false, claimed };
       }
-      if (!front || front.askedAt) return { front, asked: false };
+      if (!front || front.askedAt) return { front, asked: false, claimed };
       try {
         await deps.send(chatId, t('capture-choice-question', lang), questionExtra(front));
       } catch (e) {
         console.error('[capture] asking the strategy question failed:', brief(e));
-        return { front, asked: false };
+        return { front, asked: false, claimed };
       }
       try {
         await repo.markAsked(front.id);
       } catch (e) {
         console.error('[capture] marking the strategy question as asked failed:', brief(e));
       }
-      return { front, asked: true };
+      return { front, asked: true, claimed };
     });
   }
 
@@ -177,23 +149,10 @@ export function makeQueueHandlers(deps: QueueDeps): {
     }
   }
 
-  // A failed read counts as nothing parked: a pinned photo then goes in at once, as it did before the queue.
-  async function hasParked(chatId: string): Promise<boolean> {
-    try {
-      return (await repo.front(chatId, cutoff())) !== null;
-    } catch (e) {
-      console.error('[capture] reading the screenshot queue failed:', brief(e));
-      return false;
-    }
-  }
-
+  // Every photo is parked first, so a server that stops mid-read leaves the row for the boot to take in again.
   const onPhoto: BotDeps['onPhoto'] = async (chatId, image, caption, messageId) => {
     const pinnedRunId = pinnedRunOf(caption);
     await sweep();
-    if (pinnedRunId !== null && !(await hasParked(chatId))) {
-      await carryOut(chatId, null, { pinnedRunId }, image);
-      return;
-    }
     let id: number;
     try {
       id = await repo.park({ chatId, messageId: messageId ?? null, pinnedRunId, image, receivedOn: deps.today() });
@@ -203,8 +162,8 @@ export function makeQueueHandlers(deps: QueueDeps): {
       return;
     }
     // "Queued" is only true when an older row is still ahead of this photo.
-    const { front } = await advance(chatId);
-    if (front !== null && front.id !== id) await safeSend(chatId, t('capture-queued', lang));
+    const { front, claimed } = await advance(chatId);
+    if (front !== null && front.id !== id && !claimed.includes(id)) await safeSend(chatId, t('capture-queued', lang));
   };
 
   async function onChoice(chatId: string, cbData: string): Promise<void> {
@@ -244,6 +203,8 @@ export function makeQueueHandlers(deps: QueueDeps): {
       await advance(chatId);
       return;
     }
+    // The read is queued right after the claim, so reads run in claim order; the expiry line is only a message.
+    if (choice && pick && claimed && pick.strategy !== null) await read(chatId, id, { strategy: pick.strategy }, choice.image, choice.receivedOn);
     await reportExpired(expired);
     if (!choice || !pick) {
       await safeSend(chatId, t('capture-choice-expired', lang));
@@ -251,14 +212,13 @@ export function makeQueueHandlers(deps: QueueDeps): {
       await safeSend(chatId, t('capture-choice-answered', lang));
     } else if (pick.strategy === null) {
       await safeSend(chatId, t('capture-choice-cancelled', lang));
-    } else {
-      await carryOut(chatId, id, { strategy: pick.strategy }, choice.image, choice.receivedOn);
     }
     await advance(chatId);
   }
 
   // Boot, once the bot exists: each chat with photos taken back from a take-in that never finished is told, then its
-  // queue moves on (the question is asked again). A failure for one chat never stops the next.
+  // queue moves on (the question is asked again, a pinned photo is queued to be read). A failure for one chat never
+  // stops the next.
   async function reportRequeued(requeued: Requeued): Promise<void> {
     for (const { chatId, count } of requeued) {
       if (count <= 0) continue;
@@ -277,5 +237,5 @@ export function makeQueueHandlers(deps: QueueDeps): {
     for (const chatId of deps.chatIds) await blocked(chatId);
   }
 
-  return { onPhoto, onChoice, blocked, reportExpired, reportRequeued, remindParked };
+  return { onPhoto, onChoice, blocked, reportExpired, reportRequeued, remindParked, laneIds: () => lane.ids(), settled: () => lane.settled() };
 }

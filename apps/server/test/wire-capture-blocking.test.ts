@@ -112,11 +112,12 @@ describe('blocked', () => {
 });
 
 describe('a pinned photo', () => {
-  test('with nothing parked is taken in at once, and nothing is parked', async () => {
+  test('with nothing parked is parked, taken in at once, and finished', async () => {
     const a = await asker();
     await pinned(a, '#1');
     expect(a.vision.calls).toBe(1);
-    expect(a.choices).toHaveLength(0);
+    expect(a.choices).toHaveLength(1);
+    expect(a.choices[0]).toMatchObject({ answer: 'pinned', image: { base64: '' } });
     expect(a.pending).toHaveLength(3);
     expect(a.sent.map((m) => m.text)).not.toContain(QUEUED_EN);
   });
@@ -193,13 +194,14 @@ describe('a pinned photo', () => {
     expect(a.choices[1]!.answer).toBe('pinned');
   });
 
-  test('taken in at once and the take-in fails: the failure line is sent, nothing is parked', async () => {
+  test('taken in at once and the take-in fails: the failure line is sent, the row is finished', async () => {
     const a = await asker();
     a.repos.pendingRepo.insert = async () => { throw new Error('db-down'); };
     await silenced(() => pinned(a, '#1'));
     expect(a.sent.map((m) => m.text)).toEqual([t('capture-choice-failed', 'en', { strategy: t('capture-run-label', 'en', { id: 1 }) })]);
     expect(a.sent[0]!.text).toBe('Could not take in this screenshot for run #1. Send the screenshot again.');
-    expect(a.choices).toHaveLength(0);
+    expect(a.choices).toHaveLength(1);
+    expect(a.choices[0]).toMatchObject({ answer: 'pinned', image: { base64: '' } });
     expect(await a.handlers.blocked('777')).toBe(false);
   });
 
@@ -212,7 +214,8 @@ describe('a pinned photo', () => {
       'The screenshot was taken in for run #1, but the reply could not be sent. Check the pending fills in the web app.',
     );
     expect(a.sent.map((m) => m.text)).not.toContain(t('capture-choice-failed', 'en', { strategy: t('capture-run-label', 'en', { id: 1 }) }));
-    expect(a.choices).toHaveLength(0);
+    expect(a.choices).toHaveLength(1);
+    expect(a.choices[0]).toMatchObject({ answer: 'pinned', image: { base64: '' } });
   });
 
   test('parking fails behind an open question: one line, nothing queued', async () => {
@@ -230,6 +233,7 @@ describe('a pinned photo', () => {
     await a.photo(10, '888');
     await pinned(a, '#1');
     expect(a.vision.calls).toBe(1);
-    expect(a.choices).toHaveLength(1);
+    expect(a.choices).toHaveLength(2);
+    expect(a.choices[1]).toMatchObject({ answer: 'pinned', image: { base64: '' } });
   });
 });

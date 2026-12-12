@@ -31,7 +31,7 @@ import { makeIbActions } from './wire/ib-actions'
 import { makeDailyChangedHook } from './wire/ib-after-closes'
 import { inOrder, makeIbAfterSplit } from './wire/ib-after-split'
 import { makePriceBarsDeps } from './wire/price-bars'
-import { makeSend } from './wire/send'
+import { makeChatAction, makeSend } from './wire/send'
 import { makeIbSplitMerge } from './wire/ib-split-merge'
 import { cycleStartsOf } from './wire/split-cycles'
 import { lateAnswer, makeSplitCalendarActions } from './wire/split-calendar-actions'
@@ -81,6 +81,7 @@ async function main(): Promise<void> {
     lang: digestLang,
     allowedChatIds: env.telegram?.allowedChatIds ?? [],
     send,
+    chatAction: makeChatAction(() => bot?.api ?? null),
   })
   const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })
 

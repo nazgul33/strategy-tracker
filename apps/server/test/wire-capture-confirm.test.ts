@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { applyBuyFill, parseUsd } from '@st/core';
 import { t } from '@st/telegram/i18n';
 import { makeCaptureHandlers } from '../src/wire/capture';
+import { makeInlineLane } from '../src/wire/capture-lane';
 import { NO_SNAPSHOT } from './booking-fakes';
 import { activeRun, makeCapture, makeCaptureFakes, photoAs, type FakeRow } from './wire-capture-fakes';
 
@@ -231,6 +232,7 @@ describe('capture confirm — sibling leg cancelled by a bucket-emptying sell', 
     const pid = await fakes.repos.pendingRepo.insert({ runId: 1, captureId: null, bucketIdx: null, side: 'sell', ticker: 'NVDA', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: '2026-11-10', status: 'pending', ...NO_SNAPSHOT });
     const sent: { chatId: string; text: string }[] = [];
     const handlers = makeCaptureHandlers({
+      lane: makeInlineLane(),
       repos: fakes.repos,
       vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'env' },
       getVisionApiKey: async () => ({ key: 'k', source: 'env' as const }),

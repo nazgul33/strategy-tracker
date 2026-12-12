@@ -49,7 +49,8 @@ time-out line.
    parked row left is a queued pinned photo behind an expired question (the line is in
    `packages/telegram/src/i18n.ts`, set by `pipeline/vr-day.ts`). Rare wording mismatch. Suggested:
    word the line for either case, or tell the two apart. Size: small.
-7. **The bot handles one update at a time, so a vision read in flight blocks everything else it
+7. **Done 2026-12-12** (reads run on a per-chat lane off the update loop: `docs/agentic_dev/shared/capture-lane.md`).
+   **The bot handles one update at a time, so a vision read in flight blocks everything else it
    would answer**, for up to the time limit, or N times the limit for N queued pinned photos taken
    in back to back (`packages/telegram/src/bot.ts`, `wire/capture-queue.ts`). Suggested: take reads
    off the update loop, or cap how many pinned photos are taken in per update. Size: medium.

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { buildPendingKeyboard, createBot } from '@st/telegram';
 
-import { makeSend, SEND_TIMEOUT_MS } from '../src/wire/send';
-import type { MessageApi } from '../src/wire/send';
+import { makeChatAction, makeSend, SEND_TIMEOUT_MS } from '../src/wire/send';
+import type { ChatActionApi, MessageApi } from '../src/wire/send';
 
 function fakeApi() {
   const calls: [string, string, Record<string, unknown> | undefined][] = [];
@@ -78,8 +78,37 @@ describe('makeSend', () => {
     expect(SEND_TIMEOUT_MS).toBe(15_000);
   });
 
-  test("grammy's bot API satisfies MessageApi", () => {
-    const api: MessageApi = createBot({ token: '1:x', allowedChatIds: [], onPhoto() {}, onConfirm() {}, onChoice() {}, onIbAction() {}, onStatus() {}, onOrders() {}, blocked: () => false }).api;
+  test("grammy's bot API satisfies MessageApi and ChatActionApi", () => {
+    const api: MessageApi & ChatActionApi = createBot({ token: '1:x', allowedChatIds: [], onPhoto() {}, onConfirm() {}, onChoice() {}, onIbAction() {}, onStatus() {}, onOrders() {}, blocked: () => false }).api;
     expect(typeof api.sendMessage).toBe('function');
+    expect(typeof api.sendChatAction).toBe('function');
+  });
+});
+
+describe('makeChatAction', () => {
+  test('sends the action with a 15 second signal', async () => {
+    const calls: unknown[][] = [];
+    const api: ChatActionApi = { async sendChatAction(...args) { calls.push(args); } };
+    await makeChatAction(() => api)('111', 'typing');
+    expect(calls[0]!.slice(0, 3)).toEqual(['111', 'typing', undefined]);
+    const signal = calls[0]![3] as AbortSignal;
+    expect(typeof signal.addEventListener).toBe('function');
+    expect(signal.aborted).toBe(false);
+  });
+
+  test('without a bot it does nothing', async () => {
+    await makeChatAction(() => null)('111', 'typing');
+  });
+
+  test('a call that never answers is aborted after the limit', async () => {
+    let given: AbortSignal | undefined;
+    const api: ChatActionApi = {
+      sendChatAction(_chatId, _action, _other, signal) {
+        given = signal as AbortSignal;
+        return new Promise((_resolve, reject) => given!.addEventListener('abort', () => reject(new Error('aborted by the limit'))));
+      },
+    };
+    await expect(makeChatAction(() => api, 20)('1', 'typing')).rejects.toThrow('aborted by the limit');
+    expect(given!.aborted).toBe(true);
   });
 });

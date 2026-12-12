@@ -20,9 +20,11 @@ export type { CaptureDeps, CaptureRepos } from './capture-types';
 
 export function makeCaptureHandlers(deps: CaptureDeps) {
   const lang: Lang = deps.lang ?? 'en';
-  const routeCapture = makeCaptureRouting(deps);
+  // the queue counts a read in `deps.inflight` from its claim, so its route must not count it again
+  const routeCapture = makeCaptureRouting({ ...deps, inflight: undefined });
   const queue = makeQueueHandlers({
     repos: deps.repos, lang, chatIds: deps.allowedChatIds, today: deps.today, now: deps.now ?? (() => new Date()), send: deps.send, route: routeCapture, reply,
+    inflight: deps.inflight, lane: deps.lane, chatAction: deps.chatAction, every: deps.every,
   });
 
   // A failed read, worded by kind: recorded for System notices (no run) and then sent, to the asking chat only.
@@ -117,5 +119,5 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
   const onConfirm = makeConfirmHandler(deps, lang);
   const { onStatus, onOrders } = makeStatusHandlers(deps, lang);
 
-  return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders, blocked: queue.blocked, reportExpired: queue.reportExpired, reportRequeued: queue.reportRequeued, remindParked: queue.remindParked };
+  return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders, blocked: queue.blocked, reportExpired: queue.reportExpired, reportRequeued: queue.reportRequeued, remindParked: queue.remindParked, laneIds: queue.laneIds, settled: queue.settled };
 }
