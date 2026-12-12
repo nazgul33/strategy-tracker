@@ -1,11 +1,13 @@
 // Pending tab of a VR run: fills read from screenshots that wait for the owner's decision.
-// Edit, Confirm and Reject per row, and Confirm all above the table. A re-read of the list, whatever started it, blocks every button.
+// Edit, Confirm and Reject per row, and Confirm all above the table (its preview opens first). A re-read of the list, whatever started it,
+// blocks every button. A closed run takes no writes: only Reject stays.
 import { useState } from 'react';
 import { vrApi } from '../../api.vr';
 import type { VrPendingDto } from '../../api.vr.types';
 import { useT } from '../../i18n';
 import { usePendingList } from '../pending/usePendingList';
 import { Button, EmptyNote, ErrorNote, Spinner } from '../ui';
+import { VrConfirmAllDialog } from './VrConfirmAllDialog';
 import { VrConfirmAllSummary } from './VrConfirmAllSummary';
 import type { VrPanelProps } from './VrFillsPanel';
 import { VrPendingDialog } from './VrPendingDialog';
@@ -18,11 +20,12 @@ export function VrPendingPanel({
   costPpm,
   onChanged,
   refreshKey,
-}: Pick<VrPanelProps, 'runId' | 'costPpm' | 'onChanged'> & { refreshKey?: number }) {
+  closed = false,
+}: Pick<VrPanelProps, 'runId' | 'costPpm' | 'onChanged' | 'closed'> & { refreshKey?: number }) {
   const t = useT();
   const { data, error, loading, reading, read } = usePendingList(() => vrApi.listPending(runId), [runId], refreshKey);
   const [editing, setEditing] = useState<VrPendingDto | null>(null);
-  const { busy, rowErrors, setRowErrors, summary, panelError, decide, confirmAll, settle } = useVrPendingActions(runId, data ?? [], read, onChanged);
+  const { busy, rowErrors, setRowErrors, summary, panelError, preview, decide, openPreview, cancelPreview, confirmPreview, settle } = useVrPendingActions(runId, data ?? [], read, onChanged);
 
   const saved = () => {
     if (editing) setRowErrors((prev) => ({ ...prev, [editing.id]: '' }));
@@ -42,17 +45,19 @@ export function VrPendingPanel({
             <Button onClick={() => void read()}>{t('retry')}</Button>
           </div>
         )}
-        <div className="mb-3 flex justify-end">
-          <Button
-            variant="primary"
-            data-testid="vrPendingConfirmAll"
-            busy={busy === 'all'}
-            disabled={blocked || rows.length === 0}
-            onClick={() => void confirmAll()}
-          >
-            {t('vr.pendingConfirmAll')}
-          </Button>
-        </div>
+        {!closed && (
+          <div className="mb-3 flex justify-end">
+            <Button
+              variant="primary"
+              data-testid="vrPendingConfirmAll"
+              busy={busy === 'all' && preview === null}
+              disabled={blocked || rows.length === 0}
+              onClick={() => void openPreview()}
+            >
+              {t('vr.pendingConfirmAll')}
+            </Button>
+          </div>
+        )}
         {panelError !== null && (
           <div data-testid="vrPendingPanelError" className="mb-3">
             <ErrorNote message={panelError} />
@@ -68,6 +73,7 @@ export function VrPendingPanel({
               busy={blocked}
               busyRow={typeof busy === 'number' ? busy : null}
               rowErrors={rowErrors}
+              closed={closed}
               onEdit={setEditing}
               onDecide={(row, action) => void decide(row, action)}
             />
@@ -79,6 +85,9 @@ export function VrPendingPanel({
   return (
     <div data-testid="vrPendingPanel" data-run-id={runId}>
       {body()}
+      {preview !== null && (
+        <VrConfirmAllDialog preview={preview} busy={busy === 'all'} onConfirm={() => void confirmPreview()} onCancel={cancelPreview} />
+      )}
       {editing && (
         <VrPendingDialog
           runId={runId}

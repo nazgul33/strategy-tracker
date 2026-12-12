@@ -176,6 +176,7 @@ describe('VrPendingPage', () => {
         pending5.body = [];
         list.body = [{ ...run5, pendingCount: 0 }, run6];
         await click('vrPendingConfirmAll');
+        await click('vrConfirmAllConfirm');
         expect(elementByTestId('vrConfirmAllBooked').textContent).toBe('Booked: 2.');
 
         await upload();

@@ -15,8 +15,10 @@ export interface PendingRowActionsProps {
   /** True while any action runs; `busyRow` is the row whose action it is. */
   busy: boolean;
   busyRow: number | null;
-  /** False hides Confirm (a row that can never be booked). */
+  /** False hides Confirm (a row that can never be booked, or a closed run). */
   canConfirm?: boolean;
+  /** False hides Edit (a closed run). */
+  canEdit?: boolean;
   error?: string;
   onEdit: () => void;
   onConfirm: () => void;
@@ -25,16 +27,18 @@ export interface PendingRowActionsProps {
   children?: ReactNode;
 }
 
-export function PendingRowActions({ testIdPrefix, row, fill, futureHint, busy, busyRow, canConfirm = true, error, onEdit, onConfirm, onReject, children }: PendingRowActionsProps) {
+export function PendingRowActions({ testIdPrefix, row, fill, futureHint, busy, busyRow, canConfirm = true, canEdit = true, error, onEdit, onConfirm, onReject, children }: PendingRowActionsProps) {
   const t = useT();
   const named = (action: string) => t('pendingRowAction', { action, fill });
   const hintId = `${testIdPrefix}FutureHint-${row.id}`;
   return (
     <>
       <div className="flex justify-end gap-2">
-        <Button data-testid={`${testIdPrefix}Edit-${row.id}`} aria-label={named(t('fillEdit'))} disabled={busy} onClick={onEdit}>
-          {t('fillEdit')}
-        </Button>
+        {canEdit && (
+          <Button data-testid={`${testIdPrefix}Edit-${row.id}`} aria-label={named(t('fillEdit'))} disabled={busy} onClick={onEdit}>
+            {t('fillEdit')}
+          </Button>
+        )}
         {canConfirm && (
           <Button
             variant="primary"

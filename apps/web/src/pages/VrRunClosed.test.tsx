@@ -3,7 +3,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { splitRoute } from '../testing/runSplits';
-import { VR_CASH, VR_DETAIL, VR_FILLS, vrDetail } from '../testing/vr';
+import { VR_CASH, VR_DETAIL, VR_FILLS, VR_PENDING, vrDetail } from '../testing/vr';
 
 GlobalRegistrator.register();
 
@@ -60,6 +60,7 @@ describe('VrRunPage closed run', () => {
       { url: '/cycles', json: [] },
       { url: '/fills', json: VR_FILLS },
       { url: '/cash', json: VR_CASH },
+      { url: '/pending', json: VR_PENDING },
       {
         url: '/api/vr/runs/5',
         get json() {
@@ -95,6 +96,20 @@ describe('VrRunPage closed run', () => {
     expect(byId('vrAddCash')).toBeNull();
     expect(document.querySelectorAll('[data-testid^="vrCashEdit-"], [data-testid^="vrCashDelete-"]')).toHaveLength(0);
     expect(document.querySelectorAll('tbody tr')).toHaveLength(VR_CASH.length);
+  });
+
+  it('a closed run shows only Reject on its Pending tab; an open run shows every button', async () => {
+    await render();
+    await press('vrTab-pending');
+    expect(byId('vrPendingConfirmAll')).toBeNull();
+    expect(document.querySelectorAll('[data-testid^="vrPendingEdit-"], [data-testid^="vrPendingConfirm-"]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-testid^="vrPendingReject-"]')).toHaveLength(VR_PENDING.length);
+
+    detail = VR_DETAIL;
+    await render();
+    await press('vrTab-pending');
+    expect(byId('vrPendingConfirmAll')).not.toBeNull();
+    expect(byId('vrPendingEdit-31')).not.toBeNull();
   });
 
   it('an open run keeps its buttons', async () => {

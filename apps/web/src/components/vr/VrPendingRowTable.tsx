@@ -15,11 +15,13 @@ export interface VrPendingRowTableProps {
   busy: boolean;
   busyRow: number | null;
   rowErrors: Record<number, string>;
+  /** A closed run takes no writes: Edit and Confirm are hidden, Reject stays. */
+  closed?: boolean;
   onEdit: (row: VrPendingDto) => void;
   onDecide: (row: VrPendingDto, action: 'confirm' | 'reject') => void;
 }
 
-export function VrPendingRowTable({ rows, busy, busyRow, rowErrors, onEdit, onDecide }: VrPendingRowTableProps) {
+export function VrPendingRowTable({ rows, busy, busyRow, rowErrors, closed = false, onEdit, onDecide }: VrPendingRowTableProps) {
   const t = useT();
   return (
     <TableWrap>
@@ -75,6 +77,8 @@ export function VrPendingRowTable({ rows, busy, busyRow, rowErrors, onEdit, onDe
                 futureHint={t('vr.pendingEditDateHint')}
                 busy={busy}
                 busyRow={busyRow}
+                canEdit={!closed}
+                canConfirm={!closed}
                 error={rowErrors[r.id]}
                 onEdit={() => onEdit(r)}
                 onConfirm={() => void onDecide(r, 'confirm')}

@@ -164,7 +164,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
 
       <Card>
         {tab === 'fills' && <VrFillsPanel key={`f${panelKey}`} {...panelProps} closed={closed} />}
-        {tab === 'pending' && <VrPendingPanel key={`p${panelKey}`} {...panelProps} />}
+        {tab === 'pending' && <VrPendingPanel key={`p${panelKey}`} {...panelProps} closed={closed} />}
         {tab === 'cash' && <VrCashPanel key={`c${panelKey}`} {...panelProps} closed={closed} />}
         {tab === 'cycles' && <VrCyclesPanel key={`y${panelKey}`} runId={id} />}
         {tab === 'alerts' && <NotificationsPanel key={`n${panelKey}`} runId={id} />}
