@@ -106,7 +106,7 @@ A screenshot being read may turn into fills that the cycle step must see, so bef
 
 ## Known limits
 One line each; the details are in `docs/superpowers/followups/2026-11-26-vr-capture-followups.md`.
-- A market order (an order price of 0) and a view without the order time or type are never identified: they keep the heuristic rules, and the screenshots of such fills are remembered only by the entries a heuristic drop used.
+- A market order and a view without the order time or type are never identified: a market order's order price of 0 is stored as null (`knownOrderPrice`), so no entry of it carries the order price an identity needs. They keep the heuristic rules, and the screenshots of such fills are remembered only by the entries a heuristic drop used.
 - A view without an order price (the multi-day view, typed fills without one) keeps the old rules: a second same-day screenshot has its new rung fills marked, and an equal later fill is dropped when the fills of its lot are at least as many as the lot's entries (else it is marked).
 - Several rungs filled at one price: a second screenshot that does not repeat the earlier rows gets its new rows marked.
 - A misread of both the fill price and the order price in a second image comes back plain; a misread date more than 5 trading days off brings every row back as new. The misread-date mark applies to rows with a known order price only: rows without one come back plain at any distance.

@@ -16,7 +16,7 @@ export function parseIdempotencyKey(raw: string | undefined): string | undefined
   return raw
 }
 
-/** Deletes the keys of every run stored more than 24 hours before `now`. A failing sweep is logged and never fails the write it follows. */
+/** Deletes the keys of every run stored more than 24 hours before `now`. A failing sweep is logged and returns 0: it never fails the keyed write it runs before (an old key may then replay once more). */
 export async function sweepVrIdempotency(repo: Pick<VrIdempotencyRepo, 'sweep'>, now: Date): Promise<number> {
   try {
     return await repo.sweep(new Date(now.getTime() - IDEMPOTENCY_TTL_MS))
@@ -30,7 +30,7 @@ export async function sweepVrIdempotency(repo: Pick<VrIdempotencyRepo, 'sweep'>,
  * Runs the booking `write` of a POST that may carry an `Idempotency-Key`. Call inside the run lock, after the closed check.
  * No key: `write(undefined)`. A key this run has seen with the same route and body: the id the first request created, nothing written, even when
  * that entry is gone since. The same key with another route or body: 409 `idempotency-key-reused`. A new key: `write` gets the key to store in the
- * same transaction as the entry. Every keyed call sweeps the keys past their 24 hours first, so a key older than that is gone before the lookup.
+ * same transaction as the entry. Every keyed call sweeps the keys past their 24 hours first, so a key older than that is gone before the lookup, when the sweep succeeds.
  */
 export async function withVrIdempotency(
   run: Pick<VrRunRow, 'id'>, key: string | undefined, route: 'fill' | 'cash', body: unknown,
