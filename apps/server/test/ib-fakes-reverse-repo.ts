@@ -41,8 +41,9 @@ export function makeIbReverseFake(cycles: IbCycleRow[], runs: IbRunRow[]) {
       const c = changes[i]!
       if (c.cycleId === rewrite.cycleId && c.effectiveOn >= rewrite.from) changes.splice(i, 1)
     }
+    last = Math.max(last, ...changes.map((c) => c.id)) // a test may have pushed rows of its own
     for (const row of rewrite.rows) {
-      last = Math.max(last, ...changes.map((c) => c.id)) + 1
+      last += 1
       changes.push({ ...row, id: last, createdAt: FAKE_CREATED_AT })
     }
   }

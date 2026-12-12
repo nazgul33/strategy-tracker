@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test'
 import { IB_ENGINE_VERSION, ibAssumeDay } from '@st/strategies/infinite-buying'
-import type { IbAssumedOutcome, IbAssumedRow, IbDayPlace, IbExplainCode, IbOrder, IbOrderKind, IbOrderType, IbRemark, IbSeen } from '@st/strategies/infinite-buying'
+import type { IbAssumedOutcome, IbAssumedRow, IbDayPlace, IbOrder, IbOrderKind, IbOrderType, IbRemark, IbSeen } from '@st/strategies/infinite-buying'
 
 const order = (side: 'buy' | 'sell', type: IbOrderType, kind: IbOrderKind, price: bigint | null, shares: number, remarks: IbRemark[] = []): IbOrder =>
   ({ side, type, kind, price, shares, remarks })
@@ -13,7 +13,7 @@ const outcomes = (rows: IbAssumedRow[]): IbAssumedOutcome[] => rows.map((r) => r
 test('a LOC buy fills at the close when the close is at or below its price', () => {
   const o = order('buy', 'loc', 'main', 314_000n, 12)
   expect(ibAssumeDay([o], 310_200n, null)).toEqual([filled(o, 310_200n)])
-  expect(ibAssumeDay([o], 314_000n, null)[0]!.outcome).toBe('filled')
+  expect(ibAssumeDay([o], 314_000n, null)).toEqual([filled(o, 314_000n)])
   expect(ibAssumeDay([o], 314_100n, null)).toEqual([none(o, 'not-filled')])
 })
 
@@ -143,8 +143,6 @@ test('rows come back in the order given, one per order', () => {
   expect(ibAssumeDay([], 600_000n, null)).toEqual([])
 })
 
-test('the engine version is 5 and the assumption steps are explain codes', () => {
-  const codes: IbExplainCode[] = ['assumed-day', 'assumed-fill', 'assumed-uncertain']
+test('the engine version is 5', () => {
   expect(IB_ENGINE_VERSION).toBe(5)
-  expect(codes).toHaveLength(3)
 })

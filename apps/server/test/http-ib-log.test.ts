@@ -85,7 +85,7 @@ describe('the daily log rows', () => {
     await s.f.repos.ibDayLogRepo.insert({
       runId: id, tradeDate: '2026-12-08', kind: 'morning', stateJson: '{"kind":"first-half","cycleSeq":1}',
       ordersJson: '[{"side":"buy","type":"loc","kind":"main","price":"111100","shares":3,"remarks":[]}]',
-      explainJson: '[{"code":"unit","params":{"unit":"5000"}}]', engineVersion: 1,
+      explainJson: '[{"code":"unit","params":{"unit":"5000"}}]', engineVersion: IB_ENGINE_VERSION,
     })
     const [entry] = await listLog(s, id)
     expect(entry.state).toEqual({ kind: 'first-half', cycleSeq: 1 })

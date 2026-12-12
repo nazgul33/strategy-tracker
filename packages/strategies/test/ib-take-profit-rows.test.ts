@@ -168,6 +168,21 @@ test('ibJudgedOrders puts the judged order where the newest row\'s take-profit w
   expect(ibJudgedOrders([row(4, 30, null)], j)).toEqual([])
 })
 
+test('ibJudgedOrders tells the judged order by identity: an equal but separate order of the newest row is replaced by it', () => {
+  const first = tp(P1)
+  const again = tp(P1)
+  const rows = [row(4, 30, [first]), row(9, 0, [main]), row(11, 10, [main, again])]
+  const j = judge(rows, [bar(8, 30, 'pre', P1)])
+  expect(j?.order).toBe(first)
+  const orders = ibJudgedOrders(rows, j)
+  expect(orders).toEqual([main, first])
+  expect(orders[1]).toBe(first)
+  expect(orders[1]).not.toBe(again)
+  const own = judge([row(4, 30, [first]), row(11, 10, [main, again])], [bar(11, 30, 'regular', P1)])
+  expect(own?.order).toBe(again)
+  expect(ibJudgedOrders([row(4, 30, [first]), row(11, 10, [main, again])], own)[1]).toBe(again)
+})
+
 const judgement = (outcome: 'filled' | 'uncertain', place: 'before-close' | 'after-close' | null): IbTakeProfitJudgement => ({
   order: tp(P1), outcome, place,
   seen: outcome === 'filled' ? { by: 'candle', startAt: T(17, 0), session: 'post' } : null,
