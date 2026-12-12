@@ -53,7 +53,7 @@ time-out line.
    would answer**, for up to the time limit, or N times the limit for N queued pinned photos taken
    in back to back (`packages/telegram/src/bot.ts`, `wire/capture-queue.ts`). Suggested: take reads
    off the update loop, or cap how many pinned photos are taken in per update. Size: medium.
-8. **The Telegram photo download has no time limit** (`packages/telegram/src/bot.ts`). Suggested:
+8. **Done (2026-12-12, capture and bot fixes):** the photo download has a 30 s limit and an 8 MB cap. **The Telegram photo download has no time limit** (`packages/telegram/src/bot.ts`). Suggested:
    an abort signal with a fixed limit, answered with `photo-download-failed`. Size: small.
 9. **The Settings page mirrors the limit's range as literals** (`min={5} max={240}` and the catalog
    text in `apps/web/src/pages/Settings.tsx` and `apps/web/src/i18n/`) instead of sharing them with

@@ -18,7 +18,8 @@ Scope: what every strategy uses; the topics are listed below.
 | [split-decisions.md](split-decisions.md) | A hold's explanation (`calendar`, `lagging`), the board's decisions, `GET /api/split-calendar`, the decision route and messages. | `apps/server/src/domain/split-decisions.ts` |
 | [split-decisions-web.md](split-decisions-web.md) | The Settings page's "Needs your decision", restart dialog and "Split calendar" table. | `apps/web/src/components/SplitDecisions.tsx` |
 | [runs-and-locks.md](runs-and-locks.md) | `strategy_runs`, run status and its transitions, `runRepo` (mean reversion only), `withRunLock` and `withRunLocks` | `apps/server/src/domain/run-lock.ts` |
-| [capture-and-bot.md](capture-and-bot.md) | The Telegram bot, the parked-photo queue (`capture_choices`), routing a screenshot, the vision read and its failures, stored screenshots, the start-up sweeps | `apps/server/src/wire/capture-queue.ts` |
+| [capture-and-bot.md](capture-and-bot.md) | The Telegram bot, the parked-photo queue (`capture_choices`), the start-up sweeps | `apps/server/src/wire/capture-queue.ts` |
+| [capture-routing.md](capture-routing.md) | Routing a screenshot (pinned or by strategy), the vision read, its time limit, body caps and failures, the masked key, stored screenshots | `apps/server/src/wire/capture-route.ts` |
 | [capture-upload.md](capture-upload.md) | `POST /api/captures` and the upload popup. | `apps/server/src/http/routes/captures.ts` |
 | [vision-review.md](vision-review.md) | The Vision review page and entry card MR and IB share, the entry shape, the screenshot route | `apps/web/src/pages/VisionReview.tsx` |
 | [notices.md](notices.md) | `broadcastNotice`, the `notifications` table, the global feed route and the System notices panel | `apps/server/src/wire/broadcast.ts` |
