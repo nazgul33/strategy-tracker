@@ -241,4 +241,16 @@ describe('VrPendingPanel Confirm all preview', () => {
     expect(panelError()).toBe('This run is closed: its books can no longer be changed.');
     expect(calls).toHaveLength(0);
   });
+
+  it('a failed preview clears the summary of the press before it, so the old "Booked" line does not sit beside the new error', async () => {
+    await h.clickId('vrPendingConfirmAll');
+    await h.clickId('vrConfirmAllConfirm');
+    expect(text('vrConfirmAllBooked')).toBe('Booked: 2.');
+    previewAll.status = 409;
+    previewAll.json = { error: 'run-closed' };
+    await h.clickId('vrPendingConfirmAll');
+    expect(panelError()).toBe('This run is closed: its books can no longer be changed.');
+    expect(byId('vrConfirmAllSummary')).toBeNull();
+    expect(byId('vrConfirmAllBooked')).toBeNull();
+  });
 });

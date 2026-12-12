@@ -83,7 +83,13 @@ export function VrPendingRowTable({ rows, busy, busyRow, rowErrors, closed = fal
                 onEdit={() => onEdit(r)}
                 onConfirm={() => void onDecide(r, 'confirm')}
                 onReject={() => void onDecide(r, 'reject')}
-              />
+              >
+                {closed && (
+                  <p data-testid={`vrPendingRunClosed-${r.id}`} className="mt-1 text-right text-xs text-muted-foreground">
+                    {t('pendingRunClosed')}
+                  </p>
+                )}
+              </PendingRowActions>
             </Td>
           </tr>
         ))}
