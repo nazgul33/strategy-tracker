@@ -8,6 +8,7 @@ import type { VrRepos, VrRunRow } from '../domain/vr/repo-types';
 import { ingestIbCapture } from '../domain/ib/capture';
 import type { IbCaptureOutcome, IbCaptureRepos } from '../domain/ib/capture';
 import type { IbRepos, IbRunRow } from '../domain/ib/repo-types';
+import type { CaptureInflight } from './capture-inflight';
 import { DEFAULT_VISION_TIMEOUT_SEC } from './deps';
 
 export type VisionSource = 'settings' | 'env';
@@ -39,6 +40,8 @@ export interface CaptureRouteDeps {
   getVisionTimeoutMs?: () => Promise<number>;
   today(): string;
   fetchImpl?: typeof fetch;
+  /** the screenshot reads running now: each routed screenshot is counted from its start to its end, so the VR morning job can wait for it */
+  inflight?: CaptureInflight;
 }
 
 export type CaptureEvent =
@@ -153,7 +156,7 @@ async function pinnedCandidate(repos: CaptureRouteRepos, id: number): Promise<Ca
 // The pin and strategy rules for one screenshot, reported as events in the order
 // they happen. A throw (e.g. from a repo) propagates after the earlier events were emitted.
 export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
-  return async function routeCapture(req, emit) {
+  const routeCapture: RouteCapture = async (req, emit) => {
     const { image, receivedOn } = req;
     const today = receivedOn ?? deps.today();
     let target: { kind: 'pin'; run: Candidate } | { kind: 'scope'; strategy: CaptureStrategy };
@@ -165,9 +168,9 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
         await emit({ type: 'unknown-run', id: req.pinnedRunId });
         return;
       }
-      // A closed mean-reversion run is a record: nothing is read or stored for it. VR and IB pins are unchanged.
-      if (run.kind === 'mr' && run.closed) {
-        await emit({ type: 'run-closed', runId: run.id, ticker: run.ticker });
+      // A closed mean-reversion or VR run is a record: nothing is read or stored for it. IB pins are unchanged.
+      if ((run.kind === 'mr' && run.closed) || (run.kind === 'vr' && run.run.status === 'closed')) {
+        await emit({ type: 'run-closed', runId: candidateId(run), ticker: candidateTicker(run) });
         return;
       }
       target = { kind: 'pin', run };
@@ -251,6 +254,14 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
         continue;
       }
       await emit(await takeIn(matches[0]!, fills));
+    }
+  };
+  return async (req, emit) => {
+    const end = deps.inflight?.begin();
+    try {
+      await routeCapture(req, emit);
+    } finally {
+      end?.();
     }
   };
 }

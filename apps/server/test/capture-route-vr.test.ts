@@ -116,7 +116,17 @@ describe('routing across MR and VR: scoped to VR', () => {
 })
 
 describe('routing across MR and VR: pinned', () => {
-  for (const status of ['active', 'paused', 'closed'] as const) {
+  test('a pinned upload to a closed VR run is refused: run-closed, no vision call, nothing stored', async () => {
+    const r = routing({ fetchImpl: visionOf([TQ()]) })
+    const vrId = await r.vrRun()
+    await r.repos.vrRunRepo.updateStatus(vrId, 'closed')
+    await r.run(vrId)
+    expect(r.events).toEqual([{ type: 'run-closed', runId: vrId, ticker: 'TQQQ' }])
+    expect(r.visionCalls()).toBe(0)
+    r.nothingTakenIn()
+  })
+
+  for (const status of ['active', 'paused'] as const) {
     test(`a pinned ${status} VR run takes in its own ticker`, async () => {
       const r = routing({ fetchImpl: visionOf([TQ(), TQ({ shares: 5 })]) })
       const vrId = await r.vrRun()

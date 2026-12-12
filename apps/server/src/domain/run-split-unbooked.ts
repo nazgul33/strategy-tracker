@@ -16,5 +16,5 @@ export async function hasUnbookedFills(repos: SplitAnswerRepos, run: SplitRunRef
   } else if ((await repos.vrPendingRepo.countPending(run.id)) > 0) {
     return true
   }
-  return (await repos.captureChoiceRepo.countOpen(new Date(now.getTime() - CHOICE_TTL_MS))) > 0
+  return (await repos.captureChoiceRepo.listOpen(new Date(now.getTime() - CHOICE_TTL_MS))).length > 0
 }

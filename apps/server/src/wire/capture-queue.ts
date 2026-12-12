@@ -1,5 +1,4 @@
 import type { BotDeps } from '@st/telegram';
-import { buildChoiceKeyboard } from '@st/telegram';
 import { t } from '@st/telegram/i18n';
 import type { Lang } from '@st/telegram/i18n';
 
@@ -9,29 +8,20 @@ import { parseId } from '../http/params';
 import { makeExpiryReporter } from './capture-expiry';
 import type { Expired } from './capture-expiry';
 import type { CaptureEvent, CaptureStrategy, RouteCapture, RouteCaptureRequest } from './capture-route';
+import { CHOICES, brief, makeQuestionExtra, pinnedRunOf } from './capture-queue-parts';
 import { STRATEGY_LABEL_KEYS } from './strategy-labels';
 
 export interface QueueDeps {
   repos: { captureChoiceRepo: CaptureChoiceRepo };
   lang: Lang;
+  /** the chats a reminder about a parked question goes to */
+  chatIds: string[];
   today(): string;
   now(): Date;
   send(chatId: string, text: string, extra?: Record<string, unknown>): Promise<void>;
   route: RouteCapture;
   reply(chatId: string, event: CaptureEvent): Promise<void>;
 }
-
-// The one table from a button's letter to the answer stored and the strategy taken in (none for Cancel).
-// The legacy letter `b` is not in it: it is answered "expired".
-const CHOICES: ReadonlyMap<string, { answer: ChoiceAnswer; strategy: CaptureStrategy | null }> = new Map([
-  ['m', { answer: 'mr', strategy: 'mr' }],
-  ['v', { answer: 'vr', strategy: 'vr' }],
-  ['i', { answer: 'ib', strategy: 'ib' }],
-  ['x', { answer: 'cancel', strategy: null }],
-]);
-
-// A driver error can echo the SQL parameters, which here means the screenshot: log a short cut, never the object.
-const brief = (e: unknown): string => String(e).slice(0, 300);
 
 type Target = { strategy: CaptureStrategy } | { pinnedRunId: number };
 export type Requeued = { chatId: string; count: number }[];
@@ -43,6 +33,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
   blocked(chatId: string): Promise<boolean>;
   reportExpired(expired: Expired): Promise<void>;
   reportRequeued(requeued: Requeued): Promise<void>;
+  remindParked(): Promise<void>;
 } {
   const { lang } = deps;
   const repo = deps.repos.captureChoiceRepo;
@@ -98,23 +89,25 @@ export function makeQueueHandlers(deps: QueueDeps): {
       : { image, pinnedRunId: target.pinnedRunId, receivedOn };
     let replyFailed = false;
     try {
-      await deps.route(request, async (event) => {
-        try {
-          await deps.reply(chatId, event);
-        } catch (e) {
-          replyFailed = true;
-          console.error(replyLog, { id, ...target }, brief(e));
-        }
-      });
-    } catch (e) {
-      console.error(takeInLog, { id, ...target }, brief(e));
-      await safeSend(chatId, t('capture-choice-failed', lang, { strategy: label }));
+      try {
+        await deps.route(request, async (event) => {
+          try {
+            await deps.reply(chatId, event);
+          } catch (e) {
+            replyFailed = true;
+            console.error(replyLog, { id, ...target }, brief(e));
+          }
+        });
+      } catch (e) {
+        console.error(takeInLog, { id, ...target }, brief(e));
+        await safeSend(chatId, t('capture-choice-failed', lang, { strategy: label }));
+        return;
+      }
+      if (replyFailed) await safeSend(chatId, t('capture-choice-reply-failed', lang, { strategy: label }));
+    } finally {
+      // The row keeps its screenshot until here: a server that stops mid take-in leaves it for the boot to ask about again.
       await finish(id);
-      return;
     }
-    // The row keeps its screenshot until here: a server that stops mid take-in leaves it for the boot to ask about again.
-    await finish(id);
-    if (replyFailed) await safeSend(chatId, t('capture-choice-reply-failed', lang, { strategy: label }));
   }
 
   // A failure to empty the image only leaves a row the next boot asks about again, and a duplicate is safe.
@@ -134,14 +127,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
     await carryOut(chatId, front.id, { pinnedRunId: front.pinnedRunId }, choice.image, choice.receivedOn);
   }
 
-  const questionExtra = (front: Pick<ChoiceFront, 'id' | 'messageId'>): Record<string, unknown> => {
-    const labels = {
-      mr: t(STRATEGY_LABEL_KEYS.mr, lang), vr: t(STRATEGY_LABEL_KEYS.vr, lang), ib: t(STRATEGY_LABEL_KEYS.ib, lang), cancel: t('capture-choice-cancel', lang),
-    };
-    const extra: Record<string, unknown> = { reply_markup: buildChoiceKeyboard(String(front.id), labels) };
-    if (front.messageId !== null) extra.reply_parameters = { message_id: front.messageId, allow_sending_without_reply: true };
-    return extra;
-  };
+  const questionExtra = makeQuestionExtra(lang);
 
   // Takes in the pinned screenshots at the front of the chat's queue, then asks about the oldest waiting
   // un-pinned one unless a question is already open. Returns that oldest row (null when there is none or it could
@@ -190,13 +176,6 @@ export function makeQueueHandlers(deps: QueueDeps): {
       return false;
     }
   }
-
-  // The run id must be the caption's FIRST token: `7`, `#7` or `/capture 7`.
-  // Anything else (e.g. a "NVDA 12/25" note) is an un-pinned photo.
-  const pinnedRunOf = (caption?: string): number | null => {
-    const m = /^(?:\/capture\s+)?#?(\d+)(?:\s|$)/.exec(caption?.trim() ?? '');
-    return m ? Number(m[1]) : null;
-  };
 
   // A failed read counts as nothing parked: a pinned photo then goes in at once, as it did before the queue.
   async function hasParked(chatId: string): Promise<boolean> {
@@ -292,5 +271,11 @@ export function makeQueueHandlers(deps: QueueDeps): {
     }
   }
 
-  return { onPhoto, onChoice, blocked, reportExpired, reportRequeued };
+  // The morning job, when a VR run is held by a parked question: each chat with an open question is asked again (an un-asked one
+  // is sent now, an asked one is repeated with its buttons). A failure for one chat never stops the next.
+  async function remindParked(): Promise<void> {
+    for (const chatId of deps.chatIds) await blocked(chatId);
+  }
+
+  return { onPhoto, onChoice, blocked, reportExpired, reportRequeued, remindParked };
 }

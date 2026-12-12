@@ -12,15 +12,19 @@ const HELD_QUESTION =
   + 'orders already placed still stand. Choose a strategy there (a screenshot expires 24 hours after it was sent); '
   + 'a later morning run continues once none is waiting. Once nothing waits, \'Run morning pipeline\' in the web app continues today.'
 
+// The hold of a step that is due names the due day and the re-anchor day from the due day on (the cycles of `dueWithWaiting` are due on 2026-12-07).
+const DUE_LINE = '\nThe cycle step has been due since 2026-12-07. If it is still held on 2026-12-21, the schedule restarts from the day it clears, and the deposits of the skipped cycles are not booked.'
+const dueLineKo = () => '\n' + t('vr-cycle-held-overdue', 'ko', { due: '2026-12-07', reanchor: '2026-12-21' })
+
 const NOW = new Date('2026-12-07T13:00:00Z')
 const AT = { now: () => NOW }
 const HOUR = 3_600_000
 const stamp = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
 
 // A parked Telegram photo, created `hoursAgo` before NOW.
-async function question(f: Awaited<ReturnType<typeof setup>>['f'], hoursAgo = 10) {
+async function question(f: Awaited<ReturnType<typeof setup>>['f'], hoursAgo = 10, pinnedRunId: number | null = null) {
   const id = await f.repos.captureChoiceRepo.park({
-    chatId: 'c1', messageId: 7, pinnedRunId: null, image: { base64: 'QUJD', mime: 'image/png' }, receivedOn: '2026-12-04',
+    chatId: 'c1', messageId: 7, pinnedRunId, image: { base64: 'QUJD', mime: 'image/png' }, receivedOn: '2026-12-04',
   })
   f.choices.find((c) => c.id === id)!.createdAt = stamp(NOW.getTime() - hoursAgo * HOUR)
   return id
@@ -41,8 +45,8 @@ describe('VR morning job: a Telegram photo waiting for its strategy holds the cy
     expect(await runMorningPipeline(deps)).toBe('sent')
     expect(f.vr.cycles).toHaveLength(1)
     expect(f.vr.cash.map((m) => m.kind)).toEqual(['open'])
-    expect(sent).toEqual([HELD_QUESTION])
-    expect(f.notifications).toEqual([expect.objectContaining({ runId: vrId, chatId: 'c1', text: HELD_QUESTION })])
+    expect(sent).toEqual([HELD_QUESTION + DUE_LINE])
+    expect(f.notifications).toEqual([expect.objectContaining({ runId: vrId, chatId: 'c1', text: HELD_QUESTION + DUE_LINE })])
   })
 
   test('claimed but not yet taken in still holds the cycle; once the take-in has finished, the next run opens it', async () => {
@@ -94,7 +98,7 @@ describe('VR morning job: a Telegram photo waiting for its strategy holds the cy
     const { f, deps, sent, vrId } = await dueWithWaiting(0, AT)
     await question(f, 23)
     await runMorningPipeline(deps)
-    expect(sent).toEqual([HELD_QUESTION])
+    expect(sent).toEqual([HELD_QUESTION + DUE_LINE])
     expect(f.vr.cycles).toHaveLength(1)
   })
 
@@ -115,7 +119,7 @@ describe('VR morning job: a Telegram photo waiting for its strategy holds the cy
     const { f, deps, sent, vrId } = await dueWithWaiting(2, AT)
     await question(f)
     await runMorningPipeline(deps)
-    expect(sent).toEqual([HELD(2)])
+    expect(sent).toEqual([HELD(2) + DUE_LINE])
     expect(f.vr.cycles).toHaveLength(1)
   })
 
@@ -143,7 +147,7 @@ describe('VR morning job: a Telegram photo waiting for its strategy holds the cy
     const { f, deps, sent, vrId } = await dueWithWaiting(0, { ...AT, digestLang: 'ko' })
     await question(f)
     await runMorningPipeline(deps)
-    expect(sent[0]).toBe(t('vr-cycle-held-question', 'ko', { name: 'Q', ticker: 'TQQQ' }))
+    expect(sent[0]).toBe(t('vr-cycle-held-question', 'ko', { name: 'Q', ticker: 'TQQQ' }) + dueLineKo())
     expect(sent[0]).toContain('TQQQ')
     expect(sent[0]).not.toContain('{')
   })
@@ -155,8 +159,8 @@ describe('VR morning job: waiting fills hold the cycle', () => {
     expect(await runMorningPipeline(deps)).toBe('sent')
     expect(f.vr.cycles).toHaveLength(1)
     expect(f.vr.cash.map((m) => m.kind)).toEqual(['open'])
-    expect(sent).toEqual([HELD(2)])
-    expect(f.notifications).toEqual([expect.objectContaining({ runId: vrId, chatId: 'c1', text: HELD(2) })])
+    expect(sent).toEqual([HELD(2) + DUE_LINE])
+    expect(f.notifications).toEqual([expect.objectContaining({ runId: vrId, chatId: 'c1', text: HELD(2) + DUE_LINE })])
   })
 
   test('cleared the next day, the cycle opens on the original anchor', async () => {
@@ -176,7 +180,7 @@ describe('VR morning job: waiting fills hold the cycle', () => {
     const { f, deps, sent, vrId } = await dueWithWaiting(2)
     await runMorningPipeline(deps)
     await runMorningPipeline(deps)
-    expect(sent).toEqual([HELD(2)])
+    expect(sent).toEqual([HELD(2) + DUE_LINE])
     expect(f.notifications).toHaveLength(1)
     expect(await f.repos.vrDayNoticeRepo.has(vrId, '2026-12-07', 'vr-held')).toBe(true)
     expect(f.vr.cycles).toHaveLength(1)
@@ -278,7 +282,7 @@ describe('VR morning job: waiting fills hold the cycle', () => {
   test('a due cycle, waiting fills and a stale close: the held message only, the run completes', async () => {
     const { f, deps, sent } = await dueWithWaiting(2, { fetchLastClose: async () => ({ date: '2026-12-03', close: 520_000n }) })
     expect(await runMorningPipeline(deps)).toBe('sent')
-    expect(sent).toEqual([HELD(2)])
+    expect(sent).toEqual([HELD(2) + DUE_LINE])
     expect(sent.join('\n')).not.toContain(WARN_EN(100001, 'TQQQ'))
     expect(f.vr.cycles).toHaveLength(1)
   })
@@ -291,7 +295,7 @@ describe('VR morning job: waiting fills hold the cycle', () => {
     } finally {
       errors.mockRestore()
     }
-    expect(sent).toEqual([HELD(1)])
+    expect(sent).toEqual([HELD(1) + DUE_LINE])
   })
 
   test('the hold is per run: a second run without waiting fills still gets its buy instruction', async () => {
@@ -307,7 +311,7 @@ describe('VR morning job: waiting fills hold the cycle', () => {
   test('the held message in Korean', async () => {
     const { deps, sent } = await dueWithWaiting(2, { digestLang: 'ko' })
     await runMorningPipeline(deps)
-    expect(sent[0]).toBe(t('vr-cycle-held', 'ko', { name: 'Q', ticker: 'TQQQ', n: 2 }))
+    expect(sent[0]).toBe(t('vr-cycle-held', 'ko', { name: 'Q', ticker: 'TQQQ', n: 2 }) + dueLineKo())
     expect(sent[0]).toContain('TQQQ')
     expect(sent[0]).toContain('2')
     expect(sent[0]).not.toContain('{')
@@ -323,5 +327,95 @@ describe('VR morning job: waiting fills hold the cycle', () => {
       errors.mockRestore()
     }
     expect(f.vr.cycles).toHaveLength(1)
+  })
+})
+
+const HELD_QUEUED = 'Q  TQQQ — A screenshot for this run is queued and being read; the cycle step waits until it is in.'
+
+describe('VR morning job: what holds a run, and the reminder about a parked question', () => {
+  test('a photo pinned to another run does not hold', async () => {
+    const { f, deps, vrId } = await dueWithWaiting(0, AT)
+    await question(f, 10, vrId + 1)
+    await runMorningPipeline(deps)
+    expect(f.vr.cycles).toHaveLength(2)
+  })
+
+  test('a photo pinned to this run gets the queued wording', async () => {
+    const { f, deps, sent, vrId } = await dueWithWaiting(0, AT)
+    await question(f, 10, vrId)
+    await runMorningPipeline(deps)
+    expect(sent).toEqual([HELD_QUEUED + DUE_LINE])
+    expect(f.vr.cycles).toHaveLength(1)
+    expect(await f.repos.vrDayNoticeRepo.has(vrId, '2026-12-07', 'vr-held')).toBe(true)
+  })
+
+  test('the queued wording is said once a day, and in Korean', async () => {
+    const { f, deps, sent, vrId } = await dueWithWaiting(0, { ...AT, digestLang: 'ko' })
+    await question(f, 10, vrId)
+    await runMorningPipeline(deps)
+    await runMorningPipeline(deps)
+    const text = t('vr-cycle-held-queued', 'ko', { name: 'Q', ticker: 'TQQQ' })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toBe(text + dueLineKo())
+    expect(text).toContain('TQQQ')
+    expect(text).not.toContain('{')
+  })
+
+  test('waiting fills win over a queued photo: the waiting-fills wording', async () => {
+    const { f, deps, sent, vrId } = await dueWithWaiting(2, AT)
+    await question(f, 10, vrId)
+    await runMorningPipeline(deps)
+    expect(sent[0]).toBe(HELD(2) + DUE_LINE)
+  })
+
+  test('a claimed photo pinned to this run still holds, until it is finished', async () => {
+    const { f, deps, vrId } = await dueWithWaiting(0, AT)
+    const id = await question(f, 10, vrId)
+    await f.repos.captureChoiceRepo.answer(id, 'pinned')
+    await runMorningPipeline(deps)
+    expect(f.vr.cycles).toHaveLength(1)
+    await f.repos.captureChoiceRepo.finish(id)
+    await runMorningPipeline(deps)
+    expect(f.vr.cycles).toHaveLength(2)
+  })
+
+  test('a held morning calls remindParked once, however many runs the question holds', async () => {
+    let calls = 0
+    const { f, deps, vrId } = await dueWithWaiting(0, { ...AT, remindParked: async () => { calls++ } })
+    await f.repos.vrRunRepo.create({ ...DEFAULT_VR_SETTINGS, ticker: 'SOXL', name: 'R', costPpm: 0, initialVCents: 500_000, openingCashCents: 1_000_000, openedOn: '2026-11-20' })
+    await buy(f, vrId + 1, 100, 500_000n, '2026-12-04')
+    await question(f)
+    await runMorningPipeline(deps)
+    expect(calls).toBe(1)
+  })
+
+  test('no reminder when no run is held by a question: waiting fills only, a queued photo, nothing held, or a question that holds nothing due', async () => {
+    let calls = 0
+    const remindParked = async () => { calls++ }
+    const waiting = await dueWithWaiting(2, { ...AT, remindParked })
+    await runMorningPipeline(waiting.deps)
+    const queued = await dueWithWaiting(0, { ...AT, remindParked })
+    await question(queued.f, 10, queued.vrId)
+    await runMorningPipeline(queued.deps)
+    const free = await dueWithWaiting(0, { ...AT, remindParked })
+    await runMorningPipeline(free.deps)
+    const mid = await setup({ ...AT, remindParked, today: () => '2026-12-01' }, { close: { date: '2026-11-30', close: 520_000n } })
+    await openCycle(mid.f, cycle1(mid.vrId))
+    await buy(mid.f, mid.vrId, 100, 500_000n, '2026-11-20')
+    await question(mid.f)
+    await runMorningPipeline(mid.deps)
+    expect(calls).toBe(0)
+  })
+
+  test('a failing reminder does not fail the morning', async () => {
+    const { f, deps, sent } = await dueWithWaiting(0, { ...AT, remindParked: async () => { throw new Error('telegram down') } })
+    await question(f)
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await runMorningPipeline(deps)).toBe('sent')
+    } finally {
+      errors.mockRestore()
+    }
+    expect(sent).toHaveLength(1)
   })
 })

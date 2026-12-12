@@ -153,6 +153,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
   const vrDayNoticeRepo = {
     async has(runId: number, day: ISODate, kind: VrDayNoticeKind) { return dayNotices.has(noticeKey(runId, day, kind)) },
     async put(runId: number, day: ISODate, kind: VrDayNoticeKind) { dayNotices.add(noticeKey(runId, day, kind)) },
+    async drop(runId: number, day: ISODate, kind: VrDayNoticeKind) { dayNotices.delete(noticeKey(runId, day, kind)) },
   } satisfies VrDayNoticeRepo
 
   const vrIdempotencyRepo = {

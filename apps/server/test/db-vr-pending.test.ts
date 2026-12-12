@@ -255,21 +255,23 @@ describeIf('db integration: VR pending fills and capture choices', () => {
       expect((await repos.captureChoiceRepo.get(racing))!.answer).toBe(results[0] ? 'mr' : 'cancel')
     })
 
-    test('countOpen counts unanswered unexpired rows in every chat', async () => {
-      const base = await repos.captureChoiceRepo.countOpen(cutoff())
+    test('listOpen lists unanswered and claimed-unfinished unexpired rows in every chat, with their pinned run', async () => {
+      const base = (await repos.captureChoiceRepo.listOpen(cutoff())).length
       const open = await park(chat())
-      await park(chat())
-      expect(await repos.captureChoiceRepo.countOpen(cutoff())).toBe(base + 2)
+      await park(chat(), 'QUJD', { pinnedRunId: 41 })
+      const listed = await repos.captureChoiceRepo.listOpen(cutoff())
+      expect(listed.length).toBe(base + 2)
+      expect(listed.filter((r) => r.pinnedRunId === 41)).toHaveLength(1)
       const answered = await park(chat())
       await repos.captureChoiceRepo.answer(answered, 'mr')
-      expect(await repos.captureChoiceRepo.countOpen(cutoff())).toBe(base + 3) // claimed but unfinished: its image is still there
+      expect((await repos.captureChoiceRepo.listOpen(cutoff())).length).toBe(base + 3) // claimed but unfinished: its image is still there
       await repos.captureChoiceRepo.finish(answered)
-      expect(await repos.captureChoiceRepo.countOpen(cutoff())).toBe(base + 2)
+      expect((await repos.captureChoiceRepo.listOpen(cutoff())).length).toBe(base + 2)
       const cancelled = await park(chat())
       await repos.captureChoiceRepo.answer(cancelled, 'cancel')
-      expect(await repos.captureChoiceRepo.countOpen(cutoff())).toBe(base + 2)
+      expect((await repos.captureChoiceRepo.listOpen(cutoff())).length).toBe(base + 2)
       await age(open)
-      expect(await repos.captureChoiceRepo.countOpen(cutoff())).toBe(base + 1)
+      expect((await repos.captureChoiceRepo.listOpen(cutoff())).length).toBe(base + 1)
     })
 
     test('requeueUnfinished resets claimed rows that still hold an image, per chat, and leaves finished, cancelled and open rows alone', async () => {

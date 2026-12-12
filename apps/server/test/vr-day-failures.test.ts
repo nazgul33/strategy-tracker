@@ -2,7 +2,7 @@ import { describe, test, expect, spyOn } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { t } from '@st/telegram/i18n'
 import { runMorningPipeline } from '../src/pipeline/day'
-import { LIST_ERR, RUN_ERR, WARN_EN, buy, cycle1, setup } from './vr-day-fixture'
+import { LIST_ERR, RUN_ERR, WARN_EN, buy, cycle1, openCycle, setup } from './vr-day-fixture'
 
 describe('VR morning job: failures and isolation', () => {
   test('a stale close: the data-error notice, counted as failed', async () => {
@@ -14,7 +14,7 @@ describe('VR morning job: failures and isolation', () => {
 
   test('a stale close in mid-cycle with shares: nothing is due, so no notice and the run completes', async () => {
     const { f, deps, sent, vrId } = await setup({ today: () => '2026-12-01', fetchLastClose: async () => ({ date: '2026-11-27', close: 520_000n }) })
-    await f.repos.vrCycleRepo.open(cycle1(vrId), null)
+    await openCycle(f, cycle1(vrId))
     await buy(f, vrId, 100, 500_000n, '2026-11-20')
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
@@ -29,7 +29,7 @@ describe('VR morning job: failures and isolation', () => {
 
   test('a failed close fetch in mid-cycle with shares is not reported either', async () => {
     const { f, deps, sent, vrId } = await setup({ today: () => '2026-12-01', fetchLastClose: async () => { throw new Error('yahoo down') } })
-    await f.repos.vrCycleRepo.open(cycle1(vrId), null)
+    await openCycle(f, cycle1(vrId))
     await buy(f, vrId, 100, 500_000n, '2026-11-20')
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     const log = spyOn(console, 'log').mockImplementation(() => {})
@@ -44,7 +44,7 @@ describe('VR morning job: failures and isolation', () => {
 
   test('a stale close on the due day: the VR data-error text, counted as failed', async () => {
     const { f, deps, sent, vrId } = await setup({ fetchLastClose: async () => ({ date: '2026-12-03', close: 520_000n }) })
-    await f.repos.vrCycleRepo.open(cycle1(vrId), null)
+    await openCycle(f, cycle1(vrId))
     await buy(f, vrId, 100, 500_000n, '2026-11-20')
     expect(await runMorningPipeline(deps)).toBe('data-error')
     expect(sent).toEqual([WARN_EN(vrId, 'TQQQ')])
@@ -143,7 +143,7 @@ describe('VR morning job: failures and isolation', () => {
 
   test('settings changed between the list and the lock are the ones used', async () => {
     const { f, deps, vrId } = await setup()
-    await f.repos.vrCycleRepo.open(cycle1(vrId), null)
+    await openCycle(f, cycle1(vrId))
     await buy(f, vrId, 100, 500_000n, '2026-11-20')
     const real = f.repos.vrRunRepo.list
     f.repos.vrRunRepo.list = async () => {

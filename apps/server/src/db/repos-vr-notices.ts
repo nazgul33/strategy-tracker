@@ -17,6 +17,10 @@ export function getVrNoticeRepos(db: Db) {
     async put(runId, day, kind) {
       await db.insert(s.vrDayNotices).values({ runId, day, kind }).onDuplicateKeyUpdate({ set: { runId: sql`${s.vrDayNotices.runId}` } })
     },
+    async drop(runId, day, kind) {
+      await db.delete(s.vrDayNotices)
+        .where(and(eq(s.vrDayNotices.runId, runId), eq(s.vrDayNotices.day, day), eq(s.vrDayNotices.kind, kind)))
+    },
   } satisfies VrDayNoticeRepo
 
   const vrIdempotencyRepo = {

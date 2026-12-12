@@ -110,6 +110,8 @@ export interface VrDayNoticeRepo {
   has(runId: number, day: ISODate, kind: VrDayNoticeKind): Promise<boolean>
   /** A second put of the same (run, day, kind) is ignored. */
   put(runId: number, day: ISODate, kind: VrDayNoticeKind): Promise<void>
+  /** Removes the row of the (run, day, kind), if there is one: a notice claimed by a put whose send recorded nothing. */
+  drop(runId: number, day: ISODate, kind: VrDayNoticeKind): Promise<void>
 }
 
 /** The key a keyed POST stores with its entry. */
