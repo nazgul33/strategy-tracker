@@ -222,6 +222,16 @@ describe('IbSettingsModal', () => {
     expect(saved).toBe(0);
   });
 
+  it('words a 409 ib-run-no-funds and keeps the form open', async () => {
+    post.status = 409;
+    post.json = { error: 'ib-run-no-funds' };
+    await type('ibLadderRowsInput', '25');
+    await save();
+    expect(alertText()).toBe(lookup('en', 'ibErr.ib-run-no-funds'));
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(saved).toBe(0);
+  });
+
   it('words a network failure and keeps the form open', async () => {
     goOffline('POST', '/settings');
     await type('ibLadderRowsInput', '25');

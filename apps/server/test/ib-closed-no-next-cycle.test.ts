@@ -27,7 +27,7 @@ describe('a closed run opens no cycle after its close date', () => {
 
     const cycles = (await s.req('GET', `/api/ib/runs/${s.runId}/cycles`)).body
     expect(cycles).toHaveLength(1)
-    expect(cycles[0]).toMatchObject({ seq: 1, ended: false, endDate: null })
+    expect(cycles[0]).toMatchObject({ seq: 1, ended: true, endDate: WED })
     expect(s.f.ib.cycles).toHaveLength(1)
     const d = await s.detail()
     expect(d.books.shares).toBe(0)

@@ -105,7 +105,7 @@ export function makeIbFakes(opts: {
       const r = runs.find((x) => x.id === id)
       if (r) { r.status = status; r.holdReason = holdReason; if (status === 'closed' && closedOn !== undefined) r.closedOn ??= closedOn }
     },
-    async updateSettings(id: number, v: IbSettings, costPpm: number | undefined, rewrite?: IbReverseRewrite) {
+    async updateSettings(id: number, v: IbSettings, costPpm: number | undefined, rewrite?: IbReverseRewrite, latestEnded = false) {
       const r = runs.find((x) => x.id === id)
       if (rewrite !== undefined) {
         if (rewrite.runId !== id) throw new Error(`ib reverse rewrite for run ${rewrite.runId} was given with the settings of run ${id}`)
@@ -123,7 +123,7 @@ export function makeIbFakes(opts: {
       if (v.reverseOnPrice === false) delete r.reverseOnPrice
       else if (v.reverseOnPrice === true) r.reverseOnPrice = true
       const latest = cycles.filter((c) => c.runId === id).sort((a, b) => b.seq - a.seq)[0]
-      if (latest && costPpm !== undefined) latest.costPpm = costPpm
+      if (latest && costPpm !== undefined && !latestEnded) latest.costPpm = costPpm
       if (rewrite !== undefined) reverse.applyRewrite(rewrite)
     },
   } satisfies IbRunRepo

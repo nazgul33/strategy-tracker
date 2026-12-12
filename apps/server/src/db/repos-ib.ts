@@ -83,7 +83,7 @@ export function getIbRepos(db: Db): IbRepos {
         }).where(eq(s.ibRuns.runId, id))
       })
     },
-    async updateSettings(id, v, costPpm, rewrite) {
+    async updateSettings(id, v, costPpm, rewrite, latestEnded = false) {
       if (rewrite !== undefined && rewrite.runId !== id) throw new Error(`ib reverse rewrite for run ${rewrite.runId} was given with the settings of run ${id}`)
       await db.transaction(async (tx) => {
         const has = await tx.select({ runId: s.ibRuns.runId }).from(s.ibRuns).where(eq(s.ibRuns.runId, id))
@@ -97,7 +97,7 @@ export function getIbRepos(db: Db): IbRepos {
         }).where(eq(s.ibRuns.runId, id))
         if (costPpm !== undefined) await tx.update(s.strategyRuns).set({ costPpm }).where(eq(s.strategyRuns.id, id))
         const latest = await tx.select({ id: s.ibCycles.id }).from(s.ibCycles).where(eq(s.ibCycles.runId, id)).orderBy(desc(s.ibCycles.seq)).limit(1)
-        if (costPpm !== undefined && latest[0]) await tx.update(s.ibCycles).set({ costPpm }).where(eq(s.ibCycles.id, latest[0].id))
+        if (costPpm !== undefined && !latestEnded && latest[0]) await tx.update(s.ibCycles).set({ costPpm }).where(eq(s.ibCycles.id, latest[0].id))
         if (rewrite !== undefined) await rewriteReverseChanges(tx, id, rewrite)
       })
     },

@@ -84,6 +84,16 @@ describe('fake ibRunRepo', () => {
     })
     expect((await f.repos.ibCycleRepo.listForRun(id)).map((c) => [c.seq, c.costPpm])).toEqual([[1, 25], [2, 40]])
   })
+
+  test('updateSettings with the latest cycle ended changes the run\'s cost and leaves every cycle\'s', async () => {
+    const f = makeIbFakes()
+    const id = await f.repos.ibRunRepo.create(newRun())
+    await f.repos.ibCycleRepo.open(newCycle(id, 2, { costPpm: 25 }))
+    const s = (await f.repos.ibRunRepo.get(id))!
+    await f.repos.ibRunRepo.updateSettings(id, s, 40, undefined, true)
+    expect(await f.repos.ibRunRepo.get(id)).toMatchObject({ costPpm: 40 })
+    expect((await f.repos.ibCycleRepo.listForRun(id)).map((c) => [c.seq, c.costPpm])).toEqual([[1, 25], [2, 25]])
+  })
 })
 
 describe('fake ibCycleRepo', () => {

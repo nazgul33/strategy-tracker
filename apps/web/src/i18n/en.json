@@ -783,6 +783,7 @@
   "ibErr.ib-reverse-change-applies": "This change already applies. To change the value, save another one in the settings.",
   "ibErr.ib-run-closed": "This run is closed: its settings, its cash and the owner's splits on it cannot be changed.",
   "ibErr.ib-run-closed-after": "This run was closed on {date}: nothing dated after that day can be booked or changed.",
+  "ibErr.ib-run-no-funds": "This run has run out of money for a new cycle, so the number of splits cannot be changed. Close it and start a new run.",
   "ibErr.ib-settle-first": "An earlier day is still running on assumed fills, and this change depends on it or does not fit it. Settle the assumed days on the Pending tab first, oldest first.",
   "ibErr.ib-settle-flagged-first": "Some days could not be assumed, and booking the others first would change the figures. Book those days first, with \"Edit and book\".",
   "ibErr.ib-settle-has-later": "A fill or correction entered after this settle depends on it. Delete it first.",

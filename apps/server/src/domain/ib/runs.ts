@@ -1,5 +1,5 @@
 import { nextTradingDay } from '@st/calendar'
-import type { ISODate } from '@st/core'
+import { DomainError, type ISODate } from '@st/core'
 import { defaultIbSettings, reverseFits, type IbSettings, type IbSplits, type IbTakeProfitType } from '@st/strategies/infinite-buying'
 import { isValidCostPpm } from '../ppm'
 import type { PriceSplitPendingRepo, RunStatus } from '../repo-types'
@@ -9,6 +9,7 @@ import { isInt32, INT32_MAX } from '../int32'
 import { asOfDay, refuseClosed } from './closed'
 import { ensureCycle } from './cycles'
 import { dayDelivery } from './delivery'
+import { endedNoFunds, endedNow } from './entry'
 import { expectedSplitFor } from './expected-split'
 import type { IbLoadRepos } from './load'
 import { orderDay, pauseFrom, type NyNow } from './order-day'
@@ -207,8 +208,10 @@ export interface IbSettingsSaved {
  * body's, else the run's) must fit the latest cycle's splits and the saved ones, else IbBadInput('reverseAboveTenths') and nothing is written.
  * When the body carries a reverse key (`reverseAboveTenths` or `reverseOnPrice`, not undefined) `withChange` gives the cycle's rows from the
  * order day, or with `choice` 'next-day' from the trading day after it, and they replace the cycle's rows from that day; a save without a
- * reverse key never writes or moves a row, and neither does a save while the latest cycle has ended with no funds for the next: only the
- * run's values change then. With rows the run holds the raw values of the last one. A cycle that waits to be settled gets the rows.
+ * reverse key never writes or moves a row, and neither does a save while the latest cycle has ended (with no funds for the next, or by an accepted
+ * write before its end morning): only the run's values change then, and the cycle keeps its fee rate. With rows the run holds the raw values of the last one. A cycle that waits to be settled gets the rows.
+ * A save that changes N (`splits`) while the latest cycle has ended with no funds for the next (`endedNoFunds`) is refused, 409 `ib-run-no-funds`, and
+ * writes nothing: the cycle a lower N would open could never buy, and closing the run is the way out.
  * `choice` is the owner's choice of day for the change. Absent: the change is dated the order day and `honoured` is false. Given: the plan is
  * read under the lock (`readForPlan`, in place of `ensureCycle`) and `honoured` is whether the choice means anything for the run
  * (`reverseChoiceApplies`); a choice that is not honoured is read as 'order-day'.
@@ -239,19 +242,23 @@ async function writeLocked(
   const planned = choice === undefined ? null : await readForPlan(run, deps)
   const { parts, cycle, morning, waiting } = planned ?? (await ensureCycle(run, deps.repos, target))
   const honoured = planned !== null && reverseChoiceApplies(planned)
+  // A run with no funds for a new cycle has nothing to gain from another N: the cycle that a lower N would open could never buy (R4).
+  if (endedNoFunds(morning, waiting) && s.splits !== run.splits) throw new DomainError('ib-run-no-funds')
   const carried = carriedOf(s)
   const resolved = carried.tenths !== undefined ? carried.tenths : (run.reverseAboveTenths ?? null)
   checkReverseFits(resolved, [cycle.splits, s.splits])
-  // A cycle that has ended with no funds is never touched: the next one opens with the run's values, which this save sets. One that waits
-  // to be settled may go on (settled as not filled), so it gets the rows.
+  // An ended cycle is never touched, whether the replay found it ended with no funds for the next or an accepted write ended it before its end
+  // morning: the next one opens with the run's values, which this save sets. One that waits to be settled may go on (settled as not filled), so
+  // it gets the rows and the fee rate.
+  const ended = endedNow(morning, waiting, await deps.repos.ibSettleRepo.latestForCycle(runId, cycle.id))
   const day = honoured && choice === 'next-day' ? nextTradingDay(target) : target
-  const rows = (carried.tenths !== undefined || carried.onPrice !== undefined) && (morning.kind !== 'cycle-ended' || waiting) ? withChange(parts, cycle, day, carried) : null
+  const rows = (carried.tenths !== undefined || carried.onPrice !== undefined) && !ended ? withChange(parts, cycle, day, carried) : null
   const rewrite = rows === null ? undefined : { runId, cycleId: cycle.id, from: day, rows }
   // With a rewrite the run holds what its last row says, so that the run's values and the replay never drift apart.
   const last = rows?.[rows.length - 1]
   const { reverseAboveTenths: _t, reverseOnPrice: _p, ...rest } = s
   const stored = last !== undefined ? { reverseAboveTenths: last.reverseAboveTenths, reverseOnPrice: last.reverseOnPrice }
     : { ...(carried.tenths !== undefined ? { reverseAboveTenths: carried.tenths } : {}), ...(carried.onPrice !== undefined ? { reverseOnPrice: carried.onPrice } : {}) }
-  await deps.repos.ibRunRepo.updateSettings(runId, { ...rest, ...stored }, costPpm, rewrite)
+  await deps.repos.ibRunRepo.updateSettings(runId, { ...rest, ...stored }, costPpm, rewrite, ended)
   return { honoured, changeOn: rewrite === undefined ? null : day }
 }

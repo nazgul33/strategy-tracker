@@ -55,6 +55,16 @@ export function latestEnded(parts: IbParts, record: IbSettleRow | null): boolean
   }
 }
 
+/** The latest cycle has ended with no funds for the next: the replay finds it ended and it does not wait on an assumption (plan `no-funds`). */
+export const endedNoFunds = (morning: Pick<IbMorning, 'kind'>, waiting: boolean): boolean => morning.kind === 'cycle-ended' && !waiting
+
+/**
+ * The one rule for a locked latest cycle, shared by the write lock (`beginWrite`) and the settings save: it ended with no funds for the next
+ * (`endedNoFunds`), or its newest settle record says an accepted write ended it.
+ */
+export const endedNow = (morning: Pick<IbMorning, 'kind'>, waiting: boolean, record: IbSettleRow | null): boolean =>
+  endedNoFunds(morning, waiting) || record?.endedCycle === true
+
 /**
  * Reads the run again under the lock and freezes the next cycle when the last one has ended. `waiting` is `ensureCycle`'s. `ended`: the latest
  * cycle is ended and locked (decision 14): the replay finds it ended with no funds for the next (a cycle that waits on an assumption has not
@@ -67,7 +77,7 @@ export async function beginWrite(
   const target = asOfDay(current, orderDay(deps.now))
   const { parts, morning, waiting } = await ensureCycle(current, deps.repos, target)
   const record = await deps.repos.ibSettleRepo.latestForCycle(current.id, parts.cycles.at(-1)!.id)
-  const ended = (morning.kind === 'cycle-ended' && !waiting) || record?.endedCycle === true
+  const ended = endedNow(morning, waiting, record)
   return { run: current, parts, target, morning, waiting, ended }
 }
 

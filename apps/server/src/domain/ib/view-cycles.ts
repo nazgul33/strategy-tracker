@@ -1,7 +1,9 @@
 import type { ISODate } from '@st/core'
 import { ibBooks } from '@st/strategies/infinite-buying'
 import { closedOnOf } from './closed'
-import { correctionCycleOf, type IbParts } from './load'
+import { endsOnAssumption, heldBefore } from './cycles'
+import { endMorningOfSlice } from './entry'
+import { correctionCycleOf, type IbParts, type IbSlice } from './load'
 import type { IbCycleRow } from './repo-types'
 import { sliceOf } from './slice'
 import { splitAnswerOn } from './splits'
@@ -32,16 +34,33 @@ export function splitsAfter(parts: IbParts, cycle: IbCycleRow, from: ISODate, un
     .map((s) => ({ effectiveOn: s.effectiveOn, ratioNum: s.numerator, ratioDen: s.denominator, afterClose }))
 }
 
+/**
+ * Whether the cycle has ended and the date it ended on, from the replay of its own books (never from "is it the latest"). A cycle with a next
+ * one has ended (an older row that the replay does not find ended keeps its last fill's date). The latest has ended when the replay to the
+ * order day finds it ended on a morning that does not rest on an assumption: a cycle that waits on an unanswered split or an open assumed day
+ * is not shown as ended, and the one that ended with no funds for the next, or in a closed run, is. The date is the day of the sale
+ * (the last fill), or the end morning itself when a split or manual answer took the last shares.
+ * `lockedLatest`: the latest cycle's newest settle record says an accepted write ended it (the order day has not reached its end morning yet,
+ * so the replay sees no end); it is ended then, dated its last fill (the end is a sale in that window).
+ */
+function endOf(parts: IbParts, c: IbCycleRow, slice: IbSlice, lastFill: ISODate, lockedLatest: boolean): { ended: boolean; endDate: ISODate | null } {
+  const next = parts.cycles.find((x) => x.seq === c.seq + 1)
+  const morning = endMorningOfSlice(slice, next === undefined ? parts.assumeBefore : next.startDate)
+  if (next !== undefined) return { ended: true, endDate: morning !== null && heldBefore(parts, c, morning) ? morning : lastFill }
+  if (morning === null || endsOnAssumption(parts, c, morning)) return lockedLatest ? { ended: true, endDate: lastFill } : { ended: false, endDate: null }
+  return { ended: true, endDate: heldBefore(parts, c, morning) ? morning : lastFill }
+}
+
 /** Read from the cycle's own fills and corrections, never from a stored close: an ended cycle's figures do not move when prices are rewritten. */
-export function cycleViewOf(parts: IbParts, c: IbCycleRow): IbCycleView {
+export function cycleViewOf(parts: IbParts, c: IbCycleRow, lockedLatest = false): IbCycleView {
   const slice = sliceOf(parts, c)
   const b = ibBooks(slice.cycle, slice.fills, slice.corrections)
-  const ended = parts.cycles.at(-1)?.id !== c.id
   const lastFill = slice.fills.reduce<ISODate>((d, f) => (f.filledOn > d ? f.filledOn : d), c.startDate)
+  const { ended, endDate } = endOf(parts, c, slice, lastFill, lockedLatest)
   return {
-    id: c.id, seq: c.seq, startDate: c.startDate, endDate: ended ? lastFill : null, poolCents: c.poolCents, surplusCents: c.surplusCents, splits: c.splits,
+    id: c.id, seq: c.seq, startDate: c.startDate, endDate, poolCents: c.poolCents, surplusCents: c.surplusCents, splits: c.splits,
     volatilityPpm: c.volatilityPpm, costPpm: c.costPpm, feesCents: b.feesCents, realizedCents: b.realizedCents, ended,
-    laterSplits: laterSplitsOf(parts, c, ended, lastFill),
+    laterSplits: laterSplitsOf(parts, c, ended, endDate ?? lastFill),
   }
 }
 
@@ -59,7 +78,7 @@ function laterSplitsOf(parts: IbParts, c: IbCycleRow, ended: boolean, lastFill: 
   return holdsClose ? [...upToClose, ...splitsAfter(parts, c, closedOn, null, true)] : upToClose
 }
 
-/** Ascending seq. */
-export function cycleViews(parts: IbParts): IbCycleView[] {
-  return parts.cycles.map((c) => cycleViewOf(parts, c))
+/** Ascending seq. `lockedLatest`: see `endOf`. */
+export function cycleViews(parts: IbParts, lockedLatest = false): IbCycleView[] {
+  return parts.cycles.map((c, i) => cycleViewOf(parts, c, lockedLatest && i === parts.cycles.length - 1))
 }

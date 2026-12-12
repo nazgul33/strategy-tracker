@@ -39,6 +39,19 @@ export async function servedToday(repos: DayRepoSurface, run: IbRunRow, today: I
 }
 
 /**
+ * Whether an earlier day of the run already told the owner that cycle `cycleSeq` ended with no funds for the next: a `skipped` row of that cycle dated
+ * before `today` whose plan was blocked `no-funds`. The row is the record, so nothing is stored for it.
+ */
+async function noFundsTold(repo: DayRepoSurface['ibDayLogRepo'], runId: number, cycleSeq: number, today: ISODate): Promise<boolean> {
+  const rows = (await repo.listLight(runId)).filter((r) => r.kind === 'skipped' && r.cycleSeq === cycleSeq && r.tradeDate < today).sort((a, b) => b.id - a.id)
+  for (const r of rows) {
+    const row = await repo.get(runId, r.id)
+    if (row !== null && blockedOf(row.stateJson) === 'no-funds') return true
+  }
+  return false
+}
+
+/**
  * A day with no orders, written at the first block: one skipped row, a day hold for the reasons that hold the day, and one message with the
  * retry line (and the held line). The plan is read again under the run lock with no stored reference (so it holds no jump block, and with a
  * split pending the stored close is on the old basis, so it is read without its last close), and its block names the skip, the caller's
@@ -48,6 +61,8 @@ export async function servedToday(repos: DayRepoSurface, run: IbRunRow, today: I
  * already, so the run counts `failed` and the next pass serves it). A plan blocked `paused` or `split-jump` writes nothing: the next pass serves
  * it through its own steps. With a skipped row of today already there nothing is written and the run counts `waiting` (`no-funds`: nothing).
  * A run that is not active any more, or whose orders went out meanwhile, answers `nothing`.
+ * `no-funds` is told once per cycle end: a later day writes its skipped row (the run is served) and sends nothing when an earlier skipped row of the same
+ * cycle was blocked `no-funds` (`noFundsTold`); the run page's banner stays.
  * The message takes a send turn right after the skipped row (`takeSendTurn`) and waits for it after the lock, so that the orders a trigger
  * sends right after the skip arrive behind it; the text ends with the provisional line when the day's newest orders message is a provisional row (`provisionalOnly`, read in the lock); the turn is done in a `finally`, whatever the text build or the send does.
  */
@@ -68,7 +83,9 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
     const reason: IbSkipReason = asked === 'split-pending' && !keepsOwn ? 'split-pending' : plan.blocked === 'no-close' ? 'no-data' : plan.blocked
     if (await repos.ibDayLogRepo.latestForDate(id, today, ['skipped'])) return reason === 'no-funds' ? null : ('waiting' as const)
     if (DAY_HOLD_REASONS.has(reason)) await repos.ibHoldRepo.insert({ runId: id, fromDate: today, toDate: nextTradingDay(today), reason: 'no-data' })
+    const told = reason === 'no-funds' && (await noFundsTold(repos.ibDayLogRepo, id, cycle.seq, today))
     await repos.ibDayLogRepo.insert(logRow('skipped', id, cycle.seq, plan))
+    if (told) return 'skipped' as const
     return { run: fresh, plan, reason, provisional: await provisionalOnly(repos.ibDayLogRepo, id, today), turn: takeSendTurn(repos.ibDayLogRepo, id) }
   })
   if (step === null) return 'nothing'

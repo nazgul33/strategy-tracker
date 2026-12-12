@@ -68,9 +68,9 @@ function thousandths(t: string): number | null {
   return m === null ? null : Number(m[1]) * 1000 + Number(m[2])
 }
 
-/** Newest cycle first. Uses no close. */
-export function cycleList(parts: IbParts, lights: readonly IbLogLight[]): IbRunCycle[] {
-  return cycleViews(parts).map((view): IbRunCycle => {
+/** Newest cycle first. Uses no close. `lockedLatest`: the latest cycle's newest settle record says an accepted write ended it (`cycleViews`). */
+export function cycleList(parts: IbParts, lights: readonly IbLogLight[], lockedLatest = false): IbRunCycle[] {
+  return cycleViews(parts, lockedLatest).map((view): IbRunCycle => {
     const cycle = parts.cycles.find((c) => c.seq === view.seq)!
     const heads = [...groupByDate(lightsOfCycle(parts, lights, cycle)).values()].map((rows) => headOf(rows)!)
     let highest: { text: string; value: number } | null = null

@@ -9,7 +9,7 @@ The first pass that finds a run blocked sends one message for the skipped day ([
 | Reason | Key | Says |
 | --- | --- | --- |
 | `no-data` | `ib-skipped` | the last close could not be fetched |
-| `no-funds` | `ib-skipped-no-funds` | not enough cash to start a new cycle; close this run and start a new one (unchanged: "No orders today", the day counts as a skipped day, no retry and no hold) |
+| `no-funds` | `ib-skipped-no-funds` | not enough cash to start a new cycle; close this run and start a new one ("No orders today", the day counts as a skipped day, no retry and no hold; sent once per cycle end: [the first day only](morning.md#no-funds-is-told-once)) |
 | `split-pending` | `ib-skipped-split-pending` | the provider reports a split, but the price history could not be refreshed; the orders go out by themselves once the split is recorded |
 | `unsettled` | `ib-skipped-unsettled` | the cycle looks finished, but assumed days or an assumed split before its end are not settled yet; settle them on the run page to start the next cycle, its orders then go out (the head of the waiting message) |
 | `unsettled`, waiting for a close only | `ib-skipped-unsettled-close` | the cycle looks finished, but the close of {day} is not stored yet; "Edit and book" on the run page can settle that day now and "Filled as assumed" once its close is stored, and the next cycle's orders go out once the day is settled or its close is stored. `{day}` is the plan's `waitingClose`, passed as `closeDay` (`waitingNotice`); the retry line and the waiting body follow as for `unsettled`, and no day hold is written |

@@ -117,6 +117,7 @@ export type ApiErrorCode =
   | 'ib-pending-changed'
   | 'ib-run-closed'
   | 'ib-run-closed-after'
+  | 'ib-run-no-funds'
   | 'correction-date-in-future'
   | 'invalid-ratio'
   | 'invalid-order-kind'

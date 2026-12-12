@@ -48,7 +48,7 @@ The row of the change day is a snapshot: the carried key's value and, for the ke
 - Tests: `apps/server/test/ib-reverse-save-price.test.ts`, `apps/server/test/ib-reverse-save.test.ts`
 
 ## The run's values follow the cycle's rows
-The run's stored values are those of the cycle's last row, so the run's values and what the replay uses never drift apart. A save while the latest cycle has ended with no funds for the next writes no row, only the carried values on the run, which the next cycle opens with, so a closed cycle never changes. A cycle that waits to be settled (`ensureCycle`'s `waiting`) gets the row dated the order day, so that if the wait is settled as not filled the cycle goes on with the new values.
+The run's stored values are those of the cycle's last row, so the run's values and what the replay uses never drift apart. A save while the latest cycle has ended (with no funds for the next, or by an accepted write before its end morning) writes no row, only the carried values on the run, which the next cycle opens with, so a closed cycle never changes. A cycle that waits to be settled (`ensureCycle`'s `waiting`) gets the row dated the order day, so that if the wait is settled as not filled the cycle goes on with the new values.
 - Code: `apps/server/src/domain/ib/runs.ts` (`updateIbSettings`)
 - Tests: `apps/server/test/ib-reverse-save.test.ts`, `apps/server/test/ib-reverse-save-price.test.ts`
 
