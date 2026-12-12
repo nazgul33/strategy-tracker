@@ -147,6 +147,7 @@ async function main(): Promise<void> {
     const results = await timeRows()
 
     // The same routes on a run with many `resend` rows a day: each is a copy of the day's `morning` row (the orders stay the day's own).
+    // They are inserted after every morning row, so log ids do not rise with the trade date; that does not change the timings.
     for (const d of sim.days) {
       for (let i = 1; i <= RESENDS_PER_DAY; i++) {
         await repos.ibDayLogRepo.insert({

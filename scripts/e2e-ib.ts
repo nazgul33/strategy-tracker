@@ -74,7 +74,7 @@ async function openAndFirstBuy(k: IbKit): Promise<void> {
   const rowsBefore = await k.log()
   const textsBefore = k.texts().length
   const again: any = await k.job(D(1))
-  c.ok(again.sent === 0 && k.texts().length === textsBefore, 'a second pass of the job adds no message')
+  c.ok(again.sent === 0 && again.failed === 0 && k.texts().length === textsBefore, 'a second pass of the job adds no message')
   c.ok(rowsBefore.length === 1 && rowsBefore[0].kind === 'morning' && rowsBefore[0].tradeDate === D(1) && (await k.log()).length === 1, 'and no log row: one morning row for day 1 after two passes')
 }
 
