@@ -1,6 +1,6 @@
 # Testing: E2E smoke, plumbing, mean reversion, VR and the dashboard
 Scope: the shared plumbing of the operator smoke (`E2eCtx`, the bot handlers, the photo helper, the fake vision endpoint) and its steps before the Infinite Buying ones: the mean-reversion opening in `scripts/e2e-mr-opening.ts`, cut-loss, order types, moving fills, sim drafts, screenshot retention, web upload, the deterministic sim, Value Rebalancing, VR screenshots, the dashboard, the closes story and the split hold stories.
-Read with: [README.md](README.md) (the step order), [e2e-ib.md](e2e-ib.md), [unit-and-db.md](unit-and-db.md).
+Read with: [e2e-order.md](e2e-order.md) (the step order), [README.md](README.md), [e2e-ib.md](e2e-ib.md), [unit-and-db.md](unit-and-db.md).
 Main code: `scripts/e2e.ts`, `scripts/e2e-harness.ts`, `scripts/e2e-mr-opening.ts`, `scripts/e2e-ctx.ts`, `scripts/e2e-photo.ts`, `scripts/e2e-order-cancel.ts`, `scripts/e2e-move-fills.ts`, `scripts/e2e-vr.ts`, `scripts/e2e-vr-capture.ts`, `scripts/e2e-dashboard.ts`, `scripts/e2e-closes.ts`, `scripts/e2e-closes-kit.ts`, `scripts/e2e-split-holds.ts`, `scripts/e2e-split-holds-mr.ts`, `scripts/e2e-split-holds-mr-ratio.ts`, `scripts/e2e-split-holds-vr.ts`, `scripts/e2e-last-steps.ts`
 
 ## The shared context and the bot handlers
