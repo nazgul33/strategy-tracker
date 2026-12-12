@@ -46,9 +46,9 @@ const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim() 
 
 export function parseVrCreate(body: any, defaultCostPpm: number, today: ISODate): NewVrRun {
   if (!nonEmpty(body?.name) || body.name.length > MAX_NAME) throw new VrBadInput('name')
-  if (!nonEmpty(body?.ticker) || body.ticker.length > MAX_TICKER) throw new VrBadInput('ticker')
+  if (!nonEmpty(body?.ticker)) throw new VrBadInput('ticker')
   const ticker = body.ticker.trim().toUpperCase()
-  if (ticker === '') throw new VrBadInput('ticker')
+  if (ticker.length > MAX_TICKER) throw new VrBadInput('ticker')
   const cashCents = intIn('cashCents', body?.cashCents, 1, INT32_MAX)
   const initialStockCents = present(body?.initialStockCents) ? intIn('initialStockCents', body.initialStockCents, 1, cashCents) : Math.floor(cashCents / 2)
   const settings = parseVrSettings(body, true)

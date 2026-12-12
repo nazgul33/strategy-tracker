@@ -1,11 +1,9 @@
 import { DomainError } from '@st/core'
-import { formatUsd } from '@st/core/money'
 import { withRunLock } from '../run-lock'
 import { checkNewVrFill, parseVrFillBody, VrNotFoundError } from './booking'
 import { requireOpenVrRunNow } from './closed'
-import { parseOrderPriceField } from './order-price-field'
 import { loadShownMarks } from './pending-dups'
-import { dropImageIfDone, pendingViews, type VrPendingDeps, type VrPendingView } from './pending-support'
+import { dropImageIfDone, pendingViews, rowPatch, type VrPendingDeps, type VrPendingView } from './pending-support'
 import type { VrPendingPatch, VrPendingRow, VrRunRow } from './repo-types'
 
 export type { VrPendingDeps, VrPendingView } from './pending-support'
@@ -28,10 +26,9 @@ export function editVrPending(run: VrRunRow, id: number, body: any, deps: VrPend
     await loadPending(fresh, id, deps)
     const noFee = body?.fee === undefined || body.fee === null || body.fee === ''
     const p = parseVrFillBody(noFee ? { ...body, fee: undefined } : body, fresh.costPpm)
-    const orderPrice = parseOrderPriceField(body?.orderPrice)
     // A body that carries a date is the owner's: the row's date is read from then on.
     const patch: VrPendingPatch = { side: p.side, shares: p.shares, price: p.price, fee: noFee ? null : p.fee, filledOn: p.filledOn, dateRead: true }
-    if (orderPrice !== undefined) patch.orderPrice = orderPrice
+    if (p.orderPrice !== undefined) patch.orderPrice = p.orderPrice
     if (!(await deps.repos.vrPendingRepo.update(run.id, id, patch))) throw new DomainError('vr-not-pending')
   })
 }
@@ -46,13 +43,10 @@ export function confirmVrPending(run: VrRunRow, id: number, deps: VrPendingDeps,
       const marked = (marks.get(row.id) ?? null) !== null
       if (marked !== seen.marked) throw new DomainError('vr-pending-changed')
     }
-    // The row passes the format checks of a typed fill: the read may be a price of 0 or a fee beyond the INT range.
-    const patch = parseVrFillBody({
-      side: row.side, shares: row.shares, price: formatUsd(row.price), fee: row.fee === null ? undefined : formatUsd(BigInt(row.fee) * 100n), filledOn: row.filledOn,
-    }, fresh.costPpm)
+    // The row passes the format checks of a typed fill, and the fill keeps its order price and identity: the same patch Confirm all books.
+    const patch = rowPatch(row, fresh.costPpm)
     await checkNewVrFill(fresh, patch, deps)
-    const fillId = await deps.repos.vrPendingRepo.confirm(run.id, id, { runId: run.id, ...patch, source: 'capture', orderPrice: row.orderPrice,
-      orderType: row.orderType, orderedShares: row.orderedShares, orderTime: row.orderTime })
+    const fillId = await deps.repos.vrPendingRepo.confirm(run.id, id, { runId: run.id, ...patch })
     if (fillId === null) throw new DomainError('vr-not-pending')
     await dropImageIfDone(row.captureId, deps)
     return fillId

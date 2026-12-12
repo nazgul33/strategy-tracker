@@ -136,12 +136,14 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
     return mrVrSplitGroups(holdRepos, runs, split, { today: todayEt(deps.now?.() ?? new Date()), lang: deps.lang })
   }
 
-  /** True when an MR or VR run on the ticker began before the split's day and yet none is held because the split predates `splitHoldFrom` (or none is stored). */
+  /** True when an MR or VR run on the ticker began before the split's day and yet none is held because the split predates `splitHoldFrom` (or none is stored). False with no hold reads given: nothing was read, so the notice makes no claim. */
   async function predatesHold(runs: RunLine[], split: NewPriceSplit): Promise<boolean> {
+    const { splitCalendarRepo, settingsRepo, runSplitRepo } = repos
+    if (!splitCalendarRepo || !settingsRepo || !runSplitRepo) return false
     const day = tradingDayOf(split.effectiveOn)
     if (!runs.some((r) => (r.createdAt ?? '').slice(0, 10) < day)) return false
     try {
-      const stored = (await repos.settingsRepo?.getAll())?.[SPLIT_HOLD_FROM]
+      const stored = (await settingsRepo.getAll())[SPLIT_HOLD_FROM]
       return stored === undefined || stored === '' || day < stored
     } catch (e) {
       console.error('[splits] split notice: splitHoldFrom could not be read:', normTicker(split.ticker), split.effectiveOn, String(e))

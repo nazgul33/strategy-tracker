@@ -96,6 +96,7 @@ describe('makeSplitNotice: a hold that cannot be read', () => {
     await s.notice(SPLIT, ctxOf(false))
     expect(s.sent[0]![1]).not.toContain(NONE)
     expect(s.sent[0]![1]).not.toContain('held until you answer')
+    expect(s.sent[0]![1]).toBe([HEAD, 'No active or paused run is affected: the runs on it (for IB, their current cycles) began after the split.'].join('\n'))
   })
 })
 

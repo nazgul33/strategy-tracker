@@ -179,10 +179,11 @@ export function getVrRepos(db: Db) {
         const ids = await insertRows(tx, rows)
         const values = shown.map((r) => {
           if (r.pendingIndex === undefined) return shownValues(r)
-          const id = ids[r.pendingIndex]
+          const id = Number.isInteger(r.pendingIndex) ? ids[r.pendingIndex] : undefined
           if (id === undefined) throw new Error(`insertCapture: pendingIndex ${r.pendingIndex} is outside the ${rows.length} rows`)
           return shownValues({ ...r, pendingId: id })
         })
+        for (const v of values) if (v.fillId === null && v.pendingId === null) throw new Error('insertCapture: a shown record needs a fillId or a pendingId')
         if (values.length > 0) await tx.insert(s.vrCaptureShown).values(values)
         return ids
       })

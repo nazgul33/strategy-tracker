@@ -28,7 +28,7 @@ export function lateAfterSplitAnswer(): { run: (runId: number) => Promise<void>;
 }
 
 /** The format before the cash in lieu was part of the data: a press of it is answered as out of date. */
-const OLD_CONFIRM = /^sp:c:\d+:\d{4}-\d{2}-\d{2}$/
+const OLD_CONFIRM = /^sp:c:[1-9]\d*:\d{4}-\d{2}-\d{2}$/
 const PRESS = /^sp:(?:(c):(\d+):(\d{4}-\d{2}-\d{2}):(\d{1,15})|(n):(\d+):(\d{4}-\d{2}-\d{2}))$/
 
 export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(chatId: string, cbData: string): Promise<void> } {

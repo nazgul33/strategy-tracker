@@ -30,7 +30,7 @@ export async function sweepVrIdempotency(repo: Pick<VrIdempotencyRepo, 'sweep'>,
  * Runs the booking `write` of a POST that may carry an `Idempotency-Key`. Call inside the run lock, after the closed check.
  * No key: `write(undefined)`. A key this run has seen with the same route and body: the id the first request created, nothing written, even when
  * that entry is gone since. The same key with another route or body: 409 `idempotency-key-reused`. A new key: `write` gets the key to store in the
- * same transaction as the entry. Every keyed call sweeps the keys past their 24 hours.
+ * same transaction as the entry. Every keyed call sweeps the keys past their 24 hours first, so a key older than that is gone before the lookup.
  */
 export async function withVrIdempotency(
   run: Pick<VrRunRow, 'id'>, key: string | undefined, route: 'fill' | 'cash', body: unknown,
@@ -38,9 +38,8 @@ export async function withVrIdempotency(
 ): Promise<number> {
   if (key === undefined) return write(undefined)
   const bodyHash = await sha256(new TextEncoder().encode(JSON.stringify(body)))
+  await sweepVrIdempotency(deps.repos.vrIdempotencyRepo, new Date())
   const hit = await deps.repos.vrIdempotencyRepo.get(run.id, key)
   if (hit && (hit.route !== route || hit.bodyHash !== bodyHash)) throw new DomainError('idempotency-key-reused')
-  const id = hit ? hit.entityId : await write({ key, route, bodyHash })
-  await sweepVrIdempotency(deps.repos.vrIdempotencyRepo, new Date())
-  return id
+  return hit ? hit.entityId : write({ key, route, bodyHash })
 }
