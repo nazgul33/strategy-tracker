@@ -79,4 +79,16 @@ export async function checkOrderType(c: E2eCtx, today: string, prev: string, run
   const booked = (await jsonOf(await c.req('GET', `/runs/${twoId}`, undefined, c.token))).state
   c.ok(booked.buckets[1].shares === 5 && booked.buckets[0].shares === 10 && (await pendingOf(c, twoId)).length === 0,
     'the sell took 5 sh from the chosen bucket 1; bucket 0 untouched; nothing pending')
+
+  // ---- a grown order (the same 3-share order, 1 then 2 filled) read again: one correction proposing the new shares, no second fill ----
+  const grown = (shares: number) => ({ side: 'sell', ticker: 'OTYP', shares, price: '45.00', fee: '0.03', date: today, orderType: '매도/LOC', orderPrice: '45.0000', orderedShares: 3, orderTime: '22:00:25' })
+  await c.photo([grown(1)], photoOf('e2e-order-grown-1'))
+  const [first] = await pendingOf(c, oneId)
+  c.ok((await c.req('POST', `/pending/${first?.id}/confirm`, { keepImage: false }, c.token)).status === 200, 'the order read at 1 share is confirmed and booked')
+  const fillsOf = async () => (await jsonOf(await c.req('GET', `/runs/${oneId}/fills`, undefined, c.token))) as any[]
+  const booked1 = await fillsOf()
+  await c.photo([grown(2)], photoOf('e2e-order-grown-2'))
+  const corrections = ((await jsonOf(await c.req('GET', '/corrections', undefined, c.token))) as any[]).filter((x) => x.fillId === booked1.at(-1)?.id)
+  c.ok((await pendingOf(c, oneId)).length === 0 && (await fillsOf()).length === booked1.length && corrections.length === 1 && corrections[0].proposedShares === 2,
+    `the same order read at 2 shares adds no pending row and no fill, only a correction proposing 2 shares: ${JSON.stringify(corrections)}`)
 }

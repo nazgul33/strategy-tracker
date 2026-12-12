@@ -49,3 +49,13 @@ Started 2026-12-12 from `main` at `0b106035`. Issues: #146, #114, #127, #100. So
 | 100 VR, N5 | Single Confirm of an updating row adds a second fill | V1 |
 | 114.a, 114.e, 114.f, 127.e, 127.f, 127.g | Already fixed | X |
 | NEW-3, N3 (127), 148 threading, N6 (market orders, #281) | Left as known limits or tracked elsewhere | D |
+
+## Amendments during review
+
+- **R2 counts from the claim.** A read counts in `captureInflight` from the moment its row is claimed, including a read still queued in the lane, so the morning wait and the hold see it (Q1 review).
+- **M2 fee at record time.** A grown order's correction stores its proposed fee when it is recorded (the fee read, else the cost computed on the new shares), so the list shows what Apply books.
+- **Several booked fills of one order are compared by their sum.** A read with at least that many shares is dropped; fewer is flagged as a conflict with no correction and no share proposal (`capture-conflict-several`).
+- **Ruling 8 holds for every morning run.** The unasked-question retry runs in a `finally` of the morning pipeline: weekends, closed days, conflicts and failures included.
+- **Stranded claims are re-queued in the morning and on a press.** `requeueStranded()` runs after the wait for reads and before the VR walk, and `onChoice` runs it before it claims; an open correction counts as stored for the fallback wording.
+- **Shutdown reads its limit within 1 s.** The settings read is raced against 1 s and falls back to the 8 s cap.
+- **VR taken rows are per capture.** The rows a single Confirm replaces are found per capture, so the list and the Confirm agree (V1 review).
