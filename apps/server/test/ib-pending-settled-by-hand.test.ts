@@ -3,9 +3,8 @@ import { confirmIbPending, listIbPending } from '../src/domain/ib/pending'
 import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { settleByHand } from '../src/domain/ib/settle'
 import { A_DAY, A_NEXT } from './ib-assumed-fixture'
-import { seenOf, threeDays } from './ib-pending-confirm-fixture'
+import { seenOf, threeDays, ZEROS } from './ib-pending-confirm-fixture'
 
-const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null }
 
 describe('a day settled with "Edit and book"', () => {
   test('its rows are listed settledByHand and left by "Confirm all" (skippedSettledByHand); a confirm by hand books one', async () => {

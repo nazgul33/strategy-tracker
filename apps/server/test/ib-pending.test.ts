@@ -4,7 +4,7 @@ import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { IbNotFoundError } from '../src/domain/ib/booking'
 import { confirmIbPending, dropImageIfDone, editIbPending, listIbPending, rejectIbPending } from '../src/domain/ib/pending'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
-import { seenOf } from './ib-pending-confirm-fixture'
+import { foreignPending, seenOf } from './ib-pending-confirm-fixture'
 import { decide, decideReject } from './ib-review-fixture'
 import { nyNow } from './ny-now-fixture'
 
@@ -224,7 +224,7 @@ describe('a row that is not waiting', () => {
   test('an unknown id and another run\'s id are not found, even for a bad body', async () => {
     const t = await setup()
     const other = await t.f.repos.ibRunRepo.create({ ...defaultIbSettings(A_TICKER, 1_000_000), ticker: A_TICKER, name: 'other', costPpm: 700, startDate: A_START })
-    const [foreign] = await t.f.repos.ibPendingRepo.insertMany([{ runId: other, captureId: 9, side: 'buy', shares: 1, price: 10_000n, fee: 0, filledOn: A_DAY, dateRead: true, dupPrice: null, orderPrice: null }])
+    const [foreign] = await t.f.repos.ibPendingRepo.insertMany([foreignPending(other, A_DAY)])
     for (const id of [999, foreign!]) {
       expect(await code(editIbPending(t.run, id, { side: 'x' }, t.deps))).toBeInstanceOf(IbNotFoundError)
       expect(await code(rejectIbPending(t.run, id, t.deps))).toBeInstanceOf(IbNotFoundError)

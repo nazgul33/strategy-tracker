@@ -85,12 +85,12 @@ describe('routing scoped to ib', () => {
 
   test('three tickers in one screenshot: a group without an IB run does not stop the next, in fill order', async () => {
     const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: visionOf([TQ(), fill('NVDA'), fill('SOXL')]) })
-    await r.ibRun('SOXL')
-    await r.ibRun('TQQQ')
+    const soxl = await r.ibRun('SOXL')
+    const tqqq = await r.ibRun('TQQQ')
     await r.run('ib')
     expect(r.events.map((e) => [e.type, 'ticker' in e ? e.ticker : null])).toEqual([['ib-outcome', 'TQQQ'], ['no-run', 'NVDA'], ['ib-outcome', 'SOXL']])
     expect(r.pending).toEqual([])
-    expect(r.ib.pending.map((p) => p.runId).sort()).toEqual([200001, 200002])
+    expect(r.ib.pending.map((p) => p.runId).sort((a, b) => a - b)).toEqual([soxl, tqqq].sort((a, b) => a - b))
   })
 
   test('the same screenshot twice: the second is a duplicate and adds nothing', async () => {

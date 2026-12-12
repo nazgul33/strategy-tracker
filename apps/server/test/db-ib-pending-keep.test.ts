@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
+import { eq, sql } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import * as s from '../src/db/schema'
@@ -99,6 +100,71 @@ describeIf('db integration: IB decisions write a record and can keep the screens
     expect(await kept(cap)).toBe(false)
     expect(await repos.ibFillRepo.listForRun(run)).toEqual([])
     expect((await recordsOf(cap)).map((r) => r.outcome)).toEqual(['rejected'])
+  })
+
+  test('a closing that cannot be written (it comes after the record and the flag) rolls back the flip, the fill, the record and the flag', async () => {
+    const run = await newRun()
+    const cap = await newCapture(run)
+    const [id] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
+    // `writeClosing` refuses a fill of another run, after the confirm's own writes.
+    const foreign = { cycleId: 1, days: [], fills: [fill(run + 1)] }
+    await expect(repos.ibPendingRepo.confirm(run, id, fill(run), { review: review(run, cap, id), keep: true, closing: foreign })).rejects.toThrow('was given a fill of run')
+    expect((await repos.ibPendingRepo.get(run, id))!.status).toBe('pending')
+    expect(await kept(cap)).toBe(false)
+    expect(await recordsOf(cap)).toEqual([])
+    expect(await repos.ibFillRepo.listForRun(run)).toEqual([])
+  })
+
+  /** Polls until a statement on `capture_images` waits for a row lock (`innodb_trx` is server-wide, so it is filtered by the table), 5 s at most. The server keeps one snapshot of `innodb_trx` until 100 ms have passed with no read, so the polls are 150 ms apart: faster ones would keep reading the first, empty one. */
+  async function waitForLockWait(): Promise<void> {
+    const deadline = Date.now() + 5000
+    while (Date.now() < deadline) {
+      const [rows] = await db.execute(sql`SELECT COUNT(*) AS n FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT' AND trx_query LIKE '%capture_images%'`) as unknown as [{ n: number | string }[]]
+      if (Number(rows[0]!.n) > 0) return
+      await new Promise((resolve) => setTimeout(resolve, 150))
+    }
+    throw new Error('no transaction reached LOCK WAIT within 5 s')
+  }
+
+  /** A kept screenshot with one decided row; a discard holds its image row open while `decide` runs on the second row, then commits and deletes both. */
+  async function raceWithDiscard(decide: (run: number, cap: number, id: number) => Promise<unknown>) {
+    const run = await newRun()
+    const cap = await newCapture(run)
+    const [first, second] = await repos.ibPendingRepo.insertMany([row(run, cap), row(run, cap)]) as [number, number]
+    await repos.ibPendingRepo.reject(run, first, { review: review(run, cap, first, 'rejected'), keep: true })
+    let held!: () => void
+    let release!: () => void
+    const holding = new Promise<void>((r) => { held = r })
+    const gate = new Promise<void>((r) => { release = r })
+    // What `ibVisionReviewRepo.discard` does, held open between its lock and its deletes.
+    const discarding = db.transaction(async (tx) => {
+      await tx.select({ keep: s.captureImages.keep }).from(s.captureImages).where(eq(s.captureImages.captureId, cap)).limit(1).for('update')
+      held()
+      await gate
+      await tx.delete(s.ibVisionReviews).where(eq(s.ibVisionReviews.captureId, cap))
+      await tx.delete(s.captureImages).where(eq(s.captureImages.captureId, cap))
+    })
+    await holding
+    const deciding = decide(run, cap, second)
+    await waitForLockWait()
+    release()
+    expect((await Promise.allSettled([discarding, deciding])).map((r) => r.status)).toEqual(['fulfilled', 'fulfilled'])
+    return { run, cap, second }
+  }
+
+  test('a reject racing a discard of the same screenshot locks the image row first, as the discard does: no deadlock, and no record is left without its picture', async () => {
+    const { run, cap, second } = await raceWithDiscard((r, c, id) => repos.ibPendingRepo.reject(r, id, { review: review(r, c, id, 'rejected'), keep: true }))
+    expect((await repos.ibPendingRepo.get(run, second))!.status).toBe('rejected')
+    expect(await hasImage(cap)).toBe(false)
+    expect(await recordsOf(cap)).toEqual([])
+  })
+
+  test('a confirm racing a discard still books its fill and flips the row, and writes no record and no keep for the vanished screenshot', async () => {
+    const { run, cap, second } = await raceWithDiscard((r, c, id) => repos.ibPendingRepo.confirm(r, id, fill(r), { review: review(r, c, id), keep: true }))
+    expect((await repos.ibPendingRepo.get(run, second))!.status).toBe('confirmed')
+    expect(await repos.ibFillRepo.listForRun(run)).toHaveLength(1)
+    expect(await hasImage(cap)).toBe(false)
+    expect(await recordsOf(cap)).toEqual([])
   })
 
   test('confirm of a row that is not waiting writes no fill, no record and no flag', async () => {

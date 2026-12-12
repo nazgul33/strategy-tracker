@@ -259,11 +259,16 @@ describeIf('vision janitor (db)', () => {
   test('sweepOrphans deletes IB records left without an image and without a waiting row, but not those with a waiting sibling', async () => {
     const orphan = await newIbCapture()
     const sibling = await newIbCapture()
+    // A decision writes its record only while the screenshot is there: the images go after the decisions, as a crash or an old delete leaves them.
+    await image(orphan.captureId)
+    await image(sibling.captureId)
     const oPid = await ibPending(orphan.runId, orphan.captureId)
     await repos.ibPendingRepo.reject(orphan.runId, oPid, decideReject(orphan.runId, oPid, orphan.captureId))
     const sPid = await ibPending(sibling.runId, sibling.captureId)
     await repos.ibPendingRepo.reject(sibling.runId, sPid, decideReject(sibling.runId, sPid, sibling.captureId))
     await ibPending(sibling.runId, sibling.captureId)
+    await repos.captureImageRepo.deleteFor(orphan.captureId)
+    await repos.captureImageRepo.deleteFor(sibling.captureId)
 
     const swept: number[] = await repos.captureImageRepo.sweepOrphans()
     expect(swept).toContain(orphan.captureId)

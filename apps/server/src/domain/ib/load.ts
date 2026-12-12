@@ -37,6 +37,10 @@ export interface IbSlice { cycle: IbCycleParams; fills: IbFill[]; corrections: I
 
 const CLOSES_LEAD_DAYS = 20
 
+/** The first day whose stored closes a reader of the run reads: the lead before the run's first cycle (`undefined`: all of them, the run has no cycle). */
+export const closesFromOf = (firstStart: ISODate | undefined): ISODate | undefined =>
+  firstStart === undefined ? undefined : addDays(firstStart, -CLOSES_LEAD_DAYS)
+
 /** The day hold of `day`: reason 'no-data' and from_date `day`. */
 export const isDayHoldOf = (h: Pick<IbHoldRow, 'reason' | 'fromDate'>, day: ISODate): boolean => h.reason === 'no-data' && h.fromDate === day
 
@@ -52,7 +56,7 @@ export async function loadIbParts(run: IbRunRow, repos: IbLoadRepos, readDay: IS
     repos.ibCycleRepo.listForRun(run.id), repos.ibFillRepo.listForRun(run.id), repos.ibCorrectionRepo.listForRun(run.id), repos.ibHoldRepo.listForRun(run.id),
     repos.priceSplitRepo.listForTicker(run.ticker), repos.ibSettledDayRepo.listForRun(run.id), repos.ibReverseChangeRepo.listForRun(run.id),
   ])
-  const from = cycles[0] ? addDays(cycles[0].startDate, -CLOSES_LEAD_DAYS) : undefined
+  const from = closesFromOf(cycles[0]?.startDate)
   const latest = cycles.at(-1)
   const [rows, sentRows] = await Promise.all([
     repos.priceHistoryRepo.listForTicker(run.ticker, from), latest === undefined ? [] : repos.ibDayLogRepo.listSent(run.id, latest.startDate),

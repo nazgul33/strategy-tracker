@@ -3,9 +3,8 @@ import { confirmIbPending, editIbPending, listIbPending } from '../src/domain/ib
 import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { A_DAY, A_START, DAY_ORDERS } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
-import { codeOf, confirmSetup, seenOf, threeDays } from './ib-pending-confirm-fixture'
+import { codeOf, confirmSetup, seenOf, threeDays, ZEROS } from './ib-pending-confirm-fixture'
 
-const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null }
 const MAIN_ROW = { shares: 12, price: 310_200n, orderPrice: 314_000n }
 /** The body of the main row's edit: its own values and a kind. */
 const mainBody = (orderKind?: unknown) => ({ side: 'buy', shares: 12, price: '31.02', filledOn: A_DAY, ...(orderKind === undefined ? {} : { orderKind }) })
