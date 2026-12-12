@@ -32,13 +32,13 @@ A declared fee is booked as given. With none, the fee is `feeCents(price, shares
 - Automatic: the lowest mergeable bucket whose buy date is the fill's date takes it, so a day's buy placed as several broker orders lands in one bucket. Else `nextBuyBucketIndex(state, filledOn)`: the planner's rule ([The daily buy](engine.md#the-daily-buy)) minus every empty bucket that a sell tranche dated the fill's date closed (no sell and buy on one day in one bucket); none left: `no-empty-bucket`. A new bucket takes the fill's date as its buy date and stores its age as of today (`bucketAge`), so a fill booked late is dated and aged from the real fill date, and one booked before the 07:30 plan is no older than the plan finds it ([Ages and the forced exit](engine.md#ages-and-the-forced-exit)).
 - Then the run's first `buy_loc` dated the fill's date with status `open` or `stale` flips to `filled`, whatever the fill's share count (a late buy flips the stale order of its day); with none nothing flips.
 - Code: `apps/server/src/domain/booking.ts` (`bookUnlocked`), `packages/core/src/fills.ts` (`sameDayBuyBucketIndex`, `nextBuyBucketIndex`)
-- Tests: `apps/server/test/booking-buy-merge.test.ts`, `apps/server/test/booking-buy-bucket.test.ts`, `packages/core/test/fills.test.ts`, `apps/server/test/booking.test.ts`
+- Tests: `apps/server/test/booking-buy-merge.test.ts`, `apps/server/test/booking-buy-bucket.test.ts`, `packages/core/test/fills-buckets.test.ts`, `apps/server/test/booking.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-buy-add-to-bucket-design.md`, `docs/superpowers/specs/2026-11-14-buy-next-bucket-design.md`, `docs/superpowers/specs/2026-12-11-mr-move-sell-design.md`
 
 ## Adding a buy to a held bucket
 `addBuyFill` sums the shares and the buy fees, sets the buy price to the share-weighted average `roundDiv(oldPrice × oldShares + price × shares, oldShares + shares)` and takes the cost plus fee off the cash as a new buy does; the bucket keeps its buy date and so its age. A bucket is mergeable (`isMergeableBucket`) when it is `held` as of today (`ageState`, so a bucket past 20 trading days is `force_sell` already: [Ages and the forced exit](engine.md#ages-and-the-forced-exit)) and no closed tranche of its index was opened on its current buy date, that is, it was not partly sold. Automatic never starts a bucket on the day it closed, but a chosen empty bucket, or a buy moved into one, can be started that day, so the test reads a restarted bucket by its tranches ([known limits](#known-limits)). The pending list offers a buy row the mergeable buckets (`mergeableBuckets`).
 - Code: `packages/core/src/fills.ts` (`addBuyFill`, `isMergeableBucket`), `apps/server/src/http/routes/pending.ts` (`pendingRouter`)
-- Tests: `packages/core/test/fills.test.ts`, `apps/server/test/rebooking-buy-merge.test.ts`
+- Tests: `packages/core/test/fills-buckets.test.ts`, `apps/server/test/rebooking-buy-merge.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-buy-add-to-bucket-design.md`
 
 ## A sell's order type
@@ -116,7 +116,7 @@ A trade date must be a real calendar date written `YYYY-MM-DD`: the exact shape,
 ## Notices after a change to the fills
 `notifyBookingOutcome` runs once the run lock is released, in this order: the attribution notice ([The attribution notice](booking-orders.md#the-attribution-notice)), one `sibling-cancelled` per cancelled order (`sibling-cancelled-market` without a limit for a market sell), then one `buy-removed-cancelled` per order a deleted buy left (`buy-removed-cancelled-market` likewise). Each names the run as `Run #<id> <ticker>` (`?` for the ticker when the run is gone or its lookup failed). Delivery is `broadcastNotice` ([notices.md](../../shared/notices.md)). Each failure is logged and swallowed on its own, so a notice never fails or undoes the change; the routes that change fills build their deps with `fillBookingDeps` so they carry the notifier.
 - Code: `apps/server/src/domain/booking-notify.ts` (`notifyBookingOutcome`), `apps/server/src/wire/booking-notifier.ts` (`makeBookingNotifier`), `apps/server/src/http/booking-deps.ts` (`fillBookingDeps`)
-- Tests: `apps/server/test/booking-notifier.test.ts`, `apps/server/test/http-sibling-notify.test.ts`
+- Tests: `apps/server/test/booking-notifier.test.ts`, `apps/server/test/booking-notifier-sell.test.ts`, `apps/server/test/http-sibling-notify.test.ts`
 - Spec: `docs/superpowers/decisions/2026-11-22-followup-issues.md` (rulings 6, Plan B)
 
 ## Known limits
