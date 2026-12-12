@@ -93,7 +93,6 @@ So a stored sim restarts the ticker's 60 days of collection, and a sim that fail
 
 ## Known limits
 - A sim run on the very day a told ticker's removal comes due, at the 09:45 check, could have its candles removed between `barReady` and `simBars`: `docs/superpowers/followups/2026-12-04-ib-t-rework-followups.md`.
-- The day detail of a day with no candle shows the provisional line, which promises Telegram messages and fits a simulation badly; left open: `docs/superpowers/followups/2026-12-05-ib-reference-price-followups.md`.
 - About the last 60 trading days of a newly collected ticker have 30-minute candles, older days 1-hour ones: the same sim run later can give other figures, a stored sim does not change: `docs/superpowers/followups/2026-12-02-ib-sim-followups.md`.
 - A sim across a split runs on adjusted prices and today's share counts (no recorded split is applied): `docs/superpowers/followups/2026-12-02-ib-sim-followups.md`.
 - Fills are the assumed ones: a limit-on-close order fills in full at the close, a take-profit no stored price reached counts as not filled, nothing fills in part: `docs/superpowers/followups/2026-12-02-ib-sim-followups.md`.
