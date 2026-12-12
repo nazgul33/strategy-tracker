@@ -210,6 +210,21 @@ describe('the VR ladder after an answer', () => {
     expect(w.f.vr.cycles).toHaveLength(2)
   })
 
+  test('a no-split answer on a held due day opens the next cycle too, within the window only', async () => {
+    const w = await answered('none', { start: '2026-11-23' })
+    expect(await sendVrLadderAgain(w.deps, w.vrId)).toBe(true)
+    expect(w.f.vr.cycles).toHaveLength(2)
+    expect(w.f.vr.cycles[1]).toMatchObject({ seq: 2, startDate: '2026-12-07', scheduledStart: '2026-12-07', openShares: 100 })
+    expect(w.sent).toHaveLength(1)
+    expect(w.sent[0]).toContain('VR cycle 2')
+    for (const time of ['11:00', '21:30']) {
+      const late = await answered('none', { start: '2026-11-23', time })
+      expect(await sendVrLadderAgain(late.deps, late.vrId)).toBe(false)
+      expect(late.f.vr.cycles).toHaveLength(1)
+      expect(late.sent).toEqual([])
+    }
+  })
+
   test('outside 07:30 to 16:00 New York a due cycle is left to the morning job: nothing is opened or sent', async () => {
     for (const time of ['11:00', '21:30']) {
       const w = await answered('confirmed', { start: '2026-11-23', time })

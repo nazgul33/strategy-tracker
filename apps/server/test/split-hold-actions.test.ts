@@ -191,3 +191,15 @@ describe('lateAfterSplitAnswer', () => {
     expect(called).toEqual([s.w.runId, 7])
   })
 })
+
+describe('the old 4-field press', () => {
+  test('an id below 1 is dropped without a reply, as a malformed press is', async () => {
+    const s = await setup()
+    await s.press(`sp:c:0:${DAY}`)
+    await s.press(`sp:c:0:${DAY}:0`)
+    expect(s.sent).toEqual([])
+    expect(s.answers()).toEqual([])
+    await s.press(`sp:c:${s.w.runId}:${DAY}`)
+    expect(s.sent).toEqual([['c1', t('split-hold-stale', 'en')]])
+  })
+})

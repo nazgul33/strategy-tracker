@@ -128,10 +128,13 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     async get(runId: number, id: number) { const p = pending.find((x) => x.id === id && x.runId === runId); return p ? { ...p } : null },
     async insertMany(rows: NewVrPending[]) { return insertRows(rows) },
     async insertCapture(rows: NewVrPending[], recs: VrCaptureShown[]) {
-      const bad = recs.find((r) => r.pendingIndex !== undefined && (r.pendingIndex < 0 || r.pendingIndex >= rows.length))
+      const bad = recs.find((r) => r.pendingIndex !== undefined && (!Number.isInteger(r.pendingIndex) || r.pendingIndex < 0 || r.pendingIndex >= rows.length))
       if (bad) throw new Error(`insertCapture: pendingIndex ${bad.pendingIndex} is outside the ${rows.length} rows`)
+      const resolved = (ids: number[]) => recs.map((r) => shownRow(r.pendingIndex === undefined ? r : { ...r, pendingId: ids[r.pendingIndex]! }))
+      // The records are checked before the first write, so a throw leaves everything as it was, as the database transaction does.
+      if (resolved(rows.map((_, i) => i + 1)).some((r) => r.fillId === null && r.pendingId === null)) throw new Error('insertCapture: a shown record needs a fillId or a pendingId')
       const ids = insertRows(rows)
-      for (const r of recs) shown.push(shownRow(r.pendingIndex === undefined ? r : { ...r, pendingId: ids[r.pendingIndex]! }))
+      shown.push(...resolved(ids))
       return ids
     },
     async update(runId: number, id: number, p: VrPendingPatch) {
@@ -158,6 +161,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     async confirmReplacing({ runId, rowIds, deleteFillIds, fills: add }: VrConfirmReplacing) {
       if (add.some((f) => f.runId !== runId)) throw new Error(`confirmReplacing: a fill of another run than ${runId}`)
       const rows = rowIds.map((id) => findPending(runId, id))
+      if (new Set(rowIds).size !== rowIds.length || new Set(deleteFillIds).size !== deleteFillIds.length) throw new VrPendingChangedError()
       if (rows.some((r) => !r) || deleteFillIds.some((id) => !fills.some((f) => f.id === id && f.runId === runId))) throw new VrPendingChangedError()
       // All checks are done before the first write, so a throw leaves everything as it was, as the database transaction does.
       for (const id of deleteFillIds) await vrFillRepo.deleteById(runId, id)
