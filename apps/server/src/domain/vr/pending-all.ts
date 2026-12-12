@@ -1,15 +1,14 @@
 import { DomainError } from '@st/core'
-import { formatUsd } from '@st/core/money'
 import { withRunLock } from '../run-lock'
-import { checkVrFillSet, parseVrFillBody } from './booking'
+import { checkVrFillSet } from './booking'
 import { requireOpenVrRunNow } from './closed'
 import { planVrConfirmAll, type VrConfirmAllPlan } from './pending-plan'
-import { dropImageIfDone, pendingViews, type VrPendingDeps, type VrPendingView } from './pending-support'
+import { dropImageIfDone, pendingViews, rowPatch, type VrPendingDeps, type VrPendingView } from './pending-support'
 import { VrPendingChangedError, type NewVrFill, type VrRepos, type VrRunRow } from './repo-types'
 import { fillView, type VrFillView } from './view'
 
 export interface VrConfirmAllDeps extends VrPendingDeps {
-  repos: VrPendingDeps['repos'] & Pick<VrRepos, 'vrCycleRepo'>
+  repos: VrPendingDeps['repos'] & Pick<VrRepos, 'vrCycleRepo' | 'vrCaptureShownRepo'>
 }
 
 /** What the owner saw before the press: the ids of the rows to book and of the fills to replace. */
@@ -23,7 +22,8 @@ async function loadPlan(run: VrRunRow, deps: VrConfirmAllDeps) {
   const [rows, fills, cycle] = await Promise.all([
     deps.repos.vrPendingRepo.listForRun(run.id), deps.repos.vrFillRepo.listForRun(run.id), deps.repos.vrCycleRepo.latest(run.id),
   ])
-  return { plan: planVrConfirmAll(run, rows, fills, cycle, deps.today), fills, cycle }
+  const shown = await deps.repos.vrCaptureShownRepo.listForRun(run.id, cycle?.startDate)
+  return { plan: planVrConfirmAll(run, rows, fills, shown, cycle, deps.today), fills, cycle }
 }
 
 function sameIds(a: readonly number[], b: readonly number[]): boolean {
@@ -40,8 +40,8 @@ export async function previewVrConfirmAll(run: VrRunRow, deps: VrConfirmAllDeps)
 }
 
 /**
- * Confirm all, all or nothing under one run lock: for each (day, side) the waiting rows cover, the booked fills are deleted and the rows
- * booked (the screenshot is the truth for its day and side). `seen` is what the preview listed; a list that differs now, or no `seen`, is
+ * Confirm all, all or nothing under one run lock: for each (day, side) the waiting rows cover, the booked fills the newest screenshot did not show
+ * are deleted and its rows booked (the screenshot is the truth for its day and side). `seen` is what the preview listed; a list that differs now, or no `seen`, is
  * `vr-pending-changed`. The split gate and the books of the final set of fills are checked first, and one refusal refuses the whole press.
  */
 export function confirmAllVrPending(run: VrRunRow, deps: VrConfirmAllDeps, seen: VrConfirmAllSeen | null): Promise<VrConfirmAllResult> {
@@ -53,13 +53,10 @@ export function confirmAllVrPending(run: VrRunRow, deps: VrConfirmAllDeps, seen:
     }
     const result: VrConfirmAllResult = { confirmed: plan.book.length, replaced: plan.replace.length, ...skips(plan) }
     if (plan.book.length === 0) return result
-    // Each row passes the format checks of a typed fill: the read may be a price of 0 or a fee beyond the INT range.
-    const patches = plan.book.map((r) => parseVrFillBody({
-      side: r.side, shares: r.shares, price: formatUsd(r.price), fee: r.fee === null ? undefined : formatUsd(BigInt(r.fee) * 100n), filledOn: r.filledOn,
-    }, fresh.costPpm))
+    const patches = plan.book.map((r) => rowPatch(r, fresh.costPpm))
     const replaced = new Set(plan.replace.map((f) => f.id))
     await checkVrFillSet(fresh, [...fills.filter((f) => !replaced.has(f.id)), ...patches], [...new Set(patches.map((p) => p.filledOn))], deps)
-    const add: NewVrFill[] = plan.book.map((r, i) => ({ runId: fresh.id, ...patches[i]!, source: 'capture', orderPrice: r.orderPrice }))
+    const add: NewVrFill[] = patches.map((p) => ({ runId: fresh.id, ...p }))
     // Buys go in first, so a same-day buy and sell of one press get the ids in the order the day was traded.
     add.sort((a, b) => (a.side === b.side ? 0 : a.side === 'buy' ? -1 : 1))
     try {
