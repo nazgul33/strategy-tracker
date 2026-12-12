@@ -35,6 +35,11 @@ describe('noticeLine', () => {
     expect(noticeLine(null, REFUSED('Original error: ', ''))).toBe('The vision service did not accept the request.');
   });
 
+  it('a label in the middle of a line is not picked: the first line stays', () => {
+    expect(noticeLine(null, 'First\nsee Original error: x')).toBe('First');
+    expect(noticeLine(null, 'First\n참고 원본 오류: x')).toBe('First');
+  });
+
   it('a run notice keeps its first line even with such a line', () => {
     expect(noticeLine(3, REFUSED('Original error: ', 'http 404'))).toBe('The vision service did not accept the request.');
   });
