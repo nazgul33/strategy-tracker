@@ -104,12 +104,14 @@ describe('VrRunPage closed run', () => {
     expect(byId('vrPendingConfirmAll')).toBeNull();
     expect(document.querySelectorAll('[data-testid^="vrPendingEdit-"], [data-testid^="vrPendingConfirm-"]')).toHaveLength(0);
     expect(document.querySelectorAll('[data-testid^="vrPendingReject-"]')).toHaveLength(VR_PENDING.length);
+    for (const r of VR_PENDING) expect(byId(`vrPendingRunClosed-${r.id}`)!.textContent).toBe('Run closed: only Reject is possible.');
 
     detail = VR_DETAIL;
     await render();
     await press('vrTab-pending');
     expect(byId('vrPendingConfirmAll')).not.toBeNull();
     expect(byId('vrPendingEdit-31')).not.toBeNull();
+    expect(document.querySelectorAll('[data-testid^="vrPendingRunClosed-"]')).toHaveLength(0);
   });
 
   it('an open run keeps its buttons', async () => {

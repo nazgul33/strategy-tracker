@@ -40,15 +40,22 @@ export function VrPendingDialog({ runId, costPpm, row, onClose, onSaved, onStale
       check={(tr, text: PendingFillText) => vrFillChecks(tr, { ...text, orderPrice })}
       save={(value) => vrApi.updatePending(runId, row.id, { ...value, orderPrice: changed ? value.orderPrice : undefined })}
       extra={
-        <Field label={`${t('vr.colOrderPrice')} (${t('optional')})`}>
-          <Input
-            data-testid="vrPendingOrderPriceInput"
-            value={orderPrice}
-            onChange={(e) => setOrderPrice(e.target.value)}
-            inputMode="decimal"
-            placeholder="349.99"
-          />
-        </Field>
+        <>
+          {!row.dateRead && (
+            <p data-testid="vrPendingDateConfirmHint" className="text-xs text-warning">
+              {t('vr.pendingDateConfirmHint')}
+            </p>
+          )}
+          <Field label={`${t('vr.colOrderPrice')} (${t('optional')})`}>
+            <Input
+              data-testid="vrPendingOrderPriceInput"
+              value={orderPrice}
+              onChange={(e) => setOrderPrice(e.target.value)}
+              inputMode="decimal"
+              placeholder="349.99"
+            />
+          </Field>
+        </>
       }
       keepOpenOnSplit409
       onClose={onClose}

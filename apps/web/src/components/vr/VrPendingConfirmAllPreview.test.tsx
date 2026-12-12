@@ -100,7 +100,7 @@ describe('VrPendingPanel Confirm all preview', () => {
     const books = [...document.querySelectorAll('[data-testid^="vrConfirmAllBookRow-"]')].map((e) => e.textContent);
     expect(books).toEqual([
       'Buy 3 @ $44.39 on 2026-12-08 · order price $44.39',
-      'Buy 3 @ $44.40 on 2026-12-08',
+      'Buy 3 @ $44.40 on 2026-12-08 · possible duplicate of a fill at $44.39 (booked, waiting or rejected)',
     ]);
     const replaces = [...document.querySelectorAll('[data-testid^="vrConfirmAllReplaceRow-"]')].map((e) => e.textContent);
     expect(replaces).toHaveLength(1);
@@ -223,14 +223,14 @@ describe('VrPendingPanel Confirm all preview', () => {
     confirmAll.json = { error: 'boom' };
     await h.clickId('vrPendingConfirmAll');
     await h.clickId('vrConfirmAllConfirm');
-    expect(panelError()).toContain('Some rows may have been booked before this failed. Check the list below.');
+    expect(panelError()).toContain('The press may have been booked before the answer was lost. Check the list below.');
     expect(h.dialogOpen()).toBe(false);
 
     confirmAll.status = 200;
     goOffline('POST', '/confirm-all');
     await h.clickId('vrPendingConfirmAll');
     await h.clickId('vrConfirmAllConfirm');
-    expect(panelError()).toContain('Some rows may have been booked before this failed. Check the list below.');
+    expect(panelError()).toContain('The press may have been booked before the answer was lost. Check the list below.');
   });
 
   it('a failed preview shows the reason with no dialog and posts nothing', async () => {
@@ -240,5 +240,17 @@ describe('VrPendingPanel Confirm all preview', () => {
     expect(h.dialogOpen()).toBe(false);
     expect(panelError()).toBe('This run is closed: its books can no longer be changed.');
     expect(calls).toHaveLength(0);
+  });
+
+  it('a failed preview clears the summary of the press before it, so the old "Booked" line does not sit beside the new error', async () => {
+    await h.clickId('vrPendingConfirmAll');
+    await h.clickId('vrConfirmAllConfirm');
+    expect(text('vrConfirmAllBooked')).toBe('Booked: 2.');
+    previewAll.status = 409;
+    previewAll.json = { error: 'run-closed' };
+    await h.clickId('vrPendingConfirmAll');
+    expect(panelError()).toBe('This run is closed: its books can no longer be changed.');
+    expect(byId('vrConfirmAllSummary')).toBeNull();
+    expect(byId('vrConfirmAllBooked')).toBeNull();
   });
 });

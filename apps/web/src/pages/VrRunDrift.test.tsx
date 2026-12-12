@@ -72,8 +72,15 @@ describe('VrRunPage cycle drift', () => {
     detail = vrDetail({ cycleDrift: { expectedShares: 179, openShares: 176 } });
     await render();
     expect(note()!.textContent).toBe(
-      'This cycle opened with 176 shares; the books now give 179 before its own fills. The remaining ladder is anchored on the opening count.',
+      'This cycle opened with 176 shares; the books now give 179 before its own fills. The remaining ladder is anchored on the opening count, and its sell rungs are capped at the shares held.',
     );
+  });
+
+  it('shows no note on a closed run, drift or not', async () => {
+    const open = vrDetail({ cycleDrift: { expectedShares: 179, openShares: 176 } });
+    detail = { ...open, run: { ...open.run, status: 'closed' as const } };
+    await render();
+    expect(note()).toBeNull();
   });
 
   it('shows no note when the book agrees with the cycle', async () => {

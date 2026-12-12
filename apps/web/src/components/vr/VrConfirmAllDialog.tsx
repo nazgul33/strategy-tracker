@@ -15,9 +15,12 @@ export interface VrConfirmAllDialogProps {
 
 export function VrConfirmAllDialog({ preview, busy, onConfirm, onCancel }: VrConfirmAllDialogProps) {
   const t = useT();
-  const line = (r: { side: 'buy' | 'sell'; shares: number; price: string; filledOn: string; orderPrice: string | null }) => {
-    const fill = pendingFillText(t, r, 'vr.pendingFillLine');
-    return r.orderPrice === null ? fill : `${fill} · ${t('vr.confirmAllOrderPrice', { price: readPriceUsd(r.orderPrice) })}`;
+  // A row that will be booked shows its possible-duplicate mark: Confirm all does not stop at one, so the owner sees it here.
+  const line = (r: { side: 'buy' | 'sell'; shares: number; price: string; filledOn: string; orderPrice: string | null; dupPrice?: string | null }) => {
+    const parts = [pendingFillText(t, r, 'vr.pendingFillLine')];
+    if (r.orderPrice !== null) parts.push(t('vr.confirmAllOrderPrice', { price: readPriceUsd(r.orderPrice) }));
+    if (r.dupPrice != null) parts.push(t('vr.pendingPossibleDuplicate', { price: readPriceUsd(r.dupPrice) }));
+    return parts.join(' · ');
   };
   const left: [string, string, number][] = [
     ['Undated', 'vr.confirmAllLeftUndated', preview.skippedUndated],

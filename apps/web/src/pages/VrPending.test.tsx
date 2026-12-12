@@ -86,6 +86,10 @@ describe('VrPendingPage', () => {
     await render();
     expect(sectionIds()).toEqual(['vrPendingRun-6', 'vrPendingRun-7', 'vrPendingRun-5']);
     expect(pending7.gets).toBe(1);
+    const closedNotes = [...section(7)!.querySelectorAll('[data-testid^="vrPendingRunClosed-"]')].map((e) => e.textContent);
+    expect(closedNotes.length).toBeGreaterThan(0);
+    expect(closedNotes.every((x) => x === 'Run closed: only Reject is possible.')).toBe(true);
+    expect(section(6)!.querySelector('[data-testid^="vrPendingRunClosed-"]')).toBeNull();
   });
 
   it('no run has waiting fills: the empty note', async () => {

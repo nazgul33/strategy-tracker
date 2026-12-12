@@ -179,7 +179,7 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
     list.json = VR_PENDING.filter((r) => r.id === 33 || r.id === 34);
     const before = gets;
     await h.confirmAll();
-    expect(panelError()).toBe(`${SERVER_ERROR} Some rows may have been booked before this failed. Check the list below.`);
+    expect(panelError()).toBe(`${SERVER_ERROR} The press may have been booked before the answer was lost. Check the list below.`);
     expect(byId('vrConfirmAllSummary')).toBeNull();
     expect(gets).toBe(before + 1);
     expect(rows()).toHaveLength(2);
@@ -190,7 +190,7 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
     goOffline('POST', '/confirm-all');
     const before = gets;
     await h.confirmAll();
-    expect(panelError()).toBe(`${OFFLINE} Some rows may have been booked before this failed. Check the list below.`);
+    expect(panelError()).toBe(`${OFFLINE} The press may have been booked before the answer was lost. Check the list below.`);
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);
   });
@@ -234,7 +234,7 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
     list.status = 500;
     list.json = { error: 'boom' };
     await h.confirmAll();
-    expect(panelError()).toBe(`${SERVER_ERROR} Some rows may have been booked before this failed. Check the list below.`);
+    expect(panelError()).toBe(`${SERVER_ERROR} The press may have been booked before the answer was lost. Check the list below.`);
     expect(h.findButton('Retry')).toBeDefined();
     expect(container.querySelector('table')).toBeNull();
     list.status = 200;

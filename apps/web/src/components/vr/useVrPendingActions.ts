@@ -46,7 +46,9 @@ export function useVrPendingActions(runId: number, read: () => Promise<void>, on
       try {
         setPreview(await vrApi.previewConfirmAll(runId));
       } catch (err) {
-        // Nothing was written: say why, then look again (the run may have closed or the list moved on).
+        // Nothing was written: say why, then look again (the run may have closed or the list moved on). The summary of the press
+        // before it is dropped, so its "Booked" line does not sit beside this error.
+        setSummary(null);
         setPanelError(errorText(err, t, 'vrErr'));
         await refresh();
       }

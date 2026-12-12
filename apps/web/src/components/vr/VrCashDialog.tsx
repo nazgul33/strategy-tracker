@@ -5,6 +5,7 @@ import { vrApi } from '../../api.vr';
 import type { VrCashDto, VrCashInput, VrCashKind } from '../../api.vr.types';
 import { errorText, isRefusal } from '../../errortext';
 import { centsToUsdText, isoDate, signedCentsUsd } from '../../format';
+import { newIdempotencyKey } from '../../idempotencyKey';
 import { useT } from '../../i18n';
 import { usdToCents } from '../../usd';
 import { enumLabelKey } from '../../viewmodels';
@@ -43,7 +44,7 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<'form' | 'delete'>(startOnDelete && deletable ? 'delete' : 'form');
   // One key per dialog open: a retry after a lost answer sends the same key, so the server books the add once.
-  const [idempotencyKey] = useState(() => crypto.randomUUID());
+  const [idempotencyKey] = useState(newIdempotencyKey);
 
   const close = () => {
     if (stale) onSaved();

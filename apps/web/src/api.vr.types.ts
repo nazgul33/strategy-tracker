@@ -100,7 +100,7 @@ export interface VrFillDto {
   side: VrSide;
   shares: number;
   price: string;
-  /** The order's limit price read from the screenshot; null for a typed fill or a view without one. */
+  /** The order's limit price, read from the screenshot or typed with the fill; null when none was given (and for a view without one). */
   orderPrice: string | null;
   fee: number;
   filledOn: string;
