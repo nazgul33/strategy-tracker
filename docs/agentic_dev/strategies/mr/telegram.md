@@ -47,7 +47,7 @@ When each is sent: [the morning pipeline](engine.md#the-morning-pipeline).
 
 A leg is `leg-sell_loc` "target", `leg-stop_sell` "stop" or `leg-market_sell` "market sell". When the booking notices are sent, and how they name the run: [notices after a change to the fills](booking.md#notices-after-a-change-to-the-fills), [the attribution notice](booking-orders.md#the-attribution-notice).
 - Code: `apps/server/src/wire/booking-notifier.ts` (`makeBookingNotifier`), `apps/server/src/http/routes/runs.ts` (`runsRouter`)
-- Tests: `apps/server/test/booking-notifier.test.ts`, `apps/server/test/http-orders.test.ts`
+- Tests: `apps/server/test/booking-notifier.test.ts`, `apps/server/test/booking-notifier-sell.test.ts`, `apps/server/test/http-orders.test.ts`
 
 ## The reply to a screenshot
 Which lines come, and when, is [what Telegram says about a capture](capture.md#what-telegram-says-about-a-capture); the routing events and the failed-read messages are shared ([capture-and-bot.md](../../shared/capture-and-bot.md)). The texts:

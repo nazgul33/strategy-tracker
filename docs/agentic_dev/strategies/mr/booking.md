@@ -116,7 +116,7 @@ A trade date must be a real calendar date written `YYYY-MM-DD`: the exact shape,
 ## Notices after a change to the fills
 `notifyBookingOutcome` runs once the run lock is released, in this order: the attribution notice ([The attribution notice](booking-orders.md#the-attribution-notice)), one `sibling-cancelled` per cancelled order (`sibling-cancelled-market` without a limit for a market sell), then one `buy-removed-cancelled` per order a deleted buy left (`buy-removed-cancelled-market` likewise). Each names the run as `Run #<id> <ticker>` (`?` for the ticker when the run is gone or its lookup failed). Delivery is `broadcastNotice` ([notices.md](../../shared/notices.md)). Each failure is logged and swallowed on its own, so a notice never fails or undoes the change; the routes that change fills build their deps with `fillBookingDeps` so they carry the notifier.
 - Code: `apps/server/src/domain/booking-notify.ts` (`notifyBookingOutcome`), `apps/server/src/wire/booking-notifier.ts` (`makeBookingNotifier`), `apps/server/src/http/booking-deps.ts` (`fillBookingDeps`)
-- Tests: `apps/server/test/booking-notifier.test.ts`, `apps/server/test/http-sibling-notify.test.ts`
+- Tests: `apps/server/test/booking-notifier.test.ts`, `apps/server/test/booking-notifier-sell.test.ts`, `apps/server/test/http-sibling-notify.test.ts`
 - Spec: `docs/superpowers/decisions/2026-11-22-followup-issues.md` (rulings 6, Plan B)
 
 ## Known limits
