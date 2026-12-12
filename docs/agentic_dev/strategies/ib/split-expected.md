@@ -37,7 +37,7 @@ Every pass first asks the provider (`askForSplits`; a `retry` or `final` pass on
 - The first pass that finds the run blocked, whatever its kind (04:30 normally), writes one skipped row (its logged plan says `split-expected`), the day hold (a `no-data` row from today to the next trading day, [the hold](states-more.md#hold)) and one message, [`ib-skipped-split-expected`](telegram-days.md#skipped-day-messages) with the retry and held lines. No pass sends at 07:00 for this: later passes (05:00, 06:00, the half-hourly `retry` passes and `final`) find the row, write and send nothing, and count the run `waiting` until it is unblocked, when a pass sends its orders as a `morning` row and deletes the hold. Every later morning that still blocks does the same.
 
 A plan read in the normal path (under the run lock, after the closes) that is `split-expected` is skipped the same way, after the lock.
-- Code: `apps/server/src/pipeline/ib-day.ts` (`planRun`, `askForSplits`), `apps/server/src/pipeline/ib-day-skip.ts` (`skippedDay`), `packages/telegram/src/ib.ts` (`renderIbSkipped`)
+- Code: `apps/server/src/pipeline/ib-day.ts` (`planRun`, `askForSplits`), `apps/server/src/pipeline/ib-day-skip.ts` (`skippedDay`), `packages/telegram/src/ib-skipped.ts` (`renderIbSkipped`)
 - Tests: `apps/server/test/ib-day-expected-split.test.ts`, `apps/server/test/ib-day-expected-split-gate.test.ts`
 
 ## The skipped day is read again under the lock

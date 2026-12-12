@@ -48,7 +48,7 @@ An owner's split entered on one run releases the other held runs on the ticker w
 
 ## The hold's view
 The run detail's hold view (`splitHoldView`, `IbSplitHoldView`) reads the hold row (`trigger`, `splitOn` and the two prices) instead of the closes stored now: `lastDate` is `splitOn`, `prevDate` the trading day before it, and `suggested` the band of the two prices (`splitBand`; null when one is missing). A run whose hold row cannot be found gets a view with every field null. The Telegram head (`renderIbSplitHold` with the trigger) and the web banner (`IbHoldBanner`, its words chosen by `trigger`: `ib.hold.text`, `ib.hold.textNoBars`, `ib.hold.textPremarket` with `ib.hold.premarket`) say what raised it, never which closes are stored now. The banner's dialogs (`IbSplitDialog`, `IbManualDialog`) default their date to `splitOn`, so that the default always covers.
-- Code: `apps/server/src/domain/ib/view.ts` (`splitHoldView`), `packages/telegram/src/ib.ts` (`renderIbSplitHold`, `IbSplitHoldView`), `apps/web/src/components/ib/IbHoldBanner.tsx`
+- Code: `apps/server/src/domain/ib/view.ts` (`splitHoldView`), `packages/telegram/src/ib-skipped.ts` (`renderIbSplitHold`), `packages/telegram/src/ib-views.ts` (`IbSplitHoldView`), `apps/web/src/components/ib/IbHoldBanner.tsx`
 - Tests: `apps/server/test/ib-split-hold-evidence.test.ts`, `packages/telegram/test/ib-split-hold.test.ts`, `apps/web/src/components/ib/IbHoldBannerTrigger.test.tsx`
 
 ## The plan's split block
