@@ -1,6 +1,7 @@
 import type { ISODate } from '@st/calendar'
 import { cycleDue, vrBooks } from '@st/strategies/value-rebalancing'
 import { CHOICE_TTL_MS } from '../domain/capture-choice'
+import { loadSplitHold } from '../domain/run-split-hold'
 import type { DayRepoSurface } from '../domain/repo-types'
 import type { VrRunRow } from '../domain/vr/repo-types'
 import { vrSplitsOf } from '../domain/vr/split-read'
@@ -26,9 +27,11 @@ export async function holdCauses(repos: DayRepoSurface, run: VrRunRow, now: Date
 
 export const isHeld = (c: HoldCauses): boolean => c.waiting > 0 || c.question || c.queued
 
-/** Whether the run is due to roll to its next cycle or to get its cycle 1 this morning, and no hold stops it. */
+/** Whether the run is due to roll to its next cycle or to get its cycle 1 this morning, and no hold stops it (waiting rows, photos or an unanswered split). */
 async function dueToStep(repos: DayRepoSurface, run: VrRunRow, today: ISODate, now: Date): Promise<boolean> {
   if (isHeld(await holdCauses(repos, run, now))) return false
+  const ref = { id: run.id, strategy: 'vr' as const, ticker: run.ticker, status: run.status, createdAt: run.createdAt }
+  if ((await loadSplitHold(repos, ref, today)).hold !== null) return false
   const latest = await repos.vrCycleRepo.latest(run.id)
   if (latest) return latest.startDate < today && cycleDue(latest.scheduledStart, today)
   const [fills, moves, answers] = await Promise.all([repos.vrFillRepo.listForRun(run.id), repos.vrCashRepo.listForRun(run.id), repos.runSplitRepo.listForRun(run.id)])

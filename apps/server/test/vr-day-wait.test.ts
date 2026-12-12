@@ -1,6 +1,7 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { runMorningPipeline } from '../src/pipeline/day'
 import { makeCaptureInflight } from '../src/wire/capture-inflight'
+import { setup as splitSetup } from './split-hold-jobs-fixture'
 import { buy, cycle1, openCycle, setup } from './vr-day-fixture'
 
 // A fake sleep: it records each wait and lets a test end the read after a given number of them.
@@ -96,5 +97,18 @@ describe('VR morning job: the bounded wait for screenshot reads in flight', () =
       warn.mockRestore()
     }
     expect(s.slept.reduce((a, b) => a + b, 0)).toBe(70_000)
+  })
+
+  test('a due run held by a split: no wait', async () => {
+    const captureInflight = makeCaptureInflight()
+    captureInflight.begin()
+    const s = sleeper()
+    const w = await splitSetup({ vr: true, calendar: true, over: { fetchLastClose: async () => ({ date: '2026-12-04', close: 500_000n }), captureInflight, sleep: s.sleep } })
+    await buy(w.f, w.vrId, 100, 500_000n, '2026-11-24')
+    await openCycle(w.f, cycle1(w.vrId))
+    await runMorningPipeline(w.deps)
+    expect(s.slept).toEqual([])
+    expect(w.f.vr.cycles).toHaveLength(1)
+    expect(w.sent.some((x) => x.includes('is held for the split'))).toBe(true)
   })
 })
