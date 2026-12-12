@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { api } from '../../api';
+import { ApiError, api, type BucketIntent } from '../../api';
 import { autoFeeUsd } from '../../autofee';
 import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
@@ -36,6 +36,7 @@ export function FillDialog({
   today,
   onClose,
   onSaved,
+  onStale,
 }: FillDialogProps) {
   const t = useT();
   const modify = fill !== undefined;
@@ -43,6 +44,8 @@ export function FillDialog({
   // One choice per side: a bucket picked for a sell means nothing for a buy.
   const [sellBucket, setSellBucket] = useState('');
   const [buyBucket, setBuyBucket] = useState('');
+  // What the buy's choice read as when it was picked: a start of an empty bucket or an add to a held one.
+  const [buyIntent, setBuyIntent] = useState<BucketIntent | undefined>(undefined);
   const bucket = side === 'sell' ? sellBucket : buyBucket;
   const [shares, setShares] = useState(fill ? String(fill.shares) : '');
   const [price, setPrice] = useState(fill ? priceInputValue(fill.price) : '');
@@ -71,7 +74,7 @@ export function FillDialog({
     e.preventDefault();
     if (busy) return;
     setError(null);
-    const fields = { side, bucket, shares, price, fee, filledOn };
+    const fields = { side, bucket, bucketIntent: buyIntent, shares, price, fee, filledOn };
     let send: () => Promise<number | undefined>;
     if (fill) {
       const built = buildUpdatePayload(fields);
@@ -96,7 +99,13 @@ export function FillDialog({
         onClose();
       }
     } catch (err) {
-      showFailure(err);
+      if (err instanceof ApiError && err.code === 'bucket-changed') {
+        // The choice no longer holds: ask again on the buckets as they are now.
+        setError(t('fillErr.bucket-changed', { n: Number(buyBucket) + 1 }));
+        setBuyBucket('');
+        setBuyIntent(undefined);
+        onStale?.();
+      } else showFailure(err);
     } finally {
       setBusy(false);
     }
@@ -185,7 +194,14 @@ export function FillDialog({
               side={side}
               held={side === 'sell' ? bucketChoices : mergeableBuckets}
               empty={emptyBuckets}
-              onChange={side === 'sell' ? setSellBucket : setBuyBucket}
+              onChange={
+                side === 'sell'
+                  ? setSellBucket
+                  : (value) => {
+                      setBuyBucket(value);
+                      setBuyIntent(value === '' ? undefined : emptyBuckets.includes(Number(value)) ? 'start' : 'add');
+                    }
+              }
             />
           </Field>
         )}

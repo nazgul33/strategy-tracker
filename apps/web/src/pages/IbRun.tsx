@@ -24,7 +24,7 @@ import { IbStatusConfirmModal } from '../components/ib/IbStatusConfirmModal';
 import { IbSummary } from '../components/ib/IbSummary';
 import { UploadDialog } from '../components/forms/UploadDialog';
 import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
-import { useAsync } from '../components/hooks';
+import { useAsync, useMounted } from '../components/hooks';
 import { NotificationsPanel } from '../components/RunPanels';
 import { Button, Card, ErrorNote, Spinner } from '../components/ui';
 import { errorText } from '../errortext';
@@ -52,6 +52,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const [confirming, setConfirming] = useState<'close' | 'pause' | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const mounted = useMounted();
 
   const selectTab = (next: Tab) => {
     setTab(next);
@@ -210,6 +211,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         <UploadDialog
           target={{ runId: id }}
           onClose={({ uploaded, goToPending }: UploadCloseOutcome) => {
+            if (!mounted.current) return;
             setUploadOpen(false);
             if (uploaded) selectTab(goToPending ? 'pending' : tab);
           }}

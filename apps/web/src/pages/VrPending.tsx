@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 
 import { vrApi } from '../api.vr';
 import { UploadDialog } from '../components/forms/UploadDialog';
-import { useAsync } from '../components/hooks';
+import { useAsync, useMounted } from '../components/hooks';
 import { VrPendingPanel } from '../components/vr/VrPendingPanel';
 import { Button, Card, EmptyNote, ErrorNote, Spinner } from '../components/ui';
 import { useT } from '../i18n';
@@ -12,6 +12,7 @@ export function VrPendingPage() {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => vrApi.listRuns(), []);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const mounted = useMounted();
   // Bumped after an upload: every shown section re-reads its rows in place.
   const [refresh, setRefresh] = useState(0);
   // A run that reported waiting fills stays shown for the whole visit, even after its last fill is decided.
@@ -62,6 +63,7 @@ export function VrPendingPage() {
         <UploadDialog
           target={{ strategy: 'vr' }}
           onClose={({ uploaded, goToPending }) => {
+            if (!mounted.current) return;
             setUploadOpen(false);
             // "Go to pending" lands on this same page, so it re-reads like a plain close.
             if (uploaded || goToPending) {

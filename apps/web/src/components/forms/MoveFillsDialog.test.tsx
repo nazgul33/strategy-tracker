@@ -248,6 +248,36 @@ describe('MoveFillsDialog', () => {
     expect(moved).toHaveLength(1);
   });
 
+  it('the dialog\'s own guard refuses a second submit while one is in flight, even past the disabled button', async () => {
+    const finish = holdRequest();
+    let sent = 0;
+    const held = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      sent += 1;
+      return held(input, init);
+    }) as typeof fetch;
+    await render({ initialBucket: 0, initialFillId: 3 });
+    await choose('moveTo', '2');
+    await act(async () => {
+      moveButton().click();
+    });
+    expect(moveButton().disabled).toBe(true);
+    // The button's React onClick, called as a keyboard or a double dispatch would, without the disabled attribute in the way.
+    const key = Object.keys(moveButton()).find((k) => k.startsWith('__reactProps$'))!;
+    const onClick = (moveButton() as unknown as Record<string, { onClick: () => void }>)[key]!.onClick;
+    await act(async () => {
+      onClick();
+      onClick();
+    });
+    await act(async () => {
+      finish();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(sent).toBe(1);
+    expect(stub).toHaveLength(1);
+    expect(moved).toHaveLength(1);
+  });
+
   it('Escape does not close the dialog, idle or while the move is in flight', async () => {
     const finish = holdRequest();
     await render({ initialBucket: 0, initialFillId: 3 });

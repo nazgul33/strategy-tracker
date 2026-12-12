@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 
 import type { RunStatus } from '../api';
 import { vrApi } from '../api.vr';
-import { useAsync } from '../components/hooks';
+import { useAsync, useMounted } from '../components/hooks';
 import { UploadDialog } from '../components/forms/UploadDialog';
 import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
 import { NotificationsPanel } from '../components/RunPanels';
@@ -45,6 +45,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const [showClose, setShowClose] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const mounted = useMounted();
 
   const selectTab = (next: Tab) => {
     setTab(next);
@@ -194,6 +195,7 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         <UploadDialog
           target={{ runId: id }}
           onClose={({ uploaded, goToPending }: UploadCloseOutcome) => {
+            if (!mounted.current) return;
             setUploadOpen(false);
             if (uploaded) selectTab(goToPending ? 'pending' : tab);
           }}

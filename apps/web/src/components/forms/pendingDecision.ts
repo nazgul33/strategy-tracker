@@ -1,4 +1,4 @@
-import { ungroupUsd, usdFeeOrNull, usdOrNull, usdToCents, type PendingFillDto, type PendingOverrides } from '../../api';
+import { ungroupUsd, usdFeeOrNull, usdOrNull, usdToCents, type BucketIntent, type PendingFillDto, type PendingOverrides } from '../../api';
 import type { useT } from '../../i18n';
 import { pendingEdits, standingIssues, type RowValues } from '../../pendingvalues';
 
@@ -20,6 +20,7 @@ export function buildOverrides(
   r: PendingFillDto,
   v: RowValues,
   bucket: string,
+  intent?: BucketIntent,
 ): PendingOverrides | undefined {
   const invalid = () => new Error(t('pendingInvalidOverride'));
   // A field vision missed stays unbooked until it is filled in: left blank it reads as
@@ -53,6 +54,8 @@ export function buildOverrides(
   }
   // Excludes an unset side (''), which has no bucket selector.
   if ((v.side === 'sell' || v.side === 'buy') && bucket !== '') body.bucketIdx = Number(bucket);
+  // The intent is the reading the choice was made on; only a buy's choice has one.
+  if (v.side === 'buy' && bucket !== '' && intent !== undefined) body.bucketIntent = intent;
   return Object.keys(body).length > 0 ? body : undefined;
 }
 

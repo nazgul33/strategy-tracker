@@ -1,5 +1,5 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { afterEach, afterAll, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, afterAll, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import type { PendingFillDto } from '../../api.types';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
@@ -173,6 +173,50 @@ describe('PendingTable bucket selector', () => {
     expect((calls[0]!.body as { overrides: { bucketIdx?: number } }).overrides.bucketIdx).toBe(3);
   });
 
+  it('a "Start bucket N" choice posts bucketIntent start, an "Add to bucket N" choice posts add, Automatic posts none', async () => {
+    const calls = await renderRows([{ ...BUY_NINE, emptyBuckets: [2, 3] }]);
+    await choose(bucketSelect(9), '3');
+    await confirmRow(9);
+    expect(calls[0]!.body).toEqual({ overrides: { bucketIdx: 3, bucketIntent: 'start' } });
+    await choose(bucketSelect(9), '5');
+    await confirmRow(9);
+    expect(calls[1]!.body).toEqual({ overrides: { bucketIdx: 5, bucketIntent: 'add' } });
+    await choose(bucketSelect(9), '');
+    await confirmRow(9);
+    expect(calls[2]!.body).toEqual({});
+  });
+
+  it('a "Start bucket N" choice the server has since filled stays selected as a plain "Bucket N" option, and the confirm still posts that index with the start intent it was picked as', async () => {
+    let list: PendingFillDto[] = [{ ...BUY_NINE, emptyBuckets: [2, 3] }];
+    let now = 1_000_000;
+    const clock = spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      const calls = installFetchStub([
+        { method: 'POST', url: '/api/pending', json: { ok: true } },
+        { url: '/api/pending', get json() { return list; } },
+      ]);
+      await act(async () => {
+        root.render(d(PendingTable, {}));
+      });
+      await flush();
+      await choose(bucketSelect(9), '3');
+      expect((bucketSelect(9) as HTMLSelectElement).value).toBe('3');
+
+      // Bucket 4 (index 3) is held by now and cannot take more: it is in neither list.
+      list = [{ ...BUY_NINE, emptyBuckets: [2] }];
+      now += 60_000;
+      await act(async () => void window.dispatchEvent(new Event('focus')));
+      await flush();
+
+      expect(optionTexts(bucketSelect(9))).toEqual(['Automatic', 'Add to bucket 6 · 26 sh', 'Start bucket 3', 'Bucket 4']);
+      expect((bucketSelect(9) as HTMLSelectElement).value).toBe('3');
+      await confirmRow(9);
+      expect(calls.filter((c) => c.method === 'POST')[0]!.body).toEqual({ overrides: { bucketIdx: 3, bucketIntent: 'start' } });
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
   it('the header has a Bucket column and as many headers as cells', async () => {
     await renderRows([SELL_NINE]);
     const headers = Array.from(container.querySelectorAll('thead th'));
@@ -209,7 +253,7 @@ describe('PendingTable bucket selector', () => {
     await choose(bucketSelect(9), '5');
     await confirmRow(9);
     expect(calls.length).toBe(1);
-    expect(calls[0]!.body).toEqual({ overrides: { bucketIdx: 5 } });
+    expect(calls[0]!.body).toEqual({ overrides: { bucketIdx: 5, bucketIntent: 'add' } });
   });
 
   it('a bucket chosen on a sell row is dropped when the side is switched to buy', async () => {

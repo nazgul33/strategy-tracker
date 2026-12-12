@@ -139,6 +139,7 @@
   "fillColValue": "Value",
   "fillEdit": "Edit",
   "fillEmpty": "No fills.",
+  "fillErr.bucket-changed": "Bucket {n} changed since this page was read. Pick the bucket again.",
   "fillErr.bucket-not-empty": "This bucket still has open shares.",
   "fillErr.bucket-not-found": "This run has no bucket with that number.",
   "fillErr.bucket-not-held": "This bucket is not currently held.",
