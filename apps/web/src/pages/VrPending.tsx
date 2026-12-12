@@ -12,7 +12,6 @@ export function VrPendingPage() {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => vrApi.listRuns(), []);
   const [uploadOpen, setUploadOpen] = useState(false);
-  // The popup tells its host once when it is unmounted mid-batch; a host that is going away reads nothing again.
   const mounted = useMounted();
   // Bumped after an upload: every shown section re-reads its rows in place.
   const [refresh, setRefresh] = useState(0);

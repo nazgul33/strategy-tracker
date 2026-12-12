@@ -52,7 +52,6 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const [confirming, setConfirming] = useState<'close' | 'pause' | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
-  // The popup tells its host once when it is unmounted mid-batch; a host that is going away reads nothing again.
   const mounted = useMounted();
 
   const selectTab = (next: Tab) => {

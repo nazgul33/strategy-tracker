@@ -10,8 +10,7 @@ import { useT } from '../i18n';
 export function PendingPage() {
   const t = useT();
   const [uploadOpen, setUploadOpen] = useState(false);
-  // The popup tells its host once when it is unmounted mid-batch; a host that is going away reads nothing again.
-  const mounted = useMounted();
+  const mounted = useMounted(); // only a counter is bumped here, so the guard saves nothing; kept like the other hosts
   // Bumped after an upload: the table re-reads in place, the corrections remount.
   const [refresh, setRefresh] = useState(0);
   return (

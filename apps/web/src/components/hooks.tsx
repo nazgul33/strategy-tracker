@@ -72,8 +72,9 @@ export function useAsync<T>(fn: () => Promise<T>, deps: readonly unknown[]): Asy
 }
 
 /**
- * A ref that is true while the component is mounted. React 18 runs a parent's effect cleanups before its children's,
- * so a child that reports on unmount (the upload popup's `onClose`) finds its host already marked as gone.
+ * A ref that is true while the component is mounted. When a subtree is deleted, React 18 runs a parent's effect cleanups
+ * before its children's, so a child that reports on unmount (the upload popup's `onClose`) finds its host already marked
+ * as gone and the host can skip re-reading a page that is going away.
  */
 export function useMounted(): { readonly current: boolean } {
   const mounted = useRef(true);

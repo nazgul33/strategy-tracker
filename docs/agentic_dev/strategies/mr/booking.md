@@ -83,6 +83,7 @@ A trade date must be a real calendar date written `YYYY-MM-DD`: the exact shape,
 
 ## Known limits
 - After a buy, a sell and a rebuy into one chosen bucket on one day, `isMergeableBucket` reads the restarted bucket as partly sold (its closed tranche was opened on the bucket's current buy date), so a second same-day buy does not merge into it (`docs/superpowers/followups/2026-12-11-mr-wave2-followups.md`).
+- A buy confirmed with "Start bucket N" after bucket N became a held bucket (another fill took it) is silently merged into it: `confirmPendingFill` does not check `bucketIdx` against the empty buckets and `bookUnlocked` merges into any non-empty chosen bucket, so the buy takes a weighted-average price and the bucket keeps its old fill date and age, with no refusal and no hint ([wave 4 followups](../../../superpowers/followups/2026-12-12-wave4-followups.md)).
 
 ## Removed or legacy
 - `matchSellOrder`, `pickSellBucket` and their ladder of rungs (exact price, share count, nearest price, market sell, lowest bucket): replaced by `attributeSell`; the attribution rule `market` and the copy `sell-attributed-why-market` are gone.

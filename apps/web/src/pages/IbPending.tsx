@@ -14,7 +14,6 @@ export function IbPendingPage() {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => ibApi.listRuns(), []);
   const [uploadOpen, setUploadOpen] = useState(false);
-  // The popup tells its host once when it is unmounted mid-batch; a host that is going away reads nothing again.
   const mounted = useMounted();
   const shown = (data ?? []).filter((r) => r.pendingCount > 0 || r.waitingCount > 0);
 

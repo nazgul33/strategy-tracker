@@ -173,7 +173,7 @@ describe('PendingTable bucket selector', () => {
     expect((calls[0]!.body as { overrides: { bucketIdx?: number } }).overrides.bucketIdx).toBe(3);
   });
 
-  it('a "Start bucket N" choice the server has since filled shows as a stale bucket and is still posted', async () => {
+  it('a "Start bucket N" choice the server has since filled stays selected as a plain "Bucket N" option, and the confirm still posts that index', async () => {
     let list: PendingFillDto[] = [{ ...BUY_NINE, emptyBuckets: [2, 3] }];
     let now = 1_000_000;
     const clock = spyOn(Date, 'now').mockImplementation(() => now);

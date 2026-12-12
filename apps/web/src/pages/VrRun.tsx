@@ -44,7 +44,6 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const [showClose, setShowClose] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
-  // The popup tells its host once when it is unmounted mid-batch; a host that is going away reads nothing again.
   const mounted = useMounted();
 
   const selectTab = (next: Tab) => {

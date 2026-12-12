@@ -51,11 +51,10 @@ export function RunDetailPage({
   const [showClose, setShowClose] = useState(false);
   const [showPool, setShowPool] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
-  // The popup tells its host once when it is unmounted mid-batch; a host that is going away reads nothing again.
-  const mounted = useMounted();
   const [uploadKey, setUploadKey] = useState(0);
   const [recalcResult, setRecalcResult] = useState<RecalcResult | null>(null);
   const [latestClose, setLatestClose] = useState<string | null>(null);
+  const mounted = useMounted();
   const addFill = useAddFill(reload);
 
   const selectTab = (next: RunTab) => {
