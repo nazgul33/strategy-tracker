@@ -53,6 +53,12 @@ describe('PUT /api/vr/runs/:id/pending/:pid', () => {
     expect(await s.f.repos.vrPendingRepo.get(s.id, pid)).toMatchObject({ shares: 4, price: 443_900n, fee: 25, filledOn: '2026-11-09' })
   })
 
+  test('a huge price with fee 0 on PUT /pending is 422 invalid-price', async () => {
+    const s = await withRun()
+    const pid = await s.seed()
+    expect(await s.req('PUT', `${s.base}/${pid}`, { ...GOOD, price: '900719925475.0000', fee: '0' })).toEqual({ status: 422, body: { error: 'invalid-price' } })
+  })
+
   test('422 with the code, 409 for a decided row, 404 for an unknown id', async () => {
     const s = await withRun()
     const pid = await s.seed()

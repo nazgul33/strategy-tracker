@@ -10,6 +10,7 @@ import type { IbPendingRepo } from './ib/repo-types'
 import { openDays } from './ib/view'
 import type { PendingRepo, RepoSurface, RunRepo } from './repo-types'
 import { closeThroughAnswers } from './run-split-prefill'
+import { normTicker } from './ticker'
 import type { RunSplitRepo } from './run-split-types'
 import { vrSplitsOf } from './vr/split-read'
 import type { VrCashRepo, VrFillRepo, VrPendingRepo, VrRunRepo } from './vr/repo-types'
@@ -57,11 +58,11 @@ function readOnce(
     ...r,
     priceHistoryRepo: {
       listForTicker: async (ticker, from) => {
-        const rows = closes.get(ticker)
+        const rows = closes.get(normTicker(ticker))
         return rows === undefined ? r.priceHistoryRepo.listForTicker(ticker, from) : from === undefined ? rows : rows.filter((x) => x.tradeDate >= from)
       },
     },
-    priceSplitRepo: { listForTicker: async (ticker) => splits.get(ticker) ?? r.priceSplitRepo.listForTicker(ticker) },
+    priceSplitRepo: { listForTicker: async (ticker) => splits.get(normTicker(ticker)) ?? r.priceSplitRepo.listForTicker(ticker) },
   }
 }
 
@@ -128,7 +129,7 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
   const ibLive = ibRuns.filter((x) => x.status !== 'closed')
   const waitingByRun = new Map<number, number>()
   for (const p of pending) waitingByRun.set(p.runId, (waitingByRun.get(p.runId) ?? 0) + 1)
-  const tickers = [...new Set([...mrLive, ...vrLive, ...ibLive].map((x) => x.ticker))]
+  const tickers = [...new Set([...mrLive, ...vrLive, ...ibLive].map((x) => normTicker(x.ticker)))]
 
   const [closeRows, splitList] = await Promise.all([
     Promise.all(tickers.map(async (t) => [t, await r.priceHistoryRepo.listForTicker(t)] as const)),
@@ -138,8 +139,8 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
   const splits = new Map(splitList)
   // The stored close of a MR or VR run is read through the run's answers until the provider records the split (C9).
   const closeOf = (x: { ticker: string }, answers: Parameters<typeof closeThroughAnswers>[1]) => {
-    const stored = closes.get(x.ticker) ?? null
-    return stored === null ? null : { date: stored.date, close: closeThroughAnswers(stored, answers, splits.get(x.ticker) ?? [], deps.today) }
+    const stored = closes.get(normTicker(x.ticker)) ?? null
+    return stored === null ? null : { date: stored.date, close: closeThroughAnswers(stored, answers, splits.get(normTicker(x.ticker)) ?? [], deps.today) }
   }
 
   const mr = await Promise.all(mrLive.map((x) => readRun('mean-reversion', x, async (): Promise<DashboardRunInput> => {
@@ -164,7 +165,7 @@ export async function loadDashboard(deps: { repos: DashboardRepos; today: ISODat
       const parts = await openedParts(x, ibRepos, deps.ibAssumeBefore)
       const ibWaiting = await r.ibPendingRepo.countPending(x.id)
       const cycle = parts.cycles.at(-1)
-      const stored = closes.get(x.ticker) ?? null
+      const stored = closes.get(normTicker(x.ticker)) ?? null
       if (cycle === undefined) return { id: x.id, name: x.name, ticker: x.ticker, status: x.status, shares: 0, cashCents: 0, waiting: ibWaiting, lastClose: stored }
       const slice = sliceOf(parts, cycle)
       const books = ibBooks(slice.cycle, slice.fills, slice.corrections)

@@ -12,9 +12,9 @@ Every figure is an integer: amounts in cents, prices in myriadths (ten-thousandt
 ## Starting a run
 `POST /api/vr/runs` reads, in this order, each field answering 400 `invalid <field>` when it fails:
 - `name`: a string that is not blank, at most 128 characters long as sent;
-- `ticker`: a string that is not blank, at most 16 characters long, stored as sent (the web upper-cases the ticker and trims the name);
+- `ticker`: a string that is not blank, at most 16 characters long, stored trimmed and upper-cased (`invalid ticker` when nothing is left; the web trims the name);
 - `cashCents`: a whole number from 1 to 2147483647;
-- `initialStockCents`: absent means `floor(cashCents / 2)`; a whole number from 1 to `cashCents`;
+- `initialStockCents`: absent means `floor(cashCents / 2)` (0 when `cashCents` is 1); a typed one is a whole number from 1 to `cashCents`;
 - the settings, each defaulting to `DEFAULT_VR_SETTINGS` when absent: `g` (1 to 1000, default 10), `formula` (`basic` or `skill`, default `skill`), `bandPpm` (1 to 999999, default 150000), `spendLimitPpm` (0 to 1000000, default 500000), `cycleDepositCents` (-2147483647 to 2147483647, default 0; negative is a withdrawal);
 - `costPpm`: absent means the server's default cost, `HttpDeps.defaultSettings.defaultCostPpm`, set at start from the environment variable `DEFAULT_COST_PERCENT` ([the default cost](../../shared/settings.md#the-default-cost); no stored setting holds it); `isValidCostPpm` (0 to 1000000 in steps of 10).
 
@@ -24,7 +24,7 @@ One transaction writes the `strategy_runs` row (strategy key `value-rebalancing`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Starting a run)
 
 ## Changing the settings
-`POST /api/vr/runs/:id/settings` takes all five settings (`g`, `formula`, `bandPpm`, `spendLimitPpm`, `cycleDepositCents`, checked in that order with the ranges above and no default: an absent one is 400 `invalid <field>`) and writes them on `vr_runs` under the run lock. A cycle stores its own band, budget, lots, G, formula and deposit when it opens, so a change applies from the next cycle that opens. Like every VR write it ignores the run's status ([writes take the run lock, whatever the status](books.md#writes-take-the-run-lock-whatever-the-status)); the web's button: [the settings fields and dialog](web.md#the-settings-fields-and-dialog).
+`POST /api/vr/runs/:id/settings` takes all five settings (`g`, `formula`, `bandPpm`, `spendLimitPpm`, `cycleDepositCents`, checked in that order with the ranges above and no default: an absent one is 400 `invalid <field>`) and writes them on `vr_runs` under the run lock. A cycle stores its own band, budget, lots, G, formula and deposit when it opens, so a change applies from the next cycle that opens. A closed run refuses it with 409 `run-closed` ([writes take the run lock; a closed run refuses them](books.md#writes-take-the-run-lock-a-closed-run-refuses-them)); the web's button: [the settings fields and dialog](web.md#the-settings-fields-and-dialog).
 - Code: `apps/server/src/domain/vr/runs.ts` (`parseVrSettings`, `updateVrSettings`), `apps/server/src/http/routes/vr.ts` (`vrRouter`)
 - Tests: `apps/server/test/http-vr-runs.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Each cycle)

@@ -8,6 +8,7 @@ import { closeThroughAnswers } from '../run-split-prefill'
 import type { RunSplitRepo } from '../run-split-types'
 import { withRunLock } from '../run-lock'
 import type { NewVrRun, VrRepos, VrRunRepo, VrRunRow } from './repo-types'
+import { requireOpenVrRun } from './closed'
 import { buildVrDetail, buildVrSummary, lastCloseOf, type VrRunDetail, type VrRunSummary } from './view'
 
 export class VrBadInput extends Error {
@@ -46,12 +47,14 @@ const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim() 
 export function parseVrCreate(body: any, defaultCostPpm: number, today: ISODate): NewVrRun {
   if (!nonEmpty(body?.name) || body.name.length > MAX_NAME) throw new VrBadInput('name')
   if (!nonEmpty(body?.ticker) || body.ticker.length > MAX_TICKER) throw new VrBadInput('ticker')
+  const ticker = body.ticker.trim().toUpperCase()
+  if (ticker === '') throw new VrBadInput('ticker')
   const cashCents = intIn('cashCents', body?.cashCents, 1, INT32_MAX)
-  const initialStockCents = intIn('initialStockCents', present(body?.initialStockCents) ? body.initialStockCents : Math.floor(cashCents / 2), 1, cashCents)
+  const initialStockCents = present(body?.initialStockCents) ? intIn('initialStockCents', body.initialStockCents, 1, cashCents) : Math.floor(cashCents / 2)
   const settings = parseVrSettings(body, true)
   const costPpm = present(body?.costPpm) ? body.costPpm : defaultCostPpm
   if (!isValidCostPpm(costPpm)) throw new VrBadInput('costPpm')
-  return { ...settings, ticker: body.ticker, name: body.name, costPpm, initialVCents: initialStockCents, openingCashCents: cashCents, openedOn: today }
+  return { ...settings, ticker, name: body.name, costPpm, initialVCents: initialStockCents, openingCashCents: cashCents, openedOn: today }
 }
 
 export function createVrRun(repo: Pick<VrRunRepo, 'create'>, input: NewVrRun): Promise<number> {
@@ -73,7 +76,9 @@ export async function setVrStatus(
 /** False when the run does not exist. */
 export function updateVrSettings(repo: Pick<VrRunRepo, 'get' | 'updateSettings'>, id: number, s: VrSettings): Promise<boolean> {
   return withRunLock(id, async () => {
-    if (!(await repo.get(id))) return false
+    const run = await repo.get(id)
+    if (!run) return false
+    requireOpenVrRun(run)
     await repo.updateSettings(id, s)
     return true
   })
