@@ -170,6 +170,7 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
       };
       if (fill.fee !== undefined && fill.fee !== '') body.fee = fill.fee;
       if (fill.bucketIdx !== undefined) body.bucketIdx = fill.bucketIdx;
+      if (fill.bucketIntent !== undefined) body.bucketIntent = fill.bucketIntent;
       return send<{ ok: true }>('POST', `/api/runs/${runId}/fills`, body).then(() => undefined);
     },
     updateFill: (runId, fillId, body) =>

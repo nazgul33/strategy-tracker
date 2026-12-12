@@ -173,7 +173,20 @@ describe('PendingTable bucket selector', () => {
     expect((calls[0]!.body as { overrides: { bucketIdx?: number } }).overrides.bucketIdx).toBe(3);
   });
 
-  it('a "Start bucket N" choice the server has since filled stays selected as a plain "Bucket N" option, and the confirm still posts that index', async () => {
+  it('a "Start bucket N" choice posts bucketIntent start, an "Add to bucket N" choice posts add, Automatic posts none', async () => {
+    const calls = await renderRows([{ ...BUY_NINE, emptyBuckets: [2, 3] }]);
+    await choose(bucketSelect(9), '3');
+    await confirmRow(9);
+    expect(calls[0]!.body).toEqual({ overrides: { bucketIdx: 3, bucketIntent: 'start' } });
+    await choose(bucketSelect(9), '5');
+    await confirmRow(9);
+    expect(calls[1]!.body).toEqual({ overrides: { bucketIdx: 5, bucketIntent: 'add' } });
+    await choose(bucketSelect(9), '');
+    await confirmRow(9);
+    expect(calls[2]!.body).toEqual({});
+  });
+
+  it('a "Start bucket N" choice the server has since filled stays selected as a plain "Bucket N" option, and the confirm still posts that index with the start intent it was picked as', async () => {
     let list: PendingFillDto[] = [{ ...BUY_NINE, emptyBuckets: [2, 3] }];
     let now = 1_000_000;
     const clock = spyOn(Date, 'now').mockImplementation(() => now);
@@ -198,7 +211,7 @@ describe('PendingTable bucket selector', () => {
       expect(optionTexts(bucketSelect(9))).toEqual(['Automatic', 'Add to bucket 6 · 26 sh', 'Start bucket 3', 'Bucket 4']);
       expect((bucketSelect(9) as HTMLSelectElement).value).toBe('3');
       await confirmRow(9);
-      expect(calls.filter((c) => c.method === 'POST')[0]!.body).toEqual({ overrides: { bucketIdx: 3 } });
+      expect(calls.filter((c) => c.method === 'POST')[0]!.body).toEqual({ overrides: { bucketIdx: 3, bucketIntent: 'start' } });
     } finally {
       clock.mockRestore();
     }
@@ -240,7 +253,7 @@ describe('PendingTable bucket selector', () => {
     await choose(bucketSelect(9), '5');
     await confirmRow(9);
     expect(calls.length).toBe(1);
-    expect(calls[0]!.body).toEqual({ overrides: { bucketIdx: 5 } });
+    expect(calls[0]!.body).toEqual({ overrides: { bucketIdx: 5, bucketIntent: 'add' } });
   });
 
   it('a bucket chosen on a sell row is dropped when the side is switched to buy', async () => {

@@ -139,6 +139,7 @@
   "fillColValue": "금액",
   "fillEdit": "수정",
   "fillEmpty": "체결 내역이 없습니다.",
+  "fillErr.bucket-changed": "{n}번 버킷이 이 화면을 읽은 뒤 바뀌었습니다. 버킷을 다시 고르세요.",
   "fillErr.bucket-not-empty": "이 버킷에 아직 청산되지 않은 수량이 있습니다.",
   "fillErr.bucket-not-found": "이 런에는 해당 번호의 버킷이 없습니다.",
   "fillErr.bucket-not-held": "버킷을 보유 중이 아닙니다.",

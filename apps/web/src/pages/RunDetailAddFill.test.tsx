@@ -3,6 +3,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { setInputValue } from '../testing/dom';
 import { serverToday } from '../testing/serverToday';
 import type { FetchCalls } from '../testing/fetchStub';
 import { CLOSED_ROW, RUN, runDetailHelpers, runDetailRoutes } from '../testing/runDetail';
@@ -219,6 +220,58 @@ describe('RunDetailPage add-fill button', () => {
       'Add to bucket 1 · 20 sh · Bought $470.00 on 2026-11-02',
       'Start bucket 3',
       'Start bucket 4',
+    ]);
+  });
+
+  it('a 409 bucket-changed on the add-fill popup re-reads the run while the dialog stays open on the current buckets', async () => {
+    const held = (index: number, shares: number) => ({ index, state: 'held', shares, buyPrice: '4700000', buyFeeCents: 0, filledOn: '2026-11-02' });
+    const empty = (index: number) => ({ index, state: 'empty', shares: 0, buyPrice: null, buyFeeCents: 0, filledOn: null });
+    runBody = { ...RUN, state: { ...RUN.state, buckets: [empty(0), empty(1)] } };
+    act(() => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(d(RunDetailPage, { id: 1 })));
+    await flush();
+    await act(async () => {
+      (document.querySelector('[data-testid="tabManual"]') as HTMLElement).click();
+    });
+    await flush();
+
+    let runGets = 0;
+    const stubbed = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      if (String(input).endsWith('/api/runs/1') && method === 'GET') runGets += 1;
+      if (String(input).endsWith('/api/runs/1/fills') && method === 'POST') {
+        return new Response(JSON.stringify({ error: 'bucket-changed' }), { status: 409, headers: { 'content-type': 'application/json' } });
+      }
+      return stubbed(input, init);
+    }) as typeof fetch;
+
+    const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement;
+    const bucket = () => byId('manualBucketSelect') as HTMLSelectElement;
+    await act(async () => {
+      bucket().value = '1';
+      bucket().dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await act(async () => {
+      setInputValue(byId('manualSharesInput') as HTMLInputElement, '5');
+      setInputValue(byId('manualPriceInput') as HTMLInputElement, '12.5');
+    });
+    // Another fill takes bucket 2 before the add lands.
+    runBody = { ...RUN, state: { ...RUN.state, buckets: [empty(0), held(1, 7)] } };
+    const readsBefore = runGets;
+    const submit = Array.from(document.querySelectorAll('[role="dialog"] button')).find((b) => b.textContent === 'Add fill') as HTMLButtonElement;
+    await act(async () => submit.click());
+    await flush();
+
+    expect(runGets).toBe(readsBefore + 1);
+    expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    expect(byId('error').textContent).toBe('Bucket 2 changed since this page was read. Pick the bucket again.');
+    expect(bucket().value).toBe('');
+    expect(Array.from(bucket().options).map((o) => o.textContent)).toEqual([
+      'Automatic',
+      'Add to bucket 2 · 7 sh · Bought $470.00 on 2026-11-02',
+      'Start bucket 1',
     ]);
   });
 });

@@ -1,4 +1,4 @@
-import { addBuyFill, applyBuyFill, applySellFill, DomainError, isIsoDate, nextBuyBucketIndex, sameDayBuyBucketIndex, parseUsd, type ISODate, type RunState } from '@st/core'
+import { addBuyFill, applyBuyFill, applySellFill, DomainError, isIsoDate, isMergeableBucket, nextBuyBucketIndex, sameDayBuyBucketIndex, parseUsd, type ISODate, type RunState } from '@st/core'
 import { feeCents, centsFromUsd, formatUsd } from '@st/core/money'
 import { ageState, bucketAge } from '@st/strategies'
 import type { ExtractResult, RawFill } from '@st/ingest'
@@ -50,6 +50,8 @@ export type CaptureOutcome =
 
 export interface PendingFillRow { id: number; runId: number; captureId: number | null; side: 'buy' | 'sell'; ticker: string; shares: number; price: string; fee: string | null; filledOn: ISODate; detectedFilledOn: ISODate | null; status: string; needsBucket: boolean; dateAfterToday: boolean; mergeHint: boolean }
 
+export type BucketIntent = 'start' | 'add'
+
 export interface BookInput {
   runId: number
   side: 'buy' | 'sell'
@@ -60,6 +62,7 @@ export interface BookInput {
   pendingId?: number | null
   source: FillSource
   bucketIdx?: number | null  // the operator's bucket (a buy adds to that held bucket or starts that empty one); null/undefined = automatic
+  bucketIntent?: BucketIntent | null  // a buy's reading of bucketIdx on the page: 'start' an empty bucket or 'add' to a mergeable held one; checked under the lock, absent = no check
   order?: OrderEvidence  // sell only: what the screenshot said about the order; absent = no evidence
   beforeWrite?: () => Promise<void>  // runs once every refusal has passed, right before the first write (the pending flip); a throw books nothing
   feeOverride?: FeeOverrideKind  // the KIND of fee override, stored on the pending row; read only with pendingId, absent = 'none'
@@ -90,6 +93,7 @@ const fillEvidence = (order: OrderEvidence | undefined) => ({ orderType: order?.
 
 export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise<BookedOutcome> {
   if (input.bucketIdx != null && !(Number.isInteger(input.bucketIdx) && input.bucketIdx >= 0)) throw new Error('invalid-bucket')
+  if (input.bucketIntent != null && !((input.bucketIntent === 'start' || input.bucketIntent === 'add') && input.bucketIdx != null)) throw new Error('invalid-bucket')
   if (!isIsoDate(input.filledOn)) throw new DomainError('invalid-fill-date')
   if (input.filledOn > deps.today) throw new DomainError('fill-date-in-future')
   const repos = deps.repos
@@ -111,6 +115,9 @@ export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise
     // page shows it; the write stays on the stored state.
     const judged = ageState(state, deps.today)
     const chosen = input.bucketIdx ?? null
+    // The page's reading of the bucket must still hold: a start needs it empty, an add needs it held and mergeable today.
+    const read = chosen !== null && input.bucketIntent != null ? state.buckets[chosen] : undefined
+    if (read && (input.bucketIntent === 'start' ? read.state !== 'empty' : !isMergeableBucket(judged, chosen!))) throw new DomainError('bucket-changed')
     const merge = chosen !== null ? (state.buckets[chosen]?.state === 'empty' ? null : chosen) : sameDayBuyBucketIndex(judged, input.filledOn)
     if (merge !== null) {
       bucketIdx = merge
@@ -222,7 +229,7 @@ export async function ingestCapture(runId: number, image: { base64: string; mime
 }
 
 // A closed run refuses it (`run-closed`), checked under the run lock before the books are read.
-export async function manualFill(runId: number, fill: Omit<RawFill, 'ticker' | 'date'> & { filledOn: ISODate; bucketIdx?: number | null }, deps: FillBookingDeps): Promise<void> {
+export async function manualFill(runId: number, fill: Omit<RawFill, 'ticker' | 'date'> & { filledOn: ISODate; bucketIdx?: number | null; bucketIntent?: BucketIntent | null }, deps: FillBookingDeps): Promise<void> {
   const input: BookInput = {
     runId,
     side: fill.side,
@@ -233,6 +240,7 @@ export async function manualFill(runId: number, fill: Omit<RawFill, 'ticker' | '
     pendingId: null,
     source: 'manual',
     bucketIdx: fill.bucketIdx,
+    bucketIntent: fill.bucketIntent,
   }
   const outcome = await withRunLock(runId, async () => {
     await requireOpenRun(deps.repos, runId)

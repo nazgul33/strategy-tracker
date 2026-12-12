@@ -207,6 +207,7 @@ export function RunDetailPage({
         <RunAddFillDialog
           run={run}
           onClose={addFill.close}
+          onStale={() => void reload()}
           onSaved={() => {
             addFill.close();
             setPanelKey((k) => k + 1);
