@@ -59,7 +59,7 @@ stateDiagram-v2
 | In cycle, shares held | same | a morning before the due day: nothing (no message, nothing written) | `decide`, `cycleDue` |
 | In cycle, any | same, the next cycle | the due morning with a usable close and nothing waiting: roll (a cycle that opened with no share has no ladder until the next one) | `decide`, `nextScheduledStart` |
 | In cycle, no share | same | a morning before the due day: buy instruction, target the cycle's V | `decide` |
-| any phase | same | a split of the ticker holds the run before any close, book or cycle is read: `vr-split-held`, the held line is sent, nothing is written ([the VR step and the split hold](../../shared/run-split-holds-jobs.md#the-vr-step-and-the-split-hold)) | `decide`, `processVrRun`, `SplitHeld` |
+| any phase | same | a split of the ticker holds the run before any close, book or cycle is read: `vr-split-held`, the held line is sent and no cycle or book is written (the step may store the split question and a notice, and a run with no shares is answered automatically and the morning goes on; [the VR step and the split hold](../../shared/run-split-holds-jobs.md#the-vr-step-and-the-split-hold)) | `decide`, `processVrRun`, `SplitHeld` |
 | any phase with something due | same | a waiting row or a parked Telegram photo: `vr-held`, nothing written ([the hold](capture.md#waiting-fills-hold-the-next-cycle-step)) | `decide`, `processVrRun` |
 | any phase with something due | same | no usable close: `needs-close`, the data-error message, the run counts as failed | `decide`, `processVrRun` |
 | in cycle | same | the cycle started today: nothing (no second cycle on one day) | `decide` |

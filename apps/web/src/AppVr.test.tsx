@@ -4,9 +4,8 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from './testing/fetchStub';
-import { setInputValue } from './testing/dom';
+import { elementByTestId, setInputValue } from './testing/dom';
 import { VR_APP_ROUTES } from './testing/vr';
-import { elementByTestId } from './testing/dom';
 import { imageFile, pickFiles, stubUploads } from './testing/upload';
 
 GlobalRegistrator.register();

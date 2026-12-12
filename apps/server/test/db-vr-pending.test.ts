@@ -163,11 +163,11 @@ describeIf('db integration: VR pending fills and capture choices', () => {
     expect(await repos.vrPendingRepo.reject(run, b)).toBe(false)
   })
 
-  /** Polls until some transaction waits for a row lock, 5 s at most: the sweep is then blocked behind the open answer. */
+  /** Polls until a statement on `capture_choices` waits for a row lock (`innodb_trx` is server-wide, so it is filtered by the table), 5 s at most: the sweep is then blocked behind the open answer. */
   async function waitForLockWait(): Promise<void> {
     const deadline = Date.now() + 5000
     while (Date.now() < deadline) {
-      const rows = await selectRows<{ n: number | string }>(sql`SELECT COUNT(*) AS n FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT'`)
+      const rows = await selectRows<{ n: number | string }>(sql`SELECT COUNT(*) AS n FROM information_schema.innodb_trx WHERE trx_state = 'LOCK WAIT' AND trx_query LIKE '%capture_choices%'`)
       if (Number(rows[0]!.n) > 0) return
       await new Promise((resolve) => setTimeout(resolve, 20))
     }

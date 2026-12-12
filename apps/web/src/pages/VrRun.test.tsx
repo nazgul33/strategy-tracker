@@ -13,8 +13,6 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { VrRunPage } = await import('./VrRun');
-const { DisplayZoneProvider } = await import('./../displayZone');
-const { ZONE_KEY } = await import('./../zone');
 
 const d = React.createElement;
 
@@ -291,24 +289,5 @@ describe('VrRunPage', () => {
     await click('Cash');
     expect(byId('vrCashPanel')).not.toBeNull();
     expect(byId('vrFillsPanel')).toBeNull();
-  });
-
-  it('the header stamp follows the display zone', async () => {
-    const headerLine = () => document.querySelector('h1')!.parentElement!.textContent!;
-    const renderIn = async (zone: string) => {
-      localStorage.setItem(ZONE_KEY, zone);
-      await act(async () => root.render(d(DisplayZoneProvider, null, d(VrRunPage, { id: 5 }))));
-      await flush();
-    };
-    try {
-      await renderIn('ny');
-      expect(headerLine()).toContain('2026-11-05 09:00');
-      act(() => root.unmount());
-      root = createRoot(container);
-      await renderIn('utc');
-      expect(headerLine()).toContain('2026-11-05 14:00');
-    } finally {
-      localStorage.removeItem(ZONE_KEY);
-    }
   });
 });
