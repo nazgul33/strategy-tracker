@@ -1,6 +1,7 @@
 // Typed client for GET /api/dashboard (apps/server/src/http/routes/dashboard.ts). Same wire rules as api.ts.
 import { getToken } from './api';
 import { ApiError, call, type Http } from './api.call';
+import type { SplitHoldBadgeDto } from './api.runsplits.types';
 
 export type DashboardStrategy = 'mean-reversion' | 'value-rebalancing' | 'infinite-buying';
 
@@ -16,11 +17,13 @@ export interface DashboardRowDto {
   close: string | null;
   closeDate: string | null;
   closeMark: 'missing' | 'older' | null;
-  /** null only when closeMark is 'missing' */
+  /** null when closeMark is 'missing' or the run is held for a split */
   stockCents: number | null;
   cashCents: number;
   valueCents: number;
   waiting: number;
+  /** set on a run held for a split it has no answer for: no stock value, its value is its cash alone and its group is incomplete */
+  splitHold?: SplitHoldBadgeDto;
   /** set only on a run whose books the server could not read: its amounts are 0 and it is not in the total */
   error?: 'books-unreadable';
 }
@@ -28,7 +31,7 @@ export interface DashboardRowDto {
 export interface DashboardGroupDto {
   strategy: DashboardStrategy;
   totalCents: number;
-  /** a shares-without-a-close row or an unreadable run is left out of the total */
+  /** a shares-without-a-close row, a split-held run's stock or an unreadable run is left out of the total */
   incomplete: boolean;
   olderClose: boolean;
   runs: DashboardRowDto[];

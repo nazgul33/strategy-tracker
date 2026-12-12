@@ -142,6 +142,19 @@ describe('DashboardPage', () => {
     expect(q('dashIncomplete-value-rebalancing')).toBeNull();
   });
 
+  it('a split-held row says so instead of a close and a stock value, and its card says the total is incomplete', async () => {
+    const held: DashboardRowDto = {
+      ...TQQQ_VR, close: null, closeDate: null, closeMark: null, stockCents: null, valueCents: 1212495, splitHold: { effectiveOn: '2026-11-24', numerator: 2, denominator: 1 },
+    };
+    dash.body = body([mrGroup, { ...vrGroup, totalCents: 1212495, incomplete: true, runs: [held] }, ibGroup]);
+    await render();
+    expect(cells(row(VR, 7))).toEqual(['TQQQ VR', 'TQQQ', 'Active', '277', '', 'split hold, answer first', '$12,124.95', '$12,124.95', '2']);
+    expect(text('dashSplitHold-value-rebalancing-7')).toBe('split hold, answer first');
+    expect(text('dashSplitHold-value-rebalancing')).toBe('Incomplete: the shares of a run held for a split are not counted until you answer the split.');
+    expect(q('dashSplitHold-mean-reversion')).toBeNull();
+    expect(q('dashIncomplete-value-rebalancing')).toBeNull();
+  });
+
   it('an older close shows its own date and the mark, and its card says some shares use an older close', async () => {
     const older: DashboardRowDto = { ...TQQQ_VR, closeDate: '2026-11-24', closeMark: 'older' };
     dash.body = body([mrGroup, { ...vrGroup, olderClose: true, runs: [older] }, ibGroup]);

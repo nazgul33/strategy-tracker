@@ -53,13 +53,24 @@ const STRATEGY_VIEW: Record<DashboardStrategy, StrategyView> = {
 };
 
 function FigureCells({ row: r, view, strategy }: { row: DashboardRowDto; view: StrategyView; strategy: DashboardStrategy }) {
+  const t = useT();
   return (
     <>
       <Td className="text-right tabular-nums">{r.shares}</Td>
       <Td className="text-right tabular-nums">
         <CloseCell row={r} />
       </Td>
-      <Td className="text-right tabular-nums">{r.stockCents === null ? '' : centsUsd(r.stockCents)}</Td>
+      <Td className="text-right tabular-nums">
+        {r.splitHold ? (
+          <span data-testid={`dashSplitHold-${strategy}-${r.id}`} className="text-warning">
+            {t('dash.rowSplitHold')}
+          </span>
+        ) : r.stockCents === null ? (
+          ''
+        ) : (
+          centsUsd(r.stockCents)
+        )}
+      </Td>
       <Td className={`text-right tabular-nums ${strategy === 'value-rebalancing' && r.cashCents < 0 ? 'text-warning' : ''}`}>{centsUsd(r.cashCents)}</Td>
       <Td className="text-right tabular-nums">{centsUsd(r.valueCents)}</Td>
       <Td className="text-right tabular-nums">
@@ -95,6 +106,11 @@ function GroupCard({ group: g }: { group: DashboardGroupDto }) {
         {g.incomplete && g.runs.some((r) => r.closeMark === 'missing') && (
           <p data-testid={`dashIncomplete-${g.strategy}`} className="text-xs text-warning">
             {t('dash.totalIncomplete')}
+          </p>
+        )}
+        {g.runs.some((r) => r.splitHold !== undefined) && (
+          <p data-testid={`dashSplitHold-${g.strategy}`} className="text-xs text-warning">
+            {t('dash.totalSplitHold')}
           </p>
         )}
         {g.runs.some((r) => r.error !== undefined) && (
