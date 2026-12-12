@@ -32,6 +32,8 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
   const [shares, setShares] = useState(fill ? String(fill.shares) : '');
   const [price, setPrice] = useState(fill ? priceInputValue(fill.price) : '');
   const [fee, setFee] = useState(fill ? centsToUsdText(fill.fee) : '');
+  const storedOrderPrice = fill ? priceInputValue(fill.orderPrice) : '';
+  const [orderPrice, setOrderPrice] = useState(storedOrderPrice);
   const [filledOn, setFilledOn] = useState(fill ? isoDate(fill.filledOn) : today);
   const [feeTouched, setFeeTouched] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -39,6 +41,8 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
   const [stale, setStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<Step>(startOnDelete && fill ? 'delete' : 'form');
+  // One key per dialog open: a retry after a lost answer sends the same key, so the server books the add once.
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
 
   const finish = () => {
     onSaved();
@@ -56,12 +60,14 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
 
   // The request body, or the message of the first failed client check.
   const input = (): VrFillInput | string => {
-    const checked = vrFillChecks(t, { side, shares, price, fee, filledOn });
+    const checked = vrFillChecks(t, { side, shares, price, fee, filledOn, orderPrice });
     if ('error' in checked) return checked.error;
     // An add on the auto fee sends none (the server computes it); an edit always sends the shown one, or the server
     // would recompute it and overwrite a fee the operator set earlier.
     const sendFee = fill !== undefined || feeTouched;
-    return { ...checked.value, fee: sendFee ? checked.value.fee : undefined };
+    // The order price goes only when it was typed (an add) or changed (an edit; emptied, it clears the stored one).
+    const sendOrderPrice = orderPrice.trim() !== storedOrderPrice;
+    return { ...checked.value, fee: sendFee ? checked.value.fee : undefined, orderPrice: sendOrderPrice ? checked.value.orderPrice : undefined };
   };
 
   const submit = async (e: FormEvent) => {
@@ -77,7 +83,7 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
     try {
       let id = fill?.id;
       if (fill) await vrApi.updateFill(runId, fill.id, body);
-      else id = (await vrApi.addFill(runId, body)).id;
+      else id = (await vrApi.addFill(runId, body, { idempotencyKey })).id;
       // Only the server knows where the current cycle starts; a failed re-read just skips the note.
       const earlier = await vrApi.listFills(runId).then(
         (rows) => rows.find((r) => r.id === id)?.beforeCycle === true,
@@ -148,6 +154,11 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
         }}
         onClose={close}
       >
+        {fill.inOpen && (
+          <p data-testid="vrDeleteOpeningFillNote" className="mt-2 rounded-md bg-warning/10 px-2 py-1.5 text-sm text-warning">
+            {t('vr.deleteOpeningFillNote')}
+          </p>
+        )}
         {errorLine}
       </VrDeleteStep>
     );
@@ -192,6 +203,15 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
             inputMode="decimal"
             placeholder="349.99"
             required
+          />
+        </Field>
+        <Field label={`${t('vr.colOrderPrice')} (${t('optional')})`}>
+          <Input
+            data-testid="vrFillOrderPriceInput"
+            value={orderPrice}
+            onChange={(e) => setOrderPrice(e.target.value)}
+            inputMode="decimal"
+            placeholder="349.99"
           />
         </Field>
         <Field label={`${t('manualFee')} (${t('optional')})`}>

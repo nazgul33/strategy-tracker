@@ -89,6 +89,21 @@ describe('VrFillsPanel', () => {
     expect(container.querySelectorAll('tbody tr')[0]!.querySelector('span[title]')).toBeNull();
   });
 
+  it('the Fills tab shows the order price, blank when null', async () => {
+    list.json = [{ ...VR_FILLS[0]!, orderPrice: '443900' }, VR_FILLS[1]!];
+    await act(async () => root.render(null));
+    await act(async () =>
+      root.render(d(VrFillsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', onChanged: () => {} })),
+    );
+    await h.flush();
+    const heads = [...container.querySelectorAll('thead th')].map((th) => th.textContent);
+    expect(heads).toContain('Order price');
+    const col = heads.indexOf('Order price');
+    const r = rows();
+    expect(r[0]![col]).toBe('$44.39');
+    expect(r[1]![col]).toBe('');
+  });
+
   it('marks a fill that came from a screenshot and leaves manual fills as they were', async () => {
     list.json = [{ ...VR_FILLS[0]!, source: 'capture' }, VR_FILLS[1]!];
     await act(async () => root.render(null));

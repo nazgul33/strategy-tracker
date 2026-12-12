@@ -258,9 +258,20 @@ describe('entry views', () => {
     expect(cashView(m('2026-11-02'), null).beforeCycle).toBe(false)
   })
 
+  test('inOpen is true for a fill dated in the cycle whose id is at most the opening fill id', () => {
+    const c = { ...cycle, openFillId: 10 }
+    const f = (id: number, filledOn: string): VrFillRow => ({ ...fill('buy', 1, 100_000n, 0, filledOn), id })
+    expect(fillView(f(10, '2026-11-03'), c).inOpen).toBe(true)
+    expect(fillView(f(4, '2026-11-05'), c).inOpen).toBe(true)
+    expect(fillView(f(11, '2026-11-05'), c).inOpen).toBe(false)
+    expect(fillView(f(4, '2026-11-02'), c).inOpen).toBe(false)
+    expect(fillView(f(4, '2026-11-05'), null).inOpen).toBe(false)
+    expect(fillView(f(1, '2026-11-05'), { ...cycle, openFillId: 0 }).inOpen).toBe(false)
+  })
+
   test('views carry the wire fields only', () => {
     expect(Object.keys(fillView(fill('buy', 1, 100_000n, 2, '2026-11-04'), cycle)).sort()).toEqual(
-      ['beforeCycle', 'createdAt', 'fee', 'filledOn', 'id', 'orderPrice', 'price', 'shares', 'side', 'source'])
+      ['beforeCycle', 'createdAt', 'fee', 'filledOn', 'id', 'inOpen', 'orderPrice', 'price', 'shares', 'side', 'source'])
     expect(Object.keys(cashView(open, cycle)).sort()).toEqual(['amountCents', 'beforeCycle', 'createdAt', 'cycleId', 'id', 'kind', 'movedOn', 'note'])
   })
 })

@@ -11,6 +11,7 @@ import { NotificationsPanel } from '../components/RunPanels';
 import { SplitHoldBanner } from '../components/SplitHoldBanner';
 import { Badge, Button, Card, ErrorNote, Modal, Spinner } from '../components/ui';
 import { VrCashPanel } from '../components/vr/VrCashPanel';
+import { VrCycleDriftNote } from '../components/vr/VrCycleDriftNote';
 import { VrCyclesPanel } from '../components/vr/VrCyclesPanel';
 import { VrFillsPanel } from '../components/vr/VrFillsPanel';
 import { VrLadders } from '../components/vr/VrLadders';
@@ -133,6 +134,8 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       {actionError !== null && <ErrorNote message={actionError} />}
 
       <SplitHoldBanner key={panelKey} runId={id} closed={closed} onChanged={() => { setPanelKey((k) => k + 1); return reload(); }} />
+
+      {data.cycleDrift !== null && <VrCycleDriftNote drift={data.cycleDrift} />}
 
       <Card>
         <VrSummary detail={data} />
