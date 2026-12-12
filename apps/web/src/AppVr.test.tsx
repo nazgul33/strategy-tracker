@@ -122,8 +122,7 @@ describe('App VR routes', () => {
     expect(document.querySelector('[data-testid="vrFillsPanel"]')).toBeNull();
   });
 
-  // Passes once T0e makes a result link to the open address remount the page.
-  it.todo('the result link remounts the page on Pending with the dialog closed', async () => {
+  it('the result link to the open address closes the dialog and shows Pending on the same page', async () => {
     await open('#/vr/1?tab=pending');
     stubUploads([{ json: { events: [{ type: 'vr-outcome', runId: 1, ticker: 'TQQQ', outcome: { waiting: 2, dropped: 0, possibleDuplicates: 0 } }] } }]);
     const first = document.querySelector('[data-testid="vr-run-page"]')!;
@@ -138,7 +137,7 @@ describe('App VR routes', () => {
     await flush();
     expect(document.querySelector('[data-testid="uploadSubmit"]')).toBeNull();
     expect(document.querySelector('[data-testid="vrPendingPanel"]')).not.toBeNull();
-    expect(first.isConnected).toBe(false);
+    expect(first.isConnected).toBe(true);
   });
 
   const expectDashboardLanding = () => {
