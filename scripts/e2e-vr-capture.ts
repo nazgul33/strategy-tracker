@@ -15,18 +15,16 @@ import { formatUsd } from '../packages/core/src/money'
 import { VR_CYCLE_DAYS, addDays } from '../packages/strategies/src/value-rebalancing'
 import { t } from '../packages/telegram/src/i18n'
 import { jsonOf, type E2eCtx, type VisionFill } from './e2e-ctx'
+import { formOf, pngOf } from './e2e-photo'
+import type { Pool } from './e2e-price-bars-kit'
 
-const pngOf = (text: string, name: string) => new File([Buffer.from(text)], name, { type: 'image/png' })
-
-function formOf(image: File, target: { runId: number } | { strategy: 'mr' | 'vr' }): FormData {
-  const form = new FormData()
-  form.append('image', image)
-  if ('runId' in target) form.append('runId', String(target.runId))
-  else form.append('strategy', target.strategy)
-  return form
+/** How many screenshots are stored (`capture_images` rows), for the steps that show a screenshot is, or is not, kept. */
+export async function storedImages(pool: Pool): Promise<number> {
+  const [rows] = (await pool.query('SELECT COUNT(*) AS n FROM capture_images')) as [{ n: number | string }[], unknown]
+  return Number(rows[0]!.n)
 }
 
-export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () => Promise<unknown>, sent: readonly { text: string }[]): Promise<void> {
+export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () => Promise<unknown>, sent: readonly { text: string }[], pool: Pool): Promise<void> {
   const prev = prevTradingDay(today)
   const msgsOf = (ticker: string) => sent.filter((s) => s.text.includes(ticker))
   const call = (method: string, path: string, body?: unknown) => c.req(method, path, body, c.token)
@@ -77,7 +75,8 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   const first = await upload(readA, imgA, a)
   c.ok(JSON.stringify(first) === outcomeOf(a, 'VRCA', { waiting: 3, dropped: 0, possibleDuplicates: 0 }), `pinned upload -> vr-outcome waiting 3, dropped 0, possibleDuplicates 0: ${JSON.stringify(first)}`)
   const rows = await pendingOf(a)
-  const row = (shares: number) => rows.find((r) => r.shares === shares)
+  // The rung fill is found by side and order price (its ladder order's); the two without one by side and shares.
+  const row = (shares: number) => rows.find((r) => r.side === 'buy' && (shares === rung.shares ? r.orderPrice === rung.price : r.orderPrice === null && r.shares === shares))
   const capA = rows[0]?.captureId as number
   c.ok(rows.length === 3 && rows.every((r) => r.captureId === capA && r.side === 'buy' && r.dupPrice === null && r.hasImage === true), `GET /api/vr/runs/:id/pending lists 3 waiting buys of one screenshot: ${JSON.stringify(rows.map((r) => [r.id, r.shares]))}`)
   c.ok(row(rung.shares)?.price === rung.price && row(rung.shares)?.fee === 10 && row(rung.shares)?.dateRead === true && row(rung.shares)?.filledOn === today,
@@ -138,9 +137,11 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   // ---- 5. the same screenshot, then a different one with the known fills -----
   const dup2 = await upload(readA, imgA, a)
   c.ok(JSON.stringify(dup2) === outcomeOf(a, 'VRCA', 'duplicate'), `the same screenshot after every row was decided -> still a duplicate: ${JSON.stringify(dup2)}`)
+  const imagesBefore = await storedImages(pool)
   const known = await upload([f1, f2], pngOf('e2e-vr-capture-a2', 'vr-a2.png'), a)
   c.ok(JSON.stringify(known) === outcomeOf(a, 'VRCA', { waiting: 0, dropped: 2, possibleDuplicates: 0 }),
     `a different screenshot of the booked fill and the rejected one -> waiting 0, dropped 2: ${JSON.stringify(known)}`)
+  c.ok(await storedImages(pool) === imagesBefore, `no screenshot was stored for the upload whose fills were all dropped: ${imagesBefore} stored before and after`)
   const d5 = await detail(a)
   c.ok(d5.pendingCount === 0 && d5.books.shares === 288 && d5.books.poolCents === 4_832_156, 'nothing waits and the books are unchanged: 288 sh, Pool 4832156c')
 
@@ -213,6 +214,7 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   const mrId = ((await jsonOf(mr)) as { id: number }).id
   const vrId = await createVr('E2E VR shared', 'VRCM', 1_000_000)
   const sharedFill: VisionFill = { side: 'buy', ticker: 'VRCM', shares: 3, price: '20.00', date: today }
+  const sentBefore = sent.length
   const asMr = await c.upload([sharedFill], formOf(pngOf('e2e-vr-capture-m-mr', 'vr-m-mr.png'), { strategy: 'mr' }))
   const asMrText = await asMr.text()
   const asMrEvents = JSON.parse(asMrText).events
@@ -227,6 +229,7 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok(asVr.status === 200 && JSON.stringify(asVrEvents) === outcomeOf(vrId, 'VRCM', { waiting: 1, dropped: 0, possibleDuplicates: 0 }),
     `strategy vr for the same ticker -> a single vr-outcome on the VR run: ${JSON.stringify(asVrEvents)}`)
   c.ok((await pendingOf(vrId)).length === 1 && ((await jsonOf(await call('GET', '/pending'))) as any[]).filter((r) => r.runId === mrId).length === 1, 'one row waits on each run')
+  c.ok(sent.length === sentBefore, `the two uploads sent no Telegram message (${sentBefore} sent before and after)`)
   for (const row of mrPending) c.ok((await call('POST', `/pending/${row.id}/reject`, {})).status === 200, `reject the MR row ${row.id} -> 200`)
   for (const row of await pendingOf(vrId)) c.ok((await call('POST', `/vr/runs/${vrId}/pending/${row.id}/reject`, {})).status === 204, `reject the VR row ${row.id} -> 204`)
   c.ok((await detail(vrId)).pendingCount === 0, 'nothing waits on either run')

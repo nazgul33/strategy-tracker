@@ -5,16 +5,7 @@
  * (including an upload that names neither a run nor a strategy). Leaves nothing pending behind.
  */
 import { jsonOf, type E2eCtx } from './e2e-ctx'
-
-const pngOf = (text: string, name: string) => new File([Buffer.from(text)], name, { type: 'image/png' })
-
-function formOf(image: File, target?: { runId: number } | { strategy: 'mr' | 'vr' }): FormData {
-  const form = new FormData()
-  form.append('image', image)
-  if (target && 'runId' in target) form.append('runId', String(target.runId))
-  if (target && 'strategy' in target) form.append('strategy', target.strategy)
-  return form
-}
+import { formOf, pngOf } from './e2e-photo'
 
 async function createRun(c: E2eCtx, name: string, ticker: string): Promise<number> {
   const resp = await c.req('POST', '/runs', { name, ticker, poolCents: 1_000_000, costPpm: 1_000 }, c.token)
