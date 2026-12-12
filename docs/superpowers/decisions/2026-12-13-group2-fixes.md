@@ -23,6 +23,7 @@ Started 2026-12-13 from `main` at `aa926dd3`. Issues: #134, #140, #139. Source: 
 - **R1** `fromPoolCents` missing or not an integer is 400 `invalid fromPoolCents` (an old cached web bundle cannot silently reverse a top-up).
 - **R2** Ruling 8 changes stored IB books' replay for runs that hold such an answer; before deploy, check the production database for a `split` answer that zeroes a position with no sale and has later fills (deploy note in the followups).
 - **R3** Ruling 11 moves only fills dated on or after the new end morning; corrections and cash rows are never moved.
+- **R4** (from the E2 review) While the latest IB cycle has ended with no funds, a settings save that changes `splits` is refused with 409 `ib-run-no-funds`: lowering N would open a cycle with a pool under N cents that can never buy. Closing the run stays the way out. Cost: the owner cannot revive a no-funds run by lowering N.
 
 ## Register
 
