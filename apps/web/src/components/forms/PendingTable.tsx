@@ -219,7 +219,7 @@ export function PendingTable({
                 <span className="sr-only">{t('pendingColScreenshot')}</span>
               </Th>
               <Th>{t('pendingColDetected')}</Th>
-              <Th className="sticky right-0 bg-card pl-3">{t('pendingColActions')}</Th>
+              <Th className="sticky right-0 !border-b-0 bg-card pl-3 shadow-[inset_0_-1px_0_hsl(var(--border))]">{t('pendingColActions')}</Th>
             </tr>
           </thead>
           <tbody>

@@ -156,6 +156,20 @@ describe('pending row hints and phone-width layout', () => {
     expect(bodyRows()[1]!.querySelector('td')!.getAttribute('colspan')).toBe(String(headers));
   });
 
+  it('the pinned actions cell draws its own bottom line', async () => {
+    await render(ROW);
+    const cells = bodyRows()[0]!.querySelectorAll('td');
+    const row = cells[cells.length - 1]!;
+    for (const cls of ['sticky', 'right-0', '!border-b-0', 'shadow-[inset_0_-1px_0_hsl(var(--border)/0.6)]']) {
+      expect(row.classList.contains(cls)).toBe(true);
+    }
+    const heads = container.querySelectorAll('thead th');
+    const head = heads[heads.length - 1]!;
+    for (const cls of ['sticky', 'right-0', '!border-b-0', 'shadow-[inset_0_-1px_0_hsl(var(--border))]']) {
+      expect(head.classList.contains(cls)).toBe(true);
+    }
+  });
+
   it('no message row when nothing is missing', async () => {
     await render(ROW);
     expect(bodyRows().length).toBe(1);

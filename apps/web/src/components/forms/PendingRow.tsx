@@ -222,7 +222,7 @@ export function PendingRow({
           )}
         </Td>
         <Td className="whitespace-nowrap text-muted-foreground tabular-nums">{stamp(row.createdAt).slice(0, 10)}</Td>
-        <Td className="sticky right-0 bg-card pl-3">
+        <Td className="sticky right-0 !border-b-0 bg-card pl-3 shadow-[inset_0_-1px_0_hsl(var(--border)/0.6)]">
           <div className="flex flex-col gap-1 sm:flex-row sm:gap-2">
             {row.runClosed === true ? (
               <span data-run-closed className="text-xs text-muted-foreground">
