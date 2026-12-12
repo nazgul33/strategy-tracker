@@ -90,7 +90,7 @@ The spec's "Left open" list, with what the build added:
 - **More than 10 days of missing closes** (`apps/server/src/domain/ib/pending-days.ts`): the previous close is looked up at most 10 calendar days back, while `earlyDaysOf` reads it through `parts.closes` to the cycle start, so the two can read different previous closes.
 - **A ticker's first session** is judged by its candles with no check (no previous close).
 - **The other marks** (`settle-waiting` in `apps/server/src/wire/ib-after-candles.ts`, `split-fraction` in `apps/server/src/wire/ib-split-fraction.ts`) are still written without the lock.
-- **A crash between claiming a take-profit mark and sending its line** loses that line (decision 6); a failed undo leaves the claimed state ([the take-profit line](../../agentic_dev/strategies/ib/telegram-days.md#known-limits)).
+- **A crash between claiming a take-profit mark and sending its line** loses that line (decision 6); a failed undo leaves the claimed state ([the take-profit line](../../agentic_dev/strategies/ib/telegram-take-profit.md#known-limits)).
 - **`skipped` and `paused` rows** keep the database's clock.
 - **The day after an unscheduled closure the owner did not add**: the next day's orders wait (`no-data`) and late passes may pause for a suspected split; the message asks for the edit. `noticeOnce` is in memory, so a restart that day can send `ib-market-closed` again.
 - **A closure the outside site learns of after 04:30** is missed by every strategy that day (decision 9).
