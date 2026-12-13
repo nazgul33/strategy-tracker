@@ -4,6 +4,7 @@ import { defaultIbSettings } from '@st/strategies/infinite-buying';
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing';
 import type { LangSource } from '@st/telegram/i18n';
 import { makeCaptureHandlers } from '../src/wire/capture';
+import type { VisionNow } from '../src/wire/live-settings';
 import { makeInlineLane } from '../src/wire/capture-lane';
 import type { Lane } from '../src/wire/capture-lane';
 import { makeCaptureInflight } from '../src/wire/capture-inflight';
@@ -52,7 +53,7 @@ export const tick = async (until: () => boolean): Promise<void> => {
   if (!until()) throw new Error('the awaited state never came');
 };
 
-export async function asker(o: { vr?: boolean; fills?: object[]; lang?: LangSource; fetchImpl?: typeof fetch; vrTicker?: string; ib?: boolean; visionTimeoutMs?: number; chats?: string[]; lane?: Lane | null } = {}) {
+export async function asker(o: { vr?: boolean; fills?: object[]; lang?: LangSource; fetchImpl?: typeof fetch; vrTicker?: string; ib?: boolean; getVision?: () => Promise<VisionNow>; visionTimeoutMs?: number; chats?: string[]; lane?: Lane | null } = {}) {
   const clock = { now: new Date('2026-11-10T15:00:00Z') };
   let today = '2026-11-10';
   const runs = [activeRun(1, 'TQQQ')];
@@ -87,7 +88,7 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: LangSour
       return () => { typing.stopped++; typing.fns.splice(typing.fns.indexOf(fn), 1); };
     },
     repos: fakes.repos,
-    getVision: staticVision({ apiKey: 'k', ...(o.visionTimeoutMs === undefined ? {} : { timeoutMs: o.visionTimeoutMs }) }),
+    getVision: o.getVision ?? staticVision({ apiKey: 'k', ...(o.visionTimeoutMs === undefined ? {} : { timeoutMs: o.visionTimeoutMs }) }),
     today: () => today,
     now: () => clock.now,
     lang: o.lang,

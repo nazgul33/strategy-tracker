@@ -43,7 +43,7 @@ export function makeHarness(repos: Repos, vision: FakeVision['server']) {
     password: PASSWORD,
     sessionSecret: SECRET,
     today: () => TODAY,
-    defaultSettings: { digestLang: 'en', defaultCostPpm: 700 },
+    defaultSettings: { defaultCostPpm: 700 },
     live,
     triggerMorning: async () => 'sent',
     fetchDailyBars: makeCachedBarReader({ upstream: async (t, from, to) => ({ bars: await barSource.upstream(t, from, to), splits: [] }), repos, today: () => TODAY }),

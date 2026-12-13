@@ -12,9 +12,13 @@ import { makeLane } from './capture-lane';
 import type { Lane } from './capture-lane';
 import type { CaptureEvent, RouteCapture } from './capture-route';
 import { CHOICES, brief, isOlder, pinnedRunOf, questionExtra } from './capture-queue-parts';
+import { makeMorning } from './capture-queue-morning';
 import { makeReader } from './capture-queue-read';
 import type { ReadDeps } from './capture-queue-read';
 import { makeSweeper } from './capture-queue-sweep';
+import type { Requeued } from './capture-queue-morning';
+
+export type { Requeued } from './capture-queue-morning';
 
 export interface QueueDeps {
   repos: { captureChoiceRepo: CaptureChoiceRepo };
@@ -30,13 +34,14 @@ export interface QueueDeps {
   lane?: Lane;
   /** The reads in flight: counted from their claim, so `route` must not count them again. */
   inflight?: CaptureInflight;
+  /** Whether the vision URL and model have a value now (read per photo, so a hand edit is seen); a photo is answered with `vision-not-configured` and not kept when it says no. A throw counts as yes: the read decides later. */
+  visionReady?: () => Promise<boolean>;
   /** The "typing" chat action sent while a read runs. */
   chatAction?: ReadDeps['chatAction'];
   /** The timer behind the repeated typing signal. */
   every?: ReadDeps['every'];
 }
 
-export type Requeued = { chatId: string; count: number }[];
 // `claimed`: the ids of the pinned rows this call took in (their reads are queued on the lane).
 type Advanced = { front: ChoiceFront | null; asked: boolean; claimed: number[] };
 
@@ -175,9 +180,22 @@ export function makeQueueHandlers(deps: QueueDeps): {
     }
   }
 
-  // Every photo is parked first, so a server that stops mid-read leaves the row for the boot to take in again.
+  async function visionReady(): Promise<boolean> {
+    try {
+      return (await deps.visionReady?.()) ?? true;
+    } catch (e) {
+      console.error('[capture] reading the vision settings failed:', brief(e));
+      return true;
+    }
+  }
+
+  // Once vision is set up, every photo is parked first, so a server that stops mid-read leaves the row for the boot to take in again.
   const onPhoto: BotDeps['onPhoto'] = async (chatId, image, caption, messageId) => {
     const pinnedRunId = pinnedRunOf(caption);
+    if (!(await visionReady())) {
+      await safeSend(chatId, t('vision-not-configured', langOf(langSource)));
+      return;
+    }
     await sweep();
     let id: number;
     try {
@@ -250,53 +268,9 @@ export function makeQueueHandlers(deps: QueueDeps): {
     await advance(chatId);
   }
 
-  // Boot, once the bot exists: each chat with photos taken back from a take-in that never finished is told, then its
-  // queue moves on (the question is asked again, a pinned photo is queued to be read). A failure for one chat never
-  // stops the next.
-  async function reportRequeued(requeued: Requeued): Promise<void> {
-    for (const { chatId, count } of requeued) {
-      if (count <= 0) continue;
-      await safeSend(chatId, t('capture-requeued', langOf(langSource), { n: count }));
-      try {
-        await advance(chatId);
-      } catch (e) {
-        console.error('[capture] asking about the re-queued screenshots failed:', brief(e));
-      }
-    }
-  }
-
-  // The morning job, when a VR run is held by a parked question: each chat with an open question is asked again (an un-asked one
-  // is sent now, an asked one is repeated with its buttons). A failure for one chat never stops the next.
-  async function remindParked(): Promise<void> {
-    for (const chatId of deps.chatIds) await blocked(chatId);
-  }
-
-  // The morning job, whatever the VR runs hold: each chat whose front question was never asked (its send failed) gets it
-  // now. It only asks: no sweep, and a pinned row is never claimed or read here. A failure for one chat never stops the next.
-  async function askUnasked(): Promise<void> {
-    for (const chatId of deps.chatIds) {
-      try {
-        await serial(chatId, async () => {
-          const front = await repo.front(chatId, cutoff());
-          if (front && front.pinnedRunId === null && !front.askedAt) await ask(chatId, front);
-        });
-      } catch (e) {
-        console.error('[capture] asking the unasked strategy question failed:', brief(e));
-      }
-    }
-  }
-
-  // The morning job, before it waits for reads: each chat whose front row is pinned gets it claimed and its read queued on the lane
-  // (never waited for), as `advance` does; no question is asked here. A failure for one chat never stops the next.
-  async function takeInPinnedFronts(): Promise<void> {
-    for (const chatId of deps.chatIds) {
-      try {
-        await serial(chatId, () => drainPinned(chatId, []));
-      } catch (e) {
-        console.error('[capture] taking in the pinned screenshots failed:', brief(e));
-      }
-    }
-  }
+  const { reportRequeued, remindParked, askUnasked, takeInPinnedFronts } = makeMorning({
+    repo, lang: langSource, chatIds: deps.chatIds, cutoff, serial, ask, drainPinned, advance, blocked, safeSend,
+  });
 
   return { onPhoto, onChoice, blocked, reportExpired, reportRequeued, remindParked, askUnasked, requeueStranded, takeInPinnedFronts, laneIds: () => lane.ids(), settled: () => lane.settled() };
 }

@@ -12,6 +12,11 @@ import type { IbRepos, IbRunRow } from '../domain/ib/repo-types';
 import type { CaptureInflight } from './capture-inflight';
 import type { VisionNow } from './live-settings';
 
+/** Whether the vision URL and model both have a value (the key is optional). */
+export function visionIsSet(v: VisionNow): v is VisionNow & { baseUrl: string; model: string; baseUrlSource: VisionSource; modelSource: VisionSource } {
+  return v.baseUrl !== null && v.model !== null && v.baseUrlSource !== 'none' && v.modelSource !== 'none';
+}
+
 export type VisionSource = 'settings' | 'env';
 
 export interface VisionInUse {
@@ -62,6 +67,8 @@ export type RouteCaptureRequest = {
   image: { base64: string; mime: string };
   /** the day the screenshot arrived, when that is not today; used wherever `deps.today()` is used */
   receivedOn?: string;
+  /** called once with the vision time limit this read starts with, after `getVision` has answered; the queue records it on the read it counts */
+  onVision?: (limitMs: number) => void;
 } & ({ pinnedRunId: number; strategy?: undefined } | { pinnedRunId: null; strategy: CaptureStrategy });
 
 export type RouteCapture = (req: RouteCaptureRequest, emit: CaptureEventSink) => Promise<void>;
@@ -173,11 +180,12 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
 
     // The values of this read, taken once: a save made while it runs applies to the next screenshot. The key value goes only into the request; events carry its source.
     const vision = await deps.getVision();
-    const { baseUrl, model } = vision;
-    if (baseUrl === null || model === null || vision.baseUrlSource === 'none' || vision.modelSource === 'none') {
+    req.onVision?.(vision.timeoutMs);
+    if (!visionIsSet(vision)) {
       await emit({ type: 'vision-not-configured' });
       return;
     }
+    const { baseUrl, model } = vision;
     const inUse: VisionInUse = { model, modelSource: vision.modelSource, baseUrl, baseUrlSource: vision.baseUrlSource, keySource: vision.apiKeySource };
     const cfg = {
       baseUrl,
@@ -263,7 +271,7 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
   return async (req, emit) => {
     const end = deps.inflight?.begin();
     try {
-      await routeCapture(req, emit);
+      await routeCapture(end ? { ...req, onVision: (ms) => { end.setLimit(ms); req.onVision?.(ms) } } : req, emit);
     } finally {
       end?.();
     }

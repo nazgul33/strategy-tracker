@@ -22,6 +22,8 @@ import type {
   RunDto,
   RunStatus,
   SettingsDto,
+  VisionTestDto,
+  VisionTestInput,
   SimDetailDto,
   SimInput,
   SimRunDto,
@@ -98,6 +100,8 @@ export interface Api {
     visionApiKey?: string | null;
     barTickers?: string;
   }): Promise<void>;
+  /** Tests the vision API with the typed values (saved or not); nothing is saved. A failure of the API is a 200 with `ok: false`. */
+  testVision(values: VisionTestInput): Promise<VisionTestDto>;
   runSim(input: SimInput): Promise<{ id: number; dayCount: number }>;
   /** Apply: recompute a draft in place. 409 `sim-finalized` once saved, 404 when unknown. */
   updateSimRun(id: number, input: SimUpdateInput): Promise<{ id: number; dayCount: number }>;
@@ -212,6 +216,7 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
       }
       return send<{ ok: true }>('PUT', '/api/settings', body).then(() => undefined);
     },
+    testVision: (values) => send<VisionTestDto>('POST', '/api/settings/vision-test', values),
     runSim: (input) =>
       send<{ id: number; dayCount: number }>('POST', '/api/sim', {
         ticker: input.ticker.trim().toUpperCase(),

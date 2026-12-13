@@ -13,7 +13,7 @@ export function fillBookingDeps(deps: HttpDeps): FillBookingDeps {
       repos: deps.repos,
       allowedChatIds: deps.allowedChatIds,
       send: deps.send,
-      lang: deps.defaultSettings.digestLang,
+      lang: deps.live.lang,
     }),
   }
 }

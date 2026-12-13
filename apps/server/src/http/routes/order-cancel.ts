@@ -27,7 +27,7 @@ export function orderCancelRouter(deps: HttpDeps): Hono {
       if (code === 'order-not-open') return c.json({ error: 'order-not-open' }, 409)
       return c.json({ error: code ?? 'error' }, 422)
     }
-    const lang = langOf(deps.defaultSettings.digestLang)
+    const lang = langOf(deps.live.lang)
     const text = tgT('order-cancelled', lang, {
       kind: order.kind,
       bucket: bucketNo(order.bucketIdx),

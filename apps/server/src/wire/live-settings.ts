@@ -36,6 +36,8 @@ export interface LiveSettings {
   lang(): Lang
   /** Reads the settings table once, refreshes the cache and resolves the vision values by the one rule. */
   vision(): Promise<VisionNow>
+  /** The environment's vision URL and model (cleaned like a stored one), null when unset: what applies once an override is cleared. */
+  envVision(): { baseUrl: string | null; model: string | null }
   /** Re-reads the table into the cache; never throws (a failure is logged and the last cache stays). */
   refresh(): Promise<void>
   snapshot(): SettingsView
@@ -108,6 +110,7 @@ export function makeLiveSettings(deps: { settingsRepo: SettingsRepo; env: LiveSe
   return {
     lang: () => cached.view.inEffect.digestLang.value,
     vision: async () => (await load()).vision,
+    envVision: () => ({ baseUrl: pick(undefined, env.visionBaseUrl, noSlash).value, model: pick(undefined, env.visionModel, same).value }),
     refresh: async () => {
       try {
         await load()

@@ -9,7 +9,7 @@ import { makeConfirmHandler } from './capture-confirm';
 import { makeQueueHandlers } from './capture-queue';
 import { brief } from './capture-queue-parts';
 import { pendingMessage } from './capture-pending-message';
-import { makeCaptureRouting } from './capture-route';
+import { makeCaptureRouting, visionIsSet } from './capture-route';
 import type { BadExtractEvent, CaptureEvent, CaptureStrategy } from './capture-route';
 import { makeStatusHandlers } from './capture-status';
 import type { CaptureDeps } from './capture-types';
@@ -26,6 +26,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
   const routeCapture = makeCaptureRouting({ ...deps, inflight: undefined });
   const queue = makeQueueHandlers({
     repos: deps.repos, lang: langSource, chatIds: deps.allowedChatIds, today: deps.today, now: deps.now ?? (() => new Date()), send: deps.send, route: routeCapture, reply,
+    visionReady: async () => visionIsSet(await deps.getVision()),
     inflight: deps.inflight, lane: deps.lane, chatAction: deps.chatAction, every: deps.every,
   });
 

@@ -76,13 +76,13 @@ export function ibRouteHelpers(deps: HttpDeps) {
   }
   // The orders of the order day are sent again when a write changed them and they are final. `resent` is true when they were logged and a notice was
   // recorded, `delivered` when a chat got them (never rejects).
-  const resendAfter = async (run: IbRunRow, read: Pick<IbReadDeps, 'now' | 'clock'>): Promise<ResendAnswer> => resendAnswer(await sendChangedOrders(run, langOf(deps.defaultSettings.digestLang), {
+  const resendAfter = async (run: IbRunRow, read: Pick<IbReadDeps, 'now' | 'clock'>): Promise<ResendAnswer> => resendAnswer(await sendChangedOrders(run, langOf(deps.live.lang), {
     repos: deps.repos, ...read, notify: httpNotify(deps),
   }))
   // The orders a morning skipped for a split wait for the owner's answer: sent now, after the answer is stored and under no lock of the route
   // (`sendWaitingOrders` takes the run lock itself and never rejects). Answers the ids sent.
   const sendWaiting = (run: IbRunRow, label: string): Promise<Set<number>> => sendWaitingOrders({
-    repos: deps.repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.defaultSettings.digestLang, today: deps.today, now: deps.now,
+    repos: deps.repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.live.lang, today: deps.today, now: deps.now,
     fetchPreMarketPrice: deps.fetchPreMarketPrice,
   }, run.ticker, [], label)
   return { readDeps, readBody, route, resendAfter, sendWaiting }

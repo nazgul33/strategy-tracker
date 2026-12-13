@@ -1,6 +1,5 @@
 import { Hono } from 'hono'
 import type { ISODate } from '@st/core'
-import type { LangSource } from '@st/telegram/i18n'
 import type { RepoSurface } from '../domain/booking'
 import type { CaptureChoiceRepo } from '../domain/capture-choice'
 import type { PoolBucketRepo } from '../domain/pool-edit'
@@ -64,12 +63,14 @@ export interface HttpDeps {
   password: string
   sessionSecret: string
   today: () => string
-  defaultSettings: { digestLang: LangSource; defaultCostPpm: number }
+  defaultSettings: { defaultCostPpm: number }
   triggerMorning: () => Promise<string>
   /** the live settings `GET /api/settings` answers from (the stored overrides, what is in effect and its sources) */
   live: LiveSettings
   /** optional: called after every saved `PUT /api/settings` (`live.refresh` in production), so the cache and the language apply at once */
   settingsSaved?: () => Promise<void> | void
+  /** optional: the `fetch` of the Settings page's "Test connection" probe; the global one by default */
+  visionFetch?: typeof fetch
   // The price-history route relies on this reader persisting the bars it returns (production wires the cached reader); each bar carries `date`.
   fetchDailyBars: (ticker: string, from: string, to: string) => Promise<OHLCBar[]>
   allowedChatIds: string[]

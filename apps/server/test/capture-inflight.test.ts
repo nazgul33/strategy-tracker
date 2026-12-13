@@ -56,6 +56,64 @@ describe('capture in flight', () => {
   })
 })
 
+describe('the longest limit among the reads in flight', () => {
+  test('0 with nothing in flight and for reads that have no limit yet', () => {
+    const inflight = makeCaptureInflight()
+    expect(inflight.maxLimitMs()).toBe(0)
+    inflight.begin()
+    expect(inflight.maxLimitMs()).toBe(0)
+  })
+
+  test('begin(limit) and setLimit record it; the longest counts; an ended read stops counting', () => {
+    const inflight = makeCaptureInflight()
+    const a = inflight.begin(30_000)
+    const b = inflight.begin()
+    b.setLimit(90_000)
+    expect(inflight.maxLimitMs()).toBe(90_000)
+    b()
+    expect(inflight.maxLimitMs()).toBe(30_000)
+    b.setLimit(120_000)
+    expect(inflight.maxLimitMs()).toBe(30_000)
+    a()
+    expect(inflight.maxLimitMs()).toBe(0)
+    expect(inflight.count()).toBe(0)
+  })
+
+  test('the route records the limit its read started with, once getVision has answered, and drops it at the end', async () => {
+    const inflight = makeCaptureInflight()
+    const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
+    const seen: number[] = []
+    const route = makeCaptureRouting({
+      repos: fakes.repos,
+      getVision: staticVision({ timeoutMs: 90_000 }),
+      today: () => '2026-11-10',
+      fetchImpl: (async (...args: Parameters<typeof fetch>) => { seen.push(inflight.maxLimitMs()); return visionFetch(...args) }) as unknown as typeof fetch,
+      inflight,
+    })
+    await route({ image: { base64: PNG_B64, mime: 'image/png' }, pinnedRunId: null, strategy: 'mr' }, async () => {})
+    expect(seen).toEqual([90_000])
+    expect(inflight.maxLimitMs()).toBe(0)
+  })
+
+  test('a read the queue counts (the route does not) records its limit through the request', async () => {
+    const inflight = makeCaptureInflight()
+    const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
+    const seen: number[] = []
+    const route = makeCaptureRouting({
+      repos: fakes.repos,
+      getVision: staticVision({ timeoutMs: 45_000 }),
+      today: () => '2026-11-10',
+      fetchImpl: visionFetch as unknown as typeof fetch,
+    })
+    const mark = inflight.begin()
+    await route({ image: { base64: PNG_B64, mime: 'image/png' }, pinnedRunId: null, strategy: 'mr', onVision: (ms) => { seen.push(ms); mark.setLimit(ms) } }, async () => {})
+    expect(seen).toEqual([45_000])
+    expect(inflight.maxLimitMs()).toBe(45_000)
+    mark()
+    expect(inflight.maxLimitMs()).toBe(0)
+  })
+})
+
 describe('the capture route counts a screenshot while it is read and taken in', () => {
   function routed(fetchImpl: typeof fetch) {
     const inflight = makeCaptureInflight()

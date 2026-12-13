@@ -102,7 +102,7 @@ export function splitCalendarRouter(deps: HttpDeps): Hono {
         // this route. The sender never rejects; the catch is a belt so that the answer stays { ok: true }.
         try {
           await sendWaitingOrders({
-            repos: deps.repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.defaultSettings.digestLang, today: deps.today, now: deps.now,
+            repos: deps.repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.live.lang, today: deps.today, now: deps.now,
             fetchPreMarketPrice: deps.fetchPreMarketPrice,
           }, entry.ticker, [], 'a dismissal')
         } catch (e) {

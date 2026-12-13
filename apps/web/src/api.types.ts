@@ -83,6 +83,19 @@ export interface SettingsInEffectDto {
   digestLang: { value: 'en' | 'ko'; source: 'settings' | 'env' };
 }
 
+/** The answer of `POST /api/settings/vision-test`: a failure of the vision API is a 200 with `ok: false`. */
+export type VisionTestDto =
+  | { ok: true; ms: number; model: string | null }
+  | { ok: false; reason: 'http' | 'incompatible' | 'timeout'; detail: string }
+  | { ok: false; reason: 'not-configured' };
+
+/** The values typed on the Settings page and not saved; a missing one is the value in effect. */
+export interface VisionTestInput {
+  visionBaseUrl?: string;
+  visionModel?: string;
+  visionApiKey?: string;
+}
+
 export interface SettingsDto {
   /** The stored override, '' when none. */
   visionBaseUrl: string;
