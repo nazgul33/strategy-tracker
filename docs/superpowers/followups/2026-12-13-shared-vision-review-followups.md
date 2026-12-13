@@ -1,0 +1,5 @@
+# Shared vision review: followups
+
+## K1 (masking)
+- The production image (linux/amd64) was not built end to end with `sharp`: `docker buildx build --platform linux/amd64` on the Apple-silicon build host runs `bun install` under emulation, which crashes (exit 139) with and without `sharp`. `sharp` alone was installed and run as the `bun` user in an emulated `linux/amd64` `oven/bun:1` container (`bun install --production --linker=hoisted`, then a JPEG encode and read): it works; the install adds only the glibc packages (about 19.5 MB of `node_modules/@img`). Before the first deploy, run `docker run --rm --platform linux/amd64 <image> bun -e "await require('sharp')({create:{width:2,height:2,channels:3,background:'#000'}}).jpeg().toBuffer()"` against the image `prod_helpers/build_and_push.sh` builds.
+- A non-table screen with the account bar (holdings, order screen) has no sample: only `IMG_2103.PNG` has an account bar, and no sample shows it on a non-table screen. Add one when a sample is next collected.

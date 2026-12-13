@@ -1,6 +1,6 @@
 /**
  * Reads every sample screenshot under `resources/trade_images/mpop/` (the `stop/` folder too) with the real vision extractor and
- * compares each read with the expected table in `scripts/check-vision-samples-expected.ts`; prints a PASS/FAIL table and the diff of each FAIL
+ * compares each read (its fills and its `private` account rows) with the expected table in `scripts/check-vision-samples-expected.ts`; prints a PASS/FAIL table and the diff of each FAIL
  * and exits 1 on any FAIL. It calls the vision endpoint, so it costs requests; it is not part of `bun test` or the smoke.
  *
  * Run from the repo ROOT:
@@ -12,8 +12,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { DEFAULT_VISION_TIMEOUT_SEC, MAX_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC } from '../packages/core/src/vision-timeout'
-import { extractFills, type ExtractResult, type RawFill, type VisionConfig } from '../packages/ingest/src/extract'
-import { EXPECTED, type ExpectedFill } from './check-vision-samples-expected'
+import { extractFills, MASK_MARGIN, type ExtractResult, type RawFill, type VisionConfig } from '../packages/ingest/src/extract'
+import { EXPECTED, type ExpectedAccount, type ExpectedFill } from './check-vision-samples-expected'
 
 export const SAMPLES_DIR = join(import.meta.dir, '..', 'resources', 'trade_images', 'mpop')
 /** The 45-day window of `extractFills` keeps every sample date (2026-11-10 to 2026-11-23) when today is the last one. */
@@ -70,6 +70,25 @@ export function compareRead(expected: readonly ExpectedFill[], read: ExtractResu
   return out
 }
 
+/** How far, in 1/1000 of the height, a band may reach beyond the expected account rows before it counts as too large (it would hide fills). */
+const ACCOUNT_SLACK = 20
+
+/**
+ * The differences between the read's `private` boxes and the expected account rows. A box hides its rows plus `MASK_MARGIN` each side
+ * (what `maskBands` blacks out): that union must cover `from`..`to` and stay within `ACCOUNT_SLACK` of it. A sample without account
+ * rows expects no box; a read that gave no list at all fails an image that expects one.
+ */
+export function compareAccount(expected: ExpectedAccount | undefined, read: ExtractResult): string[] {
+  const boxes = read.private ?? []
+  if (!expected) return boxes.length === 0 ? [] : [`expected no account bar, got ${boxes.length} private box(es)`]
+  const rows = new Set<number>()
+  for (const b of boxes) for (let y = Math.ceil(b.box[1] - MASK_MARGIN); y <= Math.floor(b.box[3] + MASK_MARGIN); y++) rows.add(y)
+  const got = boxes.length === 0 ? 'none' : boxes.map((b) => `${b.box[1]}..${b.box[3]}`).join(', ')
+  for (let y = expected.from; y <= expected.to; y++) if (!rows.has(y)) return [`account bar: expected a band covering ${expected.from}..${expected.to} of 1000, got ${got}`]
+  for (const y of rows) if (y < expected.from - ACCOUNT_SLACK || y > expected.to + ACCOUNT_SLACK) return [`account bar: the band is too large (it would hide more than ${expected.from - ACCOUNT_SLACK}..${expected.to + ACCOUNT_SLACK} of 1000), got ${got}`]
+  return []
+}
+
 export interface CheckOptions { dir: string; cfg: VisionConfig; timeoutMs: number; only?: string; fetchImpl?: typeof fetch }
 
 export async function checkSamples(o: CheckOptions): Promise<SampleResult[]> {
@@ -88,7 +107,7 @@ export async function checkSamples(o: CheckOptions): Promise<SampleResult[]> {
     const signalled = ((input: Parameters<typeof fetch>[0], init?: RequestInit) => inner(input, { ...init, signal: controller.signal })) as typeof fetch
     try {
       const read = await extractFills([{ base64: bytes.toString('base64'), mime }], o.cfg, signalled)
-      const diffs = compareRead(expected.fills, read)
+      const diffs = [...compareRead(expected.fills, read), ...compareAccount(expected.account, read)]
       results.push({ image, pass: diffs.length === 0, diffs })
     } finally {
       clearTimeout(timer)

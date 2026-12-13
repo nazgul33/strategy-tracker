@@ -1,8 +1,15 @@
 export interface VisionConfig { baseUrl: string; apiKey: string; model: string; maxTokens: number; today?: string }
 export interface RawFill { side: 'buy' | 'sell'; ticker: string; shares: number; price: string; fee?: string; date?: string; orderType?: string; orderPrice?: string; orderedShares?: number; orderTime?: string }
-export type ExtractResult = { ok: true; fills: RawFill[] } | { ok: false; reason: 'http' | 'unparseable' | 'incompatible' | 'empty'; detail: string }
+export type { PrivateBox } from './private-boxes';
+export { MASK_MARGIN } from './private-boxes';
+// `private`: the rows to mask; null (or absent) when the reply gave no privacy answer, which is not the same as [] (nothing to mask).
+// Set by `extractFills` on a success and on an `empty` read; absent on the other failures.
+export type ExtractResult =
+  | { ok: true; fills: RawFill[]; private?: PrivateBox[] | null }
+  | { ok: false; reason: 'http' | 'unparseable' | 'incompatible' | 'empty'; detail: string; private?: PrivateBox[] | null }
 
 import { MPOP_FILL_EXTRACTION_PROMPT } from './prompt';
+import { normalizePrivate, type PrivateBox } from './private-boxes';
 import { postChat, replyMessage } from './chat-call';
 
 // The bounds keep a read figure inside what the books store: a price of 9 digits before the point, a fee whose cents fit INT.
@@ -16,7 +23,7 @@ const ORDER_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
 
-export { MPOP_FILL_EXTRACTION_PROMPT } from './prompt';
+export { MPOP_FILL_EXTRACTION_PROMPT, promptVersion } from './prompt';
 
 export function validateFill(f: RawFill): boolean {
   if (!f || typeof f !== 'object') return false;
@@ -129,8 +136,10 @@ export async function extractFills(
       normalized.push(nf);
     }
   }
+  // The privacy part is read whatever the fills are: a screenshot with no fill can still show the account.
+  const priv = normalizePrivate(parsed?.private);
   if (normalized.length === 0) {
-    return { ok: false, reason: 'empty', detail: 'no valid fills' };
+    return { ok: false, reason: 'empty', detail: 'no valid fills', private: priv };
   }
-  return { ok: true, fills: normalized };
+  return { ok: true, fills: normalized, private: priv };
 }

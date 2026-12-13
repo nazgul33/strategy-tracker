@@ -17,9 +17,17 @@ export interface ExpectedFill {
   orderTime: string | null
 }
 
+/** The rows of the account bar (account number, holder name) in a full-height sample, as the read reports them: 0-1000 of the height. */
+export interface ExpectedAccount {
+  from: number
+  to: number
+}
+
 export interface ExpectedImage {
   note: string
   fills: ExpectedFill[]
+  /** The account rows the read must report so that a band (the rows plus 1% each side) covers `from`..`to`; absent in the cropped samples, which show none. */
+  account?: ExpectedAccount
 }
 
 const day = (date: string, f: Omit<ExpectedFill, 'date'>): ExpectedFill => ({ ...f, date })
@@ -47,7 +55,8 @@ export const EXPECTED: Record<string, ExpectedImage> = {
     ],
   },
   'IMG_2103.PNG': {
-    note: '당일체결 일자 2026-11-12; three rows',
+    note: '당일체결 일자 2026-11-12; three rows; the account bar at 14-16.5% of the height',
+    account: { from: 140, to: 165 },
     fills: [
       day('2026-11-12', { side: 'buy', ticker: 'LABU', shares: 11, price: '218.5500', orderType: '매수/LOC', orderPrice: '221.0000', orderedShares: 11, orderTime: '04:55:05' }),
       day('2026-11-12', { side: 'sell', ticker: 'SOXL', shares: 270, price: '65.5300', orderType: '정정(매도)', orderPrice: '65.0000', orderedShares: 270, orderTime: '04:53:49' }),

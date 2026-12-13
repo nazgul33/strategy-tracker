@@ -16,7 +16,8 @@
     "croner": "^11.0.0",
     "drizzle-orm": "^0.44.0",
     "hono": "^4.6.0",
-    "mysql2": "^3.11.0"
+    "mysql2": "^3.11.0",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "drizzle-kit": "^0.30.0"

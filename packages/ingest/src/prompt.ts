@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 export const MPOP_FILL_EXTRACTION_PROMPT = `You are extracting trade fills from a Samsung Securities (삼성증권) mPOP overseas-stock execution history (해외주식매매내역) screenshot. It is either a 당일체결 (single-day) or a 기간체결 (date-range) view.
 
 The screenshot is a WIDE table: one row per order, columns include:
@@ -23,10 +25,12 @@ Output ONE fill per table row that has 체결수량 > 0:
   - Any non-ISO form ("11.14", "2026.11.14", "Nov 14, 2026") must be converted to "YYYY-MM-DD"; resolve a missing year against Today.
   - Omit date only if no trade date is visible anywhere.
 
-If the image is not an execution-history table (e.g. holdings 보유종목 list, an order screen, a menu) or shows no executed rows, emit {"fills":[]}.
+If the image is not an execution-history table (e.g. holdings 보유종목 list, an order screen, a menu) or shows no executed rows, emit {"fills":[]} together with the "private" entries the image shows.
+
+Privacy: the screenshot may show the account number (계좌번호) or the account holder's name (e.g. 예금주 / 고객명 / a name in the account bar at the top). Besides the fills, list every row or bar that shows one of them in "private", one entry each: {"what":"account number" or "holder name","text":"the text shown","box":[x1,y1,x2,y2]}. box is the rectangle of that text on the whole image, coordinates normalised from 0 to 1000 ([0,0] is the top-left corner, [1000,1000] the bottom-right; y grows downward from the top edge of the image). Do not list tickers, prices, amounts, dates, fees or any other text. If the image shows neither (a cropped screenshot, for example), emit "private":[]. This part never changes the fills.
 
 Emit EXACTLY a JSON object of the form:
-{"fills":[{"side":"buy","ticker":"SOXL","shares":"1268","price":"46.9768","date":"2026-11-14","orderType":"매수/LOC","orderPrice":"46.9768","orderedShares":"1268","orderTime":"22:00:25"}]}
+{"fills":[{"side":"buy","ticker":"SOXL","shares":"1268","price":"46.9768","date":"2026-11-14","orderType":"매수/LOC","orderPrice":"46.9768","orderedShares":"1268","orderTime":"22:00:25"}],"private":[<one entry per row, as described under Privacy; an empty list when the image shows none>]}
 - side must be "buy" or "sell".
 - ticker is the symbol string.
 - shares is a numeric string without commas (integer).
@@ -34,5 +38,11 @@ Emit EXACTLY a JSON object of the form:
 - fee is an optional numeric string without commas.
 - date is an optional "YYYY-MM-DD" string.
 - orderType is an optional string, orderPrice an optional numeric string without commas, orderedShares an optional numeric string without commas (integer), orderTime an optional "HH:MM:SS" string.
-If there are no fill rows, emit {"fills":[]}. Output JSON only, no prose, no markdown fences.
+- private is a list of {what, text, box}; box is four numbers from 0 to 1000.
+If there are no fill rows, emit {"fills":[],"private":[...]} with the entries the image shows. Output JSON only, no prose, no markdown fences.
 `;
+
+/** The first 12 hex characters of the SHA-256 of the prompt text, without the "Today is" line `extractFills` appends. */
+export function promptVersion(): string {
+  return createHash('sha256').update(MPOP_FILL_EXTRACTION_PROMPT).digest('hex').slice(0, 12);
+}
