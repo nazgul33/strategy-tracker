@@ -1,7 +1,5 @@
 import type { ISODate } from '@st/core'
-import { formatUsd } from '@st/core/money'
-import type { RawFill } from '@st/ingest'
-import { orderPriceKey } from './capture-identity'
+import { orderPriceKey, storedFill } from './capture-identity'
 import { markOf, matchVrFills, type VrExisting, type VrMark, type VrMarkKind } from './capture-match'
 import type { VrFillRow, VrPendingRow, VrRepos } from './repo-types'
 
@@ -53,13 +51,6 @@ export function withoutShownRows(booked: readonly VrFillRow[], rows: readonly Vr
   return left
 }
 
-function rawFill(r: VrPendingRow): RawFill {
-  return {
-    side: r.side, ticker: '', shares: r.shares, price: formatUsd(r.price), date: r.filledOn,
-    ...(r.orderPrice === null ? {} : { orderPrice: formatUsd(r.orderPrice) }),
-  }
-}
-
 /** The mark a waiting row shows: the matcher's `VrMark`, or a stored one whose kind, day, shares and order price are null when the row was stored before kinds were kept. */
 export type VrShownMark = Omit<VrMark, 'kind' | 'on' | 'shares'> & { kind: VrMarkKind | null; on: ISODate | null; shares: number | null }
 
@@ -95,7 +86,7 @@ export function vrShownMarks(
   const marks = new Map<number, VrShownMark | null>()
   for (const r of rows) {
     if (r.dupPrice !== null) { marks.set(r.id, storedMark(r)); continue }
-    const { rows: kept, drops } = matchVrFills(existingFor(r.captureId), [rawFill(r)], today)
+    const { rows: kept, drops } = matchVrFills(existingFor(r.captureId), [storedFill(r)], today)
     marks.set(r.id, drops.length > 0 ? markOf(drops[0]!.entry) : kept[0]?.mark ?? null)
   }
   return marks

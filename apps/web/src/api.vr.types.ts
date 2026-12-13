@@ -213,7 +213,7 @@ export interface VrConfirmAllPreview {
   skippedSuperseded: number;
   /** Rows dated after today. */
   skippedFuture: number;
-  /** Rows whose mark cites another day or an impossible price. */
+  /** Rows whose mark cites another day or an impossible price, and rows that are exact copies of another row of their screenshot: left waiting. */
   skippedMarked: number;
 }
 
@@ -231,7 +231,7 @@ export interface VrConfirmAllResult {
   skippedSuperseded: number;
   /** Rows dated after today. */
   skippedFuture: number;
-  /** Rows whose mark cites another day or an impossible price. */
+  /** Rows whose mark cites another day or an impossible price, and rows that are exact copies of another row of their screenshot: left waiting. */
   skippedMarked: number;
 }
 

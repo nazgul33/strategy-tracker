@@ -204,14 +204,14 @@ describe('a closed run', () => {
 })
 
 describe('restoreVrPending and listVrRejected', () => {
-  test('a rejected row is waiting again, keeps its stored mark and is confirmed like any waiting row', async () => {
+  test('a rejected row is waiting again, its mark worked out again (a stored mark citing nothing now is gone) and is confirmed like any waiting row', async () => {
     const t = await setup()
-    const pid = await t.seed({ dupPrice: 443_900n, orderPrice: 443_900n })
+    const pid = await t.seed({ dupPrice: 443_900n, orderPrice: 460_000n })
     await rejectVrPending(t.run, pid, t.deps)
     expect(await t.s.f.repos.vrPendingRepo.countPending(t.id)).toBe(0)
     await restoreVrPending(t.run, pid, t.deps)
     expect(await t.status(pid)).toBe('pending')
-    expect(await t.s.f.repos.vrPendingRepo.get(t.id, pid)).toMatchObject({ dupPrice: 443_900n, orderPrice: 443_900n })
+    expect(await t.s.f.repos.vrPendingRepo.get(t.id, pid)).toMatchObject({ dupPrice: null, dupKind: null, orderPrice: 460_000n })
     expect(await t.s.f.repos.vrPendingRepo.countPending(t.id)).toBe(1)
     await confirmVrPending(t.run, pid, t.deps)
     expect(t.s.f.vr.fills).toHaveLength(1)

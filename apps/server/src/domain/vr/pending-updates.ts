@@ -18,7 +18,7 @@ export function updatedFillsOf(rows: readonly VrPendingRow[], shown: readonly Vr
   const out = new Map<number, VrUpdatedFill>()
   const taken = new Set<string>()
   for (const r of [...rows].sort((a, b) => a.id - b.id)) {
-    if (r.status !== 'pending') continue
+    if (r.status !== 'pending' || !r.dateRead) continue
     const mine = identityOf(r)
     if (mine === null) continue
     for (const s of shown) {

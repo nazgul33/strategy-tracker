@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import { entryIdentity } from './capture-identity'
+import { copyIndexes, entryIdentity } from './capture-identity'
 import { withoutConfirmed, withoutShownRows } from './pending-dups'
 import type { VrCycleRow, VrFillRow, VrPendingRow, VrRunRow, VrShownRow } from './repo-types'
 
@@ -18,21 +18,14 @@ export interface VrConfirmAllPlan {
 }
 
 const key = (day: ISODate, side: string) => `${day}|${side}`
-/** The ids of the waiting rows that copy another row of their capture (one full identity, executed shares and price): all but the one kept, the one with a fee read, then the lowest fee, then the lowest id. */
+/** The ids of the waiting rows that copy another row of their capture: the intake rule (`copyIndexes`) over the rows' entry identity, executed shares and price. */
 function copiesAmong(rows: readonly VrPendingRow[]): Set<number> {
-  const groups = new Map<string, VrPendingRow[]>()
-  for (const r of rows) {
+  const sorted = [...rows].sort((a, b) => a.id - b.id)
+  const copies = copyIndexes(sorted.map((r) => {
     const id = entryIdentity({ kind: 'waiting', ...r })
-    if (id === null) continue
-    const k = JSON.stringify([r.captureId, id, r.shares, r.price.toString()])
-    groups.set(k, [...(groups.get(k) ?? []), r])
-  }
-  const out = new Set<number>()
-  for (const g of groups.values()) {
-    const sorted = [...g].sort((a, b) => (a.fee === b.fee ? a.id - b.id : a.fee === null ? 1 : b.fee === null ? -1 : a.fee - b.fee))
-    sorted.slice(1).forEach((r) => out.add(r.id))
-  }
-  return out
+    return { key: id === null ? null : JSON.stringify([r.captureId, id]), shares: r.shares, price: r.price, fee: r.fee === null ? null : BigInt(r.fee) }
+  }))
+  return new Set([...copies].map((i) => sorted[i]!.id))
 }
 
 const byDateThenId = (a: VrPendingRow, b: VrPendingRow) => (a.filledOn < b.filledOn ? -1 : a.filledOn > b.filledOn ? 1 : 0) || a.id - b.id

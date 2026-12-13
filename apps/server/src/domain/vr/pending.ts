@@ -2,9 +2,8 @@ import { DomainError } from '@st/core'
 import { withRunLock } from '../run-lock'
 import { checkNewVrFill, parseVrFillBody, VrNotFoundError } from './booking'
 import { requireOpenVrRunNow } from './closed'
-import { loadShownMarks, markColumns, storedMark, type VrShownMark } from './pending-dups'
-import type { VrMark } from './capture-match'
-import { remarkVrRows } from './pending-remark'
+import { loadShownMarks, markColumns } from './pending-dups'
+import { remarkVrRows, storeSiblingMarks } from './pending-remark'
 import { loadUpdatedFills } from './pending-updates'
 import { dropImageIfDone, pendingViews, rowPatch, type VrPendingDeps, type VrPendingView } from './pending-support'
 import { VrPendingChangedError, type VrPendingPatch, type VrPendingRow, type VrRunRow } from './repo-types'
@@ -12,9 +11,6 @@ import { VrPendingChangedError, type VrPendingPatch, type VrPendingRow, type VrR
 export type { VrPendingDeps, VrPendingView } from './pending-support'
 export { listVrRejected, restoreVrPending, type VrRejectedView } from './pending-rejected'
 export { confirmAllVrPending, previewVrConfirmAll, type VrConfirmAllDeps, type VrConfirmAllPreview, type VrConfirmAllResult, type VrConfirmAllSeen } from './pending-all'
-
-const sameMark = (a: VrShownMark | null, b: VrMark | null): boolean =>
-  a === null || b === null ? a === b : a.kind === b.kind && a.price === b.price && a.on === b.on && a.shares === b.shares && a.orderPrice === b.orderPrice
 
 async function loadPending(run: VrRunRow, id: number, deps: VrPendingDeps): Promise<VrPendingRow> {
   const row = await deps.repos.vrPendingRepo.get(run.id, id)
@@ -42,12 +38,7 @@ export function editVrPending(run: VrRunRow, id: number, body: any, deps: VrPend
     const marks = await remarkVrRows(run.id, edited, row, deps.repos, deps.today)
     Object.assign(patch, markColumns(marks.get(id) ?? null))
     if (!(await deps.repos.vrPendingRepo.update(run.id, id, patch))) throw new DomainError('vr-not-pending')
-    for (const sibling of (await deps.repos.vrPendingRepo.listForRun(run.id, 'pending')).filter((r) => r.id !== id && marks.has(r.id))) {
-      const mark = marks.get(sibling.id) ?? null
-      if (sameMark(storedMark(sibling), mark)) continue
-      const { side, shares, price, fee, filledOn } = sibling
-      await deps.repos.vrPendingRepo.update(run.id, sibling.id, { side, shares, price, fee, filledOn, ...markColumns(mark) })
-    }
+    await storeSiblingMarks(run.id, id, marks, deps.repos)
   })
 }
 

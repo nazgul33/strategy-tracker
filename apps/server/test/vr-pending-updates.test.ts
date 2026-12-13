@@ -28,6 +28,17 @@ describe('confirmVrPending: a row that updates a booked fill', () => {
     expect(await t.status(pid)).toBe('confirmed')
   })
 
+  test('a row whose date was not read updates nothing, so a dated sibling of the same stem takes the record', async () => {
+    const t = await setup()
+    const old = await bookedFill(t)
+    await updatesRecord(t, old)
+    const undated = await updatingRow(t, { dateRead: false })
+    const dated = await updatingRow(t)
+    const rows = await listVrPending(t.run, t.deps)
+    expect(rows.find((r) => r.id === undated)!.updatesFill).toBeNull()
+    expect(rows.find((r) => r.id === dated)!.updatesFill).toEqual({ id: old, shares: 4 })
+  })
+
   test('a market order (no order price) is found by its identity too', async () => {
     const t = await setup()
     const old = await bookedFill(t, { orderPrice: null, orderType: '매수/시장가' })

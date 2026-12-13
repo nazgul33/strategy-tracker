@@ -1,20 +1,8 @@
 import type { ISODate } from '@st/core'
-import { formatUsd } from '@st/core/money'
-import type { RawFill } from '@st/ingest'
-import { matchVrCapture, vrEntryOf } from './capture-identity'
+import { matchVrCapture, storedFill, vrEntryOf } from './capture-identity'
 import { markOf, type VrMark } from './capture-match'
-import { withoutConfirmed } from './pending-dups'
+import { markColumns, storedMark, withoutConfirmed, type VrShownMark } from './pending-dups'
 import type { VrPendingRow, VrRepos } from './repo-types'
-
-function rawOf(r: VrPendingRow): RawFill {
-  return {
-    side: r.side, ticker: '', shares: r.shares, price: formatUsd(r.price), ...(r.dateRead ? { date: r.filledOn } : {}),
-    ...(r.fee === null ? {} : { fee: formatUsd(BigInt(r.fee) * 100n) }),
-    ...(r.orderPrice === null ? {} : { orderPrice: formatUsd(r.orderPrice) }),
-    ...(r.orderType === null ? {} : { orderType: r.orderType }), ...(r.orderedShares === null ? {} : { orderedShares: r.orderedShares }),
-    ...(r.orderTime === null ? {} : { orderTime: r.orderTime }),
-  }
-}
 
 /**
  * The marks of an edited waiting row (`edited` holds its new values, `before` its day and side as they were) and of the waiting rows of its
@@ -37,7 +25,7 @@ export async function remarkVrRows(
     ...others.filter((r) => r.status === 'rejected').map(vrEntryOf('rejected')),
   ]
   const waiting = [...own.filter((r) => r.status === 'pending' && r.id !== edited.id), edited].sort((a, b) => a.id - b.id)
-  const raws = new Map(waiting.map((r) => [r.id, rawOf(r)]))
+  const raws = new Map(waiting.map((r) => [r.id, storedFill(r)]))
   const m = matchVrCapture(existing, waiting.map((r) => raws.get(r.id)!), today)
   const out = new Map<number, VrMark | null>()
   for (const r of waiting) {
@@ -49,4 +37,17 @@ export async function remarkVrRows(
     out.set(r.id, kept ? kept.mark : dropped ? markOf(dropped.entry) : { kind: 'twin', price: r.price, on: r.filledOn, shares: r.shares, orderPrice: r.orderPrice })
   }
   return out
+}
+
+const sameMark = (a: VrShownMark | null, b: VrMark | null): boolean =>
+  a === null || b === null ? a === b : a.kind === b.kind && a.price === b.price && a.on === b.on && a.shares === b.shares && a.orderPrice === b.orderPrice
+
+/** Stores the marks `remarkVrRows` worked out on the waiting rows of the run other than `id`, where they differ from the stored ones (the caller holds the run lock and stores the row `id` itself). */
+export async function storeSiblingMarks(runId: number, id: number, marks: ReadonlyMap<number, VrMark | null>, repos: Pick<VrRepos, 'vrPendingRepo'>): Promise<void> {
+  for (const sibling of (await repos.vrPendingRepo.listForRun(runId, 'pending')).filter((r) => r.id !== id && marks.has(r.id))) {
+    const mark = marks.get(sibling.id) ?? null
+    if (sameMark(storedMark(sibling), mark)) continue
+    const { side, shares, price, fee, filledOn } = sibling
+    await repos.vrPendingRepo.update(runId, sibling.id, { side, shares, price, fee, filledOn, ...markColumns(mark) })
+  }
 }

@@ -1,7 +1,8 @@
 import type { ISODate } from '@st/core'
-import { parseUsd } from '@st/core/money'
+import { formatUsd, parseUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
 import { KIND_ORDER, isMarketOrderPrice, knownOrderPrice, markOf, matchVrFillsUsing, type VrExisting, type VrMark } from './capture-match'
+import type { VrPendingRow } from './repo-types'
 
 // A screenshot fill's identity on its day is (date, order type, ordered shares, order price or `none`, order time); the ticker is the run's.
 // A market order's price (a read 0, or a stored null) is `none`. A fill with one of the others unread, or an order price that was not read at
@@ -58,29 +59,52 @@ const nearIdentity = (f: RawFill, e: VrExisting): boolean => {
 // Two identified rows of different identity are two orders: the heuristic passes may mark one against the other, never drop it.
 const otherOrder = (f: RawFill, e: VrExisting): boolean => { const a = fillIdentity(f), b = entryIdentity(e); return a !== null && b !== null && a !== b }
 
+/**
+ * A stored waiting or rejected row as a fill read again, the one conversion for the list's marks and an edit's: `fillIdentity(storedFill(r))` is
+ * `entryIdentity` of the row. A stored null order price with an order type, ordered shares and order time is a market order, so it reads `0`
+ * (`none`); a row whose date was not read has no date, so no identity.
+ */
+export function storedFill(r: Pick<VrPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn' | 'dateRead' | 'orderPrice' | 'orderType' | 'orderedShares' | 'orderTime'>): RawFill {
+  const market = (r.orderPrice === null || r.orderPrice <= 0n) && !!r.orderType && r.orderedShares !== null && !!r.orderTime
+  return {
+    side: r.side, ticker: '', shares: r.shares, price: formatUsd(r.price), ...(r.dateRead ? { date: r.filledOn } : {}),
+    ...(r.fee === null ? {} : { fee: formatUsd(BigInt(r.fee) * 100n) }),
+    ...(r.orderPrice !== null && r.orderPrice > 0n ? { orderPrice: formatUsd(r.orderPrice) } : market ? { orderPrice: '0' } : {}),
+    ...(r.orderType === null ? {} : { orderType: r.orderType }), ...(r.orderedShares === null ? {} : { orderedShares: r.orderedShares }),
+    ...(r.orderTime === null ? {} : { orderTime: r.orderTime }),
+  }
+}
+
 const feeOf = (fee: string | null | undefined): bigint | null => {
   if (fee == null || fee === '') return null
   try { return parseUsd(fee) } catch { return null }
 }
 
-/** The indexes of the rows that copy an earlier row of one screenshot: the same identity, executed shares and price. The row kept is one whose fee was read, then the lowest fee by value, then the first. */
-function copiesOf(incoming: readonly RawFill[], keys: readonly (string | null)[]): Set<number> {
+/**
+ * The one rule for copies, used at intake (`copiesOf`) and by Confirm all (`copiesAmong`): of the rows with one identity key, executed shares and
+ * price, one is kept and the others are copies; the kept one has a fee read, then the lowest fee, then the lowest index. A row with no key (no full
+ * identity) is never a copy. Answers the indexes of the copies.
+ */
+export function copyIndexes(items: readonly { key: string | null; shares: number; price: bigint; fee: bigint | null }[]): Set<number> {
   const groups = new Map<string, number[]>()
-  incoming.forEach((f, i) => {
-    if (keys[i] === null) return
-    const g = JSON.stringify([keys[i], f.shares, parseUsd(f.price).toString()])
+  items.forEach((x, i) => {
+    if (x.key === null) return
+    const g = JSON.stringify([x.key, x.shares, x.price.toString()])
     groups.set(g, [...(groups.get(g) ?? []), i])
   })
   const out = new Set<number>()
   for (const idx of groups.values()) {
     const sorted = [...idx].sort((a, b) => {
-      const fa = feeOf(incoming[a]!.fee), fb = feeOf(incoming[b]!.fee)
+      const fa = items[a]!.fee, fb = items[b]!.fee
       return fa === fb ? a - b : fa === null ? 1 : fb === null ? -1 : fa < fb ? -1 : 1
     })
     sorted.slice(1).forEach((i) => out.add(i))
   }
   return out
 }
+
+const copiesOf = (incoming: readonly RawFill[], keys: readonly (string | null)[]): Set<number> =>
+  copyIndexes(incoming.map((f, i) => ({ key: keys[i] ?? null, shares: f.shares, price: parseUsd(f.price), fee: feeOf(f.fee) })))
 
 export function matchVrCapture(existing: readonly VrExisting[], incoming: readonly RawFill[], today: ISODate): VrCaptureMatch {
   const keys = incoming.map(fillIdentity)
