@@ -149,6 +149,7 @@ function reverseDay(c: Ctx): Day {
     return day
   }
   if (m.prevCloses.length < 5) c.warn('short-closes')
+  if (m.gapCloses) c.warn('gap-closes')
   const s = reverseStarPrice(m.prevCloses)
   c.trace.star = s
   c.trace.closes = m.prevCloses

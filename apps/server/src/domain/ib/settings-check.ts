@@ -33,22 +33,22 @@ export interface IbSettingsCheck {
 /**
  * What the order day's mode would be with the whole save `s` and the fee rate `costPpm`, against what it is now. Under the run lock; nothing is
  * written but the cycle `ensureCycle` may freeze. The proposal is the run with `s`, the latest cycle with `costPpm` (the one cycle a settings
- * save changes) and, when `s` carries the reverse keys, the change `updateIbSettings` would write for the order day. Throws IbBadInput as it does.
+ * save changes; undefined, as in a save without a fee rate, leaves the cycle's own rate and the run's) and, when `s` carries the reverse keys, the change `updateIbSettings` would write for the order day. Throws IbBadInput as it does.
  */
-export function checkIbSettings(run: IbRunRow, s: IbSettings, costPpm: number, deps: IbPlanDeps): Promise<IbSettingsCheck> {
+export function checkIbSettings(run: IbRunRow, s: IbSettings, costPpm: number | undefined, deps: IbPlanDeps): Promise<IbSettingsCheck> {
   return withRunLock(run.id, async () => {
     const read = await readForPlan(run, deps)
     const { parts, cycle, morning, waiting, target } = read
     const carried = carriedOf(s)
     const resolved = carried.tenths !== undefined ? carried.tenths : (parts.run.reverseAboveTenths ?? null)
     checkReverseFits(resolved, [cycle.splits, s.splits])
-    const proposedCycle = { ...cycle, costPpm }
+    const proposedCycle = costPpm === undefined ? cycle : { ...cycle, costPpm }
     const writes = (carried.tenths !== undefined || carried.onPrice !== undefined) && (morning.kind !== 'cycle-ended' || waiting)
     const replayWith = (day: ISODate) => {
       const rows = writes ? withChange(parts, cycle, day, carried) : null
       const proposed = {
         ...(rows === null ? parts : partsWith(parts, { runId: run.id, cycleId: cycle.id, from: day, rows })),
-        run: { ...parts.run, ...s, costPpm },
+        run: { ...parts.run, ...s, ...(costPpm === undefined ? {} : { costPpm }) },
         cycles: [...parts.cycles.slice(0, -1), proposedCycle],
       }
       return ibReplay({ ...sliceOf(proposed, proposedCycle), target })

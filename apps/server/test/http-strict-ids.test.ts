@@ -49,7 +49,7 @@ describe('runs routes: canonical path ids only', () => {
     for (const raw of RAW) {
       const notFound = { status: 404, body: { error: 'not found' } }
       expect(await call('PATCH', `/runs/${raw}`, { status: 'paused' })).toEqual(notFound)
-      expect(await call('POST', `/runs/${raw}/pool`, { amountCents: 5 })).toEqual(notFound)
+      expect(await call('POST', `/runs/${raw}/pool`, { amountCents: 5, fromPoolCents: 100000 })).toEqual(notFound)
       expect(await call('POST', `/runs/${raw}/gaps`, { buyGapPpm: 1, sellGapPpm: 2 })).toEqual(notFound)
       expect(await call('POST', `/runs/${raw}/fills`, { side: 'buy', shares: 1, price: '10.00', filledOn: '2026-11-10' })).toEqual(notFound)
     }
@@ -60,7 +60,7 @@ describe('runs routes: canonical path ids only', () => {
 
   test('an unknown run id is 404 on pool and manual fill, and writes nothing', async () => {
     const { f, call } = await seeded()
-    expect(await call('POST', '/runs/999/pool', { amountCents: 5 })).toEqual({ status: 404, body: { error: 'not found' } })
+    expect(await call('POST', '/runs/999/pool', { amountCents: 5, fromPoolCents: 100000 })).toEqual({ status: 404, body: { error: 'not found' } })
     expect(await call('POST', '/runs/999/fills', { side: 'buy', shares: 1, price: '10.00', filledOn: '2026-11-10' })).toEqual({ status: 404, body: { error: 'not found' } })
     expect(f.poolEdits).toEqual([])
     expect(f.fills.length).toBe(1)

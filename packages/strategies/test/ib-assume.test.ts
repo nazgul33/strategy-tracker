@@ -143,6 +143,6 @@ test('rows come back in the order given, one per order', () => {
   expect(ibAssumeDay([], 600_000n, null)).toEqual([])
 })
 
-test('the engine version is 5', () => {
-  expect(IB_ENGINE_VERSION).toBe(5)
+test('the engine version is 6', () => {
+  expect(IB_ENGINE_VERSION).toBe(6)
 })

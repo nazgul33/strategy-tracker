@@ -4,7 +4,7 @@ import type { HttpDeps } from '../app'
 import { IbNotFoundError } from '../../domain/ib/entry'
 import { ibNowOf } from '../../domain/ib/order-day'
 import { takeBackReverseChange } from '../../domain/ib/reverse-take-back'
-import { IbBadInput, parseIbSettings, updateIbSettings, type IbSettingsSaved } from '../../domain/ib/runs'
+import { IbBadInput, parseIbSettingsPatch, patchIbSettings, type IbSettingsSaved } from '../../domain/ib/runs'
 import { checkIbSettings } from '../../domain/ib/settings-check'
 import { realDay } from '../../sim/ib-sim-run'
 import { sendChangedOrders } from '../../wire/ib-orders'
@@ -21,8 +21,8 @@ export function ibSettingsRouter(deps: HttpDeps): Hono {
     if (!run) return c.json(NOT_FOUND, 404)
     const body = await c.req.json().catch(() => ({}))
     try {
-      const { settings, costPpm } = parseIbSettings(body, null)
-      return c.json(await checkIbSettings(run, settings, costPpm!, readDeps()))
+      const { settings, costPpm } = parseIbSettingsPatch(body, run)
+      return c.json(await checkIbSettings(run, settings, costPpm, readDeps()))
     } catch (e) {
       if (e instanceof IbBadInput) return c.json({ error: e.message }, 400)
       throw e
@@ -40,8 +40,7 @@ export function ibSettingsRouter(deps: HttpDeps): Hono {
     // Whether the choice meant anything is judged by the save, under its own lock, from the run as it stood before the save.
     let saved: IbSettingsSaved | null
     try {
-      const { settings, costPpm } = parseIbSettings(body, null)
-      saved = await updateIbSettings(run.id, settings, costPpm!, read, reverseFrom === 'now' ? 'order-day' : reverseFrom === 'next' ? 'next-day' : undefined)
+      saved = await patchIbSettings(run.id, body, read, reverseFrom === 'now' ? 'order-day' : reverseFrom === 'next' ? 'next-day' : undefined)
     } catch (e) {
       if (e instanceof IbBadInput) return c.json({ error: e.message }, 400)
       if (e instanceof DomainError) return c.json({ error: e.kind }, 409)

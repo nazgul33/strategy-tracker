@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono'
 import { DomainError, type ISODate } from '@st/core'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
+import { addIbFillWithOthers, alsoFillsOf } from '../../domain/ib/booking-also'
 import { addIbFill, deleteIbFill, editIbFill, IbNotFoundError } from '../../domain/ib/booking'
 import { addIbCorrection, removeIbSplitAnswer } from '../../domain/ib/corrections'
 import { cycleEndedBySplit } from '../../domain/ib/cycles'
@@ -16,7 +17,7 @@ import { settleAsAssumed, settleByHand } from '../../domain/ib/settle'
 import { undoIbSettle } from '../../domain/ib/settle-undo'
 import { decideIbSplitMerge } from '../../domain/ib/split-merge-run'
 import { splitStates } from '../../domain/ib/splits'
-import { IbAnswerExistsError, IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, IbSplitOthersError, IbSplitTooEarlyError, readAccept } from '../../domain/ib/write-errors'
+import { IbAnswerExistsError, IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, IbFillAfterEndError, IbRebookEndsNextError, IbSplitOthersError, IbSplitTooEarlyError, readAccept } from '../../domain/ib/write-errors'
 import type { BroadcastDeps } from '../../wire/broadcast'
 import { sendChangedOrders } from '../../wire/ib-orders'
 import { sendWaitingOrders } from '../../wire/ib-waiting-send'
@@ -34,9 +35,11 @@ const CONFLICTS: readonly string[] = ['ib-not-pending', 'ib-pending-changed', 'i
 // cycle or loses an early sale and was not accepted are 409s. The two that carry what the owner must read answer it with the error.
 function ibFail(c: Context, e: unknown) {
   if (e instanceof IbNotFoundError) return c.json(NOT_FOUND, 404)
-  if (e instanceof IbCycleEndsError) return c.json(jsonBig({ error: e.kind, endsOn: e.endsOn, seq: e.seq, book: e.book, token: e.token, leaves: e.leaves }), 409)
+  if (e instanceof IbCycleEndsError) return c.json(jsonBig({ error: e.kind, endsOn: e.endsOn, seq: e.seq, book: e.book, token: e.token, leaves: e.leaves, ...(e.later.length > 0 ? { later: e.later } : {}) }), 409)
   if (e instanceof IbCycleEndBlockedError) return c.json(jsonBig({ error: e.kind, endsOn: e.endsOn, seq: e.seq, days: e.days }), 422)
   if (e instanceof IbEarlyLostError) return c.json({ error: e.kind, dates: e.dates }, 409)
+  if (e instanceof IbFillAfterEndError) return c.json({ error: e.kind, endsOn: e.endsOn, later: e.later, ...(e.movable === undefined ? {} : { movable: e.movable }) }, 422)
+  if (e instanceof IbRebookEndsNextError) return c.json({ error: e.kind, endsOn: e.endsOn }, 422)
   if (e instanceof IbAnswerExistsError) return c.json(jsonBig({ error: e.kind, answer: e.answer }), 409)
   if (e instanceof IbSplitTooEarlyError) return c.json({ error: e.kind, earliest: e.earliest }, 422)
   if (e instanceof IbSplitOthersError) return c.json({ error: e.kind, runs: e.runs }, e.kind === 'ib-split-merge-conflict' ? 409 : 422)
@@ -94,7 +97,12 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
   }))
   r.post('/runs/:id/fills', route(async (c, run) => {
     const body = await readBody(c)
-    return c.json({ id: await addIbFill(run, body, readDeps(), readAccept(body)) }, 201)
+    const accept = readAccept(body)
+    const others = alsoFillsOf(body)
+    if (others === null) return c.json({ id: await addIbFill(run, body, readDeps(), accept) }, 201)
+    // The other fills are booked with the sale in one write; `rebookLater` moves later fills by a write of its own, and the two are not combined.
+    if (accept.rebookLater === true) return c.json({ error: 'ib-also-with-rebook' }, 400)
+    return c.json(await addIbFillWithOthers(run, body, others, readDeps(), accept), 201)
   }))
   r.put('/runs/:id/fills/:fillId', route(async (c, run, fillId) => {
     const body = await readBody(c)

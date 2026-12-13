@@ -80,6 +80,17 @@ export function reversePriceRepoCases(make: () => Promise<ReverseRepos>): void {
     expect((await r.ibCycleRepo.latest(id))!.reverseOnPrice ?? false).toBe(true)
   })
 
+  test('updateSettings with no fee rate leaves the run\'s and the latest cycle\'s rate; a given one writes both', async () => {
+    const r = await make()
+    const input = newRun()
+    const id = await r.ibRunRepo.create(input)
+    const rate = (await r.ibCycleRepo.latest(id))!.costPpm
+    await r.ibRunRepo.updateSettings(id, { ...input, poolCents: 3_000_000 }, undefined)
+    expect([(await r.ibRunRepo.get(id))!.poolCents, (await r.ibRunRepo.get(id))!.costPpm, (await r.ibCycleRepo.latest(id))!.costPpm]).toEqual([3_000_000, input.costPpm, rate])
+    await r.ibRunRepo.updateSettings(id, input, 4_321)
+    expect([(await r.ibRunRepo.get(id))!.costPpm, (await r.ibCycleRepo.latest(id))!.costPpm]).toEqual([4_321, 4_321])
+  })
+
   test('ibCycleRepo.open stores reverseOnPrice', async () => {
     const r = await make()
     const id = await r.ibRunRepo.create(newRun())

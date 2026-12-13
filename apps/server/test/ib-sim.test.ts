@@ -121,6 +121,15 @@ test('a trading day with no daily bar books nothing, the next morning has no ord
   expect(r.days[3]!.ordersJson).not.toBe('[]')
 })
 
+test('a reverse-mode morning after a day with no daily bar carries the gap-closes warning in its state', () => {
+  const ds = [D1, ...days(D1, 9)]
+  const daily = ds.map((d, i) => bar(d, BigInt(99_000 - i * 500))).filter((_, i) => i !== 3)
+  const r = simulateIb(input(ds[9]!, simSettings({ reverseAboveTenths: 10 })), prices(daily))
+  const byDate = (d: ISODate) => stateOf(r.days.find((x) => x.date === d)!.stateJson)
+  expect(byDate(ds[3]!).warnings).toEqual([])
+  expect(byDate(ds[5]!)).toMatchObject({ mode: 'reverse', warnings: ['gap-closes'] })
+})
+
 test('the first day is the first trading day from `from` with a daily bar; no daily bar in the range throws not-enough-bars', () => {
   const r = simulateIb({ ...input(D3), from: '2027-02-27' }, prices([bar(D2, 99_000n), bar(D3, 98_000n)]))
   expect(r.firstDay).toBe(D2)

@@ -33,4 +33,22 @@ describe('the closes a morning reads', () => {
     expect(m.prevCloses).toEqual([100_000n])
     expect(m.lastClose).toBe(100_000n)
   })
+  describe('gapCloses', () => {
+    const at = (dates: string[]) => dates.map((date) => ({ date, close: 100_000n }))
+    test('a hole among the five closes is flagged', () => {
+      const m = morning('2026-12-09', at(['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-07', '2026-12-08']))
+      expect(m.prevCloses.length).toBe(5)
+      expect(m.gapCloses).toBe(true)
+    })
+    test('five consecutive trading days are no gap, over a weekend too', () => {
+      expect(morning('2026-12-09', at(['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-07', '2026-12-08'])).gapCloses).toBe(false)
+    })
+    test('a row dated on a weekend is left out of the check', () => {
+      expect(morning('2026-12-09', at(['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-07', '2026-12-08'])).gapCloses).toBe(false)
+    })
+    test('fewer than five without a hole is no gap; a missing latest close is one', () => {
+      expect(morning('2026-12-09', at(['2026-12-07', '2026-12-08'])).gapCloses).toBe(false)
+      expect(morning('2026-12-09', at(['2026-12-03', '2026-12-04', '2026-12-07'])).gapCloses).toBe(true)
+    })
+  })
 })

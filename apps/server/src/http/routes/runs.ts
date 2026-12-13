@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { DomainError } from '@st/core'
 import { ageState, progressView } from '@st/strategies'
-import { setRunPool } from '../../domain/pool-edit'
+import { PoolChangedError, setRunPool } from '../../domain/pool-edit'
 import { withSplitHold } from '../../domain/run-split-badge'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
@@ -34,10 +34,13 @@ export function runsRouter(deps: HttpDeps): Hono {
     const body = await c.req.json().catch(() => ({}))
     const amountCents = body?.amountCents
     if (!Number.isInteger(amountCents) || amountCents <= 0) return c.json({ error: 'invalid amountCents' }, 400)
+    const fromPoolCents = body?.fromPoolCents
+    if (!Number.isInteger(fromPoolCents)) return c.json({ error: 'invalid fromPoolCents' }, 400)
     let done: { deltaCents: number } | null
     try {
-      done = id === null ? null : await setRunPool(id, amountCents, { repos: deps.repos, today: deps.today() })
+      done = id === null ? null : await setRunPool(id, amountCents, fromPoolCents, { repos: deps.repos, today: deps.today() })
     } catch (e) {
+      if (e instanceof PoolChangedError) return c.json({ error: e.kind, poolCents: e.poolCents }, 409)
       if (e instanceof DomainError) return c.json({ error: e.kind }, refusalStatus(e))
       throw e
     }

@@ -56,6 +56,48 @@ describe('day pipeline run lock', () => {
     expect((await f.repos.bucketRepo.loadState(runId)).ages[1]).toBe(3)
   })
 
+  // The morning has read its run list and fetched the close, and waits for the run lock the test holds; `edit` then changes the stored run.
+  async function editWhileWaiting(edit: (f: Awaited<ReturnType<typeof setup>>['f'], runId: number) => void) {
+    const { f, runId, deps } = await setup()
+    const sent: string[] = []
+    deps.send = async (_chatId, text) => { sent.push(text) }
+    const gate = deferred()
+    const holder = withRunLock(runId, () => gate.promise)
+    let settled = false
+    const morning = runMorningPipeline(deps).finally(() => { settled = true })
+    await tick()
+    expect(settled).toBe(false)
+    expect(f.orders.length).toBe(0)
+    edit(f, runId)
+    gate.resolve()
+    await holder
+    const result = await morning
+    return { f, runId, sent, result }
+  }
+  const replaceRun = (f: Awaited<ReturnType<typeof setup>>['f'], runId: number, patch: object) => {
+    const i = f.runs.findIndex((r) => r.id === runId)
+    f.runs[i] = { ...f.runs[i]!, ...patch } // a fresh row, as the database gives
+  }
+
+  test('the plan is sized from the pool as it is under the lock: a pool edited while the morning waited for the lock', async () => {
+    const { f, runId, result } = await editWhileWaiting((fk, id) => replaceRun(fk, id, { poolCents: 5000000 }))
+
+    expect(result).toBe('sent')
+    // a bucket of 5_000_000 / 10 cents buys 14 shares at 340.23; the stale pool of 1_000_000 would have bought 2
+    expect(f.orders.find((o) => o.runId === runId && o.kind === 'buy_loc')?.shares).toBe(14)
+  })
+
+  for (const status of ['closed', 'paused'] as const) {
+    test(`a run ${status} while the morning waited for the lock is not planned: no orders, no state change, no message`, async () => {
+      const { f, runId, sent } = await editWhileWaiting((fk, id) => replaceRun(fk, id, { status }))
+
+      expect(f.orders.length).toBe(0)
+      expect((await f.repos.bucketRepo.loadState(runId)).ages[1]).toBe(2)
+      expect(sent).toEqual([])
+      expect(f.notifications.length).toBe(0)
+    })
+  }
+
   test('a recalc cannot interleave with the morning load→save span', async () => {
     const { f, runId, deps } = await setup()
     const log: string[] = []

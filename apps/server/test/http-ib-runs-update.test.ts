@@ -41,15 +41,44 @@ describe('POST /api/ib/runs/:id/settings', () => {
     expect(res).toEqual({ status: 204, body: null })
     expect(s.f.ib.runs[0]).toMatchObject({ compounding: true, ladderMaxRows: 10, costPpm: 0 })
   })
-  test('every field is required and validated', async () => {
+  test('a field the body leaves out keeps the stored value: a stale form changing only the volatility leaves the raised pool', async () => {
+    const s = await ibSetup(TUE_AM)
+    const id = await newIbRun(s, { poolCents: 1_000_000, costPpm: 300 })
+    const before = await settingsOf(s, id)
+    expect((await s.req('POST', `/api/ib/runs/${id}/settings`, { poolCents: 2_000_000 })).status).toBe(204)
+    expect((await s.req('POST', `/api/ib/runs/${id}/settings`, { volatilityPpm: 150_000 })).status).toBe(204)
+    expect(s.f.ib.runs[0]).toMatchObject({ ...before.settings, poolCents: 2_000_000, volatilityPpm: 150_000, costPpm: 300 })
+    expect(s.f.ib.reverseChanges).toEqual([])
+  })
+  test('a body without the fee rate leaves the run\'s and the latest cycle\'s rate alone', async () => {
+    const s = await ibSetup(TUE_AM)
+    const id = await newIbRun(s, { costPpm: 300 })
+    s.f.ib.cycles.at(-1)!.costPpm = 111
+    expect((await s.req('POST', `/api/ib/runs/${id}/settings`, { compounding: true })).status).toBe(204)
+    expect(s.f.ib.runs[0]).toMatchObject({ compounding: true, costPpm: 300 })
+    expect(s.f.ib.cycles.at(-1)!.costPpm).toBe(111)
+  })
+  test('a body with none of the settings is a 400 and writes nothing, the check route too', async () => {
+    const s = await ibSetup(TUE_AM)
+    const id = await newIbRun(s)
+    const before = structuredClone(s.f.ib.runs[0])
+    expect(await s.req('POST', `/api/ib/runs/${id}/settings`, {})).toEqual({ status: 400, body: { error: 'invalid settings' } })
+    expect(await s.req('POST', `/api/ib/runs/${id}/settings`, { reverseFrom: 'now' })).toEqual({ status: 400, body: { error: 'invalid settings' } })
+    expect(await s.req('POST', `/api/ib/runs/${id}/settings/check`, {})).toEqual({ status: 400, body: { error: 'invalid settings' } })
+    expect(s.f.ib.runs[0]).toEqual(before)
+  })
+  test('a body of splits alone over a stored threshold it does not fit is 400 invalid reverseAboveTenths and writes nothing', async () => {
+    const s = await ibSetup(TUE_AM)
+    const id = await newIbRun(s, { splits: 20, poolCents: 220_000, reverseAboveTenths: 150 })
+    const before = structuredClone([s.f.ib.runs[0], s.f.ib.cycles, s.f.ib.reverseChanges])
+    expect(await s.req('POST', `/api/ib/runs/${id}/settings`, { splits: 40 })).toEqual({ status: 400, body: { error: 'invalid reverseAboveTenths' } })
+    expect([s.f.ib.runs[0], s.f.ib.cycles, s.f.ib.reverseChanges]).toEqual(before)
+  })
+  test('every given field is validated against the merged settings', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
     const run = await settingsOf(s, id)
-    for (const k of Object.keys(full(run))) {
-      const body = full(run)
-      delete body[k]
-      expect(await s.req('POST', `/api/ib/runs/${id}/settings`, body)).toEqual({ status: 400, body: { error: `invalid ${k}` } })
-    }
+    expect((await s.req('POST', `/api/ib/runs/${id}/settings`, { poolCents: 10 })).body).toEqual({ error: 'invalid poolCents' })
     expect((await s.req('POST', `/api/ib/runs/${id}/settings`, full(run, { firstBigPpm: 300_001 }))).body).toEqual({ error: 'invalid firstBigPpm' })
     expect((await s.req('POST', `/api/ib/runs/${id}/settings`, full(run, { costPpm: 5 }))).body).toEqual({ error: 'invalid costPpm' })
     expect((await s.req('POST', `/api/ib/runs/${id}/settings`, full(run, { splits: 25 }))).body).toEqual({ error: 'invalid splits' })

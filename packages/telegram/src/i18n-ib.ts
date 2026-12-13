@@ -59,6 +59,7 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   'ib-warn-no-cash': { en: '⚠️ There is not enough cash for one share, so no buy orders are placed today.', ko: '⚠️ 현금이 한 주를 사기에도 부족해 오늘은 매수 주문을 내지 않습니다.' },
   'ib-warn-missing-close': { en: '⚠️ A stored close is missing; the numbers use the closes that exist.', ko: '⚠️ 저장된 종가가 빠져 있어 있는 종가로 계산했습니다.' },
   'ib-warn-short-closes': { en: '⚠️ Fewer than five closes exist, so the five-day price uses the ones there are.', ko: '⚠️ 종가가 다섯 개 미만이어서 있는 종가로 닷새 평균 가격을 계산했습니다.' },
+  'ib-warn-gap-closes': { en: '⚠️ The stored closes skip a trading day, so the five-day price includes an older close.', ko: '⚠️ 저장된 종가가 거래일을 건너뛰고 있어 닷새 평균 가격에 더 이전 종가가 들어갔습니다.' },
   'ib-warn-run-error': {
     en: 'IB run error — run #{id} ({ticker}) could not be processed this morning. Open the run\'s page in the web app to check it.',
     ko: 'IB 런 오류 — 런 #{id} ({ticker})을(를) 오늘 아침에 처리하지 못했습니다. 웹 앱에서 이 런의 페이지를 열어 확인하세요.',

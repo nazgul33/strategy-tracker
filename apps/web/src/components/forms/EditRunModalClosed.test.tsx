@@ -34,7 +34,7 @@ describe('EditRunModal on a closed run', () => {
       root.render(
         d(EditRunModal, {
           runId: 1, poolCents: 100_000, initialBuyPpm: 25_000, initialSellPpm: 10_000, initialCutLossPpm: 0,
-          buckets: [], latestClose: null, runClosed, onClose: () => undefined, onSaved: () => undefined,
+          buckets: [], latestClose: null, runClosed, onClose: () => undefined, onSaved: () => undefined, onStale: () => undefined,
         }),
       );
     });
@@ -61,6 +61,7 @@ describe('EditRunModal on a closed run', () => {
     await render(true);
     expect(document.querySelector('[data-testid="poolTopupInput"]')).toBeNull();
     expect(document.querySelector('[data-testid="gapBuyInput"]')).not.toBeNull();
+    await act(async () => setInputValue(inputByTestId('gapBuyInput'), '3'));
     await save();
     expect(calls.map((c) => c.url)).toEqual(['/api/runs/1/gaps']);
   });

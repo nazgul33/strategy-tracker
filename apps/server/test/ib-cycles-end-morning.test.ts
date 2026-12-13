@@ -29,12 +29,28 @@ describe('the correction a cycle ends on belongs to the ended cycle (decision 7)
     expect((await detail(s, id)).cycle).toMatchObject({ seq: 2, poolCents: 122_345 })
   })
 
-  test('the recorded split answered as it is (it floors the 9 shares left to none, no cash) is cycle 1\'s too: the pool is its cash', async () => {
+  test('the recorded split answered as it is (it floors the 9 shares left to none, no cash) is cycle 1\'s too: the pool is its cash and the cost of the 9 shares is written off', async () => {
     const { s, id } = await splitTakesLast()
     expect((await acceptEnd((a) => post(s, id, { kind: 'split', effectiveOn: M, ...a }))).status).toBe(201)
     const split = s.f.ib.corrections[0]!.id
-    expect(await booksOfCycle(s, id, 1)).toMatchObject({ books: { shares: 0, cashCents: 111_000, realizedCents: 1_000 }, corrections: [split] })
+    // +1 000 for the sale of one share, less the 90 000 the nine left cost.
+    expect(await booksOfCycle(s, id, 1)).toMatchObject({ books: { shares: 0, cashCents: 111_000, realizedCents: -89_000, sells: 2 }, corrections: [split] })
     expect(await booksOfCycle(s, id, 2)).toMatchObject({ books: { shares: 0, cashCents: 111_000 }, corrections: [] })
+  })
+
+  test('a split that takes the nine shares of a cycle with no sale ends it too: it waits unanswered, the answer asks, cycle 2 opens on M with the cash as its pool', async () => {
+    const { s, id } = await nineShares()
+    expect((await partsOf(s, id)).cycles.map((c) => c.seq)).toEqual([1])
+    // Unanswered, the end rests on the assumed split: cycle 1 stays the latest and its plan reads the end.
+    expect(await detail(s, id)).toMatchObject({ cycle: { seq: 1, ended: false }, plan: { kind: 'cycle-ended', date: M, blocked: 'unsettled' } })
+    const asked = await post(s, id, { kind: 'split', effectiveOn: M })
+    expect(asked).toMatchObject({ status: 409, body: { error: 'ib-cycle-ends', endsOn: M, seq: 1 } })
+    expect((await partsOf(s, id)).cycles.map((c) => c.seq)).toEqual([1])
+    expect((await acceptEnd((a) => post(s, id, { kind: 'split', effectiveOn: M, ...a }))).status).toBe(201)
+    const split = s.f.ib.corrections[0]!.id
+    expect(await booksOfCycle(s, id, 1)).toMatchObject({ books: { shares: 0, sells: 1, cashCents: 110_000, realizedCents: -90_000 }, corrections: [split] })
+    expect((await detail(s, id)).cycle).toMatchObject({ seq: 2, startDate: M, poolCents: 110_000 })
+    expect((await partsOf(s, id)).cycles.map((c) => [c.seq, c.startDate])).toEqual([[1, '2026-12-01'], [2, M]])
   })
 
   test('the Corrections tab reads cycleSeq 1 for it; a cash correction dated M reads 2 and counts in cycle 2', async () => {

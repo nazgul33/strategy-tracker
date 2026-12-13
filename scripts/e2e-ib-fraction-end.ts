@@ -85,7 +85,7 @@ export async function checkFractionEnd(c: E2eCtx, dayDeps: DayDeps, http: HttpDe
     const cost = 9_000
     const cycles = (await k.get(`${runs()}/cycles`)) as any[]
     c.ok(cycles.length === 2 && cycles[0].seq === 2 && cycles[0].startDate === E(2) && cycles[0].ended === false && cycles[0].poolCents === POOL_CENTS - cost + CASH_CENTS && cycles[0].surplusCents === 0
-      && cycles[1].seq === 1 && cycles[1].ended === true && cycles[1].endDate === E(1) && cycles[1].realizedCents === CASH_CENTS - cost && cycles[1].poolCents === POOL_CENTS && cycles[1].feesCents === 0,
+      && cycles[1].seq === 1 && cycles[1].ended === true && cycles[1].endDate === E(2) && cycles[1].realizedCents === CASH_CENTS - cost && cycles[1].poolCents === POOL_CENTS && cycles[1].feesCents === 0,
     `GET /cycles: cycle 1 ended with its result 12.34 less the nine shares' cost 90.00 = ${CASH_CENTS - cost}c, cycle 2 starts on ${E(2)} with the pool ${POOL_CENTS - cost + CASH_CENTS}c (2000.00 less the cost plus the cash): ${JSON.stringify(cycles.map((x) => [x.seq, x.poolCents, x.realizedCents]))}`)
     const corrections = (await k.get(`${runs()}/corrections`)) as any[]
     const { createdAt: _at, ...row } = corrections[0] ?? {}

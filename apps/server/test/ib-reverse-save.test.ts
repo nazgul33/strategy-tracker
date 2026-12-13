@@ -187,7 +187,9 @@ describe('updateIbSettings writes the change row', () => {
     expect(f.ib.reverseChanges).toEqual([])
     expect(f.ib.cycles).toHaveLength(1)
     expect((await f.repos.ibRunRepo.get(runId))!.reverseAboveTenths).toBe(174)
-    await expect(updateIbSettings(runId, base({ splits: 40, reverseAboveTenths: 300 }), 0, { repos: f.repos, now })).rejects.toMatchObject({ field: 'reverseAboveTenths' })
+    await expect(updateIbSettings(runId, base({ reverseAboveTenths: 300 }), 0, { repos: f.repos, now })).rejects.toMatchObject({ field: 'reverseAboveTenths' })
+    // N cannot change while the run has no funds (R4), so the threshold is judged against the stored 20 splits.
+    await expect(updateIbSettings(runId, base({ splits: 40 }), 0, { repos: f.repos, now })).rejects.toMatchObject({ kind: 'ib-run-no-funds' })
   })
 
   test('a save writes its row to the latest cycle and leaves an earlier cycle\'s rows alone', async () => {

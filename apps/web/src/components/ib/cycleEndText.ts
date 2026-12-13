@@ -21,6 +21,7 @@ export function cycleEndOf(body: Record<string, unknown>): IbCycleEndDto {
     book: Array.isArray(body.book) ? (body.book as IbCycleEndBookDto[]) : [],
     token: typeof body.token === 'string' ? body.token : '',
     leaves: Array.isArray(body.leaves) ? body.leaves.filter((d): d is string => typeof d === 'string') : [],
+    ...(Array.isArray(body.later) && body.later.length > 0 ? { later: body.later.filter((id): id is number => typeof id === 'number') } : {}),
   };
 }
 
@@ -50,6 +51,12 @@ export function cycleEndBlockedText(err: unknown, t: Translate): string | null {
   return [t('ibErr.ib-cycle-end-blocked'), ...lines].join('\n');
 }
 
-/** The error place's text of a failed IB write: the blocked refusal with its days, a split refusal with its runs, else the worded code. */
+/** For an ApiError 'ib-rebook-ends-next-cycle': the refusal's text with the morning the next cycle would end on. Null for any other error. */
+export function rebookEndsNextText(err: unknown, t: Translate): string | null {
+  if (!(err instanceof ApiError) || err.code !== 'ib-rebook-ends-next-cycle') return null;
+  return t('ibErr.ib-rebook-ends-next-cycle', { date: typeof err.body.endsOn === 'string' ? isoDate(err.body.endsOn) : '—' });
+}
+
+/** The error place's text of a failed IB write: the blocked refusal with its days, the refused rebook with its date, a split refusal with its runs, else the worded code. */
 export const ibWriteErrorText = (err: unknown, t: Translate): string =>
-  cycleEndBlockedText(err, t) ?? splitErrText(err, t) ?? errorText(err, t, 'ibErr');
+  cycleEndBlockedText(err, t) ?? rebookEndsNextText(err, t) ?? splitErrText(err, t) ?? errorText(err, t, 'ibErr');

@@ -1,11 +1,17 @@
 // Wire shapes of the cycle-end refusals and the settle record of the IB routes (apps/server/src/domain/ib/cycle-end*.ts, settle*.ts).
-import type { IbOrderKind, IbSide } from './api.ib.types';
+import type { IbFillInput, IbOrderKind, IbSide } from './api.ib.types';
 
-/** What a write may carry: the token of the cycle-end warning the owner accepted, the day "Confirm all" named, and the early-loss flag (only when true). */
+/**
+ * What a write may carry: the token of the cycle-end warning the owner accepted, the day "Confirm all" named, the early-loss flag and the
+ * `rebookLater` flag (only when true; a typed fill's add, edit or delete that would end the cycle before booked fills moves them into the next cycle).
+ * `alsoFills` (a typed fill's add only, never with `rebookLater`): the day's other fills, booked in the same write; they carry the main fill's date.
+ */
 export interface IbAccept {
   acceptCycleEnd?: string;
   acceptCycleEndOn?: string;
   acceptEarlyLoss?: boolean;
+  rebookLater?: boolean;
+  alsoFills?: Omit<IbFillInput, 'filledOn'>[];
 }
 
 /** The days a write that ends a cycle books at the same time, with the fills that are assumed for them (prices are myriadth strings). */
@@ -23,6 +29,8 @@ export interface IbCycleEndDto {
   token: string;
   /** The trade dates of the orders sent for the ending cycle on or after the end morning; they belong to the next cycle. */
   leaves: string[];
+  /** Only for a `rebookLater` write: the ids of the later fills that move into the next cycle with it. */
+  later?: number[];
 }
 
 /** The body of a 422 `ib-cycle-end-blocked`: the days that cannot be booked as assumed yet. */

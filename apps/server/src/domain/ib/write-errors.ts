@@ -12,7 +12,10 @@ export interface IbCycleEndBlockedDay { date: ISODate; why: IbCycleEndWhy; flag?
  * names that end (`endToken`) and `leaves` are the days orders were sent on past the end.
  */
 export class IbCycleEndsError extends DomainError {
-  constructor(readonly endsOn: ISODate, readonly seq: number, readonly book: IbCycleEndBookDay[], readonly token: string, readonly leaves: ISODate[]) {
+  /** `later`: the stored ids of the fills a `rebookLater` write moves into the next cycle, ascending; empty for any other write. */
+  constructor(
+    readonly endsOn: ISODate, readonly seq: number, readonly book: IbCycleEndBookDay[], readonly token: string, readonly leaves: ISODate[], readonly later: number[] = [],
+  ) {
     super('ib-cycle-ends')
   }
 }
@@ -21,6 +24,25 @@ export class IbCycleEndsError extends DomainError {
 export class IbCycleEndBlockedError extends DomainError {
   constructor(readonly endsOn: ISODate, readonly seq: number, readonly days: IbCycleEndBlockedDay[]) {
     super('ib-cycle-end-blocked')
+  }
+}
+
+/**
+ * The write would end the cycle on the morning `endsOn` while booked fills are dated on or after it. `later` are the stored ids of those fills,
+ * ascending: what `rebookLater` moves into the next cycle.
+ */
+export class IbFillAfterEndError extends DomainError {
+  /** Set by a typed fill's add, edit or delete: whether `rebookLater` can move `later` into the next cycle. Unset for any other write. */
+  movable?: boolean
+  constructor(readonly endsOn: ISODate, readonly later: number[]) {
+    super('ib-fill-after-cycle-end')
+  }
+}
+
+/** `rebookLater` would move fills that end the next cycle themselves, on the morning `endsOn`: nothing is written, the owner corrects step by step. */
+export class IbRebookEndsNextError extends DomainError {
+  constructor(readonly endsOn: ISODate) {
+    super('ib-rebook-ends-next-cycle')
   }
 }
 
@@ -69,18 +91,20 @@ export class IbEarlyLostError extends DomainError {
 
 /**
  * What the owner accepted in the request. `acceptCycleEnd`: a token (HTTP, Telegram, web) or `true` (in-process tests only: accepts any end).
- * `acceptCycleEndOn`: the day "Confirm all"'s warning named. `acceptEarlyLoss` counts only when it is exactly `true`.
+ * `acceptCycleEndOn`: the day "Confirm all"'s warning named. `acceptEarlyLoss` and `rebookLater` count only when exactly `true`.
+ * `rebookLater`: a typed fill's add, edit or delete that would end the cycle before booked fills moves those fills into the next cycle (`rebookLaterFills`).
  */
-export interface IbWriteAccept { acceptCycleEnd?: true | string; acceptEarlyLoss?: boolean; acceptCycleEndOn?: ISODate }
+export interface IbWriteAccept { acceptCycleEnd?: true | string; acceptEarlyLoss?: boolean; acceptCycleEndOn?: ISODate; rebookLater?: boolean }
 
 const TOKEN = /^[0-9a-f]{12}$/
 /** The accepts of a request body: a token only as 12 lowercase hex characters (a bare `true` is not one), a day only as a date; a body that is not an object accepts nothing. */
 export function readAccept(body: unknown): IbWriteAccept {
   if (body === null || typeof body !== 'object') return {}
-  const b = body as { acceptCycleEnd?: unknown; acceptEarlyLoss?: unknown; acceptCycleEndOn?: unknown }
+  const b = body as { acceptCycleEnd?: unknown; acceptEarlyLoss?: unknown; acceptCycleEndOn?: unknown; rebookLater?: unknown }
   return {
     ...(typeof b.acceptCycleEnd === 'string' && TOKEN.test(b.acceptCycleEnd) ? { acceptCycleEnd: b.acceptCycleEnd } : {}),
     ...(b.acceptEarlyLoss === true ? { acceptEarlyLoss: true } : {}),
+    ...(b.rebookLater === true ? { rebookLater: true } : {}),
     ...(isIsoDate(b.acceptCycleEndOn) ? { acceptCycleEndOn: b.acceptCycleEndOn } : {}),
   }
 }

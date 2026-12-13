@@ -12,6 +12,8 @@ import {
 } from '../src/domain/ib/repo-types'
 import type { SharedRunRow } from '../src/domain/vr/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
+import { makeIbInsertMany } from './ib-fakes-many'
+import { makeIbRebook } from './ib-fakes-rebook'
 import { makeIbSettleFake } from './ib-fakes-settle'
 import { makeIbPendingFake, type KeepStore } from './ib-pending-fakes'
 import { makeIbReverseFake } from './ib-fakes-reverse-repo'
@@ -104,7 +106,7 @@ export function makeIbFakes(opts: {
       const r = runs.find((x) => x.id === id)
       if (r) { r.status = status; r.holdReason = holdReason; if (status === 'closed' && closedOn !== undefined) r.closedOn ??= closedOn }
     },
-    async updateSettings(id: number, v: IbSettings, costPpm: number, rewrite?: IbReverseRewrite) {
+    async updateSettings(id: number, v: IbSettings, costPpm: number | undefined, rewrite?: IbReverseRewrite, latestEnded = false) {
       const r = runs.find((x) => x.id === id)
       if (rewrite !== undefined) {
         if (rewrite.runId !== id) throw new Error(`ib reverse rewrite for run ${rewrite.runId} was given with the settings of run ${id}`)
@@ -114,14 +116,15 @@ export function makeIbFakes(opts: {
       Object.assign(r, {
         splits: v.splits, poolCents: v.poolCents, volatilityPpm: v.volatilityPpm, compounding: v.compounding, takeProfitPpm: v.takeProfitPpm,
         takeProfitType: v.takeProfitType, acceptancePpm: v.acceptancePpm, firstBigPpm: v.firstBigPpm, midBigPpm: v.midBigPpm,
-        ladderCoverPpm: v.ladderCoverPpm, ladderMaxRows: v.ladderMaxRows, costPpm,
+        ladderCoverPpm: v.ladderCoverPpm, ladderMaxRows: v.ladderMaxRows,
+        ...(costPpm === undefined ? {} : { costPpm }),
       })
       if (v.reverseAboveTenths === null) delete r.reverseAboveTenths
       else if (v.reverseAboveTenths !== undefined) r.reverseAboveTenths = v.reverseAboveTenths
       if (v.reverseOnPrice === false) delete r.reverseOnPrice
       else if (v.reverseOnPrice === true) r.reverseOnPrice = true
       const latest = cycles.filter((c) => c.runId === id).sort((a, b) => b.seq - a.seq)[0]
-      if (latest) latest.costPpm = costPpm
+      if (latest && costPpm !== undefined && !latestEnded) latest.costPpm = costPpm
       if (rewrite !== undefined) reverse.applyRewrite(rewrite)
     },
   } satisfies IbRunRepo
@@ -146,6 +149,7 @@ export function makeIbFakes(opts: {
     async insert(f: NewIbFill, closing?: IbClosing) {
       return settleFake.withClosing(f.runId, closing, () => addFill(f))
     },
+    insertMany: makeIbInsertMany({ fills, settle: settleFake, addFill }),
     async update(runId: number, id: number, p: IbFillPatch, closing?: IbClosing) {
       settleFake.withClosing(runId, closing, () => {
         const f = fills.find((x) => x.id === id && x.runId === runId)
@@ -158,6 +162,10 @@ export function makeIbFakes(opts: {
         if (i >= 0) fills.splice(i, 1)
       })
     },
+    rebook: makeIbRebook({
+      fills, cycles, settled, corrections, settle: settleFake, addFill,
+      openCycle: (c: NewIbCycle) => { const id = cycleId(cycles); cycles.push({ ...c, id, createdAt: FAKE_CREATED_AT }); return id },
+    }),
   } satisfies IbFillRepo
 
   const ibCorrectionRepo = {

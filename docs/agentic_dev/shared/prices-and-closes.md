@@ -57,7 +57,7 @@ Every request to the price provider goes through `request`, which passes `AbortS
 ## Known limits
 Each is explained in [the closes followups](../../superpowers/followups/2026-12-09-ib-closes-followups.md#known-limits), with the rest of its "Known limits" and "Left open":
 - The calendar's covered years and an unscheduled closure the calendar does not know (133.3) are G11's.
-- The plan has no warning for an old hole among the five previous closes (140.7), and the 07:30 line does not name one; holes older than ten sessions are filled only by the bar cache.
+- The 07:30 line does not name an old hole among the five previous closes (a reverse-mode plan warns `gap-closes`); holes older than ten sessions are filled only by the bar cache.
 - A morning that stops before the catch-up, or an active run whose morning failed before its fetch, is not re-checked that morning.
 - A closed run's close day can be rewritten after the morning after only by the bar cache or a split's refresh.
 - A day settled on a 17:00 close during the Korean day is not re-assumed when the morning corrects the close; half days stay stored at 17:00; a fast host clock is not guarded (D3); no count of changed closes is kept (the log only).

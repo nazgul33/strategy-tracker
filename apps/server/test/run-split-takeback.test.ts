@@ -36,7 +36,7 @@ describe('takeBackSplit, mean reversion', () => {
   test('a pool edit between the answer and the take-back is split-answer-used; the state and the ledger stay', async () => {
     const m = await mrWorld()
     const row = await answerSplit(m.f.repos, m.ref, confirm, TODAY)
-    expect((await m.call('POST', `/runs/${m.runId}/pool`, { amountCents: 1_005_000 })).status).toBe(200)
+    expect((await m.call('POST', `/runs/${m.runId}/pool`, { amountCents: 1_005_000, fromPoolCents: 1_000_000 })).status).toBe(200)
     const state = serializeState(m.f.states.get(m.runId)!)
     const ledger = m.f.ledger.length
     expect(await kindOf(takeBackSplit(m.f.repos, m.ref, row.id, TODAY))).toBe('split-answer-used')

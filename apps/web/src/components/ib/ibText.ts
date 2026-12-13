@@ -56,6 +56,7 @@ const WARNING_KEY: Record<IbWarning, string> = {
   'ref-fallback': 'ib.warning.refFallback',
   'missing-close': 'ib.warning.missingClose',
   'short-closes': 'ib.warning.shortCloses',
+  'gap-closes': 'ib.warning.gapCloses',
 };
 
 const REF_SOURCE_KEY: Record<IbRefSource, string> = {

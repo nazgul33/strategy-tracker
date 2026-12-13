@@ -133,6 +133,14 @@ describeIf('db integration: infinite buying repositories', () => {
     expect(await selectRows(sql`SELECT cost_ppm FROM strategy_runs WHERE id = ${ibId}`)).toEqual([{ cost_ppm: 40 }])
   })
 
+  test('updateSettings with the latest cycle ended changes the run\'s cost and leaves every cycle\'s', async () => {
+    const ibId = await repos.ibRunRepo.create(newIb())
+    await repos.ibCycleRepo.open(newCycle(ibId, 2, { costPpm: 7 }))
+    await repos.ibRunRepo.updateSettings(ibId, (await repos.ibRunRepo.get(ibId))!, 40, undefined, true)
+    expect((await repos.ibCycleRepo.listForRun(ibId)).map((c) => [c.seq, c.costPpm])).toEqual([[1, 25], [2, 7]])
+    expect(await selectRows(sql`SELECT cost_ppm FROM strategy_runs WHERE id = ${ibId}`)).toEqual([{ cost_ppm: 40 }])
+  })
+
   test('cycles: open rejects a duplicate (runId, seq); reads order by seq; openFillId round-trips', async () => {
     const ibId = await repos.ibRunRepo.create(newIb())
     const third = await repos.ibCycleRepo.open(newCycle(ibId, 3, { openFillId: 4_321 }))

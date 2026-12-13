@@ -3,7 +3,7 @@ import type { IbReverseSchedule } from './reverse'
 import type { IbDayPlace } from './take-profit'
 
 export const INFINITE_BUYING = 'infinite-buying'
-export const IB_ENGINE_VERSION = 5
+export const IB_ENGINE_VERSION = 6
 
 export type IbSplits = 20 | 30 | 40
 export type IbTakeProfitType = 'normal' | 'loc'
@@ -70,7 +70,7 @@ export interface IbBooks { shares: number; avg: bigint; cashCents: number; feesC
 
 export type IbMode = 'normal' | 'reverse'
 export type IbDayKind = 'first-buy' | 'first-half' | 'second-half' | 'reverse' | 'held' | 'cycle-ended'
-export type IbWarning = 'forced-minimum' | 'no-cash' | 'missing-close' | 'short-closes'
+export type IbWarning = 'forced-minimum' | 'no-cash' | 'missing-close' | 'short-closes' | 'gap-closes'
 export interface IbMorning {
   date: ISODate
   kind: IbDayKind
@@ -86,5 +86,7 @@ export interface IbMorning {
   reverseOnPrice: boolean
   lastClose: bigint | null
   prevCloses: bigint[]
+  /** True when a trading day lies missing between the first of prevCloses and the day before this morning. */
+  gapCloses?: boolean
   warnings: IbWarning[]
 }

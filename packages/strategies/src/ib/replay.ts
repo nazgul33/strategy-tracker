@@ -37,6 +37,15 @@ function isHeld(holds: readonly IbHold[], d: ISODate): boolean {
   return holds.some((h) => h.fromDate <= d && (h.toDate === null || d < h.toDate))
 }
 
+/** True when a trading day is missing between the first trading-day row of the window and `prev`. */
+function skipsTradingDay(window: readonly IbClose[], prev: ISODate): boolean {
+  const days = new Set(window.map((c) => c.date))
+  const first = window.find((c) => isTradingDay(c.date))
+  if (!first) return false
+  for (let x = first.date; x <= prev; x = nextTradingDay(x)) if (!days.has(x)) return true
+  return false
+}
+
 /**
  * The books, T and mode on the `target` morning, replayed from the cycle's first morning.
  * Throws a RangeError when `target` is before that morning, or when it is not a trading day, unless the cycle
@@ -69,7 +78,9 @@ export function ibReplay(i: {
     const t = books.t
     const prev = prevTradingDay(d)
     while (seen < closes.length && closes[seen]!.date < d) seen++
-    const prevCloses = closes.slice(Math.max(0, seen - 5), seen).map((c) => ibCloseAt(c, priceSplits, d))
+    const window = closes.slice(Math.max(0, seen - 5), seen)
+    const prevCloses = window.map((c) => ibCloseAt(c, priceSplits, d))
+    const gapCloses = skipsTradingDay(window, prev)
     let row = seen - 1
     while (row >= 0 && closes[row]!.date > prev) row--
     const lastRow = row >= 0 && closes[row]!.date === prev ? closes[row] : undefined
@@ -78,7 +89,7 @@ export function ibReplay(i: {
     const above = reverseAboveOn(cycle, d)
     const onPrice = reverseOnPriceOn(cycle, d)
     const out = (kind: IbDayKind): IbMorning => ({
-      date: d, kind, books, t, mode, reverseDay, reverseEnteredOn, reverseReason, reverseAboveTenths: above, reverseOnPrice: onPrice, lastClose, prevCloses, warnings,
+      date: d, kind, books, t, mode, reverseDay, reverseEnteredOn, reverseReason, reverseAboveTenths: above, reverseOnPrice: onPrice, lastClose, prevCloses, gapCloses, warnings,
     })
 
     if (books.shares === 0 && books.sells > 0) return out('cycle-ended')
@@ -87,10 +98,6 @@ export function ibReplay(i: {
       continue
     }
     if (books.shares === 0) {
-      mode = 'normal'
-      reverseDay = 0
-      reverseEnteredOn = null
-      reverseReason = null
       if (d === target) return out('first-buy')
       continue
     }

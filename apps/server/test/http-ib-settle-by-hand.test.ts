@@ -192,7 +192,7 @@ describe('IB "Edit and book"', () => {
     const later = (await s.addFill({ ...line('buy', 2, '34', 'main'), filledOn: A_NEXT })).body.id
     // Selling all 10 on the Friday would end the cycle on the morning of 12-07, before the fill booked for 12-08.
     const before = s.stored()
-    expect(await s.settleByHand(FRI, [line('sell', 10, '32', 'quarter')])).toEqual(refused('ib-fill-after-cycle-end'))
+    expect(await s.settleByHand(FRI, [line('sell', 10, '32', 'quarter')])).toMatchObject(refused('ib-fill-after-cycle-end'))
     expect(s.stored()).toEqual(before)
     expect(await s.deleteFill(later)).toEqual({ status: 204, body: null })
     // Monday's assumed sell of 3 is a later day's: it does not refuse the sell-out, and it has no part in the cycle that ends.

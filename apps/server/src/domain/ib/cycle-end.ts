@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { nextTradingDay } from '@st/calendar'
 import { DomainError, type ISODate } from '@st/core'
 import type { IbDayPlace } from '@st/strategies/infinite-buying'
-import { ASSUMED_FILL_ID_BASE, assumedFillOrders, assumption, countedFillsOf, isSettled, type IbAssumedDay } from './assumed'
-import { checkWrite, cycleEndMorning } from './entry'
+import { assumedFillOrders, assumption, countedFillsOf, isSettled, type IbAssumedDay } from './assumed'
+import { checkWrite, cycleEndMorning, STORED_ID_LIMIT } from './entry'
 import { heldBefore } from './cycles'
 import { bookedSliceOf, type IbParts } from './load'
 import type { IbClosing, IbCycleRow, IbFillRow, IbRunRow, NewIbFill } from './repo-types'
@@ -87,6 +87,11 @@ export function cycleEndsError(end: IbEnds): IbCycleEndsError {
 export const closingOf = (runId: number, cycle: IbCycleRow, book: readonly IbAssumedDay[]): IbClosing =>
   ({ cycleId: cycle.id, days: book.map((d) => d.date), fills: assumedFillsOf(runId, book) })
 
+/** A write that books fills of one day with its own (`endsOnly`) may end the cycle only on the morning after that day: `ib-also-end-elsewhere` otherwise. */
+function checkEndMorning(endsOn: ISODate, endsOnly: ISODate): void {
+  if (endsOn !== endsOnly) throw new DomainError('ib-also-end-elsewhere')
+}
+
 /**
  * The cycle-end step of a write, after its own checks have passed: nothing for a write that ends no cycle, a refusal for an end that cannot be
  * booked (`ib-cycle-end-blocked`, whatever the request accepts) or that the request did not accept (`ib-cycle-ends`), else the closing the
@@ -94,16 +99,18 @@ export const closingOf = (runId: number, cycle: IbCycleRow, book: readonly IbAss
  */
 export function guardCycleEnd(
   run: Pick<IbRunRow, 'id'>, then: IbParts, cycle: IbCycleRow, horizon: ISODate, saleDay: ISODate | null, accept: Pick<IbWriteAccept, 'acceptCycleEnd'> | undefined,
+  endsOnly?: ISODate,
 ): IbClosing | undefined {
   const end = endsCycleAfter(then, cycle, horizon, saleDay)
   if (end === null) return undefined
+  if (endsOnly !== undefined) checkEndMorning('blocked' in end ? end.blocked.endsOn : end.ends.endsOn, endsOnly)
   if ('blocked' in end) throw new IbCycleEndBlockedError(end.blocked.endsOn, end.blocked.seq, end.blocked.days)
   if (!acceptsEnd(accept, end.ends)) throw cycleEndsError(end.ends)
   return closingOf(run.id, cycle, end.ends.book)
 }
 
 /** The id of the first fill `settleFirstEnd` books for a `pre` day: after every stored fill and before the ids of the write's own would-be fills. */
-export const PRE_BOOK_ID_BASE = ASSUMED_FILL_ID_BASE - 1_000_000
+export const PRE_BOOK_ID_BASE = STORED_ID_LIMIT
 
 /**
  * Decision 1, pure. Runs only after `checkWrite` threw exactly `ib-settle-first`. `pre`: the unflagged assumed days of `assumption(then, cycle)`
@@ -145,15 +152,16 @@ export function settleFirstEnd(
  */
 export async function guardWrite(
   run: Pick<IbRunRow, 'id'>, now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate, horizon: ISODate, saleDay: ISODate | null,
-  accept: Pick<IbWriteAccept, 'acceptCycleEnd'> | undefined, waitingDays: () => Promise<ISODate[]>,
+  accept: Pick<IbWriteAccept, 'acceptCycleEnd'> | undefined, waitingDays: () => Promise<ISODate[]>, endsOnly?: ISODate,
 ): Promise<{ then: IbParts; closing: IbClosing | undefined }> {
   try {
     checkWrite(now, then, cycle, day, target)
   } catch (e) {
     if (!(e instanceof DomainError) || e.kind !== 'ib-settle-first') throw e
     const one = settleFirstEnd(now, then, cycle, day, target, horizon, saleDay, await waitingDays())
+    if (endsOnly !== undefined) checkEndMorning(one.end.endsOn, endsOnly)
     if (!acceptsEnd(accept, one.end)) throw cycleEndsError(one.end)
     return { then: one.then, closing: closingOf(run.id, cycle, one.end.book) }
   }
-  return { then, closing: guardCycleEnd(run, then, cycle, horizon, saleDay, accept) }
+  return { then, closing: guardCycleEnd(run, then, cycle, horizon, saleDay, accept, endsOnly) }
 }

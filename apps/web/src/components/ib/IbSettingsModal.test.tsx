@@ -111,7 +111,10 @@ describe('IbSettingsModal', () => {
     expect(inputByTestId('ibVolatilityInput').value).toBe('12.3456');
     expect(inputByTestId('ibMidBigInput').value).toBe('0.01');
     await save();
-    expect(calls[0]!.body).toMatchObject({ volatilityPpm: 123_456, midBigPpm: 100 });
+    expect(calls).toHaveLength(0);
+    await type('ibLadderRowsInput', '25');
+    await save();
+    expect(calls[0]!.body).toEqual({ ladderMaxRows: 25 });
   });
 
   it('says what applies when', () => {
@@ -123,12 +126,26 @@ describe('IbSettingsModal', () => {
     );
   });
 
-  it('posts the unchanged settings with the cost rate', async () => {
+  it('posts nothing when no field changed, and says so', async () => {
+    await save();
+    expect(calls).toHaveLength(0);
+    expect(alertText()).toBe(lookup('en', 'settingsUnchanged'));
+    expect(saved).toBe(0);
+  });
+
+  it('posts only the field changed: the volatility, not the pool, the other settings or the cost rate', async () => {
+    await type('ibVolatilityInput', '25');
     await save();
     expect([...calls]).toEqual([
-      { method: 'POST', url: '/api/ib/runs/5/settings/check', body: { ...IB_SETTINGS, costPpm: 700 } },
-      { method: 'POST', url: '/api/ib/runs/5/settings', body: { ...IB_SETTINGS, costPpm: 700 } },
+      { method: 'POST', url: '/api/ib/runs/5/settings/check', body: { volatilityPpm: 250_000 } },
+      { method: 'POST', url: '/api/ib/runs/5/settings', body: { volatilityPpm: 250_000 } },
     ]);
+  });
+
+  it('posts the fee rate alone when only it changed', async () => {
+    await type('ibCostInput', '0.1');
+    await save();
+    expect(calls[1]).toEqual({ method: 'POST', url: '/api/ib/runs/5/settings', body: { costPpm: 1000 } });
   });
 
   it('sends every setting in ppm and cents', async () => {
@@ -198,20 +215,33 @@ describe('IbSettingsModal', () => {
   it('words a server error and keeps the form open', async () => {
     post.status = 422;
     post.json = { error: 'ib-too-large' };
+    await type('ibLadderRowsInput', '25');
     await save();
     expect(alertText()).toBe(lookup('en', 'ibErr.ib-too-large'));
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     expect(saved).toBe(0);
   });
 
+  it('words a 409 ib-run-no-funds and keeps the form open', async () => {
+    post.status = 409;
+    post.json = { error: 'ib-run-no-funds' };
+    await type('ibLadderRowsInput', '25');
+    await save();
+    expect(alertText()).toBe(lookup('en', 'ibErr.ib-run-no-funds'));
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(saved).toBe(0);
+  });
+
   it('words a network failure and keeps the form open', async () => {
     goOffline('POST', '/settings');
+    await type('ibLadderRowsInput', '25');
     await save();
     expect(alertText()).toBe(lookup('en', 'errNetwork'));
     expect(saved).toBe(0);
   });
 
   it('shows the saved view with Close after a successful save', async () => {
+    await type('ibLadderRowsInput', '25');
     await save();
     expect(document.querySelector('[role="status"]')!.textContent).toBe(
       'Settings saved. Splits, the accepted volatility range and the pool apply from the next cycle; ' +

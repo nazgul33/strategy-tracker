@@ -28,7 +28,7 @@ export async function checkClosedRun(c: E2eCtx, prev: string, today: string, run
   const refused: Array<[string, string, string, unknown]> = [
     ['a manual fill', 'POST', `/runs/${runId}/fills`, { side: 'buy', shares: 1, price: '20.00', filledOn: today }],
     ['a recalculation', 'POST', `/runs/${runId}/recalc`, undefined],
-    ['a pool edit', 'POST', `/runs/${runId}/pool`, { amountCents: 2_000_000 }],
+    ['a pool edit', 'POST', `/runs/${runId}/pool`, { amountCents: 2_000_000, fromPoolCents: 1_000_000 }],
   ]
   for (const [name, method, path, body] of refused) {
     const res = await c.req(method, path, body, c.token)

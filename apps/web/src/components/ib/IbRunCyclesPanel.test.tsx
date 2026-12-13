@@ -86,6 +86,15 @@ describe('IbRunCyclesPanel', () => {
     expect(cells('ibRunCycle-2')[0]).toBe('2');
   });
 
+  it('a closed run\'s last cycle that the server reads as ended has no badge, its result and its end date', async () => {
+    status = 'closed';
+    list.json = [{ ...IB_RUN_CYCLES[0]!, ended: true, endDate: '2026-12-09', realizedCents: -90_000 }, IB_RUN_CYCLES[1], IB_RUN_CYCLES[2]];
+    await mount();
+    expect(cells('ibRunCycle-3').slice(0, 3)).toEqual(['3', '2026-10-21', '2026-12-09']);
+    expect(cells('ibRunCycle-3').at(-2)).toBe('-$900.00');
+    expect(q('ibRunCycleDays-3')).toBeNull();
+  });
+
   it('an ended cycle shows its result and percent, and its later-splits remark in the cycle line when opened', async () => {
     expect(cells('ibRunCycle-2').slice(-2)).toEqual(['+$1,033.15', '+10.3%']);
     list.json = [IB_RUN_CYCLES[0], { ...IB_RUN_CYCLES[1]!, laterSplits: [IB_LATER_SPLIT] }];

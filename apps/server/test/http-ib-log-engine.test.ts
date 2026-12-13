@@ -21,6 +21,14 @@ describe('a log row of another engine version', () => {
     expect(await s.req('GET', `/api/ib/runs/${id}/log/${old}/check`)).toEqual({ status: 409, body: { error: 'ib-log-not-checkable' } })
   })
 
+  test('an engine-5 row (written before a split that takes every share counted as a sale) is not checkable either', async () => {
+    const s = await ibSetup(THU_AM)
+    const id = await newIbRun(s)
+    const old = await addLog(s, id, 5)
+    expect((await dayRows(s, id))[0]).toMatchObject({ id: old, engineVersion: 5, checkable: false })
+    expect(await s.req('GET', `/api/ib/runs/${id}/log/${old}/check`)).toEqual({ status: 409, body: { error: 'ib-log-not-checkable' } })
+  })
+
   test('a row of this engine version in the same cycle is checkable', async () => {
     const s = await ibSetup(THU_AM)
     const id = await newIbRun(s)

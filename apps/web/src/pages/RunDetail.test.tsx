@@ -86,6 +86,7 @@ describe('RunDetailPage edit-run modal', () => {
     const pool = posts.find((p) => p.url.includes('/pool'));
     const gaps = posts.find((p) => p.url.includes('/gaps'));
     expect(pool!.body.amountCents).toBe(150_000); // 1000 + 500 USD
+    expect(pool!.body.fromPoolCents).toBe(100_000); // the pool the dialog opened with
     expect(gaps!.body).toEqual({ buyGapPpm: 30_000, sellGapPpm: 10_000, cutLossPpm: 35_000 });
   });
 

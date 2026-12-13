@@ -83,8 +83,14 @@ function apply(s: State, ev: Event): void {
   if (c.kind === 'split') {
     const rn = big('ratioNum', c.ratioNum)
     const rd = big('ratioDen', c.ratioDen)
+    const sharesBefore = s.shares
+    const avgBefore = s.avg
     s.shares = (s.shares * rn) / rd
     s.avg = s.shares > 0n ? roundDiv(s.avg * rd, rn) : 0n
+    if (sharesBefore > 0n && s.shares === 0n) {
+      s.sells++
+      s.gross -= roundDiv(sharesBefore * avgBefore, 100n)
+    }
   } else if (c.kind === 'manual') {
     const sharesBefore = s.shares
     const avgBefore = s.avg

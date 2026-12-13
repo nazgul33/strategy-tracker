@@ -70,7 +70,8 @@ function weekday(t: ISODate): number {
   return new Date(t + 'T12:00:00Z').getUTCDay()
 }
 
-type RunOutcome = 'completed' | 'failed'
+// 'skipped': the run stopped being active while the morning waited for its lock; it is neither planned nor counted.
+type RunOutcome = 'completed' | 'failed' | 'skipped'
 
 export async function runMorningPipeline(deps: DayDeps): Promise<MorningResult> {
   try {
@@ -130,8 +131,11 @@ async function morningPipeline(deps: DayDeps): Promise<MorningResult> {
     // A paused run is only asked its split question (or answered by itself); it plans nothing and does not count.
     if (run.status === 'paused') await holdStepOfPaused(deps, refOf(run), today)
     else if (run.status !== 'active') continue
-    else if ((await processRun(deps, run, today)) === 'completed') numCompleted++
-    else numFailed++
+    else {
+      const outcome = await processRun(deps, run, today)
+      if (outcome === 'completed') numCompleted++
+      else if (outcome === 'failed') numFailed++
+    }
   }
 
   const vr = await processVrRuns(deps, today)
@@ -192,16 +196,27 @@ async function planRun(deps: DayDeps, run: RunRow, today: ISODate): Promise<RunO
   // a recalc or a second pipeline on this run, or its write would be overwritten
   // by the stale aged state (or age the run twice). Nothing inside calls another
   // locked function (the lock is not reentrant).
+  // The run is read again first inside the lock: its pool, gaps and cut-loss may have been edited, and it may have been paused or closed, while
+  // the lock was waited for (or during the close fetch). It is sized from that row; a run no longer active is not planned, so a closed run is
+  // never given orders nothing can cancel.
+  let current = run
   const planned = await withRunLock(run.id, async () => {
+    const fresh = await deps.repos.runRepo.get(run.id)
+    if (fresh === null || fresh.status !== 'active') return 'not-active' as const
+    current = fresh
     if (await hasOrdersToday()) return null
     const step = await loadSplitHold(deps.repos, refOf(run), today)
     if (step.hold !== null) return step.hold
-    return computeAndSave(deps, run, today, closeThrough(checked, step, today).close)
+    return computeAndSave(deps, current, today, closeThrough(checked, step, today).close)
   })
+  if (planned === 'not-active') {
+    console.log('morning run skipped, no longer active:', { runId: run.id, ticker: run.ticker })
+    return 'skipped'
+  }
   if (planned === null) return skipPlanned(deps, run)
   if ('effectiveOn' in planned) return held(deps, run, planned)
 
-  await sendDigest(deps, run, today, planned, checked.closeDate)
+  await sendDigest(deps, current, today, planned, checked.closeDate)
   return 'completed'
 }
 

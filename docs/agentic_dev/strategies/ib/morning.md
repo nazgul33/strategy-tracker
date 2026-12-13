@@ -49,6 +49,11 @@ The first pass that finds a run blocked (any kind) writes the skip with `skipped
 - Code: `apps/server/src/pipeline/ib-day-skip.ts` (`skippedDay`, `waitingNotice`, `servedToday`, `DAY_HOLD_REASONS`, `IbOutcome`), `apps/server/src/domain/ib/day-log.ts` (`blockedOf`)
 - Tests: `apps/server/test/ib-day-skip-race.test.ts`, `apps/server/test/ib-day-retry.test.ts`, `apps/server/test/ib-day-expected-split.test.ts`, `apps/server/test/ib-day-first-block.test.ts`, `apps/server/test/ib-day-split-blocks.test.ts`, `apps/server/test/ib-day-skip-asked.test.ts`
 
+## No-funds is told once
+A cycle that ended with no funds for the next ([the state](states.md#cycle)) stays blocked `no-funds` on every later trading day until the owner closes the run: nothing else funds it, and a settings save that changes N is refused ([the rule](states.md#the-two-not-enough-cash-thresholds)). Each such day still gets its `skipped` row (the run is served, and the row is the day's record in the cycle's day list), but `ib-skipped-no-funds` is sent only for the first: `skippedDay` sends nothing when an earlier `skipped` row of the same cycle (the row's `cycleSeq`) was blocked `no-funds` (`noFundsTold`, read from the day log; nothing else is stored), and answers `skipped` all the same. A later cycle that ends the same way is told again. The run page's banner (plan `no-funds`) stays every day.
+- Code: `apps/server/src/pipeline/ib-day-skip.ts` (`skippedDay`, `noFundsTold`), `apps/server/src/domain/ib/day-log.ts` (`blockedOf`, `logRow`)
+- Tests: `apps/server/test/ib-day-no-funds-once.test.ts`, `apps/server/test/ib-day-first-block.test.ts`
+
 ## Removed or legacy
 - The run page's "Save to log" and the resend route's `send: false` are gone.
 
@@ -60,3 +65,6 @@ All in the [followups](../../../superpowers/followups/2026-12-05-ib-reference-pr
 
 Also, in [the G11a followups](../../../superpowers/followups/2026-12-09-ib-safe-candles-followups.md):
 - Other hard-coded 16:00s in the IB code (outside `orderDay`, `fillDay` and the `sessionCloseOf` readers) are not audited.
+
+Also, in [the group 2 decisions](../../../superpowers/decisions/2026-12-13-group2-fixes.md) (ruling 10):
+- The no-funds notice is told once per cycle end from the day log, whose `skipped` rows carry no delivery: a first send that failed (Telegram down at 04:30) is not retried the next day, and only the run page's banner remains.

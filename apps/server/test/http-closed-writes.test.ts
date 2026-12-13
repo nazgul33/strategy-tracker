@@ -30,7 +30,7 @@ describe('the other owner writes on a closed run', () => {
     ['a manual fill', (c) => ['POST', `/runs/${c.id}/fills`, { side: 'buy', shares: 1, price: '10.0000', filledOn: '2026-11-10' }]],
     ['a pending confirm', (c) => ['POST', `/pending/${c.pendingId}/confirm`, {}]],
     ['a recalculation', (c) => ['POST', `/runs/${c.id}/recalc`]],
-    ['a pool edit', (c) => ['POST', `/runs/${c.id}/pool`, { amountCents: 2_000_000 }]],
+    ['a pool edit', (c) => ['POST', `/runs/${c.id}/pool`, { amountCents: 2_000_000, fromPoolCents: 1_000_000 }]],
     ['an order cancel', (c) => ['POST', `/runs/${c.id}/orders/${c.orderId}/cancel`, { reason: 'other' }]],
   ]
 

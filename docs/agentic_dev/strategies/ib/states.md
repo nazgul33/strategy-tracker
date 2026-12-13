@@ -35,7 +35,7 @@ A paused or held run's plan is blocked `paused` ([plan blocked](states-plan.md#p
 - Code: `apps/server/src/domain/ib/runs.ts` (`setIbStatus`), `apps/server/src/db/repos-ib.ts` (`create`, `updateStatus`), `apps/server/src/domain/ib/split-hold.ts` (`pauseForSplit`, `releaseExplainedHold`), `apps/server/src/domain/ib/corrections.ts` (`releaseSplitHold`), `apps/server/src/domain/run-transitions.ts` (`RUN_TRANSITIONS`), `apps/server/src/db/schema-ib.ts` (`holdReason`)
 
 ## Cycle
-An `ib_cycles` row is frozen when it opens (pool, surplus, N, volatility, the opening reverse values), but for its fee rate, which a settings save rewrites while it is the latest ([fee rate](engine.md#each-cycle-carries-its-own-fee-rate)). Its state is worked out: the replay of the latest cycle to the order day (`ensureCycle`) and the cycle's newest `ib_settles` record (`beginWrite`'s `ended`). Only the latest cycle takes writes, and nothing of an ended one changes ([the lock](writes.md#the-lock-beginwrite-and-landing)).
+An `ib_cycles` row is frozen when it opens (pool, surplus, N, volatility, the opening reverse values), but for its fee rate, which a settings save rewrites while it is the latest and has not ended ([fee rate](engine.md#each-cycle-carries-its-own-fee-rate)). Its state is worked out: the replay of the latest cycle to the order day (`ensureCycle`) and the cycle's newest `ib_settles` record (`beginWrite`'s `ended`). Only the latest cycle takes writes, and nothing of an ended one changes ([the lock](writes.md#the-lock-beginwrite-and-landing)).
 
 ```mermaid
 stateDiagram-v2
@@ -70,6 +70,21 @@ Data written before the settle records ends as `ensureCycle` always did: open st
 Every IB read of a run whose answer the owner sees opens the next cycle first, as a write would (`openedParts`; except one starting after a closed run's close date, [a closed run as a record](closed-run.md#a-closed-run-as-a-record)): the run lock is taken, the run is read again under it and `ensureCycle` runs. The pending list's closed-cycle check reads the pure `nextCycleAt` view and writes nothing. The reads are the cycle view's three routes, the log check, `GET /api/ib/runs/:id/pending`, Telegram `/status` and the early line of `/orders` and the dashboard; each run is read under its own lock, one after the other. Opening is a deterministic freeze of the stored entries (the replay finds the latest cycle ended on booked entries, not on an assumption), so whichever reader comes first writes the row a write would have written, and a fill booked later lands in the new cycle either way. A failed open is logged (`ib read could not open the next cycle:` with the run id) and the read answers the unopened parts; the next read tries again. The simulator and the candle job's pre-checks open nothing (the demo seed's checks read through the routes above, so they open as any reader does).
 - Code: `apps/server/src/domain/ib/cycles.ts` (`ensureCycle`, `nextCycleAt`, `endsOnAssumption`, `waitingClose`, `nextCycle`), `apps/server/src/domain/ib/read-open.ts` (`openedParts`), `apps/server/src/domain/ib/entry.ts` (`beginWrite`, `landing`, `latestEnded`), `apps/server/src/domain/ib/cycle-end.ts` (`guardCycleEnd`, `closingOf`), `apps/server/src/db/repos-ib.ts` (`create`, `open`)
 
+The Cycles tab reads the same states from the replay, not from "the latest cycle is open" ([the cycle view](cycle-view.md#get-apiibrunsidcycles)): a cycle with a next one has ended; the latest has ended when the replay to the order day finds it ended on a morning that does not rest on an assumption (so an ended-no-funds cycle and a closed run's sold-out cycle are ended, and a cycle that waits on an unanswered split is not). A cycle that an accepted write ended before its end morning (the order day has not reached M, so the replay sees no end) is ended too, read from its newest settle record (`cycleList`'s `lockedLatest`, dated its last fill).
+
+A settings save never writes onto an ended cycle: when the latest cycle has ended (`endedNow`: the replay finds it ended with no funds for the next, or its newest settle record says an accepted write ended it) the save changes the run's values only, so the cycle keeps its fee rate and its reverse rows ([fee rate](engine.md#each-cycle-carries-its-own-fee-rate)).
+- Code: `apps/server/src/domain/ib/view-cycles.ts` (`cycleViewOf`), `apps/server/src/domain/ib/entry.ts` (`endedNow`), `apps/server/src/domain/ib/runs.ts` (`updateIbSettings`), `apps/server/src/db/repos-ib.ts` (`updateSettings`), `apps/server/src/http/routes/ib-cycles.ts` (`ibCyclesRouter`)
+- Tests: `apps/server/test/ib-cycle-view-ended.test.ts`, `apps/server/test/http-ib-settings-ended-cycle.test.ts`
+
+## The two not-enough-cash thresholds
+Two different shortages carry similar words and are not the same rule; neither is changed by the owner's corrections:
+- `no-funds` (the cycle level): the next cycle's pool, in cents, is below the run's N (`nextCycle`: `poolCents < run.splits`, the pool being the reserve, or the run's pool when that is smaller and the run does not compound). The cycle does not open, the plan is blocked `no-funds` ([plan blocked](states-plan.md#plan-blocked)), and the owner is told once ([the 04:30 job](morning.md#no-funds-is-told-once)). The reserve is under N cents (N is at most 40), so no deposit, cash correction or pool setting funds it, and a cycle opened on so little could never buy a share. The only way out is to close the run and start a new one. A settings save that changes N while the run is in this state is therefore refused: 409 `ib-run-no-funds` (en/ko `ibErr.ib-run-no-funds`), nothing is written, the other fields of the body included; a body that carries the stored N, or leaves it out, saves as usual (`updateIbSettings`, `endedNoFunds`). A cycle ended by an accepted write whose end morning is not reached yet is not a no-funds run, so N may change then.
+- `no-cash` (the day level, a warning of an open cycle): the cash of the morning's books does not cover one share at the buy price with its fee (`normalDay`), so the day carries no buy order and the warning `ib-warn-no-cash`. The cycle stays open.
+
+The first is about whether a cycle exists; the second about whether one day can buy.
+- Code: `apps/server/src/domain/ib/cycles.ts` (`nextCycle`), `apps/server/src/domain/ib/entry.ts` (`endedNoFunds`), `apps/server/src/domain/ib/runs.ts` (`updateIbSettings`), `packages/strategies/src/ib/orders.ts` (`normalDay`)
+- Tests: `apps/server/test/ib-cycles.test.ts`, `apps/server/test/http-ib-settings-ended-cycle.test.ts`, `apps/web/src/errortextClosed.test.ts`
+
 ## No cycle opens on an assumption
 When the latest cycle looks ended but that end rests on an unanswered split (one dated before the end morning, or one dated on it that takes the last shares), the run waits (`blocked: 'unsettled'`, `ensureCycle`'s `waiting`) and the first pass that finds it logs a skipped day. The run also waits while, before the end morning, the latest cycle has an open assumed day, the day that is not counted yet, or an early take-profit's fill (the last clause cannot change the answer for a real caller: an early day is the day not counted yet, the order day or a `no-close` day, which is an open day). The next cycle's pool comes from booked fills only (`endsOnAssumption`; the ended cycle's books count the `split` or `manual` answer dated on the end morning when it held shares before it: [splits.md](splits.md#a-correction-dated-the-end-morning)).
 
@@ -99,10 +114,8 @@ stateDiagram-v2
   normal --> reverse: T above threshold, or close below line
   reverse --> reverse: a stay condition holds, day + 1
   reverse --> normal: no stay condition holds
-  normal --> fb: no share and no sell yet
-  reverse --> fb: no share and no sell yet
-  normal --> ce: no share after a sell
-  reverse --> ce: no share after a sell
+  normal --> ce: no share after a sale
+  reverse --> ce: no share after a sale
   fb --> held: a hold covers the morning
   normal --> held: a hold covers the morning
   reverse --> held: a hold covers the morning
@@ -120,9 +133,9 @@ stateDiagram-v2
 | normal | `reverse` (day 1, `reverseReason` `t` or `price`) | shares held and T above the morning's threshold, or the price trigger applies and the last close is below the line ([entry](engine.md#reverse-mode-entry-stay-and-exit), [threshold](reverse.md#the-cycles-schedule)) | `cmpTenths`, `reverseExitAbove` |
 | `reverse` | `reverse` (day + 1) | one of the three stay conditions holds, or there is no last close | `ibReplay` |
 | `reverse` | `first-half` or `second-half` | no stay condition holds | `ibReplay` |
-| any | `first-buy` | no share and no sell yet (a split took the last share): mode back to normal | `ibReplay` |
+| (cycle opens), `held` | `first-buy` | before the first buy only: no share has been bought yet, so the mode is normal | `ibReplay` |
 | any | `held` | a hold covers the morning: the mode test is skipped and the mode kept ([hold](states-more.md#hold)) | `ibReplay` |
-| any | `cycle-ended` | no share after a sell: the walk stops ([cycle](#cycle)) | `ibReplay` |
+| any | `cycle-ended` | no share after a sale (a sell fill, or a `split` or `manual` correction that takes the last shares: [the books walk](engine.md#the-books-walk-and-the-order-of-a-days-events)): the walk stops ([cycle](#cycle)) | `ibReplay` |
 - Code: `packages/strategies/src/ib/replay.ts` (`ibReplay`), `packages/strategies/src/ib/types.ts` (`IbDayKind`, `IbMode`), `packages/strategies/src/ib/math.ts` (`cmpTenths`, `reverseExitAbove`), `packages/strategies/src/ib/reverse.ts` (`reverseAboveOn`, `reverseOnPriceOn`)
 
 ## Day

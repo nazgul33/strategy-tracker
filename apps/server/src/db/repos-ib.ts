@@ -7,6 +7,7 @@ import type { Db, DbOrTx } from './db-type'
 import { normTicker } from './repos-bars'
 import { isDuplicateKey } from './duplicate-key'
 import { getIbPendingRepo } from './repos-ib-pending'
+import { rebookFills } from './repos-ib-rebook'
 import { getIbSettleRepos, writeClosing } from './repos-ib-settle'
 import { getIbReverseRepo, rewriteReverseChanges } from './repos-ib-reverse'
 import { getIbVisionReviewRepo } from './repos-ib-vision'
@@ -82,7 +83,7 @@ export function getIbRepos(db: Db): IbRepos {
         }).where(eq(s.ibRuns.runId, id))
       })
     },
-    async updateSettings(id, v, costPpm, rewrite) {
+    async updateSettings(id, v, costPpm, rewrite, latestEnded = false) {
       if (rewrite !== undefined && rewrite.runId !== id) throw new Error(`ib reverse rewrite for run ${rewrite.runId} was given with the settings of run ${id}`)
       await db.transaction(async (tx) => {
         const has = await tx.select({ runId: s.ibRuns.runId }).from(s.ibRuns).where(eq(s.ibRuns.runId, id))
@@ -94,9 +95,9 @@ export function getIbRepos(db: Db): IbRepos {
           ...(v.reverseAboveTenths === undefined ? {} : { reverseAboveTenths: v.reverseAboveTenths }),
           ...(v.reverseOnPrice === undefined ? {} : { reverseOnPrice: v.reverseOnPrice }),
         }).where(eq(s.ibRuns.runId, id))
-        await tx.update(s.strategyRuns).set({ costPpm }).where(eq(s.strategyRuns.id, id))
+        if (costPpm !== undefined) await tx.update(s.strategyRuns).set({ costPpm }).where(eq(s.strategyRuns.id, id))
         const latest = await tx.select({ id: s.ibCycles.id }).from(s.ibCycles).where(eq(s.ibCycles.runId, id)).orderBy(desc(s.ibCycles.seq)).limit(1)
-        if (latest[0]) await tx.update(s.ibCycles).set({ costPpm }).where(eq(s.ibCycles.id, latest[0].id))
+        if (costPpm !== undefined && !latestEnded && latest[0]) await tx.update(s.ibCycles).set({ costPpm }).where(eq(s.ibCycles.id, latest[0].id))
         if (rewrite !== undefined) await rewriteReverseChanges(tx, id, rewrite)
       })
     },
@@ -125,6 +126,17 @@ export function getIbRepos(db: Db): IbRepos {
     async insert(f, closing) {
       return inTransaction(db, closing, f.runId, async (q) => (await q.insert(s.ibFills).values(f))[0].insertId)
     },
+    async insertMany(runId, fs, closing) {
+      return db.transaction(async (tx) => {
+        const ids: number[] = []
+        for (const f of fs) {
+          if (f.runId !== runId) throw new Error(`insertMany: fill.runId ${f.runId} differs from runId ${runId}`)
+          ids.push((await tx.insert(s.ibFills).values(f))[0].insertId)
+        }
+        if (closing !== undefined) await writeClosing(tx, runId, closing)
+        return ids
+      })
+    },
     async update(runId, id, p, closing) {
       await inTransaction(db, closing, runId, async (q) => {
         await q.update(s.ibFills)
@@ -140,6 +152,7 @@ export function getIbRepos(db: Db): IbRepos {
     async deleteById(runId, id, closing) {
       await inTransaction(db, closing, runId, async (q) => { await q.delete(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId))) })
     },
+    async rebook(runId, plan) { return rebookFills(db, runId, plan) },
   } satisfies IbFillRepo
 
   const ibCorrectionRepo = {

@@ -10,7 +10,8 @@ import type { FetchCalls } from './fetchStub';
 import { IB_RUN, IB_SETTINGS } from './ib';
 
 export const ENTERS: IbSettingsCheckDto = { flip: 'enters', deferrable: true, date: '2026-12-09', t: '17.500', reverseDay: 0, aboveTenths: 174 };
-export const BASE_BODY = { ...IB_SETTINGS, costPpm: 700 };
+/** What a save of an untouched form carries: nothing, since only the fields the owner changed are sent. */
+export const BASE_BODY = {};
 
 export const withThreshold = (tenths: number | null): IbRunDto => ({ ...IB_RUN, settings: { ...IB_SETTINGS, reverseAboveTenths: tenths } });
 

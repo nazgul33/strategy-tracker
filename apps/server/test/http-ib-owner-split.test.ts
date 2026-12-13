@@ -111,7 +111,7 @@ describe('IB split entered by hand', () => {
     expect(await enter(s, id, { effectiveOn: DAY, ratioNum: 1, ratioDen: 2 })).toEqual(refused('ib-negative-shares'))
     // 10 shares become 8, the sell of 8 ends the cycle on the morning of 2026-12-10, and a fill is dated that day
     expect((await fill(s, id, 'buy', 1, '2026-12-10')).status).toBe(201)
-    expect(await enter(s, id, { effectiveOn: DAY, ratioNum: 4, ratioDen: 5 })).toEqual(refused('ib-fill-after-cycle-end'))
+    expect(await enter(s, id, { effectiveOn: DAY, ratioNum: 4, ratioDen: 5 })).toMatchObject(refused('ib-fill-after-cycle-end'))
     expect(s.f.priceSplits).toEqual([])
     expect(s.f.ib.corrections).toHaveLength(0)
     expect((await books(s, id)).shares).toBe(3)

@@ -10,7 +10,8 @@ const snapshot = (s: IbSetup) => structuredClone({ fills: s.f.ib.fills, cycles: 
 const post = (s: IbSetup, id: number, body: unknown) => s.req('POST', `/api/ib/runs/${id}/fills`, body)
 /** The sell-out of 4 on 12-08 with the owner's acceptance of the cycle end: the token the 409 names. */
 const sellOutAccepted = (s: IbSetup, id: number) => acceptEnd((a) => post(s, id, { ...fill('sell', 4, '120', '2026-12-08'), ...a }))
-const REFUSED = { status: 422, body: { error: 'ib-fill-after-cycle-end' } }
+/** `movable`: a typed fill's add, edit or delete says whether `rebookLater` can move the later fills; other writes do not. */
+const refusedWith = (later: number[], movable?: boolean) => ({ status: 422, body: { error: 'ib-fill-after-cycle-end', endsOn: '2026-12-09', later, ...(movable === undefined ? {} : { movable }) } })
 
 async function newRun() {
   const s = await ibSetup(WED_AM)
@@ -24,9 +25,9 @@ describe('a fill change that would end the cycle before a booked fill', () => {
     const { s, id } = await newRun()
     await post(s, id, fill('buy', 4, '110', '2026-12-07'))
     const sell = (await post(s, id, fill('sell', 3, '120', '2026-12-08'))).body.id
-    await post(s, id, fill('buy', 2, '100', '2026-12-09'))
+    const wed = (await post(s, id, fill('buy', 2, '100', '2026-12-09'))).body.id
     const before = snapshot(s)
-    expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 4, '120', '2026-12-08'))).toEqual(REFUSED)
+    expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 4, '120', '2026-12-08'))).toEqual(refusedWith([wed], true))
     expect(snapshot(s)).toEqual(before)
     expect(s.f.ib.cycles).toHaveLength(1)
     const detail = await s.req('GET', `/api/ib/runs/${id}`)
@@ -39,7 +40,7 @@ describe('a fill change that would end the cycle before a booked fill', () => {
     await post(s, id, fill('buy', 4, '110', '2026-12-07'))
     const wed = (await post(s, id, fill('buy', 2, '100', '2026-12-09'))).body.id
     const before = snapshot(s)
-    expect(await post(s, id, fill('sell', 4, '120', '2026-12-08'))).toEqual(REFUSED)
+    expect(await post(s, id, fill('sell', 4, '120', '2026-12-08'))).toEqual(refusedWith([wed], true))
     expect(snapshot(s)).toEqual(before)
 
     expect((await s.req('DELETE', `/api/ib/runs/${id}/fills/${wed}`)).status).toBe(204)
@@ -56,9 +57,9 @@ describe('a fill change that would end the cycle before a booked fill', () => {
     const first = (await post(s, id, fill('buy', 4, '110', '2026-12-07'))).body.id
     const extra = (await post(s, id, fill('buy', 1, '110', '2026-12-07'))).body.id
     await post(s, id, fill('sell', 4, '120', '2026-12-08'))
-    await post(s, id, fill('buy', 2, '100', '2026-12-09'))
+    const wed = (await post(s, id, fill('buy', 2, '100', '2026-12-09'))).body.id
     const before = snapshot(s)
-    expect(await s.req('DELETE', `/api/ib/runs/${id}/fills/${extra}`)).toEqual(REFUSED)
+    expect(await s.req('DELETE', `/api/ib/runs/${id}/fills/${extra}`)).toEqual(refusedWith([wed], true))
     expect(await s.req('DELETE', `/api/ib/runs/${id}/fills/${first}`)).toEqual({ status: 422, body: { error: 'ib-negative-shares' } })
     expect(snapshot(s)).toEqual(before)
   })
@@ -67,11 +68,11 @@ describe('a fill change that would end the cycle before a booked fill', () => {
     const { s, id } = await newRun()
     await post(s, id, fill('buy', 4, '110', '2026-12-07'))
     await post(s, id, fill('sell', 3, '120', '2026-12-08'))
-    await post(s, id, fill('buy', 2, '100', '2026-12-09'))
+    const wed = (await post(s, id, fill('buy', 2, '100', '2026-12-09'))).body.id
     await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 })
     const before = snapshot(s)
     const body = { kind: 'manual', effectiveOn: '2026-12-08', shares: 3, avgPrice: '110' }
-    expect(await s.req('POST', `/api/ib/runs/${id}/corrections`, body)).toEqual(REFUSED)
+    expect(await s.req('POST', `/api/ib/runs/${id}/corrections`, body)).toEqual(refusedWith([wed]))
     expect(snapshot(s)).toEqual(before)
   })
 

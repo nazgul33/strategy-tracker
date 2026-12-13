@@ -28,7 +28,8 @@ export function ibCyclesRouter(deps: HttpDeps): Hono {
   r.get('/runs/:id/cycles', async (c) => {
     const read = await partsOf(c.req.param('id'))
     if (!read) return c.json(NOT_FOUND, 404)
-    return c.json(jsonBig(cycleList(read.parts, await deps.repos.ibDayLogRepo.listLight(read.run.id))))
+    const record = await deps.repos.ibSettleRepo.latestForCycle(read.run.id, read.parts.cycles.at(-1)!.id)
+    return c.json(jsonBig(cycleList(read.parts, await deps.repos.ibDayLogRepo.listLight(read.run.id), record?.endedCycle === true)))
   })
 
   r.get('/runs/:id/cycles/:seq/days', async (c) => {

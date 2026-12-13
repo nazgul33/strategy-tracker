@@ -55,12 +55,20 @@ describe('IbSettingsModal reverse threshold', () => {
 
   it('an unchanged threshold field on an active run: check then save, neither body with the key', async () => {
     await mount(withThreshold(174));
+    await type('ibVolatilityInput', '25');
     await press('Save');
     expect(calls.map((c) => c.url)).toEqual(['/api/ib/runs/5/settings/check', '/api/ib/runs/5/settings']);
     for (const c of calls) {
-      expect(c.body).toEqual({ ...BASE_BODY });
+      expect(c.body).toEqual({ volatilityPpm: 250_000 });
       expect('reverseAboveTenths' in (c.body as object)).toBe(false);
     }
+  });
+
+  it('an untouched form posts nothing, neither a check nor a save', async () => {
+    await mount(withThreshold(174));
+    await press('Save');
+    expect(calls).toHaveLength(0);
+    expect(alertText()).toBe(lookup('en', 'settingsUnchanged'));
   });
 
   it('a fee-rate change alone on an active run whose check answers flip "enters": the question is shown', async () => {
