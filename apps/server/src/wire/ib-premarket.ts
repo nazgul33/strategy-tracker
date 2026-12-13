@@ -1,4 +1,4 @@
-import type { Lang } from '@st/telegram/i18n'
+import { langOf, type Lang } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { storeReference } from '../domain/ib/reference-price'
 import { ibNowOf, nyNowOf, orderDay } from '../domain/ib/order-day'
@@ -55,7 +55,7 @@ export async function finalizeReference(deps: DayDeps, ticker: string, runs: rea
     const stored = await storeReference(deps, ticker, nyNowOf(deps).today)
     if (stored === null || !stored.storedNow) return 0
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
-    const env = { repos: deps.repos, today: deps.today, now: deps.now, notify, lang: deps.digestLang }
+    const env = { repos: deps.repos, today: deps.today, now: deps.now, notify, lang: langOf(deps.digestLang) }
     // A run a pre-market jump holds is paused before any replacement is sent: only the others are replaced.
     const held = await holdSplitJumps(env, ticker, runs)
     await noticePremarketFraction(env, ticker, runs, nyNowOf(deps).today)

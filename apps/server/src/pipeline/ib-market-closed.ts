@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/calendar'
-import { t } from '@st/telegram/i18n'
+import { langOf, t } from '@st/telegram/i18n'
 import type { DayDeps } from './day'
 import { noticeOnce } from './ib-morning-state'
 import { notifyDay } from './notify'
@@ -19,7 +19,7 @@ export async function marketClosedToday(deps: DayDeps, today: ISODate, tell: boo
   }
   if (remoteOpen !== false) return false
   if (tell && noticeOnce(deps.repos, `market-closed|${today}`, today)) {
-    await notifyDay(deps, null, t('ib-market-closed', deps.digestLang, { date: today }), 'ib-market-closed')
+    await notifyDay(deps, null, t('ib-market-closed', langOf(deps.digestLang), { date: today }), 'ib-market-closed')
   }
   return true
 }

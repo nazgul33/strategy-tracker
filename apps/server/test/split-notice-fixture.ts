@@ -1,5 +1,6 @@
 import { spyOn } from 'bun:test'
 import type { ISODate } from '@st/calendar'
+import type { LangSource } from '@st/telegram/i18n'
 import type { IbCycleRepo } from '../src/domain/ib/repo-types'
 import { SPLIT_HOLD_FROM, type RunSplitAnswerRow, type SplitAnswerKind } from '../src/domain/run-split-types'
 import { SPLIT_CALENDAR_READ_AT } from '../src/domain/split-calendar-read'
@@ -19,7 +20,7 @@ export const RUNS_UNKNOWN = 'The runs on this ticker could not be listed. An Inf
 
 interface Corr { id: number; kind: 'split' | 'manual' | 'none' | 'cash'; effectiveOn: string; ratioNum?: number; ratioDen?: number }
 export interface Opts {
-  mr?: Run[]; vr?: Run[]; ib?: Run[]; chats?: string[]; lang?: 'en' | 'ko'; failList?: 'mr' | 'vr' | 'ib'; failSend?: boolean
+  mr?: Run[]; vr?: Run[]; ib?: Run[]; chats?: string[]; lang?: LangSource; failList?: 'mr' | 'vr' | 'ib'; failSend?: boolean
   /** The corrections of an IB run, by run id; `failCorrections` names the run whose read throws. */
   corrections?: Record<number, Corr[]>; failCorrections?: number
   /** The start day of the latest cycle of an IB run, by run id (or `'fail'`: the read throws); a run not named has no cycle. */

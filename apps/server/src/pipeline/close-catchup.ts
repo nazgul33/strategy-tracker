@@ -1,5 +1,5 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
-import { t } from '@st/telegram/i18n'
+import { langOf, t } from '@st/telegram/i18n'
 import { fetchClose } from './close'
 import { coveredTickers, missingDays, missingRun, NAMED_RUN, tradingDaysEnding, type CoveredTicker, type LiveRepos } from './close-tickers'
 import type { DayDeps } from './day'
@@ -44,7 +44,7 @@ async function judged(deps: DayDeps, c: CoveredTicker, prev: ISODate, stored: IS
   const since = newest ?? c.since
   if (since === null) return {}
   const code = newest === null ? 'closes-gave-up-new' : 'closes-gave-up'
-  return { gaveUp: { key: `closes-gave-up|${c.ticker}|${since}`, text: t(code, deps.digestLang, { ticker: c.ticker, date: since }) } }
+  return { gaveUp: { key: `closes-gave-up|${c.ticker}|${since}`, text: t(code, langOf(deps.digestLang), { ticker: c.ticker, date: since }) } }
 }
 
 /**
@@ -78,7 +78,7 @@ export async function catchUpCloses(deps: DayDeps, today: ISODate): Promise<void
     // the list line and the final lines share this try: broadcastNotice never rejects (apps/server/src/wire/broadcast.ts)
     if (named.length > 0) {
       const list = named.map((m) => `${m.ticker} ${m.days.join(', ')}`).join('; ')
-      await notifyDay(deps, null, t('closes-missing-morning', deps.digestLang, { list }), 'closes-missing')
+      await notifyDay(deps, null, t('closes-missing-morning', langOf(deps.digestLang), { list }), 'closes-missing')
     }
     for (const g of gaveUp) if (noticeOnce(deps.repos, g.key)) await notifyDay(deps, null, g.text, 'closes-gave-up')
   } catch (e) {

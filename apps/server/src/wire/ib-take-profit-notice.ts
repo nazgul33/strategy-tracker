@@ -1,6 +1,7 @@
 import type { ISODate } from '@st/core'
 import type { IbSeen } from '@st/strategies/infinite-buying'
 import { renderIbTakeProfit, renderIbTakeProfitWithdrawn, type IbTakeProfitSeenBy, type IbTakeProfitView } from '@st/telegram/ib'
+import { langOf } from '@st/telegram/i18n'
 import { assumption, isSettled, type IbAssumption } from '../domain/ib/assumed'
 import { closeBefore } from '../domain/ib/candle-check'
 import { dayPrices, judgeDay } from '../domain/ib/day-judgement'
@@ -115,7 +116,7 @@ async function withdrawalsLocked(deps: DayDeps, run: IbRunRow, dates: readonly I
     if (judgement?.outcome === 'filled') continue
     const tp = orders?.find((o) => o.kind === TAKE_PROFIT && o.type === 'limit' && o.price !== null)
     if (tp === undefined || tp.price === null) continue
-    const text = renderIbTakeProfitWithdrawn({ name: run.name, ticker: run.ticker, price: tp.price, date, today: date === now.today }, deps.digestLang)
+    const text = renderIbTakeProfitWithdrawn({ name: run.name, ticker: run.ticker, price: tp.price, date, today: date === now.today }, langOf(deps.digestLang))
     await ibDayNoticeRepo.remove(run.id, date, TAKE_PROFIT)
     lines.push({ date, text })
   }
@@ -175,7 +176,7 @@ async function decideRun(deps: DayDeps, run: IbRunRow, today: ISODate, order: IS
   const found = await toldOf(parts, deps.repos, today, a)
   if (found === null) return { withdrawn, line: null }
   await ibDayNoticeRepo.put(run.id, today, TAKE_PROFIT)
-  return { withdrawn, line: renderIbTakeProfit({ ...found, name: run.name, ticker: run.ticker, date: today }, deps.digestLang) }
+  return { withdrawn, line: renderIbTakeProfit({ ...found, name: run.name, ticker: run.ticker, date: today }, langOf(deps.digestLang)) }
 }
 
 /**

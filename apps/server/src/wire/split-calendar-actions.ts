@@ -1,10 +1,10 @@
-import { t, type Lang } from '@st/telegram/i18n'
+import { langOf, t, type Lang, type LangSource } from '@st/telegram/i18n'
 import type { RefusalAnswer } from '../pipeline/split-calendar-refusal'
 
 export interface SplitCalendarActionDeps {
   answer: (token: string, kind: 'accept' | 'keep') => Promise<RefusalAnswer>
   send: (chatId: string, text: string) => Promise<void>
-  lang: Lang
+  lang: LangSource
 }
 
 const PRESS = /^sc:([ak]):([0-9a-f]{12})$/
@@ -37,11 +37,11 @@ export function makeSplitCalendarActions(deps: SplitCalendarActionDeps): { onSpl
       const m = PRESS.exec(cbData)
       if (m === null) return
       try {
-        await deps.send(chatId, replyOf(await deps.answer(m[2]!, m[1] === 'a' ? 'accept' : 'keep'), deps.lang))
+        await deps.send(chatId, replyOf(await deps.answer(m[2]!, m[1] === 'a' ? 'accept' : 'keep'), langOf(deps.lang)))
       } catch (e) {
         console.error('[split-calendar] answer failed:', String(e))
         try {
-          await deps.send(chatId, t('calendar-refusal-failed', deps.lang))
+          await deps.send(chatId, t('calendar-refusal-failed', langOf(deps.lang)))
         } catch (e2) {
           console.error('[split-calendar] the failure reply failed:', String(e2))
         }

@@ -1,5 +1,6 @@
 import type { ISODate } from '@st/calendar'
 import { renderIbWaitingAfterCandles } from '@st/telegram/ib'
+import { langOf } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { assumedLinesOf } from '../domain/ib/day-log'
 import { isSettled } from '../domain/ib/assumed'
@@ -47,7 +48,8 @@ async function tellWaiting(run: IbRunRow, deps: DayDeps, read: IbSendDeps, dates
   if (plan === null || !gainedSale(plan, dates, daily) || (await ibDayNoticeRepo.has(run.id, plan.date, WAITING))) return false
   if (!stillCurrent()) return false
   const view = { runId: run.id, name: run.name, ticker: run.ticker, date: plan.date, ...assumedLinesOf(plan) }
-  const text = ibOrdersNotice(run.id, renderIbWaitingAfterCandles(view, deps.digestLang), plan, deps.digestLang)
+  const lang = langOf(deps.digestLang)
+  const text = ibOrdersNotice(run.id, renderIbWaitingAfterCandles(view, lang), plan, lang)
   const { recorded } = await notifyDay(deps, run.id, text, 'ib-waiting')
   if (recorded < 1) return false
   await withRunLock(run.id, () => ibDayNoticeRepo.put(run.id, plan.date, WAITING))
@@ -94,7 +96,7 @@ export async function resendAfterCandles(
       try {
         const own = dates.get(normTicker(run.ticker))!
         if (daily && !(await touchesUnsettled(run, deps, read, own))) continue
-        if ((await sendChangedOrders(run, deps.digestLang, { ...read, notify }, { onlyReplace: true })) !== null) done++
+        if ((await sendChangedOrders(run, langOf(deps.digestLang), { ...read, notify }, { onlyReplace: true })) !== null) done++
         else if (await tellWaiting(run, deps, read, own, stillCurrent, daily)) done++
       } catch (e) {
         console.error('[ib-after-candles] run failed:', { runId: run.id }, String(e))

@@ -1,5 +1,6 @@
 import type { ISODate } from '@st/calendar'
 import { renderIbPausedDay, renderIbSplitHold } from '@st/telegram/ib'
+import { langOf } from '@st/telegram/i18n'
 import { dayDelivery, provisionalOnly } from '../domain/ib/delivery'
 import { ibNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
@@ -20,11 +21,12 @@ import { notifyDay } from './notify'
 export async function sendAgain(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<IbOutcome> {
   const { repos } = deps
   if (run.status !== 'active' || !(await dayDelivery(repos.ibDayLogRepo, run.id, today)).retry) return 'nothing'
-  const fresh = await resendIfChanged(run, deps.digestLang, { repos, ...ibNowOf(deps) }, { undelivered: true })
+  const lang = langOf(deps.digestLang)
+  const fresh = await resendIfChanged(run, lang, { repos, ...ibNowOf(deps) }, { undelivered: true })
   if (fresh === null) return 'nothing'
   try {
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
-    const { delivery } = await sendIbOrders(notify, repos.ibDayLogRepo, run.id, fresh, fresh.plan, deps.digestLang)
+    const { delivery } = await sendIbOrders(notify, repos.ibDayLogRepo, run.id, fresh, fresh.plan, lang)
     return delivery === 'none' ? 'failed' : 'sent'
   } finally {
     fresh.turn.done()
@@ -36,7 +38,7 @@ export async function holdForJump(deps: DayDeps, id: number, today: ISODate, blo
   const held = await pauseForJump(deps.repos, id, today, block)
   if (!held) return 'nothing'
   const provisional = await provisionalOnly(deps.repos.ibDayLogRepo, id, today)
-  await notifyDay(deps, id, renderIbSplitHold({ ...held.view, provisional }, deps.digestLang), 'ib-split')
+  await notifyDay(deps, id, renderIbSplitHold({ ...held.view, provisional }, langOf(deps.digestLang)), 'ib-split')
   return 'paused'
 }
 
@@ -54,7 +56,7 @@ export async function pausedDay(deps: DayDeps, id: number, today: ISODate): Prom
   })
   if (line === null) return 'nothing'
   if (line.days > 0) {
-    await notifyDay(deps, id, renderIbPausedDay({ name: line.run.name, ticker: line.run.ticker, days: line.days }, deps.digestLang), 'ib-paused')
+    await notifyDay(deps, id, renderIbPausedDay({ name: line.run.name, ticker: line.run.ticker, days: line.days }, langOf(deps.digestLang)), 'ib-paused')
   }
   return 'paused'
 }

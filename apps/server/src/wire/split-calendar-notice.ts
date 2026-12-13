@@ -1,5 +1,6 @@
 import type { ISODate } from '@st/calendar'
-import { t } from '@st/telegram/i18n'
+import { langOf, t } from '@st/telegram/i18n'
+import type { Lang } from '@st/telegram/i18n'
 import { runList } from '@st/telegram/splits'
 import { normTicker } from '../db/repos-bars'
 import { simBarTickers } from '../domain/bar-tickers'
@@ -57,27 +58,27 @@ async function holdFromOf(settings: { getAll(): Promise<Record<string, string>> 
 }
 
 // The runs on a ticker as the split notice lists them; nothing when they could not be read (no claim either way).
-function runsText(runs: Runs | null, ticker: string, lang: DayDeps['digestLang']): string {
+function runsText(runs: Runs | null, ticker: string, lang: Lang): string {
   if (runs === null) return ''
   const on = runs.byTicker.get(normTicker(ticker)) ?? []
   return on.length > 0 ? t('calendar-runs', lang, { list: runList(on) }) : t('split-recorded-none', lang)
 }
 
 // The gone message; with runs the read's sender sent on the ticker it adds that their orders were sent.
-function goneText(row: SplitCalendarRow, sent: SentByTicker, lang: DayDeps['digestLang']): string {
+function goneText(row: SplitCalendarRow, sent: SentByTicker, lang: Lang): string {
   const text = t('calendar-split-gone', lang, { ticker: row.ticker, date: row.effectiveOn })
   const runs = sent.get(normTicker(row.ticker))
   return runs !== undefined && runs.length > 0 ? `${text} ${t('calendar-gone-sent', lang, { list: runList([...runs]) })}` : text
 }
 
 // The mean reversion and VR runs an entry will hold on its day (a readable ratio or not): the ones created before it, when `splitHoldFrom` is stored and not after the day.
-function heldText(row: SplitCalendarRow, runs: Runs | null, holdFrom: string | null, lang: DayDeps['digestLang']): string {
+function heldText(row: SplitCalendarRow, runs: Runs | null, holdFrom: string | null, lang: Lang): string {
   if (runs === null || holdFrom === null || holdFrom > row.effectiveOn) return ''
   const held = (runs.holdable.get(normTicker(row.ticker)) ?? []).filter((r) => r.created < row.effectiveOn)
   return held.length === 0 ? '' : t('calendar-held', lang, { date: row.effectiveOn, list: runList(held) })
 }
 
-function upcomingText(row: SplitCalendarRow, runs: Runs | null, holdFrom: string | null, lang: DayDeps['digestLang']): string {
+function upcomingText(row: SplitCalendarRow, runs: Runs | null, holdFrom: string | null, lang: Lang): string {
   const runText = runsText(runs, row.ticker, lang)
   const runsLine = `${runText} ${heldText(row, runs, holdFrom, lang)}`
   const text = row.numerator !== null && row.denominator !== null
@@ -108,7 +109,6 @@ export async function notifySplitCalendar(deps: DayDeps, today: ISODate, sent: S
     const gone = rows.filter((r) => isGone(r) && r.dismissedAt === null && r.announcedAt !== null && r.goneToldAt === null)
     if (upcoming.length + gone.length === 0) return 0
 
-    const lang = deps.digestLang
     const runs = await runsByTicker(deps)
     const holdFrom = await holdFromOf(calendar.settings)
     const tell = async (row: SplitCalendarRow, text: string, what: 'announced' | 'goneTold') => {
@@ -124,8 +124,8 @@ export async function notifySplitCalendar(deps: DayDeps, today: ISODate, sent: S
         console.error('[split-calendar] notice failed:', row.ticker, row.effectiveOn, String(e))
       }
     }
-    for (const row of upcoming) await tell(row, upcomingText(row, runs, holdFrom, lang), 'announced')
-    for (const row of gone) await tell(row, goneText(row, sent, lang), 'goneTold')
+    for (const row of upcoming) await tell(row, upcomingText(row, runs, holdFrom, langOf(deps.digestLang)), 'announced')
+    for (const row of gone) await tell(row, goneText(row, sent, langOf(deps.digestLang)), 'goneTold')
   } catch (e) {
     console.error('[split-calendar] notice failed:', String(e))
   }

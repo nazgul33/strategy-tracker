@@ -63,9 +63,8 @@ async function main(): Promise<void> {
     env: { visionBaseUrl: env.visionBaseUrl, visionModel: env.visionModel, visionApiKey: env.visionApiKey, digestLang: env.digestLang },
   })
   await live.refresh()
-  // The language the bot and the jobs are built with at start, by the one rule; the vision values are read through `live.vision` on every screenshot.
+  // Nothing is copied at start: the language is read through `live.lang` at every message and the vision values through `live.vision` on every screenshot.
   const inEffect = live.snapshot().inEffect
-  const digestLang = inEffect.digestLang.value
   if (env.telegram && (inEffect.visionBaseUrl.value === null || inEffect.visionModel.value === null)) {
     console.warn('[main] the vision URL or model has no value in the settings or the environment: a screenshot is refused until both are set on the Settings page')
   }
@@ -84,23 +83,23 @@ async function main(): Promise<void> {
   }
   const handlers = makeCaptureHandlers({
     ...captureRouteDeps,
-    lang: digestLang,
+    lang: live.lang,
     allowedChatIds: env.telegram?.allowedChatIds ?? [],
     send,
     chatAction: makeChatAction(() => bot?.api ?? null),
   })
-  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })
+  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })
 
   // The orders that follow a split answer need `dayDeps`, built after the bot: a press made before then waits for it (`afterSplitAnswer.ready`).
   const afterSplitAnswer = lateAfterSplitAnswer()
-  const splitHoldActions = makeSplitHoldActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, afterSplitAnswer: afterSplitAnswer.run })
+  const splitHoldActions = makeSplitHoldActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, afterSplitAnswer: afterSplitAnswer.run })
 
   const tg = env.telegram
   if (tg) {
     bot = createBot({
       token: tg.token,
       allowedChatIds: tg.allowedChatIds,
-      lang: digestLang,
+      lang: live.lang,
       onPhoto: handlers.onPhoto,
       onConfirm: handlers.onConfirm,
       onChoice: handlers.onChoice,
@@ -109,7 +108,7 @@ async function main(): Promise<void> {
       onSplitCalendarAnswer: makeSplitCalendarActions({
         answer: splitCalendarAnswer.answer,
         send,
-        lang: digestLang,
+        lang: live.lang,
       }).onSplitCalendarAnswer,
       onStatus: handlers.onStatus,
       onOrders: handlers.onOrders,
@@ -134,10 +133,10 @@ async function main(): Promise<void> {
     // the MR and VR runs on the ticker are asked (a quietly recorded split holds them too); the owner is told; then a run that was skipped for a
     // split the calendar listed gets its orders.
     onRecorded: inOrder('[splits] what follows a recorded split failed:', [
-      makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt }),
+      makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt }),
       (split, ctx) => makeSplitHoldStart(dayDeps)(split, ctx),
-      makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang }),
-      makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) }),
+      makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang }),
+      makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) }),
     ]),
   })
 
@@ -150,7 +149,7 @@ async function main(): Promise<void> {
     allowedChatIds: tg?.allowedChatIds ?? [],
     repos,
     params: () => DEFAULT_MR_PARAMS,
-    digestLang,
+    digestLang: live.lang,
     persistClose: (ticker, tradeDate, close, high) => repos.priceHistoryRepo.upsertClose({ ticker, tradeDate, close, high }),
     persistMissingCloses: (ticker, rows) => repos.priceHistoryRepo.insertMissingCloses(ticker, rows),
     latestStoredCloseDate: (ticker) => repos.priceHistoryRepo.latestDate(ticker),
@@ -173,7 +172,7 @@ async function main(): Promise<void> {
   dailyChanged = makeDailyChangedHook(dayDeps)
   splitCalendarAnswer.ready((tk, k) => answerRefusal(dayDeps, tk, k))
   afterSplitAnswer.ready(makeAfterSplitAnswer(dayDeps))
-  const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`))
+  const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`), live.refresh)
   // A start-up on a trading day between 04:30 and the cutoff runs the IB pass at once; HTTP is served meanwhile (the pass never rejects).
   // After it, whatever it answered or if it throws, the orders that changed while the server was down are sent again (neither should reject; a throw is logged).
   const logJob = (m: string): void => console.log(`[jobs] ${m}`)
@@ -190,7 +189,7 @@ async function main(): Promise<void> {
     password: env.appPassword,
     sessionSecret: env.sessionSecret,
     today: todayEt,
-    defaultSettings: { digestLang, defaultCostPpm: env.defaultCostPpm },
+    defaultSettings: { digestLang: live.lang, defaultCostPpm: env.defaultCostPpm },
     live,
     settingsSaved: live.refresh,
     triggerMorning: async () => JSON.stringify(await runMorningPipeline(dayDeps)),

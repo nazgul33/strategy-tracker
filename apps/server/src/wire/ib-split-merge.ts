@@ -1,4 +1,4 @@
-import type { Lang } from '@st/telegram/i18n'
+import { langOf, type LangSource } from '@st/telegram/i18n'
 import { renderIbSplitMerged, renderIbSplitMergeAsk } from '@st/telegram/splits'
 import { nyNowOf } from '../domain/ib/order-day'
 import type { IbSplitDeps } from '../domain/ib/split-others'
@@ -12,7 +12,7 @@ export interface IbSplitMergeDeps {
   repos: IbSplitDeps['repos'] & { notificationRepo: BroadcastDeps<null>['notificationRepo'] }
   allowedChatIds: string[]
   send: (chatId: string, text: string) => Promise<void>
-  lang: Lang
+  lang: LangSource
   today: () => string
   now?: () => Date
 }
@@ -35,7 +35,8 @@ export function makeIbSplitMerge(deps: IbSplitMergeDeps): (split: NewPriceSplit,
       const { outcome, pair } = await autoMergeSplit({ repos: deps.repos, now: nyNowOf(deps) }, split)
       if (pair === null || outcome === 'none') return
       const view = { ticker, num: pair.ratioNum, den: pair.ratioDen, ownerOn: pair.ownerOn, providerOn: pair.providerOn }
-      const text = outcome === 'merged' ? renderIbSplitMerged(view, deps.lang) : renderIbSplitMergeAsk(view, deps.lang)
+      const lang = langOf(deps.lang)
+      const text = outcome === 'merged' ? renderIbSplitMerged(view, lang) : renderIbSplitMergeAsk(view, lang)
       await broadcastNotice(notify, null, text, { kind: 'ib-split-merge', label: '[ib-split-merge] notice failed:', extra: { ticker, ownerOn: pair.ownerOn, providerOn: pair.providerOn } })
     } catch (e) {
       console.error('[ib-split-merge] merge failed:', ticker, split.effectiveOn, String(e))

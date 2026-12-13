@@ -1,3 +1,4 @@
+import { langOf } from '@st/telegram/i18n'
 import { Hono } from 'hono'
 import type { HttpDeps } from '../app'
 import { fetchIbReferenceResult } from '../../domain/ib/fetch-reference'
@@ -11,7 +12,7 @@ import { httpNotify, ibRunParam, NOT_RESENT, resendAnswer } from './ib-entries'
 
 /** What the replacement and the jump hold need, from the HTTP deps. */
 export const httpReplaceEnv = (deps: HttpDeps): ReplaceEnv => ({
-  repos: deps.repos, today: deps.today, now: deps.now, notify: httpNotify(deps), lang: deps.defaultSettings.digestLang,
+  repos: deps.repos, today: deps.today, now: deps.now, notify: httpNotify(deps), lang: langOf(deps.defaultSettings.digestLang),
 })
 
 export function ibReferenceRouter(deps: HttpDeps): Hono {
@@ -33,7 +34,7 @@ export function ibReferenceRouter(deps: HttpDeps): Hono {
     const held = storedNow ? await holdSplitJumps(env, run.ticker, runs) : []
     if (storedNow) await noticePremarketFraction(env, run.ticker, runs, nyNowOf(deps).today)
     const pressed = held.includes(run.id)
-    const sent = !pressed && outcome === 'stored' ? await sendChangedOrders(run, deps.defaultSettings.digestLang, {
+    const sent = !pressed && outcome === 'stored' ? await sendChangedOrders(run, langOf(deps.defaultSettings.digestLang), {
       repos: deps.repos, ...ibNowOf(deps), notify: httpNotify(deps),
     }, { onlyReplace: true }) : null
     if (storedNow) {

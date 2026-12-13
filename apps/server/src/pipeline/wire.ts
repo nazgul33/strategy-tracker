@@ -12,10 +12,19 @@ import { sweepSplits } from './split-sweep'
 const sentLine = (what: string, failed: number) =>
   failed === 0 ? `${what} sent` : `${what} sent with ${failed} failure(s)`
 
-export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
+/** `refreshSettings` runs at the start of every job, so that a setting saved by hand in the table or by another process applies to the job (it never rejects: `LiveSettings.refresh`). */
+export function startJobs(deps: DayDeps, log?: (msg: string) => void, refreshSettings?: () => Promise<void>): Cron[] {
   const jobs: Cron[] = []
+  const cron = (pattern: string, run: () => Promise<void>): Cron => new Cron(pattern, { timezone: 'America/New_York' }, async () => {
+    try {
+      await refreshSettings?.()
+    } catch (e) {
+      log?.(`settings refresh error: ${String(e)}`)
+    }
+    await run()
+  })
 
-  const morning = new Cron('30 7 * * 1-5', { timezone: 'America/New_York' }, async () => {
+  const morning = cron('30 7 * * 1-5', async () => {
     try {
       const res = await runMorningPipeline(deps)
       log?.(`morning pipeline: ${res}`)
@@ -25,7 +34,7 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
   })
   jobs.push(morning)
 
-  const reminder = new Cron('5 16 * * 1-5', { timezone: 'America/New_York' }, async () => {
+  const reminder = cron('5 16 * * 1-5', async () => {
     try {
       const { failed } = await runReminder(deps)
       log?.(sentLine('reminder', failed))
@@ -35,7 +44,7 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
   })
   jobs.push(reminder)
 
-  const evening = new Cron('0 17-19 * * 1-5', { timezone: 'America/New_York' }, async () => {
+  const evening = cron('0 17-19 * * 1-5', async () => {
     try {
       const res = await runEveningCloses(deps)
       log?.(typeof res === 'string' ? `evening closes: ${res}` : `evening closes: ${res.stored} stored, ${res.behind} behind`)
@@ -45,7 +54,7 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
   })
   jobs.push(evening)
 
-  const ibMorning = (pattern: string, run: () => Promise<IbMorningResult>) => new Cron(pattern, { timezone: 'America/New_York' }, async () => {
+  const ibMorning = (pattern: string, run: () => Promise<IbMorningResult>) => cron(pattern, async () => {
     try {
       log?.(`ib morning: ${ibMorningLine(await run())}`)
     } catch (e) {
@@ -59,7 +68,7 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
   )
 
   // minutes 3 and 33 of every hour from 04:33 through 21:03: 34 runs, clear of the jobs above (hour, :30, 16:05)
-  const priceBars = (pattern: string) => new Cron(pattern, { timezone: 'America/New_York' }, async () => {
+  const priceBars = (pattern: string) => cron(pattern, async () => {
     try {
       const res = await runPriceBars(deps)
       log?.(typeof res === 'string' ? `price bars: ${res}` : `price bars: ${res.tickers} tickers, ${res.stored} stored, ${res.held} held, ${res.failed} failed, ${res.backfilled} backfilled`)
@@ -70,7 +79,7 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
   jobs.push(priceBars('33 4 * * 1-5'), priceBars('3,33 5-19 * * 1-5'), priceBars('3,33 20 * * 1-5'), priceBars('3 21 * * 1-5'))
 
   // every day (the list moves on weekends too), at :15 of 04:00, 12:00 and 20:00: before the 04:30 job and clear of the candle runs
-  const splitCalendar = new Cron('15 4,12,20 * * *', { timezone: 'America/New_York' }, async () => {
+  const splitCalendar = cron('15 4,12,20 * * *', async () => {
     try {
       const res = await runSplitCalendar(deps)
       log?.(typeof res === 'string' ? `split calendar: ${res}` : `split calendar: ${res.rows} rows, ${res.announced} told`)
@@ -81,7 +90,7 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
   jobs.push(splitCalendar)
 
   // every day at 09:45: clear of the candle runs (minutes 3 and 33), the calendar reads (:15) and the jobs on the hour and at :30
-  const barRemoval = new Cron('45 9 * * *', { timezone: 'America/New_York' }, async () => {
+  const barRemoval = cron('45 9 * * *', async () => {
     try {
       const res = await runBarRemoval(deps)
       log?.(typeof res === 'string' ? `bar removal: ${res}` : `bar removal: ${res.inUse} in use, ${res.told} told, ${res.removed} removed`)
@@ -92,7 +101,7 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
   jobs.push(barRemoval)
 
   // every day at 10:45: the removal check's :45 an hour later, clear of the candle runs (minutes 3 and 33) and the calendar reads (:15)
-  const splitSweep = new Cron('45 10 * * *', { timezone: 'America/New_York' }, async () => {
+  const splitSweep = cron('45 10 * * *', async () => {
     try {
       const res = await sweepSplits(deps)
       log?.(typeof res === 'string' ? `split sweep: ${res}` : `split sweep: ${res.tickers} tickers, ${res.recorded} recorded, ${res.pending} pending, ${res.failed} failed`)
@@ -102,7 +111,7 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void): Cron[] {
   })
   jobs.push(splitSweep)
 
-  const nudge = new Cron('0 8 1 12 *', { timezone: 'America/New_York' }, async () => {
+  const nudge = cron('0 8 1 12 *', async () => {
     try {
       const { failed, covered } = await runDecemberNudge(deps)
       log?.(covered !== null ? `december nudge: calendar covers ${covered}` : sentLine('december nudge', failed))

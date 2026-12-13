@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import type { ISODate } from '@st/core'
+import type { LangSource } from '@st/telegram/i18n'
 import type { RepoSurface } from '../domain/booking'
 import type { CaptureChoiceRepo } from '../domain/capture-choice'
 import type { PoolBucketRepo } from '../domain/pool-edit'
@@ -63,7 +64,7 @@ export interface HttpDeps {
   password: string
   sessionSecret: string
   today: () => string
-  defaultSettings: { digestLang: 'en' | 'ko'; defaultCostPpm: number }
+  defaultSettings: { digestLang: LangSource; defaultCostPpm: number }
   triggerMorning: () => Promise<string>
   /** the live settings `GET /api/settings` answers from (the stored overrides, what is in effect and its sources) */
   live: LiveSettings

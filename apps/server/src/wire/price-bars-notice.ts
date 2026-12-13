@@ -1,5 +1,5 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
-import { t } from '@st/telegram/i18n'
+import { langOf, t } from '@st/telegram/i18n'
 import type { PriceBarStatusRow } from '../domain/repo-types'
 import { calendarRead } from '../domain/split-calendar-read'
 import { readRefusal } from '../domain/split-calendar-refusal'
@@ -106,7 +106,7 @@ export async function notifyPriceBars(deps: DayDeps, result: PriceBarsCounts): P
     const stale = read?.stale === true
     if (Object.values(named).every((tickers) => tickers.length === 0) && items.length === 0 && !stale && refusal === null) return
 
-    const lang = deps.digestLang
+    const lang = langOf(deps.digestLang)
     const lines: string[] = []
     const line = (key: string, tickers: string[]) => { if (tickers.length > 0) lines.push(t(key, lang, { tickers: tickers.join(', ') })) }
     line('bars-behind', named.behind)

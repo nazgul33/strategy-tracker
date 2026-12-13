@@ -74,10 +74,10 @@ unset.
 | `VISION_API_KEY` | no | empty | can also be set later in the web Settings page |
 
 Settings stored in the DB `settings` table **override the env values** for vision base URL, model,
-API key and digest language. The vision base URL, model, API key and time limit are **re-read from
-the DB for every screenshot**, on the web and on Telegram, so a saved change applies to the next
-screenshot without a restart (a read already running keeps the values it started with). The digest
-language is read **at boot**, so a change to it needs a restart.
+API key and digest language. Every saved setting applies without a restart: the vision base URL, model,
+API key and time limit are **re-read from the DB for every screenshot**, on the web and on Telegram (a
+read already running keeps the values it started with), and a saved **digest language applies to the
+next Telegram message** (`apps/server/src/main.ts`).
 
 The list of extra tickers for price candles (`barTickers`, see "Price candles") is also read from the
 DB, on every candle run, so a change applies without a restart.

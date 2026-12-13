@@ -4,7 +4,7 @@ Read with: [prices-and-closes.md](prices-and-closes.md), [close-jobs.md](close-j
 Main code: `apps/server/src/pipeline/wire.ts`, `apps/server/src/main.ts`, `apps/server/src/pipeline/day.ts`, `packages/calendar/src/index.ts`, `packages/calendar/src/crosscheck.ts`
 
 ## The cron table
-`startJobs` creates every job on croner with the time zone `America/New_York`; each job's wrapper catches a throw and logs it (`[jobs] ...`), and logs the job's answer. Times are New York wall time; Mon–Fri is a cron pattern, and each job also checks the NYSE calendar itself where the table says so.
+`startJobs` creates every job on croner with the time zone `America/New_York`; each job's wrapper first calls the refresh `main` hands it (`live.refresh`, so the language and the other settings in the cache are current; a throw is logged and the job runs), then catches a throw and logs it (`[jobs] ...`), and logs the job's answer. Times are New York wall time; Mon–Fri is a cron pattern, and each job also checks the NYSE calendar itself where the table says so.
 
 | When (New York) | Cron pattern | Job | Function, file | Rules in |
 | --- | --- | --- | --- | --- |

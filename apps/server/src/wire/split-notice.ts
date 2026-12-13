@@ -1,5 +1,5 @@
 import { addDays, nextTradingDay, type ISODate } from '@st/calendar'
-import { t, type Lang } from '@st/telegram/i18n'
+import { langOf, t, type Lang, type LangSource } from '@st/telegram/i18n'
 import { renderSplitRecorded, renderSplitRecordedHead, type SplitRecordedView } from '@st/telegram/splits'
 import { normTicker } from '../db/repos-bars'
 import type { IbCorrectionRepo, IbCycleRepo } from '../domain/ib/repo-types'
@@ -34,7 +34,7 @@ export interface SplitNoticeDeps {
   now?: () => Date
   allowedChatIds: string[]
   send: (chatId: string, text: string) => Promise<void>
-  lang: Lang
+  lang: LangSource
 }
 
 /** An owner's split this close to a provider's may be the same split entered a day off. */
@@ -129,11 +129,11 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
   }
 
   /** The MR and VR runs by their hold and their answer; with no hold reads given, none is named. */
-  async function otherGroups(runs: RunLine[], split: NewPriceSplit): Promise<MrVrSplitGroups> {
+  async function otherGroups(runs: RunLine[], split: NewPriceSplit, lang: Lang): Promise<MrVrSplitGroups> {
     const { splitCalendarRepo, settingsRepo, runSplitRepo } = repos
     if (!splitCalendarRepo || !settingsRepo || !runSplitRepo) return { held: [], answered: [], answerDiffers: [] }
     const holdRepos = { priceSplitRepo: repos.priceSplitRepo, splitCalendarRepo, settingsRepo, runSplitRepo }
-    return mrVrSplitGroups(holdRepos, runs, split, { today: todayEt(deps.now?.() ?? new Date()), lang: deps.lang })
+    return mrVrSplitGroups(holdRepos, runs, split, { today: todayEt(deps.now?.() ?? new Date()), lang })
   }
 
   /** True when an MR or VR run on the ticker began before the split's day and yet none is held because the split predates `splitHoldFrom` (or none is stored). False with no hold reads given: nothing was read, so the notice makes no claim. */
@@ -153,6 +153,7 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
 
   return async (split, ctx) => {
     if (!ctx.announce) return
+    const lang = langOf(deps.lang)
     const { replacedOwner, refreshed, amendedFrom } = ctx
     const ticker = normTicker(split.ticker)
     const head = { ticker, effectiveOn: split.effectiveOn, numerator: split.numerator, denominator: split.denominator, replacedOwner, refreshed, amendedFrom }
@@ -168,7 +169,7 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
       const ibOnTicker = onTicker(ib)
       const otherOnTicker = [...onTicker(mr), ...onTicker(vr)]
       const ibRuns = await ibStillAssuming(named(ibOnTicker), split)
-      const others = await otherGroups(otherOnTicker, split)
+      const others = await otherGroups(otherOnTicker, split, lang)
       const affected = ibRuns.length + others.held.length + others.answered.length + others.answerDiffers.length
       const noneAffected = affected === 0 && ibOnTicker.length + otherOnTicker.length > 0
       view = {
@@ -181,8 +182,8 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
     }
     // The renderer is outside the `try`: a failure in it is not "the runs could not be listed".
     const text = view === null
-      ? `${renderSplitRecordedHead(head, deps.lang)}\n${t('split-recorded-runs-unknown', deps.lang)}`
-      : renderSplitRecorded(view, deps.lang)
+      ? `${renderSplitRecordedHead(head, lang)}\n${t('split-recorded-runs-unknown', lang)}`
+      : renderSplitRecorded(view, lang)
     await broadcastNotice(
       { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo },
       null, text, { kind: 'price-split' },

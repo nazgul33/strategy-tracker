@@ -1,5 +1,5 @@
 import { DomainError, type ISODate } from '@st/core'
-import { t, type Lang } from '@st/telegram/i18n'
+import { langOf, t, type Lang, type LangSource } from '@st/telegram/i18n'
 import { buildSplitHoldKeyboard } from '@st/telegram'
 import { renderSplitHoldFigures } from '@st/telegram/split-holds'
 import { answerSplit, findSplitRun, splitView, type SplitAnswerRepos, type SplitRunRef } from '../domain/run-split-answer'
@@ -10,7 +10,7 @@ export interface SplitHoldActionDeps {
   /** A press only ever comes from one of them. */
   allowedChatIds: string[]
   send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
-  lang: Lang
+  lang: LangSource
   today: () => ISODate
   /** What follows a stored answer (the day's orders of the run); left out, nothing does. A throw is logged and the reply stands. */
   afterSplitAnswer?: (runId: number) => Promise<void>
@@ -32,22 +32,22 @@ const OLD_CONFIRM = /^sp:c:[1-9]\d*:\d{4}-\d{2}-\d{2}$/
 const PRESS = /^sp:(?:(c):(\d+):(\d{4}-\d{2}-\d{2}):(\d{1,15})|(n):(\d+):(\d{4}-\d{2}-\d{2}))$/
 
 export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(chatId: string, cbData: string): Promise<void> } {
-  const { repos, lang } = deps
+  const { repos } = deps
 
   /** What a press that found no hold to answer says: the stored answer of that day, or that the question is out of date. */
-  async function settled(run: SplitRunRef | null, day: ISODate): Promise<string> {
+  async function settled(run: SplitRunRef | null, day: ISODate, lang: Lang): Promise<string> {
     const stored = run === null ? undefined : (await repos.runSplitRepo.listForRun(run.id)).find((a) => a.effectiveOn === day)
     return stored === undefined ? t('split-hold-stale', lang) : t('split-hold-already', lang, { answer: await storedAnswerText(repos, run!, stored, lang) })
   }
 
   /** The reply to a press, and whether it stored an answer. Never throws. */
-  async function answer(runId: number, day: ISODate, confirmedCash: number | null): Promise<{ text: string; stored: boolean; extra?: Record<string, unknown> }> {
+  async function answer(runId: number, day: ISODate, confirmedCash: number | null, lang: Lang): Promise<{ text: string; stored: boolean; extra?: Record<string, unknown> }> {
     let run: SplitRunRef | null = null
     try {
       run = await findSplitRun(repos, runId)
       if (run === null) return { text: t('split-hold-stale', lang), stored: false }
       const view = await splitView(repos, run, deps.today())
-      if (view.hold === null || view.hold.effectiveOn !== day || view.prefill === null) return { text: await settled(run, day), stored: false }
+      if (view.hold === null || view.hold.effectiveOn !== day || view.prefill === null) return { text: await settled(run, day, lang), stored: false }
       const { sharesBefore, sharesAfter, cashInLieuCents } = view.prefill
       if (confirmedCash !== null && sharesAfter !== null && cashInLieuCents !== null && confirmedCash !== cashInLieuCents) {
         const labels = { confirm: t('split-hold-btn-confirm', lang), none: t('split-hold-btn-none', lang) }
@@ -63,7 +63,7 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
       const kind = e instanceof DomainError ? e.kind : null
       try {
         if (kind === 'split-stale') return { text: t('split-hold-stale', lang), stored: false }
-        if (kind === 'split-not-held' || kind === 'split-answered') return { text: await settled(run, day), stored: false }
+        if (kind === 'split-not-held' || kind === 'split-answered') return { text: await settled(run, day, lang), stored: false }
         if (kind === 'split-ratio-needed') return { text: t('split-hold-ratio-needed', lang), stored: false }
         if (kind === 'split-fills-after') return { text: t('split-hold-fills-after', lang), stored: false }
       } catch (inner) {
@@ -76,6 +76,7 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
 
   // The reply is sent outside the answer's error handling: a reply that cannot be sent is thrown to the bot, not followed by a second line.
   async function onSplitHold(chatId: string, cbData: string): Promise<void> {
+    const lang = langOf(deps.lang)
     if (OLD_CONFIRM.test(cbData) && deps.allowedChatIds.includes(chatId)) {
       await deps.send(chatId, t('split-hold-stale', lang))
       return
@@ -85,7 +86,7 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
     const confirm = m[1] === 'c'
     const runId = Number(confirm ? m[2] : m[6])
     if (!Number.isSafeInteger(runId) || runId < 1) return
-    const { text, stored, extra } = await answer(runId, (confirm ? m[3] : m[7]) as ISODate, confirm ? Number(m[4]) : null)
+    const { text, stored, extra } = await answer(runId, (confirm ? m[3] : m[7]) as ISODate, confirm ? Number(m[4]) : null, lang)
     if (extra === undefined) await deps.send(chatId, text)
     else await deps.send(chatId, text, extra)
     if (!stored || deps.afterSplitAnswer === undefined) return

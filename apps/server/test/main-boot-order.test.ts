@@ -69,12 +69,16 @@ test('the HTTP server allows 255 idle seconds, and the capture deps read every v
   expect(src).toContain('limitWithin(async () => (await live.vision()).timeoutMs)')
 })
 
-test('only the language comes from the start-time snapshot of the live settings (the one rule); no vision value is copied at start', async () => {
+test('main copies no setting at start: the language and the vision values are read live', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
   const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
   expect(at('await live.refresh()')).toBeLessThan(at('live.snapshot().inEffect'))
-  expect(src).toContain('const digestLang = inEffect.digestLang.value')
-  expect(src).toContain('defaultSettings: { digestLang, defaultCostPpm: env.defaultCostPpm }')
+  expect(src).not.toContain('const digestLang')
+  expect(src).not.toContain('lang: digestLang')
+  expect(src.split('digestLang: live.lang')).toHaveLength(3)
+  expect(src).not.toContain('digestLang: inEffect')
+  expect(src).toMatch(/startJobs\(dayDeps, \(m\) => console\.log\(`\[jobs\] \$\{m\}`\), live\.refresh\)/)
+  expect(src).toContain('getVision: live.vision')
   for (const raw of ['settings.visionBaseUrl', 'settings.visionModel', 'settings.digestLang', 'visionSource(', 'resolveVisionApiKey(', 'env.visionApiKey)', 'const visionBaseUrl', 'const visionModel']) {
     expect(src.includes(raw), raw).toBe(false)
   }

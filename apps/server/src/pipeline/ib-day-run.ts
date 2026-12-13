@@ -1,6 +1,6 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
 import { renderIbOrders, renderIbSplitHold } from '@st/telegram/ib'
-import { t } from '@st/telegram/i18n'
+import { langOf, t } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { epochSeconds, logRow, ordersViewOf } from '../domain/ib/day-log'
 import { expectedSplitNow } from '../domain/ib/expected-split'
@@ -46,7 +46,7 @@ export async function processRun(deps: DayDeps, run: IbRunRow, today: ISODate, p
   } catch (e) {
     console.error('ib morning run failed:', { runId: run.id, ticker: run.ticker }, String(e))
     if (noticeOnce(deps.repos, `run-error|${run.id}|${today}`, today)) {
-      await notifyDay(deps, run.id, t('ib-warn-run-error', deps.digestLang, { id: run.id, ticker: run.ticker }), 'run-error')
+      await notifyDay(deps, run.id, t('ib-warn-run-error', langOf(deps.digestLang), { id: run.id, ticker: run.ticker }), 'run-error')
     }
     return 'failed'
   }
@@ -87,7 +87,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     if (!run) return 'nothing'
     const view = { runId: run.id, name: run.name, ticker: run.ticker, prevDate: prev2, prevClose, lastDate: prev, lastClose }
     const provisional = await provisionalOnly(repos.ibDayLogRepo, run.id, today)
-    await notifyDay(deps, run.id, renderIbSplitHold({ ...view, provisional }, deps.digestLang), 'ib-split')
+    await notifyDay(deps, run.id, renderIbSplitHold({ ...view, provisional }, langOf(deps.digestLang)), 'ib-split')
     return 'paused'
   }
   if (lastClose === null) return afterWaiting(await skippedDay(deps, listed.id, today, 'no-data', pass.retried))
@@ -114,19 +114,21 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
       return { outcome: 'jump' as const, block: splitBlock }
     }
     if (plan.blocked !== null) return { outcome: 'skipped' as const, reason: plan.blocked === 'no-close' ? ('no-data' as const) : plan.blocked }
-    const chunks = renderIbOrders(ordersViewOf(run, cycle, plan), deps.digestLang)
+    // One read: the text and the button labels sent after the lock and the send turn are in the language of this read.
+    const lang = langOf(deps.digestLang)
+    const chunks = renderIbOrders(ordersViewOf(run, cycle, plan), lang)
     const logId = await repos.ibDayLogRepo.insert(logRow('morning', run.id, cycle.seq, plan, epochSeconds(deps.now)))
     const logged = await guardPending(repos, logId, async () => {
       await liftDayHold(repos, run.id, today)
       return { logId, chunks, turn: takeSendTurn(repos.ibDayLogRepo, run.id) }
     })
-    return { outcome: 'sent' as const, run, logged, plan }
+    return { outcome: 'sent' as const, run, logged, plan, lang }
   })
   if (!step) return 'nothing'
   if (step.outcome === 'sent') {
     try {
       await sendIbOrdersFrom(repos.ibDayLogRepo, step.run.id, step.logged, () => ({
-        deps: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }, plan: step.plan, lang: deps.digestLang,
+        deps: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }, plan: step.plan, lang: step.lang,
       }))
     } finally {
       step.logged.turn.done()

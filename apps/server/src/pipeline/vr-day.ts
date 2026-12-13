@@ -3,7 +3,8 @@ import {
   VR_CYCLE_DAYS, addDays, buyBudgetCents, buyInstructionShares, buyLot, cycleDue, evalCents, nextScheduledStart, nextV, sellLot, vrBand, vrBooks,
   type VrBooks,
 } from '@st/strategies/value-rebalancing'
-import { t } from '@st/telegram/i18n'
+import { langOf, t } from '@st/telegram/i18n'
+import type { Lang } from '@st/telegram/i18n'
 import { renderVrBuyInstruction, renderVrCycle, type VrCycleView } from '@st/telegram/vr'
 import { withRunLock } from '../domain/run-lock'
 import type { DayRepoSurface } from '../domain/repo-types'
@@ -48,7 +49,7 @@ export async function processVrRuns(deps: DayDeps, today: ISODate): Promise<{ co
     runs = (await deps.repos.vrRunRepo.list()).filter((r) => r.status === 'active' || r.status === 'paused')
   } catch (e) {
     console.error('morning VR run list failed:', String(e))
-    await notifyDay(deps, null, t('vr-warn-list-error', deps.digestLang), 'vr-list-error')
+    await notifyDay(deps, null, t('vr-warn-list-error', langOf(deps.digestLang)), 'vr-list-error')
     return { completed: 0, failed: 1 }
   }
   // A claimed screenshot with no read behind it holds every run as "queued" and is never asked about: open again, it is a question the walk sees and the reminder asks.
@@ -123,27 +124,27 @@ export async function processVrRun(deps: DayDeps, listed: VrRunRow, today: ISODa
     }
     if (outcome !== null && typeof outcome === 'object' && outcome.kind === 'vr-held') {
       if (seen && outcome.question) seen.parked = true
-      await sendVrNoticeOnce(deps, run.id, today, 'vr-held', heldText(outcome, run, deps.digestLang))
+      await sendVrNoticeOnce(deps, run.id, today, 'vr-held', heldText(outcome, run, langOf(deps.digestLang)))
       return 'completed'
     }
     if (outcome === NEEDS_CLOSE) {
-      await notifyDay(deps, run.id, t('vr-warn-data-error', deps.digestLang, { id: run.id, ticker: run.ticker }), 'data-error')
+      await notifyDay(deps, run.id, t('vr-warn-data-error', langOf(deps.digestLang), { id: run.id, ticker: run.ticker }), 'data-error')
       return 'failed'
     }
     if (!fetched) console.log('morning VR run: close missing or stale, nothing due:', { runId: run.id, ticker: run.ticker })
     // The buy instruction is sent again on every run of the pipeline that day, as MR re-notifies a planned run. A cycle's message is sent
     // until a copy of it is recorded.
-    if (outcome?.kind === 'vr-cycle') await sendVrNoticeOnce(deps, run.id, outcome.cycle.startDate, 'vr-cycle', renderVrCycleMessage(outcome, run, deps.digestLang))
-    else if (outcome) await notifyDay(deps, run.id, renderVrCycleMessage(outcome, run, deps.digestLang), outcome.kind)
+    if (outcome?.kind === 'vr-cycle') await sendVrNoticeOnce(deps, run.id, outcome.cycle.startDate, 'vr-cycle', renderVrCycleMessage(outcome, run, langOf(deps.digestLang)))
+    else if (outcome) await notifyDay(deps, run.id, renderVrCycleMessage(outcome, run, langOf(deps.digestLang)), outcome.kind)
     return 'completed'
   } catch (e) {
     console.error('morning VR run failed:', { runId: listed.id, ticker: listed.ticker }, String(e))
-    await notifyDay(deps, listed.id, t('vr-warn-run-error', deps.digestLang, { id: listed.id, ticker: listed.ticker }), 'run-error')
+    await notifyDay(deps, listed.id, t('vr-warn-run-error', langOf(deps.digestLang), { id: listed.id, ticker: listed.ticker }), 'run-error')
     return 'failed'
   }
 }
 
-function heldText(held: Held, run: VrRunRow, lang: DayDeps['digestLang']): string {
+function heldText(held: Held, run: VrRunRow, lang: Lang): string {
   const base = held.waiting > 0
     ? t('vr-cycle-held', lang, { name: run.name, ticker: run.ticker, n: held.waiting })
     : t(held.question ? 'vr-cycle-held-question' : 'vr-cycle-held-queued', lang, { name: run.name, ticker: run.ticker })
@@ -223,7 +224,7 @@ async function decide(repos: DayRepoSurface, run: VrRunRow, today: ISODate, chec
  * stored row and the answers). The close is the decision's, in the terms of the books. The morning sends it for a cycle it opened and the
  * re-send after a split answer for the current one.
  */
-export function renderVrCycleMessage(d: Decision, run: VrRunRow, lang: DayDeps['digestLang']) {
+export function renderVrCycleMessage(d: Decision, run: VrRunRow, lang: Lang) {
   const fetched = d.close
   if (d.kind === 'vr-buy') {
     return renderVrBuyInstruction({

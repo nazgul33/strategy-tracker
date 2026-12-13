@@ -1,3 +1,4 @@
+import type { LangSource } from '@st/telegram/i18n'
 import { spyOn } from 'bun:test'
 import { todayEt } from '../src/wire/deps'
 import { makeIbActions, type IbActionDeps } from '../src/wire/ib-actions'
@@ -23,7 +24,7 @@ export const TUE_0415 = '2026-12-08T09:15:00Z'
  * by default) and the kit that seeds its days. `messages` holds every message sent, in order. `chats` are the allowed chats, `c1` alone by
  * default: a press only ever comes from one of them.
  */
-export async function fillsSetup(o: { lang?: 'en' | 'ko'; at?: string; chats?: string[]; create?: (f: Fakes) => Promise<number> } = {}) {
+export async function fillsSetup(o: { lang?: LangSource; at?: string; chats?: string[]; create?: (f: Fakes) => Promise<number> } = {}) {
   const f = makeFakes()
   const runId = await (o.create ?? assumedRun)(f)
   const kit = assumedKit(f, runId)

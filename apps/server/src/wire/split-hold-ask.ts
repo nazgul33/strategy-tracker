@@ -1,5 +1,5 @@
 import { buildSplitHoldKeyboard, buildSplitHoldNoneKeyboard } from '@st/telegram'
-import { t, type Lang } from '@st/telegram/i18n'
+import { langOf, t, type LangSource } from '@st/telegram/i18n'
 import { renderSplitHoldNoRatioQuestion, renderSplitHoldQuestion } from '@st/telegram/split-holds'
 import type { HeldSplit } from '../domain/run-split-hold'
 import type { SplitAnswerRepos, SplitPrefill, SplitRunRef } from '../domain/run-split-answer'
@@ -11,7 +11,7 @@ export interface SplitHoldAskDeps {
   allowedChatIds: string[]
   /** `extra` is the question's inline keyboard. */
   send: BroadcastDeps<number>['send']
-  lang: Lang
+  lang: LangSource
   notificationRepo: BroadcastDeps<number>['notificationRepo']
 }
 
@@ -45,15 +45,16 @@ async function sendQuestion(deps: SplitHoldAskDeps, run: SplitRunRef, hold: Held
   try {
     if (await deps.repos.runSplitRepo.asked(run.id, hold.effectiveOn)) return false
     const view = await splitRunView(deps.repos, run, hold)
-    const none = t('split-hold-btn-none', deps.lang)
+    const lang = langOf(deps.lang)
+    const none = t('split-hold-btn-none', lang)
     // a hold with no ratio has no figures to confirm: its question is worded apart, with the No split button only
     const { text, reply_markup } = hold.numerator === null || hold.denominator === null || prefill.sharesAfter === null || prefill.cashInLieuCents === null
-      ? { text: renderSplitHoldNoRatioQuestion(view, deps.lang), reply_markup: buildSplitHoldNoneKeyboard(run.id, hold.effectiveOn, none) }
+      ? { text: renderSplitHoldNoRatioQuestion(view, lang), reply_markup: buildSplitHoldNoneKeyboard(run.id, hold.effectiveOn, none) }
       : {
           text: renderSplitHoldQuestion(
-            { ...view, numerator: hold.numerator, denominator: hold.denominator, source: hold.source, ...prefill, sharesAfter: prefill.sharesAfter, cashInLieuCents: prefill.cashInLieuCents }, deps.lang,
+            { ...view, numerator: hold.numerator, denominator: hold.denominator, source: hold.source, ...prefill, sharesAfter: prefill.sharesAfter, cashInLieuCents: prefill.cashInLieuCents }, lang,
           ),
-          reply_markup: buildSplitHoldKeyboard(run.id, hold.effectiveOn, prefill.cashInLieuCents, { confirm: t('split-hold-btn-confirm', deps.lang), none }),
+          reply_markup: buildSplitHoldKeyboard(run.id, hold.effectiveOn, prefill.cashInLieuCents, { confirm: t('split-hold-btn-confirm', lang), none }),
         }
     const { recorded } = await broadcastNotice(
       deps, run.id, { record: text, send: [text], extra: { reply_markup } },

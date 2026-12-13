@@ -1,5 +1,5 @@
 import { emptyState } from '@st/core';
-import type { Lang } from '@st/telegram/i18n';
+import type { LangSource } from '@st/telegram/i18n';
 import type { FillRow, LedgerRow } from '../src/domain/booking';
 import type { NewCapture, NewFill, NewLedgerEntry, NewNotification, NewOrder, NewPending, NewRun, OrderRecord, OrderStatus, PendingDecisionPatch, PendingRow, RunRow, RunStatus } from '../src/domain/repo-types';
 import type { CaptureImageInsert } from '../src/db/repos-vision';
@@ -167,7 +167,7 @@ export function activeRun(id: number, ticker: string): RunRow {
 
 type _wire = Expect<IsNever<ArityMismatches<ReturnType<typeof makeCaptureFakes>['repos'], CaptureRepos>>>;
 
-export function makeCapture(opts: FakeOpts & { today?: string; fetchImpl?: typeof fetch; lang?: Lang; allowedChatIds?: string[]; getVision?: () => Promise<VisionNow> } = {}) {
+export function makeCapture(opts: FakeOpts & { today?: string; fetchImpl?: typeof fetch; lang?: LangSource; allowedChatIds?: string[]; getVision?: () => Promise<VisionNow> } = {}) {
   const fakes = makeCaptureFakes(opts);
   const sent: { chatId: string; text: string; extra?: Record<string, unknown> }[] = [];
   const handlers = makeCaptureHandlers({

@@ -1,6 +1,6 @@
 import type { ISODate } from '@st/calendar'
 import { buildSplitCalendarRefusalKeyboard } from '@st/telegram'
-import { t } from '@st/telegram/i18n'
+import { langOf, t, type Lang } from '@st/telegram/i18n'
 import { randomBytes } from 'node:crypto'
 import { simBarTickers } from '../domain/bar-tickers'
 import { SPLIT_CALENDAR_REFUSAL, examplesFrom, readRefusal, type ReadJudgement, type RefusalState } from '../domain/split-calendar-refusal'
@@ -27,9 +27,8 @@ async function broadcast(deps: DayDeps, text: string, extra?: Record<string, unk
 }
 
 /** The question: how many of the listed upcoming splits the list lacks, up to five of them (tracked tickers first) and "and N more". */
-async function questionOf(deps: DayDeps, state: RefusalState, today: ISODate): Promise<string> {
+async function questionOf(deps: DayDeps, state: RefusalState, today: ISODate, lang: Lang): Promise<string> {
   const calendar = deps.splitCalendar!
-  const lang = deps.digestLang
   const tracked = (
     await tickerList(deps, calendar.ownerTickers, () => (deps.priceBars ? simBarTickers(deps.priceBars.repo, today) : Promise.resolve([])), 'split-calendar refusal')
   ).tickers.map((x) => x.ticker)
@@ -55,9 +54,9 @@ export async function refused(deps: DayDeps, state: RefusalState, today: ISODate
   }
   if (state.askedAt !== null || state.answer !== null) return
   try {
-    const lang = deps.digestLang
+    const lang = langOf(deps.digestLang)
     const keyboard = buildSplitCalendarRefusalKeyboard(state.token, { accept: t('calendar-refusal-accept', lang), keep: t('calendar-refusal-keep', lang) })
-    const { recorded } = await broadcast(deps, await questionOf(deps, state, today), { reply_markup: keyboard })
+    const { recorded } = await broadcast(deps, await questionOf(deps, state, today, lang), { reply_markup: keyboard })
     if (recorded < 1) return
     await calendar.settings.set(SPLIT_CALENDAR_REFUSAL, JSON.stringify({ ...state, askedAt: nyNow(deps).at.toISOString() }))
   } catch (e) {
@@ -98,7 +97,7 @@ export function answerRefusal(deps: DayDeps, token: string, kind: 'accept' | 'ke
 /** Tells the owner once that the splits an ended state held are listed again. Never throws. */
 async function tellEnded(deps: DayDeps, ended: RefusalState): Promise<void> {
   try {
-    await broadcast(deps, t('calendar-refusal-ended', deps.digestLang, { date: sayDay(ended.since) }))
+    await broadcast(deps, t('calendar-refusal-ended', langOf(deps.digestLang), { date: sayDay(ended.since) }))
   } catch (e) {
     console.error(LABEL, String(e))
   }
@@ -113,7 +112,7 @@ export async function applied(deps: DayDeps, j: Extract<ReadJudgement, { kind: '
     await remove(deps)
     if (!pressed) {
       try {
-        await broadcast(deps, t('calendar-refusal-applied', deps.digestLang))
+        await broadcast(deps, t('calendar-refusal-applied', langOf(deps.digestLang)))
       } catch (e) {
         console.error(LABEL, String(e))
       }

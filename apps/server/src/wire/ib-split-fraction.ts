@@ -1,6 +1,7 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
 import { ibBooks, splitBand, splitFraction } from '@st/strategies/infinite-buying'
 import { renderIbSplitFraction } from '@st/telegram/splits'
+import { langOf } from '@st/telegram/i18n'
 import { isOpen, near } from '../domain/split-calendar'
 import { closeOn } from '../domain/ib/split-check'
 import { isLive } from '../domain/ib/split-others'
@@ -91,7 +92,7 @@ async function namedRuns(env: ReplaceEnv, ticker: string, runs: readonly IbRunRo
 }
 
 const noticeEnv = (deps: DayDeps): ReplaceEnv => ({
-  repos: deps.repos, today: deps.today, now: deps.now, lang: deps.digestLang,
+  repos: deps.repos, today: deps.today, now: deps.now, lang: langOf(deps.digestLang),
   notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
 })
 
@@ -104,10 +105,11 @@ const noticeEnv = (deps: DayDeps): ReplaceEnv => ({
 export async function noticeSplitFractions(deps: DayDeps, runs: readonly IbRunRow[], today: ISODate, pending: ReadonlySet<string>): Promise<void> {
   const prev = prevTradingDay(today)
   const prev2 = prevTradingDay(prev)
-  const env = noticeEnv(deps)
   const skipped = new Set([...pending].map(normTicker))
   for (const ticker of new Set(runs.filter((r) => r.status === 'active' || r.status === 'paused').map((r) => normTicker(r.ticker)))) {
     if (skipped.has(ticker)) continue
+    // One read per ticker: a language saved while the pass runs applies to the tickers after it.
+    const env = noticeEnv(deps)
     try {
       const closes = await deps.repos.priceHistoryRepo.listForTicker(ticker)
       const before = closeOn(closes, prev2)

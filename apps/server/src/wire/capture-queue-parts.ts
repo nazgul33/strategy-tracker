@@ -47,7 +47,7 @@ export const pinnedRunOf = (caption?: string): number | null => {
 };
 
 // The strategy question's reply options: its buttons, and a reply to the photo when its message id is known.
-export const makeQuestionExtra = (lang: Lang) => (front: Pick<ChoiceFront, 'id' | 'messageId'>): Record<string, unknown> => {
+export const questionExtra = (front: Pick<ChoiceFront, 'id' | 'messageId'>, lang: Lang): Record<string, unknown> => {
   const labels = {
     mr: t(STRATEGY_LABEL_KEYS.mr, lang), vr: t(STRATEGY_LABEL_KEYS.vr, lang), ib: t(STRATEGY_LABEL_KEYS.ib, lang), cancel: t('capture-choice-cancel', lang),
   };

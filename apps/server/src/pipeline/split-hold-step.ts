@@ -1,5 +1,6 @@
 import type { ISODate } from '@st/calendar'
 import { renderSplitHoldAutoLine, renderSplitHoldDigestLine } from '@st/telegram/split-holds'
+import { langOf } from '@st/telegram/i18n'
 import type { PriceSplitRow } from '../domain/repo-types'
 import { answerAuto, splitView, type SplitAnswerRepos, type SplitRunRef } from '../domain/run-split-answer'
 import { loadSplitHold, type HeldSplit } from '../domain/run-split-hold'
@@ -38,7 +39,7 @@ export async function holdStep(deps: DayDeps, run: SplitRunRef, today: ISODate):
     const auto = await answerAuto(repos, run, hold, today, now)
     if (auto === null) return null
     const view = await splitRunView(repos, run, auto)
-    await notifyDay(deps, run.id, renderSplitHoldAutoLine(view, deps.digestLang), 'split-hold-auto')
+    await notifyDay(deps, run.id, renderSplitHoldAutoLine(view, langOf(deps.digestLang)), 'split-hold-auto')
     return { hold: null, answers: [...read.answers, auto], splits: read.splits, auto }
   }
   const byItself = await answeredAuto(first.hold, first)
@@ -69,7 +70,7 @@ export async function holdStep(deps: DayDeps, run: SplitRunRef, today: ISODate):
  */
 export async function sendHeldLine(deps: DayDeps, run: SplitRunRef, hold: HeldSplit, kind: string, today: ISODate = deps.today()): Promise<void> {
   const view = await splitRunView(answerRepos(deps), run, hold)
-  const text = renderSplitHoldDigestLine(view, deps.digestLang)
+  const text = renderSplitHoldDigestLine(view, langOf(deps.digestLang))
   if (run.strategy === 'vr') await sendVrNoticeOnce(deps, run.id, today, 'vr-split-held', text)
   else await notifyDay(deps, run.id, text, kind)
 }

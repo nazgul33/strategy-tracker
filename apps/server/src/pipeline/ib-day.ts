@@ -1,5 +1,5 @@
 import { isTradingDay, type ISODate } from '@st/calendar'
-import { t } from '@st/telegram/i18n'
+import { langOf, t } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import type { IbRunRow } from '../domain/ib/repo-types'
 import type { IbPassKind } from '../domain/ib/session-close'
@@ -51,7 +51,7 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
     runs = (await deps.repos.ibRunRepo.list()).filter((r) => r.status === 'active' || r.status === 'paused')
   } catch (e) {
     console.error('ib morning run list failed:', String(e))
-    if (noticeOnce(deps.repos, `list-error|${today}`, today)) await notifyDay(deps, null, t('ib-warn-list-error', deps.digestLang), 'ib-list-error')
+    if (noticeOnce(deps.repos, `list-error|${today}`, today)) await notifyDay(deps, null, t('ib-warn-list-error', langOf(deps.digestLang)), 'ib-list-error')
     return { ...counts, failed: 1 }
   }
   const late = opts.kind !== 'early'

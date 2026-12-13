@@ -1,3 +1,4 @@
+import { langOf } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { ibNowOf } from '../domain/ib/order-day'
 import type { IbRunRow } from '../domain/ib/repo-types'
@@ -32,7 +33,7 @@ export async function resendAfterAmendment(
     try {
       if (splitAnswerOn(await repos.ibCorrectionRepo.listForRun(run.id), split.effectiveOn) !== null) continue
       if (!cycleAssumes(await repos.ibCycleRepo.latest(run.id), split.effectiveOn)) continue
-      await sendChangedOrders(run, deps.lang, { repos, now, clock, notify }, { onlyReplace: true })
+      await sendChangedOrders(run, langOf(deps.lang), { repos, now, clock, notify }, { onlyReplace: true })
     } catch (e) {
       console.error('ib orders after a corrected split failed:', { runId: run.id }, String(e))
     }

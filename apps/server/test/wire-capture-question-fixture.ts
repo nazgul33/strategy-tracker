@@ -2,7 +2,7 @@ import { spyOn } from 'bun:test';
 import type { RawFill } from '@st/ingest';
 import { defaultIbSettings } from '@st/strategies/infinite-buying';
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing';
-import type { Lang } from '@st/telegram/i18n';
+import type { LangSource } from '@st/telegram/i18n';
 import { makeCaptureHandlers } from '../src/wire/capture';
 import { makeInlineLane } from '../src/wire/capture-lane';
 import type { Lane } from '../src/wire/capture-lane';
@@ -52,7 +52,7 @@ export const tick = async (until: () => boolean): Promise<void> => {
   if (!until()) throw new Error('the awaited state never came');
 };
 
-export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fetchImpl?: typeof fetch; vrTicker?: string; ib?: boolean; visionTimeoutMs?: number; chats?: string[]; lane?: Lane | null } = {}) {
+export async function asker(o: { vr?: boolean; fills?: object[]; lang?: LangSource; fetchImpl?: typeof fetch; vrTicker?: string; ib?: boolean; visionTimeoutMs?: number; chats?: string[]; lane?: Lane | null } = {}) {
   const clock = { now: new Date('2026-11-10T15:00:00Z') };
   let today = '2026-11-10';
   const runs = [activeRun(1, 'TQQQ')];

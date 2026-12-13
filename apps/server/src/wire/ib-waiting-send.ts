@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import type { Lang } from '@st/telegram/i18n'
+import { langOf, type LangSource } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { expectedSplitNow } from '../domain/ib/expected-split'
 import { ibNowOf, orderDay } from '../domain/ib/order-day'
@@ -17,7 +17,7 @@ export interface IbWaitingSendDeps {
   /** Where orders messages go. */
   allowedChatIds: string[]
   send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
-  lang: Lang
+  lang: LangSource
   today: () => string
   now?: () => Date
   /** The 04:30 job's pre-market fetch; left out, only the day's stored 04:00 candle can give the day's reference price, and with none the orders go out provisional on the last close. */
@@ -99,7 +99,7 @@ export async function sendWaitingOrders(
     if (ref === null) console.log(`ib orders after ${label}: no pre-market price for the day, the plan is provisional:`, { ticker: normTicker(ticker), day })
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
     for (const run of runs) {
-      if ((await sendChangedOrders(run, deps.lang, { repos, now, clock, notify }, { sendProvisional: true })) !== null) {
+      if ((await sendChangedOrders(run, langOf(deps.lang), { repos, now, clock, notify }, { sendProvisional: true })) !== null) {
         sent.add(run.id)
         console.log(`ib orders sent after ${label}:`, { runId: run.id, ticker: normTicker(ticker) })
       }

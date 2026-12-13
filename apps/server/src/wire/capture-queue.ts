@@ -1,6 +1,6 @@
 import type { BotDeps } from '@st/telegram';
-import { t } from '@st/telegram/i18n';
-import type { Lang } from '@st/telegram/i18n';
+import { langOf, t } from '@st/telegram/i18n';
+import type { LangSource } from '@st/telegram/i18n';
 
 import { CHOICE_TTL_MS } from '../domain/capture-choice';
 import type { CaptureChoiceRepo, ChoiceFront } from '../domain/capture-choice';
@@ -11,14 +11,14 @@ import type { CaptureInflight } from './capture-inflight';
 import { makeLane } from './capture-lane';
 import type { Lane } from './capture-lane';
 import type { CaptureEvent, RouteCapture } from './capture-route';
-import { CHOICES, brief, isOlder, makeQuestionExtra, pinnedRunOf } from './capture-queue-parts';
+import { CHOICES, brief, isOlder, pinnedRunOf, questionExtra } from './capture-queue-parts';
 import { makeReader } from './capture-queue-read';
 import type { ReadDeps } from './capture-queue-read';
 import { makeSweeper } from './capture-queue-sweep';
 
 export interface QueueDeps {
   repos: { captureChoiceRepo: CaptureChoiceRepo };
-  lang: Lang;
+  lang: LangSource;
   /** the chats a reminder about a parked question goes to */
   chatIds: string[];
   today(): string;
@@ -53,12 +53,12 @@ export function makeQueueHandlers(deps: QueueDeps): {
   laneIds(): Set<number>;
   settled(): Promise<void>;
 } {
-  const { lang } = deps;
+  const langSource = deps.lang;
   const repo = deps.repos.captureChoiceRepo;
   const lane = deps.lane ?? makeLane();
   const cutoff = () => new Date(deps.now().getTime() - CHOICE_TTL_MS);
 
-  const reportExpired = makeExpiryReporter({ lang, send: (chatId, text) => deps.send(chatId, text) });
+  const reportExpired = makeExpiryReporter({ lang: langSource, send: (chatId, text) => deps.send(chatId, text) });
 
   // The claims whose read is not in the lane yet (or whose claim has not returned): a row in here is never stranded.
   const claiming = new Map<number, number>();
@@ -82,7 +82,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
     }
   }
 
-  const { read } = makeReader({ repo, lang, route: deps.route, reply: deps.reply, safeSend, lane, inflight: deps.inflight, chatAction: deps.chatAction, every: deps.every });
+  const { read } = makeReader({ repo, lang: langSource, route: deps.route, reply: deps.reply, safeSend, lane, inflight: deps.inflight, chatAction: deps.chatAction, every: deps.every });
 
   // One advance at a time per chat, so two photos arriving together cannot ask about the same row twice.
   const chains = new Map<string, Promise<unknown>>();
@@ -108,12 +108,11 @@ export function makeQueueHandlers(deps: QueueDeps): {
     }
   }
 
-  const questionExtra = makeQuestionExtra(lang);
-
   // Sends the strategy question of the row and marks it asked. A question that cannot be sent stays un-asked.
   async function ask(chatId: string, front: ChoiceFront): Promise<boolean> {
+    const here = langOf(langSource);
     try {
-      await deps.send(chatId, t('capture-choice-question', lang), questionExtra(front));
+      await deps.send(chatId, t('capture-choice-question', here), questionExtra(front, here));
     } catch (e) {
       console.error('[capture] asking the strategy question failed:', brief(e));
       return false;
@@ -167,7 +166,8 @@ export function makeQueueHandlers(deps: QueueDeps): {
       await sweep();
       const { front, asked } = await advance(chatId);
       if (!front) return false;
-      if (!asked) await safeSend(chatId, t('capture-choice-first', lang), questionExtra(front));
+      const here = langOf(langSource);
+      if (!asked) await safeSend(chatId, t('capture-choice-first', here), questionExtra(front, here));
       return true;
     } catch (e) {
       console.error('[capture] blocking check failed:', brief(e));
@@ -184,12 +184,12 @@ export function makeQueueHandlers(deps: QueueDeps): {
       id = await repo.park({ chatId, messageId: messageId ?? null, pinnedRunId, image, receivedOn: deps.today() });
     } catch (e) {
       console.error('[capture] parking the screenshot failed:', brief(e));
-      await safeSend(chatId, t('capture-choice-park-failed', lang));
+      await safeSend(chatId, t('capture-choice-park-failed', langOf(langSource)));
       return;
     }
     // "Queued" is only true when an older row is still ahead of this photo.
     const { front, claimed } = await advance(chatId);
-    if (front !== null && front.id !== id && !claimed.includes(id)) await safeSend(chatId, t('capture-queued', lang));
+    if (front !== null && front.id !== id && !claimed.includes(id)) await safeSend(chatId, t('capture-queued', langOf(langSource)));
   };
 
   async function onChoice(chatId: string, cbData: string): Promise<void> {
@@ -229,7 +229,8 @@ export function makeQueueHandlers(deps: QueueDeps): {
         } catch (frontError) {
           console.error('[capture] reading the screenshot queue failed:', brief(frontError));
         }
-        await safeSend(chatId, t('capture-choice-read-failed', lang), questionExtra(front?.id === id ? front : { id, messageId: null }));
+        const here = langOf(langSource);
+        await safeSend(chatId, t('capture-choice-read-failed', here), questionExtra(front?.id === id ? front : { id, messageId: null }, here));
         await advance(chatId);
         return;
       }
@@ -240,11 +241,11 @@ export function makeQueueHandlers(deps: QueueDeps): {
     }
     await reportExpired(expired);
     if (!choice || !pick || (!claimed && choice.answer === null && isOlder(choice.createdAt, cut))) {
-      await safeSend(chatId, t('capture-choice-expired', lang));
+      await safeSend(chatId, t('capture-choice-expired', langOf(langSource)));
     } else if (!claimed) {
-      await safeSend(chatId, t('capture-choice-answered', lang));
+      await safeSend(chatId, t('capture-choice-answered', langOf(langSource)));
     } else if (pick.strategy === null) {
-      await safeSend(chatId, t('capture-choice-cancelled', lang));
+      await safeSend(chatId, t('capture-choice-cancelled', langOf(langSource)));
     }
     await advance(chatId);
   }
@@ -255,7 +256,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
   async function reportRequeued(requeued: Requeued): Promise<void> {
     for (const { chatId, count } of requeued) {
       if (count <= 0) continue;
-      await safeSend(chatId, t('capture-requeued', lang, { n: count }));
+      await safeSend(chatId, t('capture-requeued', langOf(langSource), { n: count }));
       try {
         await advance(chatId);
       } catch (e) {

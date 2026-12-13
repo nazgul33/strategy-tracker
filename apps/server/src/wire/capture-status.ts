@@ -1,7 +1,7 @@
 import { formatUsd } from '@st/core';
 import { ageState } from '@st/strategies';
-import { bucketNo, t } from '@st/telegram/i18n';
-import type { Lang } from '@st/telegram/i18n';
+import { bucketNo, langOf, t } from '@st/telegram/i18n';
+import type { LangSource } from '@st/telegram/i18n';
 
 import { nyNowOf, orderDay } from '../domain/ib/order-day';
 import type { CaptureDeps } from './capture-types';
@@ -10,8 +10,9 @@ import { splitHoldStatusLines } from './split-hold-status';
 import { ibOrdersBlocks, ibStatusBlocks } from './ib-status';
 import { vrOrdersBlocks, vrStatusBlocks } from './vr-status';
 
-export function makeStatusHandlers(deps: CaptureDeps, lang: Lang) {
+export function makeStatusHandlers(deps: CaptureDeps, langSource: LangSource) {
   async function onStatus(chatId: string): Promise<void> {
+    const lang = langOf(langSource);
     const runs = (await deps.repos.runRepo.list()).filter((r) => r.status === 'active');
     const today = deps.today();
     const blocks: string[] = await splitHoldStatusLines(deps.repos, today, lang);
@@ -42,6 +43,7 @@ export function makeStatusHandlers(deps: CaptureDeps, lang: Lang) {
   }
 
   async function onOrders(chatId: string): Promise<void> {
+    const lang = langOf(langSource);
     const date = deps.today();
     const orders = await deps.repos.orderRepo.listOpenForDate(date);
     const blocks: string[] = await splitHoldStatusLines(deps.repos, date, lang);

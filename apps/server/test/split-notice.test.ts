@@ -207,12 +207,12 @@ describe('makeSplitNotice', () => {
 })
 
 // main() has no seam to inject a fake recorder, so the wiring is pinned on the source: the notice first, then the IB orders step, in order.
-test('main gives the split recorder the merge step first, then the MR and VR hold step, then the notice, with the allowed chats, the send and the bot\'s language, and then the IB orders step', async () => {
+test('main gives the split recorder the merge step first, then the MR and VR hold step, then the notice, with the allowed chats, the send and the live language, and then the IB orders step', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
-  const merge = 'makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt })'
+  const merge = 'makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt })'
   const hold = '(split, ctx) => makeSplitHoldStart(dayDeps)(split, ctx)'
-  const notice = 'makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang })'
-  const after = 'makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })'
+  const notice = 'makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang })'
+  const after = 'makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })'
   expect(src).toContain(`onRecorded: inOrder('[splits] what follows a recorded split failed:', [\n      ${merge},\n      ${hold},\n      ${notice},\n      ${after},\n    ])`)
 })
 
