@@ -17,7 +17,7 @@ async function setup(env: { visionBaseUrl?: string; visionModel?: string } = {})
     ...makeDeps(f),
     live,
     settingsSaved: live.refresh,
-    routeCapture: makeCaptureRouting({ repos: f.repos, getVision: live.vision, today: () => '2026-11-10', fetchImpl }),
+    routeCapture: makeCaptureRouting({ maskScreenshots: false, repos: f.repos, getVision: live.vision, today: () => '2026-11-10', fetchImpl }),
   })
   const auth = await loginAs(app)
   const upload = () => post(app, auth, form([['image', png()], ['strategy', 'mr']]))

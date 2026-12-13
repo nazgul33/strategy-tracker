@@ -21,6 +21,7 @@ Scope: what every strategy uses; the topics are listed below.
 | [capture-and-bot.md](capture-and-bot.md) | The Telegram bot, the parked-photo queue (`capture_choices`), the start-up sweeps | `apps/server/src/wire/capture-queue.ts` |
 | [capture-routing.md](capture-routing.md) | Routing a screenshot (pinned or by strategy), the vision read, its time limit, body caps and failures, the privacy part and `maskBands`, the masked key, stored screenshots | `apps/server/src/wire/capture-route.ts` |
 | [capture-lane.md](capture-lane.md) | The per-chat reader lane: reads off the Telegram update loop, claim then queue, the typing signal, `laneIds` and `settled` | `apps/server/src/wire/capture-lane.ts` |
+| [capture-masking.md](capture-masking.md) | Masking before storing: the Telegram mask call on the lane before a photo is parked, the web read's boxes, `not-checked`, the `maskScreenshots` switch, the `mask` call record | `apps/server/src/wire/capture-mask.ts` |
 | [capture-upload.md](capture-upload.md) | `POST /api/captures` and the upload popup. | `apps/server/src/http/routes/captures.ts` |
 | [vision-review.md](vision-review.md) | The Vision review page and entry card MR and IB share, the one set of list and delete routes and the entry shape, the screenshot route | `apps/web/src/pages/VisionReview.tsx` |
 | [vision-records.md](vision-records.md) | The shared `vision_calls`, `capture_reads` and `vision_reviews` tables, the capture columns they add, their repositories and what migration 0052 moved into them. | `apps/server/src/db/schema-vision.ts` |

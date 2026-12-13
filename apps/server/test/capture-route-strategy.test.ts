@@ -10,7 +10,7 @@ const visionOf = (fills: readonly object[]) =>
 
 function routing(opts: FakeOpts & { fetchImpl: typeof fetch }) {
   const fakes = makeCaptureFakes(opts)
-  const route = makeCaptureRouting({
+  const route = makeCaptureRouting({ maskScreenshots: false,
     repos: fakes.repos,
     getVision: staticVision({ modelSource: 'settings', apiKey: 'k', apiKeySource: 'settings' }),
     today: () => '2026-11-10',

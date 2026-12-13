@@ -295,6 +295,10 @@ export const captureChoices = mysqlTable('capture_choices', {
   askedAt: timestamp('asked_at', { mode: 'string' }),
   answer: mysqlEnum('answer', ['mr', 'vr', 'ib', 'cancel', 'pinned']),
   answeredAt: timestamp('answered_at', { mode: 'string' }),
+  // Whether a band was applied to the parked image when it arrived; null: it was parked unchecked (before masking existed), so its read masks it.
+  masked: boolean('masked'),
+  // The hash of the photo as it arrived (before it was masked): the one every record and capture of it carries. Null: parked before the hash was kept.
+  imageHash: varchar('image_hash', { length: 128 }),
 }, (t) => ({
   chatCreatedIdx: index('capture_choices_chat_created_idx').on(t.chatId, t.createdAt),
 }))

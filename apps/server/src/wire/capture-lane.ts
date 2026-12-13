@@ -3,6 +3,8 @@ import { brief } from './capture-queue-parts';
 // The reader lane: screenshot reads run one at a time per chat, in the order they were claimed, off the update
 // handler that claimed them. A job never throws out of the lane: its failure is logged and the next job runs.
 export interface Lane {
+  /** True for the lane tests use: `enqueue` answers when its job has run, so the code that queued it can follow on without a wait of its own. */
+  readonly inline?: boolean;
   /** Queues a read of the row `id` behind the chat's earlier ones. The real lane answers at once; the inline lane answers when the job has run. */
   enqueue(chatId: string, id: number, job: () => Promise<void>): Promise<void>;
   /** The ids of the rows the lane is running or has queued, in any chat. */
@@ -21,6 +23,7 @@ export function makeLane(opts: { inline?: boolean } = {}): Lane {
     else held.set(id, n);
   };
   return {
+    inline: opts.inline === true,
     enqueue(chatId, id, job) {
       hold(id);
       const run = (tails.get(chatId) ?? Promise.resolve()).then(async () => {

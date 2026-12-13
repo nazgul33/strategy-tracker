@@ -21,7 +21,7 @@ function setup(rows: Record<string, string>, env: { visionBaseUrl?: string; visi
   const settings = fakeSettings(rows)
   const live = makeLiveSettings({ settingsRepo: settings, env: { ...env, digestLang: 'en' } })
   const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
-  const route = makeCaptureRouting({ repos: fakes.repos, getVision: live.vision, today: () => '2026-11-10', fetchImpl })
+  const route = makeCaptureRouting({ maskScreenshots: false, repos: fakes.repos, getVision: live.vision, today: () => '2026-11-10', fetchImpl })
   const events: CaptureEvent[] = []
   const run = (pinned?: number) => route({ image: { base64: PNG_B64, mime: 'image/png' }, ...(pinned === undefined ? { pinnedRunId: null, strategy: 'mr' as const } : { pinnedRunId: pinned }) }, async (e) => { events.push(e) })
   return { settings, live, run, events, fakes }
@@ -123,7 +123,7 @@ describe('vision-not-configured', () => {
   test('a pinned unknown run is still unknown-run first', async () => {
     const settings = fakeSettings()
     const live = makeLiveSettings({ settingsRepo: settings, env: { digestLang: 'en' } })
-    const route = makeCaptureRouting({ repos: makeCaptureFakes().repos, getVision: live.vision, today: () => '2026-11-10' })
+    const route = makeCaptureRouting({ maskScreenshots: false, repos: makeCaptureFakes().repos, getVision: live.vision, today: () => '2026-11-10' })
     const events: CaptureEvent[] = []
     await route({ image: { base64: PNG_B64, mime: 'image/png' }, pinnedRunId: 9 }, async (e) => { events.push(e) })
     expect(events).toEqual([{ type: 'unknown-run', id: 9 }])

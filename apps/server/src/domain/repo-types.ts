@@ -52,7 +52,7 @@ export interface FillRepo {
 export type CaptureStatus = 'pending' | 'parsed' | 'unparseable' | 'duplicate' | 'confirmed'
 
 /** `visionCallId`: the call that read it (left out: none is recorded). */
-export interface NewCapture { runId: number; chatId: string | null; imageHash: string; status: CaptureStatus; visionCallId?: number | null }
+export interface NewCapture { runId: number; chatId: string | null; imageHash: string; status: CaptureStatus; visionCallId?: number | null; /** a band was applied to the image this capture stores (left out: false) */ masked?: boolean }
 
 export interface CaptureRepo {
   findByHash(runId: number, hash: string): Promise<{ id: number; status: CaptureStatus } | null>

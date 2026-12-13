@@ -1,5 +1,4 @@
 import { DomainError } from '@st/core';
-import { extractFills } from '@st/ingest';
 import type { RawFill } from '@st/ingest';
 
 import { ingestCapture } from '../domain/booking';
@@ -14,6 +13,8 @@ import { sha256 } from '../domain/hash';
 import type { IntakeCall } from '../domain/capture-reads';
 import type { CallRecordRepos, NewVisionCall } from '../domain/vision-records-types';
 import type { CaptureInflight } from './capture-inflight';
+import { checkedImage } from './capture-mask';
+import { extractWithin } from './capture-route-extract';
 import { otherTickerReads, readCall, VISION_TIMEOUT_DETAIL } from './capture-route-record';
 import { activeCandidates, candidateId, candidateTicker, pinnedCandidate, unreachable } from './capture-route-candidates';
 import type { Candidate } from './capture-route-candidates';
@@ -52,6 +53,8 @@ export interface CaptureRouteDeps {
   inflight?: CaptureInflight;
   /** Writes the record of one vision call and answers its id; the repository's `visionCallRepo.insert` when absent. */
   recordCall?(c: NewVisionCall): Promise<number>;
+  /** Screenshots are masked before they are stored: the read's private boxes are applied to the image, and a read with no privacy answer or an image that cannot be decoded is refused (`not-checked`). Every caller says it: production says true (`captureRouteDepsOf`); only tests of other things say false. */
+  maskScreenshots: boolean;
 }
 
 export type CaptureEvent =
@@ -59,6 +62,7 @@ export type CaptureEvent =
   | { type: 'run-closed'; runId: number; ticker: string }
   | { type: 'vision-not-configured' }
   | BadExtractEvent
+  | { type: 'not-checked' }
   | { type: 'pin-nomatch'; runId: number; ticker: string }
   | { type: 'pin-skipped'; runId: number; tickers: string[] }
   | { type: 'no-run'; ticker: string; strategy: CaptureStrategy }
@@ -80,36 +84,13 @@ export type RouteCaptureRequest = {
   onVision?: (limitMs: number) => void;
   /** where the screenshot came from, for its call record; the Telegram bot when absent */
   source?: 'telegram' | 'web';
+  /** Set for a photo that was masked when it arrived (the Telegram queue): it is stored as it is and the read's boxes are not applied again; the value says whether a band was applied then. Left out: the read masks it. */
+  arrivedMasked?: boolean;
+  /** The SHA-256 of the screenshot as it arrived (before any band): the hash the read call and the capture carry, so a screenshot sent again is found whatever the model's boxes were. Left out: the core hashes `image`. */
+  imageHash?: string;
 } & ({ pinnedRunId: number; strategy?: undefined } | { pinnedRunId: null; strategy: CaptureStrategy });
 
 export type RouteCapture = (req: RouteCaptureRequest, emit: CaptureEventSink) => Promise<void>;
-
-type ExtractArgs = Parameters<typeof extractFills>;
-
-// The timer settles the race first and then aborts the in-flight request.
-async function extractWithin(
-  images: ExtractArgs[0],
-  cfg: ExtractArgs[1],
-  fetchImpl: typeof fetch | undefined,
-  timeoutMs: number,
-): Promise<Awaited<ReturnType<typeof extractFills>>> {
-  const controller = new AbortController();
-  const inner = fetchImpl ?? globalThis.fetch;
-  const signalled = ((input: Parameters<typeof fetch>[0], init?: RequestInit) =>
-    inner(input, { ...init, signal: controller.signal })) as typeof fetch;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<{ ok: false; reason: 'http'; detail: string }>((resolve) => {
-    timer = setTimeout(() => {
-      resolve({ ok: false, reason: 'http', detail: VISION_TIMEOUT_DETAIL });
-      controller.abort();
-    }, timeoutMs);
-  });
-  try {
-    return await Promise.race([extractFills(images, cfg, signalled), timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 // An empty read is about the screenshot, not the setup, so it carries no vision config.
 function badExtract(reason: 'http' | 'unparseable' | 'incompatible' | 'empty', detail: string, vision: VisionInUse): BadExtractEvent {
@@ -147,7 +128,8 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
     const scope = target.kind === 'pin'
       ? { strategy: target.run.kind, runId: candidateId(target.run) }
       : { strategy: target.strategy, runId: null };
-    const record = { source: req.source ?? 'telegram', ...scope, imageHash: await sha256(new TextEncoder().encode(image.base64)) };
+    const arrivedHash = req.imageHash ?? await sha256(new TextEncoder().encode(image.base64));
+    const record = { source: req.source ?? 'telegram', ...scope, imageHash: arrivedHash };
     const recordCall = deps.recordCall ?? ((c: NewVisionCall) => deps.repos.visionCallRepo.insert(c));
     // A call that read nothing is not worth losing the owner's specific answer for: when its record cannot be written, that is logged.
     const recordQuietly = async (c: NewVisionCall): Promise<void> => {
@@ -175,13 +157,25 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
     const extract = await extractWithin([image], cfg, deps.fetchImpl, vision.timeoutMs);
     // One record per call, whatever its outcome and before anything is routed; the capture rows and reads of its fills point at it.
     // A failed read is answered whether or not its record could be written; a good one is not taken in without it (nothing could point at it).
-    const callRow = readCall(record, model, extract, Date.now() - startedAt);
+    const ms = Date.now() - startedAt;
     if (!extract.ok) {
-      await recordQuietly(callRow);
+      await recordQuietly(readCall(record, model, extract, ms));
       await emit(badExtract(extract.reason, extract.detail, inUse));
       return;
     }
-    const callId = await recordCall(callRow);
+    // What may be kept of the screenshot: the masked image, or nothing. A refusal is recorded as an unparseable read, as the mask call records it.
+    const kept = await checkedImage(image, extract.private, { on: deps.maskScreenshots, arrivedMasked: req.arrivedMasked });
+    const callRow = readCall(record, model, extract, ms);
+    const callId = await recordCall(kept.ok ? callRow : { ...callRow, outcome: 'unparseable', detail: kept.detail, fills: 0, invalid: 0 });
+    if (!kept.ok) {
+      await emit({ type: 'not-checked' });
+      return;
+    }
+    const stored = kept.image;
+    // A capture of this image notes that a band was applied to it, in the statement that creates it.
+    const repos: CaptureRouteRepos = kept.masked
+      ? { ...deps.repos, captureRepo: { ...deps.repos.captureRepo, insert: (c) => deps.repos.captureRepo.insert({ ...c, masked: true }) } }
+      : deps.repos;
     const positions = new Map<RawFill, number>(extract.fills.map((f, i) => [f, i]));
     const positionOf = (f: RawFill): number => {
       const at = positions.get(f);
@@ -206,17 +200,17 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
     const takeInEvent = async (c: Candidate, fills: typeof extract.fills, call: IntakeCall, runId: number, ticker: string): Promise<CaptureEvent> => {
       switch (c.kind) {
         case 'mr':
-          return { type: 'outcome', runId, ticker, outcome: await ingestCapture(runId, image, { ...extract, fills }, { repos: deps.repos, today, call }) };
+          return { type: 'outcome', runId, ticker, outcome: await ingestCapture(runId, stored, { ...extract, fills }, { repos, today, call, imageHash: arrivedHash }) };
         case 'vr':
           try {
-            return { type: 'vr-outcome', runId, ticker, outcome: await ingestVrCapture(c.run, image, fills, { repos: deps.repos, today, call }) };
+            return { type: 'vr-outcome', runId, ticker, outcome: await ingestVrCapture(c.run, stored, fills, { repos, today, call, imageHash: arrivedHash }) };
           } catch (e) {
             // Closed during the vision read: the run is a record, nothing was stored.
             if (e instanceof DomainError && e.kind === 'run-closed') return { type: 'run-closed', runId, ticker };
             throw e;
           }
         case 'ib':
-          return { type: 'ib-outcome', runId, ticker, outcome: await ingestIbCapture(c.run, image, fills, { repos: deps.repos, today, call }) };
+          return { type: 'ib-outcome', runId, ticker, outcome: await ingestIbCapture(c.run, stored, fills, { repos, today, call, imageHash: arrivedHash }) };
         default:
           return unreachable(c);
       }

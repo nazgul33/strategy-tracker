@@ -19,7 +19,8 @@ export type IbCaptureOutcome = 'duplicate' | { waiting: number; dropped: number;
 export interface IbCaptureRepos extends Pick<IbRepos, 'ibFillRepo' | 'ibPendingRepo'>, IbDayRepos, Pick<RepoSurface, 'captureRepo' | 'captureImageRepo'> {}
 
 /** `today` is the day the screenshot arrived; it dates a fill that has no date. `call` is the vision call that read it: with it, every fill is also recorded as a read, in the rows' transaction. */
-export interface IbCaptureDeps { repos: IbCaptureRepos; today: ISODate; call?: IntakeCall }
+/** `imageHash`: the hash of the screenshot as it arrived, when the caller stores a masked copy of it (left out: the hash of `image`). */
+export interface IbCaptureDeps { repos: IbCaptureRepos; today: ISODate; call?: IntakeCall; imageHash?: string }
 
 const feeOf = (fee: string | null | undefined): number | null => (fee == null ? null : centsFromUsd(parseUsd(fee)))
 
@@ -36,7 +37,7 @@ export async function ingestIbCapture(
   const { repos, today } = deps
   // Routing already hands over this run's ticker only; a stray fill must not become a row under the wrong ticker.
   const own = fills.filter((f) => f.ticker === run.ticker)
-  const hash = await sha256(new TextEncoder().encode(image.base64))
+  const hash = deps.imageHash ?? await sha256(new TextEncoder().encode(image.base64))
 
   return withRunLock(run.id, async () => {
     const claim = await claimCapture({

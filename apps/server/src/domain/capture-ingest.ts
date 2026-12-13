@@ -14,7 +14,8 @@ import { withRunLock } from './run-lock'
 import type { IntakeReads } from './vision-records-types'
 
 /** `call`: the vision call that read the screenshot; with it every fill is also recorded as a read, in the rows' transaction. */
-export interface IngestDeps extends BookingDeps { call?: IntakeCall }
+/** `imageHash`: the hash of the screenshot as it arrived, when the caller stores a masked copy of it (left out: the hash of `image`). */
+export interface IngestDeps extends BookingDeps { call?: IntakeCall; imageHash?: string }
 
 // A fresh fill is a `row` read (in the order of the rows); a drop is a `duplicate` and a conflict a `conflict` (with its correction when one was recorded), both citing their entry.
 function readsOf(captureId: number, fills: readonly RawFill[], outcomes: readonly FillOutcome[], conflicts: readonly CaptureConflict[], call: IntakeCall): IntakeReads {
@@ -33,8 +34,7 @@ function readsOf(captureId: number, fills: readonly RawFill[], outcomes: readonl
 }
 
 export async function ingestCapture(runId: number, image: { base64: string; mime: string }, extract: ExtractResult, deps: IngestDeps): Promise<CaptureOutcome> {
-  const buf = new TextEncoder().encode(image.base64)
-  const hash = await sha256(buf)
+  const hash = deps.imageHash ?? await sha256(new TextEncoder().encode(image.base64))
   const repos = deps.repos
   const call = deps.call
 

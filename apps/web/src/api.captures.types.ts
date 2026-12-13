@@ -44,6 +44,7 @@ export type CaptureEventDto =
   | { type: 'bad-extract'; reason: 'http' | 'unparseable' | 'incompatible'; detail: string; vision: VisionInUseDto }
   | { type: 'bad-extract'; reason: 'empty'; detail: string }
   | { type: 'run-closed'; runId: number; ticker: string }
+  | { type: 'not-checked' }
   | { type: 'pin-nomatch'; runId: number; ticker: string }
   | { type: 'pin-skipped'; runId: number; tickers: string[] }
   | { type: 'no-run'; ticker: string; strategy: CaptureStrategyDto }

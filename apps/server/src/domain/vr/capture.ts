@@ -22,7 +22,7 @@ export type VrCaptureOutcome = 'duplicate' | { waiting: number; dropped: number;
 export interface VrCaptureRepos extends Pick<VrRepos, 'vrRunRepo' | 'vrFillRepo' | 'vrPendingRepo' | 'vrCaptureShownRepo'>, Pick<RepoSurface, 'captureRepo' | 'captureImageRepo'> {}
 
 /** `call`: the vision call that read the screenshot; its capture row records it (VR writes no reads yet). */
-export interface VrCaptureDeps { repos: VrCaptureRepos; today: ISODate; call?: IntakeCall }
+export interface VrCaptureDeps { repos: VrCaptureRepos; today: ISODate; call?: IntakeCall; imageHash?: string }
 
 const feeOf = (fee: string | null | undefined): number | null => (fee == null ? null : centsFromUsd(parseUsd(fee)))
 
@@ -53,7 +53,7 @@ export async function ingestVrCapture(
   const { repos, today } = deps
   // Routing already hands over this run's ticker only; a stray fill must not become a row under the wrong ticker.
   const own = fills.filter((f) => f.ticker === run.ticker)
-  const hash = await sha256(new TextEncoder().encode(image.base64))
+  const hash = deps.imageHash ?? await sha256(new TextEncoder().encode(image.base64))
 
   return withRunLock(run.id, async () => {
     // The vision read takes a while: a close that took the lock meanwhile still refuses the screenshot.

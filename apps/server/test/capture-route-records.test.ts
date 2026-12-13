@@ -23,7 +23,7 @@ describe('the record of a vision call', () => {
     ]
     for (const [name, fetchImpl, outcome, detail] of cases) {
       const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl })
-      const route = makeCaptureRouting({ repos: r.repos, getVision: staticVision({ model: 'vm-1', timeoutMs: name === 'timeout' ? 20 : 60_000 }), today: () => '2026-11-10', fetchImpl })
+      const route = makeCaptureRouting({ maskScreenshots: false, repos: r.repos, getVision: staticVision({ model: 'vm-1', timeoutMs: name === 'timeout' ? 20 : 60_000 }), today: () => '2026-11-10', fetchImpl })
       await route({ image: { base64: PNG_B64, mime: 'image/png' }, pinnedRunId: null, strategy: 'ib' }, async () => {})
       expect(r.records.calls).toHaveLength(1)
       expect(r.records.calls[0]).toMatchObject({ outcome, detail, strategy: 'ib', runId: null, purpose: 'read', source: 'telegram', model: 'vm-1', promptVersion: promptVersion(), fills: 0 })
@@ -41,7 +41,7 @@ describe('the record of a vision call', () => {
 
   test('vision not configured is a call with that outcome', async () => {
     const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
-    const route = makeCaptureRouting({ repos: fakes.repos, getVision: staticVision({ baseUrl: null, baseUrlSource: 'none', model: null, modelSource: 'none' }), today: () => '2026-11-10' })
+    const route = makeCaptureRouting({ maskScreenshots: false, repos: fakes.repos, getVision: staticVision({ baseUrl: null, baseUrlSource: 'none', model: null, modelSource: 'none' }), today: () => '2026-11-10' })
     await route({ image: { base64: PNG_B64, mime: 'image/png' }, pinnedRunId: null, strategy: 'mr', source: 'web' }, async () => {})
     expect(fakes.records.calls).toMatchObject([{ outcome: 'not-configured', strategy: 'mr', source: 'web', ms: 0, fills: 0 }])
   })
@@ -149,7 +149,7 @@ describe('rows refused by validation', () => {
 describe('robustness of the record', () => {
   test('a model name longer than the column is cut to 128 characters', async () => {
     const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
-    const route = makeCaptureRouting({ repos: fakes.repos, getVision: staticVision({ model: 'm'.repeat(300) }), today: () => '2026-11-10', fetchImpl: visionFetch })
+    const route = makeCaptureRouting({ maskScreenshots: false, repos: fakes.repos, getVision: staticVision({ model: 'm'.repeat(300) }), today: () => '2026-11-10', fetchImpl: visionFetch })
     await route({ image: { base64: PNG_B64, mime: 'image/png' }, pinnedRunId: null, strategy: 'mr' }, async () => {})
     expect(fakes.records.calls[0]!.model).toHaveLength(128)
   })
@@ -159,7 +159,7 @@ describe('robustness of the record', () => {
     try {
       const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
       const events: unknown[] = []
-      const route = makeCaptureRouting({
+      const route = makeCaptureRouting({ maskScreenshots: false,
         repos: fakes.repos, getVision: staticVision({}), today: () => '2026-11-10', fetchImpl: visionOf([]),
         recordCall: async () => { throw new Error('db down') },
       })
@@ -175,7 +175,7 @@ describe('robustness of the record', () => {
     try {
       const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
       const events: unknown[] = []
-      const route = makeCaptureRouting({
+      const route = makeCaptureRouting({ maskScreenshots: false,
         repos: fakes.repos, getVision: staticVision({ baseUrl: null, baseUrlSource: 'none', model: null, modelSource: 'none' }), today: () => '2026-11-10',
         recordCall: async () => { throw new Error('db down') },
       })
@@ -186,7 +186,7 @@ describe('robustness of the record', () => {
 
   test('a failing call write on a good read stops before any intake: nothing could link to it', async () => {
     const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
-    const route = makeCaptureRouting({
+    const route = makeCaptureRouting({ maskScreenshots: false,
       repos: fakes.repos, getVision: staticVision({}), today: () => '2026-11-10', fetchImpl: visionFetch,
       recordCall: async () => { throw new Error('db down') },
     })

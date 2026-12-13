@@ -131,7 +131,7 @@ async function main(): Promise<void> {
       send: async (_chat, text) => { sent.push({ text }) },
       routeCapture: (request, emit) => routeCapture(request, emit),
     }
-    const routeCapture = makeCaptureRouting({
+    const routeCapture = makeCaptureRouting({ maskScreenshots: false,
       repos: repos as never,
       getVision: live.vision,
       today: () => http.today(),

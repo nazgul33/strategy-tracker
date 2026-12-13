@@ -19,7 +19,7 @@ describe('Telegram reject', () => {
     const s = await setup(2)
     const sent: string[] = []
     const repos = { ...s.f.repos, captureChoiceRepo: makeChoiceFakes().captureChoiceRepo, ...makeVrFakes({ otherRuns: () => [...s.f._stores.runs.values()] }).repos, ...makeIbFakes().repos, ...s.records, priceSplitRepo: makePriceSplitFake([]).priceSplitRepo, priceHistoryRepo: { listForTicker: async () => [] }, pendingRepo: { ...s.f.repos.pendingRepo, get: async (id: number) => s.f._stores.pending.find((p: any) => p.id === id) ?? null } }
-    const handlers = makeCaptureHandlers({
+    const handlers = makeCaptureHandlers({ maskScreenshots: false,
       lane: makeInlineLane(),
       repos, getVision: staticVision({ baseUrl: 'http://x', model: 'm', apiKey: 'k' }),
       today: () => TODAY, allowedChatIds: [], send: async (_chat, text) => { sent.push(text) },

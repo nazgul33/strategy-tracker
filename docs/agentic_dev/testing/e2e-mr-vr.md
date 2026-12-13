@@ -57,6 +57,12 @@ Screenshot retention and the mean-reversion Vision review list, with three captu
 Multipart uploads through `POST /api/captures` and the shared capture core: a pinned upload (another ticker reported as `pin-skipped`), a strategy-scoped one, the duplicate guard for a repeat and across the bot and the web, and the errors: an unknown pinned run 404 `no-run`, a `text/plain` upload 415 `unsupported-image`, an upload naming neither a run nor a strategy 400 `invalid-body`. The step rejects what it left pending.
 - Code: `scripts/e2e-web-upload.ts` (`checkWebUpload`)
 
+## Screenshot masking
+- Files: `scripts/e2e-masking.ts`
+
+Masking on, over a real PNG and a fetch of its own that answers one MSKA fill and a privacy list ([masking](../shared/capture-masking.md)); the other steps run with masking off. A pinned web upload is taken in and its stored image (`GET /api/captures/:id/image`) differs from the upload, is black on exactly the band's rows, and its capture row is `masked`; a read with no privacy answer answers the one event `not-checked` and stores no capture. A Telegram photo costs one vision call before it is parked, is parked with the band (`capture_choices.masked` 1), and answering its question takes in a masked capture that stores the parked bytes, with a `mask` and a `read` call sharing the image hash; a photo whose mask call has no privacy answer parks nothing and the owner gets `capture-not-checked`. The step rejects its own pending rows.
+- Code: `scripts/e2e-masking.ts` (`checkMasking`)
+
 ## The deterministic sim
 - Files: `scripts/e2e-sim.ts`
 

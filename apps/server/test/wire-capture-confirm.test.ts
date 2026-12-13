@@ -231,7 +231,7 @@ describe('capture confirm — sibling leg cancelled by a bucket-emptying sell', 
     });
     const pid = await fakes.repos.pendingRepo.insert({ runId: 1, captureId: null, bucketIdx: null, side: 'sell', ticker: 'NVDA', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: '2026-11-10', status: 'pending', ...NO_SNAPSHOT });
     const sent: { chatId: string; text: string }[] = [];
-    const handlers = makeCaptureHandlers({
+    const handlers = makeCaptureHandlers({ maskScreenshots: false,
       lane: makeInlineLane(),
       repos: fakes.repos,
       getVision: staticVision({ apiKey: 'k' }),

@@ -83,7 +83,7 @@ describe('the longest limit among the reads in flight', () => {
     const inflight = makeCaptureInflight()
     const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
     const seen: number[] = []
-    const route = makeCaptureRouting({
+    const route = makeCaptureRouting({ maskScreenshots: false,
       repos: fakes.repos,
       getVision: staticVision({ timeoutMs: 90_000 }),
       today: () => '2026-11-10',
@@ -99,7 +99,7 @@ describe('the longest limit among the reads in flight', () => {
     const inflight = makeCaptureInflight()
     const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
     const seen: number[] = []
-    const route = makeCaptureRouting({
+    const route = makeCaptureRouting({ maskScreenshots: false,
       repos: fakes.repos,
       getVision: staticVision({ timeoutMs: 45_000 }),
       today: () => '2026-11-10',
@@ -118,7 +118,7 @@ describe('the capture route counts a screenshot while it is read and taken in', 
   function routed(fetchImpl: typeof fetch) {
     const inflight = makeCaptureInflight()
     const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
-    const route = makeCaptureRouting({
+    const route = makeCaptureRouting({ maskScreenshots: false,
       repos: fakes.repos,
       getVision: staticVision({ modelSource: 'settings', apiKey: 'k', apiKeySource: 'settings' }),
       today: () => '2026-11-10',
@@ -141,7 +141,7 @@ describe('the capture route counts a screenshot while it is read and taken in', 
   test('a failure that makes the route reject still ends it', async () => {
     const inflight = makeCaptureInflight()
     const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
-    const route = makeCaptureRouting({
+    const route = makeCaptureRouting({ maskScreenshots: false,
       repos: fakes.repos,
       getVision: async () => { throw new Error('settings down') },
       today: () => '2026-11-10',

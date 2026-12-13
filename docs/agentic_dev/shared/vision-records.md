@@ -1,6 +1,6 @@
 # Shared: Vision records
 Scope: the three tables every strategy's vision records live in (`vision_calls`, `capture_reads`, `vision_reviews`), the columns `captures` gains, their repositories and types, the one decision writer, the one "edited" rule and the one image rule, and how migration 0052 filled the tables from what mean reversion, Infinite Buying and Value Rebalancing stored before; the intake that writes calls and reads is described here; each strategy's own decisions are in its own topics.
-Read with: [vision-review.md](vision-review.md), [capture-routing.md](capture-routing.md), [migrations-2.md](migrations-2.md#0052-shared-vision-calls-reads-and-decisions-with-a-hand-appended-data-move).
+Read with: [vision-review.md](vision-review.md), [capture-routing.md](capture-routing.md), [capture-masking.md](capture-masking.md) (the `mask` calls), [migrations-2.md](migrations-2.md#0052-shared-vision-calls-reads-and-decisions-with-a-hand-appended-data-move).
 Main code: `apps/server/src/db/schema-vision.ts`, `apps/server/src/db/repos-vision-records.ts`, `apps/server/src/domain/vision-records-types.ts`, `apps/server/src/domain/vision-records.ts`, `apps/server/src/domain/capture-reads.ts`, `apps/server/src/wire/capture-route-record.ts`
 
 ## A call: `vision_calls`

@@ -11,7 +11,7 @@ import { makeCaptureInflight } from '../src/wire/capture-inflight';
 import { PNG_B64, activeRun, makeCaptureFakes, staticVision } from './wire-capture-fakes';
 
 export const visionOf = (fills: object[]) =>
-  (async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills }) } }] }) })) as unknown as typeof fetch;
+  (async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills, private: [] }) } }] }) })) as unknown as typeof fetch;
 
 export const THREE: RawFill[] = [
   { side: 'buy', ticker: 'TQQQ', shares: 3, price: '45.15', fee: '0.05', date: '2026-11-10', orderType: 'LOC', orderPrice: '45.20', orderedShares: 3 },
@@ -42,7 +42,7 @@ export function gated() {
     state.peak = Math.max(state.peak, state.running);
     await new Promise<void>((resolve) => waiting.push(resolve));
     state.running--;
-    const content = JSON.stringify({ fills: THREE });
+    const content = JSON.stringify({ fills: THREE, private: [] });
     return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) } as unknown as Response;
   }) as unknown as typeof fetch;
   return { fetchImpl, state, release: () => waiting.shift()?.() };
@@ -53,7 +53,7 @@ export const tick = async (until: () => boolean): Promise<void> => {
   if (!until()) throw new Error('the awaited state never came');
 };
 
-export async function asker(o: { vr?: boolean; fills?: object[]; lang?: LangSource; fetchImpl?: typeof fetch; vrTicker?: string; ib?: boolean; getVision?: () => Promise<VisionNow>; visionTimeoutMs?: number; chats?: string[]; lane?: Lane | null } = {}) {
+export async function asker(o: { vr?: boolean; fills?: object[]; lang?: LangSource; fetchImpl?: typeof fetch; vrTicker?: string; ib?: boolean; getVision?: () => Promise<VisionNow>; visionTimeoutMs?: number; chats?: string[]; lane?: Lane | null; maskScreenshots?: boolean; image?: { base64: string; mime: string } } = {}) {
   const clock = { now: new Date('2026-11-10T15:00:00Z') };
   let today = '2026-11-10';
   const runs = [activeRun(1, 'TQQQ')];
@@ -92,6 +92,7 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: LangSour
     today: () => today,
     now: () => clock.now,
     lang: o.lang,
+    maskScreenshots: o.maskScreenshots ?? false,
     allowedChatIds: o.chats ?? [],
     fetchImpl: ((...args: Parameters<typeof fetch>) => { vision.calls++; return vision.impl(...args); }) as typeof fetch,
     send: async (chatId, text, extra) => {
@@ -113,7 +114,7 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: LangSour
     typing,
     inflight,
     handlers,
-    photo: async (messageId?: number, chatId = '777') => { await handlers.onPhoto(chatId, { base64: PNG_B64, mime: 'image/png' }, undefined, messageId); },
+    photo: async (messageId?: number, chatId = '777', image = o.image ?? { base64: PNG_B64, mime: 'image/png' }) => { await handlers.onPhoto(chatId, image, undefined, messageId); },
     press: async (data: string, chatId = '777') => { await handlers.onChoice(chatId, data); },
     clock,
     setToday: (d: string) => void (today = d),

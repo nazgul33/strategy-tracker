@@ -172,7 +172,7 @@ describe('POST /api/captures', () => {
     const f = makeFakes()
     const app = createApp({
       ...makeDeps(f),
-      routeCapture: makeCaptureRouting({
+      routeCapture: makeCaptureRouting({ maskScreenshots: false,
         repos: f.repos,
         getVision: staticVision({ baseUrl: 'http://x', model: 'm', apiKey: LEAK_KEY, apiKeySource: 'settings' }),
         today: () => '2026-11-10',

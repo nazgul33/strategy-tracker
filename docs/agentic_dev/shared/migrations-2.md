@@ -88,3 +88,9 @@ Before the later migration drops the old tables, count the reviews that moved no
 - Code: `apps/server/db/migrations/0053_vision_call_invalid.sql`, `apps/server/db/migrations/meta/_journal.json`, `apps/server/src/db/schema-vision.ts` (`visionCalls`)
 - Tests: `apps/server/test/migration-sql-vision-call-invalid.test.ts`, `apps/server/test/db-intake-reads.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-13-shared-vision-review-design.md` (section 1)
+
+## 0054: whether a parked photo arrived masked, and its original's hash
+`0054_capture_choice_masked.sql` (`drizzle-kit generate`, no hand edit; renamed by hand from the generated name, with its journal tag) adds the nullable `masked` BOOLEAN and the nullable `image_hash` VARCHAR 128 to `capture_choices`: `image_hash` is the SHA-256 of the photo as it arrived, before it was masked, which the read call and the capture carry; `masked` is true when a band was applied to the photo before it was parked, false when the mask call found nothing to hide, null for a photo parked before masking existed (or with masking off), which the read of that photo masks itself, see [the mask job](capture-masking.md#a-telegram-photo-is-masked-on-the-chat-lane-before-it-is-parked). No backfill: a row parked before the deploy reads null. Pinned whole in `apps/server/test/migration-sql-capture-choice-masked.test.ts`.
+- Code: `apps/server/db/migrations/0054_capture_choice_masked.sql`, `apps/server/db/migrations/meta/_journal.json`, `apps/server/src/db/schema.ts` (`captureChoices`)
+- Tests: `apps/server/test/migration-sql-capture-choice-masked.test.ts`, `apps/server/test/db-capture-masked.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-13-shared-vision-review-design.md` (section 3)

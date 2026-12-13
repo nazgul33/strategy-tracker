@@ -24,7 +24,7 @@ function setup(over: Partial<CaptureDeps> = {}) {
   const insert = f.repos.notificationRepo.insert
   f.repos.notificationRepo.insert = async (n) => { events.push(`insert:${n.chatId}`); await insert(n) }
   const questions: string[] = []
-  const handlers = makeCaptureHandlers({
+  const handlers = makeCaptureHandlers({ maskScreenshots: false,
     lane: makeInlineLane(),
     repos: f.repos,
     getVision: staticVision({ model: 'm', apiKey: 'k' }),

@@ -25,6 +25,7 @@ import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
 import { drainReads, limitWithin, makeCaptureInflight } from './wire/capture-inflight'
+import { captureRouteDepsOf } from './wire/capture-deps'
 import { makeCaptureRouting } from './wire/capture-route'
 import { parseEnv, todayEt } from './wire/deps'
 import { makeIbActions } from './wire/ib-actions'
@@ -75,12 +76,7 @@ async function main(): Promise<void> {
 
   // one routing core for the Telegram handlers and the web upload route; the one in-flight counter is the morning job's too
   const captureInflight = makeCaptureInflight()
-  const captureRouteDeps = {
-    repos,
-    getVision: live.vision,
-    today: todayEt,
-    inflight: captureInflight,
-  }
+  const captureRouteDeps = captureRouteDepsOf({ repos, getVision: live.vision, today: todayEt, inflight: captureInflight })
   const handlers = makeCaptureHandlers({
     ...captureRouteDeps,
     lang: live.lang,

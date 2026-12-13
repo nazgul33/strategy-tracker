@@ -14,7 +14,7 @@ function routing(status: 'active' | 'paused' | 'closed') {
     visionCalls++;
     return visionFetch(...args);
   }) as unknown as typeof fetch;
-  const route = makeCaptureRouting({
+  const route = makeCaptureRouting({ maskScreenshots: false,
     repos: fakes.repos,
     getVision: staticVision({ modelSource: 'settings', apiKey: 'k', apiKeySource: 'settings' }),
     today: () => '2026-11-10',

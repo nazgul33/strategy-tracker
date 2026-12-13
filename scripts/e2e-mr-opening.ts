@@ -49,7 +49,7 @@ export async function checkMrOpening(
 
   // ---- photo capture through wire/capture → fake vision → pending row ------
   const captureMsgs: { text: string; extra?: Record<string, unknown> }[] = []
-  const capture = makeCaptureHandlers({
+  const capture = makeCaptureHandlers({ maskScreenshots: false,
     lane: makeInlineLane(),
     repos,
     getVision: httpDeps.live.vision,

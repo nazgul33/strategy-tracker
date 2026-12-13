@@ -6,7 +6,7 @@ import { makeCaptureRouting, type CaptureEvent, type CaptureStrategy } from '../
 import { makeCaptureFakes, PNG_B64, type FakeOpts, staticVision } from './wire-capture-fakes'
 
 export const visionOf = (fills: readonly object[]) =>
-  (async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills }) } }] }) })) as unknown as typeof fetch
+  (async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills, private: [] }) } }] }) })) as unknown as typeof fetch
 
 export function routing(opts: FakeOpts & { fetchImpl: typeof fetch }) {
   const fakes = makeCaptureFakes(opts)
@@ -15,7 +15,7 @@ export function routing(opts: FakeOpts & { fetchImpl: typeof fetch }) {
     visionCalls++
     return opts.fetchImpl(...args)
   }) as unknown as typeof fetch
-  const route = makeCaptureRouting({
+  const route = makeCaptureRouting({ maskScreenshots: false,
     repos: fakes.repos,
     getVision: staticVision({ modelSource: 'settings', apiKey: 'k', apiKeySource: 'settings' }),
     today: () => '2026-11-10',

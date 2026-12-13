@@ -10,6 +10,7 @@ import { makeQueueHandlers } from './capture-queue';
 import { brief } from './capture-queue-parts';
 import { pendingMessage } from './capture-pending-message';
 import { sha256 } from '../domain/hash';
+import { makePhotoMasker } from './capture-mask-call';
 import { makeCaptureRouting, visionIsSet } from './capture-route';
 import { readCall } from './capture-route-record';
 import type { BadExtractEvent, CaptureEvent, CaptureStrategy } from './capture-route';
@@ -34,6 +35,10 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
       const imageHash = await sha256(new TextEncoder().encode(image.base64));
       await deps.repos.visionCallRepo.insert(readCall({ source: 'telegram', strategy: null, runId: pinnedRunId, imageHash }, model, null, 0));
     },
+    mask: deps.maskScreenshots ? makePhotoMasker({
+      getVision: deps.getVision, today: deps.today, fetchImpl: deps.fetchImpl,
+      recordCall: deps.recordCall ?? ((c) => deps.repos.visionCallRepo.insert(c)),
+    }) : undefined,
     inflight: deps.inflight, lane: deps.lane, chatAction: deps.chatAction, every: deps.every,
   });
 
@@ -65,6 +70,9 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
         return;
       case 'bad-extract':
         await tellBadExtract(chatId, event);
+        return;
+      case 'not-checked':
+        await deps.send(chatId, t('capture-not-checked', lang));
         return;
       case 'pin-nomatch':
         await deps.send(chatId, t('capture-pin-nomatch', lang, { ticker: event.ticker, id: event.runId }));

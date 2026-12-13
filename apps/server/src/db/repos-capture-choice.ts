@@ -6,7 +6,7 @@ import type { CaptureChoiceRepo, CaptureChoiceRow } from '../domain/capture-choi
 const toRow = (r: typeof s.captureChoices.$inferSelect): CaptureChoiceRow => ({
   id: r.id, chatId: r.chatId, messageId: r.messageId, pinnedRunId: r.pinnedRunId,
   image: { base64: r.imageBase64, mime: r.imageMime },
-  receivedOn: r.readOn, createdAt: r.createdAt, askedAt: r.askedAt, answer: r.answer,
+  receivedOn: r.readOn, createdAt: r.createdAt, askedAt: r.askedAt, answer: r.answer, masked: r.masked, imageHash: r.imageHash,
 })
 
 // The session is UTC, so FROM_UNIXTIME gives the UTC text the TIMESTAMP column it is compared with holds.
@@ -17,7 +17,7 @@ export function getCaptureChoiceRepos(db: Db) {
     async park(c) {
       const [res] = await db.insert(s.captureChoices).values({
         chatId: c.chatId, messageId: c.messageId, pinnedRunId: c.pinnedRunId,
-        imageBase64: c.image.base64, imageMime: c.image.mime, readOn: c.receivedOn,
+        imageBase64: c.image.base64, imageMime: c.image.mime, readOn: c.receivedOn, masked: c.masked ?? null, imageHash: c.imageHash ?? null,
       })
       return res.insertId
     },

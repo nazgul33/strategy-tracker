@@ -379,6 +379,13 @@
       "when": 1797188865529,
       "tag": "0053_vision_call_invalid",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "5",
+      "when": 1797192909054,
+      "tag": "0054_capture_choice_masked",
+      "breakpoints": true
     }
   ]
 }

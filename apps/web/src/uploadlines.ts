@@ -162,6 +162,8 @@ export function captureEventLines(event: CaptureEventDto, t: Translate): UploadL
       return [line('info', 0, t('upload.ambiguous', { ticker: event.ticker, strategy: strategyLabel(event.strategy, t) }))];
     case 'run-closed':
       return [line('error', 0, t('upload.runClosed', { id: event.runId, ticker: event.ticker }))];
+    case 'not-checked':
+      return [line('error', 0, t('upload.notChecked'))];
     case 'pin-nomatch':
       return [line('info', 0, t('upload.pinNomatch', { ticker: event.ticker, id: event.runId }))];
     case 'pin-skipped':
@@ -184,14 +186,14 @@ type Result = Pick<UploadItem, 'events' | 'error'> & Partial<Pick<UploadItem, 's
 
 /**
  * A file whose answer may differ on a second try: the connection dropped, the server failed or answered
- * something unreadable, or the vision call timed out. A refusal the service gave as a reply (4xx) and a
+ * something unreadable, the vision call timed out, or the read gave no privacy answer. A refusal the service gave as a reply (4xx) and a
  * missing vision setup would answer the same again.
  */
 export function uploadRetryable(item: Result): boolean {
   const err = item.error;
   if (err instanceof NetworkError) return true;
   if (err instanceof ApiError) return err.code !== 'vision-not-configured' && (err.status >= 500 || err.status === 200);
-  return (item.events ?? []).some((e) => e.type === 'bad-extract' && e.reason === 'http' && e.detail === VISION_TIMEOUT_DETAIL);
+  return (item.events ?? []).some((e) => e.type === 'not-checked' || (e.type === 'bad-extract' && e.reason === 'http' && e.detail === VISION_TIMEOUT_DETAIL));
 }
 
 export function uploadItemLines(item: Result, t: Translate): UploadLine[] {
