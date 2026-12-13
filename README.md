@@ -69,8 +69,8 @@ unset.
 | `DEFAULT_COST_PERCENT` | no | `0.07` | per-side trading cost prefilled for new runs and sims, as a percent with up to 3 decimals (`0` = no cost, max `100`) |
 | `TELEGRAM_BOT_TOKEN` | no | unset | unset ⇒ bot disabled and no allowed chats, so nothing is sent; every notice (pipeline, reminder, nudge, order-cancel, booking) is still recorded (chat `web`) and listed under System notices (per-run ones also in the run's Notifications tab) |
 | `TELEGRAM_ALLOWED_CHAT_IDS` | when token set | — | comma-separated Telegram chat IDs |
-| `VISION_BASE_URL` | when token set | — | OpenAI-compatible vision endpoint base URL; read with or without a token; needed for any screenshot reading (Telegram or web upload) |
-| `VISION_MODEL` | when token set | — | model name for fill extraction; read with or without a token; needed for any screenshot reading (Telegram or web upload) |
+| `VISION_BASE_URL` | no | — | OpenAI-compatible vision endpoint base URL; read with or without a token; needed for any screenshot reading (Telegram or web upload), from here or from the web Settings page |
+| `VISION_MODEL` | no | — | model name for fill extraction; read with or without a token; needed for any screenshot reading (Telegram or web upload), from here or from the web Settings page |
 | `VISION_API_KEY` | no | empty | can also be set later in the web Settings page |
 
 Settings stored in the DB `settings` table **override the env values** for vision base URL, model,

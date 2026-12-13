@@ -30,6 +30,7 @@ import { applyMigrations, closeDb, getDb } from '../apps/server/src/db/client'
 import { getRepos } from '../apps/server/src/db/repos'
 import { createApp, type HttpDeps } from '../apps/server/src/http/app'
 import { makeCaptureRouting } from '../apps/server/src/wire/capture-route'
+import { makeLiveSettings } from '../apps/server/src/wire/live-settings'
 import { etTime, parseEnv, todayEt } from '../apps/server/src/wire/deps'
 import { isTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import type { VisionFill } from './e2e-ctx'
@@ -122,6 +123,7 @@ async function main(): Promise<void> {
       today: at ? () => today : todayEt,
       ...(at ? { now: () => at } : {}),
       defaultSettings: { visionBaseUrl: visionUrl, visionModel: 'demo-vision', digestLang: 'en', defaultCostPpm: parseEnv({ DATABASE_URL: 'x', APP_PASSWORD: 'x', SESSION_SECRET: 'x' }).defaultCostPpm },
+      live: makeLiveSettings({ settingsRepo: repos.settingsRepo, env: { visionBaseUrl: visionUrl, visionModel: 'demo-vision', digestLang: 'en' } }),
       triggerMorning: async () => 'unused',
       fetchDailyBars: async () => [],
       allowedChatIds: [], // as the server runs without a Telegram token: notices are recorded for the web, sends are only logged

@@ -25,9 +25,10 @@ import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
 import { drainReads, limitWithin, makeCaptureInflight } from './wire/capture-inflight'
-import { makeCaptureRouting } from './wire/capture-route'
-import { parseEnv, resolveVisionApiKey, resolveVisionTimeoutMs, todayEt, visionSource } from './wire/deps'
+import { makeCaptureRouting, type VisionSource } from './wire/capture-route'
+import { parseEnv, resolveVisionTimeoutMs, todayEt } from './wire/deps'
 import { makeIbActions } from './wire/ib-actions'
+import { makeLiveSettings, type SettingSource } from './wire/live-settings'
 import { makeDailyChangedHook } from './wire/ib-after-closes'
 import { inOrder, makeIbAfterSplit } from './wire/ib-after-split'
 import { makePriceBarsDeps } from './wire/price-bars'
@@ -56,11 +57,21 @@ async function main(): Promise<void> {
   // Must stay ahead of the bot, the cron jobs and the HTTP server: the screenshot sweep is only safe while no confirm can be in flight.
   const swept = await runBootSweeps(repos, new Date())
 
-  // vision/digest config: DB settings override env (api key re-read on every capture)
-  const settings = await repos.settingsRepo.getAll()
-  const visionBaseUrl = settings.visionBaseUrl || env.visionBaseUrl
-  const visionModel = settings.visionModel || env.visionModel
-  const digestLang = settings.digestLang === 'en' || settings.digestLang === 'ko' ? settings.digestLang : env.digestLang
+  // The one settings cache: every saved PUT refreshes it (`settingsSaved`), and `GET /api/settings` answers from it.
+  const live = makeLiveSettings({
+    settingsRepo: repos.settingsRepo,
+    env: { visionBaseUrl: env.visionBaseUrl, visionModel: env.visionModel, visionApiKey: env.visionApiKey, digestLang: env.digestLang },
+  })
+  await live.refresh()
+  // The values the capture route, the bot and the jobs are built with at start, by the one rule (the vision key is read through `live` on every capture).
+  const inEffect = live.snapshot().inEffect
+  const visionBaseUrl = inEffect.visionBaseUrl.value ?? ''
+  const visionModel = inEffect.visionModel.value ?? ''
+  const digestLang = inEffect.digestLang.value
+  const startSource = (s: SettingSource): VisionSource => (s === 'settings' ? 'settings' : 'env')
+  if (env.telegram && (inEffect.visionBaseUrl.value === null || inEffect.visionModel.value === null)) {
+    console.warn('[main] the vision URL or model has no value in the settings or the environment: a screenshot is refused until both are set on the Settings page')
+  }
 
   // bot is optional: without a token every send just logs (dev + first boot before setup)
   let bot: ReturnType<typeof createBot> | null = null
@@ -70,8 +81,11 @@ async function main(): Promise<void> {
   const captureInflight = makeCaptureInflight()
   const captureRouteDeps = {
     repos,
-    vision: { baseUrl: visionBaseUrl, baseUrlSource: visionSource(settings.visionBaseUrl), model: visionModel, modelSource: visionSource(settings.visionModel) },
-    getVisionApiKey: async () => resolveVisionApiKey((await repos.settingsRepo.getAll()).visionApiKey, env.visionApiKey),
+    vision: { baseUrl: visionBaseUrl, baseUrlSource: startSource(inEffect.visionBaseUrl.source), model: visionModel, modelSource: startSource(inEffect.visionModel.source) },
+    getVisionApiKey: async () => {
+      const v = await live.vision()
+      return { key: v.apiKey ?? '', source: v.apiKeySource }
+    },
     getVisionTimeoutMs: async () => resolveVisionTimeoutMs((await repos.settingsRepo.getAll()).visionTimeoutSec),
     today: todayEt,
     inflight: captureInflight,
@@ -185,6 +199,8 @@ async function main(): Promise<void> {
     sessionSecret: env.sessionSecret,
     today: todayEt,
     defaultSettings: { visionBaseUrl, visionModel, digestLang, defaultCostPpm: env.defaultCostPpm },
+    live,
+    settingsSaved: live.refresh,
     triggerMorning: async () => JSON.stringify(await runMorningPipeline(dayDeps)),
     // one cache for the simulator and the price chart
     fetchDailyBars: makeCachedBarReader({ upstream: fetchDailyBarsAndSplits, recordSplits, repos, today: todayEt }),

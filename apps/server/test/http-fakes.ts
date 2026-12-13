@@ -18,6 +18,7 @@ import type { CollectOutcome, CollectRange } from '../src/market/price-bars'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
 import { makeRunSplitFake, runWriteOver } from './run-split-fakes'
 import { makeIbSimFake } from './ib-sim-fakes'
+import { makeLiveSettings } from '../src/wire/live-settings'
 import { makeBookFakes } from './http-fakes-books'
 import { makePriceFakes } from './http-fakes-prices'
 import { PASSWORD, SECRET } from './http-fakes-requests'
@@ -98,6 +99,7 @@ export function makeDeps(fakes: ReturnType<typeof makeFakes>): HttpDeps {
     sessionSecret: SECRET,
     today: () => '2026-11-10',
     defaultSettings: { visionBaseUrl: 'http://x', visionModel: 'm', digestLang: 'en', defaultCostPpm: 700 },
+    live: makeLiveSettings({ settingsRepo: fakes.repos.settingsRepo, env: { visionBaseUrl: 'http://x', visionModel: 'm', digestLang: 'en' } }),
     triggerMorning: async () => 'morning-ok',
     fetchDailyBars: async () => [],
     allowedChatIds: ['42'],

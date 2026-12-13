@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { etTime, parseEnv, resolveVisionApiKey, todayEt, visionSource } from '../src/wire/deps';
+import { etTime, parseEnv, todayEt } from '../src/wire/deps';
 
 // ---------- parseEnv ----------
 
@@ -22,12 +22,9 @@ describe('parseEnv', () => {
     expect(cfg.appPassword).toBe('hunter2');
     expect(cfg.sessionSecret).toBe('s3cret');
     expect(cfg.digestLang).toBe('en');
-    expect(cfg.telegram).toEqual({
-      token: '123456:ABC-DEF',
-      allowedChatIds: ['111', '222'],
-      visionBaseUrl: 'https://vision.example/v1',
-      visionModel: 'vision-model',
-    });
+    expect(cfg.telegram).toEqual({ token: '123456:ABC-DEF', allowedChatIds: ['111', '222'] });
+    expect(cfg.visionBaseUrl).toBe('https://vision.example/v1');
+    expect(cfg.visionModel).toBe('vision-model');
     expect(cfg.visionApiKey).toBe('vkey');
   });
 
@@ -59,10 +56,15 @@ describe('parseEnv', () => {
     }
   });
 
-  test("with a token the top-level vision values are the bot's", () => {
-    const cfg = parseEnv(FULL_ENV);
-    expect(cfg.visionBaseUrl).toBe(cfg.telegram!.visionBaseUrl);
-    expect(cfg.visionModel).toBe(cfg.telegram!.visionModel);
+  test('a token without the vision variables is accepted: they may come from the Settings page', () => {
+    const cfg = parseEnv({
+      DATABASE_URL: 'mysql://x', APP_PASSWORD: 'p', SESSION_SECRET: 's',
+      TELEGRAM_BOT_TOKEN: '123456:ABC-DEF', TELEGRAM_ALLOWED_CHAT_IDS: '111',
+    });
+    expect(cfg.telegram).toEqual({ token: '123456:ABC-DEF', allowedChatIds: ['111'] });
+    expect(cfg.visionBaseUrl).toBe('');
+    expect(cfg.visionModel).toBe('');
+    expect(cfg.visionApiKey).toBe('');
   });
 
   test('one error lists every missing variable name', () => {
@@ -84,8 +86,9 @@ describe('parseEnv', () => {
     } catch (err) {
       msg2 = (err as Error).message;
     }
-    for (const name of ['DATABASE_URL', 'APP_PASSWORD', 'SESSION_SECRET', 'TELEGRAM_ALLOWED_CHAT_IDS', 'VISION_BASE_URL', 'VISION_MODEL', 'PORT', 'DIGEST_LANG'])
+    for (const name of ['DATABASE_URL', 'APP_PASSWORD', 'SESSION_SECRET', 'TELEGRAM_ALLOWED_CHAT_IDS', 'PORT', 'DIGEST_LANG'])
       expect(msg2).toContain(name);
+    for (const name of ['VISION_BASE_URL', 'VISION_MODEL']) expect(msg2).not.toContain(name);
   });
 
   describe('DEFAULT_COST_PERCENT', () => {
@@ -123,17 +126,6 @@ describe('parseEnv', () => {
       }
       for (const name of ['DATABASE_URL', 'PORT', 'DEFAULT_COST_PERCENT']) expect(message).toContain(name);
     });
-  });
-});
-
-describe('vision sources', () => {
-  test('a non-empty Settings value is settings, anything else env; the key is none only when both are empty', () => {
-    expect(visionSource('http://a')).toBe('settings');
-    expect(visionSource('')).toBe('env');
-    expect(visionSource(undefined)).toBe('env');
-    expect(resolveVisionApiKey('sk-s', 'sk-e')).toEqual({ key: 'sk-s', source: 'settings' });
-    expect(resolveVisionApiKey('', 'sk-e')).toEqual({ key: 'sk-e', source: 'env' });
-    expect(resolveVisionApiKey(undefined, '')).toEqual({ key: '', source: 'none' });
   });
 });
 

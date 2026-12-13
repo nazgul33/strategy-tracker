@@ -2,6 +2,7 @@ import { addDays, type ISODate } from '@st/calendar'
 import { fetchDailyBarsAndSplits } from '@st/market-data'
 import { fetchIntradayBars } from '@st/market-data/intraday'
 import type { getRepos } from '../db/repos'
+import type { SettingsRepo } from '../db/repos-settings'
 import { ownerBarTickers } from '../domain/bar-tickers'
 import { isOpen, recordedBy, tradingDaysBetween } from '../domain/split-calendar'
 import type { CalendarFactor } from '../market/price-bar-terms'
@@ -10,7 +11,7 @@ import type { RecordSplits } from '../market/splits'
 import type { PriceBarsDeps } from '../pipeline/price-bars'
 
 export interface PriceBarsWiring {
-  repos: Pick<ReturnType<typeof getRepos>, 'priceBarRepo' | 'settingsRepo' | 'splitCalendarRepo' | 'priceSplitRepo'>
+  repos: Pick<ReturnType<typeof getRepos>, 'priceBarRepo' | 'splitCalendarRepo' | 'priceSplitRepo'> & { settingsRepo: Pick<SettingsRepo, 'getAll' | 'set'> }
   recordSplits: RecordSplits
   today: () => ISODate
   now?: () => Date

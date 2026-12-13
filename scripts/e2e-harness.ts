@@ -2,6 +2,7 @@
 import { getRepos } from '../apps/server/src/db/repos'
 import { createApp, type HttpDeps } from '../apps/server/src/http/app'
 import { makeCaptureRouting } from '../apps/server/src/wire/capture-route'
+import { makeLiveSettings } from '../apps/server/src/wire/live-settings'
 import { makeCachedBarReader } from '../apps/server/src/market/bars'
 import { prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import type { VisionFill } from './e2e-ctx'
@@ -42,6 +43,7 @@ export function makeHarness(repos: Repos, vision: FakeVision['server']) {
     sessionSecret: SECRET,
     today: () => TODAY,
     defaultSettings: { visionBaseUrl: `http://127.0.0.1:${vision.port}/v1`, visionModel: 'e2e-vision', digestLang: 'en', defaultCostPpm: 700 },
+    live: makeLiveSettings({ settingsRepo: repos.settingsRepo, env: { visionBaseUrl: `http://127.0.0.1:${vision.port}/v1`, visionModel: 'e2e-vision', digestLang: 'en' } }),
     triggerMorning: async () => 'sent',
     fetchDailyBars: makeCachedBarReader({ upstream: async (t, from, to) => ({ bars: await barSource.upstream(t, from, to), splits: [] }), repos, today: () => TODAY }),
     allowedChatIds: ['chat-1'],

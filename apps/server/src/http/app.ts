@@ -15,6 +15,8 @@ import type { IbSimRepo } from '../sim/ib-sim-types'
 import { authMiddleware, makeToken } from './auth'
 import type { BarCacheRepos } from '../market/bars'
 import type { RouteCapture } from '../wire/capture-route'
+import type { SettingsRepo } from '../db/repos-settings'
+import type { LiveSettings } from '../wire/live-settings'
 import type { RefusalAnswer } from '../pipeline/split-calendar-refusal'
 
 export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
@@ -37,7 +39,7 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
   splitCalendarRepo: Pick<SplitCalendarRepo, 'get' | 'listForTicker' | 'listForTickers' | 'dismiss' | 'restore' | 'watch' | 'acknowledge'>
   runSplitRepo: RunSplitRepo
   barCoverageRepo: BarCacheRepos['barCoverageRepo']
-  settingsRepo: { getAll(): Promise<Record<string, string>>; set(key: string, value: string): Promise<void> }
+  settingsRepo: SettingsRepo
   poolEditRepo: { insert(input: { runId: number; poolCents: number }): Promise<void> }
   runRepo: RunRepo
   bucketRepo: PoolBucketRepo
@@ -63,6 +65,10 @@ export interface HttpDeps {
   today: () => string
   defaultSettings: { visionBaseUrl: string; visionModel: string; digestLang: 'en' | 'ko'; defaultCostPpm: number }
   triggerMorning: () => Promise<string>
+  /** the live settings `GET /api/settings` answers from (the stored overrides, what is in effect and its sources) */
+  live: LiveSettings
+  /** optional: called after every saved `PUT /api/settings` (`live.refresh` in production), so the cache and the language apply at once */
+  settingsSaved?: () => Promise<void> | void
   // The price-history route relies on this reader persisting the bars it returns (production wires the cached reader); each bar carries `date`.
   fetchDailyBars: (ticker: string, from: string, to: string) => Promise<OHLCBar[]>
   allowedChatIds: string[]
