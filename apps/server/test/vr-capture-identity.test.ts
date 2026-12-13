@@ -51,11 +51,73 @@ describe('ingestVrCapture: identity at intake', () => {
     expect((await s.shown())).toMatchObject([{ fillId, pendingId: null, updates: true, filledOn: '2026-11-09', side: 'buy' }])
   })
 
-  test('an identified fill against a typed fill uses the heuristic rules', async () => {
+  test('typed, then the same screenshot: the row is kept and marked citing the typed fill; Confirm all replaces the typed fill', async () => {
     const s = await setup()
-    const fillId = await s.book('buy', 3, 443_900n, '2026-11-09')
-    expect(await s.take(img(1), [idf()])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
-    expect((await s.shown())).toMatchObject([{ fillId, pendingId: null, updates: false }])
+    const typed = await s.book('buy', 3, 443_900n, '2026-11-09')
+    expect(await s.take(img(1), [idf()])).toEqual({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
+    expect((await s.rows('pending'))[0]).toMatchObject({ dupPrice: 443_900n, ...ID, orderPrice: 443_900n })
+    expect(await s.shown()).toEqual([])
+    expect(await s.confirmAll()).toMatchObject({ confirmed: 1, replaced: 1 })
+    expect(s.h.vr.fills.map((f) => f.id)).not.toContain(typed)
+    expect(s.h.vr.fills).toMatchObject([{ shares: 3, source: 'capture', ...ID }])
+  })
+
+  test('typed fill of another rung at the same price (no order price): the screenshot rung is kept, not dropped', async () => {
+    const s = await setup()
+    await s.book('buy', 3, 420_000n, '2026-11-09')
+    expect(await s.take(img(1), [idf({ price: '42.00', orderPrice: '43.66' })])).toEqual({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
+  })
+
+  test('two rows of one full identity, shares and price: one waits, the copy is counted as dropped and not shown; Confirm all books one', async () => {
+    const s = await setup()
+    expect(await s.take(img(1), [idf(), idf()])).toEqual({ waiting: 1, dropped: 1, possibleDuplicates: 0 })
+    expect(await s.shown()).toEqual([])
+    expect(await s.confirmAll()).toMatchObject({ confirmed: 1, replaced: 0 })
+    expect(s.h.vr.fills.map((f) => f.shares)).toEqual([3])
+  })
+
+  test('a booked fill and two copies of its row: dropped twice, shown once', async () => {
+    const s = await setup()
+    const fillId = await bookIdentified(s)
+    expect(await s.take(img(1), [idf(), idf()])).toEqual({ waiting: 0, dropped: 2, possibleDuplicates: 0 })
+    expect(await s.shown()).toMatchObject([{ fillId, pendingId: null, updates: false }])
+  })
+
+  test('the near identity: the same order read with another order price waits marked citing the booked price', async () => {
+    const s = await setup()
+    await bookIdentified(s)
+    expect(await s.take(img(1), [idf({ price: '43.60', orderPrice: '43.60' })])).toEqual({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
+    expect((await s.rows('pending'))[0]).toMatchObject({ dupPrice: 443_900n })
+    expect(await s.shown()).toEqual([])
+  })
+
+  describe('a market order', () => {
+    const MKT = { orderType: '매수/시장가', orderedShares: 3, orderTime: '09:31:05' }
+    const mk = (over: Partial<RawFill> = {}) => fill({ price: '44.50', orderPrice: '0.0000', ...MKT, ...over })
+    const bookMarket = (s: Awaited<ReturnType<typeof setup>>) =>
+      s.repos.vrFillRepo.insert({ runId: s.runId, side: 'buy', shares: 3, price: 445_000n, fee: 0, filledOn: '2026-11-09', source: 'capture', ...MKT })
+
+    test('the same market order again is dropped and recorded as shown', async () => {
+      const s = await setup()
+      const fillId = await bookMarket(s)
+      expect(await s.take(img(1), [mk()])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
+      expect(await s.shown()).toMatchObject([{ fillId, pendingId: null, updates: false }])
+    })
+
+    test('a read twice on the first screenshot, then the screenshot again of the confirmed row: dropped', async () => {
+      const s = await setup()
+      expect(await s.take(img(1), [mk()])).toEqual({ waiting: 1, dropped: 0, possibleDuplicates: 0 })
+      const [row] = await s.rows('pending')
+      expect(row).toMatchObject({ orderPrice: null, ...MKT })
+      expect(await s.take(img(2), [mk()])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
+      expect(await s.shown()).toMatchObject([{ pendingId: row!.id, updates: false }])
+    })
+
+    test('another market order at the same price (another time) is not dropped', async () => {
+      const s = await setup()
+      await bookMarket(s)
+      expect(await s.take(img(1), [mk({ orderTime: '09:40:00' })])).toEqual({ waiting: 1, dropped: 0, possibleDuplicates: 0 })
+    })
   })
 
   test('two screenshots of the same rows: the second adds nothing', async () => {

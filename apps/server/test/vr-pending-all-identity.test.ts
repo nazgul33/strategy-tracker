@@ -45,6 +45,22 @@ describe('confirmAllVrPending: a confirmed row keeps the fill it booked by ident
   })
 })
 
+describe('confirmAllVrPending: a market order has an identity too', () => {
+  test('confirm a market row (no order price), edit its fill\'s price, Confirm all the rest: the edited fill stays', async () => {
+    const t = await setup()
+    await seedCycle(t.s, t.id)
+    const a = await t.seed({ ...A, orderPrice: null, orderType: '매수/시장가' })
+    await confirmVrPending(t.run, a, t.deps)
+    const fa = t.s.f.vr.fills[0]!.id
+    await editVrFill(t.run, fa, { side: 'buy', shares: 4, price: '45.10', filledOn: DAY }, t.deps)
+    await t.seed({ captureId: 8, shares: 6, price: 443_900n }, false)
+    const p = await previewVrConfirmAll(t.run, t.deps)
+    expect(p.replace).toEqual([])
+    expect(await press(t)).toEqual({ confirmed: 1, replaced: 0, ...ZEROS })
+    expect(t.s.f.vr.fills.find((f) => f.id === fa)).toMatchObject({ price: 451_000n, orderTime: '09:31:00', orderPrice: null })
+  })
+})
+
 describe('confirmAllVrPending: the identity is per trade day', () => {
   const D1 = '2026-11-05'
   const D2 = '2026-11-09'

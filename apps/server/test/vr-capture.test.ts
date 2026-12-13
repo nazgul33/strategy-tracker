@@ -233,10 +233,17 @@ describe('ingestVrCapture: the order price', () => {
     expect(await s.take(img(2), [fill({ orderPrice: '44.30' })])).toEqual({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
   })
 
-  test('a typed fill has no order price: the same fill from a screenshot is dropped', async () => {
+  test('a typed fill has no order price: the same fill from a screenshot (with an order price) is kept and marked', async () => {
     const s = await setup()
     await s.book('buy', 3, 443_900n, '2026-11-09')
-    expect(await s.take(img(1), [rung('44.39')])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
+    expect(await s.take(img(1), [rung('44.39')])).toEqual({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
+    expect((await s.rows('pending'))[0]).toMatchObject({ dupPrice: 443_900n })
+  })
+
+  test('a typed fill: the same fill from a screenshot without an order price is dropped', async () => {
+    const s = await setup()
+    await s.book('buy', 3, 443_900n, '2026-11-09')
+    expect(await s.take(img(1), [fill()])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
   })
 
   test('a typed fill with its order price: that rung of a screenshot is dropped, another rung of the same lot waits plain', async () => {

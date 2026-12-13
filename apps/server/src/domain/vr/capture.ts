@@ -71,9 +71,10 @@ export async function ingestVrCapture(
     const entry = (kind: VrExisting['kind']) => (r: Omit<VrExisting, 'kind'> & { id: number }): VrExisting => ({
       kind, id: r.id, side: r.side, shares: r.shares, price: r.price, filledOn: r.filledOn, orderPrice: r.orderPrice,
       orderType: r.orderType, orderedShares: r.orderedShares, orderTime: r.orderTime,
+      ...(kind === 'booked' ? { source: r.source } : {}),
     })
     const existing = [...booked.map(entry('booked')), ...waiting.map(entry('waiting')), ...rejected.map(entry('rejected'))]
-    const { rows: matched, drops } = matchVrCapture(existing, own, today)
+    const { rows: matched, drops, copies } = matchVrCapture(existing, own, today)
     const rows = matched.map(({ fill: f, dupPrice }): NewVrPending => ({
       runId: run.id, captureId: claim.id, side: f.side, shares: f.shares, price: parseUsd(f.price), fee: feeOf(f.fee),
       filledOn: f.date ?? today, dateRead: f.date != null, dupPrice, orderPrice: knownOrderPrice(f.orderPrice),
@@ -83,6 +84,6 @@ export async function ingestVrCapture(
       ...matched.flatMap((m) => (m.updates ? [{ entry: m.updates, updates: true }] : []))], repos)
     if (rows.length > 0 || shown.length > 0) await repos.vrPendingRepo.insertCapture(rows, shown)
     if (rows.length > 0) await storeCaptureImage(repos, claim.id, image)
-    return { waiting: rows.length, dropped: drops.length, possibleDuplicates: rows.filter((r) => r.dupPrice !== null).length }
+    return { waiting: rows.length, dropped: drops.length + copies.length, possibleDuplicates: rows.filter((r) => r.dupPrice !== null).length }
   })
 }

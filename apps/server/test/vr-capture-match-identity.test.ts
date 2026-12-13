@@ -58,13 +58,20 @@ describe('matchVrCapture: the identity pass', () => {
     expect(m.rows.map((r) => [r.dupPrice, r.updates])).toEqual([[parseUsd('44.39'), null]])
   })
 
-  test('an identified fill against a typed fill uses the heuristic rules, and the drop names the typed fill', () => {
-    const typed = ex('booked', 11, 3, '44.39', null)
+  test('an identified fill against a typed fill without an order price is kept and marked, citing the typed fill (ruling 1)', () => {
+    const typed = ex('booked', 11, 3, '44.39', null, { source: 'manual' })
     const m = matchVrCapture([typed], [idInc(3, '44.39')], TODAY)
-    expect(m.rows).toEqual([])
-    expect(m.drops.map((d) => d.entry)).toEqual([typed])
+    expect(m.drops).toEqual([])
+    expect(m.rows.map((r) => [r.dupPrice, r.updates])).toEqual([[parseUsd('44.39'), null]])
     const other = matchVrCapture([typed], [idInc(3, '44.30')], TODAY)
     expect(other.rows.map((r) => [r.dupPrice, r.updates])).toEqual([[parseUsd('44.39'), null]])
+  })
+
+  test('an identified fill against a fill a screenshot booked without an order price drops, and the drop names it', () => {
+    const shot = ex('booked', 11, 3, '44.39', null, { source: 'capture' })
+    const m = matchVrCapture([shot], [idInc(3, '44.39')], TODAY)
+    expect(m.rows).toEqual([])
+    expect(m.drops.map((d) => d.entry)).toEqual([shot])
   })
 
   test('a fill that lacks a part of the identity (no time, no date, a market order price) is not identified', () => {
@@ -76,12 +83,59 @@ describe('matchVrCapture: the identity pass', () => {
     }
   })
 
-  test('twins in one screenshot skip the identity pass and keep the twin rule', () => {
-    const m = matchVrCapture([idEx('booked', 11, 3, '44.39')], [idInc(3, '44.39'), idInc(3, '44.39')], TODAY)
-    expect(m.rows).toHaveLength(1)
+  test('two rows of one full identity, shares and price are one fill read twice: one is kept, the copy is dropped and names no entry (ruling 4)', () => {
+    const m = matchVrCapture([], [idInc(3, '44.39'), idInc(3, '44.39')], TODAY)
+    expect(m.rows.map((r) => [r.dupPrice, r.updates])).toEqual([[null, null]])
+    expect(m.drops).toEqual([])
+    expect(m.copies).toHaveLength(1)
+  })
+
+  test('with an entry of that identity the kept one is dropped against it and the copy is only counted', () => {
+    const m = matchVrCapture([idEx('booked', 11, 3, '44.39')], [idInc(3, '44.39'), idInc(3, '44.39'), idInc(3, '44.39')], TODAY)
+    expect(m.rows).toEqual([])
+    expect(m.drops.map((d) => d.entry.id)).toEqual([11])
+    expect(m.copies).toHaveLength(2)
+  })
+
+  test('the same identity with other executed shares keeps the twin mark and skips the identity pass', () => {
+    const m = matchVrCapture([], [idInc(3, '44.39'), idInc(4, '44.39')], TODAY)
+    expect(m.copies).toEqual([])
+    expect(m.rows.map((r) => [r.fill.shares, r.dupPrice, r.updates])).toEqual([[3, null, null], [4, parseUsd('44.39'), null]])
+    expect(m.drops).toEqual([])
+  })
+
+  test('rows of one identity that differ in price are not copies', () => {
+    const m = matchVrCapture([], [idInc(3, '44.39'), idInc(3, '44.30')], TODAY)
+    expect(m.copies).toEqual([])
+    expect(m.rows).toHaveLength(2)
+  })
+
+  test('copies of an unidentified fill are not dropped (no identity to tell them from two rungs)', () => {
+    const m = matchVrCapture([], [inc(3, '44.39', '44.39'), inc(3, '44.39', '44.39')], TODAY)
+    expect(m.copies).toEqual([])
+    expect(m.rows).toHaveLength(2)
+  })
+
+  test('the copy kept is one whose fee was read, then the lower fee by value, then the first row', () => {
+    const none = idInc(3, '44.39'), nine = idInc(3, '44.39', { fee: '9.00' }), ten = idInc(3, '44.39', { fee: '10.00' })
+    expect(matchVrCapture([], [none, ten], TODAY).rows[0]!.fill).toBe(ten)
+    expect(matchVrCapture([], [ten, none], TODAY).rows[0]!.fill).toBe(ten)
+    expect(matchVrCapture([], [ten, nine, none], TODAY).rows[0]!.fill).toBe(nine)
+    const a = idInc(3, '44.39'), b = idInc(3, '44.39')
+    expect(matchVrCapture([], [a, b], TODAY).rows[0]!.fill).toBe(a)
+  })
+
+  test('another side is another order: a sell is not dropped against a buy entry of the same type string', () => {
+    const m = matchVrCapture([idEx('booked', 11, 3, '44.39')], [idInc(3, '44.39', { side: 'sell' })], TODAY)
+    expect(m.drops).toEqual([])
     expect(m.rows[0]!.updates).toBeNull()
-    expect(m.rows[0]!.dupPrice).toBe(parseUsd('44.39'))
-    expect(m.drops).toHaveLength(1)
+    const two = matchVrCapture([], [idInc(3, '44.39'), idInc(3, '44.39', { side: 'sell' })], TODAY)
+    expect(two.copies).toEqual([])
+  })
+
+  test('which copy is kept does not depend on the order of the rows', () => {
+    const a = idInc(3, '44.39', { fee: '0.10' }), b = idInc(3, '44.39')
+    expect(matchVrCapture([], [a, b], TODAY).rows[0]!.fill).toBe(matchVrCapture([], [b, a], TODAY).rows[0]!.fill)
   })
 
   test('entries an identity accounted for are not used again by the heuristic passes', () => {
@@ -104,7 +158,7 @@ describe('matchVrCapture: the identity pass', () => {
   test('the result is the same for every order of mixed identified, twin and unidentified fills', () => {
     const entries = [idEx('booked', 11, 3, '44.39'), ex('booked', 12, 2, '43.00', '43.00'), idEx('waiting', 13, 1, '41.00', '41.00', { orderTime: '09:55:00' })]
     const a = idInc(3, '44.39')
-    const t1 = idInc(2, '43.00', { orderPrice: '43.00', orderTime: '09:50:00' }), t2 = idInc(2, '43.00', { orderPrice: '43.00', orderTime: '09:50:00' })
+    const t1 = idInc(2, '43.00', { orderPrice: '43.00', orderTime: '09:50:00' }), t2 = idInc(1, '43.00', { orderPrice: '43.00', orderTime: '09:50:00' })
     const u = inc(1, '41.00', '41.00')
     const c = idInc(2, '40.00', { orderPrice: '40.00', orderTime: '10:05:00' })
     const tag = new Map<RawFill, string>([[a, 'a'], [t1, 't'], [t2, 't'], [u, 'u'], [c, 'c']])
@@ -122,9 +176,73 @@ describe('matchVrCapture: the identity pass', () => {
     for (const p of perms([a, t1, t2, u, c])) expect(sig(p)).toEqual(base)
   })
 
+  test('the same limit order read with another order price is the near identity: marked citing the entry price (ruling 3)', () => {
+    const entry = idEx('booked', 11, 3, '44.39')
+    const m = matchVrCapture([entry], [idInc(3, '43.60', { orderPrice: '43.60' })], TODAY)
+    expect(m.drops).toEqual([])
+    expect(m.rows.map((r) => [r.dupPrice, r.updates])).toEqual([[parseUsd('44.39'), null]])
+    expect(matchVrCapture([idEx('waiting', 5, 3, '44.39')], [idInc(3, '43.60', { orderPrice: '43.60' })], TODAY).rows[0]!.dupPrice).toBe(parseUsd('44.39'))
+  })
+
+  test('another order time, type, ordered shares, side or day is not the near identity: plain', () => {
+    const entry = idEx('booked', 11, 3, '44.39')
+    for (const over of [{ orderTime: '09:40:00' }, { orderType: '매수/지정가' }, { orderedShares: 5 }, { side: 'sell' as const }, { date: '2026-11-06' }]) {
+      const m = matchVrCapture([entry], [idInc(3, '43.60', { orderPrice: '43.60', ...over })], TODAY)
+      expect(m.rows.map((r) => r.dupPrice)).toEqual([null])
+    }
+  })
+
   test('the rows come back in screenshot order', () => {
     const m = matchVrCapture([idEx('booked', 11, 2, '44.30', '44.39')], [inc(1, '40.00', '40.00'), idInc(3, '44.39'), inc(1, '41.00', '41.00')], TODAY)
     expect(m.rows.map((r) => r.fill.price)).toEqual(['40.00', '44.39', '41.00'])
+  })
+})
+
+describe('a market order has an identity (ruling 2)', () => {
+  const MKT = { orderType: '매수/시장가', orderedShares: 3, orderTime: '09:31:05' }
+  const mktEx = (kind: VrExisting['kind'], id: number, shares: number, price: string, over: Partial<VrExisting> = {}) =>
+    ex(kind, id, shares, price, null, { ...MKT, source: 'capture', ...over })
+  const mkt = (shares: number, price: string, over: Partial<RawFill> = {}) => inc(shares, price, '0.0000', { ...MKT, ...over })
+
+  test('the same market order read again is dropped by identity, naming the entry', () => {
+    const entry = mktEx('booked', 11, 3, '44.50')
+    const m = matchVrCapture([entry], [mkt(3, '44.50')], TODAY)
+    expect(m.rows).toEqual([])
+    expect(m.drops.map((d) => d.entry)).toEqual([entry])
+  })
+
+  test('the same market order with more executed shares updates the entry', () => {
+    const m = matchVrCapture([mktEx('booked', 11, 2, '44.50')], [mkt(3, '44.50')], TODAY)
+    expect(m.drops).toEqual([])
+    expect(m.rows.map((r) => [r.dupPrice, r.updates?.id])).toEqual([[parseUsd('44.50'), 11]])
+  })
+
+  test('an older view (fewer shares executed) is dropped against the entry', () => {
+    const m = matchVrCapture([mktEx('waiting', 5, 3, '44.50')], [mkt(2, '44.55')], TODAY)
+    expect(m.rows).toEqual([])
+    expect(m.drops.map((d) => d.entry.id)).toEqual([5])
+  })
+
+  test('another market order at the same price (another time) is kept, not dropped', () => {
+    const m = matchVrCapture([mktEx('booked', 11, 3, '44.50')], [mkt(3, '44.50', { orderTime: '09:40:00' })], TODAY)
+    expect(m.drops).toEqual([])
+    expect(m.rows.map((r) => [r.dupPrice, r.updates])).toEqual([[null, null]])
+  })
+
+  test('a market order is not the same order as a limit order of the same time, shares and price read as 0', () => {
+    const m = matchVrCapture([idEx('booked', 11, 3, '44.39')], [mkt(3, '44.39')], TODAY)
+    expect(m.rows.map((r) => r.updates)).toEqual([null])
+  })
+
+  test('two market rows of one identity, shares and price are one fill read twice', () => {
+    const m = matchVrCapture([], [mkt(3, '44.50'), mkt(3, '44.50')], TODAY)
+    expect(m.rows).toHaveLength(1)
+    expect(m.copies).toHaveLength(1)
+  })
+
+  test('a market fill without an order time is not identified: the heuristic passes still drop it against the market entry', () => {
+    const m = matchVrCapture([mktEx('booked', 11, 3, '44.50')], [mkt(3, '44.50', { orderTime: undefined })], TODAY)
+    expect(m.drops.map((d) => d.entry.id)).toEqual([11])
   })
 })
 

@@ -1,6 +1,7 @@
 import type { ISODate } from '@st/core'
 import { formatUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
+import { orderPriceKey } from './capture-identity'
 import { matchVrFills, type VrExisting } from './capture-match'
 import type { VrFillRow, VrPendingRow, VrRepos } from './repo-types'
 
@@ -13,10 +14,11 @@ type Ordered = Pick<VrFillRow, 'side' | 'orderType' | 'orderedShares' | 'orderPr
 
 // The order a fill or row belongs to: a fill booked from a row keeps it, and a fill edit never changes the order type, ordered shares or order time.
 // The trade date is part of it (a row's date read, a fill's date): a row whose date was not read has none, and a fill whose date was edited is no longer found.
+// A market order has no order price: it stands as `none`, as in the intake identity.
 const orderOf = (x: Ordered): string | null =>
-  !x.orderType || x.orderedShares === null || x.orderPrice === null || !x.orderTime || x.dateRead === false
+  !x.orderType || x.orderedShares === null || !x.orderTime || x.dateRead === false
     ? null
-    : JSON.stringify([x.side, x.filledOn, x.orderType, x.orderedShares, x.orderPrice.toString(), x.orderTime])
+    : JSON.stringify([x.side, x.filledOn, x.orderType, x.orderedShares, orderPriceKey(x.orderPrice), x.orderTime])
 
 /**
  * The booked fills left once each confirmed row has taken out at most one fill. An identified row first takes a fill of its order (side, trade
@@ -71,7 +73,7 @@ export function vrShownMarks(
     let list = bookedFor.get(captureId)
     if (list === undefined) {
       const left = withoutConfirmed(booked, confirmedOfSameCaptures.filter((c) => c.captureId === captureId).sort((a, b) => a.id - b.id))
-      list = left.map((f): VrExisting => ({ kind: 'booked', side: f.side, shares: f.shares, price: f.price, filledOn: f.filledOn, orderPrice: f.orderPrice }))
+      list = left.map((f): VrExisting => ({ kind: 'booked', side: f.side, shares: f.shares, price: f.price, filledOn: f.filledOn, orderPrice: f.orderPrice, source: f.source }))
       bookedFor.set(captureId, list)
     }
     return list

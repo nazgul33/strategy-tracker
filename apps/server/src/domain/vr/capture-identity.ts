@@ -1,43 +1,92 @@
 import type { ISODate } from '@st/core'
 import { parseUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
-import { KIND_ORDER, knownOrderPrice, matchVrFillsUsing, type VrExisting } from './capture-match'
+import { KIND_ORDER, isMarketOrderPrice, knownOrderPrice, matchVrFillsUsing, type VrExisting } from './capture-match'
 
-// A screenshot fill's identity on its day is (date, order type, ordered shares, order price, order time); the ticker is the run's.
-// A fill with one of them unread, or a market order's price of 0, is not identified and takes the heuristic passes of capture-match.ts.
+// A screenshot fill's identity on its day is (date, order type, ordered shares, order price or `none`, order time); the ticker is the run's.
+// A market order's price (a read 0, or a stored null) is `none`. A fill with one of the others unread, or an order price that was not read at
+// all, is not identified and takes the heuristic passes of capture-match.ts.
 // An identified fill is first compared with the identified entries (booked fills, waiting and rejected rows): the same identity with the
 // same executed shares and price is the same row (dropped); fewer executed shares than the identity's largest entry is an older view of the
 // order (dropped against that entry); more shares, or the same shares at another price, is the same order read later, kept as a row that
-// updates the entry. A fill of another identity than an identified entry is never dropped against it (it may be
-// marked). Two incoming fills of one identity are twins: they skip this pass.
+// updates the entry. A fill of another identity than an identified entry is never dropped against it (it may be marked). Rows of one screenshot
+// with one identity, executed shares and price are one fill read twice: one is kept, the copies are dropped (counted, not shown). Two
+// incoming fills of one identity that differ in shares or price are twins: they skip the identity pass.
 
 export interface VrCaptureMatch {
   /** In screenshot order; `updates` is the entry a kept row updates, else null. */
   rows: { fill: RawFill; dupPrice: bigint | null; updates: VrExisting | null }[]
   /** The fills dropped, each with the entry it matched (by identity or by the heuristic passes). */
   drops: { fill: RawFill; entry: VrExisting }[]
+  /** The fills dropped as copies of another row of the same screenshot (same identity, executed shares and price); they name no entry. */
+  copies: RawFill[]
 }
 
-const identity = (date: string | null | undefined, type: string | null | undefined, shares: number | null | undefined, op: bigint | null, time: string | null | undefined): string | null =>
-  date == null || !type || shares == null || op === null || !time ? null : JSON.stringify([date, type, shares, op.toString(), time])
+export const NO_ORDER_PRICE = 'none'
 
-export const fillIdentity = (f: RawFill): string | null => identity(f.date, f.orderType, f.orderedShares, knownOrderPrice(f.orderPrice), f.orderTime)
-export const entryIdentity = (e: VrExisting): string | null => identity(e.filledOn, e.orderType, e.orderedShares, knownOrderPrice(e.orderPrice), e.orderTime)
+/** The order price part of an identity: the price, or `none` for a market order (a stored null). */
+export const orderPriceKey = (op: bigint | null): string => (op === null || op <= 0n ? NO_ORDER_PRICE : op.toString())
+
+const stem = (side: string, date: string | null | undefined, type: string | null | undefined, shares: number | null | undefined, time: string | null | undefined): unknown[] | null =>
+  date == null || !type || shares == null || !time ? null : [side, date, type, shares, time]
+const identity = (s: unknown[] | null, price: string | null): string | null => (s === null || price === null ? null : JSON.stringify([s[0], s[1], s[2], s[3], price, s[4]]))
+
+// A fill's order price part: a known price, `none` for a read 0 (a market order), null for one not read at all.
+const fillPrice = (f: RawFill): string | null => {
+  const op = knownOrderPrice(f.orderPrice)
+  return op !== null ? op.toString() : isMarketOrderPrice(f.orderPrice) ? NO_ORDER_PRICE : null
+}
+const fillStem = (f: RawFill) => stem(f.side, f.date, f.orderType, f.orderedShares, f.orderTime)
+const entryStem = (e: VrExisting) => stem(e.side, e.filledOn, e.orderType, e.orderedShares, e.orderTime)
+
+export const fillIdentity = (f: RawFill): string | null => identity(fillStem(f), fillPrice(f))
+export const entryIdentity = (e: VrExisting): string | null => identity(entryStem(e), orderPriceKey(knownOrderPrice(e.orderPrice)))
+
+// The same order as an entry (side, day, order type, ordered shares, order time) but another order price: the one order read with a misread price.
+const nearIdentity = (f: RawFill, e: VrExisting): boolean => {
+  const a = fillStem(f), b = entryStem(e), p = fillPrice(f)
+  return a !== null && b !== null && p !== null && JSON.stringify(a) === JSON.stringify(b) && p !== orderPriceKey(knownOrderPrice(e.orderPrice))
+}
 
 // Two identified rows of different identity are two orders: the heuristic passes may mark one against the other, never drop it.
 const otherOrder = (f: RawFill, e: VrExisting): boolean => { const a = fillIdentity(f), b = entryIdentity(e); return a !== null && b !== null && a !== b }
 
+const feeOf = (fee: string | null | undefined): bigint | null => {
+  if (fee == null || fee === '') return null
+  try { return parseUsd(fee) } catch { return null }
+}
+
+/** The indexes of the rows that copy an earlier row of one screenshot: the same identity, executed shares and price. The row kept is one whose fee was read, then the lowest fee by value, then the first. */
+function copiesOf(incoming: readonly RawFill[], keys: readonly (string | null)[]): Set<number> {
+  const groups = new Map<string, number[]>()
+  incoming.forEach((f, i) => {
+    if (keys[i] === null) return
+    const g = JSON.stringify([keys[i], f.shares, parseUsd(f.price).toString()])
+    groups.set(g, [...(groups.get(g) ?? []), i])
+  })
+  const out = new Set<number>()
+  for (const idx of groups.values()) {
+    const sorted = [...idx].sort((a, b) => {
+      const fa = feeOf(incoming[a]!.fee), fb = feeOf(incoming[b]!.fee)
+      return fa === fb ? a - b : fa === null ? 1 : fb === null ? -1 : fa < fb ? -1 : 1
+    })
+    sorted.slice(1).forEach((i) => out.add(i))
+  }
+  return out
+}
+
 export function matchVrCapture(existing: readonly VrExisting[], incoming: readonly RawFill[], today: ISODate): VrCaptureMatch {
   const keys = incoming.map(fillIdentity)
+  const copy = copiesOf(incoming, keys)
   const seen = new Map<string, number>()
-  for (const k of keys) if (k !== null) seen.set(k, (seen.get(k) ?? 0) + 1)
+  keys.forEach((k, i) => { if (k !== null && !copy.has(i)) seen.set(k, (seen.get(k) ?? 0) + 1) })
   const entries = existing.map((e) => ({ e, key: entryIdentity(e) })).sort((a, b) => KIND_ORDER[a.e.kind] - KIND_ORDER[b.e.kind])
 
   const decided = new Map<number, { entry: VrExisting; updates: boolean }>()
   const claimed = new Set<string>()
   incoming.forEach((f, i) => {
     const key = keys[i]!
-    if (key === null || seen.get(key) !== 1) return
+    if (key === null || copy.has(i) || seen.get(key) !== 1) return
     const same = entries.filter((x) => x.key === key).map((x) => x.e)
     if (same.length === 0) return
     const price = parseUsd(f.price)
@@ -49,22 +98,29 @@ export function matchVrCapture(existing: readonly VrExisting[], incoming: readon
   })
 
   // The entries of a claimed identity are accounted for; the heuristic passes see the rest of the entries and the rest of the fills.
-  // Identified fills go first, by identity: they may drop against fewer entries, so each takes an entry before an unidentified fill can, and
-  // the outcome does not depend on the order of the rows (equal fills keep their order, which changes nothing).
-  const rest = incoming.map((_, i) => i).filter((i) => !decided.has(i))
+  // Identified fills are offered first, by identity: they may drop against fewer entries. The passes sort the fills canonically (stable), so this
+  // order only breaks ties between equal fills.
+  const rest = incoming.map((_, i) => i).filter((i) => !decided.has(i) && !copy.has(i))
     .sort((a, b) => ((keys[a] === null ? 1 : 0) - (keys[b] === null ? 1 : 0)) || ((keys[a] ?? '') < (keys[b] ?? '') ? -1 : (keys[a] ?? '') > (keys[b] ?? '') ? 1 : 0))
   const heuristic = matchVrFillsUsing(existing.filter((e) => !claimed.has(entryIdentity(e) ?? '')), rest.map((i) => incoming[i]!), today, otherOrder)
   const kept = new Map(heuristic.rows.map((r) => [rest[r.index]!, r]))
   const dropped = new Map(heuristic.drops.map((d) => [rest[d.index]!, d.entry]))
 
+  // A fill nothing else marked, of the order of an entry (side, day, type, ordered shares, time) under another order price, cites that entry.
+  const nearEntry = (f: RawFill) => entries.map((x) => x.e).find((e) => nearIdentity(f, e))
   const rows: VrCaptureMatch['rows'] = []
   const drops: VrCaptureMatch['drops'] = []
+  const copies: RawFill[] = []
   incoming.forEach((fill, i) => {
     const d = decided.get(i)
-    if (d?.updates) rows.push({ fill, dupPrice: d.entry.price, updates: d.entry })
+    if (copy.has(i)) copies.push(fill)
+    else if (d?.updates) rows.push({ fill, dupPrice: d.entry.price, updates: d.entry })
     else if (d) drops.push({ fill, entry: d.entry })
     else if (dropped.has(i)) drops.push({ fill, entry: dropped.get(i)! })
-    else rows.push({ fill, dupPrice: kept.get(i)!.dupPrice, updates: null })
+    else {
+      const dupPrice = kept.get(i)!.dupPrice
+      rows.push({ fill, dupPrice: dupPrice ?? nearEntry(fill)?.price ?? null, updates: null })
+    }
   })
-  return { rows, drops }
+  return { rows, drops, copies }
 }

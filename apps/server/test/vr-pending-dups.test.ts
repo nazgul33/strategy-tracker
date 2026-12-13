@@ -60,9 +60,13 @@ describe('vrShownMarks', () => {
     ({ id, runId: 5, side: 'buy', shares: 10, price: 451_500n, fee: 0, filledOn: '2026-11-09', source: 'manual', orderPrice: null, orderType: null, orderedShares: null, orderTime: null, createdAt: '2026-11-10 00:00:00', ...over })
 
   test('a row the matcher would drop shows its own price; one with no booked entry shows null', () => {
-    const marks = vrShownMarks([pending({ id: 1 }), pending({ id: 2, shares: 99 })], [booked(1)], [], '2026-11-10')
+    const marks = vrShownMarks([pending({ id: 1 }), pending({ id: 2, shares: 99, price: 400_000n })], [booked(1)], [], '2026-11-10')
     expect(marks.get(1)).toBe(451_500n)
     expect(marks.get(2)).toBeNull()
+  })
+
+  test('the same price and other shares as a booked fill is marked with its price (mark C-prime)', () => {
+    expect(vrShownMarks([pending({ id: 2, shares: 99 })], [booked(1)], [], '2026-11-10').get(2)).toBe(451_500n)
   })
 
   test('each confirmed row of the same capture excludes at most one booked fill', () => {

@@ -5,8 +5,9 @@ import { matchVrFills, type VrExisting } from '../src/domain/vr/capture-match'
 
 const D = '2026-11-09'
 const TODAY = '2026-11-10'
+// A booked entry here is a fill a screenshot made; a typed fill (source manual) is pinned in vr-capture-match-typed.test.ts
 const ex = (kind: VrExisting['kind'], shares: number, price: string, op: string | null = null, over: Partial<VrExisting> = {}): VrExisting =>
-  ({ kind, side: 'buy', shares, price: parseUsd(price), filledOn: D, orderPrice: op === null ? null : parseUsd(op), ...over })
+  ({ kind, side: 'buy', shares, price: parseUsd(price), filledOn: D, orderPrice: op === null ? null : parseUsd(op), ...(kind === 'booked' ? { source: 'capture' as const } : {}), ...over })
 const inc = (shares: number, price: string, op?: string, over: Partial<RawFill> = {}): RawFill =>
   ({ side: 'buy', ticker: 'TQQQ', shares, price, date: D, ...(op === undefined ? {} : { orderPrice: op }), ...over })
 // [shares, price, order price, cited price] per kept row, in screenshot order
@@ -25,7 +26,7 @@ describe('the spec table, one entry against one fill', () => {
   const table: Record<string, Record<string, [Cell, Cell]>> = {
     samePS: { equal: ['drop', 'drop'], entryUnknown: ['drop', 'drop'], fillUnknown: ['drop', 'drop'], bothUnknown: ['drop', 'drop'], different: ['mark', 'mark'] },
     sharesOtherPrice: { equal: ['mark', 'mark'], entryUnknown: ['mark', 'plain'], fillUnknown: ['mark', 'plain'], bothUnknown: ['mark', 'plain'], different: ['plain', 'plain'] },
-    otherShares: { equal: ['mark', 'mark'], entryUnknown: ['plain', 'plain'], fillUnknown: ['plain', 'plain'], bothUnknown: ['plain', 'plain'], different: ['plain', 'plain'] },
+    otherShares: { equal: ['mark', 'mark'], entryUnknown: ['mark', 'plain'], fillUnknown: ['mark', 'plain'], bothUnknown: ['mark', 'plain'], different: ['plain', 'plain'] },
   }
   const cases = (['booked', 'waiting', 'rejected'] as const).flatMap((kind) =>
     Object.keys(shapes).flatMap((shape) => Object.keys(ops).map((op) => [kind, shape, op, table[shape]![op]![kind === 'rejected' ? 1 : 0]] as const)))
@@ -74,10 +75,10 @@ describe('the reviewer sequences', () => {
     expect(run(gap, [inc(3, '42.00', '43.66')])).toEqual({ dropped: 1, rows: [] })
   })
 
-  test('(c) the same order read with other shares is marked when its order price is known, plain when not', () => {
+  test('(c) the same order read with other shares is marked, with an order price known or not (mark C-prime)', () => {
     const booked = [ex('booked', 3, '44.39', '44.39')]
     expect(run(booked, [inc(8, '44.39', '44.39')])).toEqual({ dropped: 0, rows: [[8, '44.39', '44.39', '44.39']] })
-    expect(run(booked, [inc(8, '44.39')])).toEqual({ dropped: 0, rows: [[8, '44.39', null, null]] })
+    expect(run(booked, [inc(8, '44.39')])).toEqual({ dropped: 0, rows: [[8, '44.39', null, '44.39']] })
   })
 
   test('(d) a rejected entry drops an equal fill, with or without an order price', () => {
@@ -172,7 +173,7 @@ describe('what a fill that cannot be told apart from an entry may and may not lo
     expect(run([ex('booked', 3, '44.39', '44.39'), ex('booked', 3, '44.39')], [inc(3, '44.39', '0')])).toEqual({ dropped: 1, rows: [] })
   })
 
-  test('a row read twice whose first copy is dropped against a typed fill: the second is marked', () => {
+  test('a row read twice whose first copy is dropped against a booked fill without an order price: the second is marked', () => {
     expect(run([ex('booked', 3, '44.39')], [inc(3, '44.39', '44.39'), inc(3, '44.39', '44.39')])).toEqual({ dropped: 1, rows: [[3, '44.39', '44.39', '44.39']] })
   })
 
