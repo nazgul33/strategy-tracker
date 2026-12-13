@@ -24,3 +24,10 @@ Started 2026-12-13 from `main` at `64e9b365`. Source: two read-only audits again
 - **R1** The kinds of ruling 9 come from the matcher (one source); `vrShownMarks` returns the same shape for list-time marks.
 - **R2** The `web.md` split (it is at its cap) is done first, by the Rejected-list task: the Pending tab's sections move to a new `docs/agentic_dev/strategies/vr/web-pending.md`.
 - **R3** 280.10 (#281) and 280.23 are closed with pointers; 280.8, .12, .16c, .21, .22, .25 were fixed in `de5e2e11`.
+
+## Amendments during review
+
+- **P0** The trade date (매매일) is part of Confirm all's order identity (side, trade date, type, ordered shares, order price, order time); a row whose date was not read has no identity. The vision prompt names 매매일 over 결제일 and says never to output the settlement date. `scripts/check-vision-samples.ts` checks the sample screenshots against a live model.
+- **R1** The Rejected list also shows rows taken in during the current cycle whatever their trade date (`filled_on >= cycle start OR created_at >= cycle start`).
+- **M1** The side is part of the identity. Of exact copies the kept one is the row with a fee read, then the lowest fee, then the first by position.
+- **N1** An edit re-derives and stores the marks of the edited row and of its same-capture day and side siblings, under the run lock, so a twin pair is not wiped. Confirm all books one of two exact copies and leaves the other waiting (`skippedMarked`). The preview says that a day's booked fills are replaced without the left-out rows, without calling them skipped.
