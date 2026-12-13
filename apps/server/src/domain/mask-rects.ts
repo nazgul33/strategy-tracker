@@ -1,4 +1,4 @@
-import { decodeUpright, encodeUpright } from './mask-bands'
+import { decodeUpright, encodeUpright } from './mask-pixels'
 
 /** A rectangle in the pixels of the upright image: x, y (top left), width, height. */
 export type MaskRect = [x: number, y: number, w: number, h: number]
@@ -6,7 +6,7 @@ export type MaskRect = [x: number, y: number, w: number, h: number]
 export type RectsResult = { bytes: Uint8Array; mime: string } | { error: 'undecodable' | 'no-area' }
 
 /**
- * Blacks out the rectangles the owner drew over a stored screenshot, re-encoding in the type it came in (as `maskBands` does, and the
+ * Blacks out the rectangles the owner drew over a stored screenshot, re-encoding in the type it came in (as `maskTop` does, and the
  * image is turned upright first, so the rectangles are in the frame the owner saw). A rectangle is clipped to the image and its edges grow
  * to whole pixels; one that is empty, outside the image or not finite is ignored, and when none is left there is nothing to do (`no-area`).
  */

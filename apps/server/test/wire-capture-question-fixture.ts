@@ -11,7 +11,7 @@ import { makeCaptureInflight } from '../src/wire/capture-inflight';
 import { PNG_B64, activeRun, makeCaptureFakes, staticVision } from './wire-capture-fakes';
 
 export const visionOf = (fills: object[]) =>
-  (async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills, private: [] }) } }] }) })) as unknown as typeof fetch;
+  (async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills, accountShown: false }) } }] }) })) as unknown as typeof fetch;
 
 export const THREE: RawFill[] = [
   { side: 'buy', ticker: 'TQQQ', shares: 3, price: '45.15', fee: '0.05', date: '2026-11-10', orderType: 'LOC', orderPrice: '45.20', orderedShares: 3 },
@@ -42,7 +42,7 @@ export function gated() {
     state.peak = Math.max(state.peak, state.running);
     await new Promise<void>((resolve) => waiting.push(resolve));
     state.running--;
-    const content = JSON.stringify({ fills: THREE, private: [] });
+    const content = JSON.stringify({ fills: THREE, accountShown: false });
     return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) } as unknown as Response;
   }) as unknown as typeof fetch;
   return { fetchImpl, state, release: () => waiting.shift()?.() };

@@ -168,7 +168,7 @@ export function staticVision(over: Partial<VisionNow> = {}): () => Promise<Visio
 }
 
 export const visionFetch = (async (url: string) => {
-  const content = JSON.stringify({ fills: [{ side: 'buy', ticker: 'NVDA', shares: 10, price: '180.50', date: '2026-11-10' }], private: [] });
+  const content = JSON.stringify({ fills: [{ side: 'buy', ticker: 'NVDA', shares: 10, price: '180.50', date: '2026-11-10' }], accountShown: false });
   return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) } as unknown as Response;
 }) as unknown as typeof fetch;
 

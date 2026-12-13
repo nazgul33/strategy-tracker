@@ -1,14 +1,14 @@
 /**
  * Masking step of the operator e2e: a screenshot is masked before it is stored, on the web and on Telegram. The routing and the bot
  * handlers are built here with masking on (the other steps run with it off, over a fake image that cannot be decoded) over the same
- * repositories and a vision fetch of its own that answers one fill and a privacy list over a real PNG. Covers the web upload (the stored
- * image has the band and the capture is masked), a read with no privacy answer (refused, nothing stored), a Telegram photo (parked masked,
+ * repositories and a vision fetch of its own that answers one fill and an account answer over a real PNG. Covers the web upload (the stored
+ * image has the top band and the capture is masked), a read with no privacy answer (refused, nothing stored), a Telegram photo (parked masked,
  * its mask call a `mask` row, the capture masked) and a failed mask call (nothing parked, the owner told). Leaves nothing pending behind.
  */
 import { createHash } from 'node:crypto'
 import { createApp, type HttpDeps } from '../apps/server/src/http/app'
 import type { getRepos } from '../apps/server/src/db/repos'
-import { ACCOUNT, BAND_ROWS, blackRows, grey } from '../apps/server/test/mask-fixtures'
+import { BAND_ROWS, blackRows, grey } from '../apps/server/test/mask-fixtures'
 import { makeCaptureHandlers } from '../apps/server/src/wire/capture'
 import { makeInlineLane } from '../apps/server/src/wire/capture-lane'
 import { makeCaptureRouting } from '../apps/server/src/wire/capture-route'
@@ -22,11 +22,11 @@ export async function checkMasking(c: E2eCtx, repos: ReturnType<typeof getRepos>
   c.ok(created.status === 201, 'POST /api/runs MSKA -> 201')
   const runId = ((await jsonOf(created)) as { id: number }).id
 
-  // The vision endpoint of this step: one fill, and the privacy list `mode.priv` (undefined: the model gave no privacy answer).
-  const mode: { priv: object[] | undefined; asked: number; shares: number } = { priv: [ACCOUNT], asked: 0, shares: 2 }
+  // The vision endpoint of this step: one fill, and the account answer `mode.shown` (undefined: the model gave no answer).
+  const mode: { shown: boolean | undefined; asked: number; shares: number } = { shown: true, asked: 0, shares: 2 }
   const fetchImpl = (async () => {
     mode.asked++
-    const content = JSON.stringify({ fills: [{ side: 'buy', ticker: 'MSKA', shares: mode.shares, price: '50.00', date: today }], ...(mode.priv === undefined ? {} : { private: mode.priv }) })
+    const content = JSON.stringify({ fills: [{ side: 'buy', ticker: 'MSKA', shares: mode.shares, price: '50.00', date: today }], ...(mode.shown === undefined ? {} : { accountShown: mode.shown }) })
     return Response.json({ choices: [{ message: { content } }] })
   }) as unknown as typeof fetch
   const getVision = httpDeps.live.vision
@@ -43,7 +43,7 @@ export async function checkMasking(c: E2eCtx, repos: ReturnType<typeof getRepos>
   const captureCount = async (): Promise<number> => Number((await q<{ n: number }>('SELECT COUNT(*) AS n FROM captures WHERE run_id = ?', [runId]))[0]!.n)
   const captures0 = await captureCount()
 
-  // ---- web: the stored image has the band, the capture is masked ------------
+  // ---- web: the stored image has the top band, the capture is masked ------------
   const original = await greyPng(200)
   const web = await upload(original, 'masked.png')
   const events = ((await jsonOf(web)) as { events: any[] }).events
@@ -57,24 +57,24 @@ export async function checkMasking(c: E2eCtx, repos: ReturnType<typeof getRepos>
   const flags = await q<{ masked: number }>('SELECT masked FROM captures WHERE id = ?', [captureId])
   c.ok(flags[0]?.masked === 1, 'the capture row is masked')
 
-  // ---- web: the same screenshot again, with other boxes, is a duplicate (the hash is of what arrived) ----------
+  // ---- web: the same screenshot again, with another answer, is a duplicate (the hash is of what arrived) ----------
   const readsBefore = Number((await q<{ n: number }>('SELECT COUNT(*) AS n FROM capture_reads', []))[0]!.n)
-  mode.priv = [{ what: 'account number', box: [100, 300, 600, 340] }]
+  mode.shown = false
   const again = ((await jsonOf(await upload(original, 'again.png'))) as { events: any[] }).events
-  c.ok(again.length === 1 && again[0].type === 'outcome' && again[0].outcome === 'duplicate', `the same upload with other boxes is a duplicate: ${JSON.stringify(again)}`)
+  c.ok(again.length === 1 && again[0].type === 'outcome' && again[0].outcome === 'duplicate', `the same upload with another answer is a duplicate: ${JSON.stringify(again)}`)
   c.ok(Number((await q<{ n: number }>('SELECT COUNT(*) AS n FROM capture_reads', []))[0]!.n) === readsBefore, 'the duplicate wrote no reads')
   const [{ h }] = await q<{ h: string }>('SELECT image_hash AS h FROM captures WHERE id = ?', [captureId])
   c.ok(h === createHash('sha256').update(original.toString('base64')).digest('hex'), 'the capture carries the hash of the original upload')
 
   // ---- web: a read with no privacy answer keeps nothing ---------------------
-  mode.priv = undefined
+  mode.shown = undefined
   const refused = await upload(await greyPng(190), 'unchecked.png')
   const refusedEvents = ((await jsonOf(refused)) as { events: any[] }).events
   c.ok(refused.status === 200 && JSON.stringify(refusedEvents) === JSON.stringify([{ type: 'not-checked' }]), `a read with no privacy answer -> one not-checked event: ${JSON.stringify(refusedEvents)}`)
   c.ok(await captureCount() === captures0 + 1, 'the refused upload stored no capture')
 
   // ---- Telegram: parked masked, read from the masked image -------------------
-  mode.priv = [ACCOUNT]
+  mode.shown = true
   mode.shares = 3 // another fill than the web upload's, or the take-in is a duplicate and keeps no image
   const sent: { text: string; extra?: Record<string, unknown> }[] = []
   const bot = makeCaptureHandlers({
@@ -103,7 +103,7 @@ export async function checkMasking(c: E2eCtx, repos: ReturnType<typeof getRepos>
   c.ok(JSON.stringify(purposes.map((p) => [p.purpose, p.outcome])) === JSON.stringify([['mask', 'ok'], ['read', 'ok']]), `a mask call and a read call share the image: ${JSON.stringify(purposes)}`)
 
   // ---- Telegram: a failed mask call parks nothing ----------------------------
-  mode.priv = undefined
+  mode.shown = undefined
   sent.length = 0
   await bot.onPhoto('chat-mask', { base64: (await greyPng(170)).toString('base64'), mime: 'image/png' }, undefined, 6)
   const left = await q<{ n: number }>('SELECT COUNT(*) AS n FROM capture_choices WHERE chat_id = ?', ['chat-mask'])

@@ -20,10 +20,10 @@ export interface MaskCallDeps {
   recordCall(c: NewVisionCall): Promise<number>;
 }
 
-/** Masks one Telegram photo: the vision call, its record, and the bands. `ok: false`: nothing may be kept. `imageHash`: the hash of the photo as it arrived, which the record carries. */
+/** Masks one Telegram photo: the vision call, its record, and the top band. `ok: false`: nothing may be kept. `imageHash`: the hash of the photo as it arrived, which the record carries. */
 export type PhotoMasker = (image: Img, ctx: { runId: number | null; imageHash: string; onVision?: (limitMs: number) => void }) => Promise<MaskedImage>;
 
-// The mask call is the read's prompt with its privacy part used alone (the fills it returns are dropped): one call per photo,
+// The mask call is the read's prompt with its account answer used alone (the fills it returns are dropped): one call per photo,
 // under the vision time limit, recorded as a `mask` call whatever its outcome. The record carries the hash of the photo as it
 // arrived, which the parked row, the later read call and the capture carry too.
 export function makePhotoMasker(deps: MaskCallDeps): PhotoMasker {
@@ -59,13 +59,13 @@ export function makePhotoMasker(deps: MaskCallDeps): PhotoMasker {
     );
     const ms = Date.now() - startedAt;
     // No privacy answer is a failed check, never "nothing to mask".
-    const boxes = extract.private ?? null;
-    if (boxes === null) {
+    const shown = extract.accountShown ?? null;
+    if (shown === null) {
       const detail = extract.ok ? NO_PRIVACY_ANSWER : extract.detail;
       await record(extract.ok ? 'unparseable' : callOutcome(extract), detail, ms);
       return { ok: false, detail };
     }
-    const masked = await maskImage(image, boxes);
+    const masked = await maskImage(image, shown);
     if (!masked.ok) {
       await record('unparseable', UNDECODABLE, ms);
       return masked;

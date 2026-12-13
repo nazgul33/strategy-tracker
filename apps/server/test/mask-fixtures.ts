@@ -1,13 +1,11 @@
 import sharp from 'sharp'
-import type { PrivateBox } from '@st/ingest'
 
 export const H = 200
 const W = 100
 const GREY = 200
 
-/** The band of this box over a 200-pixel-high image: rows 26 up to 35 (box 140..165 of 1000, plus the 1% margin on both sides). */
-export const ACCOUNT: PrivateBox = { what: 'account number', box: [100, 140, 600, 165] }
-export const BAND_ROWS = [26, 27, 28, 29, 30, 31, 32, 33, 34]
+/** The rows the top band blacks out of a 200-pixel-high image: round(200 * 0.18) = 36 rows, 0 up to 35. */
+export const BAND_ROWS = Array.from({ length: 36 }, (_, y) => y)
 
 export type Img = { base64: string; mime: string }
 
@@ -28,15 +26,15 @@ export async function blackRows(base64: string): Promise<number[]> {
 
 const reply = (content: string) => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) }) as unknown as Response
 
-/** A vision endpoint that answers every call (read or mask) with these fills and this privacy list; `priv` undefined leaves the list out. `state.priv` can be changed between calls. */
-export function visionWith(fills: readonly object[], priv?: readonly object[] | null) {
-  const state = { priv }
+/** A vision endpoint that answers every call (read or mask) with these fills and this account answer; `shown` undefined or null leaves the answer out (no answer). `state.shown` can be changed between calls. */
+export function visionWith(fills: readonly object[], shown?: boolean | null) {
+  const state = { shown }
   const images: string[] = []
   const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body)) as { messages: { content: { type: string; image_url?: { url: string } }[] }[] }
     const url = body.messages[0]!.content.find((c) => c.type === 'image_url')!.image_url!.url
     images.push(url.slice(url.indexOf(',') + 1))
-    return reply(JSON.stringify({ fills, ...(state.priv === undefined ? {} : { private: state.priv }) }))
+    return reply(JSON.stringify({ fills, ...(state.shown === undefined || state.shown === null ? {} : { accountShown: state.shown }) }))
   }) as unknown as typeof fetch
   return { fetchImpl, images, state, calls: () => images.length }
 }

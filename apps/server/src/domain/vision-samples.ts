@@ -6,7 +6,7 @@ export interface MarkedCapture {
   captureId: number
   mime: string
   byteLen: number
-  /** Bands or hand-drawn boxes were applied to the stored picture (`captures.masked`). */
+  /** The top band or hand-drawn boxes were applied to the stored picture (`captures.masked`). */
   masked: boolean
   markedAt: string
   visionCallId: number | null

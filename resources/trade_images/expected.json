@@ -1,6 +1,7 @@
 {
   "mpop/IMG_2109.jpg": {
     "note": "기간체결 2026-10-16 ~ 2026-11-15; 매매일 over 결제일 (2026-11-10/13, 11/11/13, 11/12/16, 11/13/17)",
+    "account": false,
     "fills": [
       {
         "side": "buy",
@@ -49,11 +50,8 @@
     ]
   },
   "mpop/IMG_2103.PNG": {
-    "note": "당일체결 일자 2026-11-12; three rows; the account bar at 14-16.5% of the height",
-    "account": {
-      "from": 140,
-      "to": 165
-    },
+    "note": "당일체결 일자 2026-11-12; three rows; the account bar at the top",
+    "account": true,
     "fills": [
       {
         "side": "buy",
@@ -92,6 +90,7 @@
   },
   "mpop/IMG_2110.jpg": {
     "note": "당일체결 일자 2026-11-13",
+    "account": false,
     "fills": [
       {
         "side": "buy",
@@ -108,6 +107,7 @@
   },
   "mpop/IMG_2111.jpg": {
     "note": "당일체결 일자 2026-11-12",
+    "account": false,
     "fills": [
       {
         "side": "sell",
@@ -124,6 +124,7 @@
   },
   "mpop/IMG_2112.jpg": {
     "note": "당일체결 일자 2026-11-11",
+    "account": false,
     "fills": [
       {
         "side": "sell",
@@ -140,6 +141,7 @@
   },
   "mpop/IMG_2113.jpg": {
     "note": "당일체결 일자 2026-11-10",
+    "account": false,
     "fills": [
       {
         "side": "buy",
@@ -156,6 +158,7 @@
   },
   "mpop/IMG_2146.jpg": {
     "note": "당일체결 일자 2026-11-23; two sells",
+    "account": false,
     "fills": [
       {
         "side": "sell",
@@ -183,10 +186,12 @@
   },
   "mpop/stop/IMG_2140.jpg": {
     "note": "당일체결 일자 2026-11-23; two STOP orders, neither executed (체결수량 0)",
+    "account": false,
     "fills": []
   },
   "mpop/stop/IMG_2141.jpg": {
     "note": "당일체결 일자 2026-11-23; four STOP orders, only the third executed (1 share at 43.2500)",
+    "account": false,
     "fills": [
       {
         "side": "sell",
@@ -203,6 +208,7 @@
   },
   "mpop/stop/IMG_2142.jpg": {
     "note": "당일체결 일자 2026-11-23; four STOP orders, only the third executed (1 share at 43.2500)",
+    "account": false,
     "fills": [
       {
         "side": "sell",
@@ -219,6 +225,7 @@
   },
   "mpop/stop/IMG_2143.jpg": {
     "note": "당일체결 일자 2026-11-23; one executed market STOP sell",
+    "account": false,
     "fills": [
       {
         "side": "sell",
@@ -235,6 +242,7 @@
   },
   "mpop/stop/IMG_2144.jpg": {
     "note": "당일체결 일자 2026-11-23; one executed market STOP sell",
+    "account": false,
     "fills": [
       {
         "side": "sell",

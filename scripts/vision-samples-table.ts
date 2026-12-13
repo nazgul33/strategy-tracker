@@ -22,17 +22,11 @@ export interface ExpectedFill {
   orderTime: string | null
 }
 
-/** The rows of the account bar (account number, holder name) in a full-height sample, as the read reports them: 0-1000 of the height. */
-export interface ExpectedAccount {
-  from: number
-  to: number
-}
-
 export interface ExpectedImage {
   note: string
   fills: ExpectedFill[]
-  /** The account rows the read must report so that a band (the rows plus 1% each side) covers `from`..`to`; absent in the cropped samples, which show none, and never checked in an "at-least" sample. */
-  account?: ExpectedAccount
+  /** Whether the picture shows an account number or holder name, as the read's `accountShown` must say: true for the full-height sample, false for the cropped ones (absent counts as false); never checked in an "at-least" sample. */
+  account?: boolean
   /** `exact` (the default): the read gives these fills and no other. `at-least`: it gives these and may give more. */
   mode?: 'exact' | 'at-least'
   /** The day to give the model as "today" (its 45-day window); the check's own sample day when absent. */

@@ -1,16 +1,14 @@
 export interface VisionConfig { baseUrl: string; apiKey: string; model: string; maxTokens: number; today?: string }
 export interface RawFill { side: 'buy' | 'sell'; ticker: string; shares: number; price: string; fee?: string; date?: string; orderType?: string; orderPrice?: string; orderedShares?: number; orderTime?: string }
-export type { PrivateBox } from './private-boxes';
-export { MASK_MARGIN } from './private-boxes';
-// `private`: the rows to mask; null (or absent) when the reply gave no privacy answer, which is not the same as [] (nothing to mask).
+// `accountShown`: whether the image shows an account number or an account holder's name (the owner then has the top of the image blacked
+// out); null (or absent) when the reply gave no boolean, which is a failed privacy check and never the same as false.
 // `refused`: how many rows the model returned that normalising or `validateFill` dropped (the rows it returned minus `fills`).
 // Both are set by `extractFills` on a success and on an `empty` read; absent on the other failures.
 export type ExtractResult =
-  | { ok: true; fills: RawFill[]; private?: PrivateBox[] | null; refused?: number }
-  | { ok: false; reason: 'http' | 'unparseable' | 'incompatible' | 'empty'; detail: string; private?: PrivateBox[] | null; refused?: number }
+  | { ok: true; fills: RawFill[]; accountShown?: boolean | null; refused?: number }
+  | { ok: false; reason: 'http' | 'unparseable' | 'incompatible' | 'empty'; detail: string; accountShown?: boolean | null; refused?: number }
 
 import { MPOP_FILL_EXTRACTION_PROMPT } from './prompt';
-import { normalizePrivate, type PrivateBox } from './private-boxes';
 import { postChat, replyMessage } from './chat-call';
 
 // The bounds keep a read figure inside what the books store: a price of 9 digits before the point, a fee whose cents fit INT.
@@ -137,10 +135,10 @@ export async function extractFills(
       normalized.push(nf);
     }
   }
-  // The privacy part is read whatever the fills are: a screenshot with no fill can still show the account.
-  const priv = normalizePrivate(parsed?.private);
+  // The answer is read whatever the fills are: a screenshot with no fill can still show the account. Only a JSON boolean counts.
+  const accountShown = typeof parsed?.accountShown === 'boolean' ? parsed.accountShown : null;
   if (normalized.length === 0) {
-    return { ok: false, reason: 'empty', detail: 'no valid fills', private: priv, refused: arr.length };
+    return { ok: false, reason: 'empty', detail: 'no valid fills', accountShown, refused: arr.length };
   }
-  return { ok: true, fills: normalized, private: priv, refused: arr.length - normalized.length };
+  return { ok: true, fills: normalized, accountShown, refused: arr.length - normalized.length };
 }

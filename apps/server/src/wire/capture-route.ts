@@ -53,7 +53,7 @@ export interface CaptureRouteDeps {
   inflight?: CaptureInflight;
   /** Writes the record of one vision call and answers its id; the repository's `visionCallRepo.insert` when absent. */
   recordCall?(c: NewVisionCall): Promise<number>;
-  /** Screenshots are masked before they are stored: the read's private boxes are applied to the image, and a read with no privacy answer or an image that cannot be decoded is refused (`not-checked`). Every caller says it: production says true (`captureRouteDepsOf`); only tests of other things say false. */
+  /** Screenshots are masked before they are stored: the top 18% is blacked out when the read says an account is shown, and a read with no privacy answer or an image that cannot be decoded is refused (`not-checked`). Every caller says it: production says true (`captureRouteDepsOf`); only tests of other things say false. */
   maskScreenshots: boolean;
 }
 
@@ -84,9 +84,9 @@ export type RouteCaptureRequest = {
   onVision?: (limitMs: number) => void;
   /** where the screenshot came from, for its call record; the Telegram bot when absent */
   source?: 'telegram' | 'web';
-  /** Set for a photo that was masked when it arrived (the Telegram queue): it is stored as it is and the read's boxes are not applied again; the value says whether a band was applied then. Left out: the read masks it. */
+  /** Set for a photo that was masked when it arrived (the Telegram queue): it is stored as it is and the read's answer is not applied again; the value says whether the top band was applied then. Left out: the read masks it. */
   arrivedMasked?: boolean;
-  /** The SHA-256 of the screenshot as it arrived (before any band): the hash the read call and the capture carry, so a screenshot sent again is found whatever the model's boxes were. Left out: the core hashes `image`. */
+  /** The SHA-256 of the screenshot as it arrived (before any masking): the hash the read call and the capture carry, so a screenshot sent again is found whatever the model's answer was. Left out: the core hashes `image`. */
   imageHash?: string;
 } & ({ pinnedRunId: number; strategy?: undefined } | { pinnedRunId: null; strategy: CaptureStrategy });
 
@@ -164,7 +164,7 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
       return;
     }
     // What may be kept of the screenshot: the masked image, or nothing. A refusal is recorded as an unparseable read, as the mask call records it.
-    const kept = await checkedImage(image, extract.private, { on: deps.maskScreenshots, arrivedMasked: req.arrivedMasked });
+    const kept = await checkedImage(image, extract.accountShown, { on: deps.maskScreenshots, arrivedMasked: req.arrivedMasked });
     const callRow = readCall(record, model, extract, ms);
     const callId = await recordCall(kept.ok ? callRow : { ...callRow, outcome: 'unparseable', detail: kept.detail, fills: 0, invalid: 0 });
     if (!kept.ok) {

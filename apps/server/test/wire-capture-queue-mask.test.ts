@@ -4,13 +4,13 @@ import { t } from '@st/telegram/i18n'
 import { makeLane } from '../src/wire/capture-lane'
 import { sha256 } from '../src/domain/hash'
 import { asker, hangs, QUESTION_EN, QUEUED_EN, silenced, THREE, tick } from './wire-capture-question-fixture'
-import { ACCOUNT, BAND_ROWS, blackRows, grey, visionWith } from './mask-fixtures'
+import { BAND_ROWS, blackRows, grey, visionWith } from './mask-fixtures'
 import { PNG_B64, staticVision } from './wire-capture-fakes'
 
 const NOT_CHECKED_EN = 'The screenshot could not be checked for personal data, so it was not kept. Send it again.'
 
 // A vision endpoint that answers each call (mask or read) only when the test lets it.
-function gated(priv: readonly object[] | null = [ACCOUNT]) {
+function gated(shown: boolean | null = true) {
   const waiting: (() => void)[] = []
   const state = { started: 0, running: 0, peak: 0 }
   const fetchImpl = (async () => {
@@ -19,7 +19,7 @@ function gated(priv: readonly object[] | null = [ACCOUNT]) {
     state.peak = Math.max(state.peak, state.running)
     await new Promise<void>((resolve) => waiting.push(resolve))
     state.running--
-    const content = JSON.stringify({ fills: THREE, ...(priv === null ? {} : { private: priv }) })
+    const content = JSON.stringify({ fills: THREE, ...(shown === null ? {} : { accountShown: shown }) })
     return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) } as unknown as Response
   }) as unknown as typeof fetch
   return { fetchImpl, state, release: () => waiting.shift()?.() }
@@ -30,7 +30,7 @@ const say = (content: string) => (async () => ({ ok: true, status: 200, json: as
 describe('a Telegram photo is masked before it is parked', () => {
   test('a Telegram photo is parked masked (the parked bytes differ from the original where the band is)', async () => {
     const original = await grey()
-    const v = visionWith(THREE, [ACCOUNT])
+    const v = visionWith(THREE, true)
     const a = await asker({ fetchImpl: v.fetchImpl, maskScreenshots: true, image: original })
     await a.photo(10)
     expect(a.choices).toHaveLength(1)
@@ -44,16 +44,16 @@ describe('a Telegram photo is masked before it is parked', () => {
     expect(v.images).toEqual([original.base64])
   })
 
-  test('a photo with nothing private is parked as it came, masked false', async () => {
+  test('a photo with no account shown is parked as it came, masked false', async () => {
     const original = await grey()
-    const a = await asker({ fetchImpl: visionWith(THREE, []).fetchImpl, maskScreenshots: true, image: original })
+    const a = await asker({ fetchImpl: visionWith(THREE, false).fetchImpl, maskScreenshots: true, image: original })
     await a.photo(10)
     expect(a.choices[0]).toMatchObject({ image: original, masked: false })
   })
 
   test('a mask call is a vision_calls row with purpose mask', async () => {
     const original = await grey()
-    const a = await asker({ fetchImpl: visionWith(THREE, [ACCOUNT]).fetchImpl, maskScreenshots: true, image: original })
+    const a = await asker({ fetchImpl: visionWith(THREE, true).fetchImpl, maskScreenshots: true, image: original })
     await a.photo(10)
     const originalHash = await sha256(new TextEncoder().encode(original.base64))
     expect(a.choices[0]!.imageHash).toBe(originalHash)
@@ -66,7 +66,7 @@ describe('a Telegram photo is masked before it is parked', () => {
 
   test('the later read of a parked photo uses the masked image and the capture is masked', async () => {
     const original = await grey()
-    const v = visionWith(THREE, [ACCOUNT])
+    const v = visionWith(THREE, true)
     const a = await asker({ fetchImpl: v.fetchImpl, maskScreenshots: true, image: original })
     await a.photo(10)
     const parked = a.choices[0]!.image.base64
@@ -80,7 +80,7 @@ describe('a Telegram photo is masked before it is parked', () => {
 
   test('a pinned photo is masked before it is parked, then read at once from the masked image', async () => {
     const original = await grey()
-    const v = visionWith(THREE, [ACCOUNT])
+    const v = visionWith(THREE, true)
     const a = await asker({ fetchImpl: v.fetchImpl, maskScreenshots: true })
     await a.handlers.onPhoto('777', original, '#1', 10)
     expect(v.images).toHaveLength(2)
@@ -90,22 +90,22 @@ describe('a Telegram photo is masked before it is parked', () => {
     expect(a.captures[0]).toMatchObject({ masked: true })
   })
 
-  test('an empty read with a privacy list is a good mask call', async () => {
-    const a = await asker({ fetchImpl: visionWith([], [ACCOUNT]).fetchImpl, maskScreenshots: true, image: await grey() })
+  test('an empty read with an account answer is a good mask call', async () => {
+    const a = await asker({ fetchImpl: visionWith([], true).fetchImpl, maskScreenshots: true, image: await grey() })
     await a.photo(10)
     expect(await blackRows(a.choices[0]!.image.base64)).toEqual(BAND_ROWS)
     expect(a.choices[0]!.masked).toBe(true)
     expect(a.records.calls).toMatchObject([{ purpose: 'mask', outcome: 'ok', detail: null }])
   })
 
-  test('the same photo sent twice, with other boxes the second time, is a duplicate the second time', async () => {
+  test('the same photo sent twice, with another answer the second time, is a duplicate the second time', async () => {
     const original = await grey()
-    const v = visionWith(THREE, [ACCOUNT])
+    const v = visionWith(THREE, true)
     const a = await asker({ fetchImpl: v.fetchImpl, maskScreenshots: true, image: original })
     await a.photo(10)
     await a.press('cs:1:m')
     const reads = a.records.reads.length
-    v.state.priv = [{ what: 'account number', box: [100, 300, 600, 340] }]
+    v.state.shown = false
     a.sent.length = 0
     await a.photo(11)
     await a.press('cs:2:m')
@@ -117,7 +117,7 @@ describe('a Telegram photo is masked before it is parked', () => {
 
   test('a photo parked before masking existed is masked by its read', async () => {
     const original = await grey()
-    const v = visionWith(THREE, [ACCOUNT])
+    const v = visionWith(THREE, true)
     const a = await asker({ fetchImpl: v.fetchImpl, maskScreenshots: true })
     const id = await a.repos.captureChoiceRepo.park({ chatId: '777', messageId: 5, pinnedRunId: null, image: original, receivedOn: '2026-11-10' })
     expect(a.choices[0]!.masked ?? null).toBeNull()
@@ -130,7 +130,7 @@ describe('a Telegram photo is masked before it is parked', () => {
 describe('a failed mask call keeps nothing', () => {
   const cases: [string, typeof fetch, string, string | null][] = [
     ['an http failure', (async () => ({ ok: false, status: 500 })) as unknown as typeof fetch, 'http', 'http 500'],
-    ['an answer with no privacy list', visionWith(THREE, undefined).fetchImpl, 'unparseable', 'no privacy answer'],
+    ['an answer with no account answer', visionWith(THREE, undefined).fetchImpl, 'unparseable', 'no privacy answer'],
     ['an unusable answer', say('I cannot read this'), 'unparseable', 'no json'],
     ['a time-out', hangs, 'timeout', 'vision timed out'],
   ]
@@ -148,7 +148,7 @@ describe('a failed mask call keeps nothing', () => {
   }
 
   test('an undecodable image is refused, not parked', async () => {
-    const a = await asker({ fetchImpl: visionWith(THREE, [ACCOUNT]).fetchImpl, maskScreenshots: true, image: { base64: PNG_B64, mime: 'image/png' } })
+    const a = await asker({ fetchImpl: visionWith(THREE, true).fetchImpl, maskScreenshots: true, image: { base64: PNG_B64, mime: 'image/png' } })
     await a.photo(10)
     expect(a.choices).toEqual([])
     expect(a.sent.map((m) => m.text)).toEqual([NOT_CHECKED_EN])
@@ -172,7 +172,7 @@ describe('a failed mask call keeps nothing', () => {
     let n = 0
     const set = staticVision()
     const getVision = async () => (++n === 1 ? set() : { ...(await set()), baseUrl: null, baseUrlSource: 'none' as const, model: null, modelSource: 'none' as const })
-    const v = visionWith(THREE, [ACCOUNT])
+    const v = visionWith(THREE, true)
     const a = await asker({ fetchImpl: v.fetchImpl, maskScreenshots: true, image: await grey(), getVision })
     await a.photo(10)
     expect(a.choices).toEqual([])
@@ -182,7 +182,7 @@ describe('a failed mask call keeps nothing', () => {
   })
 
   test('vision not configured is answered first, with no mask call', async () => {
-    const v = visionWith(THREE, [ACCOUNT])
+    const v = visionWith(THREE, true)
     const a = await asker({ fetchImpl: v.fetchImpl, maskScreenshots: true, image: await grey(), getVision: async () => ({ baseUrl: null, baseUrlSource: 'none', model: null, modelSource: 'none', apiKey: null, apiKeySource: 'none', timeoutMs: 60_000 }) })
     await a.photo(10)
     expect(a.sent.map((m) => m.text)).toEqual([t('vision-not-configured', 'en')])
@@ -261,7 +261,7 @@ describe('the mask call runs on the chat\'s lane, off the update loop', () => {
 
   test('a mask call that fails does not stop the photo behind it', async () => {
     let n = 0
-    const ok = visionWith(THREE, [ACCOUNT])
+    const ok = visionWith(THREE, true)
     const fetchImpl = (async (...args: Parameters<typeof fetch>) => (++n === 1 ? ({ ok: false, status: 500 } as unknown as Response) : ok.fetchImpl(...args))) as unknown as typeof fetch
     const a = await asker({ lane: makeLane(), fetchImpl, maskScreenshots: true, image: await grey() })
     await silenced(async () => {

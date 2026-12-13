@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { makeCaptureRouting, type CaptureEvent } from '../src/wire/capture-route'
 import { makeCaptureFakes, staticVision } from './wire-capture-fakes'
-import { ACCOUNT, BAND_ROWS, blackRows, grey, visionWith } from './mask-fixtures'
+import { BAND_ROWS, blackRows, grey, visionWith } from './mask-fixtures'
 
 const FILL = { side: 'buy', ticker: 'TQQQ', shares: 3, price: '44.39', date: '2026-11-09' }
 
@@ -17,7 +17,7 @@ describe('a VR screenshot whose fills were all set aside is stored through the r
       buyBudgetCents: 50_000, buyLot: 3, sellLot: 2, prevClose: null, evalCents: null, poolBeforeCents: null, ...DEFAULT_VR_SETTINGS, depositCents: 0, vKept: false, openFillId: 0,
     }, null)
     await fakes.repos.vrFillRepo.insert({ runId, side: 'buy', shares: 3, price: 443_900n, fee: 0, filledOn: '2026-11-09', source: 'manual' })
-    const vision = visionWith([FILL], [ACCOUNT])
+    const vision = visionWith([FILL], true)
     const route = makeCaptureRouting({ repos: fakes.repos, getVision: staticVision(), today: () => '2026-11-10', fetchImpl: vision.fetchImpl, maskScreenshots: true })
     const events: CaptureEvent[] = []
     const original = await grey('png')

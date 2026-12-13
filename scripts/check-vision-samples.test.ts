@@ -9,11 +9,11 @@ const EXPECTED = readExpected()
 
 const CFG = { baseUrl: 'http://x', apiKey: 'secret-key', model: 'm', maxTokens: 4096, today: SAMPLES_TODAY }
 
-// The model's privacy part for a sample: the account bar of the full-height sample, nothing for the cropped ones.
-const defaultPrivate = (image: string): unknown[] => (EXPECTED[image]!.account ? [{ what: 'account number', box: [60, 142, 700, 162] }] : [])
+// The model's account answer for a sample: true for the full-height sample, false for the cropped ones.
+const defaultShown = (image: string): unknown => EXPECTED[image]!.account === true
 
 // A fake vision endpoint: the image bytes of the request name the sample, and the reply is that sample's expected table.
-function fakeVision(mutate: (image: string, fills: any[]) => any[] = (_, f) => f, privateOf: (image: string) => unknown[] = defaultPrivate): typeof fetch {
+function fakeVision(mutate: (image: string, fills: any[]) => any[] = (_, f) => f, shownOf: (image: string) => unknown = defaultShown): typeof fetch {
   const byBase64 = new Map(Object.keys(EXPECTED).map((n) => [readFileSync(join(SAMPLES_DIR, n)).toString('base64'), n]))
   return (async (_url: any, init?: RequestInit) => {
     const content = JSON.parse(String(init?.body)).messages[0].content as { type: string; image_url?: { url: string } }[]
@@ -24,8 +24,8 @@ function fakeVision(mutate: (image: string, fills: any[]) => any[] = (_, f) => f
       ...(f.orderPrice === null ? {} : { orderPrice: f.orderPrice }), ...(f.orderedShares === null ? {} : { orderedShares: String(f.orderedShares) }),
       ...(f.orderTime === null ? {} : { orderTime: f.orderTime }),
     })))
-    const priv = privateOf(image)
-    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills, private: priv }) } }] }) }
+    const accountShown = shownOf(image)
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills, ...(accountShown === undefined ? {} : { accountShown }) }) } }] }) }
   }) as unknown as typeof fetch
 }
 
@@ -56,24 +56,21 @@ describe('check-vision-samples', () => {
     expect(renderResults(results)).toContain('FAIL  mpop/IMG_2109.jpg')
   })
 
-  test('IMG_2103 expects a band covering 14–16.5% of the height; cropped samples expect none', async () => {
-    expect(EXPECTED['mpop/IMG_2103.PNG']!.account).toEqual({ from: 140, to: 165 })
-    expect(Object.entries(EXPECTED).filter(([, e]) => e.account).map(([n]) => n)).toEqual(['mpop/IMG_2103.PNG'])
-    const run = async (privateOf: (image: string) => unknown[]) => (await checkSamples({ dir: SAMPLES_DIR, cfg: CFG, timeoutMs: 5000, fetchImpl: fakeVision((_, f) => f, privateOf) })).filter((r) => !r.pass)
-    expect(await run(defaultPrivate)).toEqual([])
-    const missed = await run(() => [])
+  test('IMG_2103 expects an account to be shown; the cropped samples expect none', async () => {
+    expect(EXPECTED['mpop/IMG_2103.PNG']!.account).toBe(true)
+    expect(Object.entries(EXPECTED).filter(([, e]) => e.account === true).map(([n]) => n)).toEqual(['mpop/IMG_2103.PNG'])
+    expect(Object.entries(EXPECTED).filter(([, e]) => e.mode === undefined && e.account === undefined)).toEqual([])
+    const run = async (shownOf: (image: string) => unknown) => (await checkSamples({ dir: SAMPLES_DIR, cfg: CFG, timeoutMs: 5000, fetchImpl: fakeVision((_, f) => f, shownOf) })).filter((r) => !r.pass)
+    expect(await run(defaultShown)).toEqual([])
+    const missed = await run(() => false)
     expect(missed.map((r) => r.image)).toEqual(['mpop/IMG_2103.PNG'])
-    expect(missed[0]!.diffs).toEqual([expect.stringContaining('account bar')])
-    const low = await run((i) => (i === 'mpop/IMG_2103.PNG' ? [{ what: 'account number', box: [0, 300, 1000, 320] }] : []))
-    expect(low.map((r) => r.image)).toEqual(['mpop/IMG_2103.PNG'])
-    const edge = await run((i) => (i === 'mpop/IMG_2103.PNG' ? [{ what: 'account number', box: [0, 150, 1000, 156] }, { what: 'holder name', box: [0, 140, 1000, 165] }] : []))
-    expect(edge).toEqual([])
-    const huge = await run((i) => (i === 'mpop/IMG_2103.PNG' ? [{ what: 'account number', box: [0, 0, 1000, 1000] }] : []))
-    expect(huge.map((r) => r.image)).toEqual(['mpop/IMG_2103.PNG'])
-    expect(huge[0]!.diffs).toEqual([expect.stringContaining('too large')])
-    const extra = await run((i) => (i === 'mpop/IMG_2109.jpg' ? [{ what: 'account number', box: [0, 140, 1000, 165] }] : defaultPrivate(i)))
+    expect(missed[0]!.diffs).toEqual(['account: expected an account to be shown, the read says none'])
+    const extra = await run((i) => (i === 'mpop/IMG_2109.jpg' ? true : defaultShown(i)))
     expect(extra.map((r) => r.image)).toEqual(['mpop/IMG_2109.jpg'])
-    expect(extra[0]!.diffs).toEqual([expect.stringContaining('no account bar')])
+    expect(extra[0]!.diffs).toEqual(['account: expected none shown, the read says one is'])
+    const none = await run((i) => (i === 'mpop/IMG_2103.PNG' ? undefined : defaultShown(i)))
+    expect(none.map((r) => r.image)).toEqual(['mpop/IMG_2103.PNG'])
+    expect(none[0]!.diffs).toEqual(['account: the read gave no answer'])
   })
 
   test('compareRead: an unexecuted sheet must read empty; a guessed order column on the multi-day view fails', () => {
@@ -139,7 +136,7 @@ describe('check-vision-samples', () => {
       expect(compareRead([fill()], { ok: false, reason: 'empty', detail: 'no valid fills' }, 'at-least')).toEqual([expect.stringContaining('expected 1 fill(s)')])
     })
 
-    test('checkSamples reads a pulled image with its own "today", ignores the account bar and still passes the extra fills', async () => {
+    test('checkSamples reads a pulled image with its own "today", does not assert the account answer and still passes the extra fills', async () => {
       const dir = mkdtempSync(join(tmpdir(), 'st-samples-'))
       try {
         mkdirSync(join(dir, 'samples'))
@@ -151,7 +148,7 @@ describe('check-vision-samples', () => {
           const content = JSON.parse(String(init?.body)).messages[0].content as { type: string; text?: string }[]
           prompts.push(content.find((c) => c.type === 'text')!.text!)
           const fills = [raw(fill({ shares: 5, price: '1.0000' })), raw(fill())].map((f) => ({ ...f, shares: String(f.shares), orderedShares: String(f.orderedShares) }))
-          return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills, private: [{ what: 'account number', box: [0, 100, 1000, 150] }] }) } }] }) }
+          return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills, accountShown: true }) } }] }) }
         }) as unknown as typeof fetch
         const results = await checkSamples({ dir, cfg: CFG, timeoutMs: 5000, fetchImpl, expected })
         expect(results).toEqual([{ image: 'samples/12.jpg', pass: true, diffs: [] }])

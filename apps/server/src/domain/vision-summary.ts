@@ -37,7 +37,7 @@ export interface VisionFigures {
 }
 
 export interface VisionSummary extends VisionFigures {
-  /** Mask calls of the period, all strategies, Telegram photos only (a web upload is masked from its read's own boxes, with no call): a mask call is made before the photo is routed, so it has no strategy. */
+  /** Mask calls of the period, all strategies, Telegram photos only (a web upload is masked from its read's own answer, with no call): a mask call is made before the photo is routed, so it has no strategy. */
   mask: { calls: number; failed: number }
   /** The same figures per model and prompt version, only when more than one appears in the period. */
   byVersion: Array<{ model: string; promptVersion: string } & VisionFigures>
