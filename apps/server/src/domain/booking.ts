@@ -12,6 +12,7 @@ import { emptiedBuckets, retireLegs } from './retire-legs'
 import type { FeeOverrideKind, FillSource, PendingDecisionPatch, RepoSurface } from './repo-types'
 import { requireOpenRun, requireRun } from './require-run'
 import { mrSplitGate } from './split-gate'
+import type { DecisionRecord } from './vision-records-types'
 
 // The conflict shape belongs to the dedup matcher, the order row to the sell
 // matcher and the repository surface to repo-types; re-exported here for the
@@ -54,7 +55,7 @@ export interface BookInput {
   bucketIdx?: number | null  // the operator's bucket (a buy adds to that held bucket or starts that empty one); null/undefined = automatic
   bucketIntent?: BucketIntent | null  // a buy's reading of bucketIdx on the page: 'start' an empty bucket or 'add' to a mergeable held one; checked under the lock, absent = no check
   order?: OrderEvidence  // what the screenshot said about the order; absent = no evidence
-  beforeWrite?: () => Promise<void>  // runs once every refusal has passed, right before the first write (the pending flip); a throw books nothing
+  record?: DecisionRecord  // read only with pendingId: the decision of the row's read and the keep flag, written in the same transaction as the pending flip (after every refusal, right before the first write); a failing write books nothing
   feeOverride?: FeeOverrideKind  // the KIND of fee override, stored on the pending row; read only with pendingId, absent = 'none'
 }
 
@@ -137,11 +138,10 @@ export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise
   const prevCash = state.cashCents
   const delta = next.cashCents - prevCash
 
-  await input.beforeWrite?.()
   // persist order: decide -> saveState -> fill -> ledger -> order flip (R15: flip last, only after ledger)
   if (input.pendingId != null) {
     const edited: PendingDecisionPatch = { side: input.side, shares: input.shares, price: priceBigInt, fee: finalFee, filledOn: input.filledOn, bucketIdx, feeOverride: input.feeOverride ?? 'none' }
-    const flipped = await repos.pendingRepo.decide(input.pendingId, 'confirmed', edited)
+    const flipped = await repos.pendingRepo.decide(input.pendingId, 'confirmed', edited, input.record)
     if (flipped === false) throw new Error('pending-not-pending')
   }
   await repos.bucketRepo.saveState(input.runId, next)

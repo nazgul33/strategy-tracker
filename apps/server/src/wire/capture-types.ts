@@ -11,6 +11,7 @@ import type { QueueDeps } from './capture-queue';
 import type { CaptureRouteDeps } from './capture-route';
 
 export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos, CallRecordRepos {
+  captureReadRepo: CallRecordRepos['captureReadRepo'];
   pendingRepo: PendingRepo;
   captureChoiceRepo: CaptureChoiceRepo;
   /** `/status` loads an IB run's parts: the stored closes of its ticker and the recorded splits its books count. */

@@ -3,6 +3,7 @@ import { createApp } from '../src/http/app'
 import { applyBuyFill } from '@st/core'
 import { makeFakes, makeDeps, json, loginAs, createRun, seedTwoHeldBuckets } from './http-fakes'
 import { NO_SNAPSHOT } from './booking-fakes'
+import type { NewCaptureRead } from '../src/domain/vision-records-types'
 
 const DETECTED = { detectedSide: 'buy', detectedShares: 3, detectedPrice: 100000n, detectedFilledOn: '2026-11-10', detectedFee: 12, detectedAt: '2026-11-10 09:00:00' }
 
@@ -11,14 +12,24 @@ async function setup(costPpm = 5000) {
   const app = createApp(makeDeps(f))
   const auth = await loginAs(app)
   const runId = await createRun(app, auth, { name: 'r', ticker: 'AAPL', costPpm, poolCents: 1000000 })
-  const addPending = (extra: Record<string, unknown> = {}) => f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: '2026-11-10', status: 'pending', ...NO_SNAPSHOT, ...extra })
+  // `read`: what vision read for the row (its capture_reads row), when the test needs one.
+  const addPending = async (extra: Record<string, unknown> = {}, read: Partial<NewCaptureRead> | null = null) => {
+    const id = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: '2026-11-10', status: 'pending', ...NO_SNAPSHOT, ...extra })
+    if (read !== null) {
+      await f.records.captureReadRepo.insertMany([{
+        visionCallId: 1, captureId: (extra.captureId as number | null | undefined) ?? null, position: id, side: 'buy', ticker: 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: '2026-11-10', orderType: null, orderPrice: null, orderPriceRead: false,
+        orderedShares: null, orderTime: null, disposition: 'row', pendingStrategy: 'mr', pendingId: id, correctionId: null, cites: null, setAsideUntil: null, ...read,
+      }])
+    }
+    return id
+  }
   const addImage = (captureId: number) => f.repos.captureImageRepo.insertIgnore({ captureId, mime: 'image/png', bytes: Buffer.from('png-bytes'), byteLen: 9 })
   const post = (path: string, body?: unknown) => app.request(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body), headers: { ...json, ...auth } })
   return { f, app, auth, runId, addPending, addImage, post }
 }
 
-describe('http pending archived flag', () => {
-  test('confirm and reject answer archived true normally', async () => {
+describe('http pending answers', () => {
+  test('confirm and reject answer ok and nothing else: the decision is written in the same transaction, so there is no archive flag', async () => {
     const { addPending, addImage, post } = await setup()
     await addImage(7)
     await addImage(8)
@@ -26,52 +37,30 @@ describe('http pending archived flag', () => {
     const rejectId = await addPending({ captureId: 8, ...DETECTED })
     const confirmed = await post(`/api/pending/${confirmId}/confirm`, { keepImage: true })
     expect(confirmed.status).toBe(200)
-    expect(await confirmed.json()).toEqual({ ok: true, archived: true })
+    expect(await confirmed.json()).toEqual({ ok: true })
     const rejected = await post(`/api/pending/${rejectId}/reject`, { keepImage: true })
     expect(rejected.status).toBe(200)
-    expect(await rejected.json()).toEqual({ ok: true, archived: true })
-  })
-
-  test('confirm and reject answer archived false when the archive write failed', async () => {
-    const { f, addPending, addImage, post } = await setup()
-    await addImage(7)
-    await addImage(8)
-    const confirmId = await addPending({ captureId: 7, ...DETECTED })
-    const rejectId = await addPending({ captureId: 8, ...DETECTED })
-    f.repos.visionReviewRepo.insertIgnore = async () => { throw new Error('archive-down') }
-    const err = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      const confirmed = await post(`/api/pending/${confirmId}/confirm`, { keepImage: true })
-      expect(confirmed.status).toBe(200)
-      expect(await confirmed.json()).toEqual({ ok: true, archived: false })
-      const rejected = await post(`/api/pending/${rejectId}/reject`, { keepImage: true })
-      expect(rejected.status).toBe(200)
-      expect(await rejected.json()).toEqual({ ok: true, archived: false })
-      expect(err).toHaveBeenCalledTimes(2)
-    } finally {
-      err.mockRestore()
-    }
-    expect(f.fills).toHaveLength(1)
-    expect((await f.repos.pendingRepo.get(confirmId))!.status).toBe('confirmed')
-    expect((await f.repos.pendingRepo.get(rejectId))!.status).toBe('rejected')
+    expect(await rejected.json()).toEqual({ ok: true })
   })
 })
 
 describe('http pending reject refusal', () => {
-  test('a keep write that throws answers 422 with the message, like confirm, and decides nothing', async () => {
+  test('a decision write that throws answers 422 with the message, like confirm, and decides nothing', async () => {
     const { f, addPending, addImage, post } = await setup()
     await addImage(7)
     await addImage(8)
-    const confirmId = await addPending({ captureId: 7, ...DETECTED })
-    const rejectId = await addPending({ captureId: 8, ...DETECTED })
-    f.repos.captureImageRepo.setKeep = async () => { throw new Error('keep-down') }
+    const confirmId = await addPending({ captureId: 7, ...DETECTED }, {})
+    const rejectId = await addPending({ captureId: 8, ...DETECTED }, {})
+    f.records.visionDecisionRepo.insert = async () => { throw new Error('decision-down') }
     const confirmed = await post(`/api/pending/${confirmId}/confirm`, { keepImage: true })
     expect(confirmed.status).toBe(422)
-    expect(await confirmed.json()).toEqual({ error: 'keep-down' })
+    expect(await confirmed.json()).toEqual({ error: 'decision-down' })
     const rejected = await post(`/api/pending/${rejectId}/reject`, { keepImage: true })
     expect(rejected.status).toBe(422)
-    expect(await rejected.json()).toEqual({ error: 'keep-down' })
+    expect(await rejected.json()).toEqual({ error: 'decision-down' })
     expect((await f.repos.pendingRepo.get(rejectId))!.status).toBe('pending')
+    expect((await f.repos.pendingRepo.get(confirmId))!.status).toBe('pending')
+    expect(f.fills).toHaveLength(0)
   })
 })
 
@@ -92,7 +81,8 @@ describe('http pending validation order', () => {
 describe('GET /api/pending order columns', () => {
   test('the detected object carries the order columns', async () => {
     const { app, auth, addPending } = await setup()
-    await addPending({ ...DETECTED, detectedSide: 'sell', detectedOrderType: '매도/보통(지정가)', detectedOrderPrice: 640700n, detectedOrderedShares: 44, detectedOrderTime: '22:00:25' })
+    await addPending({ ...DETECTED, detectedSide: 'sell', detectedOrderType: '매도/보통(지정가)', detectedOrderPrice: 640700n, detectedOrderedShares: 44, detectedOrderTime: '22:00:25' },
+      { side: 'sell', orderType: '매도/보통(지정가)', orderPrice: 640700n, orderPriceRead: true, orderedShares: 44, orderTime: '22:00:25' })
     await addPending({ detectedAt: null })
     const rows = await (await app.request('/api/pending', { headers: auth })).json()
     expect(rows[0].detected).toMatchObject({ orderType: '매도/보통(지정가)', orderPrice: '640700', orderedShares: 44 })

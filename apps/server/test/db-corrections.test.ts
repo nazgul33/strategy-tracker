@@ -71,6 +71,35 @@ describeIf('db integration', () => {
     expect(await repos.correctionRepo.listBlocking(fillId, parseUsd('63.50'))).toEqual([])
   })
 
+  test('correction repo: decide writes the decisions of the reads that cite it in the same transaction; a failing decision leaves it open', async () => {
+    const uniq = Date.now()
+    const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'CD' + uniq, name: 'corr-dec-' + uniq, poolCents: 1_000_000, costPpm: 10 })
+    const input = {
+      runId, fillId: 3000 + (uniq % 1_000_000), captureId: 4000 + (uniq % 1_000_000), side: 'sell' as const, ticker: 'CD' + uniq,
+      bookedShares: 270, bookedFilledOn: '2026-11-12', bookedPrice: parseUsd('64.70'), bookedFee: 345, proposedPrice: parseUsd('64.07'), proposedFee: 340,
+    }
+    const callId = await repos.visionCallRepo.insert({ source: 'telegram', purpose: 'read', strategy: 'mr', runId, model: 'm', promptVersion: 'abcdef012345', outcome: 'ok', detail: null, fills: 2, ms: 5, imageHash: 'h' + uniq })
+    const id = await repos.correctionRepo.insert(input)
+    const reads = await repos.captureReadRepo.insertMany([0, 1].map((position) => ({
+      visionCallId: callId, captureId: input.captureId, position, side: 'sell' as const, ticker: input.ticker, shares: 270, price: parseUsd('64.07'), fee: 340, filledOn: '2026-11-12', orderType: null, orderPrice: null,
+      orderPriceRead: false, orderedShares: null, orderTime: null, disposition: 'conflict' as const, pendingStrategy: null, pendingId: null, correctionId: id, cites: null, setAsideUntil: null,
+    })))
+    expect((await repos.captureReadRepo.forCorrection(id)).map((r) => r.id)).toEqual(reads)
+    const decisions = reads.map((readId) => ({ readId, captureId: input.captureId, runId, outcome: 'rejected' as const, final: null, feeOverridden: false }))
+
+    // a decision that cannot be written (no read id) rolls back the flip
+    await expect(repos.correctionRepo.decide(id, 'dismissed', [decisions[0]!, { ...decisions[1]!, readId: null as unknown as number }])).rejects.toThrow()
+    expect((await repos.correctionRepo.get(id))!.status).toBe('open')
+    expect((await repos.visionDecisionRepo.latestForReads(reads)).size).toBe(0)
+
+    expect(await repos.correctionRepo.decide(id, 'dismissed', decisions)).toBe(true)
+    expect((await repos.correctionRepo.get(id))!.status).toBe('dismissed')
+    expect([...(await repos.visionDecisionRepo.latestForReads(reads)).values()].map((d) => d.outcome)).toEqual(['rejected', 'rejected'])
+    // decided already: nothing more is written
+    expect(await repos.correctionRepo.decide(id, 'dismissed', decisions)).toBe(false)
+    expect((await selectRows<{ n: number | string }>(sql`select count(*) as n from vision_reviews where capture_id = ${input.captureId}`))[0]!.n).toEqual(2)
+  })
+
   test('capture conflict becomes a correction that fixes the booked sell', async () => {
     const uniq = Date.now()
     const ticker = 'FC' + uniq

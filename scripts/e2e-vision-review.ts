@@ -1,16 +1,17 @@
 /**
  * Screenshot-retention steps of the operator e2e. The rule under test is invisible in the UI
  * and irreversible when wrong: a corrected-and-kept screenshot survives indefinitely, and every
- * other screenshot is deleted the moment its capture's last pending fill resolves.
+ * other screenshot is deleted the moment its capture's last pending fill resolves. Only the image
+ * goes: the reads and the decisions of a capture stay whatever happens to its image.
  *
  * Three captures, each a distinct photo (distinct bytes, so the duplicate guard stays out of it)
  * of one NVDA buy that no booked or pending fill matches:
- *   A  price corrected, keepImage true   -> survives, listed with detected != final, then discarded
- *   B  confirmed untouched               -> bytes and record swept
- *   C  price corrected, keepImage false  -> bytes and record swept (a correction alone keeps nothing)
+ *   A  price corrected, keepImage true   -> survives, listed with detected != final, then discarded (the image only)
+ *   B  confirmed untouched               -> bytes swept, decision stays
+ *   C  price corrected, keepImage false  -> bytes swept, decision stays (a correction alone keeps nothing)
  * and a fourth photo of two fills, the second with neither a fee nor a date from vision:
  *   D  first fill kept, second confirmed beside it with the date filled in and the fee left derived
- *      -> the derived fee is not marked as the operator's, the missed date is a recorded edit
+ *      -> the derived fee is not marked as the operator's; the missed date is not an edit (it is not part of what vision read)
  */
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 
@@ -20,7 +21,7 @@ const feelessBuy = (shares: number, price: string) => ({ side: 'buy', ticker: 'N
 
 const imageOf = (c: E2eCtx, captureId: number) => c.req('GET', `/captures/${captureId}/image`, undefined, c.token)
 const entriesOf = async (c: E2eCtx): Promise<any[]> =>
-  (await jsonOf(await c.req('GET', '/vision-reviews', undefined, c.token))).entries
+  (await jsonOf(await c.req('GET', '/vision-reviews?strategy=mr', undefined, c.token))).entries
 
 // Runs the capture and returns the one pending row it created (none exist beforehand).
 async function capturePending(c: E2eCtx, shares: number, price: string, image: { base64: string; mime: string }): Promise<any> {
@@ -31,8 +32,8 @@ async function capturePending(c: E2eCtx, shares: number, price: string, image: {
   return rows[0]
 }
 
-// Direct count of a capture's frozen mr_vision_reviews rows; unlike the HTTP list it also sees unkept captures.
-export interface VisionReviewDb { reviewRowCount(captureId: number): Promise<number> }
+// Direct count of a capture's decided reads (their latest decision); unlike the HTTP list it also sees unkept captures and deleted images.
+export interface VisionReviewDb { decidedCount(captureId: number): Promise<number> }
 
 export async function runVisionReview(c: E2eCtx, db: VisionReviewDb): Promise<void> {
   c.ok((await entriesOf(c)).length === 0, 'no vision-review entries exist before the retention steps')
@@ -42,7 +43,7 @@ export async function runVisionReview(c: E2eCtx, db: VisionReviewDb): Promise<vo
   const rowA = await capturePending(c, 3, '175.00', photoA)
   const captureA = rowA.captureId as number
   c.ok(rowA.hasImage === true, 'pending DTO reports hasImage for a fresh capture')
-  c.ok(rowA.detected?.price === '1750000' && rowA.detected?.shares === 3, `pending DTO carries the frozen vision snapshot: ${JSON.stringify(rowA.detected)}`)
+  c.ok(rowA.detected?.price === '1750000' && rowA.detected?.shares === 3, `pending DTO carries what vision read (the row's read): ${JSON.stringify(rowA.detected)}`)
 
   const imgA = await imageOf(c, captureA)
   c.ok(imgA.status === 200 && imgA.headers.get('content-type') === 'image/png',
@@ -52,7 +53,7 @@ export async function runVisionReview(c: E2eCtx, db: VisionReviewDb): Promise<vo
 
   const confirmA = await c.req('POST', `/pending/${rowA.id}/confirm`, { overrides: { price: '175.25' }, keepImage: true }, c.token)
   c.ok(confirmA.status === 200, 'confirm with an edited price and keepImage -> 200')
-  c.ok((await jsonOf(confirmA)).archived === true, 'confirm with keepImage reports archived')
+  c.ok(JSON.stringify(await jsonOf(confirmA)) === JSON.stringify({ ok: true }), 'the confirm answers ok and nothing else: the decision is written in the booking transaction')
   const keptA = await entriesOf(c)
   c.ok(keptA.length === 1 && keptA[0].captureId === captureA && keptA[0].mime === 'image/png' && keptA[0].fills.length === 1,
     `vision-reviews lists exactly the kept capture: ${JSON.stringify(keptA.map((e) => [e.captureId, e.fills.length]))}`)
@@ -63,12 +64,12 @@ export async function runVisionReview(c: E2eCtx, db: VisionReviewDb): Promise<vo
   c.ok(fillA.detected.shares === fillA.final.shares && fillA.detected.side === fillA.final.side && fillA.detected.fee === fillA.final.fee,
     'untouched fields (shares, side, fee) are identical in detected and final')
   c.ok((await imageOf(c, captureA)).status === 200, 'the kept screenshot survives its last pending fill resolving')
-  c.ok((await db.reviewRowCount(captureA)) === 1, 'the kept capture has its frozen mr_vision_reviews row')
+  c.ok((await db.decidedCount(captureA)) === 1, 'the kept capture has its decision')
 
   const discard = await c.req('DELETE', `/vision-reviews/${captureA}`, undefined, c.token)
   c.ok(discard.status === 200, 'DELETE /vision-reviews/:captureId -> 200')
   c.ok((await entriesOf(c)).length === 0, 'discarded entry is gone from the list')
-  c.ok((await db.reviewRowCount(captureA)) === 0, 'discarding removed the mr_vision_reviews row')
+  c.ok((await db.decidedCount(captureA)) === 1, 'discarding removed the image only: the decision stays')
   c.ok((await imageOf(c, captureA)).status === 404, 'discarded entry took its image with it')
   c.ok((await c.req('DELETE', `/vision-reviews/${captureA}`, undefined, c.token)).status === 404, 'discarding again -> 404')
 
@@ -80,7 +81,7 @@ export async function runVisionReview(c: E2eCtx, db: VisionReviewDb): Promise<vo
   const confirmB = await c.req('POST', `/pending/${rowB.id}/confirm`, { keepImage: false }, c.token)
   c.ok(confirmB.status === 200, 'untouched confirm -> 200')
   c.ok((await imageOf(c, captureB)).status === 404, 'untouched confirm swept the screenshot bytes')
-  c.ok((await db.reviewRowCount(captureB)) === 0, 'untouched confirm swept the frozen mr_vision_reviews row')
+  c.ok((await db.decidedCount(captureB)) === 1, 'untouched confirm swept the image but kept the decision')
   c.ok((await entriesOf(c)).length === 0, 'untouched confirm lists no kept entry (the list shows kept captures only)')
 
   // ---- C: corrected, not kept -----------------------------------------------
@@ -90,7 +91,7 @@ export async function runVisionReview(c: E2eCtx, db: VisionReviewDb): Promise<vo
   const confirmC = await c.req('POST', `/pending/${rowC.id}/confirm`, { overrides: { price: '173.10' }, keepImage: false }, c.token)
   c.ok(confirmC.status === 200, 'corrected confirm without keep -> 200')
   c.ok((await imageOf(c, captureC)).status === 404, 'a correction alone does not keep the screenshot')
-  c.ok((await db.reviewRowCount(captureC)) === 0, 'a correction alone swept the frozen mr_vision_reviews row')
+  c.ok((await db.decidedCount(captureC)) === 1, 'a correction alone swept the image but kept the decision')
   c.ok((await entriesOf(c)).length === 0, 'a correction alone lists no kept entry')
 
   // ---- D: no fee and no date from vision, confirmed beside a kept sibling ------
@@ -104,7 +105,7 @@ export async function runVisionReview(c: E2eCtx, db: VisionReviewDb): Promise<vo
   const captureD = bareD.captureId as number
   c.ok(siblingD.shares === 7 && bareD.shares === 5, 'pending rows come back as the read fill then the feeless, dateless one')
   c.ok(bareD.detected?.fee === null && bareD.detected?.filledOn === null && bareD.detected?.price === '1700000',
-    `the snapshot keeps the honest nulls for what vision missed: ${JSON.stringify(bareD.detected)}`)
+    `the read keeps the honest nulls for what vision missed: ${JSON.stringify(bareD.detected)}`)
   c.ok(typeof bareD.filledOn === 'string' && bareD.filledOn.length > 0 && bareD.fee == null,
     `...while the row itself carries the substituted date and no fee: ${JSON.stringify([bareD.filledOn, bareD.fee])}`)
   c.ok(bareD.costPpm === 1000 && !('autoFeeCents' in bareD), `the row carries the run's cost ppm so the client can derive the fee: ${bareD.costPpm}`)
@@ -121,9 +122,10 @@ export async function runVisionReview(c: E2eCtx, db: VisionReviewDb): Promise<vo
   c.ok(bareFill.detected.fee === null && bareFill.final.fee === 85,
     `the derived fee is the run's cost on the booked price (5 sh x 170.00 at 1000 ppm = 85 cents): ${JSON.stringify([bareFill.detected.fee, bareFill.final.fee])}`)
   c.ok(bareFill.feeOverridden === false, 'the derived fee is not recorded as supplied by the operator')
-  c.ok(bareFill.detected.filledOn === null && bareFill.final.filledOn === '2026-11-09' && bareFill.edited === true,
-    `filling in the date vision missed is a recorded edit: ${JSON.stringify([bareFill.detected.filledOn, bareFill.final.filledOn, bareFill.edited])}`)
-  c.ok((await db.reviewRowCount(captureD)) === 2, 'capture D has both frozen mr_vision_reviews rows before the discard')
+  // The one "edited" rule cannot tell a date the owner typed from the day the intake substituted, so a date vision did not read never counts.
+  c.ok(bareFill.detected.filledOn === null && bareFill.final.filledOn === '2026-11-09' && bareFill.edited === false,
+    `a date vision did not read is not an edit, whoever filled it in: ${JSON.stringify([bareFill.detected.filledOn, bareFill.final.filledOn, bareFill.edited])}`)
+  c.ok((await db.decidedCount(captureD)) === 2, 'capture D has both decisions before the discard')
   c.ok((await c.req('DELETE', `/vision-reviews/${captureD}`, undefined, c.token)).status === 200, 'discarding capture D from the review tab -> 200')
-  c.ok((await db.reviewRowCount(captureD)) === 0, 'discarding capture D removed its mr_vision_reviews rows')
+  c.ok((await db.decidedCount(captureD)) === 2, 'discarding capture D removed its image only: both decisions stay')
 }

@@ -20,6 +20,9 @@ export interface NotificationDto {
 
 export type { DetectedDto, HeldBucketDto, PendingFillDto } from './api.pending.types';
 
+/** The strategies the Vision review page lists (`GET /api/vision-reviews?strategy=`). */
+export type VisionStrategy = 'mr' | 'ib' | 'vr';
+
 /** One resolved fill of a kept screenshot. `final` is null for a reject. */
 export interface VisionReviewFillDto {
   id: number;

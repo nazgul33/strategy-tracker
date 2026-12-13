@@ -6,6 +6,7 @@ import { isCorrectionStale, type CorrectionRow } from './correction-types'
 import { rebookFillUnlocked } from './recompute'
 import { requireOpenRun } from './require-run'
 import { withRunLock } from './run-lock'
+import { decisionOf } from './vision-records'
 
 export interface CorrectionView extends CorrectionRow { stale: boolean }
 
@@ -23,7 +24,9 @@ export async function listOpenCorrections(deps: BookingDeps): Promise<Correction
 
 // Patch only the correction's target fill (never books a new one). The whole
 // sequence runs under the run lock, so a concurrent second apply waits and then
-// fails the open check; rebook-then-decide is therefore safe.
+// fails the open check; rebook-then-decide is therefore safe. The decision of
+// every conflict read that cites the correction (`confirmed`: the read was right,
+// the proposed values are final) is written in the transaction that flips the correction.
 export async function applyCorrection(id: number, deps: FillBookingDeps): Promise<{ deltaCents: number }> {
   const repo = deps.repos.correctionRepo
   const first = await repo.get(id)
@@ -44,18 +47,24 @@ export async function applyCorrection(id: number, deps: FillBookingDeps): Promis
       feeCents: row.proposedFee ?? fill.fee,
       filledOn: fill.filledOn,
     }, deps, { reason: 'capture-correction', correctionId: id })
-    if (!(await repo.decide(id, 'applied'))) throw new DomainError('correction-not-open')
+    const reads = await deps.repos.captureReadRepo.forCorrection(id)
+    const proposed = { shares: row.proposedShares ?? fill.shares, price: row.proposedPrice, fee: row.proposedFee ?? fill.fee }
+    const decisions = reads.map((read) => decisionOf(read, row.runId, 'confirmed', { side: read.side, filledOn: fill.filledOn, ...proposed }, false))
+    if (!(await repo.decide(id, 'applied', decisions))) throw new DomainError('correction-not-open')
     return { deltaCents, cancelledIds }
   })
   await notifyBookingOutcome(first.runId, { cancelledIds: applied.cancelledIds, attribution: null }, deps)
   return { deltaCents: applied.deltaCents }
 }
 
+// A dismissed correction writes `rejected` for each conflict read that cites it (the read was wrong).
 export async function dismissCorrection(id: number, deps: BookingDeps): Promise<void> {
   const repo = deps.repos.correctionRepo
   const first = await repo.get(id)
   if (!first) throw new DomainError('correction-not-found')
   await withRunLock(first.runId, async () => {
-    if (!(await repo.decide(id, 'dismissed'))) throw new DomainError('correction-not-open')
+    const reads = await deps.repos.captureReadRepo.forCorrection(id)
+    const decisions = reads.map((read) => decisionOf(read, first.runId, 'rejected', null, false))
+    if (!(await repo.decide(id, 'dismissed', decisions))) throw new DomainError('correction-not-open')
   })
 }

@@ -9,7 +9,6 @@ import { useAsync, useRefreshOnFocus } from '../hooks';
 import { EmptyNote, TableWrap } from '../ui';
 import { DefaultFeePrompt } from './DefaultFeePrompt';
 import { KeepImagePrompt } from './KeepImagePrompt';
-import { KeepNoticeList, useKeepNotices, type KeepNotices } from './KeepNotices';
 import { PendingReviewDialog } from './PendingReviewDialog';
 import { PendingRow, initialRowValues } from './PendingRow';
 import { PendingTableHead } from './PendingTableHead';
@@ -25,15 +24,7 @@ import { asksAboutImage, buildOverrides, type Decision } from './pendingDecision
 // A changed `refreshKey` re-reads the list in place (silent: rows, typed edits, the
 // open prompt and the review dialog all stay), so a host can refresh the rows
 // without remounting the table.
-export function PendingTable({
-  runId,
-  notices: inherited,
-  refreshKey,
-}: {
-  runId?: number;
-  notices?: KeepNotices;
-  refreshKey?: string | number;
-}) {
+export function PendingTable({ runId, refreshKey }: { runId?: number; refreshKey?: string | number }) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => api.listPending(), []);
   const seenKey = useRef(refreshKey);
@@ -44,10 +35,6 @@ export function PendingTable({
   }, [refreshKey, reload]);
   // Each row carries the server's `today`: a tab left open past New York midnight re-reads it on return.
   useRefreshOnFocus(() => void reload());
-  // Notices live upstream when given one (the run page keeps them across tab
-  // switches); standalone the table owns its list.
-  const own = useKeepNotices();
-  const notices = inherited ?? own;
   const [buckets, setBuckets] = useState<Record<number, string>>({});
   // What each row's buy choice read as when it was picked (start an empty bucket, add to a held one); the server checks it.
   const [intents, setIntents] = useState<Record<number, BucketIntent | undefined>>({});
@@ -95,26 +82,10 @@ export function PendingTable({
   const submit = async ({ row, values, action, overrides }: Decision, keepImage?: boolean) => {
     setBusyId(row.id);
     try {
-      const res =
-        action === 'confirm'
-          ? await api.confirmPending(row.id, overrides, keepImage)
-          : await api.rejectPending(row.id, keepImage);
-      // The server keeps the screenshot before it flips the row, so on a
-      // keep-requested action `archived: false` means only the review record
-      // failed: name the fill in a warning that outlives the next action,
-      // not an error the next action clears away. `reload()` never throws
-      // (a failed read lands in `error`); adding first just keeps the notice
-      // independent of that.
-      if (keepImage === true && !res.archived) {
-        notices.add({
-          action: action === 'confirm' ? 'book' : 'reject',
-          ticker: row.ticker,
-          side: values.side,
-          shares: values.shares.trim(),
-          price: values.price.trim(),
-          date: values.filledOn.trim(),
-        });
-      }
+      // The server writes the decision and the keep flag in the same transaction as the row's flip: a confirm or reject that answers ok is
+      // fully recorded, so there is nothing more to tell the owner.
+      if (action === 'confirm') await api.confirmPending(row.id, overrides, keepImage);
+      else await api.rejectPending(row.id, keepImage);
       await reload();
     } catch (err) {
       await reportError(err, row);
@@ -158,7 +129,6 @@ export function PendingTable({
           {actionError}
         </p>
       )}
-      <KeepNoticeList notices={notices} />
       {visible.length === 0 ? (
         <EmptyNote>{t('pendingEmpty')}</EmptyNote>
       ) : (

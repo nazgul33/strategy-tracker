@@ -1,21 +1,14 @@
-import { and, desc, eq, exists, inArray, notExists, sql } from 'drizzle-orm'
-import type { AnyMySqlColumn, MySqlTable } from 'drizzle-orm/mysql-core'
+import { and, desc, eq, exists, inArray, isNotNull, notExists, sql } from 'drizzle-orm'
+import type { AnyMySqlColumn } from 'drizzle-orm/mysql-core'
+import type { ISODate } from '@st/core'
 import * as s from './schema'
 import type { Db } from './db-type'
-import type { UnfrozenPendingRow, VisionReviewInsert, VisionReviewRow } from '../domain/vision-review'
+import type { PendingStrategy } from '../domain/vision-records-types'
 
 export type CaptureImageInsert = { captureId: number; mime: string; bytes: Buffer; byteLen: number }
 export type CaptureImageListing = { captureId: number; mime: string; byteLen: number; createdAt: string }
 
 export function getVisionRepos(db: Db) {
-  const listKeptWith = (recordCaptureId: AnyMySqlColumn, records: MySqlTable, limit: number): Promise<CaptureImageListing[]> =>
-    db.select({
-      captureId: s.captureImages.captureId, mime: s.captureImages.mime,
-      byteLen: s.captureImages.byteLen, createdAt: s.captureImages.createdAt,
-    }).from(s.captureImages)
-      .where(and(eq(s.captureImages.keep, true), exists(db.select({ one: sql`1` }).from(records).where(eq(recordCaptureId, s.captureImages.captureId)))))
-      .orderBy(desc(s.captureImages.createdAt), desc(s.captureImages.captureId)).limit(limit)
-
   const captureImageRepo = {
     // INSERT IGNORE rather than a no-op ON DUPLICATE KEY UPDATE: mysql2 connects
     // with CLIENT_FOUND_ROWS, so a no-op update still reports affectedRows = 1
@@ -55,27 +48,27 @@ export function getVisionRepos(db: Db) {
     async deleteFor(captureId: number): Promise<void> {
       await db.delete(s.captureImages).where(eq(s.captureImages.captureId, captureId))
     },
-    // The image and its frozen rows go together or not at all, and only a kept image that has a mean reversion record is discarded here.
-    async discard(captureId: number): Promise<boolean> {
+    // Only the image goes: calls, reads and decisions stay. A kept image is deleted by the owner's own press; a sample marked one is refused.
+    async discard(captureId: number): Promise<'deleted' | 'not-found' | 'sample-marked'> {
       return db.transaction(async (tx) => {
         const kept = await tx.select({ keep: s.captureImages.keep }).from(s.captureImages)
           .where(eq(s.captureImages.captureId, captureId)).limit(1).for('update')
-        if (kept[0]?.keep !== true) return false
-        const [res] = await tx.delete(s.mrVisionReviews).where(eq(s.mrVisionReviews.captureId, captureId))
-        if (res.affectedRows === 0) return false
+        if (kept[0]?.keep !== true) return 'not-found'
+        const [capture] = await tx.select({ marked: s.captures.sampleMarkedAt }).from(s.captures).where(eq(s.captures.id, captureId)).limit(1)
+        if (capture?.marked != null) return 'sample-marked'
         await tx.delete(s.captureImages).where(eq(s.captureImages.captureId, captureId))
-        return true
+        return 'deleted'
       })
     },
-    // Boot-time janitor for bytes and frozen rows stranded by a swallowed archive failure.
-    // An image with a waiting MR, VR or IB row is kept. The MR and IB records of a swept image go with it, and records
-    // of either strategy that have no image and no waiting row of their strategy are deleted.
-    // Run it only while nothing else is writing. Mean reversion writes a requested keep before the confirm
-    // or reject flips its row, so that image is safe; but a pass between the flip and the freeze
-    // of a resolution that asked for no keep would delete an image it is still about to freeze.
-    // An IB decision flips its row, freezes its record and raises the keep flag in one transaction,
-    // so a pass sees all of it or none.
-    async sweepOrphans(): Promise<number[]> {
+    async isSample(captureId: number): Promise<boolean> {
+      const rows = await db.select({ marked: s.captures.sampleMarkedAt }).from(s.captures).where(eq(s.captures.id, captureId)).limit(1)
+      return rows[0]?.marked != null
+    },
+    // Boot-time janitor for bytes stranded by a swallowed failure: the image rule over every image (no waiting row of any strategy, no set-aside
+    // read still listed on `today`, not kept, not a marked sample). Only images go; calls, reads and decisions are never deleted.
+    // Run it only while nothing else is writing: a pass between a decision's flip and its keep flag would delete an image the decision keeps.
+    // (The flip, the record and the keep flag of a decision are one transaction, so a pass sees all of it or none.)
+    async sweepOrphans(today: ISODate): Promise<number[]> {
       return db.transaction(async (tx) => {
         const liveFor = (captureId: AnyMySqlColumn) => tx.select({ one: sql`1` }).from(s.mrPendingFills)
           .where(and(eq(s.mrPendingFills.captureId, captureId), eq(s.mrPendingFills.status, 'pending')))
@@ -83,84 +76,35 @@ export function getVisionRepos(db: Db) {
           .where(and(eq(s.vrPendingFills.captureId, captureId), eq(s.vrPendingFills.status, 'pending')))
         const ibLiveFor = (captureId: AnyMySqlColumn) => tx.select({ one: sql`1` }).from(s.ibPendingFills)
           .where(and(eq(s.ibPendingFills.captureId, captureId), eq(s.ibPendingFills.status, 'pending')))
+        const sampleFor = (captureId: AnyMySqlColumn) => tx.select({ one: sql`1` }).from(s.captures)
+          .where(and(eq(s.captures.id, captureId), isNotNull(s.captures.sampleMarkedAt)))
+        // `listSetAside`'s rule: a set-aside read of the capture's newest call whose day has not passed.
+        const listedFor = (captureId: AnyMySqlColumn) => sql`exists (select 1 from capture_reads r where r.capture_id = ${captureId} and r.disposition = 'set-aside' and r.set_aside_until >= ${today} and r.vision_call_id = (select max(m.vision_call_id) from capture_reads m where m.capture_id = r.capture_id))`
         const unkept = await tx.select({ captureId: s.captureImages.captureId }).from(s.captureImages)
           .where(and(
             eq(s.captureImages.keep, false), notExists(liveFor(s.captureImages.captureId)),
             notExists(vrLiveFor(s.captureImages.captureId)), notExists(ibLiveFor(s.captureImages.captureId)),
+            notExists(sampleFor(s.captureImages.captureId)), sql`not ${listedFor(s.captureImages.captureId)}`,
           ))
           .for('update')
         const imageIds: number[] = unkept.map((r) => r.captureId)
-        if (imageIds.length) {
-          await tx.delete(s.mrVisionReviews).where(inArray(s.mrVisionReviews.captureId, imageIds))
-          await tx.delete(s.ibVisionReviews).where(inArray(s.ibVisionReviews.captureId, imageIds))
-          await tx.delete(s.captureImages).where(inArray(s.captureImages.captureId, imageIds))
-        }
-        const imageFor = (captureId: AnyMySqlColumn) => tx.select({ one: sql`1` }).from(s.captureImages)
-          .where(eq(s.captureImages.captureId, captureId))
-        const frozen = await tx.selectDistinct({ captureId: s.mrVisionReviews.captureId }).from(s.mrVisionReviews)
-          .where(and(notExists(imageFor(s.mrVisionReviews.captureId)), notExists(liveFor(s.mrVisionReviews.captureId))))
-          .for('update')
-        const frozenIds: number[] = frozen.map((r) => r.captureId)
-        if (frozenIds.length) await tx.delete(s.mrVisionReviews).where(inArray(s.mrVisionReviews.captureId, frozenIds))
-        const ibFrozen = await tx.selectDistinct({ captureId: s.ibVisionReviews.captureId }).from(s.ibVisionReviews)
-          .where(and(notExists(imageFor(s.ibVisionReviews.captureId)), notExists(ibLiveFor(s.ibVisionReviews.captureId))))
-          .for('update')
-        const ibFrozenIds: number[] = ibFrozen.map((r) => r.captureId)
-        if (ibFrozenIds.length) await tx.delete(s.ibVisionReviews).where(inArray(s.ibVisionReviews.captureId, ibFrozenIds))
-        return [...new Set([...imageIds, ...frozenIds, ...ibFrozenIds])].sort((a, b) => a - b)
+        if (imageIds.length) await tx.delete(s.captureImages).where(inArray(s.captureImages.captureId, imageIds))
+        return imageIds.sort((a, b) => a - b)
       })
     },
-    // The kept captures a strategy's Vision review lists: the filter is in SQL, so the limit counts that strategy's captures only.
-    async listKept(limit: number): Promise<CaptureImageListing[]> {
-      return listKeptWith(s.mrVisionReviews.captureId, s.mrVisionReviews, limit)
-    },
-    async listKeptIb(limit: number): Promise<CaptureImageListing[]> {
-      return listKeptWith(s.ibVisionReviews.captureId, s.ibVisionReviews, limit)
-    },
-  }
-
-  const visionReviewRepo = {
-    async insertIgnore(row: VisionReviewInsert): Promise<void> {
-      await db.insert(s.mrVisionReviews).values(row)
-        .onDuplicateKeyUpdate({ set: { pendingFillId: row.pendingFillId } })
-    },
-    // Resolved rows of a kept image that have no frozen record: what a crash between a
-    // confirm's flip and its freeze leaves behind. Siblings are not looked at.
-    async listUnfrozenKept(): Promise<UnfrozenPendingRow[]> {
-      const frozen = db.select({ one: sql`1` }).from(s.mrVisionReviews).where(eq(s.mrVisionReviews.pendingFillId, s.mrPendingFills.id))
-      const rows = await db.select({
-        id: s.mrPendingFills.id, runId: s.mrPendingFills.runId, ticker: s.mrPendingFills.ticker, captureId: s.mrPendingFills.captureId,
-        status: s.mrPendingFills.status, side: s.mrPendingFills.side, shares: s.mrPendingFills.shares, price: s.mrPendingFills.price,
-        fee: s.mrPendingFills.fee, filledOn: s.mrPendingFills.filledOn, feeOverride: s.mrPendingFills.feeOverride,
-        detectedSide: s.mrPendingFills.detectedSide, detectedShares: s.mrPendingFills.detectedShares,
-        detectedPrice: s.mrPendingFills.detectedPrice, detectedFilledOn: s.mrPendingFills.detectedFilledOn,
-        detectedFee: s.mrPendingFills.detectedFee, detectedAt: s.mrPendingFills.detectedAt,
-      }).from(s.mrPendingFills)
-        .innerJoin(s.captureImages, and(eq(s.captureImages.captureId, s.mrPendingFills.captureId), eq(s.captureImages.keep, true)))
-        .where(and(inArray(s.mrPendingFills.status, ['confirmed', 'rejected']), notExists(frozen)))
-        .orderBy(s.mrPendingFills.id)
-      // Redundant with the inner join and the status filter; narrows the column types.
-      return rows.filter((r): r is typeof r & { captureId: number; status: 'confirmed' | 'rejected' } =>
-        r.captureId !== null && (r.status === 'confirmed' || r.status === 'rejected'))
-    },
-    async listForCaptures(captureIds: number[]): Promise<VisionReviewRow[]> {
-      if (!captureIds.length) return []
+    // The kept captures of a strategy's Vision review page: images flagged kept whose capture was read by a call of that strategy and that have a
+    // decision. The filter is in SQL, so the limit counts that strategy's captures only.
+    async listKept(strategy: PendingStrategy, limit: number): Promise<CaptureImageListing[]> {
       return db.select({
-        id: s.mrVisionReviews.id, runId: s.mrVisionReviews.runId, captureId: s.mrVisionReviews.captureId,
-        pendingFillId: s.mrVisionReviews.pendingFillId, ticker: s.mrVisionReviews.ticker, outcome: s.mrVisionReviews.outcome,
-        detectedSide: s.mrVisionReviews.detectedSide, detectedShares: s.mrVisionReviews.detectedShares,
-        detectedPrice: s.mrVisionReviews.detectedPrice, detectedFilledOn: s.mrVisionReviews.detectedFilledOn,
-        detectedFee: s.mrVisionReviews.detectedFee,
-        finalSide: s.mrVisionReviews.finalSide, finalShares: s.mrVisionReviews.finalShares,
-        finalPrice: s.mrVisionReviews.finalPrice, finalFilledOn: s.mrVisionReviews.finalFilledOn,
-        finalFee: s.mrVisionReviews.finalFee,
-        edited: s.mrVisionReviews.edited, feeOverridden: s.mrVisionReviews.feeOverridden, createdAt: s.mrVisionReviews.createdAt,
-      }).from(s.mrVisionReviews).where(inArray(s.mrVisionReviews.captureId, captureIds)).orderBy(s.mrVisionReviews.id)
-    },
-    async deleteFor(captureId: number): Promise<void> {
-      await db.delete(s.mrVisionReviews).where(eq(s.mrVisionReviews.captureId, captureId))
+        captureId: s.captureImages.captureId, mime: s.captureImages.mime,
+        byteLen: s.captureImages.byteLen, createdAt: s.captureImages.createdAt,
+      }).from(s.captureImages)
+        .innerJoin(s.captures, eq(s.captures.id, s.captureImages.captureId))
+        .innerJoin(s.visionCalls, and(eq(s.visionCalls.id, s.captures.visionCallId), eq(s.visionCalls.strategy, strategy)))
+        .where(and(eq(s.captureImages.keep, true), exists(db.select({ one: sql`1` }).from(s.visionReviews).where(eq(s.visionReviews.captureId, s.captureImages.captureId)))))
+        .orderBy(desc(s.captureImages.createdAt), desc(s.captureImages.captureId)).limit(limit)
     },
   }
 
-  return { captureImageRepo, visionReviewRepo }
+  return { captureImageRepo }
 }

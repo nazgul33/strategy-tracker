@@ -48,6 +48,16 @@ async function insertReads(tx: DbOrTx, reads: NewCaptureRead[]): Promise<number[
   return ids
 }
 
+/** One decision row: a statement of the caller's transaction (`freezeDecision` and the decisions of a correction write through it). */
+export async function insertDecision(tx: RecordTx, d: NewVisionDecision): Promise<number> {
+  const [res] = await tx.insert(s.visionReviews).values({
+    readId: d.readId, captureId: d.captureId, runId: d.runId, outcome: d.outcome,
+    finalSide: d.final?.side ?? null, finalShares: d.final?.shares ?? null, finalPrice: d.final?.price ?? null, finalFilledOn: d.final?.filledOn ?? null,
+    finalFee: d.final?.fee ?? null, finalOrderPrice: d.final?.orderPrice ?? null, feeOverridden: d.feeOverridden,
+  })
+  return res.insertId
+}
+
 export function getVisionRecordRepos(db: Db) {
   async function insertCall(q: DbOrTx, c: NewVisionCall): Promise<number> {
     const [res] = await q.insert(s.visionCalls).values({
@@ -90,6 +100,18 @@ export function getVisionRecordRepos(db: Db) {
       const newestCall = new Map(newest.map((n) => [n.captureId, n.callId]))
       return rows.filter((r) => newestCall.get(r.read.captureId) === r.read.visionCallId).map((r) => readFromRow(r.read))
     },
+    async hasListedSetAside(captureId, today) {
+      const [newest] = await db.select({ callId: max(s.captureReads.visionCallId) }).from(s.captureReads).where(eq(s.captureReads.captureId, captureId))
+      if (newest?.callId == null) return false
+      const rows = await db.select({ id: s.captureReads.id }).from(s.captureReads)
+        .where(and(eq(s.captureReads.captureId, captureId), eq(s.captureReads.visionCallId, newest.callId), eq(s.captureReads.disposition, 'set-aside'), gte(s.captureReads.setAsideUntil, today)))
+        .limit(1)
+      return rows.length > 0
+    },
+    async forCorrection(correctionId) {
+      const rows = await db.select().from(s.captureReads).where(eq(s.captureReads.correctionId, correctionId)).orderBy(s.captureReads.id)
+      return rows.map(readFromRow)
+    },
     async update(tx, id, patch: CaptureReadPatch) {
       const set: Partial<typeof s.captureReads.$inferInsert> = {}
       if (patch.captureId !== undefined) set.captureId = patch.captureId
@@ -106,14 +128,7 @@ export function getVisionRecordRepos(db: Db) {
   }
 
   const visionDecisionRepo: VisionDecisionRepo = {
-    async insert(tx, d: NewVisionDecision) {
-      const [res] = await tx.insert(s.visionReviews).values({
-        readId: d.readId, captureId: d.captureId, runId: d.runId, outcome: d.outcome,
-        finalSide: d.final?.side ?? null, finalShares: d.final?.shares ?? null, finalPrice: d.final?.price ?? null, finalFilledOn: d.final?.filledOn ?? null,
-        finalFee: d.final?.fee ?? null, finalOrderPrice: d.final?.orderPrice ?? null, feeOverridden: d.feeOverridden,
-      })
-      return res.insertId
-    },
+    insert: (tx, d: NewVisionDecision) => insertDecision(tx, d),
     async latestForReads(ids) {
       if (ids.length === 0) return new Map()
       const rows = await db.select().from(s.visionReviews).where(inArray(s.visionReviews.readId, ids)).orderBy(s.visionReviews.id)

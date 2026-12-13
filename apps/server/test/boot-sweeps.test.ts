@@ -1,6 +1,6 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { runBootSweeps } from '../src/wire/boot-sweeps'
-import { makeRepos, now, unfrozen } from './boot-sweeps-fixture'
+import { makeRepos, now } from './boot-sweeps-fixture'
 
 describe('runBootSweeps', () => {
   test('a failing draft sweep still runs the screenshot sweep, and neither throws', async () => {
@@ -53,45 +53,19 @@ describe('runBootSweeps', () => {
     }
   })
 
-  test('the review rebuild runs after both sweeps and logs the ids it rebuilt', async () => {
-    const log = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      const { repos, inserted, orphanCalls, calls } = makeRepos({ listUnfrozenKept: async () => [unfrozen(5), unfrozen(8)] })
-      await runBootSweeps(repos, now)
-      expect(calls).toEqual(['sweepDrafts', 'sweepOrphans', 'listUnfrozenKept', 'requeueUnfinished'])
-      expect(orphanCalls()).toBe(1)
-      expect(inserted).toEqual([5, 8])
-      expect(log).toHaveBeenCalledWith('[main] rebuilt review records for pending fill ids: 5, 8')
-    } finally {
-      log.mockRestore()
-    }
+  test('the screenshot sweep gets the New York day of the boot and no review record is rebuilt', async () => {
+    const { repos, orphanDays, calls } = makeRepos()
+    await runBootSweeps(repos, now)
+    expect(orphanDays).toEqual(['2026-11-20'])
+    expect(calls).not.toContain('listUnfrozenKept')
   })
 
-  test('nothing is logged about the rebuild when no record was missing', async () => {
-    const log = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      const { repos } = makeRepos()
-      await runBootSweeps(repos, now)
-      expect(log.mock.calls.map((c) => String(c[0])).some((l) => l.includes('rebuilt'))).toBe(false)
-    } finally {
-      log.mockRestore()
-    }
+  test('the day is the New York one: shortly after midnight UTC it is still the day before', async () => {
+    const { repos, orphanDays } = makeRepos()
+    await runBootSweeps(repos, new Date('2026-11-21T03:00:00Z'))
+    expect(orphanDays).toEqual(['2026-11-20'])
   })
 
-  test('a failing review rebuild is logged, not thrown, and the sweeps still ran', async () => {
-    const err = spyOn(console, 'error').mockImplementation(() => {})
-    const log = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      const { repos, orphanCalls } = makeRepos({ listUnfrozenKept: async () => { throw new Error('db down') } })
-      await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [], requeued: [] })
-      expect(err).toHaveBeenCalledTimes(1)
-      expect(String(err.mock.calls[0]![0])).toContain('review record rebuild failed (continuing):')
-      expect(orphanCalls()).toBe(1)
-    } finally {
-      err.mockRestore()
-      log.mockRestore()
-    }
-  })
   test('screenshots older than 24 hours are deleted and the unanswered count is logged', async () => {
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
@@ -113,7 +87,7 @@ describe('runBootSweeps', () => {
       expect(await runBootSweeps(makeRepos().repos, now)).toEqual({ expiredChoices: [], requeued: [] })
       const failing = makeRepos({ deleteOlderThan: async () => { throw new Error('db down') } })
       expect(await runBootSweeps(failing.repos, now)).toEqual({ expiredChoices: [], requeued: [] })
-      expect(failing.calls).toEqual(['sweepDrafts', 'sweepOrphans', 'listUnfrozenKept', 'requeueUnfinished'])
+      expect(failing.calls).toEqual(['sweepDrafts', 'sweepOrphans', 'requeueUnfinished'])
     } finally {
       err.mockRestore()
       log.mockRestore()
@@ -139,7 +113,7 @@ describe('runBootSweeps', () => {
       await expect(runBootSweeps(repos, now)).resolves.toEqual({ expiredChoices: [], requeued: [] })
       expect(err).toHaveBeenCalledTimes(1)
       expect(String(err.mock.calls[0]![0])).toContain('expired question sweep failed (continuing):')
-      expect(calls).toEqual(['sweepDrafts', 'sweepOrphans', 'listUnfrozenKept', 'requeueUnfinished'])
+      expect(calls).toEqual(['sweepDrafts', 'sweepOrphans', 'requeueUnfinished'])
     } finally {
       err.mockRestore()
       log.mockRestore()

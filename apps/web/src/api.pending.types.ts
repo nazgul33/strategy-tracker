@@ -43,6 +43,8 @@ export interface PendingFillDto {
   emptyBuckets?: number[];
   /** What vision read. `null` = the row predates the snapshot; a null field = vision missed it. */
   detected: DetectedDto | null;
+  /** The row differs from what was read (the server's one "edited" rule); false for a row with no read. The page does not use it yet. */
+  edited?: boolean;
   /** A dry run says this sell could belong to several buckets right now; never true for a buy. */
   needsBucket?: boolean;
   /** The server's New York date (`YYYY-MM-DD`); the only clock a fill date is compared against. */

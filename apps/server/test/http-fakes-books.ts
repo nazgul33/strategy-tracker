@@ -2,9 +2,11 @@ import type { HttpRepoSurface } from '../src/http/app'
 import type { FillRow, LedgerRow, NewOrder, NewPending, NotificationRow, OrderRecord, OrderStatus, PendingRow } from '../src/domain/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
 import { fakeInsertMany } from './intake-reads-fake'
+import { flipWithRecord, type KeepImages } from './decision-fakes'
+import type { makeVisionRecordsFake } from './vision-records-fakes'
 
 // The in-memory books of the HTTP fakes: orders, fills, pending rows, the ledger, notifications, settings and pool edits.
-export function makeBookFakes(records?: Parameters<typeof fakeInsertMany>[2]) {
+export function makeBookFakes(records: Pick<ReturnType<typeof makeVisionRecordsFake>, 'captureReadRepo' | 'visionDecisionRepo'> | undefined, images: KeepImages) {
   const poolEdits: Array<{ id: number; runId: number; poolCents: number }> = []
   const fills: FillRow[] = []
   const ledger: LedgerRow[] = []
@@ -56,10 +58,9 @@ export function makeBookFakes(records?: Parameters<typeof fakeInsertMany>[2]) {
     async listPending() { return pending.filter((p) => p.status === 'pending') },
     async hasLiveForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'pending') },
     async hasConfirmedForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'confirmed') },
-    async decide(id, status, edited) {
+    async decide(id, status, edited?, record?) {
       const p = pending.find((x) => x.id === id); if (!p || p.status !== 'pending') return false
-      p.status = status
-      if (edited) Object.assign(p, edited)
+      await flipWithRecord(p, status, edited, record, records, images)
       return true
     },
     async get(id: number) { return pending.find((x) => x.id === id) ?? null },

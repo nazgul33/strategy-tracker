@@ -215,7 +215,6 @@ describe('photos that expire', () => {
       await runBootSweeps({
         simRepo: { sweepDrafts: async () => 0 },
         captureImageRepo: { sweepOrphans: async () => [] },
-        visionReviewRepo: { listUnfrozenKept: async () => [], insertIgnore: async () => {} },
         captureChoiceRepo: a.repos.captureChoiceRepo,
         ibDayLogRepo: { sweepPendingDelivery: async () => 0 },
       }, a.clock.now);

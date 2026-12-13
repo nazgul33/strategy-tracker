@@ -1,5 +1,6 @@
 import type { ISODate, RunState } from '@st/core'
 import type { CaptureImageInsert, CaptureImageListing } from '../db/repos-vision'
+import type { PendingStrategy } from './vision-records-types'
 import type { CaptureChoiceRepo } from './capture-choice'
 import type { CorrectionRepo } from './correction-types'
 import type { SellOrderType } from './order-type'
@@ -10,8 +11,7 @@ import type { RunSplitRepo } from './run-split-types'
 import type { PriceBarRepo } from './repo-types-price-bars'
 import type { SplitCalendarRepo } from './split-calendar-types'
 import type { VrRepos } from './vr/repo-types'
-import type { IntakeReads } from './vision-records-types'
-import type { ReviewedPendingRow, VisionReviewInsert, VisionReviewRow } from './vision-review'
+import type { CaptureReadRepo, DecisionRecord, IntakeReads } from './vision-records-types'
 
 export type { SplitCalendarRow, SplitCalendarRepo } from './split-calendar-types'
 export { SPLIT_HOLD_FROM } from './run-split-types'
@@ -106,7 +106,10 @@ export interface OrderRepo {
 
 export type PendingStatus = 'pending' | 'confirmed' | 'rejected'
 
-export interface PendingRow extends ReviewedPendingRow {
+export interface PendingRow {
+  id: number; runId: number; ticker: string
+  detectedSide: string | null; detectedShares: number | null; detectedPrice: bigint | null
+  detectedFilledOn: string | null; detectedFee: number | null; detectedAt: string | null
   captureId: number | null; bucketIdx: number | null; side: 'buy' | 'sell'; shares: number; price: bigint
   fee: number | null; filledOn: ISODate; status: PendingStatus; createdAt: string
   feeOverride?: FeeOverrideKind | null   // server-internal: how the confirm treated the fee; never sent to a client
@@ -123,7 +126,11 @@ export interface PendingRepo {
   get(id: number): Promise<PendingRow | null>
   hasLiveForCapture(captureId: number): Promise<boolean>
   hasConfirmedForCapture(captureId: number): Promise<boolean>
-  decide(id: number, status: 'confirmed' | 'rejected', edited?: PendingDecisionPatch): Promise<boolean>
+  /**
+   * Flips a pending row (false, nothing written, unless it was pending). With `record` the flip, the decision of the row's read and the keep flag of
+   * its image are one transaction: when the decision cannot be written, the row stays pending.
+   */
+  decide(id: number, status: 'confirmed' | 'rejected', edited?: PendingDecisionPatch, record?: DecisionRecord): Promise<boolean>
 }
 
 export type RunStatus = 'active' | 'paused' | 'closed'
@@ -171,18 +178,17 @@ export interface RepoSurface {
     insertIgnore(row: CaptureImageInsert): Promise<boolean>
     getBytes(captureId: number): Promise<{ mime: string; bytes: Buffer } | null>
     isKept(captureId: number): Promise<boolean>
+    /** The capture is marked as a test sample. */
+    isSample(captureId: number): Promise<boolean>
     setKeep(captureId: number): Promise<void>
     deleteFor(captureId: number): Promise<void>
-    /** One transaction: false, nothing deleted, unless the capture is kept and has a mean reversion record; otherwise the image and those records go. */
-    discard(captureId: number): Promise<boolean>
-    /** The kept captures that have a mean reversion record, newest first; the limit counts those only. */
-    listKept(limit: number): Promise<CaptureImageListing[]>
+    /** One transaction: only the image goes (calls, reads and decisions stay), and only a kept one that is not marked as a sample. */
+    discard(captureId: number): Promise<'deleted' | 'not-found' | 'sample-marked'>
+    /** The kept captures of a strategy that have a decision, newest first; the limit counts those only. */
+    listKept(strategy: PendingStrategy, limit: number): Promise<CaptureImageListing[]>
   }
-  visionReviewRepo: {
-    insertIgnore(row: VisionReviewInsert): Promise<void>
-    listForCaptures(captureIds: number[]): Promise<VisionReviewRow[]>
-    deleteFor(captureId: number): Promise<void>
-  }
+  /** What a decision reads and writes of the shared records: a waiting row's read, the reads that cite a correction, and whether a set-aside read keeps an image. */
+  captureReadRepo: Pick<CaptureReadRepo, 'forPending' | 'forCorrection' | 'hasListedSetAside'>
   ledgerRepo: LedgerRepo
   notificationRepo: Pick<NotificationRepo, 'insert'>
   /** The split gate of a booking path reads the run's answers, the splits and the calendar of its ticker and the hold day (`SplitHoldRepos`). */

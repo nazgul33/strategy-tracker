@@ -1,7 +1,9 @@
-import { eq, and, count, inArray, sql } from 'drizzle-orm'
+import { eq, and, count, sql } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db } from './db-type'
-import type { IbPendingRepo, IbPendingStatus, NewIbVisionReview } from '../domain/ib/repo-types'
+import type { IbPendingRepo, IbPendingStatus } from '../domain/ib/repo-types'
+import type { NewVisionDecision } from '../domain/vision-records-types'
+import { freezeDecision, writeRecord } from '../domain/vision-records'
 import { linkReads } from '../domain/capture-reads'
 import { getVisionRecordRepos } from './repos-vision-records'
 import { writeClosing } from './repos-ib-settle'
@@ -9,26 +11,9 @@ import { writeClosing } from './repos-ib-settle'
 /** A row that was not waiting inside a transaction: the transaction rolls back and the repo answers null. */
 class NotWaiting extends Error {}
 
-type Tx = Parameters<Parameters<Db['transaction']>[0]>[0]
-
-/** A record belongs to the row it freezes: anything else is a caller's bug, refused before anything is written. */
-function checkReview(runId: number, id: number, review: NewIbVisionReview) {
-  if (review.runId !== runId || review.pendingFillId !== id) {
-    throw new Error(`review of run ${review.runId} row ${review.pendingFillId} given for run ${runId} row ${id}`)
-  }
-}
-
-/**
- * The frozen record of a decision and, when asked, the keep flag of its screenshot: inside the decision's transaction, after the flip matched.
- * The screenshot's row is locked first, as `ibVisionReviewRepo.discard` locks it first, so a decision racing a discard of the same screenshot
- * waits for it. When the row is gone (a discard committed first, or it was never stored) there is no picture to record: neither the record nor the keep is written, and
- * the decision itself (the flip, the fill, the closing) stands.
- */
-async function freeze(tx: Tx, review: NewIbVisionReview, keep: boolean) {
-  const [image] = await tx.select({ keep: s.captureImages.keep }).from(s.captureImages).where(eq(s.captureImages.captureId, review.captureId)).limit(1).for('update')
-  if (image === undefined) return
-  await tx.insert(s.ibVisionReviews).values(review)
-  if (keep) await tx.update(s.captureImages).set({ keep: true }).where(eq(s.captureImages.captureId, review.captureId))
+/** A decision belongs to the run it is written for: anything else is a caller's bug, refused before anything is written. */
+function checkDecision(runId: number, decision: NewVisionDecision | null) {
+  if (decision !== null && decision.runId !== runId) throw new Error(`decision of run ${decision.runId} given for run ${runId}`)
 }
 
 export function getIbPendingRepo(db: Db): IbPendingRepo {
@@ -73,14 +58,14 @@ export function getIbPendingRepo(db: Db): IbPendingRepo {
         .where(pendingWhere(runId, id))
       return res.affectedRows > 0
     },
-    async confirm(runId, id, fill, { review, keep, closing }) {
+    async confirm(runId, id, fill, { record, closing }) {
       if (fill.runId !== runId) throw new Error(`confirm: fill.runId ${fill.runId} differs from runId ${runId}`)
-      checkReview(runId, id, review)
+      checkDecision(runId, record.decision)
       return db.transaction(async (tx) => {
         const [res] = await tx.update(s.ibPendingFills).set({ status: 'confirmed' }).where(pendingWhere(runId, id))
         if (res.affectedRows === 0) return null
         const [ins] = await tx.insert(s.ibFills).values(fill)
-        await freeze(tx, review, keep)
+        await writeRecord(tx, record)
         if (closing !== undefined) await writeClosing(tx, runId, closing)
         return ins.insertId
       })
@@ -88,21 +73,16 @@ export function getIbPendingRepo(db: Db): IbPendingRepo {
     async confirmMany(runId, items, closing) {
       const foreign = items.find((i) => i.fill.runId !== runId)
       if (foreign !== undefined) throw new Error(`confirmMany: fill.runId ${foreign.fill.runId} differs from runId ${runId}`)
-      for (const i of items) checkReview(runId, i.id, i.review)
+      for (const i of items) checkDecision(runId, i.decision)
       if (items.length === 0) return []
       try {
         return await db.transaction(async (tx) => {
-          // Every screenshot of the batch is locked once, in ascending capture id, so two presses on other runs that share screenshots
-          // cannot wait for each other in opposite orders; `freeze` then finds its row already locked by this transaction.
-          const captureIds = [...new Set(items.map((i) => i.review.captureId))]
-          await tx.select({ captureId: s.captureImages.captureId }).from(s.captureImages)
-            .where(inArray(s.captureImages.captureId, captureIds)).orderBy(s.captureImages.captureId).for('update')
           const ids: number[] = []
-          for (const { id, fill, review } of items) {
+          for (const { id, fill, decision } of items) {
             const [res] = await tx.update(s.ibPendingFills).set({ status: 'confirmed' }).where(pendingWhere(runId, id))
             if (res.affectedRows === 0) throw new NotWaiting()
             const [ins] = await tx.insert(s.ibFills).values(fill)
-            await freeze(tx, review, false)
+            if (decision !== null) await freezeDecision(tx, decision, false)
             ids.push(ins.insertId)
           }
           if (closing !== undefined) await writeClosing(tx, runId, closing)
@@ -113,12 +93,12 @@ export function getIbPendingRepo(db: Db): IbPendingRepo {
         throw e
       }
     },
-    async reject(runId, id, { review, keep }) {
-      checkReview(runId, id, review)
+    async reject(runId, id, { record }) {
+      checkDecision(runId, record.decision)
       return db.transaction(async (tx) => {
         const [res] = await tx.update(s.ibPendingFills).set({ status: 'rejected' }).where(pendingWhere(runId, id))
         if (res.affectedRows === 0) return false
-        await freeze(tx, review, keep)
+        await writeRecord(tx, record)
         return true
       })
     },

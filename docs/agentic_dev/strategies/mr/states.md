@@ -108,9 +108,9 @@ stateDiagram-v2
 | `pending` | `confirmed` | a confirm booked through the one booking path ([confirming a pending fill](capture-confirm.md#confirming-a-pending-fill)); a booking refusal leaves it `pending` | `confirmPendingFill`, `bookUnlocked` |
 | `pending` | `rejected` | a reject ([rejecting a pending fill](capture-confirm.md#rejecting-a-pending-fill)) | `rejectPendingFill` |
 
-Flags, not states: `needsBucket`, `dateAfterToday`, `mergeHint` and a substituted date ([flags on a pending row](capture.md#flags-on-a-pending-row)). A `pending` row counts against a re-read of the same trades; a `rejected` one does not ([duplicates and conflicts](capture.md#duplicates-and-conflicts)). `fee_override` (`none`, `cleared`, `set`; null while pending, for a reject and for a row decided before the column existed) says how the confirm treated the fee.
+Flags, not states: `needsBucket`, `dateAfterToday`, `mergeHint` and a substituted date ([flags on a pending row](capture.md#flags-on-a-pending-row)). A `pending` row counts against a re-read of the same trades; a `rejected` one does not ([duplicates and conflicts](capture.md#duplicates-and-conflicts)). `fee_override` (`none`, `cleared`, `set`; null while pending, for a reject and for a row decided before the column existed) says how the confirm treated the fee (written, but nothing reads it any more).
 - Code: `apps/server/src/db/schema.ts` (`mrPendingFills`), `apps/server/src/domain/repo-types.ts` (`PendingStatus`, `FeeOverrideKind`), `apps/server/src/db/repos.ts` (`decide`), `apps/server/src/domain/confirm-pending.ts` (`confirmPendingFill`, `rejectPendingFill`)
-- Tests: `apps/server/test/booking-confirm-overrides.test.ts`, `apps/server/test/vision-review-reject.test.ts`
+- Tests: `apps/server/test/booking-confirm-overrides.test.ts`, `apps/server/test/mr-decisions.test.ts`
 
 ## A screenshot's capture row
 `captures.status` is one of `pending`, `parsed`, `unparseable`, `duplicate` and `confirmed` (`CaptureStatus`), but the code writes only `parsed` (a read that worked) and `unparseable` (one that failed: only a direct caller of `ingestCapture` gets there, since the routing stops a failed read earlier). A capture row belongs to one run and one image hash (unique). Whether a take-in of the same hash is refused is worked out at each take-in from two predicates, never stored: `hasLiveForCapture` (the capture has a `pending` row) and `hasOpenForCapture` (an `open` correction was recorded with this capture).
@@ -203,7 +203,7 @@ stateDiagram-v2
 | `mr_fills.side`, `mr_pending_fills.side`, `mr_fill_corrections.side` | `buy`, `sell` | VARCHAR typed `'buy' \| 'sell'` |
 | `mr_pending_fills.status` | `pending`, `confirmed`, `rejected` | [a pending fill](#a-pending-fill) |
 | `mr_pending_fills.fee_override` | `none`, `cleared`, `set`, null | how the confirm treated the fee |
-| `mr_vision_reviews.outcome` | `confirmed`, `rejected` | [the MR side of vision review](capture-confirm.md#the-mr-side-of-vision-review) |
+| `vision_reviews.outcome` | `confirmed`, `rejected` | [the MR side of vision review](capture-confirm.md#the-mr-side-of-vision-review), [the shared decision](../../shared/vision-records.md#a-decision-vision_reviews) |
 | `mr_fill_corrections.status` | `open`, `applied`, `dismissed` | [a correction](#a-correction) |
 | `captures.status` | `parsed`, `unparseable` written; `pending`, `duplicate`, `confirmed` in the enum | [a screenshot's capture row](#a-screenshots-capture-row) |
 | `mr_ledger.kind` | the kinds of [the state follows the fill history](booking.md#the-state-follows-the-fill-history) | VARCHAR(32); an `adjust` row's `ref.reason` values are listed there too |

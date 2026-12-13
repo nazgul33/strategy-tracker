@@ -1,14 +1,14 @@
 import { CHOICE_TTL_MS } from '../domain/capture-choice'
 import type { CaptureChoiceRepo } from '../domain/capture-choice'
 import { sweepVrIdempotency } from '../domain/vr/idempotency'
-import { refreezeKept, type UnfrozenPendingRow, type VisionReviewInsert } from '../domain/vision-review'
+import { todayEt } from '../domain/ny-time'
+import type { ISODate } from '@st/core'
 
 const SIM_DRAFT_MAX_AGE_DAYS = 7
 
 type BootSweepRepos = {
   simRepo: { sweepDrafts(before: Date): Promise<number> }
-  captureImageRepo: { sweepOrphans(): Promise<number[]> }
-  visionReviewRepo: { listUnfrozenKept(): Promise<UnfrozenPendingRow[]>; insertIgnore(row: VisionReviewInsert): Promise<void> }
+  captureImageRepo: { sweepOrphans(today: ISODate): Promise<number[]> }
   captureChoiceRepo: Pick<CaptureChoiceRepo, 'deleteOlderThan' | 'requeueUnfinished'>
   ibDayLogRepo: { sweepPendingDelivery(): Promise<number> }
   vrIdempotencyRepo?: { sweep(olderThan: Date): Promise<number> }
@@ -16,9 +16,9 @@ type BootSweepRepos = {
 
 // Housekeeping must never keep the server from booting: each step logs its own
 // failure and the boot continues. Runs before the bot and HTTP server start, so no
-// confirm is mid-flight while the screenshot janitor deletes. Six steps: stale sim
-// drafts, orphaned screenshots, the rebuild (refreezeKept) of the review record
-// of a kept screenshot whose confirm or reject crashed before the freeze, then
+// confirm is mid-flight while the screenshot janitor deletes. Steps: stale sim
+// drafts, orphaned screenshots (the image rule over every image; only images are
+// deleted, calls, reads and decisions never), then
 // screenshots parked longer than their 24 hours (its unanswered counts are returned, per chat, for the caller to report once the bot
 // exists; a failing sweep returns none), then every IB orders message still `pending`, which the server that began it never finished
 // (it is marked `none`), and last every claimed photo whose take-in never finished (its per-chat counts are returned
@@ -31,16 +31,10 @@ export async function runBootSweeps(repos: BootSweepRepos, now: Date): Promise<{
     console.error('[main] sim draft sweep failed (continuing):', e)
   }
   try {
-    const ids = await repos.captureImageRepo.sweepOrphans()
-    if (ids.length) console.log(`[main] swept orphaned screenshots/review rows for capture ids: ${ids.join(', ')}`)
+    const ids = await repos.captureImageRepo.sweepOrphans(todayEt(now) as ISODate)
+    if (ids.length) console.log(`[main] swept orphaned screenshots for capture ids: ${ids.join(', ')}`)
   } catch (e) {
     console.error('[main] screenshot sweep failed (continuing):', e)
-  }
-  try {
-    const ids = await refreezeKept(repos)
-    if (ids.length) console.log(`[main] rebuilt review records for pending fill ids: ${ids.join(', ')}`)
-  } catch (e) {
-    console.error('[main] review record rebuild failed (continuing):', e)
   }
   let expiredChoices: { chatId: string; unanswered: number }[] = []
   try {

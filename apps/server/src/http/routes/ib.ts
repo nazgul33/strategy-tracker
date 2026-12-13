@@ -7,7 +7,6 @@ import { ibPendingRouter } from './ib-pending'
 import { httpReplaceEnv, ibReferenceRouter } from './ib-reference'
 import { ibSettingsRouter } from './ib-settings'
 import { ibSimRouter } from './ib-sim'
-import { ibVisionReviewRouter } from './ib-vision-review'
 import { RUN_STATUSES_SERVER } from './runs-status'
 import { IbNameTakenError } from '../../domain/ib/repo-types'
 import { ibNowOf, orderDay } from '../../domain/ib/order-day'
@@ -62,6 +61,5 @@ export function ibRouter(deps: HttpDeps): Hono {
   r.route('/', ibPendingRouter(deps))
   r.route('/', ibLogRouter(deps))
   r.route('/', ibReferenceRouter(deps))
-  r.route('/', ibVisionReviewRouter(deps))
   return r
 }

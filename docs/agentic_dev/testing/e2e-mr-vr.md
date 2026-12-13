@@ -48,7 +48,7 @@ On a run of its own (CLRC, seeded with one held bucket, its orders planned by th
 ## Screenshot retention
 - Files: `scripts/e2e-vision-review.ts`
 
-Screenshot retention and the mean-reversion Vision review list, with three captures of one NVDA buy: A (price corrected, `keepImage: true`) survives, is listed with its read and booked price, and is then discarded (`DELETE /api/vision-reviews/:captureId` 200, its image and record gone, a second delete 404); B (confirmed untouched) has its bytes and record swept; C (price corrected, not kept) is swept too: a correction alone keeps nothing. A fourth photo of two fills, the second with neither a fee nor a date read, keeps the first and confirms the second with the date filled in and the fee left derived (the derived fee is not marked as the owner's, the missed date is a recorded edit).
+Screenshot retention and the mean-reversion Vision review list, with three captures of one NVDA buy: A (price corrected, `keepImage: true`) survives, is listed with its read and booked price, and is then discarded (`DELETE /api/vision-reviews/:captureId` 200, its image gone and its decision still there, a second delete 404); B (confirmed untouched) has its bytes swept and its decision kept; C (price corrected, not kept) is swept too: a correction alone keeps nothing. A fourth photo of two fills, the second with neither a fee nor a date read, keeps the first and confirms the second with the date filled in and the fee left derived (the derived fee is not marked as the owner's; a date vision did not read is not an edit, whoever fills it in).
 - Code: `scripts/e2e-vision-review.ts` (`runVisionReview`)
 
 ## Web screenshot upload

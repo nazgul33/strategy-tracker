@@ -240,7 +240,7 @@ export function ibLog(over: Partial<IbLogDto> = {}): IbLogDto {
 // The Vision review list first (its address holds no other route's), then sub-resources, run details
 // next, the bare list last: the stub matches by substring.
 export const IB_APP_ROUTES: Route[] = [
-  { url: '/api/ib/vision-reviews', json: { entries: [] } },
+  { url: '/api/vision-reviews?strategy=ib', json: { entries: [] } },
   { url: '/cycles', json: [] },
   { url: '/fills', json: [] },
   { url: '/corrections', json: [] },

@@ -4,7 +4,7 @@ import type { RunStatus } from '../repo-types'
 import type { IbCorrectionRepo, IbFillRepo } from './repo-types-fills'
 import type { IbDayNoticeRepo, IbHoldRepo, IbRefPriceRepo } from './repo-types-day'
 import type { IbDayLogRepo } from './repo-types-log'
-import type { IbPendingRepo, IbVisionReviewRepo } from './repo-types-pending'
+import type { IbPendingRepo } from './repo-types-pending'
 import type { IbSettledDayRepo, IbSettleRepo } from './repo-types-settle'
 import type { SharedRunRow } from '../vr/repo-types'
 
@@ -88,5 +88,5 @@ export interface IbReverseChangeRepo {
 export interface IbRepos {
   ibRunRepo: IbRunRepo; ibCycleRepo: IbCycleRepo; ibFillRepo: IbFillRepo; ibCorrectionRepo: IbCorrectionRepo
   ibHoldRepo: IbHoldRepo; ibRefPriceRepo: IbRefPriceRepo; ibDayLogRepo: IbDayLogRepo; ibSettledDayRepo: IbSettledDayRepo; ibSettleRepo: IbSettleRepo
-  ibPendingRepo: IbPendingRepo; ibVisionReviewRepo: IbVisionReviewRepo; ibDayNoticeRepo: IbDayNoticeRepo; ibReverseChangeRepo: IbReverseChangeRepo
+  ibPendingRepo: IbPendingRepo; ibDayNoticeRepo: IbDayNoticeRepo; ibReverseChangeRepo: IbReverseChangeRepo
 }

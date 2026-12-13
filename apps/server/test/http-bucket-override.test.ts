@@ -80,7 +80,7 @@ describe('bucket override on POST /pending/:id/confirm', () => {
     const pid = await addPending()
     const res = await confirm(pid, { overrides: { bucketIdx: 1 } })
     expect(res.status).toBe(200)
-    expect(await res.json()).toEqual({ ok: true, archived: true })
+    expect(await res.json()).toEqual({ ok: true })
     expect(f.fills.filter((x) => x.side === 'sell')).toMatchObject([{ bucketIdx: 1 }])
     expect(f.states.get(id)!.buckets[1]!.state).toBe('empty')
   })

@@ -87,7 +87,7 @@ async function main(): Promise<void> {
     await checkSimDrafts(ctx, barSource.calls)
 
     // ---- screenshot retention: keep a corrected one, sweep the rest, vision-review list
-    await runVisionReview(ctx, { reviewRowCount: async (id) => (await repos.visionReviewRepo.listForCaptures([id])).length })
+    await runVisionReview(ctx, { decidedCount: async (id) => (await repos.visionDecisionRepo.latestForReads((await repos.captureReadRepo.listForCaptures([id])).map((r) => r.id))).size })
 
     // ---- web screenshot upload (pinned, by strategy, duplicate across bot and web), then the deterministic sim
     await checkWebUpload(ctx, TODAY, db.$client)

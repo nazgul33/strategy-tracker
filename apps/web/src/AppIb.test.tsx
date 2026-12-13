@@ -63,8 +63,8 @@ describe('App IB routes', () => {
     container = undefined;
     installFetchStub([
       { url: '/api/dashboard', json: EMPTY_DASH },
-      { url: '/api/ib/vision-reviews', json: { entries: [entry(5, [EDITED], 'SOXL')] } },
-      { url: '/api/vision-reviews', json: { entries: [entry(3, [EDITED], 'AAPL')] } },
+      { url: '/api/vision-reviews?strategy=ib', json: { entries: [entry(5, [EDITED], 'SOXL')] } },
+      { url: '/api/vision-reviews?strategy=mr', json: { entries: [entry(3, [EDITED], 'AAPL')] } },
       ...IB_APP_ROUTES,
     ]);
   });
@@ -133,7 +133,7 @@ describe('App IB routes', () => {
     await open('#/mr/vision-review');
     expect(document.body.textContent).toContain('AAPL');
     expect(document.querySelector('[data-capture="3"] a[href="#/mr/7"]')).not.toBeNull();
-    const held = holdNext('GET', '/api/ib/vision-reviews');
+    const held = holdNext('GET', '/api/vision-reviews?strategy=ib');
     await act(async () => {
       window.location.hash = '#/ib/vision-review';
       window.dispatchEvent(new window.Event('hashchange'));

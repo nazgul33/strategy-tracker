@@ -61,6 +61,13 @@ export function makeVisionRecordsFake(captureRuns: Map<number, number> = new Map
           && r.setAsideUntil !== null && r.setAsideUntil >= today && newest.get(r.captureId) === r.visionCallId)
         .sort((a, b) => a.id - b.id).map((r) => ({ ...r }))
     },
+    async hasListedSetAside(captureId, today) {
+      const newest = Math.max(0, ...reads.filter((r) => r.captureId === captureId).map((r) => r.visionCallId))
+      return reads.some((r) => r.captureId === captureId && r.visionCallId === newest && r.disposition === 'set-aside' && r.setAsideUntil !== null && r.setAsideUntil >= today)
+    },
+    async forCorrection(correctionId) {
+      return reads.filter((r) => r.correctionId === correctionId).sort((a, b) => a.id - b.id).map((r) => ({ ...r }))
+    },
     async update(_tx: RecordTx, id: number, patch: CaptureReadPatch) {
       const r = reads.find((x) => x.id === id)
       if (r === undefined) return

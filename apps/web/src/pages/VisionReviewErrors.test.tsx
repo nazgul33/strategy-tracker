@@ -256,7 +256,7 @@ describe('VisionReviewPage error handling', () => {
     installFetchStub([route]);
     const inner = globalThis.fetch;
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
-      String(input).endsWith('/api/vision-reviews') && (init?.method ?? 'GET') === 'GET'
+      String(input).endsWith('/api/vision-reviews?strategy=mr') && (init?.method ?? 'GET') === 'GET'
         ? Promise.reject(new TypeError('Failed to fetch'))
         : inner(input, init)) as typeof fetch;
     await act(async () => {

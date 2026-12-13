@@ -1,17 +1,19 @@
 import type { HttpRepoSurface } from '../src/http/app'
 import type { CaptureImageInsert } from '../src/db/repos-vision'
-import type { VisionReviewRow } from '../src/domain/vision-review'
+import type { makeVisionRecordsFake } from './vision-records-fakes'
+
+/** A stored screenshot of the fakes: the bytes, the keep flag and when it was stored. */
+export type FakeImage = CaptureImageInsert & { keep: boolean; createdAt?: string }
 
 /**
- * The screenshot store and the mean reversion records of the HTTP fakes. `ibRecords` reads the IB records on every call: IB's own fakes are made
- * after the image store, which they share.
+ * The screenshot store of the HTTP fakes. A kept capture is listed for a strategy when it has a decision in `records` whose read's call is of that
+ * strategy; `sampleMarked` holds the captures marked as test samples (the real column is `captures.sample_marked_at`).
  */
-export function makeVisionFakes(ibRecords: () => { captureId: number }[]) {
-  const captureImages: Array<CaptureImageInsert & { keep: boolean; createdAt?: string }> = []
-  const keptWithRecords = (records: { captureId: number }[], limit: number) => {
-    const newestFirst = (a: (typeof captureImages)[number], b: (typeof captureImages)[number]) => ((b.createdAt ?? '') < (a.createdAt ?? '') ? -1 : (b.createdAt ?? '') > (a.createdAt ?? '') ? 1 : b.captureId - a.captureId)
-    return captureImages.filter((x) => x.keep && records.some((v) => v.captureId === x.captureId)).sort(newestFirst).slice(0, limit)
-      .map((x) => ({ captureId: x.captureId, mime: x.mime, byteLen: x.byteLen, createdAt: x.createdAt ?? '' }))
+export function makeVisionFakes(captureImages: FakeImage[], records: ReturnType<typeof makeVisionRecordsFake>) {
+  const sampleMarked = new Set<number>()
+  const strategyOf = (captureId: number) => {
+    const read = records.reads.find((r) => r.captureId === captureId)
+    return read === undefined ? undefined : records.calls.find((c) => c.id === read.visionCallId)?.strategy ?? undefined
   }
   const captureImageRepo = {
     async insertIgnore(row) {
@@ -24,6 +26,7 @@ export function makeVisionFakes(ibRecords: () => { captureId: number }[]) {
       return r ? { mime: r.mime, bytes: r.bytes } : null
     },
     async isKept(captureId: number) { return captureImages.some((x) => x.captureId === captureId && x.keep) },
+    async isSample(captureId: number) { return sampleMarked.has(captureId) },
     async setKeep(captureId: number) { const r = captureImages.find((x) => x.captureId === captureId); if (r) r.keep = true },
     async deleteFor(captureId: number) {
       const i = captureImages.findIndex((x) => x.captureId === captureId)
@@ -31,27 +34,19 @@ export function makeVisionFakes(ibRecords: () => { captureId: number }[]) {
     },
     async discard(captureId: number) {
       const i = captureImages.findIndex((x) => x.captureId === captureId && x.keep)
-      if (i < 0 || !visionReviews.some((v) => v.captureId === captureId)) return false
+      if (i < 0) return 'not-found' as const
+      if (sampleMarked.has(captureId)) return 'sample-marked' as const
       captureImages.splice(i, 1)
-      for (let j = visionReviews.length - 1; j >= 0; j--) if (visionReviews[j]!.captureId === captureId) visionReviews.splice(j, 1)
-      return true
+      return 'deleted' as const
     },
-    // The kept captures that have a record of the strategy, newest first, ties by capture id, like the real repo; the limit counts those only.
-    async listKept(limit: number) { return keptWithRecords(visionReviews, limit) },
-    async listKeptIb(limit: number) { return keptWithRecords(ibRecords(), limit) },
+    // The kept captures of the strategy that have a decision, newest first, ties by capture id, like the real repo; the limit counts those only.
+    async listKept(strategy, limit: number) {
+      const newestFirst = (a: FakeImage, b: FakeImage) => ((b.createdAt ?? '') < (a.createdAt ?? '') ? -1 : (b.createdAt ?? '') > (a.createdAt ?? '') ? 1 : b.captureId - a.captureId)
+      return captureImages.filter((x) => x.keep && strategyOf(x.captureId) === strategy && records.decisions.some((d) => d.captureId === x.captureId)).sort(newestFirst).slice(0, limit)
+        .map((x) => ({ captureId: x.captureId, mime: x.mime, byteLen: x.byteLen, createdAt: x.createdAt ?? '' }))
+    },
     async keptIds(captureIds: number[]) { return new Set<number>(captureImages.filter((x) => x.keep && captureIds.includes(x.captureId)).map((x) => x.captureId)) },
     async existingIds(captureIds: number[]) { return new Set<number>(captureImages.filter((x) => captureIds.includes(x.captureId)).map((x) => x.captureId)) },
   } satisfies HttpRepoSurface['captureImageRepo']
-  const visionReviews: VisionReviewRow[] = []
-  const visionReviewRepo = {
-    async insertIgnore(row) {
-      if (visionReviews.some((x) => x.pendingFillId === row.pendingFillId)) return
-      visionReviews.push({ id: visionReviews.length + 1, createdAt: '', ...row })
-    },
-    async listForCaptures(captureIds: number[]) { return visionReviews.filter((x) => captureIds.includes(x.captureId)) },
-    async deleteFor(captureId: number) {
-      for (let i = visionReviews.length - 1; i >= 0; i--) if (visionReviews[i]!.captureId === captureId) visionReviews.splice(i, 1)
-    },
-  } satisfies HttpRepoSurface['visionReviewRepo']
-  return { captureImages, visionReviews, captureImageRepo, visionReviewRepo }
+  return { captureImages, sampleMarked, captureImageRepo }
 }

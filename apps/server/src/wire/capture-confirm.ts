@@ -63,10 +63,10 @@ export function makeConfirmHandler(deps: CaptureDeps, langSource: LangSource) {
       );
     } else {
       // No keep prompt over Telegram: the screenshot is not kept, but the reject
-      // still freezes its record and sweeps the bytes when it was the last fill.
+      // still writes its decision and drops the image when it was the last fill.
       let rejected;
       try {
-        rejected = await rejectPendingFill(id, { repos: deps.repos }, { keepImage: false });
+        rejected = await rejectPendingFill(id, { repos: deps.repos, today: deps.today() }, { keepImage: false });
       } catch (e) {
         await deps.send(chatId, confirmErrorText(e, lang));
         return;

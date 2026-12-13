@@ -4,10 +4,10 @@
  * the close and both are assumed filled; the sells and the ladder row are not.
  *   day 11  a screenshot of the main row and the average row: the main row is edited (its price) and its confirm is first refused with a `seen`
  *           that is out of date (nothing is kept or recorded), then taken with `keepImage: true`; the average row is rejected without keep. The
- *           entry of GET /api/ib/vision-reviews has both fills, the image is still served, mean reversion's page neither lists nor deletes it, and
- *           DELETE /api/ib/vision-reviews/:captureId removes the entry and the image.
+ *           entry of GET /api/vision-reviews?strategy=ib has both fills, the image is still served, mean reversion's list does not show it, and
+ *           DELETE /api/vision-reviews/:captureId removes the entry and the image only: the reads and the decisions stay.
  *   day 12  a screenshot of both rows and a fill no order explains: "Confirm all" (sent with `keepImage: true`, which it does not read) books the
- *           two rows and writes their records, keeps nothing; the third row is rejected, and with the last decision the image and the records go.
+ *           two rows and writes their decisions, keeps nothing; the third row is rejected, and with the last decision the image goes and the decisions stay.
  *   day 13  a screenshot of both rows: the main row is rejected with `keepImage: true`, so that the screenshot is kept and its entry lists the rejected
  *           fill, and the list of waiting rows shows `imageKept: true` on the average row that still waits; that row is confirmed without keep and
  *           the screenshot stays kept, with both fills listed.
@@ -17,8 +17,10 @@ import { evening, morning, usd } from './e2e-ib-assumed-kit'
 import { CP, NO_LABELS, P, at, books, call, feeOf, fill, fillsOf, followsRows, imageStatus, newestSent, outcomeOf, pendingOf, readFill, upload, type Ledger } from './e2e-ib-capture-kit'
 import type { IbKit } from './e2e-ib-kit'
 
-const entriesOf = async (k: IbKit): Promise<any[]> => (await k.get('/ib/vision-reviews')).entries
-const recordsOf = (k: IbKit, captureId: number) => k.repos.ibVisionReviewRepo.listForCaptures([captureId])
+const entriesOf = async (k: IbKit): Promise<any[]> => (await k.get('/vision-reviews?strategy=ib')).entries
+/** The latest decision of each read of the capture, oldest first (they stay when the image goes). */
+const recordsOf = async (k: IbKit, captureId: number) =>
+  [...(await k.repos.visionDecisionRepo.latestForReads((await k.repos.captureReadRepo.listForCaptures([captureId])).map((r) => r.id))).values()].sort((a, b) => a.id - b.id)
 /** The dates of the open assumed days of a run detail. */
 const open = (d: any): string => d.plan.assumedDays.filter((x: any) => x.open).map((x: any) => x.date).join()
 const keptOf = (k: IbKit, captureId: number) => k.repos.captureImageRepo.isKept(captureId)
@@ -71,7 +73,7 @@ async function keptScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
   c.ok(stale.status === 409 && (await jsonOf(stale)).error === 'ib-pending-changed' && (await fillsOf(k)).length === fillsBefore
     && (await k.repos.ibPendingRepo.get(k.state.id, mainRow.id))!.status === 'pending', 'confirm with keepImage and a seen that is out of date -> 409 ib-pending-changed: nothing is booked and the row waits')
   c.ok(!(await keptOf(k, capture)) && (await recordsOf(k, capture)).length === 0 && (await entriesOf(k)).length === 0 && await imageStatus(k, capture) === 200,
-    'the refused confirm kept nothing and recorded nothing: the screenshot is not kept, it has no record, and it is still served while its rows wait')
+    'the refused confirm kept nothing and recorded nothing: the screenshot is not kept, it has no decision, and it is still served while its rows wait')
 
   // The same confirm with what the page shows: the edited fill is booked and the screenshot is kept.
   const seen = { label: mainNow.label, kind: mainNow.order.kind, marked: mainNow.dupPrice !== null }
@@ -89,7 +91,7 @@ async function keptScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
   const detected = { side: 'buy', shares: main.shares, price: usd('38.00').toString(), filledOn: P(11), fee: null }
   const final = { side: 'buy', shares: main.shares, price: usd('37.95').toString(), filledOn: P(11), fee: feeOf('37.95', main.shares) }
   c.ok(await keptOf(k, capture) && await imageStatus(k, capture) === 200 && listed.length === 1 && listed[0].captureId === capture && listed[0].runId === k.state.id && listed[0].ticker === CP
-    && listed[0].mime === 'image/png' && listed[0].fills.length === 1, 'the screenshot is kept while the average row waits: GET /api/ib/vision-reviews lists it with the one decided fill')
+    && listed[0].mime === 'image/png' && listed[0].fills.length === 1, 'the screenshot is kept while the average row waits: GET /api/vision-reviews?strategy=ib lists it with the one decided fill')
   c.ok(first.outcome === 'confirmed' && first.edited === true && first.feeOverridden === false && JSON.stringify(first.detected) === JSON.stringify(detected) && JSON.stringify(first.final) === JSON.stringify(final),
     `the entry says what was read (38.00, no fee) and what was booked (37.95, the automatic fee): ${JSON.stringify(first)}`)
 
@@ -105,18 +107,16 @@ async function keptScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
     'after the last row was decided the image is still served, with the bytes that were uploaded')
   await followsRows(k, 'day 11 is decided', 0)
 
-  // Mean reversion's page does not see it and cannot delete it. (The list half would hold without the SQL filter, because the entry builder drops
-  // a capture with no record of its own; the filter itself is pinned by db-vision-review-kinds.test.ts.)
-  const mr = await k.get('/vision-reviews')
-  const mrDelete = await k.send('DELETE', `/vision-reviews/${capture}`)
-  c.ok(!mr.entries.some((e: any) => e.captureId === capture) && mrDelete.status === 404 && (await entriesOf(k)).length === 1 && (await recordsOf(k, capture)).length === 2 && await imageStatus(k, capture) === 200,
-    'GET /api/vision-reviews does not list it and DELETE /api/vision-reviews/:captureId -> 404: the entry, its two records and the image stay')
+  // Mean reversion's list does not show it. (The filter is in SQL, pinned by db-vision-review-kinds.test.ts.)
+  const mr = await k.get('/vision-reviews?strategy=mr')
+  c.ok(!mr.entries.some((e: any) => e.captureId === capture) && (await entriesOf(k)).length === 1 && (await recordsOf(k, capture)).length === 2 && await imageStatus(k, capture) === 200,
+    'GET /api/vision-reviews?strategy=mr does not list it: the entry, its two decisions and the image stay')
 
-  // IB's page removes it, the image with it.
-  const removed = await k.send('DELETE', `/ib/vision-reviews/${capture}`)
-  c.ok(removed.status === 200 && (await jsonOf(removed)).ok === true && (await entriesOf(k)).length === 0 && (await recordsOf(k, capture)).length === 0 && await imageStatus(k, capture) === 404,
-    'DELETE /api/ib/vision-reviews/:captureId -> 200: the entry, its records and the image are gone')
-  c.ok((await k.send('DELETE', `/ib/vision-reviews/${capture}`)).status === 404, 'deleting it again -> 404')
+  // The page's delete removes the image only: the entry goes (a card needs its image), the reads and the decisions stay.
+  const removed = await k.send('DELETE', `/vision-reviews/${capture}`)
+  c.ok(removed.status === 200 && (await jsonOf(removed)).ok === true && (await entriesOf(k)).length === 0 && (await recordsOf(k, capture)).length === 2 && await imageStatus(k, capture) === 404,
+    'DELETE /api/vision-reviews/:captureId -> 200: the image is gone, the two decisions stay')
+  c.ok((await k.send('DELETE', `/vision-reviews/${capture}`)).status === 404, 'deleting it again -> 404')
 }
 
 // ---- day 12: "Confirm all" records and keeps nothing; the image and the records go with the last decision ---------------------------------------
@@ -143,14 +143,14 @@ async function confirmAllKeepsNothing(k: IbKit, ledger: Ledger): Promise<void> {
   ledger.push(fill('buy', main.shares, '38.00', P(12)), fill('buy', average.shares, '38.00', P(12)))
   await books(k, 'after Confirm all (the same books as on the assumption)', ledger)
   const records = await recordsOf(k, capture)
-  c.ok(records.length === 2 && records.every((r) => r.outcome === 'confirmed' && r.edited === false && r.feeOverridden === false && r.runId === k.state.id)
-    && new Set(records.map((r) => r.pendingFillId)).size === 2, 'Confirm all wrote one record for each row it booked, neither edited')
+  c.ok(records.length === 2 && records.every((r) => r.outcome === 'confirmed' && r.feeOverridden === false && r.runId === k.state.id)
+    && new Set(records.map((r) => r.readId)).size === 2, 'Confirm all wrote one decision for each row it booked, none with a fee of the owner\'s')
   c.ok(!(await keptOf(k, capture)) && (await entriesOf(k)).length === 0 && await imageStatus(k, capture) === 200, 'nothing is kept: no entry is listed, and the image is served while the third row waits')
 
   const rejected = await call(k, 'POST', `/pending/${other.id}/reject`)
   c.ok(rejected.status === 204 && (await pendingOf(k)).length === 0, 'reject the third row -> 204; no row waits')
-  c.ok(await imageStatus(k, capture) === 404 && (await recordsOf(k, capture)).length === 0 && (await entriesOf(k)).length === 0,
-    'the last decision deleted the unkept screenshot and its records, and no entry is listed')
+  c.ok(await imageStatus(k, capture) === 404 && (await recordsOf(k, capture)).length === 3 && (await entriesOf(k)).length === 0,
+    'the last decision deleted the unkept screenshot, its three decisions stay, and no entry is listed')
   await followsRows(k, 'day 12 is decided', 0)
 }
 
@@ -180,7 +180,7 @@ async function rejectKeeps(k: IbKit, ledger: Ledger): Promise<void> {
   const listed = await entriesOf(k)
   const first = listed[0]?.fills[0]
   c.ok(listed.length === 1 && listed[0].captureId === capture && listed[0].fills.length === 1 && first.outcome === 'rejected' && first.edited === false && first.final === null
-    && first.detected.price === usd('38.00').toString() && first.detected.shares === main.shares, `GET /api/ib/vision-reviews lists the screenshot with the rejected fill: ${JSON.stringify(first)}`)
+    && first.detected.price === usd('38.00').toString() && first.detected.shares === main.shares, `GET /api/vision-reviews?strategy=ib lists the screenshot with the rejected fill: ${JSON.stringify(first)}`)
   await books(k, 'a reject books nothing (day 13 is still assumed filled)', both)
 
   // The sibling is confirmed as it stands, with no keepImage: the screenshot is kept already, so it stays and the entry has both fills.
@@ -194,5 +194,5 @@ async function rejectKeeps(k: IbKit, ledger: Ledger): Promise<void> {
   c.ok(after.length === 1 && after[0].fills.map((f: any) => f.outcome).join() === 'rejected,confirmed', `the entry lists both decisions: ${after[0]?.fills.map((f: any) => f.outcome).join()}`)
   await followsRows(k, 'day 13 is decided', 0)
 
-  c.ok((await k.send('DELETE', `/ib/vision-reviews/${capture}`)).status === 200 && (await entriesOf(k)).length === 0 && await imageStatus(k, capture) === 404, 'DELETE /api/ib/vision-reviews/:captureId -> 200: the entry and the image are gone')
+  c.ok((await k.send('DELETE', `/vision-reviews/${capture}`)).status === 200 && (await entriesOf(k)).length === 0 && await imageStatus(k, capture) === 404, 'DELETE /api/vision-reviews/:captureId -> 200: the entry and the image are gone')
 }

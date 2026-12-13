@@ -1,17 +1,11 @@
 import { describe, test, expect } from 'bun:test'
 import { createApp } from '../src/http/app'
+import type { FinalValues, NewCaptureRead } from '../src/domain/vision-records-types'
 import { makeFakes, makeDeps, PASSWORD, json, loginAs } from './http-fakes'
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x10])
 
-function review(captureId: number, pendingFillId: number, extra: Record<string, unknown> = {}) {
-  return {
-    runId: 1, captureId, pendingFillId, ticker: 'AAPL', outcome: 'confirmed',
-    detectedSide: 'buy', detectedShares: 3, detectedPrice: 100000n, detectedFilledOn: '2026-11-10', detectedFee: null,
-    finalSide: 'buy', finalShares: 2, finalPrice: 100000n, finalFilledOn: '2026-11-10', finalFee: 7,
-    edited: true, feeOverridden: false, createdAt: '2026-11-10 10:00:00', ...extra,
-  }
-}
+const FAKE_TX = {} as never
 
 async function setup() {
   const f = makeFakes()
@@ -22,103 +16,187 @@ async function setup() {
     await f.repos.captureImageRepo.setKeep(captureId)
     f.captureImages.find((x) => x.captureId === captureId)!.createdAt = createdAt
   }
-  return { f, app, auth, keep }
+  const calls = new Map<string, number>()
+  /**
+   * A read of the capture by a call of the strategy (one call per strategy and capture) and, unless `decision` is null, a decision on it.
+   * `read` and `final` are what was read and what was booked.
+   */
+  const decide = async (captureId: number, strategy: 'mr' | 'ib' | 'vr', o: {
+    runId?: number; ticker?: string; read?: Partial<NewCaptureRead>; decision?: { outcome: 'confirmed' | 'rejected'; final?: FinalValues | null; feeOverridden?: boolean } | null
+  } = {}) => {
+    const key = `${strategy}:${captureId}`
+    if (!calls.has(key)) {
+      calls.set(key, await f.records.visionCallRepo.insert({
+        source: 'telegram', purpose: 'read', strategy, runId: o.runId ?? 1, model: 'm', promptVersion: 'abcdef012345', outcome: 'ok', detail: null, fills: 1, ms: 5, imageHash: 'h' + key,
+      }))
+    }
+    const [readId] = await f.records.captureReadRepo.insertMany(FAKE_TX, [{
+      visionCallId: calls.get(key)!, captureId, position: 0, side: 'buy', ticker: o.ticker ?? 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: '2026-11-10', orderType: null, orderPrice: null, orderPriceRead: false,
+      orderedShares: null, orderTime: null, disposition: 'row', pendingStrategy: null, pendingId: null, correctionId: null, cites: null, setAsideUntil: null, ...o.read,
+    }]) as [number]
+    const d = o.decision === undefined ? { outcome: 'confirmed' as const, final: { side: 'buy' as const, shares: 2, price: 100000n, filledOn: '2026-11-10', fee: 7 } } : o.decision
+    if (d !== null) {
+      await f.records.visionDecisionRepo.insert(FAKE_TX, { readId, captureId, runId: o.runId ?? 1, outcome: d.outcome, final: d.final === undefined ? null : d.final, feeOverridden: d.feeOverridden ?? false })
+    }
+    return readId
+  }
+  const get = async (path: string) => (await app.request(path, { headers: auth })).json()
+  return { f, app, auth, keep, decide, get }
 }
 
 describe('http vision reviews', () => {
-  test('GET /api/vision-reviews is empty when nothing is kept', async () => {
-    const { f, app, auth } = await setup()
+  test('GET /api/vision-reviews needs a strategy: mr, ib or vr', async () => {
+    const { app, auth } = await setup()
+    for (const q of ['', '?strategy=', '?strategy=xx', '?strategy=MR']) {
+      const res = await app.request(`/api/vision-reviews${q}`, { headers: auth })
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: 'invalid-strategy' })
+    }
+    for (const s of ['mr', 'ib', 'vr']) expect((await app.request(`/api/vision-reviews?strategy=${s}`, { headers: auth })).status).toBe(200)
+  })
+
+  test('GET is empty when nothing is kept', async () => {
+    const { f, app, auth, decide } = await setup()
     await f.repos.captureImageRepo.insertIgnore({ captureId: 1, mime: 'image/png', bytes: PNG, byteLen: PNG.length })
-    const res = await app.request('/api/vision-reviews', { headers: auth })
+    await decide(1, 'mr')
+    const res = await app.request('/api/vision-reviews?strategy=mr', { headers: auth })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ entries: [] })
   })
 
-  test('GET /api/vision-reviews groups frozen fills under their capture, newest first', async () => {
-    const { f, app, auth, keep } = await setup()
+  test('GET groups the decided reads under their capture, newest capture first, a rejected fill with no final', async () => {
+    const { app, auth, keep, decide } = await setup()
     await keep(1, '2026-11-10 09:00:00')
     await keep(2, '2026-11-12 09:00:00', 'image/jpeg')
-    await f.repos.visionReviewRepo.insertIgnore(review(1, 10, { createdAt: '2026-11-10 10:00:00' }) as any)
-    await f.repos.visionReviewRepo.insertIgnore(review(2, 20, { ticker: 'MSFT', runId: 2, createdAt: '2026-11-12 10:00:00' }) as any)
-    // a second resolution generation on capture 1, plus a same-second sibling: ordered by createdAt, then id
-    await f.repos.visionReviewRepo.insertIgnore(review(1, 12, { outcome: 'rejected', edited: false, finalSide: null, finalShares: null, finalPrice: null, finalFilledOn: null, finalFee: null, createdAt: '2026-11-11 10:00:00' }) as any)
-    await f.repos.visionReviewRepo.insertIgnore(review(1, 11, { createdAt: '2026-11-10 10:00:00' }) as any)
-
-    const { entries } = await (await app.request('/api/vision-reviews', { headers: auth })).json()
+    await decide(1, 'mr')
+    await decide(2, 'mr', { ticker: 'MSFT', runId: 2 })
+    await decide(1, 'mr', { decision: { outcome: 'rejected' } })
+    const { entries } = await (await app.request('/api/vision-reviews?strategy=mr', { headers: auth })).json()
     expect(entries.map((e: any) => e.captureId)).toEqual([2, 1])
     expect(entries[0]).toMatchObject({ captureId: 2, runId: 2, ticker: 'MSFT', mime: 'image/jpeg', byteLen: PNG.length, createdAt: '2026-11-12 09:00:00' })
     expect(entries[0].fills).toHaveLength(1)
-
     const fills = entries[1].fills
-    expect(fills.map((x: any) => x.outcome)).toEqual(['confirmed', 'confirmed', 'rejected'])
+    expect(fills.map((x: any) => x.outcome)).toEqual(['confirmed', 'rejected'])
     expect(fills[0]).toEqual({
       id: expect.any(Number), outcome: 'confirmed', edited: true, feeOverridden: false,
       detected: { side: 'buy', shares: 3, price: '100000', filledOn: '2026-11-10', fee: null },
       final: { side: 'buy', shares: 2, price: '100000', filledOn: '2026-11-10', fee: 7 },
     })
-    expect(fills[2].final).toBeNull()
-    expect(fills[0].id).toBeLessThan(fills[1].id)
+    expect(fills[1].final).toBeNull()
+    expect(fills[1].edited).toBe(false)
   })
 
-  test('GET /api/vision-reviews lists entries in the order the repo returns them: newest first, same-time ties by capture id', async () => {
-    const { f, app, auth, keep } = await setup()
+  test('edited follows the one rule: the fee counts only when read or set; an undated read keeps the day the intake gave it', async () => {
+    const { app, auth, keep, decide } = await setup()
+    await keep(1, '2026-11-10 09:00:00')
+    const same = { side: 'buy' as const, shares: 3, price: 100000n, filledOn: '2026-11-10', fee: 7 }
+    await decide(1, 'mr', { decision: { outcome: 'confirmed', final: same } })
+    await decide(1, 'mr', { decision: { outcome: 'confirmed', final: same, feeOverridden: true } })
+    await decide(1, 'mr', { read: { filledOn: null }, decision: { outcome: 'confirmed', final: { ...same, filledOn: '2026-11-12' } } })
+    await decide(1, 'mr', { read: { fee: 7 }, decision: { outcome: 'confirmed', final: same } })
+    const { entries } = await (await app.request('/api/vision-reviews?strategy=mr', { headers: auth })).json()
+    expect(entries[0].fills.map((x: any) => x.edited)).toEqual([false, true, false, false])
+  })
+
+  test('a read decided twice shows its latest decision only', async () => {
+    const { f, app, auth, keep, decide } = await setup()
+    await keep(1, '2026-11-10 09:00:00')
+    const readId = await decide(1, 'mr', { decision: { outcome: 'rejected' } })
+    await f.records.visionDecisionRepo.insert(FAKE_TX, { readId, captureId: 1, runId: 1, outcome: 'confirmed', final: { side: 'buy', shares: 3, price: 100000n, filledOn: '2026-11-10', fee: 0 }, feeOverridden: false })
+    const { entries } = await (await app.request('/api/vision-reviews?strategy=mr', { headers: auth })).json()
+    expect(entries[0].fills.map((x: any) => x.outcome)).toEqual(['confirmed'])
+  })
+
+  test('a kept capture with reads but no decision is not listed', async () => {
+    const { app, auth, keep, decide } = await setup()
+    await keep(1, '2026-11-10 09:00:00')
+    await decide(1, 'mr', { decision: null })
+    expect(await (await app.request('/api/vision-reviews?strategy=mr', { headers: auth })).json()).toEqual({ entries: [] })
+  })
+
+  test('GET ?strategy=ib returns IB\'s kept captures only, and ?strategy=mr and ?strategy=vr leave them out', async () => {
+    const { get, keep, decide } = await setup()
+    await keep(1, '2026-11-10 09:00:00')
+    await keep(2, '2026-12-03 09:00:00')
+    await keep(3, '2026-12-04 09:00:00')
+    await decide(1, 'mr')
+    await decide(2, 'ib', { ticker: 'TQQQ', runId: 200_001 })
+    await decide(3, 'vr', { ticker: 'SOXL', runId: 300_001 })
+    expect((await get('/api/vision-reviews?strategy=ib')).entries.map((e: any) => [e.captureId, e.ticker, e.runId])).toEqual([[2, 'TQQQ', 200_001]])
+    expect((await get('/api/vision-reviews?strategy=mr')).entries.map((e: any) => e.captureId)).toEqual([1])
+    expect((await get('/api/vision-reviews?strategy=vr')).entries.map((e: any) => e.captureId)).toEqual([3])
+  })
+
+  test('GET lists entries newest first, same-time ties by capture id', async () => {
+    const { keep, decide, get } = await setup()
     for (const [id, at] of [[1, '2026-11-10 09:00:00'], [2, '2026-11-12 09:00:00'], [3, '2026-11-12 09:00:00'], [4, '2026-11-11 09:00:00']] as const) {
       await keep(id, at)
-      await f.repos.visionReviewRepo.insertIgnore(review(id, id * 10) as any)
+      await decide(id, 'mr')
     }
-    const { entries } = await (await app.request('/api/vision-reviews', { headers: auth })).json()
+    const { entries } = await get('/api/vision-reviews?strategy=mr')
     expect(entries.map((e: any) => e.captureId)).toEqual([3, 2, 4, 1])
   })
 
-  test('GET /api/vision-reviews never carries image bytes', async () => {
-    const { f, app, auth, keep } = await setup()
+  test('GET never carries image bytes', async () => {
+    const { keep, decide, get } = await setup()
     await keep(1, '2026-11-10 09:00:00')
-    await f.repos.visionReviewRepo.insertIgnore(review(1, 10) as any)
-    const body = await (await app.request('/api/vision-reviews', { headers: auth })).json()
+    await decide(1, 'mr')
+    const body = await get('/api/vision-reviews?strategy=mr')
     expect(Object.keys(body.entries[0]).sort()).toEqual(['byteLen', 'captureId', 'createdAt', 'fills', 'mime', 'runId', 'ticker'])
   })
 
-  test('DELETE /api/vision-reviews/:captureId removes the image and its frozen rows', async () => {
-    const { f, app, auth, keep } = await setup()
+  test('deleting a card removes the image only: the reads and the decisions stay', async () => {
+    const { f, app, auth, keep, decide } = await setup()
     await keep(1, '2026-11-10 09:00:00')
     await keep(2, '2026-11-11 09:00:00')
-    await f.repos.visionReviewRepo.insertIgnore(review(1, 10) as any)
-    await f.repos.visionReviewRepo.insertIgnore(review(1, 11) as any)
-    await f.repos.visionReviewRepo.insertIgnore(review(2, 20) as any)
+    await decide(1, 'mr')
+    await decide(1, 'mr', { decision: { outcome: 'rejected' } })
+    await decide(2, 'ib')
     const res = await app.request('/api/vision-reviews/1', { method: 'DELETE', headers: auth })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true })
     expect(f.captureImages.map((x) => x.captureId)).toEqual([2])
-    expect(f.visionReviews.map((x) => x.captureId)).toEqual([2])
+    expect(f.records.reads.map((r) => r.captureId)).toEqual([1, 1, 2])
+    expect(f.records.decisions.map((d) => d.captureId)).toEqual([1, 1, 2])
   })
 
-  test('DELETE /api/vision-reviews/:captureId 404s for an unknown capture', async () => {
+  test('DELETE works on any strategy\'s capture: the route is one for all', async () => {
+    const { f, app, auth, keep, decide } = await setup()
+    await keep(2, '2026-12-03 09:00:00')
+    await decide(2, 'ib')
+    expect((await app.request('/api/vision-reviews/2', { method: 'DELETE', headers: auth })).status).toBe(200)
+    expect(f.captureImages).toEqual([])
+  })
+
+  test('DELETE answers 404 for an unknown capture and for an image that is not kept, and deletes nothing', async () => {
     const { f, app, auth, keep } = await setup()
     await keep(2, '2026-11-11 09:00:00')
-    const res = await app.request('/api/vision-reviews/99', { method: 'DELETE', headers: auth })
-    expect(res.status).toBe(404)
-    expect(await res.json()).toEqual({ error: 'not-found' })
-    expect(f.captureImages).toHaveLength(1)
+    await f.repos.captureImageRepo.insertIgnore({ captureId: 3, mime: 'image/png', bytes: PNG, byteLen: PNG.length })
+    for (const id of ['99', '3', '0x2', '02', 'abc']) {
+      const res = await app.request(`/api/vision-reviews/${id}`, { method: 'DELETE', headers: auth })
+      expect(res.status).toBe(404)
+      expect(await res.json()).toEqual({ error: 'not-found' })
+    }
+    expect(f.captureImages.map((x) => x.captureId)).toEqual([2, 3])
   })
 
-  test('DELETE /api/vision-reviews/:captureId refuses an image that is not kept', async () => {
-    const { f, app, auth } = await setup()
-    await f.repos.captureImageRepo.insertIgnore({ captureId: 1, mime: 'image/png', bytes: PNG, byteLen: PNG.length })
-    const res = await app.request('/api/vision-reviews/1', { method: 'DELETE', headers: auth })
-    expect(res.status).toBe(404)
-    expect(f.captureImages).toHaveLength(1)
-  })
-
-  test('DELETE /api/vision-reviews/:captureId goes through one discard call', async () => {
+  test('DELETE answers 409 sample-marked for a capture marked as a test sample, and deletes nothing', async () => {
     const { f, app, auth, keep } = await setup()
     await keep(1, '2026-11-10 09:00:00')
-    await f.repos.visionReviewRepo.insertIgnore(review(1, 10) as any)
-    f.repos.captureImageRepo.deleteFor = async () => { throw new Error('two-step delete used') }
-    f.repos.visionReviewRepo.deleteFor = async () => { throw new Error('two-step delete used') }
+    f.sampleMarked.add(1)
     const res = await app.request('/api/vision-reviews/1', { method: 'DELETE', headers: auth })
-    expect(res.status).toBe(200)
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ error: 'sample-marked' })
+    expect(f.captureImages).toHaveLength(1)
+  })
+
+  test('DELETE goes through one discard call', async () => {
+    const { f, app, auth, keep, decide } = await setup()
+    await keep(1, '2026-11-10 09:00:00')
+    await decide(1, 'mr')
+    f.repos.captureImageRepo.deleteFor = async () => { throw new Error('two-step delete used') }
+    expect((await app.request('/api/vision-reviews/1', { method: 'DELETE', headers: auth })).status).toBe(200)
     expect(f.captureImages).toHaveLength(0)
-    expect(f.visionReviews).toHaveLength(0)
   })
 
   test('DELETE and image GET reject non-canonical capture ids', async () => {
@@ -130,10 +208,12 @@ describe('http vision reviews', () => {
     expect((await app.request('/api/captures/1e0/image', { headers: auth })).status).toBe(404)
   })
 
-  test('vision review routes require credentials', async () => {
-    const { app } = await setup()
-    expect((await app.request('/api/vision-reviews')).status).toBe(401)
+  test('the routes require credentials, and the old IB route is gone', async () => {
+    const { app, auth } = await setup()
+    expect((await app.request('/api/vision-reviews?strategy=mr')).status).toBe(401)
     expect((await app.request('/api/vision-reviews/1', { method: 'DELETE' })).status).toBe(401)
+    expect((await app.request('/api/ib/vision-reviews', { headers: auth })).status).toBe(404)
+    expect((await app.request('/api/ib/vision-reviews/1', { method: 'DELETE', headers: auth })).status).toBe(404)
   })
 })
 

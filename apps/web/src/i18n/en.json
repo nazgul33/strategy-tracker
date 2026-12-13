@@ -829,8 +829,6 @@
   "keepImageKeep": "Keep for review",
   "keepImageRejectBody": "Vision may have misread the screenshot. Keep the screenshot for review? A screenshot that is not kept is deleted once its last fill is decided.",
   "keepImageRejectTitle": "Rejecting this fill",
-  "keepRecordFailedBooked": "Booked {ticker} {side} {shares} sh @ ${price} on {date}, but its review record could not be saved. The screenshot is kept and appears in the review tab after the next server restart.",
-  "keepRecordFailedRejected": "Rejected {ticker} {side} {shares} sh @ ${price} on {date}, but its review record could not be saved. The screenshot is kept and appears in the review tab after the next server restart.",
   "langEn": "English",
   "langKo": "한국어",
   "language": "Language",

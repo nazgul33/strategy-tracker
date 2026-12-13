@@ -12,7 +12,6 @@ import { RecalcResultModal, type RecalcResult } from '../components/RecalcSummar
 import { EditRunModal } from '../components/forms/EditRunModal';
 import { CloseRunModal } from '../components/forms/CloseRunModal';
 import { CorrectionList } from '../components/forms/CorrectionList';
-import { useKeepNotices } from '../components/forms/KeepNotices';
 import { PendingTable } from '../components/forms/PendingTable';
 import { RunAddFillDialog, useAddFill } from '../components/forms/RunAddFill';
 import { UploadDialog, type UploadCloseOutcome } from '../components/forms/UploadDialog';
@@ -37,9 +36,6 @@ export function RunDetailPage({
 }) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => api.getRun(id), [id]);
-  // Owned here, not inside the table: switching tabs remounts the pending
-  // panel, and a warning the operator has not dismissed must survive that.
-  const keepNotices = useKeepNotices();
   // A pool, gap or fill changed in another tab shows when this one is looked at again.
   useRefreshOnFocus(() => void reload());
 
@@ -157,7 +153,6 @@ export function RunDetailPage({
             <PendingTable
               key={`p${tabKey}`}
               runId={id}
-              notices={keepNotices}
               refreshKey={`${panelKey}:${run.costPpm}`}
             />
           </div>

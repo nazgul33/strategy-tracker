@@ -51,34 +51,29 @@ describe('pending review wire contract', () => {
     expect(body(calls[1]!)).toEqual({ keepImage: true });
   });
 
-  test('confirmPending resolves archived from the body, defaulting to true', async () => {
-    const failed = record(() => Response.json({ ok: true, archived: false }));
-    await expect(failed.api.confirmPending(3, undefined, true)).resolves.toEqual({ archived: false });
-    const bare = record(() => Response.json({ ok: true }));
-    await expect(bare.api.confirmPending(3)).resolves.toEqual({ archived: true });
+  test('confirmPending and rejectPending resolve to undefined: the answer carries no archive flag', async () => {
+    const { api } = record(() => Response.json({ ok: true }));
+    await expect(api.confirmPending(3, undefined, true)).resolves.toBeUndefined();
+    await expect(api.rejectPending(3, true)).resolves.toBeUndefined();
   });
 
-  test('rejectPending resolves archived from the body, defaulting to true', async () => {
-    const failed = record(() => Response.json({ ok: true, archived: false }));
-    await expect(failed.api.rejectPending(3, true)).resolves.toEqual({ archived: false });
-    const bare = record(() => Response.json({ ok: true }));
-    await expect(bare.api.rejectPending(3)).resolves.toEqual({ archived: true });
-  });
-
-  test('listVisionReviews unwraps entries', async () => {
+  test('listVisionReviews unwraps the entries of GET /api/vision-reviews?strategy= for each strategy', async () => {
     const entry = { captureId: 5, runId: 1, ticker: 'AAPL', createdAt: '2026-11-02T14:00:00Z', mime: 'image/png', byteLen: 9, fills: [] };
     const { calls, api } = record(() => Response.json({ entries: [entry] }));
-    await expect(api.listVisionReviews()).resolves.toEqual([entry]);
-    expect(calls[0]!.url).toBe('/api/vision-reviews');
+    for (const strategy of ['mr', 'ib', 'vr'] as const) await expect(api.listVisionReviews(strategy)).resolves.toEqual([entry]);
+    expect(calls.map((c) => c.url)).toEqual(['/api/vision-reviews?strategy=mr', '/api/vision-reviews?strategy=ib', '/api/vision-reviews?strategy=vr']);
+    expect(calls[0]!.init?.method).toBeUndefined();
   });
 
-  test('deleteVisionReview DELETEs the capture and maps 404 to ApiError', async () => {
+  test('deleteVisionReview DELETEs the capture and maps 404 and 409 to ApiError', async () => {
     const { calls, api } = record();
     await expect(api.deleteVisionReview(5)).resolves.toBeUndefined();
     expect(calls[0]!.url).toBe('/api/vision-reviews/5');
     expect(calls[0]!.init?.method).toBe('DELETE');
     const missing = record(() => Response.json({ error: 'not-found' }, { status: 404 }));
     await expect(missing.api.deleteVisionReview(6)).rejects.toMatchObject({ status: 404, code: 'not-found' });
+    const sample = record(() => Response.json({ error: 'sample-marked' }, { status: 409 }));
+    await expect(sample.api.deleteVisionReview(7)).rejects.toMatchObject({ status: 409, code: 'sample-marked' });
   });
 
   test('captureImageUrl is a plain path and makes no request', () => {

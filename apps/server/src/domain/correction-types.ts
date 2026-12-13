@@ -1,4 +1,5 @@
 import type { ISODate } from '@st/core'
+import type { NewVisionDecision } from './vision-records-types'
 
 export type CorrectionStatus = 'open' | 'applied' | 'dismissed'
 
@@ -17,7 +18,8 @@ export interface CorrectionRepo {
   insert(c: NewCorrection): Promise<number>
   get(id: number): Promise<CorrectionRow | null>
   listOpen(): Promise<CorrectionRow[]>
-  decide(id: number, status: 'applied' | 'dismissed'): Promise<boolean> // false unless it was 'open'
+  /** False, nothing written, unless it was 'open'. The decisions of the reads that cite it are written in the same transaction. */
+  decide(id: number, status: 'applied' | 'dismissed', decisions?: NewVisionDecision[]): Promise<boolean>
   listBlocking(fillId: number, proposedPrice: bigint): Promise<CorrectionRow[]> // open or dismissed only, by id
   hasOpenForCapture(captureId: number): Promise<boolean>
 }

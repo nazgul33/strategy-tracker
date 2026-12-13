@@ -22,7 +22,7 @@ Scope: what every strategy uses; the topics are listed below.
 | [capture-routing.md](capture-routing.md) | Routing a screenshot (pinned or by strategy), the vision read, its time limit, body caps and failures, the privacy part and `maskBands`, the masked key, stored screenshots | `apps/server/src/wire/capture-route.ts` |
 | [capture-lane.md](capture-lane.md) | The per-chat reader lane: reads off the Telegram update loop, claim then queue, the typing signal, `laneIds` and `settled` | `apps/server/src/wire/capture-lane.ts` |
 | [capture-upload.md](capture-upload.md) | `POST /api/captures` and the upload popup. | `apps/server/src/http/routes/captures.ts` |
-| [vision-review.md](vision-review.md) | The Vision review page and entry card MR and IB share, the entry shape, the screenshot route | `apps/web/src/pages/VisionReview.tsx` |
+| [vision-review.md](vision-review.md) | The Vision review page and entry card MR and IB share, the one set of list and delete routes and the entry shape, the screenshot route | `apps/web/src/pages/VisionReview.tsx` |
 | [vision-records.md](vision-records.md) | The shared `vision_calls`, `capture_reads` and `vision_reviews` tables, the capture columns they add, their repositories and what migration 0052 moved into them. | `apps/server/src/db/schema-vision.ts` |
 | [notices.md](notices.md) | `broadcastNotice`, the `notifications` table, the global feed route and the System notices panel | `apps/server/src/wire/broadcast.ts` |
 | [prices-and-closes.md](prices-and-closes.md) | `price_history`, the last-close fetch, the bar cache and `bar_coverage`, the price provider's limits | `apps/server/src/pipeline/close.ts` |

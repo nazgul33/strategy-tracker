@@ -113,7 +113,17 @@ export interface CaptureReadRepo {
   listForCaptures(ids: number[]): Promise<CaptureReadRow[]>
   /** The run's set-aside reads whose day has not passed (`setAsideUntil >= today`), of each capture only those of its newest call; ascending id. */
   listSetAside(runId: number, today: ISODate): Promise<CaptureReadRow[]>
+  /** Whether `listSetAside` would list a read of this capture: a `set-aside` read of its newest call whose day has not passed. */
+  hasListedSetAside(captureId: number, today: ISODate): Promise<boolean>
+  /** The reads that cite this MR correction (several conflict reads can share one), ascending id. */
+  forCorrection(correctionId: number): Promise<CaptureReadRow[]>
   update(tx: RecordTx, id: number, patch: CaptureReadPatch): Promise<void>
+}
+
+/** What a decision writes next to the row's flip: its record (null for a row with no read) and, for a requested keep, the capture whose image is kept. */
+export interface DecisionRecord {
+  decision: NewVisionDecision | null
+  keepCaptureId: number | null
 }
 
 export interface VisionDecisionRepo {

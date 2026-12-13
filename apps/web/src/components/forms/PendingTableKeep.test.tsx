@@ -78,45 +78,25 @@ describe('PendingTable', () => {
       expect(calls[0]!.body).toEqual({ overrides: { shares: 11 } });
     });
 
-    const RECORD_FAILED = 'its review record could not be saved';
-
-    it('a keep whose review record failed says so', async () => {
-      await renderWithConfirmCalls(ROW, { ok: true, archived: false });
-      await editQty();
-      await clickConfirm();
-      await pressButton('Keep for review');
-
-      expect(container.textContent).toContain(RECORD_FAILED);
-    });
-
-    it('a keep that stuck shows no note', async () => {
-      const calls = await renderWithConfirmCalls(ROW, { ok: true, archived: true });
+    it('a kept confirm that the server answers ok shows no note: the decision and the keep are one transaction', async () => {
+      const calls = await renderWithConfirmCalls(ROW, { ok: true });
       await editQty();
       await clickConfirm();
       await pressButton('Keep for review');
 
       expect(calls.length).toBe(1);
-      expect(container.textContent).not.toContain(RECORD_FAILED);
+      expect(container.textContent).not.toContain('review record');
     });
 
-    it("Don't keep never shows the note", async () => {
-      const calls = await renderWithConfirmCalls(ROW, { ok: true, archived: false });
-      await editQty();
-      await clickConfirm();
-      await pressButton(DONT_KEEP);
-
-      expect(calls.length).toBe(1);
-      expect(container.textContent).not.toContain(RECORD_FAILED);
-    });
-
-    it('a reject kept for review whose review record failed says so', async () => {
-      const calls = await renderWithConfirmCalls(ROW, { ok: true, archived: false });
+    it('a reject kept for review posts the keepImage and shows no note', async () => {
+      const calls = await renderWithConfirmCalls(ROW, { ok: true });
       await pressButton('Reject');
       await pressButton('Keep for review');
 
       expect(calls.length).toBe(1);
       expect(calls[0]).toMatchObject({ method: 'POST', url: '/api/pending/9/reject' });
-      expect(container.textContent).toContain(RECORD_FAILED);
+      expect(calls[0]!.body).toEqual({ keepImage: true });
+      expect(container.textContent).not.toContain('review record');
     });
 
     it('dismissing the prompt posts nothing and leaves the edit in place', async () => {
