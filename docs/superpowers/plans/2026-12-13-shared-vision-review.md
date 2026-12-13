@@ -1,5 +1,7 @@
 # Shared vision review Implementation Plan
 
+> **As built:** the build differs from this plan in places (migration numbers, extra routes, rulings); see the "As built" section at the end of the spec before following any task text.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** One record per vision call, per fill read and per decision for MR, IB and VR; a Vision review page with an accuracy summary for all three; VR's keep question and set-aside fills (#186, #122.e); account masking before any screenshot is stored; test samples pulled from production.
