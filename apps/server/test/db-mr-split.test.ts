@@ -108,7 +108,9 @@ describeIf('mr split migrations (db)', () => {
       await applyMigrations(db)
       const tables = (await rows(db, "SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()")).map((r) => String(r.name))
       for (const [from, to] of RENAMES) {
-        expect(tables).not.toContain(from)
+        // Migration 0052 creates the shared `vision_reviews` table, which has the old MR name again; it is not the renamed table.
+        if (from !== 'vision_reviews') expect(tables).not.toContain(from)
+        else expect((await rows(db, 'SHOW COLUMNS FROM vision_reviews')).map((r) => String(r.Field))).toContain('read_id')
         expect(tables).toContain(to)
       }
       expect(tables).toContain('mr_runs')

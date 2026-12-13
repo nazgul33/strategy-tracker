@@ -13,6 +13,7 @@ export interface DetectedValues {
 }
 
 // What was booked once the operator was done with the fill.
+// The old shape of the booked values (no order price); `FinalValues` in `vision-records-types.ts` is the one the shared records use, and R2/D2 remove this file.
 export interface FinalValues {
   side: string
   shares: number

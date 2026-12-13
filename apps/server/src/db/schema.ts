@@ -64,6 +64,10 @@ export const captures = mysqlTable('captures', {
   imageHash: varchar('image_hash', { length: 128 }).notNull(),
   status: mysqlEnum('status', ['pending', 'parsed', 'unparseable', 'duplicate', 'confirmed']).notNull().default('pending'),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+  // The vision call that produced it (null before calls were recorded), whether bands were applied to the stored image, and when it was marked as a test sample.
+  visionCallId: int('vision_call_id'),
+  masked: boolean('masked').notNull().default(false),
+  sampleMarkedAt: timestamp('sample_marked_at', { mode: 'string' }),
 }, (t) => ({
   runHashUnique: uniqueIndex('captures_run_hash_unique').on(t.runId, t.imageHash),
 }))
@@ -301,5 +305,6 @@ export * from './schema-ib-sim'
 export * from './schema-price-bars'
 export * from './schema-split-calendar'
 export * from './schema-run-splits'
+export * from './schema-vision'
 
 import { uniqueIndex } from 'drizzle-orm/mysql-core'
