@@ -1,5 +1,6 @@
 import type { HttpRepoSurface } from '../src/http/app'
 import type { CaptureImageInsert } from '../src/db/repos-vision'
+import type { VisionSampleRepo } from '../src/domain/vision-samples'
 import type { makeVisionRecordsFake } from './vision-records-fakes'
 
 /** A stored screenshot of the fakes: the bytes, the keep flag and when it was stored. */
@@ -51,5 +52,45 @@ export function makeVisionFakes(captureImages: FakeImage[], records: ReturnType<
     async keptIds(captureIds: number[]) { return new Set<number>(captureImages.filter((x) => x.keep && captureIds.includes(x.captureId)).map((x) => x.captureId)) },
     async existingIds(captureIds: number[]) { return new Set<number>(captureImages.filter((x) => captureIds.includes(x.captureId)).map((x) => x.captureId)) },
   } satisfies HttpRepoSurface['captureImageRepo']
-  return { captureImages, sampleMarked, captureImageRepo }
+  const visionSampleRepo: VisionSampleRepo = {
+    async imageOf(captureId) {
+      return captureImages.some((x) => x.captureId === captureId) ? { visionCallId: callOf(captureId)?.id ?? null, marked: sampleMarked.has(captureId) } : null
+    },
+    async mark(captureId, candidates, chosen) {
+      const image = captureImages.find((x) => x.captureId === captureId)
+      if (image) image.keep = true
+      sampleMarked.add(captureId)
+      for (const r of records.reads) if (candidates.includes(r.id)) r.sampleExpected = chosen.includes(r.id)
+    },
+    async unmark(captureId) {
+      if (!sampleMarked.delete(captureId)) return false
+      const call = callOf(captureId)
+      const shared = call !== undefined && [...sampleMarked].some((id) => callOf(id)?.id === call.id)
+      if (call !== undefined && !shared) for (const r of records.reads) if (r.visionCallId === call.id) r.sampleExpected = false
+      return true
+    },
+    async listMarked() {
+      return [...sampleMarked].sort((a, b) => a - b).flatMap((captureId) => {
+        const image = captureImages.find((x) => x.captureId === captureId)
+        if (!image) return []
+        const call = callOf(captureId)
+        return [{ captureId, mime: image.mime, byteLen: image.byteLen, masked: image.masked ?? false, markedAt: '2026-12-13 10:00:00', visionCallId: call?.id ?? null, calledAt: call?.calledAt ?? null }]
+      })
+    },
+    async maskImage(captureId, mask) {
+      const image = captureImages.find((x) => x.captureId === captureId)
+      if (!image) return { error: 'not-found' as const }
+      const out = await mask({ mime: image.mime, bytes: image.bytes })
+      if ('error' in out) return out
+      const call = callOf(captureId)
+      const copies = captureImages.filter((x) => x.captureId !== captureId && call !== undefined && callOf(x.captureId)?.id === call.id && x.mime === image.mime && x.bytes.equals(image.bytes))
+      for (const x of [image, ...copies]) {
+        x.bytes = Buffer.from(out.bytes)
+        x.byteLen = out.bytes.length
+        x.masked = true
+      }
+      return { ok: true as const }
+    },
+  }
+  return { captureImages, sampleMarked, captureImageRepo, visionSampleRepo }
 }

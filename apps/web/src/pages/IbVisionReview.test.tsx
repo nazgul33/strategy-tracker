@@ -115,9 +115,9 @@ describe('VisionReviewPage for IB', () => {
     const card = cards()[0]!;
     const run = Array.from(card.querySelectorAll('a')).find((a) => a.textContent === 'Run #7') as HTMLAnchorElement;
     expect(run.getAttribute('href')).toBe('#/ib/7');
-    const image = card.querySelector('a[href="/api/captures/3/image"]') as HTMLAnchorElement;
+    const image = card.querySelector('a[href="/api/captures/3/image?v=20480"]') as HTMLAnchorElement;
     expect(image.target).toBe('_blank');
-    expect(image.querySelector('img')!.getAttribute('src')).toBe('/api/captures/3/image');
+    expect(image.querySelector('img')!.getAttribute('src')).toBe('/api/captures/3/image?v=20480');
   });
 
   it('Delete calls the IB route and the entry goes', async () => {

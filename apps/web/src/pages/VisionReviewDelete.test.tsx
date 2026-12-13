@@ -112,7 +112,7 @@ describe('VisionReviewPage deletes', () => {
     const calls = await render([DELETE_OK(3), list]);
 
     await click('Delete');
-    expect(Array.from(cards()[1]!.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Delete']);
+    expect(Array.from(cards()[1]!.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Use as test sample', 'Delete']);
     expect(cards()[1]!.textContent).not.toContain('This cannot be undone');
 
     list.json = { entries: [entry(5, [REJECTED], 'SOXL')] };
@@ -122,7 +122,7 @@ describe('VisionReviewPage deletes', () => {
     expect(cards().length).toBe(1);
     expect(cards()[0]!.getAttribute('data-capture')).toBe('5');
     expect(cards()[0]!.querySelector('[data-fill="13"]')).toBeTruthy();
-    expect(Array.from(cards()[0]!.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Delete']);
+    expect(Array.from(cards()[0]!.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Use as test sample', 'Delete']);
   });
 
   it('shows a failed delete inside the armed entry, not at page level', async () => {
@@ -145,7 +145,7 @@ describe('VisionReviewPage deletes', () => {
     await click('Cancel');
 
     expect(container.querySelector('[role=alert]')).toBeNull();
-    expect(Array.from(cards()[0]!.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Delete']);
+    expect(Array.from(cards()[0]!.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Use as test sample', 'Delete']);
   });
 
   it('a reload that fails after a delete shows next to that entry', async () => {
@@ -204,7 +204,7 @@ describe('VisionReviewPage deletes', () => {
     expect(found.length).toBe(1);
     expect(cards().some((c) => c.contains(found[0]!))).toBe(false);
     expect(found[0]!.textContent).toBe(lookup('en', 'visionReviewErr.server', { code: 'list-down' }));
-    expect(Array.from(cards()[0]!.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Delete']);
+    expect(Array.from(cards()[0]!.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Use as test sample', 'Delete']);
   });
 
   it('a failed delete whose entry is gone from the reloaded list shows at page level', async () => {

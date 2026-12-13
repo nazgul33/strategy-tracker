@@ -61,6 +61,9 @@ export function makeVisionRecordsFake(captureRuns: Map<number, number> = new Map
     async listForCaptures(ids) {
       return reads.filter((r) => r.captureId !== null && ids.includes(r.captureId)).sort((a, b) => a.id - b.id).map((r) => ({ ...r }))
     },
+    async listForCall(visionCallId) {
+      return reads.filter((r) => r.visionCallId === visionCallId).sort((a, b) => a.id - b.id).map((r) => ({ ...r }))
+    },
     async listSetAside(runId, today) {
       const newest = new Map<number, number>()
       for (const r of reads) if (r.captureId !== null) newest.set(r.captureId, Math.max(newest.get(r.captureId) ?? 0, r.visionCallId))

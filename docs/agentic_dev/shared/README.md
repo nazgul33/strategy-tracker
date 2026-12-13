@@ -24,6 +24,7 @@ Scope: what every strategy uses; the topics are listed below.
 | [capture-masking.md](capture-masking.md) | Masking before storing: the Telegram mask call on the lane before a photo is parked, the web read's boxes, `not-checked`, the `maskScreenshots` switch, the `mask` call record | `apps/server/src/wire/capture-mask.ts` |
 | [capture-upload.md](capture-upload.md) | `POST /api/captures` and the upload popup. | `apps/server/src/http/routes/captures.ts` |
 | [vision-review.md](vision-review.md) | The Vision review page and entry card MR and IB share, the one set of list and delete routes and the entry shape, the screenshot route | `apps/web/src/pages/VisionReview.tsx` |
+| [vision-samples.md](vision-samples.md) | Test samples: the popup with its warning and drawing tool, marking, masking by hand (copies of the screenshot too), the list the pull reads, how a sample reaches the repository | `apps/server/src/http/routes/vision-samples.ts` |
 | [vision-records.md](vision-records.md) | The shared `vision_calls`, `capture_reads` and `vision_reviews` tables, the capture columns they add, their repositories and what migration 0052 moved into them. | `apps/server/src/db/schema-vision.ts` |
 | [notices.md](notices.md) | `broadcastNotice`, the `notifications` table, the global feed route and the System notices panel | `apps/server/src/wire/broadcast.ts` |
 | [prices-and-closes.md](prices-and-closes.md) | `price_history`, the last-close fetch, the bar cache and `bar_coverage`, the price provider's limits | `apps/server/src/pipeline/close.ts` |

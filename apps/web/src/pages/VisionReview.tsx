@@ -121,6 +121,7 @@ export function VisionReviewPage({ source, runHref }: VisionReviewProps) {
           error={entryError(entry.captureId)}
           onDelete={() => void remove(entry.captureId)}
           onCancel={() => cancel(entry.captureId)}
+          onSampleChanged={() => void reload()}
         />
       ))}
     </div>

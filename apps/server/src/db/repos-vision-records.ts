@@ -96,6 +96,10 @@ export function getVisionRecordRepos(db: Db) {
       const rows = await db.select().from(s.captureReads).where(inArray(s.captureReads.captureId, ids)).orderBy(s.captureReads.id)
       return rows.map(readFromRow)
     },
+    async listForCall(visionCallId) {
+      const rows = await db.select().from(s.captureReads).where(eq(s.captureReads.visionCallId, visionCallId)).orderBy(s.captureReads.id)
+      return rows.map(readFromRow)
+    },
     async listSetAside(runId, today) {
       const rows = await db.select({ read: s.captureReads }).from(s.captureReads)
         .innerJoin(s.captures, eq(s.captures.id, s.captureReads.captureId))

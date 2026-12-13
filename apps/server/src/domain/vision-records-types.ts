@@ -115,6 +115,8 @@ export interface CaptureReadRepo {
   forPending(strategy: PendingStrategy, ids: number[]): Promise<Map<number, CaptureReadRow>>
   /** Ascending id. */
   listForCaptures(ids: number[]): Promise<CaptureReadRow[]>
+  /** Every read of one call (any capture, or none), ascending id. */
+  listForCall(visionCallId: number): Promise<CaptureReadRow[]>
   /** The run's set-aside reads whose day has not passed (`setAsideUntil >= today`), of each capture only those of its newest call; ascending id. */
   listSetAside(runId: number, today: ISODate): Promise<CaptureReadRow[]>
   /** Whether `listSetAside` would list a read of this capture: a `set-aside` read of its newest call whose day has not passed. */

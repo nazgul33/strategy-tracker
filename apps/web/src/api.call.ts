@@ -45,6 +45,11 @@ export type ApiErrorCode =
   | 'image-too-large'
   | 'capture-failed'
   | 'vision-not-configured'
+  // test-sample routes (/api/vision-reviews/:id/sample, /mask)
+  | 'sample-marked'
+  | 'invalid-reads'
+  | 'invalid-rects'
+  | 'undecodable'
   // VR routes (/api/vr)
   | 'vr-name-taken'
   | 'vr-negative-shares'

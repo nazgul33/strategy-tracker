@@ -44,7 +44,7 @@ Rules for the tree:
 
 - Root: `package.json` (Bun workspaces `packages/*` and `apps/*`; `test` and `typecheck` scripts), `README.md` (the owner's document), `AGENTS.md`.
 - `Dockerfile`, `docker-compose.yml`: the container image and its compose file; `prod_helpers/`: scripts that build, push and run the production container.
-- `resources/trade_images/`: sample broker screenshots (`resources/trade_images/mpop/`; `resources/trade_images/mpop/stop/` holds stop-order samples).
+- `resources/trade_images/`: sample broker screenshots (`resources/trade_images/mpop/`; `resources/trade_images/mpop/stop/` holds stop-order samples; `resources/trade_images/samples/` holds the samples pulled from production; `resources/trade_images/expected.json` is the expected table of all of them).
 - `docs/agentic_dev/`: the agent docs (see "Agent docs"). `docs/superpowers/`: the design record (`docs/superpowers/specs/`, `docs/superpowers/plans/`, `docs/superpowers/followups/`, `docs/superpowers/decisions/`).
 - `packages/`: libraries that never import `apps/`; each has its source (`packages/*/src`), its tests (`packages/*/test`), a package.json and a tsconfig.json.
   - `packages/core/`: money in bigint myriadths, mean reversion's bucket, run state and order types and their fill arithmetic, plus `ISODate` and `DomainError`, which every strategy uses.

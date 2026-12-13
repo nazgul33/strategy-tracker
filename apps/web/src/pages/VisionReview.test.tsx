@@ -98,10 +98,15 @@ describe('VisionReviewPage', () => {
     expect(first.querySelector('[data-row=detected][data-fill="12"]')).toBeTruthy();
     expect(cards()[1]!.textContent).toContain('SOXL');
 
-    const link = first.querySelector('a[href="/api/captures/3/image"]') as HTMLAnchorElement;
+    const link = first.querySelector('a[href="/api/captures/3/image?v=20480"]') as HTMLAnchorElement;
     expect(link.target).toBe('_blank');
     expect(link.rel).toContain('noreferrer');
-    expect(link.querySelector('img')!.getAttribute('src')).toBe('/api/captures/3/image');
+    expect(link.querySelector('img')!.getAttribute('src')).toBe('/api/captures/3/image?v=20480');
+  });
+
+  it('the card asks for the picture under its size, so a picture replaced by hand shows at once', async () => {
+    await render([entry(3, [EDITED])]);
+    expect(cards()[0]!.querySelector('img')!.getAttribute('src')).toBe('/api/captures/3/image?v=20480');
   });
 
   it('marks the fields that differ and shows both detected and corrected values', async () => {
@@ -255,7 +260,7 @@ describe('VisionReviewPage', () => {
     expect(calls.length).toBe(0);
     expect(cards().length).toBe(1);
     expect(cards()[0]!.textContent).not.toContain('This cannot be undone');
-    expect(Array.from(cards()[0]!.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Delete']);
+    expect(Array.from(cards()[0]!.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Use as test sample', 'Delete']);
   });
 
   it('a failed initial load shows once at page level', async () => {

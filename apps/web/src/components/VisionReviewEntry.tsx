@@ -4,6 +4,7 @@ import { useStamp } from '../displayZone';
 import { centsUsd, isoDate, priceUsd } from '../format';
 import { useT } from '../i18n';
 import { ScreenshotLink } from './ScreenshotLink';
+import { VisionSamplePopup } from './VisionSamplePopup';
 import { Badge, Button, Card, ErrorNote, TableWrap, Td, Th } from './ui';
 
 const FIELDS = ['side', 'shares', 'filledOn', 'price', 'fee'] as const satisfies readonly (keyof DetectedDto)[];
@@ -129,6 +130,7 @@ export function VisionReviewEntry({
   deleteDisabled = false,
   error = null,
   onCancel,
+  onSampleChanged,
 }: {
   entry: VisionReviewEntryDto;
   runHref: string;
@@ -137,11 +139,14 @@ export function VisionReviewEntry({
   deleteDisabled?: boolean;
   error?: string | null;
   onCancel?: () => void;
+  /** The test-sample popup changed the screenshot's picture or mark: the page reads its list again. */
+  onSampleChanged?: () => void;
 }) {
   const t = useT();
   const stamp = useStamp();
   const [armed, setArmed] = useState(false);
   const [refocusDelete, setRefocusDelete] = useState(false);
+  const [sampleOpen, setSampleOpen] = useState(false);
   const arm = () => {
     setRefocusDelete(false);
     setArmed(true);
@@ -168,9 +173,12 @@ export function VisionReviewEntry({
           <span className="text-xs tabular-nums text-muted-foreground">{stamp(entry.createdAt)}</span>
           <span className="text-xs tabular-nums text-muted-foreground">{Math.max(1, Math.round(entry.byteLen / 1024))} KB</span>
           {!armed && (
-            <Button className="ml-auto" variant="danger" autoFocus={refocusDelete} onClick={arm}>
-              {t('visionReviewDelete')}
-            </Button>
+            <div className="ml-auto flex gap-2">
+              <Button onClick={() => setSampleOpen(true)}>{t('visionSampleUse')}</Button>
+              <Button variant="danger" autoFocus={refocusDelete} onClick={arm}>
+                {t('visionReviewDelete')}
+              </Button>
+            </div>
           )}
         </div>
         <div data-testid="call-info" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -203,7 +211,7 @@ export function VisionReviewEntry({
         )}
         <div className="grid gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
           <div className="max-h-80 overflow-auto rounded border border-border bg-background">
-            <ScreenshotLink captureId={entry.captureId} imgClassName="w-full" />
+            <ScreenshotLink captureId={entry.captureId} imgClassName="w-full" version={entry.byteLen} />
           </div>
           <TableWrap>
             <thead>
@@ -225,6 +233,9 @@ export function VisionReviewEntry({
           </TableWrap>
         </div>
       </div>
+      {sampleOpen && (
+        <VisionSamplePopup captureId={entry.captureId} onClose={() => setSampleOpen(false)} onChanged={() => onSampleChanged?.()} />
+      )}
     </Card>
   );
 }

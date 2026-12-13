@@ -52,6 +52,40 @@ export interface VisionReviewEntryDto {
   sampleMarked: boolean;
 }
 
+/** What became of a read: a waiting row, or why it did not (`GET /api/vision-reviews/:id/sample-reads`). */
+export type VisionReadDisposition = 'row' | 'duplicate' | 'copy' | 'conflict' | 'set-aside' | 'other-ticker' | 'invalid';
+
+/** One read of the call behind a kept screenshot, with its latest decision, for the test-sample popup. Prices are myriadths as decimal strings. */
+export interface VisionSampleReadDto {
+  id: number;
+  disposition: VisionReadDisposition;
+  /** The latest decision; null when none was made. */
+  outcome: 'confirmed' | 'rejected' | null;
+  /** Ticked when the screenshot was marked before. */
+  sampleExpected: boolean;
+  side: 'buy' | 'sell';
+  ticker: string;
+  shares: number;
+  price: string;
+  filledOn: string | null;
+  fee: number | null;
+  orderType: string | null;
+  orderPrice: string | null;
+  orderedShares: number | null;
+  orderTime: string | null;
+  /** The booked values of a confirmed read. */
+  final: { side: 'buy' | 'sell'; shares: number; price: string; filledOn: string; fee: number } | null;
+}
+
+export interface VisionSampleReadsDto {
+  /** The screenshot is marked as a test sample. */
+  marked: boolean;
+  reads: VisionSampleReadDto[];
+}
+
+/** A rectangle in image pixels: x, y (top left), width, height. */
+export type MaskRectDto = [x: number, y: number, w: number, h: number];
+
 export type VisionFailedOutcome = 'empty' | 'unparseable' | 'incompatible' | 'http' | 'timeout';
 export type VisionEditedField = 'side' | 'shares' | 'price' | 'date' | 'fee' | 'orderPrice';
 

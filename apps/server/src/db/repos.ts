@@ -10,6 +10,7 @@ import { getSplitCalendarRepos } from './repos-split-calendar'
 import { getRunSplitRepos } from './repos-run-splits'
 import { getVisionRepos } from './repos-vision'
 import { getVisionRecordRepos } from './repos-vision-records'
+import { getVisionSampleRepos } from './repos-vision-samples'
 import { getVisionSummaryRepos } from './repos-vision-summary'
 import { getVrRepos } from './repos-vr'
 import { getIbRepos } from './repos-ib'
@@ -209,5 +210,5 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
   }
   const simRepo = getSimRepo(db)
   const { priceHistoryRepo, barCoverageRepo } = getBarRepos(db, { onDailyChanged: opts.onDailyChanged })
-  return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, ...getPriceSplitRepos(db), ...getPriceBarRepos(db), ...getSplitCalendarRepos(db), ...getRunSplitRepos(db), pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVisionRecordRepos(db), ...getVisionSummaryRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getIbSimRepos(db), ...getCaptureChoiceRepos(db) }
+  return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, ...getPriceSplitRepos(db), ...getPriceBarRepos(db), ...getSplitCalendarRepos(db), ...getRunSplitRepos(db), pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVisionRecordRepos(db), ...getVisionSampleRepos(db), ...getVisionSummaryRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getIbSimRepos(db), ...getCaptureChoiceRepos(db) }
 }
