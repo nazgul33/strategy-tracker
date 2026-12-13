@@ -73,6 +73,32 @@ describe('the read\'s private boxes are applied before a screenshot is stored', 
     expect(s.records.calls.map((c) => c.imageHash)).toEqual([s.captures[0]!.imageHash, s.captures[0]!.imageHash])
   })
 
+  test('a re-read onto a reused capture whose image was dropped sets masked from the new image; a kept image keeps its flag', async () => {
+    const s = setup([ACCOUNT])
+    const original = await grey('png')
+    await s.upload(original)
+    expect(s.captures.map((c) => c.masked)).toEqual([true])
+    // the decision is made and the stored image dropped: the next read takes the capture again
+    for (const p of s.pending) p.status = 'rejected'
+    s.vision.state.priv = []
+    s.stored.length = 0
+    await s.upload(original)
+    expect(s.captures).toHaveLength(1)
+    expect(s.stored).toHaveLength(1)
+    expect(s.captures.map((c) => c.masked)).toEqual([false])
+  })
+
+  test('a re-read whose image bytes are not written (the first bytes win) leaves masked as it was', async () => {
+    const s = setup([ACCOUNT])
+    const original = await grey('png')
+    await s.upload(original)
+    for (const p of s.pending) p.status = 'rejected'
+    s.vision.state.priv = []
+    s.repos.captureImageRepo.insertIgnore = async () => false
+    await s.upload(original)
+    expect(s.captures.map((c) => c.masked)).toEqual([true])
+  })
+
   test('a hash the caller computed from what arrived is the one every record carries', async () => {
     const s = setup([ACCOUNT])
     await s.upload(await grey('png'), { arrivedMasked: false, imageHash: 'f'.repeat(64) })

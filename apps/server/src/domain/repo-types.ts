@@ -55,6 +55,8 @@ export interface CaptureRepo {
   /** `visionCallId`: a capture read again is the product of the newest call. */
   setStatus(id: number, status: 'parsed' | 'unparseable', visionCallId?: number): Promise<void>
   insert(c: NewCapture): Promise<{ inserted: boolean; id?: number }>
+  /** A new image was stored for a capture that already existed: its flag follows the stored image. */
+  setMasked(id: number, masked: boolean): Promise<void>
 }
 
 export interface LedgerRow { id: number; runId: number; ts: string; kind: string; amountCents: number; ref: string | null }

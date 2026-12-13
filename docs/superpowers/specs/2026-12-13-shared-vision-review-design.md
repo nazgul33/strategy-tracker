@@ -143,10 +143,10 @@ Left to the builder: the image library (within 3's rule), the mask call's prompt
 Where the build differs from the text above:
 - Migrations are 0052 (create the tables and move the data), 0053 (`vision_calls.invalid`, the count of rows validation refused per call), 0054 (`capture_choices.masked` and `image_hash`) and 0055 (drop the old columns and tables); one release applies all four.
 - Routes beyond the text: `GET /api/vision-reviews/:captureId/sample-reads` (the reads of a screenshot for the sample popup); the summary route takes `days=7|30|90|all` besides `from` and `to`. `GET /api/vision-reviews` needs `?strategy=`; `/api/ib/vision-reviews` is gone.
-- A model answer of `private: null` means "no privacy answer" (the photo is refused, not kept); an `invalid` or `copy` disposition is reserved and never written.
+- A model answer of `private: null` means "no privacy answer" (the photo is refused, not kept); an `invalid` disposition is reserved and never written (VR writes `copy`, counted as dropped as duplicates).
 - The image hash of a capture, a read call and a mask call is of the bytes that arrived, before masking (the model's boxes vary, so a hash of the masked image would not catch a resend); on Telegram it is kept in `capture_choices.image_hash`.
 - A date typed over a missing read date is not an edit; the summary counts "date not read" and "fee not read" apart from edits. `fee_overridden` is true when the owner's fee differs from the read fee.
 - Set-aside fallbacks (the spec leaves them open): no spanning cycle uses the newest cycle's end; no cycle uses today plus 13 days.
 - A manual black-box mask also replaces the sibling copies of the same screenshot (MR per-run copies).
-- A pulled sample's `today` is the UTC day of its call.
+- A pulled sample's `today` is the New York day of its call.
 - MR's confirm is not one transaction end to end: the order flip, the decision and the keep are.

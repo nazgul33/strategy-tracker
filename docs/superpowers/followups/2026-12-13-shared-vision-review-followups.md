@@ -20,12 +20,11 @@ Spec `docs/superpowers/specs/2026-12-13-shared-vision-review-design.md` (see its
 - MR booking is not one transaction: only the order flip, the decision and the keep are. A crash after the flip leaves the row confirmed with its decision and no fill (see the R2 section).
 - Expired set-aside images are released only at start-up or at the next decision of their capture (see V1).
 - The mask call costs a whole read per photo, and a mask job waits behind a read of its chat in flight.
-- The `invalid` and `copy` dispositions are reserved: fills that fail validation are dropped inside `extractFills`, and the MR and IB matchers have no copy case. `vision_calls.invalid` counts the refusals per call.
+- The `invalid` disposition is reserved: fills that fail validation are dropped inside `extractFills`, and `vision_calls.invalid` counts the refusals per call. VR writes `copy` (`vrIntakeReads`); the MR and IB matchers have no copy case.
 - The intake `call` and `recordCall` are optional parameters (so older tests stay unchanged); production always passes them.
 - A confirmed decision with no booked values (old data) is skipped by the summary; the mask line counts every mask call of the period for all strategies (mask calls have no strategy).
 - An inverted model box is dropped, not masked; animated GIFs keep their first frame; re-encoding drops all metadata.
-- A pulled sample's `today` is the UTC day of its call; it only moves the model's 45-day window.
-- The summary window's `from` comes from the browser's clock.
+- A pulled sample's `today` is the New York day of its call; it only moves the model's 45-day window.
 - Old `vision_reviews` name reuse: a DB test that lists tables and expects the pre-0015 name absent needs the exemption.
 
 ## Korean texts for the owner's review
@@ -132,7 +131,6 @@ Web (`apps/web/src/i18n/ko.json`):
 ## R2 (decisions, image rule, routes)
 - Thread a transaction through MR's booking repos (`bucketRepo.saveState`, `fillRepo.insert`, `ledgerRepo.insert`, the order flip), as IB's `store` callback does, so the MR confirm is one transaction end to end; today only the flip, the decision and the keep are (a crash after the flip leaves the row confirmed with its decision and no fill).
 - `applyCorrection` rebooks the fill before its flip-and-decisions transaction (see the known limit in `docs/agentic_dev/strategies/mr/capture-confirm.md`); building the decisions before the rebook would leave only a database failure in the window.
-- The card (`VisionReviewEntry.tsx`, `changedFields`) still marks a null read date as changed when another field made the fill edited; align it with the server's rule in P1.
 - Decisions moved by migration 0052 keep the old `fee_overridden` meaning (any `feeCents`, null included); the P1 summary may accept that or read them as before.
 
 ## V1 (VR reads, decisions, keep question, set-aside fills)

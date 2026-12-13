@@ -23,13 +23,14 @@ const FIELD_LABEL: Record<Field, string> = {
 // booked values that were never compared with anything. The fee is the other exception: the
 // system derives it when vision read none, so a differing fee is a change only when the
 // operator supplied one (`feeOverridden`). Checking `edited` instead would highlight the
-// derived fee again whenever any other field was corrected.
+// derived fee again whenever any other field was corrected. The date is the third: one typed over a
+// read with no date is not a change (the shared "edited" rule), even in an edited fill.
 function changedFields(fill: VisionReviewFillDto): ReadonlySet<Field> {
   if (!fill.final) return new Set();
   const { detected, final } = fill;
   return new Set(
     FIELDS.filter(
-      (f) => detected[f] !== final[f] && (f !== 'fee' || fill.feeOverridden) && (detected[f] !== null || fill.edited),
+      (f) => detected[f] !== final[f] && (f !== 'fee' || fill.feeOverridden) && (f !== 'filledOn' || detected.filledOn !== null) && (detected[f] !== null || fill.edited),
     ),
   );
 }

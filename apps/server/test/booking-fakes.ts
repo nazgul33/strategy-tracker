@@ -153,6 +153,7 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
       return c ? { id: c.id, status: c.status } : null
     },
     async setStatus(id: number, status: 'parsed' | 'unparseable', visionCallId?: number) { const c = captures.find((x) => x.id === id); if (c) { c.status = status; if (visionCallId !== undefined) c.visionCallId = visionCallId } },
+    async setMasked(id: number, masked: boolean) { const c = captures.find((x) => x.id === id); if (c) c.masked = masked },
     async insert(c: NewCapture) {
       const dup = captures.some((x) => x.runId === c.runId && x.imageHash === c.imageHash)
       if (dup) return { inserted: false }

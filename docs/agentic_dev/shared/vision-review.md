@@ -23,7 +23,7 @@ One card per kept screenshot: the ticker, a link "Run #{id}" to `runHref`, the t
 - Tests: `apps/web/src/components/VisionReviewEntry.test.tsx`, `apps/web/src/pages/VisionReviewSample.test.tsx`
 
 ## Which fields are marked changed
-A rejected fill has no marks. For a confirmed fill a field is marked (highlighted, with a "changed" pencil) when its read value differs from the booked one and either the read value is present or the fill is `edited`: a field the read left empty is marked only for an edited fill, so a fill that arrived with no date and was confirmed as it stands shows no mark. The fee is marked only when `feeOverridden` (the owner typed or cleared it): a fee the app derived because vision read none is not a change, whatever else was edited.
+A rejected fill has no marks. For a confirmed fill a field is marked (highlighted, with a "changed" pencil) when its read value differs from the booked one and either the read value is present or the fill is `edited`: a field the read left empty is marked only for an edited fill, so a fill that arrived with no date and was confirmed as it stands shows no mark. The date is the exception: a date over a read with no date is never marked, edited fill or not (the [one "edited" rule](vision-records.md#the-one-edited-rule)). The fee is marked only when `feeOverridden` (the owner typed or cleared it): a fee the app derived because vision read none is not a change, whatever else was edited.
 - Code: `apps/web/src/components/VisionReviewEntry.tsx` (`changedFields`)
 
 ## The "auto" fee tag

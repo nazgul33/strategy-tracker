@@ -132,7 +132,7 @@ describe('VisionReviewPage', () => {
     expect(card.textContent).toContain('Edited');
   });
 
-  it('shows an em dash for a side, qty, price and date vision missed, and marks them changed', async () => {
+  it('shows an em dash for a side, qty, price and date vision missed, and marks all but the date changed', async () => {
     const missed: VisionReviewFillDto = {
       id: 16,
       outcome: 'confirmed',
@@ -146,11 +146,13 @@ describe('VisionReviewPage', () => {
     const detected = rowOf(card, 16, 'detected');
     const final = rowOf(card, 16, 'final');
 
-    for (const field of ['side', 'shares', 'price', 'filledOn']) {
-      expect(cell(detected, field).textContent).toBe('—');
+    for (const field of ['side', 'shares', 'price', 'filledOn']) expect(cell(detected, field).textContent).toBe('—');
+    for (const field of ['side', 'shares', 'price']) {
       expect(cell(detected, field).dataset.changed).toBe('true');
       expect(cell(final, field).dataset.changed).toBe('true');
     }
+    expect(cell(detected, 'filledOn').dataset.changed).toBeUndefined();
+    expect(cell(final, 'filledOn').dataset.changed).toBeUndefined();
     expect(cell(detected, 'fee').textContent).toBe('$1.00');
     expect(cell(final, 'side').textContent).toBe('Buy');
     expect(cell(final, 'shares').textContent).toBe('10');

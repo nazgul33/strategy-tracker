@@ -153,10 +153,10 @@ describe('VisionReviewEntry marks only what the owner changed', () => {
     expect(readValue(16, 'filledOn')).toBe('—');
   });
 
-  it('an edited undated fill marks the changed price and the date it had no read value for', () => {
+  it('an edited undated fill marks the changed price, not the date it had no read value for', () => {
     render([UNDATED_EDITED]);
     expect(badge(17)).toContain('Edited');
-    expect(marked(17)).toEqual(['filledOn', 'price']);
+    expect(marked(17)).toEqual(['price']);
     expect(readValue(17, 'filledOn')).toBe('—');
   });
 

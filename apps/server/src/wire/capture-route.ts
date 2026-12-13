@@ -172,10 +172,20 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
       return;
     }
     const stored = kept.image;
-    // A capture of this image notes that a band was applied to it, in the statement that creates it.
-    const repos: CaptureRouteRepos = kept.masked
-      ? { ...deps.repos, captureRepo: { ...deps.repos.captureRepo, insert: (c) => deps.repos.captureRepo.insert({ ...c, masked: true }) } }
-      : deps.repos;
+    // A capture of this image notes that a band was applied to it, in the statement that creates it; when bytes are written for a capture that already exists, its flag follows them (a repeat that keeps the first bytes leaves it).
+    const { captureRepo, captureImageRepo } = deps.repos;
+    const repos: CaptureRouteRepos = {
+      ...deps.repos,
+      captureRepo: kept.masked ? { ...captureRepo, insert: (c) => captureRepo.insert({ ...c, masked: true }) } : captureRepo,
+      captureImageRepo: {
+        ...captureImageRepo,
+        insertIgnore: async (row) => {
+          const written = await captureImageRepo.insertIgnore(row);
+          if (written) await captureRepo.setMasked(row.captureId, kept.masked);
+          return written;
+        },
+      },
+    };
     const positions = new Map<RawFill, number>(extract.fills.map((f, i) => [f, i]));
     const positionOf = (f: RawFill): number => {
       const at = positions.get(f);

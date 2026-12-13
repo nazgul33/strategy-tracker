@@ -168,6 +168,9 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
     async setStatus(id: number, status: 'parsed' | 'unparseable', visionCallId?: number): Promise<void> {
       await db.update(s.captures).set(visionCallId === undefined ? { status } : { status, visionCallId }).where(eq(s.captures.id, id))
     },
+    async setMasked(id: number, masked: boolean): Promise<void> {
+      await db.update(s.captures).set({ masked }).where(eq(s.captures.id, id))
+    },
     async insert(c: NewCapture): Promise<{ inserted: boolean; id?: number }> {
       try {
         const [res] = await db.insert(s.captures).values(c)

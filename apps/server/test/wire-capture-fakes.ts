@@ -109,6 +109,10 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
         if (visionCallId !== undefined) c.visionCallId = visionCallId;
       }
     },
+    setMasked: async (id: number, masked: boolean) => {
+      const c = captures.find((x) => x.id === id);
+      if (c) c.masked = masked;
+    },
     insert: async (c: NewCapture) => {
       if (captures.some((x) => x.runId === c.runId && x.imageHash === c.imageHash)) return { inserted: false as const };
       captures.push({ ...c, id: captures.length + 1 });
