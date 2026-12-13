@@ -1,4 +1,5 @@
 import type { ISODate } from '@st/core'
+import type { IntakeReads } from '../vision-records-types'
 import type { IbClosing, NewIbFill } from './repo-types-fills'
 
 export type IbPendingStatus = 'pending' | 'confirmed' | 'rejected'
@@ -29,8 +30,11 @@ export interface IbPendingRepo {
   listForRun(runId: number, status?: IbPendingStatus): Promise<IbPendingRow[]>
   /** Null for a row of another run. */
   get(runId: number, id: number): Promise<IbPendingRow | null>
-  /** One transaction; the new ids in the order given, none (and nothing written) for an empty list. */
-  insertMany(rows: NewIbPending[]): Promise<number[]>
+  /**
+   * One transaction; the new ids in the order given, none (and nothing written) for an empty list and no reads. The reads of the intake are written in it:
+   * `reads.ofRows[i]` linked to the i-th row, `reads.others` as they are; a read that fails leaves no row.
+   */
+  insertMany(rows: NewIbPending[], reads?: IntakeReads): Promise<number[]>
   /** Only a row of this run that is still pending; false (nothing written) otherwise. */
   update(runId: number, id: number, patch: IbPendingPatch): Promise<boolean>
   /**

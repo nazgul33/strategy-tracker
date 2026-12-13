@@ -90,7 +90,7 @@ async function main(): Promise<void> {
     await runVisionReview(ctx, { reviewRowCount: async (id) => (await repos.visionReviewRepo.listForCaptures([id])).length })
 
     // ---- web screenshot upload (pinned, by strategy, duplicate across bot and web), then the deterministic sim
-    await checkWebUpload(ctx, TODAY)
+    await checkWebUpload(ctx, TODAY, db.$client)
     await checkDeterministicSim(ctx, repos.simRepo)
     const seeded = seedingRepos(db, repos) // closes are seeded through the tests' writer, as `getRepos` has none
     await checkVr(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, seeded.priceHistoryRepo)), sent) // Value Rebalancing: closes stored as main.ts does

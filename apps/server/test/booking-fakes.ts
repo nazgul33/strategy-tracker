@@ -8,6 +8,8 @@ import type { UnfrozenPendingRow, VisionReviewInsert, VisionReviewRow } from '..
 import { fakeCorrectionRepo } from './fake-corrections'
 import { makeRunSplitFake, runWriteOver } from './run-split-fakes'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
+import { fakeInsertMany } from './intake-reads-fake'
+import type { makeVisionRecordsFake } from './vision-records-fakes'
 
 // A pending row without a vision snapshot: the legacy shape (detectedAt null).
 export const NO_SNAPSHOT = { detectedSide: null, detectedShares: null, detectedPrice: null, detectedFilledOn: null, detectedFee: null, detectedAt: null } as const
@@ -53,7 +55,8 @@ export function rehydrate(raw: any): RunState {
   }
 }
 
-export function fakeRepos() {
+/** `records`: the fake vision records an intake's reads are written to (without them the reads are not kept). */
+export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
   const runs = new Map<number, RunRow>()
   const orders: OrderRecord[] = []
   const fills: FillRow[] = []
@@ -126,8 +129,10 @@ export function fakeRepos() {
       for (const f of fills) if (f.runId === runId && fillIds.includes(f.id)) f.bucketIdx = bucketIdx
     },
   }
+  const insertPending = async (p: NewPending) => { const id = pendingSeq++; pending.push({ id, createdAt: FAKE_CREATED_AT, ...p }); return id }
   const pendingRepo = {
-    async insert(p: NewPending) { const id = pendingSeq++; pending.push({ id, createdAt: FAKE_CREATED_AT, ...p }); return id },
+    insert: insertPending,
+    insertMany: fakeInsertMany('mr', (p: NewPending): Promise<number> => pendingRepo.insert(p), records), // through the object: a test that replaces insert is seen,
     async listPending() { return pending.filter((p) => p.status === 'pending') },
     async hasLiveForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'pending') },
     async hasConfirmedForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'confirmed') },
@@ -145,7 +150,7 @@ export function fakeRepos() {
       const c = captures.find((x) => x.runId === runId && x.imageHash === hash)
       return c ? { id: c.id, status: c.status } : null
     },
-    async setStatus(id: number, status: 'parsed' | 'unparseable') { const c = captures.find((x) => x.id === id); if (c) c.status = status },
+    async setStatus(id: number, status: 'parsed' | 'unparseable', visionCallId?: number) { const c = captures.find((x) => x.id === id); if (c) { c.status = status; if (visionCallId !== undefined) c.visionCallId = visionCallId } },
     async insert(c: NewCapture) {
       const dup = captures.some((x) => x.runId === c.runId && x.imageHash === c.imageHash)
       if (dup) return { inserted: false }

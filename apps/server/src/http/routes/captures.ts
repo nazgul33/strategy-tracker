@@ -60,8 +60,8 @@ export function capturesRouter(deps: HttpDeps): Hono {
     try {
       await deps.routeCapture(
         upload.pinnedRunId === null
-          ? { image, pinnedRunId: null, strategy: upload.strategy }
-          : { image, pinnedRunId: upload.pinnedRunId },
+          ? { image, pinnedRunId: null, strategy: upload.strategy, source: 'web' }
+          : { image, pinnedRunId: upload.pinnedRunId, source: 'web' },
         async (e) => { events.push(e) },
       )
     } catch (e) {

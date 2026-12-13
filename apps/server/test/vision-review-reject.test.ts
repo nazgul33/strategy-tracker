@@ -13,6 +13,7 @@ import { makeChoiceFakes } from './capture-choice-fakes'
 import { makePriceSplitFake } from './day-fakes'
 import { TODAY, setup } from './vision-review-fixture'
 import { staticVision } from './wire-capture-fakes'
+import { makeVisionRecordsFake } from './vision-records-fakes'
 
 describe('rejectPendingFill', () => {
   test('resolves null for a missing or already handled row and writes nothing', async () => {
@@ -50,7 +51,7 @@ describe('Telegram reject', () => {
   async function telegram() {
     const s = await setup(2)
     const sent: string[] = []
-    const repos = { ...s.f.repos, captureChoiceRepo: makeChoiceFakes().captureChoiceRepo, ...makeVrFakes({ otherRuns: () => [...s.f._stores.runs.values()] }).repos, ...makeIbFakes().repos, priceSplitRepo: makePriceSplitFake([]).priceSplitRepo, priceHistoryRepo: { listForTicker: async () => [] }, pendingRepo: { ...s.f.repos.pendingRepo, get: async (id: number) => s.f._stores.pending.find((p: any) => p.id === id) ?? null } }
+    const repos = { ...s.f.repos, captureChoiceRepo: makeChoiceFakes().captureChoiceRepo, ...makeVrFakes({ otherRuns: () => [...s.f._stores.runs.values()] }).repos, ...makeIbFakes().repos, ...makeVisionRecordsFake(), priceSplitRepo: makePriceSplitFake([]).priceSplitRepo, priceHistoryRepo: { listForTicker: async () => [] }, pendingRepo: { ...s.f.repos.pendingRepo, get: async (id: number) => s.f._stores.pending.find((p: any) => p.id === id) ?? null } }
     const handlers = makeCaptureHandlers({
       lane: makeInlineLane(),
       repos, getVision: staticVision({ baseUrl: 'http://x', model: 'm', apiKey: 'k' }),

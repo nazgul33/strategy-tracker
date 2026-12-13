@@ -14,6 +14,8 @@ import { makeIbFakes } from './ib-fakes';
 import { makeChoiceFakes } from './capture-choice-fakes';
 import { makePriceSplitFake } from './day-fakes';
 import { makeRunSplitFake, runWriteOver } from './run-split-fakes';
+import { fakeInsertMany } from './intake-reads-fake';
+import { makeVisionRecordsFake } from './vision-records-fakes';
 import type { Expect, IsNever, ArityMismatches } from './type-assert';
 
 // ---------- capture handlers ----------
@@ -75,11 +77,14 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
     },
     listForRun: async (runId: number) => fills.filter((x) => x.runId === runId),
   };
+  const records = makeVisionRecordsFake();
+  const insertPending = async (row: NewPending) => {
+    pending.push({ ...row, id: pendingId, status: 'pending', createdAt: '' });
+    return pendingId++;
+  };
   const pendingRepo = {
-    insert: async (row: NewPending) => {
-      pending.push({ ...row, id: pendingId, status: 'pending', createdAt: '' });
-      return pendingId++;
-    },
+    insert: insertPending,
+    insertMany: fakeInsertMany('mr', (p: NewPending): Promise<number> => pendingRepo.insert(p), records), // through the object: a test that replaces insert is seen,
     get: async (id: number) => pending.find((p) => p.id === id) ?? null,
     listPending: async () => pending.filter((p) => p.status === 'pending'),
     hasLiveForCapture: async (captureId: number) => pending.some((p) => p.captureId === captureId && p.status === 'pending'),
@@ -97,9 +102,12 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
       const c = captures.find((x) => x.runId === runId && x.imageHash === imageHash);
       return c ? { id: c.id, status: c.status } : null;
     },
-    setStatus: async (id: number, status: 'parsed' | 'unparseable') => {
+    setStatus: async (id: number, status: 'parsed' | 'unparseable', visionCallId?: number) => {
       const c = captures.find((x) => x.id === id);
-      if (c) c.status = status;
+      if (c) {
+        c.status = status;
+        if (visionCallId !== undefined) c.visionCallId = visionCallId;
+      }
     },
     insert: async (c: NewCapture) => {
       if (captures.some((x) => x.runId === c.runId && x.imageHash === c.imageHash)) return { inserted: false as const };
@@ -122,16 +130,16 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
   // Ingest stores the screenshot and a resolution archives it; these tests do not inspect either.
   const captureImageRepo = { async insertIgnore(_row: CaptureImageInsert) { return true }, async getBytes(_captureId: number) { return null }, async isKept(_captureId: number) { return false }, async setKeep(_captureId: number) {}, async deleteFor(_captureId: number) {}, async discard(_captureId: number) { return false }, async listKept(_limit: number) { return [] } };
   const visionReviewRepo = { async insertIgnore(_row: VisionReviewInsert) {}, async listForCaptures(_captureIds: number[]) { return [] }, async deleteFor(_captureId: number) {} };
-  const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs] });
+  const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs], records });
   const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] });
   const choiceFakes = makeChoiceFakes(opts.now);
   const { priceSplitRepo } = makePriceSplitFake([], undefined, ibFakes.closeIn);
   // No close is stored in these tests; `/status` reads the list with an IB run's parts.
   const priceHistoryRepo = { async listForTicker(_ticker: string, _from?: string) { return [] as { tradeDate: string; close: bigint; high: bigint | null }[] } };
-  const repos = { runSplitRepo: makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, ledger)).runSplitRepo, settingsRepo: { async getAll() { return {} as Record<string, string> } }, ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo } satisfies CaptureRepos;
+  const repos = { runSplitRepo: makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, ledger)).runSplitRepo, settingsRepo: { async getAll() { return {} as Record<string, string> } }, ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo, visionCallRepo: records.visionCallRepo, captureReadRepo: records.captureReadRepo } satisfies CaptureRepos;
   const vr = { runs: vrFakes.runs, cycles: vrFakes.cycles, fills: vrFakes.fills, cash: vrFakes.cash, pending: vrFakes.pending };
   const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs, pending: ibFakes.pending };
-  return { repos, vr, ib, choices: choiceFakes.choices, pending, fills, ledger, notifications, captures, corrections: correctionFake.store, stateFor };
+  return { repos, records, vr, ib, choices: choiceFakes.choices, pending, fills, ledger, notifications, captures, corrections: correctionFake.store, stateFor };
 }
 
 /** An in-memory settings table: `rows` is editable by hand and `reads` counts the `getAll()` calls. */

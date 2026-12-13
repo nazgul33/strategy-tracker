@@ -23,7 +23,7 @@ export function makeVisionRecordsFake(captureRuns: Map<number, number> = new Map
     async insert(a: RecordTx | NewVisionCall, b?: NewVisionCall) {
       const c = (b ?? a) as NewVisionCall
       const id = ++lastCall
-      calls.push({ ...c, id, calledAt: FAKE_CREATED_AT })
+      calls.push({ ...c, invalid: c.invalid ?? 0, id, calledAt: FAKE_CREATED_AT })
       return id
     },
   }
@@ -33,7 +33,8 @@ export function makeVisionRecordsFake(captureRuns: Map<number, number> = new Map
 
   const captureReadRepo: CaptureReadRepo = {
     /** All or none, like the real transaction: a read of a (strategy, pending id) pair that is taken refuses the whole batch. */
-    async insertMany(_tx: RecordTx, batch: NewCaptureRead[]) {
+    async insertMany(a: RecordTx | NewCaptureRead[], b?: NewCaptureRead[]) {
+      const batch = (b ?? a) as NewCaptureRead[]
       const seen = new Set<string>()
       for (const r of batch) {
         const key = `${r.pendingStrategy}:${r.pendingId}`

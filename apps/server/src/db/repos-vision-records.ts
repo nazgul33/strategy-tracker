@@ -38,11 +38,21 @@ const decisionFromRow = (r: typeof s.visionReviews.$inferSelect): VisionDecision
     : { side: r.finalSide, shares: r.finalShares, price: r.finalPrice, filledOn: r.finalFilledOn, fee: r.finalFee ?? 0, orderPrice: r.finalOrderPrice },
 })
 
+/** One statement each: the new ids are read back in the order given. */
+async function insertReads(tx: DbOrTx, reads: NewCaptureRead[]): Promise<number[]> {
+  const ids: number[] = []
+  for (const r of reads) {
+    const [res] = await tx.insert(s.captureReads).values(readValues(r))
+    ids.push(res.insertId)
+  }
+  return ids
+}
+
 export function getVisionRecordRepos(db: Db) {
   async function insertCall(q: DbOrTx, c: NewVisionCall): Promise<number> {
     const [res] = await q.insert(s.visionCalls).values({
       source: c.source, purpose: c.purpose, strategy: c.strategy, runId: c.runId, model: c.model, promptVersion: c.promptVersion, outcome: c.outcome,
-      detail: c.detail, fills: c.fills, ms: c.ms, imageHash: c.imageHash,
+      detail: c.detail, fills: c.fills, invalid: c.invalid ?? 0, ms: c.ms, imageHash: c.imageHash,
     })
     return res.insertId
   }
@@ -53,14 +63,9 @@ export function getVisionRecordRepos(db: Db) {
   }
 
   const captureReadRepo: CaptureReadRepo = {
-    async insertMany(tx, reads) {
-      const ids: number[] = []
-      // One statement each: the new ids are read back in the order given.
-      for (const r of reads) {
-        const [res] = await tx.insert(s.captureReads).values(readValues(r))
-        ids.push(res.insertId)
-      }
-      return ids
+    async insertMany(a: RecordTx | NewCaptureRead[], b?: NewCaptureRead[]) {
+      if (b === undefined) return db.transaction((tx) => insertReads(tx, a as NewCaptureRead[]))
+      return insertReads(a as RecordTx, b)
     },
     async forPending(strategy: PendingStrategy, ids) {
       if (ids.length === 0) return new Map()

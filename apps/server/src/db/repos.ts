@@ -15,6 +15,7 @@ import { getIbRepos } from './repos-ib'
 import { getIbSimRepos } from './repos-ib-sim'
 import { getCaptureChoiceRepos } from './repos-capture-choice'
 import { getSettingsRepo } from './repos-settings'
+import { linkReads } from '../domain/capture-reads'
 import type { CorrectionRepo, CorrectionRow } from '../domain/correction-types'
 import type {
   CaptureRepo, CaptureStatus, FillPatch, FillRepo, LedgerRepo, NewCapture, NewFill, NewLedgerEntry, NewNotification,
@@ -93,6 +94,15 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
 
   const pendingRepo = {
     async insert(p) { const [r] = await db.insert(s.mrPendingFills).values(p); return r.insertId },
+    async insertMany(rows, reads) {
+      if (rows.length === 0 && (reads === undefined || reads.others.length === 0)) return []
+      return db.transaction(async (tx) => {
+        const ids: number[] = []
+        for (const p of rows) { const [r] = await tx.insert(s.mrPendingFills).values(p); ids.push(r.insertId) }
+        if (reads !== undefined) await getVisionRecordRepos(db).captureReadRepo.insertMany(tx, linkReads('mr', ids, reads))
+        return ids
+      })
+    },
     async listPending() { return db.select().from(s.mrPendingFills).where(eq(s.mrPendingFills.status, 'pending')) },
     async hasLiveForCapture(captureId) { return hasPendingWithStatus(captureId, 'pending') },
     async hasConfirmedForCapture(captureId) { return hasPendingWithStatus(captureId, 'confirmed') },
@@ -139,8 +149,8 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
         .where(and(eq(s.captures.runId, runId), eq(s.captures.imageHash, hash))).limit(1)
       return rows[0] ?? null
     },
-    async setStatus(id: number, status: 'parsed' | 'unparseable'): Promise<void> {
-      await db.update(s.captures).set({ status }).where(eq(s.captures.id, id))
+    async setStatus(id: number, status: 'parsed' | 'unparseable', visionCallId?: number): Promise<void> {
+      await db.update(s.captures).set(visionCallId === undefined ? { status } : { status, visionCallId }).where(eq(s.captures.id, id))
     },
     async insert(c: NewCapture): Promise<{ inserted: boolean; id?: number }> {
       try {

@@ -1,5 +1,7 @@
 import type { IbClosing, IbFillRepo, IbPendingPatch, IbPendingRepo, IbPendingRow, IbPendingStatus, IbVisionReviewRow, NewIbFill, NewIbPending, NewIbVisionReview } from '../src/domain/ib/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
+import { linkReads } from '../src/domain/capture-reads'
+import type { CaptureReadRepo, IntakeReads, RecordTx } from '../src/domain/vision-records-types'
 
 /** The part of the shared image store a decision writes: the keep flag, raised by capture id like the real `UPDATE capture_images SET keep = true`. */
 export type KeepStore = { captureId: number; keep: boolean }[]
@@ -9,7 +11,7 @@ export type KeepStore = { captureId: number; keep: boolean }[]
  * frozen record and the keep flag; when a step throws, none of them is left, so a test that makes `ibFillRepo.insert` throw leaves the row
  * pending, with no record and no flag.
  */
-export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'deleteById'>, reviews: IbVisionReviewRow[], images: KeepStore) {
+export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'deleteById'>, reviews: IbVisionReviewRow[], images: KeepStore, records?: { captureReadRepo: CaptureReadRepo }) {
   const pending: IbPendingRow[] = []
   let lastReviewId = 0
   const checkReview = (runId: number, id: number, r: NewIbVisionReview) => {
@@ -37,10 +39,10 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
       return pending.filter((p) => p.runId === runId && (status === undefined || p.status === status)).sort(byDateThenId).map((p) => ({ ...p }))
     },
     async get(runId: number, id: number) { const p = pending.find((x) => x.id === id && x.runId === runId); return p ? { ...p } : null },
-    async insertMany(rows: NewIbPending[]) {
+    async insertMany(rows: NewIbPending[], reads?: IntakeReads) {
       // The shares column is an INT: one row beyond it refuses the whole insert, as the real transaction rolls back.
       if (rows.some((r) => r.shares > 2 ** 31 - 1)) throw new Error('ib pending shares is out of range')
-      return rows.map((r) => {
+      const ids = rows.map((r) => {
         const id = (lastId = Math.max(lastId, ...pending.map((p) => p.id)) + 1)
         pending.push({
           ...r, id, status: 'pending', orderKind: null, createdAt: FAKE_CREATED_AT,
@@ -48,6 +50,8 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
         })
         return id
       })
+      if (reads !== undefined && records !== undefined) await records.captureReadRepo.insertMany({} as RecordTx, linkReads('ib', ids, reads))
+      return ids
     },
     async update(runId: number, id: number, p: IbPendingPatch) {
       const r = findPending(runId, id)

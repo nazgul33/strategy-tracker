@@ -97,7 +97,7 @@ describe('POST /api/captures', () => {
     const { app, calls } = setup({ events })
     const file = new File([new Uint8Array([1, 2, 3])], 'f.png', { type: 'image/png' })
     const res = await post(app, await loginAs(app), form([['image', file], ['runId', '7']]))
-    expect(calls).toEqual([{ image: { base64: Buffer.from([1, 2, 3]).toString('base64'), mime: 'image/png' }, pinnedRunId: 7 }])
+    expect(calls).toEqual([{ image: { base64: Buffer.from([1, 2, 3]).toString('base64'), mime: 'image/png' }, pinnedRunId: 7, source: 'web' }])
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ events })
   })

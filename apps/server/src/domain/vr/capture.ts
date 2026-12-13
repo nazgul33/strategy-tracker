@@ -3,6 +3,7 @@ import { centsFromUsd, formatUsd, parseUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
 import { sha256 } from '../hash'
 import { claimCapture } from '../capture-claim'
+import type { IntakeCall } from '../capture-reads'
 import { storeCaptureImage } from '../capture-image'
 import type { RepoSurface } from '../repo-types'
 import { withRunLock } from '../run-lock'
@@ -20,7 +21,8 @@ export type VrCaptureOutcome = 'duplicate' | { waiting: number; dropped: number;
 
 export interface VrCaptureRepos extends Pick<VrRepos, 'vrRunRepo' | 'vrFillRepo' | 'vrPendingRepo' | 'vrCaptureShownRepo'>, Pick<RepoSurface, 'captureRepo' | 'captureImageRepo'> {}
 
-export interface VrCaptureDeps { repos: VrCaptureRepos; today: ISODate }
+/** `call`: the vision call that read the screenshot; its capture row records it (VR writes no reads yet). */
+export interface VrCaptureDeps { repos: VrCaptureRepos; today: ISODate; call?: IntakeCall }
 
 const feeOf = (fee: string | null | undefined): number | null => (fee == null ? null : centsFromUsd(parseUsd(fee)))
 
@@ -64,8 +66,8 @@ export async function ingestVrCapture(
         hasConfirmedForCapture: async () => false,
       },
       correctionRepo: { hasOpenForCapture: async () => false },
-    }, run.id, hash, 'parsed')
-    if (claim === null) return 'duplicate'
+    }, run.id, hash, 'parsed', deps.call?.id)
+    if (claim === null) { deps.call?.markResent?.(); return 'duplicate' }
 
     // Confirmed rows are not entries: their fills are among the booked ones already.
     const [booked, waiting, rejected] = await Promise.all([

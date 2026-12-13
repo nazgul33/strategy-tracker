@@ -10,6 +10,7 @@ import type { RunSplitRepo } from './run-split-types'
 import type { PriceBarRepo } from './repo-types-price-bars'
 import type { SplitCalendarRepo } from './split-calendar-types'
 import type { VrRepos } from './vr/repo-types'
+import type { IntakeReads } from './vision-records-types'
 import type { ReviewedPendingRow, VisionReviewInsert, VisionReviewRow } from './vision-review'
 
 export type { SplitCalendarRow, SplitCalendarRepo } from './split-calendar-types'
@@ -50,11 +51,13 @@ export interface FillRepo {
 
 export type CaptureStatus = 'pending' | 'parsed' | 'unparseable' | 'duplicate' | 'confirmed'
 
-export interface NewCapture { runId: number; chatId: string | null; imageHash: string; status: CaptureStatus }
+/** `visionCallId`: the call that read it (left out: none is recorded). */
+export interface NewCapture { runId: number; chatId: string | null; imageHash: string; status: CaptureStatus; visionCallId?: number | null }
 
 export interface CaptureRepo {
   findByHash(runId: number, hash: string): Promise<{ id: number; status: CaptureStatus } | null>
-  setStatus(id: number, status: 'parsed' | 'unparseable'): Promise<void>
+  /** `visionCallId`: a capture read again is the product of the newest call. */
+  setStatus(id: number, status: 'parsed' | 'unparseable', visionCallId?: number): Promise<void>
   insert(c: NewCapture): Promise<{ inserted: boolean; id?: number }>
 }
 
@@ -114,6 +117,8 @@ export type NewPending = Omit<PendingRow, 'id' | 'createdAt'>
 
 export interface PendingRepo {
   insert(p: NewPending): Promise<number>
+  /** One transaction: the rows and, for `reads`, the reads of the intake (`reads.ofRows[i]` linked to the i-th row, `reads.others` as they are); the new ids in the order given. Nothing is written for no rows and no reads. */
+  insertMany(rows: NewPending[], reads?: IntakeReads): Promise<number[]>
   listPending(): Promise<PendingRow[]>
   get(id: number): Promise<PendingRow | null>
   hasLiveForCapture(captureId: number): Promise<boolean>

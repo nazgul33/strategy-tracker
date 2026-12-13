@@ -6,6 +6,7 @@
  */
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { formOf, pngOf } from './e2e-photo'
+import type { Pool } from './e2e-price-bars-kit'
 
 async function createRun(c: E2eCtx, name: string, ticker: string): Promise<number> {
   const resp = await c.req('POST', '/runs', { name, ticker, poolCents: 1_000_000, costPpm: 1_000 }, c.token)
@@ -24,7 +25,7 @@ async function pendingOf(c: E2eCtx, runIds: number[]): Promise<any[]> {
   return ((await jsonOf(resp)) as any[]).filter((r) => runIds.includes(r.runId))
 }
 
-export async function checkWebUpload(c: E2eCtx, today: string): Promise<void> {
+export async function checkWebUpload(c: E2eCtx, today: string, pool: Pool): Promise<void> {
   const pinRun = await createRun(c, 'E2E web pin', 'WUPA')
   const autoRun = await createRun(c, 'E2E web auto', 'WUPB')
 
@@ -45,6 +46,17 @@ export async function checkWebUpload(c: E2eCtx, today: string): Promise<void> {
   const img = await c.req('GET', `/captures/${pinnedCapture}/image`, undefined, c.token)
   c.ok(img.status === 200 && Buffer.from(await img.arrayBuffer()).equals(pinnedBytes),
     'GET /captures/:id/image serves the uploaded bytes exactly')
+
+  // ---- the record of that read: its call and its reads, through the real route, routing core and repositories
+  const [calls] = (await pool.query(
+    'SELECT v.id, v.source, v.purpose, v.strategy, v.run_id, v.model, v.outcome, v.fills, v.invalid FROM captures c JOIN vision_calls v ON v.id = c.vision_call_id WHERE c.id = ?', [pinnedCapture])) as [any[], unknown]
+  c.ok(calls.length === 1 && calls[0].source === 'web' && calls[0].purpose === 'read' && calls[0].strategy === 'mr' && Number(calls[0].run_id) === pinRun &&
+    calls[0].model === 'e2e-vision' && calls[0].outcome === 'ok' && Number(calls[0].fills) === 2 && Number(calls[0].invalid) === 0,
+    `the pinned upload's capture points at one web call of the pinned run (2 fills read): ${JSON.stringify(calls)}`)
+  const [reads] = (await pool.query('SELECT ticker, position, disposition, capture_id, pending_strategy FROM capture_reads WHERE vision_call_id = ? ORDER BY position', [calls[0].id])) as [any[], unknown]
+  c.ok(reads.length === 2 && reads[0].ticker === 'WUPA' && reads[0].disposition === 'row' && Number(reads[0].capture_id) === pinnedCapture && reads[0].pending_strategy === 'mr' &&
+    reads[1].ticker === 'WUPB' && reads[1].disposition === 'other-ticker' && reads[1].capture_id === null,
+    `the call has a row read of WUPA on the capture and an other-ticker read of WUPB with no capture: ${JSON.stringify(reads)}`)
 
   // ---- scoped to mean reversion, then the same bytes again -------------------
   // The second read of the same bytes answers a different fill, so fill-level dedup cannot

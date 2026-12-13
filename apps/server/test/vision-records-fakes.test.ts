@@ -19,6 +19,12 @@ describe('the fake vision records repositories follow the real ones', () => {
     expect(f.reads[0]).toMatchObject({ legacy: false, sampleExpected: false })
   })
 
+  test('reads can be written without a transaction', async () => {
+    const f = makeVisionRecordsFake()
+    expect(await f.captureReadRepo.insertMany([read(1), read(1, { position: 1 })])).toEqual([1, 2])
+    expect(f.reads).toHaveLength(2)
+  })
+
   test('the (strategy, pending id) pair is unique and a refused batch writes nothing', async () => {
     const f = makeVisionRecordsFake()
     await f.captureReadRepo.insertMany(FAKE_TX, [read(1, { pendingStrategy: 'vr', pendingId: 9 })])

@@ -1,16 +1,25 @@
 import { DomainError } from '@st/core';
 import { extractFills } from '@st/ingest';
+import type { RawFill } from '@st/ingest';
 
 import { ingestCapture } from '../domain/booking';
 import type { CaptureOutcome, RepoSurface } from '../domain/booking';
 import { ingestVrCapture } from '../domain/vr/capture';
 import type { VrCaptureOutcome, VrCaptureRepos } from '../domain/vr/capture';
-import type { VrRepos, VrRunRow } from '../domain/vr/repo-types';
+import type { VrRepos } from '../domain/vr/repo-types';
 import { ingestIbCapture } from '../domain/ib/capture';
 import type { IbCaptureOutcome, IbCaptureRepos } from '../domain/ib/capture';
-import type { IbRepos, IbRunRow } from '../domain/ib/repo-types';
+import type { IbRepos } from '../domain/ib/repo-types';
+import { sha256 } from '../domain/hash';
+import type { IntakeCall } from '../domain/capture-reads';
+import type { CallRecordRepos, NewVisionCall } from '../domain/vision-records-types';
 import type { CaptureInflight } from './capture-inflight';
+import { otherTickerReads, readCall, VISION_TIMEOUT_DETAIL } from './capture-route-record';
+import { activeCandidates, candidateId, candidateTicker, pinnedCandidate, unreachable } from './capture-route-candidates';
+import type { Candidate } from './capture-route-candidates';
 import type { VisionNow } from './live-settings';
+
+export { VISION_TIMEOUT_DETAIL };
 
 /** Whether the vision URL and model both have a value (the key is optional). */
 export function visionIsSet(v: VisionNow): v is VisionNow & { baseUrl: string; model: string; baseUrlSource: VisionSource; modelSource: VisionSource } {
@@ -31,7 +40,7 @@ export type BadExtractEvent =
   | { type: 'bad-extract'; reason: 'http' | 'unparseable' | 'incompatible'; detail: string; vision: VisionInUse }
   | { type: 'bad-extract'; reason: 'empty'; detail: string };
 
-export type CaptureRouteRepos = RepoSurface & VrCaptureRepos & Pick<VrRepos, 'vrRunRepo'> & IbCaptureRepos & Pick<IbRepos, 'ibRunRepo'>;
+export type CaptureRouteRepos = RepoSurface & VrCaptureRepos & Pick<VrRepos, 'vrRunRepo'> & IbCaptureRepos & Pick<IbRepos, 'ibRunRepo'> & CallRecordRepos;
 
 export interface CaptureRouteDeps {
   repos: CaptureRouteRepos;
@@ -41,6 +50,8 @@ export interface CaptureRouteDeps {
   fetchImpl?: typeof fetch;
   /** the screenshot reads running now: each routed screenshot is counted from its start to its end, so the VR morning job can wait for it */
   inflight?: CaptureInflight;
+  /** Writes the record of one vision call and answers its id; the repository's `visionCallRepo.insert` when absent. */
+  recordCall?(c: NewVisionCall): Promise<number>;
 }
 
 export type CaptureEvent =
@@ -58,8 +69,6 @@ export type CaptureEvent =
 
 export type CaptureEventSink = (event: CaptureEvent) => Promise<void>;
 
-export const VISION_TIMEOUT_DETAIL = 'vision timed out';
-
 export type CaptureStrategy = 'mr' | 'vr' | 'ib';
 
 // A screenshot names a run (pinned) or a strategy (match each ticker against that strategy's active runs alone).
@@ -69,6 +78,8 @@ export type RouteCaptureRequest = {
   receivedOn?: string;
   /** called once with the vision time limit this read starts with, after `getVision` has answered; the queue records it on the read it counts */
   onVision?: (limitMs: number) => void;
+  /** where the screenshot came from, for its call record; the Telegram bot when absent */
+  source?: 'telegram' | 'web';
 } & ({ pinnedRunId: number; strategy?: undefined } | { pinnedRunId: null; strategy: CaptureStrategy });
 
 export type RouteCapture = (req: RouteCaptureRequest, emit: CaptureEventSink) => Promise<void>;
@@ -106,55 +117,6 @@ function badExtract(reason: 'http' | 'unparseable' | 'incompatible' | 'empty', d
   return { type: 'bad-extract', reason, detail, vision };
 }
 
-// A run a screenshot can be taken in for, whatever its strategy.
-type Candidate = { kind: 'mr'; id: number; ticker: string; closed: boolean } | { kind: 'vr'; run: VrRunRow } | { kind: 'ib'; run: IbRunRow };
-
-function unreachable(x: never): never {
-  throw new Error(`unhandled capture target ${JSON.stringify(x)}`);
-}
-
-function candidateId(c: Candidate): number {
-  switch (c.kind) {
-    case 'mr': return c.id;
-    case 'vr':
-    case 'ib': return c.run.id;
-    default: return unreachable(c);
-  }
-}
-
-function candidateTicker(c: Candidate): string {
-  switch (c.kind) {
-    case 'mr': return c.ticker;
-    case 'vr':
-    case 'ib': return c.run.ticker;
-    default: return unreachable(c);
-  }
-}
-
-// The active runs of one strategy, and of no other.
-async function activeCandidates(repos: CaptureRouteRepos, strategy: CaptureStrategy): Promise<Candidate[]> {
-  switch (strategy) {
-    case 'mr':
-      return (await repos.runRepo.list()).filter((r) => r.status === 'active').map((r) => ({ kind: 'mr', id: r.id, ticker: r.ticker, closed: false }));
-    case 'vr':
-      return (await repos.vrRunRepo.list()).filter((r) => r.status === 'active').map((run) => ({ kind: 'vr', run }));
-    case 'ib':
-      return (await repos.ibRunRepo.list()).filter((r) => r.status === 'active').map((run) => ({ kind: 'ib', run }));
-    default:
-      return unreachable(strategy);
-  }
-}
-
-// The run behind a pinned id, whatever its status: mean reversion first, then VR, then IB.
-async function pinnedCandidate(repos: CaptureRouteRepos, id: number): Promise<Candidate | null> {
-  const mr = await repos.runRepo.get(id);
-  if (mr) return { kind: 'mr', id: mr.id, ticker: mr.ticker, closed: mr.status === 'closed' };
-  const vr = await repos.vrRunRepo.get(id);
-  if (vr) return { kind: 'vr', run: vr };
-  const ib = await repos.ibRunRepo.get(id);
-  return ib ? { kind: 'ib', run: ib } : null;
-}
-
 // The pin and strategy rules for one screenshot, reported as events in the order
 // they happen. A throw (e.g. from a repo) propagates after the earlier events were emitted.
 export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
@@ -181,7 +143,22 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
     // The values of this read, taken once: a save made while it runs applies to the next screenshot. The key value goes only into the request; events carry its source.
     const vision = await deps.getVision();
     req.onVision?.(vision.timeoutMs);
+    // The record of the call: its strategy and run are the pinned run's, or the scope's strategy (no run).
+    const scope = target.kind === 'pin'
+      ? { strategy: target.run.kind, runId: candidateId(target.run) }
+      : { strategy: target.strategy, runId: null };
+    const record = { source: req.source ?? 'telegram', ...scope, imageHash: await sha256(new TextEncoder().encode(image.base64)) };
+    const recordCall = deps.recordCall ?? ((c: NewVisionCall) => deps.repos.visionCallRepo.insert(c));
+    // A call that read nothing is not worth losing the owner's specific answer for: when its record cannot be written, that is logged.
+    const recordQuietly = async (c: NewVisionCall): Promise<void> => {
+      try {
+        await recordCall(c);
+      } catch (e) {
+        console.error('[capture] recording the vision call failed:', e instanceof Error ? e.message : String(e));
+      }
+    };
     if (!visionIsSet(vision)) {
+      await recordQuietly(readCall(record, vision.model ?? 'none', null, 0));
       await emit({ type: 'vision-not-configured' });
       return;
     }
@@ -194,29 +171,52 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
       maxTokens: 4096,
       today,
     };
+    const startedAt = Date.now();
     const extract = await extractWithin([image], cfg, deps.fetchImpl, vision.timeoutMs);
+    // One record per call, whatever its outcome and before anything is routed; the capture rows and reads of its fills point at it.
+    // A failed read is answered whether or not its record could be written; a good one is not taken in without it (nothing could point at it).
+    const callRow = readCall(record, model, extract, Date.now() - startedAt);
     if (!extract.ok) {
+      await recordQuietly(callRow);
       await emit(badExtract(extract.reason, extract.detail, inUse));
       return;
     }
+    const callId = await recordCall(callRow);
+    const positions = new Map<RawFill, number>(extract.fills.map((f, i) => [f, i]));
+    const positionOf = (f: RawFill): number => {
+      const at = positions.get(f);
+      if (at === undefined) throw new Error('a fill that is not one the read returned');
+      return at;
+    };
+    // Fills no capture took are recorded as reads of their own.
+    const recordOthers = async (fills: readonly RawFill[]): Promise<void> => {
+      if (fills.length > 0) await deps.repos.captureReadRepo.insertMany(otherTickerReads(fills, { id: callId, positionOf }));
+    };
 
-    // Takes the fills in for one run, by the strategy of the run.
-    const takeIn = async (c: Candidate, fills: typeof extract.fills): Promise<CaptureEvent> => {
+    // Takes the fills in for one run, by the strategy of the run. `resent` says the screenshot was refused as one this run has already taken in:
+    // a resend writes no reads, and the fills no capture took are not written for it either.
+    const takeIn = async (c: Candidate, fills: typeof extract.fills): Promise<{ event: CaptureEvent; resent: boolean }> => {
       const runId = candidateId(c);
       const ticker = candidateTicker(c);
+      let resent = false;
+      const call: IntakeCall = { id: callId, positionOf, markResent: () => { resent = true; } };
+      const event = await takeInEvent(c, fills, call, runId, ticker);
+      return { event, resent };
+    };
+    const takeInEvent = async (c: Candidate, fills: typeof extract.fills, call: IntakeCall, runId: number, ticker: string): Promise<CaptureEvent> => {
       switch (c.kind) {
         case 'mr':
-          return { type: 'outcome', runId, ticker, outcome: await ingestCapture(runId, image, { ...extract, fills }, { repos: deps.repos, today }) };
+          return { type: 'outcome', runId, ticker, outcome: await ingestCapture(runId, image, { ...extract, fills }, { repos: deps.repos, today, call }) };
         case 'vr':
           try {
-            return { type: 'vr-outcome', runId, ticker, outcome: await ingestVrCapture(c.run, image, fills, { repos: deps.repos, today }) };
+            return { type: 'vr-outcome', runId, ticker, outcome: await ingestVrCapture(c.run, image, fills, { repos: deps.repos, today, call }) };
           } catch (e) {
             // Closed during the vision read: the run is a record, nothing was stored.
             if (e instanceof DomainError && e.kind === 'run-closed') return { type: 'run-closed', runId, ticker };
             throw e;
           }
         case 'ib':
-          return { type: 'ib-outcome', runId, ticker, outcome: await ingestIbCapture(c.run, image, fills, { repos: deps.repos, today }) };
+          return { type: 'ib-outcome', runId, ticker, outcome: await ingestIbCapture(c.run, image, fills, { repos: deps.repos, today, call }) };
         default:
           return unreachable(c);
       }
@@ -229,15 +229,17 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
       const pinId = candidateId(pinned);
       const pinTicker = candidateTicker(pinned);
       const own = extract.fills.filter((f: { ticker: string }) => f.ticker === pinTicker);
-      const ignored = [...new Set(extract.fills.filter((f: { ticker: string }) => f.ticker !== pinTicker).map((f: { ticker: string }) => f.ticker))];
+      const others = extract.fills.filter((f: { ticker: string }) => f.ticker !== pinTicker);
+      const ignored = [...new Set(others.map((f: { ticker: string }) => f.ticker))];
       if (own.length === 0) {
+        await recordOthers(others);
         await emit({ type: 'pin-nomatch', runId: pinId, ticker: pinTicker });
         return;
       }
-      if (ignored.length > 0) {
-        await emit({ type: 'pin-skipped', runId: pinId, tickers: ignored });
-      }
-      await emit(await takeIn(pinned, own));
+      if (ignored.length > 0) await emit({ type: 'pin-skipped', runId: pinId, tickers: ignored });
+      const taken = await takeIn(pinned, own);
+      if (!taken.resent) await recordOthers(others);
+      await emit(taken.event);
       return;
     }
 
@@ -255,18 +257,27 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
     }
     const { strategy } = target;
     const active = await activeCandidates(deps.repos, strategy);
+    // The groups no run took are recorded once the others were taken in, unless every group that was taken in was a resend (a screenshot
+    // whose groups have no run at all has no claim to tell: it is recorded again).
+    const untaken: RawFill[] = [];
+    const takenIn: boolean[] = [];
     for (const [ticker, fills] of groups) {
       const matches = active.filter((c) => candidateTicker(c) === ticker);
       if (matches.length === 0) {
+        untaken.push(...fills);
         await emit({ type: 'no-run', ticker, strategy });
         continue;
       }
       if (matches.length > 1) {
+        untaken.push(...fills);
         await emit({ type: 'ambiguous', ticker, strategy });
         continue;
       }
-      await emit(await takeIn(matches[0]!, fills));
+      const taken = await takeIn(matches[0]!, fills);
+      takenIn.push(taken.resent);
+      await emit(taken.event);
     }
+    if (!(takenIn.length > 0 && takenIn.every((r) => r))) await recordOthers(untaken);
   };
   return async (req, emit) => {
     const end = deps.inflight?.begin();

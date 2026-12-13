@@ -26,6 +26,19 @@ describeIf('db integration: vision calls, reads and decisions', () => {
     disposition: 'row', pendingStrategy: null, pendingId: null, correctionId: null, cites: null, setAsideUntil: null, ...over,
   })
 
+  test('reads written without a transaction are one transaction of their own: a refused batch writes none', async () => {
+    const callId = await repos.visionCallRepo.insert(call())
+    const capId = uniq()
+    const pid = uniq()
+    const [id] = await repos.captureReadRepo.insertMany([read(callId, { captureId: capId })]) as [number]
+    expect((await repos.captureReadRepo.listForCaptures([capId])).map((r) => r.id)).toEqual([id])
+    const other = uniq()
+    await expect(repos.captureReadRepo.insertMany([
+      read(callId, { captureId: other, pendingStrategy: 'mr', pendingId: pid }), read(callId, { captureId: other, position: 1, pendingStrategy: 'mr', pendingId: pid }),
+    ])).rejects.toThrow()
+    expect(await repos.captureReadRepo.listForCaptures([other])).toEqual([])
+  })
+
   test('a call, its reads and two decisions of one read round-trip; latestForReads returns the later', async () => {
     const callId = await repos.visionCallRepo.insert(call({ detail: 'timeout after 8s', outcome: 'timeout', fills: 0 }))
     const capId = uniq()

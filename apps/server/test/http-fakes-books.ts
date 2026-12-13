@@ -1,9 +1,10 @@
 import type { HttpRepoSurface } from '../src/http/app'
-import type { FillRow, LedgerRow, NewOrder, NotificationRow, OrderRecord, OrderStatus, PendingRow } from '../src/domain/repo-types'
+import type { FillRow, LedgerRow, NewOrder, NewPending, NotificationRow, OrderRecord, OrderStatus, PendingRow } from '../src/domain/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
+import { fakeInsertMany } from './intake-reads-fake'
 
 // The in-memory books of the HTTP fakes: orders, fills, pending rows, the ledger, notifications, settings and pool edits.
-export function makeBookFakes() {
+export function makeBookFakes(records?: Parameters<typeof fakeInsertMany>[2]) {
   const poolEdits: Array<{ id: number; runId: number; poolCents: number }> = []
   const fills: FillRow[] = []
   const ledger: LedgerRow[] = []
@@ -48,8 +49,10 @@ export function makeBookFakes() {
       for (const f of fills) if (f.runId === runId && fillIds.includes(f.id)) f.bucketIdx = bucketIdx
     },
   } satisfies HttpRepoSurface['fillRepo']
+  const insertPending = async (p: NewPending) => { const id = pending.length + 1; pending.push({ id, createdAt: FAKE_CREATED_AT, ...p }); return id }
   const pendingRepo = {
-    async insert(p) { const id = pending.length + 1; pending.push({ id, createdAt: FAKE_CREATED_AT, ...p }); return id },
+    insert: insertPending,
+    insertMany: fakeInsertMany('mr', (p: NewPending): Promise<number> => pendingRepo.insert(p), records), // through the object: a test that replaces insert is seen,
     async listPending() { return pending.filter((p) => p.status === 'pending') },
     async hasLiveForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'pending') },
     async hasConfirmedForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'confirmed') },
@@ -61,7 +64,7 @@ export function makeBookFakes() {
     },
     async get(id: number) { return pending.find((x) => x.id === id) ?? null },
   } satisfies HttpRepoSurface['pendingRepo']
-  const captureRepo = { async findByHash(_runId: number, _hash: string) { return null }, async setStatus(_id, _status) {}, async insert(_c) { return { inserted: true, id: 1 } } } satisfies HttpRepoSurface['captureRepo']
+  const captureRepo = { async findByHash(_runId: number, _hash: string) { return null }, async setStatus(_id, _status, _visionCallId) {}, async insert(_c) { return { inserted: true, id: 1 } } } satisfies HttpRepoSurface['captureRepo']
   const ledgerRepo = {
     async insert(l) { ledger.push({ id: ledger.length + 1, ts: FAKE_CREATED_AT, ...l }) },
     async listForRun(runId: number) { return ledger.filter((l) => l.runId === runId) },

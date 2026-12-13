@@ -82,3 +82,9 @@ Before the later migration drops the old tables, count the reviews that moved no
 - Code: `apps/server/db/migrations/0052_shared_vision_records.sql`, `apps/server/db/migrations/meta/_journal.json`, `apps/server/src/db/schema-vision.ts` (`visionCalls`, `captureReads`, `visionReviews`), `apps/server/src/db/schema.ts` (`captures`)
 - Tests: `apps/server/test/migration-sql-vision-records.test.ts`, `apps/server/test/db-migration-0052.test.ts`, `apps/server/test/db-vision-records.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-13-shared-vision-review-design.md` (section 1)
+
+## 0053: the refused-row count of a vision call
+`0053_vision_call_invalid.sql` (`drizzle-kit generate --name vision_call_invalid`, no hand edit) adds `invalid` INT NOT NULL DEFAULT 0 to `vision_calls`: how many rows the model returned that validation refused (`fills` counts the valid ones), see [a call](vision-records.md#a-call-vision_calls). No backfill: calls moved by 0052 and calls written before the read counted them read 0. Pinned whole in `apps/server/test/migration-sql-vision-call-invalid.test.ts`.
+- Code: `apps/server/db/migrations/0053_vision_call_invalid.sql`, `apps/server/db/migrations/meta/_journal.json`, `apps/server/src/db/schema-vision.ts` (`visionCalls`)
+- Tests: `apps/server/test/migration-sql-vision-call-invalid.test.ts`, `apps/server/test/db-intake-reads.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-13-shared-vision-review-design.md` (section 1)

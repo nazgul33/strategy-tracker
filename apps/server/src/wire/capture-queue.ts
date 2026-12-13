@@ -36,6 +36,8 @@ export interface QueueDeps {
   inflight?: CaptureInflight;
   /** Whether the vision URL and model have a value now (read per photo, so a hand edit is seen); a photo is answered with `vision-not-configured` and not kept when it says no. A throw counts as yes: the read decides later. */
   visionReady?: () => Promise<boolean>;
+  /** Records the photo that was refused as not set up (a call with outcome `not-configured`); a failure is logged and changes nothing. */
+  recordNotConfigured?: (image: { base64: string; mime: string }, pinnedRunId: number | null) => Promise<void>;
   /** The "typing" chat action sent while a read runs. */
   chatAction?: ReadDeps['chatAction'];
   /** The timer behind the repeated typing signal. */
@@ -193,6 +195,11 @@ export function makeQueueHandlers(deps: QueueDeps): {
   const onPhoto: BotDeps['onPhoto'] = async (chatId, image, caption, messageId) => {
     const pinnedRunId = pinnedRunOf(caption);
     if (!(await visionReady())) {
+      try {
+        await deps.recordNotConfigured?.(image, pinnedRunId);
+      } catch (e) {
+        console.error('[capture] recording the vision call failed:', brief(e));
+      }
       await safeSend(chatId, t('vision-not-configured', langOf(langSource)));
       return;
     }

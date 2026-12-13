@@ -6,10 +6,11 @@ import type { PendingRepo } from '../domain/repo-types';
 import type { IbLoadRepos } from '../domain/ib/load';
 import type { IbRepos } from '../domain/ib/repo-types';
 import type { VrRepos } from '../domain/vr/repo-types';
+import type { CallRecordRepos } from '../domain/vision-records-types';
 import type { QueueDeps } from './capture-queue';
 import type { CaptureRouteDeps } from './capture-route';
 
-export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos {
+export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos, CallRecordRepos {
   pendingRepo: PendingRepo;
   captureChoiceRepo: CaptureChoiceRepo;
   /** `/status` loads an IB run's parts: the stored closes of its ticker and the recorded splits its books count. */

@@ -61,9 +61,9 @@ describe('the private part of the read', () => {
 
   test('an empty read keeps its private answer so the screenshot can still be masked', async () => {
     const r = await extractFills(IMG, CFG, reply({ fills: [], private: [{ what: 'account number', box: [0, 140, 1000, 165] }] }));
-    expect(r).toEqual({ ok: false, reason: 'empty', detail: 'no valid fills', private: [{ what: 'account number', box: [0, 140, 1000, 165] }] });
-    expect(await extractFills(IMG, CFG, reply({ fills: [], private: [] }))).toEqual({ ok: false, reason: 'empty', detail: 'no valid fills', private: [] });
-    expect(await extractFills(IMG, CFG, reply({ fills: [] }))).toEqual({ ok: false, reason: 'empty', detail: 'no valid fills', private: null });
+    expect(r).toEqual({ ok: false, reason: 'empty', detail: 'no valid fills', private: [{ what: 'account number', box: [0, 140, 1000, 165] }], refused: 0 });
+    expect(await extractFills(IMG, CFG, reply({ fills: [], private: [] }))).toEqual({ ok: false, reason: 'empty', detail: 'no valid fills', private: [], refused: 0 });
+    expect(await extractFills(IMG, CFG, reply({ fills: [] }))).toEqual({ ok: false, reason: 'empty', detail: 'no valid fills', private: null, refused: 0 });
   });
 
   test('the prompt asks for the private part and keeps the fills part', () => {

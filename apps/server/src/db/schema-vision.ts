@@ -14,6 +14,8 @@ export const visionCalls = mysqlTable('vision_calls', {
   outcome: mysqlEnum('outcome', ['ok', 'empty', 'unparseable', 'incompatible', 'http', 'timeout', 'not-configured']).notNull(),
   detail: varchar('detail', { length: 200 }),
   fills: int('fills').notNull(),
+  // Rows the model returned that validation refused (`fills` counts the valid ones).
+  invalid: int('invalid').notNull().default(0),
   ms: int('ms').notNull(),
   imageHash: varchar('image_hash', { length: 128 }).notNull(),
 }, (t) => ({

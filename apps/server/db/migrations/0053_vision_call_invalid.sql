@@ -1,0 +1,1 @@
+ALTER TABLE `vision_calls` ADD `invalid` int DEFAULT 0 NOT NULL;

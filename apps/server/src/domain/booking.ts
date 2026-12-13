@@ -1,22 +1,17 @@
 import { addBuyFill, applyBuyFill, applySellFill, DomainError, isIsoDate, isMergeableBucket, nextBuyBucketIndex, sameDayBuyBucketIndex, parseUsd, type ISODate, type RunState } from '@st/core'
-import { feeCents, centsFromUsd, formatUsd } from '@st/core/money'
+import { feeCents, centsFromUsd } from '@st/core/money'
 import { ageState, bucketAge } from '@st/strategies'
-import type { ExtractResult, RawFill } from '@st/ingest'
-import { matchCapturedFills, type CaptureConflict } from './capture-dedup'
-import { claimCapture } from './capture-claim'
-import { recordCorrections } from './capture-corrections'
+import type { RawFill } from '@st/ingest'
+import type { CaptureConflict } from './capture-dedup'
 import { withRunLock } from './run-lock'
 import { notifyBookingOutcome, type BookingNotifier, type BookedOutcome } from './booking-notify'
 import { attributeSell } from './sell-attribute'
-import { evidenceOf, type OrderEvidence } from './order-type'
-import { rowsNeedingBucket, type FlagRow } from './pending-flags'
+import type { OrderEvidence } from './order-type'
 import type { OrderRow, SellAttribution } from './sell-match'
 import { emptiedBuckets, retireLegs } from './retire-legs'
-import { storeCaptureImage } from './capture-image'
 import type { FeeOverrideKind, FillSource, PendingDecisionPatch, RepoSurface } from './repo-types'
 import { requireOpenRun, requireRun } from './require-run'
 import { mrSplitGate } from './split-gate'
-import { sha256 } from './hash'
 
 // The conflict shape belongs to the dedup matcher, the order row to the sell
 // matcher and the repository surface to repo-types; re-exported here for the
@@ -29,6 +24,8 @@ export type { RepoSurface, PendingDecisionPatch, FillRow, LedgerRow } from './re
 export { confirmPendingFill, rejectPendingFill, type ConfirmOverrides } from './confirm-pending'
 // rollStale and cancelOrder live in order-ops (this file's size); re-exported for the same reason.
 export { rollStale, cancelOrder, CANCEL_REASONS } from './order-ops'
+// ingestCapture lives in capture-ingest (this file's size); re-exported for the same reason.
+export { ingestCapture } from './capture-ingest'
 
 export interface BookingDeps { repos: RepoSurface; today: ISODate }
 // Every function that books a fill takes a notifier, so the operator is always told about a cancelled leg or an ambiguous attribution.
@@ -160,66 +157,6 @@ export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise
     await repos.orderRepo.setStatus(matchedOrderId, 'filled')
   }
   return { cancelledIds, attribution }
-}
-
-export async function ingestCapture(runId: number, image: { base64: string; mime: string }, extract: ExtractResult, deps: BookingDeps): Promise<CaptureOutcome> {
-  const buf = new TextEncoder().encode(image.base64)
-  const hash = await sha256(buf)
-  const repos = deps.repos
-
-  // The capture claim, dedup reads and the pending inserts are one decide→write
-  // span: a concurrent capture of the same image or trades must see the first
-  // one's rows, not re-book them. Runs under the per-run lock, so this must
-  // never nest with another withRunLock on this runId.
-  return withRunLock(runId, async () => {
-    const claim = await claimCapture(repos, runId, hash, extract.ok ? 'parsed' : 'unparseable')
-    if (claim === null) return 'duplicate'
-    const captureId = claim.id
-    if (!extract.ok) return 'rejected'
-
-    const match = await matchCapturedFills(repos, runId, extract.fills, deps.today)
-    const { fresh, conflicts: matched } = match
-    if (fresh.length === 0 && matched.length === 0) return 'duplicate'
-    const conflicts = await recordCorrections(repos, runId, captureId, matched)
-
-    const pendingRows: PendingFillRow[] = []
-    const flagRows: FlagRow[] = []
-    for (const f of fresh) {
-      const feeCentsVal = f.fee != null ? centsFromUsd(parseUsd(f.fee)) : null
-      const filledOn = f.date ?? deps.today
-      const detectedOrderType = f.orderType ?? null
-      const detectedOrderPrice = f.orderPrice != null ? parseUsd(f.orderPrice) : null
-      const detectedOrderedShares = f.orderedShares ?? null
-      const detectedOrderTime = f.orderTime ?? null
-      const pendingId = await repos.pendingRepo.insert({
-        runId, captureId, bucketIdx: null, side: f.side, ticker: f.ticker, shares: f.shares,
-        price: parseUsd(f.price), fee: feeCentsVal, filledOn, status: 'pending',
-        // Frozen vision snapshot: the extractor's own values, so a missing date stays null
-        // rather than taking the filledOn substitute.
-        detectedSide: f.side, detectedShares: f.shares, detectedPrice: parseUsd(f.price),
-        detectedFilledOn: f.date ?? null, detectedFee: feeCentsVal, detectedAt: deps.today,
-        detectedOrderType, detectedOrderPrice, detectedOrderedShares, detectedOrderTime,
-      })
-      pendingRows.push({
-        id: pendingId, runId, captureId, side: f.side, ticker: f.ticker, shares: f.shares,
-        price: formatUsd(parseUsd(f.price)),
-        fee: feeCentsVal === null ? null : formatUsd(BigInt(feeCentsVal) * 100n),
-        filledOn, detectedFilledOn: f.date ?? null, status: 'pending',
-        needsBucket: false, dateAfterToday: filledOn > deps.today, mergeHint: false,
-      })
-      flagRows.push({ id: pendingId, side: f.side, shares: f.shares, price: parseUsd(f.price), filledOn, evidence: evidenceOf({ detectedOrderType, detectedOrderPrice, detectedOrderedShares, detectedOrderTime }) })
-    }
-    if (pendingRows.length > 0) await storeCaptureImage(repos, captureId, image)
-    const needingBucket = await rowsNeedingBucket(repos, runId, flagRows, deps.today)
-    for (const row of pendingRows) row.needsBucket = needingBucket.has(row.id)
-    // Two or more buys in one capture may belong to one bucket: point the operator at the web view.
-    const buyCount = pendingRows.filter(r => r.side === 'buy').length
-    for (const row of pendingRows) row.mergeHint = row.side === 'buy' && buyCount >= 2
-    if (fresh.length === 0) return { conflicts }
-    const earlier = claim.bookedEarlier ? { bookedEarlier: true as const } : {}
-    if (conflicts.length > 0) return { pending: pendingRows, conflicts, ...earlier }
-    return { pending: pendingRows, ...earlier }
-  })
 }
 
 // A closed run refuses it (`run-closed`), checked under the run lock before the books are read.

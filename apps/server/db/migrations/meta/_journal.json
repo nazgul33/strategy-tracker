@@ -372,6 +372,13 @@
       "when": 1797186630546,
       "tag": "0052_shared_vision_records",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "5",
+      "when": 1797188865529,
+      "tag": "0053_vision_call_invalid",
+      "breakpoints": true
     }
   ]
 }

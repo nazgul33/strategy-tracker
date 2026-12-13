@@ -2,6 +2,8 @@ import { eq, and, count, inArray, sql } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db } from './db-type'
 import type { IbPendingRepo, IbPendingStatus, NewIbVisionReview } from '../domain/ib/repo-types'
+import { linkReads } from '../domain/capture-reads'
+import { getVisionRecordRepos } from './repos-vision-records'
 import { writeClosing } from './repos-ib-settle'
 
 /** A row that was not waiting inside a transaction: the transaction rolls back and the repo answers null. */
@@ -48,8 +50,8 @@ export function getIbPendingRepo(db: Db): IbPendingRepo {
       const rows = await db.select().from(s.ibPendingFills).where(and(eq(s.ibPendingFills.id, id), eq(s.ibPendingFills.runId, runId)))
       return rows[0] ?? null
     },
-    async insertMany(rows) {
-      if (rows.length === 0) return []
+    async insertMany(rows, reads) {
+      if (rows.length === 0 && (reads === undefined || reads.others.length === 0)) return []
       return db.transaction(async (tx) => {
         const ids: number[] = []
         for (const r of rows) {
@@ -61,6 +63,7 @@ export function getIbPendingRepo(db: Db): IbPendingRepo {
           })
           ids.push(res.insertId)
         }
+        if (reads !== undefined) await getVisionRecordRepos(db).captureReadRepo.insertMany(tx, linkReads('ib', ids, reads))
         return ids
       })
     },

@@ -3,10 +3,11 @@ export interface RawFill { side: 'buy' | 'sell'; ticker: string; shares: number;
 export type { PrivateBox } from './private-boxes';
 export { MASK_MARGIN } from './private-boxes';
 // `private`: the rows to mask; null (or absent) when the reply gave no privacy answer, which is not the same as [] (nothing to mask).
-// Set by `extractFills` on a success and on an `empty` read; absent on the other failures.
+// `refused`: how many rows the model returned that normalising or `validateFill` dropped (the rows it returned minus `fills`).
+// Both are set by `extractFills` on a success and on an `empty` read; absent on the other failures.
 export type ExtractResult =
-  | { ok: true; fills: RawFill[]; private?: PrivateBox[] | null }
-  | { ok: false; reason: 'http' | 'unparseable' | 'incompatible' | 'empty'; detail: string; private?: PrivateBox[] | null }
+  | { ok: true; fills: RawFill[]; private?: PrivateBox[] | null; refused?: number }
+  | { ok: false; reason: 'http' | 'unparseable' | 'incompatible' | 'empty'; detail: string; private?: PrivateBox[] | null; refused?: number }
 
 import { MPOP_FILL_EXTRACTION_PROMPT } from './prompt';
 import { normalizePrivate, type PrivateBox } from './private-boxes';
@@ -139,7 +140,7 @@ export async function extractFills(
   // The privacy part is read whatever the fills are: a screenshot with no fill can still show the account.
   const priv = normalizePrivate(parsed?.private);
   if (normalized.length === 0) {
-    return { ok: false, reason: 'empty', detail: 'no valid fills', private: priv };
+    return { ok: false, reason: 'empty', detail: 'no valid fills', private: priv, refused: arr.length };
   }
-  return { ok: true, fills: normalized, private: priv };
+  return { ok: true, fills: normalized, private: priv, refused: arr.length - normalized.length };
 }

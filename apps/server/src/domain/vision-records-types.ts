@@ -21,10 +21,12 @@ export interface NewVisionCall {
   /** The one-line, key-masked failure detail. */
   detail: string | null
   fills: number
+  /** Rows the model returned that validation refused (0 when left out); `fills` counts the valid ones. */
+  invalid?: number
   ms: number
   imageHash: string
 }
-export type VisionCallRow = NewVisionCall & { id: number; calledAt: string }
+export type VisionCallRow = Omit<NewVisionCall, 'invalid'> & { id: number; calledAt: string; invalid: number }
 
 /** What a `duplicate`, `conflict` or `set-aside` read was matched against: the kind of the entry (VR's mark kinds for VR), its id, day, shares, price and order price. */
 export interface ReadCites {
@@ -66,6 +68,10 @@ export interface NewCaptureRead {
   /** A read rebuilt from a VR row's live columns; left out of the accuracy summary. */
   legacy?: boolean
 }
+/** A read before the waiting row it became is known: the intake hands these over and the repository links them to the new ids. */
+export type ReadDraft = Omit<NewCaptureRead, 'pendingStrategy' | 'pendingId'>
+/** The reads an intake writes in its rows' transaction: `ofRows[i]` is the read of the i-th row, `others` became no row. */
+export interface IntakeReads { ofRows: ReadDraft[]; others: NewCaptureRead[] }
 export type CaptureReadRow = Omit<NewCaptureRead, 'legacy'> & { id: number; legacy: boolean; sampleExpected: boolean; createdAt: string }
 /** What a read can change after it was written. */
 export type CaptureReadPatch = Partial<Pick<CaptureReadRow, 'captureId' | 'disposition' | 'pendingStrategy' | 'pendingId' | 'correctionId' | 'cites' | 'setAsideUntil' | 'sampleExpected'>>
@@ -98,8 +104,9 @@ export interface VisionCallRepo {
 }
 
 export interface CaptureReadRepo {
-  /** The new ids in the order given; none for an empty list. A second read of one (strategy, pending id) pair throws. */
+  /** The new ids in the order given; none for an empty list. A second read of one (strategy, pending id) pair throws. Without a transaction, the batch is one of its own. */
   insertMany(tx: RecordTx, reads: NewCaptureRead[]): Promise<number[]>
+  insertMany(reads: NewCaptureRead[]): Promise<number[]>
   /** The read of each waiting row (by pending id), when it has one. */
   forPending(strategy: PendingStrategy, ids: number[]): Promise<Map<number, CaptureReadRow>>
   /** Ascending id. */
@@ -114,3 +121,6 @@ export interface VisionDecisionRepo {
   /** The latest decision (highest id) of each read that has one. */
   latestForReads(ids: number[]): Promise<Map<number, VisionDecisionRow>>
 }
+
+/** What the routing core writes a read's records with. */
+export interface CallRecordRepos { visionCallRepo: VisionCallRepo; captureReadRepo: CaptureReadRepo }

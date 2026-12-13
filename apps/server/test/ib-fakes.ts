@@ -18,6 +18,7 @@ import { makeIbSettleFake } from './ib-fakes-settle'
 import { makeIbPendingFake, type KeepStore } from './ib-pending-fakes'
 import { makeIbReverseFake } from './ib-fakes-reverse-repo'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
+import type { CaptureReadRepo } from '../src/domain/vision-records-types'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
 
 // IB run ids start above every run id the host fakes hand out or tests pick by hand (VR starts at 100_000).
@@ -54,7 +55,7 @@ export const sentOrdersOfOrders = (tradeDate: string, orders: IbOrder[] | null, 
  * (`priceBarRepo`: the host's own fake; by default one that has no candle).
  */
 export function makeIbFakes(opts: {
-  otherRuns?: () => SharedRunRow[]; images?: KeepStore; calendar?: ReturnType<typeof makeSplitCalendarFake>; priceBarRepo?: Pick<PriceBarRepo, 'barsOn'>
+  otherRuns?: () => SharedRunRow[]; images?: KeepStore; records?: { captureReadRepo: CaptureReadRepo }; calendar?: ReturnType<typeof makeSplitCalendarFake>; priceBarRepo?: Pick<PriceBarRepo, 'barsOn'>
 } = {}) {
   const other = opts.otherRuns ?? (() => [])
   const cal = opts.calendar ?? makeSplitCalendarFake()
@@ -269,7 +270,7 @@ export function makeIbFakes(opts: {
     },
   } satisfies IbVisionReviewRepo
 
-  const { ibPendingRepo, pending } = makeIbPendingFake(ibFillRepo, visionReviews, images) // through the object: a test that replaces ibFillRepo.insert is seen by confirm
+  const { ibPendingRepo, pending } = makeIbPendingFake(ibFillRepo, visionReviews, images, opts.records) // through the object: a test that replaces ibFillRepo.insert is seen by confirm
 
   const repos = {
     ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibSettleRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo,
