@@ -78,7 +78,7 @@ export async function mrSplitHold(k: HoldKit): Promise<void> {
   const cashBefore = (await state()).cashCents
   const mark = sends.length
   await k.press(`sp:c:${id}:${MON}:100`)
-  c.ok(replies.length === 1 && replies[0]!.startsWith('This question is out of date') && replies[0]!.includes('cash in lieu $200.00') && (await get(`/runs/${id}/split`)).hold !== null && (await state()).cashCents === cashBefore,
+  c.ok(replies.length === 1 && replies[0]!.startsWith('The figures changed since this question was sent.') && replies[0]!.includes('cash in lieu $200.00') && (await get(`/runs/${id}/split`)).hold !== null && (await state()).cashCents === cashBefore,
     `a Confirm that carries other cash stores nothing and says the current figures: ${JSON.stringify(replies)}`)
   await k.press(`sp:c:${id}:${MON}:20000`)
   c.ok(replies.length === 2 && replies[1] === renderSplitHoldAnswer({ ...view(), kind: 'confirmed', sharesBefore: 45, sharesAfter: 4, cashInLieuCents: 20_000 }, 'en'), `the reply names the stored figures: ${JSON.stringify(replies)}`)

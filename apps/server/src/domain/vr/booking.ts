@@ -110,9 +110,9 @@ export async function checkVrFillSet(run: VrRunRow, rows: readonly VrFillPatch[]
 
 /** `idemKey` is the checked `Idempotency-Key` header: a replay of a key the run has seen answers the stored id and books nothing. */
 export async function addVrFill(routeRun: VrRunRow, body: unknown, deps: VrBookingDeps, idemKey?: string): Promise<number> {
-  const patch = parseVrFillBody(body, routeRun.costPpm)
   return withRunLock(routeRun.id, async () => {
     const run = await requireOpenVrRunNow(deps.repos.vrRunRepo, routeRun.id)
+    const patch = parseVrFillBody(body, run.costPpm)
     return withVrIdempotency(run, idemKey, 'fill', body, async (idem) => {
       await checkNewVrFill(run, patch, deps)
       return deps.repos.vrFillRepo.insert({ runId: run.id, ...patch, source: 'manual' }, idem)
@@ -162,12 +162,12 @@ function parseCashFields(kind: VrCashKind, body: any, deps: VrCheckDeps): VrCash
 
 /** `idemKey` as in `addVrFill`. */
 export async function addVrCash(routeRun: VrRunRow, body: unknown, deps: VrBookingDeps, idemKey?: string): Promise<number> {
-  const kind = (body as any)?.kind
-  if (!CASH_KINDS.includes(kind)) throw new DomainError('invalid-kind')
-  const patch = parseCashFields(kind, body, deps)
-  if (kind === 'open') throw new DomainError('vr-open-required')
   return withRunLock(routeRun.id, async () => {
     const run = await requireOpenVrRunNow(deps.repos.vrRunRepo, routeRun.id)
+    const kind = (body as any)?.kind
+    if (!CASH_KINDS.includes(kind)) throw new DomainError('invalid-kind')
+    const patch = parseCashFields(kind, body, deps)
+    if (kind === 'open') throw new DomainError('vr-open-required')
     return withVrIdempotency(run, idemKey, 'cash', body, async (idem) => {
       checkBooks(await deps.repos.vrFillRepo.listForRun(run.id), [...(await deps.repos.vrCashRepo.listForRun(run.id)), { kind, ...patch }], await splitsOf(run, deps))
       return deps.repos.vrCashRepo.insert({ runId: run.id, kind, ...patch, cycleId: null }, idem)

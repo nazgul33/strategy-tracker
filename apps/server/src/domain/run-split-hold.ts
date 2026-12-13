@@ -62,13 +62,13 @@ export interface SplitHoldRepos {
   runSplitRepo: Pick<RunSplitRepo, 'listForRun'>
 }
 
-/** Reads what the rule needs afresh and answers the hold with the answers and splits it used. */
+/** Reads what the rule needs afresh (the run's answers too, unless the caller passes the ones it just read) and answers the hold with the answers and splits it used. */
 export async function loadSplitHold(
-  repos: SplitHoldRepos, run: SplitHoldRun, today: ISODate,
+  repos: SplitHoldRepos, run: SplitHoldRun, today: ISODate, answersRead?: RunSplitAnswerRow[],
 ): Promise<{ hold: HeldSplit | null; answers: RunSplitAnswerRow[]; splits: PriceSplitRow[] }> {
   const [splits, entries, settings, answers] = await Promise.all([
     repos.priceSplitRepo.listForTicker(run.ticker), repos.splitCalendarRepo.listForTicker(run.ticker),
-    repos.settingsRepo.getAll(), repos.runSplitRepo.listForRun(run.id),
+    repos.settingsRepo.getAll(), answersRead ?? repos.runSplitRepo.listForRun(run.id),
   ])
   const stored = settings[SPLIT_HOLD_FROM]
   const holdFrom = stored === undefined || stored === '' ? null : (stored as ISODate)

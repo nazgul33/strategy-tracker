@@ -40,8 +40,10 @@ describe('POST /api/vr/runs/:id/fills', () => {
     expect((await s.req('POST', s.url, { ...BUY, orderPrice: '45.50' })).status).toBe(201)
     for (const empty of ['0', '', null, undefined]) expect((await s.req('POST', s.url, { ...BUY, orderPrice: empty })).status).toBe(201)
     expect(s.f.vr.fills.map((f) => f.orderPrice)).toEqual([455_000n, null, null, null, null])
-    expect((await s.req('GET', s.url)).body.map((f: any) => f.orderPrice).sort()).toEqual(['455000', null, null, null, null])
-    for (const junk of ['abc', '-1', '1.23456', true, {}]) {
+    const listed: Array<string | null> = (await s.req('GET', s.url)).body.map((f: any) => f.orderPrice)
+    expect(listed.filter((p) => p === '455000')).toHaveLength(1)
+    expect(listed.filter((p) => p === null)).toHaveLength(4)
+    for (const junk of ['abc', '-1', '-0', '-0.00', '1.23456', true, {}]) {
       expect(await s.req('POST', s.url, { ...BUY, orderPrice: junk })).toEqual({ status: 422, body: { error: 'invalid-order-price' } })
     }
     expect(s.f.vr.fills).toHaveLength(5)
@@ -236,6 +238,7 @@ describe('a closed run', () => {
     expect(await s.req('POST', s.url, BUY)).toEqual(closed)
     expect(await s.req('PUT', `${s.url}/${fillId}`, BUY)).toEqual(closed)
     expect(await s.req('DELETE', `${s.url}/${fillId}`)).toEqual(closed)
+    expect(await s.req('POST', s.url, { side: 'nope' })).toEqual(closed)
     expect(s.f.vr.fills).toHaveLength(1)
     expect(s.f.vr.fills[0]).toMatchObject({ id: fillId, side: 'buy', shares: 10, price: 451_500n, fee: 0, filledOn: '2026-11-01', source: 'manual' })
   })

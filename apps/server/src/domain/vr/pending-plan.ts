@@ -35,7 +35,6 @@ export function planVrConfirmAll(
   cycle: Pick<VrCycleRow, 'startDate'> | null, today: ISODate, shownFrom = 0,
 ): VrConfirmAllPlan {
   const start = cycle?.startDate ?? null
-  const inRange = (day: ISODate) => (start === null || day >= start) && day <= today
   let skippedUndated = 0
   let skippedOutsideCycle = 0
   let skippedFuture = 0
@@ -48,8 +47,8 @@ export function planVrConfirmAll(
     else inScope.push(r)
   }
   const inScopeKeys = new Set(inScope.map((r) => key(r.filledOn, r.side)))
-  const confirmed = rows.filter((r) => r.runId === run.id && r.status === 'confirmed' && inRange(r.filledOn) && inScopeKeys.has(key(r.filledOn, r.side)))
-  const records = shown.filter((s) => s.runId === run.id && inRange(s.filledOn) && inScopeKeys.has(key(s.filledOn, s.side)))
+  const confirmed = rows.filter((r) => r.runId === run.id && r.status === 'confirmed' && inScopeKeys.has(key(r.filledOn, r.side)))
+  const records = shown.filter((s) => s.runId === run.id && inScopeKeys.has(key(s.filledOn, s.side)))
   // The newest screenshot of a (day, side): a newer screenshot whose rows were all confirmed by hand, or whose fills were all shown, still supersedes
   // an older one's waiting rows. Rejected rows do not count.
   const newest = new Map<string, number>()

@@ -212,6 +212,7 @@ describe('confirmAllVrPending: a row the newest screenshot showed that this pres
   const X = { shares: 3, price: 443_900n, orderPrice: 450_000n, ...identity(1) }
 
   test('a rejected row the newest screenshot showed keeps the typed fill equal to it (order price ignored)', async () => {
+    // The shown record stands for what intake wrote, not for any later edit of the row.
     const t = await setup()
     await seedCycle(t.s, t.id)
     const s1 = await t.seed({ captureId: 7, ...X })
@@ -226,6 +227,7 @@ describe('confirmAllVrPending: a row the newest screenshot showed that this pres
   })
 
   test('an undated waiting row the newest screenshot showed keeps the typed fill equal to it and stays waiting', async () => {
+    // The shown record stands for what intake wrote, not for any later edit of the row.
     const t = await setup()
     await seedCycle(t.s, t.id)
     const s1 = await t.seed({ captureId: 7, ...X, dateRead: false })

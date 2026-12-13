@@ -6,7 +6,7 @@ import { isDuplicateKey } from './duplicate-key'
 import { getVrNoticeRepos } from './repos-vr-notices'
 import { getVrShownRepos, shownValues } from './repos-vr-shown'
 import {
-  VrNameTakenError, VrPendingChangedError,
+  VrNameTakenError, VrPendingChangedError, type VrIdempotencyWrite,
   type NewVrPending, type SharedRunRepo, type VrCashRepo, type VrCycleRepo, type VrFillRepo, type VrPendingRepo, type VrPendingStatus, type VrRunRepo, type VrRunRow,
 } from '../domain/vr/repo-types'
 
@@ -18,6 +18,19 @@ const sharedColumns = {
 const vrRunColumns = {
   ...sharedColumns, g: s.vrRuns.g, formula: s.vrRuns.formula, bandPpm: s.vrRuns.bandPpm,
   spendLimitPpm: s.vrRuns.spendLimitPpm, cycleDepositCents: s.vrRuns.cycleDepositCents, initialVCents: s.vrRuns.initialVCents,
+}
+
+/** Inserts one row; with an idempotency key the key row is written in the same transaction. Returns the new id. */
+async function keyedInsert<T extends typeof s.vrFills | typeof s.vrCashMoves>(db: Db, table: T, row: T['$inferInsert'] & { runId: number }, idem?: VrIdempotencyWrite): Promise<number> {
+  if (!idem) {
+    const [res] = await db.insert(table).values(row)
+    return res.insertId
+  }
+  return db.transaction(async (tx) => {
+    const [res] = await tx.insert(table).values(row)
+    await tx.insert(s.vrIdempotencyKeys).values({ runId: row.runId, idemKey: idem.key, route: idem.route, bodyHash: idem.bodyHash, entityId: res.insertId })
+    return res.insertId
+  })
 }
 
 export function getVrRepos(db: Db) {
@@ -89,17 +102,7 @@ export function getVrRepos(db: Db) {
       const rows = await db.select().from(s.vrFills).where(and(eq(s.vrFills.id, id), eq(s.vrFills.runId, runId)))
       return rows[0] ?? null
     },
-    async insert(f, idem?) {
-      if (!idem) {
-        const [res] = await db.insert(s.vrFills).values(f)
-        return res.insertId
-      }
-      return db.transaction(async (tx) => {
-        const [res] = await tx.insert(s.vrFills).values(f)
-        await tx.insert(s.vrIdempotencyKeys).values({ runId: f.runId, idemKey: idem.key, route: idem.route, bodyHash: idem.bodyHash, entityId: res.insertId })
-        return res.insertId
-      })
-    },
+    async insert(f, idem?) { return keyedInsert(db, s.vrFills, f, idem) },
     async update(runId, id, p) {
       await db.update(s.vrFills)
         .set({ side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, ...(p.orderPrice === undefined ? {} : { orderPrice: p.orderPrice }) })
@@ -116,17 +119,7 @@ export function getVrRepos(db: Db) {
       const rows = await db.select().from(s.vrCashMoves).where(and(eq(s.vrCashMoves.id, id), eq(s.vrCashMoves.runId, runId)))
       return rows[0] ?? null
     },
-    async insert(m, idem?) {
-      if (!idem) {
-        const [res] = await db.insert(s.vrCashMoves).values(m)
-        return res.insertId
-      }
-      return db.transaction(async (tx) => {
-        const [res] = await tx.insert(s.vrCashMoves).values(m)
-        await tx.insert(s.vrIdempotencyKeys).values({ runId: m.runId, idemKey: idem.key, route: idem.route, bodyHash: idem.bodyHash, entityId: res.insertId })
-        return res.insertId
-      })
-    },
+    async insert(m, idem?) { return keyedInsert(db, s.vrCashMoves, m, idem) },
     async update(runId, id, p) {
       await db.update(s.vrCashMoves)
         .set({ amountCents: p.amountCents, movedOn: p.movedOn, note: p.note })

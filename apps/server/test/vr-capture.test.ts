@@ -239,6 +239,14 @@ describe('ingestVrCapture: the order price', () => {
     expect(await s.take(img(1), [rung('44.39')])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
   })
 
+  test('a typed fill with its order price: that rung of a screenshot is dropped, another rung of the same lot waits plain', async () => {
+    const s = await setup()
+    await s.repos.vrFillRepo.insert({ runId: s.runId, side: 'buy', shares: 3, price: 443_900n, fee: 0, filledOn: '2026-11-09', source: 'manual', orderPrice: 443_900n })
+    expect(await s.take(img(1), [rung('44.39'), rung('43.66')])).toEqual({ waiting: 1, dropped: 1, possibleDuplicates: 0 })
+    const [row] = await s.rows('pending')
+    expect(row).toMatchObject({ price: 436_600n, dupPrice: null, orderPrice: 436_600n })
+  })
+
   test('a reading that repeats one row: both wait, one is marked, and Confirm all books both (the screenshot is the truth)', async () => {
     const s = await setup()
     expect(await s.take(img(1), [rung('44.39'), rung('44.39')])).toEqual({ waiting: 2, dropped: 0, possibleDuplicates: 1 })

@@ -5,7 +5,7 @@ import type { Lang } from '@st/telegram/i18n'
 import type { RunStatus } from '../domain/repo-types'
 import { closeThroughAnswers } from '../domain/run-split-prefill'
 import { loadSplitHold, type SplitHoldRepos } from '../domain/run-split-hold'
-import type { RunSplitRepo } from '../domain/run-split-types'
+import type { RunSplitAnswerRow, RunSplitRepo } from '../domain/run-split-types'
 import type { VrRepos, VrRunRow } from '../domain/vr/repo-types'
 import { vrSplitsOf } from '../domain/vr/split-read'
 import { ladderOf, lastCloseOf, toEngineFill } from '../domain/vr/view'
@@ -44,9 +44,9 @@ export function vrStatusBlocks(repos: StatusRepos, lang: Lang): Promise<string[]
 }
 
 /** The hold of the run on `today` and the splits read with it; a run whose hold cannot be read is logged and counts as held (`failed`). */
-async function holdOf(repos: OrdersRepos, run: VrRunRow, today: ISODate) {
+async function holdOf(repos: OrdersRepos, run: VrRunRow, today: ISODate, answers: RunSplitAnswerRow[]) {
   try {
-    const { hold, splits } = await loadSplitHold(repos, run, today)
+    const { hold, splits } = await loadSplitHold(repos, run, today, answers)
     return { held: hold !== null, failed: false, splits }
   } catch (e) {
     console.error('vr orders split hold failed:', { runId: run.id }, String(e))
@@ -62,7 +62,7 @@ export function vrOrdersBlocks(repos: OrdersRepos, lang: Lang, today: ISODate): 
   return blocksOf(repos, ['active'], async (run) => {
     const { fills, answers, books, cycle } = await load(repos, run.id)
     const { buy, sell } = ladderOf(cycle, books.shares, fills, answers)
-    const { held, failed, splits } = await holdOf(repos, run, today)
+    const { held, failed, splits } = await holdOf(repos, run, today, answers)
     let instruction = null
     let hasClose = false
     if (books.shares === 0) {

@@ -170,6 +170,15 @@ describe('VR blocks in /orders', () => {
     expect(errors).toHaveLength(2);
   });
 
+  test('/orders reads the run\'s split answers once', async () => {
+    const w = await vrWorld();
+    const read = w.f.repos.runSplitRepo.listForRun.bind(w.f.repos.runSplitRepo);
+    let reads = 0;
+    w.f.repos.runSplitRepo.listForRun = async (id) => { reads++; return read(id) };
+    await vrOrdersBlocks(w.f.repos, 'en', TODAY);
+    expect(reads).toBe(1);
+  });
+
   test('/orders marks a held run', async () => {
     const w = await vrWorld();
     await w.f.repos.vrCycleRepo.open(

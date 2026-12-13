@@ -26,7 +26,7 @@ describe('parseOrderPriceField', () => {
   })
 
   test('anything else is invalid-order-price', () => {
-    for (const v of ['-1', -1, 'abc', '1e30', 1e30, NaN, Infinity, true, {}, [], '1.23456', '--1', '4,4']) {
+    for (const v of ['-1', -1, '-0', '-0.00', ' -0 ', -0, -0.5, 'abc', '1e30', 1e30, NaN, Infinity, true, {}, [], '1.23456', '--1', '4,4']) {
       expect(code(() => parseOrderPriceField(v))).toBe('invalid-order-price')
     }
   })

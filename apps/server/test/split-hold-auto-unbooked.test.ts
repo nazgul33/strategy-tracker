@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import type { NewOrder, OrderStatus } from '../src/domain/repo-types'
 import { runMorningPipeline } from '../src/pipeline/day'
 import { makeSplitHoldStart } from '../src/pipeline/split-hold-jobs'
@@ -124,7 +125,11 @@ describe('a photo pinned to another run does not block the zero-share auto answe
   test('VR: a choice pinned to another run is ignored, one pinned to the run asks', async () => {
     const over = { fetchLastClose: async () => ({ date: DAY_BEFORE, close: 500_000n }) }
     const other = await setup({ vr: true, over })
-    await park(other, other.vrId + 1)
+    const elsewhere = await other.f.repos.vrRunRepo.create({
+      ...DEFAULT_VR_SETTINGS, cycleDepositCents: 0, ticker: 'TQQQ', name: 'other', costPpm: 0, initialVCents: 500_000, openingCashCents: 1_000_000, openedOn: '2026-11-20',
+    })
+    expect(elsewhere).not.toBe(other.vrId)
+    await park(other, elsewhere)
     await runMorningPipeline(other.deps)
     expect(kinds(other)).toEqual(['auto'])
     expect(other.asked()).toEqual([])

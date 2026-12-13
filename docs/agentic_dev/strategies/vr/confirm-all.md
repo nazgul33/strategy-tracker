@@ -29,6 +29,7 @@ A screenshot read before the deploy that keeps shown records has none, so it wou
 
 ## Known limits
 One line each; the details are in `docs/superpowers/followups/2026-12-12-vr-fixes-followups.md`.
+- When `withoutShownRows` keeps one of two equal fills it may keep either, so the kept fill's fee, order price or source can differ from the other's.
 - Two waiting screenshots of one order both update the one booked fill: confirming the first replaces it, and the second's row (its fill gone) books plainly, leaving two fills of the order. A row whose order identity the owner edited no longer updates its fill.
 - The press compares ids only (`sameIds` in `apps/server/src/domain/vr/pending-all.ts`): a row edited (in another tab, say) between the preview and the press books its edited values.
 - A hand-confirmed row's fill is matched by order identity, then by value, and both keys include the order price and the date. So once the owner edits that fill (its order price or its date for any row; price, shares, date or order price for a row without an identity), Confirm all on its day and side deletes it and books nothing in its place. The preview lists it and warns (`vr.confirmAllReplaceNote`) (#279).
