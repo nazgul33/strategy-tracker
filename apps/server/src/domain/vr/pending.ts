@@ -8,6 +8,7 @@ import { dropImageIfDone, pendingViews, rowPatch, type VrPendingDeps, type VrPen
 import { VrPendingChangedError, type VrPendingPatch, type VrPendingRow, type VrRunRow } from './repo-types'
 
 export type { VrPendingDeps, VrPendingView } from './pending-support'
+export { listVrRejected, restoreVrPending, type VrRejectedView } from './pending-rejected'
 export { confirmAllVrPending, previewVrConfirmAll, type VrConfirmAllDeps, type VrConfirmAllPreview, type VrConfirmAllResult, type VrConfirmAllSeen } from './pending-all'
 
 async function loadPending(run: VrRunRow, id: number, deps: VrPendingDeps): Promise<VrPendingRow> {

@@ -5,7 +5,7 @@ import { useT } from '../../i18n';
 import { useAsync } from '../hooks';
 import { Badge, EmptyNote, Spinner, TableWrap, Td, Th } from '../ui';
 import { VrPanelState } from './VrPanelState';
-import { readPriceUsd } from './vrText';
+import { readPriceUsd } from '../pending/pendingText';
 
 const NUM = 'text-right tabular-nums';
 

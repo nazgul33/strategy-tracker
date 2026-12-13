@@ -12,8 +12,6 @@ export function formulaLabelKey(f: VrFormula): string {
   return f === 'basic' ? 'vr.formulaBasic' : 'vr.formulaSkill';
 }
 
-export { readPriceUsd } from '../pending/pendingText';
-
 /** Display text for a ppm percent: 150_000 → `15%`, 125_000 → `12.5%`, 0 → `0%`. Integer math only. */
 export function ppmPercent(ppm: number): string {
   const sign = ppm < 0 ? '-' : '';

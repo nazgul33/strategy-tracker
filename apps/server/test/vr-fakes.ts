@@ -1,7 +1,7 @@
 import { VALUE_REBALANCING } from '@st/strategies/value-rebalancing'
 import type { RunStatus } from '../src/domain/repo-types'
 import {
-  VrNameTakenError, VrPendingChangedError, type VrConfirmReplacing,
+  VR_REJECTED_LIMIT, VrNameTakenError, VrPendingChangedError, type VrConfirmReplacing,
   type NewVrCashMove, type NewVrCycle, type NewVrFill, type NewVrRun, type SharedRunRepo, type SharedRunRow, type VrCashMoveRow, type VrCashPatch,
   type VrCashRepo, type VrCycleRepo, type VrCycleRow, type VrFillPatch, type VrFillRepo, type VrFillRow, type VrPendingPatch, type VrPendingRepo, type VrPendingRow, type VrPendingStatus, type NewVrPending,
   type VrRepos, type VrRunRepo, type VrRunRow, type VrDayNoticeRepo, type VrDayNoticeKind, type VrIdempotencyRepo, type VrIdempotencyRow, type VrIdempotencyWrite,
@@ -177,6 +177,16 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
       return ids
     },
     async reject(runId: number, id: number) { const r = findPending(runId, id); if (!r) return false; r.status = 'rejected'; return true },
+    async restore(runId: number, id: number) {
+      const r = pending.find((p) => p.id === id && p.runId === runId && p.status === 'rejected')
+      if (!r) return false
+      r.status = 'pending'
+      return true
+    },
+    async listRejected(runId: number, sinceDate: ISODate | null) {
+      return pending.filter((p) => p.runId === runId && p.status === 'rejected' && (sinceDate === null || p.filledOn >= sinceDate || p.createdAt >= `${sinceDate} 00:00:00`))
+        .sort((a, b) => (a.filledOn === b.filledOn ? b.id - a.id : a.filledOn < b.filledOn ? 1 : -1)).slice(0, VR_REJECTED_LIMIT).map((p) => ({ ...p }))
+    },
     async countPending(runId: number) { return pending.filter((p) => p.runId === runId && p.status === 'pending').length },
     async hasPendingForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'pending') },
     async hasAnyForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId) },

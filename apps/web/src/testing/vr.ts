@@ -4,6 +4,7 @@ import type {
   VrCycleDto,
   VrFillDto,
   VrPendingDto,
+  VrRejectedDto,
   VrRunDetailDto,
   VrRunDto,
   VrRunSummaryDto,
@@ -131,6 +132,12 @@ export const VR_PENDING: VrPendingDto[] = [
   { id: 32, captureId: 9, side: 'buy', shares: 3, price: '444000', fee: 9, filledOn: '2026-12-08', dateRead: true, dateAfterToday: false, dupPrice: '443900', orderPrice: null, hasImage: true, updatesFill: null, createdAt: '2026-12-09 08:00:00' },
   { id: 33, captureId: 9, side: 'sell', shares: 2, price: '611000', fee: null, filledOn: '2026-12-09', dateRead: false, dateAfterToday: false, dupPrice: null, orderPrice: null, hasImage: false, updatesFill: null, createdAt: '2026-12-09 08:00:00' },
   { id: 34, captureId: 10, side: 'buy', shares: 3, price: '436600', fee: null, filledOn: '2026-12-10', dateRead: true, dateAfterToday: true, dupPrice: null, orderPrice: '436600', hasImage: true, updatesFill: null, createdAt: '2026-12-09 08:05:00' },
+];
+
+/** Rejected rows of the current cycle, newest date first, as the server sends them. */
+export const VR_REJECTED: VrRejectedDto[] = [
+  { id: 41, side: 'buy', shares: 3, price: '443900', orderPrice: '443900', fee: null, filledOn: '2026-12-09', dateRead: true, createdAt: '2026-12-09 08:00:00' },
+  { id: 42, side: 'sell', shares: 2, price: '611000', orderPrice: null, fee: 9, filledOn: '2026-12-08', dateRead: false, createdAt: '2026-12-09 08:00:00' },
 ];
 
 /** A reading with a price finer than a cent and a fee of exactly $0.00 (not "auto"). */

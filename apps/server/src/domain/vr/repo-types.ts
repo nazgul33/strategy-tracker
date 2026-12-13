@@ -105,6 +105,8 @@ export class VrPendingChangedError extends Error {
   }
 }
 export interface VrConfirmReplacing { runId: number; rowIds: number[]; deleteFillIds: number[]; fills: NewVrFill[] }
+/** The most rows `listRejected` answers. */
+export const VR_REJECTED_LIMIT = 50
 export interface VrPendingRepo {
   /** Ascending filledOn, then id; every status when omitted. */
   listForRun(runId: number, status?: VrPendingStatus): Promise<VrPendingRow[]>
@@ -120,6 +122,10 @@ export interface VrPendingRepo {
   confirmReplacing(input: VrConfirmReplacing): Promise<number[]>
   /** Only a row still pending. */
   reject(runId: number, id: number): Promise<boolean>
+  /** Only a row still rejected, back to pending (a guarded update: its stored mark stays); false otherwise. */
+  restore(runId: number, id: number): Promise<boolean>
+  /** The run's rejected rows, newest date first then newest id, at most `VR_REJECTED_LIMIT`; only rows dated on or after `sinceDate`, or taken in (`created_at`, UTC) on or after its start, when given. */
+  listRejected(runId: number, sinceDate: ISODate | null): Promise<VrPendingRow[]>
   countPending(runId: number): Promise<number>
   hasPendingForCapture(captureId: number): Promise<boolean>
   /** A row of the capture in any status. */

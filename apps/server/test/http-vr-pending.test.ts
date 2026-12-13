@@ -6,6 +6,7 @@ import { newVrRun, seedCycle, seedFill, vrSetup } from './vr-http-fixture'
 
 const NOT_FOUND = { status: 404, body: { error: 'not found' } }
 const NOT_PENDING = { status: 409, body: { error: 'vr-not-pending' } }
+const NOT_REJECTED = { status: 409, body: { error: 'vr-not-rejected' } }
 const GOOD = { side: 'buy', shares: 4, price: '44.39', filledOn: '2026-11-09' }
 
 async function withRun() {
@@ -99,6 +100,59 @@ describe('POST /api/vr/runs/:id/pending/:pid/reject', () => {
     expect(await s.req('POST', `${s.base}/${pid}/reject`)).toEqual(NOT_PENDING)
     expect(await s.req('POST', `${s.base}/999/reject`)).toEqual(NOT_FOUND)
     expect(s.f.captureImages).toHaveLength(0)
+  })
+})
+
+describe('GET /api/vr/runs/:id/pending/rejected and POST .../:pid/restore', () => {
+  test('the list is the rejected rows in the exact wire shape; a restore makes the row waiting again', async () => {
+    const s = await withRun()
+    await seedCycle(s, s.id)
+    const keep = await s.seed({ filledOn: '2026-11-09', orderPrice: 443_900n, fee: 32 }, false)
+    await s.seed({ filledOn: '2026-11-02', captureId: 8 }, false)
+    await s.seed({ filledOn: '2026-11-08', captureId: 9 }, false)
+    await s.req('POST', `${s.base}/${keep}/reject`)
+    const res = await s.req('GET', `${s.base}/rejected`)
+    expect(res.status).toBe(200)
+    expect(Object.keys(res.body[0]).sort()).toEqual(['createdAt', 'dateRead', 'fee', 'filledOn', 'id', 'orderPrice', 'price', 'shares', 'side'])
+    expect(res.body).toEqual([{ id: keep, side: 'buy', shares: 10, price: '451500', fee: 32, filledOn: '2026-11-09', dateRead: true, orderPrice: '443900', createdAt: expect.any(String) }])
+    expect(await s.req('POST', `${s.base}/${keep}/restore`)).toEqual({ status: 204, body: null })
+    expect((await s.req('GET', `${s.base}/rejected`)).body).toEqual([])
+    expect((await s.req('GET', s.base)).body.map((r: { id: number }) => r.id)).toContain(keep)
+    expect(await s.req('POST', `${s.base}/${keep}/restore`)).toEqual(NOT_REJECTED)
+  })
+
+  test('a waiting or unknown row: 409 vr-not-rejected, 404', async () => {
+    const s = await withRun()
+    const pid = await s.seed()
+    expect(await s.req('POST', `${s.base}/${pid}/restore`)).toEqual(NOT_REJECTED)
+    expect(await s.req('POST', `${s.base}/999/restore`)).toEqual(NOT_FOUND)
+  })
+
+  test('a closed run: the list still reads, the restore is 409 run-closed', async () => {
+    const s = await withRun()
+    const pid = await s.seed()
+    await s.req('POST', `${s.base}/${pid}/reject`)
+    await s.f.repos.vrRunRepo.updateStatus(s.id, 'closed')
+    expect((await s.req('GET', `${s.base}/rejected`)).body).toHaveLength(1)
+    expect(await s.req('POST', `${s.base}/${pid}/restore`)).toEqual({ status: 409, body: { error: 'run-closed' } })
+    expect((await s.f.repos.vrPendingRepo.get(s.id, pid))!.status).toBe('rejected')
+  })
+
+  test('an MR run, a malformed id and another run id answer 404; no token 401', async () => {
+    const s = await withRun()
+    const mr = await createRun(s.app, s.auth, { name: 'mr', ticker: 'AAPL', costPpm: 0, poolCents: 100 })
+    for (const rid of [mr, 'abc', 999_999]) {
+      expect(await s.req('GET', `/api/vr/runs/${rid}/pending/rejected`)).toEqual(NOT_FOUND)
+      expect(await s.req('POST', `/api/vr/runs/${rid}/pending/1/restore`)).toEqual(NOT_FOUND)
+    }
+    const other = await newVrRun(s, { name: 'other' })
+    const [foreign] = await s.f.repos.vrPendingRepo.insertMany([{ runId: other, captureId: 9, side: 'buy', shares: 1, price: 10_000n, fee: 0, filledOn: '2026-11-09', dateRead: true, dupPrice: null, orderPrice: null }])
+    await s.f.repos.vrPendingRepo.reject(other, foreign!)
+    expect(await s.req('POST', `${s.base}/${foreign}/restore`)).toEqual(NOT_FOUND)
+    expect((await s.f.repos.vrPendingRepo.get(other, foreign!))!.status).toBe('rejected')
+    for (const [method, path] of [['GET', `${s.base}/rejected`], ['POST', `${s.base}/1/restore`]] as const) {
+      expect((await s.app.request(path, { method, headers: json })).status).toBe(401)
+    }
   })
 })
 

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { ApiError } from '../../api';
 import { vrApi } from '../../api.vr';
-import type { VrConfirmAllPreview, VrConfirmAllResult, VrPendingDto } from '../../api.vr.types';
+import type { VrConfirmAllPreview, VrConfirmAllResult, VrPendingDto, VrRejectedDto } from '../../api.vr.types';
 import { errorText, isRefusal } from '../../errortext';
 import { useT } from '../../i18n';
 import { usePendingActions } from '../pending/usePendingActions';
@@ -37,6 +37,19 @@ export function useVrPendingActions(runId: number, read: () => Promise<void>, on
           await refresh();
         }
       }
+    });
+
+  // Back to waiting: the row is read again with the waiting list. Any failure is worded in the panel (the row may have been brought back
+  // elsewhere, or the run closed), then the list is read again.
+  const restore = (row: VrRejectedDto) =>
+    exclusive(row.id, async () => {
+      clearNotes();
+      try {
+        await vrApi.restorePending(runId, row.id);
+      } catch (err) {
+        setPanelError(errorText(err, t, 'vrErr'));
+      }
+      await refresh();
     });
 
   // Confirm all is two steps: the press reads what it would do and shows it; only the dialog's Confirm sends, with the ids it showed.
@@ -79,5 +92,5 @@ export function useVrPendingActions(runId: number, read: () => Promise<void>, on
       }
     });
 
-  return { busy, rowErrors, setRowErrors, summary, panelError, preview, decide, openPreview, cancelPreview, confirmPreview, settle };
+  return { busy, rowErrors, setRowErrors, summary, panelError, preview, decide, restore, openPreview, cancelPreview, confirmPreview, settle };
 }

@@ -8,7 +8,7 @@ import { useAsync } from '../hooks';
 import { Badge, Button, EmptyNote, Spinner, TableWrap, Td, Th } from '../ui';
 import { VrFillDialog } from './VrFillDialog';
 import { VrPanelState } from './VrPanelState';
-import { readPriceUsd } from './vrText';
+import { readPriceUsd } from '../pending/pendingText';
 
 export interface VrPanelProps {
   runId: number;

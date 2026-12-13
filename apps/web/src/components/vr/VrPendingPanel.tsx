@@ -1,5 +1,5 @@
 // Pending tab of a VR run: fills read from screenshots that wait for the owner's decision.
-// Edit, Confirm and Reject per row, and Confirm all above the table (its preview opens first). A re-read of the list, whatever started it,
+// Edit, Confirm and Reject per row, and Confirm all above the table (its preview opens first); a collapsible Rejected list below it. A re-read of the list, whatever started it,
 // blocks every button. A closed run takes no writes: only Reject stays.
 import { useState } from 'react';
 import { vrApi } from '../../api.vr';
@@ -12,6 +12,7 @@ import { VrConfirmAllSummary } from './VrConfirmAllSummary';
 import type { VrPanelProps } from './VrFillsPanel';
 import { VrPendingDialog } from './VrPendingDialog';
 import { VrPendingRowTable } from './VrPendingRowTable';
+import { VrRejectedList } from './VrRejectedList';
 import { useVrPendingActions } from './useVrPendingActions';
 
 // A changed `refreshKey` re-reads the list in place (silent: a Confirm all summary and an open dialog stay).
@@ -23,9 +24,9 @@ export function VrPendingPanel({
   closed = false,
 }: Pick<VrPanelProps, 'runId' | 'costPpm' | 'onChanged' | 'closed'> & { refreshKey?: number }) {
   const t = useT();
-  const { data, error, loading, reading, read } = usePendingList(() => vrApi.listPending(runId), [runId], refreshKey);
+  const { data, error, loading, reading, reads, read } = usePendingList(() => vrApi.listPending(runId), [runId], refreshKey);
   const [editing, setEditing] = useState<VrPendingDto | null>(null);
-  const { busy, rowErrors, setRowErrors, summary, panelError, preview, decide, openPreview, cancelPreview, confirmPreview, settle } = useVrPendingActions(runId, read, onChanged);
+  const { busy, rowErrors, setRowErrors, summary, panelError, preview, decide, restore, openPreview, cancelPreview, confirmPreview, settle } = useVrPendingActions(runId, read, onChanged);
 
   const saved = () => {
     if (editing) setRowErrors((prev) => ({ ...prev, [editing.id]: '' }));
@@ -78,6 +79,14 @@ export function VrPendingPanel({
               onDecide={(row, action) => void decide(row, action)}
             />
           ))}
+        <VrRejectedList
+          runId={runId}
+          refreshKey={reads}
+          closed={closed}
+          busy={blocked}
+          busyRow={typeof busy === 'number' ? busy : null}
+          onRestore={(row) => void restore(row)}
+        />
       </>
     );
   };

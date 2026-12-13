@@ -14,6 +14,7 @@ import type {
   VrFillDto,
   VrFillInput,
   VrPendingDto,
+  VrRejectedDto,
   VrPendingInput,
   VrRunDetailDto,
   VrRunSummaryDto,
@@ -42,6 +43,8 @@ export interface VrApi {
   updatePending(id: number, pendingId: number, input: VrPendingInput): Promise<void>;
   confirmPending(id: number, pendingId: number, seen?: { marked: boolean }): Promise<{ fillId: number }>;
   rejectPending(id: number, pendingId: number): Promise<void>;
+  listRejected(id: number): Promise<VrRejectedDto[]>;
+  restorePending(id: number, pendingId: number): Promise<void>;
   previewConfirmAll(id: number): Promise<VrConfirmAllPreview>;
   confirmAllPending(id: number, seen: VrConfirmAllSeen): Promise<VrConfirmAllResult>;
 }
@@ -122,6 +125,8 @@ export function createVrApi(http: Http, opts: { getToken: () => string | null } 
     confirmPending: (id, pendingId, seen) =>
       send<{ fillId: number }>('POST', `${base(id)}/pending/${pendingId}/confirm`, seen === undefined ? undefined : { seen: { marked: seen.marked } }),
     rejectPending: (id, pendingId) => send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`).then(() => undefined),
+    listRejected: (id) => get<VrRejectedDto[]>(`${base(id)}/pending/rejected`),
+    restorePending: (id, pendingId) => send<unknown>('POST', `${base(id)}/pending/${pendingId}/restore`).then(() => undefined),
     previewConfirmAll: (id) => get<VrConfirmAllPreview>(`${base(id)}/pending/confirm-all`),
     confirmAllPending: (id, seen) =>
       send<VrConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`, { seen: { rowIds: seen.rowIds, replaceFillIds: seen.replaceFillIds } }),

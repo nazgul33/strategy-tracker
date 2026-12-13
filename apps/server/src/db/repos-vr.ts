@@ -1,4 +1,4 @@
-import { eq, and, inArray, desc, exists, count } from 'drizzle-orm'
+import { eq, and, or, gte, inArray, desc, exists, count } from 'drizzle-orm'
 import { VALUE_REBALANCING } from '@st/strategies/value-rebalancing'
 import * as s from './schema'
 import type { Db } from './db-type'
@@ -6,7 +6,7 @@ import { isDuplicateKey } from './duplicate-key'
 import { getVrNoticeRepos } from './repos-vr-notices'
 import { getVrShownRepos, shownValues } from './repos-vr-shown'
 import {
-  VrNameTakenError, VrPendingChangedError, type VrIdempotencyWrite,
+  VR_REJECTED_LIMIT, VrNameTakenError, VrPendingChangedError, type VrIdempotencyWrite,
   type NewVrPending, type SharedRunRepo, type VrCashRepo, type VrCycleRepo, type VrFillRepo, type VrPendingRepo, type VrPendingStatus, type VrRunRepo, type VrRunRow,
 } from '../domain/vr/repo-types'
 
@@ -218,6 +218,15 @@ export function getVrRepos(db: Db) {
     async reject(runId, id) {
       const [res] = await db.update(s.vrPendingFills).set({ status: 'rejected' }).where(pendingWhere(runId, id))
       return res.affectedRows > 0
+    },
+    async restore(runId, id) {
+      const [res] = await db.update(s.vrPendingFills).set({ status: 'pending' })
+        .where(and(eq(s.vrPendingFills.id, id), eq(s.vrPendingFills.runId, runId), eq(s.vrPendingFills.status, 'rejected')))
+      return res.affectedRows > 0
+    },
+    async listRejected(runId, sinceDate) {
+      const where = and(eq(s.vrPendingFills.runId, runId), eq(s.vrPendingFills.status, 'rejected'), ...(sinceDate === null ? [] : [or(gte(s.vrPendingFills.filledOn, sinceDate), gte(s.vrPendingFills.createdAt, `${sinceDate} 00:00:00`))]))
+      return db.select().from(s.vrPendingFills).where(where).orderBy(desc(s.vrPendingFills.filledOn), desc(s.vrPendingFills.id)).limit(VR_REJECTED_LIMIT)
     },
     async countPending(runId) {
       const [r] = await db.select({ n: count() }).from(s.vrPendingFills)

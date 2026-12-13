@@ -140,6 +140,20 @@ describe('VrPendingPanel confirm all', () => {
     expect(byId('vrConfirmAllSummary')).not.toBeNull();
   });
 
+  it('a failed press, then Confirm all and Cancel: the panel error survives and the dialog is closed', async () => {
+    confirmAll.status = 500;
+    confirmAll.json = { error: 'boom' };
+    await h.confirmAll();
+    const failure = text('vrPendingPanelError');
+    expect(failure).toContain('The server had a problem (boom).');
+    await h.clickId('vrPendingConfirmAll');
+    expect(h.dialogOpen()).toBe(true);
+    await h.click('Cancel');
+    expect(h.dialogOpen()).toBe(false);
+    expect(text('vrPendingPanelError')).toBe(failure);
+    expect(byId('vrConfirmAllSummary')).toBeNull();
+  });
+
   it('a row action after the summary clears it', async () => {
     await h.confirmAll();
     expect(byId('vrConfirmAllSummary')).not.toBeNull();

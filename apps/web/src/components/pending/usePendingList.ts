@@ -6,12 +6,15 @@ import { useAsync } from '../hooks';
 export function usePendingList<T>(load: () => Promise<T[]>, deps: readonly unknown[], refreshKey?: number) {
   const { data, error, loading, reload } = useAsync(load, deps);
   const [reading, setReading] = useState(false);
+  // Counts the reads after the first that have ended, whether they succeeded or failed.
+  const [reads, setReads] = useState(0);
   const read = useCallback(async () => {
     setReading(true);
     try {
       await reload();
     } finally {
       setReading(false);
+      setReads((n) => n + 1);
     }
   }, [reload]);
   const seenKey = useRef(refreshKey);
@@ -20,5 +23,5 @@ export function usePendingList<T>(load: () => Promise<T[]>, deps: readonly unkno
     seenKey.current = refreshKey;
     void read();
   }, [refreshKey, read]);
-  return { data, error, loading, reading, read };
+  return { data, error, loading, reading, reads, read };
 }

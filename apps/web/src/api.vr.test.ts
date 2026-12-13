@@ -51,6 +51,8 @@ const ROWS: Row[] = [
   ['updatePending', (a) => a.updatePending(5, 31, FILL), 'PUT', '/api/vr/runs/5/pending/31', { side: 'buy', shares: 3, price: '45.15', fee: '0.09', filledOn: '2026-12-08' }],
   ['confirmPending', (a) => a.confirmPending(5, 31), 'POST', '/api/vr/runs/5/pending/31/confirm', {}],
   ['rejectPending', (a) => a.rejectPending(5, 31), 'POST', '/api/vr/runs/5/pending/31/reject', {}],
+  ['listRejected', (a) => a.listRejected(5), undefined, '/api/vr/runs/5/pending/rejected'],
+  ['restorePending', (a) => a.restorePending(5, 31), 'POST', '/api/vr/runs/5/pending/31/restore', {}],
   ['previewConfirmAll', (a) => a.previewConfirmAll(5), undefined, '/api/vr/runs/5/pending/confirm-all'],
   ['confirmAllPending', (a) => a.confirmAllPending(5, { rowIds: [31, 32], replaceFillIds: [9] }), 'POST', '/api/vr/runs/5/pending/confirm-all', { seen: { rowIds: [31, 32], replaceFillIds: [9] } }],
 ];
@@ -98,6 +100,7 @@ describe('VrApi void methods', () => {
     ['deleteCash', (a: VrApi) => a.deleteCash(5, 21)],
     ['updatePending', (a: VrApi) => a.updatePending(5, 31, FILL)],
     ['rejectPending', (a: VrApi) => a.rejectPending(5, 31)],
+    ['restorePending', (a: VrApi) => a.restorePending(5, 31)],
   ])('%s resolves to undefined on a 204', async (_label, call) => {
     const { api } = recorder(204);
     await expect(call(api)).resolves.toBeUndefined();
@@ -206,6 +209,11 @@ describe('VrApi pending results', () => {
 });
 
 describe('VrApi failures', () => {
+  test('a 409 vr-not-rejected on restorePending becomes an ApiError with its code', async () => {
+    const { api } = recorder(409, { error: 'vr-not-rejected' });
+    await expect(api.restorePending(5, 31)).rejects.toMatchObject({ status: 409, code: 'vr-not-rejected' });
+  });
+
   test('a 409 vr-not-pending on confirmPending becomes an ApiError with its code', async () => {
     const { api } = recorder(409, { error: 'vr-not-pending' });
     await expect(api.confirmPending(5, 31)).rejects.toMatchObject({ status: 409, code: 'vr-not-pending' });

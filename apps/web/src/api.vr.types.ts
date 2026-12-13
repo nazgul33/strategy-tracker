@@ -169,6 +169,19 @@ export interface VrPendingDto {
   createdAt: string;
 }
 
+/** A rejected row of the Pending tab's Rejected list (the current cycle's, or the last 50): no mark and no screenshot. Prices are myriadth strings, fee is cents. */
+export interface VrRejectedDto {
+  id: number;
+  side: VrSide;
+  shares: number;
+  price: string;
+  orderPrice: string | null;
+  fee: number | null;
+  filledOn: string;
+  dateRead: boolean;
+  createdAt: string;
+}
+
 /** USD strings, as VrFillInput; a blank or missing fee leaves it to the server at confirm. */
 export interface VrPendingInput {
   side: VrSide;

@@ -195,6 +195,7 @@ describe('VrCashPanel', () => {
       '',
     ]);
     expect(row.querySelectorAll('button')).toHaveLength(0);
+    expect(document.querySelector('[data-testid="vrSplitCashReadFailed"]')).toBeNull();
   });
 
   it('keeps the cash movements when the split answers cannot be read', async () => {

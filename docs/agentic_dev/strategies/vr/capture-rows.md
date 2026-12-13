@@ -1,7 +1,7 @@
 # VR: Waiting rows
-Scope: the waiting rows of a VR run (the list and the marks it shows), editing a row, confirming it and rejecting it; the intake that writes them is in [capture.md](capture.md).
-Read with: [capture.md](capture.md), [confirm-all.md](confirm-all.md), [books.md](books.md), [web.md](web.md), [api.md](api.md).
-Main code: `apps/server/src/domain/vr/pending.ts`, `apps/server/src/domain/vr/pending-dups.ts`, `apps/server/src/db/repos-vr.ts`
+Scope: the waiting rows of a VR run (the list and the marks it shows), editing a row, confirming it, rejecting it and bringing a rejected one back; the intake that writes them is in [capture.md](capture.md).
+Read with: [capture.md](capture.md), [confirm-all.md](confirm-all.md), [books.md](books.md), [web-pending.md](web-pending.md), [api.md](api.md).
+Main code: `apps/server/src/domain/vr/pending.ts`, `apps/server/src/domain/vr/pending-rejected.ts`, `apps/server/src/domain/vr/pending-dups.ts`, `apps/server/src/db/repos-vr.ts`
 
 ## Waiting rows
 `GET /api/vr/runs/:id/pending` lists the run's `pending` rows by trade date, then id, each with `captureId`, side, shares, price, `fee` (null: computed at confirm), `filledOn`, `dateRead`, `dateAfterToday` (the date is after today, New York, worked out at the read), `dupPrice` (the mark shown now, see below), `orderPrice`, `hasImage` (the screenshot is still stored) and `createdAt`. The run detail, the runs list and the dashboard carry `pendingCount`, the number of waiting rows.
@@ -25,6 +25,12 @@ The mark a row shows is worked out at each read: its stored `dup_price` when set
 `rejectVrPending` flips a waiting row to `rejected` under the run lock (404 for no row, 409 `vr-not-pending` for a decided one; a closed run may still reject). A rejected row is kept: it keeps dropping, and, where both order prices are known (or by mark D), marking, the fills of later screenshots that equal it, so that on a shared brokerage account the other strategy's fills, rejected once, do not come back.
 - Code: `apps/server/src/domain/vr/pending.ts` (`rejectVrPending`)
 - Tests: `apps/server/test/vr-pending.test.ts`
+
+## Rejected rows and bringing one back
+`GET /api/vr/runs/:id/pending/rejected` (`listVrRejected`) lists the run's `rejected` rows, newest trade date first, then newest id, at most `VR_REJECTED_LIMIT` (50): the current cycle's (dated on or after the latest cycle's `startDate`, or taken in (`created_at`, UTC) on or after that day's start, so a late screenshot of the last cycle's days rejected by mistake after the roll is listed too), or, while the run has no cycle, the last 50. Each has `id`, side, shares, price, `fee`, `filledOn`, `dateRead`, `orderPrice` and `createdAt`, with no mark and no screenshot (the image goes once the last waiting row of its capture is decided). A closed run reads it too. `restoreVrPending` (`POST .../pending/:pid/restore`, the owner's undo of a mistaken reject) takes the run lock, refuses a closed run (409 `run-closed`, read again under the lock), 404 for no row of the run, and flips the row `rejected` to `pending` with one guarded update (`vrPendingRepo.restore`: `WHERE id = ? AND run_id = ? AND status = 'rejected'`; no row changed is 409 `vr-not-rejected`). The stored `dup_price` stays (the list works marks out again at each read); the row waits again, holds the next cycle step again and Confirm all plans it like any waiting row. A row restored while its capture's other rows were all decided has no screenshot link any more. A rejected row stays an entry of the matcher and keeps dropping later reads of that fill while it is rejected.
+- Code: `apps/server/src/domain/vr/pending-rejected.ts` (`listVrRejected`, `restoreVrPending`, `VrRejectedView`), `apps/server/src/domain/vr/repo-types.ts` (`VR_REJECTED_LIMIT`), `apps/server/src/db/repos-vr.ts` (`restore`, `listRejected`)
+- Tests: `apps/server/test/vr-pending.test.ts`, `apps/server/test/http-vr-pending.test.ts`, `apps/server/test/db-vr-pending.test.ts`
+- Spec: `docs/superpowers/decisions/2026-12-13-vr-leftovers.md` (ruling 10)
 
 ## Confirm all
 Confirm all, its plan and its refusals: [Confirm all](confirm-all.md#confirm-all).
