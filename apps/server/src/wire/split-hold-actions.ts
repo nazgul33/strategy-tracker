@@ -52,7 +52,7 @@ export function makeSplitHoldActions(deps: SplitHoldActionDeps): { onSplitHold(c
       if (confirmedCash !== null && sharesAfter !== null && cashInLieuCents !== null && confirmedCash !== cashInLieuCents) {
         const labels = { confirm: t('split-hold-btn-confirm', lang), none: t('split-hold-btn-none', lang) }
         return {
-          text: `${t('split-hold-stale', lang)}\n${renderSplitHoldFigures({ sharesBefore, sharesAfter, cashInLieuCents }, lang)}`, stored: false,
+          text: `${t('split-hold-figures-changed', lang)}\n${renderSplitHoldFigures({ sharesBefore, sharesAfter, cashInLieuCents }, lang)}`, stored: false,
           extra: { reply_markup: buildSplitHoldKeyboard(run.id, day, cashInLieuCents, labels) },
         }
       }

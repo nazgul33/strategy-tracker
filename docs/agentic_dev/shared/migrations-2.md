@@ -65,3 +65,9 @@ Main code: `apps/server/src/db/schema.ts`, `apps/server/db/migrations/`
 - Code: `apps/server/db/migrations/0050_mr_identity.sql`, `apps/server/db/migrations/meta/_journal.json`, `apps/server/src/db/schema.ts` (`mrPendingFills`, `mrFills`, `mrFillCorrections`, `captureChoices`)
 - Tests: `apps/server/test/db-price-orders-fills.test.ts`, `apps/server/test/db-capture.test.ts`, `apps/server/test/db-corrections.test.ts`
 - Spec: `docs/superpowers/decisions/2026-12-12-capture-bot-fixes.md` (rulings 11 and 12, R4)
+
+## 0051: what a VR possible-duplicate mark cites
+`0051_vr_mark_kinds.sql` (`drizzle-kit generate --name vr_mark_kinds`, plain, no hand edit) adds the nullable `dup_kind` VARCHAR 12, `dup_on` DATE, `dup_shares` INT and `dup_order_price` BIGINT to `vr_pending_fills`, next to `dup_price`, see [what a mark cites](../strategies/vr/capture-marks.md#where-a-mark-is-stored-and-listed). No backfill: a stored row with a `dup_price` and a null kind reads as before (the old badge text). Pinned whole in `apps/server/test/migration-sql-vr-mark-kinds.test.ts`.
+- Code: `apps/server/db/migrations/0051_vr_mark_kinds.sql`, `apps/server/db/migrations/meta/_journal.json`, `apps/server/src/db/schema-vr.ts` (`vrPendingFills`)
+- Tests: `apps/server/test/migration-sql-vr-mark-kinds.test.ts`, `apps/server/test/db-vr-pending.test.ts`
+- Spec: `docs/superpowers/decisions/2026-12-13-vr-leftovers.md` (ruling 9)

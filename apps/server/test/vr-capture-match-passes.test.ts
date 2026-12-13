@@ -107,19 +107,6 @@ describe('days of a ladder', () => {
   })
 })
 
-describe('a typed fill has no order price', () => {
-  const typed = [ex('booked', 3, '44.39')]
-  test('the same fill read from a screenshot is dropped', () => {
-    expect(run(typed, [inc(3, '44.39', '44.39')])).toEqual({ dropped: 1, rows: [] })
-  })
-  test('another rung of the same lot is marked, citing the typed fill', () => {
-    expect(run(typed, [inc(3, '43.66', '43.66')])).toEqual({ dropped: 0, rows: [[3, '43.66', '43.66', '44.39']] })
-  })
-  test('with its own row in the same screenshot the typed fill is consumed and the other rung is plain', () => {
-    expect(run(typed, [inc(3, '44.39', '44.39'), inc(3, '43.66', '43.66')])).toEqual({ dropped: 1, rows: [[3, '43.66', '43.66', null]] })
-  })
-})
-
 describe('a partial fill', () => {
   const part = (shares: number) => inc(shares, '42.95', '42.95')
   const entry = (shares: number, kind: VrExisting['kind'] = 'waiting') => ex(kind, shares, '42.95', '42.95')
@@ -148,11 +135,11 @@ describe('knownOrderPrice', () => {
 })
 
 describe('what is not the matcher to decide', () => {
-  test('another side, shares, price or date is kept; only the price can mark', () => {
+  test('another side, shares, price or date is kept; only the price and the shares at the same price can mark', () => {
     const book = [ex('booked', 3, '44.39')]
     const got = run(book, [inc(3, '44.39', undefined, { side: 'sell' }), inc(4, '44.39'), inc(3, '44.40'), inc(3, '44.39', undefined, { date: '2026-11-08' })])
     expect(got.dropped).toBe(0)
-    expect(got.rows.map((r) => r[3])).toEqual([null, null, '44.39', null])
+    expect(got.rows.map((r) => r[3])).toEqual([null, '44.39', '44.39', null])
   })
   test('nothing existing drops nothing', () => {
     expect(run([], [inc(3, '44.39')])).toEqual({ dropped: 0, rows: [[3, '44.39', null, null]] })
@@ -210,8 +197,8 @@ describe('known limits (one order price unknown)', () => {
     expect(run([ex('waiting', 3, '42.00', '44.39'), ex('waiting', 3, '42.00', '43.66')], [inc(3, '42.00'), inc(3, '42.00')])).toEqual({ dropped: 2, rows: [] })
   })
 
-  test('known limit, not a guarantee: a typed fill without an order price drops another rung read at the same price', () => {
-    expect(run([ex('booked', 3, '42.00')], [inc(3, '42.00', '43.66')])).toEqual({ dropped: 1, rows: [] })
+  test('a typed fill without an order price (its rung unknown) no longer drops another rung read at the same price: marked, citing the typed fill', () => {
+    expect(run([ex('booked', 3, '42.00', null, { source: 'manual' })], [inc(3, '42.00', '43.66')])).toEqual({ dropped: 0, rows: [[3, '42.00', '43.66', '42.00']] })
   })
 
   test('a price and an order price misread alike come back plain when no order or day is close', () => {
@@ -295,5 +282,16 @@ describe('the distance between two days outside the calendar\'s covered years', 
   test('a fill matches an entry of another day in such a year by the same rules', () => {
     const got = matchVrFills([ex('booked', 3, '44.39', '44.39', { filledOn: '2035-03-05' })], [inc(3, '44.39', '44.39', { date: '2035-03-05' })], '2035-03-06')
     expect(got.dropped).toBe(1)
+  })
+
+  test('an entry of the day before is marked, not dropped (280.16a)', () => {
+    const got = matchVrFills([ex('booked', 3, '44.39', '44.39', { filledOn: '2035-03-05' })], [inc(3, '44.39', '44.39', { date: '2035-03-06' })], '2035-03-06')
+    expect(got.dropped).toBe(0)
+    expect(got.rows.map((r) => r.dupPrice)).toEqual([parseUsd('44.39')])
+  })
+
+  test('Christmas 2035 (a Tuesday) counts as a trading day outside the covered years', () => {
+    expect(tradingDaysApart('2035-12-24', '2035-12-25')).toBe(1)
+    expect(tradingDaysApart('2035-12-24', '2035-12-26')).toBe(2)
   })
 })

@@ -1,9 +1,9 @@
 import { describe, test, expect } from 'bun:test'
 import { feeCents } from '@st/core/money'
 import { VrNotFoundError } from '../src/domain/vr/booking'
-import { confirmAllVrPending, confirmVrPending, editVrPending, rejectVrPending } from '../src/domain/vr/pending'
+import { confirmAllVrPending, confirmVrPending, editVrPending, listVrRejected, rejectVrPending, restoreVrPending } from '../src/domain/vr/pending'
 import type { NewVrPending } from '../src/domain/vr/repo-types'
-import { newVrRun, seedFill } from './vr-http-fixture'
+import { newVrRun, seedCycle, seedFill } from './vr-http-fixture'
 import { TODAY, code, setup } from './vr-pending-fixture'
 
 describe('confirmVrPending', () => {
@@ -200,5 +200,75 @@ describe('a closed run', () => {
     expect(await t.status(a)).toBe('pending')
     await rejectVrPending(closed, b, t.deps)
     expect(await t.status(b)).toBe('rejected')
+  })
+})
+
+describe('restoreVrPending and listVrRejected', () => {
+  test('a rejected row is waiting again, its mark worked out again (a stored mark citing nothing now is gone) and is confirmed like any waiting row', async () => {
+    const t = await setup()
+    const pid = await t.seed({ dupPrice: 443_900n, orderPrice: 460_000n })
+    await rejectVrPending(t.run, pid, t.deps)
+    expect(await t.s.f.repos.vrPendingRepo.countPending(t.id)).toBe(0)
+    await restoreVrPending(t.run, pid, t.deps)
+    expect(await t.status(pid)).toBe('pending')
+    expect(await t.s.f.repos.vrPendingRepo.get(t.id, pid)).toMatchObject({ dupPrice: null, dupKind: null, orderPrice: 460_000n })
+    expect(await t.s.f.repos.vrPendingRepo.countPending(t.id)).toBe(1)
+    await confirmVrPending(t.run, pid, t.deps)
+    expect(t.s.f.vr.fills).toHaveLength(1)
+  })
+
+  test('a row that is waiting, confirmed, unknown or of another run is refused', async () => {
+    const t = await setup()
+    const waiting = await t.seed()
+    const done = await t.seed({ captureId: 8 }, false)
+    await confirmVrPending(t.run, done, t.deps)
+    expect(await code(restoreVrPending(t.run, waiting, t.deps))).toBe('vr-not-rejected')
+    expect(await code(restoreVrPending(t.run, done, t.deps))).toBe('vr-not-rejected')
+    expect(await code(restoreVrPending(t.run, 999, t.deps))).toBeInstanceOf(VrNotFoundError)
+    expect(await t.status(waiting)).toBe('pending')
+    expect(await t.status(done)).toBe('confirmed')
+    const other = await newVrRun(t.s, { name: 'other' })
+    const [foreign] = await t.s.f.repos.vrPendingRepo.insertMany([{ runId: other, captureId: 9, side: 'buy', shares: 1, price: 1n, fee: 0, filledOn: TODAY, dateRead: true, dupPrice: null, orderPrice: null }])
+    await t.s.f.repos.vrPendingRepo.reject(other, foreign!)
+    expect(await code(restoreVrPending(t.run, foreign!, t.deps))).toBeInstanceOf(VrNotFoundError)
+  })
+
+  test('a closed run refuses it, also when the route read the run before the close', async () => {
+    const t = await setup()
+    const pid = await t.seed()
+    await rejectVrPending(t.run, pid, t.deps)
+    await t.s.f.repos.vrRunRepo.updateStatus(t.id, 'closed')
+    const closed = (await t.s.f.repos.vrRunRepo.get(t.id))!
+    expect(await code(restoreVrPending(closed, pid, t.deps))).toBe('run-closed')
+    expect(await code(restoreVrPending(t.run, pid, t.deps))).toBe('run-closed')
+    expect(await t.status(pid)).toBe('rejected')
+  })
+
+  test('the list holds the rejected rows of the current cycle, newest first; with no cycle the last 50', async () => {
+    const t = await setup()
+    const old = await t.seed({ filledOn: '2026-11-01', captureId: 1 }, false)
+    const a = await t.seed({ filledOn: '2026-11-04', captureId: 2 }, false)
+    const b = await t.seed({ filledOn: '2026-11-09', captureId: 3 }, false)
+    const waiting = await t.seed({ filledOn: '2026-11-06', captureId: 4 }, false)
+    for (const id of [old, a, b]) await rejectVrPending(t.run, id, t.deps)
+    expect((await listVrRejected(t.run, t.deps)).map((r) => r.id)).toEqual([b, a, old])
+    await seedCycle(t.s, t.id, { startDate: '2026-11-03' })
+    // the fakes stamp every row 2026-11-15: all three were taken in after the start
+    expect((await listVrRejected(t.run, t.deps)).map((r) => r.id)).toEqual([b, a, old])
+    await seedCycle(t.s, t.id, { seq: 2, startDate: '2026-11-17', scheduledStart: '2026-11-17' })
+    const late = await t.seed({ filledOn: '2026-11-18', captureId: 5 }, false)
+    await rejectVrPending(t.run, late, t.deps)
+    const list = await listVrRejected(t.run, t.deps)
+    expect(list.map((r) => r.id)).toEqual([late])
+    expect(list).not.toContainEqual(expect.objectContaining({ id: waiting }))
+    expect(list[0]).toEqual({ id: late, side: 'buy', shares: 10, price: 451_500n, fee: null, filledOn: '2026-11-18', dateRead: true, orderPrice: null, createdAt: expect.any(String) })
+  })
+
+  test('with no cycle the list stops at 50 rows', async () => {
+    const t = await setup()
+    for (let i = 0; i < 52; i++) await t.s.f.repos.vrPendingRepo.reject(t.id, await t.seed({ captureId: 100 + i }, false))
+    const list = await listVrRejected(t.run, t.deps)
+    expect(list).toHaveLength(50)
+    expect(list[0]!.id).toBeGreaterThan(list[49]!.id)
   })
 })

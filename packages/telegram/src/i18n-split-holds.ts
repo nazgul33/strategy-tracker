@@ -50,8 +50,12 @@ export const SPLIT_HOLD_CATALOG: Record<string, MsgEntry> = {
     ko: '이 질문은 더 이상 유효하지 않습니다. 런이 바뀌었거나 다른 방법으로 이미 답했습니다. 런 페이지에서 현재 질문을 확인하세요.',
   },
   'split-hold-figures': {
-    en: 'Current figures: shares after {after} (from {before}), cash in lieu {cash}. Press Confirm on a fresh question, or answer on the run\'s page.',
-    ko: '현재 수치: 분할 후 수량 {after}주 ({before}주에서), 현금 정산 {cash}. 새 질문에서 확인을 누르거나 런 페이지에서 답하세요.',
+    en: 'Current figures: shares after {after} (from {before}), cash in lieu {cash}. Press Confirm below to answer with them, or answer on the run\'s page.',
+    ko: '현재 수치: 분할 후 수량 {after}주 ({before}주에서), 현금 정산 {cash}. 아래 확인을 눌러 이 수치로 답하거나 런 페이지에서 답하세요.',
+  },
+  'split-hold-figures-changed': {
+    en: 'The figures changed since this question was sent.',
+    ko: '이 질문을 보낸 뒤 수치가 바뀌었습니다.',
   },
   'split-hold-fills-after': {
     en: 'The run has fills dated on or after the split\'s day, so it cannot be answered here. On the run\'s page, delete them, answer, then book them again.',

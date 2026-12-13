@@ -3,11 +3,13 @@
  *   VRCA  a pinned upload leaves three fills waiting (books untouched) -> the same screenshot is a duplicate -> confirm one,
  *         reject one, edit and confirm one (the screenshot goes with the last decision) -> the same screenshot is still a
  *         duplicate, a different one whose fills are all known drops them -> a second screenshot of the day: the next rung's fill
- *         waits unmarked and Confirm all books it; a fill with a booked fill's order price is marked (matched by order price)
+ *         waits unmarked and Confirm all books it, replacing none of the three booked fills the screenshot showed; a fill with a booked
+ *         fill's order price is marked (matched by order price). An upload whose fills are all dropped stores no image
  *   VRCB  a waiting fill holds the morning cycle step on a run with an opening buy and no cycle; confirm all leaves the
  *         undated row waiting; rejecting it lets the next morning run open cycle 1
  *   VRCM  one active mean-reversion run and one active VR run on a ticker: an upload scoped to `mr` lands on the mean-reversion
- *         run only, one scoped to `vr` on the VR run only
+ *         run only, one scoped to `vr` on the VR run only; the two uploads send no Telegram message
+ *   tidy-up  the step's three VR runs are closed, so a step appended later starts quiet
  * The script's date is fixed, so the hold is exercised on cycle 1, not on a roll. The morning pipeline is the real one.
  */
 import { prevTradingDay } from '../packages/calendar/src/index'
@@ -51,6 +53,9 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
     return ((await jsonOf(res)) as { events: any[] }).events
   }
   const outcomeOf = (runId: number, ticker: string, outcome: unknown) => JSON.stringify([{ type: 'vr-outcome', runId, ticker, outcome }])
+  // The counts of an outcome without the fills it names (the heuristic drops), and those fills' kinds
+  const countsOf = (events: any[]) => JSON.stringify([{ ...events[0], outcome: { ...events[0].outcome, droppedFills: undefined } }])
+  const namedKinds = (events: any[]) => (events[0]?.outcome?.droppedFills ?? []).map((f: { kind: string }) => f.kind)
   const imageStatus = async (captureId: number) => (await call('GET', `/captures/${captureId}/image`)).status
 
   // ---- setup: VRCA with its opening buy and cycle 1, as e2e-vr does ----------
@@ -75,15 +80,16 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   const first = await upload(readA, imgA, a)
   c.ok(JSON.stringify(first) === outcomeOf(a, 'VRCA', { waiting: 3, dropped: 0, possibleDuplicates: 0 }), `pinned upload -> vr-outcome waiting 3, dropped 0, possibleDuplicates 0: ${JSON.stringify(first)}`)
   const rows = await pendingOf(a)
-  // The rung fill is found by side and order price (its ladder order's); the two without one by side and shares.
-  const row = (shares: number) => rows.find((r) => r.side === 'buy' && (shares === rung.shares ? r.orderPrice === rung.price : r.orderPrice === null && r.shares === shares))
+  // Each row by its role: the first rung (it carries its ladder order's price), the unrelated dated extra, the undated one.
+  const roleOf = { rung: (r: any) => r.orderPrice === rung.price, extra: (r: any) => r.orderPrice === null && r.dateRead === true, undated: (r: any) => r.dateRead === false }
+  const row = (role: keyof typeof roleOf) => rows.find((r) => r.side === 'buy' && roleOf[role](r))
   const capA = rows[0]?.captureId as number
   c.ok(rows.length === 3 && rows.every((r) => r.captureId === capA && r.side === 'buy' && r.dupPrice === null && r.hasImage === true), `GET /api/vr/runs/:id/pending lists 3 waiting buys of one screenshot: ${JSON.stringify(rows.map((r) => [r.id, r.shares]))}`)
-  c.ok(row(rung.shares)?.price === rung.price && row(rung.shares)?.fee === 10 && row(rung.shares)?.dateRead === true && row(rung.shares)?.filledOn === today,
+  c.ok(row('rung')?.price === rung.price && row('rung')?.fee === 10 && row('rung')?.dateRead === true && row('rung')?.filledOn === today,
     `the rung fill keeps price ${rung.price} (${formatUsd(rungPrice)}), fee 10c, date ${today} read`)
-  c.ok(row(rung.shares)?.orderPrice === rung.price && row(2)?.orderPrice === null, `the order price is kept on the rung fill (${rung.price}) and is null where the view had none`)
-  c.ok(row(2)?.filledOn === prev && row(2)?.fee === 5 && row(2)?.dateRead === true, `the extra buy keeps its date ${prev}, fee 5c, dateRead true`)
-  c.ok(row(4)?.dateRead === false && row(4)?.filledOn === today && row(4)?.fee === null && row(4)?.price === '1750000',
+  c.ok(row('rung')?.orderPrice === rung.price && row('extra')?.orderPrice === null, `the order price is kept on the rung fill (${rung.price}) and is null where the view had none`)
+  c.ok(row('extra')?.filledOn === prev && row('extra')?.fee === 5 && row('extra')?.dateRead === true, `the extra buy keeps its date ${prev}, fee 5c, dateRead true`)
+  c.ok(row('undated')?.dateRead === false && row('undated')?.filledOn === today && row('undated')?.fee === null && row('undated')?.price === '1750000',
     `the undated fill: dateRead false, capture date ${today} used, no fee read, price 1750000`)
   const d1 = await detail(a)
   c.ok(d1.pendingCount === 3 && d1.books.shares === 277 && d1.books.poolCents === 5_013_950 && JSON.stringify(d1.ladder) === JSON.stringify(d0.ladder),
@@ -98,7 +104,7 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok((await pendingOf(a)).length === 3, 'the duplicate added no waiting row: still 3')
 
   // ---- 3. confirm the first-rung fill ----------------------------------------
-  const confirm1 = await call('POST', `/vr/runs/${a}/pending/${row(rung.shares).id}/confirm`, {})
+  const confirm1 = await call('POST', `/vr/runs/${a}/pending/${row('rung').id}/confirm`, {})
   const { fillId } = (await jsonOf(confirm1)) as { fillId: number }
   c.ok(confirm1.status === 201 && Number.isInteger(fillId), `confirm the rung fill -> 201 with a fillId (got ${confirm1.status})`)
   const newest = (await fillsOf(a))[0]
@@ -112,14 +118,14 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok(JSON.stringify(d3.ladder.buy) === JSON.stringify(d0.ladder.buy.slice(1)) && d3.ladder.buyTotal === d0.ladder.buyTotal && JSON.stringify(d3.ladder.sell) === JSON.stringify(d0.ladder.sell),
     'the first buy rung is used up; the other buy rungs and the sell side are unchanged')
   c.ok(d3.pendingCount === 2, 'pendingCount is 2 after the confirm')
-  const reConfirm = await call('POST', `/vr/runs/${a}/pending/${row(rung.shares).id}/confirm`, {})
+  const reConfirm = await call('POST', `/vr/runs/${a}/pending/${row('rung').id}/confirm`, {})
   c.ok(reConfirm.status === 409 && (await jsonOf(reConfirm)).error === 'vr-not-pending', 'confirming the same row again -> 409 vr-not-pending')
   c.ok(await imageStatus(capA) === 200, 'the screenshot is kept while two rows wait')
 
   // ---- 4. reject one, edit and confirm the last: the screenshot goes ---------
-  const rej = await call('POST', `/vr/runs/${a}/pending/${row(2).id}/reject`, {})
+  const rej = await call('POST', `/vr/runs/${a}/pending/${row('extra').id}/reject`, {})
   c.ok(rej.status === 204, `reject the extra buy -> 204 (got ${rej.status})`)
-  const edit = await call('PUT', `/vr/runs/${a}/pending/${row(4).id}`, { side: 'buy', shares: 6, price: '175.00', filledOn: today })
+  const edit = await call('PUT', `/vr/runs/${a}/pending/${row('undated').id}`, { side: 'buy', shares: 6, price: '175.00', filledOn: today })
   c.ok(edit.status === 204, `edit the undated fill to 6 sh @ 175.00 -> 204 (got ${edit.status})`)
   const edited = (await pendingOf(a))
   c.ok(edited.length === 1 && edited[0].shares === 6 && edited[0].price === '1750000' && edited[0].fee === null && edited[0].dateRead === true,
@@ -139,8 +145,8 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok(JSON.stringify(dup2) === outcomeOf(a, 'VRCA', 'duplicate'), `the same screenshot after every row was decided -> still a duplicate: ${JSON.stringify(dup2)}`)
   const imagesBefore = await storedImages(pool)
   const known = await upload([f1, f2], pngOf('e2e-vr-capture-a2', 'vr-a2.png'), a)
-  c.ok(JSON.stringify(known) === outcomeOf(a, 'VRCA', { waiting: 0, dropped: 2, possibleDuplicates: 0 }),
-    `a different screenshot of the booked fill and the rejected one -> waiting 0, dropped 2: ${JSON.stringify(known)}`)
+  c.ok(countsOf(known) === outcomeOf(a, 'VRCA', { waiting: 0, dropped: 2, possibleDuplicates: 0 }) && namedKinds(known).join() === 'booked,rejected',
+    `a different screenshot of the booked fill and the rejected one -> waiting 0, dropped 2, both named (booked, rejected): ${JSON.stringify(known)}`)
   c.ok(await storedImages(pool) === imagesBefore, `no screenshot was stored for the upload whose fills were all dropped: ${imagesBefore} stored before and after`)
   const d5 = await detail(a)
   c.ok(d5.pendingCount === 0 && d5.books.shares === 288 && d5.books.poolCents === 4_832_156, 'nothing waits and the books are unchanged: 288 sh, Pool 4832156c')
@@ -158,10 +164,10 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   ]
   const next = await upload([...dayShown, { side: 'buy', ticker: 'VRCA', shares: rung2.shares, price: formatUsd(BigInt(rung2.price)), date: today, orderPrice: formatUsd(BigInt(rung2.price)) }],
     pngOf('e2e-vr-capture-a3', 'vr-a3.png'), a)
-  c.ok(JSON.stringify(next) === outcomeOf(a, 'VRCA', { waiting: 1, dropped: 3, possibleDuplicates: 0 }), `a second screenshot of the whole day -> waiting 1 (the next rung's fill), dropped 3 (the booked buys), not marked: ${JSON.stringify(next)}`)
+  c.ok(countsOf(next) === outcomeOf(a, 'VRCA', { waiting: 1, dropped: 3, possibleDuplicates: 0 }), `a second screenshot of the whole day -> waiting 1 (the next rung's fill), dropped 3 (the booked buys), not marked: ${JSON.stringify(next)}`)
   const sharesBefore = (await detail(a)).books.shares
   const allA = await confirmAll(a)
-  c.ok(allA.status === 200 && JSON.stringify(await jsonOf(allA)) === JSON.stringify({ confirmed: 1, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 }),
+  c.ok(allA.status === 200 && JSON.stringify(await jsonOf(allA)) === JSON.stringify({ confirmed: 1, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 }),
     'confirm all books the next rung and replaces none of the three buys the screenshot showed: confirmed 1, replaced 0')
   c.ok((await detail(a)).books.shares === sharesBefore + rung2.shares, `VRCA holds ${sharesBefore + rung2.shares} sh: the three buys stay and the next rung is added`)
   const rung2Price = BigInt(rung2.price)
@@ -180,7 +186,7 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok(JSON.stringify(heldEvents) === outcomeOf(b, 'VRCB', { waiting: 1, dropped: 0, possibleDuplicates: 0 }), `VRCB upload -> waiting 1: ${JSON.stringify(heldEvents)}`)
   const all = await confirmAll(b)
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, replaced: 0, skippedUndated: 1, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 }),
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, replaced: 0, skippedUndated: 1, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 }),
     `confirm all leaves the row whose date was not read waiting: skippedUndated 1, confirmed 0: ${JSON.stringify(allBody)}`)
   const waitingB = await pendingOf(b)
   c.ok(waitingB.length === 1 && waitingB[0].dateRead === false && (await detail(b)).pendingCount === 1, 'the undated row is still waiting after confirm all (pendingCount 1)')

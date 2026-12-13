@@ -3,7 +3,7 @@ import type { VrRunDetailDto, VrRungDto } from '../../api.vr.types';
 import { centsUsd, isoDate, priceUsd } from '../../format';
 import { useT } from '../../i18n';
 import { EmptyNote, TableWrap, Td, Th } from '../ui';
-import { readPriceUsd } from './vrText';
+import { readPriceUsd } from '../pending/pendingText';
 
 function LadderSide({ testId, title, rungs, total }: { testId: string; title: string; rungs: VrRungDto[]; total: number }) {
   const t = useT();

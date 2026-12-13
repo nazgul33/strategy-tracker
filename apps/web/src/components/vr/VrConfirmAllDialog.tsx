@@ -1,9 +1,10 @@
 // The preview of Confirm all: the waiting rows it will book, the booked fills it will delete and replace, and the rows it leaves
 // waiting. Nothing is sent until Confirm; Cancel and Escape send nothing, and neither works while the press is on its way.
-import type { VrConfirmAllPreview } from '../../api.vr.types';
+import type { VrConfirmAllPreview, VrDupOfDto } from '../../api.vr.types';
 import { useT } from '../../i18n';
 import { pendingFillText, readPriceUsd } from '../pending/pendingText';
 import { Button, Modal } from '../ui';
+import { vrDupText } from './vrDupText';
 
 export interface VrConfirmAllDialogProps {
   preview: VrConfirmAllPreview;
@@ -16,10 +17,11 @@ export interface VrConfirmAllDialogProps {
 export function VrConfirmAllDialog({ preview, busy, onConfirm, onCancel }: VrConfirmAllDialogProps) {
   const t = useT();
   // A row that will be booked shows its possible-duplicate mark: Confirm all does not stop at one, so the owner sees it here.
-  const line = (r: { side: 'buy' | 'sell'; shares: number; price: string; filledOn: string; orderPrice: string | null; dupPrice?: string | null }) => {
+  const line = (r: { side: 'buy' | 'sell'; shares: number; price: string; filledOn: string; orderPrice: string | null; dupPrice?: string | null; dupOf?: VrDupOfDto | null }) => {
     const parts = [pendingFillText(t, r, 'vr.pendingFillLine')];
     if (r.orderPrice !== null) parts.push(t('vr.confirmAllOrderPrice', { price: readPriceUsd(r.orderPrice) }));
-    if (r.dupPrice != null) parts.push(t('vr.pendingPossibleDuplicate', { price: readPriceUsd(r.dupPrice) }));
+    const dup = vrDupText(t, { dupPrice: r.dupPrice ?? null, dupOf: r.dupOf });
+    if (dup !== null) parts.push(dup);
     return parts.join(' · ');
   };
   const left: [string, string, number][] = [
@@ -27,6 +29,7 @@ export function VrConfirmAllDialog({ preview, busy, onConfirm, onCancel }: VrCon
     ['OutsideCycle', 'vr.confirmAllOutsideCycle', preview.skippedOutsideCycle],
     ['Superseded', 'vr.confirmAllSuperseded', preview.skippedSuperseded],
     ['Future', 'vr.confirmAllFuture', preview.skippedFuture],
+    ['Marked', 'vr.confirmAllMarked', preview.skippedMarked],
   ];
 
   return (

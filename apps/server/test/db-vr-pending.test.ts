@@ -39,6 +39,24 @@ describeIf('db integration: VR pending fills and capture choices', () => {
   const fill = (runId: number, over: Partial<NewVrFill> = {}): NewVrFill =>
     ({ runId, side: 'buy', shares: 3, price: 451_500n, fee: 3, filledOn: '2026-11-03', source: 'capture', ...over })
 
+  test('a mark round-trips with what it cites; an update replaces or clears all of it; a row with no mark reads null', async () => {
+    const run = await newRun()
+    const cap = await newCapture(run)
+    const [a, b] = await repos.vrPendingRepo.insertMany([
+      row(run, cap, { dupPrice: 443_900n, dupKind: 'near-day', dupOn: '2026-11-02', dupShares: 3, dupOrderPrice: 443_900n }),
+      row(run, cap, { dupPrice: 400_000n }),
+    ])
+    expect(await repos.vrPendingRepo.get(run, a!)).toMatchObject({ dupPrice: 443_900n, dupKind: 'near-day', dupOn: '2026-11-02', dupShares: 3, dupOrderPrice: 443_900n })
+    expect(await repos.vrPendingRepo.get(run, b!)).toMatchObject({ dupPrice: 400_000n, dupKind: null, dupOn: null, dupShares: null, dupOrderPrice: null })
+    const patch = { side: 'buy' as const, shares: 3, price: 451_500n, fee: null, filledOn: '2026-11-03' }
+    await repos.vrPendingRepo.update(run, a!, { ...patch, dupPrice: 451_500n, dupKind: 'impossible', dupOn: '2026-11-03', dupShares: 3, dupOrderPrice: 440_000n })
+    expect(await repos.vrPendingRepo.get(run, a!)).toMatchObject({ dupPrice: 451_500n, dupKind: 'impossible', dupOn: '2026-11-03', dupOrderPrice: 440_000n })
+    await repos.vrPendingRepo.update(run, a!, patch)
+    expect(await repos.vrPendingRepo.get(run, a!)).toMatchObject({ dupKind: 'impossible' })
+    await repos.vrPendingRepo.update(run, a!, { ...patch, dupPrice: null })
+    expect(await repos.vrPendingRepo.get(run, a!)).toMatchObject({ dupPrice: null, dupKind: null, dupOn: null, dupShares: null, dupOrderPrice: null })
+  })
+
   test('pending rows round-trip and list by date then id', async () => {
     const run = await newRun()
     const other = await newRun()
@@ -61,7 +79,7 @@ describeIf('db integration: VR pending fills and capture choices', () => {
     expect(typeof got.price).toBe('bigint')
     expect(typeof got.orderPrice).toBe('bigint')
     expect(typeof got.dupPrice).toBe('bigint')
-    expect(Object.keys(got).sort()).toEqual(['captureId', 'createdAt', 'dateRead', 'dupPrice', 'fee', 'filledOn', 'id', 'orderPrice', 'orderTime', 'orderType', 'orderedShares', 'price', 'runId', 'shares', 'side', 'status'])
+    expect(Object.keys(got).sort()).toEqual(['captureId', 'createdAt', 'dateRead', 'dupKind', 'dupOn', 'dupOrderPrice', 'dupPrice', 'dupShares', 'fee', 'filledOn', 'id', 'orderPrice', 'orderTime', 'orderType', 'orderedShares', 'price', 'runId', 'shares', 'side', 'status'])
     expect(got.createdAt).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/)
     expect(await repos.vrPendingRepo.get(run, early2)).toMatchObject({ fee: null, dupPrice: null, dateRead: false, orderPrice: null })
 
@@ -99,6 +117,48 @@ describeIf('db integration: VR pending fills and capture choices', () => {
     const rejected = (await repos.vrPendingRepo.get(run, id))!
     expect(await repos.vrPendingRepo.update(run, id, { ...patch, shares: 99 })).toBe(false)
     expect(await repos.vrPendingRepo.get(run, id)).toEqual(rejected)
+  })
+
+  test('restore is a guarded update: only a rejected row of the run comes back, and keeps its mark', async () => {
+    const run = await newRun()
+    const other = await newRun()
+    const cap = await newCapture(run)
+    const [id, waiting, done] = await repos.vrPendingRepo.insertMany([row(run, cap, { dupPrice: 444_000n }), row(run, cap), row(run, cap)]) as [number, number, number]
+    expect(await repos.vrPendingRepo.restore(run, id)).toBe(false)
+    expect(await repos.vrPendingRepo.reject(run, id)).toBe(true)
+    expect(await repos.vrPendingRepo.restore(other, id)).toBe(false)
+    expect((await repos.vrPendingRepo.get(run, id))!.status).toBe('rejected')
+    expect(await repos.vrPendingRepo.restore(run, id)).toBe(true)
+    expect(await repos.vrPendingRepo.get(run, id)).toMatchObject({ status: 'pending', dupPrice: 444_000n })
+    expect(await repos.vrPendingRepo.restore(run, id)).toBe(false)
+    expect(await repos.vrPendingRepo.restore(run, waiting)).toBe(false)
+    expect(await repos.vrPendingRepo.confirm(run, done, fill(run))).not.toBeNull()
+    expect(await repos.vrPendingRepo.restore(run, done)).toBe(false)
+    expect((await repos.vrPendingRepo.get(run, done))!.status).toBe('confirmed')
+  })
+
+  test('listRejected: rejected rows only, newest date first, from the cycle start when given, at most 50', async () => {
+    const run = await newRun()
+    const other = await newRun()
+    const cap = await newCapture(run)
+    const ids = await repos.vrPendingRepo.insertMany([
+      row(run, cap, { filledOn: '2026-11-01' }), row(run, cap, { filledOn: '2026-11-05' }), row(run, cap, { filledOn: '2026-11-05' }),
+      row(run, cap, { filledOn: '2026-11-07' }), row(other, cap, { filledOn: '2026-11-08' }),
+    ]) as [number, number, number, number, number]
+    for (const id of ids.slice(0, 3)) await repos.vrPendingRepo.reject(run, id)
+    await repos.vrPendingRepo.reject(other, ids[4])
+    // taken in long before any cycle start below: only the trade date can put them in scope
+    await db.execute(sql`UPDATE vr_pending_fills SET created_at = '2026-01-01 00:00:00' WHERE id IN (${ids[0]}, ${ids[1]}, ${ids[2]}, ${ids[3]}, ${ids[4]})`)
+    expect((await repos.vrPendingRepo.listRejected(run, null)).map((r) => r.id)).toEqual([ids[2], ids[1], ids[0]])
+    expect((await repos.vrPendingRepo.listRejected(run, '2026-11-05')).map((r) => r.id)).toEqual([ids[2], ids[1]])
+    expect(await repos.vrPendingRepo.listRejected(run, '2026-11-08')).toEqual([])
+    // a row dated before the start but taken in (and rejected) on or after the start's day is in scope too
+    await db.execute(sql`UPDATE vr_pending_fills SET created_at = '2026-11-08 00:00:00' WHERE id = ${ids[0]}`)
+    expect((await repos.vrPendingRepo.listRejected(run, '2026-11-08')).map((r) => r.id)).toEqual([ids[0]])
+    expect((await repos.vrPendingRepo.listRejected(run, '2026-11-09')).map((r) => r.id)).toEqual([])
+    const many = await repos.vrPendingRepo.insertMany(Array.from({ length: 52 }, () => row(other, cap, { filledOn: '2026-11-02' })))
+    for (const id of many) await repos.vrPendingRepo.reject(other, id)
+    expect((await repos.vrPendingRepo.listRejected(other, null)).length).toBe(50)
   })
 
   test('confirm marks the row and inserts the fill together', async () => {

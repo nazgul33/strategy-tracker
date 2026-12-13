@@ -31,15 +31,16 @@ describe('makeSplitHoldActions', () => {
     expect(s.after).toEqual([s.w.runId])
   })
 
-  test('a Confirm whose cash is not the pre-fill of the moment stores nothing and replies split-hold-stale with the current figures', async () => {
+  test('a Confirm whose cash is not the pre-fill of the moment stores nothing and replies split-hold-figures-changed with the current figures', async () => {
     const s = await setup()
     await s.press(s.data('c', 1200))
     expect(s.answers()).toEqual([])
     expect(s.w.f.ledger).toHaveLength(0)
     expect(s.after).toEqual([])
     expect(s.sent).toHaveLength(1)
-    expect(s.sent[0]![1]).toStartWith('This question is out of date')
-    expect(s.sent[0]![1]).toEndWith('Current figures: shares after 4 (from 45), cash in lieu $25.00. Press Confirm on a fresh question, or answer on the run\'s page.')
+    expect(s.sent[0]![1]).toBe(
+      'The figures changed since this question was sent.\nCurrent figures: shares after 4 (from 45), cash in lieu $25.00. Press Confirm below to answer with them, or answer on the run\'s page.',
+    )
     await s.press(s.data('c', 2500))
     expect(s.answers()[0]).toMatchObject({ kind: 'confirmed', cashInLieuCents: 2500 })
   })
@@ -49,7 +50,7 @@ describe('makeSplitHoldActions', () => {
     await s.press(s.data('c', 1200))
     expect(s.answers()).toEqual([])
     expect(s.extras).toEqual([{ reply_markup: buildSplitHoldKeyboard(s.w.runId, DAY, 2500, { confirm: 'Confirm', none: 'No split' }) }])
-    expect(s.sent[0]![1]).toStartWith('This question is out of date')
+    expect(s.sent[0]![1]).toStartWith('The figures changed since this question was sent.')
   })
 
   test('an old 4-field press gets the stale reply', async () => {

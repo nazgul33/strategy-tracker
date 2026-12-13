@@ -91,7 +91,7 @@ stateDiagram-v2
 - Tests: `apps/server/test/vr-view.test.ts`
 
 ## A waiting screenshot row
-`vr_pending_fills.status` is `pending`, `confirmed` or `rejected` (`VrPendingStatus`). Every change of status is one guarded `UPDATE ... WHERE status = 'pending'`, so a decided row never changes again and a second decision is 409 `vr-not-pending`.
+`vr_pending_fills.status` is `pending`, `confirmed` or `rejected` (`VrPendingStatus`). Every change of status is one guarded `UPDATE ... WHERE status = <the status it leaves>`: a confirmed row never changes again, a decided row cannot be decided again (409 `vr-not-pending`) and only a rejected row can be restored (409 `vr-not-rejected` otherwise).
 
 ```mermaid
 stateDiagram-v2
@@ -99,8 +99,8 @@ stateDiagram-v2
   pending --> pending: edit (PUT)
   pending --> confirmed: confirm, or Confirm all
   pending --> rejected: reject
+  rejected --> pending: restore (Back to waiting)
   confirmed --> [*]
-  rejected --> [*]
 ```
 
 | From | To | Trigger | Code |
@@ -109,9 +109,10 @@ stateDiagram-v2
 | `pending` | `pending` | `PUT /api/vr/runs/:id/pending/:pid` | `editVrPending` |
 | `pending` | `confirmed` | confirm, or Confirm all, in one transaction with the inserted fill (Confirm all also deletes the replaced fills in it) | `confirmVrPending`, `confirmAllVrPending`, `vrPendingRepo` |
 | `pending` | `rejected` | reject | `rejectVrPending` |
+| `rejected` | `pending` | restore, the owner's undo of a mistaken reject: refused on a closed run (`run-closed`); its mark is worked out again | `restoreVrPending`, `vrPendingRepo` |
 
-Flags of a waiting row, not states: `dup_price` set (a possible duplicate: it guards the single confirm, Confirm all books it; the list shows the stored mark or a fresh match against the booked fills, [waiting rows](capture-rows.md#waiting-rows)), `date_read` false (no date in the screenshot: Confirm all leaves it) and `dateAfterToday` (worked out at each read: a confirm is refused with `fill-date-in-future` until the date is edited). An edit sets `date_read` true. A closed run takes no edit, confirm or Confirm all (`run-closed`); reject stays allowed. A rejected row stays an entry of the matcher; a confirmed row is not (its fill is).
-- Code: `apps/server/src/db/schema-vr.ts` (`vrPendingFills`), `apps/server/src/domain/vr/repo-types.ts` (`VrPendingStatus`), `apps/server/src/db/repos-vr.ts` (`vrPendingRepo`), `apps/server/src/domain/vr/pending.ts` (`confirmVrPending`, `rejectVrPending`, `editVrPending`)
+Flags of a waiting row, not states: `dup_price` set (a possible duplicate: it guards the single confirm, Confirm all books it unless the mark cites another day or an impossible price, [what a mark cites](capture-marks.md#what-a-mark-cites); the list shows the stored mark or a fresh match against the booked fills, [waiting rows](capture-rows.md#waiting-rows)), `date_read` false (no date in the screenshot: Confirm all leaves it) and `dateAfterToday` (worked out at each read: a confirm is refused with `fill-date-in-future` until the date is edited). An edit sets `date_read` true. A closed run takes no edit, confirm, Confirm all or restore (`run-closed`); reject stays allowed. A rejected row stays an entry of the matcher; a confirmed row is not (its fill is). A restored row waits again, holds the next cycle step again and is planned by Confirm all like any waiting row.
+- Code: `apps/server/src/db/schema-vr.ts` (`vrPendingFills`), `apps/server/src/domain/vr/repo-types.ts` (`VrPendingStatus`), `apps/server/src/db/repos-vr.ts` (`vrPendingRepo`), `apps/server/src/domain/vr/pending.ts` (`confirmVrPending`, `rejectVrPending`, `editVrPending`), `apps/server/src/domain/vr/pending-rejected.ts` (`restoreVrPending`)
 - Tests: `apps/server/test/vr-pending.test.ts`, `apps/server/test/db-vr-pending.test.ts`
 
 ## A VR screenshot
@@ -124,6 +125,7 @@ stateDiagram-v2
   no_rows --> claimed: the same screenshot again: read again
   claimed --> waiting: rows written, image stored
   waiting --> decided: the last waiting row confirmed or rejected: image deleted
+  decided --> waiting: a rejected row restored (no image)
   waiting --> waiting: the same screenshot again: duplicate
   decided --> decided: the same screenshot again: duplicate
 ```
@@ -135,9 +137,10 @@ stateDiagram-v2
 | no rows | claimed | the same screenshot again (re-read on its `captures` row) | `claimCapture` |
 | claimed | waiting | at least one row written; the image is stored | `ingestVrCapture`, `storeCaptureImage` |
 | waiting | decided | its last waiting row confirmed or rejected; the image is deleted | `dropImageIfDone` |
+| decided | waiting | a rejected row of the capture restored: the capture has a waiting row again, but its image was deleted at the decision, so the row has no screenshot link | `restoreVrPending` |
 | waiting or decided | same | the same screenshot again: `duplicate`, nothing written | `claimCapture`, `hasAnyForCapture` |
 
-- Code: `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`), `apps/server/src/domain/vr/pending.ts` (`dropImageIfDone`), `apps/server/src/domain/capture-image.ts` (`storeCaptureImage`), `apps/server/src/db/repos-vr.ts` (`hasAnyForCapture`, `hasPendingForCapture`)
+- Code: `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`), `apps/server/src/domain/vr/pending.ts` (`dropImageIfDone`), `apps/server/src/domain/vr/pending-rejected.ts` (`restoreVrPending`), `apps/server/src/domain/capture-image.ts` (`storeCaptureImage`), `apps/server/src/db/repos-vr.ts` (`hasAnyForCapture`, `hasPendingForCapture`)
 - Tests: `apps/server/test/vr-capture.test.ts`, `apps/server/test/vr-pending.test.ts`
 
 ## A day notice

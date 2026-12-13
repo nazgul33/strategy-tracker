@@ -2,12 +2,14 @@ import { DomainError } from '@st/core'
 import { withRunLock } from '../run-lock'
 import { checkNewVrFill, parseVrFillBody, VrNotFoundError } from './booking'
 import { requireOpenVrRunNow } from './closed'
-import { loadShownMarks } from './pending-dups'
+import { loadShownMarks, markColumns } from './pending-dups'
+import { remarkVrRows, storeSiblingMarks } from './pending-remark'
 import { loadUpdatedFills } from './pending-updates'
 import { dropImageIfDone, pendingViews, rowPatch, type VrPendingDeps, type VrPendingView } from './pending-support'
 import { VrPendingChangedError, type VrPendingPatch, type VrPendingRow, type VrRunRow } from './repo-types'
 
 export type { VrPendingDeps, VrPendingView } from './pending-support'
+export { listVrRejected, restoreVrPending, type VrRejectedView } from './pending-rejected'
 export { confirmAllVrPending, previewVrConfirmAll, type VrConfirmAllDeps, type VrConfirmAllPreview, type VrConfirmAllResult, type VrConfirmAllSeen } from './pending-all'
 
 async function loadPending(run: VrRunRow, id: number, deps: VrPendingDeps): Promise<VrPendingRow> {
@@ -24,13 +26,19 @@ export async function listVrPending(run: VrRunRow, deps: VrPendingDeps): Promise
 export function editVrPending(run: VrRunRow, id: number, body: any, deps: VrPendingDeps): Promise<void> {
   return withRunLock(run.id, async () => {
     const fresh = await requireOpenVrRunNow(deps.repos.vrRunRepo, run.id)
-    await loadPending(fresh, id, deps)
+    const row = await loadPending(fresh, id, deps)
     const noFee = body?.fee === undefined || body.fee === null || body.fee === ''
     const p = parseVrFillBody(noFee ? { ...body, fee: undefined } : body, fresh.costPpm)
     // A body that carries a date is the owner's: the row's date is read from then on.
     const patch: VrPendingPatch = { side: p.side, shares: p.shares, price: p.price, fee: noFee ? null : p.fee, filledOn: p.filledOn, dateRead: true }
     if (p.orderPrice !== undefined) patch.orderPrice = p.orderPrice
+    // The marks are worked out again for the edited values: an edit that fixes the misread clears the mark, one that does not stores the mark it has
+    // now (the kind may change), and the rows of the capture it pairs with as twins or copies get theirs under the same lock.
+    const edited: VrPendingRow = { ...row, ...patch, orderPrice: patch.orderPrice === undefined ? row.orderPrice : patch.orderPrice }
+    const marks = await remarkVrRows(run.id, edited, row, deps.repos, deps.today)
+    Object.assign(patch, markColumns(marks.get(id) ?? null))
     if (!(await deps.repos.vrPendingRepo.update(run.id, id, patch))) throw new DomainError('vr-not-pending')
+    await storeSiblingMarks(run.id, id, marks, deps.repos)
   })
 }
 

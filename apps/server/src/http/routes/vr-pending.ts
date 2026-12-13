@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
-import { confirmAllVrPending, confirmVrPending, editVrPending, listVrPending, previewVrConfirmAll, rejectVrPending, type VrConfirmAllDeps, type VrConfirmAllSeen } from '../../domain/vr/pending'
+import { confirmAllVrPending, confirmVrPending, editVrPending, listVrPending, listVrRejected, previewVrConfirmAll, rejectVrPending, restoreVrPending, type VrConfirmAllDeps, type VrConfirmAllSeen } from '../../domain/vr/pending'
 import { vrRouteHelpers } from './vr-entries'
 
 const isIds = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => Number.isInteger(x))
@@ -16,6 +16,7 @@ export function vrPendingRouter(deps: HttpDeps): Hono {
   const { readBody, runRoute, entryRoute } = vrRouteHelpers(deps)
 
   r.get('/runs/:id/pending', runRoute(async (c, run) => c.json(jsonBig(await listVrPending(run, pendingDeps())))))
+  r.get('/runs/:id/pending/rejected', runRoute(async (c, run) => c.json(jsonBig(await listVrRejected(run, pendingDeps())))))
   r.get('/runs/:id/pending/confirm-all', runRoute(async (c, run) => c.json(jsonBig(await previewVrConfirmAll(run, pendingDeps())))))
   r.post('/runs/:id/pending/confirm-all', runRoute(async (c, run) => c.json(jsonBig(await confirmAllVrPending(run, pendingDeps(), readSeen((await readBody(c))?.seen))))))
   r.put('/runs/:id/pending/:pid', entryRoute(async (c, run, pid) => {
@@ -29,6 +30,10 @@ export function vrPendingRouter(deps: HttpDeps): Hono {
   }, 'pid'))
   r.post('/runs/:id/pending/:pid/reject', entryRoute(async (c, run, pid) => {
     await rejectVrPending(run, pid, pendingDeps())
+    return c.body(null, 204)
+  }, 'pid'))
+  r.post('/runs/:id/pending/:pid/restore', entryRoute(async (c, run, pid) => {
+    await restoreVrPending(run, pid, pendingDeps())
     return c.body(null, 204)
   }, 'pid'))
   return r

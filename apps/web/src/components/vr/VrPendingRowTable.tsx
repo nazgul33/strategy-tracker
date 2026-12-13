@@ -6,6 +6,7 @@ import { PendingRowActions } from '../pending/PendingRowActions';
 import { pendingFillText, readPriceUsd } from '../pending/pendingText';
 import { ScreenshotLink } from '../ScreenshotLink';
 import { Badge, TableWrap, Td, Th } from '../ui';
+import { vrDupText } from './vrDupText';
 
 const NUM = 'text-right tabular-nums';
 
@@ -69,7 +70,7 @@ export function VrPendingRowTable({ rows, busy, busyRow, rowErrors, closed = fal
                 )}
                 {r.dupPrice !== null && r.updatesFill === null && (
                   <span data-testid={`vrPendingDup-${r.id}`}>
-                    <Badge tone="warning">{t('vr.pendingPossibleDuplicate', { price: readPriceUsd(r.dupPrice) })}</Badge>
+                    <Badge tone="warning">{vrDupText(t, r)}</Badge>
                   </span>
                 )}
               </div>

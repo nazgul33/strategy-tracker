@@ -2,6 +2,7 @@ import { DomainError } from '@st/core'
 import { withRunLock } from '../run-lock'
 import { checkVrFillSet } from './booking'
 import { requireOpenVrRunNow } from './closed'
+import { leavesWaiting, loadShownMarks } from './pending-dups'
 import { planVrConfirmAll, type VrConfirmAllPlan } from './pending-plan'
 import { dropImageIfDone, pendingViews, rowPatch, type VrPendingDeps, type VrPendingView } from './pending-support'
 import { VR_SHOWN_FROM, VrPendingChangedError, type NewVrFill, type VrRepos, type VrRunRow } from './repo-types'
@@ -14,9 +15,9 @@ export interface VrConfirmAllDeps extends VrPendingDeps {
 /** What the owner saw before the press: the ids of the rows to book and of the fills to replace. */
 export interface VrConfirmAllSeen { rowIds: number[]; replaceFillIds: number[] }
 
-export interface VrConfirmAllResult { confirmed: number; replaced: number; skippedUndated: number; skippedOutsideCycle: number; skippedSuperseded: number; skippedFuture: number }
+export interface VrConfirmAllResult { confirmed: number; replaced: number; skippedUndated: number; skippedOutsideCycle: number; skippedSuperseded: number; skippedFuture: number; skippedMarked: number }
 
-export interface VrConfirmAllPreview { book: VrPendingView[]; replace: VrFillView[]; skippedUndated: number; skippedOutsideCycle: number; skippedSuperseded: number; skippedFuture: number }
+export interface VrConfirmAllPreview { book: VrPendingView[]; replace: VrFillView[]; skippedUndated: number; skippedOutsideCycle: number; skippedSuperseded: number; skippedFuture: number; skippedMarked: number }
 
 /** The stored `vrShownFrom`; 0 (no screenshot counts as read before shown records were kept) when absent or not a whole number. */
 export function shownFromOf(settings: Record<string, string>): number {
@@ -29,7 +30,11 @@ async function loadPlan(run: VrRunRow, deps: VrConfirmAllDeps) {
     deps.repos.vrPendingRepo.listForRun(run.id), deps.repos.vrFillRepo.listForRun(run.id), deps.repos.vrCycleRepo.latest(run.id), deps.repos.settingsRepo.getAll(),
   ])
   const shown = await deps.repos.vrCaptureShownRepo.listForRun(run.id, cycle?.startDate)
-  return { plan: planVrConfirmAll(run, rows, fills, shown, cycle, deps.today, shownFromOf(settings)), fills, cycle }
+  // The marks the owner sees (stored, else worked out now): a row marked for another day or an impossible price is left waiting.
+  const waiting = rows.filter((r) => r.status === 'pending')
+  const marks = await loadShownMarks(run.id, waiting, deps.repos, deps.today)
+  const marked = new Set(waiting.filter((r) => leavesWaiting(marks.get(r.id) ?? null)).map((r) => r.id))
+  return { plan: planVrConfirmAll(run, rows, fills, shown, cycle, deps.today, shownFromOf(settings), marked), fills, cycle }
 }
 
 function sameIds(a: readonly number[], b: readonly number[]): boolean {
@@ -37,7 +42,7 @@ function sameIds(a: readonly number[], b: readonly number[]): boolean {
   return a.length === b.length && [...a].sort((x, y) => x - y).every((id, i) => id === sorted[i])
 }
 
-const skips = (p: VrConfirmAllPlan) => ({ skippedUndated: p.skippedUndated, skippedOutsideCycle: p.skippedOutsideCycle, skippedSuperseded: p.skippedSuperseded, skippedFuture: p.skippedFuture })
+const skips = (p: VrConfirmAllPlan) => ({ skippedUndated: p.skippedUndated, skippedOutsideCycle: p.skippedOutsideCycle, skippedSuperseded: p.skippedSuperseded, skippedFuture: p.skippedFuture, skippedMarked: p.skippedMarked })
 
 /** The rows Confirm all would book and the fills it would replace, as the owner is shown them. */
 export async function previewVrConfirmAll(run: VrRunRow, deps: VrConfirmAllDeps): Promise<VrConfirmAllPreview> {

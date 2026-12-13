@@ -1,10 +1,8 @@
 import { eq, and, lt, sql } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db } from './db-type'
+import { utcStampDate } from './utc-stamp'
 import type { VrDayNoticeRepo, VrIdempotencyRepo } from '../domain/vr/repo-types'
-
-// A plain stamp from the driver is UTC text.
-const utcDate = (stamp: string) => new Date(stamp.replace(' ', 'T') + 'Z')
 
 export function getVrNoticeRepos(db: Db) {
   // The no-op update keeps the row that is there, as an IB day notice does.
@@ -28,7 +26,7 @@ export function getVrNoticeRepos(db: Db) {
       const rows = await db.select().from(s.vrIdempotencyKeys)
         .where(and(eq(s.vrIdempotencyKeys.runId, runId), eq(s.vrIdempotencyKeys.idemKey, key))).limit(1)
       const r = rows[0]
-      return r ? { route: r.route, bodyHash: r.bodyHash, entityId: r.entityId, createdAt: utcDate(r.createdAt) } : null
+      return r ? { route: r.route, bodyHash: r.bodyHash, entityId: r.entityId, createdAt: utcStampDate(r.createdAt) } : null
     },
     async sweep(olderThan) {
       // Stored stamps are whole seconds: before a cutoff with a fraction is before its next whole second.

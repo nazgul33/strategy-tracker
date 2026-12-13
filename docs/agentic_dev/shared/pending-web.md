@@ -1,12 +1,12 @@
 # Shared: The pending web pieces
 Scope: the pieces the VR and IB Pending tabs are built on: the list read, the one-at-a-time actions, the row buttons, the edit dialog, the Confirm all frame and the price and fill text.
-Read with: [VR Pending tab](../strategies/vr/web.md#the-pending-tab), [IB web pending](../strategies/ib/web-pending.md), [web-shell.md](web-shell.md).
+Read with: [VR Pending tab](../strategies/vr/web-pending.md#the-pending-tab), [IB web pending](../strategies/ib/web-pending.md), [web-shell.md](web-shell.md).
 Main code: `apps/web/src/components/pending/usePendingList.ts`, `apps/web/src/components/pending/usePendingActions.ts`, `apps/web/src/components/pending/PendingRowActions.tsx`, `apps/web/src/components/pending/PendingRowDialog.tsx`, `apps/web/src/components/pending/ConfirmAllSummary.tsx`, `apps/web/src/components/pending/pendingText.ts`
 
 Each strategy keeps its own test ids (a `testIdPrefix` of `vrPending` or `ibPending`), its own wording (catalog keys passed as props; no key is shared between the strategies) and its own requests. `useKeepAsk` (the keep question) stays IB's.
 
 ## The list read
-`usePendingList` reads the list once, then again when `refreshKey` changes or `read()` is called (a Retry, or an action's re-read). `reading` is true during every read after the first, whatever started it; both panels disable every row button and "Confirm all" while it is true, because the rows on screen are stale until the read lands. A failed read keeps the old rows in `data` and sets `error`: the panels draw the error with Retry first, no rows, and the notes of the last action below it (a failed Confirm all's "may have been booked" line is the panel error under the list error).
+`usePendingList` reads the list once, then again when `refreshKey` changes or `read()` is called (a Retry, or an action's re-read). `reading` is true during every read after the first, whatever started it, and `reads` counts the ones that have ended, succeeded or failed (VR's Rejected list reads again on each); both panels disable every row button and "Confirm all" while it is true, because the rows on screen are stale until the read lands. A failed read keeps the old rows in `data` and sets `error`: the panels draw the error with Retry first, no rows, and the notes of the last action below it (a failed Confirm all's "may have been booked" line is the panel error under the list error).
 - Code: `apps/web/src/components/pending/usePendingList.ts` (`usePendingList`)
 - Tests: `apps/web/src/components/pending/usePendingList.test.tsx`, `apps/web/src/components/vr/VrPendingPanelStale.test.tsx`
 
@@ -31,5 +31,5 @@ Each strategy keeps its own test ids (a `testIdPrefix` of `vrPending` or `ibPend
 - Tests: `apps/web/src/components/pending/ConfirmAllSummary.test.tsx`, `apps/web/src/components/pending/pendingText.test.ts`
 
 ## Removed or legacy
-- `readPriceUsd` was in `vrText.ts`; `vrText.ts` still re-exports it.
+- `readPriceUsd` was in `vrText.ts`, which re-exported it until the VR panels imported it from `pendingText.ts`; `vrText.ts` no longer has it.
 - The VR panel drew a list error in place of the whole tab (`VrPanelState`); it now draws it first, with the buttons and notes below.

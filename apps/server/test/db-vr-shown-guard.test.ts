@@ -26,7 +26,7 @@ describeIf('db integration: insertCapture shown-record guards', () => {
   test('a non-integer pendingIndex and a record with neither id write nothing', async () => {
     const runId = await repos.vrRunRepo.create(newVr())
     const shown = { captureId: 900_101, runId, filledOn: '2026-11-03', side: 'buy' as const }
-    await expect(repos.vrPendingRepo.insertCapture([row(runId)], [{ ...shown, pendingIndex: 0.5 }])).rejects.toThrow()
+    await expect(repos.vrPendingRepo.insertCapture([row(runId)], [{ ...shown, pendingIndex: 0.5 }])).rejects.toThrow('pendingIndex')
     await expect(repos.vrPendingRepo.insertCapture([row(runId)], [{ ...shown, pendingIndex: 0 }, shown])).rejects.toThrow('fillId')
     await expect(repos.vrPendingRepo.insertCapture([], [{ ...shown, fillId: null, pendingId: null }])).rejects.toThrow('fillId')
     expect(await repos.vrPendingRepo.listForRun(runId)).toEqual([])

@@ -1,0 +1,134 @@
+/**
+ * Reads every sample screenshot under `resources/trade_images/mpop/` (the `stop/` folder too) with the real vision extractor and
+ * compares each read with the expected table in `scripts/check-vision-samples-expected.ts`; prints a PASS/FAIL table and the diff of each FAIL
+ * and exits 1 on any FAIL. It calls the vision endpoint, so it costs requests; it is not part of `bun test` or the smoke.
+ *
+ * Run from the repo ROOT:
+ *
+ *   VISION_BASE_URL=... VISION_MODEL=... VISION_API_KEY=... [VISION_TIMEOUT_SEC=60] bun scripts/check-vision-samples.ts [name-substring]
+ *
+ * An argument keeps only the images whose path contains it. The key is never printed.
+ */
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { DEFAULT_VISION_TIMEOUT_SEC, MAX_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC } from '../packages/core/src/vision-timeout'
+import { extractFills, type ExtractResult, type RawFill, type VisionConfig } from '../packages/ingest/src/extract'
+import { EXPECTED, type ExpectedFill } from './check-vision-samples-expected'
+
+export const SAMPLES_DIR = join(import.meta.dir, '..', 'resources', 'trade_images', 'mpop')
+/** The 45-day window of `extractFills` keeps every sample date (2026-11-10 to 2026-11-23) when today is the last one. */
+export const SAMPLES_TODAY = '2026-11-23'
+
+export interface SampleResult { image: string; pass: boolean; diffs: string[] }
+
+const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' }
+
+export function listImages(dir: string): string[] {
+  const out: string[] = []
+  const walk = (d: string) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      if (e.isDirectory()) walk(join(d, e.name))
+      else if (MIME[e.name.split('.').pop()!.toLowerCase()]) out.push(relative(dir, join(d, e.name)))
+    }
+  }
+  walk(dir)
+  return out.sort()
+}
+
+const sortKey = (f: { date?: string; ticker: string; side: string; shares: number; price: string }) =>
+  `${f.date ?? ''}|${f.ticker}|${f.side}|${f.shares}|${Number(f.price).toFixed(4)}`
+
+const same = (a: string | number | undefined, b: string | number) => (a === undefined ? false : typeof b === 'number' && typeof a === 'string' ? Number(a) === b : String(a) === String(b))
+const money = (a: string | undefined, b: string) => a !== undefined && Number(a) === Number(b)
+
+function diffFill(exp: ExpectedFill, got: RawFill): string[] {
+  const d: string[] = []
+  const field = (name: string, want: unknown, have: unknown) => d.push(`${name}: expected ${JSON.stringify(want)}, got ${JSON.stringify(have)}`)
+  if (got.date !== exp.date) field('date', exp.date, got.date)
+  if (got.side !== exp.side) field('side', exp.side, got.side)
+  if (got.ticker !== exp.ticker) field('ticker', exp.ticker, got.ticker)
+  if (got.shares !== exp.shares) field('shares', exp.shares, got.shares)
+  if (!money(got.price, exp.price)) field('price', exp.price, got.price)
+  if (got.orderType !== exp.orderType) field('orderType', exp.orderType, got.orderType)
+  if (exp.orderPrice === null ? got.orderPrice !== undefined : !money(got.orderPrice, exp.orderPrice)) field('orderPrice', exp.orderPrice, got.orderPrice)
+  if (exp.orderedShares === null ? got.orderedShares !== undefined : got.orderedShares !== exp.orderedShares) field('orderedShares', exp.orderedShares, got.orderedShares)
+  if (exp.orderTime === null ? got.orderTime !== undefined : !same(got.orderTime, exp.orderTime)) field('orderTime', exp.orderTime, got.orderTime)
+  return d
+}
+
+/** The differences between a read and the expected fills of an image; none means PASS. */
+export function compareRead(expected: readonly ExpectedFill[], read: ExtractResult): string[] {
+  if (expected.length === 0) return !read.ok && read.reason === 'empty' ? [] : [`expected an empty read, got ${read.ok ? `${read.fills.length} fill(s)` : `${read.reason}: ${read.detail}`}`]
+  if (!read.ok) return [`expected ${expected.length} fill(s), got ${read.reason}: ${read.detail}`]
+  const want = [...expected].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
+  const have = [...read.fills].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
+  const out: string[] = []
+  if (want.length !== have.length) out.push(`expected ${want.length} fill(s), got ${have.length}`)
+  for (let i = 0; i < Math.min(want.length, have.length); i++) {
+    for (const line of diffFill(want[i]!, have[i]!)) out.push(`fill ${i + 1} (${sortKey(want[i]!)}) ${line}`)
+  }
+  return out
+}
+
+export interface CheckOptions { dir: string; cfg: VisionConfig; timeoutMs: number; only?: string; fetchImpl?: typeof fetch }
+
+export async function checkSamples(o: CheckOptions): Promise<SampleResult[]> {
+  const images = listImages(o.dir)
+  const names = [...new Set([...images, ...Object.keys(EXPECTED)])].sort().filter((n) => !o.only || n.includes(o.only))
+  const results: SampleResult[] = []
+  for (const image of names) {
+    const expected = EXPECTED[image]
+    if (!images.includes(image)) { results.push({ image, pass: false, diffs: ['the expected table names an image that is not on disk'] }); continue }
+    if (!expected) { results.push({ image, pass: false, diffs: ['no entry in the expected table'] }); continue }
+    const bytes = readFileSync(join(o.dir, image))
+    const mime = MIME[image.split('.').pop()!.toLowerCase()]!
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), o.timeoutMs)
+    const inner = o.fetchImpl ?? globalThis.fetch
+    const signalled = ((input: Parameters<typeof fetch>[0], init?: RequestInit) => inner(input, { ...init, signal: controller.signal })) as typeof fetch
+    try {
+      const read = await extractFills([{ base64: bytes.toString('base64'), mime }], o.cfg, signalled)
+      const diffs = compareRead(expected.fills, read)
+      results.push({ image, pass: diffs.length === 0, diffs })
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  return results
+}
+
+export function renderResults(results: readonly SampleResult[]): string {
+  const width = Math.max(5, ...results.map((r) => r.image.length))
+  const lines = results.map((r) => `${r.pass ? 'PASS' : 'FAIL'}  ${r.image.padEnd(width)}${r.pass ? '' : `  ${r.diffs.length} difference(s)`}`)
+  const failed = results.filter((r) => !r.pass)
+  for (const r of failed) lines.push('', `${r.image}:`, ...r.diffs.map((d) => `  - ${d}`))
+  lines.push('', `${results.length - failed.length}/${results.length} PASS`)
+  return lines.join('\n')
+}
+
+/** The vision config of the environment, or the names of the variables that are missing or wrong. */
+export function configFromEnv(env: Record<string, string | undefined>): { cfg: VisionConfig; timeoutMs: number } | { problems: string[] } {
+  const problems: string[] = []
+  for (const name of ['VISION_BASE_URL', 'VISION_MODEL', 'VISION_API_KEY']) if (!env[name]) problems.push(`${name} is not set`)
+  const raw = env.VISION_TIMEOUT_SEC
+  const sec = raw === undefined || raw === '' ? DEFAULT_VISION_TIMEOUT_SEC : Number(raw)
+  if (!Number.isInteger(sec) || sec < MIN_VISION_TIMEOUT_SEC || sec > MAX_VISION_TIMEOUT_SEC) problems.push(`VISION_TIMEOUT_SEC must be a whole number from ${MIN_VISION_TIMEOUT_SEC} to ${MAX_VISION_TIMEOUT_SEC}`)
+  if (problems.length > 0) return { problems }
+  return {
+    cfg: { baseUrl: env.VISION_BASE_URL!.replace(/\/+$/, ''), apiKey: env.VISION_API_KEY!, model: env.VISION_MODEL!, maxTokens: 4096, today: SAMPLES_TODAY },
+    timeoutMs: sec * 1000,
+  }
+}
+
+async function main(): Promise<number> {
+  const got = configFromEnv(process.env)
+  if ('problems' in got) {
+    console.error(got.problems.join('\n'))
+    return 2
+  }
+  const results = await checkSamples({ dir: SAMPLES_DIR, cfg: got.cfg, timeoutMs: got.timeoutMs, only: process.argv[2] })
+  console.log(renderResults(results))
+  return results.length > 0 && results.every((r) => r.pass) ? 0 : 1
+}
+
+if (import.meta.main) process.exit(await main())

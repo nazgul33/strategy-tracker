@@ -208,6 +208,7 @@ describe('a closed run', () => {
     await s.req('PATCH', `/api/vr/runs/${s.id}`, { status: 'closed' })
     const closed = { status: 409, body: { error: 'run-closed' } }
     expect(await s.req('POST', s.url, dep)).toEqual(closed)
+    expect(await s.req('POST', s.url, { kind: 'nope' })).toEqual(closed)
     expect(await s.req('PUT', `${s.url}/${cashId}`, dep)).toEqual(closed)
     expect(await s.req('DELETE', `${s.url}/${cashId}`)).toEqual(closed)
     expect(s.f.vr.cash).toHaveLength(2)

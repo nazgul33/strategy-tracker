@@ -13,7 +13,7 @@ const seenOf = async (t: T) => {
 }
 const press = async (t: T) => confirmAllVrPending(t.run, t.deps, await seenOf(t))
 const shares = (t: T) => t.s.f.vr.fills.reduce((n, f) => n + (f.side === 'buy' ? f.shares : -f.shares), 0)
-const ZEROS = { skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 }
+const ZEROS = { skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 }
 
 describe('confirmAllVrPending: replace by day and side', () => {
   test("a typed total of 24 is replaced by the screenshot's 12 and 12 on that day and side", async () => {
@@ -179,7 +179,7 @@ describe('confirmAllVrPending: replace by day and side', () => {
     const t = await setup()
     await seedCycle(t.s, t.id)
     const future = await t.seed({ filledOn: '2026-11-11' })
-    expect(await press(t)).toEqual({ confirmed: 0, replaced: 0, ...ZEROS, skippedFuture: 1 })
+    expect(await press(t)).toEqual({ confirmed: 0, replaced: 0, ...ZEROS, skippedFuture: 1, skippedMarked: 0 })
     expect(await t.status(future)).toBe('pending')
   })
 

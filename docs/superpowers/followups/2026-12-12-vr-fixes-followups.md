@@ -68,6 +68,8 @@ From the register's D rows and the decisions:
 
 ## Review minors left
 
+See #280; done in the VR leftovers (`docs/superpowers/followups/2026-12-13-vr-leftovers-followups.md`).
+
 Not fixed by M1a to M1d (each verified against the ledger):
 - F1: `/orders` reads each VR run's split answers twice.
 - H1: the stale-press reply text still sends the owner elsewhere while buttons are attached.

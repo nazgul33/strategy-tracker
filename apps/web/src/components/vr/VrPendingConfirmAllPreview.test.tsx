@@ -38,8 +38,9 @@ const PREVIEW = {
   skippedOutsideCycle: 2,
   skippedSuperseded: 3,
   skippedFuture: 4,
+  skippedMarked: 5,
 };
-const RESULT = { confirmed: 2, replaced: 1, skippedUndated: 1, skippedOutsideCycle: 2, skippedSuperseded: 3, skippedFuture: 0 };
+const RESULT = { confirmed: 2, replaced: 1, skippedUndated: 1, skippedOutsideCycle: 2, skippedSuperseded: 3, skippedFuture: 0, skippedMarked: 6 };
 
 // The routes are shared with other test files: put them back as found.
 const FOUND = { preview: previewAll.json, confirmAll: confirmAll.json };
@@ -110,11 +111,19 @@ describe('VrPendingPanel Confirm all preview', () => {
     expect(text('vrConfirmAllPreviewOutsideCycle')).toBe("Rows dated before the current cycle's start, left waiting: 2.");
     expect(text('vrConfirmAllPreviewSuperseded')).toBe('Rows of an older screenshot for a day and side that a newer screenshot covers, left waiting: 3.');
     expect(text('vrConfirmAllPreviewFuture')).toBe('Rows dated after today, left waiting: 4.');
+    expect(text('vrConfirmAllPreviewMarked')).toBe('Rows marked as the same fill on another day or as an impossible price, or repeating another row of their screenshot, left waiting: 5. The booked fills of their day and side are replaced without them.');
 
     await h.clickId('vrConfirmAllCancel');
     expect(h.dialogOpen()).toBe(false);
     expect(calls).toHaveLength(0);
     expect(byId('vrConfirmAllSummary')).toBeNull();
+  });
+
+  it('a row that will be booked shows what its mark cites', async () => {
+    const marked = { ...VR_PENDING[1]!, dupOf: { price: '443900', kind: 'twin' as const, on: '2026-12-08', shares: 3, orderPrice: null } };
+    previewAll.json = { ...PREVIEW, book: [VR_PENDING[0]!, marked] };
+    await h.clickId('vrPendingConfirmAll');
+    expect(text('vrConfirmAllBookRow-32')).toBe('Buy 3 @ $44.40 on 2026-12-08 · possible duplicate of another row of this screenshot: 3 @ $44.39');
   });
 
   it('Escape closes the preview and sends nothing', async () => {
@@ -125,9 +134,9 @@ describe('VrPendingPanel Confirm all preview', () => {
   });
 
   it('shows a skipped count only when it is above 0, and no replace block when nothing is replaced', async () => {
-    previewAll.json = { ...PREVIEW, replace: [], skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 };
+    previewAll.json = { ...PREVIEW, replace: [], skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 };
     await h.clickId('vrPendingConfirmAll');
-    for (const id of ['Undated', 'OutsideCycle', 'Superseded', 'Future']) expect(byId(`vrConfirmAllPreview${id}`)).toBeNull();
+    for (const id of ['Undated', 'OutsideCycle', 'Superseded', 'Future', 'Marked']) expect(byId(`vrConfirmAllPreview${id}`)).toBeNull();
     expect(byId('vrConfirmAllReplaces')).toBeNull();
     expect(byId('vrConfirmAllReplaceNote')).toBeNull();
     expect(byId('vrConfirmAllBookRow-31')).not.toBeNull();
@@ -147,6 +156,7 @@ describe('VrPendingPanel Confirm all preview', () => {
     expect(text('vrConfirmAllOutsideCycle')).toBe("Rows dated before the current cycle's start, left waiting: 2.");
     expect(text('vrConfirmAllSuperseded')).toBe('Rows of an older screenshot for a day and side that a newer screenshot covers, left waiting: 3.');
     expect(byId('vrConfirmAllFuture')).toBeNull();
+    expect(text('vrConfirmAllMarked')).toBe('Rows marked as the same fill on another day or as an impossible price, or repeating another row of their screenshot, left waiting: 6. The booked fills of their day and side are replaced without them.');
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);
   });

@@ -1,9 +1,10 @@
 /**
  * Dashboard step of the operator e2e: GET /api/dashboard against the script's own reads, then the morning catch-up,
  * then the evening close job. Every row and total is recomputed from the run lists, the run states and the newest
- * stored close of the ticker, marks included, once before and once after a morning run. A paused VR run on a ticker
- * of its own (VRDB) has no stored close until that morning stores it. The morning here has `latestStoredCloseDate`
- * and `storedCloseDates` wired as main.ts does; the other steps' mornings do not. The dashboard reads the clock this step sets on the HTTP
+ * stored close of the ticker (the newest of two for VRDN), marks included, once before and once after a morning run.
+ * A paused VR run on a ticker of its own (VRDB) has no stored close until that morning stores it; a paused MR run
+ * (MRDP, paused with PATCH /api/runs/:id) is listed too. The morning here has `latestStoredCloseDate` and
+ * `storedCloseDates` wired as main.ts does; the other steps' mornings do not. The dashboard reads the clock this step sets on the HTTP
  * deps (07:45 New York for the morning checks, 17:30 around the evening job), never the wall clock, and `closesBehind`
  * is recomputed with the same rule: the close expected by that time of day.
  */
@@ -111,7 +112,14 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
   }
   const newId = await paused('E2E VR newer close', 'VRDN', 4, '170.00')
   const oldId = await paused('E2E VR older close', 'VRDO', 5, '150.00')
-  await ph.upsertMany([{ ticker: 'VRDN', tradeDate: prev, close: 1_700_000n }, { ticker: 'VRDO', tradeDate: older, close: 1_500_000n }])
+  await ph.upsertMany([
+    { ticker: 'VRDN', tradeDate: older, close: 1_650_000n }, { ticker: 'VRDN', tradeDate: prev, close: 1_700_000n }, { ticker: 'VRDO', tradeDate: older, close: 1_500_000n },
+  ])
+  const mrCreated = await c.req('POST', '/runs', { name: 'E2E MR dashboard', ticker: 'MRDP', poolCents: 1_000_000, costPpm: 1_000 }, c.token)
+  c.ok(mrCreated.status === 201, 'POST /api/runs mean-reversion MRDP -> 201')
+  const mrId = ((await jsonOf(mrCreated)) as { id: number }).id
+  const mrPause = await c.req('PATCH', `/runs/${mrId}`, { status: 'paused' }, c.token)
+  c.ok(mrPause.status === 200, `PATCH /api/runs/:id paused -> 200 (got ${mrPause.status})`)
 
   const d1 = await checkAgainstLists('before the morning')
   const row1 = d1.groups[1].runs.find((r: any) => r.id === id)
@@ -121,7 +129,10 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
 
   const rowOld = d1.groups[1].runs.find((r: any) => r.id === oldId)
   const rowNew = d1.groups[1].runs.find((r: any) => r.id === newId)
-  c.ok(rowNew?.closeDate === prev && rowNew.closeMark === null && d1.closeDate === prev, `VRDN row before the morning: its close of ${prev} is the newest stored, no mark: ${JSON.stringify(rowNew)}`)
+  c.ok(rowNew?.closeDate === prev && rowNew.close === '1700000' && rowNew.closeMark === null && d1.closeDate === prev,
+    `VRDN row before the morning: stored closes of ${older} and ${prev}, the row shows the newer (${prev}, 1700000), the newest stored, no mark: ${JSON.stringify(rowNew)}`)
+  const rowMr = d1.groups[0].runs.find((r: any) => r.id === mrId)
+  c.ok(rowMr?.status === 'paused' && rowMr.ticker === 'MRDP' && rowMr.shares === 0, `the paused MR run MRDP is listed in the mean-reversion group: ${JSON.stringify(rowMr)}`)
   c.ok(rowOld?.name === 'E2E VR older close' && rowOld.ticker === 'VRDO' && rowOld.status === 'paused' && rowOld.waiting === 0 && rowOld.close === '1500000' && rowOld.closeDate === older && rowOld.closeMark === 'older' && d1.groups[1].olderClose === true,
     `VRDO row before the morning: its close of ${older} is marked 'older' than the newest stored close, and the VR group says so: ${JSON.stringify(rowOld)}`)
 
@@ -165,6 +176,7 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
 
   const closed = await c.req('PATCH', `/vr/runs/${id}`, { status: 'closed' }, c.token)
   c.ok(closed.status === 200, 'VRDB run closes -> 200')
+  c.ok((await c.req('PATCH', `/runs/${mrId}`, { status: 'closed' }, c.token)).status === 200, 'the paused MR run MRDP closes -> 200')
   for (const other of [newId, oldId]) c.ok((await c.req('PATCH', `/vr/runs/${other}`, { status: 'closed' }, c.token)).status === 200, `VR run ${other} closes -> 200`)
   const d3 = await get('/dashboard')
   c.ok(!d3.groups[1].runs.some((r: any) => r.id === id || r.id === oldId || r.id === newId), 'the closed VRDB, VRDN and VRDO runs are gone from the dashboard')

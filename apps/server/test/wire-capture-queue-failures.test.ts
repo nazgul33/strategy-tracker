@@ -166,8 +166,12 @@ describe('a claimed row during its take-in', () => {
     try {
       await a.press('cs:1:m');
       expect(a.pending).toHaveLength(3);
-      expect(a.sent.length).toBeGreaterThan(0);
-      expect(a.sent.map((m) => m.text)).not.toContain(MR_FAILED);
+      const several = '\nℹ️ Several buys came in this capture. Confirm them in the web app\'s Pending view and choose the bucket: Automatic adds a buy to the bucket bought the same day, or pick "Add to bucket N".';
+      expect(a.sent.map((m) => m.text)).toEqual([
+        `Booked TQQQ buy 3 sh @ $45.15 on 2026-11-10 — confirm?${several}`,
+        `Booked TQQQ buy 3 sh @ $44.39 on 2026-11-10 — confirm?${several}`,
+        'Booked TQQQ sell 2 sh @ $47.00 on 2026-11-10 — confirm?',
+      ]);
       expect(String(err.mock.calls.map((c) => c[0]))).toContain('emptying a taken-in screenshot failed');
       expect(a.choices[0]).toMatchObject({ answer: 'mr', image: { base64: PNG_B64 } });
     } finally {

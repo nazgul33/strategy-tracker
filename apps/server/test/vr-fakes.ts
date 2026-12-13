@@ -1,7 +1,7 @@
 import { VALUE_REBALANCING } from '@st/strategies/value-rebalancing'
 import type { RunStatus } from '../src/domain/repo-types'
 import {
-  VrNameTakenError, VrPendingChangedError, type VrConfirmReplacing,
+  VR_REJECTED_LIMIT, VrNameTakenError, VrPendingChangedError, type VrConfirmReplacing,
   type NewVrCashMove, type NewVrCycle, type NewVrFill, type NewVrRun, type SharedRunRepo, type SharedRunRow, type VrCashMoveRow, type VrCashPatch,
   type VrCashRepo, type VrCycleRepo, type VrCycleRow, type VrFillPatch, type VrFillRepo, type VrFillRow, type VrPendingPatch, type VrPendingRepo, type VrPendingRow, type VrPendingStatus, type NewVrPending,
   type VrRepos, type VrRunRepo, type VrRunRow, type VrDayNoticeRepo, type VrDayNoticeKind, type VrIdempotencyRepo, type VrIdempotencyRow, type VrIdempotencyWrite,
@@ -124,7 +124,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
   const findPending = (runId: number, id: number) => pending.find((p) => p.id === id && p.runId === runId && p.status === 'pending' && !confirming.has(p.id))
   const insertRows = (rows: NewVrPending[]) => rows.map((r) => {
     const id = nextPendingId(pending)
-    pending.push({ ...r, orderType: r.orderType ?? null, orderedShares: r.orderedShares ?? null, orderTime: r.orderTime ?? null, id, status: 'pending', createdAt: FAKE_CREATED_AT })
+    pending.push({ ...r, dupKind: r.dupKind ?? null, dupOn: r.dupOn ?? null, dupShares: r.dupShares ?? null, dupOrderPrice: r.dupOrderPrice ?? null, orderType: r.orderType ?? null, orderedShares: r.orderedShares ?? null, orderTime: r.orderTime ?? null, id, status: 'pending', createdAt: FAKE_CREATED_AT })
     return id
   })
   const vrPendingRepo = {
@@ -149,6 +149,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
       Object.assign(r, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn })
       if (p.orderPrice !== undefined) r.orderPrice = p.orderPrice
       if (p.dateRead !== undefined) r.dateRead = p.dateRead
+      if (p.dupPrice !== undefined) Object.assign(r, { dupPrice: p.dupPrice, dupKind: p.dupKind ?? null, dupOn: p.dupOn ?? null, dupShares: p.dupShares ?? null, dupOrderPrice: p.dupOrderPrice ?? null })
       return true
     },
     async confirm(runId: number, id: number, fill: NewVrFill) {
@@ -177,6 +178,16 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
       return ids
     },
     async reject(runId: number, id: number) { const r = findPending(runId, id); if (!r) return false; r.status = 'rejected'; return true },
+    async restore(runId: number, id: number) {
+      const r = pending.find((p) => p.id === id && p.runId === runId && p.status === 'rejected')
+      if (!r) return false
+      r.status = 'pending'
+      return true
+    },
+    async listRejected(runId: number, sinceDate: ISODate | null) {
+      return pending.filter((p) => p.runId === runId && p.status === 'rejected' && (sinceDate === null || p.filledOn >= sinceDate || p.createdAt >= `${sinceDate} 00:00:00`))
+        .sort((a, b) => (a.filledOn === b.filledOn ? b.id - a.id : a.filledOn < b.filledOn ? 1 : -1)).slice(0, VR_REJECTED_LIMIT).map((p) => ({ ...p }))
+    },
     async countPending(runId: number) { return pending.filter((p) => p.runId === runId && p.status === 'pending').length },
     async hasPendingForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'pending') },
     async hasAnyForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId) },

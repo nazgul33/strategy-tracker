@@ -1,6 +1,7 @@
 import { isTradingDay, nextTradingDay, prevTradingDay, type ISODate } from '@st/calendar'
 import { normTicker } from '../domain/ticker'
 import { todayEt } from '../wire/deps'
+import { utcStampDate } from '../db/utc-stamp'
 
 export type Listed = { ticker: string; status: string; closedOn?: ISODate | null; createdAt?: string }
 
@@ -41,7 +42,7 @@ async function listed(list: () => Promise<Listed[]>, kind: string, label: string
 // createdAt is 'YYYY-MM-DD HH:MM:SS' in UTC
 function createdOn(createdAt: string | undefined): ISODate | null {
   if (createdAt === undefined) return null
-  const at = new Date(createdAt.replace(' ', 'T') + 'Z')
+  const at = utcStampDate(createdAt)
   return Number.isNaN(at.getTime()) ? null : todayEt(at)
 }
 

@@ -4,7 +4,8 @@ import { centsUsd, isoDate, priceUsd, signedCentsUsd } from '../../format';
 import { useT } from '../../i18n';
 import { pnlBadgeTone, toneFor } from '../../viewmodels';
 import { Stat } from '../ui';
-import { formulaLabelKey, readPriceUsd } from './vrText';
+import { readPriceUsd } from '../pending/pendingText';
+import { formulaLabelKey } from './vrText';
 
 export function VrSummary({ detail }: { detail: VrRunDetailDto }) {
   const t = useT();

@@ -13,7 +13,18 @@ export type CaptureConflictDto =
 export type CaptureOutcomeDto = 'duplicate' | 'rejected' | { pending?: CapturePendingRowDto[]; conflicts?: CaptureConflictDto[]; bookedEarlier?: true };
 
 /** VR take-in (apps/server/src/domain/vr/capture.ts): 'duplicate' = this screenshot was already taken in for the run. */
-export type VrCaptureOutcomeDto = 'duplicate' | { waiting: number; dropped: number; possibleDuplicates: number };
+/** A fill the heuristic passes dropped (USD strings), with the kind of entry it matched. */
+export interface VrDroppedFillDto {
+  side: 'buy' | 'sell';
+  shares: number;
+  price: string;
+  date: string;
+  orderPrice: string | null;
+  kind: 'booked' | 'waiting' | 'rejected';
+}
+
+/** `dropped` counts every fill not added again; `droppedFills` names the heuristic ones and is absent when there are none. */
+export type VrCaptureOutcomeDto = 'duplicate' | { waiting: number; dropped: number; possibleDuplicates: number; droppedFills?: VrDroppedFillDto[] };
 
 /** IB take-in (apps/server/src/domain/ib/capture.ts): the VR counts plus how many of the waiting rows carry each label. */
 export type IbCaptureOutcomeDto =

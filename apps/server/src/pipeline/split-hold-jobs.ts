@@ -96,11 +96,12 @@ export async function planMrAfterSplitAnswer(deps: DayDeps, runId: number): Prom
 }
 
 /**
- * After a split answer, the message of the VR run's current cycle again, in the new terms (the ladder and the books read through the answers,
- * the close through them too), recorded as the cycle's message. Nothing is sent, and the answer is false, for a run that is not active, still
- * held or has no cycle, whose newest answer is "no split" while the cycle is not due, or when no close can be read. When the cycle's next step is already due (after
- * "no split" too), the old ladder is not sent: on a trading day between 07:30 and 16:00 New York the morning's step runs instead (`processVrRun`: it rolls the cycle, or
- * holds it and says so, and answers true when it completed), and at any other time nothing is sent and the next morning run rolls.
+ * After a split answer, the message of the VR run's current cycle again, in the new terms (the ladder and the books read through the
+ * answers, the close through them too), recorded as the cycle's message. Nothing is sent, and the answer is false, for a run that is not
+ * active, still held or has no cycle, whose newest answer is "no split" while the cycle is not due, or when no close can be read. When the
+ * cycle's next step is already due (after "no split" too), the old ladder is not sent: on a trading day between 07:30 and 16:00 New York
+ * the morning's step runs instead (`processVrRun`: it rolls the cycle, or holds it and says so, and answers true when it completed), and
+ * at any other time nothing is sent and the next morning run rolls.
  */
 export async function sendVrLadderAgain(deps: DayDeps, runId: number): Promise<boolean> {
   const run = await deps.repos.vrRunRepo.get(runId)

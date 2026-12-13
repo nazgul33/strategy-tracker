@@ -9,7 +9,7 @@ import { parseIdempotencyKey } from '../../domain/vr/idempotency'
 import { cashView, fillView } from '../../domain/vr/view'
 
 const NOT_FOUND = { error: 'not found' }
-const CONFLICTS: readonly string[] = ['vr-not-pending', 'vr-pending-changed', 'run-closed', 'idempotency-key-reused']
+const CONFLICTS: readonly string[] = ['vr-not-pending', 'vr-not-rejected', 'vr-pending-changed', 'run-closed', 'idempotency-key-reused']
 
 export async function vrRunParam(deps: HttpDeps, raw: string): Promise<VrRunRow | null> {
   const id = parseId(raw)
