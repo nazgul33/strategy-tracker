@@ -35,3 +35,10 @@ Started 2026-12-13 from `main` at `062cdd30`. Issues: #149, #113, and the owner'
 | N3 | PUT not in one transaction | S1 |
 | N4 / lang | Language frozen at start; `??` vs `\|\|` mismatch | S1, L1 |
 | N5 | Boot-order test pins start-time resolution | V1, L1 |
+
+## Amendments during review
+
+- **S1**: R1 first stayed in `LiveSettings` while `main.ts` kept the raw `||` start values; the review made the start values come from the rule, and V1 and L1 then removed them (nothing is copied at start). A refresh is ordered by a sequence number (an older read never replaces a newer one). `GET /api/settings` answers 500 when the database read fails instead of the last cache. `HttpDeps.live` is required.
+- **W1**: "Remove saved key" asks first (arm, then confirm) and is disabled while the form has unsaved changes; it shows its own notice ("Saved key removed.").
+- **V1**: the web upload's 503 `vision-not-configured` now follows the 413, 400, 415 and no-run 404 answers, because it needs the routing's one settings read.
+- **L1**: one language read per message (a notice and its buttons share one read); every scheduled job refreshes the settings at its start.
