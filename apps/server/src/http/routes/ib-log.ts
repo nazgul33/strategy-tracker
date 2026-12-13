@@ -31,7 +31,7 @@ export function ibLogRouter(deps: HttpDeps): Hono {
   }))
 
   r.post('/runs/:id/resend', withRun(async (c, run) => {
-    const lang = langOf(deps.defaultSettings.digestLang)
+    const lang = langOf(deps.live.lang)
     const logged = await logIbPlan(run, lang, { repos: deps.repos, ...ibNowOf(deps) })
     if (logged === 'blocked') return c.json({ error: 'ib-nothing-to-send' }, 409)
     try {

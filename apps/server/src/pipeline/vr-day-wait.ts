@@ -51,7 +51,7 @@ const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTim
 
 /**
  * Before the VR runs are walked: when a screenshot read is in flight and some active run is due to roll (or to get its cycle 1) and is not held,
- * waits until the read ends, at most the vision time limit plus 10 s; after that it goes on and logs a warning. A read that ends later is seen by
+ * waits until the read ends, at most the longer of the current vision time limit and the longest one a read in flight started with, plus 10 s; after that it goes on and logs a warning. A read that ends later is seen by
  * the next morning run. Never throws: a failed check is the same as nothing to wait for.
  */
 export async function waitForReads(deps: DayDeps, runs: VrRunRow[], today: ISODate): Promise<void> {
@@ -64,7 +64,8 @@ export async function waitForReads(deps: DayDeps, runs: VrRunRow[], today: ISODa
       if (run.status === 'active' && await dueToStep(deps.repos, run, today, now)) { due = true; break }
     }
     if (!due) return
-    const capMs = resolveVisionTimeoutMs((await deps.repos.settingsRepo.getAll()).visionTimeoutSec) + WAIT_EXTRA_MS
+    const limitMs = resolveVisionTimeoutMs((await deps.repos.settingsRepo.getAll()).visionTimeoutSec)
+    const capMs = Math.max(limitMs, inflight.maxLimitMs()) + WAIT_EXTRA_MS
     if (!(await inflight.waitIdle(capMs, deps.sleep ?? realSleep))) {
       console.warn('morning VR run: a screenshot read was still in flight after the wait, going on:', { inflight: inflight.count(), waitedMs: capMs })
     }

@@ -100,6 +100,35 @@ describe('VR morning job: the bounded wait for screenshot reads in flight', () =
     expect(s.slept.reduce((a, b) => a + b, 0)).toBe(70_000)
   })
 
+  test('lowering the limit while a read with a longer one is in flight: the wait still covers that read', async () => {
+    const captureInflight = makeCaptureInflight()
+    captureInflight.begin(240_000)
+    const s = sleeper()
+    const { deps, f } = await dueRun({ captureInflight, sleep: s.sleep })
+    await f.repos.settingsRepo.set('visionTimeoutSec', '5')
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await runMorningPipeline(deps)
+    } finally {
+      warn.mockRestore()
+    }
+    expect(s.slept.reduce((a, b) => a + b, 0)).toBe(250_000)
+  })
+
+  test('a read that began with a shorter limit than the current one does not shorten the cap', async () => {
+    const captureInflight = makeCaptureInflight()
+    captureInflight.begin(5_000)
+    const s = sleeper()
+    const { deps } = await dueRun({ captureInflight, sleep: s.sleep })
+    const warn = spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await runMorningPipeline(deps)
+    } finally {
+      warn.mockRestore()
+    }
+    expect(s.slept.reduce((a, b) => a + b, 0)).toBe(70_000)
+  })
+
   test('a due run held by a split: no wait', async () => {
     const captureInflight = makeCaptureInflight()
     captureInflight.begin()

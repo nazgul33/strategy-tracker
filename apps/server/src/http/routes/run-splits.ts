@@ -88,7 +88,7 @@ export function runSplitsRouter(deps: HttpDeps): Hono {
     }
     // VR re-sent its ladder after the answer and that message stays in the chat: say it no longer applies. MR's take-back cancels its orders by itself.
     if (run.strategy === 'vr') {
-      const text = t('split-hold-taken-back', langOf(deps.defaultSettings.digestLang), { ticker: run.ticker })
+      const text = t('split-hold-taken-back', langOf(deps.live.lang), { ticker: run.ticker })
       await broadcastNotice({ allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }, run.id, text, { kind: 'split-hold-taken-back', extra: { answerId } })
     }
     return c.body(null, 204)

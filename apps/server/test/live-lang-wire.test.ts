@@ -129,7 +129,7 @@ describe('the jobs and the routes read the language on every use', () => {
     const lang = live()
     const f = makeFakes()
     const deps = makeDeps(f)
-    deps.defaultSettings.digestLang = lang.get
+    deps.live = { ...deps.live, lang: lang.get }
     const app = createApp(deps)
     const auth = await loginAs(app)
     const close = async (ticker: string): Promise<void> => {

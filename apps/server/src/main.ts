@@ -189,7 +189,7 @@ async function main(): Promise<void> {
     password: env.appPassword,
     sessionSecret: env.sessionSecret,
     today: todayEt,
-    defaultSettings: { digestLang: live.lang, defaultCostPpm: env.defaultCostPpm },
+    defaultSettings: { defaultCostPpm: env.defaultCostPpm },
     live,
     settingsSaved: live.refresh,
     triggerMorning: async () => JSON.stringify(await runMorningPipeline(dayDeps)),

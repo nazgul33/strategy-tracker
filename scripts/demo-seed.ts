@@ -123,7 +123,7 @@ async function main(): Promise<void> {
       sessionSecret: 'demo-session-secret',
       today: at ? () => today : todayEt,
       ...(at ? { now: () => at } : {}),
-      defaultSettings: { digestLang: 'en', defaultCostPpm: parseEnv({ DATABASE_URL: 'x', APP_PASSWORD: 'x', SESSION_SECRET: 'x' }).defaultCostPpm },
+      defaultSettings: { defaultCostPpm: parseEnv({ DATABASE_URL: 'x', APP_PASSWORD: 'x', SESSION_SECRET: 'x' }).defaultCostPpm },
       live,
       triggerMorning: async () => 'unused',
       fetchDailyBars: async () => [],

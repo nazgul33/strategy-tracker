@@ -61,7 +61,7 @@ async function main(): Promise<void> {
 
     const deps: HttpDeps = {
       repos, password: PASSWORD, sessionSecret: 'measure-secret', today: () => orderDay, now: () => new Date(nyInstant(orderDay, '10:00') * 1000),
-      defaultSettings: { digestLang: 'en', defaultCostPpm: COST_PPM },
+      defaultSettings: { defaultCostPpm: COST_PPM },
       live: makeLiveSettings({ settingsRepo: repos.settingsRepo, env: { visionBaseUrl: 'http://127.0.0.1:1/v1', visionModel: 'unused', digestLang: 'en' } }),
       triggerMorning: async () => 'sent',
       fetchDailyBars: async () => { throw new Error('no price provider in the measurement') },

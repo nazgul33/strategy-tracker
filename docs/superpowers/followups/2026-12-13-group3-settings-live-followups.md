@@ -21,10 +21,12 @@ Decisions and rulings: `docs/superpowers/decisions/2026-12-13-group3-settings-li
 ## Deferred
 
 - ~~**A "Test connection" button** (#113-f)~~ done (T1, #113): `POST /api/settings/vision-test` and the button under the key field ([the rules](../../agentic_dev/shared/settings.md#post-apisettingsvision-test)).
-- **The morning wait's cap** (`apps/server/src/pipeline/vr-day-wait.ts`) reads the current time limit, while a read in flight keeps the limit it started with; lowering the limit while a read runs can make the wait stop short of it. Rare; the wait only waits (V1 review, Minor 4).
-- **A hand edit of the `settings` table** reaches the language at the next save, job start or Settings page load; the vision values see it at the next screenshot.
+- **The morning wait's cap** (`apps/server/src/pipeline/vr-day-wait.ts`) reads the current time limit, while a read in flight keeps the limit it started with; lowering the limit while a read runs can make the wait stop short of it. Rare; the wait only waits (V1 review, Minor 4). **Done** (group 3 followups commit: the wait's cap is at least the longest limit among the reads in flight, `captureInflight.maxLimitMs()`).
+- **A hand edit of the `settings` table** reaches the language at the next save, job start or Settings page load; the vision values see it at the next screenshot. Kept as a known limit, written in `docs/agentic_dev/shared/settings.md` (Known limits); no code.
+- **Several reads queued in one chat** each count once with one limit, so the morning wait's cap does not add up the limits of reads that run one after another (T2 review, noted).
+- **Shutdown** waits with the current limit, capped at 8 s (T2 review, noted).
 - **A stale refresh** is guarded by a sequence number; an older read never replaces a newer one.
-- `apps/server/src/wire/capture-queue.ts` is 302 lines, at the size limit.
+- `apps/server/src/wire/capture-queue.ts` is 302 lines, at the size limit. **Done** (group 3 followups commit: the boot and morning steps moved to `apps/server/src/wire/capture-queue-morning.ts`, 276 lines left).
 
 ## Korean texts for the owner's review
 
@@ -48,9 +50,9 @@ Decisions and rulings: `docs/superpowers/decisions/2026-12-13-group3-settings-li
 | web `upload.visionSetupAdvice` | This is a vision setup problem, not the screenshot. | 스크린샷 문제가 아니라 비전 설정 문제입니다. |
 | Telegram `capture-vision-setup-advice` | This is a vision setup problem, not the screenshot. | 스크린샷 문제가 아니라 비전 설정 문제입니다. |
 | Telegram `capture-vision-incompatible-advice` | Make sure the configured vision API is OpenAI-compatible. | 설정된 비전 API가 OpenAI 호환인지 확인하세요. |
-| Telegram `vision-not-configured` | Vision is not set up — nothing was read. Set the vision URL and model on the Settings page, then send the screenshot again. | 비전이 설정되지 않아 아무것도 읽지 않았습니다. 설정 페이지에서 비전 URL과 모델을 입력한 뒤 스크린샷을 다시 보내 주세요. |
+| Telegram `vision-not-configured` (reworded in the group 3 followups commit) | Vision is not set up — this screenshot was not kept and nothing was read. Set the vision URL and model on the Settings page, then send the screenshot again. | 비전이 설정되지 않아 이 스크린샷은 보관하지 않았고 아무것도 읽지 않았습니다. 설정 페이지에서 비전 URL과 모델을 입력한 뒤 스크린샷을 다시 보내 주세요. |
 
 ## From the whole-branch review
 
-- `HttpDeps.defaultSettings.digestLang` and `HttpDeps.live` are two sources for one value: production wires both to `live.lang` (pinned in `apps/server/test/main-boot-order.test.ts`), but `apps/server/test/http-fakes.ts`, `scripts/e2e-harness.ts` and `scripts/demo-seed.ts` pass a constant `'en'`. Suggested: derive the HTTP routes' language from `deps.live.lang` and drop `defaultSettings.digestLang`.
-- With no vision URL or model, an un-pinned Telegram photo is first asked the strategy question and only then answered `vision-not-configured` (the photo is not kept). Suggested: check `getVision()` before asking, or say in the line that the screenshot was not kept.
+- `HttpDeps.defaultSettings.digestLang` and `HttpDeps.live` are two sources for one value: production wires both to `live.lang` (pinned in `apps/server/test/main-boot-order.test.ts`), but `apps/server/test/http-fakes.ts`, `scripts/e2e-harness.ts` and `scripts/demo-seed.ts` pass a constant `'en'`. Suggested: derive the HTTP routes' language from `deps.live.lang` and drop `defaultSettings.digestLang`. **Done** (group 3 followups commit: every HTTP route reads `deps.live.lang`; `defaultSettings` holds only `defaultCostPpm`).
+- With no vision URL or model, an un-pinned Telegram photo is first asked the strategy question and only then answered `vision-not-configured` (the photo is not kept). Suggested: check `getVision()` before asking, or say in the line that the screenshot was not kept. **Done** (group 3 followups commit: both; a photo, pinned or not, is checked before it is parked).

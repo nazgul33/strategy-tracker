@@ -63,7 +63,7 @@ export function makeReader(deps: ReadDeps): { read(chatId: string, id: number, t
   // Routes a claimed screenshot, for a strategy the owner chose or for the run its caption named. Taking in and
   // replying fail separately and each failure is reported, never thrown. A failed take-in asks for the screenshot
   // again; a failed reply must not, because the rows exist and sending again would only answer "duplicate".
-  async function carryOut(chatId: string, id: number, target: Target, image: { base64: string; mime: string }, receivedOn: string): Promise<void> {
+  async function carryOut(chatId: string, id: number, target: Target, image: { base64: string; mime: string }, receivedOn: string, onVision?: (limitMs: number) => void): Promise<void> {
     const lang = langOf(deps.lang);
     const label = 'strategy' in target
       ? t(STRATEGY_LABEL_KEYS[target.strategy], lang)
@@ -72,8 +72,8 @@ export function makeReader(deps: ReadDeps): { read(chatId: string, id: number, t
       ? ['[capture] replying to the strategy answer failed:', '[capture] answering the strategy question failed:']
       : ['[capture] replying for a pinned screenshot failed:', '[capture] taking in a pinned screenshot failed:'];
     const request: RouteCaptureRequest = 'strategy' in target
-      ? { image, pinnedRunId: null, strategy: target.strategy, receivedOn }
-      : { image, pinnedRunId: target.pinnedRunId, receivedOn };
+      ? { image, pinnedRunId: null, strategy: target.strategy, receivedOn, onVision }
+      : { image, pinnedRunId: target.pinnedRunId, receivedOn, onVision };
     let replyFailed = false;
     let stored = false;
     try {
@@ -114,7 +114,7 @@ export function makeReader(deps: ReadDeps): { read(chatId: string, id: number, t
     try {
       await lane.enqueue(chatId, id, async () => {
         try {
-          await whileTyping(chatId, () => carryOut(chatId, id, target, image, receivedOn));
+          await whileTyping(chatId, () => carryOut(chatId, id, target, image, receivedOn, end?.setLimit));
         } finally {
           end?.();
         }

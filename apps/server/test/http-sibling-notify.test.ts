@@ -40,7 +40,8 @@ describe('sibling-cancel notification over HTTP', () => {
 
   test('the message follows the digest language setting', async () => {
     const { f, deps, app, auth, id } = await setup(['42'])
-    deps.defaultSettings.digestLang = 'ko'
+    f.settings.digestLang = 'ko'
+    await deps.live.refresh()
     await postSell(app, auth, id, 10, '96.50')
     expect(f.sent).toHaveLength(1)
     expect(f.sent[0]!.text).toBe(`⚠️ 런 #${id} AAPL: 증권사에서 버킷 1 목표가 매도 ($103.00) 주문을 취소하세요 — 반대편 주문이 이미 체결되어 이 주문은 더 이상 필요하지 않습니다.`)

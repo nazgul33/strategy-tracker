@@ -75,7 +75,7 @@ test('main copies no setting at start: the language and the vision values are re
   expect(at('await live.refresh()')).toBeLessThan(at('live.snapshot().inEffect'))
   expect(src).not.toContain('const digestLang')
   expect(src).not.toContain('lang: digestLang')
-  expect(src.split('digestLang: live.lang')).toHaveLength(3)
+  expect(src.split('digestLang: live.lang')).toHaveLength(2)
   expect(src).not.toContain('digestLang: inEffect')
   expect(src).toMatch(/startJobs\(dayDeps, \(m\) => console\.log\(`\[jobs\] \$\{m\}`\), live\.refresh\)/)
   expect(src).toContain('getVision: live.vision')
