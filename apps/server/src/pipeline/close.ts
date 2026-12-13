@@ -1,6 +1,6 @@
 import { isTradingDay, prevTradingDay, type ISODate } from '@st/calendar'
 import type { CloseBar, SplitEvent } from '@st/market-data'
-import { t } from '@st/telegram/i18n'
+import { langOf, t } from '@st/telegram/i18n'
 import type { DayDeps } from './day'
 import { notifyDay } from './notify'
 
@@ -97,6 +97,6 @@ export async function fetchCheckedClose(
   today: ISODate,
 ): Promise<CheckedClose | null> {
   const checked = await fetchClose(deps, run.ticker, today)
-  if (!checked) await notifyDay(deps, run.id, t('warn-data-error', deps.digestLang, { id: run.id, ticker: run.ticker }), 'data-error')
+  if (!checked) await notifyDay(deps, run.id, t('warn-data-error', langOf(deps.digestLang), { id: run.id, ticker: run.ticker }), 'data-error')
   return checked
 }

@@ -69,14 +69,15 @@ unset.
 | `DEFAULT_COST_PERCENT` | no | `0.07` | per-side trading cost prefilled for new runs and sims, as a percent with up to 3 decimals (`0` = no cost, max `100`) |
 | `TELEGRAM_BOT_TOKEN` | no | unset | unset ⇒ bot disabled and no allowed chats, so nothing is sent; every notice (pipeline, reminder, nudge, order-cancel, booking) is still recorded (chat `web`) and listed under System notices (per-run ones also in the run's Notifications tab) |
 | `TELEGRAM_ALLOWED_CHAT_IDS` | when token set | — | comma-separated Telegram chat IDs |
-| `VISION_BASE_URL` | when token set | — | OpenAI-compatible vision endpoint base URL; read with or without a token; needed for any screenshot reading (Telegram or web upload) |
-| `VISION_MODEL` | when token set | — | model name for fill extraction; read with or without a token; needed for any screenshot reading (Telegram or web upload) |
+| `VISION_BASE_URL` | no | — | OpenAI-compatible vision endpoint base URL; read with or without a token; needed for any screenshot reading (Telegram or web upload), from here or from the web Settings page |
+| `VISION_MODEL` | no | — | model name for fill extraction; read with or without a token; needed for any screenshot reading (Telegram or web upload), from here or from the web Settings page |
 | `VISION_API_KEY` | no | empty | can also be set later in the web Settings page |
 
 Settings stored in the DB `settings` table **override the env values** for vision base URL, model,
-and digest language. Those three are read **at boot**, so a change to them needs a restart; the
-vision **API key and the vision time limit are re-read from the DB on every capture**, so a new key
-or limit applies without a restart (`apps/server/src/main.ts`).
+API key and digest language. Every saved setting applies without a restart: the vision base URL, model,
+API key and time limit are **re-read from the DB for every screenshot**, on the web and on Telegram (a
+read already running keeps the values it started with), and a saved **digest language applies to the
+next Telegram message** (`apps/server/src/main.ts`).
 
 The list of extra tickers for price candles (`barTickers`, see "Price candles") is also read from the
 DB, on every candle run, so a change applies without a restart.
@@ -152,8 +153,9 @@ allowed chat list is empty, so no Telegram message is sent at all. Every notice 
 nudge, order-cancel and booking) is then only recorded (chat `web`) and listed under **System
 notices** on the MR runs page; per-run ones also appear in the run's Notifications tab. The web UI
 stays fully usable. To turn it on, set
-`TELEGRAM_BOT_TOKEN` + `TELEGRAM_ALLOWED_CHAT_IDS` (plus `VISION_BASE_URL` / `VISION_MODEL` for
-fill extraction; the key may come from `VISION_API_KEY` or the web Settings page, which wins).
+`TELEGRAM_BOT_TOKEN` + `TELEGRAM_ALLOWED_CHAT_IDS`. Fill extraction also needs a vision URL and model,
+from `VISION_BASE_URL` / `VISION_MODEL` or the web Settings page (a saved value wins), and optionally a
+key (`VISION_API_KEY` or the Settings page); without a URL and model a screenshot is answered "vision not configured".
 Restart — `main.ts` starts a long-polling bot (no inbound endpoint needed).
 
 Only chat IDs on the allowlist get any response (`packages/telegram/src/bot.ts`). The bot is for a
@@ -461,14 +463,14 @@ The same fill screenshots can be uploaded from the web UI, with or without the b
 ### Reading a failed capture
 
 Telegram and the web word a failed capture the same way. Every message except "No fills were found"
-and the time-out line is followed by an "In use" line naming the model, URL and key source the
-server is running with, each marked `Settings` or `env` (`not set` for a missing key). The two
+and the time-out line is followed by an "In use" line naming the model, URL and key source that
+read used, each marked `Settings` or `env` (`not set` for a missing key). The two
 setup-related messages (the first two below) then add an advice line and end with an "Original
 error" line. That line carries the vision service's own answer after its HTTP status
 (`http 401: …`), or the connection error, or, for a reply that is not OpenAI-style and states no
 error, the tracker's own short reason. It is always one line, the service's text is cut at 200
-characters, and it is never translated. A URL or model changed in Settings applies only after a
-server restart; the key and the time limit are re-read on every capture. A read that ran out of the
+characters, and it is never translated. A change saved in Settings applies to the next screenshot,
+without a restart. A read that ran out of the
 vision time limit is the fifth message: one line, "Vision took too long to answer", with no "In
 use" line or advice, on the web and on Telegram.
 

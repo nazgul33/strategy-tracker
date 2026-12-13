@@ -1,10 +1,11 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import type { NewPending } from '../src/domain/repo-types'
-import { makeCaptureRouting, type CaptureEvent, type CaptureStrategy, type VisionApiKey, type VisionInUse } from '../src/wire/capture-route'
-import { activeRun, keyEchoFetch, keyParts, LEAK_KEY, makeCaptureFakes, multiVisionFetch, PNG_B64, visionFetch, type FakeOpts } from './wire-capture-fakes'
+import { makeCaptureRouting, type CaptureEvent, type CaptureStrategy, type VisionInUse } from '../src/wire/capture-route'
+import type { VisionNow } from '../src/wire/live-settings'
+import { activeRun, keyEchoFetch, keyParts, LEAK_KEY, makeCaptureFakes, multiVisionFetch, PNG_B64, staticVision, visionFetch, type FakeOpts } from './wire-capture-fakes'
 
-function routing(opts: FakeOpts & { fetchImpl?: typeof fetch; key?: VisionApiKey; getVisionTimeoutMs?: () => Promise<number> } = {}) {
+function routing(opts: FakeOpts & { fetchImpl?: typeof fetch; key?: { key: string; source: VisionNow['apiKeySource'] }; timeoutMs?: number; getVision?: () => Promise<VisionNow> } = {}) {
   const fakes = makeCaptureFakes(opts)
   const inner = opts.fetchImpl ?? visionFetch
   let visionCalls = 0
@@ -14,11 +15,9 @@ function routing(opts: FakeOpts & { fetchImpl?: typeof fetch; key?: VisionApiKey
   }) as unknown as typeof fetch
   const route = makeCaptureRouting({
     repos: fakes.repos,
-    vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'settings' },
-    getVisionApiKey: async () => opts.key ?? { key: 'k', source: 'settings' },
+    getVision: opts.getVision ?? staticVision({ modelSource: 'settings', apiKey: opts.key?.key ?? 'k', apiKeySource: opts.key?.source ?? 'settings', ...(opts.timeoutMs === undefined ? {} : { timeoutMs: opts.timeoutMs }) }),
     today: () => '2026-11-10',
     fetchImpl,
-    getVisionTimeoutMs: opts.getVisionTimeoutMs,
   })
   const events: CaptureEvent[] = []
   // a run id pins the screenshot; a strategy name scopes it
@@ -201,7 +200,7 @@ describe('vision time limit', () => {
     for (const target of [1, 'mr'] as const) {
       const f = switchable()
       f.hang()
-      const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl, getVisionTimeoutMs: async () => 20 })
+      const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl, timeoutMs: 20 })
       await r.run(target)
       expect(r.events).toEqual([TIMED_OUT as CaptureEvent])
       expect(f.signal()?.aborted).toBe(true)
@@ -212,7 +211,7 @@ describe('vision time limit', () => {
   test('a timed-out file can be uploaded again', async () => {
     const f = switchable()
     f.hang()
-    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl, getVisionTimeoutMs: async () => 20 })
+    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl, timeoutMs: 20 })
     await r.run('mr')
     f.record()
     await r.run('mr')
@@ -223,6 +222,7 @@ describe('vision time limit', () => {
   test('the limit is asked for on every capture', async () => {
     const limits = [20, 5000]
     let asks = 0
+    const getVision = async () => ({ ...(await staticVision({ modelSource: 'settings', apiKey: 'k', apiKeySource: 'settings' })()), timeoutMs: limits[asks++]! })
     // answers after 80 ms, unless the request is aborted first
     const slow = (async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
       await new Promise<void>((resolve, reject) => {
@@ -231,7 +231,7 @@ describe('vision time limit', () => {
       })
       return visionFetch(url, init)
     }) as unknown as typeof fetch
-    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: slow, getVisionTimeoutMs: async () => limits[asks++]! })
+    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: slow, getVision })
     await r.run('mr')
     await r.run('mr')
     expect(asks).toBe(2)
@@ -242,7 +242,7 @@ describe('vision time limit', () => {
   test('a read inside the limit is unaffected', async () => {
     const f = switchable()
     f.record()
-    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl, getVisionTimeoutMs: async () => 1000 })
+    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl, timeoutMs: 1000 })
     await r.run('mr')
     expect(r.events).toHaveLength(1)
     expect(r.events[0]).toMatchObject({ type: 'outcome', runId: 1, ticker: 'NVDA' })
@@ -250,7 +250,7 @@ describe('vision time limit', () => {
     expect(f.signal()?.aborted).toBe(false)
   })
 
-  test('without getVisionTimeoutMs the default 60 seconds applies', async () => {
+  test('a read whose vision says 60 seconds is stopped after 60 seconds', async () => {
     const f = switchable()
     f.record()
     const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl })

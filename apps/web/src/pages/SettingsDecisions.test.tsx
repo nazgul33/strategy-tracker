@@ -38,6 +38,10 @@ async function flush() {
 const SETTINGS = {
   visionBaseUrl: 'http://env-host/v1', visionModel: 'env-model', digestLang: 'en', visionTimeoutSec: 60, hasVisionApiKey: false,
   defaultCostPpm: 700, barTickers: ['TQQQ'],
+  inEffect: {
+    visionBaseUrl: { value: 'http://env-host/v1', source: 'settings' }, visionModel: { value: 'env-model', source: 'settings' },
+    visionApiKey: { source: 'none' }, digestLang: { value: 'en', source: 'settings' },
+  },
 };
 const held = { ticker: 'QID', source: 'run', count30m: 5, count1h: 1, oldest30m: null, newest30m: null, state: 'terms-changed', why: null, explanation: null,
   hold: { since: HELD_SINCE, compared: 120, differed: 118, factorPpm: 500_000 } };

@@ -16,6 +16,7 @@ import { prevTradingDay } from '../packages/calendar/src/index'
 import { getDb, closeDb, applyMigrations } from '../apps/server/src/db/client'
 import { getRepos } from '../apps/server/src/db/repos'
 import { createApp, type HttpDeps } from '../apps/server/src/http/app'
+import { makeLiveSettings } from '../apps/server/src/wire/live-settings'
 import { IB_ENGINE_VERSION } from '../packages/strategies/src/ib/types'
 import { simulateIb } from '../apps/server/src/sim/ib-sim'
 import { nyInstant, sentMoment } from '../apps/server/src/sim/ib-sim-prices'
@@ -60,7 +61,8 @@ async function main(): Promise<void> {
 
     const deps: HttpDeps = {
       repos, password: PASSWORD, sessionSecret: 'measure-secret', today: () => orderDay, now: () => new Date(nyInstant(orderDay, '10:00') * 1000),
-      defaultSettings: { visionBaseUrl: 'http://127.0.0.1:1/v1', visionModel: 'unused', digestLang: 'en', defaultCostPpm: COST_PPM },
+      defaultSettings: { digestLang: 'en', defaultCostPpm: COST_PPM },
+      live: makeLiveSettings({ settingsRepo: repos.settingsRepo, env: { visionBaseUrl: 'http://127.0.0.1:1/v1', visionModel: 'unused', digestLang: 'en' } }),
       triggerMorning: async () => 'sent',
       fetchDailyBars: async () => { throw new Error('no price provider in the measurement') },
       allowedChatIds: [],

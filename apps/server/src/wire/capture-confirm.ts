@@ -1,6 +1,6 @@
 import { DomainError, formatUsd } from '@st/core';
-import { bucketNo, t } from '@st/telegram/i18n';
-import type { Lang } from '@st/telegram/i18n';
+import { bucketNo, langOf, t } from '@st/telegram/i18n';
+import type { Lang, LangSource } from '@st/telegram/i18n';
 
 import { confirmPendingFill, rejectPendingFill } from '../domain/booking';
 import { parseId } from '../http/params';
@@ -27,15 +27,16 @@ const CONFIRM_ERROR_KEYS: Record<string, string> = {
   'run-closed': 'confirm-err-run-closed',
 };
 
-export function makeConfirmHandler(deps: CaptureDeps, lang: Lang) {
+export function makeConfirmHandler(deps: CaptureDeps, langSource: LangSource) {
   // confirmPendingFill throws plain Errors (code in message) and DomainErrors (code in kind, message empty).
-  function confirmErrorText(e: unknown): string {
+  function confirmErrorText(e: unknown, lang: Lang): string {
     const code = e instanceof DomainError ? e.kind : e instanceof Error ? e.message : String(e);
     if (Object.hasOwn(CONFIRM_ERROR_KEYS, code)) return t(CONFIRM_ERROR_KEYS[code]!, lang);
     return t('confirm-err-unknown', lang, { code: code || 'error' });
   }
 
   async function onConfirm(chatId: string, cbData: string, approved: boolean): Promise<void> {
+    const lang = langOf(langSource);
     const m = /^(yes|no):(.*)$/s.exec(cbData);
     const id = m ? parseId(m[2]!) : null;
     // the bot derives `approved` from the same data; a disagreement is malformed
@@ -45,10 +46,10 @@ export function makeConfirmHandler(deps: CaptureDeps, lang: Lang) {
         await confirmPendingFill(id, null, {
           repos: deps.repos,
           today: deps.today(),
-          notify: makeBookingNotifier({ repos: deps.repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang }),
+          notify: makeBookingNotifier({ repos: deps.repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: langSource }),
         });
       } catch (e) {
-        await deps.send(chatId, confirmErrorText(e));
+        await deps.send(chatId, confirmErrorText(e, lang));
         return;
       }
       const row = await deps.repos.pendingRepo.get(id);
@@ -67,7 +68,7 @@ export function makeConfirmHandler(deps: CaptureDeps, lang: Lang) {
       try {
         rejected = await rejectPendingFill(id, { repos: deps.repos }, { keepImage: false });
       } catch (e) {
-        await deps.send(chatId, confirmErrorText(e));
+        await deps.send(chatId, confirmErrorText(e, lang));
         return;
       }
       if (!rejected) {

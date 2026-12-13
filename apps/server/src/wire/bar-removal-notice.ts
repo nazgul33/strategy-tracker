@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/calendar'
-import { t } from '@st/telegram/i18n'
+import { langOf, t } from '@st/telegram/i18n'
 import type { DayDeps } from '../pipeline/day'
 import { broadcastNotice } from './broadcast'
 
@@ -12,7 +12,7 @@ export async function tellBarRemoval(deps: DayDeps, m: { tickers: readonly strin
   try {
     const { recorded } = await broadcastNotice(
       { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
-      null, t('bars-removal', deps.digestLang, { tickers: m.tickers.join(', '), date: m.removeOn }),
+      null, t('bars-removal', langOf(deps.digestLang), { tickers: m.tickers.join(', '), date: m.removeOn }),
       { kind: 'price-bars-removal', label: '[price-bars] removal notice failed:' },
     )
     return recorded >= 1

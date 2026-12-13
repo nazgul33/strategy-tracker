@@ -4,7 +4,7 @@ import { t } from '@st/telegram/i18n';
 import { makeCaptureHandlers } from '../src/wire/capture';
 import { makeInlineLane } from '../src/wire/capture-lane';
 import { NO_SNAPSHOT } from './booking-fakes';
-import { activeRun, makeCapture, makeCaptureFakes, photoAs, type FakeRow } from './wire-capture-fakes';
+import { activeRun, makeCapture, makeCaptureFakes, photoAs, type FakeRow, staticVision } from './wire-capture-fakes';
 
 describe('capture onConfirm — reply target', () => {
   test('the confirm reply goes to the chat the button was pressed in', async () => {
@@ -234,8 +234,7 @@ describe('capture confirm — sibling leg cancelled by a bucket-emptying sell', 
     const handlers = makeCaptureHandlers({
       lane: makeInlineLane(),
       repos: fakes.repos,
-      vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'env' },
-      getVisionApiKey: async () => ({ key: 'k', source: 'env' as const }),
+      getVision: staticVision({ apiKey: 'k' }),
       today: () => '2026-11-10',
       allowedChatIds: opts.allowedChatIds ?? ['111', '222'],
       send: opts.send ?? (async (chatId, text) => void sent.push({ chatId, text })),

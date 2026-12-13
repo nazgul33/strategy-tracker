@@ -1,5 +1,5 @@
 import { buildPendingKeyboard } from '@st/telegram';
-import { t } from '@st/telegram/i18n';
+import { langOf, t } from '@st/telegram/i18n';
 import type { Lang } from '@st/telegram/i18n';
 
 import type { CaptureConflict, CaptureOutcome } from '../domain/booking';
@@ -20,34 +20,40 @@ import { vrCaptureMessage } from './vr-capture-message';
 export type { CaptureDeps, CaptureRepos } from './capture-types';
 
 export function makeCaptureHandlers(deps: CaptureDeps) {
-  const lang: Lang = deps.lang ?? 'en';
+  // Read on every use, so a language saved on the Settings page applies at once.
+  const langSource = deps.lang ?? 'en';
   // the queue counts a read in `deps.inflight` from its claim, so its route must not count it again
   const routeCapture = makeCaptureRouting({ ...deps, inflight: undefined });
   const queue = makeQueueHandlers({
-    repos: deps.repos, lang, chatIds: deps.allowedChatIds, today: deps.today, now: deps.now ?? (() => new Date()), send: deps.send, route: routeCapture, reply,
+    repos: deps.repos, lang: langSource, chatIds: deps.allowedChatIds, today: deps.today, now: deps.now ?? (() => new Date()), send: deps.send, route: routeCapture, reply,
     inflight: deps.inflight, lane: deps.lane, chatAction: deps.chatAction, every: deps.every,
   });
 
   // A failed read, worded by kind: recorded for System notices (no run) and then sent, to the asking chat only.
   // broadcastNotice logs a failing insert or send and never throws, so the photo handler resolves.
   async function tellBadExtract(chatId: string, event: BadExtractEvent): Promise<void> {
+    const lang = langOf(langSource);
     await broadcastNotice(
       { allowedChatIds: [chatId], send: deps.send, notificationRepo: deps.repos.notificationRepo },
       null, badExtractMessage(event, lang), { kind: 'capture-bad-extract' },
     );
   }
 
-  function strategyLabel(strategy: CaptureStrategy): string {
+  function strategyLabel(strategy: CaptureStrategy, lang: Lang): string {
     return t(STRATEGY_LABEL_KEYS[strategy], lang);
   }
 
   async function reply(chatId: string, event: CaptureEvent): Promise<void> {
+    const lang = langOf(langSource);
     switch (event.type) {
       case 'unknown-run':
         await deps.send(chatId, t('unknown-run', lang, { id: event.id }));
         return;
       case 'run-closed':
         await deps.send(chatId, t('capture-run-closed', lang, { id: event.runId, ticker: event.ticker }));
+        return;
+      case 'vision-not-configured':
+        await deps.send(chatId, t('vision-not-configured', lang));
         return;
       case 'bad-extract':
         await tellBadExtract(chatId, event);
@@ -59,10 +65,10 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
         await deps.send(chatId, t('capture-pin-skipped', lang, { tickers: event.tickers.join(', '), id: event.runId }));
         return;
       case 'no-run':
-        await deps.send(chatId, t('capture-no-run', lang, { ticker: event.ticker, strategy: strategyLabel(event.strategy) }));
+        await deps.send(chatId, t('capture-no-run', lang, { ticker: event.ticker, strategy: strategyLabel(event.strategy, lang) }));
         return;
       case 'ambiguous':
-        await deps.send(chatId, t('capture-ambiguous', lang, { ticker: event.ticker, strategy: strategyLabel(event.strategy) }));
+        await deps.send(chatId, t('capture-ambiguous', lang, { ticker: event.ticker, strategy: strategyLabel(event.strategy, lang) }));
         return;
       case 'outcome':
         await sendOutcome(chatId, event.outcome);
@@ -81,6 +87,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
   }
 
   async function sendOutcome(chatId: string, outcome: CaptureOutcome): Promise<void> {
+    const lang = langOf(langSource);
     if (outcome === 'duplicate') {
       await deps.send(chatId, t('duplicate-capture', lang));
       return;
@@ -105,7 +112,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
     if (pending.length > 0 && conflicts.length > 0) {
       await attempt(t('capture-conflicts-head', lang));
     }
-    for (const c of conflicts) await attempt(conflictLine(c));
+    for (const c of conflicts) await attempt(conflictLine(c, lang));
     if (pending.length > 0 && 'bookedEarlier' in outcome && outcome.bookedEarlier) {
       await attempt(t('capture-booked-earlier', lang));
     }
@@ -116,7 +123,7 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
     if (failed > 0) throw new Error(`${failed} of the outcome messages could not be sent; the first: ${brief(first)}`);
   }
 
-  function conflictLine(c: CaptureConflict): string {
+  function conflictLine(c: CaptureConflict, lang: Lang): string {
     const base = { ticker: c.ticker, side: c.side, shares: c.shares, date: c.filledOn, extracted: c.extractedPrice };
     if (c.matchedKind === 'pending') {
       const key = c.grewFrom !== undefined ? 'capture-conflict-grew' : 'capture-conflict-pending';
@@ -135,8 +142,8 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
     return t(c.grewFrom !== undefined ? 'capture-conflict-grew-booked' : 'capture-conflict', lang, booked);
   }
 
-  const onConfirm = makeConfirmHandler(deps, lang);
-  const { onStatus, onOrders } = makeStatusHandlers(deps, lang);
+  const onConfirm = makeConfirmHandler(deps, langSource);
+  const { onStatus, onOrders } = makeStatusHandlers(deps, langSource);
 
   return { onPhoto: queue.onPhoto, onConfirm, onChoice: queue.onChoice, onStatus, onOrders, blocked: queue.blocked, reportExpired: queue.reportExpired, reportRequeued: queue.reportRequeued, remindParked: queue.remindParked, askUnasked: queue.askUnasked, requeueStranded: queue.requeueStranded, takeInPinnedFronts: queue.takeInPinnedFronts, laneIds: queue.laneIds, settled: queue.settled };
 }

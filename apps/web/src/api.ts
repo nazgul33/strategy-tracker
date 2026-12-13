@@ -94,7 +94,8 @@ export interface Api {
    * not a list of up to 20 tickers; nothing is saved then. `barTickers` is the text typed, which the server parses.
    */
   saveSettings(values: Partial<Pick<SettingsDto, 'visionBaseUrl' | 'visionModel' | 'digestLang' | 'visionTimeoutSec'>> & {
-    visionApiKey?: string;
+    /** '' keeps the stored key, null removes it. */
+    visionApiKey?: string | null;
     barTickers?: string;
   }): Promise<void>;
   runSim(input: SimInput): Promise<{ id: number; dayCount: number }>;
@@ -204,7 +205,7 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
     dismissCorrection: (id) => send<{ ok: true }>('POST', `/api/corrections/${id}/dismiss`).then(() => undefined),
     getSettings: () => get<SettingsDto>('/api/settings'),
     saveSettings: (values) => {
-      const body: Record<string, string | number> = {};
+      const body: Record<string, string | number | null> = {};
       for (const key of ['visionBaseUrl', 'visionModel', 'digestLang', 'visionApiKey', 'visionTimeoutSec', 'barTickers'] as const) {
         const v = values[key];
         if (v !== undefined) body[key] = v;

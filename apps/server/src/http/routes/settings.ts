@@ -1,59 +1,50 @@
 import { Hono } from 'hono'
 import type { HttpDeps } from '../app'
 import { parseBarTickers } from '../../domain/bar-tickers'
-import { parseVisionTimeoutSec, resolveVisionTimeoutMs } from '../../wire/deps'
+import { parseVisionTimeoutSec } from '../../wire/deps'
+
+const has = (body: unknown, k: string): boolean => Object.prototype.hasOwnProperty.call(body ?? {}, k)
+/** A text field as typed: trimmed, null and absent as ''. */
+const text = (v: unknown): string => (v == null ? '' : String(v).trim())
 
 export function settingsRouter(deps: HttpDeps): Hono {
   const r = new Hono()
+  const { settingsRepo } = deps.repos
   r.get('/settings', async (c) => {
-    const db = await deps.repos.settingsRepo.getAll()
-    const out: any = {
-      visionBaseUrl: db.visionBaseUrl ?? deps.defaultSettings.visionBaseUrl,
-      visionModel: db.visionModel ?? deps.defaultSettings.visionModel,
-      digestLang: db.digestLang ?? deps.defaultSettings.digestLang,
-      defaultCostPpm: deps.defaultSettings.defaultCostPpm,
-      visionTimeoutSec: resolveVisionTimeoutMs(db.visionTimeoutSec) / 1000,
-      hasVisionApiKey: Object.prototype.hasOwnProperty.call(db, 'visionApiKey'),
-      barTickers: parseBarTickers(db.barTickers ?? '') ?? [],
-    }
-    // ensure no key value leaked
-    return c.json(out)
+    // `vision()` reads the table and refreshes the cache, and a failed read throws (500): the page never shows unverified values as current
+    await deps.live.vision()
+    return c.json({ ...deps.live.snapshot(), defaultCostPpm: deps.defaultSettings.defaultCostPpm })
   })
   r.put('/settings', async (c) => {
     const body = await c.req.json().catch(() => ({}))
-    const allowed = ['visionBaseUrl', 'visionModel', 'digestLang', 'visionApiKey', 'visionTimeoutSec', 'barTickers']
-    // validate digestLang
-    if (body?.digestLang != null && body.digestLang !== 'en' && body.digestLang !== 'ko') {
+    const digestLang = has(body, 'digestLang') ? text(body.digestLang) : null
+    if (digestLang !== null && digestLang !== '' && digestLang !== 'en' && digestLang !== 'ko') {
       return c.json({ error: 'invalid digestLang' }, 400)
     }
-    // validate visionTimeoutSec before anything is written
-    const hasTimeout = Object.prototype.hasOwnProperty.call(body ?? {}, 'visionTimeoutSec')
-    const timeoutSec = hasTimeout ? parseVisionTimeoutSec(body.visionTimeoutSec) : null
-    if (hasTimeout && timeoutSec === null) {
+    const timeoutSec = has(body, 'visionTimeoutSec') ? parseVisionTimeoutSec(body.visionTimeoutSec) : null
+    if (has(body, 'visionTimeoutSec') && timeoutSec === null) {
       return c.json({ error: 'invalid visionTimeoutSec' }, 400)
     }
-    // validate barTickers before anything is written
-    const hasBarTickers = Object.prototype.hasOwnProperty.call(body ?? {}, 'barTickers')
-    const barTickers = hasBarTickers ? parseBarTickers(body.barTickers) : null
-    if (hasBarTickers && barTickers === null) {
+    const barTickers = has(body, 'barTickers') ? parseBarTickers(body.barTickers) : null
+    if (has(body, 'barTickers') && barTickers === null) {
       return c.json({ error: 'invalid barTickers' }, 400)
     }
-    for (const k of allowed) {
-      if (Object.prototype.hasOwnProperty.call(body ?? {}, k)) {
-        const v = body[k]
-        if (k === 'visionTimeoutSec') {
-          await deps.repos.settingsRepo.set(k, String(timeoutSec))
-        } else if (k === 'barTickers') {
-          await deps.repos.settingsRepo.set(k, (barTickers ?? []).join(','))
-        } else if (k === 'visionApiKey') {
-          // empty values clear settings except visionApiKey, which is ignored when empty
-          if (v === '' || v == null) continue
-          await deps.repos.settingsRepo.set(k, String(v))
-        } else {
-          await deps.repos.settingsRepo.set(k, String(v ?? ''))
-        }
-      }
+    const sets: Record<string, string> = {}
+    const removes: string[] = []
+    // an empty or null override is deleted, so the environment's value applies again
+    const override = (k: string, v: string): void => { if (v === '') removes.push(k); else sets[k] = v }
+    if (has(body, 'visionBaseUrl')) override('visionBaseUrl', text(body.visionBaseUrl).replace(/\/+$/, ''))
+    if (has(body, 'visionModel')) override('visionModel', text(body.visionModel))
+    if (digestLang !== null) override('digestLang', digestLang)
+    // an empty key keeps the stored one; only null deletes it
+    if (has(body, 'visionApiKey')) {
+      if (body.visionApiKey === null) removes.push('visionApiKey')
+      else if (text(body.visionApiKey) !== '') sets.visionApiKey = text(body.visionApiKey)
     }
+    if (timeoutSec !== null) sets.visionTimeoutSec = String(timeoutSec)
+    if (barTickers !== null) sets.barTickers = barTickers.join(',')
+    await settingsRepo.setMany(sets, removes)
+    await deps.settingsSaved?.()
     return c.json({ ok: true })
   })
   return r

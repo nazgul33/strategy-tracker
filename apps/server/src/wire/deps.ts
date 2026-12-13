@@ -1,11 +1,8 @@
 import { DEFAULT_VISION_TIMEOUT_SEC, MAX_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC } from '@st/core';
-import type { VisionApiKey, VisionSource } from './capture-route';
 
 export interface TelegramEnv {
   token: string;
   allowedChatIds: string[];
-  visionBaseUrl: string;
-  visionModel: string;
 }
 
 export interface EnvConfig {
@@ -18,7 +15,7 @@ export interface EnvConfig {
   defaultCostPpm: number;
   /** null when TELEGRAM_BOT_TOKEN is unset/empty — the bot is disabled */
   telegram: TelegramEnv | null;
-  /** read with or without a token (web uploads need them too); '' when unset, required only with a token */
+  /** read with or without a token; '' when unset (the Settings page can supply them, so no variable is required) */
   visionBaseUrl: string;
   visionModel: string;
   visionApiKey: string;
@@ -60,16 +57,12 @@ export function parseEnv(raw: Record<string, string | undefined> = process.env):
   let telegram: TelegramEnv | null = null;
   if (token !== undefined) {
     const allowedChatIdsRaw = require('TELEGRAM_ALLOWED_CHAT_IDS');
-    const visionBaseUrl = require('VISION_BASE_URL');
-    const visionModel = require('VISION_MODEL');
     telegram = {
       token,
       allowedChatIds: allowedChatIdsRaw
         .split(',')
         .map((s) => s.trim())
         .filter((s) => s.length > 0),
-      visionBaseUrl,
-      visionModel,
     };
   }
 
@@ -112,17 +105,6 @@ export function parseEnv(raw: Record<string, string | undefined> = process.env):
     visionModel: get('VISION_MODEL') ?? '',
     visionApiKey: get('VISION_API_KEY') ?? '',
   };
-}
-
-/** Mirrors `settings.x || env.x`: a non-empty Settings value wins, anything else is env (even an empty one). */
-export function visionSource(saved: string | undefined): VisionSource {
-  return saved ? 'settings' : 'env';
-}
-
-export function resolveVisionApiKey(saved: string | undefined, fromEnv: string): VisionApiKey {
-  if (saved) return { key: saved, source: 'settings' };
-  if (fromEnv) return { key: fromEnv, source: 'env' };
-  return { key: '', source: 'none' };
 }
 
 export { DEFAULT_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC, MAX_VISION_TIMEOUT_SEC };

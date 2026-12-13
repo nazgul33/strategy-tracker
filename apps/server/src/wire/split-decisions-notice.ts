@@ -1,5 +1,6 @@
 import type { ISODate } from '@st/calendar'
-import { t } from '@st/telegram/i18n'
+import { langOf, t } from '@st/telegram/i18n'
+import type { Lang } from '@st/telegram/i18n'
 import { ratioLabel } from '@st/telegram/splits'
 import { simBarTickers } from '../domain/bar-tickers'
 import { loadSplitBoard, type SplitBoard, type SplitDecision } from '../domain/split-decisions'
@@ -27,7 +28,7 @@ export async function boardOf(deps: DayDeps, today: ISODate): Promise<SplitBoard
 }
 
 // What a decision's message says; null for an item already told (see `told` of the board's items).
-function textOf(d: SplitDecision, lang: DayDeps['digestLang']): string | null {
+function textOf(d: SplitDecision, lang: Lang): string | null {
   switch (d.kind) {
     case 'prices-changed':
       return d.askedAt === null ? t('decision-prices-changed', lang, { ticker: d.ticker }) : null
@@ -78,7 +79,7 @@ export async function notifySplitDecisions(deps: DayDeps): Promise<number> {
     const board = await boardOf(deps, nyNow(deps).today)
     if (!priceBars || !splitCalendar || board === null) return 0
     for (const d of board.decisions) {
-      const text = textOf(d, deps.digestLang)
+      const text = textOf(d, langOf(deps.digestLang))
       if (text === null) continue
       const who = d.kind === 'prices-changed' ? { ticker: d.ticker } : { ticker: d.entry.ticker, effectiveOn: d.entry.effectiveOn }
       try {

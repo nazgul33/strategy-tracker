@@ -1,6 +1,6 @@
 import { DomainError, isIsoDate, type ISODate } from '@st/core'
 import { buildIbCycleEndKeyboard } from '@st/telegram'
-import { t, type Lang } from '@st/telegram/i18n'
+import { langOf, t, type Lang, type LangSource } from '@st/telegram/i18n'
 import { renderIbCycleEndBlocked, renderIbCycleEnds } from '@st/telegram/ib'
 import { addIbCorrection } from '../domain/ib/corrections'
 import { ibNowOf, nyNowOf, type NyNow } from '../domain/ib/order-day'
@@ -19,7 +19,7 @@ export interface IbActionDeps {
   allowedChatIds: string[]
   /** `extra` is the inline keyboard of an orders message. */
   send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
-  lang: Lang
+  lang: LangSource
   today: () => string
   now?: () => Date
   /** The 04:30 job's pre-market fetch, for the orders a split answer sends (`sendWaitingOrders`); left out, they go out on the stored price or provisional. */
@@ -53,7 +53,7 @@ function settledText(run: IbRunRow, through: ISODate, res: IbSettleResult, lang:
 const hadToken = (confirm: string | null): boolean => confirm !== null && confirm !== ''
 
 export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, cbData: string): Promise<void> } {
-  const { repos, lang } = deps
+  const { repos } = deps
 
   /**
    * The reply to a press that would end the cycle: the warning with the days its acceptance books under Confirm (`confirmData` and the end's
@@ -61,7 +61,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
    * carried a token, so the end differs from the one it named, and the warning says so (a button sent before the token existed named none).
    * Null for any other error.
    */
-  function cycleEndReply(run: IbRunRow, e: unknown, confirmData: string, changed: boolean): Reply | null {
+  function cycleEndReply(run: IbRunRow, e: unknown, confirmData: string, changed: boolean, lang: Lang): Reply | null {
     const head = { name: run.name, ticker: run.ticker }
     if (e instanceof IbCycleEndsError) {
       const labels = { confirm: t('ib-cycle-end-confirm', lang), cancel: t('ib-cycle-end-cancel', lang) }
@@ -76,7 +76,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
    * answer was booked: only then can a morning's skipped orders be waiting for it. `confirm`: the owner pressed Confirm under the warning that
    * the answer ends the cycle, with the token on its button ('' for a button that had none); null for the plain press.
    */
-  async function answerSplit(runId: number, effectiveOn: string, confirm: string | null): Promise<Reply & { answered?: IbRunRow }> {
+  async function answerSplit(runId: number, effectiveOn: string, confirm: string | null, lang: Lang): Promise<Reply & { answered?: IbRunRow }> {
     let run: IbRunRow | null = null
     let recorded: { numerator: number; denominator: number } | undefined
     try {
@@ -90,7 +90,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
       if (id === null) throw new Error(`ib split answer of ${effectiveOn} stored no row`)
       return { text: t('ib-split-confirmed', lang, { name: run.name, ticker: run.ticker, num: recorded.numerator, den: recorded.denominator, date: effectiveOn }), answered: run }
     } catch (e) {
-      const reply = run ? cycleEndReply(run, e, `ib:sc:${runId}:${effectiveOn}`, hadToken(confirm)) : null
+      const reply = run ? cycleEndReply(run, e, `ib:sc:${runId}:${effectiveOn}`, hadToken(confirm), lang) : null
       if (reply) return reply
       if (e instanceof IbClosedAfterError && run) return { text: t('ib-closed-after', lang, { name: run.name, ticker: run.ticker, date: e.closedOn }) }
       const kind = e instanceof DomainError ? e.kind : null
@@ -111,7 +111,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
    * clock serves the settle and the orders after it. `settled` is the run when at least one day was settled: only then can the day's
    * orders have changed. `confirm`: as for `answerSplit`, under the warning that the settle ends the cycle.
    */
-  async function settleFills(runId: number, through: ISODate, confirm: string | null): Promise<Reply & { settled: { run: IbRunRow; now: NyNow; clock: () => number } | null }> {
+  async function settleFills(runId: number, through: ISODate, confirm: string | null, lang: Lang): Promise<Reply & { settled: { run: IbRunRow; now: NyNow; clock: () => number } | null }> {
     let run: IbRunRow | null = null
     try {
       const { now, clock } = ibNowOf(deps)
@@ -120,7 +120,7 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
       const res = await settleAsAssumed(run, through, { repos, now }, confirm !== null ? { acceptCycleEnd: confirm } : undefined)
       return { text: settledText(run, through, res, lang), settled: res.days.length > 0 ? { run, now, clock } : null }
     } catch (e) {
-      const reply = run ? cycleEndReply(run, e, `ib:fc:${runId}:${through}`, hadToken(confirm)) : null
+      const reply = run ? cycleEndReply(run, e, `ib:fc:${runId}:${through}`, hadToken(confirm), lang) : null
       if (reply) return { ...reply, settled: null }
       if (e instanceof IbClosedAfterError && run) return { text: t('ib-closed-after', lang, { name: run.name, ticker: run.ticker, date: e.closedOn }), settled: null }
       const kind = e instanceof DomainError ? e.kind : null
@@ -131,14 +131,15 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     }
   }
 
-  async function onFills(chatId: string, runId: number, through: ISODate, confirm: string | null): Promise<void> {
-    const { text, extra, settled } = await settleFills(runId, through, confirm)
+  async function onFills(chatId: string, runId: number, through: ISODate, confirm: string | null, lang: Lang): Promise<void> {
+    const { text, extra, settled } = await settleFills(runId, through, confirm, lang)
     await (extra === undefined ? deps.send(chatId, text) : deps.send(chatId, text, extra))
     if (settled) await sendChangedOrders(settled.run, lang, { repos, now: settled.now, clock: settled.clock, notify: { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo } })
   }
 
   // The reply is sent outside the booking's error handling: a reply that cannot be sent is thrown to the bot, not followed by a second line.
   async function onIbAction(chatId: string, cbData: string): Promise<void> {
+    const lang = langOf(deps.lang)
     const cancel = CANCEL.exec(cbData)
     if (cancel) {
       await deps.send(chatId, t(parseId(cancel[1]!) === null ? 'ib-action-failed' : 'ib-cycle-end-cancelled', lang))
@@ -151,11 +152,11 @@ export function makeIbActions(deps: IbActionDeps): { onIbAction(chatId: string, 
     const confirm = cbData.startsWith('ib:sc:') || cbData.startsWith('ib:fc:') ? (m?.[3] ?? '') : null
     if (runId === null || !isIsoDate(day)) await deps.send(chatId, t(cbData.startsWith('ib:f:') || cbData.startsWith('ib:fc:') ? 'ib-settle-failed' : 'ib-action-failed', lang))
     else if (split) {
-      const { text, extra, answered } = await answerSplit(runId, day, confirm)
+      const { text, extra, answered } = await answerSplit(runId, day, confirm, lang)
       await (extra === undefined ? deps.send(chatId, text) : deps.send(chatId, text, extra))
       // A morning skipped for the split waits for this answer: its orders follow the reply (the sender never rejects).
-      if (answered) await sendWaitingOrders({ repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang, today: deps.today, now: deps.now, fetchPreMarketPrice: deps.fetchPreMarketPrice }, answered.ticker, [], 'a split answer')
-    } else await onFills(chatId, runId, day, confirm)
+      if (answered) await sendWaitingOrders({ repos, allowedChatIds: deps.allowedChatIds, send: deps.send, lang: deps.lang, today: deps.today, now: deps.now, fetchPreMarketPrice: deps.fetchPreMarketPrice }, answered.ticker, [], 'a split answer')
+    } else await onFills(chatId, runId, day, confirm, lang)
   }
 
   return { onIbAction }

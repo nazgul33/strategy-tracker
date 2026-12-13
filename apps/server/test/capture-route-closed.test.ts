@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { t } from '@st/telegram/i18n';
 import { makeCaptureRouting, type CaptureEvent } from '../src/wire/capture-route';
-import { PNG_B64, activeRun, makeCapture, makeCaptureFakes, visionFetch } from './wire-capture-fakes';
+import { PNG_B64, activeRun, makeCapture, makeCaptureFakes, visionFetch, staticVision } from './wire-capture-fakes';
 import { NO_SNAPSHOT } from './booking-fakes';
 import { routing as ivRouting, TQ, visionOf } from './capture-route-ib-fixture';
 
@@ -16,8 +16,7 @@ function routing(status: 'active' | 'paused' | 'closed') {
   }) as unknown as typeof fetch;
   const route = makeCaptureRouting({
     repos: fakes.repos,
-    vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'settings' },
-    getVisionApiKey: async () => ({ key: 'k', source: 'settings' }),
+    getVision: staticVision({ modelSource: 'settings', apiKey: 'k', apiKeySource: 'settings' }),
     today: () => '2026-11-10',
     fetchImpl,
   });

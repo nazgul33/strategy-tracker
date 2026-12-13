@@ -1,5 +1,6 @@
 import { nextTradingDay, type ISODate } from '@st/calendar'
 import { renderIbSkipped, renderIbUnsentFinal, renderIbWaiting, type IbSkipReason } from '@st/telegram/ib'
+import { langOf } from '@st/telegram/i18n'
 import { assumedLinesOf, blockedOf, logRow } from '../domain/ib/day-log'
 import { withTexts } from '../domain/ib/day-log-read'
 import { dayDelivery, provisionalOnly } from '../domain/ib/delivery'
@@ -94,7 +95,7 @@ export async function skippedDay(deps: DayDeps, id: number, today: ISODate, aske
     const view = { runId: id, name: step.run.name, ticker: step.run.ticker, date: today, until: retryUntilOf(today) }
     const text = step.reason === 'unsettled'
       ? waitingNotice({ ...view, provisional: step.provisional }, step.plan, deps)
-      : renderIbSkipped({ ...view, reason: step.reason, expected: step.plan.expectedSplit ?? undefined, split: splitBlockLine(step.plan.splitBlock) ?? undefined, provisional: step.provisional }, deps.digestLang)
+      : renderIbSkipped({ ...view, reason: step.reason, expected: step.plan.expectedSplit ?? undefined, split: splitBlockLine(step.plan.splitBlock) ?? undefined, provisional: step.provisional }, langOf(deps.digestLang))
     await step.turn.wait()
     await notifyDay(deps, id, text, step.reason === 'unsettled' ? 'ib-waiting' : 'ib-skipped')
     return 'skipped'
@@ -116,7 +117,7 @@ export async function unsentAtFinal(deps: DayDeps, runs: readonly IbRunRow[], to
       if ((await repos.ibRunRepo.get(run.id))?.status !== 'active') continue
       const held = (await repos.ibHoldRepo.listForRun(run.id)).some((h) => isDayHoldOf(h, today))
       if (!held || (await repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS))) continue
-      const text = renderIbUnsentFinal({ name: run.name, ticker: run.ticker, date: today, until: retryUntilOf(today), close: sessionCloseOf(today) }, deps.digestLang)
+      const text = renderIbUnsentFinal({ name: run.name, ticker: run.ticker, date: today, until: retryUntilOf(today), close: sessionCloseOf(today) }, langOf(deps.digestLang))
       await notifyDay(deps, run.id, text, 'ib-skipped')
     } catch (e) {
       console.error('ib final message failed:', { runId: run.id, ticker: run.ticker }, String(e))
@@ -131,6 +132,7 @@ export async function unsentAtFinal(deps: DayDeps, runs: readonly IbRunRow[], to
 export function waitingNotice(
   view: { runId: number; name: string; ticker: string; date: ISODate; until?: string; provisional?: boolean }, plan: IbPlanView, deps: DayDeps,
 ): NoticeText {
+  const lang = langOf(deps.digestLang)
   const closeDay = plan.waitingClose === null ? {} : { closeDay: plan.waitingClose }
-  return ibOrdersNotice(view.runId, renderIbWaiting({ ...view, ...closeDay, ...assumedLinesOf(plan) }, deps.digestLang), plan, deps.digestLang)
+  return ibOrdersNotice(view.runId, renderIbWaiting({ ...view, ...closeDay, ...assumedLinesOf(plan) }, lang), plan, lang)
 }

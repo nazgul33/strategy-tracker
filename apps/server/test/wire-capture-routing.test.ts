@@ -3,9 +3,9 @@ import { parseUsd } from '@st/core';
 import { t } from '@st/telegram/i18n';
 import { makeCaptureHandlers } from '../src/wire/capture';
 import { makeInlineLane } from '../src/wire/capture-lane';
-import { DATE_NOTICE_EN, NOTICE_EN, PNG_B64, activeRun, makeCapture, makeCaptureFakes, multiVisionFetch, photoAs } from './wire-capture-fakes';
+import { DATE_NOTICE_EN, NOTICE_EN, PNG_B64, activeRun, makeCapture, makeCaptureFakes, multiVisionFetch, photoAs, staticVision } from './wire-capture-fakes';
 
-const ADVICE_EN = 'This is a vision setup problem, not the screenshot. A URL or model changed in Settings applies after a server restart.';
+const ADVICE_EN = 'This is a vision setup problem, not the screenshot.';
 
 describe('capture onPhoto — dedup and failures', () => {
   test('same image for the same run is recorded as duplicate, one pending row only', async () => {
@@ -63,8 +63,7 @@ describe('capture onPhoto — dedup and failures', () => {
     const handlers = makeCaptureHandlers({
       lane: makeInlineLane(),
       repos: fakes.repos,
-      vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'env' },
-      getVisionApiKey: async () => ({ key: 'test-vision-key', source: 'env' as const }),
+      getVision: staticVision(),
       today: () => '2026-11-10',
       allowedChatIds: [],
       fetchImpl: (async () => ({ ok: false, status: 500, text: async () => 'boom' }) as unknown as Response) as unknown as typeof fetch,

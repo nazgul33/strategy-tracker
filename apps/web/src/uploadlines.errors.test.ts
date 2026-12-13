@@ -19,7 +19,7 @@ describe('uploadErrorLines', () => {
       {
         tone: 'error',
         depth: 0,
-        text: 'Vision is not set up: set the vision base URL and model in Settings, then restart the server.',
+        text: 'Vision is not set up: set the vision base URL and model in Settings, then upload the screenshot again.',
         href: '#/settings',
       },
     ]);

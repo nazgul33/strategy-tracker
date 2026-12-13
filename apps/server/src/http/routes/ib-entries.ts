@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { DomainError, type ISODate } from '@st/core'
+import { langOf } from '@st/telegram/i18n'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
 import { addIbFillWithOthers, alsoFillsOf } from '../../domain/ib/booking-also'
@@ -75,7 +76,7 @@ export function ibRouteHelpers(deps: HttpDeps) {
   }
   // The orders of the order day are sent again when a write changed them and they are final. `resent` is true when they were logged and a notice was
   // recorded, `delivered` when a chat got them (never rejects).
-  const resendAfter = async (run: IbRunRow, read: Pick<IbReadDeps, 'now' | 'clock'>): Promise<ResendAnswer> => resendAnswer(await sendChangedOrders(run, deps.defaultSettings.digestLang, {
+  const resendAfter = async (run: IbRunRow, read: Pick<IbReadDeps, 'now' | 'clock'>): Promise<ResendAnswer> => resendAnswer(await sendChangedOrders(run, langOf(deps.defaultSettings.digestLang), {
     repos: deps.repos, ...read, notify: httpNotify(deps),
   }))
   // The orders a morning skipped for a split wait for the owner's answer: sent now, after the answer is stored and under no lock of the route

@@ -2,6 +2,7 @@
 import { getRepos } from '../apps/server/src/db/repos'
 import { createApp, type HttpDeps } from '../apps/server/src/http/app'
 import { makeCaptureRouting } from '../apps/server/src/wire/capture-route'
+import { makeLiveSettings } from '../apps/server/src/wire/live-settings'
 import { makeCachedBarReader } from '../apps/server/src/market/bars'
 import { prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import type { VisionFill } from './e2e-ctx'
@@ -36,17 +37,19 @@ export type FakeVision = ReturnType<typeof startFakeVision>
 export function makeHarness(repos: Repos, vision: FakeVision['server']) {
   const httpSends: { chat: string; text: string }[] = []
   const barSource = countingUpstream()
+  const live = makeLiveSettings({ settingsRepo: repos.settingsRepo, env: { visionBaseUrl: `http://127.0.0.1:${vision.port}/v1`, visionModel: 'e2e-vision', visionApiKey: 'e2e-key', digestLang: 'en' } })
   const httpDeps: HttpDeps = {
     repos,
     password: PASSWORD,
     sessionSecret: SECRET,
     today: () => TODAY,
-    defaultSettings: { visionBaseUrl: `http://127.0.0.1:${vision.port}/v1`, visionModel: 'e2e-vision', digestLang: 'en', defaultCostPpm: 700 },
+    defaultSettings: { digestLang: 'en', defaultCostPpm: 700 },
+    live,
     triggerMorning: async () => 'sent',
     fetchDailyBars: makeCachedBarReader({ upstream: async (t, from, to) => ({ bars: await barSource.upstream(t, from, to), splits: [] }), repos, today: () => TODAY }),
     allowedChatIds: ['chat-1'],
     send: async (chatId: string, text: string) => { httpSends.push({ chat: chatId, text }) },
-    routeCapture: makeCaptureRouting({ repos, vision: { baseUrl: `http://127.0.0.1:${vision.port}/v1`, baseUrlSource: 'env', model: 'e2e-vision', modelSource: 'env' }, getVisionApiKey: async () => ({ key: 'e2e-key', source: 'env' as const }), today: () => httpDeps.today() }),
+    routeCapture: makeCaptureRouting({ repos, getVision: live.vision, today: () => httpDeps.today() }),
   }
   const app = createApp(httpDeps)
   const req = (method: string, path: string, body?: unknown, token?: string) =>

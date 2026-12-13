@@ -1,4 +1,4 @@
-import type { Lang } from '@st/telegram/i18n';
+import type { Lang, LangSource } from '@st/telegram/i18n';
 
 import type { RepoSurface } from '../domain/booking';
 import type { CaptureChoiceRepo } from '../domain/capture-choice';
@@ -22,7 +22,7 @@ export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos {
 
 export interface CaptureDeps extends CaptureRouteDeps {
   repos: CaptureRepos;
-  lang?: Lang;
+  lang?: LangSource;
   // the clock a waiting screenshot's 24 hours run on
   now?: () => Date;
   // chats told about booking notices; empty: recorded for the web only

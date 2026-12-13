@@ -1,5 +1,5 @@
-import { t } from '@st/telegram/i18n';
-import type { Lang } from '@st/telegram/i18n';
+import { langOf, t } from '@st/telegram/i18n';
+import type { LangSource } from '@st/telegram/i18n';
 
 import type { CaptureChoiceRepo } from '../domain/capture-choice';
 import type { CaptureInflight } from './capture-inflight';
@@ -14,7 +14,7 @@ export type Target = { strategy: CaptureStrategy } | { pinnedRunId: number };
 
 export interface ReadDeps {
   repo: CaptureChoiceRepo;
-  lang: Lang;
+  lang: LangSource;
   route: RouteCapture;
   reply(chatId: string, event: CaptureEvent): Promise<void>;
   safeSend(chatId: string, text: string): Promise<void>;
@@ -34,7 +34,7 @@ const everyWithTimer = (fn: () => void, ms: number): (() => void) => {
 
 // The reads of the claimed rows: each is queued on the chat's lane and runs there, one at a time.
 export function makeReader(deps: ReadDeps): { read(chatId: string, id: number, target: Target, image: { base64: string; mime: string }, receivedOn: string): Promise<void> } {
-  const { repo, lang, lane } = deps;
+  const { repo, lane } = deps;
   const every = deps.every ?? everyWithTimer;
 
   // A failure of the typing signal is only logged: it never stops the read it signals.
@@ -64,6 +64,7 @@ export function makeReader(deps: ReadDeps): { read(chatId: string, id: number, t
   // replying fail separately and each failure is reported, never thrown. A failed take-in asks for the screenshot
   // again; a failed reply must not, because the rows exist and sending again would only answer "duplicate".
   async function carryOut(chatId: string, id: number, target: Target, image: { base64: string; mime: string }, receivedOn: string): Promise<void> {
+    const lang = langOf(deps.lang);
     const label = 'strategy' in target
       ? t(STRATEGY_LABEL_KEYS[target.strategy], lang)
       : t('capture-run-label', lang, { id: target.pinnedRunId });

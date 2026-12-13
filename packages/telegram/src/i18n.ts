@@ -1,5 +1,9 @@
 export type Lang = 'en' | 'ko'
 
+/** A language fixed at construction, or read on every use (the live settings' `lang`). */
+export type LangSource = Lang | (() => Lang)
+export const langOf = (s: LangSource): Lang => (typeof s === 'function' ? s() : s)
+
 import { CAPTURE_CATALOG } from './i18n-capture'
 import { CLOSES_CATALOG } from './i18n-closes'
 import { DIGEST_CATALOG } from './i18n-digest'

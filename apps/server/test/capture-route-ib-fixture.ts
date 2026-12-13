@@ -3,7 +3,7 @@ import type { RawFill } from '@st/ingest'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { makeCaptureRouting, type CaptureEvent, type CaptureStrategy } from '../src/wire/capture-route'
-import { makeCaptureFakes, PNG_B64, type FakeOpts } from './wire-capture-fakes'
+import { makeCaptureFakes, PNG_B64, type FakeOpts, staticVision } from './wire-capture-fakes'
 
 export const visionOf = (fills: readonly object[]) =>
   (async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills }) } }] }) })) as unknown as typeof fetch
@@ -17,8 +17,7 @@ export function routing(opts: FakeOpts & { fetchImpl: typeof fetch }) {
   }) as unknown as typeof fetch
   const route = makeCaptureRouting({
     repos: fakes.repos,
-    vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'settings' },
-    getVisionApiKey: async () => ({ key: 'k', source: 'settings' }),
+    getVision: staticVision({ modelSource: 'settings', apiKey: 'k', apiKeySource: 'settings' }),
     today: () => '2026-11-10',
     fetchImpl,
   })

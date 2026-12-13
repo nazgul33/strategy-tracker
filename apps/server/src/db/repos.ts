@@ -13,6 +13,7 @@ import { getVrRepos } from './repos-vr'
 import { getIbRepos } from './repos-ib'
 import { getIbSimRepos } from './repos-ib-sim'
 import { getCaptureChoiceRepos } from './repos-capture-choice'
+import { getSettingsRepo } from './repos-settings'
 import type { CorrectionRepo, CorrectionRow } from '../domain/correction-types'
 import type {
   CaptureRepo, CaptureStatus, FillPatch, FillRepo, LedgerRepo, NewCapture, NewFill, NewLedgerEntry, NewNotification,
@@ -174,17 +175,7 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
     },
   } satisfies NotificationRepo
 
-  const settingsRepo = {
-    async getAll(): Promise<Record<string, string>> {
-      const rows = await db.select().from(s.settings)
-      const out: Record<string, string> = {}
-      for (const r of rows) out[r.key] = r.value
-      return out
-    },
-    async set(key: string, value: string) {
-      await db.insert(s.settings).values({ key, value }).onDuplicateKeyUpdate({ set: { value } })
-    },
-  }
+  const settingsRepo = getSettingsRepo(db)
   const poolEditRepo = {
     async insert(input: { runId: number; poolCents: number }) {
       await db.insert(s.mrPoolEdits).values({ runId: input.runId, poolCents: input.poolCents })

@@ -1,5 +1,6 @@
 import { isTradingDay, type ISODate } from '@st/calendar'
 import { cycleDue, vrBooks } from '@st/strategies/value-rebalancing'
+import { langOf } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import type { NewPriceSplit } from '../domain/repo-types'
 import { findSplitRun, type SplitRunRef } from '../domain/run-split-answer'
@@ -119,7 +120,7 @@ export async function sendVrLadderAgain(deps: DayDeps, runId: number): Promise<b
   const [fills, moves] = await Promise.all([deps.repos.vrFillRepo.listForRun(run.id), deps.repos.vrCashRepo.listForRun(run.id)])
   const books = vrBooks(fills.map(toEngineFill), moves, vrSplitsOf(step.answers))
   const schedule = await storedScheduleOf(deps.repos, cycle)
-  const text = renderVrCycleMessage({ kind: 'vr-cycle', cycle, books, fills, answers: step.answers, close: closeThrough(fetched, step, today), schedule }, run, deps.digestLang)
+  const text = renderVrCycleMessage({ kind: 'vr-cycle', cycle, books, fills, answers: step.answers, close: closeThrough(fetched, step, today), schedule }, run, langOf(deps.digestLang))
   await sendVrNoticeOnce(deps, run.id, cycle.startDate, 'vr-cycle', text, true)
   return true
 }

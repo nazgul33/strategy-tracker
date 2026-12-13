@@ -3,10 +3,10 @@ import { readdirSync } from 'node:fs'
 import { makeCaptureHandlers, type CaptureDeps } from '../src/wire/capture'
 import { makeInlineLane } from '../src/wire/capture-lane'
 import { makeFakes } from './http-fakes'
-import { LEAK_KEY, keyEchoFetch, keyParts } from './wire-capture-fakes'
+import { LEAK_KEY, keyEchoFetch, keyParts, staticVision } from './wire-capture-fakes'
 
 const IMAGE = { base64: 'aGVsbG8=', mime: 'image/png' }
-const ADVICE_EN = 'This is a vision setup problem, not the screenshot. A URL or model changed in Settings applies after a server restart.'
+const ADVICE_EN = 'This is a vision setup problem, not the screenshot.'
 const TEXT = [
   'The vision service did not accept the request.',
   'In use: model m (env), URL https://vision.example/v1 (env), key (env).',
@@ -27,8 +27,7 @@ function setup(over: Partial<CaptureDeps> = {}) {
   const handlers = makeCaptureHandlers({
     lane: makeInlineLane(),
     repos: f.repos,
-    vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'm', modelSource: 'env' },
-    getVisionApiKey: async () => ({ key: 'k', source: 'env' as const }),
+    getVision: staticVision({ model: 'm', apiKey: 'k' }),
     today: () => '2026-11-10',
     allowedChatIds: ['111', '222'],
     fetchImpl: vision500,
@@ -93,13 +92,13 @@ describe('could not read fills replies', () => {
     expect(rows(f)).toEqual([[null, '777', [
       '비전 서비스가 요청을 받아들이지 않았습니다.',
       '사용 중: 모델 m (환경변수), URL https://vision.example/v1 (환경변수), 키 (환경변수).',
-      '스크린샷 문제가 아니라 비전 설정 문제입니다. 설정에서 바꾼 URL이나 모델은 서버를 다시 시작해야 적용됩니다.',
+      '스크린샷 문제가 아니라 비전 설정 문제입니다.',
       '원본 오류: http 500',
     ].join('\n')]])
   })
 
   test('the key value never reaches a reply, a notice or a log line', async () => {
-    const leaky = { getVisionApiKey: async () => ({ key: LEAK_KEY, source: 'settings' as const }), fetchImpl: keyEchoFetch }
+    const leaky = { getVision: staticVision({ model: 'm', apiKey: LEAK_KEY, apiKeySource: 'settings' }), fetchImpl: keyEchoFetch }
     const { f, photo, sent } = setup(leaky)
     f.repos.notificationRepo.insert = async () => { throw new Error('db-down') }
     const errors = spyOn(console, 'error').mockImplementation(() => {})

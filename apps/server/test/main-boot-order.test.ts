@@ -61,15 +61,44 @@ test('main sends the start-up check from a finally after the pass, so a pass tha
   expect(chain).toMatch(/\}\)\(\)\.catch\(/)
 })
 
-test('the HTTP server allows 255 idle seconds, and the capture deps read the time limit from settings on every capture', async () => {
+test('the HTTP server allows 255 idle seconds, and the capture deps read every vision value through the live settings on each screenshot', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
   expect(src).toMatch(/Bun\.serve\(\{\s*port: env\.port,\s*idleTimeout: 255,/)
-  expect(src).toContain('getVisionTimeoutMs: async () => resolveVisionTimeoutMs((await repos.settingsRepo.getAll()).visionTimeoutSec)')
-  expect(src).toContain('settings.visionBaseUrl || env.visionBaseUrl')
-  expect(src).toContain('settings.visionModel || env.visionModel')
-  expect(src).toContain('baseUrlSource: visionSource(settings.visionBaseUrl)')
-  expect(src).toContain('modelSource: visionSource(settings.visionModel)')
-  expect(src).toContain('resolveVisionApiKey((await repos.settingsRepo.getAll()).visionApiKey, env.visionApiKey)')
+  expect(src).toContain('getVision: live.vision')
+  for (const gone of ['getVisionTimeoutMs', 'getVisionApiKey', 'resolveVisionTimeoutMs', 'startSource(']) expect(src.includes(gone), gone).toBe(false)
+  expect(src).toContain('limitWithin(async () => (await live.vision()).timeoutMs)')
+})
+
+test('main copies no setting at start: the language and the vision values are read live', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  expect(at('await live.refresh()')).toBeLessThan(at('live.snapshot().inEffect'))
+  expect(src).not.toContain('const digestLang')
+  expect(src).not.toContain('lang: digestLang')
+  expect(src.split('digestLang: live.lang')).toHaveLength(3)
+  expect(src).not.toContain('digestLang: inEffect')
+  expect(src).toMatch(/startJobs\(dayDeps, \(m\) => console\.log\(`\[jobs\] \$\{m\}`\), live\.refresh\)/)
+  expect(src).toContain('getVision: live.vision')
+  for (const raw of ['settings.visionBaseUrl', 'settings.visionModel', 'settings.digestLang', 'visionSource(', 'resolveVisionApiKey(', 'env.visionApiKey)', 'const visionBaseUrl', 'const visionModel']) {
+    expect(src.includes(raw), raw).toBe(false)
+  }
+})
+
+test('main hands the app the live settings and the refresh that follows a save', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const app = src.slice(src.indexOf('createApp({'))
+  expect(app).toMatch(/\n    live,\n/)
+  expect(app).toContain('settingsSaved: live.refresh')
+})
+
+test('main builds the live settings after the database opens, loads them before the bot starts and hands the app the cache and the refresh', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
+  expect(at('await applyMigrations(db)')).toBeLessThan(at('makeLiveSettings({'))
+  expect(at('makeLiveSettings({')).toBeLessThan(at('await live.refresh()'))
+  expect(at('await live.refresh()')).toBeLessThan(at('createBot('))
+  expect(src).toContain('settingsSaved: live.refresh')
+  expect(at('settingsSaved: live.refresh')).toBeGreaterThan(at('createApp('))
 })
 
 test('shutdown stops the bot and the server, waits for the reads in flight, then closes the database', async () => {

@@ -6,7 +6,8 @@ import { withRunLock } from '../domain/run-lock'
 import type { SplitRunRef } from '../domain/run-split-answer'
 import { loadSplitHold, type HeldSplit } from '../domain/run-split-hold'
 import { renderClosed, renderReminder } from '@st/telegram/digest'
-import { t } from '@st/telegram/i18n'
+import { langOf, t } from '@st/telegram/i18n'
+import type { LangSource } from '@st/telegram/i18n'
 import type { CloseBar, SplitEvent } from '@st/market-data'
 import type { RecordSplits } from '../market/splits'
 import { fetchCheckedClose } from './close'
@@ -29,7 +30,7 @@ export interface DayDeps {
   allowedChatIds: string[]
   repos: DayRepoSurface
   params: (run: RunRow) => MrParams
-  digestLang: 'en' | 'ko'
+  digestLang: LangSource
   /** optional: store the sanity-checked close for the price history chart, with the day's high when the answer carried one */
   persistClose?: (ticker: string, tradeDate: ISODate, close: bigint, high?: bigint | null) => Promise<void>
   /** optional: inserts the given finished days that are not stored (never updates one) and answers the dates inserted */
@@ -78,7 +79,7 @@ export async function runMorningPipeline(deps: DayDeps): Promise<MorningResult> 
     return await morningPipeline(deps)
   } catch (e) {
     console.error('morning pipeline failed:', String(e))
-    await notifyDay(deps, null, t('warn-pipeline-error', deps.digestLang), 'pipeline-error')
+    await notifyDay(deps, null, t('warn-pipeline-error', langOf(deps.digestLang)), 'pipeline-error')
     throw e
   } finally {
     // The end of every run, whatever it answered or threw (a weekend, a closed day, a conflict): a question whose send failed is asked again.
@@ -88,7 +89,6 @@ export async function runMorningPipeline(deps: DayDeps): Promise<MorningResult> 
 
 async function morningPipeline(deps: DayDeps): Promise<MorningResult> {
   const today = deps.today()
-  const lang = deps.digestLang
 
   // weekend guard (today() injectable)
   if (weekday(today) === 0 || weekday(today) === 6) {
@@ -96,12 +96,12 @@ async function morningPipeline(deps: DayDeps): Promise<MorningResult> {
   }
 
   if (!isCoveredYear(today.slice(0, 4))) {
-    await notifyDay(deps, null, t('calendar-uncovered', lang, { year: today.slice(0, 4) }), 'calendar-uncovered')
+    await notifyDay(deps, null, t('calendar-uncovered', langOf(deps.digestLang), { year: today.slice(0, 4) }), 'calendar-uncovered')
   }
 
   const info = dayInfo(today)
   if (!info.open) {
-    await notifyDay(deps, null, renderClosed(info, lang), 'closed')
+    await notifyDay(deps, null, renderClosed(info, langOf(deps.digestLang)), 'closed')
     return 'closed'
   }
 
@@ -109,7 +109,7 @@ async function morningPipeline(deps: DayDeps): Promise<MorningResult> {
   if (await anyLiveRun(deps)) {
     const cc = await deps.crossCheck(today)
     if (cc.agree === false) {
-      await notifyDay(deps, null, t('warn-conflict', lang), 'conflict')
+      await notifyDay(deps, null, t('warn-conflict', langOf(deps.digestLang)), 'conflict')
       return 'conflict'
     }
   }
@@ -163,7 +163,7 @@ async function processRun(deps: DayDeps, run: RunRow, today: ISODate): Promise<R
     return await planRun(deps, run, today)
   } catch (e) {
     console.error('morning run failed:', { runId: run.id, ticker: run.ticker }, String(e))
-    await notifyDay(deps, run.id, t('warn-run-error', deps.digestLang, { id: run.id, ticker: run.ticker }), 'run-error')
+    await notifyDay(deps, run.id, t('warn-run-error', langOf(deps.digestLang), { id: run.id, ticker: run.ticker }), 'run-error')
     return 'failed'
   }
 }
@@ -172,7 +172,7 @@ async function processRun(deps: DayDeps, run: RunRow, today: ISODate): Promise<R
 // orders, so it counts as completed.
 async function skipPlanned(deps: DayDeps, run: RunRow): Promise<RunOutcome> {
   console.log('morning run skipped, already planned today:', { runId: run.id, ticker: run.ticker })
-  await notifyDay(deps, run.id, t('run-already-planned', deps.digestLang, { id: run.id, ticker: run.ticker }), 'already-planned')
+  await notifyDay(deps, run.id, t('run-already-planned', langOf(deps.digestLang), { id: run.id, ticker: run.ticker }), 'already-planned')
   return 'completed'
 }
 
@@ -229,7 +229,7 @@ export async function runReminder(deps: DayDeps): Promise<{ failed: number }> {
   const today = deps.today()
   const info = dayInfo(today)
   if (!info.open) return { failed: 0 }
-  const { failed } = await notifyDay(deps, null, renderReminder(deps.digestLang), 'reminder')
+  const { failed } = await notifyDay(deps, null, renderReminder(langOf(deps.digestLang)), 'reminder')
   return { failed }
 }
 
@@ -237,6 +237,6 @@ export async function runReminder(deps: DayDeps): Promise<{ failed: number }> {
 export async function runDecemberNudge(deps: DayDeps): Promise<{ failed: number; covered: string | null }> {
   const next = String(Number(deps.today().slice(0, 4)) + 1)
   if (isCoveredYear(next)) return { failed: 0, covered: next }
-  const { failed } = await notifyDay(deps, null, t('december-nudge-missing', deps.digestLang, { year: next }), 'december-nudge')
+  const { failed } = await notifyDay(deps, null, t('december-nudge-missing', langOf(deps.digestLang), { year: next }), 'december-nudge')
   return { failed, covered: null }
 }

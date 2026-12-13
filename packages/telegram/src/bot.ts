@@ -1,7 +1,7 @@
 import { Bot } from 'grammy'
 
-import { t } from './i18n'
-import type { Lang } from './i18n'
+import { langOf, t } from './i18n'
+import type { Lang, LangSource } from './i18n'
 
 export const PHOTO_DOWNLOAD_TIMEOUT_MS = 30_000
 /** Mirrors `MAX_IMAGE_BYTES` in `apps/server/src/domain/capture-image.ts` (the web upload cap); packages never import apps. */
@@ -36,7 +36,7 @@ export interface BotDeps {
   downloadTimeoutMs?: number
   token: string
   allowedChatIds: string[]
-  lang?: Lang
+  lang?: LangSource
   onPhoto(chatId: string, image: { base64: string; mime: string }, caption?: string, messageId?: number): Promise<void> | void
   onConfirm(chatId: string, cbData: string, approved: boolean): Promise<void> | void
   onChoice(chatId: string, cbData: string): Promise<void> | void
@@ -54,7 +54,7 @@ export interface BotDeps {
 
 export function createBot(deps: BotDeps): Bot {
   const bot = new Bot(deps.token)
-  const lang = deps.lang ?? 'en'
+  const langNow = (): Lang => langOf(deps.lang ?? 'en')
   const allowed = new Set(deps.allowedChatIds)
 
   function gate(chatId: string): boolean {
@@ -64,7 +64,7 @@ export function createBot(deps: BotDeps): Bot {
   bot.command('start', async (ctx) => {
     const chatId = String(ctx.chat?.id ?? '')
     if (!gate(chatId) || (await deps.blocked(chatId))) return
-    await ctx.reply(t('start', lang))
+    await ctx.reply(t('start', langNow()))
   })
   bot.command('status', async (ctx) => {
     const chatId = String(ctx.chat?.id ?? '')
@@ -79,7 +79,7 @@ export function createBot(deps: BotDeps): Bot {
   bot.command('help', async (ctx) => {
     const chatId = String(ctx.chat?.id ?? '')
     if (!gate(chatId) || (await deps.blocked(chatId))) return
-    await ctx.reply(t('help', lang))
+    await ctx.reply(t('help', langNow()))
   })
 
   bot.on('message:photo', async (ctx) => {
@@ -111,7 +111,7 @@ export function createBot(deps: BotDeps): Bot {
     } catch (e) {
       console.error('[bot] photo download failed:', String(e))
       try {
-        await ctx.reply(t('photo-download-failed', lang))
+        await ctx.reply(t('photo-download-failed', langNow()))
       } catch (replyError) {
         console.error('[bot] photo download reply failed:', String(replyError))
       }
@@ -125,7 +125,7 @@ export function createBot(deps: BotDeps): Bot {
     if (!gate(chatId) || (await deps.blocked(chatId))) return
     if (!(ctx.message?.document?.mime_type ?? '').startsWith('image/')) return
     try {
-      await ctx.reply(t('photo-as-file', lang))
+      await ctx.reply(t('photo-as-file', langNow()))
     } catch (e) {
       console.error('[bot] photo-as-file reply failed:', String(e))
     }

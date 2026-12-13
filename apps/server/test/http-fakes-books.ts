@@ -74,6 +74,11 @@ export function makeBookFakes() {
   const settingsRepo = {
     async getAll() { return { ...settings } },
     async set(key: string, value: string) { settings[key] = value },
+    async remove(key: string) { delete settings[key] },
+    async setMany(sets: Record<string, string>, removes: string[] = []) {
+      for (const [k, v] of Object.entries(sets)) settings[k] = v
+      for (const k of removes) delete settings[k]
+    },
   } satisfies HttpRepoSurface['settingsRepo']
   const poolEditRepo = {
     async insert(input: { runId: number; poolCents: number }) { poolEdits.push({ id: poolEdits.length + 1, ...input }) },

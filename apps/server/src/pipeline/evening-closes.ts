@@ -1,5 +1,5 @@
 import { dayInfo, type ISODate } from '@st/calendar'
-import { t } from '@st/telegram/i18n'
+import { langOf, t } from '@st/telegram/i18n'
 import { etTime, todayEt } from '../wire/deps'
 import { fetchClose } from './close'
 import { coveredTickers, missingRun, NAMED_RUN, type CoveredTicker } from './close-tickers'
@@ -42,7 +42,7 @@ async function tellMissing(
     }
   }
   if (named.length === 0 || !noticeOnce(deps.repos, `closes-evening|${today}`, today)) return
-  await notifyDay(deps, null, t('closes-missing-evening', deps.digestLang, { date: today, tickers: named.join(', ') }), 'closes-missing')
+  await notifyDay(deps, null, t('closes-missing-evening', langOf(deps.digestLang), { date: today, tickers: named.join(', ') }), 'closes-missing')
 }
 
 /**

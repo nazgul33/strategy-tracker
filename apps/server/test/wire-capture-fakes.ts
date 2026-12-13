@@ -1,11 +1,13 @@
 import { emptyState } from '@st/core';
-import type { Lang } from '@st/telegram/i18n';
+import type { LangSource } from '@st/telegram/i18n';
 import type { FillRow, LedgerRow } from '../src/domain/booking';
 import type { NewCapture, NewFill, NewLedgerEntry, NewNotification, NewOrder, NewPending, NewRun, OrderRecord, OrderStatus, PendingDecisionPatch, PendingRow, RunRow, RunStatus } from '../src/domain/repo-types';
 import type { CaptureImageInsert } from '../src/db/repos-vision';
 import type { VisionReviewInsert } from '../src/domain/vision-review';
 import { makeCaptureHandlers, type CaptureRepos } from '../src/wire/capture';
 import { makeInlineLane } from '../src/wire/capture-lane';
+import type { VisionNow } from '../src/wire/live-settings';
+import type { SettingsRepo } from '../src/db/repos-settings';
 import { fakeCorrectionRepo } from './fake-corrections';
 import { makeVrFakes } from './vr-fakes';
 import { makeIbFakes } from './ib-fakes';
@@ -132,6 +134,28 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
   return { repos, vr, ib, choices: choiceFakes.choices, pending, fills, ledger, notifications, captures, corrections: correctionFake.store, stateFor };
 }
 
+/** An in-memory settings table: `rows` is editable by hand and `reads` counts the `getAll()` calls. */
+export function fakeSettingsRepo(rows: Record<string, string> = {}) {
+  const repo: SettingsRepo & { rows: Record<string, string>; reads: number } = {
+    rows,
+    reads: 0,
+    async getAll() { repo.reads++; return { ...repo.rows }; },
+    async set(k, v) { repo.rows[k] = v; },
+    async remove(k) { delete repo.rows[k]; },
+    async setMany(sets, removes = []) { for (const [k, v] of Object.entries(sets)) repo.rows[k] = v; for (const k of removes) delete repo.rows[k]; },
+  };
+  return repo;
+}
+
+/** A `getVision` that answers the same values on every read; `over` replaces any of them. */
+export function staticVision(over: Partial<VisionNow> = {}): () => Promise<VisionNow> {
+  const now: VisionNow = {
+    baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'env',
+    apiKey: 'test-vision-key', apiKeySource: 'env', timeoutMs: 60_000, ...over,
+  };
+  return async () => now;
+}
+
 export const visionFetch = (async (url: string) => {
   const content = JSON.stringify({ fills: [{ side: 'buy', ticker: 'NVDA', shares: 10, price: '180.50', date: '2026-11-10' }] });
   return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) } as unknown as Response;
@@ -143,14 +167,13 @@ export function activeRun(id: number, ticker: string): RunRow {
 
 type _wire = Expect<IsNever<ArityMismatches<ReturnType<typeof makeCaptureFakes>['repos'], CaptureRepos>>>;
 
-export function makeCapture(opts: FakeOpts & { today?: string; fetchImpl?: typeof fetch; lang?: Lang; allowedChatIds?: string[] } = {}) {
+export function makeCapture(opts: FakeOpts & { today?: string; fetchImpl?: typeof fetch; lang?: LangSource; allowedChatIds?: string[]; getVision?: () => Promise<VisionNow> } = {}) {
   const fakes = makeCaptureFakes(opts);
   const sent: { chatId: string; text: string; extra?: Record<string, unknown> }[] = [];
   const handlers = makeCaptureHandlers({
     lane: makeInlineLane(),
     repos: fakes.repos,
-    vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'env' },
-    getVisionApiKey: async () => ({ key: 'test-vision-key', source: 'env' as const }),
+    getVision: opts.getVision ?? staticVision(),
     today: () => opts.today ?? '2026-11-10',
     now: opts.now,
     lang: opts.lang,

@@ -26,8 +26,9 @@ import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
 import { drainReads, limitWithin, makeCaptureInflight } from './wire/capture-inflight'
 import { makeCaptureRouting } from './wire/capture-route'
-import { parseEnv, resolveVisionApiKey, resolveVisionTimeoutMs, todayEt, visionSource } from './wire/deps'
+import { parseEnv, todayEt } from './wire/deps'
 import { makeIbActions } from './wire/ib-actions'
+import { makeLiveSettings } from './wire/live-settings'
 import { makeDailyChangedHook } from './wire/ib-after-closes'
 import { inOrder, makeIbAfterSplit } from './wire/ib-after-split'
 import { makePriceBarsDeps } from './wire/price-bars'
@@ -56,11 +57,17 @@ async function main(): Promise<void> {
   // Must stay ahead of the bot, the cron jobs and the HTTP server: the screenshot sweep is only safe while no confirm can be in flight.
   const swept = await runBootSweeps(repos, new Date())
 
-  // vision/digest config: DB settings override env (api key re-read on every capture)
-  const settings = await repos.settingsRepo.getAll()
-  const visionBaseUrl = settings.visionBaseUrl || env.visionBaseUrl
-  const visionModel = settings.visionModel || env.visionModel
-  const digestLang = settings.digestLang === 'en' || settings.digestLang === 'ko' ? settings.digestLang : env.digestLang
+  // The one settings cache: every saved PUT refreshes it (`settingsSaved`), and `GET /api/settings` answers from it.
+  const live = makeLiveSettings({
+    settingsRepo: repos.settingsRepo,
+    env: { visionBaseUrl: env.visionBaseUrl, visionModel: env.visionModel, visionApiKey: env.visionApiKey, digestLang: env.digestLang },
+  })
+  await live.refresh()
+  // Nothing is copied at start: the language is read through `live.lang` at every message and the vision values through `live.vision` on every screenshot.
+  const inEffect = live.snapshot().inEffect
+  if (env.telegram && (inEffect.visionBaseUrl.value === null || inEffect.visionModel.value === null)) {
+    console.warn('[main] the vision URL or model has no value in the settings or the environment: a screenshot is refused until both are set on the Settings page')
+  }
 
   // bot is optional: without a token every send just logs (dev + first boot before setup)
   let bot: ReturnType<typeof createBot> | null = null
@@ -70,31 +77,29 @@ async function main(): Promise<void> {
   const captureInflight = makeCaptureInflight()
   const captureRouteDeps = {
     repos,
-    vision: { baseUrl: visionBaseUrl, baseUrlSource: visionSource(settings.visionBaseUrl), model: visionModel, modelSource: visionSource(settings.visionModel) },
-    getVisionApiKey: async () => resolveVisionApiKey((await repos.settingsRepo.getAll()).visionApiKey, env.visionApiKey),
-    getVisionTimeoutMs: async () => resolveVisionTimeoutMs((await repos.settingsRepo.getAll()).visionTimeoutSec),
+    getVision: live.vision,
     today: todayEt,
     inflight: captureInflight,
   }
   const handlers = makeCaptureHandlers({
     ...captureRouteDeps,
-    lang: digestLang,
+    lang: live.lang,
     allowedChatIds: env.telegram?.allowedChatIds ?? [],
     send,
     chatAction: makeChatAction(() => bot?.api ?? null),
   })
-  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })
+  const ibActions = makeIbActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) })
 
   // The orders that follow a split answer need `dayDeps`, built after the bot: a press made before then waits for it (`afterSplitAnswer.ready`).
   const afterSplitAnswer = lateAfterSplitAnswer()
-  const splitHoldActions = makeSplitHoldActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, afterSplitAnswer: afterSplitAnswer.run })
+  const splitHoldActions = makeSplitHoldActions({ repos, allowedChatIds: env.telegram?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, afterSplitAnswer: afterSplitAnswer.run })
 
   const tg = env.telegram
   if (tg) {
     bot = createBot({
       token: tg.token,
       allowedChatIds: tg.allowedChatIds,
-      lang: digestLang,
+      lang: live.lang,
       onPhoto: handlers.onPhoto,
       onConfirm: handlers.onConfirm,
       onChoice: handlers.onChoice,
@@ -103,7 +108,7 @@ async function main(): Promise<void> {
       onSplitCalendarAnswer: makeSplitCalendarActions({
         answer: splitCalendarAnswer.answer,
         send,
-        lang: digestLang,
+        lang: live.lang,
       }).onSplitCalendarAnswer,
       onStatus: handlers.onStatus,
       onOrders: handlers.onOrders,
@@ -128,10 +133,10 @@ async function main(): Promise<void> {
     // the MR and VR runs on the ticker are asked (a quietly recorded split holds them too); the owner is told; then a run that was skipped for a
     // split the calendar listed gets its orders.
     onRecorded: inOrder('[splits] what follows a recorded split failed:', [
-      makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt }),
+      makeIbSplitMerge({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt }),
       (split, ctx) => makeSplitHoldStart(dayDeps)(split, ctx),
-      makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang }),
-      makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: digestLang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) }),
+      makeSplitNotice({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang }),
+      makeIbAfterSplit({ repos, allowedChatIds: tg?.allowedChatIds ?? [], send, lang: live.lang, today: todayEt, fetchPreMarketPrice: (ticker, date) => fetchPreMarketPrice(ticker, date) }),
     ]),
   })
 
@@ -144,7 +149,7 @@ async function main(): Promise<void> {
     allowedChatIds: tg?.allowedChatIds ?? [],
     repos,
     params: () => DEFAULT_MR_PARAMS,
-    digestLang,
+    digestLang: live.lang,
     persistClose: (ticker, tradeDate, close, high) => repos.priceHistoryRepo.upsertClose({ ticker, tradeDate, close, high }),
     persistMissingCloses: (ticker, rows) => repos.priceHistoryRepo.insertMissingCloses(ticker, rows),
     latestStoredCloseDate: (ticker) => repos.priceHistoryRepo.latestDate(ticker),
@@ -167,7 +172,7 @@ async function main(): Promise<void> {
   dailyChanged = makeDailyChangedHook(dayDeps)
   splitCalendarAnswer.ready((tk, k) => answerRefusal(dayDeps, tk, k))
   afterSplitAnswer.ready(makeAfterSplitAnswer(dayDeps))
-  const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`))
+  const jobs = startJobs(dayDeps, (m) => console.log(`[jobs] ${m}`), live.refresh)
   // A start-up on a trading day between 04:30 and the cutoff runs the IB pass at once; HTTP is served meanwhile (the pass never rejects).
   // After it, whatever it answered or if it throws, the orders that changed while the server was down are sent again (neither should reject; a throw is logged).
   const logJob = (m: string): void => console.log(`[jobs] ${m}`)
@@ -184,7 +189,9 @@ async function main(): Promise<void> {
     password: env.appPassword,
     sessionSecret: env.sessionSecret,
     today: todayEt,
-    defaultSettings: { visionBaseUrl, visionModel, digestLang, defaultCostPpm: env.defaultCostPpm },
+    defaultSettings: { digestLang: live.lang, defaultCostPpm: env.defaultCostPpm },
+    live,
+    settingsSaved: live.refresh,
     triggerMorning: async () => JSON.stringify(await runMorningPipeline(dayDeps)),
     // one cache for the simulator and the price chart
     fetchDailyBars: makeCachedBarReader({ upstream: fetchDailyBarsAndSplits, recordSplits, repos, today: todayEt }),
@@ -240,7 +247,7 @@ async function main(): Promise<void> {
     server.stop()
     // A read still running when the database closes would lose its take-in (the row stays claimed for the next boot).
     try {
-      const limitMs = await limitWithin(async () => resolveVisionTimeoutMs((await repos.settingsRepo.getAll()).visionTimeoutSec))
+      const limitMs = await limitWithin(async () => (await live.vision()).timeoutMs)
       if (!(await drainReads(captureInflight, limitMs, (ms) => new Promise((done) => setTimeout(done, ms))))) {
         console.warn('[main] a screenshot read was still in flight at shutdown:', { inflight: captureInflight.count() })
       }

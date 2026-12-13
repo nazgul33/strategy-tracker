@@ -1,5 +1,6 @@
 import { Hono } from 'hono'
 import { DomainError } from '@st/core'
+import { langOf } from '@st/telegram/i18n'
 import type { HttpDeps } from '../app'
 import { IbNotFoundError } from '../../domain/ib/entry'
 import { ibNowOf } from '../../domain/ib/order-day'
@@ -48,7 +49,7 @@ export function ibSettingsRouter(deps: HttpDeps): Hono {
     }
     if (!saved) return c.json(NOT_FOUND, 404)
     if (reverseFrom !== 'now') return c.body(null, 204)
-    const sent = saved.honoured ? await sendChangedOrders(run, deps.defaultSettings.digestLang, { ...read, notify: httpNotify(deps) }, { onlyReplace: true }) : null
+    const sent = saved.honoured ? await sendChangedOrders(run, langOf(deps.defaultSettings.digestLang), { ...read, notify: httpNotify(deps) }, { onlyReplace: true }) : null
     return c.json(resendAnswer(sent))
   })
 

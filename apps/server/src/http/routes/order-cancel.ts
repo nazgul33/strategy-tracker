@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { DomainError } from '@st/core'
 import { formatUsd } from '@st/core/money'
-import { bucketNo, t as tgT } from '@st/telegram/i18n'
+import { langOf, bucketNo, t as tgT } from '@st/telegram/i18n'
 import { cancelOrder } from '../../domain/booking'
 import type { HttpDeps } from '../app'
 import { parseId } from '../params'
@@ -27,7 +27,7 @@ export function orderCancelRouter(deps: HttpDeps): Hono {
       if (code === 'order-not-open') return c.json({ error: 'order-not-open' }, 409)
       return c.json({ error: code ?? 'error' }, 422)
     }
-    const lang = deps.defaultSettings.digestLang
+    const lang = langOf(deps.defaultSettings.digestLang)
     const text = tgT('order-cancelled', lang, {
       kind: order.kind,
       bucket: bucketNo(order.bucketIdx),

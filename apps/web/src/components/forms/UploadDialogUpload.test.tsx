@@ -257,7 +257,7 @@ describe('UploadDialog uploading', () => {
 
   it('vision not configured points to Settings', async () => {
     await uploadOne({ status: 503, json: { error: 'vision-not-configured' } });
-    expect(container.textContent).toContain('Vision is not set up: set the vision base URL and model in Settings, then restart the server.');
+    expect(container.textContent).toContain('Vision is not set up: set the vision base URL and model in Settings, then upload the screenshot again.');
     expect(container.querySelector('a[href="#/settings"]')).not.toBeNull();
   });
 

@@ -6,6 +6,7 @@ import { makeCaptureRouting } from '../src/wire/capture-route'
 import { NO_ORDERS } from './capture-route-ib-fixture'
 import { form, png, post } from './http-captures-fixture'
 import { loginAs, makeDeps, makeFakes } from './http-fakes'
+import { staticVision } from './wire-capture-fakes'
 
 describe('POST /api/captures with the real routing and both strategies', () => {
   const TQ = (extra: Record<string, unknown> = {}) => ({ side: 'buy', ticker: 'TQQQ', shares: 3, price: '45.15', date: '2026-11-10', ...extra })
@@ -20,8 +21,7 @@ describe('POST /api/captures with the real routing and both strategies', () => {
       ...makeDeps(f),
       routeCapture: makeCaptureRouting({
         repos: f.repos,
-        vision: { baseUrl: 'http://x', baseUrlSource: 'env', model: 'm', modelSource: 'env' },
-        getVisionApiKey: async () => ({ key: 'k', source: 'env' }),
+        getVision: staticVision({ baseUrl: 'http://x', model: 'm', apiKey: 'k' }),
         today: () => '2026-11-10',
         fetchImpl: visionOf([TQ(), TQ({ shares: 5 })]),
       }),

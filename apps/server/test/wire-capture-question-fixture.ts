@@ -2,12 +2,12 @@ import { spyOn } from 'bun:test';
 import type { RawFill } from '@st/ingest';
 import { defaultIbSettings } from '@st/strategies/infinite-buying';
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing';
-import type { Lang } from '@st/telegram/i18n';
+import type { LangSource } from '@st/telegram/i18n';
 import { makeCaptureHandlers } from '../src/wire/capture';
 import { makeInlineLane } from '../src/wire/capture-lane';
 import type { Lane } from '../src/wire/capture-lane';
 import { makeCaptureInflight } from '../src/wire/capture-inflight';
-import { PNG_B64, activeRun, makeCaptureFakes } from './wire-capture-fakes';
+import { PNG_B64, activeRun, makeCaptureFakes, staticVision } from './wire-capture-fakes';
 
 export const visionOf = (fills: object[]) =>
   (async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills }) } }] }) })) as unknown as typeof fetch;
@@ -52,7 +52,7 @@ export const tick = async (until: () => boolean): Promise<void> => {
   if (!until()) throw new Error('the awaited state never came');
 };
 
-export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fetchImpl?: typeof fetch; vrTicker?: string; ib?: boolean; visionTimeoutMs?: number; chats?: string[]; lane?: Lane | null } = {}) {
+export async function asker(o: { vr?: boolean; fills?: object[]; lang?: LangSource; fetchImpl?: typeof fetch; vrTicker?: string; ib?: boolean; visionTimeoutMs?: number; chats?: string[]; lane?: Lane | null } = {}) {
   const clock = { now: new Date('2026-11-10T15:00:00Z') };
   let today = '2026-11-10';
   const runs = [activeRun(1, 'TQQQ')];
@@ -87,9 +87,7 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fe
       return () => { typing.stopped++; typing.fns.splice(typing.fns.indexOf(fn), 1); };
     },
     repos: fakes.repos,
-    vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'env' },
-    getVisionApiKey: async () => ({ key: 'k', source: 'env' as const }),
-    getVisionTimeoutMs: o.visionTimeoutMs === undefined ? undefined : async () => o.visionTimeoutMs!,
+    getVision: staticVision({ apiKey: 'k', ...(o.visionTimeoutMs === undefined ? {} : { timeoutMs: o.visionTimeoutMs }) }),
     today: () => today,
     now: () => clock.now,
     lang: o.lang,

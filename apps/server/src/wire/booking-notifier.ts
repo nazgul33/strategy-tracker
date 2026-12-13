@@ -1,6 +1,6 @@
 import { formatUsd } from '@st/core'
-import { bucketNo, t } from '@st/telegram/i18n'
-import type { Lang } from '@st/telegram/i18n'
+import { bucketNo, langOf, t } from '@st/telegram/i18n'
+import type { Lang, LangSource } from '@st/telegram/i18n'
 import type { BookingNotifier } from '../domain/booking'
 import { absDiff, type SellAttribution, type SellLeg } from '../domain/sell-match'
 import { broadcastNotice } from './broadcast'
@@ -12,7 +12,7 @@ export interface BookingNotifierDeps {
   }
   allowedChatIds: string[]
   send: (chatId: string, text: string) => Promise<void>
-  lang: Lang
+  lang: LangSource
 }
 
 type Notice = 'sell-attributed' | 'sibling-cancelled' | 'buy-removed'
@@ -25,13 +25,13 @@ export function makeBookingNotifier(deps: BookingNotifierDeps): BookingNotifier 
 
   // A price leg's words follow the rule that decided: the screenshot's order values (not the fill price) are
   // what an order-price or ordered-shares pick was made on, so the leg shows its distance from the order price, or (ordered-shares) its limit and share count.
-  const legText = (leg: SellLeg, a: SellAttribution): string => {
+  const legText = (leg: SellLeg, a: SellAttribution, lang: Lang): string => {
     const byShares = a.rule === 'ordered-shares'
-    if (leg.kind === 'market_sell') return t(byShares ? 'sell-attributed-alt-market-shares' : 'sell-attributed-alt-market', deps.lang, { bucket: bucketNo(leg.bucketIdx), leg: t('leg-market_sell', deps.lang), legShares: leg.shares })
-    const p = { bucket: bucketNo(leg.bucketIdx), leg: t(`leg-${leg.kind}`, deps.lang), limit: formatUsd(leg.limitPrice), legShares: leg.shares }
-    if (a.rule === 'order-price' && a.order?.price != null) return t('sell-attributed-alt-order-price', deps.lang, { ...p, distance: formatUsd(absDiff(leg.limitPrice, a.order.price)) })
-    if (a.rule === 'ordered-shares') return t('sell-attributed-alt-limit', deps.lang, p)
-    return t('sell-attributed-alt', deps.lang, { ...p, distance: formatUsd(leg.distance) })
+    if (leg.kind === 'market_sell') return t(byShares ? 'sell-attributed-alt-market-shares' : 'sell-attributed-alt-market', lang, { bucket: bucketNo(leg.bucketIdx), leg: t('leg-market_sell', lang), legShares: leg.shares })
+    const p = { bucket: bucketNo(leg.bucketIdx), leg: t(`leg-${leg.kind}`, lang), limit: formatUsd(leg.limitPrice), legShares: leg.shares }
+    if (a.rule === 'order-price' && a.order?.price != null) return t('sell-attributed-alt-order-price', lang, { ...p, distance: formatUsd(absDiff(leg.limitPrice, a.order.price)) })
+    if (a.rule === 'ordered-shares') return t('sell-attributed-alt-limit', lang, p)
+    return t('sell-attributed-alt', lang, { ...p, distance: formatUsd(leg.distance) })
   }
 
   async function runParams(runId: number): Promise<{ id: number; ticker: string }> {
@@ -47,27 +47,30 @@ export function makeBookingNotifier(deps: BookingNotifierDeps): BookingNotifier 
 
   return {
     siblingCancelled: async (runId, order) => {
-      const params = { ...(await runParams(runId)), bucket: bucketNo(order.bucketIdx), leg: t(`leg-${order.kind}`, deps.lang) }
+      const lang = langOf(deps.lang)
+      const params = { ...(await runParams(runId)), bucket: bucketNo(order.bucketIdx), leg: t(`leg-${order.kind}`, lang) }
       const text = order.kind === 'market_sell'
-        ? t('sibling-cancelled-market', deps.lang, params)
-        : t('sibling-cancelled', deps.lang, { ...params, limit: formatUsd(order.limitPrice) })
+        ? t('sibling-cancelled-market', lang, params)
+        : t('sibling-cancelled', lang, { ...params, limit: formatUsd(order.limitPrice) })
       await broadcastNotice(delivery, runId, text, log('sibling-cancelled', order.id))
     },
     buyRemoved: async (runId, order) => {
-      const params = { ...(await runParams(runId)), bucket: bucketNo(order.bucketIdx), leg: t(`leg-${order.kind}`, deps.lang) }
+      const lang = langOf(deps.lang)
+      const params = { ...(await runParams(runId)), bucket: bucketNo(order.bucketIdx), leg: t(`leg-${order.kind}`, lang) }
       const text = order.kind === 'market_sell'
-        ? t('buy-removed-cancelled-market', deps.lang, params)
-        : t('buy-removed-cancelled', deps.lang, { ...params, limit: formatUsd(order.limitPrice) })
+        ? t('buy-removed-cancelled-market', lang, params)
+        : t('buy-removed-cancelled', lang, { ...params, limit: formatUsd(order.limitPrice) })
       await broadcastNotice(delivery, runId, text, log('buy-removed', order.id))
     },
     sellAttributed: async (runId, attribution) => {
-      const text = t('sell-attributed', deps.lang, {
+      const lang = langOf(deps.lang)
+      const text = t('sell-attributed', lang, {
         ...(await runParams(runId)),
         shares: attribution.shares,
         price: formatUsd(attribution.price),
-        chosen: legText(attribution.chosen, attribution),
-        alts: attribution.alternatives.map((l) => legText(l, attribution)).join('; '),
-        why: t(`sell-attributed-why-${attribution.rule}`, deps.lang, {
+        chosen: legText(attribution.chosen, attribution, lang),
+        alts: attribution.alternatives.map((l) => legText(l, attribution, lang)).join('; '),
+        why: t(`sell-attributed-why-${attribution.rule}`, lang, {
           shares: attribution.shares,
           orderPrice: attribution.order?.price != null ? formatUsd(attribution.order.price) : '',
           orderedShares: attribution.order?.shares ?? '',

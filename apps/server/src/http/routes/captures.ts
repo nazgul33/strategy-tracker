@@ -48,9 +48,6 @@ async function parseUpload(req: { formData(): Promise<FormData> }): Promise<Pars
 export function capturesRouter(deps: HttpDeps): Hono {
   const r = new Hono()
   r.post('/captures', async (c) => {
-    if (!deps.defaultSettings.visionBaseUrl || !deps.defaultSettings.visionModel) {
-      return c.json({ error: 'vision-not-configured' }, 503)
-    }
     if (declaredTooLarge(c.req.header('content-length'))) return c.json({ error: 'image-too-large' }, 413)
     const upload = await parseUpload(c.req)
     if (!upload) return c.json({ error: 'invalid-body' }, 400)
@@ -72,6 +69,7 @@ export function capturesRouter(deps: HttpDeps): Hono {
       return c.json({ error: 'capture-failed' }, 500)
     }
     if (events[0]?.type === 'unknown-run') return c.json({ error: 'no-run' }, 404)
+    if (events[0]?.type === 'vision-not-configured') return c.json({ error: 'vision-not-configured' }, 503)
     return c.json(jsonBig({ events }))
   })
   return r

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { makeCaptureRouting } from '../src/wire/capture-route'
 import { SHUTDOWN_WAIT_CAP_MS, drainReads, limitWithin, makeCaptureInflight } from '../src/wire/capture-inflight'
-import { PNG_B64, activeRun, makeCaptureFakes, visionFetch } from './wire-capture-fakes'
+import { PNG_B64, activeRun, makeCaptureFakes, visionFetch, staticVision } from './wire-capture-fakes'
 
 // A sleep that moves a fake clock instead of waiting; `after` runs once the clock has moved.
 function clock(after: (elapsed: number) => void = () => {}) {
@@ -62,8 +62,7 @@ describe('the capture route counts a screenshot while it is read and taken in', 
     const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
     const route = makeCaptureRouting({
       repos: fakes.repos,
-      vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'settings' },
-      getVisionApiKey: async () => ({ key: 'k', source: 'settings' }),
+      getVision: staticVision({ modelSource: 'settings', apiKey: 'k', apiKeySource: 'settings' }),
       today: () => '2026-11-10',
       fetchImpl,
       inflight,
@@ -86,8 +85,7 @@ describe('the capture route counts a screenshot while it is read and taken in', 
     const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
     const route = makeCaptureRouting({
       repos: fakes.repos,
-      vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'settings' },
-      getVisionApiKey: async () => { throw new Error('settings down') },
+      getVision: async () => { throw new Error('settings down') },
       today: () => '2026-11-10',
       fetchImpl: visionFetch as unknown as typeof fetch,
       inflight,
