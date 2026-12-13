@@ -130,7 +130,7 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
   // Ingest stores the screenshot and a resolution archives it; these tests do not inspect either.
   const captureImageRepo = { async insertIgnore(_row: CaptureImageInsert) { return true }, async getBytes(_captureId: number) { return null }, async isKept(_captureId: number) { return false }, async setKeep(_captureId: number) {}, async deleteFor(_captureId: number) {}, async isSample(_captureId: number) { return false }, async discard(_captureId: number) { return 'not-found' as const }, async listKept(_strategy: PendingStrategy, _limit: number) { return [] } };
   const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs], records });
-  const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] });
+  const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs], records });
   const choiceFakes = makeChoiceFakes(opts.now);
   const { priceSplitRepo } = makePriceSplitFake([], undefined, ibFakes.closeIn);
   // No close is stored in these tests; `/status` reads the list with an IB run's parts.

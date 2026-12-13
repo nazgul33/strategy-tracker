@@ -1,6 +1,7 @@
 import type { ISODate } from '@st/core'
 import type { VrCashKind, VrFormula, VrSettings } from '@st/strategies/value-rebalancing'
 import type { RunStatus } from '../repo-types'
+import type { DecisionRecord, IntakeReads } from '../vision-records-types'
 import type { VrMarkKind } from './capture-match'
 
 export interface SharedRunRow { id: number; strategyKey: string; ticker: string; name: string; costPpm: number; status: RunStatus; createdAt: string }
@@ -111,7 +112,8 @@ export class VrPendingChangedError extends Error {
     this.name = 'VrPendingChangedError'
   }
 }
-export interface VrConfirmReplacing { runId: number; rowIds: number[]; deleteFillIds: number[]; fills: NewVrFill[] }
+/** `records`: the record of each row of `rowIds`, in that order (a row with no read has a null decision); written in the same transaction. One per row, else the replace is refused. */
+export interface VrConfirmReplacing { runId: number; rowIds: number[]; deleteFillIds: number[]; fills: NewVrFill[]; records: DecisionRecord[] }
 /** The most rows `listRejected` answers. */
 export const VR_REJECTED_LIMIT = 50
 export interface VrPendingRepo {
@@ -119,18 +121,26 @@ export interface VrPendingRepo {
   listForRun(runId: number, status?: VrPendingStatus): Promise<VrPendingRow[]>
   get(runId: number, id: number): Promise<VrPendingRow | null>
   insertMany(rows: NewVrPending[]): Promise<number[]>
-  /** One transaction: the waiting rows, then the shown records (a record with `pendingIndex` points at `rows[pendingIndex]`); the ids of the rows. An index outside `rows` throws and writes nothing. */
-  insertCapture(rows: NewVrPending[], shown: VrCaptureShown[]): Promise<number[]>
+  /**
+   * One transaction: the waiting rows, then the shown records (a record with `pendingIndex` points at `rows[pendingIndex]`), then `reads` (the read of
+   * the i-th row linked to its new id, the others as they are); the ids of the rows. An index outside `rows` throws and writes nothing.
+   */
+  insertCapture(rows: NewVrPending[], shown: VrCaptureShown[], reads?: IntakeReads): Promise<number[]>
   /** Only a row still pending; false otherwise. */
   update(runId: number, id: number, patch: VrPendingPatch): Promise<boolean>
-  /** One transaction: mark the row confirmed if still pending, then insert the fill. The fill id, or null (nothing written) when the row was not pending. */
-  confirm(runId: number, id: number, fill: NewVrFill): Promise<number | null>
+  /**
+   * One transaction: mark the row confirmed if still pending, then insert the fill and write `record` (the decision of the row's read and the keep flag of
+   * its image). The fill id, or null (nothing written) when the row was not pending; a record that cannot be written leaves the row pending.
+   */
+  confirm(runId: number, id: number, fill: NewVrFill, record: DecisionRecord): Promise<number | null>
   /** One transaction: mark every row confirmed, delete the fills `deleteFillIds` names (of this run only), insert the fills; the ids of the inserted fills, in order. VrPendingChangedError (nothing written) when a row is not pending or a fill is gone. */
   confirmReplacing(input: VrConfirmReplacing): Promise<number[]>
-  /** Only a row still pending. */
-  reject(runId: number, id: number): Promise<boolean>
+  /** Only a row still pending; the flip and `record` are one transaction. */
+  reject(runId: number, id: number, record: DecisionRecord): Promise<boolean>
   /** Only a row still rejected, back to pending (a guarded update: its stored mark stays); false otherwise. */
   restore(runId: number, id: number): Promise<boolean>
+  /** One transaction: the waiting row, and the set-aside read `readId` turned into a `row` read of it. The new row's id. */
+  bringBack(row: NewVrPending, readId: number): Promise<number>
   /** The run's rejected rows, newest date first then newest id, at most `VR_REJECTED_LIMIT`; only rows dated on or after `sinceDate`, or taken in (`created_at`, UTC) on or after its start, when given. */
   listRejected(runId: number, sinceDate: ISODate | null): Promise<VrPendingRow[]>
   countPending(runId: number): Promise<number>

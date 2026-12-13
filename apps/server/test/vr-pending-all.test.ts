@@ -4,6 +4,7 @@ import { confirmAllVrPending, confirmVrPending, previewVrConfirmAll } from '../s
 import { SPLIT_HOLD_FROM } from '../src/domain/run-split-types'
 import { seedCycle, seedFill } from './vr-http-fixture'
 import { code, setup } from './vr-pending-fixture'
+import { NO_RECORD } from './decision-fakes'
 
 type T = Awaited<ReturnType<typeof setup>>
 
@@ -130,7 +131,7 @@ describe('confirmAllVrPending: replace by day and side', () => {
     await seedCycle(t.s, t.id)
     await t.seed({ captureId: 7, shares: 3 })
     const rejected = await t.seed({ captureId: 8, shares: 6, price: 436_600n }, false)
-    await t.s.f.repos.vrPendingRepo.reject(t.id, rejected)
+    await t.s.f.repos.vrPendingRepo.reject(t.id, rejected, NO_RECORD)
     expect(await press(t)).toEqual({ confirmed: 1, replaced: 0, ...ZEROS })
     expect(t.s.f.vr.fills.map((f) => f.shares)).toEqual([3])
   })
@@ -271,7 +272,7 @@ describe('confirmAllVrPending: refusals', () => {
     // The row is rejected between the plan's read and the write: the transaction finds it taken.
     t.s.f.repos.vrPendingRepo.listForRun = async (...args) => {
       const rows = await real(...args)
-      await t.s.f.repos.vrPendingRepo.reject(t.id, a)
+      await t.s.f.repos.vrPendingRepo.reject(t.id, a, NO_RECORD)
       t.s.f.repos.vrPendingRepo.listForRun = real
       return rows
     }

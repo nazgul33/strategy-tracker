@@ -6,7 +6,7 @@ import type { PoolBucketRepo } from '../domain/pool-edit'
 import type { OHLCBar } from '@st/market-data'
 import type { BarSize } from '@st/market-data/intraday'
 import type { CollectOutcome, CollectRange } from '../market/price-bars'
-import type { CaptureReadRepo, VisionDecisionRepo } from '../domain/vision-records-types'
+import type { CaptureReadRepo, VisionCallRepo, VisionDecisionRepo } from '../domain/vision-records-types'
 import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, PriceBarRepo, PriceSplitPendingRepo, PriceSplitRepo, RunRepo, RunSplitRepo, SplitCalendarRepo } from '../domain/repo-types'
 import type { IbRepos } from '../domain/ib/repo-types'
 import type { SharedRunRepo, VrRepos } from '../domain/vr/repo-types'
@@ -52,6 +52,7 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
     keptIds(captureIds: number[]): Promise<Set<number>>
   }
   captureReadRepo: CaptureReadRepo
+  visionCallRepo: VisionCallRepo
   visionDecisionRepo: VisionDecisionRepo
   simRepo: SimRepoSurface
   ibSimRepo: IbSimRepo

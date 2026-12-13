@@ -32,3 +32,8 @@ export async function writeDecisions(decisions: NewVisionDecision[] | undefined,
   if (decisions === undefined || records === undefined) return
   for (const d of decisions) await records.visionDecisionRepo.insert(NO_TX, d)
 }
+
+/** The record of a decision with no read and no keep: what a caller with nothing to record gives the VR pending repository. */
+export const NO_RECORD: DecisionRecord = { decision: null, keepCaptureId: null }
+/** One `NO_RECORD` per row of a replace. */
+export const noRecords = (rowIds: readonly unknown[]): DecisionRecord[] => rowIds.map(() => NO_RECORD)

@@ -6,6 +6,7 @@ import { elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
+import { DONT_KEEP } from '../../testing/keepPrompt';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { VR_PENDING } from '../../testing/vr';
 
@@ -182,6 +183,7 @@ describe('VrPendingPanel', () => {
     list.json = VR_PENDING.filter((r) => r.id !== 31);
     const before = gets;
     await h.clickId('vrPendingReject-31');
+    await h.click(DONT_KEEP); // the reject asks whether to keep the screenshot
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({ method: 'POST', url: '/api/vr/runs/5/pending/31/reject', body: {} });
     expect(gets).toBe(before + 1);

@@ -157,6 +157,7 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
       if (dup) return { inserted: false }
       const id = captureSeq++
       captures.push({ id, ...c })
+      recs.captureRuns.set(id, c.runId)
       return { inserted: true, id }
     },
   }

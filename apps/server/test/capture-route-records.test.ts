@@ -112,14 +112,14 @@ describe('the record of a vision call', () => {
     expect(r.records.reads.map((x) => [x.position, x.disposition, x.pendingStrategy])).toEqual([[0, 'row', 'ib'], [1, 'row', 'ib']])
   })
 
-  test('a VR screenshot is still taken in: its call is recorded and its capture linked (VR writes no reads yet)', async () => {
+  test('a VR screenshot is taken in: its call is recorded, its capture linked and its fill read as a row', async () => {
     const r = routing({ fetchImpl: visionOf([TQ()]) })
     await r.vrRun()
     await r.run('vr')
     expect(r.events[0]).toMatchObject({ type: 'vr-outcome', outcome: { waiting: 1 } })
     expect(r.records.calls).toMatchObject([{ outcome: 'ok', strategy: 'vr', fills: 1 }])
     expect(r.captures[0]!.visionCallId).toBe(1)
-    expect(r.records.reads).toEqual([])
+    expect(r.records.reads).toMatchObject([{ visionCallId: 1, disposition: 'row', pendingStrategy: 'vr', ticker: 'TQQQ' }])
   })
 })
 

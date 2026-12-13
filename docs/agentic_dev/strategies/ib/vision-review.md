@@ -1,7 +1,7 @@
 # IB: Vision review records, kept screenshots and the keep question
 Scope: what a waiting IB row remembers of the read, the decision each confirm or reject writes, when a screenshot is kept or deleted, IB's use of the shared Vision review routes and page, and the keep question on the Pending tab.
 Read with: [capture.md](capture.md), [pending.md](pending.md), [the shared page](../../shared/vision-review.md), [the shared decision writer](../../shared/vision-records.md#one-decision-writer).
-Main code: `apps/server/src/domain/ib/pending-review.ts`, `apps/server/src/domain/ib/pending.ts`, `apps/server/src/db/repos-ib-pending.ts`, `apps/server/src/db/repos-vision.ts`, `apps/web/src/components/ib/useKeepAsk.ts`, `apps/web/src/visionreviewsources.ts`
+Main code: `apps/server/src/domain/ib/pending-review.ts`, `apps/server/src/domain/ib/pending.ts`, `apps/server/src/db/repos-ib-pending.ts`, `apps/server/src/db/repos-vision.ts`, `apps/web/src/components/pending/useKeepAsk.ts`, `apps/web/src/visionreviewsources.ts`
 
 The Vision review page and its entry are shared with mean reversion: see [vision-review.md](../../shared/vision-review.md#one-page-given-a-strategys-source). This file holds IB's own rules and IB's use of the page.
 
@@ -57,8 +57,8 @@ On the Pending tab (`apps/web/src/components/ib/IbPendingRows.tsx` with `apps/we
 - The confirm sends [`seen`](web-pending.md#confirm-reject-and-confirm-all-on-the-web) from the row as it was when the button was pressed, before the question. `ibApi.confirmPending(id, row, keepImage)` in `apps/web/src/api.ib.ts` (a fourth argument carries the cycle-end acceptance) adds `keepImage` only when true; `rejectPending` does the same.
 - While a question is open no row action, Edit or Confirm all starts (`ask`, the edit handler and the Confirm all button check `asking`).
 
-The question's state and guards (`keepAsk`, `asking`, `ask`, `closeAsk`, `choose`) are the hook `useKeepAsk`; `ask` also does nothing while a row action runs (`acting`).
-- Code: `apps/web/src/components/ib/useKeepAsk.ts` (`useKeepAsk`), `apps/web/src/components/ib/IbPendingRows.tsx` (`IbPendingRows`), `apps/web/src/components/forms/KeepImagePrompt.tsx` (`KeepImagePrompt`), `apps/web/src/api.ib.ts` (`confirmPending`, `rejectPending`)
+The question's state and guards (`keepAsk`, `asking`, `ask`, `closeAsk`, `choose`) are the shared hook `useKeepAsk` (`apps/web/src/components/pending/useKeepAsk.ts`, generic over a row with `hasImage`, `imageKept` and `edited`; VR's Pending tab uses it too); `ask` also does nothing while a row action runs (`acting`).
+- Code: `apps/web/src/components/pending/useKeepAsk.ts` (`useKeepAsk`), `apps/web/src/components/ib/IbPendingRows.tsx` (`IbPendingRows`), `apps/web/src/components/forms/KeepImagePrompt.tsx` (`KeepImagePrompt`), `apps/web/src/api.ib.ts` (`confirmPending`, `rejectPending`)
 - Tests: `apps/web/src/components/ib/IbPendingRowsKeep.test.tsx`, `apps/web/src/components/ib/IbPendingRowsKeepHeld.test.tsx`, `apps/web/src/components/ib/IbPendingRowsKeepKept.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-01-ib-vision-review-design.md` ("How it works": "The prompt")
 

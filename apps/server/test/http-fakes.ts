@@ -82,7 +82,7 @@ export function makeFakes() {
   const cal = makeSplitCalendarFake()
   const runSplits = makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, ledger))
   const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs], images: captureImages, calendar: cal, records })
-  const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] })
+  const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs], images: captureImages, records })
   const choiceFakes = makeChoiceFakes()
   const bars = makePriceBarFakes()
   const { priceBarRepo } = bars

@@ -111,7 +111,7 @@ function vrOutcomeLines(e: Extract<CaptureEventDto, { type: 'vr-outcome' }>, t: 
   const params = { ticker: e.ticker, id: e.runId };
   const pendingTab = `#/vr/${e.runId}?tab=pending`;
   if (e.outcome === 'duplicate') return [line('info', 0, t('upload.vrDuplicate', params), pendingTab)];
-  const { waiting, dropped, possibleDuplicates, droppedFills = [] } = e.outcome;
+  const { waiting, dropped, possibleDuplicates, droppedFills = [], setAside = 0 } = e.outcome;
   const lines =
     waiting > 0
       ? [line('ok', 0, t('upload.vrHead', { ...params, count: waiting }), pendingTab)]
@@ -121,6 +121,7 @@ function vrOutcomeLines(e: Extract<CaptureEventDto, { type: 'vr-outcome' }>, t: 
     for (const f of droppedFills.slice(0, VR_DROPPED_LISTED)) lines.push(line('info', 2, droppedFillText(f, t)));
     if (droppedFills.length > VR_DROPPED_LISTED) lines.push(line('info', 2, t('upload.vrDroppedMore', { count: droppedFills.length - VR_DROPPED_LISTED })));
   }
+  if (setAside > 0) lines.push(line('info', 1, t('upload.vrSetAside', { count: setAside }), pendingTab));
   if (possibleDuplicates > 0) lines.push(line('warn', 1, t('upload.vrPossibleDuplicates', { count: possibleDuplicates })));
   return lines;
 }

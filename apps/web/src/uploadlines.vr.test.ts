@@ -95,6 +95,25 @@ test('ko: the named lines read in Korean with no placeholder left', () => {
   for (const l of lines) expect(l.text).not.toContain('{');
 });
 
+test('guess drops that were set aside: a line after the dropped fills that points at the Pending tab', () => {
+  const lines = captureEventLines(vr({ waiting: 1, dropped: 3, possibleDuplicates: 1, droppedFills: named(2), setAside: 2 }), en);
+  expect(lines.map((l) => [l.tone, l.depth, l.text, l.href])).toEqual([
+    ['ok', 0, 'TQQQ → VR run #5: 1 waiting on its Pending tab', '#/vr/5?tab=pending'],
+    ['info', 1, '3 not added again (already booked, waiting or rejected on this run, or repeated in this screenshot).', undefined],
+    ['info', 2, 'Buy 1 @ $44.39 on 2026-11-09 (order price $44.39): taken as the same as a booked fill.', undefined],
+    ['info', 2, 'Sell 2 @ $44.39 on 2026-11-09: taken as the same as a waiting row.', undefined],
+    ['info', 1, '2 set aside until the cycle ends: bring one back on the Pending tab if it is new.', '#/vr/5?tab=pending'],
+    ['warn', 1, 'Possible duplicates marked: 1 — compare before confirming.', undefined],
+  ]);
+  expect(captureEventLines(counts(1, 0, 0), en).some((l) => l.text.includes('set aside'))).toBe(false);
+});
+
+test('ko: the set-aside line reads in Korean with no placeholder left', () => {
+  const line = captureEventLines(vr({ waiting: 0, dropped: 2, possibleDuplicates: 0, setAside: 2 }), ko).find((l) => l.text.includes('보류'));
+  expect(line?.text).toBeDefined();
+  expect(line!.text).not.toContain('{');
+});
+
 test('uploadItemLines keeps the order of a pin-skipped followed by a vr-outcome', () => {
   const lines = uploadItemLines({ events: [{ type: 'pin-skipped', runId: 5, tickers: ['SOXL'] }, counts(3, 0, 0)] }, en);
   expect(lines).toHaveLength(2);

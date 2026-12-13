@@ -101,12 +101,16 @@ export type VisionDecisionRow = Omit<NewVisionDecision, 'final'> & { id: number;
 export interface VisionCallRepo {
   insert(c: NewVisionCall): Promise<number>
   insert(tx: RecordTx, c: NewVisionCall): Promise<number>
+  /** One call by id, null when there is none. */
+  get(id: number): Promise<VisionCallRow | null>
 }
 
 export interface CaptureReadRepo {
   /** The new ids in the order given; none for an empty list. A second read of one (strategy, pending id) pair throws. Without a transaction, the batch is one of its own. */
   insertMany(tx: RecordTx, reads: NewCaptureRead[]): Promise<number[]>
   insertMany(reads: NewCaptureRead[]): Promise<number[]>
+  /** One read by id, null when there is none. */
+  get(id: number): Promise<CaptureReadRow | null>
   /** The read of each waiting row (by pending id), when it has one. */
   forPending(strategy: PendingStrategy, ids: number[]): Promise<Map<number, CaptureReadRow>>
   /** Ascending id. */

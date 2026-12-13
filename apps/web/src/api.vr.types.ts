@@ -175,6 +175,10 @@ export interface VrPendingDto {
   /** What the mark cites; null without a mark. A row stored before kinds were kept has a null kind, day, shares and order price (the old text is shown). */
   dupOf: VrDupOfDto | null;
   hasImage: boolean;
+  /** The screenshot is kept for review: a kept screenshot stays kept whatever a decision answers, so nothing is asked. */
+  imageKept: boolean;
+  /** The owner changed side, shares, price, date, fee or order price from what the screenshot read (false for a row with no read). */
+  edited: boolean;
   /** The booked fill this row updates (more of the same order executed); a single Confirm replaces it. null when it updates none. */
   updatesFill: { id: number; shares: number } | null;
   createdAt: string;
@@ -191,6 +195,31 @@ export interface VrRejectedDto {
   filledOn: string;
   dateRead: boolean;
   createdAt: string;
+}
+
+/** What a set-aside read was taken as the same as: the kind of entry, its day, shares, price and order price (myriadth strings; null where unknown). */
+export interface VrSetAsideMatchDto {
+  kind: 'booked' | 'waiting' | 'rejected' | 'twin' | 'near-day' | 'impossible';
+  day: string | null;
+  shares: number | null;
+  price: string | null;
+  orderPrice: string | null;
+}
+
+/** A fill of a screenshot that was taken as the same as an entry the run has and not added: listed until `setAsideUntil`, and can be brought back as a waiting row. */
+export interface VrSetAsideDto {
+  readId: number;
+  captureId: number;
+  side: VrSide;
+  shares: number;
+  price: string;
+  fee: number | null;
+  /** null: the screenshot showed no date (a row brought back takes the reading day). */
+  filledOn: string | null;
+  orderPrice: string | null;
+  setAsideUntil: string;
+  hasImage: boolean;
+  matched: VrSetAsideMatchDto | null;
 }
 
 /** USD strings, as VrFillInput; a blank or missing fee leaves it to the server at confirm. */

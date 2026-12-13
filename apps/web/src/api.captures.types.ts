@@ -23,8 +23,8 @@ export interface VrDroppedFillDto {
   kind: 'booked' | 'waiting' | 'rejected';
 }
 
-/** `dropped` counts every fill not added again; `droppedFills` names the heuristic ones and is absent when there are none. */
-export type VrCaptureOutcomeDto = 'duplicate' | { waiting: number; dropped: number; possibleDuplicates: number; droppedFills?: VrDroppedFillDto[] };
+/** `dropped` counts every fill not added again; `droppedFills` names the heuristic ones and is absent when there are none; `setAside` counts the guess drops stored as listed set-aside reads (absent when none). */
+export type VrCaptureOutcomeDto = 'duplicate' | { waiting: number; dropped: number; possibleDuplicates: number; droppedFills?: VrDroppedFillDto[]; setAside?: number };
 
 /** IB take-in (apps/server/src/domain/ib/capture.ts): the VR counts plus how many of the waiting rows carry each label. */
 export type IbCaptureOutcomeDto =

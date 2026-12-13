@@ -18,7 +18,7 @@ import { IbPendingRowTable } from './IbPendingRowTable';
 import { groupPendingByDay, leftByConfirmAll, orderLineText, settlesDay, unmatchedFilled } from './ibPendingRowText';
 import { resentText } from './ibText';
 import { useIbPendingActions } from './useIbPendingActions';
-import { useKeepAsk } from './useKeepAsk';
+import { useKeepAsk } from '../pending/useKeepAsk';
 
 export interface IbPendingRowsProps {
   runId: number;

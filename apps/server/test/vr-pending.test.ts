@@ -5,6 +5,7 @@ import { confirmAllVrPending, confirmVrPending, editVrPending, listVrRejected, r
 import type { NewVrPending } from '../src/domain/vr/repo-types'
 import { newVrRun, seedCycle, seedFill } from './vr-http-fixture'
 import { TODAY, code, setup } from './vr-pending-fixture'
+import { NO_RECORD } from './decision-fakes'
 
 describe('confirmVrPending', () => {
   test('books a capture fill with the computed fee, confirms the row and returns the fill id', async () => {
@@ -229,7 +230,7 @@ describe('restoreVrPending and listVrRejected', () => {
     expect(await t.status(done)).toBe('confirmed')
     const other = await newVrRun(t.s, { name: 'other' })
     const [foreign] = await t.s.f.repos.vrPendingRepo.insertMany([{ runId: other, captureId: 9, side: 'buy', shares: 1, price: 1n, fee: 0, filledOn: TODAY, dateRead: true, dupPrice: null, orderPrice: null }])
-    await t.s.f.repos.vrPendingRepo.reject(other, foreign!)
+    await t.s.f.repos.vrPendingRepo.reject(other, foreign!, NO_RECORD)
     expect(await code(restoreVrPending(t.run, foreign!, t.deps))).toBeInstanceOf(VrNotFoundError)
   })
 
@@ -266,7 +267,7 @@ describe('restoreVrPending and listVrRejected', () => {
 
   test('with no cycle the list stops at 50 rows', async () => {
     const t = await setup()
-    for (let i = 0; i < 52; i++) await t.s.f.repos.vrPendingRepo.reject(t.id, await t.seed({ captureId: 100 + i }, false))
+    for (let i = 0; i < 52; i++) await t.s.f.repos.vrPendingRepo.reject(t.id, await t.seed({ captureId: 100 + i }, false), NO_RECORD)
     const list = await listVrRejected(t.run, t.deps)
     expect(list).toHaveLength(50)
     expect(list[0]!.id).toBeGreaterThan(list[49]!.id)

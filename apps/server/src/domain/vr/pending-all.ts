@@ -4,7 +4,9 @@ import { checkVrFillSet } from './booking'
 import { requireOpenVrRunNow } from './closed'
 import { leavesWaiting, loadShownMarks } from './pending-dups'
 import { planVrConfirmAll, type VrConfirmAllPlan } from './pending-plan'
-import { dropImageIfDone, pendingViews, rowPatch, type VrPendingDeps, type VrPendingView } from './pending-support'
+import { vrDecisionOf } from './pending-review'
+import { dropVrImageIfDone, pendingViews, rowPatch, type VrPendingDeps, type VrPendingView } from './pending-support'
+import type { DecisionRecord } from '../vision-records-types'
 import { VR_SHOWN_FROM, VrPendingChangedError, type NewVrFill, type VrRepos, type VrRunRow } from './repo-types'
 import { fillView, type VrFillView } from './view'
 
@@ -70,13 +72,16 @@ export function confirmAllVrPending(run: VrRunRow, deps: VrConfirmAllDeps, seen:
     const add: NewVrFill[] = patches.map((p) => ({ runId: fresh.id, ...p }))
     // Buys go in first, so a same-day buy and sell of one press get the ids in the order the day was traded.
     add.sort((a, b) => (a.side === b.side ? 0 : a.side === 'buy' ? -1 : 1))
+    // Every row's decision is written in the press's transaction, in the order of `rowIds`; a press never keeps a screenshot.
+    const reads = await deps.repos.captureReadRepo.forPending('vr', plan.book.map((r) => r.id))
+    const records = plan.book.map((r, i): DecisionRecord => ({ decision: vrDecisionOf(reads.get(r.id), r, 'confirmed', patches[i]!), keepCaptureId: null }))
     try {
-      await deps.repos.vrPendingRepo.confirmReplacing({ runId: fresh.id, rowIds: plan.book.map((r) => r.id), deleteFillIds: [...replaced], fills: add })
+      await deps.repos.vrPendingRepo.confirmReplacing({ runId: fresh.id, rowIds: plan.book.map((r) => r.id), deleteFillIds: [...replaced], fills: add, records })
     } catch (e) {
       if (e instanceof VrPendingChangedError) throw new DomainError('vr-pending-changed')
       throw e
     }
-    for (const captureId of new Set(plan.book.map((r) => r.captureId))) await dropImageIfDone(captureId, deps)
+    for (const captureId of new Set(plan.book.map((r) => r.captureId))) await dropVrImageIfDone(captureId, deps)
     return result
   })
 }

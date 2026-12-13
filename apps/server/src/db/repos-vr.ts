@@ -3,12 +3,21 @@ import { VALUE_REBALANCING } from '@st/strategies/value-rebalancing'
 import * as s from './schema'
 import type { Db } from './db-type'
 import { isDuplicateKey } from './duplicate-key'
+import { linkReads } from '../domain/capture-reads'
+import { writeRecord } from '../domain/vision-records'
+import type { DecisionRecord, IntakeReads, NewVisionDecision } from '../domain/vision-records-types'
+import { getVisionRecordRepos } from './repos-vision-records'
 import { getVrNoticeRepos } from './repos-vr-notices'
 import { getVrShownRepos, shownValues } from './repos-vr-shown'
 import {
   VR_REJECTED_LIMIT, VrNameTakenError, VrPendingChangedError, type VrIdempotencyWrite,
   type NewVrPending, type SharedRunRepo, type VrCashRepo, type VrCycleRepo, type VrFillRepo, type VrPendingRepo, type VrPendingStatus, type VrRunRepo, type VrRunRow,
 } from '../domain/vr/repo-types'
+
+/** A decision belongs to the run it is written for: anything else is a caller's bug, refused before anything is written. */
+function checkDecision(runId: number, decision: NewVisionDecision | null) {
+  if (decision !== null && decision.runId !== runId) throw new Error(`decision of run ${decision.runId} given for run ${runId}`)
+}
 
 const sharedColumns = {
   id: s.strategyRuns.id, strategyKey: s.strategyRuns.strategyKey, ticker: s.strategyRuns.ticker, name: s.strategyRuns.name,
@@ -167,8 +176,8 @@ export function getVrRepos(db: Db) {
       if (rows.length === 0) return []
       return db.transaction((tx) => insertRows(tx, rows))
     },
-    async insertCapture(rows, shown) {
-      if (rows.length === 0 && shown.length === 0) return []
+    async insertCapture(rows, shown, reads?: IntakeReads) {
+      if (rows.length === 0 && shown.length === 0 && (reads === undefined || reads.others.length === 0)) return []
       return db.transaction(async (tx) => {
         const ids = await insertRows(tx, rows)
         const values = shown.map((r) => {
@@ -179,6 +188,7 @@ export function getVrRepos(db: Db) {
         })
         for (const v of values) if (v.fillId === null && v.pendingId === null) throw new Error('insertCapture: a shown record needs a fillId or a pendingId')
         if (values.length > 0) await tx.insert(s.vrCaptureShown).values(values)
+        if (reads !== undefined) await getVisionRecordRepos(db).captureReadRepo.insertMany(tx, linkReads('vr', ids, reads))
         return ids
       })
     },
@@ -194,17 +204,21 @@ export function getVrRepos(db: Db) {
         .where(pendingWhere(runId, id))
       return res.affectedRows > 0
     },
-    async confirm(runId, id, fill) {
+    async confirm(runId, id, fill, record: DecisionRecord) {
       if (fill.runId !== runId) throw new Error(`confirm: fill.runId ${fill.runId} differs from runId ${runId}`)
+      checkDecision(runId, record.decision)
       return db.transaction(async (tx) => {
         const [res] = await tx.update(s.vrPendingFills).set({ status: 'confirmed' }).where(pendingWhere(runId, id))
         if (res.affectedRows === 0) return null
         const [ins] = await tx.insert(s.vrFills).values(fill)
+        await writeRecord(tx, record)
         return ins.insertId
       })
     },
-    async confirmReplacing({ runId, rowIds, deleteFillIds, fills }) {
+    async confirmReplacing({ runId, rowIds, deleteFillIds, fills, records }) {
       if (fills.some((f) => f.runId !== runId)) throw new Error(`confirmReplacing: a fill of another run than ${runId}`)
+      if (!Array.isArray(records) || records.length !== rowIds.length) throw new Error(`confirmReplacing: ${records?.length ?? 'no'} records for ${rowIds.length} rows`)
+      for (const r of records) checkDecision(runId, r.decision)
       return db.transaction(async (tx) => {
         for (const id of rowIds) {
           const [res] = await tx.update(s.vrPendingFills).set({ status: 'confirmed' }).where(pendingWhere(runId, id))
@@ -216,12 +230,25 @@ export function getVrRepos(db: Db) {
         }
         const ids: number[] = []
         for (const f of fills) ids.push((await tx.insert(s.vrFills).values(f))[0].insertId)
+        for (const r of records) await writeRecord(tx, r)
         return ids
       })
     },
-    async reject(runId, id) {
-      const [res] = await db.update(s.vrPendingFills).set({ status: 'rejected' }).where(pendingWhere(runId, id))
-      return res.affectedRows > 0
+    async reject(runId, id, record: DecisionRecord) {
+      checkDecision(runId, record.decision)
+      return db.transaction(async (tx) => {
+        const [res] = await tx.update(s.vrPendingFills).set({ status: 'rejected' }).where(pendingWhere(runId, id))
+        if (res.affectedRows === 0) return false
+        await writeRecord(tx, record)
+        return true
+      })
+    },
+    async bringBack(row, readId) {
+      return db.transaction(async (tx) => {
+        const [id] = await insertRows(tx, [row])
+        await getVisionRecordRepos(db).captureReadRepo.update(tx, readId, { disposition: 'row', pendingStrategy: 'vr', pendingId: id! })
+        return id!
+      })
     },
     async restore(runId, id) {
       const [res] = await db.update(s.vrPendingFills).set({ status: 'pending' })

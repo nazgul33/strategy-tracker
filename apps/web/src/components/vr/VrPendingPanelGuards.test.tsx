@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { VR_PENDING } from '../../testing/vr';
+import { DONT_KEEP } from '../../testing/keepPrompt';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { confirm, list, previewAll, reject } from '../../testing/vrPendingStale';
 
@@ -86,6 +87,7 @@ describe('VrPendingPanel guards', () => {
     }
     expect(container.querySelectorAll('tbody tr')).toHaveLength(4);
     await h.clickId('vrPendingReject-31');
+    await h.click(DONT_KEEP); // the reject asks whether to keep the screenshot
     expect(calls[0]).toEqual({ method: 'POST', url: '/api/vr/runs/5/pending/31/reject', body: {} });
   });
 

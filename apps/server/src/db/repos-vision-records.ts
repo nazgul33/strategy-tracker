@@ -70,12 +70,20 @@ export function getVisionRecordRepos(db: Db) {
     insert(a: RecordTx | NewVisionCall, b?: NewVisionCall): Promise<number> {
       return b === undefined ? insertCall(db, a as NewVisionCall) : insertCall(a as RecordTx, b)
     },
+    async get(id) {
+      const [row] = await db.select().from(s.visionCalls).where(eq(s.visionCalls.id, id))
+      return row === undefined ? null : row
+    },
   }
 
   const captureReadRepo: CaptureReadRepo = {
     async insertMany(a: RecordTx | NewCaptureRead[], b?: NewCaptureRead[]) {
       if (b === undefined) return db.transaction((tx) => insertReads(tx, a as NewCaptureRead[]))
       return insertReads(a as RecordTx, b)
+    },
+    async get(id) {
+      const [row] = await db.select().from(s.captureReads).where(eq(s.captureReads.id, id))
+      return row === undefined ? null : readFromRow(row)
     },
     async forPending(strategy: PendingStrategy, ids) {
       if (ids.length === 0) return new Map()

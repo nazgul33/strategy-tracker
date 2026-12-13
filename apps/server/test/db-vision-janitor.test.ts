@@ -6,6 +6,7 @@ import { sql } from 'drizzle-orm'
 import { decide, decideReject } from './ib-review-fixture'
 import { freezeDecision } from '../src/domain/vision-records'
 import type { NewCaptureRead, PendingStrategy } from '../src/domain/vision-records-types'
+import { NO_RECORD } from './decision-fakes'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -228,10 +229,10 @@ describeIf('vision janitor (db): the one image rule over every image, records ne
     const a = await newVrCapture()
     await image(a.captureId)
     const pid = await vrPending(a.runId, a.captureId)
-    await repos.vrPendingRepo.confirm(a.runId, pid, { runId: a.runId, side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture' })
+    await repos.vrPendingRepo.confirm(a.runId, pid, { runId: a.runId, side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture' }, NO_RECORD)
     const b = await newVrCapture()
     await image(b.captureId)
-    await repos.vrPendingRepo.reject(b.runId, await vrPending(b.runId, b.captureId))
+    await repos.vrPendingRepo.reject(b.runId, await vrPending(b.runId, b.captureId), NO_RECORD)
     const swept: number[] = await repos.captureImageRepo.sweepOrphans(TODAY)
     expect(swept).toContain(a.captureId)
     expect(swept).toContain(b.captureId)

@@ -9,3 +9,9 @@
 - `applyCorrection` rebooks the fill before its flip-and-decisions transaction (see the known limit in `docs/agentic_dev/strategies/mr/capture-confirm.md`); building the decisions before the rebook would leave only a database failure in the window.
 - The card (`VisionReviewEntry.tsx`, `changedFields`) still marks a null read date as changed when another field made the fill edited; align it with the server's rule in P1.
 - Decisions moved by migration 0052 keep the old `fee_overridden` meaning (any `feeCents`, null included); the P1 summary may accept that or read them as before.
+
+## V1 (VR reads, decisions, keep question, set-aside fills)
+- An expired set-aside capture's image is released only at the next start-up or the next decision of its capture. A daily `sweepOrphans` was left out because it could race an intake that has not stored its image yet; if retention matters, make the sweep skip images younger than the intake's longest read.
+- A bring back does not work the mark out again against what the run has now (it keeps the mark the drop cited).
+- A read of another run answers 409 `vr-not-set-aside` on bring back, not 404.
+- The projected set-aside day of a held run assumes the anchored schedule; a re-anchoring roll can start later, so such a drop may be listed a little short of its cycle.

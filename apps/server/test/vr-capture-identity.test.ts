@@ -5,6 +5,7 @@ import { ingestVrCapture } from '../src/domain/vr/capture'
 import { confirmAllVrPending, previewVrConfirmAll } from '../src/domain/vr/pending'
 import { fakeRepos } from './booking-fakes'
 import { makeFakes } from './http-fakes'
+import { NO_RECORD } from './decision-fakes'
 
 const TODAY = '2026-11-10'
 const img = (n: number) => ({ base64: Buffer.from(`screenshot-${n}`).toString('base64'), mime: 'image/png' })
@@ -169,7 +170,7 @@ describe('ingestVrCapture: identity at intake', () => {
     const s = await setup()
     await s.take(img(1), [idf()])
     const [first] = await s.rows('pending')
-    await s.repos.vrPendingRepo.reject(s.runId, first!.id)
+    await s.repos.vrPendingRepo.reject(s.runId, first!.id, NO_RECORD)
     const typed = await s.book('buy', 3, 443_900n, '2026-11-09')
     expect(await s.take(img(2), [idf(), idf({ shares: 6, price: '43.00', orderPrice: '43.00', orderTime: '09:45:00' })])).toEqual({ waiting: 1, dropped: 1, possibleDuplicates: 0 })
     expect(await s.confirmAll()).toMatchObject({ confirmed: 1, replaced: 0 })

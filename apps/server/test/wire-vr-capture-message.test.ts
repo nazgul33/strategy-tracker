@@ -77,6 +77,33 @@ describe('vrCaptureMessage names the fills the heuristic passes dropped', () => 
   });
 });
 
+const SET_ASIDE = "Set aside until the cycle ends: 2. Bring one back on the run's Pending tab if it is new.";
+
+describe('vrCaptureMessage says what was set aside', () => {
+  test('a line after the dropped fills, before the possible duplicates, that says where to bring one back', () => {
+    expect(msg({ waiting: 3, dropped: 2, possibleDuplicates: 1, droppedFills: named(2), setAside: 2 })).toBe([
+      HEAD,
+      DROPPED,
+      '• Buy 1 @ $44.39 on 2026-11-09 (order price $44.39): taken as the same as a booked fill.',
+      '• Sell 2 @ $44.39 on 2026-11-09: taken as the same as a waiting row.',
+      SET_ASIDE,
+      POSSIBLE,
+    ].join('\n'));
+  });
+
+  test('with nothing waiting it follows the named fills', () => {
+    expect(msg({ waiting: 0, dropped: 2, possibleDuplicates: 0, droppedFills: named(2), setAside: 2 }).split('\n').at(-1)).toBe(SET_ASIDE);
+  });
+
+  test('no setAside, no line; in Korean the line is filled in', () => {
+    expect(msg({ waiting: 3, dropped: 2, possibleDuplicates: 0 })).not.toContain('Set aside');
+    const text = msg({ waiting: 0, dropped: 2, possibleDuplicates: 0, setAside: 2 }, 'ko');
+    expect(text).toContain(t('vr-capture-set-aside', 'ko', { n: 2 }));
+    expect(text).not.toContain('{');
+    expect(t('vr-capture-set-aside', 'ko', { n: 2 })).not.toBe(t('vr-capture-set-aside', 'en', { n: 2 }));
+  });
+});
+
 describe('vrCaptureMessage in Korean', () => {
   const base = { id: 100001, ticker: 'TQQQ' };
   const cases: [string, VrCaptureOutcome, string][] = [

@@ -26,6 +26,10 @@ export function makeVisionRecordsFake(captureRuns: Map<number, number> = new Map
       calls.push({ ...c, invalid: c.invalid ?? 0, id, calledAt: FAKE_CREATED_AT })
       return id
     },
+    async get(id) {
+      const c = calls.find((x) => x.id === id)
+      return c === undefined ? null : { ...c }
+    },
   }
 
   const taken = (strategy: PendingStrategy | null, id: number | null, except?: number) =>
@@ -46,6 +50,10 @@ export function makeVisionRecordsFake(captureRuns: Map<number, number> = new Map
         reads.push({ ...r, id, legacy: r.legacy ?? false, sampleExpected: false, createdAt: FAKE_CREATED_AT })
         return id
       })
+    },
+    async get(id) {
+      const r = reads.find((x) => x.id === id)
+      return r === undefined ? null : { ...r }
     },
     async forPending(strategy, ids) {
       return new Map(reads.filter((r) => r.pendingStrategy === strategy && r.pendingId !== null && ids.includes(r.pendingId)).map((r) => [r.pendingId!, { ...r }]))
@@ -90,5 +98,5 @@ export function makeVisionRecordsFake(captureRuns: Map<number, number> = new Map
     },
   }
 
-  return { calls, reads, decisions, visionCallRepo, captureReadRepo, visionDecisionRepo }
+  return { calls, reads, decisions, captureRuns, visionCallRepo, captureReadRepo, visionDecisionRepo }
 }

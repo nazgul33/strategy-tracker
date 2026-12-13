@@ -10,6 +10,10 @@ import {
 import type { ISODate } from '@st/core'
 import type { VrSettings } from '@st/strategies/value-rebalancing'
 import { FAKE_CREATED_AT } from './booking-fakes'
+import { linkReads } from '../src/domain/capture-reads'
+import type { DecisionRecord, IntakeReads, NewVisionDecision } from '../src/domain/vision-records-types'
+import type { KeepImages } from './decision-fakes'
+import { FAKE_TX, type makeVisionRecordsFake } from './vision-records-fakes'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
 
 // VR run ids start above every run id the host fakes hand out or tests pick by hand.
@@ -23,9 +27,17 @@ const idCounter = () => {
 }
 const byDateThenId = <T extends { id: number }>(date: (r: T) => string) => (a: T, b: T) => (date(a) < date(b) ? -1 : date(a) > date(b) ? 1 : a.id - b.id)
 
-/** In-memory VR repositories. `otherRuns` is read on every call, so rows a test pushes later are found. */
-export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
+/** The fake vision records a VR intake and its decisions write to; `decisions` is rolled back with a failed transaction. */
+export type VrRecords = Pick<ReturnType<typeof makeVisionRecordsFake>, 'captureReadRepo' | 'visionDecisionRepo' | 'decisions'>
+
+/**
+ * In-memory VR repositories. `otherRuns` is read on every call, so rows a test pushes later are found. `records` and `images` are what an intake's
+ * reads and a decision's record are written to: a decision does what the real repo does in one transaction (the flip, the fill, the decision and the
+ * keep flag), and when a step throws none of them is left.
+ */
+export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[]; records?: VrRecords; images?: KeepImages } = {}) {
   const other = opts.otherRuns ?? (() => [])
+  const { records, images = [] } = opts
   const runs: VrRunRow[] = []
   const cycles: VrCycleRow[] = []
   const fills: VrFillRow[] = []
@@ -127,20 +139,47 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
     pending.push({ ...r, dupKind: r.dupKind ?? null, dupOn: r.dupOn ?? null, dupShares: r.dupShares ?? null, dupOrderPrice: r.dupOrderPrice ?? null, orderType: r.orderType ?? null, orderedShares: r.orderedShares ?? null, orderTime: r.orderTime ?? null, id, status: 'pending', createdAt: FAKE_CREATED_AT })
     return id
   })
+  const checkDecision = (runId: number, d: NewVisionDecision | null) => {
+    if (d !== null && d.runId !== runId) throw new Error(`decision of run ${d.runId} given for run ${runId}`)
+  }
+  /** Writes the decision and raises the keep flag; a screenshot that is gone leaves nothing to keep, and the decision is written all the same. */
+  const writeRec = async (rec: DecisionRecord) => {
+    if (rec.decision !== null && records !== undefined) await records.visionDecisionRepo.insert(FAKE_TX, rec.decision)
+    if (rec.keepCaptureId !== null) for (const i of images) if (i.captureId === rec.keepCaptureId) i.keep = true
+  }
+  /** What a failed transaction puts back: the decisions and the keep flags as they are now. */
+  const snapshot = () => {
+    const saved = records === undefined ? [] : [...records.decisions]
+    const kept = images.map((i) => i.keep)
+    return () => {
+      if (records !== undefined) records.decisions.splice(0, records.decisions.length, ...saved)
+      images.forEach((i, n) => { i.keep = kept[n]! })
+    }
+  }
   const vrPendingRepo = {
     async listForRun(runId: number, status?: VrPendingStatus) {
       return pending.filter((p) => p.runId === runId && (status === undefined || p.status === status)).sort(byDateThenId((p) => p.filledOn)).map((p) => ({ ...p }))
     },
     async get(runId: number, id: number) { const p = pending.find((x) => x.id === id && x.runId === runId); return p ? { ...p } : null },
     async insertMany(rows: NewVrPending[]) { return insertRows(rows) },
-    async insertCapture(rows: NewVrPending[], recs: VrCaptureShown[]) {
+    async insertCapture(rows: NewVrPending[], recs: VrCaptureShown[], reads?: IntakeReads) {
       const bad = recs.find((r) => r.pendingIndex !== undefined && (!Number.isInteger(r.pendingIndex) || r.pendingIndex < 0 || r.pendingIndex >= rows.length))
       if (bad) throw new Error(`insertCapture: pendingIndex ${bad.pendingIndex} is outside the ${rows.length} rows`)
       const resolved = (ids: number[]) => recs.map((r) => shownRow(r.pendingIndex === undefined ? r : { ...r, pendingId: ids[r.pendingIndex]! }))
       // The records are checked before the first write, so a throw leaves everything as it was, as the database transaction does.
       if (resolved(rows.map((_, i) => i + 1)).some((r) => r.fillId === null && r.pendingId === null)) throw new Error('insertCapture: a shown record needs a fillId or a pendingId')
+      const [rowsBefore, shownBefore] = [pending.length, shown.length]
       const ids = insertRows(rows)
       shown.push(...resolved(ids))
+      if (reads !== undefined && records !== undefined) {
+        try {
+          await records.captureReadRepo.insertMany(FAKE_TX, linkReads('vr', ids, reads))
+        } catch (e) {
+          pending.splice(rowsBefore)
+          shown.splice(shownBefore)
+          throw e
+        }
+      }
       return ids
     },
     async update(runId: number, id: number, p: VrPendingPatch) {
@@ -152,21 +191,29 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
       if (p.dupPrice !== undefined) Object.assign(r, { dupPrice: p.dupPrice, dupKind: p.dupKind ?? null, dupOn: p.dupOn ?? null, dupShares: p.dupShares ?? null, dupOrderPrice: p.dupOrderPrice ?? null })
       return true
     },
-    async confirm(runId: number, id: number, fill: NewVrFill) {
+    async confirm(runId: number, id: number, fill: NewVrFill, record: DecisionRecord) {
       if (fill.runId !== runId) throw new Error(`confirm: fill.runId ${fill.runId} differs from runId ${runId}`)
+      checkDecision(runId, record.decision)
       const r = findPending(runId, id)
       if (!r) return null
       confirming.add(r.id) // before the first await, so a second write started now finds the row taken
+      const restore = snapshot()
       try {
+        await writeRec(record)
         const fillId = await vrFillRepo.insert(fill) // through the object: a test that makes insert throw leaves the row pending
         r.status = 'confirmed'
         return fillId
+      } catch (e) {
+        restore()
+        throw e
       } finally {
         confirming.delete(r.id)
       }
     },
-    async confirmReplacing({ runId, rowIds, deleteFillIds, fills: add }: VrConfirmReplacing) {
+    async confirmReplacing({ runId, rowIds, deleteFillIds, fills: add, records: recs }: VrConfirmReplacing) {
       if (add.some((f) => f.runId !== runId)) throw new Error(`confirmReplacing: a fill of another run than ${runId}`)
+      if (!Array.isArray(recs) || recs.length !== rowIds.length) throw new Error(`confirmReplacing: ${recs?.length ?? 'no'} records for ${rowIds.length} rows`)
+      for (const r of recs) checkDecision(runId, r.decision)
       const rows = rowIds.map((id) => findPending(runId, id))
       if (new Set(rowIds).size !== rowIds.length || new Set(deleteFillIds).size !== deleteFillIds.length) throw new VrPendingChangedError()
       if (rows.some((r) => !r) || deleteFillIds.some((id) => !fills.some((f) => f.id === id && f.runId === runId))) throw new VrPendingChangedError()
@@ -174,10 +221,41 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
       for (const id of deleteFillIds) await vrFillRepo.deleteById(runId, id)
       const ids: number[] = []
       for (const f of add) ids.push(await vrFillRepo.insert(f))
+      const restore = snapshot()
+      try {
+        for (const rec of recs) await writeRec(rec)
+      } catch (e) {
+        restore()
+        throw e
+      }
       for (const r of rows) r!.status = 'confirmed'
       return ids
     },
-    async reject(runId: number, id: number) { const r = findPending(runId, id); if (!r) return false; r.status = 'rejected'; return true },
+    async reject(runId: number, id: number, record: DecisionRecord) {
+      checkDecision(runId, record.decision)
+      const r = findPending(runId, id)
+      if (!r) return false
+      const restore = snapshot()
+      try {
+        await writeRec(record)
+      } catch (e) {
+        restore()
+        throw e
+      }
+      r.status = 'rejected'
+      return true
+    },
+    async bringBack(row: NewVrPending, readId: number) {
+      if (records === undefined) throw new Error('bringBack needs the records')
+      const [id] = insertRows([row])
+      try {
+        await records.captureReadRepo.update(FAKE_TX, readId, { disposition: 'row', pendingStrategy: 'vr', pendingId: id! })
+      } catch (e) {
+        pending.pop()
+        throw e
+      }
+      return id!
+    },
     async restore(runId: number, id: number) {
       const r = pending.find((p) => p.id === id && p.runId === runId && p.status === 'rejected')
       if (!r) return false

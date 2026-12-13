@@ -111,6 +111,10 @@ export const CAPTURE_CATALOG: Record<string, MsgEntry> = {
     en: '…and {n} more.',
     ko: '…외 {n}건.',
   },
+  'vr-capture-set-aside': {
+    en: 'Set aside until the cycle ends: {n}. Bring one back on the run\'s Pending tab if it is new.',
+    ko: '사이클이 끝날 때까지 보류한 체결: {n}건. 새 체결이라면 런의 \'확인 대기\' 탭에서 되살리세요.',
+  },
   'vr-capture-entry-booked': { en: 'a booked fill', ko: '기록된 체결' },
   'vr-capture-entry-rejected': { en: 'a rejected row', ko: '반려된 행' },
   'vr-capture-entry-waiting': { en: 'a waiting row', ko: '확인 대기 중인 행' },

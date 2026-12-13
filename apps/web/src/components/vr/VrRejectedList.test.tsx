@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
+import { DONT_KEEP } from '../../testing/keepPrompt';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { VR_PENDING, VR_REJECTED } from '../../testing/vr';
 
@@ -141,6 +142,7 @@ describe('the Rejected list of the Pending tab', () => {
     await h.clickId('vrRejectedToggle');
     rejected.json = [...VR_REJECTED, { ...VR_REJECTED[0]!, id: 31 }];
     await h.clickId('vrPendingReject-31');
+    await h.click(DONT_KEEP); // the reject asks whether to keep the screenshot
     expect(bodyRows()).toHaveLength(3);
   });
 
