@@ -61,23 +61,21 @@ test('main sends the start-up check from a finally after the pass, so a pass tha
   expect(chain).toMatch(/\}\)\(\)\.catch\(/)
 })
 
-test('the HTTP server allows 255 idle seconds, and the capture deps read the time limit from settings on every capture', async () => {
+test('the HTTP server allows 255 idle seconds, and the capture deps read every vision value through the live settings on each screenshot', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
   expect(src).toMatch(/Bun\.serve\(\{\s*port: env\.port,\s*idleTimeout: 255,/)
-  expect(src).toContain('getVisionTimeoutMs: async () => resolveVisionTimeoutMs((await repos.settingsRepo.getAll()).visionTimeoutSec)')
+  expect(src).toContain('getVision: live.vision')
+  for (const gone of ['getVisionTimeoutMs', 'getVisionApiKey', 'resolveVisionTimeoutMs', 'startSource(']) expect(src.includes(gone), gone).toBe(false)
+  expect(src).toContain('limitWithin(async () => (await live.vision()).timeoutMs)')
 })
 
-test('the start-time vision values, sources and language come from the live settings (the one rule), the key from a vision() read', async () => {
+test('only the language comes from the start-time snapshot of the live settings (the one rule); no vision value is copied at start', async () => {
   const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
   const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(-1); return i }
   expect(at('await live.refresh()')).toBeLessThan(at('live.snapshot().inEffect'))
-  expect(src).toContain('const visionBaseUrl = inEffect.visionBaseUrl.value ?? \'\'')
-  expect(src).toContain('const visionModel = inEffect.visionModel.value ?? \'\'')
   expect(src).toContain('const digestLang = inEffect.digestLang.value')
-  expect(src).toContain('baseUrlSource: startSource(inEffect.visionBaseUrl.source)')
-  expect(src).toContain('modelSource: startSource(inEffect.visionModel.source)')
-  expect(src).toContain('const v = await live.vision()')
-  for (const raw of ['settings.visionBaseUrl', 'settings.visionModel', 'settings.digestLang', 'visionSource(', 'resolveVisionApiKey(', 'env.visionApiKey)']) {
+  expect(src).toContain('defaultSettings: { digestLang, defaultCostPpm: env.defaultCostPpm }')
+  for (const raw of ['settings.visionBaseUrl', 'settings.visionModel', 'settings.digestLang', 'visionSource(', 'resolveVisionApiKey(', 'env.visionApiKey)', 'const visionBaseUrl', 'const visionModel']) {
     expect(src.includes(raw), raw).toBe(false)
   }
 })

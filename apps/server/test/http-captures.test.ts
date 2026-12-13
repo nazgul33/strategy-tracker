@@ -6,7 +6,7 @@ import { makeCaptureRouting, type CaptureEvent, type RouteCaptureRequest } from 
 import type { PendingFillRow } from '../src/domain/booking'
 import { loginAs, makeDeps, makeFakes } from './http-fakes'
 import { form, png, post } from './http-captures-fixture'
-import { keyEchoFetch, keyParts, LEAK_KEY } from './wire-capture-fakes'
+import { keyEchoFetch, keyParts, LEAK_KEY, staticVision } from './wire-capture-fakes'
 
 const PENDING_ROW: PendingFillRow = {
   id: 1, runId: 7, captureId: 1, side: 'buy', ticker: 'NVDA', shares: 30, price: '179.50', fee: '0.50',
@@ -14,13 +14,12 @@ const PENDING_ROW: PendingFillRow = {
 }
 
 // A fake routing core: records each request, then emits the scripted events (and optionally throws).
-function setup(opts: { events?: CaptureEvent[]; throwAfter?: Error; defaults?: Partial<HttpDeps['defaultSettings']> } = {}) {
+function setup(opts: { events?: CaptureEvent[]; throwAfter?: Error } = {}) {
   const f = makeFakes()
   const calls: RouteCaptureRequest[] = []
   const base = makeDeps(f)
   const deps: HttpDeps = {
     ...base,
-    defaultSettings: { ...base.defaultSettings, ...opts.defaults },
     routeCapture: async (req, emit) => {
       calls.push(req)
       for (const e of opts.events ?? []) await emit(e)
@@ -38,14 +37,12 @@ describe('POST /api/captures', () => {
     expect(calls).toHaveLength(0)
   })
 
-  test('503 vision-not-configured when the base URL or the model is empty', async () => {
-    for (const defaults of [{ visionModel: '' }, { visionBaseUrl: '' }]) {
-      const { app, calls } = setup({ defaults })
-      const res = await post(app, await loginAs(app), form([['image', png()]]))
-      expect(res.status).toBe(503)
-      expect(await res.json()).toEqual({ error: 'vision-not-configured' })
-      expect(calls).toHaveLength(0)
-    }
+  test('503 vision-not-configured when the routing says so, and no event reaches the answer', async () => {
+    const { app, calls } = setup({ events: [{ type: 'vision-not-configured' }] })
+    const res = await post(app, await loginAs(app), form([['image', png()], ['strategy', 'mr']]))
+    expect(res.status).toBe(503)
+    expect(await res.json()).toEqual({ error: 'vision-not-configured' })
+    expect(calls).toHaveLength(1)
   })
 
   test('400 invalid-body', async () => {
@@ -177,8 +174,7 @@ describe('POST /api/captures', () => {
       ...makeDeps(f),
       routeCapture: makeCaptureRouting({
         repos: f.repos,
-        vision: { baseUrl: 'http://x', baseUrlSource: 'env', model: 'm', modelSource: 'env' },
-        getVisionApiKey: async () => ({ key: LEAK_KEY, source: 'settings' }),
+        getVision: staticVision({ baseUrl: 'http://x', model: 'm', apiKey: LEAK_KEY, apiKeySource: 'settings' }),
         today: () => '2026-11-10',
         fetchImpl: keyEchoFetch,
       }),

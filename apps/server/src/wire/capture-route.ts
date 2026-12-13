@@ -10,7 +10,7 @@ import { ingestIbCapture } from '../domain/ib/capture';
 import type { IbCaptureOutcome, IbCaptureRepos } from '../domain/ib/capture';
 import type { IbRepos, IbRunRow } from '../domain/ib/repo-types';
 import type { CaptureInflight } from './capture-inflight';
-import { DEFAULT_VISION_TIMEOUT_SEC } from './deps';
+import type { VisionNow } from './live-settings';
 
 export type VisionSource = 'settings' | 'env';
 
@@ -26,19 +26,12 @@ export type BadExtractEvent =
   | { type: 'bad-extract'; reason: 'http' | 'unparseable' | 'incompatible'; detail: string; vision: VisionInUse }
   | { type: 'bad-extract'; reason: 'empty'; detail: string };
 
-export interface VisionApiKey {
-  key: string;
-  source: VisionSource | 'none';
-}
-
 export type CaptureRouteRepos = RepoSurface & VrCaptureRepos & Pick<VrRepos, 'vrRunRepo'> & IbCaptureRepos & Pick<IbRepos, 'ibRunRepo'>;
 
 export interface CaptureRouteDeps {
   repos: CaptureRouteRepos;
-  vision: { baseUrl: string; baseUrlSource: VisionSource; model: string; modelSource: VisionSource };
-  getVisionApiKey(): Promise<VisionApiKey>;
-  /** the time limit of one vision read, asked for on every capture; absent: the default */
-  getVisionTimeoutMs?: () => Promise<number>;
+  /** the vision URL, model, key and time limit, asked for once at the start of each screenshot's read (`LiveSettings.vision` in production) */
+  getVision(): Promise<VisionNow>;
   today(): string;
   fetchImpl?: typeof fetch;
   /** the screenshot reads running now: each routed screenshot is counted from its start to its end, so the VR morning job can wait for it */
@@ -48,6 +41,7 @@ export interface CaptureRouteDeps {
 export type CaptureEvent =
   | { type: 'unknown-run'; id: number }
   | { type: 'run-closed'; runId: number; ticker: string }
+  | { type: 'vision-not-configured' }
   | BadExtractEvent
   | { type: 'pin-nomatch'; runId: number; ticker: string }
   | { type: 'pin-skipped'; runId: number; tickers: string[] }
@@ -177,19 +171,22 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
       target = { kind: 'pin', run };
     }
 
-    // The key value goes only into the request; events carry its source.
-    const key = await deps.getVisionApiKey();
-    const { baseUrl, baseUrlSource, model, modelSource } = deps.vision;
-    const inUse: VisionInUse = { model, modelSource, baseUrl, baseUrlSource, keySource: key.source };
+    // The values of this read, taken once: a save made while it runs applies to the next screenshot. The key value goes only into the request; events carry its source.
+    const vision = await deps.getVision();
+    const { baseUrl, model } = vision;
+    if (baseUrl === null || model === null || vision.baseUrlSource === 'none' || vision.modelSource === 'none') {
+      await emit({ type: 'vision-not-configured' });
+      return;
+    }
+    const inUse: VisionInUse = { model, modelSource: vision.modelSource, baseUrl, baseUrlSource: vision.baseUrlSource, keySource: vision.apiKeySource };
     const cfg = {
       baseUrl,
-      apiKey: key.key,
+      apiKey: vision.apiKey ?? '',
       model,
       maxTokens: 4096,
       today,
     };
-    const timeoutMs = deps.getVisionTimeoutMs ? await deps.getVisionTimeoutMs() : DEFAULT_VISION_TIMEOUT_SEC * 1000;
-    const extract = await extractWithin([image], cfg, deps.fetchImpl, timeoutMs);
+    const extract = await extractWithin([image], cfg, deps.fetchImpl, vision.timeoutMs);
     if (!extract.ok) {
       await emit(badExtract(extract.reason, extract.detail, inUse));
       return;

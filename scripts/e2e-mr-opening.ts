@@ -52,8 +52,7 @@ export async function checkMrOpening(
   const capture = makeCaptureHandlers({
     lane: makeInlineLane(),
     repos,
-    vision: { baseUrl: `http://127.0.0.1:${vision.port}/v1`, baseUrlSource: 'env', model: 'e2e-vision', modelSource: 'env' },
-    getVisionApiKey: async () => ({ key: 'e2e-key', source: 'env' as const }),
+    getVision: httpDeps.live.vision,
     today: () => httpDeps.today(), // TODAY, except while a step moves the clock (the Infinite Buying steps do)
     allowedChatIds: ['chat-1'],
     send: async (_chatId: string, text: string, extra?: Record<string, unknown>) => { captureMsgs.push({ text, extra }) },

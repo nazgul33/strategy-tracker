@@ -7,7 +7,7 @@ import { makeCaptureHandlers } from '../src/wire/capture';
 import { makeInlineLane } from '../src/wire/capture-lane';
 import type { Lane } from '../src/wire/capture-lane';
 import { makeCaptureInflight } from '../src/wire/capture-inflight';
-import { PNG_B64, activeRun, makeCaptureFakes } from './wire-capture-fakes';
+import { PNG_B64, activeRun, makeCaptureFakes, staticVision } from './wire-capture-fakes';
 
 export const visionOf = (fills: object[]) =>
   (async () => ({ ok: true, status: 200, json: async () => ({ choices: [{ message: { content: JSON.stringify({ fills }) } }] }) })) as unknown as typeof fetch;
@@ -87,9 +87,7 @@ export async function asker(o: { vr?: boolean; fills?: object[]; lang?: Lang; fe
       return () => { typing.stopped++; typing.fns.splice(typing.fns.indexOf(fn), 1); };
     },
     repos: fakes.repos,
-    vision: { baseUrl: 'https://vision.example/v1', baseUrlSource: 'env', model: 'vision-model', modelSource: 'env' },
-    getVisionApiKey: async () => ({ key: 'k', source: 'env' as const }),
-    getVisionTimeoutMs: o.visionTimeoutMs === undefined ? undefined : async () => o.visionTimeoutMs!,
+    getVision: staticVision({ apiKey: 'k', ...(o.visionTimeoutMs === undefined ? {} : { timeoutMs: o.visionTimeoutMs }) }),
     today: () => today,
     now: () => clock.now,
     lang: o.lang,

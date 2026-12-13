@@ -25,10 +25,10 @@ import { startJobs } from './pipeline/wire'
 import { runBootSweeps } from './wire/boot-sweeps'
 import { makeCaptureHandlers, type CaptureDeps } from './wire/capture'
 import { drainReads, limitWithin, makeCaptureInflight } from './wire/capture-inflight'
-import { makeCaptureRouting, type VisionSource } from './wire/capture-route'
-import { parseEnv, resolveVisionTimeoutMs, todayEt } from './wire/deps'
+import { makeCaptureRouting } from './wire/capture-route'
+import { parseEnv, todayEt } from './wire/deps'
 import { makeIbActions } from './wire/ib-actions'
-import { makeLiveSettings, type SettingSource } from './wire/live-settings'
+import { makeLiveSettings } from './wire/live-settings'
 import { makeDailyChangedHook } from './wire/ib-after-closes'
 import { inOrder, makeIbAfterSplit } from './wire/ib-after-split'
 import { makePriceBarsDeps } from './wire/price-bars'
@@ -63,12 +63,9 @@ async function main(): Promise<void> {
     env: { visionBaseUrl: env.visionBaseUrl, visionModel: env.visionModel, visionApiKey: env.visionApiKey, digestLang: env.digestLang },
   })
   await live.refresh()
-  // The values the capture route, the bot and the jobs are built with at start, by the one rule (the vision key is read through `live` on every capture).
+  // The language the bot and the jobs are built with at start, by the one rule; the vision values are read through `live.vision` on every screenshot.
   const inEffect = live.snapshot().inEffect
-  const visionBaseUrl = inEffect.visionBaseUrl.value ?? ''
-  const visionModel = inEffect.visionModel.value ?? ''
   const digestLang = inEffect.digestLang.value
-  const startSource = (s: SettingSource): VisionSource => (s === 'settings' ? 'settings' : 'env')
   if (env.telegram && (inEffect.visionBaseUrl.value === null || inEffect.visionModel.value === null)) {
     console.warn('[main] the vision URL or model has no value in the settings or the environment: a screenshot is refused until both are set on the Settings page')
   }
@@ -81,12 +78,7 @@ async function main(): Promise<void> {
   const captureInflight = makeCaptureInflight()
   const captureRouteDeps = {
     repos,
-    vision: { baseUrl: visionBaseUrl, baseUrlSource: startSource(inEffect.visionBaseUrl.source), model: visionModel, modelSource: startSource(inEffect.visionModel.source) },
-    getVisionApiKey: async () => {
-      const v = await live.vision()
-      return { key: v.apiKey ?? '', source: v.apiKeySource }
-    },
-    getVisionTimeoutMs: async () => resolveVisionTimeoutMs((await repos.settingsRepo.getAll()).visionTimeoutSec),
+    getVision: live.vision,
     today: todayEt,
     inflight: captureInflight,
   }
@@ -198,7 +190,7 @@ async function main(): Promise<void> {
     password: env.appPassword,
     sessionSecret: env.sessionSecret,
     today: todayEt,
-    defaultSettings: { visionBaseUrl, visionModel, digestLang, defaultCostPpm: env.defaultCostPpm },
+    defaultSettings: { digestLang, defaultCostPpm: env.defaultCostPpm },
     live,
     settingsSaved: live.refresh,
     triggerMorning: async () => JSON.stringify(await runMorningPipeline(dayDeps)),
@@ -256,7 +248,7 @@ async function main(): Promise<void> {
     server.stop()
     // A read still running when the database closes would lose its take-in (the row stays claimed for the next boot).
     try {
-      const limitMs = await limitWithin(async () => resolveVisionTimeoutMs((await repos.settingsRepo.getAll()).visionTimeoutSec))
+      const limitMs = await limitWithin(async () => (await live.vision()).timeoutMs)
       if (!(await drainReads(captureInflight, limitMs, (ms) => new Promise((done) => setTimeout(done, ms))))) {
         console.warn('[main] a screenshot read was still in flight at shutdown:', { inflight: captureInflight.count() })
       }

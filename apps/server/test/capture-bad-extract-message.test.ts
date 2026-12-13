@@ -5,8 +5,8 @@ import { VISION_TIMEOUT_DETAIL } from '../src/wire/capture-route';
 import type { VisionInUse } from '../src/wire/capture-route';
 
 const VISION: VisionInUse = { model: 'qwen2.5-vl', modelSource: 'settings', baseUrl: 'http://lm:1234/v1', baseUrlSource: 'env', keySource: 'none' };
-const ADVICE_EN = 'This is a vision setup problem, not the screenshot. A URL or model changed in Settings applies after a server restart.';
-const ADVICE_KO = '스크린샷 문제가 아니라 비전 설정 문제입니다. 설정에서 바꾼 URL이나 모델은 서버를 다시 시작해야 적용됩니다.';
+const ADVICE_EN = 'This is a vision setup problem, not the screenshot.';
+const ADVICE_KO = '스크린샷 문제가 아니라 비전 설정 문제입니다.';
 
 describe('badExtractMessage', () => {
   test('http: main line, in-use line, setup advice, original error', () => {
@@ -29,7 +29,7 @@ describe('badExtractMessage', () => {
     expect(badExtractMessage({ type: 'bad-extract', reason: 'incompatible', detail: 'response body not json', vision: { ...VISION, keySource: 'env' } }, 'en')).toBe([
       'The vision service answered, but not as an OpenAI-compatible API.',
       'In use: model qwen2.5-vl (Settings), URL http://lm:1234/v1 (env), key (env).',
-      'Make sure the configured vision API is OpenAI-compatible. A URL or model changed in Settings applies after a server restart.',
+      'Make sure the configured vision API is OpenAI-compatible.',
       'Original error: response body not json',
     ].join('\n'));
   });
@@ -53,7 +53,7 @@ describe('badExtractMessage', () => {
     expect(badExtractMessage({ type: 'bad-extract', reason: 'incompatible', detail: 'response body not json', vision: { ...VISION, keySource: 'env' } }, 'ko')).toBe([
       '비전 서비스가 응답했지만 OpenAI 호환 API 형식이 아닙니다.',
       '사용 중: 모델 qwen2.5-vl (설정), URL http://lm:1234/v1 (환경변수), 키 (환경변수).',
-      '설정된 비전 API가 OpenAI 호환인지 확인하세요. 설정에서 바꾼 URL이나 모델은 서버를 다시 시작해야 적용됩니다.',
+      '설정된 비전 API가 OpenAI 호환인지 확인하세요.',
       '원본 오류: response body not json',
     ].join('\n'));
     expect(badExtractMessage({ type: 'bad-extract', reason: 'empty', detail: 'no valid fills' }, 'ko'))

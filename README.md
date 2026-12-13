@@ -74,9 +74,10 @@ unset.
 | `VISION_API_KEY` | no | empty | can also be set later in the web Settings page |
 
 Settings stored in the DB `settings` table **override the env values** for vision base URL, model,
-and digest language. Those three are read **at boot**, so a change to them needs a restart; the
-vision **API key and the vision time limit are re-read from the DB on every capture**, so a new key
-or limit applies without a restart (`apps/server/src/main.ts`).
+API key and digest language. The vision base URL, model, API key and time limit are **re-read from
+the DB for every screenshot**, on the web and on Telegram, so a saved change applies to the next
+screenshot without a restart (a read already running keeps the values it started with). The digest
+language is read **at boot**, so a change to it needs a restart.
 
 The list of extra tickers for price candles (`barTickers`, see "Price candles") is also read from the
 DB, on every candle run, so a change applies without a restart.
@@ -461,14 +462,14 @@ The same fill screenshots can be uploaded from the web UI, with or without the b
 ### Reading a failed capture
 
 Telegram and the web word a failed capture the same way. Every message except "No fills were found"
-and the time-out line is followed by an "In use" line naming the model, URL and key source the
-server is running with, each marked `Settings` or `env` (`not set` for a missing key). The two
+and the time-out line is followed by an "In use" line naming the model, URL and key source that
+read used, each marked `Settings` or `env` (`not set` for a missing key). The two
 setup-related messages (the first two below) then add an advice line and end with an "Original
 error" line. That line carries the vision service's own answer after its HTTP status
 (`http 401: …`), or the connection error, or, for a reply that is not OpenAI-style and states no
 error, the tracker's own short reason. It is always one line, the service's text is cut at 200
-characters, and it is never translated. A URL or model changed in Settings applies only after a
-server restart; the key and the time limit are re-read on every capture. A read that ran out of the
+characters, and it is never translated. A change saved in Settings applies to the next screenshot,
+without a restart. A read that ran out of the
 vision time limit is the fifth message: one line, "Vision took too long to answer", with no "In
 use" line or advice, on the web and on Telegram.
 

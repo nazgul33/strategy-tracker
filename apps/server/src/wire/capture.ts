@@ -49,6 +49,9 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
       case 'run-closed':
         await deps.send(chatId, t('capture-run-closed', lang, { id: event.runId, ticker: event.ticker }));
         return;
+      case 'vision-not-configured':
+        await deps.send(chatId, t('vision-not-configured', lang));
+        return;
       case 'bad-extract':
         await tellBadExtract(chatId, event);
         return;

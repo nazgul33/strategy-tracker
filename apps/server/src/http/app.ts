@@ -63,7 +63,7 @@ export interface HttpDeps {
   password: string
   sessionSecret: string
   today: () => string
-  defaultSettings: { visionBaseUrl: string; visionModel: string; digestLang: 'en' | 'ko'; defaultCostPpm: number }
+  defaultSettings: { digestLang: 'en' | 'ko'; defaultCostPpm: number }
   triggerMorning: () => Promise<string>
   /** the live settings `GET /api/settings` answers from (the stored overrides, what is in effect and its sources) */
   live: LiveSettings
