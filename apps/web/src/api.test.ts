@@ -290,4 +290,9 @@ describe('saveSettings', () => {
     const { body } = await run({ digestLang: 'ko' });
     expect(body).toEqual({ digestLang: 'ko' });
   });
+
+  test('sends a null key and an empty text as they are', async () => {
+    const { body } = await run({ visionApiKey: null, visionModel: '' });
+    expect(body).toEqual({ visionApiKey: null, visionModel: '' });
+  });
 });

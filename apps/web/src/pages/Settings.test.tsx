@@ -60,6 +60,12 @@ describe('SettingsPage', () => {
     hasVisionApiKey: false,
     defaultCostPpm: 700,
     barTickers: ['TQQQ', 'SOXL', 'UPRO'],
+    inEffect: {
+      visionBaseUrl: { value: 'http://env-host/v1', source: 'settings' },
+      visionModel: { value: 'env-model', source: 'settings' },
+      visionApiKey: { source: 'none' },
+      digestLang: { value: 'en', source: 'settings' },
+    },
   };
 
   beforeEach(() => {

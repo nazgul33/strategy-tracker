@@ -73,10 +73,23 @@ export interface PriceHistoryDto {
   readonly bars: PriceHistoryBar[];
 }
 
+export type SettingSource = 'settings' | 'env' | 'none';
+
+/** What the server uses now and where it comes from; the fields of `SettingsDto` are the stored overrides. */
+export interface SettingsInEffectDto {
+  visionBaseUrl: { value: string | null; source: SettingSource };
+  visionModel: { value: string | null; source: SettingSource };
+  visionApiKey: { source: SettingSource };
+  digestLang: { value: 'en' | 'ko'; source: 'settings' | 'env' };
+}
+
 export interface SettingsDto {
+  /** The stored override, '' when none. */
   visionBaseUrl: string;
   visionModel: string;
+  /** '' | 'en' | 'ko' */
   digestLang: string;
+  inEffect: SettingsInEffectDto;
   /** Time limit of one vision read, whole seconds (5 to 240). */
   visionTimeoutSec: number;
   hasVisionApiKey: boolean;

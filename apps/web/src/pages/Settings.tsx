@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { MAX_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC } from '@st/core';
 import { ApiError, api } from '../api';
+import type { SettingSource, SettingsDto } from '../api.types';
 import { splitCalendarApi } from '../api.splitcalendar';
 import { useAsync, useRefreshOnFocus } from '../components/hooks';
 import { PriceBarsStatus } from '../components/PriceBarsStatus';
@@ -12,6 +13,13 @@ import { useSplitDecision } from '../components/useSplitDecision';
 import { Button, ErrorNote, Field, Input, SectionTitle, Select, Spinner, Textarea } from '../components/ui';
 import { errorText } from '../errortext';
 import { useT } from '../i18n';
+
+// `none` has no name here: a field with nothing behind it reads settingsInUseNone
+const SOURCE_KEYS = { settings: 'upload.visionSourceSettings', env: 'upload.visionSourceEnv' } as const;
+
+function InUseLine({ id, text }: { id: string; text: string }) {
+  return <p data-testid={id} className="mt-1 text-xs text-muted">{text}</p>;
+}
 
 export function SettingsPage() {
   const t = useT();
@@ -34,6 +42,7 @@ export function SettingsPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [askRemoveKey, setAskRemoveKey] = useState(false);
 
   useEffect(() => {
     if (!data) return;
@@ -44,6 +53,15 @@ export function SettingsPage() {
     setBarTickers(data.barTickers.join(', '));
   }, [data]);
 
+  const changesOf = (d: SettingsDto) => ({
+    ...(visionBaseUrl !== d.visionBaseUrl ? { visionBaseUrl } : {}),
+    ...(visionModel !== d.visionModel ? { visionModel } : {}),
+    ...(visionTimeoutSec !== String(d.visionTimeoutSec) ? { visionTimeoutSec: Number(visionTimeoutSec) } : {}),
+    ...(digestLang !== d.digestLang ? { digestLang } : {}),
+    ...(barTickers !== d.barTickers.join(', ') ? { barTickers } : {}),
+    ...(visionApiKey ? { visionApiKey } : {}),
+  });
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (!data) return;
@@ -51,16 +69,7 @@ export function SettingsPage() {
     setNotice(null);
     setSaveError(null);
     try {
-      const changes = {
-        ...(visionBaseUrl !== data.visionBaseUrl ? { visionBaseUrl } : {}),
-        ...(visionModel !== data.visionModel ? { visionModel } : {}),
-        ...(visionTimeoutSec !== String(data.visionTimeoutSec)
-          ? { visionTimeoutSec: Number(visionTimeoutSec) }
-          : {}),
-        ...(digestLang !== data.digestLang ? { digestLang } : {}),
-        ...(barTickers !== data.barTickers.join(', ') ? { barTickers } : {}),
-        ...(visionApiKey ? { visionApiKey } : {}),
-      };
+      const changes = changesOf(data);
       if (Object.keys(changes).length > 0) {
         await api.saveSettings(changes);
         setVisionApiKey('');
@@ -75,21 +84,62 @@ export function SettingsPage() {
     }
   }
 
+  async function onRemoveKey() {
+    setBusy(true);
+    setNotice(null);
+    setSaveError(null);
+    try {
+      await api.saveSettings({ visionApiKey: null });
+      reload();
+      setNotice(t('settingsKeyRemoved'));
+    } catch (err) {
+      setSaveError(errorText(err, t, 'settingsErr'));
+    } finally {
+      setAskRemoveKey(false);
+      setBusy(false);
+    }
+  }
+
   if (loading && !data) return <Spinner />;
   if (error) return <ErrorNote message={error} />;
+
+  const inEffect = data?.inEffect;
+  const sourceText = (source: Exclude<SettingSource, 'none'>) => t(SOURCE_KEYS[source]);
+  const inUse = (id: string, now: { value: string | null; source: SettingSource } | undefined) =>
+    now && <InUseLine id={id} text={now.value === null || now.source === 'none' ? t('settingsInUseNone') : t('settingsInUse', { value: now.value, source: sourceText(now.source) })} />;
+  const envPlaceholder = (now: { value: string | null; source: SettingSource } | undefined, fallback: string) =>
+    now?.source === 'env' && now.value ? now.value : fallback;
+  const keySource = inEffect?.visionApiKey.source;
+  const unsaved = data !== undefined && Object.keys(changesOf(data)).length > 0;
 
   return (
     <div>
       <SectionTitle>{t('settingsTitle')}</SectionTitle>
       <form onSubmit={onSubmit} noValidate className="max-w-lg space-y-4">
         <Field label={t('settingsVisionBaseUrl')}>
-          <Input data-testid="visionBaseUrl" value={visionBaseUrl} onChange={(e) => setVisionBaseUrl(e.target.value)} placeholder="http://host:8000" />
+          <Input data-testid="visionBaseUrl" value={visionBaseUrl} onChange={(e) => setVisionBaseUrl(e.target.value)} placeholder={envPlaceholder(inEffect?.visionBaseUrl, 'http://host:8000')} />
+          {inUse('inUse-visionBaseUrl', inEffect?.visionBaseUrl)}
         </Field>
         <Field label={t('settingsVisionModel')}>
-          <Input data-testid="visionModel" value={visionModel} onChange={(e) => setVisionModel(e.target.value)} placeholder="Qwen3.8-Flash-Next UD-Q3_K_XL(rtx4090)" />
+          <Input data-testid="visionModel" value={visionModel} onChange={(e) => setVisionModel(e.target.value)} placeholder={envPlaceholder(inEffect?.visionModel, 'Qwen3.8-Flash-Next UD-Q3_K_XL(rtx4090)')} />
+          {inUse('inUse-visionModel', inEffect?.visionModel)}
         </Field>
         <Field label={t('settingsVisionApiKey')}>
           <Input type="password" data-testid="visionApiKey" value={visionApiKey} onChange={(e) => setVisionApiKey(e.target.value)} placeholder={data?.hasVisionApiKey ? t('settingsVisionApiKeySet') : ''} autoComplete="off" />
+          {keySource && <InUseLine id="inUse-visionApiKey" text={keySource === 'none' ? t('settingsInUseNone') : t('settingsInUseKey', { source: sourceText(keySource) })} />}
+          {keySource === 'settings' && (
+            <div className="mt-2 flex items-center gap-2">
+              {askRemoveKey ? (
+                <>
+                  <span className="text-sm">{t('settingsRemoveKeyAsk')}</span>
+                  <Button type="button" variant="danger" data-testid="confirmRemoveVisionApiKey" busy={busy} onClick={onRemoveKey}>{t('settingsRemoveKeyConfirm')}</Button>
+                  <Button type="button" data-testid="cancelRemoveVisionApiKey" disabled={busy} onClick={() => setAskRemoveKey(false)}>{t('cancel')}</Button>
+                </>
+              ) : (
+                <Button type="button" variant="danger" data-testid="removeVisionApiKey" disabled={busy || unsaved} onClick={() => setAskRemoveKey(true)}>{t('settingsRemoveKey')}</Button>
+              )}
+            </div>
+          )}
         </Field>
         <Field label={t('settingsVisionTimeout')} hint={t('settingsVisionTimeoutHint')}>
           <Input
@@ -104,10 +154,18 @@ export function SettingsPage() {
         </Field>
         <Field label={t('settingsDigestLang')}>
           <Select data-testid="digestLang" value={digestLang} onChange={(e) => setDigestLang(e.target.value)}>
+            <option value="">{t('settingsNoOverride')}</option>
             <option value="en">{t('langEn')}</option>
             <option value="ko">{t('langKo')}</option>
           </Select>
+          {inEffect && (
+            <InUseLine
+              id="inUse-digestLang"
+              text={t('settingsInUse', { value: t(inEffect.digestLang.value === 'ko' ? 'langKo' : 'langEn'), source: sourceText(inEffect.digestLang.source) })}
+            />
+          )}
         </Field>
+        <p className="text-xs text-muted">{t('settingsApplies')}</p>
         <Field label={t('settings.barTickers')} hint={t('settings.barTickersHint')}>
           <Textarea data-testid="barTickers" rows={2} value={barTickers} onChange={(e) => setBarTickers(e.target.value)} placeholder="TQQQ, SOXL" autoComplete="off" />
         </Field>
