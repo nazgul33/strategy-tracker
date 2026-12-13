@@ -12,7 +12,7 @@ import { IB_ORDER_KINDS } from './ibEntryText';
 import { ibFillChecks } from './ibFillChecks';
 import { fillSettleWarning, fillUnsettleWarning, takeProfitOtherWarning, type IbWarnDay } from './ibFillWarning';
 import { rowKindText } from './ibText';
-import { useFillWrite } from './useFillWrite';
+import { useFillWrite, type IbFillResult } from './useFillWrite';
 
 export interface IbFillDialogProps {
   runId: number;
@@ -37,7 +37,8 @@ export interface IbFillDialogProps {
   /** Open on the delete confirmation (the row's Delete button). */
   startOnDelete?: boolean;
   onClose: () => void;
-  onSaved: () => void;
+  /** `result`: what the saved write tells (the add booked the day's other fills and the cycle goes on). */
+  onSaved: (result?: IbFillResult) => void;
 }
 
 export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, assumedDays, orderDays, settledByFills, takeProfitType, startOnDelete = false, onClose, onSaved }: IbFillDialogProps) {
@@ -53,10 +54,14 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
   // up different from the stored place: an edit of the fee, the price or the date, or a box ticked and unticked again, keeps the place.
   const [afterClose, setAfterClose] = useState(fill?.dayPart === 'after-close');
   const [step, setStep] = useState<'form' | 'delete'>(startOnDelete && fill ? 'delete' : 'form');
-  const { send, busy, error, fail, clear, dialogs } = useFillWrite(() => {
-    onSaved();
-    onClose();
-  });
+  const { send, busy, error, fail, clear, dialogs } = useFillWrite(
+    (result) => {
+      onSaved(result);
+      onClose();
+    },
+    // Only an add can book the day's other fills with it (an edit and a delete never do).
+    fill === undefined ? { takeProfitType } : undefined,
+  );
 
   const syncAutoFee = (nextShares: string, nextPrice: string) => {
     if (!feeTouched) setFee(autoFeeUsd(nextShares, nextPrice, costPpm));
@@ -86,7 +91,7 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
       return;
     }
     const key = `${fill ? `put:${fill.id}` : 'post'}:${JSON.stringify(body)}`;
-    send(key, (accept) => (fill ? ibApi.updateFill(runId, fill.id, body, accept) : ibApi.addFill(runId, body, accept)));
+    send(key, (accept) => (fill ? ibApi.updateFill(runId, fill.id, body, accept) : ibApi.addFill(runId, body, accept)), false, body.filledOn);
   };
 
   const remove = () => {

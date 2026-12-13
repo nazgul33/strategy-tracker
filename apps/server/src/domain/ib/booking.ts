@@ -1,3 +1,4 @@
+import { nextTradingDay } from '@st/calendar'
 import { DomainError, isIsoDate, type ISODate } from '@st/core'
 import { centsFromUsd, feeCents } from '@st/core/money'
 import type { IbDayPlace, IbOrderKind } from '@st/strategies/infinite-buying'
@@ -191,16 +192,23 @@ export function checkIbFillsLocked(run: IbRunRow, read: WriteRead, fills: DayFil
  */
 export async function bookIbFillsLocked(
   run: IbRunRow, fills: DayFill[],
-  origin: { source: 'manual' | 'capture'; acceptCycleEnd?: true | string; store: (fills: NewIbFill[], closing: IbClosing | undefined) => Promise<number[] | null> }, deps: IbBookDeps,
+  origin: {
+    source: 'manual' | 'capture'; acceptCycleEnd?: true | string; store: (fills: NewIbFill[], closing: IbClosing | undefined) => Promise<number[] | null>
+    /** The typed add with other fills only ("Confirm all" lets an early sale stop counting): refused as a typed fill's write is, unless `acceptEarlyLoss`. */
+    refuseEarlyLoss?: boolean; acceptEarlyLoss?: boolean
+    /** The fills are a typed add with the day's other fills: the set may end the cycle only on the morning after their day (`ib-also-end-elsewhere`). */
+    endsNextDay?: boolean
+  }, deps: IbBookDeps,
   given?: WriteRead,
 ): Promise<number[] | null> {
   const read = given ?? await beginWrite(run, deps)
   const { run: current, target } = read
   const { rows, then, cycle, day } = checkedFills(run, read, fills, origin.source, deps)
   // A day is a take-profit sale only when every row is: any other row settles the day.
-  const { closing } = await guardWrite(
-    run, read.parts, then, cycle, day, target, horizonOf(target, [day]), rows.every((r) => saleDayOf(r) !== null) ? day : null, origin, () => waitingDaysOf(run, deps),
+  const { then: after, closing } = await guardWrite(
+    run, read.parts, then, cycle, day, target, horizonOf(target, [day]), rows.every((r) => saleDayOf(r) !== null) ? day : null, origin, () => waitingDaysOf(run, deps), origin.endsNextDay === true ? nextTradingDay(day) : undefined,
   )
+  if (origin.refuseEarlyLoss === true) checkEarlyLoss(read.parts, after, cycle, origin)
   const ids = await origin.store(rows, closing)
   if (ids === null) return null
   await endWrite(current, deps, target)

@@ -6,13 +6,15 @@
 // leaves the cycle-end acceptance alone: it belongs to that exact request, so pressing Save again for the same request does not ask about the end
 // twice; any other request asks again. A write refused 422 `ib-fill-after-cycle-end` with `movable` true is sent again at once with `rebookLater`
 // and no token: the cycle-end warning that answers it names the later fills that move (one confirm step), and a following early-loss retry carries
-// both flags.
+// both flags. A fill dialog that adds a fill passes `offer`: the warning then lets the owner type the day's other fills, booked with the sale in the
+// same request (`alsoFills`); they are part of the acceptance, so a repeat of the accepted request sends them again.
 import { useRef, useState, type ReactNode } from 'react';
 
 import { ApiError } from '../../api';
-import type { IbAccept } from '../../api.ib.types';
+import type { IbAccept, IbTakeProfitType } from '../../api.ib.types';
 import { useT } from '../../i18n';
 import { ibWriteErrorText } from './cycleEndText';
+import type { IbAlsoPick } from './ibAlsoFills';
 import { IbEarlyLossStep } from './IbEarlyLossStep';
 import { useCycleEndAccept } from './useCycleEndAccept';
 
@@ -38,9 +40,26 @@ const canMove = (err: ApiError): boolean => err.body.movable === true && Array.i
 const datesOf = (body: Record<string, unknown>): string[] =>
   Array.isArray(body.dates) ? body.dates.filter((d): d is string => typeof d === 'string') : [];
 
-export function useFillWrite(onDone: () => void): {
+/** What an acceptance remembers for one exact request: the warning's token and the day's other fills typed at it. */
+interface Accepted {
+  key: string;
+  token: string;
+  also?: IbAlsoPick;
+}
+
+/** What a saved write tells its caller: the add booked the day's other fills and the cycle goes on (they left shares), else nothing. */
+export type IbFillResult = { cycleContinues: true } | undefined;
+
+const resultOf = (done: unknown): IbFillResult =>
+  typeof done === 'object' && done !== null && (done as { endedCycle?: unknown }).endedCycle === false ? { cycleContinues: true } : undefined;
+
+export function useFillWrite(
+  onDone: (result: IbFillResult) => void,
+  /** The run's take-profit type, for a dialog whose write can book the day's other fills with the sale (an add). */
+  offer?: { takeProfitType: IbTakeProfitType },
+): {
   /** Makes the write `key` names; a request already running is left alone. Nothing happens on the page for a cancelled question. */
-  send(key: string, request: (accept: IbAccept) => Promise<unknown>, deleting?: boolean): void;
+  send(key: string, request: (accept: IbAccept) => Promise<unknown>, deleting?: boolean, day?: string): void;
   busy: boolean;
   error: string | null;
   /** Shows a message of the dialog's own checks in the error place. */
@@ -52,40 +71,50 @@ export function useFillWrite(onDone: () => void): {
 } {
   const t = useT();
   const { withAccept, dialog } = useCycleEndAccept();
-  const accepted = useRef<{ key: string; token: string } | null>(null);
+  const accepted = useRef<Accepted | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lost, setLost] = useState<Lost | null>(null);
 
-  const write = (key: string, request: (accept: IbAccept) => Promise<unknown>) =>
-    withAccept(async (accepting) => {
-      if (accepting !== undefined) accepted.current = { key, token: accepting };
-      else if (accepted.current?.key !== key) accepted.current = null;
-      const sent = accepted.current?.key === key ? accepted.current.token : undefined;
-      try {
-        return await request(sent === undefined ? {} : { acceptCycleEnd: sent });
-      } catch (err) {
-        if (sent !== undefined && !isEarlyLoss(err)) accepted.current = null;
-        throw err;
-      }
-    }, accepted.current?.key === key ? accepted.current.token : undefined);
+  const write = (key: string, request: (accept: IbAccept) => Promise<unknown>, day: string | undefined, flags: Flags) => {
+    const remembered = accepted.current?.key === key ? accepted.current : null;
+    return withAccept(
+      async (accepting, also) => {
+        if (accepting !== undefined) accepted.current = { key, token: accepting, also };
+        else if (accepted.current?.key !== key) accepted.current = null;
+        const sent = accepted.current?.key === key ? accepted.current : null;
+        try {
+          return await request(sent === null ? {} : { acceptCycleEnd: sent.token, ...(sent.also === undefined ? {} : { alsoFills: sent.also.fills }) });
+        } catch (err) {
+          if (sent !== null && !isEarlyLoss(err)) accepted.current = null;
+          throw err;
+        }
+      },
+      remembered?.token,
+      // Not for a write that moves later fills, and not without the day the rows would be dated.
+      offer === undefined || day === undefined || flags.rebookLater ? undefined : { takeProfitType: offer.takeProfitType, day, initial: remembered?.also?.rows },
+    );
+  };
 
-  const attempt = async (key: string, request: (accept: IbAccept) => Promise<unknown>, deleting: boolean, flags: Flags) => {
+  const attempt = async (key: string, request: (accept: IbAccept) => Promise<unknown>, deleting: boolean, flags: Flags, day?: string) => {
     setBusy(true);
     setError(null);
     // The steps make room for what the re-send may answer (a changed cycle end shows its warning on top, alone).
     if (flags.acceptEarlyLoss) setLost(null);
     try {
-      const done = await write(key, (accept) =>
-        request({ ...accept, ...(flags.acceptEarlyLoss ? { acceptEarlyLoss: true } : {}), ...(flags.rebookLater ? { rebookLater: true } : {}) }),
+      const done = await write(
+        key,
+        (accept) => request({ ...accept, ...(flags.acceptEarlyLoss ? { acceptEarlyLoss: true } : {}), ...(flags.rebookLater ? { rebookLater: true } : {}) }),
+        day,
+        flags,
       );
-      if (done !== null) onDone();
+      if (done !== null) onDone(resultOf(done));
     } catch (err) {
       if (!flags.acceptEarlyLoss && isEarlyLoss(err)) {
-        setLost({ dates: datesOf(err.body), deleting, retry: () => void attempt(key, request, deleting, { ...flags, acceptEarlyLoss: true }) });
+        setLost({ dates: datesOf(err.body), deleting, retry: () => void attempt(key, request, deleting, { ...flags, acceptEarlyLoss: true }, day) });
       } else if (!flags.rebookLater && isFillAfterEnd(err) && canMove(err)) {
         // The repeat asks the cycle end, which names the fills that move: the owner confirms once.
-        await attempt(key, request, deleting, { ...flags, rebookLater: true });
+        await attempt(key, request, deleting, { ...flags, rebookLater: true }, day);
         return;
       } else setError(ibWriteErrorText(err, t));
     } finally {
@@ -93,10 +122,10 @@ export function useFillWrite(onDone: () => void): {
     }
   };
 
-  const send = (key: string, request: (accept: IbAccept) => Promise<unknown>, deleting = false) => {
+  const send = (key: string, request: (accept: IbAccept) => Promise<unknown>, deleting = false, day?: string) => {
     if (busy) return;
     setLost(null);
-    void attempt(key, request, deleting, { acceptEarlyLoss: false, rebookLater: false });
+    void attempt(key, request, deleting, { acceptEarlyLoss: false, rebookLater: false }, day);
   };
 
   const dialogs = (

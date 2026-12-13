@@ -9,6 +9,7 @@ import { useAsync } from '../hooks';
 import { Badge, Button, EmptyNote, Spinner, TableWrap, Td, Th } from '../ui';
 import { VrPanelState } from '../vr/VrPanelState';
 import { IbFillDialog } from './IbFillDialog';
+import type { IbFillResult } from './useFillWrite';
 import { fillKindText } from './ibEntryText';
 import type { IbWarnDay } from './ibFillWarning';
 
@@ -43,6 +44,7 @@ export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, early, assume
     return { fills, cycles };
   }, [runId]);
   const [dialog, setDialog] = useState<{ fill?: IbFillDto; deleting?: boolean } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const body = () => {
     if (loading) return <Spinner />;
@@ -52,8 +54,13 @@ export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, early, assume
     const current = Math.max(0, ...(cycles.length > 0 ? cycles.map((c) => c.seq) : fills.map((f) => f.cycleSeq)));
     return (
       <>
+        {notice !== null && (
+          <p data-testid="ibFillsNotice" role="status" className="mb-3 rounded border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
+            {notice}
+          </p>
+        )}
         <div className="mb-3 flex justify-end">
-          <Button variant="primary" data-testid="ibAddFill" onClick={() => setDialog({})}>
+          <Button variant="primary" data-testid="ibAddFill" onClick={() => { setNotice(null); setDialog({}); }}>
             {t('dialog.addFill')}
           </Button>
         </div>
@@ -103,10 +110,10 @@ export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, early, assume
                   <Td>{fillKindText(t, f.orderKind)}</Td>
                   <Td className="text-right">
                     <div className="flex justify-end gap-2">
-                      <Button data-testid={`ibFillEdit-${f.id}`} onClick={() => setDialog({ fill: f })}>
+                      <Button data-testid={`ibFillEdit-${f.id}`} onClick={() => { setNotice(null); setDialog({ fill: f }); }}>
                         {t('fillEdit')}
                       </Button>
-                      <Button data-testid={`ibFillDelete-${f.id}`} onClick={() => setDialog({ fill: f, deleting: true })}>
+                      <Button data-testid={`ibFillDelete-${f.id}`} onClick={() => { setNotice(null); setDialog({ fill: f, deleting: true }); }}>
                         {t('dialog.delete')}
                       </Button>
                     </div>
@@ -140,7 +147,8 @@ export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, early, assume
           takeProfitType={takeProfitType}
           startOnDelete={dialog.deleting}
           onClose={() => setDialog(null)}
-          onSaved={() => {
+          onSaved={(result?: IbFillResult) => {
+            setNotice(result?.cycleContinues === true ? t('ib.fill.alsoContinues') : null);
             void reload();
             onChanged();
           }}

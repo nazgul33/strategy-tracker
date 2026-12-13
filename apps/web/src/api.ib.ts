@@ -49,7 +49,7 @@ export interface IbApi {
    * A write that would end the cycle is refused with 409 `ib-cycle-ends` unless `accept.acceptCycleEnd` is that 409's token (the same for corrections,
    * splits, the two settles and a confirm); the token and `acceptCycleEndOn` go into the body when they are strings, `acceptEarlyLoss` when true.
    */
-  addFill(id: number, f: IbFillInput, accept?: IbAccept): Promise<{ id: number }>;
+  addFill(id: number, f: IbFillInput, accept?: IbAccept): Promise<{ id: number; alsoIds?: number[] }>;
   updateFill(id: number, fillId: number, f: IbFillInput, accept?: IbAccept): Promise<void>;
   deleteFill(id: number, fillId: number, accept?: IbAccept): Promise<void>;
   listCorrections(id: number): Promise<IbCorrectionDto[]>;
@@ -150,13 +150,14 @@ function settleFillBody(f: IbSettleFillInput): Record<string, unknown> {
   return body;
 }
 
-// What a write carries of the owner's acceptances: the token and the day when strings, the early-loss and rebook flags only when true.
-function acceptBody(accept?: IbAccept): IbAccept {
+// What a write carries of the owner's acceptances: the token and the day when strings, the early-loss and rebook flags only when true, the day's other fills when given.
+function acceptBody(accept?: IbAccept): Record<string, unknown> {
   return {
     ...(typeof accept?.acceptCycleEnd === 'string' ? { acceptCycleEnd: accept.acceptCycleEnd } : {}),
     ...(typeof accept?.acceptCycleEndOn === 'string' ? { acceptCycleEndOn: accept.acceptCycleEndOn } : {}),
     ...(accept?.acceptEarlyLoss === true ? { acceptEarlyLoss: true } : {}),
     ...(accept?.rebookLater === true ? { rebookLater: true } : {}),
+    ...(accept?.alsoFills !== undefined && accept.alsoFills.length > 0 ? { alsoFills: accept.alsoFills.map(settleFillBody) } : {}),
   };
 }
 
@@ -204,7 +205,7 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
       get<{ days: IbRunDayDto[]; total: number }>(`${base(id)}/cycles/${seq}/days?offset=${offset}${limit === undefined ? '' : `&limit=${limit}`}`),
     cycleDay: (id, seq, date) => get<IbRunDayDetailDto>(`${base(id)}/cycles/${seq}/days/${encodeURIComponent(date)}`),
     listFills: (id) => get<IbFillDto[]>(`${base(id)}/fills`),
-    addFill: (id, f, accept) => send<{ id: number }>('POST', `${base(id)}/fills`, { ...fillBody(f), ...acceptBody(accept) }),
+    addFill: (id, f, accept) => send<{ id: number; alsoIds?: number[] }>('POST', `${base(id)}/fills`, { ...fillBody(f), ...acceptBody(accept) }),
     updateFill: (id, fillId, f, accept) =>
       send<unknown>('PUT', `${base(id)}/fills/${fillId}`, { ...fillBody(f), ...acceptBody(accept) }).then(() => undefined),
     deleteFill: (id, fillId, accept) => send<unknown>('DELETE', `${base(id)}/fills/${fillId}`, acceptBody(accept)).then(() => undefined),

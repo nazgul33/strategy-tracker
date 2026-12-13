@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono'
 import { DomainError, type ISODate } from '@st/core'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
+import { addIbFillWithOthers, alsoFillsOf } from '../../domain/ib/booking-also'
 import { addIbFill, deleteIbFill, editIbFill, IbNotFoundError } from '../../domain/ib/booking'
 import { addIbCorrection, removeIbSplitAnswer } from '../../domain/ib/corrections'
 import { cycleEndedBySplit } from '../../domain/ib/cycles'
@@ -96,7 +97,12 @@ export function ibEntriesRouter(deps: HttpDeps): Hono {
   }))
   r.post('/runs/:id/fills', route(async (c, run) => {
     const body = await readBody(c)
-    return c.json({ id: await addIbFill(run, body, readDeps(), readAccept(body)) }, 201)
+    const accept = readAccept(body)
+    const others = alsoFillsOf(body)
+    if (others === null) return c.json({ id: await addIbFill(run, body, readDeps(), accept) }, 201)
+    // The other fills are booked with the sale in one write; `rebookLater` moves later fills by a write of its own, and the two are not combined.
+    if (accept.rebookLater === true) return c.json({ error: 'ib-also-with-rebook' }, 400)
+    return c.json(await addIbFillWithOthers(run, body, others, readDeps(), accept), 201)
   }))
   r.put('/runs/:id/fills/:fillId', route(async (c, run, fillId) => {
     const body = await readBody(c)

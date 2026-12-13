@@ -12,6 +12,7 @@ import {
 } from '../src/domain/ib/repo-types'
 import type { SharedRunRow } from '../src/domain/vr/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
+import { makeIbInsertMany } from './ib-fakes-many'
 import { makeIbRebook } from './ib-fakes-rebook'
 import { makeIbSettleFake } from './ib-fakes-settle'
 import { makeIbPendingFake, type KeepStore } from './ib-pending-fakes'
@@ -148,6 +149,7 @@ export function makeIbFakes(opts: {
     async insert(f: NewIbFill, closing?: IbClosing) {
       return settleFake.withClosing(f.runId, closing, () => addFill(f))
     },
+    insertMany: makeIbInsertMany({ fills, settle: settleFake, addFill }),
     async update(runId: number, id: number, p: IbFillPatch, closing?: IbClosing) {
       settleFake.withClosing(runId, closing, () => {
         const f = fills.find((x) => x.id === id && x.runId === runId)

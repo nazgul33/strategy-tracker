@@ -39,6 +39,8 @@ export interface IbFillRepo {
   get(runId: number, id: number): Promise<IbFillRow | null>
   /** With `closing` (an accepted cycle end, decision 16): the write and the closing record, in one transaction; nothing of either stays when one fails. */
   insert(f: NewIbFill, closing?: IbClosing): Promise<number>
+  /** Several fills of a run, in one transaction (with `closing`, its record in the same one): the ids in the order given, rising; nothing stays when one fails. */
+  insertMany(runId: number, fills: NewIbFill[], closing?: IbClosing): Promise<number[]>
   update(runId: number, id: number, patch: IbFillPatch, closing?: IbClosing): Promise<void>
   deleteById(runId: number, id: number, closing?: IbClosing): Promise<void>
   /** One transaction (`IbRebook`): nothing of it stays when any step fails. Only the run's own fills are deleted. */

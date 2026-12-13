@@ -87,6 +87,11 @@ export function cycleEndsError(end: IbEnds): IbCycleEndsError {
 export const closingOf = (runId: number, cycle: IbCycleRow, book: readonly IbAssumedDay[]): IbClosing =>
   ({ cycleId: cycle.id, days: book.map((d) => d.date), fills: assumedFillsOf(runId, book) })
 
+/** A write that books fills of one day with its own (`endsOnly`) may end the cycle only on the morning after that day: `ib-also-end-elsewhere` otherwise. */
+function checkEndMorning(endsOn: ISODate, endsOnly: ISODate): void {
+  if (endsOn !== endsOnly) throw new DomainError('ib-also-end-elsewhere')
+}
+
 /**
  * The cycle-end step of a write, after its own checks have passed: nothing for a write that ends no cycle, a refusal for an end that cannot be
  * booked (`ib-cycle-end-blocked`, whatever the request accepts) or that the request did not accept (`ib-cycle-ends`), else the closing the
@@ -94,9 +99,11 @@ export const closingOf = (runId: number, cycle: IbCycleRow, book: readonly IbAss
  */
 export function guardCycleEnd(
   run: Pick<IbRunRow, 'id'>, then: IbParts, cycle: IbCycleRow, horizon: ISODate, saleDay: ISODate | null, accept: Pick<IbWriteAccept, 'acceptCycleEnd'> | undefined,
+  endsOnly?: ISODate,
 ): IbClosing | undefined {
   const end = endsCycleAfter(then, cycle, horizon, saleDay)
   if (end === null) return undefined
+  if (endsOnly !== undefined) checkEndMorning('blocked' in end ? end.blocked.endsOn : end.ends.endsOn, endsOnly)
   if ('blocked' in end) throw new IbCycleEndBlockedError(end.blocked.endsOn, end.blocked.seq, end.blocked.days)
   if (!acceptsEnd(accept, end.ends)) throw cycleEndsError(end.ends)
   return closingOf(run.id, cycle, end.ends.book)
@@ -145,15 +152,16 @@ export function settleFirstEnd(
  */
 export async function guardWrite(
   run: Pick<IbRunRow, 'id'>, now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate, horizon: ISODate, saleDay: ISODate | null,
-  accept: Pick<IbWriteAccept, 'acceptCycleEnd'> | undefined, waitingDays: () => Promise<ISODate[]>,
+  accept: Pick<IbWriteAccept, 'acceptCycleEnd'> | undefined, waitingDays: () => Promise<ISODate[]>, endsOnly?: ISODate,
 ): Promise<{ then: IbParts; closing: IbClosing | undefined }> {
   try {
     checkWrite(now, then, cycle, day, target)
   } catch (e) {
     if (!(e instanceof DomainError) || e.kind !== 'ib-settle-first') throw e
     const one = settleFirstEnd(now, then, cycle, day, target, horizon, saleDay, await waitingDays())
+    if (endsOnly !== undefined) checkEndMorning(one.end.endsOn, endsOnly)
     if (!acceptsEnd(accept, one.end)) throw cycleEndsError(one.end)
     return { then: one.then, closing: closingOf(run.id, cycle, one.end.book) }
   }
-  return { then, closing: guardCycleEnd(run, then, cycle, horizon, saleDay, accept) }
+  return { then, closing: guardCycleEnd(run, then, cycle, horizon, saleDay, accept, endsOnly) }
 }

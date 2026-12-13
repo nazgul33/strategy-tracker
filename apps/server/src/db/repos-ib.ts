@@ -126,6 +126,17 @@ export function getIbRepos(db: Db): IbRepos {
     async insert(f, closing) {
       return inTransaction(db, closing, f.runId, async (q) => (await q.insert(s.ibFills).values(f))[0].insertId)
     },
+    async insertMany(runId, fs, closing) {
+      return db.transaction(async (tx) => {
+        const ids: number[] = []
+        for (const f of fs) {
+          if (f.runId !== runId) throw new Error(`insertMany: fill.runId ${f.runId} differs from runId ${runId}`)
+          ids.push((await tx.insert(s.ibFills).values(f))[0].insertId)
+        }
+        if (closing !== undefined) await writeClosing(tx, runId, closing)
+        return ids
+      })
+    },
     async update(runId, id, p, closing) {
       await inTransaction(db, closing, runId, async (q) => {
         await q.update(s.ibFills)

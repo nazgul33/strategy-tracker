@@ -34,11 +34,14 @@ const WITH_FLAG: Row[] = [
   ['confirmAllPending with the day', (a) => a.confirmAllPending(5, { acceptCycleEnd: TOKEN, acceptCycleEndOn: '2026-12-08' }), 'POST', '/api/ib/runs/5/pending/confirm-all', { acceptCycleEnd: TOKEN, acceptCycleEndOn: '2026-12-08' }],
   ['updateFill with rebookLater', (a) => a.updateFill(5, 12, FILL, { acceptCycleEnd: TOKEN, rebookLater: true }), 'PUT', '/api/ib/runs/5/fills/12', { ...FILL_BODY, ...YES, rebookLater: true }],
   ['deleteFill with rebookLater', (a) => a.deleteFill(5, 12, { rebookLater: true }), 'DELETE', '/api/ib/runs/5/fills/12', { rebookLater: true }],
+  ['addFill with the day\'s other fills', (a) => a.addFill(5, FILL, { ...YES, alsoFills: [{ side: 'buy', shares: 5, price: '31', fee: '' }, { side: 'sell', shares: 2, price: '36.2', orderKind: 'take-profit', afterClose: true }] }), 'POST', '/api/ib/runs/5/fills',
+    { ...FILL_BODY, ...YES, alsoFills: [{ side: 'buy', shares: 5, price: '31' }, { side: 'sell', shares: 2, price: '36.2', orderKind: 'take-profit', afterClose: true }] }],
   ['both flags', (a) => a.addFill(5, FILL, { acceptCycleEnd: TOKEN, acceptEarlyLoss: true }), 'POST', '/api/ib/runs/5/fills', { ...FILL_BODY, acceptCycleEnd: TOKEN, acceptEarlyLoss: true }],
 ];
 
 const WITHOUT_FLAG: Row[] = [
   ['addFill', (a) => a.addFill(5, FILL, {}), 'POST', '/api/ib/runs/5/fills', FILL_BODY],
+  ['addFill with no other fills', (a) => a.addFill(5, FILL, { alsoFills: [] }), 'POST', '/api/ib/runs/5/fills', FILL_BODY],
   ['addFill with rebookLater false', (a) => a.addFill(5, FILL, { rebookLater: false }), 'POST', '/api/ib/runs/5/fills', FILL_BODY],
   ['deleteFill', (a) => a.deleteFill(5, 12, {}), 'DELETE', '/api/ib/runs/5/fills/12', {}],
   ['addCorrection', (a) => a.addCorrection(5, SPLIT, { acceptEarlyLoss: false }), 'POST', '/api/ib/runs/5/corrections', SPLIT],
