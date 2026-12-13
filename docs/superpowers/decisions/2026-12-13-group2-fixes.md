@@ -44,3 +44,12 @@ Started 2026-12-13 from `main` at `aa926dd3`. Issues: #134, #140, #139. Source: 
 | 139 N5, N6 | Accepted end uncorrectable; two cash thresholds | E2 (docs) |
 | 134 N3 | Row edits overwrite the whole row | deferred |
 | 140.1–140.6, 139.b, 139.e, 139.f, 139.h–k | Already fixed or decided | X |
+
+## Amendments during review
+
+- **A1**: the morning skips a run that was paused or closed while it waited for the lock; a save with nothing to send shows a nothing-changed note.
+- **A2**: validation runs on the merged settings under the lock (the error order is documented in the API topics); the preview keeps the cycle's rate when the body has no `costPpm`.
+- **E1**: the `IB_ENGINE_VERSION` bump is kept (it matches how earlier bumps were decided); pre-deploy log rows lose their check.
+- **E2**: R4 (see Controller rulings); an accepted end before its end morning shows ended.
+- **E3**: a rebook whose moved fills would end the next cycle is refused (422 `ib-rebook-ends-next-cycle`); one confirm step through the 409's `later`; the 409 carries a `movable` flag.
+- **E4**: `alsoFills` only for an end on the morning after the fill's day (`ib-also-end-elsewhere`); the 201 carries `endedCycle`; `alsoFills` with `rebookLater` is refused with `ib-also-with-rebook`.

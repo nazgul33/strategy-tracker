@@ -59,7 +59,7 @@ The controller's rulings and authorised changes while the plan ran (`.superpower
 
 The spec's "Left open" list:
 
-- **D3's lock-out.** A buy dated the sell-out's day, typed after the accepted end, answers `ib-cycle-closed` once the cycle is record-locked or the next one has opened, and the books differ from the broker by it. The warning's same-day line is the only guard ([writes](../../agentic_dev/strategies/ib/writes.md#known-limits)).
+- **D3's lock-out.** A buy dated the sell-out's day, typed after the accepted end, answers `ib-cycle-closed` once the cycle is record-locked or the next one has opened, and the books differ from the broker by it. The warning's same-day line is the only guard ([writes](../../agentic_dev/strategies/ib/writes.md#known-limits)). Ruling 12 of group 2 (`docs/superpowers/decisions/2026-12-13-group2-fixes.md`) added the day's other fills to the cycle-end dialog, so the warning is no longer the only guard.
 - **Early loss** is checked on the three typed-fill routes, the single confirm and "Edit and book" only; "Confirm all", "Filled as assumed", the Telegram settles and corrections still let a sale go `misfit` (and #242's "Filled as assumed" check).
 - **The Cycles tab lists day M under k+1** (a day belongs to one cycle by date) while the correction of decision 7 counts in k; the day's detail of k+1 still shows that correction's row.
 - **Waiting rows on the G5 book days** (`ends.book`) do not block an end; only the days a one-step end books before the write's day do.
