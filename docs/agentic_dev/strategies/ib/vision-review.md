@@ -63,8 +63,8 @@ The question's state and guards (`keepAsk`, `asking`, `ask`, `closeAsk`, `choose
 - Spec: `docs/superpowers/specs/2026-12-01-ib-vision-review-design.md` ("How it works": "The prompt")
 
 ## The page `#/ib/vision-review`
-`#/ib/vision-review` is [the shared Vision review page](../../shared/vision-review.md#one-page-given-a-strategys-source) given IB's source, `IB_VISION_REVIEW` (`visionReviewFor('ib')`): `apps/web/src/routes.ts` parses it as `{ page: 'visionReview', strategy: 'mr' | 'ib' }` with `ib`, and an entry's run link is `#/ib/<id>`. Deleting an entry removes its picture (`DELETE /api/vision-reviews/:captureId`, `api.deleteVisionReview`). The entry card and the fields it marks as changed are the shared page's ([which fields are marked](../../shared/vision-review.md#which-fields-are-marked-changed)).
-- Code: `apps/web/src/visionreviewsources.ts` (`IB_VISION_REVIEW`), `apps/web/src/App.tsx` (`IB_VISION_REVIEW`), `apps/web/src/routes.ts` (`parseHash`), `apps/web/src/api.ts` (`listVisionReviews`, `deleteVisionReview`)
+`#/ib/vision-review` is [the shared Vision review page](../../shared/vision-review.md#one-page-given-a-strategys-source) given IB's source, `IB_VISION_REVIEW` (`visionReviewFor('ib')`): `apps/web/src/routes.ts` parses it as `{ page: 'visionReview', strategy: 'mr' | 'vr' | 'ib' }` with `ib`, and an entry's run link is `#/ib/<id>`. Deleting an entry removes its picture (`DELETE /api/vision-reviews/:captureId`, `api.deleteVisionReview`). The entry card and the fields it marks as changed are the shared page's ([which fields are marked](../../shared/vision-review.md#which-fields-are-marked-changed)).
+- Code: `apps/web/src/visionreviewsources.ts` (`IB_VISION_REVIEW`), `apps/web/src/App.tsx` (`VISION_REVIEW_OF`), `apps/web/src/routes.ts` (`parseHash`), `apps/web/src/api.ts` (`listVisionReviews`, `deleteVisionReview`)
 - Tests: `apps/web/src/pages/IbVisionReview.test.tsx`, `apps/web/src/api.pending.test.ts`
 
 ## Known limits

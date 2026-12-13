@@ -3,7 +3,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { VisionReviewEntryDto } from '../api.types';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
-import { EDITED, entry, REJECTED } from '../testing/visionReview';
+import { EDITED, entry, REJECTED, SUMMARY_ROUTE } from '../testing/visionReview';
 
 GlobalRegistrator.register();
 
@@ -57,6 +57,7 @@ describe('VisionReviewPage for IB', () => {
     let entries = list;
     const listRoute = { url: '/api/vision-reviews?strategy=ib', json: { entries } };
     calls = installFetchStub([
+      SUMMARY_ROUTE,
       { method: 'DELETE', url: '/api/vision-reviews/3', json: { ok: true } },
       listRoute,
       { url: '/api/vision-reviews?strategy=mr', json: { entries: [entry(99, [EDITED], 'MRONLY')] } },
@@ -95,7 +96,8 @@ describe('VisionReviewPage for IB', () => {
   it('lists what vision read against what was booked, from the IB route only', async () => {
     await render([entry(3, [EDITED], 'SOXL'), entry(5, [REJECTED], 'TQQQ')]);
 
-    expect(listed).toEqual(['/api/vision-reviews?strategy=ib']);
+    expect(listed.filter((u) => !u.includes('/summary'))).toEqual(['/api/vision-reviews?strategy=ib']);
+    expect(listed.filter((u) => u.includes('/summary'))).toEqual(['/api/vision-reviews/summary?strategy=ib&days=30']);
     expect(container.textContent).toContain('Vision review');
     expect(cards().length).toBe(2);
     const first = cards()[0]!;

@@ -20,9 +20,9 @@ The first row is Dashboard, MR, VR, IB, Settings, with the app name (a link to `
 - Tests: `apps/web/src/AppMenu.test.tsx`, `apps/web/src/AppVr.test.tsx`, `apps/web/src/AppIb.test.tsx`
 
 ## "Not available yet" pages
-A screen a strategy does not have shows a page saying so ("{screen} is not available for {strategy} yet.", `unavailable.body`), under that strategy's menu: `#/vr/vision-review` and `#/vr/sim`. These are pages, not addresses that are no page. Mean reversion and Infinite Buying have every screen.
+A screen a strategy does not have shows a page saying so ("{screen} is not available for {strategy} yet.", `unavailable.body`), under that strategy's menu: `#/vr/sim` (the only one left: `#/vr/vision-review` is [the shared Vision review page](vision-review.md#one-page-given-a-strategys-source), like MR's and IB's). It is a page, not an address that is no page. Mean reversion and Infinite Buying have every screen.
 - Code: `apps/web/src/routes.ts` (`sectionRoute`), `apps/web/src/pages/NotAvailable.tsx` (`NotAvailablePage`)
-- Tests: `apps/web/src/AppVr.test.tsx`
+- Tests: `apps/web/src/AppVr.test.tsx`, `apps/web/src/AppVisionReview.test.tsx`
 
 ## Sign-in and the session
 The only sign-in is the owner's password: `POST /api/login` with `{ password }` answers `{ token }` (an HMAC-signed expiry 30 days ahead, also set as the `st_session` cookie) or 401 `invalid password`. Every other `/api` address but `/api/health` needs the token (an `Authorization: Bearer` header or the cookie) and answers 401 `unauthorized` without a valid one. The web keeps the token in `sessionStorage` (`st_token`); without one every page but `#/login` sends the browser to `#/login`, and a 401 answer to any request (a read, a mutation, the screenshot upload) drops the token and does the same, once: `call` does it for every answer but the sign-in request's own 401 (a wrong password) and a 401 for a request that carried a token other than the current one (the operator signed in again meanwhile, so the new session is left alone), and the request still rejects with its `ApiError`. `handleUnauthorized(err)` does the same for an error that did not come through `call`; repeating it changes nothing.

@@ -173,6 +173,15 @@ export function VisionReviewEntry({
             </Button>
           )}
         </div>
+        <div data-testid="call-info" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span>{t('visionReviewCall', { model: entry.model, version: entry.promptVersion })}</span>
+          {entry.masked && <span data-testid="masked-note">{t('visionReviewMasked')}</span>}
+          {entry.sampleMarked && (
+            <span data-testid="sample-badge">
+              <Badge tone="info">{t('visionReviewSample')}</Badge>
+            </span>
+          )}
+        </div>
         {armed && (
           <div
             className="space-y-2 rounded border border-destructive/40 bg-destructive/10 px-3 py-2"

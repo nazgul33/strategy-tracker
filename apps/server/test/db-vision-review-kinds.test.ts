@@ -76,8 +76,15 @@ describeIf('db integration: the Vision review listing of each strategy', () => {
     const unkept = await capture('ib', false)
     const kept = await capture('ib', true, '2100-08-01 00:00:00')
     const [entry] = await repos.captureImageRepo.listKept('ib', 1)
-    expect(entry).toEqual({ captureId: kept.captureId, mime: 'image/png', byteLen: 3, createdAt: expect.any(String) })
+    expect(entry).toEqual({ captureId: kept.captureId, mime: 'image/png', byteLen: 3, createdAt: expect.any(String), model: 'm', promptVersion: 'abcdef012345', masked: false, sampleMarked: false })
     expect(ids(await repos.captureImageRepo.listKept('ib', 1000))).not.toContain(unkept.captureId)
+  })
+
+  test('listKept carries the call\'s model and prompt version, whether bands were applied and whether the capture is marked as a sample', async () => {
+    const marked = await capture('ib', true, '2100-09-01 00:00:00')
+    await db.execute(sql`UPDATE captures SET masked = 1, sample_marked_at = NOW() WHERE id = ${marked.captureId}`)
+    const [entry] = await repos.captureImageRepo.listKept('ib', 1)
+    expect(entry).toMatchObject({ captureId: marked.captureId, model: 'm', promptVersion: 'abcdef012345', masked: true, sampleMarked: true })
   })
 
   test('discard removes a kept capture\'s image only, whatever its strategy, and answers not-found for anything else', async () => {

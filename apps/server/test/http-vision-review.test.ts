@@ -98,6 +98,23 @@ describe('http vision reviews', () => {
     expect(entries[0].fills.map((x: any) => x.edited)).toEqual([false, true, false, false])
   })
 
+  test('an entry carries the model and prompt version of the call that read it, whether bands were applied and whether it is a marked sample', async () => {
+    const { f, keep, decide, get } = await setup()
+    await keep(1, '2026-11-10 09:00:00')
+    await keep(2, '2026-11-11 09:00:00')
+    await decide(1, 'mr')
+    await decide(2, 'mr')
+    f.records.calls[1]!.model = 'm-2'
+    f.records.calls[1]!.promptVersion = 'fedcba987654'
+    f.captureImages.find((x) => x.captureId === 2)!.masked = true
+    f.sampleMarked.add(2)
+    const { entries } = await get('/api/vision-reviews?strategy=mr')
+    expect(entries.map((e: any) => [e.captureId, e.model, e.promptVersion, e.masked, e.sampleMarked])).toEqual([
+      [2, 'm-2', 'fedcba987654', true, true],
+      [1, 'm', 'abcdef012345', false, false],
+    ])
+  })
+
   test('a read decided twice shows its latest decision only', async () => {
     const { f, app, auth, keep, decide } = await setup()
     await keep(1, '2026-11-10 09:00:00')
@@ -142,7 +159,7 @@ describe('http vision reviews', () => {
     await keep(1, '2026-11-10 09:00:00')
     await decide(1, 'mr')
     const body = await get('/api/vision-reviews?strategy=mr')
-    expect(Object.keys(body.entries[0]).sort()).toEqual(['byteLen', 'captureId', 'createdAt', 'fills', 'mime', 'runId', 'ticker'])
+    expect(Object.keys(body.entries[0]).sort()).toEqual(['byteLen', 'captureId', 'createdAt', 'fills', 'masked', 'mime', 'model', 'promptVersion', 'runId', 'sampleMarked', 'ticker'])
   })
 
   test('deleting a card removes the image only: the reads and the decisions stay', async () => {

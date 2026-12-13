@@ -3,7 +3,7 @@ import type { CaptureImageInsert } from '../src/db/repos-vision'
 import type { makeVisionRecordsFake } from './vision-records-fakes'
 
 /** A stored screenshot of the fakes: the bytes, the keep flag and when it was stored. */
-export type FakeImage = CaptureImageInsert & { keep: boolean; createdAt?: string }
+export type FakeImage = CaptureImageInsert & { keep: boolean; createdAt?: string; masked?: boolean }
 
 /**
  * The screenshot store of the HTTP fakes. A kept capture is listed for a strategy when it has a decision in `records` whose read's call is of that
@@ -11,9 +11,9 @@ export type FakeImage = CaptureImageInsert & { keep: boolean; createdAt?: string
  */
 export function makeVisionFakes(captureImages: FakeImage[], records: ReturnType<typeof makeVisionRecordsFake>) {
   const sampleMarked = new Set<number>()
-  const strategyOf = (captureId: number) => {
+  const callOf = (captureId: number) => {
     const read = records.reads.find((r) => r.captureId === captureId)
-    return read === undefined ? undefined : records.calls.find((c) => c.id === read.visionCallId)?.strategy ?? undefined
+    return read === undefined ? undefined : records.calls.find((c) => c.id === read.visionCallId)
   }
   const captureImageRepo = {
     async insertIgnore(row) {
@@ -42,8 +42,11 @@ export function makeVisionFakes(captureImages: FakeImage[], records: ReturnType<
     // The kept captures of the strategy that have a decision, newest first, ties by capture id, like the real repo; the limit counts those only.
     async listKept(strategy, limit: number) {
       const newestFirst = (a: FakeImage, b: FakeImage) => ((b.createdAt ?? '') < (a.createdAt ?? '') ? -1 : (b.createdAt ?? '') > (a.createdAt ?? '') ? 1 : b.captureId - a.captureId)
-      return captureImages.filter((x) => x.keep && strategyOf(x.captureId) === strategy && records.decisions.some((d) => d.captureId === x.captureId)).sort(newestFirst).slice(0, limit)
-        .map((x) => ({ captureId: x.captureId, mime: x.mime, byteLen: x.byteLen, createdAt: x.createdAt ?? '' }))
+      return captureImages.filter((x) => x.keep && callOf(x.captureId)?.strategy === strategy && records.decisions.some((d) => d.captureId === x.captureId)).sort(newestFirst).slice(0, limit)
+        .map((x) => ({
+          captureId: x.captureId, mime: x.mime, byteLen: x.byteLen, createdAt: x.createdAt ?? '', model: callOf(x.captureId)!.model, promptVersion: callOf(x.captureId)!.promptVersion,
+          masked: x.masked ?? false, sampleMarked: sampleMarked.has(x.captureId),
+        }))
     },
     async keptIds(captureIds: number[]) { return new Set<number>(captureImages.filter((x) => x.keep && captureIds.includes(x.captureId)).map((x) => x.captureId)) },
     async existingIds(captureIds: number[]) { return new Set<number>(captureImages.filter((x) => captureIds.includes(x.captureId)).map((x) => x.captureId)) },

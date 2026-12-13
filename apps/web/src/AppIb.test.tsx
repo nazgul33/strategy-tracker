@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { installFetchStub, restoreFetch } from './testing/fetchStub';
 import { holdNext } from './testing/holdFetch';
 import { IB_APP_ROUTES } from './testing/ib';
-import { EDITED, entry } from './testing/visionReview';
+import { EDITED, entry, SUMMARY_ROUTE } from './testing/visionReview';
 
 GlobalRegistrator.register();
 
@@ -62,6 +62,7 @@ describe('App IB routes', () => {
     root = undefined;
     container = undefined;
     installFetchStub([
+      SUMMARY_ROUTE,
       { url: '/api/dashboard', json: EMPTY_DASH },
       { url: '/api/vision-reviews?strategy=ib', json: { entries: [entry(5, [EDITED], 'SOXL')] } },
       { url: '/api/vision-reviews?strategy=mr', json: { entries: [entry(3, [EDITED], 'AAPL')] } },

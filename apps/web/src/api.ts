@@ -29,6 +29,8 @@ import type {
   SimRunDto,
   SimUpdateInput,
   VisionReviewEntryDto,
+  VisionPeriod,
+  VisionSummaryDto,
   VisionStrategy,
 } from './api.types';
 
@@ -83,6 +85,8 @@ export interface Api {
   rejectPending(id: number, keepImage?: boolean): Promise<void>;
   /** The strategy's kept screenshots with the fills decided from them, newest first (one route for mr, ib and vr). */
   listVisionReviews(strategy: VisionStrategy): Promise<VisionReviewEntryDto[]>;
+  /** The accuracy summary of a strategy's reads made in the last 7, 30 or 90 days or ever (the server counts back from its own clock). */
+  visionSummary(strategy: VisionStrategy, period: VisionPeriod): Promise<VisionSummaryDto>;
   /** Deletes a kept screenshot's image only (the reads and decisions stay); 404 `not-found` when not kept, 409 `sample-marked` while it is a test sample. */
   deleteVisionReview(captureId: number): Promise<void>;
   /** `<img src>` for a stored screenshot. Raw bytes, so it never goes through `call()`. */
@@ -201,6 +205,7 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
       send<{ ok: true }>('POST', `/api/pending/${id}/reject`, keepImage ? { keepImage: true } : {}).then(() => undefined),
     listVisionReviews: (strategy) =>
       get<{ entries: VisionReviewEntryDto[] }>(`/api/vision-reviews?strategy=${strategy}`).then((r) => r.entries),
+    visionSummary: (strategy, period) => get<VisionSummaryDto>(`/api/vision-reviews/summary?strategy=${strategy}&days=${period}`),
     deleteVisionReview: (captureId) =>
       send<{ ok: true }>('DELETE', `/api/vision-reviews/${captureId}`).then(() => undefined),
     captureImageUrl: (captureId) => `/api/captures/${captureId}/image`,

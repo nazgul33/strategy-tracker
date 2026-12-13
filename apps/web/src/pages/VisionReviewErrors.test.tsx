@@ -4,7 +4,7 @@ import { api } from '../api';
 import type { VisionReviewEntryDto } from '../api.types';
 import { lookup } from '../i18n/catalog';
 import { installFetchStub, restoreFetch, type Route } from '../testing/fetchStub';
-import { EDITED, entry, REJECTED, UNEDITED } from '../testing/visionReview';
+import { EDITED, entry, REJECTED, UNEDITED, SUMMARY_ROUTE } from '../testing/visionReview';
 
 GlobalRegistrator.register();
 
@@ -83,7 +83,7 @@ describe('VisionReviewPage error handling', () => {
   }
 
   async function render(routes: Route[]) {
-    installFetchStub(routes);
+    installFetchStub([SUMMARY_ROUTE, ...routes]);
     await act(async () => {
       root.render(d(VisionReviewPage, MR_VISION_REVIEW));
     });
@@ -253,7 +253,7 @@ describe('VisionReviewPage error handling', () => {
 
   it('an unreachable server is worded', async () => {
     const { route } = listRoute(two());
-    installFetchStub([route]);
+    installFetchStub([SUMMARY_ROUTE, route]);
     const inner = globalThis.fetch;
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
       String(input).endsWith('/api/vision-reviews?strategy=mr') && (init?.method ?? 'GET') === 'GET'
@@ -268,6 +268,7 @@ describe('VisionReviewPage error handling', () => {
   });
 
   it('a list load that rejects with undefined still shows an error and no spinner', async () => {
+    installFetchStub([SUMMARY_ROUTE]);
     const spy = spyOn(api, 'listVisionReviews').mockRejectedValue(undefined);
     try {
       await act(async () => {

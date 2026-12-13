@@ -44,7 +44,8 @@ describe('parseHash', () => {
 
   it('vr and ib sections', () => {
     expect(parseHash('#/vr/pending')).toStrictEqual({ page: 'vrPending' });
-    expect(parseHash('#/vr/vision-review')).toStrictEqual({ page: 'unavailable', strategy: 'vr', section: 'visionReview' });
+    expect(parseHash('#/vr/vision-review')).toStrictEqual({ page: 'visionReview', strategy: 'vr' });
+    expect(parseHash('#/vr/vision-review?tab=pending')).toStrictEqual({ page: 'visionReview', strategy: 'vr' });
     expect(parseHash('#/vr/sim')).toStrictEqual({ page: 'unavailable', strategy: 'vr', section: 'sim' });
     expect(parseHash('#/ib/pending')).toStrictEqual({ page: 'ibPending' });
     expect(parseHash('#/ib/vision-review')).toStrictEqual({ page: 'visionReview', strategy: 'ib' });

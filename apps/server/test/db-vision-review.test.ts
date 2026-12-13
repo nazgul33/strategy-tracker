@@ -78,7 +78,7 @@ describeIf('db integration', () => {
       await repos.captureImageRepo.setKeep(captureId)
       expect(await repos.captureImageRepo.isKept(captureId)).toBe(true)
       const kept = (await repos.captureImageRepo.listKept('mr', 1000)).find((r) => r.captureId === captureId)
-      expect(kept).toEqual({ captureId, mime: 'image/png', byteLen: 4, createdAt: expect.any(String) })
+      expect(kept).toEqual({ captureId, mime: 'image/png', byteLen: 4, createdAt: expect.any(String), model: expect.any(String), promptVersion: expect.any(String), masked: false, sampleMarked: false })
       expect(kept).not.toHaveProperty('bytes')
       expect((await repos.captureImageRepo.listKept('mr', 1000)).some((r) => r.captureId === captureId)).toBe(true)
       await repos.captureImageRepo.deleteFor(captureId)

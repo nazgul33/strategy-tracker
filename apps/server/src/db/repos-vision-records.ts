@@ -17,7 +17,7 @@ const decodeCites = (v: unknown): ReadCites | null => {
   return { kind: c.kind, id: c.id, day: c.day, shares: c.shares, price: c.price === null ? null : BigInt(c.price), orderPrice: c.orderPrice === null ? null : BigInt(c.orderPrice) }
 }
 
-const readFromRow = (r: typeof s.captureReads.$inferSelect): CaptureReadRow => ({
+export const readFromRow = (r: typeof s.captureReads.$inferSelect): CaptureReadRow => ({
   id: r.id, visionCallId: r.visionCallId, captureId: r.captureId, position: r.position, side: r.side, ticker: r.ticker, shares: r.shares, price: r.price,
   fee: r.fee, filledOn: r.filledOn, orderType: r.orderType, orderPrice: r.orderPrice, orderPriceRead: r.orderPriceRead, orderedShares: r.orderedShares,
   orderTime: r.orderTime, disposition: r.disposition, pendingStrategy: r.pendingStrategy, pendingId: r.pendingId, correctionId: r.correctionId,
@@ -31,7 +31,7 @@ const readValues = (r: NewCaptureRead): typeof s.captureReads.$inferInsert => ({
   cites: encodeCites(r.cites), setAsideUntil: r.setAsideUntil, legacy: r.legacy ?? false,
 })
 
-const decisionFromRow = (r: typeof s.visionReviews.$inferSelect): VisionDecisionRow => ({
+export const decisionFromRow = (r: typeof s.visionReviews.$inferSelect): VisionDecisionRow => ({
   id: r.id, readId: r.readId, captureId: r.captureId, runId: r.runId, outcome: r.outcome, feeOverridden: r.feeOverridden, decidedAt: r.decidedAt,
   // A confirmed row from old data may lack a fee (read as 0, as the boot repair booked it); one lacking any other value has no final to show.
   final: r.outcome === 'rejected' || r.finalSide === null || r.finalShares === null || r.finalPrice === null || r.finalFilledOn === null ? null

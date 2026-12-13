@@ -20,8 +20,11 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-function entry(fills: VisionReviewFillDto[]): VisionReviewEntryDto {
-  return { captureId: 3, runId: 7, ticker: 'AAPL', createdAt: '2026-11-10 14:30:00', mime: 'image/png', byteLen: 20480, fills };
+function entry(fills: VisionReviewFillDto[], over: Partial<VisionReviewEntryDto> = {}): VisionReviewEntryDto {
+  return {
+    captureId: 3, runId: 7, ticker: 'AAPL', createdAt: '2026-11-10 14:30:00', mime: 'image/png', byteLen: 20480, fills,
+    model: 'qwen-vl', promptVersion: '0123456789ab', masked: false, sampleMarked: false, ...over,
+  };
 }
 
 let container: HTMLDivElement;
@@ -44,9 +47,35 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-function render(fills: VisionReviewFillDto[]) {
-  act(() => root.render(d(LangProvider, null, d(VisionReviewEntry, { entry: entry(fills), runHref: '#/mr/7', onDelete: () => {} }))));
+function render(fills: VisionReviewFillDto[], over: Partial<VisionReviewEntryDto> = {}) {
+  act(() => root.render(d(LangProvider, null, d(VisionReviewEntry, { entry: entry(fills, over), runHref: '#/mr/7', onDelete: () => {} }))));
 }
+
+describe('VisionReviewEntry call details', () => {
+  it('a card shows model, prompt version, masked note and sample badge', () => {
+    render([EDITED], { masked: true, sampleMarked: true });
+    const info = container.querySelector('[data-testid="call-info"]')!;
+    expect(info.textContent).toContain('Model qwen-vl, prompt 0123456789ab');
+    expect(container.querySelector('[data-testid="masked-note"]')!.textContent).toBe('Private data masked');
+    expect(container.querySelector('[data-testid="sample-badge"]')!.textContent).toBe('Test sample');
+  });
+
+  it('a card of an unmasked screenshot that is no sample shows neither the note nor the badge', () => {
+    render([EDITED]);
+    expect(container.querySelector('[data-testid="call-info"]')!.textContent).toContain('qwen-vl');
+    expect(container.querySelector('[data-testid="masked-note"]')).toBeNull();
+    expect(container.querySelector('[data-testid="sample-badge"]')).toBeNull();
+  });
+
+  it('speaks Korean when the language is Korean', () => {
+    localStorage.setItem('st-lang', 'ko');
+    act(() => root.unmount());
+    root = createRoot(container);
+    render([EDITED], { masked: true, sampleMarked: true });
+    expect(container.querySelector('[data-testid="masked-note"]')!.textContent).toBe('개인정보 가림');
+    expect(container.querySelector('[data-testid="sample-badge"]')!.textContent).toBe('테스트 샘플');
+  });
+});
 
 describe('VisionReviewEntry accessibility', () => {
   it('names the row-label column for screen readers', () => {

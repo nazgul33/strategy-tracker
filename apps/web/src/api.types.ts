@@ -43,6 +43,47 @@ export interface VisionReviewEntryDto {
   mime: string;
   byteLen: number;
   fills: VisionReviewFillDto[];
+  /** The call that read it. */
+  model: string;
+  promptVersion: string;
+  /** Bands were applied to the stored image. */
+  masked: boolean;
+  /** Marked as a test sample (`captures.sample_marked_at` is set). */
+  sampleMarked: boolean;
+}
+
+export type VisionFailedOutcome = 'empty' | 'unparseable' | 'incompatible' | 'http' | 'timeout';
+export type VisionEditedField = 'side' | 'shares' | 'price' | 'date' | 'fee' | 'orderPrice';
+
+/** The accuracy figures of a set of reads (all of a strategy's, or those of one model and prompt version). */
+export interface VisionFiguresDto {
+  calls: number;
+  failed: Record<VisionFailedOutcome, number>;
+  notConfigured: number;
+  fills: number;
+  invalid: number;
+  rows: number;
+  bookedAsRead: number;
+  bookedEdited: number;
+  editedBy: Record<VisionEditedField, number>;
+  rejected: number;
+  conflicts: { applied: number; dismissed: number };
+  setAside: number;
+  duplicates: number;
+  /** Every non-legacy read of the calls: the base of the two counts below. */
+  reads: number;
+  dateNotRead: number;
+  feeNotRead: number;
+  /** Rows and conflict reads with no decision yet. */
+  open: number;
+}
+
+export type VisionPeriod = '7' | '30' | '90' | 'all';
+
+/** `GET /api/vision-reviews/summary`: `byVersion` is empty unless more than one model and prompt version appear. */
+export interface VisionSummaryDto extends VisionFiguresDto {
+  mask: { calls: number; failed: number };
+  byVersion: Array<{ model: string; promptVersion: string } & VisionFiguresDto>;
 }
 
 /** An open fill correction proposed from a later screenshot. */

@@ -7,6 +7,7 @@ import type { OHLCBar } from '@st/market-data'
 import type { BarSize } from '@st/market-data/intraday'
 import type { CollectOutcome, CollectRange } from '../market/price-bars'
 import type { CaptureReadRepo, VisionCallRepo, VisionDecisionRepo } from '../domain/vision-records-types'
+import type { VisionSummaryRepo } from '../domain/vision-summary'
 import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, PriceBarRepo, PriceSplitPendingRepo, PriceSplitRepo, RunRepo, RunSplitRepo, SplitCalendarRepo } from '../domain/repo-types'
 import type { IbRepos } from '../domain/ib/repo-types'
 import type { SharedRunRepo, VrRepos } from '../domain/vr/repo-types'
@@ -54,6 +55,7 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
   captureReadRepo: CaptureReadRepo
   visionCallRepo: VisionCallRepo
   visionDecisionRepo: VisionDecisionRepo
+  visionSummaryRepo: VisionSummaryRepo
   simRepo: SimRepoSurface
   ibSimRepo: IbSimRepo
   captureChoiceRepo: CaptureChoiceRepo

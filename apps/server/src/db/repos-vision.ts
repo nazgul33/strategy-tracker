@@ -6,7 +6,8 @@ import type { Db } from './db-type'
 import type { PendingStrategy } from '../domain/vision-records-types'
 
 export type CaptureImageInsert = { captureId: number; mime: string; bytes: Buffer; byteLen: number }
-export type CaptureImageListing = { captureId: number; mime: string; byteLen: number; createdAt: string }
+/** A kept image for the review page: the call that read it (its model and prompt version), whether bands were applied and whether it is marked as a sample. */
+export type CaptureImageListing = { captureId: number; mime: string; byteLen: number; createdAt: string; model: string; promptVersion: string; masked: boolean; sampleMarked: boolean }
 
 export function getVisionRepos(db: Db) {
   const captureImageRepo = {
@@ -98,6 +99,7 @@ export function getVisionRepos(db: Db) {
       return db.select({
         captureId: s.captureImages.captureId, mime: s.captureImages.mime,
         byteLen: s.captureImages.byteLen, createdAt: s.captureImages.createdAt,
+        model: s.visionCalls.model, promptVersion: s.visionCalls.promptVersion, masked: s.captures.masked, sampleMarked: sql<boolean>`${s.captures.sampleMarkedAt} IS NOT NULL`.mapWith(Boolean),
       }).from(s.captureImages)
         .innerJoin(s.captures, eq(s.captures.id, s.captureImages.captureId))
         .innerJoin(s.visionCalls, and(eq(s.visionCalls.id, s.captures.visionCallId), eq(s.visionCalls.strategy, strategy)))

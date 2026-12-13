@@ -191,7 +191,7 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
       return 'deleted'
     },
     async listKept(_strategy: PendingStrategy, limit: number) {
-      return captureImages.filter((x) => x.keep && recs.decisions.some((d) => d.captureId === x.captureId)).slice(0, limit).map((x) => ({ captureId: x.captureId, mime: x.mime, byteLen: x.byteLen, createdAt: '' }))
+      return captureImages.filter((x) => x.keep && recs.decisions.some((d) => d.captureId === x.captureId)).slice(0, limit).map((x) => ({ captureId: x.captureId, mime: x.mime, byteLen: x.byteLen, createdAt: '', model: 'm', promptVersion: 'abcdef012345', masked: false, sampleMarked: false }))
     },
   }
   const runSplits = makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, ledger))

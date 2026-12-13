@@ -4,6 +4,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from './testing/fetchStub';
+import { SUMMARY_ROUTE } from './testing/visionReview';
 import { VR_APP_ROUTES } from './testing/vr';
 import { IB_APP_ROUTES } from './testing/ib';
 import { RUN, runDetailRoutes } from './testing/runDetail';
@@ -71,6 +72,7 @@ describe('App menu', () => {
     root = undefined;
     container = undefined;
     installFetchStub([
+      SUMMARY_ROUTE,
       { url: '/api/dashboard', json: EMPTY_DASH },
       { url: '/notifications', json: { entries: [], nextBefore: null } },
       { url: '/api/vision-reviews', json: { entries: [] } },
@@ -133,6 +135,7 @@ describe('App menu', () => {
       ['#/mr/vision-review', 'MR', 'Vision review'],
       ['#/vr/1?tab=pending', 'VR', 'Runs'],
       ['#/vr/pending', 'VR', 'Pending'],
+      ['#/vr/vision-review', 'VR', 'Vision review'],
       ['#/ib/1', 'IB', 'Runs'],
       ['#/ib/1?tab=pending', 'IB', 'Runs'],
       ['#/ib/pending', 'IB', 'Pending'],
@@ -151,7 +154,6 @@ describe('App menu', () => {
 
   it('a missing screen says so under the right menu item', async () => {
     const cases: Array<[string, string, string]> = [
-      ['#/vr/vision-review', 'VR', 'Vision review'],
       ['#/vr/sim', 'VR', 'Sim'],
     ];
     for (const [hash, strategy, screen] of cases) {

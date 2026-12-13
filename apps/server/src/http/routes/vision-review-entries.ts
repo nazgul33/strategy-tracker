@@ -39,6 +39,7 @@ export function visionReviewEntries(kept: CaptureImageListing[], reads: CaptureR
       const first = decided[0]!
       return {
         captureId: k.captureId, runId: first.decision.runId, ticker: first.read.ticker, createdAt: k.createdAt, mime: k.mime, byteLen: k.byteLen,
+        model: k.model, promptVersion: k.promptVersion, masked: k.masked, sampleMarked: k.sampleMarked,
         fills: decided.map((d) => fillDto(d.read, d.decision)),
       }
     })

@@ -2,7 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { holdNext } from '../testing/holdFetch';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
-import { EDITED, entry, REJECTED } from '../testing/visionReview';
+import { EDITED, entry, REJECTED, SUMMARY_ROUTE } from '../testing/visionReview';
 
 GlobalRegistrator.register();
 
@@ -39,6 +39,7 @@ describe('VisionReviewPage while reloading', () => {
     document.body.appendChild(container);
     root = createRoot(container);
     installFetchStub([
+      SUMMARY_ROUTE,
       { method: 'DELETE', url: '/api/vision-reviews/3', json: { ok: true } },
       { url: '/api/vision-reviews', json: { entries: [entry(3, [EDITED], 'AAPL'), entry(5, [REJECTED], 'SOXL')] } },
     ]);
@@ -72,7 +73,7 @@ describe('VisionReviewPage while reloading', () => {
   };
 
   it('the Reload button shows its busy state while the list is read again', async () => {
-    const held = holdNext('GET', '/api/vision-reviews');
+    const held = holdNext('GET', '/api/vision-reviews?strategy=mr');
     await click('Reload');
 
     expect(button('…').disabled).toBe(true);
@@ -83,11 +84,24 @@ describe('VisionReviewPage while reloading', () => {
     expect(button('Reload').disabled).toBe(false);
   });
 
+  it('Reload reads the summary again with the list', async () => {
+    const asked: string[] = [];
+    const stubbed = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      asked.push(String(input));
+      return stubbed(input, init);
+    }) as typeof fetch;
+    await click('Reload');
+    expect(asked.filter((u) => u.includes('/summary?strategy=mr'))).toHaveLength(1);
+    expect(asked.filter((u) => u.endsWith('/api/vision-reviews?strategy=mr'))).toHaveLength(1);
+    globalThis.fetch = stubbed;
+  });
+
   it('a delete cannot start while a reload is in flight', async () => {
     await click('Delete');
     expect(button('Delete for real').disabled).toBe(false);
 
-    const held = holdNext('GET', '/api/vision-reviews');
+    const held = holdNext('GET', '/api/vision-reviews?strategy=mr');
     await click('Reload');
     expect(button('Delete for real').disabled).toBe(true);
 

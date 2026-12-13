@@ -58,11 +58,18 @@ describe('pending review wire contract', () => {
   });
 
   test('listVisionReviews unwraps the entries of GET /api/vision-reviews?strategy= for each strategy', async () => {
-    const entry = { captureId: 5, runId: 1, ticker: 'AAPL', createdAt: '2026-11-02T14:00:00Z', mime: 'image/png', byteLen: 9, fills: [] };
+    const entry = { captureId: 5, runId: 1, ticker: 'AAPL', createdAt: '2026-11-02T14:00:00Z', mime: 'image/png', byteLen: 9, fills: [], model: 'm', promptVersion: 'p', masked: false, sampleMarked: false };
     const { calls, api } = record(() => Response.json({ entries: [entry] }));
     for (const strategy of ['mr', 'ib', 'vr'] as const) await expect(api.listVisionReviews(strategy)).resolves.toEqual([entry]);
     expect(calls.map((c) => c.url)).toEqual(['/api/vision-reviews?strategy=mr', '/api/vision-reviews?strategy=ib', '/api/vision-reviews?strategy=vr']);
     expect(calls[0]!.init?.method).toBeUndefined();
+  });
+
+  test('visionSummary GETs the summary of a strategy, for a period (the server counts the days)', async () => {
+    const { calls, api } = record(() => Response.json({ calls: 4 }));
+    await expect(api.visionSummary('vr', 'all')).resolves.toEqual({ calls: 4 } as never);
+    await api.visionSummary('ib', '7');
+    expect(calls.map((c) => c.url)).toEqual(['/api/vision-reviews/summary?strategy=vr&days=all', '/api/vision-reviews/summary?strategy=ib&days=7']);
   });
 
   test('deleteVisionReview DELETEs the capture and maps 404 and 409 to ApiError', async () => {

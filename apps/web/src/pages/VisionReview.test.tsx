@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { VisionReviewEntryDto, VisionReviewFillDto } from '../api.types';
 import { lookup } from '../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
-import { EDITED, entry, FEELESS, READ, REJECTED, TYPED_FEE, UNEDITED } from '../testing/visionReview';
+import { EDITED, entry, FEELESS, READ, REJECTED, TYPED_FEE, UNEDITED, SUMMARY_ROUTE } from '../testing/visionReview';
 
 GlobalRegistrator.register();
 
@@ -58,6 +58,7 @@ describe('VisionReviewPage', () => {
     entries = list;
     const listRoute = { url: '/api/vision-reviews', json: { entries } };
     calls = installFetchStub([
+      SUMMARY_ROUTE,
       { method: 'DELETE', url: '/api/vision-reviews/3', json: { ok: true } },
       listRoute,
     ]);
@@ -258,7 +259,7 @@ describe('VisionReviewPage', () => {
   });
 
   it('a failed initial load shows once at page level', async () => {
-    installFetchStub([{ url: '/api/vision-reviews', status: 500, json: { error: 'list-down' } }]);
+    installFetchStub([SUMMARY_ROUTE, { url: '/api/vision-reviews', status: 500, json: { error: 'list-down' } }]);
     await act(async () => {
       root.render(d(VisionReviewPage, MR_VISION_REVIEW));
     });
