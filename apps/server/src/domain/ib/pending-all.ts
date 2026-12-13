@@ -4,8 +4,8 @@ import { withRunLock } from '../run-lock'
 import { bookIbFillsLocked, checkIbFillsLocked, parseIbFill, type WriteRead } from './booking'
 import { beginWrite } from './entry'
 import { placeOfFill } from './fill-place'
-import { confirmBody, dropImageIfDone } from './pending'
-import { reviewOf } from './pending-review'
+import { confirmBody, dropIbImageIfDone } from './pending'
+import { decisionOfRow } from './pending-review'
 import { listIbPendingPlaced, type IbPendingDeps, type IbPendingView } from './pending-list'
 import type { IbClosing, IbRunRow, NewIbFill } from './repo-types'
 import { IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError, type IbCycleEndBlockedDay, type IbCycleEndBookDay, type IbWriteAccept } from './write-errors'
@@ -77,7 +77,7 @@ async function namedRefusals(
 /**
  * One day of "Confirm all", in one hold of the run lock: the day's waiting rows are read again with their labels and marks, those that need no
  * second look (as expected, not marked as a possible duplicate, dated from the screenshot) are checked together as one write and stored together
- * with their status flips and their frozen records, or not at all; it never keeps a screenshot. The captures of the booked rows are returned for the caller to look at after the lock is released.
+ * with their status flips and their decisions, or not at all; it never keeps a screenshot. The captures of the booked rows are returned for the caller to look at after the lock is released.
  * A day whose booking ends the cycle is booked with the closing when `accepting` accepts that end (`true`, or its token), else the press stops here (`result.cycleEnds`, the day's rows
  * stay waiting and its skipped rows are not counted); a day whose end cannot be booked is refused like any refused day.
  */
@@ -119,7 +119,8 @@ function confirmDay(run: IbRunRow, day: string, result: IbConfirmAllResult, deps
       ended = closing !== undefined
       const items = attempt.map((r, n) => ({ id: r.id, fill: fills[n]!, row: stored.get(r.id) }))
       if (items.some((i) => i.row === undefined)) return null
-      return deps.repos.ibPendingRepo.confirmMany(run.id, items.map((i) => ({ id: i.id, fill: i.fill, review: reviewOf(i.row!, run.ticker, 'confirmed', i.fill) })), closing)
+      const reads = await deps.repos.captureReadRepo.forPending('ib', items.map((i) => i.id))
+      return deps.repos.ibPendingRepo.confirmMany(run.id, items.map((i) => ({ id: i.id, fill: i.fill, decision: decisionOfRow(reads.get(i.id), i.row!, 'confirmed', i.fill) })), closing)
     }
     try {
       const ids = await bookIbFillsLocked(run, attempt.map(bodyOf), { source: 'capture', acceptCycleEnd: accepting, store }, deps, read)
@@ -171,7 +172,7 @@ export async function confirmAllIbPending(run: IbRunRow, deps: IbPendingDeps, ac
   try {
     for (const day of days) {
       const { captures, ended, stop } = await confirmDay(run, day, result, deps, acceptedOn(day))
-      for (const id of new Set(captures)) await dropImageIfDone(id, deps)
+      for (const id of new Set(captures)) await dropIbImageIfDone(id, deps)
       if (ended) accepting = false
       if (stop) break
     }

@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { SPLIT_HOLD_FROM } from '../src/domain/run-split-types'
-import { NO_SNAPSHOT } from './booking-fakes'
 import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
 
 const DAY = '2026-12-08'
@@ -72,7 +71,7 @@ describe('http: the MR split gates answer 409', () => {
   test('POST /pending/:id/confirm on a held run: 409 split-held, the row stays pending', async () => {
     const { f, call, runId } = await seed()
     const id = await f.repos.pendingRepo.insert({
-      runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'SOXL', shares: 5, price: 600_000n, fee: null, filledOn: DAY, status: 'pending', ...NO_SNAPSHOT,
+      runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'SOXL', shares: 5, price: 600_000n, fee: null, filledOn: DAY, status: 'pending',
     })
     const res = await call('POST', `/pending/${id}/confirm`, {})
     expect(res.status).toBe(409)

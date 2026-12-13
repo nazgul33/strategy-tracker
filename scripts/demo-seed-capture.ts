@@ -11,8 +11,7 @@
  *              whose orders were sent this morning and have no close yet: not checked).
  *   Today      a second screenshot with the main and the average order of this morning, read a few cents under their prices, a fill read with no
  *              date and the ladder order of this morning: the main fill is corrected (its price), confirmed and kept, the average fill and the
- *              undated one are rejected; the ladder fill is left waiting, and its "read" columns are emptied, as for a row stored before migration
- *              `0026`. The Vision review page lists the three decided fills (the undated one with no date read). A fill dated today counts from
+ *              undated one are rejected; the ladder fill is left waiting, and its read is removed, as for a row stored before reads were recorded. The Vision review page lists the three decided fills (the undated one with no date read). A fill dated today counts from
  *              tomorrow's morning, so the plan of today does not change.
  */
 import { prevTradingDay } from '../packages/calendar/src/index'
@@ -99,11 +98,8 @@ async function keptScreenshot(st: Story, orders: Wire[]): Promise<void> {
   // The undated fill is rejected with keep, so that its record (no date read) stays on the Vision review page.
   const noDate = await st.k.send('POST', `/ib/runs/${st.id}/pending/${undatedRow.id}/reject`, { keepImage: true })
   check(noDate.status === 204, `${DEMO_G}: the fill with no date read rejected with keep -> 204 (got ${noDate.status})`)
-  // The ladder row is left waiting, as a row stored before migration 0026 is: none of what was read is remembered.
-  await st.s.db.$client.query(
-    'UPDATE ib_pending_fills SET detected_side = NULL, detected_shares = NULL, detected_price = NULL, detected_fee = NULL, detected_filled_on = NULL, detected_at = NULL WHERE id = ?',
-    [ladderRow.id],
-  )
+  // The ladder row is left waiting, as a row stored before reads were recorded is: none of what was read is remembered (it has no read row).
+  await st.s.db.$client.query("DELETE FROM capture_reads WHERE pending_strategy = 'ib' AND pending_id = ?", [ladderRow.id])
 }
 
 const zero = () => ({ 'as-expected': 0, differs: 0, 'already-booked': 0, 'not-expected': 0, 'no-orders': 0, 'not-checked': 0 })
@@ -134,15 +130,17 @@ export async function verifyScreenshots(s: Shared, g: Made, get: (path: string) 
   check(undated.filledOn === s.today && by('not-checked').length === 2, `G: the fill with no date read took today (${s.today}); today's orders have no close yet: not checked`)
   const ladderToday = by('not-checked').find((r) => r.dateRead === true)
   check(ladderToday.order.kind === 'ladder' && ladderToday.filledOn === s.today && ladderToday.edited === false && ladderToday.hasImage === true,
-    "G: the ladder fill of the kept screenshot still waits, never edited (its read values were emptied, as for a row stored before migration 0026)")
+    "G: the ladder fill of the kept screenshot still waits, never edited (its read was deleted, as for a row stored before reads were recorded)")
   const booked = by('already-booked')[0]
   check(booked.filledOn === wed && booked.order.kind === 'main' && booked.dupPrice !== null,
     `G: the fill of ${wed}, booked as assumed since, is already booked and marked as a possible duplicate`)
   // Today's orders have no close yet, so the app cannot tie the main fill confirmed from the kept screenshot to one sent order: it is loose, and marks the waiting buy of its day.
   check(rows.filter((r) => r.dupPrice !== null).length === 4 && undated.dupPrice !== null && ladderToday.dupPrice !== null, 'G: four rows carry a mark: the twin, the already booked one, the undated one and the waiting ladder fill (today has a booked fill that no close ties to an order)')
 
-  const [older] = (await s.db.$client.query("SELECT id FROM ib_pending_fills WHERE run_id = ? AND status = 'pending' AND detected_at IS NULL AND detected_price IS NULL", [g.id])) as unknown as [{ id: number }[]]
-  check(older.length === 1 && older[0]!.id === ladderToday.id, `G: one waiting row remembers nothing of the read, as a row stored before migration 0026: the ladder fill #${ladderToday.id}`)
+  const [older] = (await s.db.$client.query(
+    "SELECT id FROM ib_pending_fills p WHERE run_id = ? AND status = 'pending' AND NOT EXISTS (SELECT 1 FROM capture_reads r WHERE r.pending_strategy = 'ib' AND r.pending_id = p.id)", [g.id],
+  )) as unknown as [{ id: number }[]]
+  check(older.length === 1 && older[0]!.id === ladderToday.id, `G: one waiting row remembers nothing of the read, as a row stored before reads were recorded: the ladder fill #${ladderToday.id}`)
 
   const fills: any[] = await get(`/ib/runs/${g.id}/fills`)
   check(fills.length === 3 && fills.some((f) => f.filledOn === wed && f.source === 'assumed' && f.orderKind === 'main') && fills.some((f) => f.filledOn === s.today && f.source === 'capture' && f.orderKind === 'main'),
@@ -154,9 +152,9 @@ export async function verifyScreenshots(s: Shared, g: Made, get: (path: string) 
 
 /** The kept screenshot of run G through the Vision review route and the image route: both fills, and a picture that is served as it was uploaded. */
 async function verifyKept(s: Shared, g: Made, get: (path: string) => Promise<any>, raw: (path: string) => Promise<Response>): Promise<void> {
-  const { entries } = await get('/ib/vision-reviews')
+  const { entries } = await get('/vision-reviews?strategy=ib')
   const entry = entries[0]
-  check(entries.length === 1 && entry.runId === g.id && entry.ticker === DEMO_G && entry.fills.length === 3, `G: GET /api/ib/vision-reviews lists one screenshot, of run ${g.id}, with its three decided fills`)
+  check(entries.length === 1 && entry.runId === g.id && entry.ticker === DEMO_G && entry.fills.length === 3, `G: GET /api/vision-reviews?strategy=ib lists one screenshot, of run ${g.id}, with its three decided fills`)
   const [first, second] = entry.fills
   check(first.outcome === 'confirmed' && first.edited === true && first.detected.price !== first.final.price && first.final.filledOn === s.today,
     `G: the first fill is confirmed and edited (read ${first.detected.price}, booked ${first.final.price}, myriadths)`)

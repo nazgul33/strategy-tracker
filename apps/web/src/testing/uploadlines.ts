@@ -18,7 +18,7 @@ export const row = (over: Partial<CapturePendingRowDto> = {}): CapturePendingRow
   price: '131.20',
   fee: null,
   filledOn: '2026-11-23',
-  detectedFilledOn: '2026-11-23',
+  dateRead: true,
   status: 'pending',
   needsBucket: false,
   dateAfterToday: false,

@@ -1,6 +1,7 @@
 /**
- * Reads every sample screenshot under `resources/trade_images/mpop/` (the `stop/` folder too) with the real vision extractor and
- * compares each read with the expected table in `scripts/check-vision-samples-expected.ts`; prints a PASS/FAIL table and the diff of each FAIL
+ * Reads every sample screenshot under `resources/trade_images/` (`mpop/`, its `stop/` folder and the pulled `samples/`) with the real vision extractor and
+ * compares each read (its fills and, for the hand-built samples, its `accountShown` answer) with the expected table in `resources/trade_images/expected.json`
+ * (`scripts/vision-samples-table.ts`): a hand-built sample must read exactly its fills, a pulled one at least them; prints a PASS/FAIL table and the diff of each FAIL
  * and exits 1 on any FAIL. It calls the vision endpoint, so it costs requests; it is not part of `bun test` or the smoke.
  *
  * Run from the repo ROOT:
@@ -13,15 +14,15 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { DEFAULT_VISION_TIMEOUT_SEC, MAX_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC } from '../packages/core/src/vision-timeout'
 import { extractFills, type ExtractResult, type RawFill, type VisionConfig } from '../packages/ingest/src/extract'
-import { EXPECTED, type ExpectedFill } from './check-vision-samples-expected'
+import { readExpected, TRADE_IMAGES_DIR, type ExpectedFill, type ExpectedTable } from './vision-samples-table'
 
-export const SAMPLES_DIR = join(import.meta.dir, '..', 'resources', 'trade_images', 'mpop')
+export const SAMPLES_DIR = TRADE_IMAGES_DIR
 /** The 45-day window of `extractFills` keeps every sample date (2026-11-10 to 2026-11-23) when today is the last one. */
 export const SAMPLES_TODAY = '2026-11-23'
 
 export interface SampleResult { image: string; pass: boolean; diffs: string[] }
 
-const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg' }
+const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' }
 
 export function listImages(dir: string): string[] {
   const out: string[] = []
@@ -41,39 +42,85 @@ const sortKey = (f: { date?: string; ticker: string; side: string; shares: numbe
 const same = (a: string | number | undefined, b: string | number) => (a === undefined ? false : typeof b === 'number' && typeof a === 'string' ? Number(a) === b : String(a) === String(b))
 const money = (a: string | undefined, b: string) => a !== undefined && Number(a) === Number(b)
 
-function diffFill(exp: ExpectedFill, got: RawFill): string[] {
+/** The differences of one read fill from an expected one; `loose` (a pulled sample) leaves out every field the expected fill has as `null`. */
+function diffFill(exp: ExpectedFill, got: RawFill, loose = false): string[] {
   const d: string[] = []
   const field = (name: string, want: unknown, have: unknown) => d.push(`${name}: expected ${JSON.stringify(want)}, got ${JSON.stringify(have)}`)
-  if (got.date !== exp.date) field('date', exp.date, got.date)
+  const skip = (want: unknown) => loose && want === null
+  if (!skip(exp.date) && got.date !== (exp.date ?? undefined)) field('date', exp.date, got.date)
   if (got.side !== exp.side) field('side', exp.side, got.side)
   if (got.ticker !== exp.ticker) field('ticker', exp.ticker, got.ticker)
   if (got.shares !== exp.shares) field('shares', exp.shares, got.shares)
   if (!money(got.price, exp.price)) field('price', exp.price, got.price)
-  if (got.orderType !== exp.orderType) field('orderType', exp.orderType, got.orderType)
-  if (exp.orderPrice === null ? got.orderPrice !== undefined : !money(got.orderPrice, exp.orderPrice)) field('orderPrice', exp.orderPrice, got.orderPrice)
-  if (exp.orderedShares === null ? got.orderedShares !== undefined : got.orderedShares !== exp.orderedShares) field('orderedShares', exp.orderedShares, got.orderedShares)
-  if (exp.orderTime === null ? got.orderTime !== undefined : !same(got.orderTime, exp.orderTime)) field('orderTime', exp.orderTime, got.orderTime)
+  if (!skip(exp.orderType) && got.orderType !== (exp.orderType ?? undefined)) field('orderType', exp.orderType, got.orderType)
+  if (!skip(exp.orderPrice) && (exp.orderPrice === null ? got.orderPrice !== undefined : !money(got.orderPrice, exp.orderPrice))) field('orderPrice', exp.orderPrice, got.orderPrice)
+  if (!skip(exp.orderedShares) && (exp.orderedShares === null ? got.orderedShares !== undefined : got.orderedShares !== exp.orderedShares)) field('orderedShares', exp.orderedShares, got.orderedShares)
+  if (!skip(exp.orderTime) && (exp.orderTime === null ? got.orderTime !== undefined : !same(got.orderTime, exp.orderTime))) field('orderTime', exp.orderTime, got.orderTime)
   return d
 }
 
-/** The differences between a read and the expected fills of an image; none means PASS. */
-export function compareRead(expected: readonly ExpectedFill[], read: ExtractResult): string[] {
+const keyOf = (f: ExpectedFill) => sortKey({ ...f, date: f.date ?? undefined })
+
+/**
+ * "At least these": every expected fill must be matched by a distinct fill of the read (a maximum matching, found by augmenting paths, so an expected
+ * fill that asserts little never takes the only fill another one can have); other fills of the read are not looked at.
+ */
+function compareAtLeast(expected: readonly ExpectedFill[], read: ExtractResult): string[] {
+  if (!read.ok) return expected.length === 0 && read.reason === 'empty' ? [] : [`expected ${expected.length} fill(s), got ${read.reason}: ${read.detail}`]
+  const fits = expected.map((exp) => read.fills.map((g) => diffFill(exp, g, true).length === 0))
+  const owner: number[] = read.fills.map(() => -1)
+  const place = (e: number, seen: boolean[]): boolean => {
+    for (let g = 0; g < read.fills.length; g++) {
+      if (!fits[e]![g] || seen[g]) continue
+      seen[g] = true
+      if (owner[g] === -1 || place(owner[g]!, seen)) { owner[g] = e; return true }
+    }
+    return false
+  }
+  const out: string[] = []
+  expected.forEach((exp, e) => {
+    if (place(e, read.fills.map(() => false))) return
+    const near = read.fills.filter((g) => g.ticker === exp.ticker && g.side === exp.side).map((g) => diffFill(exp, g, true)).sort((a, b) => a.length - b.length)[0]
+    out.push(near ? `fill (${keyOf(exp)}) not read as expected: ${near.join('; ')}` : `fill (${keyOf(exp)}) not read`)
+  })
+  return out
+}
+
+/**
+ * The differences between a read and the expected fills of an image; none means PASS. `exact` (the hand-built samples): the read gives these fills and no
+ * other; `at-least` (the samples pulled from production): every expected fill is read, others may be.
+ */
+export function compareRead(expected: readonly ExpectedFill[], read: ExtractResult, mode: 'exact' | 'at-least' = 'exact'): string[] {
+  if (mode === 'at-least') return compareAtLeast(expected, read)
   if (expected.length === 0) return !read.ok && read.reason === 'empty' ? [] : [`expected an empty read, got ${read.ok ? `${read.fills.length} fill(s)` : `${read.reason}: ${read.detail}`}`]
   if (!read.ok) return [`expected ${expected.length} fill(s), got ${read.reason}: ${read.detail}`]
-  const want = [...expected].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
+  const want = [...expected].sort((a, b) => keyOf(a).localeCompare(keyOf(b)))
   const have = [...read.fills].sort((a, b) => sortKey(a).localeCompare(sortKey(b)))
   const out: string[] = []
   if (want.length !== have.length) out.push(`expected ${want.length} fill(s), got ${have.length}`)
   for (let i = 0; i < Math.min(want.length, have.length); i++) {
-    for (const line of diffFill(want[i]!, have[i]!)) out.push(`fill ${i + 1} (${sortKey(want[i]!)}) ${line}`)
+    for (const line of diffFill(want[i]!, have[i]!)) out.push(`fill ${i + 1} (${keyOf(want[i]!)}) ${line}`)
   }
   return out
 }
 
-export interface CheckOptions { dir: string; cfg: VisionConfig; timeoutMs: number; only?: string; fetchImpl?: typeof fetch }
+/**
+ * The differences between the read's `accountShown` and the expected answer: true where the picture shows an account number or holder
+ * name (the server then blacks out the top 18%), false where it shows none (a cropped sample). A read with no boolean at all fails
+ * either way. No coordinates are asked or compared.
+ */
+export function compareAccount(expected: boolean, read: ExtractResult): string[] {
+  const got = read.accountShown ?? null
+  if (got === null) return ['account: the read gave no answer']
+  if (got === expected) return []
+  return [expected ? 'account: expected an account to be shown, the read says none' : 'account: expected none shown, the read says one is']
+}
+
+export interface CheckOptions { dir: string; cfg: VisionConfig; timeoutMs: number; only?: string; fetchImpl?: typeof fetch; /** The expected table; `resources/trade_images/expected.json` when absent. */ expected?: ExpectedTable }
 
 export async function checkSamples(o: CheckOptions): Promise<SampleResult[]> {
   const images = listImages(o.dir)
+  const EXPECTED = o.expected ?? readExpected()
   const names = [...new Set([...images, ...Object.keys(EXPECTED)])].sort().filter((n) => !o.only || n.includes(o.only))
   const results: SampleResult[] = []
   for (const image of names) {
@@ -87,8 +134,9 @@ export async function checkSamples(o: CheckOptions): Promise<SampleResult[]> {
     const inner = o.fetchImpl ?? globalThis.fetch
     const signalled = ((input: Parameters<typeof fetch>[0], init?: RequestInit) => inner(input, { ...init, signal: controller.signal })) as typeof fetch
     try {
-      const read = await extractFills([{ base64: bytes.toString('base64'), mime }], o.cfg, signalled)
-      const diffs = compareRead(expected.fills, read)
+      const atLeast = expected.mode === 'at-least'
+      const read = await extractFills([{ base64: bytes.toString('base64'), mime }], { ...o.cfg, today: expected.today ?? o.cfg.today }, signalled)
+      const diffs = [...compareRead(expected.fills, read, atLeast ? 'at-least' : 'exact'), ...(atLeast ? [] : compareAccount(expected.account ?? false, read))]
       results.push({ image, pass: diffs.length === 0, diffs })
     } finally {
       clearTimeout(timer)

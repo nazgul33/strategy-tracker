@@ -3,7 +3,8 @@ import type { LangSource } from '@st/telegram/i18n';
 import type { FillRow, LedgerRow } from '../src/domain/booking';
 import type { NewCapture, NewFill, NewLedgerEntry, NewNotification, NewOrder, NewPending, NewRun, OrderRecord, OrderStatus, PendingDecisionPatch, PendingRow, RunRow, RunStatus } from '../src/domain/repo-types';
 import type { CaptureImageInsert } from '../src/db/repos-vision';
-import type { VisionReviewInsert } from '../src/domain/vision-review';
+import type { DecisionRecord, PendingStrategy } from '../src/domain/vision-records-types';
+import { flipWithRecord } from './decision-fakes';
 import { makeCaptureHandlers, type CaptureRepos } from '../src/wire/capture';
 import { makeInlineLane } from '../src/wire/capture-lane';
 import type { VisionNow } from '../src/wire/live-settings';
@@ -14,6 +15,8 @@ import { makeIbFakes } from './ib-fakes';
 import { makeChoiceFakes } from './capture-choice-fakes';
 import { makePriceSplitFake } from './day-fakes';
 import { makeRunSplitFake, runWriteOver } from './run-split-fakes';
+import { fakeInsertMany } from './intake-reads-fake';
+import { makeVisionRecordsFake } from './vision-records-fakes';
 import type { Expect, IsNever, ArityMismatches } from './type-assert';
 
 // ---------- capture handlers ----------
@@ -75,20 +78,22 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
     },
     listForRun: async (runId: number) => fills.filter((x) => x.runId === runId),
   };
+  const records = makeVisionRecordsFake();
+  const insertPending = async (row: NewPending) => {
+    pending.push({ ...row, id: pendingId, status: 'pending', createdAt: '' });
+    return pendingId++;
+  };
   const pendingRepo = {
-    insert: async (row: NewPending) => {
-      pending.push({ ...row, id: pendingId, status: 'pending', createdAt: '' });
-      return pendingId++;
-    },
+    insert: insertPending,
+    insertMany: fakeInsertMany('mr', (p: NewPending): Promise<number> => pendingRepo.insert(p), records), // through the object: a test that replaces insert is seen,
     get: async (id: number) => pending.find((p) => p.id === id) ?? null,
     listPending: async () => pending.filter((p) => p.status === 'pending'),
     hasLiveForCapture: async (captureId: number) => pending.some((p) => p.captureId === captureId && p.status === 'pending'),
     hasConfirmedForCapture: async (captureId: number) => pending.some((p) => p.captureId === captureId && p.status === 'confirmed'),
-    decide: async (id: number, status: 'confirmed' | 'rejected', edited?: PendingDecisionPatch): Promise<boolean> => {
+    decide: async (id: number, status: 'confirmed' | 'rejected', edited?: PendingDecisionPatch, record?: DecisionRecord): Promise<boolean> => {
       const p = pending.find((x) => x.id === id);
       if (!p || p.status !== 'pending') return false;
-      p.status = status;
-      if (edited) Object.assign(p, edited);
+      await flipWithRecord(p, status, edited, record, records, []);
       return true;
     },
   };
@@ -97,9 +102,16 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
       const c = captures.find((x) => x.runId === runId && x.imageHash === imageHash);
       return c ? { id: c.id, status: c.status } : null;
     },
-    setStatus: async (id: number, status: 'parsed' | 'unparseable') => {
+    setStatus: async (id: number, status: 'parsed' | 'unparseable', visionCallId?: number) => {
       const c = captures.find((x) => x.id === id);
-      if (c) c.status = status;
+      if (c) {
+        c.status = status;
+        if (visionCallId !== undefined) c.visionCallId = visionCallId;
+      }
+    },
+    setMasked: async (id: number, masked: boolean) => {
+      const c = captures.find((x) => x.id === id);
+      if (c) c.masked = masked;
     },
     insert: async (c: NewCapture) => {
       if (captures.some((x) => x.runId === c.runId && x.imageHash === c.imageHash)) return { inserted: false as const };
@@ -118,20 +130,19 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
       notifications.push({ ...row });
     },
   };
-  const correctionFake = fakeCorrectionRepo();
+  const correctionFake = fakeCorrectionRepo(records);
   // Ingest stores the screenshot and a resolution archives it; these tests do not inspect either.
-  const captureImageRepo = { async insertIgnore(_row: CaptureImageInsert) { return true }, async getBytes(_captureId: number) { return null }, async isKept(_captureId: number) { return false }, async setKeep(_captureId: number) {}, async deleteFor(_captureId: number) {}, async discard(_captureId: number) { return false }, async listKept(_limit: number) { return [] } };
-  const visionReviewRepo = { async insertIgnore(_row: VisionReviewInsert) {}, async listForCaptures(_captureIds: number[]) { return [] }, async deleteFor(_captureId: number) {} };
-  const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs] });
-  const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] });
+  const captureImageRepo = { async insertIgnore(_row: CaptureImageInsert) { return true }, async getBytes(_captureId: number) { return null }, async isKept(_captureId: number) { return false }, async setKeep(_captureId: number) {}, async deleteFor(_captureId: number) {}, async isSample(_captureId: number) { return false }, async discard(_captureId: number) { return 'not-found' as const }, async listKept(_strategy: PendingStrategy, _limit: number) { return [] } };
+  const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs], records });
+  const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs], records });
   const choiceFakes = makeChoiceFakes(opts.now);
   const { priceSplitRepo } = makePriceSplitFake([], undefined, ibFakes.closeIn);
   // No close is stored in these tests; `/status` reads the list with an IB run's parts.
   const priceHistoryRepo = { async listForTicker(_ticker: string, _from?: string) { return [] as { tradeDate: string; close: bigint; high: bigint | null }[] } };
-  const repos = { runSplitRepo: makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, ledger)).runSplitRepo, settingsRepo: { async getAll() { return {} as Record<string, string> } }, ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo } satisfies CaptureRepos;
+  const repos = { runSplitRepo: makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, ledger)).runSplitRepo, settingsRepo: { async getAll() { return {} as Record<string, string> } }, ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, ledgerRepo, notificationRepo, visionCallRepo: records.visionCallRepo, captureReadRepo: records.captureReadRepo } satisfies CaptureRepos;
   const vr = { runs: vrFakes.runs, cycles: vrFakes.cycles, fills: vrFakes.fills, cash: vrFakes.cash, pending: vrFakes.pending };
   const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs, pending: ibFakes.pending };
-  return { repos, vr, ib, choices: choiceFakes.choices, pending, fills, ledger, notifications, captures, corrections: correctionFake.store, stateFor };
+  return { repos, records, vr, ib, choices: choiceFakes.choices, pending, fills, ledger, notifications, captures, corrections: correctionFake.store, stateFor };
 }
 
 /** An in-memory settings table: `rows` is editable by hand and `reads` counts the `getAll()` calls. */
@@ -157,7 +168,7 @@ export function staticVision(over: Partial<VisionNow> = {}): () => Promise<Visio
 }
 
 export const visionFetch = (async (url: string) => {
-  const content = JSON.stringify({ fills: [{ side: 'buy', ticker: 'NVDA', shares: 10, price: '180.50', date: '2026-11-10' }] });
+  const content = JSON.stringify({ fills: [{ side: 'buy', ticker: 'NVDA', shares: 10, price: '180.50', date: '2026-11-10' }], accountShown: false });
   return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) } as unknown as Response;
 }) as unknown as typeof fetch;
 
@@ -170,7 +181,7 @@ type _wire = Expect<IsNever<ArityMismatches<ReturnType<typeof makeCaptureFakes>[
 export function makeCapture(opts: FakeOpts & { today?: string; fetchImpl?: typeof fetch; lang?: LangSource; allowedChatIds?: string[]; getVision?: () => Promise<VisionNow> } = {}) {
   const fakes = makeCaptureFakes(opts);
   const sent: { chatId: string; text: string; extra?: Record<string, unknown> }[] = [];
-  const handlers = makeCaptureHandlers({
+  const handlers = makeCaptureHandlers({ maskScreenshots: false,
     lane: makeInlineLane(),
     repos: fakes.repos,
     getVision: opts.getVision ?? staticVision(),

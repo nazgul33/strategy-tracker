@@ -16,11 +16,13 @@ function droppedLines(fills: NonNullable<Exclude<VrCaptureOutcome, 'duplicate'>[
 export function vrCaptureMessage(v: { runId: number; ticker: string; outcome: VrCaptureOutcome }, lang: Lang): string {
   const base = { id: v.runId, ticker: v.ticker }
   if (v.outcome === 'duplicate') return t('vr-capture-duplicate', lang, base)
-  const { waiting, dropped, possibleDuplicates, droppedFills = [] } = v.outcome
+  const { waiting, dropped, possibleDuplicates, droppedFills = [], setAside = 0 } = v.outcome
   const named = droppedLines(droppedFills, lang)
-  if (waiting === 0) return [t('vr-capture-none', lang, { ...base, n: dropped }), ...named].join('\n')
+  const aside = setAside > 0 ? [t('vr-capture-set-aside', lang, { n: setAside })] : []
+  if (waiting === 0) return [t('vr-capture-none', lang, { ...base, n: dropped }), ...named, ...aside].join('\n')
   const lines = [t('vr-capture-waiting', lang, { ...base, n: waiting })]
   if (dropped > 0) lines.push(t('vr-capture-dropped', lang, { n: dropped }), ...named)
+  lines.push(...aside)
   if (possibleDuplicates > 0) lines.push(t('vr-capture-possible-dup', lang, { n: possibleDuplicates }))
   return lines.join('\n')
 }

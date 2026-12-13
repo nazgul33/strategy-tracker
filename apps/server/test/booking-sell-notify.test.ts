@@ -6,7 +6,7 @@ import {
   type FillBookingDeps, type OrderRow,
 } from '../src/domain/booking'
 import { withRunLock } from '../src/domain/run-lock'
-import { silentNotifier, NO_SNAPSHOT } from './booking-fakes'
+import { silentNotifier } from './booking-fakes'
 import { D, sellSetup, orderOf, bookInput, pair, held1 } from './sell-fixture'
 
 describe('sell matching with target and stop legs', () => {
@@ -85,7 +85,7 @@ describe('sell matching with target and stop legs', () => {
     test('confirming a pending sell notifies too', async () => {
       const { f, deps, runId } = await sellSetup(held1, pair)
       const notified: Notified[] = []
-      const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: D, status: 'pending', ...NO_SNAPSHOT })
+      const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: D, status: 'pending' })
       await confirmPendingFill(pid, null, withNotifier(deps, notified))
       expect(notified).toHaveLength(1)
       expect(notified[0]!.order).toMatchObject({ kind: 'sell_loc', bucketIdx: 1 })

@@ -1,8 +1,9 @@
 import { parseUsd, type ISODate } from '@st/core'
 import { formatUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
+import type { PendingStrategy, ReadCites } from './vision-records-types'
 import {
-  fillEntryKey, incomingIdentity, pendingEntryKey, type FillIdentity, type IdentityFill, type IdentityPending,
+  fillEntryKey, incomingIdentity, pendingEntryKey, type FillIdentity, type IdentityFill, type IdentityRead,
 } from './capture-identity'
 
 /** A re-extracted fill that matches an existing booked/pending fill on everything
@@ -44,6 +45,17 @@ export interface CaptureMatch {
   conflicts: CaptureConflict[]
 }
 
+/** What the matcher did with one extracted fill, by its place in the list it was given: a fresh trade, one dropped as already known or a conflict
+ * (the n-th `conflict` outcome is the n-th entry of `conflicts`); a drop and a conflict cite the entry they were matched against. */
+export type FillOutcome =
+  | { kind: 'fresh' }
+  | { kind: 'duplicate'; cite: ReadCites }
+  | { kind: 'conflict'; cite: ReadCites }
+
+export interface DetailedCaptureMatch extends CaptureMatch {
+  outcomes: FillOutcome[]
+}
+
 // Only the dedup-relevant fields of a booked fill, declared here so this module
 // stays independent of booking.ts (which imports the matcher, never the other
 // way round). FillRow satisfies it structurally.
@@ -58,7 +70,7 @@ interface ExistingFill extends IdentityFill {
 
 // Same for a pending row: real repositories hand back bigint prices, test
 // doubles may hand back strings, and canon() settles both spellings.
-interface ExistingPending extends IdentityPending {
+interface ExistingPending {
   id: number
   runId: number
   side: 'buy' | 'sell'
@@ -69,11 +81,12 @@ interface ExistingPending extends IdentityPending {
 }
 
 /** The read side the matcher needs from the repository surface: the run's
- * booked fills and all pending rows (pending rows are filtered to the run
- * inside the matcher). */
+ * booked fills, all pending rows (pending rows are filtered to the run
+ * inside the matcher) and the reads of those rows (their order identity). */
 export interface CaptureTradeReader {
   fillRepo: { listForRun(runId: number): Promise<ExistingFill[]> }
   pendingRepo: { listPending(): Promise<ExistingPending[]> }
+  captureReadRepo: { forPending(strategy: PendingStrategy, ids: number[]): Promise<Map<number, IdentityRead>> }
 }
 
 // Prices arrive as bigint myriadths from the DB and as strings from extraction;
@@ -96,7 +109,7 @@ function looseKey(side: string, ticker: string, shares: number, filledOn: string
 /** One booked fill or waiting row the matcher can consume once.
  * `idKey` is its order identity (capture-identity.ts), null when unidentified. */
 interface Entry {
-  kind: 'fill' | 'pending'; id: number; shares: number; price: string
+  kind: 'fill' | 'pending'; id: number; shares: number; price: string; day: ISODate
   exact: string; loose: string; idKey: string | null; used: boolean
 }
 
@@ -108,19 +121,21 @@ const sameOrder = (id: FillIdentity | null, e: Entry): boolean =>
 const otherOrder = (id: FillIdentity | null, e: Entry): boolean => id !== null && e.idKey !== null && !sameOrder(id, e)
 
 const fillEntry = (b: ExistingFill): Entry => ({
-  kind: 'fill', id: b.id, shares: b.shares, price: canon(b.price),
+  kind: 'fill', id: b.id, shares: b.shares, price: canon(b.price), day: b.filledOn,
   exact: dedupKey(b.side, b.ticker, b.shares, b.price, b.filledOn),
   loose: looseKey(b.side, b.ticker, b.shares, b.filledOn), idKey: fillEntryKey(b), used: false,
 })
 
-const pendingEntry = (p: ExistingPending): Entry => ({
-  kind: 'pending', id: p.id, shares: p.shares, price: canon(p.price),
+const pendingEntry = (p: ExistingPending, read: IdentityRead | undefined): Entry => ({
+  kind: 'pending', id: p.id, shares: p.shares, price: canon(p.price), day: p.filledOn,
   exact: dedupKey(p.side, p.ticker, p.shares, p.price, p.filledOn),
-  loose: looseKey(p.side, p.ticker, p.shares, p.filledOn), idKey: pendingEntryKey(p), used: false,
+  loose: looseKey(p.side, p.ticker, p.shares, p.filledOn), idKey: pendingEntryKey(p, read), used: false,
 })
 
+const citeOf = (e: Entry): ReadCites => ({ kind: e.kind === 'fill' ? 'booked' : 'waiting', id: e.id, day: e.day, shares: e.shares, price: parseUsd(e.price), orderPrice: null })
+
 type Decision =
-  | { kind: 'drop' }
+  | { kind: 'drop'; entry: Entry }
   | { kind: 'conflict'; entry: Entry; grewFrom?: number; several?: { count: number; shares: number } }
 
 /**
@@ -144,9 +159,22 @@ export async function matchCapturedFills(
   extracted: readonly RawFill[],
   today: ISODate,
 ): Promise<CaptureMatch> {
+  const { fresh, conflicts } = await matchCapturedFillsDetailed(repos, runId, extracted, today)
+  return { fresh, conflicts }
+}
+
+/** `matchCapturedFills` with what happened to each fill, for the record of the read. */
+export async function matchCapturedFillsDetailed(
+  repos: CaptureTradeReader,
+  runId: number,
+  extracted: readonly RawFill[],
+  today: ISODate,
+): Promise<DetailedCaptureMatch> {
   const entries: Entry[] = []
   for (const b of await repos.fillRepo.listForRun(runId)) entries.push(fillEntry(b))
-  for (const p of await repos.pendingRepo.listPending()) if (p.runId === runId) entries.push(pendingEntry(p))
+  const waiting = (await repos.pendingRepo.listPending()).filter((p) => p.runId === runId)
+  const reads = await repos.captureReadRepo.forPending('mr', waiting.map((p) => p.id))
+  for (const p of waiting) entries.push(pendingEntry(p, reads.get(p.id)))
 
   const ids = extracted.map(incomingIdentity)
   const seen = new Map<string, number>()
@@ -164,12 +192,13 @@ export async function matchCapturedFills(
     if (booked.length > 1) {
       const total = booked.reduce((n, e) => n + e.shares, 0)
       const several = { count: booked.length, shares: total }
-      decided.set(i, total >= f.shares ? { kind: 'drop' } : { kind: 'conflict', entry: booked[0]!, several })
+      decided.set(i, total >= f.shares ? { kind: 'drop', entry: booked[0]! } : { kind: 'conflict', entry: booked[0]!, several })
       return
     }
     const largest = same.reduce((a, e) => (e.shares > a.shares ? e : a))
-    if (f.shares < largest.shares || same.some((e) => e.shares === f.shares && e.price === canon(f.price))) {
-      decided.set(i, { kind: 'drop' })
+    const identical = same.find((e) => e.shares === f.shares && e.price === canon(f.price))
+    if (f.shares < largest.shares || identical) {
+      decided.set(i, { kind: 'drop', entry: f.shares < largest.shares ? largest : identical! })
       return
     }
     const entry = same.find((e) => e.shares === f.shares) ?? same.find((e) => e.kind === 'fill') ?? same[0]!
@@ -187,7 +216,7 @@ export async function matchCapturedFills(
     const f = extracted[i]!
     const k = dedupKey(f.side, f.ticker, f.shares, f.price, f.date ?? today)
     const e = entries.find((x) => !x.used && x.exact === k && !otherOrder(ids[i]!, x))
-    if (e) { e.used = true; decided.set(i, { kind: 'drop' }) } else survivors.push(i)
+    if (e) { e.used = true; decided.set(i, { kind: 'drop', entry: e }) } else survivors.push(i)
   }
   // Phase 2: what remains and still matches an existing trade on everything but price is a conflict, not a new row.
   for (const i of survivors) {
@@ -199,10 +228,12 @@ export async function matchCapturedFills(
 
   const fresh: RawFill[] = []
   const conflicts: CaptureConflict[] = []
+  const outcomes: FillOutcome[] = []
   extracted.forEach((f, i) => {
     const d = decided.get(i)
-    if (d === undefined) { fresh.push(f); return }
-    if (d.kind === 'drop') return
+    if (d === undefined) { fresh.push(f); outcomes.push({ kind: 'fresh' }); return }
+    if (d.kind === 'drop') { outcomes.push({ kind: 'duplicate', cite: citeOf(d.entry) }); return }
+    outcomes.push({ kind: 'conflict', cite: citeOf(d.entry) })
     const base = {
       side: f.side, ticker: f.ticker, shares: f.shares, extractedPrice: canon(f.price),
       extractedFee: f.fee != null ? canon(f.fee) : null, filledOn: f.date ?? today,
@@ -213,5 +244,5 @@ export async function matchCapturedFills(
     if (e.kind === 'fill') conflicts.push({ ...base, matchedKind: 'booked', bookedId: e.id, bookedPrice: e.price, correction: null })
     else conflicts.push({ ...base, matchedKind: 'pending', pendingId: e.id, pendingPrice: e.price })
   })
-  return { fresh, conflicts }
+  return { fresh, conflicts, outcomes }
 }

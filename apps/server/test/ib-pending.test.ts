@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { DomainError } from '@st/core'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { IbNotFoundError } from '../src/domain/ib/booking'
-import { confirmIbPending, dropImageIfDone, editIbPending, listIbPending, rejectIbPending } from '../src/domain/ib/pending'
+import { confirmIbPending, dropIbImageIfDone, editIbPending, listIbPending, rejectIbPending } from '../src/domain/ib/pending'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
 import { foreignPending, seenOf } from './ib-pending-confirm-fixture'
 import { decide, decideReject } from './ib-review-fixture'
@@ -121,14 +121,10 @@ describe('listIbPending', () => {
     expect((await listIbPending(t.run, t.deps)).map((r) => [r.id, r.edited])).toEqual([[id, false]])
   })
 
-  test('a row from before the snapshot is never edited, and the view carries no detected value', async () => {
+  test('a row with no read is never edited, and the view carries no detected value', async () => {
     const t = await setup()
     await t.pending({ shares: 99 })
-    const repo = t.f.repos.ibPendingRepo
-    const legacy = async (...a: Parameters<typeof repo.listForRun>) =>
-      (await repo.listForRun(...a)).map((r) => ({ ...r, detectedAt: null, detectedSide: null, detectedShares: null, detectedPrice: null, detectedFee: null, detectedFilledOn: null }))
-    const deps = { ...t.deps, repos: { ...t.deps.repos, ibPendingRepo: { ...repo, listForRun: legacy } } }
-    const [view] = await listIbPending(t.run, deps)
+    const [view] = await listIbPending(t.run, t.deps)
     expect(view!.edited).toBe(false)
     expect(Object.keys(view!).filter((k) => k.startsWith('detected'))).toEqual([])
   })
@@ -274,15 +270,15 @@ describe('rejectIbPending', () => {
   })
 })
 
-describe('dropImageIfDone', () => {
+describe('dropIbImageIfDone', () => {
   test('deletes the screenshot only when none of its rows waits, and never rejects', async () => {
     const t = await setup()
     await t.pending()
-    await dropImageIfDone(7, t.deps)
+    await dropIbImageIfDone(7, t.deps)
     expect(t.f.captureImages).toHaveLength(1)
     const first = (await t.f.repos.ibPendingRepo.listForRun(t.runId))[0]!.id
     await t.f.repos.ibPendingRepo.reject(t.runId, first, decideReject(t.runId, first))
-    await dropImageIfDone(7, t.deps)
+    await dropIbImageIfDone(7, t.deps)
     expect(t.f.captureImages).toHaveLength(0)
   })
 })

@@ -1,9 +1,12 @@
 import type { HttpRepoSurface } from '../src/http/app'
-import type { FillRow, LedgerRow, NewOrder, NotificationRow, OrderRecord, OrderStatus, PendingRow } from '../src/domain/repo-types'
+import type { FillRow, LedgerRow, NewOrder, NewPending, NotificationRow, OrderRecord, OrderStatus, PendingRow } from '../src/domain/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
+import { fakeInsertMany } from './intake-reads-fake'
+import { flipWithRecord, type KeepImages } from './decision-fakes'
+import type { makeVisionRecordsFake } from './vision-records-fakes'
 
 // The in-memory books of the HTTP fakes: orders, fills, pending rows, the ledger, notifications, settings and pool edits.
-export function makeBookFakes() {
+export function makeBookFakes(records: Pick<ReturnType<typeof makeVisionRecordsFake>, 'captureReadRepo' | 'visionDecisionRepo'> | undefined, images: KeepImages) {
   const poolEdits: Array<{ id: number; runId: number; poolCents: number }> = []
   const fills: FillRow[] = []
   const ledger: LedgerRow[] = []
@@ -48,20 +51,21 @@ export function makeBookFakes() {
       for (const f of fills) if (f.runId === runId && fillIds.includes(f.id)) f.bucketIdx = bucketIdx
     },
   } satisfies HttpRepoSurface['fillRepo']
+  const insertPending = async (p: NewPending) => { const id = pending.length + 1; pending.push({ id, createdAt: FAKE_CREATED_AT, ...p }); return id }
   const pendingRepo = {
-    async insert(p) { const id = pending.length + 1; pending.push({ id, createdAt: FAKE_CREATED_AT, ...p }); return id },
+    insert: insertPending,
+    insertMany: fakeInsertMany('mr', (p: NewPending): Promise<number> => pendingRepo.insert(p), records), // through the object: a test that replaces insert is seen,
     async listPending() { return pending.filter((p) => p.status === 'pending') },
     async hasLiveForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'pending') },
     async hasConfirmedForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'confirmed') },
-    async decide(id, status, edited) {
+    async decide(id, status, edited?, record?) {
       const p = pending.find((x) => x.id === id); if (!p || p.status !== 'pending') return false
-      p.status = status
-      if (edited) Object.assign(p, edited)
+      await flipWithRecord(p, status, edited, record, records, images)
       return true
     },
     async get(id: number) { return pending.find((x) => x.id === id) ?? null },
   } satisfies HttpRepoSurface['pendingRepo']
-  const captureRepo = { async findByHash(_runId: number, _hash: string) { return null }, async setStatus(_id, _status) {}, async insert(_c) { return { inserted: true, id: 1 } } } satisfies HttpRepoSurface['captureRepo']
+  const captureRepo = { async findByHash(_runId: number, _hash: string) { return null }, async setStatus(_id, _status, _visionCallId) {}, async setMasked(_id, _masked) {}, async insert(_c) { return { inserted: true, id: 1 } } } satisfies HttpRepoSurface['captureRepo']
   const ledgerRepo = {
     async insert(l) { ledger.push({ id: ledger.length + 1, ts: FAKE_CREATED_AT, ...l }) },
     async listForRun(runId: number) { return ledger.filter((l) => l.runId === runId) },

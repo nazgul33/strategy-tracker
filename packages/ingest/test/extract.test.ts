@@ -270,7 +270,7 @@ describe('extract', () => {
 
   test('a screenshot whose only row has a price of 0 extracts no fill (empty)', async () => {
     const content = '{"fills":[{"side":"buy","ticker":"TSLA","shares":"5","price":"0.00"}]}';
-    expect(await extractFills(IMG, CFG, fakeFetch([okJson(content)]))).toEqual({ ok: false, reason: 'empty', detail: 'no valid fills' });
+    expect(await extractFills(IMG, CFG, fakeFetch([okJson(content)]))).toEqual({ ok: false, reason: 'empty', detail: 'no valid fills', accountShown: null, refused: 1 });
     const two = '{"fills":[{"side":"buy","ticker":"TSLA","shares":"5","price":"0"},{"side":"buy","ticker":"TSLA","shares":"5","price":"3.50"}]}';
     const r = await extractFills(IMG, CFG, fakeFetch([okJson(two)]));
     expect(r.ok && r.fills.map((f) => f.price)).toEqual(['3.50']);

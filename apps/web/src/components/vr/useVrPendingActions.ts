@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { ApiError } from '../../api';
 import { vrApi } from '../../api.vr';
-import type { VrConfirmAllPreview, VrConfirmAllResult, VrPendingDto, VrRejectedDto } from '../../api.vr.types';
+import type { VrConfirmAllPreview, VrConfirmAllResult, VrPendingDto, VrRejectedDto, VrSetAsideDto } from '../../api.vr.types';
 import { errorText, isRefusal } from '../../errortext';
 import { useT } from '../../i18n';
 import { usePendingActions } from '../pending/usePendingActions';
@@ -19,14 +19,15 @@ export function useVrPendingActions(runId: number, read: () => Promise<void>, on
     usePendingActions<VrPendingSummary>(read, onChanged);
   const [preview, setPreview] = useState<VrConfirmAllPreview | null>(null);
 
-  const decide = (row: VrPendingDto, action: 'confirm' | 'reject') =>
+  // `keepImage` is the owner's answer to the keep question (`useKeepAsk`); Confirm all never asks.
+  const decide = (row: VrPendingDto, action: 'confirm' | 'reject', keepImage?: boolean) =>
     exclusive(row.id, async () => {
       clearNotes();
       setRowErrors((prev) => ({ ...prev, [row.id]: '' }));
       try {
         // The mark the owner saw goes with the press: the server refuses it when the mark changed since.
-        if (action === 'confirm') await vrApi.confirmPending(runId, row.id, { marked: row.dupPrice !== null });
-        else await vrApi.rejectPending(runId, row.id);
+        if (action === 'confirm') await vrApi.confirmPending(runId, row.id, { marked: row.dupPrice !== null }, keepImage);
+        else await vrApi.rejectPending(runId, row.id, keepImage);
         await refresh();
       } catch (err) {
         if (isRefusal(err)) {
@@ -46,6 +47,20 @@ export function useVrPendingActions(runId: number, read: () => Promise<void>, on
       clearNotes();
       try {
         await vrApi.restorePending(runId, row.id);
+      } catch (err) {
+        setPanelError(errorText(err, t, 'vrErr'));
+      }
+      await refresh();
+    });
+
+  // A set-aside fill becomes a waiting row: both lists are read again. Any failure is worded in the panel (the fill may have been brought back
+  // elsewhere, its cycle may have ended, or the run closed), then the lists are read again.
+  // The read has its own ids, so its busy key is its negative: it never marks a waiting or rejected row of the same number.
+  const bringBack = (row: VrSetAsideDto) =>
+    exclusive(-row.readId, async () => {
+      clearNotes();
+      try {
+        await vrApi.bringBackSetAside(runId, row.readId);
       } catch (err) {
         setPanelError(errorText(err, t, 'vrErr'));
       }
@@ -92,5 +107,5 @@ export function useVrPendingActions(runId: number, read: () => Promise<void>, on
       }
     });
 
-  return { busy, rowErrors, setRowErrors, summary, panelError, preview, decide, restore, openPreview, cancelPreview, confirmPreview, settle };
+  return { busy, acting, rowErrors, setRowErrors, summary, panelError, preview, decide, restore, bringBack, openPreview, cancelPreview, confirmPreview, settle };
 }

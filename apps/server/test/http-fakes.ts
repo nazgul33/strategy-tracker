@@ -20,6 +20,9 @@ import { makeRunSplitFake, runWriteOver } from './run-split-fakes'
 import { makeIbSimFake } from './ib-sim-fakes'
 import { makeLiveSettings } from '../src/wire/live-settings'
 import { makeBookFakes } from './http-fakes-books'
+import { makeVisionRecordsFake } from './vision-records-fakes'
+import { makeVisionSummaryFake } from './vision-summary-fakes'
+import type { FakeImage } from './vision-fakes'
 import { makePriceFakes } from './http-fakes-prices'
 import { PASSWORD, SECRET } from './http-fakes-requests'
 
@@ -28,9 +31,11 @@ export { PASSWORD, SECRET, json, loginAs, createRun, postFill } from './http-fak
 export function makeFakes() {
   let runIdSeq = 1
   const runs: RunRow[] = []
-  const correctionFake = fakeCorrectionRepo()
+  const records = makeVisionRecordsFake()
+  const correctionFake = fakeCorrectionRepo(records)
   const states = new Map<number, RunState>()
-  const { poolEdits, fills, ledger, orders, pending, notifications, settings, orderRepo, fillRepo, pendingRepo, captureRepo, ledgerRepo, notificationRepo, settingsRepo, poolEditRepo } = makeBookFakes()
+  const captureImages: FakeImage[] = []
+  const { poolEdits, fills, ledger, orders, pending, notifications, settings, orderRepo, fillRepo, pendingRepo, captureRepo, ledgerRepo, notificationRepo, settingsRepo, poolEditRepo } = makeBookFakes(records, captureImages)
   const bucketRepo = {
     async loadState(runId: number) { return states.get(runId)! },
     async saveState(runId: number, state: RunState) { states.set(runId, state) },
@@ -70,26 +75,26 @@ export function makeFakes() {
       const r = runs.find((x) => x.id === id); if (r) { r.buyGapPpm = v.buyGapPpm; r.sellGapPpm = v.sellGapPpm; r.cutLossPpm = v.cutLossPpm }
     },
   } satisfies HttpRepoSurface['runRepo']
-  const { captureImages, visionReviews, captureImageRepo, visionReviewRepo } = makeVisionFakes(() => ibFakes.visionReviews)
+  const { sampleMarked, captureImageRepo, visionSampleRepo } = makeVisionFakes(captureImages, records)
   const sent: { chatId: string; text: string; extra?: Record<string, unknown> }[] = []
   const { repo: simRepo, simRuns, simDays } = fakeSimRepo()
   const ibSim = makeIbSimFake()
   const { priceHistory, priceHistoryRepo, coverage, barCoverageRepo } = makePriceFakes()
   const cal = makeSplitCalendarFake()
   const runSplits = makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, ledger))
-  const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs], images: captureImages, calendar: cal })
-  const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs] })
+  const ibFakes = makeIbFakes({ otherRuns: () => [...runs, ...vrFakes.runs], images: captureImages, calendar: cal, records })
+  const vrFakes = makeVrFakes({ otherRuns: () => [...runs, ...ibFakes.runs], images: captureImages, records })
   const choiceFakes = makeChoiceFakes()
   const bars = makePriceBarFakes()
   const { priceBarRepo } = bars
   const { priceSplits, priceSplitRepo, priceSplitPendingRepo, pendingSplits } = makePriceSplitFake(priceHistory, undefined, ibFakes.closeIn, ibFakes.answers)
   const repos = {
-    ...vrFakes.repos, ...ibFakes.repos, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, visionReviewRepo, ledgerRepo, notificationRepo,
+    ...vrFakes.repos, ...ibFakes.repos, ...{ visionCallRepo: records.visionCallRepo, captureReadRepo: records.captureReadRepo, visionDecisionRepo: records.visionDecisionRepo, visionSummaryRepo: makeVisionSummaryFake(records), visionSampleRepo }, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, ledgerRepo, notificationRepo,
     settingsRepo, poolEditRepo, simRepo, ibSimRepo: ibSim.repo, priceHistoryRepo, barCoverageRepo, priceSplitRepo, priceSplitPendingRepo, priceBarRepo, splitCalendarRepo: cal.splitCalendarRepo, runSplitRepo: runSplits.runSplitRepo,
   } satisfies HttpRepoSurface
   const vr = { runs: vrFakes.runs, cycles: vrFakes.cycles, fills: vrFakes.fills, cash: vrFakes.cash, pending: vrFakes.pending, dayNotices: vrFakes.dayNotices, idempotency: vrFakes.idempotency }
-  const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs, settled: ibFakes.settled, settles: ibFakes.settles, notices: ibFakes.notices, pending: ibFakes.pending, visionReviews: ibFakes.visionReviews, reverseChanges: ibFakes.reverseChanges }
-  return { repos, vr, ib, choices: choiceFakes.choices, corrections: correctionFake.store, runs, poolEdits, fills, ledger, orders, pending, captureImages, visionReviews, notifications, sent, settings, states, simRuns, simDays, ibSim, priceHistory, coverage, priceSplits, pendingSplits, bars, cal, runSplits }
+  const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs, settled: ibFakes.settled, settles: ibFakes.settles, notices: ibFakes.notices, pending: ibFakes.pending, reverseChanges: ibFakes.reverseChanges }
+  return { repos, records, vr, ib, choices: choiceFakes.choices, corrections: correctionFake.store, runs, poolEdits, fills, ledger, orders, pending, captureImages, sampleMarked, notifications, sent, settings, states, simRuns, simDays, ibSim, priceHistory, coverage, priceSplits, pendingSplits, bars, cal, runSplits }
 }
 
 export function makeDeps(fakes: ReturnType<typeof makeFakes>): HttpDeps {

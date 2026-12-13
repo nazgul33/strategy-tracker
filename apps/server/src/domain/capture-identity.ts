@@ -36,11 +36,9 @@ export interface IdentityFill {
   orderType?: SellOrderType | null; orderPrice?: bigint | null; orderedShares?: number | null; orderTime?: string | null
 }
 
-// The parts a waiting row stores from its screenshot read: `detectedFilledOn` is the date read (null when it was substituted).
-export interface IdentityPending {
-  side: 'buy' | 'sell'; ticker: string
-  detectedFilledOn?: ISODate | null; detectedOrderType?: string | null; detectedOrderPrice?: bigint | null
-  detectedOrderedShares?: number | null; detectedOrderTime?: string | null
+// What a waiting row's read (its `capture_reads` row) says of the order: `filledOn` is the date read (null when it was substituted).
+export interface IdentityRead {
+  filledOn: ISODate | null; orderType: string | null; orderPrice: bigint | null; orderPriceRead?: boolean; orderedShares: number | null; orderTime: string | null
 }
 
 export function fillEntryKey(b: IdentityFill): string | null {
@@ -49,9 +47,10 @@ export function fillEntryKey(b: IdentityFill): string | null {
   return key(b.side, b.ticker, b.filledOn, type, ordered, price, time)
 }
 
-export function pendingEntryKey(p: IdentityPending): string | null {
-  const date = p.detectedFilledOn ?? null, type = p.detectedOrderType?.trim() ?? '', price = p.detectedOrderPrice ?? null
-  const ordered = p.detectedOrderedShares ?? null, time = p.detectedOrderTime ?? null
+export function pendingEntryKey(p: { side: 'buy' | 'sell'; ticker: string }, read: IdentityRead | undefined): string | null {
+  if (read === undefined) return null
+  const date = read.filledOn, type = read.orderType?.trim() ?? '', price = read.orderPriceRead === false ? null : read.orderPrice
+  const ordered = read.orderedShares, time = read.orderTime
   if (date === null || type === '' || price === null || ordered === null || time === null) return null
   return key(p.side, p.ticker, date, type, ordered, price, time)
 }

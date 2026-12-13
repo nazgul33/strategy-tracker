@@ -3,7 +3,6 @@ import { applyBuyFill, parseUsd } from '@st/core';
 import { t } from '@st/telegram/i18n';
 import { makeCaptureHandlers } from '../src/wire/capture';
 import { makeInlineLane } from '../src/wire/capture-lane';
-import { NO_SNAPSHOT } from './booking-fakes';
 import { activeRun, makeCapture, makeCaptureFakes, photoAs, type FakeRow, staticVision } from './wire-capture-fakes';
 
 describe('capture onConfirm — reply target', () => {
@@ -35,7 +34,7 @@ describe('capture onConfirm — reply target', () => {
 
   test('a button pressed with no photo since start replies in its own chat', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA')] });
-    const id = await h.repos.pendingRepo.insert({ runId: 1, captureId: null, bucketIdx: null, side: 'buy', ticker: 'NVDA', shares: 10, price: parseUsd('180.50'), fee: null, filledOn: '2026-11-10', status: 'pending', ...NO_SNAPSHOT });
+    const id = await h.repos.pendingRepo.insert({ runId: 1, captureId: null, bucketIdx: null, side: 'buy', ticker: 'NVDA', shares: 10, price: parseUsd('180.50'), fee: null, filledOn: '2026-11-10', status: 'pending' });
     await h.handlers.onConfirm('999', `yes:${id}`, true);
     expect(h.sent.length).toBeGreaterThan(0);
     expect(h.sent.every((s) => s.chatId === '999')).toBe(true);
@@ -229,9 +228,9 @@ describe('capture confirm — sibling leg cancelled by a bucket-emptying sell', 
         if (reason !== undefined) o.cancelReason = reason;
       },
     });
-    const pid = await fakes.repos.pendingRepo.insert({ runId: 1, captureId: null, bucketIdx: null, side: 'sell', ticker: 'NVDA', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: '2026-11-10', status: 'pending', ...NO_SNAPSHOT });
+    const pid = await fakes.repos.pendingRepo.insert({ runId: 1, captureId: null, bucketIdx: null, side: 'sell', ticker: 'NVDA', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: '2026-11-10', status: 'pending' });
     const sent: { chatId: string; text: string }[] = [];
-    const handlers = makeCaptureHandlers({
+    const handlers = makeCaptureHandlers({ maskScreenshots: false,
       lane: makeInlineLane(),
       repos: fakes.repos,
       getVision: staticVision({ apiKey: 'k' }),

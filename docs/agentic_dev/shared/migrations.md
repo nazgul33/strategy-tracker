@@ -44,7 +44,7 @@ Plain `drizzle-kit generate` output. `0016_vr_tables.sql` creates the `vr_` tabl
 - Tests: `apps/server/test/migration-sql.test.ts`
 
 ## 0025 and 0026: IB screenshot rows and their review records
-`0025_ib_pending_fills.sql` creates `ib_pending_fills` (defined in `schema-ib.ts`) and adds `ib` to the answers of `capture_choices`; plain `drizzle-kit generate` output, pinned in `apps/server/test/migration-sql-ib-pending.test.ts`. `0026_ib_vision_reviews.sql` creates `ib_vision_reviews` (in `schema-ib.ts`) and adds six nullable columns to `ib_pending_fills`: `detected_side`, `detected_shares`, `detected_price`, `detected_fee`, `detected_filled_on`, `detected_at` (existing rows keep them null); plain output, pinned in `apps/server/test/migration-sql-ib-vision.test.ts`.
+`0025_ib_pending_fills.sql` creates `ib_pending_fills` (defined in `schema-ib.ts`) and adds `ib` to the answers of `capture_choices`; plain `drizzle-kit generate` output, pinned in `apps/server/test/migration-sql-ib-pending.test.ts`. `0026_ib_vision_reviews.sql` creates `ib_vision_reviews` (in `schema-ib.ts`) and adds six nullable columns to `ib_pending_fills`: `detected_side`, `detected_shares`, `detected_price`, `detected_fee`, `detected_filled_on`, `detected_at` (existing rows keep them null); plain output, pinned in `apps/server/test/migration-sql-ib-vision.test.ts`. Both the table and the columns were dropped by 0055 ([migrations-2.md](migrations-2.md#0055-the-per-strategy-read-columns-and-review-tables-are-dropped)).
 - Code: `apps/server/db/migrations/0025_ib_pending_fills.sql`, `apps/server/db/migrations/0026_ib_vision_reviews.sql`
 - Tests: `apps/server/test/migration-sql-ib-pending.test.ts`, `apps/server/test/migration-sql-ib-vision.test.ts`
 

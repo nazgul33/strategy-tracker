@@ -31,7 +31,7 @@ Under `apps/web/src/components/ib/` unless a path is given; the rule column link
 | `IbPendingRows.tsx`, `ibPendingRowText.ts` | The waiting rows by day and what a confirm does | [The Pending tab says what a confirm does](web-pending.md#the-pending-tab-says-what-a-confirm-does) |
 | `IbPendingRowTable.tsx`, `IbPendingRowDialog.tsx` | A day's waiting rows; the edit dialog | [A waiting row's cells](web-pending.md#a-waiting-rows-cells-and-its-edit-dialog) |
 | `useIbPendingActions.ts`, `IbConfirmAllSummary.tsx` | Confirm, reject, "Confirm all" and its summary | [Confirm on the web](web-pending.md#confirm-reject-and-confirm-all-on-the-web) |
-| `useKeepAsk.ts` | The keep question's state | [vision-review.md](vision-review.md#the-keep-question-on-the-pending-tab) |
+| `useKeepAsk.ts` (in `apps/web/src/components/pending/`, shared with VR) | The keep question's state | [vision-review.md](vision-review.md#the-keep-question-on-the-pending-tab) |
 | `IbCorrectionsPanel.tsx`, `IbCashDialog.tsx` | The Corrections tab; the cash adjustment | [The Corrections tab](web.md#the-corrections-tab), [cash corrections](writes.md#cash-corrections) |
 | `IbSplitDialog.tsx` | A split entered by hand, with the replace step | [split-owner.md](split-owner.md#replacing-an-earlier-answer) |
 | `IbManualDialog.tsx` | "Fix shares and price" | [split-fix-shares.md](split-fix-shares.md#the-dialog-and-what-answers-a-split) |

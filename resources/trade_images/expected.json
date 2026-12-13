@@ -1,0 +1,260 @@
+{
+  "mpop/IMG_2109.jpg": {
+    "note": "기간체결 2026-10-16 ~ 2026-11-15; 매매일 over 결제일 (2026-11-10/13, 11/11/13, 11/12/16, 11/13/17)",
+    "account": false,
+    "fills": [
+      {
+        "side": "buy",
+        "ticker": "SOXL",
+        "shares": 88,
+        "price": "56.0600",
+        "date": "2026-11-10",
+        "orderType": "매수",
+        "orderPrice": null,
+        "orderedShares": null,
+        "orderTime": null
+      },
+      {
+        "side": "sell",
+        "ticker": "SOXL",
+        "shares": 44,
+        "price": "64.0700",
+        "date": "2026-11-11",
+        "orderType": "매도",
+        "orderPrice": null,
+        "orderedShares": null,
+        "orderTime": null
+      },
+      {
+        "side": "sell",
+        "ticker": "SOXL",
+        "shares": 44,
+        "price": "65.5300",
+        "date": "2026-11-12",
+        "orderType": "매도",
+        "orderPrice": null,
+        "orderedShares": null,
+        "orderTime": null
+      },
+      {
+        "side": "buy",
+        "ticker": "SOXL",
+        "shares": 78,
+        "price": "58.3200",
+        "date": "2026-11-13",
+        "orderType": "매수",
+        "orderPrice": null,
+        "orderedShares": null,
+        "orderTime": null
+      }
+    ]
+  },
+  "mpop/IMG_2103.PNG": {
+    "note": "당일체결 일자 2026-11-12; three rows; the account bar at the top",
+    "account": true,
+    "fills": [
+      {
+        "side": "buy",
+        "ticker": "LABU",
+        "shares": 11,
+        "price": "218.5500",
+        "orderType": "매수/LOC",
+        "orderPrice": "221.0000",
+        "orderedShares": 11,
+        "orderTime": "04:55:05",
+        "date": "2026-11-12"
+      },
+      {
+        "side": "sell",
+        "ticker": "SOXL",
+        "shares": 270,
+        "price": "65.5300",
+        "orderType": "정정(매도)",
+        "orderPrice": "65.0000",
+        "orderedShares": 270,
+        "orderTime": "04:53:49",
+        "date": "2026-11-12"
+      },
+      {
+        "side": "buy",
+        "ticker": "TMF",
+        "shares": 89,
+        "price": "27.7900",
+        "orderType": "매수/LOC",
+        "orderPrice": "28.0100",
+        "orderedShares": 89,
+        "orderTime": "02:17:18",
+        "date": "2026-11-12"
+      }
+    ]
+  },
+  "mpop/IMG_2110.jpg": {
+    "note": "당일체결 일자 2026-11-13",
+    "account": false,
+    "fills": [
+      {
+        "side": "buy",
+        "ticker": "SOXL",
+        "shares": 78,
+        "price": "58.3200",
+        "orderType": "매수/LOC",
+        "orderPrice": "63.5700",
+        "orderedShares": 78,
+        "orderTime": "22:00:25",
+        "date": "2026-11-13"
+      }
+    ]
+  },
+  "mpop/IMG_2111.jpg": {
+    "note": "당일체결 일자 2026-11-12",
+    "account": false,
+    "fills": [
+      {
+        "side": "sell",
+        "ticker": "SOXL",
+        "shares": 44,
+        "price": "65.5300",
+        "orderType": "정정(매도)",
+        "orderPrice": "65.0000",
+        "orderedShares": 44,
+        "orderTime": "04:53:08",
+        "date": "2026-11-12"
+      }
+    ]
+  },
+  "mpop/IMG_2112.jpg": {
+    "note": "당일체결 일자 2026-11-11",
+    "account": false,
+    "fills": [
+      {
+        "side": "sell",
+        "ticker": "SOXL",
+        "shares": 44,
+        "price": "64.0700",
+        "orderType": "매도/보통(지정가)",
+        "orderPrice": "64.0700",
+        "orderedShares": 44,
+        "orderTime": "20:49:52",
+        "date": "2026-11-11"
+      }
+    ]
+  },
+  "mpop/IMG_2113.jpg": {
+    "note": "당일체결 일자 2026-11-10",
+    "account": false,
+    "fills": [
+      {
+        "side": "buy",
+        "ticker": "SOXL",
+        "shares": 88,
+        "price": "56.0600",
+        "orderType": "매수/LOC",
+        "orderPrice": "56.1900",
+        "orderedShares": 88,
+        "orderTime": "21:44:34",
+        "date": "2026-11-10"
+      }
+    ]
+  },
+  "mpop/IMG_2146.jpg": {
+    "note": "당일체결 일자 2026-11-23; two sells",
+    "account": false,
+    "fills": [
+      {
+        "side": "sell",
+        "ticker": "SOXL",
+        "shares": 59,
+        "price": "36.1800",
+        "orderType": "매도/보통(지정가)",
+        "orderPrice": "36.1800",
+        "orderedShares": 59,
+        "orderTime": "22:47:04",
+        "date": "2026-11-23"
+      },
+      {
+        "side": "sell",
+        "ticker": "SOXL",
+        "shares": 59,
+        "price": "43.2100",
+        "orderType": "매도/LOC",
+        "orderPrice": "31.1800",
+        "orderedShares": 59,
+        "orderTime": "22:48:39",
+        "date": "2026-11-23"
+      }
+    ]
+  },
+  "mpop/stop/IMG_2140.jpg": {
+    "note": "당일체결 일자 2026-11-23; two STOP orders, neither executed (체결수량 0)",
+    "account": false,
+    "fills": []
+  },
+  "mpop/stop/IMG_2141.jpg": {
+    "note": "당일체결 일자 2026-11-23; four STOP orders, only the third executed (1 share at 43.2500)",
+    "account": false,
+    "fills": [
+      {
+        "side": "sell",
+        "ticker": "SOXL",
+        "shares": 1,
+        "price": "43.2500",
+        "orderType": "매도/STOP(시장가)",
+        "orderPrice": "0.0000",
+        "orderedShares": 1,
+        "orderTime": "05:59:00",
+        "date": "2026-11-23"
+      }
+    ]
+  },
+  "mpop/stop/IMG_2142.jpg": {
+    "note": "당일체결 일자 2026-11-23; four STOP orders, only the third executed (1 share at 43.2500)",
+    "account": false,
+    "fills": [
+      {
+        "side": "sell",
+        "ticker": "SOXL",
+        "shares": 1,
+        "price": "43.2500",
+        "orderType": "매도/STOP(시장가)",
+        "orderPrice": "0.0000",
+        "orderedShares": 1,
+        "orderTime": "05:59:00",
+        "date": "2026-11-23"
+      }
+    ]
+  },
+  "mpop/stop/IMG_2143.jpg": {
+    "note": "당일체결 일자 2026-11-23; one executed market STOP sell",
+    "account": false,
+    "fills": [
+      {
+        "side": "sell",
+        "ticker": "SOXL",
+        "shares": 1,
+        "price": "43.2500",
+        "orderType": "매도/STOP(시장가)",
+        "orderPrice": "0.0000",
+        "orderedShares": 1,
+        "orderTime": "05:59:00",
+        "date": "2026-11-23"
+      }
+    ]
+  },
+  "mpop/stop/IMG_2144.jpg": {
+    "note": "당일체결 일자 2026-11-23; one executed market STOP sell",
+    "account": false,
+    "fills": [
+      {
+        "side": "sell",
+        "ticker": "SOXL",
+        "shares": 1,
+        "price": "43.2500",
+        "orderType": "매도/STOP(시장가)",
+        "orderPrice": "0.0000",
+        "orderedShares": 1,
+        "orderTime": "05:59:00",
+        "date": "2026-11-23"
+      }
+    ]
+  }
+}

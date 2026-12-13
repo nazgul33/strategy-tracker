@@ -1,6 +1,6 @@
 import { eq, and, sql, inArray, isNull, lt, desc, max } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { Db, DbOrTx } from './db-type'
 import { getMrRunRepos } from './repos-mr-runs'
 import { getSimRepo } from './repos-sim'
 import { getBarRepos, type DailyChanged } from './repos-bars'
@@ -9,11 +9,16 @@ import { getPriceBarRepos } from './repos-price-bars'
 import { getSplitCalendarRepos } from './repos-split-calendar'
 import { getRunSplitRepos } from './repos-run-splits'
 import { getVisionRepos } from './repos-vision'
+import { getVisionRecordRepos } from './repos-vision-records'
+import { getVisionSampleRepos } from './repos-vision-samples'
+import { getVisionSummaryRepos } from './repos-vision-summary'
 import { getVrRepos } from './repos-vr'
 import { getIbRepos } from './repos-ib'
 import { getIbSimRepos } from './repos-ib-sim'
 import { getCaptureChoiceRepos } from './repos-capture-choice'
 import { getSettingsRepo } from './repos-settings'
+import { linkReads } from '../domain/capture-reads'
+import { freezeDecision, writeRecord } from '../domain/vision-records'
 import type { CorrectionRepo, CorrectionRow } from '../domain/correction-types'
 import type {
   CaptureRepo, CaptureStatus, FillPatch, FillRepo, LedgerRepo, NewCapture, NewFill, NewLedgerEntry, NewNotification,
@@ -92,14 +97,30 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
 
   const pendingRepo = {
     async insert(p) { const [r] = await db.insert(s.mrPendingFills).values(p); return r.insertId },
+    async insertMany(rows, reads) {
+      if (rows.length === 0 && (reads === undefined || reads.others.length === 0)) return []
+      return db.transaction(async (tx) => {
+        const ids: number[] = []
+        for (const p of rows) { const [r] = await tx.insert(s.mrPendingFills).values(p); ids.push(r.insertId) }
+        if (reads !== undefined) await getVisionRecordRepos(db).captureReadRepo.insertMany(tx, linkReads('mr', ids, reads))
+        return ids
+      })
+    },
     async listPending() { return db.select().from(s.mrPendingFills).where(eq(s.mrPendingFills.status, 'pending')) },
     async hasLiveForCapture(captureId) { return hasPendingWithStatus(captureId, 'pending') },
     async hasConfirmedForCapture(captureId) { return hasPendingWithStatus(captureId, 'confirmed') },
     async get(id): Promise<PendingRow | null> { const rows = await db.select().from(s.mrPendingFills).where(eq(s.mrPendingFills.id, id)); return rows[0] ?? null },
-    async decide(id, status, edited?) {
+    async decide(id, status, edited?, record?) {
       const patch = { status, ...edited }
-      const [res] = await db.update(s.mrPendingFills).set(patch).where(and(eq(s.mrPendingFills.id, id), eq(s.mrPendingFills.status, 'pending')))
-      return res.affectedRows > 0
+      const flip = (q: DbOrTx) => q.update(s.mrPendingFills).set(patch).where(and(eq(s.mrPendingFills.id, id), eq(s.mrPendingFills.status, 'pending')))
+      if (record === undefined) return (await flip(db))[0].affectedRows > 0
+      // The flip, the decision and the keep flag are one transaction: a decision that cannot be written leaves the row pending.
+      return db.transaction(async (tx) => {
+        const [res] = await flip(tx)
+        if (res.affectedRows === 0) return false
+        await writeRecord(tx, record)
+        return true
+      })
     },
   } satisfies PendingRepo
 
@@ -113,10 +134,16 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
       return db.select().from(s.mrFillCorrections).where(eq(s.mrFillCorrections.status, 'open')).orderBy(s.mrFillCorrections.id)
     },
     // Same "only from open" guard as pendingRepo.decide.
-    async decide(id, status) {
-      const [res] = await db.update(s.mrFillCorrections).set({ status })
+    async decide(id, status, decisions?) {
+      const flip = (q: DbOrTx) => q.update(s.mrFillCorrections).set({ status })
         .where(and(eq(s.mrFillCorrections.id, id), eq(s.mrFillCorrections.status, 'open')))
-      return res.affectedRows > 0
+      if (decisions === undefined || decisions.length === 0) return (await flip(db))[0].affectedRows > 0
+      return db.transaction(async (tx) => {
+        const [res] = await flip(tx)
+        if (res.affectedRows === 0) return false
+        for (const d of decisions) await freezeDecision(tx, d, false)
+        return true
+      })
     },
     // Applied corrections never block; dismissed ones stick ("I checked, the booked price is right").
     // The caller drops snapshot-stale rows.
@@ -138,8 +165,11 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
         .where(and(eq(s.captures.runId, runId), eq(s.captures.imageHash, hash))).limit(1)
       return rows[0] ?? null
     },
-    async setStatus(id: number, status: 'parsed' | 'unparseable'): Promise<void> {
-      await db.update(s.captures).set({ status }).where(eq(s.captures.id, id))
+    async setStatus(id: number, status: 'parsed' | 'unparseable', visionCallId?: number): Promise<void> {
+      await db.update(s.captures).set(visionCallId === undefined ? { status } : { status, visionCallId }).where(eq(s.captures.id, id))
+    },
+    async setMasked(id: number, masked: boolean): Promise<void> {
+      await db.update(s.captures).set({ masked }).where(eq(s.captures.id, id))
     },
     async insert(c: NewCapture): Promise<{ inserted: boolean; id?: number }> {
       try {
@@ -183,5 +213,5 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
   }
   const simRepo = getSimRepo(db)
   const { priceHistoryRepo, barCoverageRepo } = getBarRepos(db, { onDailyChanged: opts.onDailyChanged })
-  return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, ...getPriceSplitRepos(db), ...getPriceBarRepos(db), ...getSplitCalendarRepos(db), ...getRunSplitRepos(db), pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getIbSimRepos(db), ...getCaptureChoiceRepos(db) }
+  return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, ...getPriceSplitRepos(db), ...getPriceBarRepos(db), ...getSplitCalendarRepos(db), ...getRunSplitRepos(db), pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVisionRecordRepos(db), ...getVisionSampleRepos(db), ...getVisionSummaryRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getIbSimRepos(db), ...getCaptureChoiceRepos(db) }
 }

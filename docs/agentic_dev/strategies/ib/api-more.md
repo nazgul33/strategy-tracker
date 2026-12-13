@@ -1,7 +1,7 @@
 # IB: Routes (waiting rows, kept screenshots, sims)
 Scope: one row per route of the waiting screenshot rows, the kept screenshots and the simulations under `/api/ib` (route file, domain function, success answer and the error answers in the order the code decides them), and the shared routes the IB pages use. The common rules of every `/api/ib` route (the session, `:id`, `ibFail`, the write codes) are in [api.md](api.md#common-rules).
 Read with: [api.md](api.md), [pending.md](pending.md), [vision-review.md](vision-review.md), [sim.md](sim.md).
-Main code: `apps/server/src/http/routes/ib-pending.ts`, `apps/server/src/http/routes/ib-vision-review.ts`, `apps/server/src/http/routes/ib-sim.ts`
+Main code: `apps/server/src/http/routes/ib-pending.ts`, `apps/server/src/http/routes/ib-sim.ts`
 
 ## Waiting screenshot rows
 | Method and path | Route file | Domain function | Success | Errors, in order |
@@ -16,13 +16,7 @@ Main code: `apps/server/src/http/routes/ib-pending.ts`, `apps/server/src/http/ro
 - Tests: `apps/server/test/http-ib-pending.test.ts`, `apps/server/test/http-ib-pending-confirm.test.ts`, `apps/server/test/http-ib-pending-confirm-all.test.ts`
 
 ## Kept screenshots
-| Method and path | Route file | Domain function | Success | Errors, in order |
-| --- | --- | --- | --- | --- |
-| `GET /api/ib/vision-reviews` ([the routes](vision-review.md#the-ib-vision-review-routes)) | `apps/server/src/http/routes/ib-vision-review.ts` | `listKeptIb`, `visionReviewEntries` | 200 `{ entries }`, newest first, at most 1000 | none |
-| `DELETE /api/ib/vision-reviews/:captureId` ([the routes](vision-review.md#the-ib-vision-review-routes)) | `apps/server/src/http/routes/ib-vision-review.ts` | `ibVisionReviewRepo.discard` | 200 `{ ok: true }` | 404 `not-found` (a malformed id, or a capture that is not kept, has no IB record or does not exist) |
-
-- Code: `apps/server/src/http/routes/ib-vision-review.ts` (`ibVisionReviewRouter`), `apps/server/src/http/routes/vision-review-entries.ts` (`visionReviewEntries`, `KEPT_LIMIT`)
-- Tests: `apps/server/test/http-ib-vision-review.test.ts`
+IB has no routes of its own for them: its page uses the shared `GET /api/vision-reviews?strategy=ib` and `DELETE /api/vision-reviews/:captureId` ([the routes](../../shared/vision-review.md#the-shared-routes-and-the-entry-shape), [IB's use](vision-review.md#ibs-use-of-the-vision-review-routes)). The old `/api/ib/vision-reviews` addresses are gone (404).
 
 ## Simulations
 The sim routes answer 404 `not-found`; their 400s are `invalid <field>`.

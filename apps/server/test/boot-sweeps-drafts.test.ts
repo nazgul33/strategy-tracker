@@ -1,7 +1,7 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { runBootSweeps } from '../src/wire/boot-sweeps'
 import { makeFakes } from './http-fakes'
-import { makeRepos, now, noReviews } from './boot-sweeps-fixture'
+import { makeRepos, now } from './boot-sweeps-fixture'
 
 // the zone the process started in — the DST test below must leave it exactly there, whatever it was
 const offsetAtLoad = new Date('2026-07-01T12:00:00Z').getTimezoneOffset()
@@ -23,7 +23,7 @@ async function sweepDraftsAged(at: Date, agesMs: number[]) {
   }
   const log = spyOn(console, 'log').mockImplementation(() => {})
   try {
-    await runBootSweeps({ simRepo: f.repos.simRepo, captureImageRepo: { sweepOrphans: async () => [] }, visionReviewRepo: noReviews, captureChoiceRepo: { deleteOlderThan: async () => [], requeueUnfinished: async () => [] }, ibDayLogRepo: { sweepPendingDelivery: async () => 0 } }, at)
+    await runBootSweeps({ simRepo: f.repos.simRepo, captureImageRepo: { sweepOrphans: async () => [] }, captureChoiceRepo: { deleteOlderThan: async () => [], requeueUnfinished: async () => [] }, ibDayLogRepo: { sweepPendingDelivery: async () => 0 } }, at)
   } finally {
     log.mockRestore()
   }

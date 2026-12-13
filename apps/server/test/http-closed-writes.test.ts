@@ -1,6 +1,5 @@
 import { describe, test, expect } from 'bun:test'
 import { createApp } from '../src/http/app'
-import { NO_SNAPSHOT } from './booking-fakes'
 import { createRun, json, loginAs, makeDeps, makeFakes, postFill } from './http-fakes'
 
 // A closed run is a record: a manual fill, a pending confirm, a recalculation, a pool edit and an order cancel are refused
@@ -14,7 +13,7 @@ describe('the other owner writes on a closed run', () => {
     await postFill(app, auth, id, { side: 'buy', shares: 10, price: '10.0000', filledOn: '2026-11-10' })
     await f.repos.orderRepo.insertMany([{ runId: id, tradeDate: '2026-11-10', kind: 'sell_loc', bucketIdx: 0, limitPrice: 110000n, shares: 10, status: 'open' }])
     const orderId = f.orders[f.orders.length - 1]!.id
-    const pendingId = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: '2026-11-10', status: 'pending', ...NO_SNAPSHOT })
+    const pendingId = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: '2026-11-10', status: 'pending' })
     const call = (method: string, path: string, body?: unknown) =>
       app.request(`/api${path}`, { method, headers: { ...json, ...auth }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
     const snapshot = () => JSON.stringify({

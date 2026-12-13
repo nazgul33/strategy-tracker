@@ -4,7 +4,8 @@ import { withRunLock } from '../run-lock'
 import { bookIbFillLocked, IbNotFoundError, parseIbFill } from './booking'
 import { beginWrite } from './entry'
 import { listIbPendingPlaced, type IbPendingDeps } from './pending-list'
-import { reviewOf } from './pending-review'
+import { recordOf } from './pending-review'
+import { dropImageIfDone, imageRuleDeps } from '../vision-records'
 import { IB_PENDING_LABELS, type IbPendingLabel } from './pending-labels'
 import type { IbPendingRow, IbRunRow } from './repo-types'
 import type { IbWriteAccept } from './write-errors'
@@ -22,20 +23,11 @@ export async function loadIbPending(run: IbRunRow, id: number, deps: IbPendingDe
 }
 
 /**
- * Deletes the screenshot of a capture, with the records of its decisions, once none of its rows waits and the owner did not keep it. A kept
- * screenshot is never deleted here. The decision is committed already, so any failure here is only logged: the screenshot sweep removes an orphan
- * at the next start.
+ * Deletes the screenshot of a capture once the image rule allows it (`dropImageIfDone`: no row of it waits, no set-aside read of it is listed, it is
+ * neither kept nor a marked sample). Calls, reads and decisions stay. The decision is committed already, so any failure here is only logged.
  */
-export async function dropImageIfDone(captureId: number, deps: IbPendingDeps): Promise<void> {
-  try {
-    if (await deps.repos.ibPendingRepo.hasPendingForCapture(captureId)) return
-    if (await deps.repos.captureImageRepo.isKept(captureId)) return
-    await deps.repos.ibVisionReviewRepo.deleteFor(captureId)
-    await deps.repos.captureImageRepo.deleteFor(captureId)
-  } catch (e) {
-    console.error('capture image delete failed:', captureId, String(e))
-  }
-}
+export const dropIbImageIfDone = (captureId: number, deps: IbPendingDeps): Promise<void> =>
+  dropImageIfDone(captureId, imageRuleDeps(deps.repos, deps.now.today, (id) => deps.repos.ibPendingRepo.hasPendingForCapture(id)))
 
 export function editIbPending(run: IbRunRow, id: number, body: unknown, deps: IbPendingDeps): Promise<void> {
   return withRunLock(run.id, async () => {
@@ -83,7 +75,7 @@ export const parseKeepImage = (body: unknown): boolean =>
  * One hold of the run lock: the row is read as waiting, the run is read once (`beginWrite`, which opens the next cycle first), the fill passes every
  * check of a typed fill, and the row flips with the fill's store in one transaction (`ibPendingRepo.confirm`). Nothing is written when a check refuses. When the row's label, book kind or possible-duplicate
  * mark, worked out again under the lock, is not what `seen` says, the answer is `ib-pending-changed` and nothing is written.
- * The frozen record of the decision, built from the fill as booked, and for `keepImage` the keep flag of the screenshot are stored in that same
+ * The decision of the row's read, built from the fill as booked, and for `keepImage` the keep flag of the screenshot are stored in that same
  * transaction, so a refused confirm keeps nothing and records nothing.
  */
 export async function confirmIbPending(
@@ -100,21 +92,23 @@ export async function confirmIbPending(
     }
     // The judged place belongs to the matched order: a saved kind of another order gets the typed rule's place.
     const judged = view.bookKind === (view.order?.kind ?? null) ? found?.judged : undefined
+    const rowRead = (await deps.repos.captureReadRepo.forPending('ib', [id])).get(id)
     const fillId = await bookIbFillLocked(run, confirmBody(row, view.bookKind ?? undefined), {
       source: 'capture', orderPrice: row.orderPrice, judged, refuseEarlyLoss: true, ...accept,
-      store: (fill, closing) => deps.repos.ibPendingRepo.confirm(run.id, id, fill, { review: reviewOf(row, run.ticker, 'confirmed', fill), keep: keepImage, closing }),
+      store: (fill, closing) => deps.repos.ibPendingRepo.confirm(run.id, id, fill, { record: recordOf(rowRead, row, 'confirmed', fill, keepImage), closing }),
     }, deps, read)
     if (fillId === null) throw new DomainError('ib-not-pending')
     return { fillId, captureId: row.captureId }
   })
-  await dropImageIfDone(captureId, deps)
+  await dropIbImageIfDone(captureId, deps)
   return fillId
 }
 
 export function rejectIbPending(run: IbRunRow, id: number, deps: IbPendingDeps, keepImage = false): Promise<void> {
   return withRunLock(run.id, async () => {
     const row = await loadIbPending(run, id, deps)
-    if (!(await deps.repos.ibPendingRepo.reject(run.id, id, { review: reviewOf(row, run.ticker, 'rejected', null), keep: keepImage }))) throw new DomainError('ib-not-pending')
-    await dropImageIfDone(row.captureId, deps)
+    const read = (await deps.repos.captureReadRepo.forPending('ib', [id])).get(id)
+    if (!(await deps.repos.ibPendingRepo.reject(run.id, id, { record: recordOf(read, row, 'rejected', null, keepImage) }))) throw new DomainError('ib-not-pending')
+    await dropIbImageIfDone(row.captureId, deps)
   })
 }

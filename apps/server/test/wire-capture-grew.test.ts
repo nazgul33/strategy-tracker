@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { parseUsd } from '@st/core';
 import type { Lang } from '@st/telegram/i18n';
 import { activeRun, makeCapture, photoAs } from './wire-capture-fakes';
+import { seedRead } from './read-seed';
 
 // One buy of 10 NVDA read with its order identity (ordered 10, order time 22:00:25).
 const read10 = (async () => {
@@ -13,8 +14,13 @@ const read10 = (async () => {
 
 const waiting4 = {
   runId: 1, captureId: null, bucketIdx: null, side: 'buy' as const, ticker: 'NVDA', shares: 4, price: parseUsd('180.50'), fee: null,
-  filledOn: '2026-11-10', status: 'pending' as const, detectedSide: null, detectedShares: null, detectedPrice: null, detectedFilledOn: '2026-11-10',
-  detectedFee: null, detectedAt: null, detectedOrderType: '매수/LOC', detectedOrderPrice: parseUsd('180.50'), detectedOrderedShares: 10, detectedOrderTime: '22:00:25',
+  filledOn: '2026-11-10', status: 'pending' as const,
+};
+
+// What the waiting row's screenshot said: its order identity.
+const waiting4Read = {
+  side: 'buy' as const, ticker: 'NVDA', shares: 4, price: parseUsd('180.50'), filledOn: '2026-11-10', orderType: '매수/LOC', orderPrice: parseUsd('180.50'), orderPriceRead: true,
+  orderedShares: 10, orderTime: '22:00:25',
 };
 
 const booked4 = {
@@ -24,7 +30,7 @@ const booked4 = {
 
 async function grewAgainst(kind: 'pending' | 'booked', lang: Lang) {
   const h = makeCapture({ runs: [activeRun(1, 'NVDA')], fetchImpl: read10, lang });
-  if (kind === 'pending') await h.repos.pendingRepo.insert(waiting4);
+  if (kind === 'pending') await seedRead(h.records.captureReadRepo, 'mr', await h.repos.pendingRepo.insert(waiting4), waiting4Read);
   else await h.repos.fillRepo.insert(booked4);
   await photoAs(h, 'mr');
   return h;

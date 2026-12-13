@@ -8,8 +8,12 @@ export interface CaptureChoiceRow {
   pinnedRunId: number | null // a photo that names a run; null for a photo that needs the question
   image: { base64: string; mime: string } // the identical base64 text that was parked; '' once the take-in finished (at once for Cancel)
   receivedOn: ISODate; createdAt: string; askedAt: string | null; answer: ChoiceAnswer | null
+  /** The parked image was masked when it arrived: `true` a band was applied, `false` none was needed; null: parked unchecked, so its read masks it. */
+  masked?: boolean | null
+  /** The SHA-256 of the photo as it arrived, before it was masked (null or absent: parked before it was kept; the read hashes what it is given). */
+  imageHash?: string | null
 }
-export type NewCaptureChoice = Pick<CaptureChoiceRow, 'chatId' | 'messageId' | 'pinnedRunId' | 'image' | 'receivedOn'>
+export type NewCaptureChoice = Pick<CaptureChoiceRow, 'chatId' | 'messageId' | 'pinnedRunId' | 'image' | 'receivedOn'> & { masked?: boolean | null; imageHash?: string | null }
 export type ChoiceFront = Pick<CaptureChoiceRow, 'id' | 'messageId' | 'pinnedRunId' | 'askedAt'>
 export interface CaptureChoiceRepo {
   park(c: NewCaptureChoice): Promise<number>

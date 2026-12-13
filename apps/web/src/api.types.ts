@@ -20,6 +20,9 @@ export interface NotificationDto {
 
 export type { DetectedDto, HeldBucketDto, PendingFillDto } from './api.pending.types';
 
+/** The strategies the Vision review page lists (`GET /api/vision-reviews?strategy=`). */
+export type VisionStrategy = 'mr' | 'ib' | 'vr';
+
 /** One resolved fill of a kept screenshot. `final` is null for a reject. */
 export interface VisionReviewFillDto {
   id: number;
@@ -40,6 +43,81 @@ export interface VisionReviewEntryDto {
   mime: string;
   byteLen: number;
   fills: VisionReviewFillDto[];
+  /** The call that read it. */
+  model: string;
+  promptVersion: string;
+  /** Bands were applied to the stored image. */
+  masked: boolean;
+  /** Marked as a test sample (`captures.sample_marked_at` is set). */
+  sampleMarked: boolean;
+}
+
+/** What became of a read: a waiting row, or why it did not (`GET /api/vision-reviews/:id/sample-reads`). */
+export type VisionReadDisposition = 'row' | 'duplicate' | 'copy' | 'conflict' | 'set-aside' | 'other-ticker' | 'invalid';
+
+/** One read of the call behind a kept screenshot, with its latest decision, for the test-sample popup. Prices are myriadths as decimal strings. */
+export interface VisionSampleReadDto {
+  id: number;
+  disposition: VisionReadDisposition;
+  /** The latest decision; null when none was made. */
+  outcome: 'confirmed' | 'rejected' | null;
+  /** Ticked when the screenshot was marked before. */
+  sampleExpected: boolean;
+  side: 'buy' | 'sell';
+  ticker: string;
+  shares: number;
+  price: string;
+  filledOn: string | null;
+  fee: number | null;
+  orderType: string | null;
+  orderPrice: string | null;
+  orderedShares: number | null;
+  orderTime: string | null;
+  /** The booked values of a confirmed read. */
+  final: { side: 'buy' | 'sell'; shares: number; price: string; filledOn: string; fee: number } | null;
+}
+
+export interface VisionSampleReadsDto {
+  /** The screenshot is marked as a test sample. */
+  marked: boolean;
+  reads: VisionSampleReadDto[];
+}
+
+/** A rectangle in image pixels: x, y (top left), width, height. */
+export type MaskRectDto = [x: number, y: number, w: number, h: number];
+
+export type VisionFailedOutcome = 'empty' | 'unparseable' | 'incompatible' | 'http' | 'timeout';
+export type VisionEditedField = 'side' | 'shares' | 'price' | 'date' | 'fee' | 'orderPrice';
+
+/** The accuracy figures of a set of reads (all of a strategy's, or those of one model and prompt version). */
+export interface VisionFiguresDto {
+  calls: number;
+  failed: Record<VisionFailedOutcome, number>;
+  notConfigured: number;
+  fills: number;
+  invalid: number;
+  rows: number;
+  bookedAsRead: number;
+  bookedEdited: number;
+  editedBy: Record<VisionEditedField, number>;
+  rejected: number;
+  conflicts: { applied: number; dismissed: number };
+  setAside: number;
+  duplicates: number;
+  /** Every non-legacy read of the calls: the base of the two counts below. */
+  reads: number;
+  dateNotRead: number;
+  feeNotRead: number;
+  /** Rows and conflict reads with no decision yet. */
+  open: number;
+}
+
+export type VisionPeriod = '7' | '30' | '90' | 'all';
+
+/** `GET /api/vision-reviews/summary`: `byVersion` is empty unless more than one model and prompt version appear. */
+export interface VisionSummaryDto extends VisionFiguresDto {
+  mask: { calls: number; failed: number };
+  byVersion: Array<{ model: string; promptVersion: string } & VisionFiguresDto>;
 }
 
 /** An open fill correction proposed from a later screenshot. */

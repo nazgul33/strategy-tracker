@@ -2,9 +2,9 @@ import { describe, test, expect, spyOn } from 'bun:test'
 import { parseUsd } from '@st/core/money'
 import { confirmPendingFill } from '../src/domain/booking'
 import { withRunLock } from '../src/domain/run-lock'
-import { NO_SNAPSHOT } from './booking-fakes'
 import { ev } from './sell-attribute-fixture'
 import { D, book43, held43, orderOf, lastFill, sellSetup, sellTyped, type Held, type Ord } from './sell-fixture'
+import { seedRead } from './read-seed'
 
 const STOP = ev('stop')
 const STOP_TYPE = '매도/STOP(시장가)'
@@ -99,7 +99,8 @@ describe('delivery of the attribution notice', () => {
 
   test('confirming a pending sell sends the attribution notice too', async () => {
     const { f, deps, rec, runId } = await sellSetup(twoStops, twoStopsBook)
-    const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: D, status: 'pending', ...NO_SNAPSHOT, detectedOrderType: STOP_TYPE })
+    const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: D, status: 'pending' })
+    await seedRead(f._stores.records.captureReadRepo, 'mr', pid, { side: 'sell', orderType: STOP_TYPE })
     await confirmPendingFill(pid, null, deps)
     expect(lastFill(f).bucketIdx).toBe(0)
     expect(rec.attributions).toHaveLength(1)
@@ -116,7 +117,8 @@ describe('delivery of the attribution notice', () => {
         seen = await Promise.race([withRunLock(rid, async () => 'free'), new Promise<string>((r) => setTimeout(() => r('held'), 100))])
       },
     }))
-    const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: D, status: 'pending', ...NO_SNAPSHOT, detectedOrderType: STOP_TYPE })
+    const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: D, status: 'pending' })
+    await seedRead(f._stores.records.captureReadRepo, 'mr', pid, { side: 'sell', orderType: STOP_TYPE })
     await confirmPendingFill(pid, null, deps)
     expect(seen).toBe('free')
   })

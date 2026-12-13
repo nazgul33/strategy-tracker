@@ -13,7 +13,7 @@ function routing(opts: FakeOpts & { fetchImpl?: typeof fetch; key?: { key: strin
     visionCalls++
     return inner(...args)
   }) as unknown as typeof fetch
-  const route = makeCaptureRouting({
+  const route = makeCaptureRouting({ maskScreenshots: false,
     repos: fakes.repos,
     getVision: opts.getVision ?? staticVision({ modelSource: 'settings', apiKey: opts.key?.key ?? 'k', apiKeySource: opts.key?.source ?? 'settings', ...(opts.timeoutMs === undefined ? {} : { timeoutMs: opts.timeoutMs }) }),
     today: () => '2026-11-10',

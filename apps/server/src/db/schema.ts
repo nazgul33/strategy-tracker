@@ -64,6 +64,10 @@ export const captures = mysqlTable('captures', {
   imageHash: varchar('image_hash', { length: 128 }).notNull(),
   status: mysqlEnum('status', ['pending', 'parsed', 'unparseable', 'duplicate', 'confirmed']).notNull().default('pending'),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
+  // The vision call that produced it (null before calls were recorded), whether bands were applied to the stored image, and when it was marked as a test sample.
+  visionCallId: int('vision_call_id'),
+  masked: boolean('masked').notNull().default(false),
+  sampleMarkedAt: timestamp('sample_marked_at', { mode: 'string' }),
 }, (t) => ({
   runHashUnique: uniqueIndex('captures_run_hash_unique').on(t.runId, t.imageHash),
 }))
@@ -80,23 +84,6 @@ export const mrPendingFills = mysqlTable('mr_pending_fills', {
   fee: int('fee'),
   filledOn: date('filled_on', { mode: 'string' }).notNull(),
   status: mysqlEnum('status', ['pending', 'confirmed', 'rejected']).notNull().default('pending'),
-  // Vision snapshot frozen at insert. Nulls are honest "vision missed it".
-  // detectedAt is date-granular: ingest writes the ET booking day (deps.today), stored as
-  // midnight of that date. Only its presence is ever read (null = row predates the snapshot).
-  detectedSide: varchar('detected_side', { length: 8 }),
-  detectedShares: int('detected_shares'),
-  detectedPrice: bigint('detected_price', { mode: 'bigint' }),
-  detectedFilledOn: date('detected_filled_on', { mode: 'string' }),
-  detectedFee: int('detected_fee'),
-  detectedOrderType: varchar('detected_order_type', { length: 32 }),
-  detectedOrderPrice: bigint('detected_order_price', { mode: 'bigint' }),
-  detectedOrderedShares: int('detected_ordered_shares'),
-  // The order time the screenshot showed ("HH:MM:SS"), null when its table had no 주문시간 column.
-  detectedOrderTime: char('detected_order_time', { length: 8 }),
-  detectedAt: timestamp('detected_at', { mode: 'string' }),
-  // How the confirm treated the fee, written by the statement that flips the row (null: still
-  // pending, rejected, or decided before this column existed). Only the boot repair reads it.
-  feeOverride: mysqlEnum('fee_override', ['none', 'cleared', 'set']),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 })
 
@@ -109,32 +96,6 @@ export const captureImages = mysqlTable('capture_images', {
   keep: boolean('keep').notNull().default(false),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 })
-
-// One frozen detected-vs-final record per resolved fill.
-export const mrVisionReviews = mysqlTable('mr_vision_reviews', {
-  id: int('id').primaryKey().autoincrement(),
-  runId: int('run_id').notNull(),
-  captureId: int('capture_id').notNull(),
-  pendingFillId: int('pending_fill_id').notNull(),
-  ticker: varchar('ticker', { length: 16 }).notNull(),
-  outcome: mysqlEnum('outcome', ['confirmed', 'rejected']).notNull(),
-  detectedSide: varchar('detected_side', { length: 8 }),
-  detectedShares: int('detected_shares'),
-  detectedPrice: bigint('detected_price', { mode: 'bigint' }),
-  detectedFilledOn: date('detected_filled_on', { mode: 'string' }),
-  detectedFee: int('detected_fee'),
-  finalSide: varchar('final_side', { length: 8 }),
-  finalShares: int('final_shares'),
-  finalPrice: bigint('final_price', { mode: 'bigint' }),
-  finalFilledOn: date('final_filled_on', { mode: 'string' }),
-  finalFee: int('final_fee'),
-  edited: boolean('edited').notNull(),
-  feeOverridden: boolean('fee_overridden').notNull(),
-  createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
-}, (t) => ({
-  pendingFillUnique: uniqueIndex('mr_vision_reviews_pending_fill_unique').on(t.pendingFillId),
-  captureIdx: index('mr_vision_reviews_capture_idx').on(t.captureId),
-}))
 
 export const mrFillCorrections = mysqlTable('mr_fill_corrections', {
   id: int('id').primaryKey().autoincrement(),
@@ -291,6 +252,10 @@ export const captureChoices = mysqlTable('capture_choices', {
   askedAt: timestamp('asked_at', { mode: 'string' }),
   answer: mysqlEnum('answer', ['mr', 'vr', 'ib', 'cancel', 'pinned']),
   answeredAt: timestamp('answered_at', { mode: 'string' }),
+  // Whether a band was applied to the parked image when it arrived; null: it was parked unchecked (before masking existed), so its read masks it.
+  masked: boolean('masked'),
+  // The hash of the photo as it arrived (before it was masked): the one every record and capture of it carries. Null: parked before the hash was kept.
+  imageHash: varchar('image_hash', { length: 128 }),
 }, (t) => ({
   chatCreatedIdx: index('capture_choices_chat_created_idx').on(t.chatId, t.createdAt),
 }))
@@ -301,5 +266,6 @@ export * from './schema-ib-sim'
 export * from './schema-price-bars'
 export * from './schema-split-calendar'
 export * from './schema-run-splits'
+export * from './schema-vision'
 
 import { uniqueIndex } from 'drizzle-orm/mysql-core'

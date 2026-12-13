@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { VisionReviewEntryDto, VisionReviewFillDto } from '../api.types';
 import { lookup } from '../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
-import { EDITED, entry, FEELESS, READ, REJECTED, TYPED_FEE, UNEDITED } from '../testing/visionReview';
+import { EDITED, entry, FEELESS, READ, REJECTED, TYPED_FEE, UNEDITED, SUMMARY_ROUTE } from '../testing/visionReview';
 
 GlobalRegistrator.register();
 
@@ -58,6 +58,7 @@ describe('VisionReviewPage', () => {
     entries = list;
     const listRoute = { url: '/api/vision-reviews', json: { entries } };
     calls = installFetchStub([
+      SUMMARY_ROUTE,
       { method: 'DELETE', url: '/api/vision-reviews/3', json: { ok: true } },
       listRoute,
     ]);
@@ -97,10 +98,15 @@ describe('VisionReviewPage', () => {
     expect(first.querySelector('[data-row=detected][data-fill="12"]')).toBeTruthy();
     expect(cards()[1]!.textContent).toContain('SOXL');
 
-    const link = first.querySelector('a[href="/api/captures/3/image"]') as HTMLAnchorElement;
+    const link = first.querySelector('a[href="/api/captures/3/image?v=20480"]') as HTMLAnchorElement;
     expect(link.target).toBe('_blank');
     expect(link.rel).toContain('noreferrer');
-    expect(link.querySelector('img')!.getAttribute('src')).toBe('/api/captures/3/image');
+    expect(link.querySelector('img')!.getAttribute('src')).toBe('/api/captures/3/image?v=20480');
+  });
+
+  it('the card asks for the picture under its size, so a picture replaced by hand shows at once', async () => {
+    await render([entry(3, [EDITED])]);
+    expect(cards()[0]!.querySelector('img')!.getAttribute('src')).toBe('/api/captures/3/image?v=20480');
   });
 
   it('marks the fields that differ and shows both detected and corrected values', async () => {
@@ -126,7 +132,7 @@ describe('VisionReviewPage', () => {
     expect(card.textContent).toContain('Edited');
   });
 
-  it('shows an em dash for a side, qty, price and date vision missed, and marks them changed', async () => {
+  it('shows an em dash for a side, qty, price and date vision missed, and marks all but the date changed', async () => {
     const missed: VisionReviewFillDto = {
       id: 16,
       outcome: 'confirmed',
@@ -140,11 +146,13 @@ describe('VisionReviewPage', () => {
     const detected = rowOf(card, 16, 'detected');
     const final = rowOf(card, 16, 'final');
 
-    for (const field of ['side', 'shares', 'price', 'filledOn']) {
-      expect(cell(detected, field).textContent).toBe('—');
+    for (const field of ['side', 'shares', 'price', 'filledOn']) expect(cell(detected, field).textContent).toBe('—');
+    for (const field of ['side', 'shares', 'price']) {
       expect(cell(detected, field).dataset.changed).toBe('true');
       expect(cell(final, field).dataset.changed).toBe('true');
     }
+    expect(cell(detected, 'filledOn').dataset.changed).toBeUndefined();
+    expect(cell(final, 'filledOn').dataset.changed).toBeUndefined();
     expect(cell(detected, 'fee').textContent).toBe('$1.00');
     expect(cell(final, 'side').textContent).toBe('Buy');
     expect(cell(final, 'shares').textContent).toBe('10');
@@ -254,11 +262,11 @@ describe('VisionReviewPage', () => {
     expect(calls.length).toBe(0);
     expect(cards().length).toBe(1);
     expect(cards()[0]!.textContent).not.toContain('This cannot be undone');
-    expect(Array.from(cards()[0]!.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Delete']);
+    expect(Array.from(cards()[0]!.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Use as test sample', 'Delete']);
   });
 
   it('a failed initial load shows once at page level', async () => {
-    installFetchStub([{ url: '/api/vision-reviews', status: 500, json: { error: 'list-down' } }]);
+    installFetchStub([SUMMARY_ROUTE, { url: '/api/vision-reviews', status: 500, json: { error: 'list-down' } }]);
     await act(async () => {
       root.render(d(VisionReviewPage, MR_VISION_REVIEW));
     });

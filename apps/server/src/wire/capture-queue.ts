@@ -10,8 +10,10 @@ import type { Expired } from './capture-expiry';
 import type { CaptureInflight } from './capture-inflight';
 import { makeLane } from './capture-lane';
 import type { Lane } from './capture-lane';
+import type { PhotoMasker } from './capture-mask-call';
 import type { CaptureEvent, RouteCapture } from './capture-route';
-import { CHOICES, brief, isOlder, pinnedRunOf, questionExtra } from './capture-queue-parts';
+import { CHOICES, brief, isOlder, questionExtra } from './capture-queue-parts';
+import { makePhotoIntake } from './capture-queue-photo';
 import { makeMorning } from './capture-queue-morning';
 import { makeReader } from './capture-queue-read';
 import type { ReadDeps } from './capture-queue-read';
@@ -36,6 +38,10 @@ export interface QueueDeps {
   inflight?: CaptureInflight;
   /** Whether the vision URL and model have a value now (read per photo, so a hand edit is seen); a photo is answered with `vision-not-configured` and not kept when it says no. A throw counts as yes: the read decides later. */
   visionReady?: () => Promise<boolean>;
+  /** Records the photo that was refused as not set up (a call with outcome `not-configured`); a failure is logged and changes nothing. */
+  recordNotConfigured?: (image: { base64: string; mime: string }, pinnedRunId: number | null) => Promise<void>;
+  /** Masks a photo before it is parked (a vision call on the chat's lane); a photo it refuses is not kept. Without it photos are parked as they are (tests of other things). */
+  mask?: PhotoMasker;
   /** The "typing" chat action sent while a read runs. */
   chatAction?: ReadDeps['chatAction'];
   /** The timer behind the repeated typing signal. */
@@ -87,7 +93,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
     }
   }
 
-  const { read } = makeReader({ repo, lang: langSource, route: deps.route, reply: deps.reply, safeSend, lane, inflight: deps.inflight, chatAction: deps.chatAction, every: deps.every });
+  const { read, whileTyping } = makeReader({ repo, lang: langSource, route: deps.route, reply: deps.reply, safeSend, lane, inflight: deps.inflight, chatAction: deps.chatAction, every: deps.every });
 
   // One advance at a time per chat, so two photos arriving together cannot ask about the same row twice.
   const chains = new Map<string, Promise<unknown>>();
@@ -106,7 +112,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
     try {
       const choice = await repo.get(front.id);
       if (!choice || !(await repo.answer(front.id, 'pinned', cut))) return false;
-      await read(chatId, front.id, { pinnedRunId: front.pinnedRunId }, choice.image, choice.receivedOn);
+      await read(chatId, front.id, { pinnedRunId: front.pinnedRunId }, choice.image, choice.receivedOn, { masked: choice.masked ?? null, imageHash: choice.imageHash ?? null });
       return true;
     } finally {
       release();
@@ -170,6 +176,11 @@ export function makeQueueHandlers(deps: QueueDeps): {
     try {
       await sweep();
       const { front, asked } = await advance(chatId);
+      // A photo still being masked will be asked about once it is parked: the chat's other updates wait for it as for a parked one.
+      if (!front && photo.checking(chatId)) {
+        await safeSend(chatId, t('capture-checking', langOf(langSource)));
+        return true;
+      }
       if (!front) return false;
       const here = langOf(langSource);
       if (!asked) await safeSend(chatId, t('capture-choice-first', here), questionExtra(front, here));
@@ -189,26 +200,10 @@ export function makeQueueHandlers(deps: QueueDeps): {
     }
   }
 
-  // Once vision is set up, every photo is parked first, so a server that stops mid-read leaves the row for the boot to take in again.
-  const onPhoto: BotDeps['onPhoto'] = async (chatId, image, caption, messageId) => {
-    const pinnedRunId = pinnedRunOf(caption);
-    if (!(await visionReady())) {
-      await safeSend(chatId, t('vision-not-configured', langOf(langSource)));
-      return;
-    }
-    await sweep();
-    let id: number;
-    try {
-      id = await repo.park({ chatId, messageId: messageId ?? null, pinnedRunId, image, receivedOn: deps.today() });
-    } catch (e) {
-      console.error('[capture] parking the screenshot failed:', brief(e));
-      await safeSend(chatId, t('capture-choice-park-failed', langOf(langSource)));
-      return;
-    }
-    // "Queued" is only true when an older row is still ahead of this photo.
-    const { front, claimed } = await advance(chatId);
-    if (front !== null && front.id !== id && !claimed.includes(id)) await safeSend(chatId, t('capture-queued', langOf(langSource)));
-  };
+  const photo = makePhotoIntake({
+    repo, lang: langSource, lane, inflight: deps.inflight, mask: deps.mask, today: deps.today, sweep, safeSend, whileTyping, advance,
+    visionReady, recordNotConfigured: deps.recordNotConfigured,
+  });
 
   async function onChoice(chatId: string, cbData: string): Promise<void> {
     const m = /^cs:(\d+):([^:]+)$/.exec(cbData);
@@ -253,7 +248,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
         return;
       }
       // The read is queued right after the claim, so reads run in claim order; the expiry line is only a message.
-      if (choice && pick && claimed && pick.strategy !== null) await read(chatId, id, { strategy: pick.strategy }, choice.image, choice.receivedOn);
+      if (choice && pick && claimed && pick.strategy !== null) await read(chatId, id, { strategy: pick.strategy }, choice.image, choice.receivedOn, { masked: choice.masked ?? null, imageHash: choice.imageHash ?? null });
     } finally {
       release();
     }
@@ -272,5 +267,5 @@ export function makeQueueHandlers(deps: QueueDeps): {
     repo, lang: langSource, chatIds: deps.chatIds, cutoff, serial, ask, drainPinned, advance, blocked, safeSend,
   });
 
-  return { onPhoto, onChoice, blocked, reportExpired, reportRequeued, remindParked, askUnasked, requeueStranded, takeInPinnedFronts, laneIds: () => lane.ids(), settled: () => lane.settled() };
+  return { onPhoto: photo.onPhoto, onChoice, blocked, reportExpired, reportRequeued, remindParked, askUnasked, requeueStranded, takeInPinnedFronts, laneIds: photo.laneIds, settled: photo.settled };
 }

@@ -71,7 +71,7 @@ function conflictLine(c: CaptureConflictDto, t: Translate): UploadLine {
 
 function rowLines(r: CapturePendingRowDto, t: Translate): UploadLine[] {
   const lines = [line('ok', 1, t('upload.fillLine', { side: sideText(r.side, t), shares: r.shares, price: r.price, date: r.filledOn }))];
-  if (r.detectedFilledOn === null) lines.push(line('warn', 2, t('upload.dateSubstituted', { date: r.filledOn })));
+  if (!r.dateRead) lines.push(line('warn', 2, t('upload.dateSubstituted', { date: r.filledOn })));
   if (r.dateAfterToday) lines.push(line('warn', 2, t('upload.dateAfterToday', { date: r.filledOn })));
   if (r.needsBucket) lines.push(line('warn', 2, t('upload.needsBucket')));
   if (r.mergeHint) lines.push(line('warn', 2, t('upload.buysSeveral')));
@@ -111,7 +111,7 @@ function vrOutcomeLines(e: Extract<CaptureEventDto, { type: 'vr-outcome' }>, t: 
   const params = { ticker: e.ticker, id: e.runId };
   const pendingTab = `#/vr/${e.runId}?tab=pending`;
   if (e.outcome === 'duplicate') return [line('info', 0, t('upload.vrDuplicate', params), pendingTab)];
-  const { waiting, dropped, possibleDuplicates, droppedFills = [] } = e.outcome;
+  const { waiting, dropped, possibleDuplicates, droppedFills = [], setAside = 0 } = e.outcome;
   const lines =
     waiting > 0
       ? [line('ok', 0, t('upload.vrHead', { ...params, count: waiting }), pendingTab)]
@@ -121,6 +121,7 @@ function vrOutcomeLines(e: Extract<CaptureEventDto, { type: 'vr-outcome' }>, t: 
     for (const f of droppedFills.slice(0, VR_DROPPED_LISTED)) lines.push(line('info', 2, droppedFillText(f, t)));
     if (droppedFills.length > VR_DROPPED_LISTED) lines.push(line('info', 2, t('upload.vrDroppedMore', { count: droppedFills.length - VR_DROPPED_LISTED })));
   }
+  if (setAside > 0) lines.push(line('info', 1, t('upload.vrSetAside', { count: setAside }), pendingTab));
   if (possibleDuplicates > 0) lines.push(line('warn', 1, t('upload.vrPossibleDuplicates', { count: possibleDuplicates })));
   return lines;
 }
@@ -162,6 +163,8 @@ export function captureEventLines(event: CaptureEventDto, t: Translate): UploadL
       return [line('info', 0, t('upload.ambiguous', { ticker: event.ticker, strategy: strategyLabel(event.strategy, t) }))];
     case 'run-closed':
       return [line('error', 0, t('upload.runClosed', { id: event.runId, ticker: event.ticker }))];
+    case 'not-checked':
+      return [line('error', 0, t('upload.notChecked'))];
     case 'pin-nomatch':
       return [line('info', 0, t('upload.pinNomatch', { ticker: event.ticker, id: event.runId }))];
     case 'pin-skipped':
@@ -184,14 +187,14 @@ type Result = Pick<UploadItem, 'events' | 'error'> & Partial<Pick<UploadItem, 's
 
 /**
  * A file whose answer may differ on a second try: the connection dropped, the server failed or answered
- * something unreadable, or the vision call timed out. A refusal the service gave as a reply (4xx) and a
+ * something unreadable, the vision call timed out, or the read gave no privacy answer. A refusal the service gave as a reply (4xx) and a
  * missing vision setup would answer the same again.
  */
 export function uploadRetryable(item: Result): boolean {
   const err = item.error;
   if (err instanceof NetworkError) return true;
   if (err instanceof ApiError) return err.code !== 'vision-not-configured' && (err.status >= 500 || err.status === 200);
-  return (item.events ?? []).some((e) => e.type === 'bad-extract' && e.reason === 'http' && e.detail === VISION_TIMEOUT_DETAIL);
+  return (item.events ?? []).some((e) => e.type === 'not-checked' || (e.type === 'bad-extract' && e.reason === 'http' && e.detail === VISION_TIMEOUT_DETAIL));
 }
 
 export function uploadItemLines(item: Result, t: Translate): UploadLine[] {

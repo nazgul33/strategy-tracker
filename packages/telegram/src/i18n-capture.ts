@@ -62,6 +62,14 @@ export const CAPTURE_CATALOG: Record<string, MsgEntry> = {
     en: 'Could not save this screenshot. Send it from the web app instead.',
     ko: '이 스크린샷을 저장하지 못했습니다. 대신 웹 앱에서 보내세요.',
   },
+  'capture-not-checked': {
+    en: 'The screenshot could not be checked for personal data, so it was not kept. Send it again.',
+    ko: '스크린샷에서 개인정보를 확인하지 못해 보관하지 않았습니다. 다시 보내 주세요.',
+  },
+  'capture-checking': {
+    en: 'Checking the screenshot for personal data. Try again in a moment.',
+    ko: '스크린샷에서 개인정보를 확인하는 중입니다. 잠시 후 다시 시도하세요.',
+  },
   'capture-run-label': { en: 'run #{id}', ko: '런 #{id}' },
   'capture-choice-failed': {
     en: 'Could not take in this screenshot for {strategy}. Send the screenshot again.',
@@ -102,6 +110,10 @@ export const CAPTURE_CATALOG: Record<string, MsgEntry> = {
   'vr-capture-dropped-more': {
     en: '…and {n} more.',
     ko: '…외 {n}건.',
+  },
+  'vr-capture-set-aside': {
+    en: 'Set aside until the cycle ends: {n}. Bring one back on the run\'s Pending tab if it is new.',
+    ko: '사이클이 끝날 때까지 보류한 체결: {n}건. 새 체결이라면 런의 \'확인 대기\' 탭에서 되살리세요.',
   },
   'vr-capture-entry-booked': { en: 'a booked fill', ko: '기록된 체결' },
   'vr-capture-entry-rejected': { en: 'a rejected row', ko: '반려된 행' },

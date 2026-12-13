@@ -63,14 +63,16 @@ describe('a booked fill remembers the order it was booked with (#102)', () => {
     expect(lastFill(f)).toMatchObject({ side: 'buy', orderTime: null, orderedShares: 3 })
   })
 
-  test('ingestCapture stores the detected order time', async () => {
+  test('ingestCapture keeps the order time it read on the row\'s read', async () => {
     const run = await sellSetup(held, LEGS)
-    await ingestCapture(run.runId, { base64: 'ING-TIME', mime: 'image/png' }, { ok: true, fills: [
-      { side: 'sell', ticker: 'AAPL', shares: 4, price: '97.10', date: D, orderType: STOP_TYPE, orderTime: '22:00:25' },
-      { side: 'sell', ticker: 'AAPL', shares: 3, price: '97.20', date: D },
-    ] }, run.deps)
+    const fills = [
+      { side: 'sell' as const, ticker: 'AAPL', shares: 4, price: '97.10', date: D, orderType: STOP_TYPE, orderTime: '22:00:25' },
+      { side: 'sell' as const, ticker: 'AAPL', shares: 3, price: '97.20', date: D },
+    ]
+    await ingestCapture(run.runId, { base64: 'ING-TIME', mime: 'image/png' }, { ok: true, fills }, { ...run.deps, call: { id: 1, positionOf: (x) => fills.indexOf(x as typeof fills[number]) } })
     const rows = await run.deps.repos.pendingRepo.listPending()
-    expect(rows.map((r) => r.detectedOrderTime)).toEqual(['22:00:25', null])
+    const reads = await run.deps.repos.captureReadRepo.forPending('mr', rows.map((r) => r.id))
+    expect(rows.map((r) => reads.get(r.id)!.orderTime)).toEqual(['22:00:25', null])
   })
 
   test('a manual fill and a seed store null for all three', async () => {

@@ -5,6 +5,7 @@ import { runMorningPipeline } from '../src/pipeline/day'
 import { makeQueueHandlers } from '../src/wire/capture-queue'
 import { makeInlineLane } from '../src/wire/capture-lane'
 import { BUY_HEAD, WARN_EN, buy, cycle1, openCycle, sell, setup, waitingFill } from './vr-day-fixture'
+import { NO_RECORD } from './decision-fakes'
 
 const HELD = (n: number) =>
   `Q  TQQQ — VR: screenshot fills waiting to be confirmed: ${n}. This morning's cycle step is held; orders already placed still stand. `
@@ -168,7 +169,7 @@ describe('VR morning job: waiting fills hold the cycle', () => {
   test('cleared the next day, the cycle opens on the original anchor', async () => {
     const { f, deps, sent, vrId, ids } = await dueWithWaiting(2)
     await runMorningPipeline(deps)
-    for (const id of ids) await f.repos.vrPendingRepo.reject(vrId, id)
+    for (const id of ids) await f.repos.vrPendingRepo.reject(vrId, id, NO_RECORD)
     sent.length = 0
     const next = { ...deps, today: () => '2026-12-08', fetchLastClose: async () => ({ date: '2026-12-07', close: 520_000n }) }
     expect(await runMorningPipeline(next)).toBe('sent')
@@ -239,7 +240,7 @@ describe('VR morning job: waiting fills hold the cycle', () => {
     expect(await runMorningPipeline(deps)).toBe('sent')
     expect(sent).toEqual([HELD(1)])
     expect(f.vr.cycles).toEqual([])
-    await f.repos.vrPendingRepo.reject(vrId, id!)
+    await f.repos.vrPendingRepo.reject(vrId, id!, NO_RECORD)
     expect(await runMorningPipeline(deps)).toBe('sent')
     expect(f.vr.cycles).toHaveLength(1)
     expect(f.vr.cycles[0]).toMatchObject({ seq: 1, scheduledStart: '2026-12-07', startDate: '2026-12-07', openShares: 100 })
@@ -253,7 +254,7 @@ describe('VR morning job: waiting fills hold the cycle', () => {
     expect(sent[0]).not.toContain(BUY_HEAD)
     expect(f.vr.cycles).toEqual([])
     const fill = { runId: vrId, side: 'buy' as const, shares: 1, price: 500_000n, fee: 0, filledOn: '2026-12-04', source: 'capture' as const }
-    await f.repos.vrPendingRepo.confirm(vrId, id!, fill)
+    await f.repos.vrPendingRepo.confirm(vrId, id!, fill, NO_RECORD)
     expect(await runMorningPipeline(deps)).toBe('sent')
     expect(f.vr.cycles[0]).toMatchObject({ seq: 1, openShares: 1 })
   })

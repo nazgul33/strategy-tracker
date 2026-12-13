@@ -13,7 +13,7 @@ async function threeDays() {
   await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: A_TICKER, tradeDate: '2026-12-09', price: 320_000n, source: 'premarket' })
   const kept = () => s.f.repos.captureImageRepo.isKept(7)
   return { ...s, confirm: (pid: number, body?: unknown) => s.req('POST', `/api/ib/runs/${s.runId}/pending/${pid}/confirm`, body),
-    reject: (pid: number, body?: unknown) => s.req('POST', `/api/ib/runs/${s.runId}/pending/${pid}/reject`, body), kept, records: () => s.f.ib.visionReviews }
+    reject: (pid: number, body?: unknown) => s.req('POST', `/api/ib/runs/${s.runId}/pending/${pid}/reject`, body), kept, records: () => [...s.f.records.decisions].sort((a, b) => a.id - b.id) }
 }
 
 describe('POST /api/ib/runs/:id/pending/:pid/confirm with keepImage', () => {
@@ -25,7 +25,7 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm with keepImage', () => {
     expect(Object.keys(res.body).sort()).toEqual(['delivered', 'fillId', 'resent'])
     expect(await s.kept()).toBe(true)
     expect(s.f.captureImages).toHaveLength(1)
-    expect(s.records().map((r) => [r.pendingFillId, r.outcome, r.edited])).toEqual([[pid, 'confirmed', false]])
+    expect(s.records().map((r) => [r.readId, r.outcome])).toEqual([[s.f.records.reads.find((x) => x.pendingId === pid)!.id, 'confirmed']])
   })
 
   test('true next to a `seen` that still holds', async () => {
@@ -54,11 +54,11 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm with keepImage', () => {
       const res = await s.confirm(pid, { ...body, seen: await s.seenOf(pid) })
       expect(res.status).toBe(201)
       expect(s.f.captureImages).toHaveLength(0)
-      expect(s.records()).toEqual([])
+      expect(s.records().map((r) => r.outcome)).toEqual(['confirmed'])
     }
   })
 
-  test('ib-settle-first with keepImage: 422, the screenshot is not kept, no record, the row waits', async () => {
+  test('ib-settle-first with keepImage: 422, the screenshot is not kept, no decision, the row waits', async () => {
     const s = await threeDays()
     const pid = await s.pending({ shares: 215, price: 310_000n, filledOn: A_NEXT })
     expect(await s.confirm(pid, { keepImage: true, seen: await s.seenOf(pid) })).toEqual(SETTLE_FIRST)
@@ -68,7 +68,7 @@ describe('POST /api/ib/runs/:id/pending/:pid/confirm with keepImage', () => {
     expect((await s.f.repos.ibPendingRepo.get(s.runId, pid))!.status).toBe('pending')
   })
 
-  test('ib-pending-changed with keepImage: 409, the screenshot is not kept, no record, the row waits', async () => {
+  test('ib-pending-changed with keepImage: 409, the screenshot is not kept, no decision, the row waits', async () => {
     const s = await threeDays()
     const pid = await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
     const res = await s.confirm(pid, { keepImage: true, seen: { label: 'differs', kind: 'main', marked: false } })
@@ -86,16 +86,16 @@ describe('POST /api/ib/runs/:id/pending/:pid/reject with keepImage', () => {
     expect(await s.reject(pid, { keepImage: true })).toEqual({ status: 204, body: null })
     expect(await s.kept()).toBe(true)
     expect(s.f.captureImages).toHaveLength(1)
-    expect(s.records().map((r) => [r.pendingFillId, r.outcome, r.finalPrice])).toEqual([[pid, 'rejected', null]])
+    expect(s.records().map((r) => [r.readId, r.outcome, r.final])).toEqual([[s.f.records.reads.find((x) => x.pendingId === pid)!.id, 'rejected', null]])
   })
 
-  test("'yes' and a missing body mean do not keep: the screenshot goes and no record is left", async () => {
+  test("'yes' and a missing body mean do not keep: the screenshot goes, the decision stays", async () => {
     for (const body of [{ keepImage: 'yes' }, undefined]) {
       const s = await threeDays()
       const pid = await s.pending({ shares: 12, price: 310_200n })
       expect(await s.reject(pid, body)).toEqual({ status: 204, body: null })
       expect(s.f.captureImages).toHaveLength(0)
-      expect(s.records()).toEqual([])
+      expect(s.records().map((r) => r.outcome)).toEqual(['rejected'])
     }
   })
 
@@ -111,7 +111,7 @@ describe('POST /api/ib/runs/:id/pending/:pid/reject with keepImage', () => {
 })
 
 describe('POST /api/ib/runs/:id/pending/confirm-all with a keepImage body', () => {
-  test('keeps nothing and writes a record for each row it books', async () => {
+  test('keeps nothing and writes a decision for each row it books', async () => {
     const s = await threeDays()
     const booked = await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
     const left = await s.pending({ side: 'sell', shares: 3, price: 315_000n }, false)
@@ -119,7 +119,7 @@ describe('POST /api/ib/runs/:id/pending/confirm-all with a keepImage body', () =
     expect(res).toEqual({ status: 200, body: expect.objectContaining({ confirmed: 1, skippedLabel: 1, refused: [] }) })
     expect(await s.kept()).toBe(false)
     expect(s.f.captureImages).toHaveLength(1)
-    expect(s.records().map((r) => [r.pendingFillId, r.outcome])).toEqual([[booked, 'confirmed']])
+    expect(s.records().map((r) => [r.readId, r.outcome])).toEqual([[s.f.records.reads.find((x) => x.pendingId === booked)!.id, 'confirmed']])
     expect((await s.f.repos.ibPendingRepo.get(s.runId, left))!.status).toBe('pending')
   })
 })

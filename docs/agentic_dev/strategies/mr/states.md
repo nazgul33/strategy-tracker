@@ -91,7 +91,7 @@ A partial sell leaves its order as it was ([a partial sell](booking-sells.md#a-p
 - Tests: `apps/server/test/booking.test.ts`, `apps/server/test/retire-legs.test.ts`, `apps/server/test/http-orders.test.ts`
 
 ## A pending fill
-`mr_pending_fills.status` is `pending`, `confirmed` or `rejected` (`PendingStatus`). Each change of status is one guarded `UPDATE ... WHERE status = 'pending'` (`decide`), so a decided row never changes again; a confirm also writes the booked side, shares, price, fee, date, bucket and `fee_override` onto the row in that statement.
+`mr_pending_fills.status` is `pending`, `confirmed` or `rejected` (`PendingStatus`). Each change of status is one guarded `UPDATE ... WHERE status = 'pending'` (`decide`), so a decided row never changes again; a confirm also writes the booked side, shares, price, fee, date, and bucket onto the row in that statement.
 
 ```mermaid
 stateDiagram-v2
@@ -108,9 +108,9 @@ stateDiagram-v2
 | `pending` | `confirmed` | a confirm booked through the one booking path ([confirming a pending fill](capture-confirm.md#confirming-a-pending-fill)); a booking refusal leaves it `pending` | `confirmPendingFill`, `bookUnlocked` |
 | `pending` | `rejected` | a reject ([rejecting a pending fill](capture-confirm.md#rejecting-a-pending-fill)) | `rejectPendingFill` |
 
-Flags, not states: `needsBucket`, `dateAfterToday`, `mergeHint` and a substituted date ([flags on a pending row](capture.md#flags-on-a-pending-row)). A `pending` row counts against a re-read of the same trades; a `rejected` one does not ([duplicates and conflicts](capture.md#duplicates-and-conflicts)). `fee_override` (`none`, `cleared`, `set`; null while pending, for a reject and for a row decided before the column existed) says how the confirm treated the fee.
-- Code: `apps/server/src/db/schema.ts` (`mrPendingFills`), `apps/server/src/domain/repo-types.ts` (`PendingStatus`, `FeeOverrideKind`), `apps/server/src/db/repos.ts` (`decide`), `apps/server/src/domain/confirm-pending.ts` (`confirmPendingFill`, `rejectPendingFill`)
-- Tests: `apps/server/test/booking-confirm-overrides.test.ts`, `apps/server/test/vision-review-reject.test.ts`
+Flags, not states: `needsBucket`, `dateAfterToday`, `mergeHint` and a substituted date ([flags on a pending row](capture.md#flags-on-a-pending-row)). A `pending` row counts against a re-read of the same trades; a `rejected` one does not ([duplicates and conflicts](capture.md#duplicates-and-conflicts)).
+- Code: `apps/server/src/db/schema.ts` (`mrPendingFills`), `apps/server/src/domain/repo-types.ts` (`PendingStatus`), `apps/server/src/db/repos.ts` (`decide`), `apps/server/src/domain/confirm-pending.ts` (`confirmPendingFill`, `rejectPendingFill`)
+- Tests: `apps/server/test/booking-confirm-overrides.test.ts`, `apps/server/test/mr-decisions.test.ts`
 
 ## A screenshot's capture row
 `captures.status` is one of `pending`, `parsed`, `unparseable`, `duplicate` and `confirmed` (`CaptureStatus`), but the code writes only `parsed` (a read that worked) and `unparseable` (one that failed: only a direct caller of `ingestCapture` gets there, since the routing stops a failed read earlier). A capture row belongs to one run and one image hash (unique). Whether a take-in of the same hash is refused is worked out at each take-in from two predicates, never stored: `hasLiveForCapture` (the capture has a `pending` row) and `hasOpenForCapture` (an `open` correction was recorded with this capture).
@@ -202,8 +202,7 @@ stateDiagram-v2
 | `mr_fills.order_type` | `target`, `stop`, `market`, `unknown`, null | VARCHAR(16) typed `'target' \| 'stop' \| 'market' \| 'unknown'`; null for a manual fill, a seed and a buy: [what a booked fill remembers](booking-orders.md#what-a-booked-fill-remembers) |
 | `mr_fills.side`, `mr_pending_fills.side`, `mr_fill_corrections.side` | `buy`, `sell` | VARCHAR typed `'buy' \| 'sell'` |
 | `mr_pending_fills.status` | `pending`, `confirmed`, `rejected` | [a pending fill](#a-pending-fill) |
-| `mr_pending_fills.fee_override` | `none`, `cleared`, `set`, null | how the confirm treated the fee |
-| `mr_vision_reviews.outcome` | `confirmed`, `rejected` | [the MR side of vision review](capture-confirm.md#the-mr-side-of-vision-review) |
+| `vision_reviews.outcome` | `confirmed`, `rejected` | [the MR side of vision review](capture-confirm.md#the-mr-side-of-vision-review), [the shared decision](../../shared/vision-records.md#a-decision-vision_reviews) |
 | `mr_fill_corrections.status` | `open`, `applied`, `dismissed` | [a correction](#a-correction) |
 | `captures.status` | `parsed`, `unparseable` written; `pending`, `duplicate`, `confirmed` in the enum | [a screenshot's capture row](#a-screenshots-capture-row) |
 | `mr_ledger.kind` | the kinds of [the state follows the fill history](booking.md#the-state-follows-the-fill-history) | VARCHAR(32); an `adjust` row's `ref.reason` values are listed there too |
@@ -214,7 +213,7 @@ stateDiagram-v2
 | `AttributionRule` | `order-price`, `ordered-shares`, `shares`, `price`, `older` | [the attribution notice](booking-orders.md#the-attribution-notice) |
 | `MorningResult` | `weekend`, `closed`, `conflict`, `data-error`, `sent` | [the morning pipeline](engine-morning.md#the-morning-pipeline) |
 | `SimEvent` | `fill`, `skipped` (reason `stop-preempted` or `insufficient-cash`) | [the fill model](sim.md#the-fill-model) |
-- Code: `apps/server/src/db/schema.ts` (`strategyRuns`, `mrBuckets`, `mrOrders`, `mrFills`, `mrPendingFills`, `mrVisionReviews`, `mrFillCorrections`, `captures`, `mrLedger`, `mrSimRuns`), `apps/server/src/domain/repo-types.ts` (`FillSource`, `CaptureStatus`, `FeeOverrideKind`), `apps/server/src/domain/booking.ts` (`CaptureOutcome`), `apps/server/src/domain/capture-dedup.ts` (`ConflictCorrection`), `apps/server/src/domain/order-type.ts` (`SellOrderType`), `apps/server/src/domain/sell-match.ts` (`AttributionRule`), `apps/server/src/pipeline/day.ts` (`MorningResult`), `apps/server/src/sim/sim.ts` (`SimEvent`)
+- Code: `apps/server/src/db/schema.ts` (`strategyRuns`, `mrBuckets`, `mrOrders`, `mrFills`, `mrPendingFills`, `mrFillCorrections`, `captures`, `mrLedger`, `mrSimRuns`), `apps/server/src/domain/repo-types.ts` (`FillSource`, `CaptureStatus`), `apps/server/src/domain/booking.ts` (`CaptureOutcome`), `apps/server/src/domain/capture-dedup.ts` (`ConflictCorrection`), `apps/server/src/domain/order-type.ts` (`SellOrderType`), `apps/server/src/domain/sell-match.ts` (`AttributionRule`), `apps/server/src/pipeline/day.ts` (`MorningResult`), `apps/server/src/sim/sim.ts` (`SimEvent`)
 - Tests: `apps/server/test/db-mr-split.test.ts`
 
 ## Removed or legacy

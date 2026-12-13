@@ -7,7 +7,7 @@ import {
   type BookingDeps, type FillBookingDeps,
 } from '../src/domain/booking'
 import { withRunLock } from '../src/domain/run-lock'
-import { fakeRepos, serializeState, silentNotifier, NO_SNAPSHOT } from './booking-fakes'
+import { fakeRepos, serializeState, silentNotifier } from './booking-fakes'
 
 describe('booking', () => {
   test('(i) double-confirm throws and over-size sell throws', async () => {
@@ -60,8 +60,8 @@ describe('booking', () => {
     const f = fakeRepos()
     const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'cc', poolCents: 1_000_000, costPpm: 100, initialRunState: emptyState(2) })
-    const pid1 = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 5, price: parseUsd('10.00'), fee: null, filledOn: '2026-11-06', status: 'pending', ...NO_SNAPSHOT })
-    const pid2 = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 5, price: parseUsd('10.00'), fee: null, filledOn: '2026-11-05', status: 'pending', ...NO_SNAPSHOT })
+    const pid1 = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 5, price: parseUsd('10.00'), fee: null, filledOn: '2026-11-06', status: 'pending' })
+    const pid2 = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 5, price: parseUsd('10.00'), fee: null, filledOn: '2026-11-05', status: 'pending' })
     let inflight = 0, maxInflight = 0
     const origLoad = f.repos.bucketRepo.loadState
     f.repos.bucketRepo.loadState = async (rid: number) => {
@@ -85,7 +85,7 @@ describe('booking', () => {
     const f = fakeRepos()
     const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'fee', poolCents: 1000000, costPpm: 100, initialRunState: { buckets: emptyState(2).buckets, cashCents: 1000000, closed: [], ages: {} } })
-    const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 5, price: parseUsd('10.00'), fee: 999, filledOn: '2026-11-06', status: 'pending', ...NO_SNAPSHOT })
+    const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 5, price: parseUsd('10.00'), fee: 999, filledOn: '2026-11-06', status: 'pending' })
     await confirmPendingFill(pid, null, deps)
     const fill = f._stores.fills[0]
     expect(fill.fee).toBe(999)
@@ -96,7 +96,7 @@ describe('booking', () => {
     const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'mism', poolCents: 1000000, costPpm: 100, initialRunState: { buckets: emptyState(2).buckets, cashCents: 1000000, closed: [], ages: {} } })
     const stateBefore = serializeState(await f.repos.bucketRepo.loadState(runId))
-    const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'ZZZ', shares: 5, price: parseUsd('10.00'), fee: null, filledOn: '2026-11-06', status: 'pending', ...NO_SNAPSHOT })
+    const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'ZZZ', shares: 5, price: parseUsd('10.00'), fee: null, filledOn: '2026-11-06', status: 'pending' })
     await expect(confirmPendingFill(pid, null, deps)).rejects.toThrow('ticker-mismatch')
     expect(f._stores.fills.length).toBe(0)
     expect(f._stores.pending[0].status).toBe('pending')

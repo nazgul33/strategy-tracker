@@ -8,6 +8,7 @@ import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
 import { goOffline } from '../../testing/offline';
+import { DONT_KEEP } from '../../testing/keepPrompt';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { VR_PENDING } from '../../testing/vr';
 import { NOT_PENDING, SERVER_ERROR, OFFLINE, previewAll, confirmAll, confirm, reject, put, list } from '../../testing/vrPendingStale';
@@ -96,6 +97,7 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
     list.json = VR_PENDING.filter((r) => r.id !== 32);
     const before = gets;
     await h.clickId('vrPendingReject-32');
+    await h.click(DONT_KEEP); // the reject asks whether to keep the screenshot
     expect(panelError()).toBe(NOT_PENDING);
     expect(byId('vrPendingPanelError')!.querySelector('[role="alert"]')).not.toBeNull();
     expect(byId('vrPendingError-32')).toBeNull();
@@ -146,6 +148,7 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
     reject.json = { error: 'boom' };
     const before = gets;
     await h.clickId('vrPendingReject-31');
+    await h.click(DONT_KEEP); // the reject asks whether to keep the screenshot
     expect(panelError()).toBe(SERVER_ERROR);
     expect(gets).toBe(before + 1);
     expect(changed).toBe(1);

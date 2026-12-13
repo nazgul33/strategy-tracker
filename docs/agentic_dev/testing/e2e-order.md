@@ -1,5 +1,5 @@
 # Testing: The smoke's step order
-Scope: the nineteen steps (and 5a, 5b and 11a) `scripts/e2e.ts` runs in order, each with its script and the topic file that describes it.
+Scope: the nineteen steps (and 5a, 5b, 8a and 11a) `scripts/e2e.ts` runs in order, each with its script and the topic file that describes it.
 Read with: [README.md](README.md#the-operator-smoke) (what the smoke is), [e2e-mr-vr.md](e2e-mr-vr.md), [e2e-ib.md](e2e-ib.md), [e2e-candles.md](e2e-candles.md), [e2e-candles-health.md](e2e-candles-health.md).
 Main code: `scripts/e2e.ts`, `scripts/e2e-last-steps.ts`
 
@@ -16,6 +16,7 @@ Main code: `scripts/e2e.ts`, `scripts/e2e-last-steps.ts`
 | 6 | Sim drafts | `scripts/e2e-sim-drafts.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#sim-drafts) |
 | 7 | Screenshot retention and the Vision review list | `scripts/e2e-vision-review.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#screenshot-retention) |
 | 8 | Web screenshot upload | `scripts/e2e-web-upload.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#web-screenshot-upload) |
+| 8a | Screenshot masking: a web upload and a Telegram photo stored masked, a read with no privacy answer refused | `scripts/e2e-masking.ts` (`checkMasking`) | [e2e-mr-vr.md](e2e-mr-vr.md#screenshot-masking) |
 | 9 | The deterministic sim | `scripts/e2e-sim.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#the-deterministic-sim) |
 | 10 | Value Rebalancing | `scripts/e2e-vr.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#value-rebalancing) |
 | 11 | VR screenshots | `scripts/e2e-vr-capture.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#vr-screenshots) |

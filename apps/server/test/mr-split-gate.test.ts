@@ -71,7 +71,6 @@ describe('the MR booking gates', () => {
     const { f, runId, deps } = await heldRun()
     const pendingId = await f.repos.pendingRepo.insert({
       runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'SPY', shares: 5, price: 1_000_000n, fee: null, filledOn: DAY, status: 'pending',
-      detectedSide: null, detectedShares: null, detectedPrice: null, detectedFilledOn: null, detectedFee: null, detectedAt: null,
     })
     expect((await expectKind(() => runBooking(buy(runId, DAY, { pendingId }), deps))).kind).toBe('split-held')
     expect(f._stores.pending[0]!.status).toBe('pending')

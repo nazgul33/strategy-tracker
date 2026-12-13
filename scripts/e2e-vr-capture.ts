@@ -53,8 +53,9 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
     return ((await jsonOf(res)) as { events: any[] }).events
   }
   const outcomeOf = (runId: number, ticker: string, outcome: unknown) => JSON.stringify([{ type: 'vr-outcome', runId, ticker, outcome }])
-  // The counts of an outcome without the fills it names (the heuristic drops), and those fills' kinds
-  const countsOf = (events: any[]) => JSON.stringify([{ ...events[0], outcome: { ...events[0].outcome, droppedFills: undefined } }])
+  // The counts of an outcome without the fills it names (the heuristic drops) and the set-aside count, and those fills' kinds
+  const countsOf = (events: any[]) => JSON.stringify([{ ...events[0], outcome: { ...events[0].outcome, droppedFills: undefined, setAside: undefined } }])
+  const asideOf = (events: any[]): number => events[0]?.outcome?.setAside ?? 0
   const namedKinds = (events: any[]) => (events[0]?.outcome?.droppedFills ?? []).map((f: { kind: string }) => f.kind)
   const imageStatus = async (captureId: number) => (await call('GET', `/captures/${captureId}/image`)).status
 
@@ -147,7 +148,11 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   const known = await upload([f1, f2], pngOf('e2e-vr-capture-a2', 'vr-a2.png'), a)
   c.ok(countsOf(known) === outcomeOf(a, 'VRCA', { waiting: 0, dropped: 2, possibleDuplicates: 0 }) && namedKinds(known).join() === 'booked,rejected',
     `a different screenshot of the booked fill and the rejected one -> waiting 0, dropped 2, both named (booked, rejected): ${JSON.stringify(known)}`)
-  c.ok(await storedImages(pool) === imagesBefore, `no screenshot was stored for the upload whose fills were all dropped: ${imagesBefore} stored before and after`)
+  // The guess drop dated today (in cycle 1) is set aside until the cycle's last day, so this screenshot is stored (an all-dropped one with no listed
+  // set-aside read is not); the one dated before the first cycle is recorded as a read but never listed.
+  c.ok(asideOf(known) === 1 && await storedImages(pool) === imagesBefore + 1, `the upload whose fills were all dropped set 1 aside (the other is dated before cycle 1) and its screenshot was stored: ${imagesBefore} stored before, ${await storedImages(pool)} after`)
+  const aside = (await jsonOf(await call('GET', `/vr/runs/${a}/pending/set-aside`))) as { readId: number; hasImage: boolean; matched: { kind: string } | null }[]
+  c.ok(aside.length === 1 && aside[0]!.hasImage && aside[0]!.matched?.kind === 'booked', `GET /api/vr/runs/:id/pending/set-aside lists the one read with its screenshot and what it matched: ${JSON.stringify(aside)}`)
   const d5 = await detail(a)
   c.ok(d5.pendingCount === 0 && d5.books.shares === 288 && d5.books.poolCents === 4_832_156, 'nothing waits and the books are unchanged: 288 sh, Pool 4832156c')
 
@@ -165,6 +170,7 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   const next = await upload([...dayShown, { side: 'buy', ticker: 'VRCA', shares: rung2.shares, price: formatUsd(BigInt(rung2.price)), date: today, orderPrice: formatUsd(BigInt(rung2.price)) }],
     pngOf('e2e-vr-capture-a3', 'vr-a3.png'), a)
   c.ok(countsOf(next) === outcomeOf(a, 'VRCA', { waiting: 1, dropped: 3, possibleDuplicates: 0 }), `a second screenshot of the whole day -> waiting 1 (the next rung's fill), dropped 3 (the booked buys), not marked: ${JSON.stringify(next)}`)
+  c.ok(asideOf(next) === 3, `its three guess drops were set aside: ${asideOf(next)}`)
   const sharesBefore = (await detail(a)).books.shares
   const allA = await confirmAll(a)
   c.ok(allA.status === 200 && JSON.stringify(await jsonOf(allA)) === JSON.stringify({ confirmed: 1, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 }),

@@ -49,7 +49,7 @@ export function makeHarness(repos: Repos, vision: FakeVision['server']) {
     fetchDailyBars: makeCachedBarReader({ upstream: async (t, from, to) => ({ bars: await barSource.upstream(t, from, to), splits: [] }), repos, today: () => TODAY }),
     allowedChatIds: ['chat-1'],
     send: async (chatId: string, text: string) => { httpSends.push({ chat: chatId, text }) },
-    routeCapture: makeCaptureRouting({ repos, getVision: live.vision, today: () => httpDeps.today() }),
+    routeCapture: makeCaptureRouting({ maskScreenshots: false, repos, getVision: live.vision, today: () => httpDeps.today() }),
   }
   const app = createApp(httpDeps)
   const req = (method: string, path: string, body?: unknown, token?: string) =>

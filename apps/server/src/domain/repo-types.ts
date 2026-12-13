@@ -1,5 +1,6 @@
 import type { ISODate, RunState } from '@st/core'
 import type { CaptureImageInsert, CaptureImageListing } from '../db/repos-vision'
+import type { PendingStrategy } from './vision-records-types'
 import type { CaptureChoiceRepo } from './capture-choice'
 import type { CorrectionRepo } from './correction-types'
 import type { SellOrderType } from './order-type'
@@ -10,7 +11,7 @@ import type { RunSplitRepo } from './run-split-types'
 import type { PriceBarRepo } from './repo-types-price-bars'
 import type { SplitCalendarRepo } from './split-calendar-types'
 import type { VrRepos } from './vr/repo-types'
-import type { ReviewedPendingRow, VisionReviewInsert, VisionReviewRow } from './vision-review'
+import type { CaptureReadRepo, DecisionRecord, IntakeReads } from './vision-records-types'
 
 export type { SplitCalendarRow, SplitCalendarRepo } from './split-calendar-types'
 export { SPLIT_HOLD_FROM } from './run-split-types'
@@ -20,11 +21,7 @@ export type {
   NewPendingSplit, NewPriceSplit, PendingSplitRow, PriceSplitPendingRepo, PriceSplitRepo, PriceSplitRow, Ratio, SplitWrite, SplitWriteOutcome,
 } from './repo-types-splits'
 
-// How a confirm treated the fee: left it alone, cleared it (feeCents: null), or set one.
-export type FeeOverrideKind = 'none' | 'cleared' | 'set'
-
-// feeOverride is optional so that existing patch literals stay as they are; bookUnlocked always sets it.
-export interface PendingDecisionPatch { side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; bucketIdx: number; feeOverride?: FeeOverrideKind }
+export interface PendingDecisionPatch { side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; bucketIdx: number }
 
 export type FillSource = 'capture' | 'manual' | 'seed'
 
@@ -50,12 +47,16 @@ export interface FillRepo {
 
 export type CaptureStatus = 'pending' | 'parsed' | 'unparseable' | 'duplicate' | 'confirmed'
 
-export interface NewCapture { runId: number; chatId: string | null; imageHash: string; status: CaptureStatus }
+/** `visionCallId`: the call that read it (left out: none is recorded). */
+export interface NewCapture { runId: number; chatId: string | null; imageHash: string; status: CaptureStatus; visionCallId?: number | null; /** a band was applied to the image this capture stores (left out: false) */ masked?: boolean }
 
 export interface CaptureRepo {
   findByHash(runId: number, hash: string): Promise<{ id: number; status: CaptureStatus } | null>
-  setStatus(id: number, status: 'parsed' | 'unparseable'): Promise<void>
+  /** `visionCallId`: a capture read again is the product of the newest call. */
+  setStatus(id: number, status: 'parsed' | 'unparseable', visionCallId?: number): Promise<void>
   insert(c: NewCapture): Promise<{ inserted: boolean; id?: number }>
+  /** A new image was stored for a capture that already existed: its flag follows the stored image. */
+  setMasked(id: number, masked: boolean): Promise<void>
 }
 
 export interface LedgerRow { id: number; runId: number; ts: string; kind: string; amountCents: number; ref: string | null }
@@ -103,22 +104,27 @@ export interface OrderRepo {
 
 export type PendingStatus = 'pending' | 'confirmed' | 'rejected'
 
-export interface PendingRow extends ReviewedPendingRow {
+export interface PendingRow {
+  id: number; runId: number; ticker: string
   captureId: number | null; bucketIdx: number | null; side: 'buy' | 'sell'; shares: number; price: bigint
   fee: number | null; filledOn: ISODate; status: PendingStatus; createdAt: string
-  feeOverride?: FeeOverrideKind | null   // server-internal: how the confirm treated the fee; never sent to a client
-  detectedOrderType?: string | null; detectedOrderPrice?: bigint | null; detectedOrderedShares?: number | null; detectedOrderTime?: string | null
 }
 
 export type NewPending = Omit<PendingRow, 'id' | 'createdAt'>
 
 export interface PendingRepo {
   insert(p: NewPending): Promise<number>
+  /** One transaction: the rows and, for `reads`, the reads of the intake (`reads.ofRows[i]` linked to the i-th row, `reads.others` as they are); the new ids in the order given. Nothing is written for no rows and no reads. */
+  insertMany(rows: NewPending[], reads?: IntakeReads): Promise<number[]>
   listPending(): Promise<PendingRow[]>
   get(id: number): Promise<PendingRow | null>
   hasLiveForCapture(captureId: number): Promise<boolean>
   hasConfirmedForCapture(captureId: number): Promise<boolean>
-  decide(id: number, status: 'confirmed' | 'rejected', edited?: PendingDecisionPatch): Promise<boolean>
+  /**
+   * Flips a pending row (false, nothing written, unless it was pending). With `record` the flip, the decision of the row's read and the keep flag of
+   * its image are one transaction: when the decision cannot be written, the row stays pending.
+   */
+  decide(id: number, status: 'confirmed' | 'rejected', edited?: PendingDecisionPatch, record?: DecisionRecord): Promise<boolean>
 }
 
 export type RunStatus = 'active' | 'paused' | 'closed'
@@ -166,18 +172,17 @@ export interface RepoSurface {
     insertIgnore(row: CaptureImageInsert): Promise<boolean>
     getBytes(captureId: number): Promise<{ mime: string; bytes: Buffer } | null>
     isKept(captureId: number): Promise<boolean>
+    /** The capture is marked as a test sample. */
+    isSample(captureId: number): Promise<boolean>
     setKeep(captureId: number): Promise<void>
     deleteFor(captureId: number): Promise<void>
-    /** One transaction: false, nothing deleted, unless the capture is kept and has a mean reversion record; otherwise the image and those records go. */
-    discard(captureId: number): Promise<boolean>
-    /** The kept captures that have a mean reversion record, newest first; the limit counts those only. */
-    listKept(limit: number): Promise<CaptureImageListing[]>
+    /** One transaction: only the image goes (calls, reads and decisions stay), and only a kept one that is not marked as a sample. */
+    discard(captureId: number): Promise<'deleted' | 'not-found' | 'sample-marked'>
+    /** The kept captures of a strategy that have a decision, newest first; the limit counts those only. */
+    listKept(strategy: PendingStrategy, limit: number): Promise<CaptureImageListing[]>
   }
-  visionReviewRepo: {
-    insertIgnore(row: VisionReviewInsert): Promise<void>
-    listForCaptures(captureIds: number[]): Promise<VisionReviewRow[]>
-    deleteFor(captureId: number): Promise<void>
-  }
+  /** What a decision reads and writes of the shared records: a waiting row's read, the reads that cite a correction, and whether a set-aside read keeps an image. */
+  captureReadRepo: Pick<CaptureReadRepo, 'forPending' | 'forCorrection' | 'hasListedSetAside'>
   ledgerRepo: LedgerRepo
   notificationRepo: Pick<NotificationRepo, 'insert'>
   /** The split gate of a booking path reads the run's answers, the splits and the calendar of its ticker and the hold day (`SplitHoldRepos`). */

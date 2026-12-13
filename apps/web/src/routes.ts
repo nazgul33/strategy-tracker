@@ -5,7 +5,7 @@ export type Route =
   | { page: 'runs' }
   | { page: 'run'; id: number; tab?: 'notifications' | 'pending'; notice?: number }
   | { page: 'pending' }
-  | { page: 'visionReview'; strategy: 'mr' | 'ib' }
+  | { page: 'visionReview'; strategy: 'mr' | 'vr' | 'ib' }
   | { page: 'sim' }
   | { page: 'simRun'; id: number }
   | { page: 'vrRuns' }
@@ -16,7 +16,7 @@ export type Route =
   | { page: 'ibPending' }
   | { page: 'ibSim'; again?: number }
   | { page: 'ibSimRun'; id: number }
-  | { page: 'unavailable'; strategy: 'vr' | 'ib'; section: 'visionReview' | 'sim' }
+  | { page: 'unavailable'; strategy: 'vr' | 'ib'; section: 'sim' }
   | { page: 'settings' }
   | { page: 'login' }
   | { page: 'notFound'; hash: string };
@@ -26,7 +26,7 @@ export type PageRoute = Exclude<Route, { page: 'notFound' }>;
 
 type Unavailable = Extract<Route, { page: 'unavailable' }>;
 
-const SECTIONS = new Map<string, 'pending' | Unavailable['section']>([
+const SECTIONS = new Map<string, 'pending' | 'visionReview' | Unavailable['section']>([
   ['pending', 'pending'],
   ['vision-review', 'visionReview'],
   ['sim', 'sim'],
@@ -80,7 +80,7 @@ function sectionRoute(strategy: 'vr' | 'ib', parts: string[], query: URLSearchPa
   if (section !== undefined) {
     if (parts.length !== 2) return notFound;
     if (section === 'pending') return strategy === 'vr' ? { page: 'vrPending' } : { page: 'ibPending' };
-    if (section === 'visionReview' && strategy === 'ib') return { page: 'visionReview', strategy };
+    if (section === 'visionReview') return { page: 'visionReview', strategy };
     return { page: 'unavailable', strategy, section };
   }
   const id = parts.length === 2 ? positiveId(parts[1]) : null;

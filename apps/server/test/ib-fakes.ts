@@ -7,7 +7,7 @@ import {
   IbNameTakenError,
   type IbClosing, type IbCorrectionRepo, type IbCorrectionRow, type IbCycleRepo, type IbCycleRow, type IbDayLogRepo, type IbDayLogRow, type IbDayLogRowAt, type IbDayNoticeKind, type IbDayNoticeRepo, type IbDelivery, type IbFillPatch,
   type IbFillRepo, type IbFillRow, type IbHoldRepo, type IbHoldRow, type IbLogKind, type IbLogLight, type IbRefPriceRepo, type IbRefPriceRow, type IbRepos,
-  type IbRunRepo, type IbRunRow, type IbVisionReviewRepo, type IbVisionReviewRow, type IbSentRow, type IbSettledDayRow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
+  type IbRunRepo, type IbRunRow, type IbSentRow, type IbSettledDayRow, type NewIbCorrection, type NewIbCycle, type NewIbDayLog,
   type NewIbFill, type IbReverseRewrite, type NewIbRun,
 } from '../src/domain/ib/repo-types'
 import type { SharedRunRow } from '../src/domain/vr/repo-types'
@@ -15,7 +15,7 @@ import { FAKE_CREATED_AT } from './booking-fakes'
 import { makeIbInsertMany } from './ib-fakes-many'
 import { makeIbRebook } from './ib-fakes-rebook'
 import { makeIbSettleFake } from './ib-fakes-settle'
-import { makeIbPendingFake, type KeepStore } from './ib-pending-fakes'
+import { makeIbPendingFake, type IbRecords, type KeepStore } from './ib-pending-fakes'
 import { makeIbReverseFake } from './ib-fakes-reverse-repo'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
@@ -54,7 +54,7 @@ export const sentOrdersOfOrders = (tradeDate: string, orders: IbOrder[] | null, 
  * (`priceBarRepo`: the host's own fake; by default one that has no candle).
  */
 export function makeIbFakes(opts: {
-  otherRuns?: () => SharedRunRow[]; images?: KeepStore; calendar?: ReturnType<typeof makeSplitCalendarFake>; priceBarRepo?: Pick<PriceBarRepo, 'barsOn'>
+  otherRuns?: () => SharedRunRow[]; images?: KeepStore; records?: IbRecords; calendar?: ReturnType<typeof makeSplitCalendarFake>; priceBarRepo?: Pick<PriceBarRepo, 'barsOn'>
 } = {}) {
   const other = opts.otherRuns ?? (() => [])
   const cal = opts.calendar ?? makeSplitCalendarFake()
@@ -69,7 +69,6 @@ export function makeIbFakes(opts: {
   const logs: IbDayLogRow[] = []
   const settled: IbSettledDayRow[] = []
   const notices: { runId: number; tradeDate: string; kind: IbDayNoticeKind }[] = []
-  const visionReviews: IbVisionReviewRow[] = []
   const reverse = makeIbReverseFake(cycles, runs)
   const cycleId = idSource()
   const fillId = idSource()
@@ -255,24 +254,10 @@ export function makeIbFakes(opts: {
     async remove(runId: number, tradeDate: string, kind: IbDayNoticeKind) { for (let i = notices.length - 1; i >= 0; i--) if (notices[i]!.runId === runId && notices[i]!.tradeDate === tradeDate && notices[i]!.kind === kind) notices.splice(i, 1) },
   } satisfies IbDayNoticeRepo
 
-  const ibVisionReviewRepo = {
-    async listForCaptures(captureIds: number[]) { return visionReviews.filter((r) => captureIds.includes(r.captureId)).sort((a, b) => a.id - b.id).map((r) => ({ ...r })) },
-    async deleteFor(captureId: number) {
-      for (let i = visionReviews.length - 1; i >= 0; i--) if (visionReviews[i]!.captureId === captureId) visionReviews.splice(i, 1)
-    },
-    async discard(captureId: number) {
-      const i = images.findIndex((x) => x.captureId === captureId && x.keep)
-      if (i < 0 || !visionReviews.some((r) => r.captureId === captureId)) return false
-      images.splice(i, 1)
-      for (let j = visionReviews.length - 1; j >= 0; j--) if (visionReviews[j]!.captureId === captureId) visionReviews.splice(j, 1)
-      return true
-    },
-  } satisfies IbVisionReviewRepo
-
-  const { ibPendingRepo, pending } = makeIbPendingFake(ibFillRepo, visionReviews, images) // through the object: a test that replaces ibFillRepo.insert is seen by confirm
+  const { ibPendingRepo, pending } = makeIbPendingFake(ibFillRepo, images, opts.records) // through the object: a test that replaces ibFillRepo.insert is seen by confirm
 
   const repos = {
-    ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibSettleRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo,
+    ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibSettleRepo, ibDayNoticeRepo, ibPendingRepo,
     ibReverseChangeRepo: reverse.ibReverseChangeRepo, splitCalendarRepo: cal.splitCalendarRepo, priceBarRepo,
   }
   /** The closing record of an accepted cycle end written by itself, for the fake price-split repository's removal (one transaction there). */
@@ -296,7 +281,7 @@ export function makeIbFakes(opts: {
       return () => { corrections.splice(0, corrections.length, ...saved) }
     },
   }
-  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, settles, fillSettle, notices, pending, visionReviews, reverseChanges: reverse.changes, cal, closeIn, answers }
+  return { repos, runs, cycles, fills, corrections, holds, refs, logs, settled, settles, fillSettle, notices, pending, reverseChanges: reverse.changes, cal, closeIn, answers }
 }
 
 type _ib = Expect<IsNever<ArityMismatches<ReturnType<typeof makeIbFakes>['repos'], IbRepos>>>

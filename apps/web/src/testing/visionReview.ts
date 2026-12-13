@@ -1,4 +1,4 @@
-import type { VisionReviewEntryDto, VisionReviewFillDto } from '../api.types';
+import type { VisionReviewEntryDto, VisionReviewFillDto, VisionSummaryDto } from '../api.types';
 
 export const READ = { side: 'buy', shares: 10, price: '1234500', filledOn: '2026-11-10', fee: 100 };
 
@@ -48,7 +48,10 @@ export const TYPED_FEE: VisionReviewFillDto = {
 };
 
 export function entry(captureId: number, fills: VisionReviewFillDto[], ticker = 'AAPL'): VisionReviewEntryDto {
-  return { captureId, runId: 7, ticker, createdAt: '2026-11-10 14:30:00', mime: 'image/png', byteLen: 20480, fills };
+  return {
+    captureId, runId: 7, ticker, createdAt: '2026-11-10 14:30:00', mime: 'image/png', byteLen: 20480, fills,
+    model: 'm-1', promptVersion: 'aaaaaaaaaaaa', masked: false, sampleMarked: false,
+  };
 }
 
 const NO_READ = { side: null, shares: null, price: null, filledOn: null, fee: null };
@@ -90,3 +93,15 @@ export const LEGACY_REJECTED: VisionReviewFillDto = {
   detected: NO_READ,
   final: null,
 };
+
+/** A summary with nothing counted; a test overrides what it looks at. */
+export function summary(over: Partial<VisionSummaryDto> = {}): VisionSummaryDto {
+  return {
+    calls: 0, failed: { empty: 0, unparseable: 0, incompatible: 0, http: 0, timeout: 0 }, notConfigured: 0, fills: 0, invalid: 0, rows: 0, bookedAsRead: 0, bookedEdited: 0,
+    editedBy: { side: 0, shares: 0, price: 0, date: 0, fee: 0, orderPrice: 0 }, rejected: 0, conflicts: { applied: 0, dismissed: 0 }, setAside: 0, duplicates: 0,
+    reads: 0, dateNotRead: 0, feeNotRead: 0, open: 0, mask: { calls: 0, failed: 0 }, byVersion: [], ...over,
+  };
+}
+
+/** What the page's summary request gets in a test of something else: an empty summary. It goes before the list route, which would match the summary's address too. */
+export const SUMMARY_ROUTE = { url: '/api/vision-reviews/summary', json: summary() };

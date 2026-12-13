@@ -1,6 +1,12 @@
 export interface VisionConfig { baseUrl: string; apiKey: string; model: string; maxTokens: number; today?: string }
 export interface RawFill { side: 'buy' | 'sell'; ticker: string; shares: number; price: string; fee?: string; date?: string; orderType?: string; orderPrice?: string; orderedShares?: number; orderTime?: string }
-export type ExtractResult = { ok: true; fills: RawFill[] } | { ok: false; reason: 'http' | 'unparseable' | 'incompatible' | 'empty'; detail: string }
+// `accountShown`: whether the image shows an account number or an account holder's name (the owner then has the top of the image blacked
+// out); null (or absent) when the reply gave no boolean, which is a failed privacy check and never the same as false.
+// `refused`: how many rows the model returned that normalising or `validateFill` dropped (the rows it returned minus `fills`).
+// Both are set by `extractFills` on a success and on an `empty` read; absent on the other failures.
+export type ExtractResult =
+  | { ok: true; fills: RawFill[]; accountShown?: boolean | null; refused?: number }
+  | { ok: false; reason: 'http' | 'unparseable' | 'incompatible' | 'empty'; detail: string; accountShown?: boolean | null; refused?: number }
 
 import { MPOP_FILL_EXTRACTION_PROMPT } from './prompt';
 import { postChat, replyMessage } from './chat-call';
@@ -16,7 +22,7 @@ const ORDER_TIME_RE = /^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
 
-export { MPOP_FILL_EXTRACTION_PROMPT } from './prompt';
+export { MPOP_FILL_EXTRACTION_PROMPT, promptVersion } from './prompt';
 
 export function validateFill(f: RawFill): boolean {
   if (!f || typeof f !== 'object') return false;
@@ -129,8 +135,10 @@ export async function extractFills(
       normalized.push(nf);
     }
   }
+  // The answer is read whatever the fills are: a screenshot with no fill can still show the account. Only a JSON boolean counts.
+  const accountShown = typeof parsed?.accountShown === 'boolean' ? parsed.accountShown : null;
   if (normalized.length === 0) {
-    return { ok: false, reason: 'empty', detail: 'no valid fills' };
+    return { ok: false, reason: 'empty', detail: 'no valid fills', accountShown, refused: arr.length };
   }
-  return { ok: true, fills: normalized };
+  return { ok: true, fills: normalized, accountShown, refused: arr.length - normalized.length };
 }

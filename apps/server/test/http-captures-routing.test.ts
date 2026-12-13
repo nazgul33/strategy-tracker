@@ -19,7 +19,7 @@ describe('POST /api/captures with the real routing and both strategies', () => {
     const vrId = await f.repos.vrRunRepo.create({ ...DEFAULT_VR_SETTINGS, ticker: 'TQQQ', name: 'V', costPpm: 0, initialVCents: 500_000, openingCashCents: 1_000_000, openedOn: '2026-11-01' })
     const app = createApp({
       ...makeDeps(f),
-      routeCapture: makeCaptureRouting({
+      routeCapture: makeCaptureRouting({ maskScreenshots: false,
         repos: f.repos,
         getVision: staticVision({ baseUrl: 'http://x', model: 'm', apiKey: 'k' }),
         today: () => '2026-11-10',

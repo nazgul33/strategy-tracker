@@ -60,7 +60,7 @@ describe('capture onPhoto — dedup and failures', () => {
   test('extract failure: no pending row, user sees the reason, admin notified', async () => {
     const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] });
     const sent: { chatId: string; text: string; extra?: Record<string, unknown> }[] = [];
-    const handlers = makeCaptureHandlers({
+    const handlers = makeCaptureHandlers({ maskScreenshots: false,
       lane: makeInlineLane(),
       repos: fakes.repos,
       getVision: staticVision(),

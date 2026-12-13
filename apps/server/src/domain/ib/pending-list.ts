@@ -9,17 +9,22 @@ import { shownMarks } from './pending-dups'
 import { grownHints } from './pending-grown'
 import { labelRows, type IbDayExpected, type IbLabelled, type IbPendingLabel } from './pending-labels'
 import { isIbEdited } from './pending-review'
+import type { CaptureReadRepo } from '../vision-records-types'
 import type { IbFillRow, IbPendingRow, IbRepos, IbRunRow } from './repo-types'
 import type { IbReadDeps } from './runs'
 import { sliceOf } from './slice'
 
 export interface IbPendingDeps extends IbReadDeps {
-  repos: IbReadDeps['repos'] & Pick<IbRepos, 'ibPendingRepo' | 'ibVisionReviewRepo'> & {
-    captureImageRepo: { deleteFor(captureId: number): Promise<void>; existingIds(ids: number[]): Promise<Set<number>>; keptIds(ids: number[]): Promise<Set<number>>; isKept(captureId: number): Promise<boolean> }
+  repos: IbReadDeps['repos'] & Pick<IbRepos, 'ibPendingRepo'> & {
+    captureImageRepo: {
+      deleteFor(captureId: number): Promise<void>; existingIds(ids: number[]): Promise<Set<number>>; keptIds(ids: number[]): Promise<Set<number>>
+      isKept(captureId: number): Promise<boolean>; isSample(captureId: number): Promise<boolean>
+    }
+    captureReadRepo: Pick<CaptureReadRepo, 'forPending' | 'hasListedSetAside'>
   }
 }
 
-export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status' | 'detectedSide' | 'detectedShares' | 'detectedPrice' | 'detectedFee' | 'detectedFilledOn' | 'detectedAt'> {
+export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status'> {
   /** The stored mark, or failing that the one computed now: against the fills booked since the row arrived (`currentMarks`), or from a booked fill of its day and side that no one sent order explains (`looseMarks`). The price of the fill it may duplicate. Never stored. */
   dupPrice: bigint | null
   dateAfterToday: boolean
@@ -37,7 +42,7 @@ export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status' | '
   /** The shares already booked for the order this marked row re-reads with more shares (`grownHints`): a hint only, null for none. */
   grownFrom: number | null
   label: IbPendingLabel
-  /** The owner changed side, shares, price, date or fee from what the intake wrote (`isIbEdited`). The values read are not part of the view. */
+  /** The owner changed side, shares, price, date or fee from what was read (`isIbEdited`, over the row's read). The values read are not part of the view. */
   edited: boolean
   /**
    * The order the row matches (as-expected, differs) or that a booked fill answers (already-booked): what was sent, and what the close implied for it.
@@ -104,7 +109,8 @@ export async function listIbPendingPlaced(
   const days = new Set(rows.map((r) => r.filledOn))
   const booked = (await deps.repos.ibFillRepo.listForRun(run.id)).filter((f) => days.has(f.filledOn))
   const captureIds = [...new Set(rows.map((r) => r.captureId))]
-  const [withImage, keptImage, labels, inEndedCycle, marks] = await Promise.all([
+  const [reads, withImage, keptImage, labels, inEndedCycle, marks] = await Promise.all([
+    deps.repos.captureReadRepo.forPending('ib', rows.map((r) => r.id)),
     deps.repos.captureImageRepo.existingIds(captureIds),
     deps.repos.captureImageRepo.keptIds(captureIds),
     labelWaiting(run, rows, booked, deps),
@@ -120,7 +126,7 @@ export async function listIbPendingPlaced(
     const view: IbPendingView = {
       id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
       dateAfterToday: r.filledOn > deps.now.today, dupPrice: dups.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), imageKept: keptImage.has(r.captureId), createdAt: r.createdAt,
-      label, edited: isIbEdited(r), cycleClosed: inEndedCycle(r.filledOn),
+      label, edited: isIbEdited(reads.get(r.id), r), cycleClosed: inEndedCycle(r.filledOn),
       orderKind: r.orderKind, bookKind: r.orderKind ?? row?.order.kind ?? null, settledByHand: byHand.has(r.filledOn),
       grownFrom: grown.get(r.id) ?? null,
       order: row === null ? null : {

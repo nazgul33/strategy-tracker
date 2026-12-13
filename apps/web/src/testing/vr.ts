@@ -8,6 +8,7 @@ import type {
   VrRunDetailDto,
   VrRunDto,
   VrRunSummaryDto,
+  VrSetAsideDto,
   VrSettingsDto,
 } from '../api.vr.types';
 import type { Route } from './fetchStub';
@@ -128,10 +129,10 @@ export const VR_FILLS: VrFillDto[] = [
 
 /** Waiting rows, ascending date as the server sends them. 33 had no date in the screenshot; 34 is dated after today. */
 export const VR_PENDING: VrPendingDto[] = [
-  { id: 31, captureId: 9, side: 'buy', shares: 3, price: '443900', fee: null, filledOn: '2026-12-08', dateRead: true, dateAfterToday: false, dupPrice: null, dupOf: null, orderPrice: '443900', hasImage: true, updatesFill: null, createdAt: '2026-12-09 08:00:00' },
-  { id: 32, captureId: 9, side: 'buy', shares: 3, price: '444000', fee: 9, filledOn: '2026-12-08', dateRead: true, dateAfterToday: false, dupPrice: '443900', dupOf: { price: '443900', kind: null, on: null, shares: null, orderPrice: null }, orderPrice: null, hasImage: true, updatesFill: null, createdAt: '2026-12-09 08:00:00' },
-  { id: 33, captureId: 9, side: 'sell', shares: 2, price: '611000', fee: null, filledOn: '2026-12-09', dateRead: false, dateAfterToday: false, dupPrice: null, dupOf: null, orderPrice: null, hasImage: false, updatesFill: null, createdAt: '2026-12-09 08:00:00' },
-  { id: 34, captureId: 10, side: 'buy', shares: 3, price: '436600', fee: null, filledOn: '2026-12-10', dateRead: true, dateAfterToday: true, dupPrice: null, dupOf: null, orderPrice: '436600', hasImage: true, updatesFill: null, createdAt: '2026-12-09 08:05:00' },
+  { id: 31, captureId: 9, side: 'buy', shares: 3, price: '443900', fee: null, filledOn: '2026-12-08', dateRead: true, dateAfterToday: false, dupPrice: null, dupOf: null, orderPrice: '443900', hasImage: true, imageKept: false, edited: false, updatesFill: null, createdAt: '2026-12-09 08:00:00' },
+  { id: 32, captureId: 9, side: 'buy', shares: 3, price: '444000', fee: 9, filledOn: '2026-12-08', dateRead: true, dateAfterToday: false, dupPrice: '443900', dupOf: { price: '443900', kind: null, on: null, shares: null, orderPrice: null }, orderPrice: null, hasImage: true, imageKept: false, edited: false, updatesFill: null, createdAt: '2026-12-09 08:00:00' },
+  { id: 33, captureId: 9, side: 'sell', shares: 2, price: '611000', fee: null, filledOn: '2026-12-09', dateRead: false, dateAfterToday: false, dupPrice: null, dupOf: null, orderPrice: null, hasImage: false, imageKept: false, edited: false, updatesFill: null, createdAt: '2026-12-09 08:00:00' },
+  { id: 34, captureId: 10, side: 'buy', shares: 3, price: '436600', fee: null, filledOn: '2026-12-10', dateRead: true, dateAfterToday: true, dupPrice: null, dupOf: null, orderPrice: '436600', hasImage: true, imageKept: false, edited: false, updatesFill: null, createdAt: '2026-12-09 08:05:00' },
 ];
 
 /** Rejected rows of the current cycle, newest date first, as the server sends them. */
@@ -140,9 +141,15 @@ export const VR_REJECTED: VrRejectedDto[] = [
   { id: 42, side: 'sell', shares: 2, price: '611000', orderPrice: null, fee: 9, filledOn: '2026-12-08', dateRead: false, createdAt: '2026-12-09 08:00:00' },
 ];
 
+/** Set-aside reads of the run, oldest first as the server sends them: 62 had no date in the screenshot. */
+export const VR_SET_ASIDE: VrSetAsideDto[] = [
+  { readId: 61, captureId: 9, side: 'buy', shares: 3, price: '443900', fee: 32, filledOn: '2026-12-08', orderPrice: '443900', setAsideUntil: '2026-12-21', hasImage: true, matched: { kind: 'booked', day: '2026-12-08', shares: 3, price: '443900', orderPrice: '443900' } },
+  { readId: 62, captureId: 9, side: 'sell', shares: 2, price: '611000', fee: null, filledOn: null, orderPrice: null, setAsideUntil: '2026-12-21', hasImage: false, matched: { kind: 'waiting', day: '2026-12-09', shares: 2, price: '611000', orderPrice: null } },
+];
+
 /** A reading with a price finer than a cent and a fee of exactly $0.00 (not "auto"). */
 export const VR_PENDING_FINE: VrPendingDto = {
-  id: 35, captureId: 11, side: 'buy', shares: 3, price: '443912', fee: 0, filledOn: '2026-12-08', dateRead: true, dateAfterToday: false, dupPrice: null, dupOf: null, orderPrice: '443912', hasImage: true, updatesFill: null, createdAt: '2026-12-09 08:10:00',
+  id: 35, captureId: 11, side: 'buy', shares: 3, price: '443912', fee: 0, filledOn: '2026-12-08', dateRead: true, dateAfterToday: false, dupPrice: null, dupOf: null, orderPrice: '443912', hasImage: true, imageKept: false, edited: false, updatesFill: null, createdAt: '2026-12-09 08:10:00',
 };
 
 export const VR_CASH: VrCashDto[] = [

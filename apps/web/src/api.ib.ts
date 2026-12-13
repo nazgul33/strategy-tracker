@@ -1,7 +1,7 @@
 // Typed client for the IB routes under /api/ib (apps/server/src/http/routes/ib*.ts). Same wire rules as api.ts.
 import { getToken } from './api';
 import { call, type Http } from './api.call';
-import type { RunStatus, VisionReviewEntryDto } from './api.types';
+import type { RunStatus } from './api.types';
 import type {
   IbAccept,
   IbCorrectionDto,
@@ -101,10 +101,6 @@ export interface IbApi {
    * whether the changed orders were logged, `delivered` whether a chat got them. 404, 409 `ib-settle-not-latest` / `ib-settle-has-later`, 422 `ib-cycle-closed`, `ib-undo-ends-cycle` or a books code.
    */
   undoSettle(id: number, settleId: number): Promise<{ days: string[]; fills: number; resent: boolean; delivered: boolean }>;
-  /** The screenshots kept for review, newest first, with what was read against what was booked. */
-  listVisionReviews(): Promise<VisionReviewEntryDto[]>;
-  /** Deletes a kept screenshot and its record; an unknown capture is 404 `not-found`. */
-  deleteVisionReview(captureId: number): Promise<void>;
 }
 
 const SETTING_KEYS = [
@@ -235,8 +231,6 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
       send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`, keepImage === true ? { keepImage: true } : undefined).then(() => undefined),
     confirmAllPending: (id, accept) => send<IbConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`, acceptBody(accept)),
     undoSettle: (id, settleId) => send<{ days: string[]; fills: number; resent: boolean; delivered: boolean }>('DELETE', `${base(id)}/settles/${settleId}`),
-    listVisionReviews: () => get<{ entries: VisionReviewEntryDto[] }>('/api/ib/vision-reviews').then((r) => r.entries),
-    deleteVisionReview: (captureId) => send<unknown>('DELETE', `/api/ib/vision-reviews/${captureId}`).then(() => undefined),
   };
 }
 

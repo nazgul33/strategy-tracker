@@ -10,7 +10,7 @@ import { keyEchoFetch, keyParts, LEAK_KEY, staticVision } from './wire-capture-f
 
 const PENDING_ROW: PendingFillRow = {
   id: 1, runId: 7, captureId: 1, side: 'buy', ticker: 'NVDA', shares: 30, price: '179.50', fee: '0.50',
-  filledOn: '2026-11-10', detectedFilledOn: '2026-11-10', status: 'pending', needsBucket: false, dateAfterToday: false, mergeHint: false,
+  filledOn: '2026-11-10', dateRead: true, status: 'pending', needsBucket: false, dateAfterToday: false, mergeHint: false,
 }
 
 // A fake routing core: records each request, then emits the scripted events (and optionally throws).
@@ -97,7 +97,7 @@ describe('POST /api/captures', () => {
     const { app, calls } = setup({ events })
     const file = new File([new Uint8Array([1, 2, 3])], 'f.png', { type: 'image/png' })
     const res = await post(app, await loginAs(app), form([['image', file], ['runId', '7']]))
-    expect(calls).toEqual([{ image: { base64: Buffer.from([1, 2, 3]).toString('base64'), mime: 'image/png' }, pinnedRunId: 7 }])
+    expect(calls).toEqual([{ image: { base64: Buffer.from([1, 2, 3]).toString('base64'), mime: 'image/png' }, pinnedRunId: 7, source: 'web' }])
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ events })
   })
@@ -172,7 +172,7 @@ describe('POST /api/captures', () => {
     const f = makeFakes()
     const app = createApp({
       ...makeDeps(f),
-      routeCapture: makeCaptureRouting({
+      routeCapture: makeCaptureRouting({ maskScreenshots: false,
         repos: f.repos,
         getVision: staticVision({ baseUrl: 'http://x', model: 'm', apiKey: LEAK_KEY, apiKeySource: 'settings' }),
         today: () => '2026-11-10',

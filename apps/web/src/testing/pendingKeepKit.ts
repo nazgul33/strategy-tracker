@@ -18,7 +18,7 @@ export interface PendingKeepDeps {
   getContainer: () => HTMLElement;
 }
 
-/** The helpers of the keep record-failed notice tests: render the pending table, click through it, stub the backend. */
+/** The helpers of the keep tests: render the pending table, click through it, stub the backend. */
 export function pendingKeepKit({ React, act, createRoot, PendingTable, useT, getContainer }: PendingKeepDeps) {
     const roots: ReturnType<typeof createRoot>[] = [];
 
@@ -59,11 +59,6 @@ export function pendingKeepKit({ React, act, createRoot, PendingTable, useT, get
     let container: HTMLElement = document.createElement('div');
     const btn = (text: string, root: ParentNode = getContainer()) =>
       Array.from(root.querySelectorAll('button')).find((b) => b.textContent?.trim() === text)!;
-    const noticeAt = (i: number) => getContainer().querySelectorAll('[data-keep-notice]')[i] as HTMLElement;
-    const dismissButtons = () =>
-      Array.from(getContainer().querySelectorAll<HTMLButtonElement>('[data-keep-notice] button')).filter(
-        (b) => b.textContent?.trim() === t('dismiss'),
-      );
 
     async function click(el: HTMLElement) {
       await act(async () => {
@@ -91,18 +86,6 @@ export function pendingKeepKit({ React, act, createRoot, PendingTable, useT, get
       await clickNamed(label);
     }
 
-    // A keep-requested POST that answers `archived: false` — the row flips, the review
-    // record does not exist. Reading `json` drops the handled row, so the reload that
-    // follows removes it, exactly as the real list route does after a booking.
-    const keepFailed = (url: string, after: () => void): Route => ({
-      url,
-      method: 'POST',
-      status: 200,
-      get json() {
-        after();
-        return { ok: true, archived: false };
-      },
-    });
     function backend(state: { rows: PendingFillDto[] }, posts: Route[]) {
       const calls = installFetchStub([
         ...posts,
@@ -117,5 +100,5 @@ export function pendingKeepKit({ React, act, createRoot, PendingTable, useT, get
       return { posts: (url: string) => calls.filter((c) => c.url.includes(url)) };
     }
 
-  return { roots, t, render, btn, noticeAt, dismissButtons, click, pressByKeyboard, clickNamed, typeField, editQty, confirmKeeping, keepFailed, backend, flush };
+  return { roots, t, render, btn, click, pressByKeyboard, clickNamed, typeField, editQty, confirmKeeping, backend, flush };
 }

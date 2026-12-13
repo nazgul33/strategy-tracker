@@ -15,6 +15,7 @@ import type {
   VrFillInput,
   VrPendingDto,
   VrRejectedDto,
+  VrSetAsideDto,
   VrPendingInput,
   VrRunDetailDto,
   VrRunSummaryDto,
@@ -41,10 +42,16 @@ export interface VrApi {
   deleteCash(id: number, cashId: number): Promise<void>;
   listPending(id: number): Promise<VrPendingDto[]>;
   updatePending(id: number, pendingId: number, input: VrPendingInput): Promise<void>;
-  confirmPending(id: number, pendingId: number, seen?: { marked: boolean }): Promise<{ fillId: number }>;
-  rejectPending(id: number, pendingId: number): Promise<void>;
+  /** `keepImage` asks the server to keep the screenshot for review; it is sent only when true. */
+  confirmPending(id: number, pendingId: number, seen?: { marked: boolean }, keepImage?: boolean): Promise<{ fillId: number }>;
+  /** `keepImage` asks the server to keep the screenshot for review; it is sent only when true. */
+  rejectPending(id: number, pendingId: number, keepImage?: boolean): Promise<void>;
   listRejected(id: number): Promise<VrRejectedDto[]>;
   restorePending(id: number, pendingId: number): Promise<void>;
+  /** The fills of screenshots that were taken as the same as an entry of the run and not added, listed until their cycle's last day. */
+  listSetAside(id: number): Promise<VrSetAsideDto[]>;
+  /** A waiting row made from the set-aside read `readId`; answers the new row's id. */
+  bringBackSetAside(id: number, readId: number): Promise<{ pendingId: number }>;
   previewConfirmAll(id: number): Promise<VrConfirmAllPreview>;
   confirmAllPending(id: number, seen: VrConfirmAllSeen): Promise<VrConfirmAllResult>;
 }
@@ -122,11 +129,17 @@ export function createVrApi(http: Http, opts: { getToken: () => string | null } 
     listPending: (id) => get<VrPendingDto[]>(`${base(id)}/pending`),
     updatePending: (id, pendingId, input) =>
       send<unknown>('PUT', `${base(id)}/pending/${pendingId}`, pendingBody(input)).then(() => undefined),
-    confirmPending: (id, pendingId, seen) =>
-      send<{ fillId: number }>('POST', `${base(id)}/pending/${pendingId}/confirm`, seen === undefined ? undefined : { seen: { marked: seen.marked } }),
-    rejectPending: (id, pendingId) => send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`).then(() => undefined),
+    confirmPending: (id, pendingId, seen, keepImage) =>
+      send<{ fillId: number }>('POST', `${base(id)}/pending/${pendingId}/confirm`, {
+        ...(seen === undefined ? {} : { seen: { marked: seen.marked } }),
+        ...(keepImage === true ? { keepImage: true } : {}),
+      }),
+    rejectPending: (id, pendingId, keepImage) =>
+      send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`, keepImage === true ? { keepImage: true } : undefined).then(() => undefined),
     listRejected: (id) => get<VrRejectedDto[]>(`${base(id)}/pending/rejected`),
     restorePending: (id, pendingId) => send<unknown>('POST', `${base(id)}/pending/${pendingId}/restore`).then(() => undefined),
+    listSetAside: (id) => get<VrSetAsideDto[]>(`${base(id)}/pending/set-aside`),
+    bringBackSetAside: (id, readId) => send<{ pendingId: number }>('POST', `${base(id)}/pending/set-aside/${readId}/bring-back`),
     previewConfirmAll: (id) => get<VrConfirmAllPreview>(`${base(id)}/pending/confirm-all`),
     confirmAllPending: (id, seen) =>
       send<VrConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`, { seen: { rowIds: seen.rowIds, replaceFillIds: seen.replaceFillIds } }),

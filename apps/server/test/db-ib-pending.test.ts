@@ -38,13 +38,11 @@ describeIf('db integration: IB pending fills', () => {
     expect(typeof got.price).toBe('bigint')
     expect(typeof got.orderPrice).toBe('bigint')
     expect(typeof got.dupPrice).toBe('bigint')
-    expect(typeof got.detectedPrice).toBe('bigint')
     expect(Object.keys(got).sort()).toEqual([
-      'captureId', 'createdAt', 'dateRead', 'detectedAt', 'detectedFee', 'detectedFilledOn', 'detectedPrice', 'detectedShares', 'detectedSide',
+      'captureId', 'createdAt', 'dateRead',
       'dupPrice', 'fee', 'filledOn', 'id', 'orderKind', 'orderPrice', 'price', 'runId', 'shares', 'side', 'status',
     ])
     expect(got.createdAt).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/)
-    expect(got.detectedAt).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/)
   })
 
   test('the answer ib is accepted by capture_choices', async () => {

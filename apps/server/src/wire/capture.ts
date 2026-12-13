@@ -9,7 +9,10 @@ import { makeConfirmHandler } from './capture-confirm';
 import { makeQueueHandlers } from './capture-queue';
 import { brief } from './capture-queue-parts';
 import { pendingMessage } from './capture-pending-message';
+import { sha256 } from '../domain/hash';
+import { makePhotoMasker } from './capture-mask-call';
 import { makeCaptureRouting, visionIsSet } from './capture-route';
+import { readCall } from './capture-route-record';
 import type { BadExtractEvent, CaptureEvent, CaptureStrategy } from './capture-route';
 import { makeStatusHandlers } from './capture-status';
 import type { CaptureDeps } from './capture-types';
@@ -27,6 +30,15 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
   const queue = makeQueueHandlers({
     repos: deps.repos, lang: langSource, chatIds: deps.allowedChatIds, today: deps.today, now: deps.now ?? (() => new Date()), send: deps.send, route: routeCapture, reply,
     visionReady: async () => visionIsSet(await deps.getVision()),
+    recordNotConfigured: async (image, pinnedRunId) => {
+      const model = (await deps.getVision()).model ?? 'none';
+      const imageHash = await sha256(new TextEncoder().encode(image.base64));
+      await deps.repos.visionCallRepo.insert(readCall({ source: 'telegram', strategy: null, runId: pinnedRunId, imageHash }, model, null, 0));
+    },
+    mask: deps.maskScreenshots ? makePhotoMasker({
+      getVision: deps.getVision, today: deps.today, fetchImpl: deps.fetchImpl,
+      recordCall: deps.recordCall ?? ((c) => deps.repos.visionCallRepo.insert(c)),
+    }) : undefined,
     inflight: deps.inflight, lane: deps.lane, chatAction: deps.chatAction, every: deps.every,
   });
 
@@ -58,6 +70,9 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
         return;
       case 'bad-extract':
         await tellBadExtract(chatId, event);
+        return;
+      case 'not-checked':
+        await deps.send(chatId, t('capture-not-checked', lang));
         return;
       case 'pin-nomatch':
         await deps.send(chatId, t('capture-pin-nomatch', lang, { ticker: event.ticker, id: event.runId }));

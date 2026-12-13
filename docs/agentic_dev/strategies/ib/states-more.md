@@ -122,8 +122,8 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | (none) | `pending` | a screenshot for the run ([intake](capture.md#the-intake-writes-waiting-rows-and-books-nothing)) | `ingestIbCapture` |
 | `pending` | `pending` | `PUT /:pid` ([edit](pending.md#editing-a-waiting-row)) | `editIbPending` |
-| `pending` | `confirmed` | a confirm whose `seen` still holds, under the checks of a typed fill ([confirm](pending.md#a-confirm-books-the-row-as-a-typed-fill)), or "Confirm all" booking its day whole ([day whole](pending-all.md#confirm-all-books-a-day-whole-or-not-at-all)); a fill with source `capture` and a frozen record ([records](vision-review.md#every-decision-freezes-one-record)) | `confirmIbPending`, `confirmAllIbPending` |
-| `pending` | `rejected` | a reject; a frozen record; the row stays an entry of later matching ([reject](pending.md#a-reject)) | `rejectIbPending` |
+| `pending` | `confirmed` | a confirm whose `seen` still holds, under the checks of a typed fill ([confirm](pending.md#a-confirm-books-the-row-as-a-typed-fill)), or "Confirm all" booking its day whole ([day whole](pending-all.md#confirm-all-books-a-day-whole-or-not-at-all)); a fill with source `capture` and a frozen record ([records](vision-review.md#every-decision-writes-one-decision-row)) | `confirmIbPending`, `confirmAllIbPending` |
+| `pending` | `rejected` | a reject; its decision; the row stays an entry of later matching ([reject](pending.md#a-reject)) | `rejectIbPending` |
 | `confirmed` or `rejected` | (none) | final: 409 `ib-not-pending` (the guarded update matches no row) | `confirm`, `reject` |
 
 The label is worked out at every read from the day's sent orders as judged, its stored close and high and its booked fills, never stored ([labels](capture.md#the-label-of-a-waiting-row)); so it moves when one of those changes:

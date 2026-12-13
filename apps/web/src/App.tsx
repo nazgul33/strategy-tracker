@@ -1,5 +1,5 @@
 // Tiny hash router, strategy first: #/dashboard (also the empty hash), #/mr, #/mr/:id, #/mr/pending, #/mr/vision-review, #/mr/sim, #/mr/sim/:id,
-// #/vr, #/vr/:id[?tab=pending], #/vr/pending, #/ib, #/ib/:id[?tab=pending], #/ib/pending, #/ib/vision-review, #/ib/sim, #/ib/sim?again=:id, #/ib/sim/:id, #/settings, #/login. An address that
+// #/vr, #/vr/:id[?tab=pending], #/vr/pending, #/vr/vision-review, #/ib, #/ib/:id[?tab=pending], #/ib/pending, #/ib/vision-review, #/ib/sim, #/ib/sim?again=:id, #/ib/sim/:id, #/settings, #/login. An address that
 // is not a page, the old flat ones (#/runs, ...) included, is replaced by #/dashboard (see
 // useHashRoute). Auth = a token in sessionStorage; without one every page (except login) redirects
 // to #/login. A render error in a page is caught under the menu (PageErrorBoundary), which stays; the next address clears it.
@@ -29,7 +29,7 @@ import { VisionReviewPage } from './pages/VisionReview';
 import { SimPage } from './pages/Sim';
 import { SimRunPage } from './pages/SimRun';
 import { SettingsPage } from './pages/Settings';
-import { IB_VISION_REVIEW, MR_VISION_REVIEW } from './visionreviewsources';
+import { VISION_REVIEW_OF } from './visionreviewsources';
 
 interface Placed {
   node: ReactNode;
@@ -76,7 +76,7 @@ function pageFor(route: Exclude<PageRoute, { page: 'login' }>): Placed {
       return { node: <PendingPage />, nav: 'mr', section: 'pending' };
     case 'visionReview':
       return {
-        node: <VisionReviewPage key={route.strategy} {...(route.strategy === 'ib' ? IB_VISION_REVIEW : MR_VISION_REVIEW)} />,
+        node: <VisionReviewPage key={route.strategy} {...VISION_REVIEW_OF[route.strategy]} />,
         nav: route.strategy,
         section: 'visionReview',
       };

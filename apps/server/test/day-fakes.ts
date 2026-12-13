@@ -64,10 +64,10 @@ export function makeRepos() {
   const repos = {
     runSplitRepo: runSplits.runSplitRepo, settingsRepo: { getAll: async () => ({}) }, ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, priceSplitPendingRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, notificationRepo, correctionRepo: fakeCorrectionRepo().repo,
     fillRepo: { insert: async (_fill) => {}, async listForRun(_runId) { return [] } },
-    pendingRepo: { insert: async (_p) => 1, listPending: async () => [], hasLiveForCapture: async (_captureId) => false, hasConfirmedForCapture: async (_captureId) => false, decide: async (_id, _status, _edited) => false },
-    captureRepo: { findByHash: async (_runId, _hash) => null, setStatus: async (_id, _status) => {}, insert: async (_c) => ({ inserted: true, id: 1 }) },
-    captureImageRepo: { insertIgnore: async (_row) => true, getBytes: async (_captureId) => null, isKept: async (_captureId) => false, setKeep: async (_captureId) => {}, deleteFor: async (_captureId) => {}, discard: async (_captureId) => false, listKept: async (_limit) => [] },
-    visionReviewRepo: { insertIgnore: async (_row) => {}, listForCaptures: async (_captureIds) => [], deleteFor: async (_captureId) => {} },
+    pendingRepo: { insert: async (_p) => 1, insertMany: async (rows, _reads) => rows.map((_, i) => i + 1), listPending: async () => [], hasLiveForCapture: async (_captureId) => false, hasConfirmedForCapture: async (_captureId) => false, decide: async (_id, _status, _edited?, _record?) => false },
+    captureRepo: { findByHash: async (_runId, _hash) => null, setStatus: async (_id, _status, _visionCallId) => {}, setMasked: async (_id, _masked) => {}, insert: async (_c) => ({ inserted: true, id: 1 }) },
+    captureImageRepo: { insertIgnore: async (_row) => true, getBytes: async (_captureId) => null, isKept: async (_captureId) => false, setKeep: async (_captureId) => {}, deleteFor: async (_captureId) => {}, isSample: async (_captureId) => false, discard: async (_captureId) => 'not-found', listKept: async (_strategy, _limit) => [] },
+    captureReadRepo: { forPending: async (_strategy, _ids) => new Map(), forCorrection: async (_correctionId) => [], hasListedSetAside: async (_captureId, _today) => false },
     ledgerRepo,
   } satisfies DayRepoSurface
   const { runs: vrRuns, cycles: vrCycles, fills: vrFills, cash: vrCash, pending: vrPending, dayNotices: vrDayNotices, idempotency: vrIdempotency } = vrFakes

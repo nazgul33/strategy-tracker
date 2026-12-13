@@ -365,6 +365,34 @@
       "when": 1797131811545,
       "tag": "0051_vr_mark_kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "5",
+      "when": 1797186630546,
+      "tag": "0052_shared_vision_records",
+      "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "5",
+      "when": 1797188865529,
+      "tag": "0053_vision_call_invalid",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "5",
+      "when": 1797192909054,
+      "tag": "0054_capture_choice_masked",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "5",
+      "when": 1797194197390,
+      "tag": "0055_drop_old_vision_columns",
+      "breakpoints": true
     }
   ]
 }

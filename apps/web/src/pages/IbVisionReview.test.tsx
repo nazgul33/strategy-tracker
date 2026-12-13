@@ -1,9 +1,9 @@
-// The Vision review page on Infinite Buying's source: its own list and delete routes, its own run link.
+// The Vision review page on Infinite Buying's source: the shared routes with ?strategy=ib, its own run link.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { VisionReviewEntryDto } from '../api.types';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
-import { EDITED, entry, REJECTED } from '../testing/visionReview';
+import { EDITED, entry, REJECTED, SUMMARY_ROUTE } from '../testing/visionReview';
 
 GlobalRegistrator.register();
 
@@ -55,11 +55,12 @@ describe('VisionReviewPage for IB', () => {
 
   async function render(list: VisionReviewEntryDto[]) {
     let entries = list;
-    const listRoute = { url: '/api/ib/vision-reviews', json: { entries } };
+    const listRoute = { url: '/api/vision-reviews?strategy=ib', json: { entries } };
     calls = installFetchStub([
-      { method: 'DELETE', url: '/api/ib/vision-reviews/3', json: { ok: true } },
+      SUMMARY_ROUTE,
+      { method: 'DELETE', url: '/api/vision-reviews/3', json: { ok: true } },
       listRoute,
-      { url: '/api/vision-reviews', json: { entries: [entry(99, [EDITED], 'MRONLY')] } },
+      { url: '/api/vision-reviews?strategy=mr', json: { entries: [entry(99, [EDITED], 'MRONLY')] } },
     ]);
     listed = [];
     // A reload after the delete must see the server's new state.
@@ -67,7 +68,7 @@ describe('VisionReviewPage for IB', () => {
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
       const method = init?.method ?? 'GET';
       if (method === 'GET') listed.push(String(input));
-      if (method === 'DELETE' && String(input).includes('/api/ib/vision-reviews/3')) {
+      if (method === 'DELETE' && String(input).includes('/api/vision-reviews/3')) {
         entries = entries.filter((e) => e.captureId !== 3);
         listRoute.json = { entries };
       }
@@ -95,7 +96,8 @@ describe('VisionReviewPage for IB', () => {
   it('lists what vision read against what was booked, from the IB route only', async () => {
     await render([entry(3, [EDITED], 'SOXL'), entry(5, [REJECTED], 'TQQQ')]);
 
-    expect(listed).toEqual(['/api/ib/vision-reviews']);
+    expect(listed.filter((u) => !u.includes('/summary'))).toEqual(['/api/vision-reviews?strategy=ib']);
+    expect(listed.filter((u) => u.includes('/summary'))).toEqual(['/api/vision-reviews/summary?strategy=ib&days=30']);
     expect(container.textContent).toContain('Vision review');
     expect(cards().length).toBe(2);
     const first = cards()[0]!;
@@ -113,9 +115,9 @@ describe('VisionReviewPage for IB', () => {
     const card = cards()[0]!;
     const run = Array.from(card.querySelectorAll('a')).find((a) => a.textContent === 'Run #7') as HTMLAnchorElement;
     expect(run.getAttribute('href')).toBe('#/ib/7');
-    const image = card.querySelector('a[href="/api/captures/3/image"]') as HTMLAnchorElement;
+    const image = card.querySelector('a[href="/api/captures/3/image?v=20480"]') as HTMLAnchorElement;
     expect(image.target).toBe('_blank');
-    expect(image.querySelector('img')!.getAttribute('src')).toBe('/api/captures/3/image');
+    expect(image.querySelector('img')!.getAttribute('src')).toBe('/api/captures/3/image?v=20480');
   });
 
   it('Delete calls the IB route and the entry goes', async () => {
@@ -123,7 +125,7 @@ describe('VisionReviewPage for IB', () => {
     await click('Delete');
     await click('Delete for real');
 
-    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['DELETE /api/ib/vision-reviews/3']);
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['DELETE /api/vision-reviews/3']);
     expect(cards().length).toBe(1);
     expect(cards()[0]!.textContent).toContain('TQQQ');
     expect(container.textContent).not.toContain('SOXL');

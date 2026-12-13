@@ -1,6 +1,6 @@
 import { useT } from '../i18n';
 
-const SECTION_KEY = { visionReview: 'navVisionReview', sim: 'navSim' } as const;
+const SECTION_KEY = { sim: 'navSim' } as const;
 const STRATEGY_KEY = { vr: 'navVr', ib: 'navIb' } as const;
 
 export function NotAvailablePage({
@@ -8,7 +8,7 @@ export function NotAvailablePage({
   section,
 }: {
   strategy: 'vr' | 'ib';
-  section: 'visionReview' | 'sim';
+  section: 'sim';
 }) {
   const t = useT();
   const screen = t(SECTION_KEY[section]);

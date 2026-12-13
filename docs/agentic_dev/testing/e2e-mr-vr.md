@@ -48,7 +48,7 @@ On a run of its own (CLRC, seeded with one held bucket, its orders planned by th
 ## Screenshot retention
 - Files: `scripts/e2e-vision-review.ts`
 
-Screenshot retention and the mean-reversion Vision review list, with three captures of one NVDA buy: A (price corrected, `keepImage: true`) survives, is listed with its read and booked price, and is then discarded (`DELETE /api/vision-reviews/:captureId` 200, its image and record gone, a second delete 404); B (confirmed untouched) has its bytes and record swept; C (price corrected, not kept) is swept too: a correction alone keeps nothing. A fourth photo of two fills, the second with neither a fee nor a date read, keeps the first and confirms the second with the date filled in and the fee left derived (the derived fee is not marked as the owner's, the missed date is a recorded edit).
+Screenshot retention and the mean-reversion Vision review list, with three captures of one NVDA buy: A (price corrected, `keepImage: true`) survives, is listed with its read and booked price, and is then discarded (`DELETE /api/vision-reviews/:captureId` 200, its image gone and its decision still there, a second delete 404); B (confirmed untouched) has its bytes swept and its decision kept; C (price corrected, not kept) is swept too: a correction alone keeps nothing. A fourth photo of two fills, the second with neither a fee nor a date read, keeps the first and confirms the second with the date filled in and the fee left derived (the derived fee is not marked as the owner's; a date vision did not read is not an edit, whoever fills it in).
 - Code: `scripts/e2e-vision-review.ts` (`runVisionReview`)
 
 ## Web screenshot upload
@@ -56,6 +56,12 @@ Screenshot retention and the mean-reversion Vision review list, with three captu
 
 Multipart uploads through `POST /api/captures` and the shared capture core: a pinned upload (another ticker reported as `pin-skipped`), a strategy-scoped one, the duplicate guard for a repeat and across the bot and the web, and the errors: an unknown pinned run 404 `no-run`, a `text/plain` upload 415 `unsupported-image`, an upload naming neither a run nor a strategy 400 `invalid-body`. The step rejects what it left pending.
 - Code: `scripts/e2e-web-upload.ts` (`checkWebUpload`)
+
+## Screenshot masking
+- Files: `scripts/e2e-masking.ts`
+
+Masking on, over a real PNG and a fetch of its own that answers one MSKA fill and an account answer ([masking](../shared/capture-masking.md)); the other steps run with masking off. A pinned web upload is taken in and its stored image (`GET /api/captures/:id/image`) differs from the upload, is black on exactly the band's rows, and its capture row is `masked`; a read with no privacy answer answers the one event `not-checked` and stores no capture. A Telegram photo costs one vision call before it is parked, is parked with the band (`capture_choices.masked` 1), and answering its question takes in a masked capture that stores the parked bytes, with a `mask` and a `read` call sharing the image hash; a photo whose mask call has no privacy answer parks nothing and the owner gets `capture-not-checked`. The step rejects its own pending rows.
+- Code: `scripts/e2e-masking.ts` (`checkMasking`)
 
 ## The deterministic sim
 - Files: `scripts/e2e-sim.ts`

@@ -2,7 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch, type Route } from '../testing/fetchStub';
 import { holdNext } from '../testing/holdFetch';
-import { EDITED, entry, REJECTED } from '../testing/visionReview';
+import { EDITED, entry, REJECTED, SUMMARY_ROUTE } from '../testing/visionReview';
 
 GlobalRegistrator.register();
 
@@ -55,7 +55,7 @@ describe('VisionReviewPage focus', () => {
   const DELETE_OK = (id: number): Route => ({ method: 'DELETE', url: `/api/vision-reviews/${id}`, json: { ok: true } });
 
   async function render(routes: Route[]) {
-    installFetchStub(routes);
+    installFetchStub([SUMMARY_ROUTE, ...routes]);
     await act(async () => {
       root.render(d(VisionReviewPage, MR_VISION_REVIEW));
     });

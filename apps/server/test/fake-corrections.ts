@@ -1,10 +1,12 @@
 import type { CorrectionRepo, CorrectionRow } from '../src/domain/correction-types'
+import type { VisionDecisionRepo } from '../src/domain/vision-records-types'
+import { writeDecisions } from './decision-fakes'
 
 // Array-backed correctionRepo with the same semantics as the real one; shared by
 // the booking, wire and http fakes so they expose the store as `corrections`.
 // Reads return shallow copies, like rows read from a database, so a later
 // decide() never mutates a row a caller already holds.
-export function fakeCorrectionRepo() {
+export function fakeCorrectionRepo(records?: { visionDecisionRepo: Pick<VisionDecisionRepo, 'insert'> }) {
   const store: CorrectionRow[] = []
   let seq = 1
   const repo = {
@@ -18,10 +20,11 @@ export function fakeCorrectionRepo() {
       return row ? { ...row } : null
     },
     async listOpen() { return store.filter((x) => x.status === 'open').map((x) => ({ ...x })) },
-    async decide(id, status) {
+    async decide(id, status, decisions?) {
       const c = store.find((x) => x.id === id)
       if (!c || c.status !== 'open') return false
       c.status = status
+      try { await writeDecisions(decisions, records) } catch (e) { c.status = 'open'; throw e }
       return true
     },
     async listBlocking(fillId, proposedPrice) {

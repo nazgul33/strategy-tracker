@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { parseUsd } from '@st/core';
 import { buildPendingKeyboard } from '@st/telegram';
 import { t, type Lang } from '@st/telegram/i18n';
-import { NO_SNAPSHOT } from './booking-fakes';
 import { DATE_NOTICE_EN, activeRun, makeCapture, photoAs, visionFetch } from './wire-capture-fakes';
 
 describe('capture onPhoto — happy path books via the real booking module', () => {
@@ -126,7 +125,7 @@ describe('capture onPhoto — happy path books via the real booking module', () 
     });
     await h.repos.pendingRepo.insert({
       runId: 1, captureId: null, bucketIdx: null, side: 'sell', ticker: 'NVDA', shares: 4,
-      price: parseUsd('190.00'), fee: null, filledOn: '2026-11-10', status: 'pending', ...NO_SNAPSHOT,
+      price: parseUsd('190.00'), fee: null, filledOn: '2026-11-10', status: 'pending',
     });
     await photoAs(h, 'mr');
     return h;

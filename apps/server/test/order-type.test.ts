@@ -37,12 +37,19 @@ describe('kindOfType', () => {
 
 describe('evidenceOf', () => {
   test('classifies the stored text and carries the price and quantity', () => {
-    expect(evidenceOf({ detectedOrderType: '매도/LOC', detectedOrderPrice: 650000n, detectedOrderedShares: 44 })).toEqual({ type: 'target', orderPrice: 650000n, orderedShares: 44, orderTime: null })
-    expect(evidenceOf({ detectedOrderType: '매수/LOC', detectedOrderTime: '22:00:25' })).toEqual({ type: 'unknown', orderPrice: null, orderedShares: null, orderTime: '22:00:25' })
+    expect(evidenceOf({ orderType: '매도/LOC', orderPrice: 650000n, orderPriceRead: true, orderedShares: 44 })).toEqual({ type: 'target', orderPrice: 650000n, orderedShares: 44, orderTime: null })
+    expect(evidenceOf({ orderType: '매수/LOC', orderTime: '22:00:25' })).toEqual({ type: 'unknown', orderPrice: null, orderedShares: null, orderTime: '22:00:25' })
+  })
+
+  test('an order price that was not read is no price, whatever the column holds', () => {
+    expect(evidenceOf({ orderType: '매도/LOC', orderPrice: 0n, orderPriceRead: false })).toMatchObject({ orderPrice: null })
+    expect(evidenceOf({ orderType: '매도/STOP(시장가)', orderPrice: 0n, orderPriceRead: true })).toMatchObject({ type: 'stop', orderPrice: 0n })
   })
 
   test('a row with no order columns carries no evidence', () => {
     expect(evidenceOf({})).toEqual({ ...NO_EVIDENCE, orderTime: null })
+    expect(evidenceOf(undefined)).toEqual({ ...NO_EVIDENCE, orderTime: null })
+    expect(evidenceOf(null)).toEqual({ ...NO_EVIDENCE, orderTime: null })
     expect(NO_EVIDENCE).toEqual({ type: 'unknown', orderPrice: null, orderedShares: null })
   })
 })

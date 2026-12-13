@@ -42,4 +42,10 @@ describe('visionReviewErrorText', () => {
     const text = visionReviewErrorText(new ApiError(500, 'boom' as never), ko);
     expect(text).toBe('서버 오류가 발생했습니다 (boom). 다시 시도하세요.');
   });
+
+  it('words the sample codes: a marked screenshot cannot be deleted, a mask needs a box and a type it can read', () => {
+    expect(visionReviewErrorText(new ApiError(409, 'sample-marked'), en)).toBe(en('visionReviewErr.sampleMarked'));
+    expect(visionReviewErrorText(new ApiError(400, 'invalid-rects'), en)).toBe(en('visionReviewErr.invalidRects'));
+    expect(visionReviewErrorText(new ApiError(422, 'undecodable'), en)).toBe(en('visionReviewErr.undecodable'));
+  });
 });

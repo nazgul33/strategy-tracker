@@ -74,7 +74,8 @@ describe('answering', () => {
     a.hours(2);
     await a.press('cs:1:m');
     expect(a.pending).toHaveLength(3);
-    for (const p of a.pending) expect(p).toMatchObject({ filledOn: '2026-11-10', detectedFilledOn: null });
+    for (const p of a.pending) expect(p).toMatchObject({ filledOn: '2026-11-10' });
+    expect(a.records.reads.map((r) => r.filledOn)).toEqual([null, null, null]);
     expect(a.sent.some((m) => m.text.includes(DATE_NOTICE_EN))).toBe(true);
     const v = await asked({ fills: THREE.map(({ date: _d, ...f }) => f) });
     v.setToday('2026-11-11');
@@ -215,7 +216,6 @@ describe('photos that expire', () => {
       await runBootSweeps({
         simRepo: { sweepDrafts: async () => 0 },
         captureImageRepo: { sweepOrphans: async () => [] },
-        visionReviewRepo: { listUnfrozenKept: async () => [], insertIgnore: async () => {} },
         captureChoiceRepo: a.repos.captureChoiceRepo,
         ibDayLogRepo: { sweepPendingDelivery: async () => 0 },
       }, a.clock.now);

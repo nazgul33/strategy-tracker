@@ -5,10 +5,13 @@ import type { IbPendingRow } from './repo-types'
 
 export interface IbExisting {
   kind: 'booked' | 'waiting' | 'rejected'
+  /** The row's id, for the record of a fill dropped against it. */
+  id?: number
   side: 'buy' | 'sell'; shares: number; price: bigint; filledOn: ISODate
   orderPrice: bigint | null
 }
-export interface IbMatch { rows: { fill: RawFill; dupPrice: bigint | null }[]; dropped: number }
+/** `drops`: the fills dropped as already known, each with the entry it matched (`dropped` is their count). */
+export interface IbMatch { rows: { fill: RawFill; dupPrice: bigint | null }[]; dropped: number; drops: { fill: RawFill; entry: IbExisting }[] }
 
 /** An order price that is present and not zero (a market order shows 0); anything else is unknown. */
 export function knownOrderPrice(v: string | bigint | null | undefined): bigint | null {
@@ -22,7 +25,7 @@ export function knownOrderPrice(v: string | bigint | null | undefined): bigint |
 }
 
 interface Entry extends IbExisting { used: boolean }
-interface Incoming { fill: RawFill; side: 'buy' | 'sell'; shares: number; price: bigint; date: ISODate; op: bigint | null; out: 'drop' | bigint | null | undefined }
+interface Incoming { fill: RawFill; side: 'buy' | 'sell'; shares: number; price: bigint; date: ISODate; op: bigint | null; out: 'drop' | bigint | null | undefined; against?: Entry }
 
 const KIND_ORDER = { booked: 0, waiting: 1, rejected: 2 } as const
 
@@ -47,7 +50,7 @@ export function matchIbFills(existing: readonly IbExisting[], incoming: readonly
     for (const x of canonical) {
       if (x.out !== undefined) continue
       const e = entries.find((c) => !c.used && pass(x, c))
-      if (e) { e.used = true; x.out = 'drop' }
+      if (e) { e.used = true; x.out = 'drop'; x.against = e }
     }
   }
 
@@ -75,12 +78,13 @@ export function matchIbFills(existing: readonly IbExisting[], incoming: readonly
   return {
     rows: all.filter((x) => x.out !== 'drop').map((x) => ({ fill: x.fill, dupPrice: x.out as bigint | null })),
     dropped: all.filter((x) => x.out === 'drop').length,
+    drops: all.filter((x) => x.out === 'drop').map((x) => ({ fill: x.fill, entry: x.against! })),
   }
 }
 
 /** A booked fill, a waiting row or a rejected row as an entry of the match. */
 export const existingEntry = (kind: IbExisting['kind']) => (r: Omit<IbExisting, 'kind'>): IbExisting =>
-  ({ kind, side: r.side, shares: r.shares, price: r.price, filledOn: r.filledOn, orderPrice: r.orderPrice })
+  ({ kind, ...(r.id === undefined ? {} : { id: r.id }), side: r.side, shares: r.shares, price: r.price, filledOn: r.filledOn, orderPrice: r.orderPrice })
 
 /** A waiting row as the fill the match takes, with the day it is dated. */
 export const rowAsFill = (r: Pick<IbPendingRow, 'side' | 'shares' | 'price' | 'filledOn' | 'orderPrice'>, ticker: string): RawFill => ({

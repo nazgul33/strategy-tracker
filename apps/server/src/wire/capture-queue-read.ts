@@ -11,6 +11,7 @@ import { STRATEGY_LABEL_KEYS } from './strategy-labels';
 export const TYPING_EVERY_MS = 4000;
 
 export type Target = { strategy: CaptureStrategy } | { pinnedRunId: number };
+export type Arrived = { masked: boolean | null; imageHash: string | null };
 
 export interface ReadDeps {
   repo: CaptureChoiceRepo;
@@ -33,7 +34,11 @@ const everyWithTimer = (fn: () => void, ms: number): (() => void) => {
 };
 
 // The reads of the claimed rows: each is queued on the chat's lane and runs there, one at a time.
-export function makeReader(deps: ReadDeps): { read(chatId: string, id: number, target: Target, image: { base64: string; mime: string }, receivedOn: string): Promise<void> } {
+export function makeReader(deps: ReadDeps): {
+  /** `arrived`: the parked row's notes from its arrival: whether a band was applied (`null`: parked unchecked) and the hash of the photo as it arrived (`null`: not kept). */
+  read(chatId: string, id: number, target: Target, image: { base64: string; mime: string }, receivedOn: string, arrived: Arrived): Promise<void>;
+  whileTyping(chatId: string, fn: () => Promise<void>): Promise<void>;
+} {
   const { repo, lane } = deps;
   const every = deps.every ?? everyWithTimer;
 
@@ -63,7 +68,7 @@ export function makeReader(deps: ReadDeps): { read(chatId: string, id: number, t
   // Routes a claimed screenshot, for a strategy the owner chose or for the run its caption named. Taking in and
   // replying fail separately and each failure is reported, never thrown. A failed take-in asks for the screenshot
   // again; a failed reply must not, because the rows exist and sending again would only answer "duplicate".
-  async function carryOut(chatId: string, id: number, target: Target, image: { base64: string; mime: string }, receivedOn: string, onVision?: (limitMs: number) => void): Promise<void> {
+  async function carryOut(chatId: string, id: number, target: Target, image: { base64: string; mime: string }, receivedOn: string, arrived: Arrived, onVision?: (limitMs: number) => void): Promise<void> {
     const lang = langOf(deps.lang);
     const label = 'strategy' in target
       ? t(STRATEGY_LABEL_KEYS[target.strategy], lang)
@@ -71,9 +76,10 @@ export function makeReader(deps: ReadDeps): { read(chatId: string, id: number, t
     const [replyLog, takeInLog] = 'strategy' in target
       ? ['[capture] replying to the strategy answer failed:', '[capture] answering the strategy question failed:']
       : ['[capture] replying for a pinned screenshot failed:', '[capture] taking in a pinned screenshot failed:'];
+    const notes = { ...(arrived.masked === null ? {} : { arrivedMasked: arrived.masked }), ...(arrived.imageHash === null ? {} : { imageHash: arrived.imageHash }) };
     const request: RouteCaptureRequest = 'strategy' in target
-      ? { image, pinnedRunId: null, strategy: target.strategy, receivedOn, onVision }
-      : { image, pinnedRunId: target.pinnedRunId, receivedOn, onVision };
+      ? { image, pinnedRunId: null, strategy: target.strategy, receivedOn, onVision, ...notes }
+      : { image, pinnedRunId: target.pinnedRunId, receivedOn, onVision, ...notes };
     let replyFailed = false;
     let stored = false;
     try {
@@ -109,12 +115,12 @@ export function makeReader(deps: ReadDeps): { read(chatId: string, id: number, t
   }
 
   // The count begins here, at the claim, and ends in the job's `finally`: whether the take-in worked, failed or threw.
-  async function read(chatId: string, id: number, target: Target, image: { base64: string; mime: string }, receivedOn: string): Promise<void> {
+  async function read(chatId: string, id: number, target: Target, image: { base64: string; mime: string }, receivedOn: string, arrived: Arrived): Promise<void> {
     const end = deps.inflight?.begin();
     try {
       await lane.enqueue(chatId, id, async () => {
         try {
-          await whileTyping(chatId, () => carryOut(chatId, id, target, image, receivedOn, end?.setLimit));
+          await whileTyping(chatId, () => carryOut(chatId, id, target, image, receivedOn, arrived, end?.setLimit));
         } finally {
           end?.();
         }
@@ -125,5 +131,5 @@ export function makeReader(deps: ReadDeps): { read(chatId: string, id: number, t
     }
   }
 
-  return { read };
+  return { read, whileTyping };
 }

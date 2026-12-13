@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api';
 import { VisionReviewEntry } from '../components/VisionReviewEntry';
+import { VisionSummary } from '../components/VisionSummary';
 import { useAsync } from '../components/hooks';
 import { Button, EmptyNote, ErrorNote, Spinner } from '../components/ui';
 import { useT } from '../i18n';
@@ -23,6 +24,7 @@ export function VisionReviewPage({ source, runHref }: VisionReviewProps) {
   const [deleteErrors, setDeleteErrors] = useState<Record<number, unknown>>({});
   const [listDismissed, setListDismissed] = useState(false);
   const [reloading, setReloading] = useState(false);
+  const [reloads, setReloads] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const [headingRequests, setHeadingRequests] = useState(0);
 
@@ -69,6 +71,7 @@ export function VisionReviewPage({ source, runHref }: VisionReviewProps) {
   const refresh = async () => {
     setListDismissed(false);
     setReloading(true);
+    setReloads((n) => n + 1);
     await reload();
     setReloading(false);
   };
@@ -97,6 +100,7 @@ export function VisionReviewPage({ source, runHref }: VisionReviewProps) {
         </Button>
       </div>
       <p className="text-sm text-muted-foreground">{t('visionReviewIntro')}</p>
+      <VisionSummary load={source.summary} reloadKey={reloads} />
       {pageListError && <ErrorNote message={pageListError} onDismiss={() => dismiss(() => setListDismissed(true))} />}
       {pageDeleteIds.map((id) => (
         <ErrorNote
@@ -117,6 +121,7 @@ export function VisionReviewPage({ source, runHref }: VisionReviewProps) {
           error={entryError(entry.captureId)}
           onDelete={() => void remove(entry.captureId)}
           onCancel={() => cancel(entry.captureId)}
+          onSampleChanged={() => void reload()}
         />
       ))}
     </div>

@@ -6,7 +6,7 @@ import {
   ingestCapture, confirmPendingFill, manualFill, rollStale, seedRun,
   type BookingDeps, type FillBookingDeps, type PendingFillRow,
 } from '../src/domain/booking'
-import { fakeRepos, serializeState, silentNotifier } from './booking-fakes'
+import { FAKE_CALL, fakeRepos, serializeState, silentNotifier } from './booking-fakes'
 
 describe('booking', () => {
   test('(a) duplicate capture', async () => {
@@ -103,7 +103,7 @@ describe('booking', () => {
 
   test('(d) sell', async () => {
     const f = fakeRepos()
-    const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
+    const deps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier, call: FAKE_CALL }
     const state = emptyState(10)
     // pre-held buckets
     let s = applyBuyFill(state, 0, 10, 100000n, 0, '2026-11-01')

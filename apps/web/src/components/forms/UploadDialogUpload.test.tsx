@@ -35,7 +35,7 @@ const SELL_ROW = {
   price: '134.05',
   fee: null,
   filledOn: '2026-11-23',
-  detectedFilledOn: '2026-11-23',
+  dateRead: true,
   status: 'pending',
   needsBucket: true,
   dateAfterToday: false,

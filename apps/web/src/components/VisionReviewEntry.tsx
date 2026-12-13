@@ -4,6 +4,7 @@ import { useStamp } from '../displayZone';
 import { centsUsd, isoDate, priceUsd } from '../format';
 import { useT } from '../i18n';
 import { ScreenshotLink } from './ScreenshotLink';
+import { VisionSamplePopup } from './VisionSamplePopup';
 import { Badge, Button, Card, ErrorNote, TableWrap, Td, Th } from './ui';
 
 const FIELDS = ['side', 'shares', 'filledOn', 'price', 'fee'] as const satisfies readonly (keyof DetectedDto)[];
@@ -22,13 +23,14 @@ const FIELD_LABEL: Record<Field, string> = {
 // booked values that were never compared with anything. The fee is the other exception: the
 // system derives it when vision read none, so a differing fee is a change only when the
 // operator supplied one (`feeOverridden`). Checking `edited` instead would highlight the
-// derived fee again whenever any other field was corrected.
+// derived fee again whenever any other field was corrected. The date is the third: one typed over a
+// read with no date is not a change (the shared "edited" rule), even in an edited fill.
 function changedFields(fill: VisionReviewFillDto): ReadonlySet<Field> {
   if (!fill.final) return new Set();
   const { detected, final } = fill;
   return new Set(
     FIELDS.filter(
-      (f) => detected[f] !== final[f] && (f !== 'fee' || fill.feeOverridden) && (detected[f] !== null || fill.edited),
+      (f) => detected[f] !== final[f] && (f !== 'fee' || fill.feeOverridden) && (f !== 'filledOn' || detected.filledOn !== null) && (detected[f] !== null || fill.edited),
     ),
   );
 }
@@ -129,6 +131,7 @@ export function VisionReviewEntry({
   deleteDisabled = false,
   error = null,
   onCancel,
+  onSampleChanged,
 }: {
   entry: VisionReviewEntryDto;
   runHref: string;
@@ -137,11 +140,14 @@ export function VisionReviewEntry({
   deleteDisabled?: boolean;
   error?: string | null;
   onCancel?: () => void;
+  /** The test-sample popup changed the screenshot's picture or mark: the page reads its list again. */
+  onSampleChanged?: () => void;
 }) {
   const t = useT();
   const stamp = useStamp();
   const [armed, setArmed] = useState(false);
   const [refocusDelete, setRefocusDelete] = useState(false);
+  const [sampleOpen, setSampleOpen] = useState(false);
   const arm = () => {
     setRefocusDelete(false);
     setArmed(true);
@@ -168,9 +174,21 @@ export function VisionReviewEntry({
           <span className="text-xs tabular-nums text-muted-foreground">{stamp(entry.createdAt)}</span>
           <span className="text-xs tabular-nums text-muted-foreground">{Math.max(1, Math.round(entry.byteLen / 1024))} KB</span>
           {!armed && (
-            <Button className="ml-auto" variant="danger" autoFocus={refocusDelete} onClick={arm}>
-              {t('visionReviewDelete')}
-            </Button>
+            <div className="ml-auto flex gap-2">
+              <Button onClick={() => setSampleOpen(true)}>{t('visionSampleUse')}</Button>
+              <Button variant="danger" autoFocus={refocusDelete} onClick={arm}>
+                {t('visionReviewDelete')}
+              </Button>
+            </div>
+          )}
+        </div>
+        <div data-testid="call-info" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          <span>{t('visionReviewCall', { model: entry.model, version: entry.promptVersion })}</span>
+          {entry.masked && <span data-testid="masked-note">{t('visionReviewMasked')}</span>}
+          {entry.sampleMarked && (
+            <span data-testid="sample-badge">
+              <Badge tone="info">{t('visionReviewSample')}</Badge>
+            </span>
           )}
         </div>
         {armed && (
@@ -194,7 +212,7 @@ export function VisionReviewEntry({
         )}
         <div className="grid gap-4 md:grid-cols-[16rem_minmax(0,1fr)]">
           <div className="max-h-80 overflow-auto rounded border border-border bg-background">
-            <ScreenshotLink captureId={entry.captureId} imgClassName="w-full" />
+            <ScreenshotLink captureId={entry.captureId} imgClassName="w-full" version={entry.byteLen} />
           </div>
           <TableWrap>
             <thead>
@@ -216,6 +234,9 @@ export function VisionReviewEntry({
           </TableWrap>
         </div>
       </div>
+      {sampleOpen && (
+        <VisionSamplePopup captureId={entry.captureId} onClose={() => setSampleOpen(false)} onChanged={() => onSampleChanged?.()} />
+      )}
     </Card>
   );
 }

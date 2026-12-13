@@ -3,7 +3,6 @@ import { applyBuyFill, parseUsd, type ISODate } from '@st/core'
 import { confirmPendingFill, manualFill, seedRun } from '../src/domain/booking'
 import { applyCorrection } from '../src/domain/corrections'
 import { rebookFill } from '../src/domain/recompute'
-import { NO_SNAPSHOT } from './booking-fakes'
 import { D, held1, lastFill, sellSetup, type Fakes } from './sell-fixture'
 
 const T: ISODate = '2026-11-13'
@@ -46,7 +45,7 @@ describe('booking refuses a fill dated after today (#96)', () => {
 
   test('a pending row with a future date cannot be confirmed', async () => {
     const { f, deps, runId } = await sellSetup([], [])
-    const id = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 10, price: parseUsd('100.00'), fee: null, filledOn: T, status: 'pending', ...NO_SNAPSHOT })
+    const id = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 10, price: parseUsd('100.00'), fee: null, filledOn: T, status: 'pending' })
     const before = await snapshot(f, runId)
     await expect(confirmPendingFill(id, null, deps)).rejects.toMatchObject(REFUSED)
     expect(await snapshot(f, runId)).toEqual(before)

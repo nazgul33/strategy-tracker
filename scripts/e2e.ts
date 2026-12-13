@@ -14,7 +14,7 @@
  * login through the real Hono app → seeded run create → photo capture through
  * wire/capture against a fake vision model → duplicate guard → HTTP pending
  * confirm → state asserts → morning digest (+ cut-loss stops) → web viewmodels → stop-fill booking →
- * order-type attribution + future-dated fills → moving a sell between buckets + a buy into a chosen bucket → sim drafts (cached bars) → screenshot retention + vision review → web screenshot upload → deterministic sim → Value Rebalancing → VR screenshots →
+ * order-type attribution + future-dated fills → moving a sell between buckets + a buy into a chosen bucket → sim drafts (cached bars) → screenshot retention + vision review → web screenshot upload → masking → deterministic sim → Value Rebalancing → VR screenshots →
  * the dashboard → Infinite Buying → on assumed fills → on screenshots → on the candles → intraday candles → the closes → IB candles in other terms. Steps live in e2e-*.ts.
  * Exit 0 = every pinned assertion below held.
  */
@@ -32,6 +32,7 @@ import { checkClosedRun } from './e2e-closed-run'
 import { checkSimDrafts } from './e2e-sim-drafts'
 import { runVisionReview } from './e2e-vision-review'
 import { checkWebUpload } from './e2e-web-upload'
+import { checkMasking } from './e2e-masking'
 import { checkDeterministicSim } from './e2e-sim'
 import { checkVr, storingCloses } from './e2e-vr'
 import { checkVrCapture } from './e2e-vr-capture'
@@ -87,10 +88,11 @@ async function main(): Promise<void> {
     await checkSimDrafts(ctx, barSource.calls)
 
     // ---- screenshot retention: keep a corrected one, sweep the rest, vision-review list
-    await runVisionReview(ctx, { reviewRowCount: async (id) => (await repos.visionReviewRepo.listForCaptures([id])).length })
+    await runVisionReview(ctx, { decidedCount: async (id) => (await repos.visionDecisionRepo.latestForReads((await repos.captureReadRepo.listForCaptures([id])).map((r) => r.id))).size })
 
     // ---- web screenshot upload (pinned, by strategy, duplicate across bot and web), then the deterministic sim
-    await checkWebUpload(ctx, TODAY)
+    await checkWebUpload(ctx, TODAY, db.$client)
+    await checkMasking(ctx, repos, httpDeps, TODAY, db.$client) // screenshots masked before they are stored: the web upload and a Telegram photo (masking on, a real PNG)
     await checkDeterministicSim(ctx, repos.simRepo)
     const seeded = seedingRepos(db, repos) // closes are seeded through the tests' writer, as `getRepos` has none
     await checkVr(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, seeded.priceHistoryRepo)), sent) // Value Rebalancing: closes stored as main.ts does

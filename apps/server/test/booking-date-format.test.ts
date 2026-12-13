@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { parseUsd } from '@st/core'
 import { confirmPendingFill, manualFill, seedRun } from '../src/domain/booking'
-import { NO_SNAPSHOT } from './booking-fakes'
 import { D, sellSetup, type Fakes } from './sell-fixture'
 
 const REFUSED = { kind: 'invalid-fill-date' }
@@ -24,7 +23,7 @@ describe('booking refuses a trade date that is not a real YYYY-MM-DD date (#105)
 
   test('a pending confirm with a malformed filledOn override is refused and the row stays pending', async () => {
     const { f, deps, runId } = await sellSetup([], [])
-    const id = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 10, price: parseUsd('100.00'), fee: null, filledOn: D, status: 'pending', ...NO_SNAPSHOT })
+    const id = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 10, price: parseUsd('100.00'), fee: null, filledOn: D, status: 'pending' })
     const before = await snapshot(f, runId)
     for (const filledOn of BAD.filter((v) => v != null)) {
       await expect(confirmPendingFill(id, { filledOn: filledOn as string }, deps)).rejects.toMatchObject(REFUSED)

@@ -5,11 +5,14 @@ import { requireOpenVrRunNow } from './closed'
 import { loadShownMarks, markColumns } from './pending-dups'
 import { remarkVrRows, storeSiblingMarks } from './pending-remark'
 import { loadUpdatedFills } from './pending-updates'
-import { dropImageIfDone, pendingViews, rowPatch, type VrPendingDeps, type VrPendingView } from './pending-support'
+import { vrRecordOf } from './pending-review'
+import { dropVrImageIfDone, pendingViews, rowPatch, type VrPendingDeps, type VrPendingView } from './pending-support'
+import type { DecisionRecord } from '../vision-records-types'
 import { VrPendingChangedError, type VrPendingPatch, type VrPendingRow, type VrRunRow } from './repo-types'
 
 export type { VrPendingDeps, VrPendingView } from './pending-support'
 export { listVrRejected, restoreVrPending, type VrRejectedView } from './pending-rejected'
+export { bringBackSetAside, listSetAside, type VrSetAsideDeps, type VrSetAsideView } from './pending-set-aside'
 export { confirmAllVrPending, previewVrConfirmAll, type VrConfirmAllDeps, type VrConfirmAllPreview, type VrConfirmAllResult, type VrConfirmAllSeen } from './pending-all'
 
 async function loadPending(run: VrRunRow, id: number, deps: VrPendingDeps): Promise<VrPendingRow> {
@@ -45,18 +48,22 @@ export function editVrPending(run: VrRunRow, id: number, body: any, deps: VrPend
 const sameCapture = async (runId: number, row: VrPendingRow, deps: VrPendingDeps) =>
   (await deps.repos.vrPendingRepo.listForRun(runId, 'pending')).filter((r) => r.captureId === row.captureId)
 
-/** Books the row and deletes the fill it updates in one transaction, and answers the new fill's id. A row not waiting any more, or a fill gone since, is `vr-pending-changed`. */
-async function confirmReplacing(run: VrRunRow, row: VrPendingRow, patch: ReturnType<typeof rowPatch>, deleteFillId: number, deps: VrPendingDeps): Promise<number> {
+/** Books the row and deletes the fill it updates in one transaction, with the row's record, and answers the new fill's id. A row not waiting any more, or a fill gone since, is `vr-pending-changed`. */
+async function confirmReplacing(run: VrRunRow, row: VrPendingRow, patch: ReturnType<typeof rowPatch>, deleteFillId: number, record: DecisionRecord, deps: VrPendingDeps): Promise<number> {
   try {
-    return (await deps.repos.vrPendingRepo.confirmReplacing({ runId: run.id, rowIds: [row.id], deleteFillIds: [deleteFillId], fills: [{ runId: run.id, ...patch }] }))[0]!
+    return (await deps.repos.vrPendingRepo.confirmReplacing({ runId: run.id, rowIds: [row.id], deleteFillIds: [deleteFillId], fills: [{ runId: run.id, ...patch }], records: [record] }))[0]!
   } catch (e) {
     if (e instanceof VrPendingChangedError) throw new DomainError('vr-pending-changed')
     throw e
   }
 }
 
-/** `seen` is what the owner saw: a row shown unmarked that is marked now (or the reverse) is `vr-pending-changed`, and nothing is written. */
-export function confirmVrPending(run: VrRunRow, id: number, deps: VrPendingDeps, seen?: { marked: boolean }): Promise<number> {
+/**
+ * `seen` is what the owner saw: a row shown unmarked that is marked now (or the reverse) is `vr-pending-changed`, and nothing is written. The decision
+ * of the row's read, built from the fill as booked, and for `keepImage` the keep flag of the screenshot are stored in the same transaction as the
+ * booking, so a refused confirm keeps nothing and records nothing.
+ */
+export function confirmVrPending(run: VrRunRow, id: number, deps: VrPendingDeps, seen?: { marked: boolean }, keepImage = false): Promise<number> {
   return withRunLock(run.id, async () => {
     const fresh = await requireOpenVrRunNow(deps.repos.vrRunRepo, run.id)
     const row = await loadPending(fresh, id, deps)
@@ -69,17 +76,21 @@ export function confirmVrPending(run: VrRunRow, id: number, deps: VrPendingDeps,
     const patch = rowPatch(row, fresh.costPpm)
     const updated = (await loadUpdatedFills(run.id, await sameCapture(run.id, row, deps), deps.repos)).get(row.id)
     await checkNewVrFill(fresh, patch, deps, updated?.id)
-    const fillId = updated === undefined ? await deps.repos.vrPendingRepo.confirm(run.id, id, { runId: run.id, ...patch }) : await confirmReplacing(fresh, row, patch, updated.id, deps)
+    const read = (await deps.repos.captureReadRepo.forPending('vr', [id])).get(id)
+    const record = vrRecordOf(read, row, 'confirmed', patch, keepImage)
+    const fillId = updated === undefined ? await deps.repos.vrPendingRepo.confirm(run.id, id, { runId: run.id, ...patch }, record) : await confirmReplacing(fresh, row, patch, updated.id, record, deps)
     if (fillId === null) throw new DomainError('vr-not-pending')
-    await dropImageIfDone(row.captureId, deps)
+    await dropVrImageIfDone(row.captureId, deps)
     return fillId
   })
 }
 
-export function rejectVrPending(run: VrRunRow, id: number, deps: VrPendingDeps): Promise<void> {
+/** Rejects a waiting row; its read's decision and, for `keepImage`, the keep flag of the screenshot are stored in the same transaction. */
+export function rejectVrPending(run: VrRunRow, id: number, deps: VrPendingDeps, keepImage = false): Promise<void> {
   return withRunLock(run.id, async () => {
     const row = await loadPending(run, id, deps)
-    if (!(await deps.repos.vrPendingRepo.reject(run.id, id))) throw new DomainError('vr-not-pending')
-    await dropImageIfDone(row.captureId, deps)
+    const read = (await deps.repos.captureReadRepo.forPending('vr', [id])).get(id)
+    if (!(await deps.repos.vrPendingRepo.reject(run.id, id, vrRecordOf(read, row, 'rejected', null, keepImage)))) throw new DomainError('vr-not-pending')
+    await dropVrImageIfDone(row.captureId, deps)
   })
 }

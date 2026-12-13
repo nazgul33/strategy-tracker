@@ -3,6 +3,7 @@ import { confirmAllVrPending, confirmVrPending, previewVrConfirmAll } from '../s
 import type { NewVrShown } from '../src/domain/vr/repo-types'
 import { seedCycle, seedFill } from './vr-http-fixture'
 import { setup } from './vr-pending-fixture'
+import { NO_RECORD } from './decision-fakes'
 
 type T = Awaited<ReturnType<typeof setup>>
 
@@ -216,7 +217,7 @@ describe('confirmAllVrPending: a row the newest screenshot showed that this pres
     const t = await setup()
     await seedCycle(t.s, t.id)
     const s1 = await t.seed({ captureId: 7, ...X })
-    await t.s.f.repos.vrPendingRepo.reject(t.id, s1)
+    await t.s.f.repos.vrPendingRepo.reject(t.id, s1, NO_RECORD)
     const typed = await seedFill(t.s, t.id, 'buy', 3, 443_900n, 0, DAY)
     await showed(t, 8, { pendingId: s1 })
     const y = await t.seed({ captureId: 8, shares: 6, price: 430_000n })
@@ -245,7 +246,7 @@ describe('confirmAllVrPending: a row the newest screenshot showed that this pres
     const t = await setup()
     await seedCycle(t.s, t.id)
     const s1 = await t.seed({ captureId: 7, ...X })
-    await t.s.f.repos.vrPendingRepo.reject(t.id, s1)
+    await t.s.f.repos.vrPendingRepo.reject(t.id, s1, NO_RECORD)
     await seedFill(t.s, t.id, 'buy', 3, 443_900n, 0, DAY)
     await seedFill(t.s, t.id, 'buy', 3, 443_900n, 0, DAY)
     await showed(t, 8, { pendingId: s1 })
@@ -258,7 +259,7 @@ describe('confirmAllVrPending: a row the newest screenshot showed that this pres
     const t = await setup()
     await seedCycle(t.s, t.id)
     const s1 = await t.seed({ captureId: 7, ...X })
-    await t.s.f.repos.vrPendingRepo.reject(t.id, s1)
+    await t.s.f.repos.vrPendingRepo.reject(t.id, s1, NO_RECORD)
     const a = await seedFill(t.s, t.id, 'buy', 3, 443_900n, 0, DAY)
     const b = await seedFill(t.s, t.id, 'buy', 3, 443_900n, 0, DAY)
     await showed(t, 8, { fillId: a })
@@ -272,7 +273,7 @@ describe('confirmAllVrPending: a row the newest screenshot showed that this pres
     const t = await setup()
     await seedCycle(t.s, t.id)
     const s1 = await t.seed({ captureId: 7, ...X })
-    await t.s.f.repos.vrPendingRepo.reject(t.id, s1)
+    await t.s.f.repos.vrPendingRepo.reject(t.id, s1, NO_RECORD)
     await seedFill(t.s, t.id, 'buy', 3, 443_800n, 0, DAY)
     await seedFill(t.s, t.id, 'buy', 3, 443_900n, 0, DAY)
     await showed(t, 6, { pendingId: s1 })

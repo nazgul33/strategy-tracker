@@ -100,6 +100,7 @@ stateDiagram-v2
   pending --> confirmed: confirm, or Confirm all
   pending --> rejected: reject
   rejected --> pending: restore (Back to waiting)
+  [*] --> pending: a set-aside fill brought back
   confirmed --> [*]
 ```
 
@@ -107,8 +108,9 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | (none) | `pending` | a kept fill of a screenshot taken in for the run | `ingestVrCapture`, `insertMany` |
 | `pending` | `pending` | `PUT /api/vr/runs/:id/pending/:pid` | `editVrPending` |
-| `pending` | `confirmed` | confirm, or Confirm all, in one transaction with the inserted fill (Confirm all also deletes the replaced fills in it) | `confirmVrPending`, `confirmAllVrPending`, `vrPendingRepo` |
-| `pending` | `rejected` | reject | `rejectVrPending` |
+| `pending` | `confirmed` | confirm, or Confirm all, in one transaction with the inserted fill and the decision of the row's read (Confirm all also deletes the replaced fills in it) | `confirmVrPending`, `confirmAllVrPending`, `vrPendingRepo` |
+| `pending` | `rejected` | reject, in one transaction with the decision of the row's read | `rejectVrPending` |
+| (none) | `pending` | a set-aside read brought back: the row is made from the read, marked as a possible duplicate, and the read becomes its `row` read ([set-aside fills](capture-records.md#set-aside-fills)) | `bringBackSetAside`, `vrPendingRepo` |
 | `rejected` | `pending` | restore, the owner's undo of a mistaken reject: refused on a closed run (`run-closed`); its mark is worked out again | `restoreVrPending`, `vrPendingRepo` |
 
 Flags of a waiting row, not states: `dup_price` set (a possible duplicate: it guards the single confirm, Confirm all books it unless the mark cites another day or an impossible price, [what a mark cites](capture-marks.md#what-a-mark-cites); the list shows the stored mark or a fresh match against the booked fills, [waiting rows](capture-rows.md#waiting-rows)), `date_read` false (no date in the screenshot: Confirm all leaves it) and `dateAfterToday` (worked out at each read: a confirm is refused with `fill-date-in-future` until the date is edited). An edit sets `date_read` true. A closed run takes no edit, confirm, Confirm all or restore (`run-closed`); reject stays allowed. A rejected row stays an entry of the matcher; a confirmed row is not (its fill is). A restored row waits again, holds the next cycle step again and is planned by Confirm all like any waiting row.
@@ -116,15 +118,18 @@ Flags of a waiting row, not states: `dup_price` set (a possible duplicate: it gu
 - Tests: `apps/server/test/vr-pending.test.ts`, `apps/server/test/db-vr-pending.test.ts`
 
 ## A VR screenshot
-A screenshot taken in for a VR run has a `captures` row of the run (status `parsed`) and, while one of its rows waits, an image. Its state is not stored: it is worked out from that `captures` row, from whether the capture has rows of any status (`hasAnyForCapture`, which makes a take-in a duplicate) or waiting rows (`hasPendingForCapture`, which keeps the image) and from whether an image is stored.
+A screenshot taken in for a VR run has a `captures` row of the run (status `parsed`) and, while one of its rows waits or a set-aside read of it is listed or it is kept, an image. Its state is not stored: it is worked out from that `captures` row, from whether the capture has rows of any status (`hasAnyForCapture`, which makes a take-in a duplicate) or waiting rows (`hasPendingForCapture`, which keeps the image), from whether a listed set-aside read or a keep flag holds it and from whether an image is stored.
 
 ```mermaid
 stateDiagram-v2
   [*] --> claimed: first take-in for the run
   claimed --> no_rows: every fill dropped (no image)
+  claimed --> set_aside: every fill dropped, a guess drop set aside (image stored)
+  set_aside --> waiting: a set-aside fill brought back
+  set_aside --> decided: the last set-aside day passes: image deleted
   no_rows --> claimed: the same screenshot again: read again
   claimed --> waiting: rows written, image stored
-  waiting --> decided: the last waiting row confirmed or rejected: image deleted
+  waiting --> decided: the last waiting row confirmed or rejected: image deleted unless kept or a set-aside read is listed
   decided --> waiting: a rejected row restored (no image)
   waiting --> waiting: the same screenshot again: duplicate
   decided --> decided: the same screenshot again: duplicate
@@ -133,14 +138,17 @@ stateDiagram-v2
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
 | (none) | claimed | a screenshot whose hash the run has not seen | `claimCapture` |
-| claimed | no rows | the matcher dropped every fill | `ingestVrCapture` |
+| claimed | no rows | the matcher dropped every fill and none was set aside | `ingestVrCapture` |
+| claimed | set aside | the matcher dropped every fill and a guess drop is a listed set-aside read; the image is stored | `ingestVrCapture`, `storeCaptureImage` |
+| set aside | waiting | a set-aside read of it is brought back | `bringBackSetAside` |
+| set aside | decided | no read of it is listed any more; the image goes at the next start-up sweep or the next decision of its capture | `sweepOrphans`, `dropVrImageIfDone` |
 | no rows | claimed | the same screenshot again (re-read on its `captures` row) | `claimCapture` |
 | claimed | waiting | at least one row written; the image is stored | `ingestVrCapture`, `storeCaptureImage` |
-| waiting | decided | its last waiting row confirmed or rejected; the image is deleted | `dropImageIfDone` |
+| waiting | decided | its last waiting row confirmed or rejected; the image is deleted unless it is kept, a set-aside read of it is listed or it is a marked sample | `dropVrImageIfDone` |
 | decided | waiting | a rejected row of the capture restored: the capture has a waiting row again, but its image was deleted at the decision, so the row has no screenshot link | `restoreVrPending` |
 | waiting or decided | same | the same screenshot again: `duplicate`, nothing written | `claimCapture`, `hasAnyForCapture` |
 
-- Code: `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`), `apps/server/src/domain/vr/pending.ts` (`dropImageIfDone`), `apps/server/src/domain/vr/pending-rejected.ts` (`restoreVrPending`), `apps/server/src/domain/capture-image.ts` (`storeCaptureImage`), `apps/server/src/db/repos-vr.ts` (`hasAnyForCapture`, `hasPendingForCapture`)
+- Code: `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`), `apps/server/src/domain/vr/pending-support.ts` (`dropVrImageIfDone`), `apps/server/src/domain/vr/pending-set-aside.ts` (`bringBackSetAside`), `apps/server/src/domain/vr/pending-rejected.ts` (`restoreVrPending`), `apps/server/src/db/repos-vision.ts` (`sweepOrphans`), `apps/server/src/domain/capture-image.ts` (`storeCaptureImage`), `apps/server/src/db/repos-vr.ts` (`hasAnyForCapture`, `hasPendingForCapture`)
 - Tests: `apps/server/test/vr-capture.test.ts`, `apps/server/test/vr-pending.test.ts`
 
 ## A day notice

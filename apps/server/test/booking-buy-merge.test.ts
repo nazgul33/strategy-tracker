@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { emptyState, applyBuyFill, type ISODate, type RunState } from '@st/core'
 import { parseUsd } from '@st/core/money'
 import { manualFill, confirmPendingFill, type FillBookingDeps } from '../src/domain/booking'
-import { fakeRepos, silentNotifier, NO_SNAPSHOT } from './booking-fakes'
+import { fakeRepos, silentNotifier } from './booking-fakes'
 
 const T: ISODate = '2026-11-24'
 const OLD: ISODate = '2026-11-20'
@@ -20,7 +20,7 @@ async function setup(held: Array<[number, number, ISODate]>, tweak?: (s: RunStat
   tweak?.(s)
   const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'merge', poolCents: 10_000_000, costPpm: 0, initialRunState: { buckets: s.buckets, cashCents: s.cashCents, closed: s.closed, ages: s.ages } })
   const pend = (shares: number, price = '50.00', on: ISODate = T) =>
-    f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares, price: parseUsd(price), fee: null, filledOn: on, status: 'pending', ...NO_SNAPSHOT })
+    f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares, price: parseUsd(price), fee: null, filledOn: on, status: 'pending' })
   const state = () => f.repos.bucketRepo.loadState(runId)
   const status = (id: number) => f._stores.pending.find((p: any) => p.id === id)!.status
   return { f, deps, runId, pend, state, status }

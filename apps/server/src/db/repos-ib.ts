@@ -10,7 +10,6 @@ import { getIbPendingRepo } from './repos-ib-pending'
 import { rebookFills } from './repos-ib-rebook'
 import { getIbSettleRepos, writeClosing } from './repos-ib-settle'
 import { getIbReverseRepo, rewriteReverseChanges } from './repos-ib-reverse'
-import { getIbVisionReviewRepo } from './repos-ib-vision'
 import {
   IbNameTakenError,
   type IbClosing, type IbCorrectionRepo, type IbCycleRepo, type IbDayLogRepo, type IbDayNoticeRepo, type IbFillRepo, type IbHoldRepo,
@@ -283,9 +282,8 @@ export function getIbRepos(db: Db): IbRepos {
 
   const { ibSettledDayRepo, ibSettleRepo } = getIbSettleRepos(db)
   const ibPendingRepo = getIbPendingRepo(db)
-  const ibVisionReviewRepo = getIbVisionReviewRepo(db)
 
   const ibReverseChangeRepo = getIbReverseRepo(db)
 
-  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibSettleRepo, ibDayNoticeRepo, ibPendingRepo, ibVisionReviewRepo, ibReverseChangeRepo }
+  return { ibRunRepo, ibCycleRepo, ibFillRepo, ibCorrectionRepo, ibHoldRepo, ibRefPriceRepo, ibDayLogRepo, ibSettledDayRepo, ibSettleRepo, ibDayNoticeRepo, ibPendingRepo, ibReverseChangeRepo }
 }

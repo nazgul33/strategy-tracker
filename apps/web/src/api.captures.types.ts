@@ -2,7 +2,7 @@
 // Prices and fees are the USD strings the server formats ('180.50'), not myriadths.
 import type { IbPendingLabel } from './api.ib.pending.types';
 
-export interface CapturePendingRowDto { id: number; runId: number; captureId: number | null; side: 'buy' | 'sell'; ticker: string; shares: number; price: string; fee: string | null; filledOn: string; detectedFilledOn: string | null; status: string; needsBucket: boolean; dateAfterToday: boolean; mergeHint: boolean }
+export interface CapturePendingRowDto { id: number; runId: number; captureId: number | null; side: 'buy' | 'sell'; ticker: string; shares: number; price: string; fee: string | null; filledOn: string; dateRead: boolean; status: string; needsBucket: boolean; dateAfterToday: boolean; mergeHint: boolean }
 
 interface CaptureConflictBaseDto { side: 'buy' | 'sell'; ticker: string; shares: number; extractedPrice: string; extractedFee: string | null; filledOn: string; /** Present when the read shows more shares than the cited row: that row's shares. */ grewFrom?: number; /** The order is booked in several fills (their count and total shares): flagged, no correction. */ several?: { count: number; shares: number } }
 
@@ -23,8 +23,8 @@ export interface VrDroppedFillDto {
   kind: 'booked' | 'waiting' | 'rejected';
 }
 
-/** `dropped` counts every fill not added again; `droppedFills` names the heuristic ones and is absent when there are none. */
-export type VrCaptureOutcomeDto = 'duplicate' | { waiting: number; dropped: number; possibleDuplicates: number; droppedFills?: VrDroppedFillDto[] };
+/** `dropped` counts every fill not added again; `droppedFills` names the heuristic ones and is absent when there are none; `setAside` counts the guess drops stored as listed set-aside reads (absent when none). */
+export type VrCaptureOutcomeDto = 'duplicate' | { waiting: number; dropped: number; possibleDuplicates: number; droppedFills?: VrDroppedFillDto[]; setAside?: number };
 
 /** IB take-in (apps/server/src/domain/ib/capture.ts): the VR counts plus how many of the waiting rows carry each label. */
 export type IbCaptureOutcomeDto =
@@ -44,6 +44,7 @@ export type CaptureEventDto =
   | { type: 'bad-extract'; reason: 'http' | 'unparseable' | 'incompatible'; detail: string; vision: VisionInUseDto }
   | { type: 'bad-extract'; reason: 'empty'; detail: string }
   | { type: 'run-closed'; runId: number; ticker: string }
+  | { type: 'not-checked' }
   | { type: 'pin-nomatch'; runId: number; ticker: string }
   | { type: 'pin-skipped'; runId: number; tickers: string[] }
   | { type: 'no-run'; ticker: string; strategy: CaptureStrategyDto }

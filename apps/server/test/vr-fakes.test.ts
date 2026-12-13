@@ -2,6 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import type { NewVrFill, NewVrPending } from '../src/domain/vr/repo-types'
 import { makeChoiceFakes } from './capture-choice-fakes'
 import { makeVrFakes } from './vr-fakes'
+import { NO_RECORD, noRecords } from './decision-fakes'
 
 const pendingRow = (runId: number, over: Partial<NewVrPending> = {}): NewVrPending =>
   ({ runId, captureId: 1, side: 'buy', shares: 3, price: 451_500n, fee: null, filledOn: '2026-11-03', dateRead: true, dupPrice: null, orderPrice: null, ...over })
@@ -13,8 +14,8 @@ describe('fake vrPendingRepo.confirm behaves like the real one', () => {
     const f = makeVrFakes()
     const [id] = await f.repos.vrPendingRepo.insertMany([pendingRow(7)])
     const results = await Promise.all([
-      f.repos.vrPendingRepo.confirm(7, id!, fillFor(7)),
-      f.repos.vrPendingRepo.confirm(7, id!, fillFor(7)),
+      f.repos.vrPendingRepo.confirm(7, id!, fillFor(7), NO_RECORD),
+      f.repos.vrPendingRepo.confirm(7, id!, fillFor(7), NO_RECORD),
     ])
     expect(results.filter((r) => r === null)).toHaveLength(1)
     expect(results.filter((r) => typeof r === 'number')).toHaveLength(1)
@@ -26,7 +27,7 @@ describe('fake vrPendingRepo.confirm behaves like the real one', () => {
     const f = makeVrFakes()
     const [id] = await f.repos.vrPendingRepo.insertMany([pendingRow(7)])
     f.repos.vrFillRepo.insert = async () => { throw new Error('insert failed') }
-    await expect(f.repos.vrPendingRepo.confirm(7, id!, fillFor(7))).rejects.toThrow('insert failed')
+    await expect(f.repos.vrPendingRepo.confirm(7, id!, fillFor(7), NO_RECORD)).rejects.toThrow('insert failed')
     expect((await f.repos.vrPendingRepo.get(7, id!))!.status).toBe('pending')
     expect(f.fills).toHaveLength(0)
   })
@@ -38,10 +39,10 @@ describe('fake vrPendingRepo.confirm behaves like the real one', () => {
     const held = new Promise<void>((resolve) => { release = resolve })
     const realInsert = f.repos.vrFillRepo.insert
     f.repos.vrFillRepo.insert = async (fill) => { await held; return realInsert(fill) }
-    const confirming = f.repos.vrPendingRepo.confirm(7, id!, fillFor(7))
+    const confirming = f.repos.vrPendingRepo.confirm(7, id!, fillFor(7), NO_RECORD)
     expect((await f.repos.vrPendingRepo.get(7, id!))!.status).toBe('pending')
     expect(await f.repos.vrPendingRepo.listForRun(7, 'pending')).toHaveLength(1)
-    expect(await f.repos.vrPendingRepo.confirm(7, id!, fillFor(7))).toBeNull()
+    expect(await f.repos.vrPendingRepo.confirm(7, id!, fillFor(7), NO_RECORD)).toBeNull()
     release()
     expect(typeof (await confirming)).toBe('number')
     expect((await f.repos.vrPendingRepo.get(7, id!))!.status).toBe('confirmed')
@@ -51,7 +52,7 @@ describe('fake vrPendingRepo.confirm behaves like the real one', () => {
   test('a fill for another run throws before anything is written', async () => {
     const f = makeVrFakes()
     const [id] = await f.repos.vrPendingRepo.insertMany([pendingRow(7)])
-    await expect(f.repos.vrPendingRepo.confirm(7, id!, fillFor(8))).rejects.toThrow('fill.runId')
+    await expect(f.repos.vrPendingRepo.confirm(7, id!, fillFor(8), NO_RECORD)).rejects.toThrow('fill.runId')
     expect((await f.repos.vrPendingRepo.get(7, id!))!.status).toBe('pending')
     expect(f.fills).toHaveLength(0)
   })
@@ -61,8 +62,8 @@ describe('fake hasAnyForCapture', () => {
   test('true for a row in any status, false for a capture without one', async () => {
     const f = makeVrFakes()
     const [, b, c] = await f.repos.vrPendingRepo.insertMany([pendingRow(7, { captureId: 1 }), pendingRow(7, { captureId: 2 }), pendingRow(7, { captureId: 3 })])
-    await f.repos.vrPendingRepo.reject(7, b!)
-    await f.repos.vrPendingRepo.confirm(7, c!, fillFor(7))
+    await f.repos.vrPendingRepo.reject(7, b!, NO_RECORD)
+    await f.repos.vrPendingRepo.confirm(7, c!, fillFor(7), NO_RECORD)
     expect(await Promise.all([1, 2, 3, 4].map((id) => f.repos.vrPendingRepo.hasAnyForCapture(id)))).toEqual([true, true, true, false])
   })
 })
@@ -78,7 +79,7 @@ describe('fake ids are never handed out again, as the database\'s auto-increment
     expect(await f.repos.vrCashRepo.insert({ runId: 7, kind: 'deposit', amountCents: 100, movedOn: '2026-11-03', note: null, cycleId: null })).toBe(move + 1)
     const [row] = await f.repos.vrPendingRepo.insertMany([pendingRow(7)])
     const last = Math.max(...f.fills.map((x) => x.id))
-    await f.repos.vrPendingRepo.confirmReplacing({ runId: 7, rowIds: [row!], deleteFillIds: [last], fills: [fillFor(7)] })
+    await f.repos.vrPendingRepo.confirmReplacing({ runId: 7, rowIds: [row!], deleteFillIds: [last], fills: [fillFor(7)], records: noRecords([row!]) })
     expect(f.fills.map((x) => x.id)).toEqual([last + 1])
   })
 })
@@ -91,7 +92,7 @@ describe('fake identity columns and shown records', () => {
     const [a, b] = await f.repos.vrPendingRepo.insertMany([pendingRow(7, identity), pendingRow(7)])
     expect(await f.repos.vrPendingRepo.get(7, a!)).toMatchObject(identity)
     expect(await f.repos.vrPendingRepo.get(7, b!)).toMatchObject({ orderType: null, orderedShares: null, orderTime: null })
-    const booked = (await f.repos.vrPendingRepo.confirm(7, a!, fillFor(7, identity)))!
+    const booked = (await f.repos.vrPendingRepo.confirm(7, a!, fillFor(7, identity), NO_RECORD))!
     expect(await f.repos.vrFillRepo.get(7, booked)).toMatchObject(identity)
     const plain = await f.repos.vrFillRepo.insert(fillFor(7))
     expect(await f.repos.vrFillRepo.get(7, plain)).toMatchObject({ orderType: null, orderedShares: null, orderTime: null })
@@ -208,5 +209,16 @@ describe('fake captureChoiceRepo', () => {
     const second = await c.captureChoiceRepo.park(q())
     expect(second).not.toBe(first)
     expect(await c.captureChoiceRepo.get(first)).toBeNull()
+  })
+})
+
+describe('fake vrPendingRepo.confirmReplacing checks its records like the real one', () => {
+  test('records that do not match the rows are refused before anything is written', async () => {
+    const f = makeVrFakes()
+    const [a, b] = await f.repos.vrPendingRepo.insertMany([pendingRow(7), pendingRow(7)])
+    const none = { decision: null, keepCaptureId: null }
+    await expect(f.repos.vrPendingRepo.confirmReplacing({ runId: 7, rowIds: [a!, b!], deleteFillIds: [], fills: [fillFor(7), fillFor(7)], records: [none] })).rejects.toThrow('records')
+    expect(f.fills).toEqual([])
+    expect(f.pending.map((p) => p.status)).toEqual(['pending', 'pending'])
   })
 })

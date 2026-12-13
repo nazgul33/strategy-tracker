@@ -3,6 +3,7 @@ import { feeCents } from '@st/core/money'
 import type { NewVrPending } from '../src/domain/vr/repo-types'
 import { createRun, json } from './http-fakes'
 import { newVrRun, seedCycle, seedFill, vrSetup } from './vr-http-fixture'
+import { NO_RECORD } from './decision-fakes'
 
 const NOT_FOUND = { status: 404, body: { error: 'not found' } }
 const NOT_PENDING = { status: 409, body: { error: 'vr-not-pending' } }
@@ -44,10 +45,10 @@ describe('GET /api/vr/runs/:id/pending', () => {
     const res = await s.req('GET', s.base)
     expect(res.status).toBe(200)
     expect(res.body.map((r: { id: number }) => r.id)).toEqual([early, late])
-    expect(Object.keys(res.body[0]).sort()).toEqual(['captureId', 'createdAt', 'dateAfterToday', 'dateRead', 'dupOf', 'dupPrice', 'fee', 'filledOn', 'hasImage', 'id', 'orderPrice', 'price', 'shares', 'side', 'updatesFill'])
+    expect(Object.keys(res.body[0]).sort()).toEqual(['captureId', 'createdAt', 'dateAfterToday', 'dateRead', 'dupOf', 'dupPrice', 'edited', 'fee', 'filledOn', 'hasImage', 'id', 'imageKept', 'orderPrice', 'price', 'shares', 'side', 'updatesFill'])
     expect(res.body[0]).toEqual({
       id: early, captureId: 8, side: 'buy', shares: 10, price: '451500', fee: 32, filledOn: '2026-11-02', dateRead: true, dateAfterToday: false,
-      dupPrice: null, dupOf: null, orderPrice: null, hasImage: false, updatesFill: null, createdAt: expect.any(String),
+      dupPrice: null, dupOf: null, orderPrice: null, hasImage: false, imageKept: false, edited: false, updatesFill: null, createdAt: expect.any(String),
     })
     expect(res.body[1]).toMatchObject({ id: late, dateAfterToday: true, hasImage: true, dupPrice: '443900', orderPrice: '443900', fee: null })
   })
@@ -159,7 +160,7 @@ describe('GET /api/vr/runs/:id/pending/rejected and POST .../:pid/restore', () =
     }
     const other = await newVrRun(s, { name: 'other' })
     const [foreign] = await s.f.repos.vrPendingRepo.insertMany([{ runId: other, captureId: 9, side: 'buy', shares: 1, price: 10_000n, fee: 0, filledOn: '2026-11-09', dateRead: true, dupPrice: null, orderPrice: null }])
-    await s.f.repos.vrPendingRepo.reject(other, foreign!)
+    await s.f.repos.vrPendingRepo.reject(other, foreign!, NO_RECORD)
     expect(await s.req('POST', `${s.base}/${foreign}/restore`)).toEqual(NOT_FOUND)
     expect((await s.f.repos.vrPendingRepo.get(other, foreign!))!.status).toBe('rejected')
     for (const [method, path] of [['GET', `${s.base}/rejected`], ['POST', `${s.base}/1/restore`]] as const) {

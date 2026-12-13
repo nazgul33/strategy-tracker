@@ -48,31 +48,25 @@ describe('capture image storage at ingest', () => {
     expect(f._stores.captureImages.length).toBe(0)
   })
 
-  test('ingestCapture freezes the detected snapshot on each pending row', async () => {
+  test('ingestCapture says which dates were read and gives the rest the booking day', async () => {
     const { f, deps, runId } = await setup()
     const ext: ExtractResult = { ok: true, fills: [
       { side: 'buy', ticker: 'AAPL', shares: 5, price: '10.00', date: '2026-11-04' },
       { side: 'buy', ticker: 'AAPL', shares: 2, price: '9.00' },
     ] }
-    await ingestCapture(runId, PNG, ext, deps)
-    const [a, b] = f._stores.pending
-    expect(a!.detectedSide).toBe('buy')
-    expect(a!.detectedShares).toBe(5)
-    expect(a!.detectedPrice).toBe(parseUsd('10.00'))
-    expect(a!.detectedFilledOn).toBe('2026-11-04')
-    expect(a!.detectedAt).toBe(TODAY)
-    expect(b!.filledOn).toBe(TODAY)
-    expect(b!.detectedFilledOn).toBeNull()
+    const out = await ingestCapture(runId, PNG, ext, deps) as { pending: PendingFillRow[] }
+    expect(out.pending.map((p) => [p.filledOn, p.dateRead])).toEqual([['2026-11-04', true], [TODAY, false]])
+    expect(f._stores.pending.map((p) => [p.shares, p.price, p.filledOn])).toEqual([[5, parseUsd('10.00'), '2026-11-04'], [2, parseUsd('9.00'), TODAY]])
   })
 
-  test('ingestCapture snapshots a missing fee as null and a present fee as cents', async () => {
+  test('ingestCapture stores a missing fee as null and a present fee as cents', async () => {
     const { f, deps, runId } = await setup()
     const ext: ExtractResult = { ok: true, fills: [
       { side: 'buy', ticker: 'AAPL', shares: 5, price: '10.00', fee: '0.21' },
       { side: 'buy', ticker: 'AAPL', shares: 2, price: '9.00' },
     ] }
     await ingestCapture(runId, PNG, ext, deps)
-    expect(f._stores.pending.map((p: any) => p.detectedFee)).toEqual([21, null])
+    expect(f._stores.pending.map((p) => p.fee)).toEqual([21, null])
   })
 
   test('an image over the cap books its fills and stores no bytes', async () => {

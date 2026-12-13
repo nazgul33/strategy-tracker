@@ -6,7 +6,9 @@ import type { PoolBucketRepo } from '../domain/pool-edit'
 import type { OHLCBar } from '@st/market-data'
 import type { BarSize } from '@st/market-data/intraday'
 import type { CollectOutcome, CollectRange } from '../market/price-bars'
-import type { CaptureImageListing } from '../db/repos-vision'
+import type { CaptureReadRepo, VisionCallRepo, VisionDecisionRepo } from '../domain/vision-records-types'
+import type { VisionSummaryRepo } from '../domain/vision-summary'
+import type { VisionSampleRepo } from '../domain/vision-samples'
 import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, PriceBarRepo, PriceSplitPendingRepo, PriceSplitRepo, RunRepo, RunSplitRepo, SplitCalendarRepo } from '../domain/repo-types'
 import type { IbRepos } from '../domain/ib/repo-types'
 import type { SharedRunRepo, VrRepos } from '../domain/vr/repo-types'
@@ -50,9 +52,12 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
   captureImageRepo: RepoSurface['captureImageRepo'] & {
     existingIds(captureIds: number[]): Promise<Set<number>>
     keptIds(captureIds: number[]): Promise<Set<number>>
-    /** Kept captures that have an IB record, newest first. */
-    listKeptIb(limit: number): Promise<CaptureImageListing[]>
   }
+  captureReadRepo: CaptureReadRepo
+  visionCallRepo: VisionCallRepo
+  visionDecisionRepo: VisionDecisionRepo
+  visionSummaryRepo: VisionSummaryRepo
+  visionSampleRepo: VisionSampleRepo
   simRepo: SimRepoSurface
   ibSimRepo: IbSimRepo
   captureChoiceRepo: CaptureChoiceRepo
@@ -102,6 +107,8 @@ import { settingsRouter } from './routes/settings'
 import { notificationsRouter } from './routes/notifications'
 import { simRouter } from './routes/sim'
 import { visionReviewRouter } from './routes/vision-review'
+import { visionReviewsRouter } from './routes/vision-reviews'
+import { visionSamplesRouter } from './routes/vision-samples'
 import { capturesRouter } from './routes/captures'
 import { vrRouter } from './routes/vr'
 import { dashboardRouter } from './routes/dashboard'
@@ -138,6 +145,8 @@ export function createApp(deps: HttpDeps): Hono {
   app.route('/api', orderCancelRouter(deps))
   app.route('/api', pendingRouter(deps))
   app.route('/api', visionReviewRouter(deps))
+  app.route('/api', visionReviewsRouter(deps))
+  app.route('/api', visionSamplesRouter(deps))
   app.route('/api', correctionsRouter(deps))
   app.route('/api', settingsRouter(deps))
   app.route('/api', notificationsRouter(deps))

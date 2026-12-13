@@ -206,15 +206,6 @@ describe('auto fee popup', () => {
     expect(calls[0]!.body).toEqual({ overrides: { feeCents: null }, keepImage: true });
   });
 
-  it('a kept image the server could not archive is reported after the popup path too', async () => {
-    await renderWithConfirmCalls(ROW, { ok: true, archived: false });
-    await type('Fee', '');
-    await pressButton('Confirm');
-    await pressButton('Use auto fee');
-    await pressButton('Keep for review');
-    expect(container.textContent).toContain('its review record could not be saved');
-  });
-
   it('Compare, clear the fee, Done, then Confirm still meets the popup', async () => {
     const calls = await renderWithConfirmCalls(ROW);
     await pressButton('Compare');

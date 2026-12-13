@@ -5,6 +5,7 @@ import { loadIbParts, type IbParts } from '../src/domain/ib/load'
 import { orderDto } from '../src/domain/ib/order-wire'
 import type { IbCycleRow, IbSettledHow, NewIbPending } from '../src/domain/ib/repo-types'
 import type { IbAssumedSplitView, IbSplitMismatchView } from '../src/domain/ib/split-views'
+import type { ReadDraft } from '../src/domain/vision-records-types'
 import { makeFakes } from './http-fakes'
 
 type Fakes = ReturnType<typeof makeFakes>
@@ -48,10 +49,16 @@ export function assumedKit(f: Fakes, runId: number, ticker = A_TICKER) {
     f.repos.ibFillRepo.insert({ runId, side, shares, price, fee, filledOn, source: 'manual', orderKind, orderPrice: null })
   const mark = (day: string, how: IbSettledHow = 'manual') => f.repos.ibSettledDayRepo.mark(runId, day, how)
   const partsAt = async (orderDay: string): Promise<IbParts> => loadIbParts((await f.repos.ibRunRepo.get(runId))!, f.repos, orderDay)
-  /** A waiting screenshot row (a 12-share buy on `A_DAY` of capture 7 unless `over` says otherwise), with the screenshot of its capture stored unless `image` is false: the row id. */
+  let nextPosition = 0
+  /** A waiting screenshot row (a 12-share buy on `A_DAY` of capture 7 unless `over` says otherwise) and its read, with the screenshot of its capture stored unless `image` is false: the row id. */
   const pending = async (over: Partial<NewIbPending> = {}, image = true): Promise<number> => {
     const row: NewIbPending = { runId, captureId: 7, side: 'buy', shares: 12, price: 310_200n, fee: null, filledOn: A_DAY, dateRead: true, dupPrice: null, orderPrice: null, ...over }
-    const [id] = await f.repos.ibPendingRepo.insertMany([row])
+    // The read of the row, as the intake writes it: what the screenshot said, before the owner changes anything.
+    const read: ReadDraft = {
+      visionCallId: 1, captureId: row.captureId, position: nextPosition++, side: row.side, ticker, shares: row.shares, price: row.price, fee: row.fee, filledOn: row.dateRead ? row.filledOn : null,
+      orderType: null, orderPrice: row.orderPrice, orderPriceRead: row.orderPrice !== null, orderedShares: null, orderTime: null, disposition: 'row', correctionId: null, cites: null, setAsideUntil: null,
+    }
+    const [id] = await f.repos.ibPendingRepo.insertMany([row], { ofRows: [read], others: [] })
     if (image) await f.repos.captureImageRepo.insertIgnore({ captureId: row.captureId, mime: 'image/png', bytes: Buffer.from('x'), byteLen: 1 })
     return id!
   }
