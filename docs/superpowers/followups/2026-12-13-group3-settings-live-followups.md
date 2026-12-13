@@ -45,3 +45,8 @@ Decisions and rulings: `docs/superpowers/decisions/2026-12-13-group3-settings-li
 | Telegram `capture-vision-setup-advice` | This is a vision setup problem, not the screenshot. | 스크린샷 문제가 아니라 비전 설정 문제입니다. |
 | Telegram `capture-vision-incompatible-advice` | Make sure the configured vision API is OpenAI-compatible. | 설정된 비전 API가 OpenAI 호환인지 확인하세요. |
 | Telegram `vision-not-configured` | Vision is not set up — nothing was read. Set the vision URL and model on the Settings page, then send the screenshot again. | 비전이 설정되지 않아 아무것도 읽지 않았습니다. 설정 페이지에서 비전 URL과 모델을 입력한 뒤 스크린샷을 다시 보내 주세요. |
+
+## From the whole-branch review
+
+- `HttpDeps.defaultSettings.digestLang` and `HttpDeps.live` are two sources for one value: production wires both to `live.lang` (pinned in `apps/server/test/main-boot-order.test.ts`), but `apps/server/test/http-fakes.ts`, `scripts/e2e-harness.ts` and `scripts/demo-seed.ts` pass a constant `'en'`. Suggested: derive the HTTP routes' language from `deps.live.lang` and drop `defaultSettings.digestLang`.
+- With no vision URL or model, an un-pinned Telegram photo is first asked the strategy question and only then answered `vision-not-configured` (the photo is not kept). Suggested: check `getVision()` before asking, or say in the line that the screenshot was not kept.

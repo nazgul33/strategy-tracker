@@ -153,8 +153,9 @@ allowed chat list is empty, so no Telegram message is sent at all. Every notice 
 nudge, order-cancel and booking) is then only recorded (chat `web`) and listed under **System
 notices** on the MR runs page; per-run ones also appear in the run's Notifications tab. The web UI
 stays fully usable. To turn it on, set
-`TELEGRAM_BOT_TOKEN` + `TELEGRAM_ALLOWED_CHAT_IDS` (plus `VISION_BASE_URL` / `VISION_MODEL` for
-fill extraction; the key may come from `VISION_API_KEY` or the web Settings page, which wins).
+`TELEGRAM_BOT_TOKEN` + `TELEGRAM_ALLOWED_CHAT_IDS`. Fill extraction also needs a vision URL and model,
+from `VISION_BASE_URL` / `VISION_MODEL` or the web Settings page (a saved value wins), and optionally a
+key (`VISION_API_KEY` or the Settings page); without a URL and model a screenshot is answered "vision not configured".
 Restart — `main.ts` starts a long-polling bot (no inbound endpoint needed).
 
 Only chat IDs on the allowlist get any response (`packages/telegram/src/bot.ts`). The bot is for a
