@@ -35,7 +35,18 @@ export interface VrExisting {
   // A booked fill's origin: a typed fill ('manual') without an order price cannot tell which rung a screenshot fill is; unset reads as typed.
   source?: 'manual' | 'capture'
 }
-export interface VrMatch { rows: { fill: RawFill; dupPrice: bigint | null }[]; dropped: number }
+/** What a mark cites: a booked, waiting or rejected entry, another fill of the same screenshot (twin), an entry of another day (near-day) or the fill's own price beyond its order price (impossible). */
+export type VrMarkKind = 'booked' | 'waiting' | 'rejected' | 'twin' | 'near-day' | 'impossible'
+
+/** A duplicate mark: the price it shows and what it cites (the cited entry's day, shares and known order price; an impossible price cites the fill itself). */
+export interface VrMark { kind: VrMarkKind; price: bigint; on: ISODate; shares: number; orderPrice: bigint | null }
+
+export interface VrMatch {
+  rows: { fill: RawFill; dupPrice: bigint | null; mark: VrMark | null }[]
+  dropped: number
+  /** The fills dropped, each with the entry it used. */
+  drops: { fill: RawFill; entry: VrExisting }[]
+}
 
 /** An order price that is present and not zero (a market order shows 0); anything else is unknown. */
 export function knownOrderPrice(v: string | bigint | null | undefined): bigint | null {
@@ -54,6 +65,9 @@ export function isMarketOrderPrice(v: string | null | undefined): boolean {
   try { return parseUsd(v) === 0n } catch { return false }
 }
 
+/** The mark that cites an entry: its price, day, shares and known order price. */
+export const markOf = (e: VrExisting, kind: VrMarkKind = e.kind): VrMark => ({ kind, price: e.price, on: e.filledOn, shares: e.shares, orderPrice: knownOrderPrice(e.orderPrice) })
+
 export const MARK_TRADING_DAYS = 5
 
 /** The trading days after `from` up to and including `to` (either order), the day itself excluded; null past a window that cannot hold the limit. */
@@ -70,20 +84,20 @@ export function tradingDaysApart(a: ISODate, b: ISODate): number | null {
 interface Entry extends VrExisting { used: boolean; src: VrExisting }
 interface Incoming {
   fill: RawFill; index: number; side: 'buy' | 'sell'; shares: number; price: bigint; date: ISODate; op: bigint | null; market: boolean
-  out: 'drop' | bigint | null | undefined; by?: VrExisting
+  out: 'drop' | VrMark | null | undefined; by?: VrExisting
 }
 
 export const KIND_ORDER = { booked: 0, waiting: 1, rejected: 2 } as const
 
 /** What `matchVrFillsUsing` answers: the kept rows (with the index of the incoming fill) and the dropped fills with the entry each used. */
 export interface VrMatchUsing {
-  rows: { fill: RawFill; dupPrice: bigint | null; index: number }[]
+  rows: { fill: RawFill; dupPrice: bigint | null; mark: VrMark | null; index: number }[]
   drops: { fill: RawFill; index: number; entry: VrExisting }[]
 }
 
 export function matchVrFills(existing: readonly VrExisting[], incoming: readonly RawFill[], today: ISODate): VrMatch {
   const m = matchVrFillsUsing(existing, incoming, today)
-  return { rows: m.rows.map(({ fill, dupPrice }) => ({ fill, dupPrice })), dropped: m.drops.length }
+  return { rows: m.rows.map(({ fill, dupPrice, mark }) => ({ fill, dupPrice, mark })), dropped: m.drops.length, drops: m.drops.map(({ fill, entry }) => ({ fill, entry })) }
 }
 
 /** `noDrop(fill, entry)` true: the fill may be marked against the entry but never dropped against it (two different orders). */
@@ -153,10 +167,12 @@ export function matchVrFillsUsing(existing: readonly VrExisting[], incoming: rea
   const impossible = (x: Incoming) => x.op !== null && (x.side === 'buy' ? x.price > x.op : x.price < x.op)
   for (const x of all) {
     if (x.out !== undefined) continue
-    const cite = entries.find((e) => markA(x, e)) ?? entries.find((e) => markB(x, e)) ?? entries.find((e) => markNear(x, e))
+    const near = entries.find((e) => markNear(x, e))
+    const cite = entries.find((e) => markA(x, e)) ?? entries.find((e) => markB(x, e)) ?? near
       ?? entries.find((e) => markC(x, e)) ?? entries.find((e) => markCPrime(x, e)) ?? entries.find((e) => markD(x, e))
       ?? entries.find((e) => markTyped(x, e))
-    x.out = cite ? cite.price : impossible(x) ? x.price : null
+    x.out = cite ? markOf(cite, cite === near ? 'near-day' : cite.kind)
+      : impossible(x) ? { kind: 'impossible', price: x.price, on: x.date, shares: x.shares, orderPrice: x.op } : null
   }
 
   // Twins: the first of each group (canonical order) stays as it is; the others, if still unmarked, cite it.
@@ -166,11 +182,14 @@ export function matchVrFillsUsing(existing: readonly VrExisting[], incoming: rea
     const group = JSON.stringify([x.side, x.date, x.op.toString()])
     const leader = leaders.get(group)
     if (leader === undefined) leaders.set(group, x)
-    else if (x.out === null) x.out = leader.price
+    else if (x.out === null) x.out = { kind: 'twin', price: leader.price, on: leader.date, shares: leader.shares, orderPrice: leader.op }
   }
 
   return {
-    rows: all.filter((x) => x.out !== 'drop').map((x) => ({ fill: x.fill, dupPrice: x.out as bigint | null, index: x.index })),
+    rows: all.filter((x) => x.out !== 'drop').map((x) => {
+      const mark = x.out as VrMark | null
+      return { fill: x.fill, dupPrice: mark?.price ?? null, mark, index: x.index }
+    }),
     drops: all.filter((x) => x.out === 'drop').map((x) => ({ fill: x.fill, index: x.index, entry: x.by! })),
   }
 }

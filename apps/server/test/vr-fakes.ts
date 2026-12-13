@@ -124,7 +124,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
   const findPending = (runId: number, id: number) => pending.find((p) => p.id === id && p.runId === runId && p.status === 'pending' && !confirming.has(p.id))
   const insertRows = (rows: NewVrPending[]) => rows.map((r) => {
     const id = nextPendingId(pending)
-    pending.push({ ...r, orderType: r.orderType ?? null, orderedShares: r.orderedShares ?? null, orderTime: r.orderTime ?? null, id, status: 'pending', createdAt: FAKE_CREATED_AT })
+    pending.push({ ...r, dupKind: r.dupKind ?? null, dupOn: r.dupOn ?? null, dupShares: r.dupShares ?? null, dupOrderPrice: r.dupOrderPrice ?? null, orderType: r.orderType ?? null, orderedShares: r.orderedShares ?? null, orderTime: r.orderTime ?? null, id, status: 'pending', createdAt: FAKE_CREATED_AT })
     return id
   })
   const vrPendingRepo = {
@@ -149,6 +149,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[] } = {}) {
       Object.assign(r, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn })
       if (p.orderPrice !== undefined) r.orderPrice = p.orderPrice
       if (p.dateRead !== undefined) r.dateRead = p.dateRead
+      if (p.dupPrice !== undefined) Object.assign(r, { dupPrice: p.dupPrice, dupKind: p.dupKind ?? null, dupOn: p.dupOn ?? null, dupShares: p.dupShares ?? null, dupOrderPrice: p.dupOrderPrice ?? null })
       return true
     },
     async confirm(runId: number, id: number, fill: NewVrFill) {

@@ -53,7 +53,7 @@ describe('the marks the list shows', () => {
 
 describe('vrShownMarks', () => {
   const pending = (over: Partial<VrPendingRow> = {}): VrPendingRow => ({
-    id: 1, runId: 5, captureId: 7, side: 'buy', shares: 10, price: 451_500n, fee: null, filledOn: '2026-11-09', dateRead: true, dupPrice: null, orderPrice: null,
+    id: 1, runId: 5, captureId: 7, side: 'buy', shares: 10, price: 451_500n, fee: null, filledOn: '2026-11-09', dateRead: true, dupPrice: null, dupKind: null, dupOn: null, dupShares: null, dupOrderPrice: null, orderPrice: null,
     orderType: null, orderedShares: null, orderTime: null, status: 'pending', createdAt: '2026-11-10 00:00:00', ...over,
   })
   const booked = (id: number, over: Partial<VrFillRow> = {}): VrFillRow =>
@@ -61,32 +61,32 @@ describe('vrShownMarks', () => {
 
   test('a row the matcher would drop shows its own price; one with no booked entry shows null', () => {
     const marks = vrShownMarks([pending({ id: 1 }), pending({ id: 2, shares: 99, price: 400_000n })], [booked(1)], [], '2026-11-10')
-    expect(marks.get(1)).toBe(451_500n)
-    expect(marks.get(2)).toBeNull()
+    expect(marks.get(1)?.price).toBe(451_500n)
+    expect(marks.get(2) ?? null).toBeNull()
   })
 
   test('the same price and other shares as a booked fill is marked with its price (mark C-prime)', () => {
-    expect(vrShownMarks([pending({ id: 2, shares: 99 })], [booked(1)], [], '2026-11-10').get(2)).toBe(451_500n)
+    expect(vrShownMarks([pending({ id: 2, shares: 99 })], [booked(1)], [], '2026-11-10').get(2)?.price).toBe(451_500n)
   })
 
   test('each confirmed row of the same capture excludes at most one booked fill', () => {
     const confirmed = pending({ id: 9, status: 'confirmed' })
     const twoBooked = vrShownMarks([pending()], [booked(1), booked(2)], [confirmed], '2026-11-10')
-    expect(twoBooked.get(1)).toBe(451_500n)
+    expect(twoBooked.get(1)?.price).toBe(451_500n)
     const oneBooked = vrShownMarks([pending()], [booked(1)], [confirmed], '2026-11-10')
-    expect(oneBooked.get(1)).toBeNull()
+    expect(oneBooked.get(1) ?? null).toBeNull()
   })
 
   test('a confirmed row of another capture excludes nothing', () => {
     const confirmed = pending({ id: 9, status: 'confirmed', captureId: 8 })
-    expect(vrShownMarks([pending()], [booked(1)], [confirmed], '2026-11-10').get(1)).toBe(451_500n)
+    expect(vrShownMarks([pending()], [booked(1)], [confirmed], '2026-11-10').get(1)?.price).toBe(451_500n)
   })
 })
 
 describe('withoutConfirmed: identified confirmed rows find their fill by identity first', () => {
   const ID = { orderType: '매수', orderedShares: 10, orderTime: '09:31:00', orderPrice: 452_000n }
   const row = (id: number, over: Partial<VrPendingRow> = {}): VrPendingRow => ({
-    id, runId: 5, captureId: 7, side: 'buy', shares: 4, price: 451_500n, fee: null, filledOn: '2026-11-09', dateRead: true, dupPrice: null,
+    id, runId: 5, captureId: 7, side: 'buy', shares: 4, price: 451_500n, fee: null, filledOn: '2026-11-09', dateRead: true, dupPrice: null, dupKind: null, dupOn: null, dupShares: null, dupOrderPrice: null,
     orderPrice: null, orderType: null, orderedShares: null, orderTime: null, status: 'confirmed', createdAt: '2026-11-10 00:00:00', ...over,
   })
   const fill = (id: number, over: Partial<VrFillRow> = {}): VrFillRow =>

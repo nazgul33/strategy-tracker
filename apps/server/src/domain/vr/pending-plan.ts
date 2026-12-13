@@ -1,4 +1,5 @@
 import type { ISODate } from '@st/core'
+import { entryIdentity } from './capture-identity'
 import { withoutConfirmed, withoutShownRows } from './pending-dups'
 import type { VrCycleRow, VrFillRow, VrPendingRow, VrRunRow, VrShownRow } from './repo-types'
 
@@ -12,15 +13,34 @@ export interface VrConfirmAllPlan {
   skippedSuperseded: number
   /** Rows dated after today. */
   skippedFuture: number
+  /** Rows whose mark cites another day or an impossible price (`marked` of the call), and rows that are exact copies of another row of their screenshot: left waiting. */
+  skippedMarked: number
 }
 
 const key = (day: ISODate, side: string) => `${day}|${side}`
+/** The ids of the waiting rows that copy another row of their capture (one full identity, executed shares and price): all but the one kept, the one with a fee read, then the lowest fee, then the lowest id. */
+function copiesAmong(rows: readonly VrPendingRow[]): Set<number> {
+  const groups = new Map<string, VrPendingRow[]>()
+  for (const r of rows) {
+    const id = entryIdentity({ kind: 'waiting', ...r })
+    if (id === null) continue
+    const k = JSON.stringify([r.captureId, id, r.shares, r.price.toString()])
+    groups.set(k, [...(groups.get(k) ?? []), r])
+  }
+  const out = new Set<number>()
+  for (const g of groups.values()) {
+    const sorted = [...g].sort((a, b) => (a.fee === b.fee ? a.id - b.id : a.fee === null ? 1 : b.fee === null ? -1 : a.fee - b.fee))
+    sorted.slice(1).forEach((r) => out.add(r.id))
+  }
+  return out
+}
+
 const byDateThenId = (a: VrPendingRow, b: VrPendingRow) => (a.filledOn < b.filledOn ? -1 : a.filledOn > b.filledOn ? 1 : 0) || a.id - b.id
 
 /**
  * What Confirm all does, from the run's rows (any status), the booked fills and the shown records (pure). A waiting row is in scope when its date
  * was read, is on or after the current cycle's start (any date with no cycle yet) and is not after `today` (one after today stays waiting:
- * `skippedFuture`). For each (day, side) with an in-scope waiting row, the newest screenshot is the highest capture id over the day and side's
+ * `skippedFuture`; one in `marked`, a row whose mark cites another day or an impossible price, stays waiting too, and so does all but one of the rows of a capture that are exact copies (one full identity, executed shares and price): `skippedMarked`). For each (day, side) with an in-scope waiting row, the newest screenshot is the highest capture id over the day and side's
  * in-scope waiting rows, its confirmed rows (whatever their date read) and the shown records. Confirm all books that screenshot's waiting rows and the
  * older waiting rows it showed (a shown record with `pendingId`, not `updates`); every other waiting row of the day and side stays waiting and is
  * counted superseded (an older row it updates, too: the updating row books instead). A (day, side) with nothing to book is not touched. The booked
@@ -32,18 +52,22 @@ const byDateThenId = (a: VrPendingRow, b: VrPendingRow) => (a.filledOn < b.fille
  */
 export function planVrConfirmAll(
   run: Pick<VrRunRow, 'id'>, rows: readonly VrPendingRow[], fills: readonly VrFillRow[], shown: readonly VrShownRow[],
-  cycle: Pick<VrCycleRow, 'startDate'> | null, today: ISODate, shownFrom = 0,
+  cycle: Pick<VrCycleRow, 'startDate'> | null, today: ISODate, shownFrom = 0, marked: ReadonlySet<number> = new Set(),
 ): VrConfirmAllPlan {
   const start = cycle?.startDate ?? null
   let skippedUndated = 0
   let skippedOutsideCycle = 0
   let skippedFuture = 0
+  let skippedMarked = 0
   const inScope: VrPendingRow[] = []
+  const dated = rows.filter((r) => r.runId === run.id && r.status === 'pending' && r.dateRead && (start === null || r.filledOn >= start) && r.filledOn <= today)
+  const copies = copiesAmong(dated)
   for (const r of rows) {
     if (r.runId !== run.id || r.status !== 'pending') continue
     if (!r.dateRead) skippedUndated++
     else if (start !== null && r.filledOn < start) skippedOutsideCycle++
     else if (r.filledOn > today) skippedFuture++
+    else if (marked.has(r.id) || copies.has(r.id)) skippedMarked++
     else inScope.push(r)
   }
   const inScopeKeys = new Set(inScope.map((r) => key(r.filledOn, r.side)))
@@ -76,5 +100,5 @@ export function planVrConfirmAll(
     .map((id) => byId.get(id)).filter((r): r is VrPendingRow => r !== undefined && (r.status === 'rejected' || (r.status === 'pending' && !booking.has(r.id))))
     .filter((r) => rowShown(r)).sort((a, b) => a.id - b.id)
   const replace = withoutShownRows(withoutConfirmed(candidates, kept), unbooked)
-  return { book, replace, skippedUndated, skippedOutsideCycle, skippedSuperseded: inScope.length - book.length, skippedFuture }
+  return { book, replace, skippedUndated, skippedOutsideCycle, skippedSuperseded: inScope.length - book.length, skippedFuture, skippedMarked }
 }

@@ -23,6 +23,18 @@ async function withRun() {
 }
 
 describe('GET /api/vr/runs/:id/pending', () => {
+  test('a marked row carries dupOf: price, kind, day, shares and order price as strings (null where unknown)', async () => {
+    const s = await withRun()
+    const near = await s.seed({ dupPrice: 443_900n, dupKind: 'near-day', dupOn: '2026-11-06', dupShares: 3, dupOrderPrice: 443_900n }, false)
+    const old = await s.seed({ filledOn: '2026-11-10', dupPrice: 400_000n }, false)
+    const res = await s.req('GET', s.base)
+    expect(res.status).toBe(200)
+    const by = (id: number) => res.body.find((r: { id: number }) => r.id === id)
+    expect(by(near)).toMatchObject({ dupPrice: '443900', dupOf: { price: '443900', kind: 'near-day', on: '2026-11-06', shares: 3, orderPrice: '443900' } })
+    expect(by(near).dupOf).toEqual({ price: '443900', kind: 'near-day', on: '2026-11-06', shares: 3, orderPrice: '443900' })
+    expect(by(old).dupOf).toEqual({ price: '400000', kind: null, on: null, shares: null, orderPrice: null })
+  })
+
   test('waiting rows only, ascending date then id, in the exact wire shape', async () => {
     const s = await withRun()
     const late = await s.seed({ filledOn: '2026-11-11', dupPrice: 443_900n, orderPrice: 443_900n })
@@ -32,10 +44,10 @@ describe('GET /api/vr/runs/:id/pending', () => {
     const res = await s.req('GET', s.base)
     expect(res.status).toBe(200)
     expect(res.body.map((r: { id: number }) => r.id)).toEqual([early, late])
-    expect(Object.keys(res.body[0]).sort()).toEqual(['captureId', 'createdAt', 'dateAfterToday', 'dateRead', 'dupPrice', 'fee', 'filledOn', 'hasImage', 'id', 'orderPrice', 'price', 'shares', 'side', 'updatesFill'])
+    expect(Object.keys(res.body[0]).sort()).toEqual(['captureId', 'createdAt', 'dateAfterToday', 'dateRead', 'dupOf', 'dupPrice', 'fee', 'filledOn', 'hasImage', 'id', 'orderPrice', 'price', 'shares', 'side', 'updatesFill'])
     expect(res.body[0]).toEqual({
       id: early, captureId: 8, side: 'buy', shares: 10, price: '451500', fee: 32, filledOn: '2026-11-02', dateRead: true, dateAfterToday: false,
-      dupPrice: null, orderPrice: null, hasImage: false, updatesFill: null, createdAt: expect.any(String),
+      dupPrice: null, dupOf: null, orderPrice: null, hasImage: false, updatesFill: null, createdAt: expect.any(String),
     })
     expect(res.body[1]).toMatchObject({ id: late, dateAfterToday: true, hasImage: true, dupPrice: '443900', orderPrice: '443900', fee: null })
   })
@@ -173,7 +185,7 @@ describe('GET and POST /api/vr/runs/:id/pending/confirm-all', () => {
     await s.seed({ filledOn: '2026-11-11', captureId: 12 }, false)
     const res = await s.req('GET', `${s.base}/confirm-all`)
     expect(res.status).toBe(200)
-    expect(Object.keys(res.body).sort()).toEqual(['book', 'replace', 'skippedFuture', 'skippedOutsideCycle', 'skippedSuperseded', 'skippedUndated'])
+    expect(Object.keys(res.body).sort()).toEqual(['book', 'replace', 'skippedFuture', 'skippedMarked', 'skippedOutsideCycle', 'skippedSuperseded', 'skippedUndated'])
     expect(res.body.book).toEqual([expect.objectContaining({ id: row, shares: 12, price: '451500', hasImage: true })])
     expect(res.body.replace).toEqual([expect.objectContaining({ id: typed, shares: 24, source: 'manual', beforeCycle: false })])
     expect([res.body.skippedUndated, res.body.skippedOutsideCycle, res.body.skippedSuperseded, res.body.skippedFuture]).toEqual([1, 1, 1, 1])
@@ -187,16 +199,16 @@ describe('GET and POST /api/vr/runs/:id/pending/confirm-all', () => {
     await s.seed({ shares: 12 })
     await s.seed({ shares: 12, price: 443_900n }, false)
     expect(await s.req('POST', `${s.base}/confirm-all`, { seen: await seenOf(s) })).toEqual({
-      status: 200, body: { confirmed: 2, replaced: 1, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 },
+      status: 200, body: { confirmed: 2, replaced: 1, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 },
     })
     expect(s.f.vr.fills.map((f) => [f.shares, f.source])).toEqual([[12, 'capture'], [12, 'capture']])
   })
 
   test('nothing waiting gives zeros', async () => {
     const s = await withRun()
-    expect(await s.req('GET', `${s.base}/confirm-all`)).toEqual({ status: 200, body: { book: [], replace: [], skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 } })
+    expect(await s.req('GET', `${s.base}/confirm-all`)).toEqual({ status: 200, body: { book: [], replace: [], skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 } })
     expect(await s.req('POST', `${s.base}/confirm-all`, { seen: { rowIds: [], replaceFillIds: [] } })).toEqual({
-      status: 200, body: { confirmed: 0, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 },
+      status: 200, body: { confirmed: 0, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 },
     })
   })
 

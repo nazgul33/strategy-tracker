@@ -39,6 +39,24 @@ describeIf('db integration: VR pending fills and capture choices', () => {
   const fill = (runId: number, over: Partial<NewVrFill> = {}): NewVrFill =>
     ({ runId, side: 'buy', shares: 3, price: 451_500n, fee: 3, filledOn: '2026-11-03', source: 'capture', ...over })
 
+  test('a mark round-trips with what it cites; an update replaces or clears all of it; a row with no mark reads null', async () => {
+    const run = await newRun()
+    const cap = await newCapture(run)
+    const [a, b] = await repos.vrPendingRepo.insertMany([
+      row(run, cap, { dupPrice: 443_900n, dupKind: 'near-day', dupOn: '2026-11-02', dupShares: 3, dupOrderPrice: 443_900n }),
+      row(run, cap, { dupPrice: 400_000n }),
+    ])
+    expect(await repos.vrPendingRepo.get(run, a!)).toMatchObject({ dupPrice: 443_900n, dupKind: 'near-day', dupOn: '2026-11-02', dupShares: 3, dupOrderPrice: 443_900n })
+    expect(await repos.vrPendingRepo.get(run, b!)).toMatchObject({ dupPrice: 400_000n, dupKind: null, dupOn: null, dupShares: null, dupOrderPrice: null })
+    const patch = { side: 'buy' as const, shares: 3, price: 451_500n, fee: null, filledOn: '2026-11-03' }
+    await repos.vrPendingRepo.update(run, a!, { ...patch, dupPrice: 451_500n, dupKind: 'impossible', dupOn: '2026-11-03', dupShares: 3, dupOrderPrice: 440_000n })
+    expect(await repos.vrPendingRepo.get(run, a!)).toMatchObject({ dupPrice: 451_500n, dupKind: 'impossible', dupOn: '2026-11-03', dupOrderPrice: 440_000n })
+    await repos.vrPendingRepo.update(run, a!, patch)
+    expect(await repos.vrPendingRepo.get(run, a!)).toMatchObject({ dupKind: 'impossible' })
+    await repos.vrPendingRepo.update(run, a!, { ...patch, dupPrice: null })
+    expect(await repos.vrPendingRepo.get(run, a!)).toMatchObject({ dupPrice: null, dupKind: null, dupOn: null, dupShares: null, dupOrderPrice: null })
+  })
+
   test('pending rows round-trip and list by date then id', async () => {
     const run = await newRun()
     const other = await newRun()
@@ -61,7 +79,7 @@ describeIf('db integration: VR pending fills and capture choices', () => {
     expect(typeof got.price).toBe('bigint')
     expect(typeof got.orderPrice).toBe('bigint')
     expect(typeof got.dupPrice).toBe('bigint')
-    expect(Object.keys(got).sort()).toEqual(['captureId', 'createdAt', 'dateRead', 'dupPrice', 'fee', 'filledOn', 'id', 'orderPrice', 'orderTime', 'orderType', 'orderedShares', 'price', 'runId', 'shares', 'side', 'status'])
+    expect(Object.keys(got).sort()).toEqual(['captureId', 'createdAt', 'dateRead', 'dupKind', 'dupOn', 'dupOrderPrice', 'dupPrice', 'dupShares', 'fee', 'filledOn', 'id', 'orderPrice', 'orderTime', 'orderType', 'orderedShares', 'price', 'runId', 'shares', 'side', 'status'])
     expect(got.createdAt).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/)
     expect(await repos.vrPendingRepo.get(run, early2)).toMatchObject({ fee: null, dupPrice: null, dateRead: false, orderPrice: null })
 

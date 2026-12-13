@@ -1,6 +1,7 @@
 import type { ISODate } from '@st/core'
 import type { VrCashKind, VrFormula, VrSettings } from '@st/strategies/value-rebalancing'
 import type { RunStatus } from '../repo-types'
+import type { VrMarkKind } from './capture-match'
 
 export interface SharedRunRow { id: number; strategyKey: string; ticker: string; name: string; costPpm: number; status: RunStatus; createdAt: string }
 /** Reads strategy_runs for every strategy; an empty list runs no query. */
@@ -86,6 +87,10 @@ export interface VrPendingRow {
   fee: number | null            // null = compute from the run's trade cost at confirm
   filledOn: ISODate; dateRead: boolean   // false = the screenshot had no date and the reading day was used
   dupPrice: bigint | null       // price of the booked, waiting or rejected entry, or another row of the same screenshot, this may duplicate
+  dupKind: VrMarkKind | null    // what the mark cites; null with a dupPrice = a row stored before kinds were kept
+  dupOn: ISODate | null         // the cited entry's day, shares and known order price (null as dupKind)
+  dupShares: number | null
+  dupOrderPrice: bigint | null
   orderPrice: bigint | null     // read from the screenshot; null when the view has none or showed 0
   orderType: string | null      // identity fields as on VrFillRow; null when the view has no such column
   orderedShares: number | null
@@ -93,10 +98,12 @@ export interface VrPendingRow {
   status: VrPendingStatus; createdAt: string
 }
 /** The identity fields are null when absent. */
-export type NewVrPending = Omit<VrPendingRow, 'id' | 'status' | 'createdAt' | 'orderType' | 'orderedShares' | 'orderTime'>
+export type NewVrPending = Omit<VrPendingRow, 'id' | 'status' | 'createdAt' | 'orderType' | 'orderedShares' | 'orderTime' | 'dupKind' | 'dupOn' | 'dupShares' | 'dupOrderPrice'>
   & { orderType?: string | null; orderedShares?: number | null; orderTime?: string | null }
-/** `orderPrice` absent keeps the stored one (null clears it); `dateRead` absent keeps the stored flag. */
-export type VrPendingPatch = Pick<VrPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'> & { orderPrice?: bigint | null; dateRead?: boolean }
+  & Partial<Pick<VrPendingRow, 'dupKind' | 'dupOn' | 'dupShares' | 'dupOrderPrice'>>
+/** `orderPrice` absent keeps the stored one (null clears it); `dateRead` absent keeps the stored flag; the mark columns (`dupPrice` and the four others) are all kept when `dupPrice` is absent, else all replaced (an absent one is null). */
+export type VrPendingPatch = Pick<VrPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'>
+  & { orderPrice?: bigint | null; dateRead?: boolean } & Partial<Pick<VrPendingRow, 'dupPrice' | 'dupKind' | 'dupOn' | 'dupShares' | 'dupOrderPrice'>>
 /** `confirmReplacing` found a row no longer pending or a fill gone: nothing was written. */
 export class VrPendingChangedError extends Error {
   constructor() {

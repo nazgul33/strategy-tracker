@@ -53,6 +53,9 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
     return ((await jsonOf(res)) as { events: any[] }).events
   }
   const outcomeOf = (runId: number, ticker: string, outcome: unknown) => JSON.stringify([{ type: 'vr-outcome', runId, ticker, outcome }])
+  // The counts of an outcome without the fills it names (the heuristic drops), and those fills' kinds
+  const countsOf = (events: any[]) => JSON.stringify([{ ...events[0], outcome: { ...events[0].outcome, droppedFills: undefined } }])
+  const namedKinds = (events: any[]) => (events[0]?.outcome?.droppedFills ?? []).map((f: { kind: string }) => f.kind)
   const imageStatus = async (captureId: number) => (await call('GET', `/captures/${captureId}/image`)).status
 
   // ---- setup: VRCA with its opening buy and cycle 1, as e2e-vr does ----------
@@ -142,8 +145,8 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok(JSON.stringify(dup2) === outcomeOf(a, 'VRCA', 'duplicate'), `the same screenshot after every row was decided -> still a duplicate: ${JSON.stringify(dup2)}`)
   const imagesBefore = await storedImages(pool)
   const known = await upload([f1, f2], pngOf('e2e-vr-capture-a2', 'vr-a2.png'), a)
-  c.ok(JSON.stringify(known) === outcomeOf(a, 'VRCA', { waiting: 0, dropped: 2, possibleDuplicates: 0 }),
-    `a different screenshot of the booked fill and the rejected one -> waiting 0, dropped 2: ${JSON.stringify(known)}`)
+  c.ok(countsOf(known) === outcomeOf(a, 'VRCA', { waiting: 0, dropped: 2, possibleDuplicates: 0 }) && namedKinds(known).join() === 'booked,rejected',
+    `a different screenshot of the booked fill and the rejected one -> waiting 0, dropped 2, both named (booked, rejected): ${JSON.stringify(known)}`)
   c.ok(await storedImages(pool) === imagesBefore, `no screenshot was stored for the upload whose fills were all dropped: ${imagesBefore} stored before and after`)
   const d5 = await detail(a)
   c.ok(d5.pendingCount === 0 && d5.books.shares === 288 && d5.books.poolCents === 4_832_156, 'nothing waits and the books are unchanged: 288 sh, Pool 4832156c')
@@ -161,10 +164,10 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   ]
   const next = await upload([...dayShown, { side: 'buy', ticker: 'VRCA', shares: rung2.shares, price: formatUsd(BigInt(rung2.price)), date: today, orderPrice: formatUsd(BigInt(rung2.price)) }],
     pngOf('e2e-vr-capture-a3', 'vr-a3.png'), a)
-  c.ok(JSON.stringify(next) === outcomeOf(a, 'VRCA', { waiting: 1, dropped: 3, possibleDuplicates: 0 }), `a second screenshot of the whole day -> waiting 1 (the next rung's fill), dropped 3 (the booked buys), not marked: ${JSON.stringify(next)}`)
+  c.ok(countsOf(next) === outcomeOf(a, 'VRCA', { waiting: 1, dropped: 3, possibleDuplicates: 0 }), `a second screenshot of the whole day -> waiting 1 (the next rung's fill), dropped 3 (the booked buys), not marked: ${JSON.stringify(next)}`)
   const sharesBefore = (await detail(a)).books.shares
   const allA = await confirmAll(a)
-  c.ok(allA.status === 200 && JSON.stringify(await jsonOf(allA)) === JSON.stringify({ confirmed: 1, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 }),
+  c.ok(allA.status === 200 && JSON.stringify(await jsonOf(allA)) === JSON.stringify({ confirmed: 1, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 }),
     'confirm all books the next rung and replaces none of the three buys the screenshot showed: confirmed 1, replaced 0')
   c.ok((await detail(a)).books.shares === sharesBefore + rung2.shares, `VRCA holds ${sharesBefore + rung2.shares} sh: the three buys stay and the next rung is added`)
   const rung2Price = BigInt(rung2.price)
@@ -183,7 +186,7 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok(JSON.stringify(heldEvents) === outcomeOf(b, 'VRCB', { waiting: 1, dropped: 0, possibleDuplicates: 0 }), `VRCB upload -> waiting 1: ${JSON.stringify(heldEvents)}`)
   const all = await confirmAll(b)
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, replaced: 0, skippedUndated: 1, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 }),
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, replaced: 0, skippedUndated: 1, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 }),
     `confirm all leaves the row whose date was not read waiting: skippedUndated 1, confirmed 0: ${JSON.stringify(allBody)}`)
   const waitingB = await pendingOf(b)
   c.ok(waitingB.length === 1 && waitingB[0].dateRead === false && (await detail(b)).pendingCount === 1, 'the undated row is still waiting after confirm all (pendingCount 1)')

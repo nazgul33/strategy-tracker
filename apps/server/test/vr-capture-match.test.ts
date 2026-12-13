@@ -42,8 +42,9 @@ describe('the spec table, one entry against one fill', () => {
 
 describe('the same lot under different known order prices', () => {
   test('is marked against the entry, which VR (unlike IB) does not take for another rung of the ladder', () => {
-    const rows = [{ fill: inc(3, '44.39', '43.66'), dupPrice: parseUsd('44.39') }]
-    expect(matchVrFills([ex('booked', 3, '44.39', '44.39')], [rows[0]!.fill], TODAY)).toEqual({ dropped: 0, rows })
+    const fill = inc(3, '44.39', '43.66')
+    const got = matchVrFills([ex('booked', 3, '44.39', '44.39')], [fill], TODAY)
+    expect([got.dropped, got.rows.map((r) => [r.fill, r.dupPrice])]).toEqual([0, [[fill, parseUsd('44.39')]]])
   })
 
   test('other ladder rows at the same close than the booked ones are marked with the booked price', () => {

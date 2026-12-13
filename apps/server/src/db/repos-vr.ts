@@ -145,6 +145,7 @@ export function getVrRepos(db: Db) {
       const [res] = await tx.insert(s.vrPendingFills).values({
         runId: r.runId, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee,
         filledOn: r.filledOn, dateRead: r.dateRead, dupPrice: r.dupPrice, orderPrice: r.orderPrice,
+        dupKind: r.dupKind ?? null, dupOn: r.dupOn ?? null, dupShares: r.dupShares ?? null, dupOrderPrice: r.dupOrderPrice ?? null,
         orderType: r.orderType ?? null, orderedShares: r.orderedShares ?? null, orderTime: r.orderTime ?? null,
       })
       ids.push(res.insertId)
@@ -186,6 +187,9 @@ export function getVrRepos(db: Db) {
         .set({
           side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn,
           ...(p.orderPrice === undefined ? {} : { orderPrice: p.orderPrice }), ...(p.dateRead === undefined ? {} : { dateRead: p.dateRead }),
+          ...(p.dupPrice === undefined ? {} : {
+            dupPrice: p.dupPrice, dupKind: p.dupKind ?? null, dupOn: p.dupOn ?? null, dupShares: p.dupShares ?? null, dupOrderPrice: p.dupOrderPrice ?? null,
+          }),
         })
         .where(pendingWhere(runId, id))
       return res.affectedRows > 0

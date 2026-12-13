@@ -1,5 +1,5 @@
 import { ApiError, NetworkError } from './api';
-import type { CaptureConflictDto, CaptureEventDto, CaptureStrategyDto, CaptureOutcomeDto, CapturePendingRowDto, UploadTarget, VisionInUseDto } from './api';
+import type { CaptureConflictDto, CaptureEventDto, CaptureStrategyDto, CaptureOutcomeDto, CapturePendingRowDto, UploadTarget, VisionInUseDto, VrDroppedFillDto } from './api';
 import type { IbPendingLabel } from './api.ib.pending.types';
 import { errorText, type Translate } from './errortext';
 
@@ -93,17 +93,34 @@ function outcomeLines(runId: number, ticker: string, o: Outcome, t: Translate): 
   return lines;
 }
 
-// The VR take-in reports counts only; its rows are on the run's Pending tab.
+/** The most dropped fills the upload result names; the rest are a count. */
+const VR_DROPPED_LISTED = 5;
+
+const droppedFillText = (f: VrDroppedFillDto, t: Translate) =>
+  t('upload.vrDroppedFill', {
+    side: sideText(f.side, t),
+    shares: f.shares,
+    price: f.price,
+    date: f.date,
+    order: f.orderPrice === null ? '' : t('upload.vrOrderPart', { price: f.orderPrice }),
+    entry: t(`upload.vrEntry${f.kind === 'booked' ? 'Booked' : f.kind === 'waiting' ? 'Waiting' : 'Rejected'}`),
+  });
+
+// The VR take-in reports counts, and names the fills its heuristic passes dropped; its rows are on the run's Pending tab.
 function vrOutcomeLines(e: Extract<CaptureEventDto, { type: 'vr-outcome' }>, t: Translate): UploadLine[] {
   const params = { ticker: e.ticker, id: e.runId };
   const pendingTab = `#/vr/${e.runId}?tab=pending`;
   if (e.outcome === 'duplicate') return [line('info', 0, t('upload.vrDuplicate', params), pendingTab)];
-  const { waiting, dropped, possibleDuplicates } = e.outcome;
+  const { waiting, dropped, possibleDuplicates, droppedFills = [] } = e.outcome;
   const lines =
     waiting > 0
       ? [line('ok', 0, t('upload.vrHead', { ...params, count: waiting }), pendingTab)]
       : [line('info', 0, t('upload.vrNothingWaiting', params))];
-  if (dropped > 0) lines.push(line('info', 1, t('upload.vrDropped', { count: dropped })));
+  if (dropped > 0) {
+    lines.push(line('info', 1, t('upload.vrDropped', { count: dropped })));
+    for (const f of droppedFills.slice(0, VR_DROPPED_LISTED)) lines.push(line('info', 2, droppedFillText(f, t)));
+    if (droppedFills.length > VR_DROPPED_LISTED) lines.push(line('info', 2, t('upload.vrDroppedMore', { count: droppedFills.length - VR_DROPPED_LISTED })));
+  }
   if (possibleDuplicates > 0) lines.push(line('warn', 1, t('upload.vrPossibleDuplicates', { count: possibleDuplicates })));
   return lines;
 }

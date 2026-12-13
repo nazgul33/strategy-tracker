@@ -92,16 +92,30 @@ export const CAPTURE_CATALOG: Record<string, MsgEntry> = {
     ko: 'VR 런 #{id} {ticker}: 체결 {n}건이 확인을 기다립니다. 웹 앱의 런 페이지 \'확인 대기\' 탭에서 확인하세요.',
   },
   'vr-capture-dropped': {
-    en: 'Dropped as already booked, waiting or rejected: {n}.',
-    ko: '이미 기록되었거나 확인 대기 중이거나 반려된 체결 {n}건은 제외했습니다.',
+    en: 'Not added again, as already booked, waiting or rejected, or repeated in this screenshot: {n}.',
+    ko: '이미 기록되었거나 확인 대기 중이거나 반려되었거나 같은 스크린샷에 반복된 체결 {n}건은 다시 추가하지 않았습니다.',
   },
+  'vr-capture-dropped-fill': {
+    en: '• {side} {shares} @ ${price} on {date}{order}: taken as the same as {entry}.',
+    ko: '• {date} {side} {shares}주 @ ${price}{order}: {entry}와(과) 같은 것으로 보아 제외했습니다.',
+  },
+  'vr-capture-dropped-more': {
+    en: '…and {n} more.',
+    ko: '…외 {n}건.',
+  },
+  'vr-capture-entry-booked': { en: 'a booked fill', ko: '기록된 체결' },
+  'vr-capture-entry-rejected': { en: 'a rejected row', ko: '반려된 행' },
+  'vr-capture-entry-waiting': { en: 'a waiting row', ko: '확인 대기 중인 행' },
+  'vr-capture-order-part': { en: ' (order price ${price})', ko: ' (주문가 ${price})' },
+  'vr-capture-side-buy': { en: 'Buy', ko: '매수' },
+  'vr-capture-side-sell': { en: 'Sell', ko: '매도' },
   'vr-capture-possible-dup': {
     en: 'Marked as possible duplicates: {n}. Check them before confirming.',
     ko: '{n}건은 중복일 수 있어 표시해 두었습니다 — 확인하기 전에 살펴보세요.',
   },
   'vr-capture-none': {
-    en: 'VR run #{id} {ticker}: nothing new to confirm. Fills in this screenshot already booked, waiting or rejected: {n}.',
-    ko: 'VR 런 #{id} {ticker}: 새로 확인할 체결이 없습니다. 이 스크린샷의 체결 {n}건은 이미 기록되었거나 확인 대기 중이거나 반려되었습니다.',
+    en: 'VR run #{id} {ticker}: nothing new to confirm. Fills in this screenshot not added again (already booked, waiting or rejected, or repeated in it): {n}.',
+    ko: 'VR 런 #{id} {ticker}: 새로 확인할 체결이 없습니다. 이 스크린샷의 체결 {n}건은 이미 기록되었거나 확인 대기 중이거나 반려되었거나 같은 스크린샷에 반복되어 다시 추가하지 않았습니다.',
   },
   'vr-capture-duplicate': {
     en: 'VR run #{id} {ticker}: this screenshot was already taken in for this run. Nothing was added.',

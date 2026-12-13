@@ -48,7 +48,7 @@ export async function checkVrClosedRun(c: E2eCtx, today: string): Promise<void> 
   c.ok(stale.status === 409 && (await jsonOf(stale)).error === 'vr-pending-changed', `a press that names one row of the two the plan books -> 409 vr-pending-changed (got ${stale.status})`)
   c.ok(JSON.stringify(await fillsOf()) === before && (await pendingOf()).length === 2, 'the refused press wrote nothing: the fills are as they were and both rows wait')
   const pressed = await call('POST', `/vr/runs/${id}/pending/confirm-all`, { seen: { rowIds: preview.book.map((r) => r.id), replaceFillIds: preview.replace.map((f) => f.id) } })
-  c.ok(pressed.status === 200 && JSON.stringify(await jsonOf(pressed)) === JSON.stringify({ confirmed: 2, replaced: 1, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 }),
+  c.ok(pressed.status === 200 && JSON.stringify(await jsonOf(pressed)) === JSON.stringify({ confirmed: 2, replaced: 1, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 }),
     `the press with the preview's ids books 2 and replaces 1 (got ${pressed.status})`)
   const after = await fillsOf()
   c.ok(after.length === 3 && !after.some((f) => f.shares === 10) && after.some((f) => f.shares === 3 && f.filledOn === prev) && after.filter((f) => f.source === 'capture' && f.filledOn === today).length === 2,

@@ -14,7 +14,7 @@ const counts = (waiting: number, dropped: number, possibleDuplicates: number) =>
 
 const HEAD: UploadLine = { tone: 'ok', depth: 0, text: 'TQQQ → VR run #5: 3 waiting on its Pending tab', href: '#/vr/5?tab=pending' };
 const NOTHING: UploadLine = { tone: 'info', depth: 0, text: 'TQQQ → VR run #5: nothing new to confirm.' };
-const DROPPED: UploadLine = { tone: 'info', depth: 1, text: '2 already booked, waiting or rejected on this run — not added again.' };
+const DROPPED: UploadLine = { tone: 'info', depth: 1, text: '2 not added again (already booked, waiting or rejected on this run, or repeated in this screenshot).' };
 
 test('waiting fills: one head line linking to the Pending tab', () => {
   expect(captureEventLines(counts(3, 0, 0), en)).toEqual([HEAD]);
@@ -55,8 +55,44 @@ test("'duplicate': this screenshot was taken in already, linking to the Pending 
 });
 
 test('the dropped line reads right for one fill and for many', () => {
-  expect(captureEventLines(counts(0, 1, 0), en)[1]!.text).toBe('1 already booked, waiting or rejected on this run — not added again.');
-  expect(captureEventLines(counts(0, 7, 0), en)[1]!.text).toBe('7 already booked, waiting or rejected on this run — not added again.');
+  expect(captureEventLines(counts(0, 1, 0), en)[1]!.text).toBe('1 not added again (already booked, waiting or rejected on this run, or repeated in this screenshot).');
+  expect(captureEventLines(counts(0, 7, 0), en)[1]!.text).toBe('7 not added again (already booked, waiting or rejected on this run, or repeated in this screenshot).');
+});
+
+type Named = NonNullable<Extract<VrEvent['outcome'], object>['droppedFills']>;
+const named = (n: number): Named =>
+  Array.from({ length: n }, (_, i) => ({
+    side: i % 2 === 0 ? ('buy' as const) : ('sell' as const),
+    shares: i + 1,
+    price: '44.39',
+    date: '2026-11-09',
+    orderPrice: i === 1 ? null : '44.39',
+    kind: (['booked', 'waiting', 'rejected'] as const)[i % 3]!,
+  }));
+
+test('the fills the heuristic passes dropped are named under the dropped line', () => {
+  const lines = captureEventLines(vr({ waiting: 3, dropped: 4, possibleDuplicates: 1, droppedFills: named(3) }), en);
+  expect(lines.map((l) => [l.tone, l.depth, l.text])).toEqual([
+    ['ok', 0, 'TQQQ → VR run #5: 3 waiting on its Pending tab'],
+    ['info', 1, '4 not added again (already booked, waiting or rejected on this run, or repeated in this screenshot).'],
+    ['info', 2, 'Buy 1 @ $44.39 on 2026-11-09 (order price $44.39): taken as the same as a booked fill.'],
+    ['info', 2, 'Sell 2 @ $44.39 on 2026-11-09: taken as the same as a waiting row.'],
+    ['info', 2, 'Buy 3 @ $44.39 on 2026-11-09 (order price $44.39): taken as the same as a rejected row.'],
+    ['warn', 1, 'Possible duplicates marked: 1 — compare before confirming.'],
+  ]);
+});
+
+test('at most 5 named fills, then "and N more"; with nothing waiting they follow the nothing-new line', () => {
+  const lines = captureEventLines(vr({ waiting: 0, dropped: 8, possibleDuplicates: 0, droppedFills: named(8) }), en);
+  expect(lines).toHaveLength(1 + 1 + 5 + 1);
+  expect(lines.at(-1)).toEqual({ tone: 'info', depth: 2, text: '…and 3 more.' });
+  expect(captureEventLines(vr({ waiting: 0, dropped: 5, possibleDuplicates: 0, droppedFills: named(5) }), en).map((l) => l.text).join('\n')).not.toContain('more');
+});
+
+test('ko: the named lines read in Korean with no placeholder left', () => {
+  const lines = captureEventLines(vr({ waiting: 1, dropped: 7, possibleDuplicates: 0, droppedFills: named(6) }), ko);
+  expect(lines.map((l) => l.text).join('\n')).toContain('기록된 체결');
+  for (const l of lines) expect(l.text).not.toContain('{');
 });
 
 test('uploadItemLines keeps the order of a pin-skipped followed by a vr-outcome', () => {

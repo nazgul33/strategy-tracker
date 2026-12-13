@@ -108,7 +108,7 @@ describe('ingestVrCapture: the same screenshot again', () => {
   test('a different screenshot of the same fills after those decisions drops all three and stores nothing', async () => {
     const s = await setup()
     await decideThree(s)
-    expect(await s.take(img(2), THREE())).toEqual({ waiting: 0, dropped: 3, possibleDuplicates: 0 })
+    expect(await s.take(img(2), THREE())).toMatchObject({ waiting: 0, dropped: 3, possibleDuplicates: 0 })
     expect(await s.rows()).toHaveLength(3)
     expect(s.h.captureImages).toHaveLength(0)
   })
@@ -116,8 +116,12 @@ describe('ingestVrCapture: the same screenshot again', () => {
   test('a screenshot that produced no row is read again and gives the same outcome', async () => {
     const s = await setup()
     await s.book('buy', 3, 443_900n, '2026-11-09')
-    expect(await s.take(img(1), [fill()])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
-    expect(await s.take(img(1), [fill()])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
+    const first = await s.take(img(1), [fill()])
+    expect(first).toEqual({
+      waiting: 0, dropped: 1, possibleDuplicates: 0,
+      droppedFills: [{ side: 'buy', shares: 3, price: '44.39', date: '2026-11-09', orderPrice: null, kind: 'booked' }],
+    })
+    expect(await s.take(img(1), [fill()])).toEqual(first)
     expect(s.b._stores.captures).toHaveLength(1)
   })
 
@@ -136,7 +140,10 @@ describe('ingestVrCapture: the same screenshot again', () => {
     const s = await setup()
     await s.take(img(1), [fill()])
     await rejectVrPending(s.run, (await s.rows('pending'))[0]!.id, s.deps)
-    expect(await s.take(img(2), [fill()])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
+    expect(await s.take(img(2), [fill()])).toEqual({
+      waiting: 0, dropped: 1, possibleDuplicates: 0,
+      droppedFills: [{ side: 'buy', shares: 3, price: '44.39', date: '2026-11-09', orderPrice: null, kind: 'rejected' }],
+    })
     expect(await s.rows()).toHaveLength(1)
   })
 
@@ -153,7 +160,7 @@ describe('ingestVrCapture: duplicates against the books and waiting rows', () =>
   test('two identical fills with one already booked: one dropped, one waiting', async () => {
     const s = await setup()
     await s.book('buy', 3, 443_900n, '2026-11-09')
-    expect(await s.take(img(1), [fill(), fill()])).toEqual({ waiting: 1, dropped: 1, possibleDuplicates: 0 })
+    expect(await s.take(img(1), [fill(), fill()])).toMatchObject({ waiting: 1, dropped: 1, possibleDuplicates: 0 })
     expect((await s.rows('pending'))[0]).toMatchObject({ dupPrice: null })
   })
 
@@ -190,7 +197,7 @@ describe('ingestVrCapture: duplicates against the books and waiting rows', () =>
   test('a screenshot whose every fill is dropped stores no image but keeps a parsed capture', async () => {
     const s = await setup()
     await s.book('buy', 3, 443_900n, '2026-11-09')
-    expect(await s.take(img(1), [fill()])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
+    expect(await s.take(img(1), [fill()])).toMatchObject({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
     expect(s.h.captureImages).toHaveLength(0)
     expect(s.b._stores.captures).toMatchObject([{ runId: s.runId, status: 'parsed' }])
     expect(await s.rows()).toHaveLength(0)
@@ -204,8 +211,8 @@ describe('ingestVrCapture: the order price', () => {
   test('a second screenshot of the same ladder day: the new rung fills wait unmarked and Confirm all books the newest screenshot with the older row it showed', async () => {
     const s = await setup()
     expect(await s.take(img(1), [rung('44.39'), rung('43.66'), rung('42.95')])).toEqual({ waiting: 3, dropped: 0, possibleDuplicates: 0 })
-    expect(await s.take(img(2), [rung('42.95'), rung('42.26'), rung('41.59')])).toEqual({ waiting: 2, dropped: 1, possibleDuplicates: 0 })
-    expect(await s.confirmAll()).toEqual({ confirmed: 3, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 2, skippedFuture: 0 })
+    expect(await s.take(img(2), [rung('42.95'), rung('42.26'), rung('41.59')])).toMatchObject({ waiting: 2, dropped: 1, possibleDuplicates: 0 })
+    expect(await s.confirmAll()).toEqual({ confirmed: 3, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 2, skippedFuture: 0, skippedMarked: 0 })
     expect(s.h.vr.fills.map((f) => f.orderPrice).sort()).toEqual([415_900n, 422_600n, 429_500n])
     expect(await s.rows('pending')).toHaveLength(2)
   })
@@ -213,7 +220,7 @@ describe('ingestVrCapture: the order price', () => {
   test('the same fills without order prices are marked, as before', async () => {
     const s = await setup()
     expect(await s.take(img(1), [plain('44.39'), plain('43.66'), plain('42.95')])).toEqual({ waiting: 3, dropped: 0, possibleDuplicates: 0 })
-    expect(await s.take(img(2), [plain('42.95'), plain('42.26'), plain('41.59')])).toEqual({ waiting: 2, dropped: 1, possibleDuplicates: 2 })
+    expect(await s.take(img(2), [plain('42.95'), plain('42.26'), plain('41.59')])).toMatchObject({ waiting: 2, dropped: 1, possibleDuplicates: 2 })
   })
 
   test('a corrected row matches what is read later: the right read is dropped, a repeated misread is marked', async () => {
@@ -222,7 +229,7 @@ describe('ingestVrCapture: the order price', () => {
     const [row] = await s.rows('pending')
     await editVrPending(s.run, row!.id, { side: 'buy', shares: 3, price: '44.39', filledOn: '2026-11-09' }, s.deps)
     await confirmVrPending(s.run, row!.id, s.deps)
-    expect(await s.take(img(2), [fill({ price: '44.39', orderPrice: '44.39' })])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
+    expect(await s.take(img(2), [fill({ price: '44.39', orderPrice: '44.39' })])).toMatchObject({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
     expect(await s.take(img(3), [fill({ price: '44.30', orderPrice: '44.39' })])).toEqual({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
   })
 
@@ -243,13 +250,16 @@ describe('ingestVrCapture: the order price', () => {
   test('a typed fill: the same fill from a screenshot without an order price is dropped', async () => {
     const s = await setup()
     await s.book('buy', 3, 443_900n, '2026-11-09')
-    expect(await s.take(img(1), [fill()])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
+    expect(await s.take(img(1), [fill()])).toMatchObject({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
   })
 
   test('a typed fill with its order price: that rung of a screenshot is dropped, another rung of the same lot waits plain', async () => {
     const s = await setup()
     await s.repos.vrFillRepo.insert({ runId: s.runId, side: 'buy', shares: 3, price: 443_900n, fee: 0, filledOn: '2026-11-09', source: 'manual', orderPrice: 443_900n })
-    expect(await s.take(img(1), [rung('44.39'), rung('43.66')])).toEqual({ waiting: 1, dropped: 1, possibleDuplicates: 0 })
+    expect(await s.take(img(1), [rung('44.39'), rung('43.66')])).toEqual({
+      waiting: 1, dropped: 1, possibleDuplicates: 0,
+      droppedFills: [{ side: 'buy', shares: 3, price: '44.39', date: '2026-11-09', orderPrice: '44.39', kind: 'booked' }],
+    })
     const [row] = await s.rows('pending')
     expect(row).toMatchObject({ price: 436_600n, dupPrice: null, orderPrice: 436_600n })
   })
@@ -257,7 +267,7 @@ describe('ingestVrCapture: the order price', () => {
   test('a reading that repeats one row: both wait, one is marked, and Confirm all books both (the screenshot is the truth)', async () => {
     const s = await setup()
     expect(await s.take(img(1), [rung('44.39'), rung('44.39')])).toEqual({ waiting: 2, dropped: 0, possibleDuplicates: 1 })
-    expect(await s.confirmAll()).toEqual({ confirmed: 2, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 })
+    expect(await s.confirmAll()).toEqual({ confirmed: 2, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 })
     expect(s.h.vr.fills).toHaveLength(2)
     expect(await s.rows('pending')).toHaveLength(0)
   })

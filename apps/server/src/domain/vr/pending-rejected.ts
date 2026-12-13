@@ -7,7 +7,7 @@ import type { VrPendingRow, VrRepos, VrRunRow } from './repo-types'
 export interface VrRejectedDeps { repos: Pick<VrRepos, 'vrRunRepo' | 'vrCycleRepo' | 'vrPendingRepo'> }
 
 /** A rejected row as the Pending tab's Rejected list shows it: no mark, no screenshot (the image is gone once the last waiting row of its capture was decided). */
-export type VrRejectedView = Omit<VrPendingRow, 'runId' | 'captureId' | 'status' | 'dupPrice' | 'orderType' | 'orderedShares' | 'orderTime'>
+export type VrRejectedView = Omit<VrPendingRow, 'runId' | 'captureId' | 'status' | 'dupPrice' | 'dupKind' | 'dupOn' | 'dupShares' | 'dupOrderPrice' | 'orderType' | 'orderedShares' | 'orderTime'>
 
 /** The run's rejected rows, newest first: the current cycle's (dated on or after its start day, or taken in on or after it), or with no cycle the last 50. */
 export async function listVrRejected(run: VrRunRow, deps: VrRejectedDeps): Promise<VrRejectedView[]> {

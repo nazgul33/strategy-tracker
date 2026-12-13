@@ -10,7 +10,7 @@ const press = async (t: T) => {
   const p = await previewVrConfirmAll(t.run, t.deps)
   return confirmAllVrPending(t.run, t.deps, { rowIds: p.book.map((r) => r.id), replaceFillIds: p.replace.map((f) => f.id) })
 }
-const ZEROS = { skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 }
+const ZEROS = { skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 }
 const DAY = '2026-11-09'
 const A = { captureId: 8, shares: 4, price: 451_500n, orderPrice: 452_000n, orderType: '매수', orderedShares: 10, orderTime: '09:31:00' }
 

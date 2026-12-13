@@ -1,7 +1,7 @@
 import type { ISODate } from '@st/core'
 import { parseUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
-import { KIND_ORDER, isMarketOrderPrice, knownOrderPrice, matchVrFillsUsing, type VrExisting } from './capture-match'
+import { KIND_ORDER, isMarketOrderPrice, knownOrderPrice, markOf, matchVrFillsUsing, type VrExisting, type VrMark } from './capture-match'
 
 // A screenshot fill's identity on its day is (date, order type, ordered shares, order price or `none`, order time); the ticker is the run's.
 // A market order's price (a read 0, or a stored null) is `none`. A fill with one of the others unread, or an order price that was not read at
@@ -14,10 +14,10 @@ import { KIND_ORDER, isMarketOrderPrice, knownOrderPrice, matchVrFillsUsing, typ
 // incoming fills of one identity that differ in shares or price are twins: they skip the identity pass.
 
 export interface VrCaptureMatch {
-  /** In screenshot order; `updates` is the entry a kept row updates, else null. */
-  rows: { fill: RawFill; dupPrice: bigint | null; updates: VrExisting | null }[]
-  /** The fills dropped, each with the entry it matched (by identity or by the heuristic passes). */
-  drops: { fill: RawFill; entry: VrExisting }[]
+  /** In screenshot order; `updates` is the entry a kept row updates, else null; `mark` is what `dupPrice` cites. */
+  rows: { fill: RawFill; dupPrice: bigint | null; mark: VrMark | null; updates: VrExisting | null }[]
+  /** The fills dropped, each with the entry it matched, by identity (`identity`) or by the heuristic passes (`match`). */
+  drops: { fill: RawFill; entry: VrExisting; by: 'identity' | 'match' }[]
   /** The fills dropped as copies of another row of the same screenshot (same identity, executed shares and price); they name no entry. */
   copies: RawFill[]
 }
@@ -38,6 +38,13 @@ const fillPrice = (f: RawFill): string | null => {
 }
 const fillStem = (f: RawFill) => stem(f.side, f.date, f.orderType, f.orderedShares, f.orderTime)
 const entryStem = (e: VrExisting) => stem(e.side, e.filledOn, e.orderType, e.orderedShares, e.orderTime)
+
+/** An entry of the matcher from a stored fill (`booked`, with its origin) or row (`waiting`, `rejected`). */
+export const vrEntryOf = (kind: VrExisting['kind']) => (r: Omit<VrExisting, 'kind'> & { id: number }): VrExisting => ({
+  kind, id: r.id, side: r.side, shares: r.shares, price: r.price, filledOn: r.filledOn, orderPrice: r.orderPrice,
+  orderType: r.orderType, orderedShares: r.orderedShares, orderTime: r.orderTime,
+  ...(kind === 'booked' ? { source: r.source } : {}),
+})
 
 export const fillIdentity = (f: RawFill): string | null => identity(fillStem(f), fillPrice(f))
 export const entryIdentity = (e: VrExisting): string | null => identity(entryStem(e), orderPriceKey(knownOrderPrice(e.orderPrice)))
@@ -114,12 +121,13 @@ export function matchVrCapture(existing: readonly VrExisting[], incoming: readon
   incoming.forEach((fill, i) => {
     const d = decided.get(i)
     if (copy.has(i)) copies.push(fill)
-    else if (d?.updates) rows.push({ fill, dupPrice: d.entry.price, updates: d.entry })
-    else if (d) drops.push({ fill, entry: d.entry })
-    else if (dropped.has(i)) drops.push({ fill, entry: dropped.get(i)! })
+    else if (d?.updates) rows.push({ fill, dupPrice: d.entry.price, mark: markOf(d.entry), updates: d.entry })
+    else if (d) drops.push({ fill, entry: d.entry, by: 'identity' })
+    else if (dropped.has(i)) drops.push({ fill, entry: dropped.get(i)!, by: 'match' })
     else {
-      const dupPrice = kept.get(i)!.dupPrice
-      rows.push({ fill, dupPrice: dupPrice ?? nearEntry(fill)?.price ?? null, updates: null })
+      const near = nearEntry(fill)
+      const mark = kept.get(i)!.mark ?? (near ? markOf(near) : null)
+      rows.push({ fill, dupPrice: mark?.price ?? null, mark, updates: null })
     }
   })
   return { rows, drops, copies }

@@ -136,7 +136,10 @@ describe('ingestVrCapture: identity at intake', () => {
     const s = await setup()
     await s.take(img(1), [fill({ orderPrice: '44.39' })])
     const [row] = await s.rows('pending')
-    expect(await s.take(img(2), [fill({ orderPrice: '44.39' })])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
+    expect(await s.take(img(2), [fill({ orderPrice: '44.39' })])).toEqual({
+      waiting: 0, dropped: 1, possibleDuplicates: 0,
+      droppedFills: [{ side: 'buy', shares: 3, price: '44.39', date: '2026-11-09', orderPrice: '44.39', kind: 'waiting' }],
+    })
     expect((await s.shown())).toMatchObject([{ pendingId: row!.id, fillId: null, updates: false, filledOn: '2026-11-09' }])
   })
 

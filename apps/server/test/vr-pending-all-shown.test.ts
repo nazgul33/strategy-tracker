@@ -10,7 +10,7 @@ const press = async (t: T) => {
   const p = await previewVrConfirmAll(t.run, t.deps)
   return confirmAllVrPending(t.run, t.deps, { rowIds: p.book.map((r) => r.id), replaceFillIds: p.replace.map((f) => f.id) })
 }
-const ZEROS = { skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 }
+const ZEROS = { skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 }
 const DAY = '2026-11-09'
 const showed = (t: T, captureId: number, over: Partial<NewVrShown>) =>
   t.s.f.repos.vrCaptureShownRepo.insertMany([{ captureId, runId: t.id, filledOn: DAY, side: 'buy', ...over }])
@@ -189,7 +189,7 @@ describe('confirmAllVrPending: shown records and own confirmed rows together', (
     const old = await t.seed({ captureId: 7, shares: 3, price: 443_900n })
     const early1 = await t.seed({ captureId: 8, shares: 2, price: 443_900n, filledOn: BEFORE })
     const late1 = await t.seed({ captureId: 8, shares: 2, price: 443_900n, filledOn: AFTER })
-    expect(await press(t)).toEqual({ confirmed: 1, replaced: 0, ...ZEROS, skippedOutsideCycle: 1, skippedFuture: 1 })
+    expect(await press(t)).toEqual({ confirmed: 1, replaced: 0, ...ZEROS, skippedOutsideCycle: 1, skippedFuture: 1, skippedMarked: 0 })
     expect([await t.status(old), await t.status(early1), await t.status(late1)]).toEqual(['confirmed', 'pending', 'pending'])
     expect(t.s.f.vr.fills.map((f) => f.id)).toEqual(expect.arrayContaining([early, late]))
   })

@@ -7,7 +7,7 @@ import { vrCaptureMessage } from '../src/wire/vr-capture-message';
 const msg = (outcome: VrCaptureOutcome, lang: Lang = 'en') => vrCaptureMessage({ runId: 100001, ticker: 'TQQQ', outcome }, lang);
 
 const HEAD = "VR run #100001 TQQQ: fills waiting: 3. Confirm on the run's Pending tab in the web app.";
-const DROPPED = 'Dropped as already booked, waiting or rejected: 2.';
+const DROPPED = 'Not added again, as already booked, waiting or rejected, or repeated in this screenshot: 2.';
 const POSSIBLE = 'Marked as possible duplicates: 1. Check them before confirming.';
 
 describe('vrCaptureMessage in English', () => {
@@ -29,7 +29,7 @@ describe('vrCaptureMessage in English', () => {
 
   test('nothing waiting', () => {
     expect(msg({ waiting: 0, dropped: 3, possibleDuplicates: 0 })).toBe(
-      'VR run #100001 TQQQ: nothing new to confirm. Fills in this screenshot already booked, waiting or rejected: 3.',
+      'VR run #100001 TQQQ: nothing new to confirm. Fills in this screenshot not added again (already booked, waiting or rejected, or repeated in it): 3.',
     );
   });
 
@@ -37,6 +37,43 @@ describe('vrCaptureMessage in English', () => {
     const text = msg('duplicate');
     expect(text).toBe('VR run #100001 TQQQ: this screenshot was already taken in for this run. Nothing was added.');
     expect(text).not.toContain('waiting');
+  });
+});
+
+const named = (n: number): NonNullable<Extract<VrCaptureOutcome, object>['droppedFills']> =>
+  Array.from({ length: n }, (_, i) => ({ side: i % 2 === 0 ? 'buy' as const : 'sell' as const, shares: i + 1, price: '44.39', date: '2026-11-09', orderPrice: i === 1 ? null : '44.39', kind: (['booked', 'waiting', 'rejected'] as const)[i % 3]! }));
+
+describe('vrCaptureMessage names the fills the heuristic passes dropped', () => {
+  test('one line each after the count, naming side, shares, price, day, order price and the kind of entry', () => {
+    expect(msg({ waiting: 3, dropped: 4, possibleDuplicates: 1, droppedFills: named(3) })).toBe([
+      HEAD,
+      'Not added again, as already booked, waiting or rejected, or repeated in this screenshot: 4.',
+      '• Buy 1 @ $44.39 on 2026-11-09 (order price $44.39): taken as the same as a booked fill.',
+      '• Sell 2 @ $44.39 on 2026-11-09: taken as the same as a waiting row.',
+      '• Buy 3 @ $44.39 on 2026-11-09 (order price $44.39): taken as the same as a rejected row.',
+      POSSIBLE,
+    ].join('\n'));
+  });
+
+  test('up to 5 lines, then "and N more"', () => {
+    const lines = msg({ waiting: 1, dropped: 8, possibleDuplicates: 0, droppedFills: named(8) }).split('\n');
+    expect(lines).toHaveLength(1 + 1 + 5 + 1);
+    expect(lines.at(-1)).toBe('…and 3 more.');
+    expect(msg({ waiting: 1, dropped: 5, possibleDuplicates: 0, droppedFills: named(5) })).not.toContain('more');
+  });
+
+  test('with nothing waiting the lines follow the nothing-new line; without droppedFills the message is counts only', () => {
+    const lines = msg({ waiting: 0, dropped: 2, possibleDuplicates: 0, droppedFills: named(2) }).split('\n');
+    expect(lines[0]).toContain('nothing new to confirm');
+    expect(lines).toHaveLength(3);
+    expect(msg({ waiting: 0, dropped: 2, possibleDuplicates: 0 }).split('\n')).toHaveLength(1);
+  });
+
+  test('in Korean every line is filled in', () => {
+    const text = msg({ waiting: 1, dropped: 7, possibleDuplicates: 0, droppedFills: named(6) }, 'ko');
+    expect(text).toContain('기록된 체결');
+    expect(text).toContain('…외 1건.');
+    expect(text).not.toContain('{');
   });
 });
 

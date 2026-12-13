@@ -147,6 +147,15 @@ export interface VrFillInput {
 }
 
 /** A fill read from a screenshot, waiting on the run's Pending tab. Prices are myriadth strings, fee is cents. */
+/** What a possible-duplicate mark cites: a booked, waiting or rejected entry, another row of the screenshot (twin), an entry of another day (near-day) or the row's own price beyond its order price (impossible). Prices are myriadth strings. */
+export interface VrDupOfDto {
+  price: string;
+  kind: 'booked' | 'waiting' | 'rejected' | 'twin' | 'near-day' | 'impossible' | null;
+  on: string | null;
+  shares: number | null;
+  orderPrice: string | null;
+}
+
 export interface VrPendingDto {
   id: number;
   captureId: number;
@@ -163,6 +172,8 @@ export interface VrPendingDto {
   dateAfterToday: boolean;
   /** Price of the booked, waiting or rejected entry, or another row of the same screenshot, this may duplicate. */
   dupPrice: string | null;
+  /** What the mark cites; null without a mark. A row stored before kinds were kept has a null kind, day, shares and order price (the old text is shown). */
+  dupOf: VrDupOfDto | null;
   hasImage: boolean;
   /** The booked fill this row updates (more of the same order executed); a single Confirm replaces it. null when it updates none. */
   updatesFill: { id: number; shares: number } | null;
@@ -202,6 +213,8 @@ export interface VrConfirmAllPreview {
   skippedSuperseded: number;
   /** Rows dated after today. */
   skippedFuture: number;
+  /** Rows whose mark cites another day or an impossible price. */
+  skippedMarked: number;
 }
 
 /** The ids the owner saw in the preview; the server refuses the press (409 vr-pending-changed) when the list differs now. */
@@ -218,6 +231,8 @@ export interface VrConfirmAllResult {
   skippedSuperseded: number;
   /** Rows dated after today. */
   skippedFuture: number;
+  /** Rows whose mark cites another day or an impossible price. */
+  skippedMarked: number;
 }
 
 export interface VrCashInput {

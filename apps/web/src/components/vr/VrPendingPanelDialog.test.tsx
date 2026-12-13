@@ -105,6 +105,16 @@ describe('VrPendingPanel dialogs after a request that was not simply refused', (
       expect(byId('vrPendingDup-35')!.textContent).toBe('possible duplicate of a fill at $44.3912 (booked, waiting or rejected)');
     });
 
+    it('says what the mark cites, one text per kind', async () => {
+      const of = (kind: 'booked' | 'near-day' | 'impossible') => ({ ...VR_PENDING_FINE, dupPrice: '443900', dupOf: { price: '443900', kind, on: '2026-12-07', shares: 3, orderPrice: '443900' } });
+      await mountFine(of('booked'));
+      expect(byId('vrPendingDup-35')!.textContent).toBe('possible duplicate of a booked fill: 3 @ $44.39 on 2026-12-07 (order price $44.39)');
+      await mountFine(of('near-day'));
+      expect(byId('vrPendingDup-35')!.textContent).toBe('the same fill is booked, waiting or rejected on another day (2026-12-07): 3 @ $44.39 (order price $44.39). Check the date');
+      await mountFine(of('impossible'));
+      expect(byId('vrPendingDup-35')!.textContent).toBe('the price $44.39 is beyond its own order price $44.39. Check the price');
+    });
+
     it('pre-fills the dialog in full, and saving it unchanged sends the same price and fee', async () => {
       await mountFine();
       await h.clickId('vrPendingEdit-35');
