@@ -1,7 +1,8 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { makeFakes, makeDeps, loginAs, createRun } from './http-fakes'
-import { NO_SNAPSHOT } from './booking-fakes'
+import { seedRead } from './read-seed'
+import type { NewCaptureRead } from '../src/domain/vision-records-types'
 
 const D = '2026-11-10' // makeDeps().today()
 const SEED = { cashCents: 50000, buckets: [{ shares: 10, buyPrice: '100.0000', filledOn: '2026-11-02' }, { shares: 10, buyPrice: '88.0000', filledOn: '2026-11-04' }] }
@@ -18,8 +19,12 @@ async function setup() {
     { runId, tradeDate: D, kind: 'sell_loc', bucketIdx: 1, limitPrice: 910000n, shares: 10, status: 'open' },
     { runId, tradeDate: D, kind: 'stop_sell', bucketIdx: 1, limitPrice: 854000n, shares: 10, status: 'open' },
   ])
-  const addPending = (extra: Record<string, unknown> = {}, run = runId) =>
-    f.repos.pendingRepo.insert({ runId: run, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: 965000n, fee: null, filledOn: D, status: 'pending', ...NO_SNAPSHOT, ...extra })
+  // `read`: what vision read for the row (its capture_reads row), when the test needs one.
+  const addPending = async (extra: Record<string, unknown> = {}, run = runId, read: Partial<NewCaptureRead> | null = null) => {
+    const id = await f.repos.pendingRepo.insert({ runId: run, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: 965000n, fee: null, filledOn: D, status: 'pending', ...extra })
+    if (read !== null) await seedRead(f.records.captureReadRepo, 'mr', id, { side: 'sell', shares: 10, price: 965000n, filledOn: D, ...read })
+    return id
+  }
   const list = async () => (await app.request('/api/pending', { headers: auth })).json()
   return { f, app, auth, runId, newRun, addPending, list }
 }
@@ -37,7 +42,7 @@ describe('GET /api/pending bucket choices', () => {
 
   test('the bucket whose order the screenshot showed is marked', async () => {
     const { addPending, list } = await setup()
-    await addPending({ detectedAt: '2026-11-10 09:00:00', detectedSide: 'sell', detectedOrderType: '매도/LOC', detectedOrderPrice: 910000n, detectedOrderedShares: 10 })
+    await addPending({}, undefined, { orderType: '매도/LOC', orderPrice: 910000n, orderPriceRead: true, orderedShares: 10 })
     const rows = await list()
     expect(rows[0].heldBuckets.map((b: any) => b.matchesOrder)).toEqual([false, true])
   })

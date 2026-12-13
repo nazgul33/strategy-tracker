@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { parseUsd } from '@st/core/money'
 import type { ExtractResult, RawFill } from '@st/ingest'
 import { ingestCapture, type BookingDeps, type CaptureConflict } from '../src/domain/booking'
-import { fakeRepos, NO_SNAPSHOT } from './booking-fakes'
+import { fakeRepos } from './booking-fakes'
 
 type BookedConflict = Extract<CaptureConflict, { matchedKind: 'booked' }>
 
@@ -19,7 +19,7 @@ describe('capture corrections', () => {
     await f.repos.fillRepo.insert({ runId, bucketIdx: 0, side, ticker: 'SOXL', shares, price: parseUsd(price), fee: 0, filledOn, source: 'capture' })
   }
   const seedPending = async (f: any, runId: number, side: 'buy' | 'sell', shares: number, price: string, filledOn: string) => {
-    await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side, ticker: 'SOXL', shares, price: parseUsd(price), fee: null, filledOn, status: 'pending', ...NO_SNAPSHOT })
+    await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side, ticker: 'SOXL', shares, price: parseUsd(price), fee: null, filledOn, status: 'pending' })
   }
   const corrId = (c: BookedConflict): number => {
     if (c.correction?.id == null) throw new Error('conflict has no correction id')

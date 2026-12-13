@@ -71,7 +71,7 @@ function conflictLine(c: CaptureConflictDto, t: Translate): UploadLine {
 
 function rowLines(r: CapturePendingRowDto, t: Translate): UploadLine[] {
   const lines = [line('ok', 1, t('upload.fillLine', { side: sideText(r.side, t), shares: r.shares, price: r.price, date: r.filledOn }))];
-  if (r.detectedFilledOn === null) lines.push(line('warn', 2, t('upload.dateSubstituted', { date: r.filledOn })));
+  if (!r.dateRead) lines.push(line('warn', 2, t('upload.dateSubstituted', { date: r.filledOn })));
   if (r.dateAfterToday) lines.push(line('warn', 2, t('upload.dateAfterToday', { date: r.filledOn })));
   if (r.needsBucket) lines.push(line('warn', 2, t('upload.needsBucket')));
   if (r.mergeHint) lines.push(line('warn', 2, t('upload.buysSeveral')));

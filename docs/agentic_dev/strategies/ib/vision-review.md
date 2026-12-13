@@ -6,7 +6,7 @@ Main code: `apps/server/src/domain/ib/pending-review.ts`, `apps/server/src/domai
 The Vision review page and its entry are shared with mean reversion: see [vision-review.md](../../shared/vision-review.md#one-page-given-a-strategys-source). This file holds IB's own rules and IB's use of the page.
 
 ## A waiting row remembers what was read
-What the model read for a waiting row is its `capture_reads` row (`pending_strategy` `ib`, `pending_id` the row's; [what the intake writes](../../shared/vision-records.md#what-the-intake-writes)), never changed by an edit: side, shares, price, fee and, for a fill with no date read, a null date (`date_read` on the row says the date was not on the screenshot; the row's own `filled_on` is then the day the intake gave it). A row from before reads were recorded has no read. `ib_pending_fills` still has `detected_side`, `detected_shares`, `detected_price`, `detected_fee`, `detected_filled_on` and `detected_at`, written by `ibPendingRepo.insertMany` from the values the row is stored with; nothing reads them for the review any more (the task that drops them is the plan's D2). The list of waiting rows does not return the values read.
+What the model read for a waiting row is its `capture_reads` row (`pending_strategy` `ib`, `pending_id` the row's; [what the intake writes](../../shared/vision-records.md#what-the-intake-writes)), never changed by an edit: side, shares, price, fee and, for a fill with no date read, a null date (`date_read` on the row says the date was not on the screenshot; the row's own `filled_on` is then the day the intake gave it). A row from before reads were recorded has no read. The row itself keeps no copy of the read. The list of waiting rows does not return the values read.
 - Code: `apps/server/src/db/repos-ib-pending.ts` (`insertMany`), `apps/server/src/db/schema-ib.ts` (`ibPendingFills`)
 - Tests: `apps/server/test/db-ib-pending.test.ts`, `apps/server/test/ib-capture-reads.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-ib-vision-review-design.md` ("How it works"), `docs/superpowers/specs/2026-12-13-shared-vision-review-design.md` (1)
@@ -72,3 +72,6 @@ The question's state and guards (`keepAsk`, `asking`, `ask`, `closeAsk`, `choose
 - Deleting an entry while fills of that screenshot still wait removes the picture those rows show: `docs/superpowers/followups/2026-12-01-ib-vision-review-followups.md`.
 - A date typed over a fill that arrived without one is not an edit (the shared rule cannot tell it from the day the intake gave).
 - "Don't keep" on one fill followed by "Keep for review" on a later one keeps the screenshot with the first fill listed too: `docs/superpowers/followups/2026-12-01-ib-vision-review-followups.md`.
+
+## Removed or legacy
+- `ib_pending_fills.detected_side`, `detected_shares`, `detected_price`, `detected_fee`, `detected_filled_on`, `detected_at` and the table `ib_vision_reviews` were dropped by migration 0055; their values live in `capture_reads` and `vision_reviews`.

@@ -11,7 +11,6 @@ import { ingestCapture } from '../src/domain/booking'
 import { readOfFill, type IntakeCall } from '../src/domain/capture-reads'
 import { ingestIbCapture } from '../src/domain/ib/capture'
 import type { NewCaptureRead } from '../src/domain/vision-records-types'
-import { NO_SNAPSHOT } from './booking-fakes'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -37,7 +36,7 @@ describeIf('db integration: the reads of an intake are written in its rows\' tra
     const ticker = 'RD' + uniq().slice(-8)
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'reads-' + uniq(), poolCents: 1_000_000, costPpm: 10 })
     await repos.fillRepo.insert({ runId, bucketIdx: 0, side: 'sell', ticker, shares: 44, price: parseUsd('66.03'), fee: 0, filledOn: '2026-11-11', source: 'capture' })
-    await repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker, shares: 7, price: parseUsd('12.00'), fee: null, filledOn: '2026-11-12', status: 'pending', ...NO_SNAPSHOT })
+    await repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker, shares: 7, price: parseUsd('12.00'), fee: null, filledOn: '2026-11-12', status: 'pending' })
     const fills: RawFill[] = [
       { side: 'buy', ticker, shares: 3, price: '9.99', date: '2026-11-13', fee: '0.05', orderPrice: '10.00' },
       { side: 'buy', ticker, shares: 7, price: '12.00', date: '2026-11-12' },
@@ -52,8 +51,7 @@ describeIf('db integration: the reads of an intake are written in its rows\' tra
     expect(reads[1]).toMatchObject({ pendingId: null, cites: { kind: 'waiting', shares: 7, price: parseUsd('12.00') } })
     expect(reads[2]).toMatchObject({ correctionId: out.conflicts[0]!.correction.id, cites: { kind: 'booked', shares: 44, price: parseUsd('66.03') } })
     expect((await repos.captureReadRepo.forPending('mr', [out.pending[0]!.id])).get(out.pending[0]!.id)!.id).toBe(reads[0]!.id)
-    const row = await repos.pendingRepo.get(out.pending[0]!.id)
-    expect(row).toMatchObject({ detectedShares: 3, detectedPrice: parseUsd('9.99') })
+    expect(await repos.pendingRepo.get(out.pending[0]!.id)).toMatchObject({ shares: 3, price: parseUsd('9.99') })
     expect(await captureCall(captureId)).toBe(c.id)
   })
 
@@ -70,7 +68,7 @@ describeIf('db integration: the reads of an intake are written in its rows\' tra
     const f: RawFill = { side: 'buy', ticker, shares: 3, price: '9.99', date: '2026-11-13' }
     const c = await call([f])
     const draft = readOfFill(f, c, null, 'row')
-    const row = { runId, captureId: null, bucketIdx: null, side: 'buy' as const, ticker, shares: 3, price: parseUsd('9.99'), fee: null, filledOn: '2026-11-13', status: 'pending' as const, ...NO_SNAPSHOT }
+    const row = { runId, captureId: null, bucketIdx: null, side: 'buy' as const, ticker, shares: 3, price: parseUsd('9.99'), fee: null, filledOn: '2026-11-13', status: 'pending' as const }
     // two reads for one row: the batch is refused for its length, after the row went in
     await expect(repos.pendingRepo.insertMany([row], { ofRows: [draft, draft], others: [] })).rejects.toThrow()
     expect((await repos.pendingRepo.listPending()).filter((r) => r.runId === runId)).toEqual([])
@@ -107,7 +105,6 @@ describeIf('db integration: the reads of an intake are written in its rows\' tra
     expect(reads[2]).toMatchObject({ filledOn: null, orderPriceRead: false })
     const linked = await repos.captureReadRepo.forPending('ib', mine.map((r) => r.id))
     expect([...linked.values()].map((r) => r.position).sort()).toEqual([0, 2])
-    expect(rows.find((r) => r.shares === 3)).toMatchObject({ detectedShares: 3 })
     expect(await captureCall(captureId)).toBe(c.id)
   })
 })

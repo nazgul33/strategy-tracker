@@ -49,7 +49,7 @@ export function pendingRouter(deps: HttpDeps): Hono {
       [...new Set<number>(rows.map((p) => p.runId))].map(async (runId) => {
         const run = await deps.repos.runRepo.get(runId)
         const state = run ? await loadStateOrNull(deps, runId) : null
-        const flagRows = rows.filter((p) => p.runId === runId).map((p) => ({ id: p.id, side: p.side, shares: p.shares, price: p.price, filledOn: p.filledOn, evidence: evidenceOf(p) }))
+        const flagRows = rows.filter((p) => p.runId === runId).map((p) => ({ id: p.id, side: p.side, shares: p.shares, price: p.price, filledOn: p.filledOn, evidence: evidenceOf(reads.get(p.id)) }))
         const read = state
           ? await readPendingBuckets(deps.repos, runId, flagRows, today, state)
           : { needing: new Set<number>(), orders: null }
@@ -57,12 +57,10 @@ export function pendingRouter(deps: HttpDeps): Hono {
       }),
     ))
     return c.json(jsonBig(rows.map((p) => {
-      // feeOverride is server-internal, so it is dropped with the detected* fields (the row's read is `detected`).
-      const { detectedSide, detectedShares, detectedPrice, detectedFilledOn, detectedFee, detectedOrderType, detectedOrderPrice, detectedOrderedShares, detectedOrderTime, detectedAt, feeOverride, ...row } = p
       const read = reads.get(p.id)
       const { costPpm, runClosed, state, needing, orders } = perRun.get(p.runId)!
       return {
-        ...row,
+        ...p,
         hasImage: p.captureId != null && withImage.has(p.captureId),
         detected: detectedDto(read),
         // The row as it stands against what was read: the pending list has no edit, so this holds until a confirm carries overrides.
@@ -70,7 +68,7 @@ export function pendingRouter(deps: HttpDeps): Hono {
         costPpm,
         // a closed run's rows can be rejected, not confirmed
         runClosed,
-        heldBuckets: state ? heldChoices(state, orders, { side: p.side, runId: p.runId, filledOn: p.filledOn, shares: p.shares, price: p.price, evidence: evidenceOf(p) }) : [],
+        heldBuckets: state ? heldChoices(state, orders, { side: p.side, runId: p.runId, filledOn: p.filledOn, shares: p.shares, price: p.price, evidence: evidenceOf(read) }) : [],
         // judged on the state aged to today, the page's reading
         mergeableBuckets: state ? mergeableChoices(ageState(state, today)) : [],
         emptyBuckets: state ? emptyChoices(state) : [],

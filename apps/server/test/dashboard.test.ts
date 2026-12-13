@@ -3,7 +3,6 @@ import { emptyState } from '@st/core'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { buildDashboard, expectedCloseDate, loadDashboard, type DashboardRepos, type DashboardRunInput } from '../src/domain/dashboard'
 import { loadVrSummaries } from '../src/domain/vr/runs'
-import { NO_SNAPSHOT } from './booking-fakes'
 import { makeFakes } from './http-fakes'
 
 const TODAY = '2026-11-26'
@@ -196,7 +195,7 @@ describe('loadDashboard', () => {
   const vrInput = (name: string, ticker = 'TQQQ') =>
     ({ ...DEFAULT_VR_SETTINGS, ticker, name, costPpm: 0, initialVCents: 500_000, openingCashCents: 1_000_000, openedOn: '2026-11-01' })
   const pend = (runId: number) =>
-    ({ runId, captureId: null, bucketIdx: null, side: 'buy' as const, ticker: 'SOXL', shares: 5, price: 100_000n, fee: null, filledOn: '2026-11-06', status: 'pending' as const, ...NO_SNAPSHOT })
+    ({ runId, captureId: null, bucketIdx: null, side: 'buy' as const, ticker: 'SOXL', shares: 5, price: 100_000n, fee: null, filledOn: '2026-11-06', status: 'pending' as const })
 
   test('the fakes fit DashboardRepos', () => {
     const r: DashboardRepos = makeFakes().repos

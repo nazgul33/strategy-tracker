@@ -4,8 +4,8 @@ import { ingestCapture, type BookingDeps, type PendingFillRow } from '../src/dom
 import { fakeRepos } from './booking-fakes'
 import { book43, D, held43, sellSetup } from './sell-fixture'
 
-describe('ingestCapture order columns', () => {
-  test('ingestCapture stores the order columns', async () => {
+describe('ingestCapture order reads', () => {
+  test('ingestCapture records the order the screenshot gave on each row\'s read', async () => {
     const f = fakeRepos()
     const deps: BookingDeps = { repos: f.repos, today: '2026-11-15' }
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'SOXL', name: 'order-cols', poolCents: 1_000_000, costPpm: 100 })
@@ -16,9 +16,12 @@ describe('ingestCapture order columns', () => {
         { side: 'buy', ticker: 'SOXL', shares: 88, price: '56.06', date: '2026-11-10' },
       ],
     }
-    await ingestCapture(runId, { base64: 'ORDER-COLS', mime: 'image/png' }, ext, deps)
-    expect(f._stores.pending[0]).toMatchObject({ side: 'sell', detectedOrderType: '매도/STOP(시장가)', detectedOrderPrice: 0n, detectedOrderedShares: 1 })
-    expect(f._stores.pending[1]).toMatchObject({ side: 'buy', detectedOrderType: null, detectedOrderPrice: null, detectedOrderedShares: null })
+    await ingestCapture(runId, { base64: 'ORDER-COLS', mime: 'image/png' }, ext, { ...deps, call: { id: 1, positionOf: (x) => ext.fills.indexOf(x) } })
+    const reads = await f.repos.captureReadRepo.forPending('mr', f._stores.pending.map((p) => p.id))
+    expect(f._stores.pending.map((p) => reads.get(p.id))).toMatchObject([
+      { side: 'sell', orderType: '매도/STOP(시장가)', orderPrice: 0n, orderPriceRead: true, orderedShares: 1 },
+      { side: 'buy', orderType: null, orderPrice: null, orderPriceRead: false, orderedShares: null },
+    ])
   })
 })
 
@@ -44,8 +47,8 @@ describe('ingestCapture row flags', () => {
 
   test('a fill dated after today is flagged and keeps its date as read', async () => {
     const { f, pending } = await ingest([{ side: 'buy', ticker: 'AAPL', shares: 3, price: '50.00', date: '2026-11-13' }], 'FLAG-FUTURE')
-    expect(pending[0]).toMatchObject({ dateAfterToday: true, filledOn: '2026-11-13', detectedFilledOn: '2026-11-13' })
-    expect(f._stores.pending[0]).toMatchObject({ filledOn: '2026-11-13', detectedFilledOn: '2026-11-13' })
+    expect(pending[0]).toMatchObject({ dateAfterToday: true, filledOn: '2026-11-13', dateRead: true })
+    expect(f._stores.pending[0]).toMatchObject({ filledOn: '2026-11-13' })
   })
 
   test('a fill dated today is not after today', async () => {

@@ -47,7 +47,6 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
         const id = (lastId = Math.max(lastId, ...pending.map((p) => p.id)) + 1)
         pending.push({
           ...r, id, status: 'pending', orderKind: null, createdAt: FAKE_CREATED_AT,
-          detectedSide: r.side, detectedShares: r.shares, detectedPrice: r.price, detectedFee: r.fee, detectedFilledOn: r.filledOn, detectedAt: FAKE_CREATED_AT,
         })
         return id
       })

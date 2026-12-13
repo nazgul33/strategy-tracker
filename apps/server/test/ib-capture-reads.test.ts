@@ -37,8 +37,6 @@ describe('an IB intake writes its reads', () => {
       const row = rows.find((x) => x.id === r.pendingId)!
       expect([row.side, row.shares, row.price]).toEqual([r.side, r.shares, r.price])
     }
-    // the old copies are still written
-    expect(rows.map((r) => r.detectedShares!).sort((a, b) => a - b)).toEqual([2, 12])
   })
 
   test('a fill dropped as already known is a duplicate read that cites its entry and has no row', async () => {

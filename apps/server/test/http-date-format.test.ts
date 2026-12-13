@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 import { createApp } from '../src/http/app'
-import { NO_SNAPSHOT } from './booking-fakes'
 import { createRun, json, loginAs, makeDeps, makeFakes, postFill } from './http-fakes'
 
 // The fake deps' today() is 2026-11-10.
@@ -31,7 +30,7 @@ describe('HTTP refuses a trade date that is not a real YYYY-MM-DD date (#105)', 
   test('POST /pending/:id/confirm with a malformed filledOn override answers 422 and the row stays pending', async () => {
     const { f, app, auth } = await setup()
     const id = await createRun(app, auth, { name: 'r', ticker: 'AAPL', costPpm: 0, poolCents: 1_000_000 })
-    const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: TODAY, status: 'pending', ...NO_SNAPSHOT })
+    const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: TODAY, status: 'pending' })
     for (const filledOn of ['2026-02-30', ' 2000-01-01']) {
       const res = await send(app, auth, `/api/pending/${pid}/confirm`, { overrides: { filledOn } })
       expect(res.status).toBe(422)

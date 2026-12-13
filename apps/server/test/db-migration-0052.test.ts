@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { sql } from 'drizzle-orm'
 import { migrate } from 'drizzle-orm/mysql2/migrator'
-import { getDb, applyMigrations } from '../src/db/client'
+import { getDb } from '../src/db/client'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -17,6 +17,9 @@ describeIf('db migration 0052: shared vision calls, reads and decisions', () => 
   let scratch: Awaited<ReturnType<typeof getDb>> | undefined
   let created = false
   let before = ''
+  let journalPath = ''
+  let journal: { entries: { tag: string }[] } = { entries: [] }
+  let all: { tag: string }[] = []
 
   const q = async (query: ReturnType<typeof sql>): Promise<Rows> => {
     const [rows] = (await scratch!.execute(query)) as unknown as [Rows, unknown]
@@ -40,9 +43,10 @@ describeIf('db migration 0052: shared vision calls, reads and decisions', () => 
     const src = path.resolve(process.cwd(), 'apps/server/db/migrations')
     before = await mkdtemp(path.join(tmpdir(), 'st-mig52-'))
     await cp(src, before, { recursive: true })
-    const journalPath = path.join(before, 'meta/_journal.json')
-    const journal = JSON.parse(await readFile(journalPath, 'utf8')) as { entries: { tag: string }[] }
-    journal.entries = journal.entries.filter((e) => Number(e.tag.slice(0, 4)) < 52)
+    journalPath = path.join(before, 'meta/_journal.json')
+    journal = JSON.parse(await readFile(journalPath, 'utf8')) as { entries: { tag: string }[] }
+    all = journal.entries
+    journal.entries = all.filter((e) => Number(e.tag.slice(0, 4)) < 52)
     await writeFile(journalPath, JSON.stringify(journal))
     await migrate(scratch, { migrationsFolder: before })
 
@@ -93,7 +97,10 @@ describeIf('db migration 0052: shared vision calls, reads and decisions', () => 
     await insert('ibRevOld', sql`INSERT INTO ib_vision_reviews (run_id, capture_id, pending_fill_id, ticker, outcome, final_side, final_shares, final_price, final_filled_on, final_fee, edited, fee_overridden, created_at)
       VALUES (${ids.ibRun}, ${ids.ibOldCap}, ${ids.ibOld}, 'SOXL', 'confirmed', 'buy', 1, 290000, '2026-10-02', 3, 0, 0, '2026-10-02 15:00:00')`)
 
-    await applyMigrations(scratch)
+    // The move is run by 0052 and checked here, before 0055 drops the old tables and columns it reads: the journal now stops before 0055.
+    journal.entries = all.filter((e) => Number(e.tag.slice(0, 4)) < 55)
+    await writeFile(journalPath, JSON.stringify(journal))
+    await migrate(scratch, { migrationsFolder: before })
   })
 
   afterAll(async () => {
@@ -210,5 +217,27 @@ describeIf('db migration 0052: shared vision calls, reads and decisions', () => 
 
   test('the unique pair of a waiting row holds', async () => {
     await expect(scratch!.execute(sql`INSERT INTO capture_reads (vision_call_id, position, side, ticker, shares, price, order_price_read, disposition, pending_strategy, pending_id) VALUES (1, 0, 'buy', 'X', 1, 1, 0, 'row', 'mr', ${ids.mr1})`)).rejects.toThrow()
+  })
+
+  test('0055 applied over the moved data drops the old tables and columns and leaves the moved rows as they were', async () => {
+    const reads = await q(sql`SELECT * FROM capture_reads ORDER BY id`)
+    const reviews = await q(sql`SELECT * FROM vision_reviews ORDER BY id`)
+    const calls = await q(sql`SELECT * FROM vision_calls ORDER BY id`)
+    expect(reads.length).toBeGreaterThan(0)
+    expect(reviews).toHaveLength(3)
+    journal.entries = all
+    await writeFile(journalPath, JSON.stringify(journal))
+    await migrate(scratch!, { migrationsFolder: before })
+    expect(await q(sql`SELECT * FROM capture_reads ORDER BY id`)).toEqual(reads)
+    expect(await q(sql`SELECT * FROM vision_reviews ORDER BY id`)).toEqual(reviews)
+    expect(await q(sql`SELECT * FROM vision_calls ORDER BY id`)).toEqual(calls)
+    expect(await q(sql`SHOW TABLES LIKE '%vision_reviews'`)).toHaveLength(1)
+    expect(await q(sql`SHOW TABLES LIKE 'mr_vision_reviews'`)).toEqual([])
+    expect(await q(sql`SHOW TABLES LIKE 'ib_vision_reviews'`)).toEqual([])
+    for (const table of ['mr_pending_fills', 'ib_pending_fills']) {
+      const fields = (await q(sql.raw(`SHOW COLUMNS FROM ${table}`))).map((c) => String(c.Field))
+      expect(fields.filter((f) => f.startsWith('detected_') || f === 'fee_override')).toEqual([])
+      expect(fields).toContain('price')
+    }
   })
 })

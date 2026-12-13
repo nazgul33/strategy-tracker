@@ -21,11 +21,7 @@ export type {
   NewPendingSplit, NewPriceSplit, PendingSplitRow, PriceSplitPendingRepo, PriceSplitRepo, PriceSplitRow, Ratio, SplitWrite, SplitWriteOutcome,
 } from './repo-types-splits'
 
-// How a confirm treated the fee: left it alone, cleared it (feeCents: null), or set one.
-export type FeeOverrideKind = 'none' | 'cleared' | 'set'
-
-// feeOverride is optional so that existing patch literals stay as they are; bookUnlocked always sets it.
-export interface PendingDecisionPatch { side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; bucketIdx: number; feeOverride?: FeeOverrideKind }
+export interface PendingDecisionPatch { side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; bucketIdx: number }
 
 export type FillSource = 'capture' | 'manual' | 'seed'
 
@@ -108,12 +104,8 @@ export type PendingStatus = 'pending' | 'confirmed' | 'rejected'
 
 export interface PendingRow {
   id: number; runId: number; ticker: string
-  detectedSide: string | null; detectedShares: number | null; detectedPrice: bigint | null
-  detectedFilledOn: string | null; detectedFee: number | null; detectedAt: string | null
   captureId: number | null; bucketIdx: number | null; side: 'buy' | 'sell'; shares: number; price: bigint
   fee: number | null; filledOn: ISODate; status: PendingStatus; createdAt: string
-  feeOverride?: FeeOverrideKind | null   // server-internal: how the confirm treated the fee; never sent to a client
-  detectedOrderType?: string | null; detectedOrderPrice?: bigint | null; detectedOrderedShares?: number | null; detectedOrderTime?: string | null
 }
 
 export type NewPending = Omit<PendingRow, 'id' | 'createdAt'>

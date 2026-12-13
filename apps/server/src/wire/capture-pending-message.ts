@@ -9,7 +9,7 @@ export function pendingMessage(row: PendingFillRow, lang: Lang): { text: string;
   const lines = [
     t('capture-booked', lang, { ticker: row.ticker, side: row.side, shares: row.shares, price: row.price, date: row.filledOn }),
   ];
-  if (row.detectedFilledOn === null) lines.push(t('capture-date-substituted', lang, { date: row.filledOn }));
+  if (!row.dateRead) lines.push(t('capture-date-substituted', lang, { date: row.filledOn }));
   if (row.dateAfterToday) lines.push(t('capture-date-after-today', lang, { date: row.filledOn }));
   if (row.needsBucket) lines.push(t('capture-needs-bucket', lang));
   if (row.mergeHint) lines.push(t('capture-buys-several', lang));

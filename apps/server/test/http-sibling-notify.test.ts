@@ -1,7 +1,7 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { makeFakes, makeDeps, json, loginAs, createRun } from './http-fakes'
-import { NO_SNAPSHOT } from './booking-fakes'
+import { seedRead } from './read-seed'
 
 const D = '2026-11-10' // makeDeps().today()
 const WHY_PRICE = 'More than one order of this type could have filled; the one whose price is nearest the fill price was chosen.'
@@ -93,7 +93,8 @@ describe('sibling-cancel notification over HTTP', () => {
       { runId: id, tradeDate: D, kind: 'sell_loc', bucketIdx: 1, limitPrice: 1050000n, shares: 10, status: 'open' },
       { runId: id, tradeDate: D, kind: 'stop_sell', bucketIdx: 1, limitPrice: 990000n, shares: 10, status: 'open' },
     ])
-    const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: 965000n, fee: null, filledOn: D, status: 'pending', ...NO_SNAPSHOT, detectedOrderType: '매도/STOP(시장가)' })
+    const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: 965000n, fee: null, filledOn: D, status: 'pending' })
+    await seedRead(f.records.captureReadRepo, 'mr', pid, { side: 'sell', orderType: '매도/STOP(시장가)' })
     const res = await app.request(`/api/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({}), headers: { ...json, ...auth } })
     expect(res.status).toBe(200)
     const attributed = `ℹ️ Run #${id} AAPL: sell 10 sh @ $96.50 was booked to bucket 1 stop ($97.00, $0.50 away). Also possible: bucket 2 stop ($99.00, $2.50 away). ${WHY_PRICE}`
@@ -106,7 +107,7 @@ describe('sibling-cancel notification over HTTP', () => {
 
   test('confirming a pending sell over HTTP notifies as well', async () => {
     const { f, app, auth, id } = await setup()
-    const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: 965000n, fee: null, filledOn: D, status: 'pending', ...NO_SNAPSHOT })
+    const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: 965000n, fee: null, filledOn: D, status: 'pending' })
     const res = await app.request(`/api/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({}), headers: { ...json, ...auth } })
     expect(res.status).toBe(200)
     expect(f.sent).toHaveLength(1)
@@ -120,7 +121,7 @@ describe('sibling-cancel notification over HTTP', () => {
     deps.send = async () => { throw new Error('telegram-down') }
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: 965000n, fee: null, filledOn: D, status: 'pending', ...NO_SNAPSHOT })
+      const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: 965000n, fee: null, filledOn: D, status: 'pending' })
       const res = await app.request(`/api/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({}), headers: { ...json, ...auth } })
       expect(res.status).toBe(200)
       expect(f.pending.find((p) => p.id === pid)!.status).toBe('confirmed')

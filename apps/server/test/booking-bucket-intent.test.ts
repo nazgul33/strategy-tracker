@@ -4,7 +4,7 @@ import { parseUsd } from '@st/core/money'
 import { manualFill, type FillBookingDeps } from '../src/domain/booking'
 import { createApp } from '../src/http/app'
 import { confirmPendingFill, ingestCapture, type PendingFillRow } from '../src/domain/booking'
-import { fakeRepos, silentNotifier, NO_SNAPSHOT } from './booking-fakes'
+import { fakeRepos, silentNotifier } from './booking-fakes'
 import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
 
 const OLD: ISODate = '2026-11-20'
@@ -122,7 +122,7 @@ async function httpSetup() {
   const id = await createRun(app, auth, { name: 'r', ticker: 'AAPL', costPpm: 0, poolCents: 100000, seed: SEED })
   const postFill = (body: Record<string, unknown>) =>
     app.request(`/api/runs/${id}/fills`, { method: 'POST', body: JSON.stringify({ side: 'buy', shares: 5, price: '50.00', filledOn: D, ...body }), headers: { ...json, ...auth } })
-  const addPending = () => f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 5, price: 500000n, fee: null, filledOn: D, status: 'pending', ...NO_SNAPSHOT })
+  const addPending = () => f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 5, price: 500000n, fee: null, filledOn: D, status: 'pending' })
   const confirm = (pid: number, overrides: unknown) =>
     app.request(`/api/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({ overrides }), headers: { ...json, ...auth } })
   return { f, id, postFill, addPending, confirm }

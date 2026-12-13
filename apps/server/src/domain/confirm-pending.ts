@@ -40,8 +40,8 @@ export async function confirmPendingFill(pendingId: number, overrides: ConfirmOv
   const known = (await repos.pendingRepo.listPending()).find((p) => p.id === pendingId)
   if (!known) throw new Error('pending-not-found-or-not-pending')
   if (overrides?.side !== undefined && overrides.side !== 'buy' && overrides.side !== 'sell') throw new Error('invalid-side')
-  const feeOverride = overrides?.feeCents
-  if (feeOverride !== undefined && feeOverride !== null && !(Number.isInteger(feeOverride) && feeOverride >= 0)) throw new Error('invalid-fee')
+  const typedFee = overrides?.feeCents
+  if (typedFee !== undefined && typedFee !== null && !(Number.isInteger(typedFee) && typedFee >= 0)) throw new Error('invalid-fee')
 
   // bookUnlocked, not runBooking: the lock is not reentrant.
   const { outcome, captureId } = await withRunLock(known.runId, async () => {
@@ -57,11 +57,11 @@ export async function confirmPendingFill(pendingId: number, overrides: ConfirmOv
     const filledOn = overrides?.filledOn ?? pending.filledOn
 
     const side = overrides?.side ?? pending.side
-    const feeCents: number | null = feeOverride !== undefined ? feeOverride : pending.fee
+    const feeCents: number | null = typedFee !== undefined ? typedFee : pending.fee
     const price = parseUsd(priceStr)
     const read = (await repos.captureReadRepo.forPending('mr', [pendingId])).get(pendingId)
-    // The fee the owner typed or cleared differs from the one read (`feeOverride` undefined: the row's own fee stands).
-    const feeOverridden = feeOverride !== undefined && feeOverride !== (read?.fee ?? null)
+    // The fee the owner typed or cleared differs from the one read (`typedFee` undefined: the row's own fee stands).
+    const feeOverridden = typedFee !== undefined && typedFee !== (read?.fee ?? null)
     const keepCaptureId = opts?.keepImage === true && pending.captureId != null ? pending.captureId : null
     const record: DecisionRecord = {
       decision: read === undefined ? null : decisionOf(read, pending.runId, 'confirmed', { side, shares, price, filledOn, fee: finalFeeCents(run, price, shares, feeCents) }, feeOverridden),
@@ -80,9 +80,7 @@ export async function confirmPendingFill(pendingId: number, overrides: ConfirmOv
       bucketIdx: overrides?.bucketIdx ?? null,
       bucketIntent: overrides?.bucketIntent ?? null,
       // A buy keeps its evidence for the identity match; a row the operator flipped from a sell to a buy keeps none (the evidence is of a sell order).
-      order: side === 'sell' || side === pending.side ? evidenceOf(pending) : undefined,
-      // the kind of the override; the local `feeOverride` is its value (undefined = none, null = cleared)
-      feeOverride: feeOverride === undefined ? 'none' : feeOverride === null ? 'cleared' : 'set',
+      order: side === 'sell' || side === pending.side ? evidenceOf(read) : undefined,
     }, deps)
     return { outcome: booked, captureId: pending.captureId }
   })

@@ -3,7 +3,6 @@ import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import type { NewOrder, OrderStatus } from '../src/domain/repo-types'
 import { runMorningPipeline } from '../src/pipeline/day'
 import { makeSplitHoldStart } from '../src/pipeline/split-hold-jobs'
-import { NO_SNAPSHOT } from './booking-fakes'
 import { SPLIT_DAY, setup, type World } from './split-hold-jobs-fixture'
 import { waitingFill } from './vr-day-fixture'
 
@@ -15,7 +14,7 @@ const RECORDED = { replacedOwner: false, refreshed: true, announce: false, alone
 const order = (runId: number, status: OrderStatus, tradeDate = DAY_BEFORE): NewOrder =>
   ({ runId, tradeDate, kind: 'buy_loc', bucketIdx: 0, limitPrice: 40_000n, shares: 2, status })
 const pendingRow = (w: World, runId: number) => w.f.repos.pendingRepo.insert({
-  runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'SOXL', shares: 2, price: 40_000n, fee: null, filledOn: DAY_BEFORE, status: 'pending', ...NO_SNAPSHOT,
+  runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'SOXL', shares: 2, price: 40_000n, fee: null, filledOn: DAY_BEFORE, status: 'pending',
 })
 const kinds = (w: World) => w.f.runSplits.answers.map((a) => a.kind)
 

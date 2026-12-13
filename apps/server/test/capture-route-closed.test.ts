@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { t } from '@st/telegram/i18n';
 import { makeCaptureRouting, type CaptureEvent } from '../src/wire/capture-route';
 import { PNG_B64, activeRun, makeCapture, makeCaptureFakes, visionFetch, staticVision } from './wire-capture-fakes';
-import { NO_SNAPSHOT } from './booking-fakes';
 import { routing as ivRouting, TQ, visionOf } from './capture-route-ib-fixture';
 
 // A screenshot pinned to a closed mean-reversion run is refused before the vision call: nothing is read, stored or waiting.
@@ -93,7 +92,7 @@ describe('a screenshot pinned to a closed MR run', () => {
     for (const lang of ['en', 'ko'] as const) {
       const run = activeRun(1, 'NVDA');
       const h = makeCapture({ runs: [run], lang });
-      const id = await h.repos.pendingRepo.insert({ runId: 1, captureId: null, bucketIdx: null, side: 'buy', ticker: 'NVDA', shares: 10, price: 1805000n, fee: null, filledOn: '2026-11-10', status: 'pending', ...NO_SNAPSHOT });
+      const id = await h.repos.pendingRepo.insert({ runId: 1, captureId: null, bucketIdx: null, side: 'buy', ticker: 'NVDA', shares: 10, price: 1805000n, fee: null, filledOn: '2026-11-10', status: 'pending' });
       run.status = 'closed';
       await h.handlers.onConfirm('777', `yes:${id}`, true);
       expect(h.sent.map((s) => s.text)).toEqual([t('confirm-err-run-closed', lang)]);

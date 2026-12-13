@@ -4,7 +4,7 @@ import { parseUsd } from '@st/core/money'
 import { manualFill, runBooking, type FillBookingDeps } from '../src/domain/booking'
 import type { OrderEvidence } from '../src/domain/order-type'
 import type { OrderStatus } from '../src/domain/repo-types'
-import { fakeRepos, recordingNotifier } from './booking-fakes'
+import { FAKE_CALL, fakeRepos, recordingNotifier } from './booking-fakes'
 
 export const D: ISODate = '2026-11-12'
 export const Y: ISODate = '2026-11-11'
@@ -18,7 +18,7 @@ export type Fakes = ReturnType<typeof fakeRepos>
 export async function sellSetup(held: Held[], ords: Ord[], notifyOverride?: (base: FillBookingDeps['notify']) => FillBookingDeps['notify']) {
   const f = fakeRepos()
   const rec = recordingNotifier()
-  const deps: FillBookingDeps = { repos: f.repos, today: D, notify: notifyOverride ? notifyOverride(rec.notify) : rec.notify }
+  const deps = { repos: f.repos, today: D, notify: notifyOverride ? notifyOverride(rec.notify) : rec.notify, call: FAKE_CALL }
   let s = emptyState(10)
   for (const h of held) s = applyBuyFill(s, h.idx, h.shares, parseUsd(h.buy), 0, '2026-11-01')
   const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'sell', poolCents: 1000000, costPpm: 0, initialRunState: { buckets: s.buckets, cashCents: s.cashCents, closed: s.closed, ages: s.ages } })
@@ -36,7 +36,7 @@ export async function sellSetup(held: Held[], ords: Ord[], notifyOverride?: (bas
 export async function heldRun(buys: Array<{ shares: number; price: string; filledOn: ISODate }>, ords: Ord[]) {
   const f = fakeRepos()
   const rec = recordingNotifier()
-  const deps: FillBookingDeps = { repos: f.repos, today: D, notify: rec.notify }
+  const deps = { repos: f.repos, today: D, notify: rec.notify, call: FAKE_CALL }
   const runId = await f.repos.runRepo.create({
     strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'held', poolCents: 1_000_000, costPpm: 0,
     initialRunState: { buckets: emptyState(10).buckets, cashCents: 1_000_000, closed: [], ages: {} },

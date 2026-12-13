@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { applyBuyFill, emptyState, parseUsd, type ISODate } from '@st/core'
 import { manualFill, type FillBookingDeps } from '../src/domain/booking'
 import { createApp } from '../src/http/app'
-import { NO_SNAPSHOT, fakeRepos, silentNotifier } from './booking-fakes'
+import { fakeRepos, silentNotifier } from './booking-fakes'
 import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
 import { activeRun, makeCapture } from './wire-capture-fakes'
 
@@ -32,7 +32,7 @@ describe('a bucket that is due today, before any morning ran', () => {
     })
     // the seed route stores the bucket held: no morning has aged it
     expect(f.states.get(id)!.buckets[0]!.state).toBe('held')
-    await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 1, price: 965000n, fee: null, filledOn: TODAY, status: 'pending', ...NO_SNAPSHOT })
+    await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 1, price: 965000n, fee: null, filledOn: TODAY, status: 'pending' })
     const rows = await (await app.request('/api/pending', { headers: auth })).json()
     const indexAndShares = (buckets: Array<{ index: number; shares: number }>) => buckets.map(({ index, shares }) => ({ index, shares }))
     expect(indexAndShares(rows[0].heldBuckets)).toEqual([{ index: 0, shares: 10 }, { index: 1, shares: 10 }])

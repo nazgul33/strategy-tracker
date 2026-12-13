@@ -6,7 +6,6 @@ import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
 import type { PendingDecisionPatch } from '../src/domain/booking'
 import type { NewOrder, OrderStatus } from '../src/domain/repo-types'
-import { NO_SNAPSHOT } from './booking-fakes'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -91,7 +90,7 @@ describeIf('db integration', () => {
 
   test('pending decide merges', async () => {
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'Y'+Date.now(), name: 'run4-'+Date.now(), poolCents: 1000, costPpm: 10 })
-    const id = await repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: 0, side: 'buy', ticker: 'Y', shares: 5, price: 100n, fee: 1, filledOn: '2026-02-10', status: 'pending', ...NO_SNAPSHOT })
+    const id = await repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: 0, side: 'buy', ticker: 'Y', shares: 5, price: 100n, fee: 1, filledOn: '2026-02-10', status: 'pending' })
     const inserted = (await repos.pendingRepo.get(id))!
     const patch: PendingDecisionPatch = { side: inserted.side, shares: 7, price: inserted.price, fee: inserted.fee ?? 0, filledOn: inserted.filledOn, bucketIdx: inserted.bucketIdx ?? 0 }
     const first = await repos.pendingRepo.decide(id, 'confirmed', patch)
@@ -109,7 +108,7 @@ describeIf('db integration', () => {
 
   test('pendingRepo.insert returns the new row id', async () => {
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'P' + Date.now(), name: 'run-pid-' + Date.now(), poolCents: 1000, costPpm: 10 })
-    const id = await repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: 0, side: 'buy', ticker: 'P', shares: 5, price: 100n, fee: 1, filledOn: '2026-02-10', status: 'pending', ...NO_SNAPSHOT })
+    const id = await repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: 0, side: 'buy', ticker: 'P', shares: 5, price: 100n, fee: 1, filledOn: '2026-02-10', status: 'pending' })
     expect(Number.isInteger(id) && id > 0).toBe(true)
     expect((await repos.pendingRepo.get(id))!.id).toBe(id)
   })

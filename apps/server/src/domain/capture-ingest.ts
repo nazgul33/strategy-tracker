@@ -8,7 +8,7 @@ import { matchCapturedFillsDetailed, type CaptureConflict, type FillOutcome } fr
 import { storeCaptureImage } from './capture-image'
 import { readOfFill, withoutRow, type IntakeCall } from './capture-reads'
 import { sha256 } from './hash'
-import { evidenceOf } from './order-type'
+import { evidenceOfRaw } from './order-type'
 import { rowsNeedingBucket, type FlagRow } from './pending-flags'
 import { withRunLock } from './run-lock'
 import type { IntakeReads } from './vision-records-types'
@@ -57,19 +57,10 @@ export async function ingestCapture(runId: number, image: { base64: string; mime
     }
     const conflicts = await recordCorrections(repos, runId, captureId, matched)
 
-    const rows = fresh.map((f) => {
-      const feeCentsVal = f.fee != null ? centsFromUsd(parseUsd(f.fee)) : null
-      return {
-        runId, captureId, bucketIdx: null, side: f.side, ticker: f.ticker, shares: f.shares,
-        price: parseUsd(f.price), fee: feeCentsVal, filledOn: f.date ?? deps.today, status: 'pending' as const,
-        // Frozen vision snapshot: the extractor's own values, so a missing date stays null
-        // rather than taking the filledOn substitute.
-        detectedSide: f.side, detectedShares: f.shares, detectedPrice: parseUsd(f.price),
-        detectedFilledOn: f.date ?? null, detectedFee: feeCentsVal, detectedAt: deps.today,
-        detectedOrderType: f.orderType ?? null, detectedOrderPrice: f.orderPrice != null ? parseUsd(f.orderPrice) : null,
-        detectedOrderedShares: f.orderedShares ?? null, detectedOrderTime: f.orderTime ?? null,
-      }
-    })
+    const rows = fresh.map((f) => ({
+      runId, captureId, bucketIdx: null, side: f.side, ticker: f.ticker, shares: f.shares,
+      price: parseUsd(f.price), fee: f.fee != null ? centsFromUsd(parseUsd(f.fee)) : null, filledOn: f.date ?? deps.today, status: 'pending' as const,
+    }))
     const ids = await repos.pendingRepo.insertMany(rows, call && readsOf(captureId, extract.fills, match.outcomes, conflicts, call))
 
     const pendingRows: PendingFillRow[] = []
@@ -80,10 +71,10 @@ export async function ingestCapture(runId: number, image: { base64: string; mime
         id, runId, captureId, side: r.side, ticker: r.ticker, shares: r.shares,
         price: formatUsd(r.price),
         fee: r.fee === null ? null : formatUsd(BigInt(r.fee) * 100n),
-        filledOn: r.filledOn, detectedFilledOn: r.detectedFilledOn, status: 'pending',
+        filledOn: r.filledOn, dateRead: fresh[n]!.date != null, status: 'pending',
         needsBucket: false, dateAfterToday: r.filledOn > deps.today, mergeHint: false,
       })
-      flagRows.push({ id, side: r.side, shares: r.shares, price: r.price, filledOn: r.filledOn, evidence: evidenceOf({ detectedOrderType: r.detectedOrderType, detectedOrderPrice: r.detectedOrderPrice, detectedOrderedShares: r.detectedOrderedShares, detectedOrderTime: r.detectedOrderTime }) })
+      flagRows.push({ id, side: r.side, shares: r.shares, price: r.price, filledOn: r.filledOn, evidence: evidenceOfRaw(fresh[n]!) })
     })
     if (pendingRows.length > 0) await storeCaptureImage(repos, captureId, image)
     const needingBucket = await rowsNeedingBucket(repos, runId, flagRows, deps.today)

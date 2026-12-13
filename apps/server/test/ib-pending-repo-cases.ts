@@ -78,18 +78,13 @@ export function ibPendingRepoCases(name: string, make: () => Promise<PendingRepo
       }
     })
 
-    test('insertMany freezes what the intake wrote and update never touches it', async () => {
+    test('insertMany stores the row as given (the read is the read record\'s) and update changes the edited values', async () => {
       const { r, run, cap } = await begin()
       const [id, undated] = await r.insertMany([row(run, cap, { fee: 7 }), row(run, cap, { dateRead: false, filledOn: '2026-11-05' })]) as [number, number]
-      const frozen = { detectedSide: 'buy', detectedShares: 3, detectedPrice: 451_500n, detectedFee: 7, detectedFilledOn: '2026-11-03' }
-      const fresh = (await r.get(run, id))!
-      expect(fresh).toMatchObject(frozen)
-      expect(typeof fresh.detectedAt).toBe('string')
-      expect(await r.get(run, undated)).toMatchObject({ detectedFee: null, detectedFilledOn: '2026-11-05', dateRead: false })
+      expect(await r.get(run, id)).toMatchObject({ side: 'buy', shares: 3, price: 451_500n, fee: 7, filledOn: '2026-11-03', dateRead: true })
+      expect(await r.get(run, undated)).toMatchObject({ fee: null, filledOn: '2026-11-05', dateRead: false })
       expect(await r.update(run, id, { side: 'sell', shares: 5, price: 462_500n, fee: null, filledOn: '2026-11-04', orderKind: null })).toBe(true)
-      const after = (await r.get(run, id))!
-      expect(after).toMatchObject({ side: 'sell', shares: 5, price: 462_500n, fee: null, filledOn: '2026-11-04', ...frozen })
-      expect(after.detectedAt).toBe(fresh.detectedAt)
+      expect(await r.get(run, id)).toMatchObject({ side: 'sell', shares: 5, price: 462_500n, fee: null, filledOn: '2026-11-04' })
     })
 
     test('confirm flips the row and stores the fill in one transaction, and answers null for a row that is not pending', async () => {

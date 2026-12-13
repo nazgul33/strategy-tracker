@@ -12,9 +12,10 @@ import { fakeCorrectionRepo } from './fake-corrections'
 import { makeRunSplitFake, runWriteOver } from './run-split-fakes'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
 import { fakeInsertMany } from './intake-reads-fake'
+import type { IntakeCall } from '../src/domain/capture-reads'
 
-// A pending row without a vision snapshot: the legacy shape (detectedAt null).
-export const NO_SNAPSHOT = { detectedSide: null, detectedShares: null, detectedPrice: null, detectedFilledOn: null, detectedFee: null, detectedAt: null } as const
+// The call an intake of a test is given when the test is not about calls: its reads are written (the order evidence and the identity of a waiting row are read from them).
+export const FAKE_CALL: IntakeCall = { id: 1, positionOf: () => 0 }
 
 // created_at / ts of rows the fakes insert; the real columns default to the insert time.
 export const FAKE_CREATED_AT = '2026-11-15 00:00:00'
@@ -57,7 +58,7 @@ export function rehydrate(raw: any): RunState {
   }
 }
 
-/** `records`: the fake vision records an intake's reads are written to (without them the reads are not kept). */
+/** `records`: the fake vision records an intake's reads are written to (default: a fresh set, as `_stores.records`). */
 export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
   const runs = new Map<number, RunRow>()
   const orders: OrderRecord[] = []
@@ -134,7 +135,7 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
   const insertPending = async (p: NewPending) => { const id = pendingSeq++; pending.push({ id, createdAt: FAKE_CREATED_AT, ...p }); return id }
   const pendingRepo = {
     insert: insertPending,
-    insertMany: fakeInsertMany('mr', (p: NewPending): Promise<number> => pendingRepo.insert(p), records), // through the object: a test that replaces insert is seen,
+    insertMany: fakeInsertMany('mr', (p: NewPending): Promise<number> => pendingRepo.insert(p), recs), // through the object: a test that replaces insert is seen,
     async listPending() { return pending.filter((p) => p.status === 'pending') },
     async hasLiveForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'pending') },
     async hasConfirmedForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'confirmed') },

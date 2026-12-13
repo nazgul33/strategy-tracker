@@ -1,7 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
-import { NO_SNAPSHOT } from './booking-fakes'
 import { sql } from 'drizzle-orm'
 import { decide, decideReject } from './ib-review-fixture'
 import { freezeDecision } from '../src/domain/vision-records'
@@ -49,7 +48,7 @@ describeIf('vision janitor (db): the one image rule over every image, records ne
   const TODAY = '2026-12-13'
   const image = (captureId: number) => repos.captureImageRepo.insertIgnore({ captureId, mime: 'image/png', bytes: Buffer.from('png'), byteLen: 3 })
   const pending = (runId: number, captureId: number, status: 'pending' | 'confirmed' | 'rejected') =>
-    repos.pendingRepo.insert({ runId, captureId, bucketIdx: null, side: 'buy', ticker: 'JJ', shares: 1, price: 100n, fee: null, filledOn: '2026-02-10', status, ...NO_SNAPSHOT })
+    repos.pendingRepo.insert({ runId, captureId, bucketIdx: null, side: 'buy', ticker: 'JJ', shares: 1, price: 100n, fee: null, filledOn: '2026-02-10', status })
 
   /** A call of the strategy, one read of the capture (set-aside until `until` when given) and, when `decided`, a decision on it. */
   async function seedRead(captureId: number, runId: number, strategy: PendingStrategy, opts: { until?: string; decided?: boolean; callId?: number } = {}) {

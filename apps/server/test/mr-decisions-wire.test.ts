@@ -54,7 +54,7 @@ describe('the pending routes', () => {
     const app = createApp(makeDeps(fakes))
     const auth = await loginAs(app)
     const runId = await createRun(app, auth, { strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'rj', poolCents: 1_000_000, costPpm: 100 })
-    const base: NewPending = { runId, captureId: 5, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 1, price: parseUsd('10.00'), fee: null, filledOn: '2026-11-10', status: 'pending', detectedSide: 'buy', detectedShares: 1, detectedPrice: parseUsd('10.00'), detectedFilledOn: null, detectedFee: null, detectedAt: '2026-11-10 09:00:00' }
+    const base: NewPending = { runId, captureId: 5, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 1, price: parseUsd('10.00'), fee: null, filledOn: '2026-11-10', status: 'pending' }
     const rows = [await fakes.repos.pendingRepo.insert({ ...base }), await fakes.repos.pendingRepo.insert({ ...base })] as [number, number]
     const read = (pendingId: number, position: number): NewCaptureRead => ({
       visionCallId: 1, captureId: 5, position, side: 'buy', ticker: 'AAPL', shares: 1, price: parseUsd('10.00'), fee: null, filledOn: null, orderType: null, orderPrice: null, orderPriceRead: false,

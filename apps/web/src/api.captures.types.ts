@@ -2,7 +2,7 @@
 // Prices and fees are the USD strings the server formats ('180.50'), not myriadths.
 import type { IbPendingLabel } from './api.ib.pending.types';
 
-export interface CapturePendingRowDto { id: number; runId: number; captureId: number | null; side: 'buy' | 'sell'; ticker: string; shares: number; price: string; fee: string | null; filledOn: string; detectedFilledOn: string | null; status: string; needsBucket: boolean; dateAfterToday: boolean; mergeHint: boolean }
+export interface CapturePendingRowDto { id: number; runId: number; captureId: number | null; side: 'buy' | 'sell'; ticker: string; shares: number; price: string; fee: string | null; filledOn: string; dateRead: boolean; status: string; needsBucket: boolean; dateAfterToday: boolean; mergeHint: boolean }
 
 interface CaptureConflictBaseDto { side: 'buy' | 'sell'; ticker: string; shares: number; extractedPrice: string; extractedFee: string | null; filledOn: string; /** Present when the read shows more shares than the cited row: that row's shares. */ grewFrom?: number; /** The order is booked in several fills (their count and total shares): flagged, no correction. */ several?: { count: number; shares: number } }
 

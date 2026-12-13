@@ -3,7 +3,6 @@ import { sql, type SQL } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
-import { NO_SNAPSHOT } from './booking-fakes'
 import { freezeDecision } from '../src/domain/vision-records'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
@@ -128,31 +127,10 @@ describeIf('db integration', () => {
       }
     })
 
-    test('pending_fills snapshot columns round trip, detectedAt null on rows without a snapshot', async () => {
-      const { runId, captureId } = await newCapture()
-      const legacy = await repos.pendingRepo.insert({ runId, captureId, bucketIdx: null, side: 'buy', ticker: 'V', shares: 1, price: 100n, fee: null, filledOn: '2026-02-10', status: 'pending', ...NO_SNAPSHOT })
-      const snap = await repos.pendingRepo.insert({
-        runId, captureId, bucketIdx: null, side: 'buy', ticker: 'V', shares: 1, price: 100n, fee: null, filledOn: '2026-02-10', status: 'pending',
-        detectedSide: 'buy', detectedShares: 1, detectedPrice: 100n, detectedFilledOn: null, detectedFee: null, detectedAt: '2026-02-10 12:00:00',
-      })
-      const l = (await repos.pendingRepo.get(legacy))!
-      const s = (await repos.pendingRepo.get(snap))!
-      expect(l.detectedAt).toBeNull()
-      expect(l.detectedSide).toBeNull()
-      expect(s).toMatchObject({ detectedSide: 'buy', detectedShares: 1, detectedPrice: 100n, detectedFilledOn: null, detectedFee: null })
-      expect(s.detectedAt).not.toBeNull()
-    })
-
-    test('decide stores the fee override on the row', async () => {
-      const { runId, captureId } = await newCapture()
-      const id = await repos.pendingRepo.insert({ runId, captureId, bucketIdx: null, side: 'buy', ticker: 'V', shares: 1, price: 100n, fee: 5, filledOn: '2026-02-10', status: 'pending', ...NO_SNAPSHOT })
-      expect(await repos.pendingRepo.decide(id, 'confirmed', { side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', bucketIdx: 0, feeOverride: 'cleared' })).toBe(true)
-      expect(await selectRows(sql`select fee_override from mr_pending_fills where id = ${id}`)).toEqual([{ fee_override: 'cleared' }])
-    })
 
     // The flip, the decision and the keep flag are one transaction (MR's confirm and reject).
     describe('pendingRepo.decide with a record', () => {
-      const waiting = async (runId: number, captureId: number) => repos.pendingRepo.insert({ runId, captureId, bucketIdx: null, side: 'buy', ticker: 'V', shares: 1, price: 100n, fee: null, filledOn: '2026-02-10', status: 'pending', ...NO_SNAPSHOT })
+      const waiting = async (runId: number, captureId: number) => repos.pendingRepo.insert({ runId, captureId, bucketIdx: null, side: 'buy', ticker: 'V', shares: 1, price: 100n, fee: null, filledOn: '2026-02-10', status: 'pending' })
       const statusOf = async (id: number) => (await repos.pendingRepo.get(id))!.status
       const decisionsOf = async (captureId: number) => (await db.execute(sql`select outcome from vision_reviews where capture_id = ${captureId}`) as unknown as [{ outcome: string }[], unknown])[0]
 

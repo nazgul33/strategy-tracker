@@ -35,10 +35,8 @@ export async function _orderPendingPins(r: RepoSurface) {
   await r.orderRepo.markReported(1)
   // @ts-expect-error reportedAt is a timestamp string or null
   const _ra: number = (await r.orderRepo.get(1))!.reportedAt
-  // @ts-expect-error a pending row carries its vision snapshot
+  // @ts-expect-error a pending row needs its run, side, ticker, shares and price
   await r.pendingRepo.insert({ runId: 1 })
-  // @ts-expect-error a pending row carries every detected* column, not only the fields the operator sees
-  await r.pendingRepo.insert({ runId: 1, captureId: null, bucketIdx: null, side: 'buy', ticker: 'X', shares: 1, price: 1n, fee: null, filledOn: '2026-01-01', status: 'pending' })
   // @ts-expect-error price is bigint myriadths
   const _pp: string = (await r.pendingRepo.listPending())[0]!.price
 }

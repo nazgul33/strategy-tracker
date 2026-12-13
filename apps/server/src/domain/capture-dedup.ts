@@ -1,9 +1,9 @@
 import { parseUsd, type ISODate } from '@st/core'
 import { formatUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
-import type { ReadCites } from './vision-records-types'
+import type { PendingStrategy, ReadCites } from './vision-records-types'
 import {
-  fillEntryKey, incomingIdentity, pendingEntryKey, type FillIdentity, type IdentityFill, type IdentityPending,
+  fillEntryKey, incomingIdentity, pendingEntryKey, type FillIdentity, type IdentityFill, type IdentityRead,
 } from './capture-identity'
 
 /** A re-extracted fill that matches an existing booked/pending fill on everything
@@ -70,7 +70,7 @@ interface ExistingFill extends IdentityFill {
 
 // Same for a pending row: real repositories hand back bigint prices, test
 // doubles may hand back strings, and canon() settles both spellings.
-interface ExistingPending extends IdentityPending {
+interface ExistingPending {
   id: number
   runId: number
   side: 'buy' | 'sell'
@@ -81,11 +81,12 @@ interface ExistingPending extends IdentityPending {
 }
 
 /** The read side the matcher needs from the repository surface: the run's
- * booked fills and all pending rows (pending rows are filtered to the run
- * inside the matcher). */
+ * booked fills, all pending rows (pending rows are filtered to the run
+ * inside the matcher) and the reads of those rows (their order identity). */
 export interface CaptureTradeReader {
   fillRepo: { listForRun(runId: number): Promise<ExistingFill[]> }
   pendingRepo: { listPending(): Promise<ExistingPending[]> }
+  captureReadRepo: { forPending(strategy: PendingStrategy, ids: number[]): Promise<Map<number, IdentityRead>> }
 }
 
 // Prices arrive as bigint myriadths from the DB and as strings from extraction;
@@ -125,10 +126,10 @@ const fillEntry = (b: ExistingFill): Entry => ({
   loose: looseKey(b.side, b.ticker, b.shares, b.filledOn), idKey: fillEntryKey(b), used: false,
 })
 
-const pendingEntry = (p: ExistingPending): Entry => ({
+const pendingEntry = (p: ExistingPending, read: IdentityRead | undefined): Entry => ({
   kind: 'pending', id: p.id, shares: p.shares, price: canon(p.price), day: p.filledOn,
   exact: dedupKey(p.side, p.ticker, p.shares, p.price, p.filledOn),
-  loose: looseKey(p.side, p.ticker, p.shares, p.filledOn), idKey: pendingEntryKey(p), used: false,
+  loose: looseKey(p.side, p.ticker, p.shares, p.filledOn), idKey: pendingEntryKey(p, read), used: false,
 })
 
 const citeOf = (e: Entry): ReadCites => ({ kind: e.kind === 'fill' ? 'booked' : 'waiting', id: e.id, day: e.day, shares: e.shares, price: parseUsd(e.price), orderPrice: null })
@@ -171,7 +172,9 @@ export async function matchCapturedFillsDetailed(
 ): Promise<DetailedCaptureMatch> {
   const entries: Entry[] = []
   for (const b of await repos.fillRepo.listForRun(runId)) entries.push(fillEntry(b))
-  for (const p of await repos.pendingRepo.listPending()) if (p.runId === runId) entries.push(pendingEntry(p))
+  const waiting = (await repos.pendingRepo.listPending()).filter((p) => p.runId === runId)
+  const reads = await repos.captureReadRepo.forPending('mr', waiting.map((p) => p.id))
+  for (const p of waiting) entries.push(pendingEntry(p, reads.get(p.id)))
 
   const ids = extracted.map(incomingIdentity)
   const seen = new Map<string, number>()

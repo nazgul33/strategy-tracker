@@ -11,7 +11,7 @@ describe('captureEventLines', () => {
       outcome({
         pending: [
           row(),
-          row({ id: 2, side: 'sell', shares: 10, price: '134.05', filledOn: '2026-11-23', detectedFilledOn: null, dateAfterToday: true, needsBucket: true }),
+          row({ id: 2, side: 'sell', shares: 10, price: '134.05', filledOn: '2026-11-23', dateRead: false, dateAfterToday: true, needsBucket: true }),
         ],
       }),
       t,

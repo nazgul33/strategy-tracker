@@ -7,7 +7,6 @@ import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
 import { ingestCapture, type BookingDeps } from '../src/domain/booking'
 import type { NewPending } from '../src/domain/repo-types'
-import { NO_SNAPSHOT } from './booking-fakes'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -31,7 +30,7 @@ describeIf('db integration', () => {
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'dedup-' + Date.now(), poolCents: 1_000_000, costPpm: 10 })
     // one booked buy (bigint myriadths price) + one pending sell, as the real repos store them
     await repos.fillRepo.insert({ runId, bucketIdx: 0, side: 'buy', ticker, shares: 11, price: parseUsd('218.55'), fee: 0, filledOn: '2026-11-12', source: 'capture' })
-    await repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'sell', ticker, shares: 270, price: parseUsd('65.53'), fee: 345, filledOn: '2026-11-12', status: 'pending', ...NO_SNAPSHOT })
+    await repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'sell', ticker, shares: 270, price: parseUsd('65.53'), fee: 345, filledOn: '2026-11-12', status: 'pending' })
 
     const deps: BookingDeps = { repos, today: '2026-11-15' }
     // extraction spells the same two trades with string prices — the dedup key
@@ -138,7 +137,7 @@ describeIf('db integration', () => {
     const uniq = Date.now()
     const ticker = 'HL' + uniq
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'haslive-' + uniq, poolCents: 1_000_000, costPpm: 10 })
-    const row = (captureId: number | null): NewPending => ({ runId, captureId, bucketIdx: null, side: 'buy', ticker, shares: 1, price: 100n, fee: null, filledOn: '2026-11-12', status: 'pending', ...NO_SNAPSHOT })
+    const row = (captureId: number | null): NewPending => ({ runId, captureId, bucketIdx: null, side: 'buy', ticker, shares: 1, price: 100n, fee: null, filledOn: '2026-11-12', status: 'pending' })
     // real capture rows: auto-increment ids are fresh on every run, so a confirmed row left behind in st_test can never collide
     const newCapture = async (tag: string) => (await repos.captureRepo.insert({ runId, chatId: null, imageHash: `HL-${tag}-${uniq}`, status: 'parsed' })).id as number
     const capA = await newCapture('a')
@@ -160,24 +159,6 @@ describeIf('db integration', () => {
     expect(await repos.pendingRepo.decide(idB, 'rejected')).toBe(true)
     expect(await repos.pendingRepo.hasLiveForCapture(capB)).toBe(false)
     expect(await repos.pendingRepo.hasConfirmedForCapture(capB)).toBe(false)
-  })
-
-  test('the order columns round-trip', async () => {
-    const uniq = Date.now()
-    const ticker = 'OC' + uniq
-    const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'order-cols-' + uniq, poolCents: 1_000_000, costPpm: 10 })
-    const base = { runId, captureId: null, bucketIdx: null, side: 'sell' as const, ticker, shares: 44, price: parseUsd('64.07'), fee: null, filledOn: '2026-11-12', status: 'pending' as const, ...NO_SNAPSHOT }
-    const stopId = await repos.pendingRepo.insert({ ...base, detectedOrderType: '매도/STOP(시장가)', detectedOrderPrice: 0n, detectedOrderedShares: 44, detectedOrderTime: '22:00:25' })
-    const limitId = await repos.pendingRepo.insert({ ...base, detectedOrderType: '매도/보통(지정가)', detectedOrderPrice: parseUsd('64.07'), detectedOrderedShares: 44 })
-    const bareId = await repos.pendingRepo.insert({ ...base, detectedOrderType: null, detectedOrderPrice: null, detectedOrderedShares: null })
-    const rows = (await repos.pendingRepo.listPending()).filter((r) => r.runId === runId)
-    const byId = (id: number) => rows.find((r) => r.id === id)!
-    const orderOf = (id: number) => ({ type: byId(id).detectedOrderType, price: byId(id).detectedOrderPrice, shares: byId(id).detectedOrderedShares })
-    expect(rows).toHaveLength(3)
-    expect(orderOf(stopId)).toEqual({ type: '매도/STOP(시장가)', price: 0n, shares: 44 })
-    expect(orderOf(limitId)).toEqual({ type: '매도/보통(지정가)', price: parseUsd('64.07'), shares: 44 })
-    expect(orderOf(bareId)).toEqual({ type: null, price: null, shares: null })
-    expect([stopId, limitId, bareId].map((id) => byId(id).detectedOrderTime)).toEqual(['22:00:25', null, null])
   })
 
   test('ingestCapture flags a re-read of a capture that already has a confirmed row', async () => {

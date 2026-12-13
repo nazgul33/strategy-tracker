@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { emptyState, applyBuyFill, type ISODate } from '@st/core'
 import { parseUsd, feeCents } from '@st/core/money'
 import { confirmPendingFill, type FillBookingDeps, type OrderRow } from '../src/domain/booking'
-import { fakeRepos, silentNotifier, NO_SNAPSHOT } from './booking-fakes'
+import { fakeRepos, silentNotifier } from './booking-fakes'
 
 describe('confirmPendingFill side and fee overrides', () => {
   const D: ISODate = '2026-11-12'
@@ -13,7 +13,7 @@ describe('confirmPendingFill side and fee overrides', () => {
     let s = emptyState(10)
     for (const h of held) s = applyBuyFill(s, h.idx, h.shares, parseUsd(h.buy), 0, '2026-11-01')
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'ov', poolCents: 1_000_000, costPpm, initialRunState: { buckets: s.buckets, cashCents: s.cashCents, closed: s.closed, ages: s.ages } })
-    const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: pend.side ?? 'buy', ticker: 'AAPL', shares: pend.shares ?? 10, price: parseUsd(pend.price ?? '10.00'), fee: pend.fee ?? null, filledOn: D, status: 'pending', ...NO_SNAPSHOT })
+    const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: pend.side ?? 'buy', ticker: 'AAPL', shares: pend.shares ?? 10, price: parseUsd(pend.price ?? '10.00'), fee: pend.fee ?? null, filledOn: D, status: 'pending' })
     return { f, deps, runId, pid }
   }
 

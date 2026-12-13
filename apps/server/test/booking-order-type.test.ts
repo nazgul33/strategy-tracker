@@ -1,21 +1,26 @@
 import { describe, test, expect } from 'bun:test'
 import { parseUsd } from '@st/core/money'
 import { confirmPendingFill, manualFill } from '../src/domain/booking'
-import { NO_SNAPSHOT } from './booking-fakes'
+import { seedRead } from './read-seed'
+import type { NewCaptureRead } from '../src/domain/vision-records-types'
 import { D, book43, held1, held43, pair, sellSetup, orderOf, fillsOf, heldShares, lastFill, type Fakes } from './sell-fixture'
 
 const STOP = '매도/STOP(시장가)'
 
-const pendingSell = (f: Fakes, runId: number, over: Record<string, unknown> = {}) =>
-  f.repos.pendingRepo.insert({
+// A waiting sell and, for `order`, its read (what the screenshot said about the order).
+const pendingSell = async (f: Fakes, runId: number, over: Record<string, unknown> = {}, order: Partial<NewCaptureRead> | null = null) => {
+  const id = await f.repos.pendingRepo.insert({
     runId, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: parseUsd('96.50'), fee: null,
-    filledOn: D, status: 'pending', ...NO_SNAPSHOT, ...over,
+    filledOn: D, status: 'pending', ...over,
   })
+  if (order !== null) await seedRead(f._stores.records.captureReadRepo, 'mr', id, { side: 'sell', shares: 10, price: parseUsd('96.50'), ...order })
+  return id
+}
 
 describe('a pending sell is attributed by its screenshot order type', () => {
   test('a typed pending sell books by its type', async () => {
     const { f, deps, rec, runId } = await sellSetup(held43, book43())
-    const pid = await pendingSell(f, runId, { detectedOrderType: STOP })
+    const pid = await pendingSell(f, runId, {}, { orderType: STOP })
     await confirmPendingFill(pid, null, deps)
     expect(lastFill(f)).toMatchObject({ bucketIdx: 0, side: 'sell', shares: 10 })
     expect(orderOf(f, 0, 'stop_sell').status).toBe('filled')
@@ -46,7 +51,7 @@ describe('a pending sell is attributed by its screenshot order type', () => {
       [{ idx: 0, shares: 4, buy: '100.00' }, { idx: 1, shares: 4, buy: '100.00' }],
       [{ idx: 0, kind: 'stop_sell', price: '97.00', shares: 10 }, { idx: 1, kind: 'stop_sell', price: '97.00', shares: 4 }],
     )
-    const pid = await pendingSell(f, runId, { shares: 4, detectedOrderType: STOP, detectedOrderedShares: 10 })
+    const pid = await pendingSell(f, runId, { shares: 4 }, { orderType: STOP, orderedShares: 10 })
     await confirmPendingFill(pid, null, deps)
     expect(fillsOf(f)).toEqual([[4, 0]])
     expect(rec.attributions).toHaveLength(1)
@@ -55,7 +60,7 @@ describe('a pending sell is attributed by its screenshot order type', () => {
 
   test('quantity and price edited before confirm still use the screenshot\'s order type', async () => {
     const { f, deps, runId } = await sellSetup(held43, book43())
-    const pid = await pendingSell(f, runId, { detectedOrderType: STOP })
+    const pid = await pendingSell(f, runId, {}, { orderType: STOP })
     await confirmPendingFill(pid, { shares: 5, price: '96.40' }, deps)
     expect(fillsOf(f)).toEqual([[5, 0]])
     expect((await heldShares(f, runId))[0]).toBe(5)
@@ -63,7 +68,7 @@ describe('a pending sell is attributed by its screenshot order type', () => {
 
   test('a row confirmed as a buy ignores the order type', async () => {
     const { f, deps, rec, runId } = await sellSetup(held43, book43())
-    const pid = await pendingSell(f, runId, { detectedOrderType: STOP })
+    const pid = await pendingSell(f, runId, {}, { orderType: STOP })
     await confirmPendingFill(pid, { side: 'buy' }, deps)
     expect(lastFill(f)).toMatchObject({ side: 'buy', bucketIdx: 1 })
     expect(f._stores.orders.every((o) => o.status === 'open')).toBe(true)
@@ -74,7 +79,7 @@ describe('a pending sell is attributed by its screenshot order type', () => {
 describe('a typed sell with no order of its kind', () => {
   test('a market sell on a bucket holding only a target and a stop needs a choice, then cancels both and flips neither', async () => {
     const { f, deps, rec, runId } = await sellSetup(held1, pair)
-    const pid = await pendingSell(f, runId, { price: parseUsd('104.00'), detectedOrderType: '매도/보통(시장가)' })
+    const pid = await pendingSell(f, runId, { price: parseUsd('104.00') }, { orderType: '매도/보통(시장가)' })
     await expect(confirmPendingFill(pid, null, deps)).rejects.toMatchObject({ kind: 'choose-bucket' })
 
     await confirmPendingFill(pid, { bucketIdx: 1 }, deps)

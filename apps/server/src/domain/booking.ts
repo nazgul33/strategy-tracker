@@ -9,7 +9,7 @@ import { attributeSell } from './sell-attribute'
 import type { OrderEvidence } from './order-type'
 import type { OrderRow, SellAttribution } from './sell-match'
 import { emptiedBuckets, retireLegs } from './retire-legs'
-import type { FeeOverrideKind, FillSource, PendingDecisionPatch, RepoSurface } from './repo-types'
+import type { FillSource, PendingDecisionPatch, RepoSurface } from './repo-types'
 import { requireOpenRun, requireRun } from './require-run'
 import { mrSplitGate } from './split-gate'
 import type { DecisionRecord } from './vision-records-types'
@@ -39,7 +39,7 @@ export type CaptureOutcome =
   | { pending: PendingFillRow[]; conflicts: CaptureConflict[]; bookedEarlier?: true }
   | { conflicts: CaptureConflict[] }
 
-export interface PendingFillRow { id: number; runId: number; captureId: number | null; side: 'buy' | 'sell'; ticker: string; shares: number; price: string; fee: string | null; filledOn: ISODate; detectedFilledOn: ISODate | null; status: string; needsBucket: boolean; dateAfterToday: boolean; mergeHint: boolean }
+export interface PendingFillRow { id: number; runId: number; captureId: number | null; side: 'buy' | 'sell'; ticker: string; shares: number; price: string; fee: string | null; filledOn: ISODate; dateRead: boolean; status: string; needsBucket: boolean; dateAfterToday: boolean; mergeHint: boolean }
 
 export type BucketIntent = 'start' | 'add'
 
@@ -56,7 +56,6 @@ export interface BookInput {
   bucketIntent?: BucketIntent | null  // a buy's reading of bucketIdx on the page: 'start' an empty bucket or 'add' to a mergeable held one; checked under the lock, absent = no check
   order?: OrderEvidence  // what the screenshot said about the order; absent = no evidence
   record?: DecisionRecord  // read only with pendingId: the decision of the row's read and the keep flag, written in the same transaction as the pending flip (after every refusal, right before the first write); a failing write books nothing
-  feeOverride?: FeeOverrideKind  // the KIND of fee override, stored on the pending row; read only with pendingId, absent = 'none'
 }
 
 // The whole decide→write span (read state → pick bucket → flip pending → saveState
@@ -140,7 +139,7 @@ export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise
 
   // persist order: decide -> saveState -> fill -> ledger -> order flip (R15: flip last, only after ledger)
   if (input.pendingId != null) {
-    const edited: PendingDecisionPatch = { side: input.side, shares: input.shares, price: priceBigInt, fee: finalFee, filledOn: input.filledOn, bucketIdx, feeOverride: input.feeOverride ?? 'none' }
+    const edited: PendingDecisionPatch = { side: input.side, shares: input.shares, price: priceBigInt, fee: finalFee, filledOn: input.filledOn, bucketIdx }
     const flipped = await repos.pendingRepo.decide(input.pendingId, 'confirmed', edited, input.record)
     if (flipped === false) throw new Error('pending-not-pending')
   }
