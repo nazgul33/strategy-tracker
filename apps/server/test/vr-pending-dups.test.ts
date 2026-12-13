@@ -89,9 +89,28 @@ describe('withoutConfirmed: identified confirmed rows find their fill by identit
     ({ id, runId: 5, side: 'buy', shares: 4, price: 451_500n, fee: 0, filledOn: '2026-11-09', source: 'manual', orderPrice: null, orderType: null, orderedShares: null, orderTime: null, createdAt: '2026-11-10 00:00:00', ...over })
   const left = (fills: VrFillRow[], rows: VrPendingRow[]) => withoutConfirmed(fills, rows).map((f) => f.id)
 
-  test('the fill the row booked, edited since (price, shares, date), is still the row\'s, and a typed fill equal in value is not', () => {
-    const edited = fill(1, { ...ID, source: 'capture', price: 450_000n, shares: 5, filledOn: '2026-11-06' })
+  test('the fill the row booked, edited since (price, shares), is still the row\'s, and a typed fill equal in value is not', () => {
+    const edited = fill(1, { ...ID, source: 'capture', price: 450_000n, shares: 5 })
     expect(left([fill(2, { orderPrice: 452_000n }), edited], [row(9, ID)])).toEqual([2])
+  })
+
+  test('the trade date is part of the identity: another day\'s fill of the same order time is not the row\'s', () => {
+    const otherDay = fill(1, { ...ID, source: 'capture', price: 450_000n, filledOn: '2026-11-06' })
+    expect(left([otherDay], [row(9, ID)])).toEqual([1])
+    const own = fill(2, { ...ID, source: 'capture', price: 450_000n })
+    expect(left([otherDay, own], [row(9, ID)])).toEqual([1])
+    expect(left([own, otherDay], [row(9, { ...ID, filledOn: '2026-11-06' })])).toEqual([2])
+  })
+
+  test('a fill whose date the owner edited is no longer found by identity', () => {
+    const edited = fill(1, { ...ID, source: 'capture', price: 450_000n, filledOn: '2026-11-06' })
+    expect(left([edited], [row(9, ID)])).toEqual([1])
+  })
+
+  test('a row whose date was not read has no identity: it falls back to value', () => {
+    const edited = fill(1, { ...ID, source: 'capture', price: 450_000n })
+    expect(left([edited], [row(9, { ...ID, dateRead: false })])).toEqual([1])
+    expect(left([fill(2, { ...ID, source: 'capture' })], [row(9, { ...ID, dateRead: false, orderPrice: 452_000n })])).toEqual([])
   })
 
   test('of several fills of the identity, the one equal in value goes first, then the one with the same shares', () => {

@@ -9,15 +9,18 @@ type Valued = Pick<VrFillRow, 'side' | 'shares' | 'price' | 'filledOn' | 'orderP
 const sameValue = (a: Valued, b: Valued) =>
   a.side === b.side && a.shares === b.shares && a.price === b.price && a.filledOn === b.filledOn && (a.orderPrice ?? null) === (b.orderPrice ?? null)
 
-type Ordered = Pick<VrFillRow, 'side' | 'orderType' | 'orderedShares' | 'orderPrice' | 'orderTime'>
+type Ordered = Pick<VrFillRow, 'side' | 'orderType' | 'orderedShares' | 'orderPrice' | 'orderTime' | 'filledOn'> & { dateRead?: boolean }
 
 // The order a fill or row belongs to: a fill booked from a row keeps it, and a fill edit never changes the order type, ordered shares or order time.
+// The trade date is part of it (a row's date read, a fill's date): a row whose date was not read has none, and a fill whose date was edited is no longer found.
 const orderOf = (x: Ordered): string | null =>
-  !x.orderType || x.orderedShares === null || x.orderPrice === null || !x.orderTime ? null : JSON.stringify([x.side, x.orderType, x.orderedShares, x.orderPrice.toString(), x.orderTime])
+  !x.orderType || x.orderedShares === null || x.orderPrice === null || !x.orderTime || x.dateRead === false
+    ? null
+    : JSON.stringify([x.side, x.filledOn, x.orderType, x.orderedShares, x.orderPrice.toString(), x.orderTime])
 
 /**
- * The booked fills left once each confirmed row has taken out at most one fill. An identified row first takes a fill of its order (side, order
- * type, ordered shares, order price, order time), whatever its price, shares or date now (the owner may have edited them): the one equal to
+ * The booked fills left once each confirmed row has taken out at most one fill. An identified row first takes a fill of its order (side, trade
+ * date, order type, ordered shares, order price, order time), whatever its price or shares now (the owner may have edited them): the one equal to
  * it in value, else one with its shares, else the first. Every row left (unidentified, or its order's fill gone) then takes a fill equal to it in value.
  */
 export function withoutConfirmed(booked: readonly VrFillRow[], confirmed: readonly VrPendingRow[]): VrFillRow[] {

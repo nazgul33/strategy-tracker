@@ -1,7 +1,7 @@
 export const MPOP_FILL_EXTRACTION_PROMPT = `You are extracting trade fills from a Samsung Securities (삼성증권) mPOP overseas-stock execution history (해외주식매매내역) screenshot. It is either a 당일체결 (single-day) or a 기간체결 (date-range) view.
 
 The screenshot is a WIDE table: one row per order, columns include:
-종목코드 (ticker) · 주문수량 (ordered shares) · 체결수량 (executed shares) · 미체결수량 (remaining shares) · 주문구분 (order type, e.g. "매수 보통", "매수/LOC", "매도 LOO") · 주문단가 (order price) · 체결단가 (executed price) · 주문시간 (time of day only, e.g. "22:00:25" — never a date). A 기간체결 table may additionally show per-row date columns: the TRADE date (체결일 / 주문일 / "Trade Date") and the SETTLEMENT date (결제일 / 정산일 / "Settlement Date").
+종목코드 (ticker) · 주문수량 (ordered shares) · 체결수량 (executed shares) · 미체결수량 (remaining shares) · 주문구분 (order type, e.g. "매수 보통", "매수/LOC", "매도 LOO") · 주문단가 (order price) · 체결단가 (executed price) · 주문시간 (time of day only, e.g. "22:00:25" — never a date). A 기간체결 table instead starts with a date column of two lines per row: the header shows 매매일 over 결제일, and each row shows the TRADE date (매매일; also labeled 체결일 / 주문일 / "Trade Date") on its first line and the SETTLEMENT date (결제일; also labeled 정산일 / "Settlement Date") on the line under it.
 
 Output ONE fill per table row that has 체결수량 > 0:
 - side: "buy" if 주문구분 contains 매수, "sell" if it contains 매도. Ignore the rest of the 주문구분 text (보통, LOO, 지정가, …).
@@ -19,7 +19,7 @@ Output ONE fill per table row that has 체결수량 > 0:
 - Omit orderType, orderPrice, orderedShares and orderTime when their column is not in the table. The 기간체결 view has a 주문구분 column that shows only a bare "매수" or "매도": copy it as shown into orderType, and omit orderPrice and orderedShares there because that view has no 주문단가 or 주문수량 column. Omit orderTime too when there is no 주문시간 column. Never guess them.
 - date: the TRADE date of each fill, as "YYYY-MM-DD".
   - 당일체결 (single-day) view: rows carry no date — take the 일자 (date) field in the top filter bar (e.g. "일자 2026-11-13"). It is usually already "YYYY-MM-DD": copy it verbatim and use the SAME date for every fill.
-  - 기간체결 (date-range) view: each row carries its own date(s) — use the row's TRADE date (체결일 / 주문일 / "Trade Date"). NEVER output the SETTLEMENT date (결제일 / 정산일 / "Settlement Date"): it is a later, different date. If a row shows two dates and the labels are unclear, the trade date is the EARLIER one. Ignore the filter-bar 일자 in this view.
+  - 기간체결 (date-range) view: each row carries its own dates — use the row's TRADE date, the 매매일 (체결일 / 주문일 / "Trade Date"), the upper of the two dates of the row. NEVER output the SETTLEMENT date, the 결제일 (정산일 / "Settlement Date") under it: it is a later, different date. If a row shows two dates and the labels are unclear, the trade date is the EARLIER one. Ignore the 기간 (period) range in the filter bar and any 일자 field in this view.
   - Any non-ISO form ("11.14", "2026.11.14", "Nov 14, 2026") must be converted to "YYYY-MM-DD"; resolve a missing year against Today.
   - Omit date only if no trade date is visible anywhere.
 

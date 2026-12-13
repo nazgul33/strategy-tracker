@@ -182,6 +182,13 @@ describe('extract order columns', () => {
     expect(MPOP_FILL_EXTRACTION_PROMPT).toContain('"orderTime":"22:00:25"');
   });
 
+  test('the prompt names 매매일 as the multi-day trade date, 결제일 as the settlement date to never output, and 일자 for the single-day view', () => {
+    expect(MPOP_FILL_EXTRACTION_PROMPT).toContain('매매일 over 결제일');
+    expect(MPOP_FILL_EXTRACTION_PROMPT).toMatch(/use the row's TRADE date, the 매매일 \(체결일 \/ 주문일 \/ "Trade Date"\)/);
+    expect(MPOP_FILL_EXTRACTION_PROMPT).toMatch(/NEVER output the SETTLEMENT date, the 결제일 \(정산일 \/ "Settlement Date"\)/);
+    expect(MPOP_FILL_EXTRACTION_PROMPT).toContain('일자 (date) field in the top filter bar');
+  });
+
   test('the prompt asks for the order columns', () => {
     for (const s of ['orderType', 'orderPrice', 'orderedShares', '매도/STOP(시장가)', '정정(매도)', 'NEVER 주문단가']) {
       expect(MPOP_FILL_EXTRACTION_PROMPT).toContain(s);
