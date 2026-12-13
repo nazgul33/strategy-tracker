@@ -70,6 +70,8 @@ export interface HttpDeps {
   live: LiveSettings
   /** optional: called after every saved `PUT /api/settings` (`live.refresh` in production), so the cache and the language apply at once */
   settingsSaved?: () => Promise<void> | void
+  /** optional: the `fetch` of the Settings page's "Test connection" probe; the global one by default */
+  visionFetch?: typeof fetch
   // The price-history route relies on this reader persisting the bars it returns (production wires the cached reader); each bar carries `date`.
   fetchDailyBars: (ticker: string, from: string, to: string) => Promise<OHLCBar[]>
   allowedChatIds: string[]

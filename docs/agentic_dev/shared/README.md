@@ -37,7 +37,7 @@ Scope: what every strategy uses; the topics are listed below.
 | [pending-web.md](pending-web.md) | The pieces the VR and IB Pending tabs share: the list read, one action at a time, the row buttons, the edit dialog, the Confirm all frame. | `apps/web/src/components/pending/usePendingActions.ts` |
 | [dashboard.md](dashboard.md) | The Dashboard page and `GET /api/dashboard` | `apps/server/src/domain/dashboard.ts` |
 | [jobs.md](jobs.md) | Every cron job with its time, function and owning topic; start-up; the reminder, the December nudge, the calendar cross-check, the manual morning trigger | `apps/server/src/pipeline/wire.ts` |
-| [settings.md](settings.md) | `GET` and `PUT /api/settings` (each field's check, when a saved value takes effect), the default cost, the Settings page's form and save rule | `apps/server/src/http/routes/settings.ts` |
+| [settings.md](settings.md) | `GET` and `PUT /api/settings` (each field's check, when a saved value takes effect), `POST /api/settings/vision-test` and its button, the default cost, the Settings page's form and save rule | `apps/server/src/http/routes/settings.ts` |
 | [web-shell.md](web-shell.md) | Addresses, menu, sign-in, catalogs, theme, worded errors, dialogs, the display time zone, ET on event times | `apps/web/src/routes.ts` |
 | [timestamps.md](timestamps.md) | Stored timestamps are UTC: the UTC session on every connection, a plain stamp on the wire, who writes and reads a timestamp column. | `apps/server/src/db/client.ts` |
 | [migrations.md](migrations.md) | How a migration is made and applied; each migration's notes up to 0039 (hand edits and the tests that pin them) | `apps/server/db/migrations/` |

@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { MAX_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC } from '@st/core';
 import { ApiError, api } from '../api';
-import type { SettingSource, SettingsDto } from '../api.types';
+import type { SettingSource, SettingsDto, VisionTestInput } from '../api.types';
 import { splitCalendarApi } from '../api.splitcalendar';
 import { useAsync, useRefreshOnFocus } from '../components/hooks';
+import { VisionTest } from '../components/VisionTest';
 import { PriceBarsStatus } from '../components/PriceBarsStatus';
 import { SplitCalendarRefusal } from '../components/SplitCalendarRefusal';
 import { SplitCalendarTable } from '../components/SplitCalendarTable';
@@ -110,6 +111,9 @@ export function SettingsPage() {
   const envPlaceholder = (now: { value: string | null; source: SettingSource } | undefined, fallback: string) =>
     now?.source === 'env' && now.value ? now.value : fallback;
   const keySource = inEffect?.visionApiKey.source;
+  // the unsaved vision values, as a save would send them: the test uses them over the saved ones
+  const { visionBaseUrl: typedUrl, visionModel: typedModel, visionApiKey: typedKey }: VisionTestInput = data === undefined ? {} : changesOf(data);
+  const typedVision: VisionTestInput = { ...(typedUrl !== undefined ? { visionBaseUrl: typedUrl } : {}), ...(typedModel !== undefined ? { visionModel: typedModel } : {}), ...(typedKey !== undefined ? { visionApiKey: typedKey } : {}) };
   const unsaved = data !== undefined && Object.keys(changesOf(data)).length > 0;
 
   return (
@@ -141,6 +145,7 @@ export function SettingsPage() {
             </div>
           )}
         </Field>
+        <VisionTest input={typedVision} modelName={visionModel.trim() || inEffect?.visionModel.value || ''} disabled={busy} />
         <Field label={t('settingsVisionTimeout')} hint={t('settingsVisionTimeoutHint')}>
           <Input
             type="number"

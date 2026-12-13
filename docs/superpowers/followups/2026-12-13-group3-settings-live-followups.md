@@ -20,7 +20,7 @@ Decisions and rulings: `docs/superpowers/decisions/2026-12-13-group3-settings-li
 
 ## Deferred
 
-- **A "Test connection" button** (#113-f): not built; it needs a probe call with the entered values.
+- ~~**A "Test connection" button** (#113-f)~~ done (T1, #113): `POST /api/settings/vision-test` and the button under the key field ([the rules](../../agentic_dev/shared/settings.md#post-apisettingsvision-test)).
 - **The morning wait's cap** (`apps/server/src/pipeline/vr-day-wait.ts`) reads the current time limit, while a read in flight keeps the limit it started with; lowering the limit while a read runs can make the wait stop short of it. Rare; the wait only waits (V1 review, Minor 4).
 - **A hand edit of the `settings` table** reaches the language at the next save, job start or Settings page load; the vision values see it at the next screenshot.
 - **A stale refresh** is guarded by a sequence number; an older read never replaces a newer one.
@@ -40,6 +40,10 @@ Decisions and rulings: `docs/superpowers/decisions/2026-12-13-group3-settings-li
 | web `settingsRemoveKey` | Remove saved key | 저장된 키 삭제 |
 | web `settingsRemoveKeyAsk` | Remove the saved key? | 저장된 키를 삭제할까요? |
 | web `settingsRemoveKeyConfirm` | Remove | 삭제 |
+| web `settingsTestConnection` | Test connection | 연결 테스트 |
+| web `settingsTestOk` | Connected: {model} answered in {ms} ms. | 연결됨: {model}이(가) {ms} ms 만에 응답했습니다. |
+| web `settingsTestNotConfigured` | Vision is not set up: enter a base URL and a model first. | 비전이 설정되지 않았습니다. 기본 URL과 모델을 먼저 입력하세요. |
+| web `settingsTestTimeout` | The vision service did not answer within the time limit. | 비전 서비스가 제한 시간 안에 응답하지 않았습니다. |
 | web `upload.visionIncompatibleAdvice` | Make sure the configured vision API is OpenAI-compatible. | 설정된 비전 API가 OpenAI 호환인지 확인하세요. |
 | web `upload.visionSetupAdvice` | This is a vision setup problem, not the screenshot. | 스크린샷 문제가 아니라 비전 설정 문제입니다. |
 | Telegram `capture-vision-setup-advice` | This is a vision setup problem, not the screenshot. | 스크린샷 문제가 아니라 비전 설정 문제입니다. |

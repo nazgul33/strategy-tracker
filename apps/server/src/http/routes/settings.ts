@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { probeVision } from '@st/ingest/probe'
 import type { HttpDeps } from '../app'
 import { parseBarTickers } from '../../domain/bar-tickers'
 import { parseVisionTimeoutSec } from '../../wire/deps'
@@ -46,6 +47,25 @@ export function settingsRouter(deps: HttpDeps): Hono {
     await settingsRepo.setMany(sets, removes)
     await deps.settingsSaved?.()
     return c.json({ ok: true })
+  })
+  // A test of the vision API with the values typed on the page, saved or not: reads nothing but the live settings and writes nothing.
+  r.post('/settings/vision-test', async (c) => {
+    const body = await c.req.json().catch(() => ({}))
+    const now = await deps.live.vision()
+    const typed = (k: string): string => (has(body, k) ? text(body[k]) : '')
+    // as on a save: a field present and empty clears the override (the environment applies, else none); an absent one keeps the value in effect
+    const env = deps.live.envVision()
+    const baseUrl = has(body, 'visionBaseUrl') ? typed('visionBaseUrl').replace(/\/+$/, '') || env.baseUrl : now.baseUrl
+    const model = has(body, 'visionModel') ? typed('visionModel') || env.model : now.model
+    const apiKey = typed('visionApiKey') || now.apiKey || ''
+    if (!baseUrl || !model) return c.json({ ok: false, reason: 'not-configured' })
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), now.timeoutMs)
+    try {
+      return c.json(await probeVision({ baseUrl, model, apiKey }, deps.visionFetch ?? globalThis.fetch, controller.signal))
+    } finally {
+      clearTimeout(timer)
+    }
   })
   return r
 }

@@ -4,6 +4,7 @@
   "private": true,
   "exports": {
     ".": "./src/extract.ts",
-    "./prompt": "./src/prompt.ts"
+    "./prompt": "./src/prompt.ts",
+    "./probe": "./src/probe.ts"
   }
 }

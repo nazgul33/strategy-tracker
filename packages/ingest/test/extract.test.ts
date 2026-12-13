@@ -60,6 +60,16 @@ describe('extract', () => {
     if (!r.ok) expect(r.reason).toBe('empty');
   });
 
+  test('the key is sent as a bearer only when one is set', async () => {
+    for (const [apiKey, expected] of [['', undefined], ['secret', 'Bearer secret']] as const) {
+      const f = fakeFetch([okJson('{"fills":[]}')]);
+      await extractFills([{ base64: 'AAA', mime: 'image/png' }], { baseUrl: 'http://x', apiKey, model: 'm', maxTokens: 10 }, f);
+      const names = Object.keys(f.calls[0].init.headers).map((k) => k.toLowerCase());
+      expect(names.includes('authorization')).toBe(expected !== undefined);
+      expect(f.calls[0].init.headers.Authorization).toBe(expected);
+    }
+  });
+
   test('e) request assertions', async () => {
     const content = '{"fills":[]}';
     const f = fakeFetch([okJson(content)]);
