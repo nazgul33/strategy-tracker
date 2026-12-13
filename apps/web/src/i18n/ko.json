@@ -762,6 +762,7 @@
   "ib.which.second": "후반전",
   "ibErr.correction-date-in-future": "날짜가 미래입니다(뉴욕 시간 기준).",
   "ibErr.fill-date-in-future": "체결일이 미래 날짜입니다(뉴욕 시간 기준).",
+  "ibErr.ib-also-end-elsewhere": "추가한 체결 때문에 이 사이클이 끝나는 날이 바뀝니다. 아무것도 저장되지 않았습니다. 그 체결은 따로 기록하세요.",
   "ibErr.ib-before-start": "이 런이 시작되기 전 날짜입니다.",
   "ibErr.ib-cash-after-buy": "현금 조정은 현재 사이클의 첫 매수 전에만 할 수 있습니다.",
   "ibErr.ib-confirm-day-held": "기록되지 않음: 같은 날의 다른 체결이 반려되었습니다.",

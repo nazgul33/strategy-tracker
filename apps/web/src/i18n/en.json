@@ -762,6 +762,7 @@
   "ib.which.second": "second half",
   "ibErr.correction-date-in-future": "The date is after today (New York time).",
   "ibErr.fill-date-in-future": "The trade date is after today (New York time).",
+  "ibErr.ib-also-end-elsewhere": "The fills you added change the day this cycle ends. Nothing was saved. Book them on their own.",
   "ibErr.ib-before-start": "The date is before this run started.",
   "ibErr.ib-cash-after-buy": "A cash adjustment is allowed only before the current cycle's first buy.",
   "ibErr.ib-confirm-day-held": "Not booked: another fill of the same day was refused.",
