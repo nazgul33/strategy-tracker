@@ -87,9 +87,9 @@ The test database container: `docker run -d --name st-mariadb-test -e MARIADB_RO
 - **P5. The demo days** are counted back from the IB order day of the instant (`orderDay` in `apps/server/src/domain/ib/order-day.ts`), so the seed builds at any hour; the serve script prints until when the data stay right (that order day's 16:00 New York).
 - **P6. Demo upload files reach a browser on another machine** through the served web build: the serve script copies them into `apps/web/dist/demo-uploads/` (git-ignored) and prints their URLs.
 
-## Spec contradiction found
+## Spec contradiction found (resolved)
 
-- **D-MR2 step 4 against D23 and call 9.** D-MR2 step 4 says a cleared MR `same` row's identity "is written onto fills that have none (D23)"; D23 and call 9 say MR copies nothing onto the fill of a cleared row. The plan follows D23 and call 9 (D23 owns the rule and gives MR-specific reasons: `flippedOrderOf`). Task M5 pins it with `same cleared: confirmed with its decision, the fill unchanged`. If the owner meant the copy for MR, only M5's step 4 and that test change.
+- **D-MR2 step 4 against D23 and call 9.** D-MR2 step 4 said a cleared MR `same` row's identity was written onto fills that have none; D23 and call 9 say MR copies nothing. D23 and call 9 are right; the spec's D-MR2 step 4 now reads "their fills are left as they are". Task M5 pins it with `same cleared: confirmed with its decision, the fill unchanged`.
 
 ## Decision coverage matrix
 
