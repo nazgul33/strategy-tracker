@@ -1,7 +1,7 @@
 import { and, asc, eq, getTableColumns, gte, inArray, lte, max, sql } from 'drizzle-orm'
 import type { BarSize, IntradayBar } from '@st/market-data/intraday'
 import * as s from './schema'
-import type { Db, DbOrTx } from './db-type'
+import type { DbOrTx } from './db-type'
 import { normTicker } from './repos-bars'
 import { retryDeadlocks } from './retry-deadlocks'
 import type { CollectOutcome } from '../market/price-bars'
@@ -48,7 +48,7 @@ const asOutcome = (text: string | null): CollectOutcome | undefined => (text !==
 const NOT_HELD = { heldAt: null, heldCompared: null, heldDiffered: null, heldFactorPpm: null, heldThrough: null, askedAt: null }
 
 export function getPriceBarRepos(
-  db: Db,
+  db: DbOrTx,
   opts: { sleep?: (ms: number) => Promise<void>; random?: () => number } = {},
 ) {
   const sleep = opts.sleep ?? Bun.sleep

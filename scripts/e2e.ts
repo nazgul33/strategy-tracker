@@ -20,6 +20,7 @@
  */
 import { getDb, closeDb, applyMigrations } from '../apps/server/src/db/client'
 import { getRepos } from '../apps/server/src/db/repos'
+import { makeInTransaction } from '../apps/server/src/db/transaction'
 import { seedingRepos } from '../apps/server/test/price-seed'
 import { runMorningPipeline } from '../apps/server/src/pipeline/day'
 import { prevTradingDay } from '../packages/calendar/src/index'
@@ -67,10 +68,11 @@ async function main(): Promise<void> {
     await closeDb()
     db = await getDb(scratchUrl)
     await applyMigrations(db)
-    const repos = getRepos(db, { onDailyChanged: e2eDaily.call })
+    const reposOpts = { onDailyChanged: e2eDaily.call }
+    const repos = getRepos(db, reposOpts)
     console.log(`  ok  migrations applied on fresh scratch db '${SCRATCH}'`)
 
-    const harness = makeHarness(repos, vision)
+    const harness = makeHarness(repos, vision, makeInTransaction(db, reposOpts))
     const { httpSends, barSource, httpDeps } = harness
     const { ctx, runId, dayDeps, sent } = await checkMrOpening(harness, repos, fakeVision)
 

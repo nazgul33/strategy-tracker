@@ -1,6 +1,6 @@
 import { eq, and, count } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { DbOrTx } from './db-type'
 import type { IbPendingRepo, IbPendingStatus } from '../domain/ib/repo-types'
 import type { NewVisionDecision } from '../domain/vision-records-types'
 import { freezeDecision, writeRecord } from '../domain/vision-records'
@@ -16,7 +16,7 @@ function checkDecision(runId: number, decision: NewVisionDecision | null) {
   if (decision !== null && decision.runId !== runId) throw new Error(`decision of run ${decision.runId} given for run ${runId}`)
 }
 
-export function getIbPendingRepo(db: Db): IbPendingRepo {
+export function getIbPendingRepo(db: DbOrTx): IbPendingRepo {
   // Every guarded write is one UPDATE ... WHERE status = 'pending', checked by affectedRows.
   const pendingWhere = (runId: number, id: number) =>
     and(eq(s.ibPendingFills.id, id), eq(s.ibPendingFills.runId, runId), eq(s.ibPendingFills.status, 'pending'))

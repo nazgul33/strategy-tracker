@@ -1,6 +1,6 @@
 import { inArray } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { DbOrTx } from './db-type'
 
 export interface SettingsRepo {
   getAll(): Promise<Record<string, string>>
@@ -12,7 +12,7 @@ export interface SettingsRepo {
   setMany(sets: Record<string, string>, removes?: string[]): Promise<void>
 }
 
-export function getSettingsRepo(db: Db): SettingsRepo {
+export function getSettingsRepo(db: DbOrTx): SettingsRepo {
   return {
     async getAll() {
       const rows = await db.select().from(s.settings)

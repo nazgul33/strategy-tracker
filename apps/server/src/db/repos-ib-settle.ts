@@ -1,7 +1,7 @@
 import { eq, and, desc, max, sql } from 'drizzle-orm'
 import type { ISODate } from '@st/core'
 import * as s from './schema'
-import type { Db, Tx } from './db-type'
+import type { Db, DbOrTx, Tx } from './db-type'
 import { IbDayChangedError, type IbClosing, type IbSettledDayRepo, type IbSettledHow, type IbSettleRecord, type IbSettleRepo, type IbSettleRow, type NewIbFill } from '../domain/ib/repo-types'
 
 // The no-op update keeps a mark that is already there; unlike INSERT IGNORE it still refuses a bad value.
@@ -48,7 +48,7 @@ export async function writeSettle(
 export const writeClosing = (tx: Tx, runId: number, closing: IbClosing) =>
   writeSettle(tx, runId, { cycleId: closing.cycleId, how: 'close', endedCycle: true }, closing.days.map((tradeDate) => ({ tradeDate, how: 'assumed' as const })), closing.fills)
 
-export function getIbSettleRepos(db: Db): { ibSettledDayRepo: IbSettledDayRepo; ibSettleRepo: IbSettleRepo } {
+export function getIbSettleRepos(db: DbOrTx): { ibSettledDayRepo: IbSettledDayRepo; ibSettleRepo: IbSettleRepo } {
   const ibSettledDayRepo = {
     async listForRun(runId) { return db.select().from(s.ibSettledDays).where(eq(s.ibSettledDays.runId, runId)).orderBy(s.ibSettledDays.tradeDate) },
     async mark(runId, tradeDate, how) { await markIn(db, runId, tradeDate, how, null) },

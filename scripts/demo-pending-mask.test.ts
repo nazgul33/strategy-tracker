@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { getDb } from '../apps/server/src/db/client'
 import { getRepos } from '../apps/server/src/db/repos'
+import { makeInTransaction } from '../apps/server/src/db/transaction'
 import { createApp, type HttpDeps } from '../apps/server/src/http/app'
 import { makeCaptureRouting } from '../apps/server/src/wire/capture-route'
 import { makeLiveSettings } from '../apps/server/src/wire/live-settings'
@@ -35,7 +36,7 @@ describeIf('the IB sample with an account bar through the masking capture route'
 
     const live = makeLiveSettings({ settingsRepo: repos.settingsRepo, env: { visionBaseUrl: vision.url, visionModel: 'demo-vision', visionApiKey: 'demo-key', digestLang: 'en' } })
     const http: HttpDeps = {
-      repos: repos as unknown as HttpDeps['repos'], password: DEMO_PASSWORD, sessionSecret: DEMO_SECRET, today: todayEt,
+      repos: repos as unknown as HttpDeps['repos'], inTransaction: makeInTransaction(db), password: DEMO_PASSWORD, sessionSecret: DEMO_SECRET, today: todayEt,
       defaultSettings: { defaultCostPpm: parseEnv({ DATABASE_URL: 'x', APP_PASSWORD: 'x', SESSION_SECRET: 'x' }).defaultCostPpm },
       live, triggerMorning: async () => 'unused', fetchDailyBars: async () => [], allowedChatIds: [], send: async () => {},
       routeCapture: (request, emit) => routeCapture(request, emit),

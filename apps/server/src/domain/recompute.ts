@@ -171,7 +171,7 @@ export async function deleteFill(
   return { fill, deltaCents }
 }
 
-async function deleteFillUnlocked(
+export async function deleteFillUnlocked(
   runId: number,
   fillId: number,
   deps: BookingDeps,

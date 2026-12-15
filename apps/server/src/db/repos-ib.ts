@@ -38,7 +38,7 @@ const ibRunColumns = {
   reverseOnPrice: s.ibRuns.reverseOnPrice, closedOn: s.ibRuns.closedOn,
 }
 
-export function getIbRepos(db: Db): IbRepos {
+export function getIbRepos(db: DbOrTx): IbRepos {
   // A fresh builder per call; each chain calls .where/.orderBy at most once.
   const runs = () => db.select(ibRunColumns).from(s.strategyRuns).innerJoin(s.ibRuns, eq(s.ibRuns.runId, s.strategyRuns.id))
 

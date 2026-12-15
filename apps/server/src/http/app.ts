@@ -9,7 +9,7 @@ import type { CollectOutcome, CollectRange } from '../market/price-bars'
 import type { CaptureReadRepo, VisionCallRepo, VisionDecisionRepo } from '../domain/vision-records-types'
 import type { VisionSummaryRepo } from '../domain/vision-summary'
 import type { VisionSampleRepo } from '../domain/vision-samples'
-import type { FillRepo, NotificationRepo, OrderRepo, PendingRepo, PriceBarRepo, PriceSplitPendingRepo, PriceSplitRepo, RunRepo, RunSplitRepo, SplitCalendarRepo } from '../domain/repo-types'
+import type { FillRepo, InTransaction, NotificationRepo, OrderRepo, PendingRepo, PriceBarRepo, PriceSplitPendingRepo, PriceSplitRepo, RunRepo, RunSplitRepo, SplitCalendarRepo } from '../domain/repo-types'
 import type { IbRepos } from '../domain/ib/repo-types'
 import type { SharedRunRepo, VrRepos } from '../domain/vr/repo-types'
 import type { SimRepoSurface } from '../sim/sim'
@@ -65,6 +65,8 @@ export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
 
 export interface HttpDeps {
   repos: HttpRepoSurface
+  /** runs a function on repositories bound to one database transaction (D-MR1): the press writes a whole MR day in it */
+  inTransaction: InTransaction
   password: string
   sessionSecret: string
   today: () => string

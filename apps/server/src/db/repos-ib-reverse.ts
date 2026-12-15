@@ -1,9 +1,9 @@
 import { and, eq, gte } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db, Tx } from './db-type'
+import type { DbOrTx, Tx } from './db-type'
 import type { IbReverseChangeRepo, IbReverseRewrite } from '../domain/ib/repo-types'
 
-export function getIbReverseRepo(db: Db): IbReverseChangeRepo {
+export function getIbReverseRepo(db: DbOrTx): IbReverseChangeRepo {
   return {
     async listForRun(runId) {
       return db.select().from(s.ibReverseChanges).where(eq(s.ibReverseChanges.runId, runId))

@@ -1,6 +1,6 @@
 import { eq, and, or, gte, desc, count } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { Db, DbOrTx } from './db-type'
 import { linkReads } from '../domain/capture-reads'
 import { writeRecord } from '../domain/vision-records'
 import type { DecisionRecord, IntakeReads, NewVisionDecision } from '../domain/vision-records-types'
@@ -13,7 +13,7 @@ function checkDecision(runId: number, decision: NewVisionDecision | null) {
   if (decision !== null && decision.runId !== runId) throw new Error(`decision of run ${decision.runId} given for run ${runId}`)
 }
 
-export function getVrPendingRepos(db: Db) {
+export function getVrPendingRepos(db: DbOrTx) {
   // Every guarded write is one UPDATE ... WHERE status = 'pending', checked by affectedRows.
   const pendingWhere = (runId: number, id: number) =>
     and(eq(s.vrPendingFills.id, id), eq(s.vrPendingFills.runId, runId), eq(s.vrPendingFills.status, 'pending'))

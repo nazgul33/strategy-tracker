@@ -15,6 +15,7 @@
 import { existsSync } from 'node:fs'
 import { applyMigrations, closeDb, getDb } from '../apps/server/src/db/client'
 import { getRepos } from '../apps/server/src/db/repos'
+import { makeInTransaction } from '../apps/server/src/db/transaction'
 import { createApp, type HttpDeps } from '../apps/server/src/http/app'
 import { makeCaptureRouting } from '../apps/server/src/wire/capture-route'
 import { makeLiveSettings } from '../apps/server/src/wire/live-settings'
@@ -72,6 +73,7 @@ async function main(): Promise<void> {
     const live = makeLiveSettings({ settingsRepo: repos.settingsRepo, env: { visionBaseUrl: vision.url, visionModel: 'demo-vision', visionApiKey: 'demo-key', digestLang: 'en' } })
     const http: HttpDeps = {
       repos: repos as unknown as HttpDeps['repos'],
+      inTransaction: makeInTransaction(db),
       password: DEMO_PASSWORD,
       sessionSecret: DEMO_SECRET,
       today: at ? () => today : todayEt,

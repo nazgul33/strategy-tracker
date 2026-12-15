@@ -1,6 +1,6 @@
 import { eq, and, asc, gte, inArray, isNull, isNotNull, lt, ne, or, sql } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { DbOrTx } from './db-type'
 import type { CaptureChoiceRepo, CaptureChoiceRow } from '../domain/capture-choice'
 
 const toRow = (r: typeof s.captureChoices.$inferSelect): CaptureChoiceRow => ({
@@ -12,7 +12,7 @@ const toRow = (r: typeof s.captureChoices.$inferSelect): CaptureChoiceRow => ({
 // The session is UTC, so FROM_UNIXTIME gives the UTC text the TIMESTAMP column it is compared with holds.
 const at = (cutoff: Date) => sql`FROM_UNIXTIME(${Math.floor(cutoff.getTime() / 1000)})`
 
-export function getCaptureChoiceRepos(db: Db) {
+export function getCaptureChoiceRepos(db: DbOrTx) {
   const captureChoiceRepo = {
     async park(c) {
       const [res] = await db.insert(s.captureChoices).values({

@@ -1,7 +1,7 @@
 import { and, asc, eq, getTableColumns, gte, inArray, sql } from 'drizzle-orm'
 import type { MySqlColumn } from 'drizzle-orm/mysql-core'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { DbOrTx } from './db-type'
 import { normTicker } from './repos-bars'
 import type { SplitCalendarRepo, SplitCalendarRow } from '../domain/repo-types'
 
@@ -19,7 +19,7 @@ const COLUMNS = {
 }
 const MARKS = { announced: 'announcedAt', goneTold: 'goneToldAt', asked: 'askedAt' } as const
 
-export function getSplitCalendarRepos(db: Db) {
+export function getSplitCalendarRepos(db: DbOrTx) {
   const query = () => db.select(COLUMNS).from(t)
   const toRow = (x: Awaited<ReturnType<typeof query>>[number]): SplitCalendarRow => ({
     ...x,

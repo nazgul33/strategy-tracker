@@ -2,7 +2,7 @@ import { and, asc, count, desc, eq } from 'drizzle-orm'
 import type { ISODate } from '@st/core'
 import type { IbDayKind, IbSettings } from '@st/strategies/infinite-buying'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { DbOrTx } from './db-type'
 import type { IbAssumedFlag } from '../domain/ib/assumed'
 import type { IbSimCycleRecord, IbSimDayLight, IbSimDayRecord, IbSimFilled, IbSimHead, IbSimRepo, IbSimRow } from '../sim/ib-sim-types'
 
@@ -22,7 +22,7 @@ function lightOf(r: LightRow): IbSimDayLight {
   return { ...rest, kind: kind as IbDayKind, flag: flag as IbAssumedFlag | null, filled: JSON.parse(filledJson) as IbSimFilled }
 }
 
-export function getIbSimRepos(db: Db): { ibSimRepo: IbSimRepo } {
+export function getIbSimRepos(db: DbOrTx): { ibSimRepo: IbSimRepo } {
   const ibSimRepo = {
     async insert(head: IbSimHead, cycles: IbSimCycleRecord[], days: IbSimDayRecord[]) {
       const f = head.figures

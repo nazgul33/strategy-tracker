@@ -1,6 +1,6 @@
 import { eq, and, sql, inArray, isNull, lt, desc } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db, DbOrTx } from './db-type'
+import type { DbOrTx } from './db-type'
 import { getMrRunRepos } from './repos-mr-runs'
 import { getSimRepo } from './repos-sim'
 import { getBarRepos, type DailyChanged } from './repos-bars'
@@ -25,7 +25,7 @@ import type {
   NotificationRepo, OrderRepo, OrderRecord, PendingRepo, PendingRow,
 } from '../domain/repo-types'
 
-export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
+export function getRepos(db: DbOrTx, opts: { onDailyChanged?: DailyChanged } = {}) {
   const { runRepo, bucketRepo } = getMrRunRepos(db)
 
   const orderRepo = {

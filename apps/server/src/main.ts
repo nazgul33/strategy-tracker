@@ -7,6 +7,7 @@ import { fetchDailyBarsAndSplits, fetchLastClose, fetchPreMarketPrice } from '@s
 import { fetchSplitCalendar } from '@st/market-data/split-calendar'
 import { applyMigrations, closeDb, getDb } from './db/client'
 import { getRepos } from './db/repos'
+import { makeInTransaction } from './db/transaction'
 import { ensureSplitHoldFrom } from './wire/split-hold-from'
 import type { DailyChanged } from './db/repos-bars'
 import { ownerBarTickers } from './domain/bar-tickers'
@@ -46,7 +47,10 @@ async function main(): Promise<void> {
   // The one repositories object: send turns are kept per object (`takeSendTurn`), so every sender must be handed this one, never a copy.
   // A changed daily close or high is told to the hook that `dailyChanged` becomes once `dayDeps` is built (set before the jobs and the start-up pass start).
   let dailyChanged: DailyChanged | null = null
-  const repos = getRepos(db, { onDailyChanged: (ticker, dates) => dailyChanged?.(ticker, dates) })
+  const reposOpts = { onDailyChanged: ((ticker, dates) => dailyChanged?.(ticker, dates)) satisfies DailyChanged }
+  const repos = getRepos(db, reposOpts)
+  // The press writes a whole MR day on repositories bound to one transaction; they report a changed close to the same hook.
+  const inTransaction = makeInTransaction(db, reposOpts)
   // The first start after the deploy: a split dated before today holds no mean reversion or VR run.
   await ensureSplitHoldFrom(repos.settingsRepo, todayEt())
   // The owner's answer to a refused split calendar, ready once `dayDeps` is built; a press before that waits for it.
@@ -179,6 +183,7 @@ async function main(): Promise<void> {
 
   const app = createApp({
     repos,
+    inTransaction,
     password: env.appPassword,
     sessionSecret: env.sessionSecret,
     today: todayEt,

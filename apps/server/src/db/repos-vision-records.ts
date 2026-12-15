@@ -1,6 +1,6 @@
 import { and, eq, gte, inArray, max } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db, DbOrTx } from './db-type'
+import type { DbOrTx } from './db-type'
 import type {
   CaptureReadPatch, CaptureReadRepo, CaptureReadRow, NewCaptureRead, NewVisionCall, NewVisionDecision, PendingStrategy, ReadCites,
   RecordTx, VisionCallRepo, VisionDecisionRepo, VisionDecisionRow,
@@ -58,7 +58,7 @@ export async function insertDecision(tx: RecordTx, d: NewVisionDecision): Promis
   return res.insertId
 }
 
-export function getVisionRecordRepos(db: Db) {
+export function getVisionRecordRepos(db: DbOrTx) {
   async function insertCall(q: DbOrTx, c: NewVisionCall): Promise<number> {
     const [res] = await q.insert(s.visionCalls).values({
       source: c.source, purpose: c.purpose, strategy: c.strategy, runId: c.runId, model: c.model, promptVersion: c.promptVersion, outcome: c.outcome,

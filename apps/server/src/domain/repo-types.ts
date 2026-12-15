@@ -192,6 +192,9 @@ export interface RepoSurface {
   settingsRepo: { getAll(): Promise<Record<string, string>> }
 }
 
+/** Runs `fn` on repositories bound to one database transaction: every write of `fn` commits together, and a throw rolls all of them back. */
+export type InTransaction = <T>(fn: (repos: RepoSurface) => Promise<T>) => Promise<T>
+
 /** What the morning pipeline needs beyond RepoSurface. */
 export interface DayRepoSurface extends RepoSurface, VrRepos, IbRepos {
   /** The 04:30 job reads the stored closes of an IB run's ticker, each with the day's high when one is stored. */

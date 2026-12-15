@@ -1,10 +1,10 @@
 import { eq, and, lt, sql } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { DbOrTx } from './db-type'
 import { utcStampDate } from './utc-stamp'
 import type { VrDayNoticeRepo, VrIdempotencyRepo } from '../domain/vr/repo-types'
 
-export function getVrNoticeRepos(db: Db) {
+export function getVrNoticeRepos(db: DbOrTx) {
   // The no-op update keeps the row that is there, as an IB day notice does.
   const vrDayNoticeRepo = {
     async has(runId, day, kind) {

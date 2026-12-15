@@ -1,6 +1,6 @@
 import { eq, and, gte } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { DbOrTx } from './db-type'
 import type { NewVrShown, VrCaptureShownRepo } from '../domain/vr/repo-types'
 
 export const shownValues = (r: NewVrShown) => ({
@@ -8,7 +8,7 @@ export const shownValues = (r: NewVrShown) => ({
   fillId: r.fillId ?? null, pendingId: r.pendingId ?? null, updates: r.updates ?? false,
 })
 
-export function getVrShownRepos(db: Db) {
+export function getVrShownRepos(db: DbOrTx) {
   const vrCaptureShownRepo = {
     async insertMany(rows) {
       if (rows.length === 0) return

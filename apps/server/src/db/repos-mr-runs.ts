@@ -1,7 +1,7 @@
 import type { RunState } from '@st/core'
 import { eq, and, inArray, exists } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db, DbOrTx } from './db-type'
+import type { DbOrTx } from './db-type'
 import { isDuplicateKey } from './duplicate-key'
 import { parseState, serializeState } from '../domain/state-json'
 import { MrNameTakenError, type NewLedgerEntry, type NewOrder, type NewRun, type RunRepo, type RunRow, type RunStatus } from '../domain/repo-types'
@@ -27,7 +27,7 @@ export async function saveStateWith(q: DbOrTx, runId: number, state: RunState) {
   }
 }
 
-export function getMrRunRepos(db: Db) {
+export function getMrRunRepos(db: DbOrTx) {
   // A fresh builder per call; each chain calls .where/.orderBy at most once.
   const runs = () => db.select(runColumns).from(s.strategyRuns).innerJoin(s.mrRuns, eq(s.mrRuns.runId, s.strategyRuns.id))
 

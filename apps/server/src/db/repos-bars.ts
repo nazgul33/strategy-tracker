@@ -1,7 +1,7 @@
 import { eq, and, desc, gte, lte, isNotNull, inArray, sql } from 'drizzle-orm'
 import type { ISODate } from '@st/core'
 import * as s from './schema'
-import type { Db, DbOrTx } from './db-type'
+import type { DbOrTx } from './db-type'
 import { retryDeadlocks } from './retry-deadlocks'
 
 import { normTicker } from '../domain/ticker'
@@ -38,7 +38,7 @@ export async function upsertBarRows(q: DbOrTx, rows: BarRow[]): Promise<void> {
 export type DailyChanged = (ticker: string, dates: ISODate[]) => void
 
 export function getBarRepos(
-  db: Db,
+  db: DbOrTx,
   opts: { sleep?: (ms: number) => Promise<void>; random?: () => number; onDailyChanged?: DailyChanged } = {},
 ) {
   const sleep = opts.sleep ?? Bun.sleep

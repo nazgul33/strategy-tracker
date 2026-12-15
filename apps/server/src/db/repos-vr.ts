@@ -1,7 +1,7 @@
 import { eq, and, inArray, desc, exists } from 'drizzle-orm'
 import { VALUE_REBALANCING } from '@st/strategies/value-rebalancing'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { Db, DbOrTx } from './db-type'
 import { isDuplicateKey } from './duplicate-key'
 import { getVrNoticeRepos } from './repos-vr-notices'
 import { getVrPendingRepos } from './repos-vr-pending'
@@ -34,7 +34,7 @@ async function keyedInsert<T extends typeof s.vrFills | typeof s.vrCashMoves>(db
   })
 }
 
-export function getVrRepos(db: Db) {
+export function getVrRepos(db: DbOrTx) {
   // A fresh builder per call; each chain calls .where/.orderBy at most once.
   const runs = () => db.select(vrRunColumns).from(s.strategyRuns).innerJoin(s.vrRuns, eq(s.vrRuns.runId, s.strategyRuns.id))
 

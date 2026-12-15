@@ -1,10 +1,11 @@
 import { applyBuyFill, type RunState } from '@st/core'
 import type { HttpDeps, HttpRepoSurface } from '../src/http/app'
+import type { InTransaction } from '../src/domain/repo-types'
 import { MrNameTakenError, type DayRepoSurface, type NewLedgerEntry, type NewOrder, type RunRow, type RunStatus } from '../src/domain/repo-types'
 import type { PoolBucketRepo } from '../src/domain/pool-edit'
 import { fakeCorrectionRepo } from './fake-corrections'
 import { fakeSimRepo } from './fake-sim'
-import { fakeRunRow } from './booking-fakes'
+import { fakeRunRow, snapshotTables, type FakeTable } from './booking-fakes'
 import { makeVrFakes } from './vr-fakes'
 import { makeIbFakes } from './ib-fakes'
 import { makeVisionFakes } from './vision-fakes'
@@ -92,14 +93,29 @@ export function makeFakes() {
     ...vrFakes.repos, ...ibFakes.repos, ...{ visionCallRepo: records.visionCallRepo, captureReadRepo: records.captureReadRepo, visionDecisionRepo: records.visionDecisionRepo, visionSummaryRepo: makeVisionSummaryFake(records), visionSampleRepo }, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, ledgerRepo, notificationRepo,
     settingsRepo, poolEditRepo, simRepo, ibSimRepo: ibSim.repo, priceHistoryRepo, barCoverageRepo, priceSplitRepo, priceSplitPendingRepo, priceBarRepo, splitCalendarRepo: cal.splitCalendarRepo, runSplitRepo: runSplits.runSplitRepo,
   } satisfies HttpRepoSurface
+  // MR's tables only (VR and IB write a day through their repositories): a copy before `fn`, put back in place when `fn` throws.
+  const mrTables: FakeTable[] = [
+    runs, states, poolEdits, fills, ledger, orders, pending, notifications, settings, priceSplits, correctionFake.store, runSplits.answers, runSplits.asks,
+    cal.rows, records.calls, records.reads, records.decisions, captureImages,
+  ]
+  const inTransaction: InTransaction = async (fn) => {
+    const restore = snapshotTables(mrTables)
+    try {
+      return await fn(repos)
+    } catch (e) {
+      restore()
+      throw e
+    }
+  }
   const vr = { runs: vrFakes.runs, cycles: vrFakes.cycles, fills: vrFakes.fills, cash: vrFakes.cash, pending: vrFakes.pending, dayNotices: vrFakes.dayNotices, idempotency: vrFakes.idempotency }
   const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs, settled: ibFakes.settled, settles: ibFakes.settles, notices: ibFakes.notices, pending: ibFakes.pending, reverseChanges: ibFakes.reverseChanges }
-  return { repos, records, vr, ib, choices: choiceFakes.choices, corrections: correctionFake.store, runs, poolEdits, fills, ledger, orders, pending, captureImages, sampleMarked, notifications, sent, settings, states, simRuns, simDays, ibSim, priceHistory, coverage, priceSplits, pendingSplits, bars, cal, runSplits }
+  return { repos, inTransaction, records, vr, ib, choices: choiceFakes.choices, corrections: correctionFake.store, runs, poolEdits, fills, ledger, orders, pending, captureImages, sampleMarked, notifications, sent, settings, states, simRuns, simDays, ibSim, priceHistory, coverage, priceSplits, pendingSplits, bars, cal, runSplits }
 }
 
 export function makeDeps(fakes: ReturnType<typeof makeFakes>): HttpDeps {
   return {
     repos: fakes.repos,
+    inTransaction: fakes.inTransaction,
     password: PASSWORD,
     sessionSecret: SECRET,
     today: () => '2026-11-10',

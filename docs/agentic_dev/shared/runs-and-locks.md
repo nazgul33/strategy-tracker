@@ -35,6 +35,12 @@ What reads the status: the capture route matches a strategy's screenshots agains
 - Code: `apps/server/src/domain/run-lock.ts` (`withRunLock`), `apps/server/src/domain/pool-edit.ts` (`setRunPool`), `apps/server/src/http/routes/runs.ts` (`runsRouter`)
 - Tests: `apps/server/test/run-lock.test.ts`, `apps/server/test/run-lock-writers.test.ts`
 
+## A lock hold may wrap one transaction
+A section that holds a run's lock may run its writes inside one `inTransaction` call (the MR press does): the lock is taken first and let go after the transaction has committed or rolled back, never the other way round, and the repositories `inTransaction` hands over never call `withRunLock` (a locked section never calls another locked function of its own run). A lock hold never spans two transactions of the same section, and nothing is sent to Telegram inside either: the notices follow the lock.
+- Code: `apps/server/src/domain/run-lock.ts` (`withRunLock`), `apps/server/src/db/transaction.ts` (`makeInTransaction`)
+- Tests: `apps/server/test/db-mr-confirm-checked.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D-MR1)
+
 ## `withRunLocks`: several runs, ids ascending
 `withRunLocks(ids, fn)` takes the unique ids sorted ascending and nests `withRunLock` in that order, so that two callers with crossing ids never wait on each other in a cycle; the locks are let go in reverse order when `fn` returns or throws, and an empty list runs `fn` at once. Every taker of more than one run lock takes them through it. Its one caller is the IB ticker lock, `withTickerLocks` (every IB run on a ticker, listed again inside and retried up to three times, then `ib-try-again`; see `docs/agentic_dev/strategies/ib/splits.md`); inside it nothing may call `withRunLock` for a run held.
 - Code: `apps/server/src/domain/run-lock.ts` (`withRunLocks`), `apps/server/src/domain/ib/ticker-locks.ts` (`withTickerLocks`, `TICKER_LOCK_TRIES`)
