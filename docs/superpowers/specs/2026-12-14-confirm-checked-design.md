@@ -173,7 +173,7 @@ An MR group's version hashes the pairing and the figures only: kinds, keys, figu
 
 **D13. Categories and hand-only boxes.**
 - "New": the left box of every `new` line; on an IB assumed day every order the close says filled, or "Nothing filled" on an unflagged day whose close says no order filled (decision 12).
-- "Updates": both boxes of every `update` line. "Differs": both boxes of every `differs` line.
+- "Updates": both boxes of every `update` line. "Differs": both boxes of every `differs` line. A line belongs to either only when both its boxes could be ticked by a button; otherwise neither box is. (call, from the C3 review) Reason: ticking the right box alone would delete a booked fill with nothing booked in its place.
 - "Booked only": the right box of every `booked only` line.
 - A box that is greyed (D5) or hand only belongs to no category and is not counted. Hand only: a possible-duplicate mark the line does not explain (a VR or IB `dupPrice` on a `new` or `differs` line; an `update` line explains the mark it carries); no date read; an IB assumed order whose outcome is not `filled`, and every order and the "Nothing filled" box of a flagged day; `crossed` (D11).
 Reason: decision 5.
