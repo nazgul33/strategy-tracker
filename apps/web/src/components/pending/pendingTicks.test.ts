@@ -77,6 +77,16 @@ describe('Match screenshots and Clear', () => {
     expect(alsoOther.has(id(O, 'L3'))).toBe(true);
   });
 
+  test('the New toggle does not tick Nothing filled where a hand-ticked order stands, and reads on', () => {
+    const G = IB_NOTHING_DAY;
+    const order = id(G, 'A0');
+    const hand = new Set([order]);
+    expect(toggleState([G], hand, 'new')).toBe('off');
+    expect(sorted(pressToggle([G], hand, 'new'))).toEqual([order]);
+    expect(sorted(pressToggle([G], new Set(), 'new'))).toEqual([id(G, 'N')]);
+    expect(toggleState([G, O], new Set([order, ...openingTicks([O])]), 'new')).toBe('on');
+  });
+
   test('Clear unticks every box, hand ticks included', () => {
     const on = matchScreenshots([O, IB_ASSUMED_DAY], ids(O, 'L5'));
     expect(on.size).toBeGreaterThan(5);

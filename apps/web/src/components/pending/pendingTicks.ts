@@ -67,8 +67,21 @@ export function counts(groups: readonly ViewGroupWire[], scope?: Scope): Record<
   return Object.fromEntries(CATEGORIES.map((c) => [c, unitsOf(groups, c, scope).length])) as Record<Category, number>;
 }
 
+/** An order box of an assumed day is ticked: "Nothing filled" then stays as it is (a hand tick is not undone by a button). */
+function orderTicked(g: ViewGroupWire, on: ReadonlySet<TickId>): boolean {
+  return g.lines.some((l) => l.left !== null && isAssumedKey(l.left.key) && on.has(tickId(g, l.left.key)));
+}
+
+/** The boxes a button may tick now: the category's, less "Nothing filled" where an order is ticked. */
+function tickableNow(groups: readonly ViewGroupWire[], on: ReadonlySet<TickId>, ix: Index, cat: Category, scope?: Scope): TickId[] {
+  return categoryBoxes(groups, cat, scope).filter((id) => {
+    const box = ix.get(id);
+    return !(box?.place === 'nothing' && orderTicked(box.g, on));
+  });
+}
+
 export function toggleState(groups: readonly ViewGroupWire[], on: ReadonlySet<TickId>, cat: Category, scope?: Scope): ToggleState {
-  const ids = categoryBoxes(groups, cat, scope);
+  const ids = tickableNow(groups, on, indexOf(groups), cat, scope);
   if (ids.length === 0) return 'off';
   const ticked = ids.filter((id) => on.has(id)).length;
   return ticked === ids.length ? 'on' : ticked === 0 ? 'off' : 'mixed';
@@ -105,12 +118,12 @@ export function setBox(groups: readonly ViewGroupWire[], on: ReadonlySet<TickId>
   return next;
 }
 
-/** Pressing a toggle: an on toggle unticks its category, an off or mixed one ticks it. */
+/** Pressing a toggle: an on toggle unticks its category, an off or mixed one ticks it (never "Nothing filled" over a ticked order). */
 export function pressToggle(groups: readonly ViewGroupWire[], on: ReadonlySet<TickId>, cat: Category, scope?: Scope): Set<TickId> {
   const next = new Set(on);
   const ix = indexOf(groups);
   const turnOn = toggleState(groups, on, cat, scope) !== 'on';
-  for (const id of categoryBoxes(groups, cat, scope)) put(ix, next, id, turnOn);
+  for (const id of tickableNow(groups, on, ix, cat, scope)) put(ix, next, id, turnOn);
   return next;
 }
 
@@ -121,11 +134,10 @@ export function pressToggle(groups: readonly ViewGroupWire[], on: ReadonlySet<Ti
 export function matchScreenshots(groups: readonly ViewGroupWire[], on: ReadonlySet<TickId>, scope?: Scope): Set<TickId> {
   const next = new Set(on);
   const ix = indexOf(groups);
-  const orderTicked = (g: ViewGroupWire): boolean => g.lines.some((l) => l.left !== null && isAssumedKey(l.left.key) && next.has(tickId(g, l.left.key)));
   for (const cat of CATEGORIES) {
     for (const id of categoryBoxes(groups, cat, scope)) {
       const box = ix.get(id);
-      if (box?.place === 'nothing' && orderTicked(box.g)) continue;
+      if (box?.place === 'nothing' && orderTicked(box.g, next)) continue;
       put(ix, next, id, true);
     }
   }
