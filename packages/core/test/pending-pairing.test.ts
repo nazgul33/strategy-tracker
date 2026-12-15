@@ -99,6 +99,7 @@ describe('pairGroup: crossing', () => {
       { kind: 'new', left: 'L2', right: null, note: null },
     ])
     expect(res.crossed).toEqual(['L2'])
+    expect(res.why).toEqual([{ left: 'L2', nearest: 'R1', crosses: { left: 'L1', right: 'R2' } }])
   })
 
   test('a why note is dropped when the row is paired after all', () => {
@@ -185,8 +186,7 @@ describe('pairGroup: sorting and shapes', () => {
     ])
   })
 
-  test('free items between anchors merge by price, left first on a tie', () => {
-    // Free items of one side sit in the gaps the other side has no free item for.
+  test('a free row between anchors keeps its column place', () => {
     const res = pairGroup(
       'buy',
       [item('L1', 100_000n, 5), item('L2', 90_000n, 1), item('L3', 80_000n, 5)],
@@ -197,6 +197,32 @@ describe('pairGroup: sorting and shapes', () => {
       { kind: 'new', left: 'L2', right: null, note: null },
       { kind: 'same', left: 'L3', right: 'R2', note: null },
     ])
+  })
+
+  test('equal-price rows never cross: a typed fill among one close rows pairs with an unmatched key', () => {
+    const left = ['26.92', '26.95', '27.00', '27.05', '27.10'].map((k, i) => item(`L${i + 1}`, 269_000n, 1, `o${k}`))
+    const right = [item('R1', 269_000n, 1, 'o26.95'), item('R2', 269_000n, 1, 'o27.00'), item('R3', 269_000n, 1, 'o27.10'), item('R4', 269_000n, 1)]
+    const res = pairGroup('buy', left, right)
+    // Pass (b): the first free left row in column order, L1 (26.92), takes the typed fill.
+    expect(res.lines).toEqual([
+      { kind: 'same', left: 'L1', right: 'R4', note: null },
+      { kind: 'same', left: 'L2', right: 'R1', note: null },
+      { kind: 'same', left: 'L3', right: 'R2', note: null },
+      { kind: 'new', left: 'L4', right: null, note: null },
+      { kind: 'same', left: 'L5', right: 'R3', note: null },
+    ])
+    expect(res.why).toEqual([])
+    expect(res.crossed).toEqual([])
+  })
+
+  test('two typed rows and two keyed rows of one price: the typed rows pair first', () => {
+    const res = pairGroup('buy', [item('x', 100_000n, 2, 'B'), item('y', 100_000n, 2)], [item('q', 100_000n, 2, 'A'), item('p', 100_000n, 2)])
+    expect(res.lines).toEqual([
+      { kind: 'differs', left: 'x', right: 'q', note: { apart: 0n } },
+      { kind: 'same', left: 'y', right: 'p', note: null },
+    ])
+    expect(res.why).toEqual([])
+    expect(res.crossed).toEqual([])
   })
 
   test('no distance limit: 1.00 pairs with 100.00 when nothing else is free', () => {
@@ -214,5 +240,47 @@ describe('pairGroup: sorting and shapes', () => {
     const left2 = res.lines.filter((l) => l.left !== null).length
     const right2 = res.lines.filter((l) => l.right !== null).length
     expect([left2, right2]).toEqual([30, 25])
+  })
+})
+
+describe('pairGroup: properties over seeded random groups', () => {
+  const rng = (seed: number) => () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+
+  test('200 groups: every key once, both columns monotone, no strict crossing', () => {
+    const next = rng(20261214)
+    const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(next() * xs.length)]!
+    const prices = [100_000n, 110_000n, 120_000n, 130_000n]
+    const keys = [null, null, 'A', 'B', 'C']
+    const fees = [null, null, 39, 41]
+    const make = (prefix: string, n: number): PairItem[] =>
+      Array.from({ length: n }, (_, i) => item(`${prefix}${i}`, pick(prices), pick([1, 2]), pick(keys), pick(fees)))
+    for (let g = 0; g < 200; g++) {
+      const side = next() < 0.5 ? 'buy' : 'sell'
+      const left = make('L', Math.floor(next() * 8))
+      const right = make('R', Math.floor(next() * 8))
+      const res = pairGroup(side, left, right)
+      const price = new Map([...left, ...right].map((i) => [i.key, i.price]))
+      const lk = res.lines.flatMap((l) => (l.left === null ? [] : [l.left]))
+      const rk = res.lines.flatMap((l) => (l.right === null ? [] : [l.right]))
+      expect([...lk].sort()).toEqual(left.map((i) => i.key).sort())
+      expect([...rk].sort()).toEqual(right.map((i) => i.key).sort())
+      const sign = side === 'buy' ? -1n : 1n
+      for (const col of [lk, rk]) {
+        for (let i = 1; i < col.length; i++) expect((price.get(col[i]!)! - price.get(col[i - 1]!)!) * sign >= 0n).toBe(true)
+      }
+      const pairs = res.lines.filter((l) => l.left !== null && l.right !== null)
+      for (const a of pairs) {
+        for (const b of pairs) {
+          const dl = (price.get(b.left!)! - price.get(a.left!)!) * sign
+          const dr = (price.get(b.right!)! - price.get(a.right!)!) * sign
+          expect(dl > 0n && dr < 0n).toBe(false)
+        }
+      }
+    }
   })
 })

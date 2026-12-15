@@ -140,14 +140,14 @@ Reason: one rule for all three (decision 3), fed with what each strategy already
 
 **D10. The steps.** Each step works over the items not yet paired, and skips a pair that would cross a line already drawn:
 1. Sort both columns: buys by price high to low, sells low to high; ties by order key, then shares, then key. The positions come from this sort and never change.
-2. Identical: same shares and price, the same fee when the row has one (a row with no fee, the automatic fee, counts as equal on fee), and order keys equal or either one null. For each left item in column order, the first free right item. Kind `same`. (call) Reason: clearing a row whose read fee differs would lose the fee the broker charged.
+2. Identical: same shares and price, the same fee when the row has one (a row with no fee, the automatic fee, counts as equal on fee), and order keys equal or either one null. Two passes, each for each left item in column order taking the first free right item: (a) equal non-null order keys; (b) either key null. Kind `same`. (call) Reason: clearing a row whose read fee differs would lose the fee the broker charged; pass (a) first keeps a row with a known order from taking a typed fill that another row's own order matches.
 3. Same order: `link` first, then equal non-null order keys. For each left item in column order, the first free right item. Kind `update`, also when only the fee differs (note "fee $0.39 → $0.41").
 4. Nearest: every free (left, right) candidate, by absolute price difference, then share difference, then left position, then right position. A candidate is drawn when both are free and it crosses nothing. Kind `differs`.
 5. The rest: free left items are `new`, free right items `booked only`.
 
-Two pairs (l1, r1) and (l2, r2) cross when `pos(l1) < pos(l2)` and `pos(r1) > pos(r2)`, or the reverse.
+Two pairs (l1, r1) and (l2, r2) cross when `l1`'s price comes strictly before `l2`'s in the side's order and `r1`'s strictly after `r2`'s, or the reverse. Items of equal price in one column never cross each other: either order of them is price order. (call, from the C1 review) Reason: IB fills of one close are many one-share rows at one price; with positional crossing a typed fill among them came out `booked only` beside a `new` row it equals.
 
-The lines come back as one sequence in which both columns stay sorted: the drawn pairs are anchors, and between two anchors the free items of both columns are merged by price in the side's order (left first on a tie).
+The lines come back as one sequence in which both columns stay sorted: the drawn pairs are anchors, ordered by left price, then right price, then the column positions of step 1; between two anchors the free items of both columns are merged by price in the side's order (left first on a tie).
 
 **D11. Why notes.** A `new` row whose nearest free fill was skipped because the line would cross gets the group note "{price} is nearest to {price}, but that line would cross {pair}, so it stays new." A same-order pair skipped for crossing also makes its left row hand only (`crossed`): booking it alone would book the order twice. Reason: the owner's second drawing explains every skipped nearest pair, and a crossed update must not be ticked by a button.
 

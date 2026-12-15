@@ -82,10 +82,14 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
   const drawn: Pair[] = []
   const crossed: string[] = []
 
+  // Position of a price in the side's order: negative = a comes first.
+  const order = (a: bigint, b: bigint): number => (side === 'buy' ? cmpBig(b, a) : cmpBig(a, b))
   const crossing = (l: number, r: number): Pair | null => {
     let nearest: Pair | null = null
     for (const p of drawn) {
-      if ((p.l < l && p.r > r) || (p.l > l && p.r < r)) {
+      const dl = order(lefts[p.l]!.price, lefts[l]!.price)
+      const dr = order(rights[p.r]!.price, rights[r]!.price)
+      if ((dl < 0 && dr > 0) || (dl > 0 && dr < 0)) {
         if (nearest === null || Math.abs(p.l - l) < Math.abs(nearest.l - l)) nearest = p
       }
     }
@@ -97,19 +101,23 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
     drawn.push({ l, r, kind })
   }
 
-  // Step 2: identical.
-  lefts.forEach((a, l) => {
-    for (let r = 0; r < rights.length; r++) {
-      const b = rights[r]!
-      if (!rightFree[r]) continue
-      if (a.shares !== b.shares || a.price !== b.price) continue
-      if (a.fee !== null && a.fee !== b.fee) continue
-      if (a.orderKey !== null && b.orderKey !== null && a.orderKey !== b.orderKey) continue
-      if (crossing(l, r) !== null) continue
-      draw(l, r, 'same')
-      return
-    }
-  })
+  // Step 2: identical, in passes: equal order keys, then both rows typed, then either row typed.
+  const identical = (a: PairItem, b: PairItem): boolean =>
+    a.shares === b.shares && a.price === b.price && (a.fee === null || a.fee === b.fee)
+  const identicalPass = (accept: (a: PairItem, b: PairItem) => boolean): void => {
+    lefts.forEach((a, l) => {
+      if (!leftFree[l]) return
+      for (let r = 0; r < rights.length; r++) {
+        const b = rights[r]!
+        if (!rightFree[r] || !identical(a, b) || !accept(a, b) || crossing(l, r) !== null) continue
+        draw(l, r, 'same')
+        return
+      }
+    })
+  }
+  identicalPass((a, b) => a.orderKey !== null && a.orderKey === b.orderKey)
+  identicalPass((a, b) => a.orderKey === null && b.orderKey === null)
+  identicalPass((a, b) => a.orderKey === null || b.orderKey === null)
 
   // Step 3: same order (the link first, then equal non-null order keys).
   lefts.forEach((a, l) => {
@@ -159,32 +167,44 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
     .sort(([x], [y]) => x - y)
     .map(([, w]) => w)
 
-  // Output: anchors in column order, the free items of both columns merged between them.
-  const anchors = [...drawn].sort((x, y) => x.l - y.l)
+  // Output: anchors by left price, right price, then column positions; the free items of each
+  // column go between them by price (ties by column position), merged left first on a tie.
+  const anchors = [...drawn].sort(
+    (x, y) =>
+      order(lefts[x.l]!.price, lefts[y.l]!.price) || order(rights[x.r]!.price, rights[y.r]!.price) || x.l - y.l || x.r - y.r,
+  )
+  const gapOf = (priceBefore: (a: Pair) => number, pos: number, posOf: (a: Pair) => number): number => {
+    let g = 0
+    while (g < anchors.length) {
+      const c = priceBefore(anchors[g]!)
+      if (!(c < 0 || (c === 0 && posOf(anchors[g]!) < pos))) break
+      g++
+    }
+    return g
+  }
+  const gaps: { l: number[]; r: number[] }[] = Array.from({ length: anchors.length + 1 }, () => ({ l: [], r: [] }))
+  lefts.forEach((a, l) => {
+    if (leftFree[l]) gaps[gapOf((p) => order(lefts[p.l]!.price, a.price), l, (p) => p.l)]!.l.push(l)
+  })
+  rights.forEach((b, r) => {
+    if (rightFree[r]) gaps[gapOf((p) => order(rights[p.r]!.price, b.price), r, (p) => p.r)]!.r.push(r)
+  })
+  // Left first on a tie; no pair of free rows shares a gap, so through pairGroup the tie is never reached.
+  const leftFirst = (a: PairItem, b: PairItem): boolean => order(a.price, b.price) <= 0
   const lines: PairLine[] = []
-  let nextL = 0
-  let nextR = 0
-  const leftFirst = (a: PairItem, b: PairItem): boolean => (side === 'buy' ? a.price >= b.price : a.price <= b.price)
-  const flush = (untilL: number, untilR: number): void => {
-    while (true) {
-      while (nextL < untilL && !leftFree[nextL]) nextL++
-      while (nextR < untilR && !rightFree[nextR]) nextR++
-      const hasL = nextL < untilL
-      const hasR = nextR < untilR
-      if (!hasL && !hasR) break
-      if (hasL && (!hasR || leftFirst(lefts[nextL]!, rights[nextR]!))) {
-        lines.push({ kind: 'new', left: lefts[nextL]!.key, right: null, note: null })
-        nextL++
+  const flush = (gap: { l: number[]; r: number[] }): void => {
+    let i = 0
+    let j = 0
+    while (i < gap.l.length || j < gap.r.length) {
+      if (i < gap.l.length && (j >= gap.r.length || leftFirst(lefts[gap.l[i]!]!, rights[gap.r[j]!]!))) {
+        lines.push({ kind: 'new', left: lefts[gap.l[i++]!]!.key, right: null, note: null })
       } else {
-        lines.push({ kind: 'booked-only', left: null, right: rights[nextR]!.key, note: null })
-        nextR++
+        lines.push({ kind: 'booked-only', left: null, right: rights[gap.r[j++]!]!.key, note: null })
       }
     }
-    nextL = untilL
-    nextR = untilR
   }
-  for (const p of anchors) {
-    flush(p.l, p.r)
+  anchors.forEach((p, g) => {
+    flush(gaps[g]!)
     const a = lefts[p.l]!
     const b = rights[p.r]!
     const note =
@@ -194,10 +214,8 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
           ? updateNote(a, b)
           : { apart: absBig(a.price - b.price), ...sharesNote(b, a) }
     lines.push({ kind: p.kind, left: a.key, right: b.key, note })
-    nextL = p.l + 1
-    nextR = p.r + 1
-  }
-  flush(lefts.length, rights.length)
+  })
+  flush(gaps[anchors.length]!)
 
   return { lines, why, crossed }
 }
