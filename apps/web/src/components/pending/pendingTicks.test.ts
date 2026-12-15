@@ -130,6 +130,25 @@ describe('Match screenshots and Clear', () => {
     expect([...setBox([day], new Set(), id(day, 'R60'), true)]).toEqual([id(day, 'R60')]);
   });
 
+  test('a booked fill a screenshot made (from-screenshot) is ticked by hand only, never by Booked only or Match screenshots; a typed one is', () => {
+    const day = groupWire('2026-12-09:buy', 5, {
+      lines: [
+        lineWire('booked-only', null, sideWire('R70', { price: myr('36.20'), source: 'screenshot', handOnly: 'from-screenshot' })),
+        lineWire('booked-only', null, sideWire('R71', { price: myr('36.10'), source: 'typed' })),
+      ],
+    });
+    expect(categoryBoxes([day], 'bookedOnly')).toEqual([id(day, 'R71')]);
+    expect(counts([day]).bookedOnly).toBe(1);
+    expect(pressToggle([day], new Set(), 'bookedOnly').has(id(day, 'R70'))).toBe(false);
+    expect([...matchScreenshots([day], new Set())]).toEqual([id(day, 'R71')]);
+    expect(setBox([day], new Set(), id(day, 'R70'), true).has(id(day, 'R70'))).toBe(true);
+    const ticked = setBox([day], matchScreenshots([day], new Set()), id(day, 'R70'), true);
+    expect(sorted(ticked)).toEqual(sorted(ids(day, 'R70', 'R71')));
+    expect(toggleState([day], ticked, 'bookedOnly')).toBe('on');
+    expect(pressBodies([day], ticked, new Map(), new Set())[0]!.body.groups[0]!.delete).toEqual(['R70', 'R71']);
+    expect(clearTicks([day], ticked, { runId: 5 }).size).toBe(0);
+  });
+
   test('tags do not change a line\'s category', () => {
     const tagged = groupWire('2026-12-09:buy', 5, {
       lines: [

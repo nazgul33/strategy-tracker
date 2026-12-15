@@ -33,7 +33,7 @@ A `TickId` is `<group key>#<side key>`; the "Nothing filled" box of an IB assume
 - "Updates" and "Differs": both boxes of every `update` or `differs` line. A line belongs to its category only when both of its boxes can be ticked by a button; otherwise neither box is, because the right box alone would delete a booked fill with nothing booked in its place.
 - "Booked only": the right box of every `booked-only` line.
 
-A box that is greyed or hand only ([pending-review.md](pending-review.md#greyed-and-hand-only-boxes)) belongs to no category and no count; a hand-only box is ticked by a click on it alone. A toggle's count is the lines of its category ("Nothing filled" counts for one).
+A box that is greyed or hand only ([pending-review.md](pending-review.md#greyed-and-hand-only-boxes)) belongs to no category and no count; a hand-only box is ticked by a click on it alone (a `booked-only` line's right box with `from-screenshot` too: "Booked only" and "Match screenshots" leave a fill a screenshot booked unticked, a hand tick deletes it; the reason under it is `pendingView.why.fromScreenshot`, "booked from a screenshot: tick it by hand to delete it", and the Korean words say it with 기록). A toggle's count is the lines of its category ("Nothing filled" counts for one).
 - Code: `apps/web/src/components/pending/pendingTicks.ts` (`Category`, `categoryBoxes`, `counts`)
 - Tests: `apps/web/src/components/pending/pendingTicks.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D13)
@@ -66,7 +66,7 @@ A toggle is on when every line of its category is ticked as it would tick it, of
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D14)
 
 ## The middle column says what the ticks do
-`lineOutcome(line, l, r, ctx)` answers the outcome key (`pendingView.out.<key>`) and whether it warns in amber, by the line's kind and its two ticks, as the table of spec D16 gives it: MR words a replace "replaces it in place" and a correction "applies the change"; an `update` booked without its delete "books it twice" (amber); a marked row ticked by hand "may be a duplicate" (amber); an unticked IB assumed order "did not fill" once its day has a tick, else "stays assumed". `nothingOutcome` words the "Nothing filled" row. The column also shows the kind badge and a short note of what differs.
+`lineOutcome(line, l, r, ctx)` answers the outcome key (`pendingView.out.<key>`) and whether it warns in amber, by the line's kind and its two ticks, as the table of spec D16 gives it: MR words a replace "replaces it in place" and a correction "applies the change"; an `update` booked without its delete "books it twice" (amber); a row with a `mark` tag that is ticked (by hand when hand only, by "New" when the view explained the mark: `explained`) "may be a duplicate" (amber); an unticked IB assumed order "did not fill" once its day has a tick, else "stays assumed". `nothingOutcome` words the "Nothing filled" row. The column also shows the kind badge and a short note of what differs.
 - Code: `apps/web/src/components/pending/pendingOutcome.ts` (`lineOutcome`, `nothingOutcome`, `OutcomeKey`), `apps/web/src/components/pending/pendingReviewText.ts` (`noteText`, `outcomeTone`)
 - Tests: `apps/web/src/components/pending/pendingOutcome.test.ts`, `apps/web/src/components/pending/PendingReviewLine.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D16)

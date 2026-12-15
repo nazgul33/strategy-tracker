@@ -6,7 +6,7 @@ import type { LineKind } from '@st/core/pending-pairing';
 export type { LineKind };
 export type SideWire = 'buy' | 'sell';
 export type DisabledWire = 'same' | 'after-today' | 'cycle-closed' | 'missing' | 'ticker-mismatch' | 'correction-stale' | 'correction-unpaired' | 'run-closed' | 'not-last' | 'no-fill-price';
-export type HandOnlyWire = 'marked' | 'undated' | 'not-judged' | 'crossed' | 'assumed-day-fill';
+export type HandOnlyWire = 'marked' | 'undated' | 'not-judged' | 'crossed' | 'assumed-day-fill' | 'from-screenshot';
 
 export type ViewTagWire =
   | { t: 'ib-label'; label: string; planShares: number | null }
@@ -15,7 +15,7 @@ export type ViewTagWire =
   | { t: 'matches-order' }
   | { t: 'merge-hint' }
   | { t: 'needs-bucket' }
-  | { t: 'mark'; price: string; kind: string | null; on: string | null; shares: number | null }
+  | { t: 'mark'; price: string; kind: string | null; on: string | null; shares: number | null; /** The group's right side holds the fill the mark cites: the mark is a note, not a hand-only reason. */ explained?: true }
   | { t: 'edited' }
   | { t: 'undated'; day: string; /** 0 for a row with no screenshot. */ shot: number; placed: boolean }
   | { t: 'assumed'; outcome: 'filled' | 'not-filled' | 'uncertain' | 'not-placed'; type: 'loc' | 'moc' | 'limit'; kind: string; closeSays: 'at-close' | 'close-le-limit' | 'high-lt-limit' | null };

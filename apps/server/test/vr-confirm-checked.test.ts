@@ -154,10 +154,11 @@ describe('the VR press books, deletes, replaces and clears one day whole', () =>
     expect(await s.waiting()).toHaveLength(29)
     const gs = await s.groups()
     expect(gs).toHaveLength(1)
-    // the view pairs the one booked fill with a waiting row as a `differs` line; the press ticks the row and not the fill
+    // the booked fill is a known order of its own: it never pairs with a waiting row of another order (decision 15), so it stays `booked only`
+    // and hand only (a screenshot booked it, decision 16); the press ticks the 29 rows and not the fill
     expect(gs[0]!.lines.filter((l) => l.left !== null)).toHaveLength(29)
-    expect(gs[0]!.lines.filter((l) => l.kind === 'new' && l.left !== null)).toHaveLength(28)
-    expect(gs[0]!.lines.filter((l) => l.right?.key === R(booked)).map((l) => l.kind)).toEqual(['differs'])
+    expect(gs[0]!.lines.filter((l) => l.kind === 'new' && l.left !== null)).toHaveLength(29)
+    expect(gs[0]!.lines.filter((l) => l.right?.key === R(booked)).map((l) => [l.kind, l.right!.handOnly])).toEqual([['booked-only', 'from-screenshot']])
     expect(gs[0]!.shots).toHaveLength(3)
     const res = await s.press({ [G]: { take: gs[0]!.lines.filter((l) => l.left !== null).map((l) => l.left!.key) } })
     expect(day0(res)).toMatchObject({ status: 'done', booked: 29, deleted: 0, refused: [] })

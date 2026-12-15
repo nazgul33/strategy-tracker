@@ -2,7 +2,8 @@
  * Confirm checked on a Value Rebalancing run (CCVR): the 30 rungs of the cycle's buy ladder, filled on one day and shown on three screenshots whose
  * rows overlap (rungs 1-14, 10-24 and 20-30), through the real capture route. Three fills typed by hand for rungs 3-5 pair with their rows as `same`;
  * the press books the other 27 and clears the three, and the typed fills take their rows' order price, so that a fourth screenshot of rungs 3-5 leaves
- * nothing waiting and nothing marked (call 9). The press body is built by the web's own tick model.
+ * nothing waiting and nothing marked (call 9). The press body is built by the web's own tick model; the marks the typed fills cause are explained by
+ * the view, so New ticks all 27 rows.
  */
 import { prevTradingDay } from '../packages/calendar/src/index'
 import { formatUsd } from '../packages/core/src/money'
@@ -82,13 +83,14 @@ export async function checkVrConfirmChecked(c: E2eCtx, dayDeps: DayDeps, http: H
 
   // ---- the press, built by the web's tick model ----------------------------------------------------------------------------------------------------
   // The typed fills have no order price, so the view marks every other row of the lot (same day, shares and side) as a possible duplicate of one of
-  // them and holds it back as hand only: New ticks none of the 27. The owner has looked at the rows, so each is ticked by hand, as a click does.
-  const heldBack = group!.lines.filter((l) => l.kind === 'new')
-  const newOnly = webBodies(groups)[0]!.body.groups[0]!
-  c.ok(heldBack.length === 27 && heldBack.every((l) => l.left!.handOnly === 'marked') && newOnly.take.length === 0,
-    'New ticks none of the 27 new rows: each is marked against a typed fill of its lot and left to a hand tick')
-  const bodies = webBodies(groups, heldBack.map((l) => ({ day: today, side: 'buy' as const, key: l.left!.key })))
+  // them. The mark cites a booked fill of the day that the group's right side holds, so the view explains it (decision 14): the mark stays a note
+  // on the row, which is not hand only, and New ticks all 27.
+  const newLines = group!.lines.filter((l) => l.kind === 'new')
+  const explained = (l: ViewGroupWire['lines'][number]) => l.left!.tags.some((t) => t.t === 'mark' && t.kind === 'booked' && t.explained === true)
+  const bodies = webBodies(groups)
   const [press] = bodies
+  c.ok(newLines.length === 27 && newLines.every((l) => l.left!.handOnly === null && explained(l)) && press?.body.groups[0]?.take.length === 27,
+    'New ticks all 27 new rows: each carries a mark against a typed fill of its lot, which the view explains, so none is hand only')
   c.ok(bodies.length === 1 && press!.runId === id && press!.body.groups.length === 1 && press!.body.groups[0]!.take.length === 27 && press!.body.groups[0]!.delete.length === 0 && press!.body.groups[0]!.version === group!.version,
     'the web builds one press body: 27 rows taken, nothing deleted, the version the view carried')
   const res = await call('POST', `${base}/pending/confirm-checked`, press!.body)

@@ -156,12 +156,12 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
     else draw(l, pick, 'update')
   })
 
-  // Step 4: nearest.
+  // Step 4: nearest. Two known orders never pair here (decision 15): a candidate needs a row with no known order on at least one side.
   const candidates: { l: number; r: number; apart: bigint; shareGap: number }[] = []
   lefts.forEach((a, l) => {
     if (!leftFree[l] || linked(a)) return
     rights.forEach((b, r) => {
-      if (rightFree[r]) candidates.push({ l, r, apart: absBig(a.price - b.price), shareGap: Math.abs(a.shares - b.shares) })
+      if (rightFree[r] && (a.orderKey === null || b.orderKey === null)) candidates.push({ l, r, apart: absBig(a.price - b.price), shareGap: Math.abs(a.shares - b.shares) })
     })
   })
   candidates.sort((x, y) => cmpBig(x.apart, y.apart) || x.shareGap - y.shareGap || x.l - y.l || x.r - y.r)

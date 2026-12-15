@@ -25,25 +25,6 @@ const owner = (withKeys: boolean, patch: { l4Fee?: number | null; r5Fee?: number
 }
 
 describe('pairGroup: the owner example', () => {
-  test("the owner's example", () => {
-    const { L, R } = owner(true)
-    const res = pairGroup('buy', L, R)
-    expect(res.lines).toEqual([
-      { kind: 'differs', left: 'L1', right: 'R1', note: { apart: 200n, shares: [15, 18] } },
-      { kind: 'booked-only', left: null, right: 'R2', note: null },
-      { kind: 'booked-only', left: null, right: 'R3', note: null },
-      { kind: 'update', left: 'L2', right: 'R4', note: { fill: 500n } },
-      { kind: 'new', left: 'L3', right: null, note: null },
-      { kind: 'same', left: 'L4', right: 'R5', note: null },
-      { kind: 'new', left: 'L5', right: null, note: null },
-    ])
-    expect(res.why).toEqual([
-      { left: 'L3', nearest: 'R3', crosses: { left: 'L2', right: 'R4' } },
-      { left: 'L5', nearest: 'R3', crosses: { left: 'L4', right: 'R5' } },
-    ])
-    expect(res.crossed).toEqual([])
-  })
-
   test("the owner's example without order prices", () => {
     const { L, R } = owner(false)
     const res = pairGroup('buy', L, R)
@@ -59,6 +40,78 @@ describe('pairGroup: the owner example', () => {
     expect(res.crossed).toEqual([])
   })
 
+  test("the owner's example with order prices on the screenshot only reads as D11 gives it", () => {
+    const { L, R } = owner(true)
+    const res = pairGroup(
+      'buy',
+      L,
+      R.map((r) => ({ ...r, orderKey: null })),
+    )
+    expect(res.lines).toEqual([
+      { kind: 'differs', left: 'L1', right: 'R1', note: { apart: 200n, shares: [15, 18] } },
+      { kind: 'booked-only', left: null, right: 'R2', note: null },
+      { kind: 'booked-only', left: null, right: 'R3', note: null },
+      { kind: 'differs', left: 'L2', right: 'R4', note: { apart: 500n } },
+      { kind: 'new', left: 'L3', right: null, note: null },
+      { kind: 'same', left: 'L4', right: 'R5', note: null },
+      { kind: 'new', left: 'L5', right: null, note: null },
+    ])
+    expect(res.crossed).toEqual([])
+  })
+
+  test("the owner's example with order prices on both sides: different known orders never pair (decision 15)", () => {
+    const { L, R } = owner(true)
+    const res = pairGroup('buy', L, R)
+    // 31.30 and 31.32 are different known orders, so they never draw a line. The typed 31.05 fill (no order) is the only free row a
+    // known order may pair with: the nearest row, 31.30, takes it as `differs`; 31.32 and 30.90 are booked only.
+    expect(res.lines).toEqual([
+      { kind: 'booked-only', left: null, right: 'R1', note: null },
+      { kind: 'differs', left: 'L1', right: 'R2', note: { apart: 2_500n, shares: [5, 18] } },
+      { kind: 'booked-only', left: null, right: 'R3', note: null },
+      { kind: 'update', left: 'L2', right: 'R4', note: { fill: 500n } },
+      { kind: 'new', left: 'L3', right: null, note: null },
+      { kind: 'same', left: 'L4', right: 'R5', note: null },
+      { kind: 'new', left: 'L5', right: null, note: null },
+    ])
+    expect(res.why).toEqual([])
+    expect(res.crossed).toEqual([])
+  })
+
+  test("the owner's example with order prices and no typed fill: 31.30 is new and 31.32 is booked only", () => {
+    const { L, R } = owner(true)
+    const res = pairGroup(
+      'buy',
+      L,
+      R.filter((r) => r.key !== 'R2'),
+    )
+    expect(res.lines).toEqual([
+      { kind: 'booked-only', left: null, right: 'R1', note: null },
+      { kind: 'new', left: 'L1', right: null, note: null },
+      { kind: 'booked-only', left: null, right: 'R3', note: null },
+      { kind: 'update', left: 'L2', right: 'R4', note: { fill: 500n } },
+      { kind: 'new', left: 'L3', right: null, note: null },
+      { kind: 'same', left: 'L4', right: 'R5', note: null },
+      { kind: 'new', left: 'L5', right: null, note: null },
+    ])
+    expect(res.why).toEqual([])
+  })
+
+  test('a fill booked from an earlier screenshot beside a new row of another known order: booked only and new, never differs', () => {
+    const res = pairGroup('buy', [item('L1', 311_000n, 3, 'o31.10')], [item('R1', 313_000n, 3, 'o31.30')])
+    expect(res.lines).toEqual([
+      { kind: 'booked-only', left: null, right: 'R1', note: null },
+      { kind: 'new', left: 'L1', right: null, note: null },
+    ])
+    expect(res.why).toEqual([])
+  })
+
+  test('a typed fill (no order) still pairs differs with the nearest row of a known order', () => {
+    const res = pairGroup('buy', [item('L1', 311_000n, 3, 'o31.10')], [item('R1', 313_000n, 3)])
+    expect(res.lines).toEqual([{ kind: 'differs', left: 'L1', right: 'R1', note: { apart: 2_000n } }])
+    const reverse = pairGroup('buy', [item('L1', 311_000n, 3)], [item('R1', 313_000n, 3, 'o31.30')])
+    expect(reverse.lines).toEqual([{ kind: 'differs', left: 'L1', right: 'R1', note: { apart: 2_000n } }])
+  })
+
   test('a read fee that differs makes the 29.90 line update on the same order and differs at 0.00 apart without one', () => {
     const withKeys = owner(true, { l4Fee: 41, r5Fee: 39 })
     const a = pairGroup('buy', withKeys.L, withKeys.R)
@@ -71,7 +124,7 @@ describe('pairGroup: the owner example', () => {
   test('a replace by a row with no fee notes the fill fee going to the automatic fee, on update and on differs', () => {
     const update = pairGroup('buy', [item('L1', 300_000n, 5, 'o30.00')], [item('R1', 299_500n, 5, 'o30.00', 120)])
     expect(update.lines).toEqual([{ kind: 'update', left: 'L1', right: 'R1', note: { fill: 500n, fee: [120, null] } }])
-    const differs = pairGroup('buy', [item('L1', 300_000n, 5, 'o30.00')], [item('R1', 299_500n, 6, 'o30.10', 120)])
+    const differs = pairGroup('buy', [item('L1', 300_000n, 5, 'o30.00')], [item('R1', 299_500n, 6, null, 120)])
     expect(differs.lines).toEqual([{ kind: 'differs', left: 'L1', right: 'R1', note: { apart: 500n, shares: [6, 5], fee: [120, null] } }])
   })
 
@@ -111,7 +164,8 @@ describe('pairGroup: crossing', () => {
       { kind: 'new', left: 'L2', right: null, note: null },
     ])
     expect(res.crossed).toEqual(['L2'])
-    expect(res.why).toEqual([{ left: 'L2', nearest: 'R1', crosses: { left: 'L1', right: 'R2' } }])
+    // L2 and R1 are the same known order, so step 4 never offers them: no why note, only the hand-only `crossed`.
+    expect(res.why).toEqual([])
   })
 
   test('a why note is dropped when the row is paired after all', () => {
@@ -269,8 +323,10 @@ describe('pairGroup: sorting and shapes', () => {
 
   test('two typed rows and two keyed rows of one price: the typed rows pair first', () => {
     const res = pairGroup('buy', [item('x', 100_000n, 2, 'B'), item('y', 100_000n, 2)], [item('q', 100_000n, 2, 'A'), item('p', 100_000n, 2)])
+    // x (B) and q (A) are different known orders, so they never pair (decision 15).
     expect(res.lines).toEqual([
-      { kind: 'differs', left: 'x', right: 'q', note: { apart: 0n } },
+      { kind: 'new', left: 'x', right: null, note: null },
+      { kind: 'booked-only', left: null, right: 'q', note: null },
       { kind: 'same', left: 'y', right: 'p', note: null },
     ])
     expect(res.why).toEqual([])

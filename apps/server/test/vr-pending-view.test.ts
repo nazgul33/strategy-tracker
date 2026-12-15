@@ -93,6 +93,67 @@ describe('vrViewGroups', () => {
     expect(update.left!.tags.some((x) => x.t === 'mark')).toBe(true)
   })
 
+  test('a mark that cites a booked fill of the day the right side holds is explained: its row is no longer hand only (decision 14)', async () => {
+    const t = await setup()
+    const typedPrices = [440_000n, 430_000n, 420_000n]
+    for (const price of typedPrices) await fill(t, { shares: 2, price })
+    const mark = (over: Record<string, unknown>) => ({ dupKind: 'booked' as const, dupOn: DAY, dupShares: 2, ...over })
+    const rows = {
+      a: await t.seed({ shares: 2, price: 436_600n, dupPrice: 440_000n, ...mark({}) }),
+      b: await t.seed({ shares: 2, price: 435_500n, dupPrice: 430_000n, ...mark({}) }),
+      c: await t.seed({ shares: 2, price: 434_400n, dupPrice: 420_000n, ...mark({}) }),
+      d: await t.seed({ shares: 2, price: 433_300n, dupPrice: 440_000n, ...mark({}) }),
+      e: await t.seed({ shares: 2, price: 432_200n, dupPrice: 440_000n, ...mark({}) }),
+      nearDay: await t.seed({ shares: 2, price: 410_000n, dupPrice: 440_000n, ...mark({ dupKind: 'near-day', dupOn: '2026-11-06' }) }),
+      waiting: await t.seed({ shares: 2, price: 409_000n, dupPrice: 440_000n, ...mark({ dupKind: 'waiting' }) }),
+      rejected: await t.seed({ shares: 2, price: 408_000n, dupPrice: 440_000n, ...mark({ dupKind: 'rejected' }) }),
+      twin: await t.seed({ shares: 2, price: 407_000n, dupPrice: 440_000n, ...mark({ dupKind: 'twin' }) }),
+      impossible: await t.seed({ shares: 2, price: 406_000n, dupPrice: 406_000n, ...mark({ dupKind: 'impossible' }) }),
+      legacy: await t.seed({ shares: 2, price: 405_000n, dupPrice: 440_000n }),
+      otherDay: await t.seed({ shares: 2, price: 404_000n, dupPrice: 440_000n, ...mark({ dupOn: '2026-11-06' }) }),
+      gone: await t.seed({ shares: 2, price: 403_000n, dupPrice: 450_000n, ...mark({}) }),
+      otherShares: await t.seed({ shares: 2, price: 402_000n, dupPrice: 440_000n, ...mark({ dupShares: 3 }) }),
+    }
+    const [g] = await groups(t)
+    const left = (id: number) => g!.lines.find((l) => l.left?.key === `L${id}`)!.left!
+    for (const k of ['a', 'b', 'c', 'd', 'e'] as const) {
+      expect([k, left(rows[k]).handOnly]).toEqual([k, null])
+      expect(left(rows[k]).tags).toContainEqual(expect.objectContaining({ t: 'mark', kind: 'booked', explained: true }))
+    }
+    for (const k of ['nearDay', 'waiting', 'rejected', 'twin', 'impossible', 'legacy', 'otherDay', 'gone', 'otherShares'] as const) {
+      expect([k, left(rows[k]).handOnly]).toEqual([k, 'marked'])
+      expect(left(rows[k]).tags.some((x) => x.t === 'mark' && x.explained === true)).toBe(false)
+    }
+    // the typed fills are tickable "booked only" or paired lines, never hand only (decision 16 spares typed fills)
+    expect(g!.lines.flatMap((l) => (l.right === null ? [] : [l.right.handOnly]))).toEqual([null, null, null])
+  })
+
+  test('a mark whose fill is deleted is no longer explained: the version follows', async () => {
+    const t = await setup()
+    const typed = await fill(t, { shares: 2, price: 440_000n })
+    await t.seed({ shares: 2, price: 436_600n, dupPrice: 440_000n, dupKind: 'booked', dupOn: DAY, dupShares: 2 })
+    const [before] = await groups(t)
+    expect(before!.lines[0]!.left!.handOnly).toBeNull()
+    await t.s.f.repos.vrFillRepo.deleteById(t.id, typed)
+    const [after] = await groups(t)
+    expect(after!.lines[0]!.left!.handOnly).toBe('marked')
+    expect(after!.version).not.toBe(before!.version)
+  })
+
+  test('a fill a screenshot booked is hand only on a booked only line; a typed fill is not; a paired fill is not (decision 16)', async () => {
+    const t = await setup()
+    const row = await t.seed({ shares: 10, price: 451_500n, ...ID })
+    const paired = await fill(t, { shares: 4, price: 440_000n, source: 'capture', ...ID })
+    const shot = await fill(t, { shares: 4, price: 430_000n, source: 'capture', ...ID, orderTime: '09:40:00', orderPrice: 431_000n })
+    const typed = await fill(t, { shares: 3, price: 420_000n })
+    const [g] = await groups(t)
+    const rightOf = (id: number) => g!.lines.find((l) => l.right?.key === `R${id}`)!
+    expect(g!.lines.find((l) => l.left?.key === `L${row}`)!.right?.key).toBe(`R${paired}`)
+    expect(rightOf(paired)).toMatchObject({ kind: 'update', right: { handOnly: null } })
+    expect(rightOf(shot)).toMatchObject({ kind: 'booked-only', right: { source: 'screenshot', handOnly: 'from-screenshot' } })
+    expect(rightOf(typed)).toMatchObject({ kind: 'booked-only', right: { source: 'typed', handOnly: null } })
+  })
+
   test('an undated row sits on its screenshot\'s day with the undated tag and is hand only', async () => {
     const t = await setup()
     await t.seed({ captureId: 7, filledOn: '2026-11-06' })

@@ -135,7 +135,7 @@ describe('linesOf', () => {
     expect(newLine.kind).toBe('new')
     expect(newLine.left!.handOnly).toBe('marked')
 
-    const differs = linesOf('buy', [item('L1', { ...marked, price: 100_000n }, 'a')], [item('R1', { price: 100_100n }, 'b')]).lines[0]!
+    const differs = linesOf('buy', [item('L1', { ...marked, price: 100_000n }, 'a')], [item('R1', { price: 100_100n }, null)]).lines[0]!
     expect(differs.kind).toBe('differs')
     expect(differs.left!.handOnly).toBe('marked')
 
@@ -174,14 +174,71 @@ describe('linesOf', () => {
       right('R1', '31.32', 15, '31.32'), right('R2', null, 5, '31.05', { source: 'typed' }), right('R3', '30.90', 4, '30.90'),
       right('R4', '30.50', 5, '30.45'), right('R5', '29.90', 1, '29.90'),
     ])
+    // decision 15: 31.30 and 31.32 are different known orders and never pair; the typed 31.05 fill (no order) takes the nearest row, 31.30
     expect(lines.map((l) => [l.kind, l.left?.key ?? null, l.right?.key ?? null])).toEqual([
-      ['differs', 'L1', 'R1'], ['booked-only', null, 'R2'], ['booked-only', null, 'R3'],
+      ['booked-only', null, 'R1'], ['differs', 'L1', 'R2'], ['booked-only', null, 'R3'],
       ['update', 'L2', 'R4'], ['new', 'L3', null], ['same', 'L4', 'R5'], ['new', 'L5', null],
     ])
     const l5 = lines.find((l) => l.left?.key === 'L5')!
     expect(l5.kind).toBe('new')
     expect(l5.left!.handOnly).toBe('marked')
     expect(lines.filter((l) => l.left?.handOnly != null).map((l) => l.left!.key)).toEqual(['L5'])
+  })
+
+  test('a fill a screenshot booked is hand only on a booked only line (decision 16); a typed or seed fill and the other kinds are not', () => {
+    const rights = [
+      item('R1', { price: 110_000n, source: 'screenshot' }, 'o1'), item('R2', { price: 105_000n, source: 'typed' }), item('R3', { price: 102_000n, source: null }, 'o3'),
+      item('R4', { price: 100_000n, source: 'screenshot' }, 'o4'), item('R5', { price: 90_000n, source: 'screenshot', shares: 3 }, 'o5'),
+    ]
+    const left = [item('L4', { price: 100_000n }, 'o4'), item('L5', { price: 90_000n, shares: 2 }, 'o5')]
+    const { lines } = linesOf('buy', left, rights)
+    const handOf = (rightKey: string) => lines.find((l) => l.right?.key === rightKey)!
+    expect(handOf('R1')).toMatchObject({ kind: 'booked-only', right: { handOnly: 'from-screenshot' } })
+    expect(handOf('R2')).toMatchObject({ kind: 'booked-only', right: { handOnly: null } })
+    expect(handOf('R3')).toMatchObject({ kind: 'booked-only', right: { handOnly: null } })
+    expect(handOf('R4')).toMatchObject({ kind: 'same', right: { handOnly: null } })
+    expect(handOf('R5')).toMatchObject({ kind: 'update', right: { handOnly: null } })
+  })
+
+  test('an assumed-day fill keeps its own reason and an unpaired fill of source assumed stays tickable', () => {
+    const { lines } = linesOf('buy', [], [item('R1', { source: 'assumed', handOnly: 'assumed-day-fill' }), item('R2', { price: 90_000n, source: 'assumed' })])
+    expect(lines.map((l) => [l.right!.key, l.right!.handOnly])).toEqual([['R1', 'assumed-day-fill'], ['R2', null]])
+  })
+
+  describe('an explained mark (decision 14)', () => {
+    const booked: ViewTag = { t: 'mark', price: 100_000n, kind: 'booked', on: '2026-12-08', shares: 2 }
+    const explainsBooked = (m: Extract<ViewTag, { t: 'mark' }>, right: readonly ViewSide[]) => m.kind === 'booked' && right.some((f) => f.price === m.price)
+
+    test('stays a note on a new row, which is no longer hand only', () => {
+      const { lines } = linesOf('buy', [item('L1', { tags: [booked], shares: 2 })], [item('R1', { shares: 3, source: 'typed' })], undefined, explainsBooked)
+      const l1 = lines.find((l) => l.left?.key === 'L1')!
+      expect(l1.kind).toBe('differs')
+      expect(l1.left!.tags).toEqual([{ ...booked, explained: true }])
+      expect(l1.left!.handOnly).toBeNull()
+    })
+
+    test('a mark the right side does not explain, and a mark with no explains rule, stay hand only; the input tag is not changed', () => {
+      const other: ViewTag = { t: 'mark', price: 90_000n, kind: 'booked', on: '2026-12-08', shares: 2 }
+      const tags = [other]
+      const a = linesOf('buy', [item('L1', { tags, shares: 2 })], [item('R1', { shares: 3, source: 'typed' })], undefined, explainsBooked).lines.find((l) => l.left !== null)!
+      expect(a.left!.handOnly).toBe('marked')
+      expect(a.left!.tags).toEqual([other])
+      const b = linesOf('buy', [item('L1', { tags: [booked], shares: 2 })], [item('R1', { shares: 3, source: 'typed' })]).lines.find((l) => l.left !== null)!
+      expect(b.left!.handOnly).toBe('marked')
+      expect(tags).toEqual([other])
+    })
+
+    test('one unexplained mark among explained ones keeps the row hand only', () => {
+      const none: ViewTag = { t: 'mark', price: 50_000n, kind: 'booked', on: '2026-12-08', shares: 2 }
+      const row = linesOf('buy', [item('L1', { tags: [booked, none], shares: 2 })], [item('R1', { shares: 3, source: 'typed' })], undefined, explainsBooked).lines.find((l) => l.left !== null)!
+      expect(row.left!.handOnly).toBe('marked')
+      expect(row.left!.tags.map((t) => t.t === 'mark' && t.explained === true)).toEqual([true, false])
+    })
+
+    test('changes the version of the group', async () => {
+      const make = (explains?: typeof explainsBooked) => linesOf('buy', [item('L1', { tags: [booked], shares: 2 })], [item('R1', { shares: 3, source: 'typed' })], undefined, explains).lines
+      expect(await groupVersion(group(make(explainsBooked)), 'vr')).not.toBe(await groupVersion(group(make()), 'vr'))
+    })
   })
 
   test('calls finish once per line after the rules', () => {

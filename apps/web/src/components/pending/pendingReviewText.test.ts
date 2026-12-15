@@ -27,6 +27,14 @@ describe('handOnlyText for a booked fill of an assumed day', () => {
   });
 });
 
+describe('handOnlyText for a fill a screenshot booked', () => {
+  it('words from-screenshot in both languages', () => {
+    const ko = (key: string) => lookup('ko', key);
+    expect(handOnlyText(t, 'from-screenshot')).toBe('booked from a screenshot: tick it by hand to delete it');
+    expect(handOnlyText(ko, 'from-screenshot')).toBe('스크린샷으로 기록된 체결: 삭제하려면 직접 선택하세요');
+  });
+});
+
 describe('noteText for a fee', () => {
   const lines = (fee: [number | null, number | null]) => lineWire('update', sideWire('L1'), sideWire('R1'), { fee });
 

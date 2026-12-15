@@ -1,5 +1,7 @@
 import type { ISODate } from '@st/core'
-import { groupVersion, linesOf, shotOrdinals, undatedDayOf, type ViewAnswer, type ViewGroup, type ViewItem, type ViewLine, type ViewTag } from '../pending-view'
+import {
+  groupVersion, linesOf, shotOrdinals, undatedDayOf, type MarkTag, type ViewAnswer, type ViewGroup, type ViewItem, type ViewLine, type ViewSide, type ViewTag,
+} from '../pending-view'
 import { assumption } from './assumed'
 import { latestEnded } from './entry'
 import { cycleFillRows, type IbParts } from './load'
@@ -52,6 +54,13 @@ const rightItem = (f: IbFillRow, closed: boolean): ViewItem => ({
   link: null,
 })
 
+/**
+ * Decision 14: an IB mark carries only a price; it is explained when a fill of the group's day and side is booked at that price with the row's own shares.
+ * (The shares are the one narrowing of the decision: a day the owner booked as one total, with more shares than either row, keeps its rows hand only.)
+ */
+const explainsIbMark = (mark: MarkTag, fills: readonly ViewSide[], row: ViewSide): boolean =>
+  fills.some((f) => f.price === mark.price && f.shares === row.shares)
+
 /** Whether a booked fill is in an ended cycle: a cycle that is not the latest, or the latest once it has ended. */
 async function fillsClosedOf(run: IbRunRow, deps: IbPendingDeps, parts: IbParts): Promise<(f: IbFillRow) => boolean> {
   const latest = parts.cycles.at(-1)
@@ -96,7 +105,7 @@ export async function ibViewGroups(run: IbRunRow, deps: IbPendingDeps, parts: Ib
       const right = fills.filter((f) => f.side === side).map((f) => rightItem(f, closedOf(f)))
       if (mine.length > 0) {
         const left = mine.filter((p) => p.view.side === side).map((p) => leftItem(p, ordinals.get(p.view.captureId)!, deps.now.today, closedOn))
-        const paired = linesOf(side, left, right)
+        const paired = linesOf(side, left, right, undefined, explainsIbMark)
         lines.push(...paired.lines)
         why.push(...paired.why)
       } else {

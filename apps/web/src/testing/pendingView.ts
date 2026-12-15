@@ -33,14 +33,18 @@ const shotLeft = (key: string, shot: number, price: string, shares: number, over
 const booked = (key: string, price: string, shares: number, over: Partial<ViewSideWire> = {}): ViewSideWire =>
   sideWire(key, { price: myr(price), shares, source: 'screenshot', ...over });
 
-/** The owner's example (D11), a VR buy day: one `differs`, two `booked-only`, one `update`, one `new` that would cross, one `same`, one marked `new`. */
+/**
+ * The owner's example (D11), a VR buy day: one `differs`, two `booked-only`, one `update`, one `new` that would cross, one `same`, one marked `new`.
+ * The `differs` and `booked-only` fills are typed fills with a typed order price and no order identity: a fill a screenshot booked is hand only
+ * on a `booked-only` line (decision 16), and two different known orders never pair (decision 15).
+ */
 export const OWNER_EXAMPLE: ViewGroupWire = groupWire('2026-12-08:buy', 5, {
   version: 'a1b2c3d4e5f60718',
   shots: [{ ordinal: 1, captureId: 11, rows: 3 }, { ordinal: 2, captureId: 12, rows: 2 }],
   lines: [
-    lineWire('differs', shotLeft('L1', 1, '31.30', 18), booked('R1', '31.32', 15, { orderPrice: myr('31.32') }), { apart: '200' }),
+    lineWire('differs', shotLeft('L1', 1, '31.30', 18), booked('R1', '31.32', 15, { source: 'typed', orderPrice: myr('31.32') }), { apart: '200' }),
     lineWire('booked-only', null, booked('R2', '31.05', 5, { source: 'typed' })),
-    lineWire('booked-only', null, booked('R3', '30.90', 4, { orderPrice: myr('30.90') })),
+    lineWire('booked-only', null, booked('R3', '30.90', 4, { source: 'typed', orderPrice: myr('30.90') })),
     lineWire('update', shotLeft('L2', 1, '30.50', 5), booked('R4', '30.45', 5, { orderPrice: myr('30.50') }), { fill: '500' }),
     lineWire('new', shotLeft('L3', 2, '30.10', 3), null),
     lineWire('same', shotLeft('L4', 1, '29.90', 1, { disabled: 'same' }), booked('R5', '29.90', 1, { orderPrice: myr('29.90'), disabled: 'same' })),

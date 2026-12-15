@@ -80,6 +80,21 @@ describe('mrPendingView and mrRunGroups', () => {
     expect(rights.map((r) => [r.key, r.source, r.bucket, r.disabled, r.notAlone]).sort()).toEqual([[`R${shot}`, 'screenshot', 4, null, null], [`R${typed}`, 'typed', 3, null, null]].sort())
   })
 
+  test('a fill a screenshot booked is hand only on a booked only line; a typed or seed fill is not, nor is a paired one (decision 16)', async () => {
+    const t = await setup()
+    await t.pending()
+    const near = await t.fill(2, { shares: 3, price: 960000n, source: 'capture' })
+    const shot = await t.fill(3, { shares: 4, price: 800000n, source: 'capture' })
+    const typed = await t.fill(4, { shares: 3, price: 900000n })
+    const seed = await t.fill(5, { shares: 2, price: 700000n, source: 'seed' })
+    const lines = one(await t.groups()).lines
+    const rightLine = (id: number) => lines.find((l) => l.right?.key === `R${id}`)!
+    expect(rightLine(near)).toMatchObject({ kind: 'differs', right: { handOnly: null } })
+    expect(rightLine(shot)).toMatchObject({ kind: 'booked-only', right: { source: 'screenshot', handOnly: 'from-screenshot' } })
+    expect(rightLine(typed)).toMatchObject({ kind: 'booked-only', right: { source: 'typed', handOnly: null } })
+    expect(rightLine(seed)).toMatchObject({ kind: 'booked-only', right: { source: null, handOnly: null } })
+  })
+
   test('a row equal to a booked fill is same, both boxes greyed', async () => {
     const t = await setup()
     const row = await t.pending()

@@ -429,6 +429,36 @@ describe('an assumed order is a plan, not a fill', () => {
     expect(shot.assumed).toBeNull()
     expect(rightOf(shot, tp).handOnly).toBeNull()
   })
+
+  test('a fill a screenshot booked is hand only on a booked only line; a typed fill, a paired fill and an assumed-source fill beside rows are not (decision 16)', async () => {
+    const t = await threeDays()
+    const row = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
+    const insert = (over: Partial<Parameters<typeof t.f.repos.ibFillRepo.insert>[0]>) =>
+      t.f.repos.ibFillRepo.insert({ runId: t.runId, side: 'buy', shares: 4, price: 311_000n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: 'main', orderPrice: 314_000n, ...over })
+    const paired = await insert({})
+    const shot = await insert({ price: 305_500n, orderPrice: 305_500n, orderKind: 'average' })
+    const typed = await insert({ price: 300_000n, source: 'manual', orderKind: null, orderPrice: null })
+    const assumedFill = await insert({ price: 295_000n, source: 'assumed', orderKind: null, orderPrice: null })
+    const [g] = await groups(t, [A_DAY])
+    expect(g!.lines.find((l) => l.left?.key === `L${row}`)!.right?.key).toBe(`R${paired}`)
+    expect(g!.lines.map((l) => [l.kind, l.right?.key ?? null, l.right?.handOnly ?? null])).toEqual(expect.arrayContaining([
+      ['update', `R${paired}`, null], ['booked-only', `R${shot}`, 'from-screenshot'], ['booked-only', `R${typed}`, null], ['booked-only', `R${assumedFill}`, null],
+    ]))
+  })
+
+  test("a mark whose price is the price of a booked fill of the day and side with the row's shares is explained: its row is not hand only (decision 14)", async () => {
+    const t = await threeDays()
+    for (const price of [310_700n, 309_500n, 308_500n]) await t.fill('buy', 12, price, A_DAY)
+    // the day booked as one total: 24 shares, more than either row: the rows it marks stay hand only
+    await t.fill('buy', 24, 306_000n, A_DAY)
+    const marked = async (dupPrice: bigint, price: bigint) => t.pending({ shares: 12, price, orderPrice: price + 3_800n, dupPrice })
+    const rows = [await marked(310_700n, 310_200n), await marked(309_500n, 309_000n), await marked(308_500n, 308_000n), await marked(280_000n, 307_000n), await marked(306_000n, 306_500n)]
+    const [g] = await groups(t, [A_DAY])
+    const explained = (id: number) => leftOf(g!, id).tags.some((x) => x.t === 'mark' && x.explained === true)
+    expect(rows.slice(0, 3).map((id) => [leftOf(g!, id).handOnly, explained(id)])).toEqual([[null, true], [null, true], [null, true]])
+    expect(rows.slice(3).map((id) => [leftOf(g!, id).handOnly, explained(id)])).toEqual([['marked', false], ['marked', false]])
+    expect(leftOf(g!, rows[3]!).tags).toContainEqual({ t: 'mark', price: 280_000n, kind: null, on: null, shares: null })
+  })
 })
 
 describe('a day with screenshot rows that is an assumed day', () => {
