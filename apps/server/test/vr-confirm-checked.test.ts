@@ -3,7 +3,9 @@ import type { RawFill } from '@st/ingest'
 import type { PressResult } from '../src/domain/pending-press'
 import { SPLIT_HOLD_FROM } from '../src/domain/run-split-types'
 import { entryIdentity, vrEntryOf } from '../src/domain/vr/capture-identity'
+import { editVrFill } from '../src/domain/vr/booking'
 import { confirmCheckedVr } from '../src/domain/vr/confirm-checked'
+import { confirmVrPending } from '../src/domain/vr/pending'
 import { DAY, fill, idf, img, pressSetup } from './vr-confirm-checked-fixture'
 
 const G = `${DAY}:buy`
@@ -144,20 +146,28 @@ describe('the VR press books, deletes, replaces and clears one day whole', () =>
     }
     const rungs = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => rung(from + i))
     await s.take(img(1), rungs(1, 14))
+    // one rung of the first screenshot is booked by the single confirm before the other two arrive: a same-day booked fill the press must leave alone
+    const [first] = await s.waiting()
+    const booked = await confirmVrPending(s.run, first!.id, s.deps)
     await s.take(img(2), rungs(10, 24))
     await s.take(img(3), rungs(20, 30))
-    expect(await s.waiting()).toHaveLength(30)
+    expect(await s.waiting()).toHaveLength(29)
     const gs = await s.groups()
     expect(gs).toHaveLength(1)
-    expect(gs[0]!.lines.filter((l) => l.kind === 'new' && l.left !== null)).toHaveLength(30)
+    // the view pairs the one booked fill with a waiting row as a `differs` line; the press ticks the row and not the fill
+    expect(gs[0]!.lines.filter((l) => l.left !== null)).toHaveLength(29)
+    expect(gs[0]!.lines.filter((l) => l.kind === 'new' && l.left !== null)).toHaveLength(28)
+    expect(gs[0]!.lines.filter((l) => l.right?.key === R(booked)).map((l) => l.kind)).toEqual(['differs'])
     expect(gs[0]!.shots).toHaveLength(3)
-    const res = await s.press({ [G]: { take: gs[0]!.lines.map((l) => l.left!.key) } })
-    expect(day0(res)).toMatchObject({ status: 'done', booked: 30, refused: [] })
+    const res = await s.press({ [G]: { take: gs[0]!.lines.filter((l) => l.left !== null).map((l) => l.left!.key) } })
+    expect(day0(res)).toMatchObject({ status: 'done', booked: 29, deleted: 0, refused: [] })
     expect(await s.waiting()).toEqual([])
     const fills = await s.fills()
     expect(fills).toHaveLength(32)
-    for (const id of earlier) expect(fills.map((f) => f.id)).toContain(id)
-    expect(new Set(fills.filter((f) => f.filledOn === DAY).map((f) => f.price)).size).toBe(30)
+    for (const id of [...earlier, booked]) expect(fills.map((f) => f.id)).toContain(id)
+    const today = fills.filter((f) => f.filledOn === DAY)
+    expect(today).toHaveLength(30)
+    expect(new Set(today.map((f) => f.price)).size).toBe(30)
   })
 
   test('a ticked undated row is booked on the group\'s day; date_read stays false', async () => {
@@ -238,6 +248,19 @@ describe('the VR press: stale, refused and later days', () => {
     expect(await s.waiting()).toHaveLength(1)
   })
 
+  test('an unticked booked fill edited between the read and the press makes the day stale and writes nothing', async () => {
+    const s = await pressSetup()
+    const f = await s.book('buy', 1, 430_000n, DAY)
+    const id = await s.row({ price: 450_000n })
+    const body = await s.bodyOf({ [G]: { take: [L(id)] } })
+    await editVrFill(s.run, f, { side: 'buy', shares: 1, price: '43.10', filledOn: DAY }, s.deps)
+    const res = await confirmCheckedVr(s.run, body, s.deps)
+    expect(day0(res)).toMatchObject({ status: 'stale', booked: 0, deleted: 0, cleared: 0 })
+    expect((await s.fills()).map((x) => [x.id, x.price])).toEqual([[f, 431_000n]])
+    expect(await s.waiting()).toHaveLength(1)
+    expect(s.h.records.decisions).toEqual([])
+  })
+
   test('a fill deleted between the read and the press makes the day stale', async () => {
     const s = await pressSetup()
     const f = await s.book('buy', 1, 430_000n, DAY)
@@ -275,12 +298,15 @@ describe('the VR press: stale, refused and later days', () => {
     const s = await pressSetup()
     const sell = await s.row({ side: 'sell', shares: 5, price: 460_000n })
     const buy = await s.row({ shares: 5, price: 440_000n })
-    const res = await s.press({ [S]: { take: [L(sell)] }, [G]: { take: [L(buy)] } })
+    const body = await s.bodyOf({ [S]: { take: [L(sell)] }, [G]: { take: [L(buy)] } })
+    expect(body.groups.map((g) => g.side)).toEqual(['buy', 'sell'])
+    const res = await confirmCheckedVr(s.run, { ...body, groups: [...body.groups].reverse() }, s.deps)
     expect(res.days).toHaveLength(1)
     expect(day0(res)).toMatchObject({ status: 'done', booked: 2, groups: [G, S] })
-    expect((await s.fills()).map((f) => f.side)).toEqual(['buy', 'sell'])
-    const [first, second] = await s.fills()
-    expect(first!.id).toBeLessThan(second!.id)
+    const fills = await s.fills()
+    expect(fills.map((f) => f.side)).toEqual(['buy', 'sell'])
+    expect(fills[0]!.id).toBeLessThan(fills[1]!.id)
+    expect(await s.waiting()).toEqual([])
   })
 
   test('unticked rows stay waiting', async () => {
