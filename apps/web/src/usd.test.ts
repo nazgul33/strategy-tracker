@@ -39,6 +39,12 @@ describe('limitDecimals', () => {
     expect(limitDecimals('123456', '')).toBe('123456');
   });
 
+  test('non-numeric text is counted by characters after the first dot', () => {
+    expect(limitDecimals('12.3a', '12.3')).toBe('12.3a');
+    expect(limitDecimals('12.34a', '12.34')).toBe('12.34');
+    expect(limitDecimals('abc', '')).toBe('abc');
+  });
+
   test('the limit can be changed', () => {
     expect(limitDecimals('1.2345', '1.234', 4)).toBe('1.2345');
     expect(limitDecimals('1.23456', '1.2345', 4)).toBe('1.2345');

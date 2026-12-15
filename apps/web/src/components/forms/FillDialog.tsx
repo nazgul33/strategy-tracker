@@ -219,6 +219,7 @@ export function FillDialog({
             syncAutoFee(shares, v);
           }}
           onFee={(v) => {
+            if (v === fee) return;
             setFee(v);
             setFeeTouched(v.trim() !== '');
             if (v.trim() === '') syncAutoFee(shares, price);
