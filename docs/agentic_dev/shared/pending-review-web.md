@@ -23,7 +23,7 @@ A `ReviewAdapter` holds no run: it reads `g.runId` from the group, and `press(ru
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D30)
 
 ## A tick is a box of a group
-A `TickId` is `<group key>#<side key>`; the "Nothing filled" box of an IB assumed day is `<group key>#N`. Side keys are unique over a page (row, correction and fill ids), so a tick id needs no run. `PendingReview` owns the set of ticked ids; the components report a click and never change it themselves.
+A `TickId` is `<group key>#<side key>`; the "Nothing filled" box of an IB assumed day is `<group key>#N`. The side keys `L`, `C` and `R` (row, correction and fill ids) are unique over a page, so a tick id needs no run; `A<i>` and `N` are unique only because an IB view shows one run. `PendingReview` owns the set of ticked ids; the components report a click and never change it themselves.
 - Code: `apps/web/src/components/pending/pendingTicks.ts` (`TickId`, `tickId`, `NOTHING_KEY`, `setBox`)
 - Tests: `apps/web/src/components/pending/pendingTicks.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D13)
