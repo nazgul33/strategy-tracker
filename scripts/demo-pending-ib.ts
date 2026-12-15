@@ -100,6 +100,8 @@ export async function verifyIb(d: Demo, made: Made[]): Promise<void> {
     `${TICKER}: the take-profit row is read for ${(update.note?.shares as number[])?.[1]} sh against the ${(update.note?.shares as number[])?.[0]} sh booked from the first screenshot`)
   check(differs.left!.side === 'buy' && differs.right!.source === 'typed' && differs.left!.tags.some((t) => t.t === 'ib-label') && differs.left!.price !== differs.right!.price,
     `${TICKER}: the main row differs from the typed buy of the day (${usdS(differs.left!.price!)} read, ${usdS(differs.right!.price!)} typed)`)
+  check(differs.left!.handOnly === 'marked' && differs.left!.tags.some((t) => t.t === 'mark' && t.price === differs.right!.price),
+    `${TICKER}: the main row is marked as a possible duplicate of the typed buy, citing its price (${usdS(differs.right!.price!)}), so it is hand only`)
 
   const day1 = groupOf(groups, d1)
   check(day1.assumed?.flag === null && day1.assumed.close !== null && day1.assumed.nothing.byNew && day1.assumed.nothing.handOnly === null && lefts(day1).length > 0 && lefts(day1).every((l) => l.handOnly === 'not-judged'),

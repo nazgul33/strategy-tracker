@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { extractFills } from '../packages/ingest/src/extract'
-import { imageHash, renderStoryImage, sampleAnswers, startFakeVision, type VisionAnswer } from './demo-pending-vision'
+import { commonDay, demoUploads, seedDays, UPLOAD_NOTES, type UploadDays } from './demo-pending-uploads'
+import { imageHash, renderStoryImage, sampleAnswers, startFakeVision, STORY_TICKER, type VisionAnswer } from './demo-pending-vision'
+import { readExpected, TRADE_IMAGES_DIR } from './vision-samples-table'
 
 const FILL = { side: 'buy', ticker: 'DEMOV', shares: 2, price: '20.00', date: '2026-12-11', orderType: '매수/LOC', orderPrice: '20.00', orderedShares: 2, orderTime: '22:00:01' }
 
@@ -78,5 +82,60 @@ describe('renderStoryImage', () => {
     expect(await imageHash(a1)).not.toBe(await imageHash(b))
     expect(await imageHash(a1)).not.toBe(await imageHash(c))
     expect(await imageHash(a1)).toMatch(/^[0-9a-f]{64}$/)
+  })
+})
+
+describe('the upload pictures', () => {
+  const days: UploadDays = { vrBuyDay: '2026-12-08', vrSellDay: '2026-12-09', ibRowsDay: '2026-12-10', mrDay: '2026-12-11', tickers: STORY_TICKER }
+  const dayOf = (file: string): string => ({ vr: file === 'vr-late-sell.png' ? days.vrSellDay : days.vrBuyDay, ib: days.ibRowsDay, mr: days.mrDay })[UPLOAD_NOTES[file]!.story]
+
+  test("the upload answers add rows to the days given and carry the strategy's ticker", async () => {
+    const pictures = await demoUploads(days)
+    expect(pictures.map((p) => p.name)).toEqual(Object.keys(UPLOAD_NOTES))
+    for (const p of pictures) {
+      const story = UPLOAD_NOTES[p.name]!.story
+      expect(p.answer.fills.length).toBeGreaterThan(0)
+      expect(p.answer.accountShown).toBe(false)
+      for (const f of p.answer.fills) {
+        expect(f.ticker).toBe(STORY_TICKER[story])
+        expect(f.date).toBe(dayOf(p.name))
+      }
+    }
+    // two pictures of each strategy
+    for (const story of ['vr', 'ib', 'mr'] as const) expect(Object.values(UPLOAD_NOTES).filter((n) => n.story === story).length).toBe(2)
+    const by = Object.fromEntries(pictures.map((p) => [p.name, p.answer.fills]))
+    // rungs 3 to 5 as the story has them (2 shares at 19.80, 19.70, 19.60, each with its own order time) and one new rung of 3 shares
+    expect(by['vr-next-shot.png']!.map((f) => [f.shares, f.price, f.orderTime])).toEqual([[2, '19.80', '10:00:03'], [2, '19.70', '10:00:04'], [2, '19.60', '10:00:05'], [3, '17.00', '10:00:31']])
+    expect(by['vr-late-sell.png']!.map((f) => [f.side, f.shares, f.price])).toEqual([['sell', 2, '22.50']])
+    expect(by['ib-take-profit-rest.png']!.map((f) => [f.side, f.shares, f.orderPrice])).toEqual([['sell', 3, '46.00']])
+    expect(by['ib-average-row.png']!.map((f) => [f.side, f.shares, f.orderPrice])).toEqual([['buy', 2, '40.00']])
+    expect(by['mr-new-row.png']!.map((f) => [f.shares, f.price, f.orderedShares])).toEqual([[6, '44.00', 6]])
+    expect(by['mr-grown-order.png']!.map((f) => [f.shares, f.price, f.orderedShares, f.orderTime])).toEqual([[4, '46.00', 5, '10:01:00']])
+  })
+
+  test('every upload image is distinct from every story image and every sample', async () => {
+    const pictures = await demoUploads(days)
+    const hashes = await Promise.all(pictures.map((p) => imageHash(p.bytes)))
+    expect(new Set(hashes).size).toBe(pictures.length)
+    // the samples of resources/trade_images/
+    for (const file of Object.keys(readExpected())) expect(hashes).not.toContain(await imageHash(new Uint8Array(readFileSync(join(TRADE_IMAGES_DIR, file)))))
+    // the story images the seed sends are pictures of a title that is never `Upload: ...` (the seed checks the real ones against these); the same days give the same bytes, other days other bytes
+    const again = await demoUploads(days)
+    expect(await Promise.all(again.map((p) => imageHash(p.bytes)))).toEqual(hashes)
+    const later = await demoUploads({ ...days, vrBuyDay: '2026-12-07', mrDay: '2026-12-10' })
+    expect(await imageHash(later[0]!.bytes)).not.toBe(hashes[0])
+    expect(await imageHash(later[4]!.bytes)).not.toBe(hashes[4])
+  })
+
+  test('commonDay is the day most rows are on, the latest on a tie, null for none', () => {
+    expect(commonDay([])).toBeNull()
+    expect(commonDay(['2026-12-11', '2026-12-14', '2026-12-11'])).toBe('2026-12-11')
+    expect(commonDay(['2026-12-14', '2026-12-11'])).toBe('2026-12-14')
+  })
+
+  test('seedDays steps back from the buy day, which is P(2) of the build, and refuses P(0) and P(1)', () => {
+    const P = seedDays({ ...days, vrBuyDay: '2026-12-11' })
+    expect([P(2), P(3), P(4), P(5)]).toEqual(['2026-12-11', '2026-12-10', '2026-12-09', '2026-12-08'])
+    expect(() => P(1)).toThrow(/not known/)
   })
 })

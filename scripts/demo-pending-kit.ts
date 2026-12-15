@@ -40,12 +40,15 @@ export function dayHelpers(instant: Date): { today: ISODate; orderDay: ISODate; 
   return { today, orderDay, P }
 }
 
-/** The days a story's sample screenshots are moved onto, newest first. */
+/**
+ * The days a story's sample screenshots are moved onto, newest first. They are not the days of the stories (P(1) and P(2)): a sample
+ * uploaded in the browser would add rows to a story's group and spoil what it shows. IB's is P(3), the quiet day of DEMOK, which the view shows once a row waits on it.
+ */
 export function storyDays(story: Story, P: (n: number) => ISODate): ISODate[] {
   switch (story) {
-    case 'vr': return [P(1), P(2)]
-    case 'ib': return [P(1), P(2)]
-    case 'mr': return [P(1), P(2)]
+    case 'vr': return [P(3), P(4)]
+    case 'ib': return [P(3)]
+    case 'mr': return [P(3), P(4)]
   }
 }
 

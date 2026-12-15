@@ -27,6 +27,7 @@ import { startFakeVision, type VisionAnswer } from './demo-pending-vision'
 import { storyIb, verifyIb } from './demo-pending-ib'
 import { storyMr, verifyMr } from './demo-pending-mr'
 import { storyVr, verifyVr } from './demo-pending-vr'
+import { verifyUploads } from './demo-pending-uploads'
 
 const DEFAULT_DB = 'st_demo_pending'
 const USAGE = 'usage: bun --no-env-file scripts/demo-pending.ts [database] [--at <ISO instant>]'
@@ -106,6 +107,7 @@ async function main(): Promise<void> {
       for (const one of m) console.log(`  seeded ${one.label}: #${one.id} ${one.name}`)
     }
     for (const s of stories) await s.verify(d, made)
+    await verifyUploads(d, made)
 
     console.log('')
     for (const m of made) console.log(`  ${m.label.padEnd(8)} ${m.ticker.padEnd(6)} run #${m.id}  ${m.look}`)
@@ -119,8 +121,8 @@ async function main(): Promise<void> {
 
 if (import.meta.main) {
   main().catch(async (e) => {
-    console.error(e instanceof Error ? e.message : e)
-    if (!(e instanceof Refusal || (e instanceof Error && e.message.startsWith('DEMO CHECK FAILED')))) console.error(e)
+    // a refusal and a failed check say it in their message; any other error is printed once, whole
+    console.error(e instanceof Refusal || (e instanceof Error && e.message.startsWith('DEMO CHECK FAILED')) ? e.message : e)
     try { await closeDb() } catch { /* ignore */ }
     process.exit(1)
   })

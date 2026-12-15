@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { readExpected } from './vision-samples-table'
 import { parseArgs } from './demo-pending'
-import { parseServeArgs, SERVER_ARGV, serveEnv, uploadLines } from './demo-pending-serve'
+import { landingLines, parseServeArgs, pictureLines, SERVER_ARGV, serveEnv, uploadLines } from './demo-pending-serve'
+import { seedDays, UPLOAD_NOTES } from './demo-pending-uploads'
+import { storyDays } from './demo-pending-kit'
 import { SAMPLE_STORY } from './demo-pending-vision'
 
 describe('the pending demo serve script', () => {
@@ -56,5 +58,26 @@ describe('the pending demo serve script', () => {
     expect(lines.find((l) => l.endsWith('/mpop/IMG_2109.jpg'))).toContain('VR (DEMOV)')
     expect(lines.find((l) => l.endsWith('/mpop/IMG_2112.jpg'))).toContain('IB (DEMOK)')
     expect(lines.find((l) => l.endsWith('/mpop/stop/IMG_2143.jpg'))).toContain('MR (DEMOM)')
+  })
+
+  test('the picture lines name each upload picture once with the story and what it adds; a picture with no note is an error', () => {
+    const lines = pictureLines('http://10.0.0.5:8090', Object.keys(UPLOAD_NOTES))
+    expect(lines.length).toBe(6)
+    for (const f of Object.keys(UPLOAD_NOTES)) expect(lines.filter((l) => l.includes(`http://10.0.0.5:8090/demo-uploads/${f}\n`)).length).toBe(1)
+    expect(lines[0]).toContain('VR (DEMOV)')
+    expect(lines[2]).toContain('IB (DEMOK)')
+    expect(lines[4]).toContain('MR (DEMOM)')
+    expect(() => pictureLines('http://x', ['nope.png'])).toThrow(/no note/)
+  })
+
+  test('the samples land on days none of the stories use', () => {
+    const days = { vrBuyDay: '2026-12-11', vrSellDay: '2026-12-14', ibRowsDay: '2026-12-11', mrDay: '2026-12-11', tickers: { vr: 'DEMOV', ib: 'DEMOK', mr: 'DEMOM' } }
+    const P = seedDays(days)
+    // the days each run's stories are on (P(1) is the sell day, which the seed's P(1) is by `vrSellDay`)
+    const P1 = days.vrSellDay
+    const used = { vr: [P(2), P1], ib: [P(5), P(4), P(2), P1], mr: [P(2), P1] }
+    for (const story of ['vr', 'ib', 'mr'] as const) for (const day of storyDays(story, P)) expect(used[story]).not.toContain(day)
+    expect(storyDays('ib', P)).toEqual([P(3)])
+    expect(landingLines(days, P).join('\n')).toContain(P(3))
   })
 })

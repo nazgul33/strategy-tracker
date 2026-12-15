@@ -151,7 +151,8 @@ export async function verifyVr(d: Demo, made: Made[]): Promise<void> {
   check(near !== undefined && near.kind === 'new' && near.left!.handOnly === 'marked', `${TICKER}: the row that repeats the typed fill of the day before is marked near-day and hand only`)
   const undated = buys.lines.find((l) => l.left?.tags.some((t) => t.t === 'undated'))
   check(undated !== undefined && undated.left!.handOnly === 'undated', `${TICKER}: the row with no date read is hand only`)
-  check(buys.lines.filter((l) => l.kind === 'new' && l.left!.handOnly === null && l.left!.disabled === null).length > 0, `${TICKER}: new rungs can still be ticked by a button`)
+  const tickable = buys.lines.filter((l) => l.kind === 'new' && l.left!.handOnly === null && l.left!.disabled === null).length
+  check(tickable === 24, `${TICKER}: the 24 new rungs of 3 shares can be ticked by a button (the 26 new lines less the near-day row and the undated row), got ${tickable}`)
 
   const sells = groupOf(groups, sellDay, 'sell')
   const sellKinds = kindsText(sells)
