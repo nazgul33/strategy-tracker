@@ -1,5 +1,6 @@
 import type { RunState } from '@st/core'
 import type { BookingNotifier, OrderRow, PendingDecisionPatch, RepoSurface, SellAttribution } from '../src/domain/booking'
+import type { PendingEdit } from '../src/domain/repo-types'
 import type {
   FillPatch, FillRow, InTransaction, LedgerRow, NewCapture, NewFill, NewLedgerEntry, NewOrder, NewPending, NewRun, OrderRecord, OrderStatus, PendingRow, PriceSplitRow, RunRow, RunStatus,
 } from '../src/domain/repo-types'
@@ -151,6 +152,13 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
     insert: insertPending,
     insertMany: fakeInsertMany('mr', (p: NewPending): Promise<number> => pendingRepo.insert(p), recs), // through the object: a test that replaces insert is seen,
     async listPending() { return pending.filter((p) => p.status === 'pending') },
+    async get(id: number) { return pending.find((p) => p.id === id) ?? null },
+    async update(id: number, patch: PendingEdit): Promise<boolean> {
+      const p = pending.find((x) => x.id === id)
+      if (!p || p.status !== 'pending') return false
+      Object.assign(p, patch)
+      return true
+    },
     async hasLiveForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'pending') },
     async hasConfirmedForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'confirmed') },
     async decide(id: number, status: 'confirmed' | 'rejected', edited?: PendingDecisionPatch, record?: DecisionRecord): Promise<boolean> {

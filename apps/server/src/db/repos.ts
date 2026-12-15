@@ -110,6 +110,10 @@ export function getRepos(db: DbOrTx, opts: { onDailyChanged?: DailyChanged } = {
     async hasLiveForCapture(captureId) { return hasPendingWithStatus(captureId, 'pending') },
     async hasConfirmedForCapture(captureId) { return hasPendingWithStatus(captureId, 'confirmed') },
     async get(id): Promise<PendingRow | null> { const rows = await db.select().from(s.mrPendingFills).where(eq(s.mrPendingFills.id, id)); return rows[0] ?? null },
+    async update(id, patch) {
+      const [res] = await db.update(s.mrPendingFills).set(patch).where(and(eq(s.mrPendingFills.id, id), eq(s.mrPendingFills.status, 'pending')))
+      return res.affectedRows > 0
+    },
     async decide(id, status, edited?, record?) {
       const patch = { status, ...edited }
       const flip = (q: DbOrTx) => q.update(s.mrPendingFills).set(patch).where(and(eq(s.mrPendingFills.id, id), eq(s.mrPendingFills.status, 'pending')))

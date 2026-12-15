@@ -112,12 +112,16 @@ export interface PendingRow {
 
 export type NewPending = Omit<PendingRow, 'id' | 'createdAt'>
 
+export interface PendingEdit { side: 'buy' | 'sell'; shares: number; price: bigint; fee: number | null; filledOn: ISODate }
+
 export interface PendingRepo {
   insert(p: NewPending): Promise<number>
   /** One transaction: the rows and, for `reads`, the reads of the intake (`reads.ofRows[i]` linked to the i-th row, `reads.others` as they are); the new ids in the order given. Nothing is written for no rows and no reads. */
   insertMany(rows: NewPending[], reads?: IntakeReads): Promise<number[]>
   listPending(): Promise<PendingRow[]>
   get(id: number): Promise<PendingRow | null>
+  /** Stores the owner's edit on a row still pending (false, nothing written, otherwise). The read of the row is not touched. */
+  update(id: number, patch: PendingEdit): Promise<boolean>
   hasLiveForCapture(captureId: number): Promise<boolean>
   hasConfirmedForCapture(captureId: number): Promise<boolean>
   /**

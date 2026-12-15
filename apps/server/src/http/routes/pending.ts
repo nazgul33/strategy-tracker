@@ -3,6 +3,7 @@ import { jsonBig, type HttpDeps } from '../app'
 import { DomainError, type RunState } from '@st/core'
 import { ageState } from '@st/strategies'
 import { confirmPendingFill, rejectPendingFill } from '../../domain/booking'
+import { editPendingFill } from '../../domain/pending-edit'
 import { evidenceOf } from '../../domain/order-type'
 import { emptyChoices, heldChoices, mergeableChoices } from '../../domain/pending-buckets'
 import { readPendingBuckets } from '../../domain/pending-flags'
@@ -63,7 +64,7 @@ export function pendingRouter(deps: HttpDeps): Hono {
         ...p,
         hasImage: p.captureId != null && withImage.has(p.captureId),
         detected: detectedDto(read),
-        // The row as it stands against what was read: the pending list has no edit, so this holds until a confirm carries overrides.
+        // The row as it stands against what was read: an edit (`PUT /pending/:id`) changes the row, never the read.
         edited: read !== undefined && isEditedRead(read, { side: p.side, shares: p.shares, price: p.price, filledOn: p.filledOn, fee: p.fee, orderPrice: read.orderPrice }, p.fee !== read.fee),
         costPpm,
         // a closed run's rows can be rejected, not confirmed
@@ -76,6 +77,18 @@ export function pendingRouter(deps: HttpDeps): Hono {
         today,
       }
     })))
+  })
+  r.put('/pending/:id', async (c) => {
+    const id = parseId(c.req.param('id'))
+    if (id === null) return c.json({ error: 'not-found' }, 404)
+    const body = await c.req.json().catch(() => ({}))
+    try {
+      await editPendingFill(id, body, { repos: deps.repos, today: deps.today() })
+    } catch (e: any) {
+      if (e instanceof DomainError) return c.json({ error: e.kind }, e.kind === 'not-found' ? 404 : e.kind === 'not-pending' ? 409 : refusalStatus(e))
+      return c.json({ error: e?.message ?? 'error' }, 422)
+    }
+    return c.body(null, 204)
   })
   r.post('/pending/:id/confirm', async (c) => {
     const id = parseId(c.req.param('id'))

@@ -106,6 +106,16 @@ describeIf('db integration', () => {
     expect(Number(after!.shares)).toBe(7)
   })
 
+  test('pendingRepo.update stores an edit on a pending row only', async () => {
+    const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'U' + Date.now(), name: 'run-upd-' + Date.now(), poolCents: 1000, costPpm: 10 })
+    const id = await repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'U', shares: 5, price: 100n, fee: 1, filledOn: '2026-02-10', status: 'pending' })
+    expect(await repos.pendingRepo.update(id, { side: 'sell', shares: 3, price: 123456n, fee: null, filledOn: '2026-02-11' })).toBe(true)
+    expect(await repos.pendingRepo.get(id)).toMatchObject({ status: 'pending', side: 'sell', shares: 3, price: 123456n, fee: null, filledOn: '2026-02-11' })
+    await repos.pendingRepo.decide(id, 'rejected')
+    expect(await repos.pendingRepo.update(id, { side: 'buy', shares: 9, price: 1n, fee: 2, filledOn: '2026-02-12' })).toBe(false)
+    expect(await repos.pendingRepo.get(id)).toMatchObject({ status: 'rejected', side: 'sell', shares: 3 })
+  })
+
   test('pendingRepo.insert returns the new row id', async () => {
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'P' + Date.now(), name: 'run-pid-' + Date.now(), poolCents: 1000, costPpm: 10 })
     const id = await repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: 0, side: 'buy', ticker: 'P', shares: 5, price: 100n, fee: 1, filledOn: '2026-02-10', status: 'pending' })

@@ -64,6 +64,12 @@ export function makeBookFakes(records: Pick<ReturnType<typeof makeVisionRecordsF
       return true
     },
     async get(id: number) { return pending.find((x) => x.id === id) ?? null },
+    async update(id: number, patch) {
+      const p = pending.find((x) => x.id === id)
+      if (!p || p.status !== 'pending') return false
+      Object.assign(p, patch)
+      return true
+    },
   } satisfies HttpRepoSurface['pendingRepo']
   const captureRepo = { async findByHash(_runId: number, _hash: string) { return null }, async setStatus(_id, _status, _visionCallId) {}, async setMasked(_id, _masked) {}, async insert(_c) { return { inserted: true, id: 1 } } } satisfies HttpRepoSurface['captureRepo']
   const ledgerRepo = {

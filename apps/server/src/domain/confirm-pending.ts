@@ -60,8 +60,8 @@ export async function confirmPendingFill(pendingId: number, overrides: ConfirmOv
     const feeCents: number | null = typedFee !== undefined ? typedFee : pending.fee
     const price = parseUsd(priceStr)
     const read = (await repos.captureReadRepo.forPending('mr', [pendingId])).get(pendingId)
-    // The fee the owner typed or cleared differs from the one read (`typedFee` undefined: the row's own fee stands).
-    const feeOverridden = typedFee !== undefined && typedFee !== (read?.fee ?? null)
+    // The fee booked with differs from the one read: typed or cleared in the overrides, or stored by an edit of the row (`typedFee` undefined: the row's own fee stands).
+    const feeOverridden = feeCents !== (read?.fee ?? null)
     const keepCaptureId = opts?.keepImage === true && pending.captureId != null ? pending.captureId : null
     const record: DecisionRecord = {
       decision: read === undefined ? null : decisionOf(read, pending.runId, 'confirmed', { side, shares, price, filledOn, fee: finalFeeCents(run, price, shares, feeCents) }, feeOverridden),
