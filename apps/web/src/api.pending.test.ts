@@ -14,34 +14,6 @@ describe('pending review wire contract', () => {
   };
   const body = (c: { init?: RequestInit }) => JSON.parse(String(c.init?.body));
 
-  test('confirmPending with no overrides and no keep sends an empty body', async () => {
-    const { calls, api } = record();
-    await api.confirmPending(3);
-    expect(calls[0]!.url).toBe('/api/pending/3/confirm');
-    expect(calls[0]!.init?.method).toBe('POST');
-    expect(body(calls[0]!)).toEqual({});
-  });
-
-  test('confirmPending sends keepImage only when true', async () => {
-    const { calls, api } = record();
-    await api.confirmPending(3, undefined, true);
-    await api.confirmPending(3, undefined, false);
-    expect(body(calls[0]!)).toEqual({ keepImage: true });
-    expect('keepImage' in body(calls[1]!)).toBe(false);
-  });
-
-  test('confirmPending with overrides and keepImage false sends only the overrides', async () => {
-    const { calls, api } = record();
-    await api.confirmPending(3, { shares: 11 }, false);
-    expect(body(calls[0]!)).toEqual({ overrides: { shares: 11 } });
-  });
-
-  test('confirmPending carries overrides, including feeCents null, next to keepImage', async () => {
-    const { calls, api } = record();
-    await api.confirmPending(3, { side: 'sell', price: '178.4', feeCents: null }, true);
-    expect(body(calls[0]!)).toEqual({ overrides: { side: 'sell', price: '178.4', feeCents: null }, keepImage: true });
-  });
-
   test('rejectPending sends keepImage only when true', async () => {
     const { calls, api } = record();
     await api.rejectPending(3);
@@ -51,9 +23,8 @@ describe('pending review wire contract', () => {
     expect(body(calls[1]!)).toEqual({ keepImage: true });
   });
 
-  test('confirmPending and rejectPending resolve to undefined: the answer carries no archive flag', async () => {
+  test('rejectPending resolves to undefined: the answer carries no archive flag', async () => {
     const { api } = record(() => Response.json({ ok: true }));
-    await expect(api.confirmPending(3, undefined, true)).resolves.toBeUndefined();
     await expect(api.rejectPending(3, true)).resolves.toBeUndefined();
   });
 
@@ -131,19 +102,5 @@ describe('the MR pending view, its press and a waiting row edit', () => {
     expect(body(calls[1]!).fee).toBe('0.33');
     const gone = record(() => Response.json({ error: 'not-pending' }, { status: 409 }));
     await expect(gone.api.updatePending(9, { side: 'buy', shares: 1, price: '1', fee: null, filledOn: '2026-12-08' })).rejects.toMatchObject({ status: 409, code: 'not-pending' });
-  });
-});
-
-// A pending confirm can carry a bucket override.
-describe('bucketIdx', () => {
-  test('confirmPending carries a bucketIdx override', async () => {
-    const bodies: unknown[] = [];
-    const http: Http = async (_url, init) => {
-      bodies.push(JSON.parse(String(init?.body)));
-      return Response.json({ ok: true });
-    };
-    const api = createApi(http, { getToken: () => null });
-    await api.confirmPending(4, { bucketIdx: 3 });
-    expect(bodies[0]).toEqual({ overrides: { bucketIdx: 3 } });
   });
 });

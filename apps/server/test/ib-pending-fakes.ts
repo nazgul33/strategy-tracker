@@ -77,28 +77,6 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
         throw e
       }
     },
-    async confirmMany(runId: number, items: { id: number; fill: NewIbFill; decision: NewVisionDecision | null }[], closing?: IbClosing) {
-      const foreign = items.find((i) => i.fill.runId !== runId)
-      if (foreign !== undefined) throw new Error(`confirmMany: fill.runId ${foreign.fill.runId} differs from runId ${runId}`)
-      for (const i of items) checkDecision(runId, i.decision)
-      const rows = items.map((i) => findPending(runId, i.id))
-      if (rows.some((r) => r === undefined) || new Set(rows).size !== rows.length) return null
-      rows.forEach((r) => { r!.status = 'confirmed' }) // before the first await, as in `confirm`
-      const ids: number[] = []
-      const restoreReviews = savedDecisions()
-      try {
-        for (const { decision } of items) await record({ decision, keepCaptureId: null })
-        // The closing goes with the last fill, whose insert is atomic with it; the earlier fills are deleted again below when it fails.
-        for (const [n, { fill }] of items.entries()) ids.push(await ibFillRepo.insert(fill, n === items.length - 1 ? closing : undefined))
-      } catch (e) {
-        // The real repo rolls back: the flips, the fills and the records stored so far.
-        rows.forEach((r) => { r!.status = 'pending' })
-        for (const id of ids) await ibFillRepo.deleteById(runId, id)
-        restoreReviews()
-        throw e
-      }
-      return ids
-    },
     async writeDay(
       runId: number,
       w: { deleteIds: number[]; confirm: { id: number; fill: NewIbFill; record: DecisionRecord }[]; clear: { id: number; record: DecisionRecord }[] },

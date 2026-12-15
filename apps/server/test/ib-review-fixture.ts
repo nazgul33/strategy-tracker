@@ -18,6 +18,3 @@ export const decide = (runId: number, id: number, captureId = 7, keep = false, o
 
 /** The same for a reject. */
 export const decideReject = (runId: number, id: number, captureId = 7, keep = false) => decide(runId, id, captureId, keep, 'rejected')
-
-/** An item of `ibPendingRepo.confirmMany`. */
-export const manyOf = (runId: number, id: number, fill: NewIbFill, captureId = 7) => ({ id, fill, decision: decisionFor(runId, id, captureId) })

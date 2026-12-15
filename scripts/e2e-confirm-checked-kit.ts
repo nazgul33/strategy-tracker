@@ -1,6 +1,6 @@
 /**
  * Plumbing of the Confirm checked story (e2e-confirm-checked*.ts): the press bodies are built by the web's own tick model, from a view answer as
- * the server sent it over HTTP (every price already a decimal string through `jsonBig`), so that a body the page would send meets the server's checks.
+ * the server sent it over HTTP (every price already a myriadth string through `jsonBig`), so that a body the page would send meets the server's checks.
  */
 import { openingTicks, pressBodies, setBox, tickId } from '../apps/web/src/components/pending/pendingTicks'
 import type { PressBodyWire, ViewGroupWire } from '../apps/web/src/components/pending/pendingViewTypes'

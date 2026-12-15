@@ -22,8 +22,9 @@ export async function replaceInPlace(row: PendingRow, fill: FillRow, deps: Booki
   if (row.ticker !== fill.ticker) throw new DomainError('ticker-mismatch', 'ticker-mismatch')
   if (row.side !== fill.side) throw new DomainError('invalid-fill')
   const read = (await repos.captureReadRepo.forPending('mr', [row.id])).get(row.id)
-  // A row edited to the other side than vision read carries no order identity: the read's order is of the other side.
-  const order = read?.side === row.side ? evidenceOf(read) : null
+  // A row with no read stores order type `unknown`, as a booking of it does; one edited to the other side than vision read carries no order identity:
+  // the read's order is of the other side.
+  const order = read === undefined || read.side === row.side ? evidenceOf(read) : null
 
   const { fill: replaced, cancelledIds } = await rebookFillUnlocked(row.runId, {
     fillId: fill.id,

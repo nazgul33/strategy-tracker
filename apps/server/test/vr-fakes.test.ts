@@ -69,7 +69,7 @@ describe('fake hasAnyForCapture', () => {
 })
 
 describe('fake ids are never handed out again, as the database\'s auto-increment', () => {
-  test('a deleted fill\'s or cash movement\'s id, and the last fill id after Confirm all deletes it, are not reused', async () => {
+  test('a deleted fill\'s or cash movement\'s id, and the last fill id after a delete of it, are not reused', async () => {
     const f = makeVrFakes()
     const first = await f.repos.vrFillRepo.insert(fillFor(7))
     await f.repos.vrFillRepo.deleteById(7, first)

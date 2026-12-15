@@ -145,8 +145,9 @@ export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: Ib
  * read around it. `parsed` are the day's fills read as typed fills (`parseIbFill`, dated `day`).
  * `deleteIds`: fills of `day` that the same transaction deletes. They are left out of the books every check below reads (the assumption of
  * the day, `checkWrite`, the cycle end, and the books the early-sale check judges the write's result by), as if already deleted; the early-sale
- * check compares that result with the run as stored (`read.parts`), so another day's early sale that stops counting by the delete is named. An id that is not a fill of `day` in `read`, or one the
- * store no longer has, is `IbDayChangedError` and nothing is written; a fill of a cycle that is not the latest is `ib-cycle-closed` (`landing`, as a hand delete). The Undo of the record does not bring such a fill back (a known limit).
+ * check compares that result with the run as stored (`read.parts`), so another day's early sale that stops counting by the delete is named.
+ * An id that is not a fill of `day` in `read`, or one the store no longer has, is `IbDayChangedError` and nothing is written; a fill of a cycle
+ * that is not the latest is `ib-cycle-closed` (`landing`, as a hand delete). The Undo of the record does not bring such a fill back (a known limit).
  * Answers the ids of the new fills.
  */
 export async function settleByHandLocked(

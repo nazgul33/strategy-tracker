@@ -1,4 +1,4 @@
-// The pending-fill DTOs of `GET /api/pending` and the body of a waiting row's edit; api.types.ts re-exports them.
+// The body of a waiting row's edit and the shapes of a read and of a held bucket; api.types.ts re-exports them.
 
 /** The body of `PUT /api/pending/:id`: `price` and `fee` are dollar strings ("12.34"); a null fee is the automatic fee at booking. */
 export interface PendingEditInput {
@@ -23,41 +23,6 @@ export interface HeldBucketDto {
   stop?: string | null;
   /** The order the screenshot showed is this bucket's (a sell row only). */
   matchesOrder?: boolean;
-}
-
-export interface PendingFillDto {
-  id: number;
-  runId: number;
-  captureId: number | null;
-  bucketIdx: number | null;
-  side: string;
-  ticker: string;
-  shares: number;
-  price: string; // myriadths as string
-  fee: number | null; // cents
-  filledOn: string;
-  status: string;
-  createdAt: string;
-  /** A screenshot is still stored for this row (it is shown beside the row). */
-  hasImage: boolean;
-  /** The run's cost in ppm: the fee the server derives when none is supplied is `feeCents(price, shares, costPpm)`. */
-  costPpm: number;
-  /** The row's run is closed: the server refuses to confirm it (409 `run-closed`), so only Reject is offered. Absent counts as open. */
-  runClosed?: boolean;
-  /** The row's own run's non-empty buckets; the choices a confirmed sell can be booked to. */
-  heldBuckets: HeldBucketDto[];
-  /** The held buckets a confirmed buy can be added to (not force-sell, not partly sold). */
-  mergeableBuckets: HeldBucketDto[];
-  /** The 0-based indexes of the run's empty buckets, ascending: the ones a confirmed buy can start. Absent counts as none. */
-  emptyBuckets?: number[];
-  /** What vision read. `null` = the row predates the snapshot; a null field = vision missed it. */
-  detected: DetectedDto | null;
-  /** The row differs from what was read (the server's one "edited" rule); false for a row with no read. The page does not use it yet. */
-  edited?: boolean;
-  /** A dry run says this sell could belong to several buckets right now; never true for a buy. */
-  needsBucket?: boolean;
-  /** The server's New York date (`YYYY-MM-DD`); the only clock a fill date is compared against. */
-  today?: string;
 }
 
 /**

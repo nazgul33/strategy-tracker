@@ -3,7 +3,7 @@ import * as s from './schema'
 import type { DbOrTx } from './db-type'
 import type { IbPendingRepo, IbPendingStatus } from '../domain/ib/repo-types'
 import type { NewVisionDecision } from '../domain/vision-records-types'
-import { freezeDecision, writeRecord } from '../domain/vision-records'
+import { writeRecord } from '../domain/vision-records'
 import { linkReads } from '../domain/capture-reads'
 import { getVisionRecordRepos } from './repos-vision-records'
 import { writeClosing } from './repos-ib-settle'
@@ -67,29 +67,6 @@ export function getIbPendingRepo(db: DbOrTx): IbPendingRepo {
         if (closing !== undefined) await writeClosing(tx, runId, closing)
         return ins.insertId
       })
-    },
-    async confirmMany(runId, items, closing) {
-      const foreign = items.find((i) => i.fill.runId !== runId)
-      if (foreign !== undefined) throw new Error(`confirmMany: fill.runId ${foreign.fill.runId} differs from runId ${runId}`)
-      for (const i of items) checkDecision(runId, i.decision)
-      if (items.length === 0) return []
-      try {
-        return await db.transaction(async (tx) => {
-          const ids: number[] = []
-          for (const { id, fill, decision } of items) {
-            const [res] = await tx.update(s.ibPendingFills).set({ status: 'confirmed' }).where(pendingWhere(runId, id))
-            if (res.affectedRows === 0) throw new NotWaiting()
-            const [ins] = await tx.insert(s.ibFills).values(fill)
-            if (decision !== null) await freezeDecision(tx, decision, false)
-            ids.push(ins.insertId)
-          }
-          if (closing !== undefined) await writeClosing(tx, runId, closing)
-          return ids
-        })
-      } catch (e) {
-        if (e instanceof NotWaiting) return null
-        throw e
-      }
     },
     async writeDay(runId, { deleteIds, confirm, clear }, closing) {
       const foreign = confirm.find((c) => c.fill.runId !== runId)

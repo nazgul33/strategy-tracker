@@ -18,7 +18,7 @@ export interface NotificationDto {
   sentAt: string;
 }
 
-export type { DetectedDto, HeldBucketDto, PendingEditInput, PendingFillDto } from './api.pending.types';
+export type { DetectedDto, HeldBucketDto, PendingEditInput } from './api.pending.types';
 
 /** The strategies the Vision review page lists (`GET /api/vision-reviews?strategy=`). */
 export type VisionStrategy = 'mr' | 'ib' | 'vr';
@@ -118,26 +118,6 @@ export type VisionPeriod = '7' | '30' | '90' | 'all';
 export interface VisionSummaryDto extends VisionFiguresDto {
   mask: { calls: number; failed: number };
   byVersion: Array<{ model: string; promptVersion: string } & VisionFiguresDto>;
-}
-
-/** An open fill correction proposed from a later screenshot. */
-export interface CorrectionDto {
-  id: number;
-  runId: number;
-  fillId: number;
-  captureId: number | null;
-  side: string;
-  ticker: string;
-  bookedShares: number;
-  bookedFilledOn: string;
-  bookedPrice: string; // myriadths as string
-  bookedFee: number; // cents
-  proposedPrice: string; // myriadths as string
-  proposedFee: number | null; // cents
-  proposedShares: number | null; // null = keep the booked shares
-  status: string;
-  stale: boolean;
-  createdAt: string;
 }
 
 export interface PriceHistoryBar {

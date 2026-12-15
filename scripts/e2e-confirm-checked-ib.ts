@@ -70,8 +70,8 @@ export async function checkIbConfirmChecked(c: E2eCtx, dayDeps: DayDeps, http: H
     const sentBefore = k.httpSent.length
     const res = await k.send('POST', `${base}/pending/confirm-checked`, bodies[0]!.body)
     const answer = (await jsonOf(res)) as { days: DayAnswer[]; ask: unknown; resent: boolean; delivered: boolean }
-    c.ok(res.status === 200 && answer.ask === null && answer.days.length === 1 && has(answer.days[0], { day: day1, groups: [day1], status: 'done', booked: 2, deleted: 0, cleared: 0, applied: 0, settled: 1, refused: [] }) && answer.resent === true,
-      `Confirm checked -> day ${day1} done: settled 1, booked 2, the orders sent again: ${JSON.stringify(answer)}`)
+    c.ok(res.status === 200 && answer.ask === null && answer.days.length === 1 && has(answer.days[0], { day: day1, groups: [day1], status: 'done', booked: 2, deleted: 0, cleared: 0, applied: 0, settled: 1, refused: [] }) && answer.resent === true && answer.delivered === true,
+      `Confirm checked -> day ${day1} done: settled 1, booked 2, the orders sent again and delivered: ${JSON.stringify(answer)}`)
     const marks = await marksOf()
     const settled = await k.detail()
     c.ok(same(marks, [`${day1} manual`]) && (await fillsOf()).length === 2 && settled.pendingCount === 0 && settled.lastSettle?.how === 'manual' && settled.lastSettle.undoable === true,

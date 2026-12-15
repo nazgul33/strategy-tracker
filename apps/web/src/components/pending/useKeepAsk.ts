@@ -12,7 +12,7 @@ export type KeepAsk<R extends KeepAskRow> = { row: R; action: 'confirm' | 'rejec
 
 // A reject, or a confirm of a row the owner edited, asks first whether to keep the screenshot, when the row has one that is not kept
 // yet (a kept screenshot stays kept whatever is answered, so nothing is asked). Asking is not an action: nothing is busy and nothing is
-// sent until a choice is made. While a question is open no row action, Edit or Confirm all starts, so a choice always meets an idle
+// sent until a choice is made. While a question is open no row action, Edit or "Confirm checked" starts, so a choice always meets an idle
 // panel and the question cannot be replaced. `asking` is the ref of `keepAsk`, for the handlers of one batch of clicks; `acting` is the
 // panel's own guard of a running action. Shared by the Infinite Buying and Value Rebalancing Pending tabs.
 export function useKeepAsk<R extends KeepAskRow>(acting: MutableRefObject<boolean>, decide: (row: R, action: 'confirm' | 'reject', keepImage?: boolean) => Promise<void>) {

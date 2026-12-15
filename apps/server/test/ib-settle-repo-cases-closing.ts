@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import type { IbClosing, NewIbCorrection, NewIbFill, NewIbPending } from '../src/domain/ib/repo-types'
-import { decide, manyOf } from './ib-review-fixture'
+import { decide } from './ib-review-fixture'
 import { newRun } from './ib-repo-case-rows'
 import type { SettleRepos } from './ib-settle-repo-cases'
 
@@ -87,7 +87,7 @@ export function closingRepoCases(make: () => Promise<SettleRepos>): void {
       await nothingWritten(r, runId, cycleId)
     })
 
-    test('confirm and confirmMany with a closing write it in the decision\'s transaction', async () => {
+    test('confirm and writeDay with a closing write it in the decision\'s transaction', async () => {
       const r = await make()
       const { runId, cycleId } = await newRun2(r)
       const [a, b, c] = await r.ibPendingRepo.insertMany([waiting(runId), waiting(runId), waiting(runId)]) as [number, number, number]
@@ -99,7 +99,7 @@ export function closingRepoCases(make: () => Promise<SettleRepos>): void {
       expect(first.fillIds).not.toContain(one!)
       expect((await r.ibPendingRepo.get(runId, a))!.status).toBe('confirmed')
 
-      const many = await r.ibPendingRepo.confirmMany(runId, [manyOf(runId, b, typed(runId, '2027-01-04', { source: 'capture' })), manyOf(runId, c, typed(runId, '2027-01-04', { source: 'capture' }))], closing(runId, cycleId, '2027-01-07', '2027-01-08'))
+      const many = await r.ibPendingRepo.writeDay(runId, { deleteIds: [], confirm: [b, c].map((id) => ({ id, fill: typed(runId, '2027-01-04', { source: 'capture' }), record: decide(runId, id).record })), clear: [] }, closing(runId, cycleId, '2027-01-07', '2027-01-08'))
       expect(many).toHaveLength(2)
       const second = (await r.ibSettleRepo.latestForCycle(runId, cycleId))!
       expect(second).toMatchObject({ how: 'close', endedCycle: true, fillCount: 2 })
@@ -115,7 +115,7 @@ export function closingRepoCases(make: () => Promise<SettleRepos>): void {
       const [a, b] = await r.ibPendingRepo.insertMany([waiting(runId), waiting(runId)]) as [number, number]
       const bad: IbClosing = { cycleId, days: ['2027-01-05'], fills: [fill(other.runId, '2027-01-05', 6)] }
       await expect(r.ibPendingRepo.confirm(runId, a, typed(runId, '2027-01-04', { source: 'capture' }), { ...decide(runId, a), closing: bad })).rejects.toThrow(`run ${other.runId}`)
-      await expect(r.ibPendingRepo.confirmMany(runId, [manyOf(runId, a, typed(runId, '2027-01-04')), manyOf(runId, b, typed(runId, '2027-01-04'))], bad)).rejects.toThrow(`run ${other.runId}`)
+      await expect(r.ibPendingRepo.writeDay(runId, { deleteIds: [], confirm: [a, b].map((id) => ({ id, fill: typed(runId, '2027-01-04'), record: decide(runId, id).record })), clear: [] }, bad)).rejects.toThrow(`run ${other.runId}`)
       expect((await r.ibPendingRepo.listForRun(runId)).map((p) => p.status)).toEqual(['pending', 'pending'])
       expect(await r.ibFillRepo.listForRun(runId)).toEqual([])
       await nothingWritten(r, runId, cycleId)

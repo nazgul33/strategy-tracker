@@ -136,6 +136,22 @@ describe('replaceInPlace', () => {
     expect(f._stores.fills.at(-1)).toMatchObject({ side: 'buy', shares: 5, orderType: null, orderPrice: null, orderedShares: null, orderTime: null })
   })
 
+  test('a row with no read stores order type unknown on the fill it replaces, as a booking of that row stores it', async () => {
+    const { f, deps, runId } = await heldRun([BUY], LEGS)
+    const unread = async (shares: number) => {
+      const id = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares, price: parseUsd('97.25'), fee: null, filledOn: D, status: 'pending' })
+      return (await f.repos.pendingRepo.listPending()).find((p) => p.id === id)!
+    }
+    await manualFill(runId, { side: 'buy', shares: 4, price: '97.10', filledOn: D }, deps)
+    const replaced = lastFillId(f)
+
+    await replaceInPlace(await unread(5), fillOf(f, replaced), deps)
+    await confirmPendingFill((await unread(3)).id, null, deps)
+
+    expect(fillOf(f, replaced)).toMatchObject({ shares: 5, orderType: 'unknown', orderPrice: null, orderedShares: null, orderTime: null })
+    expect(f._stores.fills.at(-1)).toMatchObject({ shares: 3, orderType: 'unknown', orderPrice: null, orderedShares: null, orderTime: null })
+  })
+
   test('refuses a row that is no longer waiting, a row of another side or ticker, and writes nothing', async () => {
     const { f, deps, runId } = await heldRun([BUY], [])
     const row = await waiting(f, runId, deps, { side: 'sell', ticker: 'AAPL', shares: 5, price: '97.25', date: D }, 'REPL-REFUSE')

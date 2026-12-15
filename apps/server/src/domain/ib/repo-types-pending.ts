@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import type { DecisionRecord, IntakeReads, NewVisionDecision } from '../vision-records-types'
+import type { DecisionRecord, IntakeReads } from '../vision-records-types'
 import type { IbClosing, NewIbFill } from './repo-types-fills'
 
 export type IbPendingStatus = 'pending' | 'confirmed' | 'rejected'
@@ -39,12 +39,6 @@ export interface IbPendingRepo {
    * run's id throws before anything is written. Nothing is written when any step fails.
    */
   confirm(runId: number, id: number, fill: NewIbFill, extra: { record: DecisionRecord; closing?: IbClosing }): Promise<number | null>
-  /**
-   * One transaction: every row goes from pending to confirmed, its fill is stored and its decision written (none for a row with no read), in the
-   * order given. The fill ids in that order; null, with nothing written, when any row is not a pending row of this run. A fill or a decision that
-   * carries another run's id throws before anything is written. Never keeps an image.
-   */
-  confirmMany(runId: number, items: { id: number; fill: NewIbFill; decision: NewVisionDecision | null }[], closing?: IbClosing): Promise<number[] | null>
   /**
    * One transaction: delete `deleteIds`, insert the `confirm` fills in the order given, flip the `confirm` and `clear` rows from pending to confirmed with
    * their records (a `clear` row stores no fill), write `closing`. The new fill ids in the order given; null, with nothing written, when a row is not a

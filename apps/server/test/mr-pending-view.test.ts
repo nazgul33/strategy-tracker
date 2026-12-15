@@ -329,6 +329,18 @@ describe('open corrections', () => {
     expect(lineOf(g, `C${second}`).left).toMatchObject({ disabled: 'correction-unpaired' })
   })
 
+  test('a correction whose link would cross another link keeps its free fill on a line of its own and is hand only crossed, not greyed correction-unpaired', async () => {
+    const t = await setup()
+    const low = await t.fill(3, { price: 900000n })
+    const high = await t.fill(4, { price: 990000n })
+    // buys pair from the highest price down: C1 (0.98) takes the low fill, so C2 (0.97) cannot reach the high one without crossing it
+    const first = await t.correction(low, { bookedPrice: 900000n, proposedPrice: 980000n })
+    const second = await t.correction(high, { bookedPrice: 990000n, proposedPrice: 970000n })
+    const g = one(await t.groups())
+    expect(g.lines.map(pair).sort()).toEqual([['booked-only', null, `R${high}`], ['new', `C${second}`, null], ['update', `C${first}`, `R${low}`]].sort())
+    expect(lineOf(g, `C${second}`).left).toMatchObject({ disabled: null, handOnly: 'crossed' })
+  })
+
   test('a correction on a fill that is not the newest of its bucket has its right box notAlone not-last and its left box tickable', async () => {
     const t = await setup()
     const old = await t.fill(2)

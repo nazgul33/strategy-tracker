@@ -91,10 +91,10 @@ describe('the IB Pending tab: an empty view, a failed read and a failed request'
     await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
     expect(ids(/^ibReviewGroup-/)).toEqual([`ibReviewGroup-5-${D07}`]);
     const note = query('ibPendingListFailed')!;
-    expect(note.textContent).toContain('The details of the waiting rows could not be read: Edit is off until they are.');
+    expect(note.textContent).toContain('The details of the waiting rows could not be read: Edit is off, and the order notes and warnings (such as "this order was not placed") are missing until they are.');
     const edit = query('ibPendingEdit-41') as HTMLButtonElement;
     expect(edit.disabled).toBe(true);
-    expect(document.getElementById(edit.getAttribute('aria-describedby')!)!.textContent).toBe('The details of the waiting rows could not be read: Edit is off until they are.');
+    expect(document.getElementById(edit.getAttribute('aria-describedby')!)!.textContent).toBe('The details of the waiting rows could not be read: Edit is off, and the order notes and warnings (such as "this order was not placed") are missing until they are.');
     // Everything else of the view works: a tick, Reject, the press.
     expect((query('ibPendingReject-41') as HTMLButtonElement).disabled).toBe(false);
     expect(box(D07, 'L41').checked).toBe(true);

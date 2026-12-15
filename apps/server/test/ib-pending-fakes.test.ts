@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { NewIbFill, NewIbPending } from '../src/domain/ib/repo-types'
 import { makeIbFakes } from './ib-fakes'
-import { decide, decideReject, decisionFor, manyOf } from './ib-review-fixture'
+import { decide, decideReject, decisionFor } from './ib-review-fixture'
 import { makeVisionRecordsFake } from './vision-records-fakes'
 
 const fill = (runId: number): NewIbFill =>
@@ -25,7 +25,7 @@ describe('the fake waiting-fill repository rolls a failed decision back to exact
     expect(images[0]!.keep).toBe(false)
     expect((await f.repos.ibPendingRepo.get(runId, a))!.status).toBe('pending')
 
-    await expect(f.repos.ibPendingRepo.confirmMany(runId, [manyOf(runId, b, fill(runId)), manyOf(runId, a, fill(runId))])).rejects.toThrow('fill-down')
+    await expect(f.repos.ibPendingRepo.writeDay(runId, { deleteIds: [], confirm: [b, a].map((id) => ({ id, fill: fill(runId), record: decide(runId, id).record })), clear: [] })).rejects.toThrow('fill-down')
     expect(records.decisions).toEqual(before)
     expect((await f.repos.ibPendingRepo.listForRun(runId)).map((p) => p.status)).toEqual(['pending', 'pending'])
     expect(f.fills).toEqual([])
