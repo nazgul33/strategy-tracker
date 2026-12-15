@@ -2,7 +2,7 @@ import type { ISODate } from '@st/core'
 import { matchVrCapture, storedFill, vrEntryOf } from './capture-identity'
 import { markOf, type VrMark } from './capture-match'
 import { markColumns, storedMark, withoutConfirmed, type VrShownMark } from './pending-dups'
-import type { VrPendingRow, VrRepos } from './repo-types'
+import type { VrFillRow, VrPendingRow, VrRepos } from './repo-types'
 
 /**
  * The marks of an edited waiting row (`edited` holds its new values, `before` its day and side as they were) and of the waiting rows of its
@@ -37,6 +37,29 @@ export async function remarkVrRows(
     out.set(r.id, kept ? kept.mark : dropped ? markOf(dropped.entry) : { kind: 'twin', price: r.price, on: r.filledOn, shares: r.shares, orderPrice: r.orderPrice })
   }
   return out
+}
+
+/**
+ * After a press stamped order identities onto typed fills (D23): a waiting row whose stored mark cites a stamped fill (a booked mark, or a legacy one
+ * with no kind, at the fill's day, price and shares) took it as a fill with no order identity, which it no longer is. Its mark is worked out again as
+ * at intake (`remarkVrRows`, with each fill's full order identity), and stored where it differs. The caller holds the run lock.
+ */
+export async function remarkAfterStamp(
+  runId: number, stamped: readonly Pick<VrFillRow, 'side' | 'shares' | 'price' | 'filledOn'>[], repos: Pick<VrRepos, 'vrFillRepo' | 'vrPendingRepo'>, today: ISODate,
+): Promise<void> {
+  const citing = (r: VrPendingRow, f: Pick<VrFillRow, 'side' | 'shares' | 'price' | 'filledOn'>): boolean =>
+    r.side === f.side && r.filledOn === f.filledOn && r.dupPrice === f.price && (r.dupKind === 'booked' || r.dupKind === null) && (r.dupOn ?? f.filledOn) === f.filledOn && (r.dupShares ?? f.shares) === f.shares
+  const hit = (await repos.vrPendingRepo.listForRun(runId, 'pending')).filter((r) => stamped.some((f) => citing(r, f)))
+  const wanted = new Set(hit.map((r) => r.id))
+  const marks = new Map<number, VrMark | null>()
+  const done = new Set<string>()
+  for (const row of hit) {
+    const group = JSON.stringify([row.captureId, row.filledOn, row.side])
+    if (done.has(group)) continue
+    done.add(group)
+    for (const [id, mark] of await remarkVrRows(runId, row, row, repos, today)) if (wanted.has(id)) marks.set(id, mark)
+  }
+  await storeSiblingMarks(runId, 0, marks, repos)
 }
 
 const sameMark = (a: VrShownMark | null, b: VrMark | null): boolean =>

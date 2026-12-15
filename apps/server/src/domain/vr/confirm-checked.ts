@@ -7,6 +7,7 @@ import type { DecisionRecord } from '../vision-records-types'
 import { checkFillDate, checkVrFillTotals, vrFillSetSplits } from './booking'
 import { entryIdentity, vrEntryOf } from './capture-identity'
 import { requireOpenVrRunNow } from './closed'
+import { remarkAfterStamp } from './pending-remark'
 import { vrViewGroups, type VrViewDeps } from './pending-view'
 import { vrRecordOf } from './pending-review'
 import { dropVrImageIfDone, rowPatch } from './pending-support'
@@ -118,6 +119,13 @@ async function pressDay(run: VrRunRow, day: string, groups: PressGroup[], deps: 
     } catch (e) {
       if (e instanceof VrPendingChangedError) throw new DayStale()
       throw e
+    }
+  }
+  if (write.stamp.length > 0) {
+    try {
+      await remarkAfterStamp(fresh.id, write.stamp.map((s) => fillOf.get(s.fillId)!), deps.repos, deps.today)
+    } catch (e) {
+      console.error('marks after a stamp not refreshed:', day, String(e))
     }
   }
   return {

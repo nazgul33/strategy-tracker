@@ -28,15 +28,22 @@ const leftItem = (p: Placed, ordinal: number, run: VrRunRow, today: string): Vie
   }
 }
 
-const rightItem = (f: VrFillRow, run: VrRunRow): ViewItem => ({
-  view: {
-    key: `R${f.id}`, side: f.side, filledOn: f.filledOn, orderPrice: f.orderPrice, orderType: f.orderType, shares: f.shares, orderedShares: f.orderedShares,
-    price: f.price, fee: f.fee, shot: null, badge: null, source: f.source === 'manual' ? 'typed' : 'screenshot', bucket: null, captureId: null,
-    hasImage: false, imageKept: false, edited: false, tags: [], handOnly: null, disabled: run.status === 'closed' ? 'run-closed' : null, notAlone: null,
-  },
-  orderKey: entryIdentity(vrEntryOf('booked')(f)),
-  link: null,
-})
+/**
+ * A fill is shown as booked from a screenshot when its source is one, or when it carries an order identity although it was typed: a cleared
+ * `same` row stamped it (D23), so a screenshot showed it (decision 16). A typed fill with no identity stays typed.
+ */
+const rightItem = (f: VrFillRow, run: VrRunRow): ViewItem => {
+  const orderKey = entryIdentity(vrEntryOf('booked')(f))
+  return {
+    view: {
+      key: `R${f.id}`, side: f.side, filledOn: f.filledOn, orderPrice: f.orderPrice, orderType: f.orderType, shares: f.shares, orderedShares: f.orderedShares,
+      price: f.price, fee: f.fee, shot: null, badge: null, source: f.source === 'manual' && orderKey === null ? 'typed' : 'screenshot', bucket: null, captureId: null,
+      hasImage: false, imageKept: false, edited: false, tags: [], handOnly: null, disabled: run.status === 'closed' ? 'run-closed' : null, notAlone: null,
+    },
+    orderKey,
+    link: null,
+  }
+}
 
 /**
  * Decision 14: a mark is explained when it cites a booked entry of the group's day and the group's right side holds that fill as a typed fill (no
