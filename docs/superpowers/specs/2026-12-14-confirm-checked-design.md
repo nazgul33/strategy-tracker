@@ -395,7 +395,7 @@ Reason: one view, three sets of columns and requests; each strategy keeps its ow
 - shared: `ConfirmAllSummary`; `PendingRowActions` loses Confirm and keeps Edit and Reject.
 The IB Pending page (`#/ib/pending`, a list of runs with links) is unchanged.
 
-**D32. Wide layout** (768 px and up):
+**D32. Wide layout** (960 px and up; (call, from F3) 768 px left too little room for three columns):
 - three columns per line: the left tinted (screenshot) with its box at the left edge; the right plain with its box at the right edge; the middle narrow (about 150 px);
 - a ticked left side turns green with a bar on its left edge; a ticked right side turns red with its figures struck through;
 - the figures that differ between the two sides of an `update` or `differs` line are highlighted;
@@ -403,7 +403,7 @@ The IB Pending page (`#/ib/pending`, a list of runs with links) is unchanged.
 - the column heads: left "Shot, Order, Filled / ordered, Fill, Fee" (IB: "Source, Order, Shares, Fill, Fee"); right "Order, Shares, Fill, Fee, From" (MR: "Bucket");
 - a click anywhere on a side toggles its box; a click on the bucket picker does not.
 
-**D33. Narrow layout** (under 768 px), the same markup stacked:
+**D33. Narrow layout** (under 960 px), the same markup stacked:
 - one card per line; the middle strip on top (kind, note and outcome);
 - the left row above the right row, each with its box at the left edge and a small verb ("TAKE", "DELETE");
 - one set of columns, so an update's difference reads straight down; a missing side takes no space;
