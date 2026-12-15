@@ -263,6 +263,13 @@ describe('pressBodies', () => {
     expect('accept' in bodies[0]!.body).toBe(false);
   });
 
+  test('a same line whose boxes are greyed run-closed does not send its group', () => {
+    const closed = groupWire('2026-12-07:sell', 5, {
+      lines: [lineWire('same', sideWire('C60', { side: 'sell', price: myr('5.00'), disabled: 'run-closed' }), sideWire('R60', { side: 'sell', price: myr('5.00'), disabled: 'run-closed' }))],
+    });
+    expect(pressBodies([closed], new Set(), new Map(), new Set())).toEqual([]);
+  });
+
   test('settle filled [] for Nothing filled and the ticked order indexes otherwise; an assumed day with neither is left out', () => {
     const G = IB_ASSUMED_DAY;
     const orders = pressBodies([G], ids(G, 'A1', 'A0'), new Map(), new Set());

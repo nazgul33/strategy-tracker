@@ -1020,6 +1020,7 @@
   "pendingView.note.shares": "{from} → {to} sh",
   "pendingView.off.afterToday": "dated after today: edit the date first",
   "pendingView.off.correctionStale": "the fill changed since: dismiss this correction",
+  "pendingView.off.correctionUnpaired": "pairs with no booked fill: dismiss it",
   "pendingView.off.cycleClosed": "belongs to a cycle that has ended",
   "pendingView.off.missing": "a field was not read: edit it first",
   "pendingView.off.noFillPrice": "no price to book it at: use Edit and book",

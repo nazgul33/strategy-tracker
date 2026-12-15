@@ -22,17 +22,18 @@ export async function replaceInPlace(row: PendingRow, fill: FillRow, deps: Booki
   if (row.ticker !== fill.ticker) throw new DomainError('ticker-mismatch', 'ticker-mismatch')
   if (row.side !== fill.side) throw new DomainError('invalid-fill')
   const read = (await repos.captureReadRepo.forPending('mr', [row.id])).get(row.id)
-  const order = evidenceOf(read)
+  // A row edited to the other side than vision read carries no order identity: the read's order is of the other side.
+  const order = read?.side === row.side ? evidenceOf(read) : null
 
   const { fill: replaced, cancelledIds } = await rebookFillUnlocked(row.runId, {
     fillId: fill.id,
     shares: row.shares,
     priceStr: formatUsd(row.price),
     feeCents: row.fee,
-    orderType: order.type,
-    orderPrice: order.orderPrice,
-    orderedShares: order.orderedShares,
-    orderTime: order.orderTime ?? null,
+    orderType: order === null ? null : order.type,
+    orderPrice: order === null ? null : order.orderPrice,
+    orderedShares: order === null ? null : order.orderedShares,
+    orderTime: order === null ? null : order.orderTime ?? null,
   }, deps, { reason: 'capture-replace' })
 
   const final = { side: row.side, shares: row.shares, price: row.price, filledOn: replaced.filledOn, fee: replaced.fee }

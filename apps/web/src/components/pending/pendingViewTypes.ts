@@ -5,7 +5,7 @@ import type { LineKind } from '@st/core/pending-pairing';
 
 export type { LineKind };
 export type SideWire = 'buy' | 'sell';
-export type DisabledWire = 'same' | 'after-today' | 'cycle-closed' | 'missing' | 'ticker-mismatch' | 'correction-stale' | 'run-closed' | 'not-last' | 'no-fill-price';
+export type DisabledWire = 'same' | 'after-today' | 'cycle-closed' | 'missing' | 'ticker-mismatch' | 'correction-stale' | 'correction-unpaired' | 'run-closed' | 'not-last' | 'no-fill-price';
 export type HandOnlyWire = 'marked' | 'undated' | 'not-judged' | 'crossed' | 'assumed-day-fill';
 
 export type ViewTagWire =

@@ -92,8 +92,8 @@ export async function confirmPendingUnlocked(pending: PendingRow, run: RunRow, o
     record,
     bucketIdx: overrides?.bucketIdx ?? null,
     bucketIntent: overrides?.bucketIntent ?? null,
-    // A buy keeps its evidence for the identity match; a row the operator flipped from a sell to a buy keeps none (the evidence is of a sell order).
-    order: side === 'sell' || side === pending.side ? evidenceOf(read) : undefined,
+    // A sell keeps its evidence; a buy keeps it for the identity match only while it is the side vision read (the row's own side may be an edit's): a sell edited to a buy keeps none.
+    order: side === 'sell' || side === (read?.side ?? pending.side) ? evidenceOf(read) : undefined,
   }, deps)
 }
 

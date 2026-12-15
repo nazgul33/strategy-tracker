@@ -1020,6 +1020,7 @@
   "pendingView.note.shares": "{from} → {to}주",
   "pendingView.off.afterToday": "오늘 이후 날짜: 먼저 날짜를 수정하세요",
   "pendingView.off.correctionStale": "그 사이 체결이 바뀜: 이 수정 제안을 무시하세요",
+  "pendingView.off.correctionUnpaired": "짝이 되는 기록된 체결이 없음: 이 수정 제안을 무시하세요",
   "pendingView.off.cycleClosed": "이미 끝난 사이클에 속함",
   "pendingView.off.missing": "읽지 못한 항목이 있음: 먼저 수정하세요",
   "pendingView.off.noFillPrice": "기록할 가격이 없음: 수정 후 기록을 사용하세요",

@@ -317,6 +317,18 @@ describe('open corrections', () => {
     expect(goneLine.left).toMatchObject({ disabled: 'correction-stale', side: 'sell', shares: 10 })
   })
 
+  test('two open corrections on one fill: the first pairs update with the fill, the second has no fill and is greyed correction-unpaired', async () => {
+    const t = await setup()
+    const booked = await t.fill(2)
+    // buys pair from the highest price down, so the dearer proposal takes the fill's link first
+    const first = await t.correction(booked, { proposedPrice: 980000n })
+    const second = await t.correction(booked, { proposedPrice: 970000n })
+    const g = one(await t.groups())
+    expect(g.lines.map(pair).sort()).toEqual([['new', `C${second}`, null], ['update', `C${first}`, `R${booked}`]].sort())
+    expect(lineOf(g, `C${first}`).left!.disabled).toBeNull()
+    expect(lineOf(g, `C${second}`).left).toMatchObject({ disabled: 'correction-unpaired' })
+  })
+
   test('a correction on a fill that is not the newest of its bucket has its right box notAlone not-last and its left box tickable', async () => {
     const t = await setup()
     const old = await t.fill(2)

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { DomainError, emptyState, parseUsd } from '@st/core'
 import { feeCents } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
-import { ingestCapture, manualFill, type FillRow, type PendingFillRow } from '../src/domain/booking'
+import { confirmPendingFill, ingestCapture, manualFill, type FillRow, type PendingFillRow } from '../src/domain/booking'
 import { applyCorrectionUnlocked } from '../src/domain/corrections'
 import { replaceInPlace } from '../src/domain/mr-replace'
 import { deleteFill, rebookFillUnlocked } from '../src/domain/recompute'
@@ -111,6 +111,29 @@ describe('replaceInPlace', () => {
     expect(orderOf(f, 0, 'stop_sell').status).toBe('filled')
     expect(orderOf(f, 0, 'sell_loc')).toMatchObject({ status: 'cancelled', cancelReason: 'broker-filled' })
     expect(out.cancelledIds).toEqual([orderOf(f, 0, 'sell_loc').id])
+  })
+
+  test('a row read as a sell and edited to a buy writes no order identity on the fill it replaces', async () => {
+    const { f, deps, runId } = await heldRun([BUY], LEGS)
+    const read = await waiting(f, runId, deps, { side: 'sell', ticker: 'AAPL', shares: 5, price: '97.25', fee: '0.00', date: D, orderType: STOP_TYPE, orderPrice: '0.0000', orderedShares: 5, orderTime: '22:01:02' }, 'REPL-FLIP')
+    await f.repos.pendingRepo.update(read.id, { side: 'buy', shares: read.shares, price: read.price, fee: read.fee, filledOn: read.filledOn })
+    const row = (await f.repos.pendingRepo.listPending()).find((p) => p.id === read.id)!
+    expect(row.side).toBe('buy')
+    await manualFill(runId, { side: 'buy', shares: 4, price: '97.10', filledOn: D }, deps)
+
+    await replaceInPlace(row, fillOf(f, lastFillId(f)), deps)
+
+    expect(fillOf(f, lastFillId(f))).toMatchObject({ side: 'buy', shares: 5, orderType: null, orderPrice: null, orderedShares: null, orderTime: null })
+  })
+
+  test('a row read as a sell and edited to a buy books a buy with no order identity', async () => {
+    const { f, deps, runId } = await heldRun([BUY], LEGS)
+    const read = await waiting(f, runId, deps, { side: 'sell', ticker: 'AAPL', shares: 5, price: '97.25', fee: '0.00', date: D, orderType: STOP_TYPE, orderPrice: '0.0000', orderedShares: 5, orderTime: '22:01:02' }, 'CONFIRM-FLIP')
+    await f.repos.pendingRepo.update(read.id, { side: 'buy', shares: read.shares, price: read.price, fee: read.fee, filledOn: read.filledOn })
+
+    await confirmPendingFill(read.id, null, deps)
+
+    expect(f._stores.fills.at(-1)).toMatchObject({ side: 'buy', shares: 5, orderType: null, orderPrice: null, orderedShares: null, orderTime: null })
   })
 
   test('refuses a row that is no longer waiting, a row of another side or ticker, and writes nothing', async () => {

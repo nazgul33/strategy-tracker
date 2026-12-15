@@ -87,6 +87,8 @@ export async function mrRunGroups(run: RunRow, deps: MrViewDeps, days?: readonly
     ]
     const right = fills.filter((f) => f.filledOn === day && f.side === side).map((f) => fillItem(f, run))
     const { lines, why } = linesOf(side, left, right, (line) => markNotLast(line, fills, newest))
+    // A second open correction on one fill finds its fill taken by the first (links pair first): it has no fill to apply to, and the press refuses a correction taken alone.
+    for (const line of lines) if (line.left !== null && line.left.key.startsWith('C') && line.right === null && line.left.disabled === null) line.left.disabled = 'correction-unpaired'
     const shots = [...ordinals].map(([captureId, ordinal]) => ({ ordinal, captureId, rows: shotIds.filter((id) => id === captureId).length }))
     const body: Omit<ViewGroup, 'version'> = { key, runId: run.id, day, side, shots, lines, why, beforeCycle: false, assumed: null, replaced: [], unmatched: [] }
     groups.push({ ...body, version: await groupVersion(body, 'mr') })

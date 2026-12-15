@@ -186,6 +186,23 @@ describe('confirmCheckedMr: the steps of a day', () => {
     expect(await t.books()).toEqual(before)
   })
 
+  test('two open corrections on one fill: the New button\'s ticks leave the unpaired one out, so the day goes through', async () => {
+    const t = await pressSetup()
+    const fillId = await t.book('buy', 10, '12.00', { bucketIdx: 3 })
+    const first = await t.correction(fillId, { proposedPrice: 130_000n })
+    const second = await t.correction(fillId, { proposedPrice: 125_000n })
+    const fresh = await t.row({ shares: 2, price: 700_000n })
+    const lines = (await t.groups()).flatMap((g) => g.lines)
+    expect(lines.find((l) => l.left?.key === `C${second}`)).toMatchObject({ kind: 'new', left: { disabled: 'correction-unpaired' } })
+    const newTicks = lines.filter((l) => l.kind === 'new' && l.left !== null && l.left.disabled === null && l.left.handOnly === null).map((l) => l.left!.key)
+    expect(newTicks).toEqual([`L${fresh}`])
+
+    const res = await t.press({ [BUY]: { take: newTicks } })
+
+    expect(res.days[0]).toMatchObject({ status: 'done', booked: 1, applied: 0, refused: [] })
+    expect(t.f._stores.corrections.map((c) => [c.id, c.status])).toEqual([[first, 'open'], [second, 'open']])
+  })
+
   test('same cleared: confirmed with its decision, the fill unchanged', async () => {
     const t = await pressSetup()
     const { ids } = await t.shot([{ side: 'buy', ticker: 'AAPL', shares: 10, price: '100.00', fee: '0.05', date: D }], 'same')

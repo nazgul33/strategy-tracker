@@ -254,7 +254,7 @@ export function pressBodies(
     }
     const nothing = g.assumed !== null && on.has(tickId(g, NOTHING_KEY));
     const settle = filled.length > 0 ? { filled: filled.sort((a, b) => a - b) } : nothing ? { filled: [] } : null;
-    const hasSame = g.assumed === null && g.lines.some((l) => l.kind === 'same');
+    const hasSame = g.assumed === null && g.lines.some((l) => l.kind === 'same' && l.left?.disabled === 'same');
     if (take.length === 0 && del.length === 0 && settle === null && !hasSame) continue;
     byRun.set(g.runId, [...(byRun.get(g.runId) ?? []), { day: g.day, side: g.side, version: g.version, take, delete: del, settle, keep }]);
   }
