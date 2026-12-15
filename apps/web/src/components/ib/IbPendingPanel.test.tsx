@@ -7,6 +7,7 @@ import type { FetchCalls } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
 import { ibPlan } from '../../testing/ib';
 import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_NO_CLOSE, IB_DAY_QUIET, IB_SETTLE_RESULT, ibAssumedDetail } from '../../testing/ibAssumed';
+import { ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
 import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
@@ -30,7 +31,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const EMPTY = 'No day is running on assumed fills.';
+const EMPTY = 'Nothing is waiting for review.';
 const ASK = 'Book the assumed fills of these days as they stand? Uncertain orders are not booked. Screenshot fills of these days that match a fill booked here will then show as "already booked": reject those.';
 const post = { method: 'POST' as const, url: '/api/ib/runs/5/assumed', status: 200, json: IB_SETTLE_RESULT as unknown };
 const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [], resent: false } as unknown };
@@ -41,16 +42,21 @@ describe('IbPendingPanel', () => {
   let calls: FetchCalls;
   let changed = 0;
 
-  const mount = async (detail: IbRunDetailDto) => {
-    await act(async () => root.render(d(IbPendingPanel, { runId: 5, detail, onChanged: () => (changed += 1) })));
+  // The view shows the detail's assumed days. The tab reads it when it mounts and after its own settles, not when the page hands it another
+  // detail: `opened` is the tab as the page opens it anew (its `key` changes), `mount` the same tab with the run read again.
+  let opened = 0;
+  const mount = async (detail: IbRunDetailDto, anew = true) => {
+    if (anew) {
+      opened += 1;
+      setIbTab(detail.plan.assumedDays);
+    }
+    await act(async () => root.render(d(IbPendingPanel, { key: opened, runId: 5, detail, onChanged: () => (changed += 1) })));
     await h.flush();
   };
-  const mountDays = (days: IbAssumedDayDto[]) => mount(ibAssumedDetail(days));
+  const mountDays = (days: IbAssumedDayDto[], anew = true) => mount(ibAssumedDetail(days), anew);
   const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
-  const day = (date: string) => byId(`ibAssumedDay-${date}`);
-  const dayIds = () => [...document.querySelectorAll('[data-testid^="ibAssumedDay-"]')].map((e) => e.getAttribute('data-testid'));
-  const cells = (tr: Element) => [...tr.querySelectorAll('td')].map((td) => td.textContent);
-  const lines = (date: string) => [...day(date)!.querySelectorAll('tbody tr')].map(cells);
+  const day = (date: string) => byId(`ibReviewGroup-5-${date}`);
+  const dayIds = () => [...document.querySelectorAll('[data-testid^="ibReviewGroup-"]')].map((e) => e.getAttribute('data-testid'));
   const dialogText = () => document.querySelector('[role="dialog"]')?.textContent;
   const alertText = () => document.querySelector('[role="alert"]')?.textContent;
 
@@ -58,7 +64,8 @@ describe('IbPendingPanel', () => {
     post.status = 200;
     post.json = IB_SETTLE_RESULT;
     changed = 0;
-    calls = installFetchStub([put, post]);
+    resetIbTab();
+    calls = installFetchStub([put, post, ...ibTabRoutes]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -82,57 +89,49 @@ describe('IbPendingPanel', () => {
   it('notes the day whose close is not stored yet, with or without assumed days', async () => {
     await mount(ibAssumedDetail([], { plan: ibPlan({ notCountedYet: '2026-12-09' }) }));
     expect(byId('ibNotCountedYet')!.textContent).toBe("The close of 2026-12-09 is not stored yet, so that day's fills are not counted yet.");
-    expect(container.textContent).toContain(EMPTY);
 
     await mount(ibAssumedDetail([IB_DAY_FILLED], { plan: ibPlan({ assumedDays: [IB_DAY_FILLED], notCountedYet: '2026-12-08' }) }));
     expect(byId('ibNotCountedYet')!.textContent).toContain('The close of 2026-12-08 is not stored yet');
-    expect(container.textContent).not.toContain(EMPTY);
   });
 
-  it('shows a day with its close and high and words what is assumed for each order, the unfilled ladder rows folded', async () => {
+  it('shows a day as a group of the view with its close and high, one line per order sent, and "Edit and book"', async () => {
     await mountDays([IB_DAY_FILLED]);
-    expect(day('2026-12-07')!.querySelector('h3')!.textContent).toBe('2026-12-07 · close $60.00 · high $61.20');
-    expect([...day('2026-12-07')!.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['Side', 'Order type', 'Shares', 'Price', 'Row', 'Status']);
-    expect(lines('2026-12-07')).toEqual([
-      ['Buy', 'Limit on close (LOC)', '3', '$71.80', 'Main buy', 'filled 3 @ $60.00'],
-      ['Buy', 'Limit on close (LOC)', '5', '$60.86', 'Average-price buy', 'filled 5 @ $60.00'],
-      ['3 ladder rows not filled'],
-      ['Buy', 'Limit on close (LOC)', '1', '$40.00', 'Ladder buy', 'not placed (outside the acceptance range)'],
-      ['Sell', 'Limit on close (LOC)', '2', '$71.81', 'Quarter sell', 'not filled'],
-      ['Sell', 'Limit order', '6', '$73.04', 'Take profit', 'uncertain (not reached while the order was live, as far as the stored prices show)'],
-    ]);
-    expect(day('2026-12-07')!.querySelectorAll('[data-testid="ibAssumedFold"]')).toHaveLength(1);
+    expect(byId('ibReviewDay-5-2026-12-07')!.textContent).toBe('close $60.00 · high $61.20');
+    expect(day('2026-12-07')!.querySelectorAll('[data-testid^="ibReviewLine-2026-12-07#A"]')).toHaveLength(8);
+    expect(byId('ibReviewBand-5-2026-12-07')!.textContent).toContain('8 assumed orders');
     expect(byId('ibAssumedFlag-2026-12-07')).toBeNull();
     expect(byId('ibEditAndBook-2026-12-07')!.textContent).toBe('Edit and book');
+    expect(day('2026-12-07')!.contains(byId('ibEditAndBook-2026-12-07'))).toBe(true);
+    // No table of the day is left on the tab: the view's lines replace it.
+    expect(byId('ibPendingPanel')!.querySelector('table')).toBeNull();
   });
 
-  it('words one folded ladder row, a market-on-close order and an order the owner booked', async () => {
+  it('a market-on-close order is a line with no order price, and an order the owner booked is no line', async () => {
     const rows = [
       { ...IB_DAY_MISFIT.rows[0]! },
       { ...IB_DAY_MISFIT.rows[1]! },
       { ...IB_DAY_FILLED.rows[7]!, outcome: 'booked' as const },
     ];
     await mountDays([{ ...IB_DAY_MISFIT, flag: null, rows }]);
-    expect(lines('2026-12-08')).toEqual([
-      ['Sell', 'Market on close (MOC)', '4', 'market on close', 'Reverse sell', 'filled 4 @ $55.00'],
-      ['1 ladder row not filled'],
-      ['Sell', 'Limit order', '6', '$73.04', 'Take profit', 'booked by you'],
-    ]);
-    expect(day('2026-12-08')!.querySelector('h3')!.textContent).toBe('2026-12-08 · close $55.00');
+    expect(byId('ibReviewSide-2026-12-08#A0')!.textContent).toContain('MOC');
+    expect(byId('ibReviewOrder-2026-12-08#A0')!.textContent).toBe('Reverse sell');
+    expect(byId('ibReviewLine-2026-12-08#A2')).toBeNull();
+    expect(byId('ibReviewDay-5-2026-12-08')!.textContent).toBe('close $55.00');
   });
 
-  it('shows a flagged day with its flag in words, the button and no table, also when it has rows', async () => {
+  it('shows a flagged day with its flag in words and the button, also when it has orders', async () => {
     await mountDays([IB_DAY_NO_CLOSE]);
-    expect(day('2026-12-08')!.querySelector('h3')!.textContent).toBe('2026-12-08');
+    expect(byId('ibReviewDay-5-2026-12-08')).toBeNull();
     expect(byId('ibAssumedFlag-2026-12-08')!.textContent).toBe("No close is stored for that day. Nothing is assumed; book that day's fills.");
-    expect(day('2026-12-08')!.querySelector('table')).toBeNull();
     expect(byId('ibEditAndBook-2026-12-08')).not.toBeNull();
     expect(byId('ibFilledAsAssumed')).toBeNull();
 
     await mountDays([IB_DAY_MISFIT]);
-    expect(day('2026-12-08')!.querySelector('h3')!.textContent).toBe('2026-12-08 · close $55.00');
+    expect(byId('ibReviewDay-5-2026-12-08')!.textContent).toBe('close $55.00');
     expect(byId('ibAssumedFlag-2026-12-08')!.textContent).toContain('The books cannot carry what the close implies');
-    expect(day('2026-12-08')!.querySelector('table')).toBeNull();
+    // Nothing is assumed on a flagged day: its orders and "Nothing filled" are ticked by hand only.
+    expect((byId('ibReviewBox-2026-12-08#A0') as HTMLInputElement).checked).toBe(false);
+    expect(byId('ibReviewWhy-2026-12-08#N')!.textContent).toBe('the close does not say it filled: tick it by hand');
   });
 
   it('a misfit day reads the split text while an assumed split blocks the books, the general text otherwise', async () => {
@@ -148,8 +147,8 @@ describe('IbPendingPanel', () => {
 
   it('lists the days as given, oldest first, a day with nothing assumed filled like any other', async () => {
     await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET]);
-    expect(dayIds()).toEqual(['ibAssumedDay-2026-12-07', 'ibAssumedDay-2026-12-08', 'ibAssumedDay-2026-12-09']);
-    expect(lines('2026-12-09').map((line) => line.at(-1))).toEqual(['not filled', 'uncertain (not reached while the order was live, as far as the stored prices show)']);
+    expect(dayIds()).toEqual(['ibReviewGroup-5-2026-12-07', 'ibReviewGroup-5-2026-12-08', 'ibReviewGroup-5-2026-12-09']);
+    expect(byId('ibReviewOutcome-2026-12-09#A1')!.textContent).toBe('uncertain (not reached while the order was live, as far as the stored prices show)');
     expect(byId('ibEditAndBook-2026-12-09')).not.toBeNull();
   });
 
@@ -187,9 +186,11 @@ describe('IbPendingPanel', () => {
   it('keeps the result when the page hands it the days that are left', async () => {
     await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET]);
     await h.clickId('ibFilledAsAssumed');
+    // What the view answers once the settle is in: the tab reads it again itself.
+    setIbTab([IB_DAY_NO_CLOSE]);
     await h.click('Confirm');
-    await mountDays([IB_DAY_NO_CLOSE]);
-    expect(dayIds()).toEqual(['ibAssumedDay-2026-12-08']);
+    await mountDays([IB_DAY_NO_CLOSE], false);
+    expect(dayIds()).toEqual(['ibReviewGroup-5-2026-12-08']);
     expect(byId('ibAssumedResult')!.textContent).toContain('Booked: 2026-12-07 (2 fills)');
     expect(byId('ibFilledAsAssumed')).toBeNull();
   });

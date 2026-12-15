@@ -5,12 +5,12 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, describe, expect, it } from 'bun:test';
 import { dayResult, pendingReviewPage } from '../../testing/pendingReviewPage';
 import { IB_ASSUMED_DAY, IB_FLAGGED_DAY, IB_NOTHING_DAY, groupWire, lineWire, myr, sideWire, withVersion } from '../../testing/pendingView';
-import type { IbAskWire, ViewGroupWire } from './pendingViewTypes';
+import type { IbAskWire, PressAcceptWire, ViewGroupWire } from './pendingViewTypes';
 
 GlobalRegistrator.register();
 
 const page = await pendingReviewPage();
-const { d, server, stubAdapter, open, settle, byId, query, box, click, act } = page;
+const { d, server, stubAdapter, open, settle, byId, query, box, click, act, rerender } = page;
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -146,6 +146,70 @@ describe('PendingReview: picks, asks and refusals around a press', () => {
     expect(asked).toEqual([]);
     expect(server.presses).toHaveLength(1);
     expect(server.pressed).toBe(1);
+  });
+
+  it('an ask answered after another read changed the asking day, or took it away, sends nothing more and leaves the ticks as that read left them', async () => {
+    const [D11, D14] = [IB_NOTHING_DAY, IB_ASSUMED_DAY];
+    const ask: IbAskWire = { day: D11.day, kind: 'early-loss', dates: ['2026-12-09'] };
+    for (const after of [[withVersion(D11, 'ffffffffffffffff'), { ...D14 }], [{ ...D14 }]]) {
+      let answer!: (accept: PressAcceptWire | null) => void;
+      const adapter = stubAdapter({ strategy: 'ib', press: page.press, askAccept: () => new Promise((resolve) => { answer = resolve; }) });
+      await open([D11, D14], { adapter });
+      await click(boxOf('A2', D14));
+      server.answers = [{ days: [dayResult(D11.day, [D11.key], 'not-run'), dayResult(D14.day, [D14.key], 'not-run')], ask }];
+      server.groups = [{ ...D11 }, { ...D14 }];
+      await confirm();
+      // The question is open; while it is, another read (an upload, a write in another tab) lands.
+      expect(server.presses).toHaveLength(1);
+      expect(server.pressed).toBe(0);
+      server.groups = after;
+      await act(() => server.reread());
+      await act(async () => answer({ day: D11.day, acceptEarlyLoss: true }));
+      await settle();
+      expect(server.presses).toHaveLength(1);
+      expect(server.pressed).toBe(1);
+      // The later day reads as it did: its ticks, the hand tick included, stay for the owner's next press.
+      expect(ticked(D14)).toEqual(['A0', 'A1', 'A2']);
+      page.unmount();
+    }
+  });
+
+  it('the confirm step rests while the view is read again: neither Back nor Confirm works until the read is in', async () => {
+    const adapter = stubAdapter({ strategy: 'ib', press: page.press });
+    await open([IB_ASSUMED_DAY], { adapter });
+    await click(byId('xReviewConfirm'));
+    const [back, go] = [byId('confirmCheckedBack') as HTMLButtonElement, byId('confirmCheckedGo') as HTMLButtonElement];
+    expect([back.disabled, go.disabled]).toEqual([false, false]);
+    // The page starts a read of its own (an upload landed) with the step open.
+    await rerender(d(page.Page, { adapter, reading: true }));
+    expect([back.disabled, go.disabled]).toEqual([true, true]);
+    await click(go);
+    await click(back);
+    await settle();
+    expect(server.presses).toHaveLength(0);
+    expect(query('confirmCheckedStep')).not.toBeNull();
+    await rerender(d(page.Page, { adapter, reading: false }));
+    expect([back.disabled, go.disabled]).toEqual([false, false]);
+  });
+
+  it('tells the page when a press begins and when it is over, its re-read and its question included', async () => {
+    const ask: IbAskWire = { day: IB_ASSUMED_DAY.day, kind: 'early-loss', dates: ['2026-12-09'] };
+    let answer!: (accept: PressAcceptWire | null) => void;
+    const adapter = stubAdapter({ strategy: 'ib', press: page.press, askAccept: () => new Promise((resolve) => { answer = resolve; }) });
+    await open([IB_ASSUMED_DAY], { adapter });
+    // Mounted, and not pressing.
+    expect(server.busy).toEqual([false]);
+    server.answers = [{ days: [dayResult(IB_ASSUMED_DAY.day, [IB_ASSUMED_DAY.key], 'not-run')], ask }];
+    server.groups = [{ ...IB_ASSUMED_DAY }];
+    await confirm();
+    // The question is open: the press is not over.
+    expect(server.busy).toEqual([false, true]);
+    await act(async () => answer(null));
+    await settle();
+    expect(server.busy).toEqual([false, true, false]);
+    // A read of the page's own is no press.
+    await act(() => server.reread());
+    expect(server.busy).toEqual([false, true, false]);
   });
 
   it('a refused Nothing filled shows its reason on its own box', async () => {

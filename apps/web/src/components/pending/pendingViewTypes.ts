@@ -103,7 +103,8 @@ export interface PressGroupWire {
   settle: { filled: number[] } | null;
   keep: string[];
 }
-export interface PressAcceptWire { day: string; acceptCycleEnd?: true | string; acceptEarlyLoss?: boolean; rebookLater?: boolean }
+/** What the owner accepted for one day (IB). `acceptCycleEnd` is the token of the cycle-end ask: the server reads nothing else as an acceptance. */
+export interface PressAcceptWire { day: string; acceptCycleEnd?: string; acceptEarlyLoss?: boolean; rebookLater?: boolean }
 export interface PressBodyWire { groups: PressGroupWire[]; accept?: PressAcceptWire | null }
 
 export interface RefusedKeyWire { key: string; error: string; by?: string; on?: string; closedOn?: string }

@@ -28,9 +28,9 @@ Under `apps/web/src/components/ib/` unless a path is given; the rule column link
 | `IbAssumedDialog.tsx`, `IbAssumedLine.tsx`, `IbAssumedOrders.tsx` | "Edit and book", its lines and its orders with their marks | [settles.md](settles.md#edit-and-book), [the dialog's orders](web-pending.md#edit-and-book-lists-every-order-of-the-day), [a fill's place](settles.md#how-each-path-sets-a-fills-place) |
 | `IbAssumedDayTable.tsx` | An assumed day's orders with their outcomes (also a sim day) | [Words of a price seen in a candle](web.md#words-of-a-price-seen-in-a-candle) |
 | `IbSettleUndo.tsx` | The last settle and its Undo | [settles.md](settles.md#the-undo-on-the-web) |
-| `IbPendingRows.tsx`, `ibPendingRowText.ts` | The waiting rows by day and what a confirm does | [The Pending tab says what a confirm does](web-pending.md#the-pending-tab-says-what-a-confirm-does) |
-| `IbPendingRowTable.tsx`, `IbPendingRowDialog.tsx` | A day's waiting rows; the edit dialog | [A waiting row's cells](web-pending.md#a-waiting-rows-cells-and-its-edit-dialog) |
-| `useIbPendingActions.ts`, `IbConfirmAllSummary.tsx` | Confirm, reject, "Confirm all" and its summary | [Confirm on the web](web-pending.md#confirm-reject-and-confirm-all-on-the-web) |
+| `IbPendingReview.tsx`, `ibReviewAdapter.tsx` | The pending review of the tab: a group per day, IB's notes, links and group heads | [The view: a group per day](web-pending.md#the-view-a-group-per-day) |
+| `ibPendingRowText.ts`, `IbPendingRowDialog.tsx`, `useIbPendingActions.ts` | A waiting row's label words; the edit dialog; reject | [A waiting row's notes, links and edit dialog](web-pending.md#a-waiting-rows-notes-links-and-edit-dialog) |
+| `useIbAsk.tsx` | The asks of "Confirm checked": cycle end, early loss, the move of later fills | [The press, its words and its asks](web-pending.md#the-press-its-words-and-its-asks) |
 | `useKeepAsk.ts` (in `apps/web/src/components/pending/`, shared with VR) | The keep question's state | [vision-review.md](vision-review.md#the-keep-question-on-the-pending-tab) |
 | `IbCorrectionsPanel.tsx`, `IbCashDialog.tsx` | The Corrections tab; the cash adjustment | [The Corrections tab](web.md#the-corrections-tab), [cash corrections](writes.md#cash-corrections) |
 | `IbSplitDialog.tsx` | A split entered by hand, with the replace step | [split-owner.md](split-owner.md#replacing-an-earlier-answer) |

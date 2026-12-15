@@ -31,6 +31,8 @@ export async function pendingReviewPage() {
     reads: 0,
     /** How often the view said a press was over. */
     pressed: 0,
+    /** What the view said of its press, in order: true when one begins, false when it is over (and once when the view mounts). */
+    busy: [] as boolean[],
     /** The page's own re-read, as an edit or an upload starts one. */
     reread: async (): Promise<void> => {},
   };
@@ -58,12 +60,16 @@ export async function pendingReviewPage() {
       ...(runId in heads ? { head: heads[runId] } : {}),
       groups: groups.filter((g) => g.runId === runId),
     }));
-    return d(PendingReview, { runs, today: '2026-12-15', adapter, reread, reading: reading || busy, onPressed: () => { server.pressed += 1; } });
+    return d(PendingReview, {
+      runs, today: '2026-12-15', adapter, reread, reading: reading || busy,
+      onPressed: () => { server.pressed += 1; },
+      onBusyChange: (on) => { server.busy.push(on); },
+    });
   }
 
   /** Mounts the page over `groups`, with nothing pressed or read yet. */
   async function open(groups: ViewGroupWire[], props: PageProps): Promise<void> {
-    Object.assign(server, { groups, presses: [], answers: [], reads: 0, pressed: 0 });
+    Object.assign(server, { groups, presses: [], answers: [], reads: 0, pressed: 0, busy: [] });
     await kit.mount(d(Page, props));
   }
 

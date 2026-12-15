@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbAssumedDayDto, IbAssumedRowDto, IbPlanDto } from '../../api.ib.types';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
+import { ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { ibPlan } from '../../testing/ib';
 import { IB_DAY_FILLED, ibAssumedDetail } from '../../testing/ibAssumed';
@@ -55,7 +56,9 @@ describe('IbPendingPanel day whose close is not stored yet', () => {
 
   beforeEach(() => {
     changed = 0;
-    calls = installFetchStub([put, { url: '/pending', json: [] }]);
+    resetIbTab();
+    setIbTab([IB_DAY_FILLED]);
+    calls = installFetchStub([put, ...ibTabRoutes]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);

@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbEarlyDto, IbPlanDto } from '../../api.ib.types';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
+import { ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
 import { ibPlan } from '../../testing/ib';
 import { IB_DAY_FILLED, ibAssumedDetail } from '../../testing/ibAssumed';
 import { SEEN_1730, ibEarly } from '../../testing/ibEarly';
@@ -45,7 +46,9 @@ describe('IbPendingPanel early days', () => {
   const byId = (id: string) => container.querySelector(`[data-testid="${id}"]`);
 
   beforeEach(() => {
-    installFetchStub([{ url: '/pending', json: [] }]);
+    resetIbTab();
+    setIbTab([IB_DAY_FILLED]);
+    installFetchStub(ibTabRoutes);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -61,7 +64,7 @@ describe('IbPendingPanel early days', () => {
     await mount({ early: [ibEarly({ date: '2026-12-10' })] });
     expect(early()).toEqual([['ibEarlyPending-2026-12-10', EARLY_1000]]);
     const line = byId('ibEarlyPending-2026-12-10')!;
-    const firstDay = byId('ibAssumedDay-2026-12-07')!;
+    const firstDay = byId('ibReviewGroup-5-2026-12-07')!;
     expect(line.compareDocumentPosition(firstDay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -75,15 +78,6 @@ describe('IbPendingPanel early days', () => {
     expect(early()).toEqual([]);
     await mount({ early: [] });
     expect(early()).toEqual([]);
-  });
-
-  it('does not say that no day runs on assumed fills while an early take-profit is assumed', async () => {
-    const EMPTY = 'No day is running on assumed fills.';
-    await mount({ assumedDays: [], early: [ibEarly({ date: '2026-12-10' })] });
-    expect(early()).toHaveLength(1);
-    expect(container.textContent).not.toContain(EMPTY);
-    await mount({ assumedDays: [], early: [] });
-    expect(container.textContent).toContain(EMPTY);
   });
 
   it('words the not-counted-yet line with the take-profit when its day is such an early day', async () => {

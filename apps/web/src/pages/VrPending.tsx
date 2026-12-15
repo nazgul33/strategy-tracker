@@ -36,6 +36,8 @@ export function VrPendingPage() {
     refresh,
   );
   const [uploadOpen, setUploadOpen] = useState(false);
+  // A press of "Confirm checked" runs: an upload would read the view again under it, so the button waits.
+  const [pressing, setPressing] = useState(false);
   const mounted = useMounted();
 
   const name = (r: VrRunSummaryDto) => (
@@ -54,7 +56,7 @@ export function VrPendingPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">{t('navPending')}</h1>
-        <Button data-testid="uploadScreenshot" variant="secondary" onClick={() => setUploadOpen(true)}>
+        <Button data-testid="uploadScreenshot" variant="secondary" disabled={pressing} onClick={() => setUploadOpen(true)}>
           {t('upload.title')}
         </Button>
       </div>
@@ -79,6 +81,7 @@ export function VrPendingPage() {
               reading={reading}
               reads={reads}
               onChanged={() => {}}
+              onBusyChange={setPressing}
             />
           )}
         </Card>

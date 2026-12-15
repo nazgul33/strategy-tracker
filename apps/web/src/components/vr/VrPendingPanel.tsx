@@ -1,7 +1,8 @@
 // The VR waiting rows on the pending review (spec D28, D30, D31): each run's rows against its booked fills, ticked and booked by "Confirm
 // checked", with Edit and Reject on every row; under the view, each run's collapsible Rejected and Set aside lists. `VrPendingReview` is the
 // view of one run or of several (the VR Pending page); `VrPendingPanel` is the Pending tab of a run, which reads its own view.
-// A reject asks first whether to keep the screenshot (`useKeepAsk`). A re-read of the view, whatever started it, rests every box and button.
+// A reject asks first whether to keep the screenshot (`useKeepAsk`). A re-read of the view, whatever started it, rests every box and button,
+// and a press of "Confirm checked" rests the lists too until it is over.
 import { useState, type ReactNode } from 'react';
 import { vrApi } from '../../api.vr';
 import { errorText } from '../../errortext';
@@ -45,11 +46,15 @@ export interface VrPendingReviewProps {
   reads: number;
   /** A row was decided or a press is over: the page's other figures are old. */
   onChanged: () => void;
+  /** A press of "Confirm checked" begins (true) and is over (false): the page's own buttons rest in between. */
+  onBusyChange?: (busy: boolean) => void;
 }
 
-export function VrPendingReview({ runs, today, error, read, reading, reads, onChanged }: VrPendingReviewProps) {
+export function VrPendingReview({ runs, today, error, read, reading, reads, onChanged, onBusyChange }: VrPendingReviewProps) {
   const t = useT();
   const [editing, setEditing] = useState<VrReviewRow | null>(null);
+  // A press of the view runs, its re-reads included: the lists rest, as the view rests while one of their rows is acted on.
+  const [pressing, setPressing] = useState(false);
   const { busy, acting, panelError, clearNotes, reject, restore, bringBack, settle } = useVrPendingActions(read, onChanged);
   const { keepAsk, asking, ask, closeAsk, choose } = useKeepAsk<VrReviewRow>(acting, (row, _action, keepImage) => reject(row, keepImage));
   const runOf = (runId: number) => runs.find((run) => run.runId === runId);
@@ -64,7 +69,8 @@ export function VrPendingReview({ runs, today, error, read, reading, reads, onCh
   });
 
   const failed = error !== undefined;
-  const blocked = busy !== null || reading;
+  const acted = busy !== null || reading;
+  const blocked = acted || pressing;
   // A waiting or rejected row's id is positive; a set-aside read's busy key is its negative.
   const busyRow = typeof busy === 'number' && busy > 0 ? busy : null;
   const busyRead = typeof busy === 'number' && busy < 0 ? -busy : null;
@@ -88,10 +94,14 @@ export function VrPendingReview({ runs, today, error, read, reading, reads, onCh
         today={today}
         adapter={adapter}
         reread={read}
-        reading={blocked || failed}
+        reading={acted || failed}
         onPressed={() => {
           clearNotes();
           onChanged();
+        }}
+        onBusyChange={(on) => {
+          setPressing(on);
+          onBusyChange?.(on);
         }}
       />
       {runs.map((run) => {

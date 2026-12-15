@@ -43,6 +43,8 @@ export interface PendingReviewProps {
   reading: boolean;
   /** A press is over, with its re-reads and questions: the page's other panels may show old figures. */
   onPressed?: () => void;
+  /** A press begins (true) and is over (false), its re-reads and questions included: the page's own buttons rest in between. */
+  onBusyChange?: (busy: boolean) => void;
 }
 
 /** The ticks and picks, and the groups they were last carried over to (`sig`: their runs, keys and versions). */
@@ -53,7 +55,7 @@ interface Flow { asks: { runId: number; ask: IbAskWire }[]; seen: ReadonlyMap<st
 
 const signature = (groups: readonly ViewGroupWire[]): string => groups.map((g) => `${g.runId}:${g.key}:${g.version}`).join('|');
 
-export function PendingReview({ runs, adapter, reread, reading, onPressed }: PendingReviewProps) {
+export function PendingReview({ runs, adapter, reread, reading, onPressed, onBusyChange }: PendingReviewProps) {
   const t = useT();
   const { lang } = useLang();
   const narrow = useNarrow();
@@ -77,12 +79,18 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed }: Pen
   const [working, setWorking] = useState(false);
   // Whether the last press was made on a page of several runs: its result then names each run, even one that has left the view since.
   const [resultNamed, setResultNamed] = useState(false);
-  const pressing = useRef(false);
+  const inPress = useRef(false);
   const latest = useRef({ shown, on, picks });
   latest.current = { shown, on, picks };
 
   const p = adapter.testIdPrefix;
-  const busy = reading || working || confirm.busy;
+  const pressing = working || confirm.busy;
+  const busy = reading || pressing;
+  useEffect(() => {
+    onBusyChange?.(pressing);
+    // Told when the press starts or ends, not on every render of the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pressing]);
   const severalRuns = runs.some((run) => run.head !== undefined);
   const nameOfRun = (runId: number): string => runName(t, adapter.strategy, runId);
   const nameOf = (g: ViewGroupWire): string => groupName(t, lang, g, adapter.ticker?.(g) ?? null, severalRuns ? nameOfRun(g.runId) : null);
@@ -114,8 +122,8 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed }: Pen
   };
 
   const go = async () => {
-    if (pressing.current) return;
-    pressing.current = true;
+    if (inPress.current) return;
+    inPress.current = true;
     setWorking(true);
     setResultNamed(severalRuns);
     const answers = await confirm.press(pressBodies(shown, on, picks, keeps));
@@ -127,7 +135,7 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed }: Pen
   const answer = async ({ asks, seen }: Flow) => {
     const [next, ...waiting] = asks;
     if (next === undefined) {
-      pressing.current = false;
+      inPress.current = false;
       setFlow(null);
       setWorking(false);
       onPressed?.();
@@ -138,11 +146,13 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed }: Pen
     // question fails counts as the owner backing out: nothing is sent.
     const asked = sendable().some((g) => g.day === next.ask.day) ? adapter.askAccept?.(next.ask) : undefined;
     const accept = asked === undefined ? null : await asked.catch(() => null);
-    if (accept === null || accept === undefined) {
+    const groups = sendable();
+    // The owner backed out; or, while the question was open, another read made the asking day read differently or took it away: nothing is
+    // sent, and the ticks stay as that read left them.
+    if (accept === null || accept === undefined || !groups.some((g) => g.day === next.ask.day)) {
       setFlow({ asks: waiting, seen });
       return;
     }
-    const groups = sendable();
     const answers = await confirm.press(pressBodies(groups, latest.current.on, latest.current.picks, keeps, accept), true);
     await land(answers, groups, seen, waiting, true);
   };
@@ -239,7 +249,7 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed }: Pen
           }
           onConfirm={() => void go()}
           onBack={() => setStep(false)}
-          busy={confirm.busy}
+          busy={busy}
           nameOf={nameOf}
         />
       )}

@@ -6,7 +6,7 @@ import type { RunStatus } from '../api';
 import { elementByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { IB_DETAIL, IB_RUN, ibDetail } from '../testing/ib';
-import { IB_LABEL_COUNTS, NO_LABELS } from '../testing/ibPending';
+import { IB_LABEL_COUNTS, NO_LABELS, ibViewOf } from '../testing/ibPending';
 import { countGets, imageFile, pickFiles, stubUploads } from '../testing/upload';
 import type { UploadAnswer } from '../testing/upload';
 
@@ -61,6 +61,7 @@ describe('IbRunPage upload button', () => {
     installFetchStub([
       { url: '/notifications', json: [] },
       { url: '/cycles', json: [] },
+      { url: '/pending/view', json: ibViewOf([]) },
       { url: '/pending', json: [] },
       { url: '/fills', json: [] },
       { url: '/corrections', json: [] },
@@ -134,12 +135,14 @@ describe('IbRunPage upload button', () => {
     await mount([IB_WAITING]);
     await upload();
     const gets = countGets('/api/ib/runs/5');
-    const listGets = countGets('/api/ib/runs/5/pending');
+    const tabGets = countGets('/api/ib/runs/5/pending');
+    const viewGets = countGets('/api/ib/runs/5/pending/view');
     detailBody = ibDetail({ waitingCount: 2 });
     await click('uploadGoToPending');
-    // The run is read once, and the tab it opens reads the waiting rows once.
-    expect(gets() - listGets()).toBe(1);
-    expect(listGets()).toBe(1);
+    // The run is read once, and the tab it opens reads its view once, with the list of the waiting rows beside it.
+    expect(gets() - tabGets()).toBe(1);
+    expect(viewGets()).toBe(1);
+    expect(tabGets()).toBe(2);
     expect(tabButton('pending').className).toContain('bg-primary');
     expect(tabButton('pending').textContent).toBe('Pending 2');
     expect(elementByTestId('ibPendingPanel')).not.toBeNull();

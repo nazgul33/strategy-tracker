@@ -108,6 +108,11 @@ export async function pendingReviewKit() {
     return container;
   }
 
+  /** Draws `element` on the root `mount` made: the same tree with other props. */
+  async function rerender(element: ReactElement): Promise<void> {
+    await act(async () => root!.render(element));
+  }
+
   function unmount(): void {
     if (root !== null) act(() => root!.unmount());
     container?.remove();
@@ -129,5 +134,5 @@ export async function pendingReviewKit() {
   /** The text an element is labelled by. */
   const labelledBy = (el: Element): string => document.getElementById(el.getAttribute('aria-labelledby') ?? '')?.textContent ?? '';
 
-  return { React, act, d, Host, stubAdapter, mount, unmount, query, byId, box, click, describedBy, labelledBy };
+  return { React, act, d, Host, stubAdapter, mount, rerender, unmount, query, byId, box, click, describedBy, labelledBy };
 }

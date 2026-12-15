@@ -1,6 +1,6 @@
 // The confirm step of "Confirm checked" (spec D23, D29): per group, what the press books, deletes, replaces, applies, settles and clears, the
 // lines that would book an order twice, and a keep box for each ticked edited row whose screenshot can still be kept. "Confirm" sends; "Back"
-// and Escape return to the view. Nothing closes the step while the request runs.
+// and Escape return to the view. Nothing closes the step while the request runs or the view is read again.
 import { useLang, useT } from '../../i18n';
 import { Button, Modal } from '../ui';
 import { stepIsEmpty, stepLists } from './pendingOutcome';
@@ -16,7 +16,7 @@ export interface ConfirmCheckedDialogProps {
   onKeep: (id: TickId, keep: boolean) => void;
   onConfirm: () => void;
   onBack: () => void;
-  /** The request runs. */
+  /** The request runs, or the view is being read again: nothing can be pressed. */
   busy: boolean;
   /** A group as a sentence names it; absent, its side and day. */
   nameOf?: (g: ViewGroupWire) => string;

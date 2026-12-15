@@ -6,7 +6,7 @@ import type { IbLastSettleDto } from '../../api.ib.settle.types';
 import { installFetchStub, restoreFetch, type FetchCalls } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
 import { IB_DAY_FILLED, IB_SETTLE_RESULT, ibAssumedDetail } from '../../testing/ibAssumed';
-import { CONFIRM_ALL_QUIET, IB_PENDING_BY_LABEL } from '../../testing/ibPending';
+import { IB_PENDING_BY_LABEL, ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -33,9 +33,10 @@ afterAll(() => {
 const LAST: IbLastSettleDto = { id: 12, how: 'manual', days: ['2026-12-06'], fills: 1, at: '2026-12-09T14:35:00.000Z', undoable: true, blockedBy: null };
 const del = { method: 'DELETE' as const, url: '/api/ib/runs/5/settles/12', status: 200, json: { days: ['2026-12-06'], fills: 1, resent: false } as unknown };
 const del13 = { method: 'DELETE' as const, url: '/api/ib/runs/5/settles/13', status: 200, json: { days: ['2026-12-09'], fills: 2, resent: false } as unknown };
-const confirmAll = { method: 'POST' as const, url: '/pending/confirm-all', status: 200, json: { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, ...CONFIRM_ALL_QUIET, resent: false } as unknown };
 const settle = { method: 'POST' as const, url: '/api/ib/runs/5/assumed', status: 200, json: IB_SETTLE_RESULT as unknown };
-const confirm = { method: 'POST' as const, url: '/confirm', status: 201, json: { fillId: 50, resent: false } as unknown };
+// Row 41's screenshot is gone, so a reject of it asks nothing.
+const ROW = { ...IB_PENDING_BY_LABEL['as-expected'], hasImage: false };
+const L41 = 'ibReviewBox-2026-12-07#L41';
 
 describe('IbPendingPanel Undo', () => {
   let container: HTMLDivElement;
@@ -71,7 +72,9 @@ describe('IbPendingPanel Undo', () => {
     del.json = { days: ['2026-12-06'], fills: 1, resent: false };
     changed = 0;
     afterRead = undefined;
-    calls = installFetchStub([del, del13, confirmAll, confirm, settle, { url: '/pending', json: [IB_PENDING_BY_LABEL['as-expected']] }]);
+    resetIbTab();
+    setIbTab([IB_DAY_FILLED], [ROW]);
+    calls = installFetchStub([del, del13, settle, ...ibTabRoutes]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -84,10 +87,10 @@ describe('IbPendingPanel Undo', () => {
     localStorage.removeItem('st-lang');
   });
 
-  it('shows the line above the days when the run has a settle record, and nothing otherwise', async () => {
+  it('shows the line above the view when the run has a settle record, and nothing otherwise', async () => {
     await mount(LAST);
     expect(byId('ibSettleUndoLine')).not.toBeNull();
-    expect(byId('ibSettleUndoLine')!.compareDocumentPosition(byId('ibAssumedDay-2026-12-07')!) & 4).toBe(4);
+    expect(byId('ibSettleUndoLine')!.compareDocumentPosition(byId('ibReviewGroup-5-2026-12-07')!) & 4).toBe(4);
     act(() => root.unmount());
     root = createRoot(container);
     await mount(null);
@@ -110,7 +113,7 @@ describe('IbPendingPanel Undo', () => {
     ]);
   });
 
-  it('while the Undo runs, no settle, row action or Confirm all can start', async () => {
+  it('while the Undo runs, no settle, row action or press of "Confirm checked" can start', async () => {
     await mount(LAST);
     const hold = holdNext('DELETE', '/settles/');
     await h.clickId('ibSettleUndoButton');
@@ -118,20 +121,20 @@ describe('IbPendingPanel Undo', () => {
     await h.flush();
     expect(button('ibFilledAsAssumed').disabled).toBe(true);
     expect(button('ibEditAndBook-2026-12-07').disabled).toBe(true);
-    expect(button('ibPendingConfirm-41').disabled).toBe(true);
-    expect(button('ibPendingEdit-41').disabled).toBe(true);
-    expect(button('ibPendingReject-41').disabled).toBe(true);
-    expect(button('ibPendingConfirmAll').disabled).toBe(true);
+    expect(button(L41).disabled).toBe(true);
+    expect(button('ibReviewConfirm').disabled).toBe(true);
+    // The view rests a row's links through the fieldset around them.
+    expect(button('ibPendingEdit-41').closest('fieldset')!.disabled).toBe(true);
     await act(async () => hold.release());
     await h.flush();
     expect(button('ibFilledAsAssumed').disabled).toBe(false);
-    expect(button('ibPendingConfirmAll').disabled).toBe(false);
+    expect(button('ibReviewConfirm').disabled).toBe(false);
   });
 
   it('while a row action runs, the Undo cannot start', async () => {
     await mount(LAST);
-    const hold = holdNext('POST', '/confirm');
-    await act(async () => button('ibPendingConfirm-41').click());
+    const hold = holdNext('POST', '/reject');
+    await act(async () => button('ibPendingReject-41').click());
     await h.flush();
     expect(button('ibSettleUndoButton').disabled).toBe(true);
     await act(async () => hold.release());
@@ -201,14 +204,16 @@ describe('IbPendingPanel Undo', () => {
     await mount(LAST);
     await undo();
     expect(byId('ibUndoDone')).not.toBeNull();
-    await h.clickId('ibPendingConfirm-41');
+    await h.clickId('ibReviewConfirm');
+    await h.clickId('confirmCheckedGo');
+    await h.settle();
     expect(byId('ibUndoDone')).toBeNull();
 
     del.status = 409;
     del.json = { error: 'ib-settle-not-latest' };
     await undo();
     expect(errorNote()).not.toBeNull();
-    await h.clickId('ibPendingConfirmAll');
+    await h.clickId('ibPendingReject-41');
     expect(errorNote()).toBeNull();
 
     await undo();

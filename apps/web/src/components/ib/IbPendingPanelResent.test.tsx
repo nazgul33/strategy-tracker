@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { IbAssumedDayDto } from '../../api.ib.types';
 import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
+import { ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
 import { IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_SETTLE_RESULT, ibAssumedDetail } from '../../testing/ibAssumed';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
@@ -40,6 +41,7 @@ describe('IbPendingPanel after a settle', () => {
 
   const mountDays = async (days: IbAssumedDayDto[]) => {
     const detail = ibAssumedDetail(days);
+    setIbTab(days);
     await act(async () => root.render(d(LangProvider, null, d(IbPendingPanel, { runId: 5, detail, onChanged: () => (changed += 1) }))));
     await h.flush();
   };
@@ -54,7 +56,8 @@ describe('IbPendingPanel after a settle', () => {
     put.status = 201;
     put.json = { ids: [31], resent: false };
     changed = 0;
-    installFetchStub([put, post]);
+    resetIbTab();
+    installFetchStub([put, post, ...ibTabRoutes]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);

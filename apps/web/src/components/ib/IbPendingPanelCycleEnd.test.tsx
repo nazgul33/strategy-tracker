@@ -4,6 +4,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
+import { ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { IB_DAY_FILLED, IB_DAY_QUIET, IB_SETTLE_RESULT, ibAssumedDetail } from '../../testing/ibAssumed';
 import { CYCLE_END_BLOCKED_BODY, CYCLE_END_BLOCKED_TEXT, CYCLE_END_TEXT, CYCLE_ENDS_BODY } from '../../testing/ibCycleEnd';
@@ -48,7 +49,9 @@ describe('IbPendingPanel cycle end', () => {
     post.status = 409;
     post.json = CYCLE_ENDS_BODY;
     changed = 0;
-    calls = installFetchStub([post]);
+    resetIbTab();
+    setIbTab([IB_DAY_FILLED, IB_DAY_QUIET]);
+    calls = installFetchStub([post, ...ibTabRoutes]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);

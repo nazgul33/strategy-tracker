@@ -4,7 +4,9 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { lookup } from '../../i18n/catalog';
 import { IB_CYCLE, IB_RUN } from '../../testing/ib';
+import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { IB_DAY_FILLED, ibAssumedDetail } from '../../testing/ibAssumed';
+import { ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -41,6 +43,9 @@ describe('IbPendingPanel: from which day a run assumes', () => {
 
   beforeEach(() => {
     localStorage.removeItem('st-lang');
+    resetIbTab();
+    setIbTab([IB_DAY_FILLED]);
+    installFetchStub(ibTabRoutes);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -49,6 +54,7 @@ describe('IbPendingPanel: from which day a run assumes', () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    restoreFetch();
     localStorage.removeItem('st-lang');
   });
 
