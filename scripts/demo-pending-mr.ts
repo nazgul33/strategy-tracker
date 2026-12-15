@@ -9,7 +9,8 @@
  *            0.00   a row whose price was not read (`new`, greyed `missing` until the owner edits it; written by SQL, no route makes one)
  *            47.00  the older fill of a two-fill bucket that no row shows (`booked-only`, greyed `not-last`)
  *          and a sell of 1 share that three held buckets could take (`needs-bucket`)
- *   DEMON  a buy on `P(2)` into an empty bucket and a sell on `P(1)` that only that buy's bucket can take: the page cannot offer it that bucket
+ *   DEMON  a typed bucket of 3 shares, a buy of 5 on `P(2)` into an empty bucket and a sell of 3 on `P(1)`: the page offers the sell the typed bucket only; once the
+ *          buy is booked two buckets fit, so the first press books the buy and refuses the sell `choose-bucket`, and a second press with a picked bucket books it
  * The checks read the pending view (`GET /api/pending/view`).
  */
 import { check, describeGroup, kindsText, storyImage, upload, type Demo, type Made, type WireGroup, type WireLine } from './demo-pending-kit'
@@ -100,14 +101,14 @@ export async function storyMr(d: Demo): Promise<Made[]> {
   check(outcome(shot3).pending === 1, `${TICKER}: the sell row waits: ${JSON.stringify(shot3[0]?.outcome)}`)
 
   // ---- DEMON --------------------------------------------------------------------------------------------------------------------------
-  const n = await createRun('DEMON: a sell for a bucket the buy makes', OTHER)
+  const n = await createRun('DEMON: a sell two buckets fit after the buy', OTHER)
   await typed(n, 3, 1900, d.P(3), 0)
-  const shotN = await upload(d, n, await storyImage('DEMON: a buy and a sell', [buy({ ticker: OTHER, shares: 5, cents: 2000, time: '10:20:00', day: buyDay }), sell(OTHER, 4, 2100, sellDay)]))
+  const shotN = await upload(d, n, await storyImage('DEMON: a buy and a sell', [buy({ ticker: OTHER, shares: 5, cents: 2000, time: '10:20:00', day: buyDay }), sell(OTHER, 3, 2100, sellDay)]))
   check(outcome(shotN).pending === 2, `${OTHER}: the buy and the sell wait: ${JSON.stringify(shotN[0]?.outcome)}`)
 
   return [
     { id: m, name: 'DEMOM: seven lines and a sell', ticker: TICKER, label: 'MR M', look: `Pending page: ${buyDay} buys (update 2, same 1, differs 1, booked only 1, new 2; 2 screenshots; one row greyed missing, one fill greyed not-last, one fill ticking only with its row) and ${sellDay} sells (needs a bucket)` },
-    { id: n, name: 'DEMON: a sell for a bucket the buy makes', ticker: OTHER, label: 'MR N', look: `Pending page: a ${buyDay} buy into an empty bucket and a ${sellDay} sell that only that bucket can take (one press books both days, the buy's day first)` },
+    { id: n, name: 'DEMON: a sell two buckets fit after the buy', ticker: OTHER, label: 'MR N', look: `Pending page: a ${buyDay} buy into an empty bucket and a ${sellDay} sell of 3 shares that the typed bucket fits now and the new bucket will fit too: the first press books the buy and refuses the sell choose-bucket, then pick a bucket and press again` },
   ]
 }
 
@@ -171,6 +172,6 @@ export async function verifyMr(d: Demo, made: Made[]): Promise<void> {
   const nBuy = groupOf(other, buyDay, 'buy').lines[0]!.left!
   check(nBuy.pick!.empty.length === 9 && nBuy.disabled === null, `${OTHER}: the buy starts an empty bucket (9 of 10 are empty)`)
   const nSell = groupOf(other, sellDay, 'sell').lines[0]!.left!
-  check(!nSell.tags.some((t) => t.t === 'needs-bucket') && !nSell.pick!.needsBucket && nSell.pick!.held.every((h) => h.shares < 4) && nSell.disabled === null,
-    `${OTHER}: the 4-share sell has no bucket to be offered (the held one has 3 shares); the buy's bucket will hold 5 once ${buyDay} is pressed`)
+  check(!nSell.tags.some((t) => t.t === 'needs-bucket') && !nSell.pick!.needsBucket && nSell.pick!.held.length === 1 && nSell.pick!.held[0]!.shares === 3 && nSell.disabled === null,
+    `${OTHER}: the 3-share sell shows no needs-bucket and is offered one bucket, the typed one of 3 shares; the buy's bucket of 5 will fit it too once ${buyDay} is booked, so the first press refuses it choose-bucket`)
 }

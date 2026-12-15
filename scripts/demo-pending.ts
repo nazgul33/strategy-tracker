@@ -10,7 +10,7 @@
  *   DEMOK, DEMOL  Infinite Buying: a flagged day, an assumed day, a day of screenshot rows and a day nothing filled on (DEMOK); the cycle-end and
  *                 early-loss asks of a press (DEMOL)
  *   DEMOM, DEMON  Mean reversion: a buy day of seven lines from two screenshots (two corrections, a same, a differs, a booked-only fill, a new row, a row with
- *                 no price read) and a sell that needs a bucket (DEMOM); a buy and a sell that only that buy's bucket can take (DEMON)
+ *                 no price read) and a sell that needs a bucket (DEMOM); a buy and a sell that two buckets can take once the buy is booked: two presses (DEMON)
  * `--at 2026-12-11T10:00:00-05:00` builds as of that instant. The days are the order day of the instant and the trading days before it.
  * To try it: bun --no-env-file scripts/demo-pending-serve.ts [database] [--port <n>] (builds the web app, starts the fake vision endpoint and the server).
  */
