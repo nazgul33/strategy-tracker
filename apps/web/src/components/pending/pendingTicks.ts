@@ -1,5 +1,5 @@
 // The tick model of the pending review (spec D13 to D15): which boxes each button ticks, the toggles' states, the links between boxes and the
-// carry-over of ticks after a re-read. Pure: no React, no I/O. The press body built from the ticks is in `pendingPress.ts`.
+// carry-over of ticks after a re-read, and the press bodies built from the ticks. Pure: no React, no I/O.
 import type { PressBodyWire, PressGroupWire, TakeTickWire, ViewGroupWire, ViewLineWire, ViewSideWire } from './pendingViewTypes';
 
 /** `${group.key}#${sideKey}`; the "Nothing filled" box of an IB assumed day: `${group.key}#N`. */
@@ -114,11 +114,21 @@ export function pressToggle(groups: readonly ViewGroupWire[], on: ReadonlySet<Ti
   return next;
 }
 
-/** "Match screenshots": every category on; boxes outside the categories stay as they were. */
+/**
+ * "Match screenshots": every category on; boxes outside the categories stay as they were. "Nothing filled" is not ticked in a group with an order
+ * ticked (it would untick that order, hand tick included).
+ */
 export function matchScreenshots(groups: readonly ViewGroupWire[], on: ReadonlySet<TickId>, scope?: Scope): Set<TickId> {
   const next = new Set(on);
   const ix = indexOf(groups);
-  for (const cat of CATEGORIES) for (const id of categoryBoxes(groups, cat, scope)) put(ix, next, id, true);
+  const orderTicked = (g: ViewGroupWire): boolean => g.lines.some((l) => l.left !== null && isAssumedKey(l.left.key) && next.has(tickId(g, l.left.key)));
+  for (const cat of CATEGORIES) {
+    for (const id of categoryBoxes(groups, cat, scope)) {
+      const box = ix.get(id);
+      if (box?.place === 'nothing' && orderTicked(box.g)) continue;
+      put(ix, next, id, true);
+    }
+  }
   return next;
 }
 
@@ -167,10 +177,11 @@ export function carryOver(
 /**
  * The press bodies (D19), one per run in ascending run id. A group goes in when it has a tick or a `same` line (an assumed day: a tick). An assumed
  * day sends `settle: { filled: [indexes] }` for its ticked orders, or `{ filled: [] }` for "Nothing filled". A bucket pick travels with a left key
- * that is booked on its own (a replace or an applied correction takes none); a keep travels only with a taken row.
+ * that is booked on its own (a replace or an applied correction takes none); a keep travels only with a taken row. `accept` is IB's: it goes only
+ * on a body whose groups are IB days (no side), because the server refuses it elsewhere.
  */
 export function pressBodies(
-  groups: readonly (ViewGroupWire & { runId: number })[],
+  groups: readonly ViewGroupWire[],
   on: ReadonlySet<TickId>,
   picks: ReadonlyMap<TickId, BucketPick>,
   keeps: ReadonlySet<TickId>,
@@ -203,5 +214,8 @@ export function pressBodies(
   }
   return [...byRun.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([runId, list]) => ({ runId, body: { groups: list, ...(accept !== undefined && accept !== null ? { accept } : {}) } }));
+    .map(([runId, list]) => ({
+      runId,
+      body: { groups: list, ...(accept !== undefined && accept !== null && list.every((g) => g.side === null) ? { accept } : {}) },
+    }));
 }

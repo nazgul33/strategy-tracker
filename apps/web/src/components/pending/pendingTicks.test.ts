@@ -65,6 +65,18 @@ describe('Match screenshots and Clear', () => {
     expect(matchScreenshots([O], new Set()).has(id(O, 'L5'))).toBe(false);
   });
 
+  test('Match screenshots does not tick Nothing filled where a hand-ticked order stands, so the order stays ticked', () => {
+    const G = withVersion(IB_NOTHING_DAY, IB_NOTHING_DAY.version);
+    const order = id(G, 'A0');
+    const kept = matchScreenshots([G], new Set([order]));
+    expect(sorted(kept)).toEqual([order]);
+    expect(sorted(matchScreenshots([G], new Set()))).toEqual([id(G, 'N')]);
+    const alsoOther = matchScreenshots([G, O], new Set([order]));
+    expect(alsoOther.has(order)).toBe(true);
+    expect(alsoOther.has(id(G, 'N'))).toBe(false);
+    expect(alsoOther.has(id(O, 'L3'))).toBe(true);
+  });
+
   test('Clear unticks every box, hand ticks included', () => {
     const on = matchScreenshots([O, IB_ASSUMED_DAY], ids(O, 'L5'));
     expect(on.size).toBeGreaterThan(5);
@@ -250,12 +262,19 @@ describe('pressBodies', () => {
     expect(group.keep).toEqual(['L3']);
   });
 
-  test('a null pick leaves its fields out, and the accept of the press goes on every body', () => {
+  test('a null pick leaves its fields out', () => {
     const picks = new Map<TickId, BucketPick>([[id(O, 'L3'), { bucketIdx: null, bucketIntent: null }]]);
-    const accept = { day: O.day, acceptEarlyLoss: true };
-    const bodies = pressBodies([O, IB_ASSUMED_DAY], new Set([id(O, 'L3'), id(IB_ASSUMED_DAY, 'A0')]), picks, new Set(), accept);
-    expect(bodies.map((b) => b.body.accept)).toEqual([accept, accept]);
-    expect(bodies[0]!.body.groups[0]!.take).toEqual([{ key: 'L3' }]);
+    const [body] = pressBodies([O], new Set([id(O, 'L3')]), picks, new Set());
+    expect(body!.body.groups[0]!.take).toEqual([{ key: 'L3' }]);
+  });
+
+  test('the accept of the press goes on an IB body only; a VR body has none', () => {
+    const accept = { day: IB_ASSUMED_DAY.day, acceptEarlyLoss: true };
+    const on = new Set([id(O, 'L3'), id(IB_ASSUMED_DAY, 'A0')]);
+    const bodies = pressBodies([O, IB_ASSUMED_DAY], on, new Map(), new Set(), accept);
+    expect(bodies.map((b) => [b.runId, b.body.accept])).toEqual([[5, undefined], [7, accept]]);
+    expect('accept' in bodies[0]!.body).toBe(false);
+    expect(pressBodies([IB_ASSUMED_DAY], on, new Map(), new Set(), null)[0]!.body).not.toHaveProperty('accept');
   });
 
   test('a ticked MR correction goes as a take with its fill as a delete', () => {
