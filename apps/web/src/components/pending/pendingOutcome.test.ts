@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { footerTotals, groupSummary, lineOutcome, nothingOutcome, type OutcomeKey } from './pendingOutcome';
+import { footerTotals, groupSummary, lineOutcome, nothingOutcome, stepIsEmpty, stepLists, type OutcomeKey } from './pendingOutcome';
 import { tickId, type TickId } from './pendingTicks';
 import type { ViewGroupWire, ViewLineWire } from './pendingViewTypes';
-import { groupWire, IB_ASSUMED_DAY, lineWire, MR_CORRECTION_DAY, myr, OWNER_EXAMPLE, sideWire } from '../../testing/pendingView';
+import { groupWire, IB_ASSUMED_DAY, IB_NOTHING_DAY, lineWire, MR_CORRECTION_DAY, myr, OWNER_EXAMPLE, sideWire } from '../../testing/pendingView';
 
 const left = (key = 'L1', over = {}) => sideWire(key, { price: myr('10.00'), ...over });
 const right = (key = 'R1', over = {}) => sideWire(key, { price: myr('10.00'), ...over });
@@ -129,5 +129,49 @@ describe('footerTotals', () => {
     const totals = footerTotals([OWNER_EXAMPLE, MR_CORRECTION_DAY, IB_ASSUMED_DAY], new Set([...ids(OWNER_EXAMPLE, 'L3'), ...ids(MR_CORRECTION_DAY, 'C7', 'R10'), ...ids(IB_ASSUMED_DAY, 'N')]));
     expect(totals).toMatchObject({ book: 2, delete: 1, ticked: 4, twice: 0 });
     expect(totals.staysWaiting).toBe(3 + 1);
+  });
+});
+
+describe('stepLists', () => {
+  const keys = (sides: ({ key: string } | null)[]): string[] => sides.map((s) => s!.key);
+
+  test('sorts the ticked lines into books, deletes, replaces and applies, and counts the same rows that are cleared', () => {
+    const G = OWNER_EXAMPLE;
+    const s = stepLists(G, ids(G, 'L3', 'L2', 'R4', 'R2', 'L1'));
+    expect(keys(s.books.map((l) => l.left))).toEqual(['L1', 'L3']);
+    expect(keys(s.deletes.map((l) => l.right))).toEqual(['R2']);
+    expect(keys(s.replaces.map((l) => l.left))).toEqual(['L2']);
+    expect(s).toMatchObject({ applies: [], settles: [], notFilled: [], nothing: false, clears: 1, twice: [] });
+    // An update booked without its delete books twice; a differs line booked alone does not.
+    expect(keys(stepLists(G, ids(G, 'L2', 'L1')).twice.map((l) => l.left))).toEqual(['L2']);
+    const M = MR_CORRECTION_DAY;
+    const mr = stepLists(M, ids(M, 'C7', 'R10', 'L12', 'R11'));
+    expect(keys(mr.applies.map((l) => l.left))).toEqual(['C7']);
+    expect(keys(mr.replaces.map((l) => l.left))).toEqual(['L12']);
+  });
+
+  test('an assumed day settles its ticked orders as filled and the others as not filled, or all of them with Nothing filled; with no tick it is left out', () => {
+    const D = IB_ASSUMED_DAY;
+    const some = stepLists(D, ids(D, 'A0'));
+    expect(keys(some.settles)).toEqual(['A0']);
+    expect(keys(some.notFilled)).toEqual(['A1', 'A2']);
+    expect(some.books).toEqual([]);
+    const none = stepLists(IB_NOTHING_DAY, ids(IB_NOTHING_DAY, 'N'));
+    expect(none.nothing).toBe(true);
+    expect(keys(none.notFilled)).toEqual(['A0', 'A1']);
+    expect(stepIsEmpty(none)).toBe(false);
+    const idle = stepLists(D, new Set());
+    expect(idle.notFilled).toEqual([]);
+    expect(stepIsEmpty(idle)).toBe(true);
+    // A group with only a same row still does something: the row is cleared.
+    expect(stepIsEmpty(stepLists(OWNER_EXAMPLE, new Set()))).toBe(false);
+  });
+
+  test('a keep is offered for a ticked row that was edited and whose screenshot is stored and not kept', () => {
+    const row = (key: string, over = {}) => lineWire('new', left(key, { edited: true, hasImage: true, ...over }), null);
+    const g = groupWire('2026-12-09:buy', 9, {
+      lines: [row('L1'), row('L2'), row('L3', { imageKept: true }), row('L4', { hasImage: false }), row('L5', { edited: false }), lineWire('update', left('C6', { edited: true, hasImage: true }), right('R6'))],
+    });
+    expect(keys(stepLists(g, ids(g, 'L1', 'L3', 'L4', 'L5', 'C6', 'R6')).keepable)).toEqual(['L1']);
   });
 });

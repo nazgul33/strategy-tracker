@@ -7,3 +7,6 @@ Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`. Plan: `docs
 - `rebookLater` is not offered on a day that also books or deletes other fills; the owner splits that day's work. (spec call 2)
 - A replace in place keeps the fill's bucket; a row that belongs in another bucket is booked left-only and the old fill deleted in a second press, or the fill moved with "Move fills".
 - Plan call P1: an MR waiting row stores no `date_read` (no schema change), so an MR row is undated when its read has no date (`capture_reads.filled_on` null) and its stored `filledOn` is still the New York date of its `createdAt`; an edit to another date makes it dated. MR's `missing` covers ticker, side, shares and price only.
+- Web: when the second press after an IB ask fails as a request (a 4xx or a failure in doubt), the result shows the failure's words in place of that run's days, so the days the first press wrote are no longer listed; the view itself is read again and is right. (task C5)
+- Web: the result of a press stays above the toolbar until the next press; it has no dismiss. (task C5)
+- Web: `PendingReview` takes the view's `today` but no shared rule reads it yet. (task C5)

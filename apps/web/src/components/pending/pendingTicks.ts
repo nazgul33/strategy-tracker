@@ -67,6 +67,11 @@ export function counts(groups: readonly ViewGroupWire[], scope?: Scope): Record<
   return Object.fromEntries(CATEGORIES.map((c) => [c, unitsOf(groups, c, scope).length])) as Record<Category, number>;
 }
 
+/** The lines of a category that are ticked as its button ticks them: the "{on} of {n}" a pressed button says. */
+export function tickedLines(groups: readonly ViewGroupWire[], on: ReadonlySet<TickId>, cat: Category, scope?: Scope): number {
+  return unitsOf(groups, cat, scope).filter((unit) => unit.every((id) => on.has(id))).length;
+}
+
 /** An order box of an assumed day is ticked: "Nothing filled" then stays as it is (a hand tick is not undone by a button). */
 function orderTicked(g: ViewGroupWire, on: ReadonlySet<TickId>): boolean {
   return g.lines.some((l) => l.left !== null && isAssumedKey(l.left.key) && on.has(tickId(g, l.left.key)));
@@ -160,6 +165,15 @@ export function openingTicks(groups: readonly ViewGroupWire[], scope?: Scope): S
   return next;
 }
 
+/** After a re-read, a group stays as the owner left it when it was shown before with the same version, or its day was refused. */
+function staysAsLeft(prev: { groups: readonly ViewGroupWire[]; refusedDays: ReadonlySet<string> }): (g: ViewGroupWire) => boolean {
+  const before = new Map(prev.groups.map((g) => [`${g.runId}:${g.key}`, g.version]));
+  return (g) => {
+    const old = before.get(`${g.runId}:${g.key}`);
+    return old !== undefined && (old === g.version || prev.refusedDays.has(`${g.runId}:${g.day}`));
+  };
+}
+
 /**
  * After a re-read (D14): a tick stays on a key still shown in a group whose version is unchanged, or whose day was refused (`refusedDays` holds
  * `${runId}:${day}`); a group that is new, or whose version changed, opens with New and Updates.
@@ -168,11 +182,10 @@ export function carryOver(
   prev: { groups: readonly ViewGroupWire[]; on: ReadonlySet<TickId>; refusedDays: ReadonlySet<string> },
   next: readonly ViewGroupWire[],
 ): Set<TickId> {
-  const before = new Map(prev.groups.map((g) => [`${g.runId}:${g.key}`, g]));
+  const stays = staysAsLeft(prev);
   const out = new Set<TickId>();
   for (const g of next) {
-    const old = before.get(`${g.runId}:${g.key}`);
-    if (old === undefined || (old.version !== g.version && !prev.refusedDays.has(`${g.runId}:${g.day}`))) {
+    if (!stays(g)) {
       for (const id of openingTicks([g])) out.add(id);
       continue;
     }
@@ -182,6 +195,27 @@ export function carryOver(
       if (right !== null && (right.notAlone === null || (left !== null && out.has(tickId(g, left.key))))) keep(tickId(g, right.key), right);
     }
     if (g.assumed !== null && prev.on.has(tickId(g, NOTHING_KEY))) out.add(tickId(g, NOTHING_KEY));
+  }
+  return out;
+}
+
+/**
+ * The bucket picks after a re-read: a pick stays where a tick would (`carryOver`), on a left row still shown and not greyed in a group that
+ * stays as the owner left it. A group that opens again loses its picks with its ticks, because its bucket choices may have changed.
+ */
+export function carryPicks(
+  prev: { groups: readonly ViewGroupWire[]; picks: ReadonlyMap<TickId, BucketPick>; refusedDays: ReadonlySet<string> },
+  next: readonly ViewGroupWire[],
+): Map<TickId, BucketPick> {
+  const stays = staysAsLeft(prev);
+  const out = new Map<TickId, BucketPick>();
+  for (const g of next) {
+    if (!stays(g)) continue;
+    for (const { left } of g.lines) {
+      if (left === null || left.disabled !== null) continue;
+      const pick = prev.picks.get(tickId(g, left.key));
+      if (pick !== undefined) out.set(tickId(g, left.key), pick);
+    }
   }
   return out;
 }

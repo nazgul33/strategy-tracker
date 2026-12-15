@@ -2,22 +2,18 @@
 // columns and their heads, its lines, the why notes of its pairing (D11) and IB's rows. Wide, the lines scroll sideways when the view is too
 // small for three columns; narrow, each line is a card.
 import { useId } from 'react';
-import { useLang, useT, type Lang } from '../../i18n';
+import { useLang, useT } from '../../i18n';
 import { Badge } from '../ui';
 import { ReviewNothing, ReviewReplaced } from './PendingReviewAssumed';
 import { LINE_GRID, LINE_RULE, PendingReviewLine } from './PendingReviewLine';
 import { ReviewHeads } from './PendingReviewSide';
-import { heldByName, kindKey, sideWord, whyText } from './pendingReviewText';
+import { groupDayWords, heldByName, kindKey, sideWord, whyText } from './pendingReviewText';
 import { ReviewToggle, type ReviewAction } from './PendingReviewToolbar';
 import { CATEGORIES, counts, NOTHING_KEY, tickId, toggleState, type BucketPick, type TickId } from './pendingTicks';
 import type { LineKind, RefusedKeyWire, ViewGroupWire } from './pendingViewTypes';
 import type { ReviewAdapter } from './reviewAdapter';
 
 const KIND_ORDER: readonly LineKind[] = ['same', 'update', 'differs', 'new', 'booked-only'];
-
-/** "Tue", in the page's language; a trade day has no zone. */
-const weekdayOf = (day: string, lang: Lang): string =>
-  new Intl.DateTimeFormat(lang === 'ko' ? 'ko-KR' : 'en-US', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
 
 export interface PendingReviewGroupProps {
   group: ViewGroupWire;
@@ -46,9 +42,7 @@ export function PendingReviewGroup({ group, on, onBox, picks, onPick, onGroupAct
   const gid = `${group.runId}-${group.key}`;
   const count = (key: string, n: number): string => (n === 1 ? t(`${key}One`) : t(key, { n }));
 
-  const ticker = adapter.ticker?.(group) ?? null;
-  const date = { weekday: weekdayOf(group.day, lang), date: group.day };
-  const head = ticker === null ? t('pendingView.group.headDay', date) : t('pendingView.group.head', { ticker, ...date });
+  const head = groupDayWords(t, lang, group, adapter.ticker?.(group) ?? null);
   const info =
     group.shots.length === 0
       ? null

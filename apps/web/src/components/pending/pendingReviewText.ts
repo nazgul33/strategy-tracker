@@ -2,6 +2,7 @@
 // greyed or hand only, and the figures two sides differ in. Pure: no React, no I/O.
 import type { Translate } from '../../errortext';
 import { centsUsd } from '../../format';
+import type { Lang } from '../../i18n';
 import type { OutcomeKey } from './pendingOutcome';
 import { readPriceUsd } from './pendingText';
 import { isAssumedKey, NOTHING_KEY, tickId, type TickId } from './pendingTicks';
@@ -74,10 +75,35 @@ export function sideReason(t: Translate, s: ViewSideWire, place: Place, leftOn: 
   return s.handOnly === null ? null : handOnlyText(t, s.handOnly, s);
 }
 
-const signedUsd = (myriadths: string): string => {
+/** A signed amount in myriadths as "+$0.05" or "−$0.05". */
+export const signedUsd = (myriadths: string | bigint): string => {
   const value = BigInt(myriadths);
   return `${value < 0n ? '−' : '+'}${readPriceUsd((value < 0n ? -value : value).toString())}`;
 };
+/** A change in a count as "+3", "−3" or "0". */
+export const signedCount = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+
+/** "Tue", in the page's language; a trade day has no zone. */
+export const weekdayOf = (day: string, lang: Lang): string =>
+  new Intl.DateTimeFormat(lang === 'ko' ? 'ko-KR' : 'en-US', { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${day}T00:00:00Z`));
+
+/** A group's day as its head words it: "TQQQ · Tue 2026-12-08", or "Tue 2026-12-08" on a page of one ticker. */
+export function groupDayWords(t: Translate, lang: Lang, g: ViewGroupWire, ticker: string | null): string {
+  const date = { weekday: weekdayOf(g.day, lang), date: g.day };
+  return ticker === null ? t('pendingView.group.headDay', date) : t('pendingView.group.head', { ticker, ...date });
+}
+
+/**
+ * A group as a sentence names it (the footer, the confirm step, the line under the toolbar): "Buy TQQQ · Tue 2026-12-08", "IB day Mon 2026-12-14".
+ * `run` goes in front on a page of several runs.
+ */
+export function groupName(t: Translate, lang: Lang, g: ViewGroupWire, ticker: string | null = null, run: string | null = null): string {
+  const name = `${g.side === null ? t('pendingView.ib.day') : sideWord(t, g.side)} ${groupDayWords(t, lang, g, ticker)}`;
+  return run === null ? name : `${run} · ${name}`;
+}
+
+/** A run in a sentence: "MR run #12". */
+export const runName = (t: Translate, strategy: string, runId: number): string => t('pendingView.run.name', { strategy: strategy.toUpperCase(), id: runId });
 
 /** The short note beside a line's kind (D16): what differs between its sides, or what the close says of an assumed order (D8). */
 export function noteText(t: Translate, line: ViewLineWire): string | null {

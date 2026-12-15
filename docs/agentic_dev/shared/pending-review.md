@@ -1,6 +1,6 @@
 # Shared: The pending review view and the press
 Scope: the one view of waiting screenshot rows against booked fills that MR, VR and IB share (groups, lines, pairing, kinds, greyed and hand-only boxes, the version) and the press ("Confirm checked") that writes a body of ticks day by day: the body, the stale check, the answer and the naming of a refused line.
-Read with: [pending-web.md](pending-web.md), [vision-review.md](vision-review.md), [runs-and-locks.md](runs-and-locks.md), [IB cycle-end accepts](../strategies/ib/writes-ends.md).
+Read with: [pending-review-web.md](pending-review-web.md) (the web side), [pending-web.md](pending-web.md), [vision-review.md](vision-review.md), [runs-and-locks.md](runs-and-locks.md), [IB cycle-end accepts](../strategies/ib/writes-ends.md).
 Main code: `packages/core/src/pending-pairing.ts`, `apps/server/src/domain/pending-view.ts`, `apps/server/src/domain/pending-press.ts`
 
 The spec (D numbers below) is `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`. The server builds each group, so the page never decides what pairs with what; a strategy's view builder feeds `linesOf` with its items and sets the rest of its fields itself.

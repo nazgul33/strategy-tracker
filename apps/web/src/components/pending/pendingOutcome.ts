@@ -83,6 +83,55 @@ export function groupSummary(g: ViewGroupWire, on: ReadonlySet<TickId>): GroupSu
   };
 }
 
+/** What the confirm step lists for one group (D23, D29). A replace and an applied correction are lines with both boxes ticked. */
+export interface StepLists {
+  books: ViewLineWire[];
+  deletes: ViewLineWire[];
+  replaces: ViewLineWire[];
+  /** MR: a correction with both boxes ticked. */
+  applies: ViewLineWire[];
+  /** IB assumed day: the ticked orders, and the orders the settle writes as not filled. */
+  settles: ViewSideWire[];
+  notFilled: ViewSideWire[];
+  nothing: boolean;
+  /** The `same` rows that leave the list. */
+  clears: number;
+  /** The `update` lines booked without their fill deleted. */
+  twice: ViewLineWire[];
+  /** The ticked rows whose screenshot may be kept: edited, with a stored image that is not kept yet. */
+  keepable: ViewSideWire[];
+}
+
+export function stepLists(g: ViewGroupWire, on: ReadonlySet<TickId>): StepLists {
+  const out: StepLists = { books: [], deletes: [], replaces: [], applies: [], settles: [], notFilled: [], nothing: false, clears: 0, twice: [], keepable: [] };
+  const unticked: ViewSideWire[] = [];
+  for (const line of g.lines) {
+    const { kind, left, right } = line;
+    const l = left !== null && on.has(tickId(g, left.key));
+    const r = right !== null && on.has(tickId(g, right.key));
+    if (left !== null && isAssumedKey(left.key)) {
+      (l ? out.settles : unticked).push(left);
+      continue;
+    }
+    if (kind === 'same') {
+      if (left !== null) out.clears += 1;
+      continue;
+    }
+    if (l && r) (left.key.startsWith('C') ? out.applies : out.replaces).push(line);
+    else if (l) out.books.push(line);
+    else if (r) out.deletes.push(line);
+    if (l && !r && kind === 'update') out.twice.push(line);
+    if (l && left.key.startsWith('L') && left.edited && left.hasImage && !left.imageKept) out.keepable.push(left);
+  }
+  out.nothing = g.assumed !== null && on.has(tickId(g, NOTHING_KEY));
+  if (out.nothing || out.settles.length > 0) out.notFilled = unticked;
+  return out;
+}
+
+/** A group the press changes nothing in: the confirm step leaves it out. */
+export const stepIsEmpty = (s: StepLists): boolean =>
+  s.books.length + s.deletes.length + s.replaces.length + s.applies.length + s.settles.length + s.clears === 0 && !s.nothing;
+
 export interface FooterTotals { book: number; delete: number; ticked: number; cleared: number; staysWaiting: number; twice: number }
 
 /** The footer's totals over every group shown (D17). */
