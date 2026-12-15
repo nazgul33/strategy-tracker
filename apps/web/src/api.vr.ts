@@ -1,14 +1,12 @@
 // Typed client for the VR routes under /api/vr (apps/server/src/http/routes/vr*.ts). Same wire rules as api.ts.
 import { getToken } from './api';
 import { call, type Http } from './api.call';
+import type { PressBodyWire, PressResultWire, ViewAnswerWire } from './api.pendingview.types';
 import type { RunStatus } from './api.types';
 import type {
   VrCashDto,
   VrCashEdit,
   VrCashInput,
-  VrConfirmAllPreview,
-  VrConfirmAllResult,
-  VrConfirmAllSeen,
   VrCreateInput,
   VrCycleDto,
   VrFillDto,
@@ -52,8 +50,10 @@ export interface VrApi {
   listSetAside(id: number): Promise<VrSetAsideDto[]>;
   /** A waiting row made from the set-aside read `readId`; answers the new row's id. */
   bringBackSetAside(id: number, readId: number): Promise<{ pendingId: number }>;
-  previewConfirmAll(id: number): Promise<VrConfirmAllPreview>;
-  confirmAllPending(id: number, seen: VrConfirmAllSeen): Promise<VrConfirmAllResult>;
+  /** The run's waiting rows against its booked fills, group by group (the pending review). */
+  pendingView(id: number): Promise<ViewAnswerWire>;
+  /** "Confirm checked": the ticks of the run's groups; answers what each day did. */
+  confirmChecked(id: number, body: PressBodyWire): Promise<PressResultWire>;
 }
 
 const CREATE_KEYS = ['initialStockCents', 'g', 'formula', 'bandPpm', 'spendLimitPpm', 'cycleDepositCents', 'costPpm'] as const;
@@ -140,9 +140,8 @@ export function createVrApi(http: Http, opts: { getToken: () => string | null } 
     restorePending: (id, pendingId) => send<unknown>('POST', `${base(id)}/pending/${pendingId}/restore`).then(() => undefined),
     listSetAside: (id) => get<VrSetAsideDto[]>(`${base(id)}/pending/set-aside`),
     bringBackSetAside: (id, readId) => send<{ pendingId: number }>('POST', `${base(id)}/pending/set-aside/${readId}/bring-back`),
-    previewConfirmAll: (id) => get<VrConfirmAllPreview>(`${base(id)}/pending/confirm-all`),
-    confirmAllPending: (id, seen) =>
-      send<VrConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`, { seen: { rowIds: seen.rowIds, replaceFillIds: seen.replaceFillIds } }),
+    pendingView: (id) => get<ViewAnswerWire>(`${base(id)}/pending/view`),
+    confirmChecked: (id, body) => send<PressResultWire>('POST', `${base(id)}/pending/confirm-checked`, body),
   };
 }
 

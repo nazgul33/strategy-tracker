@@ -13,7 +13,8 @@ import { vrFillChecks } from './vrFillChecks';
 export interface VrPendingDialogProps {
   runId: number;
   costPpm: number;
-  row: VrPendingDto;
+  /** The row's stored figures; `dateRead` false shows that saving confirms the date. */
+  row: Pick<VrPendingDto, 'id' | 'side' | 'shares' | 'price' | 'fee' | 'filledOn' | 'orderPrice' | 'dateRead'>;
   onClose: () => void;
   onSaved: () => void;
   /**

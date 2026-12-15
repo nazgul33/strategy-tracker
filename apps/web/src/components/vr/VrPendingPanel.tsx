@@ -1,137 +1,167 @@
-// Pending tab of a VR run: fills read from screenshots that wait for the owner's decision.
-// Edit, Confirm and Reject per row, and Confirm all above the table (its preview opens first); collapsible Rejected and Set aside lists below it. A re-read of the list,
-// whatever started it, blocks every button. A reject, or a confirm of an edited row, asks first whether to keep the screenshot (`useKeepAsk`); Confirm all never asks.
-// A closed run takes no writes: only Reject stays.
-import { useState } from 'react';
+// The VR waiting rows on the pending review (spec D28, D30, D31): each run's rows against its booked fills, ticked and booked by "Confirm
+// checked", with Edit and Reject on every row; under the view, each run's collapsible Rejected and Set aside lists. `VrPendingReview` is the
+// view of one run or of several (the VR Pending page); `VrPendingPanel` is the Pending tab of a run, which reads its own view.
+// A reject asks first whether to keep the screenshot (`useKeepAsk`). A re-read of the view, whatever started it, rests every box and button.
+import { useState, type ReactNode } from 'react';
 import { vrApi } from '../../api.vr';
-import type { VrPendingDto } from '../../api.vr.types';
+import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
 import { KeepImagePrompt } from '../forms/KeepImagePrompt';
-import { usePendingList } from '../pending/usePendingList';
+import { PendingReview } from '../pending/PendingReview';
+import type { ViewGroupWire } from '../pending/pendingViewTypes';
 import { useKeepAsk } from '../pending/useKeepAsk';
-import { Button, EmptyNote, ErrorNote, Spinner } from '../ui';
-import { VrConfirmAllDialog } from './VrConfirmAllDialog';
-import { VrConfirmAllSummary } from './VrConfirmAllSummary';
+import { usePendingView } from '../pending/usePendingView';
+import { Button, ErrorNote, Spinner } from '../ui';
 import type { VrPanelProps } from './VrFillsPanel';
 import { VrPendingDialog } from './VrPendingDialog';
-import { VrPendingRowTable } from './VrPendingRowTable';
 import { VrRejectedList } from './VrRejectedList';
 import { VrSetAsideList } from './VrSetAsideList';
 import { useVrPendingActions } from './useVrPendingActions';
+import { vrReviewAdapter, type VrReviewRow } from './vrReviewAdapter';
 
-// A changed `refreshKey` re-reads the list in place (silent: a Confirm all summary and an open dialog stay).
+export interface VrPendingReviewRun {
+  runId: number;
+  /** In the group heads and the run's title; null leaves it out. */
+  ticker: string | null;
+  /** The fee rate the edit dialog shows the automatic fee with. */
+  costPpm: number;
+  /** A closed run's lists offer no way back to waiting; its boxes are greyed by the server. */
+  closed: boolean;
+  groups: ViewGroupWire[];
+  /** A page of several runs: what it says of the run in the run's head of the view. Absent on a run's own tab. */
+  head?: ReactNode;
+  /** With `head`: the run's name over its lists. */
+  name?: ReactNode;
+}
+
+export interface VrPendingReviewProps {
+  runs: VrPendingReviewRun[];
+  today: string;
+  /** What the last read of the view threw; the groups on screen are then the last ones read, and nothing can be ticked or pressed. */
+  error: unknown;
+  read: () => Promise<void>;
+  reading: boolean;
+  /** Counts the reads of the view that ended: the lists read again with it. */
+  reads: number;
+  /** A row was decided or a press is over: the page's other figures are old. */
+  onChanged: () => void;
+}
+
+export function VrPendingReview({ runs, today, error, read, reading, reads, onChanged }: VrPendingReviewProps) {
+  const t = useT();
+  const [editing, setEditing] = useState<VrReviewRow | null>(null);
+  const { busy, acting, panelError, clearNotes, reject, restore, bringBack, settle } = useVrPendingActions(read, onChanged);
+  const { keepAsk, asking, ask, closeAsk, choose } = useKeepAsk<VrReviewRow>(acting, (row, _action, keepImage) => reject(row, keepImage));
+  const runOf = (runId: number) => runs.find((run) => run.runId === runId);
+
+  const adapter = vrReviewAdapter({
+    t,
+    tickerOf: (runId) => runOf(runId)?.ticker ?? null,
+    onEdit: (row) => {
+      if (!asking.current && !acting.current) setEditing(row);
+    },
+    onReject: (row) => ask(row, 'reject'),
+  });
+
+  const failed = error !== undefined;
+  const blocked = busy !== null || reading;
+  // A waiting or rejected row's id is positive; a set-aside read's busy key is its negative.
+  const busyRow = typeof busy === 'number' && busy > 0 ? busy : null;
+  const busyRead = typeof busy === 'number' && busy < 0 ? -busy : null;
+
+  return (
+    <>
+      {failed && (
+        <div className="mb-3 flex items-center gap-3">
+          <ErrorNote message={errorText(error, t, 'vrErr')} />
+          <Button onClick={() => void read()}>{t('retry')}</Button>
+        </div>
+      )}
+      {panelError !== null && (
+        <div data-testid="vrPendingPanelError" className="mb-3">
+          <ErrorNote message={panelError} />
+        </div>
+      )}
+      <PendingReview
+        // A run with nothing waiting has no head in the view; its lists stay below.
+        runs={runs.filter((run) => run.groups.length > 0).map(({ runId, head, groups }) => (head === undefined ? { runId, groups } : { runId, head, groups }))}
+        today={today}
+        adapter={adapter}
+        reread={read}
+        reading={blocked || failed}
+        onPressed={() => {
+          clearNotes();
+          onChanged();
+        }}
+      />
+      {runs.map((run) => {
+        const lists = (
+          <>
+            <VrRejectedList runId={run.runId} refreshKey={reads} closed={run.closed} busy={blocked} busyRow={busyRow} onRestore={(row) => void restore(run.runId, row)} />
+            <VrSetAsideList runId={run.runId} refreshKey={reads} closed={run.closed} busy={blocked} busyRead={busyRead} onBringBack={(row) => void bringBack(run.runId, row)} />
+          </>
+        );
+        if (run.head === undefined) return <div key={run.runId}>{lists}</div>;
+        return (
+          <section key={run.runId} data-testid={`vrPendingRun-${run.runId}`} className="mt-4 border-t border-border pt-3">
+            <div className="text-sm">{run.name}</div>
+            {lists}
+          </section>
+        );
+      })}
+      {keepAsk && <KeepImagePrompt action={keepAsk.action} onDecide={choose} onDismiss={closeAsk} />}
+      {editing && (
+        <VrPendingDialog
+          runId={editing.runId}
+          costPpm={runOf(editing.runId)?.costPpm ?? 0}
+          row={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => void settle()}
+          onStale={(message) => void settle(message)}
+        />
+      )}
+    </>
+  );
+}
+
+// A changed `refreshKey` reads the view again in place (silent: the ticks, the result of the last press and an open dialog stay).
 export function VrPendingPanel({
   runId,
   costPpm,
   onChanged,
   refreshKey,
   closed = false,
-}: Pick<VrPanelProps, 'runId' | 'costPpm' | 'onChanged' | 'closed'> & { refreshKey?: number }) {
+  ticker = null,
+}: Pick<VrPanelProps, 'runId' | 'costPpm' | 'onChanged' | 'closed'> & { refreshKey?: number; ticker?: string | null }) {
   const t = useT();
-  const { data, error, loading, reading, reads, read } = usePendingList(() => vrApi.listPending(runId), [runId], refreshKey);
-  const [editing, setEditing] = useState<VrPendingDto | null>(null);
-  const { busy, acting, rowErrors, setRowErrors, summary, panelError, preview, decide, restore, bringBack, openPreview, cancelPreview, confirmPreview, settle } = useVrPendingActions(
-    runId,
-    read,
-    onChanged,
-  );
-  const { keepAsk, asking, ask, closeAsk, choose } = useKeepAsk(acting, decide);
-
-  const saved = () => {
-    if (editing) setRowErrors((prev) => ({ ...prev, [editing.id]: '' }));
-    void settle();
-  };
-
-  const blocked = busy !== null || reading;
-  // A waiting or rejected row's id is positive; a set-aside read's busy key is its negative.
-  const busyRow = typeof busy === 'number' && busy > 0 ? busy : null;
-  const busyRead = typeof busy === 'number' && busy < 0 ? -busy : null;
-  const rows = error === undefined ? (data ?? []) : [];
+  const { data, error, loading, reading, reads, read } = usePendingView(() => vrApi.pendingView(runId), [runId], refreshKey);
 
   const body = () => {
     if (loading) return <Spinner />;
+    if (data === undefined) {
+      return (
+        <div className="flex items-center gap-3">
+          <ErrorNote message={errorText(error, t, 'vrErr')} />
+          <Button onClick={() => void read()}>{t('retry')}</Button>
+        </div>
+      );
+    }
     return (
-      <>
-        {error !== undefined && (
-          <div className="mb-3 flex items-center gap-3">
-            <ErrorNote message={error} />
-            <Button onClick={() => void read()}>{t('retry')}</Button>
-          </div>
-        )}
-        {!closed && (
-          <div className="mb-3 flex justify-end">
-            <Button
-              variant="primary"
-              data-testid="vrPendingConfirmAll"
-              busy={busy === 'all' && preview === null}
-              disabled={blocked || rows.length === 0}
-              onClick={() => {
-                if (!asking.current) void openPreview();
-              }}
-            >
-              {t('vr.pendingConfirmAll')}
-            </Button>
-          </div>
-        )}
-        {panelError !== null && (
-          <div data-testid="vrPendingPanelError" className="mb-3">
-            <ErrorNote message={panelError} />
-          </div>
-        )}
-        {summary && <VrConfirmAllSummary result={summary.result} />}
-        {error === undefined &&
-          (rows.length === 0 ? (
-            <EmptyNote>{t('vr.pendingEmpty')}</EmptyNote>
-          ) : (
-            <VrPendingRowTable
-              rows={rows}
-              busy={blocked}
-              busyRow={busyRow}
-              rowErrors={rowErrors}
-              closed={closed}
-              onEdit={(row) => {
-                if (!asking.current) setEditing(row);
-              }}
-              onDecide={ask}
-            />
-          ))}
-        <VrRejectedList
-          runId={runId}
-          refreshKey={reads}
-          closed={closed}
-          busy={blocked}
-          busyRow={busyRow}
-          onRestore={(row) => void restore(row)}
-        />
-        <VrSetAsideList
-          runId={runId}
-          refreshKey={reads}
-          closed={closed}
-          busy={blocked}
-          busyRead={busyRead}
-          onBringBack={(row) => void bringBack(row)}
-        />
-      </>
+      <VrPendingReview
+        runs={[{ runId, ticker, costPpm, closed, groups: data.groups }]}
+        today={data.today}
+        error={error}
+        read={read}
+        reading={reading}
+        reads={reads}
+        onChanged={onChanged}
+      />
     );
   };
 
   return (
     <div data-testid="vrPendingPanel" data-run-id={runId}>
       {body()}
-      {preview !== null && (
-        <VrConfirmAllDialog preview={preview} busy={busy === 'all'} onConfirm={() => void confirmPreview()} onCancel={cancelPreview} />
-      )}
-      {keepAsk && <KeepImagePrompt action={keepAsk.action} onDecide={choose} onDismiss={closeAsk} />}
-      {editing && (
-        <VrPendingDialog
-          runId={runId}
-          costPpm={costPpm}
-          row={editing}
-          onClose={() => setEditing(null)}
-          onSaved={saved}
-          onStale={(message) => void settle(message)}
-        />
-      )}
     </div>
   );
 }

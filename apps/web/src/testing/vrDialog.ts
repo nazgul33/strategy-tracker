@@ -41,10 +41,20 @@ export function vrDialogHelpers(act: typeof ReactAct) {
     await flush();
   }
 
-  /** Confirm all as the owner does it: press it, read the preview, press Confirm. */
-  async function confirmAll() {
-    await clickId('vrPendingConfirmAll');
-    await clickId('vrConfirmAllConfirm');
+  /** Lets a press of the pending review, its re-read and what follows them run to the end. */
+  async function settle() {
+    for (let i = 0; i < 5; i += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+  }
+
+  /** "Confirm checked" as the owner does it: press it, read the confirm step, press Confirm. */
+  async function confirmChecked() {
+    await clickId('vrReviewConfirm');
+    await clickId('confirmCheckedGo');
+    await settle();
   }
 
   /** The dialog's own submit button (a panel behind it can carry a button with the same text). */
@@ -73,5 +83,5 @@ export function vrDialogHelpers(act: typeof ReactAct) {
   const dialogOpen = (): boolean => document.querySelector('[role="dialog"]') !== null;
   const value = (id: string): string => inputByTestId(id).value;
 
-  return { flush, type, choose, findButton, button, click, clickId, confirmAll, submit, submitForm, pressEscape, errorText, dialogOpen, value };
+  return { flush, type, choose, findButton, button, click, clickId, settle, confirmChecked, submit, submitForm, pressEscape, errorText, dialogOpen, value };
 }

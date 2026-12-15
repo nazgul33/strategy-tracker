@@ -8,6 +8,7 @@ import type { FetchCalls } from '../../testing/fetchStub';
 import { DONT_KEEP } from '../../testing/keepPrompt';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { VR_PENDING, VR_REJECTED } from '../../testing/vr';
+import { vrViewOf } from '../../testing/vrPending';
 
 GlobalRegistrator.register();
 
@@ -32,7 +33,7 @@ afterAll(() => {
 const rejected = { status: 200, json: VR_REJECTED as unknown };
 const restore = { method: 'POST' as const, url: '/restore', status: 204, json: undefined as unknown };
 const reject = { method: 'POST' as const, url: '/reject', status: 204, json: undefined as unknown };
-const list = { status: 200, json: VR_PENDING as unknown };
+const list = { status: 200, json: vrViewOf(VR_PENDING) as unknown };
 
 describe('the Rejected list of the Pending tab', () => {
   let container: HTMLDivElement;
@@ -57,7 +58,7 @@ describe('the Rejected list of the Pending tab', () => {
     rejected.json = VR_REJECTED;
     restore.status = 204;
     restore.json = undefined;
-    list.json = VR_PENDING;
+    list.json = vrViewOf(VR_PENDING);
     list.status = 200;
     changed = 0;
     rejectedReads = 0;

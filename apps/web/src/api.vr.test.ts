@@ -58,9 +58,11 @@ const ROWS: Row[] = [
   ['listSetAside', (a) => a.listSetAside(5), undefined, '/api/vr/runs/5/pending/set-aside'],
   ['bringBackSetAside', (a) => a.bringBackSetAside(5, 61), 'POST', '/api/vr/runs/5/pending/set-aside/61/bring-back', {}],
   ['restorePending', (a) => a.restorePending(5, 31), 'POST', '/api/vr/runs/5/pending/31/restore', {}],
-  ['previewConfirmAll', (a) => a.previewConfirmAll(5), undefined, '/api/vr/runs/5/pending/confirm-all'],
-  ['confirmAllPending', (a) => a.confirmAllPending(5, { rowIds: [31, 32], replaceFillIds: [9] }), 'POST', '/api/vr/runs/5/pending/confirm-all', { seen: { rowIds: [31, 32], replaceFillIds: [9] } }],
 ];
+
+const PRESS = {
+  groups: [{ day: '2026-12-08', side: 'buy', version: 'a1b2c3d4e5f60718', take: [{ key: 'L31' }], delete: ['R12'], settle: null, keep: ['L31'] }],
+} as const;
 
 describe('VrApi verbs, URLs and bodies', () => {
   for (const [label, call, method, url, body] of ROWS) {
@@ -74,6 +76,26 @@ describe('VrApi verbs, URLs and bodies', () => {
       else expect(JSON.parse(String(calls[0]!.init?.body))).toEqual(body);
     });
   }
+
+  test('pendingView GETs /api/vr/runs/5/pending/view', async () => {
+    const answer = { today: '2026-12-09', groups: [] };
+    const { calls, api } = recorder(200, answer);
+    await expect(api.pendingView(5)).resolves.toEqual(answer);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe('/api/vr/runs/5/pending/view');
+    expect(calls[0]!.init?.method).toBeUndefined();
+    expect(calls[0]!.init?.body).toBeUndefined();
+  });
+
+  test('confirmChecked POSTs the body to /api/vr/runs/5/pending/confirm-checked', async () => {
+    const answer = { days: [{ day: '2026-12-08', groups: ['2026-12-08:buy'], status: 'done', booked: 1, deleted: 1, cleared: 0, applied: 0, settled: 0, refused: [] }], ask: null };
+    const { calls, api } = recorder(200, answer);
+    await expect(api.confirmChecked(5, { groups: PRESS.groups.map((g) => ({ ...g, take: [...g.take], delete: [...g.delete], keep: [...g.keep] })) })).resolves.toEqual(answer as never);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe('/api/vr/runs/5/pending/confirm-checked');
+    expect(calls[0]!.init?.method).toBe('POST');
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual(PRESS);
+  });
 
   test('sends the bearer token', async () => {
     const { calls, api } = recorder();
@@ -199,12 +221,6 @@ describe('VrApi pending results', () => {
   test('confirmPending resolves to { fillId }', async () => {
     const { api } = recorder(201, { fillId: 44 });
     await expect(api.confirmPending(5, 31)).resolves.toEqual({ fillId: 44 });
-  });
-
-  test('confirmAllPending resolves to the result', async () => {
-    const result = { confirmed: 2, replaced: 1, skippedUndated: 0, skippedOutsideCycle: 1, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 };
-    const { api } = recorder(200, result);
-    await expect(api.confirmAllPending(5, { rowIds: [31], replaceFillIds: [] })).resolves.toEqual(result);
   });
 
   test('listPending resolves to the rows', async () => {

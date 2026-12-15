@@ -7,6 +7,7 @@ import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { VR_PENDING, VR_SET_ASIDE } from '../../testing/vr';
+import { vrViewOf } from '../../testing/vrPending';
 
 GlobalRegistrator.register();
 
@@ -30,7 +31,7 @@ afterAll(() => {
 
 const aside = { status: 200, json: VR_SET_ASIDE as unknown };
 const bringBack = { method: 'POST' as const, url: '/bring-back', status: 201, json: { pendingId: 70 } as unknown };
-const list = { status: 200, json: VR_PENDING as unknown };
+const list = { status: 200, json: vrViewOf(VR_PENDING) as unknown };
 
 describe('the Set aside list of the Pending tab', () => {
   let container: HTMLDivElement;
@@ -56,7 +57,7 @@ describe('the Set aside list of the Pending tab', () => {
     bringBack.status = 201;
     bringBack.json = { pendingId: 70 };
     list.status = 200;
-    list.json = VR_PENDING;
+    list.json = vrViewOf(VR_PENDING);
     changed = 0;
     asideReads = 0;
     waitingReads = 0;

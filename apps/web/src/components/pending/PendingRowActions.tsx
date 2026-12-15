@@ -1,6 +1,7 @@
 // The buttons of one waiting row, with the notes that belong to them: Edit, Confirm and Reject; the hint of a row dated after today
 // (it describes the disabled Confirm); the row's refusal. Each button is named by its row, so a screen reader hears which fill it acts on.
-import type { ReactNode } from 'react';
+// In a line of the pending review (`links`) Edit and Reject are drawn as the row's small links.
+import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { useT } from '../../i18n';
 import { Button } from '../ui';
 
@@ -19,6 +20,8 @@ export interface PendingRowActionsProps {
   canConfirm?: boolean;
   /** False hides Edit (a closed run). */
   canEdit?: boolean;
+  /** True draws Edit and Reject as the small links of a pending review line (spec D28); they are larger on a phone. */
+  links?: boolean;
   error?: string;
   onEdit: () => void;
   onConfirm: () => void;
@@ -27,17 +30,24 @@ export interface PendingRowActionsProps {
   children?: ReactNode;
 }
 
-export function PendingRowActions({ testIdPrefix, row, fill, futureHint, busy, busyRow, canConfirm = true, canEdit = true, error, onEdit, onConfirm, onReject, children }: PendingRowActionsProps) {
+const LINK = 'rounded px-1.5 py-px text-[11px] hover:enabled:bg-foreground/10 disabled:cursor-default disabled:opacity-40 max-md:px-2.5 max-md:py-1.5';
+
+function RowLink({ className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" className={`${LINK} ${className}`} {...rest} />;
+}
+
+export function PendingRowActions({ testIdPrefix, row, fill, futureHint, busy, busyRow, canConfirm = true, canEdit = true, links = false, error, onEdit, onConfirm, onReject, children }: PendingRowActionsProps) {
   const t = useT();
   const named = (action: string) => t('pendingRowAction', { action, fill });
   const hintId = `${testIdPrefix}FutureHint-${row.id}`;
+  const Act = links ? RowLink : Button;
   return (
     <>
-      <div className="flex justify-end gap-2">
+      <div className={links ? 'flex items-center justify-end gap-0.5' : 'flex justify-end gap-2'}>
         {canEdit && (
-          <Button data-testid={`${testIdPrefix}Edit-${row.id}`} aria-label={named(t('fillEdit'))} disabled={busy} onClick={onEdit}>
+          <Act data-testid={`${testIdPrefix}Edit-${row.id}`} aria-label={named(t('fillEdit'))} disabled={busy} className={links ? 'text-info' : undefined} onClick={onEdit}>
             {t('fillEdit')}
-          </Button>
+          </Act>
         )}
         {canConfirm && (
           <Button
@@ -52,9 +62,9 @@ export function PendingRowActions({ testIdPrefix, row, fill, futureHint, busy, b
             {t('pendingConfirm')}
           </Button>
         )}
-        <Button data-testid={`${testIdPrefix}Reject-${row.id}`} aria-label={named(t('pendingReject'))} disabled={busy} onClick={onReject}>
+        <Act data-testid={`${testIdPrefix}Reject-${row.id}`} aria-label={named(t('pendingReject'))} disabled={busy} className={links ? 'text-muted-foreground hover:enabled:text-destructive' : undefined} onClick={onReject}>
           {t('pendingReject')}
-        </Button>
+        </Act>
       </div>
       {children}
       {row.dateAfterToday && (

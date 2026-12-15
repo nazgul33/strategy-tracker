@@ -43,7 +43,7 @@ describe('VrRunPage left while its upload popup is mid-batch', () => {
   beforeEach(() => {
     installFetchStub([
       splitRoute(5),
-      { url: '/pending', json: [] },
+      { url: '/pending/view', json: { today: '2026-12-09', groups: [] } },
       { url: '/cycles', json: [] },
       { url: '/notifications', json: [] },
       { url: '/fills', json: [] },

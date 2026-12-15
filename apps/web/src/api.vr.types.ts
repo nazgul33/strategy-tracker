@@ -233,37 +233,6 @@ export interface VrPendingInput {
   orderPrice?: string;
 }
 
-/** What Confirm all would do: the rows it books and the booked fills it replaces (the fills of every day and side the rows cover), and the rows it leaves waiting. */
-export interface VrConfirmAllPreview {
-  book: VrPendingDto[];
-  replace: VrFillDto[];
-  skippedUndated: number;
-  skippedOutsideCycle: number;
-  skippedSuperseded: number;
-  /** Rows dated after today. */
-  skippedFuture: number;
-  /** Rows whose mark cites another day or an impossible price, and rows that are exact copies of another row of their screenshot: left waiting. */
-  skippedMarked: number;
-}
-
-/** The ids the owner saw in the preview; the server refuses the press (409 vr-pending-changed) when the list differs now. */
-export interface VrConfirmAllSeen {
-  rowIds: number[];
-  replaceFillIds: number[];
-}
-
-export interface VrConfirmAllResult {
-  confirmed: number;
-  replaced: number;
-  skippedUndated: number;
-  skippedOutsideCycle: number;
-  skippedSuperseded: number;
-  /** Rows dated after today. */
-  skippedFuture: number;
-  /** Rows whose mark cites another day or an impossible price, and rows that are exact copies of another row of their screenshot: left waiting. */
-  skippedMarked: number;
-}
-
 export interface VrCashInput {
   kind: 'deposit' | 'withdraw' | 'adjust';
   amountCents: number;

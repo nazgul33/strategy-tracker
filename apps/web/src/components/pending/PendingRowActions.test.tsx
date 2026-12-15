@@ -101,4 +101,24 @@ describe('PendingRowActions', () => {
     expect(byId('xPendingError-7')!.getAttribute('role')).toBe('alert');
     expect(byId('xPendingError-7')!.textContent).toBe('Refused.');
   });
+
+  it('as the links of a pending review line: Edit and Reject, small, named by their row, each running its callback', async () => {
+    await mount({ links: true, canConfirm: false });
+    expect(byId('xPendingConfirm-7')).toBeNull();
+    expect(btn('xPendingEdit-7').textContent).toBe('Edit');
+    expect(btn('xPendingReject-7').textContent).toBe('Reject');
+    for (const kind of ['Edit', 'Reject']) {
+      expect(btn(`xPending${kind}-7`).getAttribute('type')).toBe('button');
+      expect(btn(`xPending${kind}-7`).className).toContain('text-[11px]');
+    }
+    expect(btn('xPendingEdit-7').getAttribute('aria-label')).toBe('Edit: Buy 3 @ $44.39 on 2026-12-08');
+    expect(btn('xPendingReject-7').getAttribute('aria-label')).toBe('Reject: Buy 3 @ $44.39 on 2026-12-08');
+    await act(async () => {
+      btn('xPendingEdit-7').click();
+      btn('xPendingReject-7').click();
+    });
+    expect(pressed).toEqual(['edit', 'reject']);
+    await mount({ links: true, canConfirm: false, busy: true });
+    for (const kind of ['Edit', 'Reject']) expect(btn(`xPending${kind}-7`).disabled).toBe(true);
+  });
 });

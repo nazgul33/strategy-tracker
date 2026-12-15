@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { splitRoute } from '../testing/runSplits';
 import { VR_CASH, VR_DETAIL, VR_FILLS, VR_PENDING, vrDetail } from '../testing/vr';
+import { vrViewOf } from '../testing/vrPending';
 
 GlobalRegistrator.register();
 
@@ -60,7 +61,13 @@ describe('VrRunPage closed run', () => {
       { url: '/cycles', json: [] },
       { url: '/fills', json: VR_FILLS },
       { url: '/cash', json: VR_CASH },
-      { url: '/pending', json: VR_PENDING },
+      {
+        url: '/pending/view',
+        // The server greys every row of a closed run.
+        get json() {
+          return vrViewOf(VR_PENDING, 5, { closed: detail !== VR_DETAIL });
+        },
+      },
       {
         url: '/api/vr/runs/5',
         get json() {
@@ -98,20 +105,23 @@ describe('VrRunPage closed run', () => {
     expect(document.querySelectorAll('tbody tr')).toHaveLength(VR_CASH.length);
   });
 
-  it('a closed run shows only Reject on its Pending tab; an open run shows every button', async () => {
+  it('a closed run shows only Reject on its Pending tab, every box greyed; an open run shows Edit too', async () => {
+    const whys = () => [...document.querySelectorAll('[data-testid^="vrReviewWhy-"]')].map((el) => el.textContent);
     await render();
     await press('vrTab-pending');
-    expect(byId('vrPendingConfirmAll')).toBeNull();
     expect(document.querySelectorAll('[data-testid^="vrPendingEdit-"], [data-testid^="vrPendingConfirm-"]')).toHaveLength(0);
     expect(document.querySelectorAll('[data-testid^="vrPendingReject-"]')).toHaveLength(VR_PENDING.length);
-    for (const r of VR_PENDING) expect(byId(`vrPendingRunClosed-${r.id}`)!.textContent).toBe('Run closed: only Reject is possible.');
+    expect(whys()).toEqual(VR_PENDING.map(() => 'this run is closed'));
+    expect([...document.querySelectorAll<HTMLInputElement>('[data-testid^="vrReviewBox-"]')].every((box) => box.disabled)).toBe(true);
+    expect((byId('vrReviewConfirm') as HTMLButtonElement).disabled).toBe(true);
 
     detail = VR_DETAIL;
     await render();
     await press('vrTab-pending');
-    expect(byId('vrPendingConfirmAll')).not.toBeNull();
     expect(byId('vrPendingEdit-31')).not.toBeNull();
-    expect(document.querySelectorAll('[data-testid^="vrPendingRunClosed-"]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-testid^="vrPendingConfirm-"]')).toHaveLength(0);
+    expect(whys()).not.toContain('this run is closed');
+    expect((byId('vrReviewConfirm') as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('an open run keeps its buttons', async () => {

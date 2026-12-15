@@ -6,6 +6,7 @@ import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { splitRoute } from '../testing/runSplits';
 import { vrDialogHelpers } from '../testing/vrDialog';
 import { VR_DETAIL, VR_PENDING, vrDetail } from '../testing/vr';
+import { vrViewOf } from '../testing/vrPending';
 
 GlobalRegistrator.register();
 
@@ -33,12 +34,12 @@ let pendingGets = 0;
 
 const routes = () => [
   splitRoute(5),
-  { method: 'POST' as const, url: '/confirm', status: 201, json: { fillId: 50 } as unknown },
+  { method: 'POST' as const, url: '/pending/confirm-checked', json: { days: [], ask: null } as unknown },
   {
-    url: '/pending',
+    url: '/pending/view',
     get json() {
       pendingGets += 1;
-      return VR_PENDING;
+      return vrViewOf(VR_PENDING);
     },
   },
   { url: '/cycles', json: [] },
@@ -107,7 +108,7 @@ describe('VrRunPage Pending tab', () => {
     expect(byId('vrPendingPanel')).toBeNull();
   });
 
-  it('clicking the Pending tab fetches the list once and re-reads the detail', async () => {
+  it('clicking the Pending tab fetches the view once and re-reads the detail', async () => {
     await render();
     expect(pendingGets).toBe(0);
     const before = detailGets;
@@ -117,14 +118,19 @@ describe('VrRunPage Pending tab', () => {
     expect(detailGets).toBe(before + 1);
   });
 
-  it('a confirm in the panel re-reads the detail, and the label follows the new count', async () => {
+  it('a press in the panel re-reads the detail, and the label follows the new count', async () => {
     detail = vrDetail({ pendingCount: 3 });
     await render({ initialTab: 'pending' });
     expect(tabLabels()[1]).toBe('Pending 3');
     const before = detailGets;
     detail = vrDetail({ pendingCount: 2 });
-    await h.clickId('vrPendingConfirm-31');
+    await h.confirmChecked();
     expect(detailGets).toBeGreaterThan(before);
     expect(tabLabels()[1]).toBe('Pending 2');
+  });
+
+  it('the group heads of the tab name the run\'s ticker', async () => {
+    await render({ initialTab: 'pending' });
+    expect(byId('vrReviewGroupHead-5-2026-12-08:buy')!.textContent).toBe('Buy TQQQ · Tue 2026-12-08');
   });
 });
