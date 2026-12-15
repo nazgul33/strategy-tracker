@@ -164,8 +164,8 @@ describe('pairGroup: crossing', () => {
       { kind: 'new', left: 'L2', right: null, note: null },
     ])
     expect(res.crossed).toEqual(['L2'])
-    // L2 and R1 are the same known order, so step 4 never offers them: no why note, only the hand-only `crossed`.
-    expect(res.why).toEqual([])
+    // L2 and R1 are the same known order: step 3 skips them for crossing, records the why note there, and L2 is hand-only `crossed`.
+    expect(res.why).toEqual([{ left: 'L2', nearest: 'R1', crosses: { left: 'L1', right: 'R2' } }])
   })
 
   test('a why note is dropped when the row is paired after all', () => {
@@ -181,6 +181,23 @@ describe('pairGroup: crossing', () => {
       { kind: 'differs', left: 'L2', right: 'R3', note: { apart: 40_000n } },
     ])
     expect(res.why).toEqual([])
+  })
+})
+
+describe('pairGroup: the why note of a crossed same-order row', () => {
+  test('names the nearest same-order fill, and is dropped when the row is paired after all', () => {
+    // L2 (K) has two same-order fills, R1 and R3; both cross the L1/R2 pair, R1 is the nearer in price.
+    const res = pairGroup(
+      'buy',
+      [item('L1', 100_000n, 5), item('L2', 90_000n, 3, 'K')],
+      [item('R1', 102_000n, 3, 'K'), item('R2', 100_000n, 5), item('R3', 150_000n, 3, 'K')],
+    )
+    expect(res.crossed).toEqual(['L2'])
+    expect(res.why).toEqual([{ left: 'L2', nearest: 'R1', crosses: { left: 'L1', right: 'R2' } }])
+    const paired = pairGroup('buy', [item('L1', 100_000n, 5), item('L2', 90_000n, 3, 'K')], [item('R1', 102_000n, 3, 'K'), item('R2', 100_000n, 5), item('R3', 50_000n, 3)])
+    expect(paired.crossed).toEqual(['L2'])
+    expect(paired.lines.find((l) => l.left === 'L2')).toMatchObject({ kind: 'differs', right: 'R3' })
+    expect(paired.why).toEqual([])
   })
 })
 

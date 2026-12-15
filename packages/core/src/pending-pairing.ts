@@ -143,7 +143,9 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
   identicalPass((a, b) => a.orderKey === null && b.orderKey === null)
   identicalPass((a, b) => a.orderKey === null || b.orderKey === null)
 
-  // Step 3: same order (equal non-null order keys; a linked item was dealt with in step 1b).
+  // Step 3: same order (equal non-null order keys; a linked item was dealt with in step 1b). A row whose same-order candidates all cross is
+  // `crossed` and keeps a why note naming its nearest same-order fill and the pair that blocks it.
+  const skipped = new Map<number, PairWhy>()
   lefts.forEach((a, l) => {
     if (!leftFree[l] || linked(a) || a.orderKey === null) return
     const candidates: number[] = []
@@ -152,8 +154,12 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
     })
     if (candidates.length === 0) return
     const pick = candidates.find((r) => crossing(l, r) === null)
-    if (pick === undefined) crossed.push(a.key)
-    else draw(l, pick, 'update')
+    if (pick === undefined) {
+      crossed.push(a.key)
+      const nearest = [...candidates].sort((x, y) => cmpBig(absBig(a.price - rights[x]!.price), absBig(a.price - rights[y]!.price)) || x - y)[0]!
+      const blocker = crossing(l, nearest)!
+      skipped.set(l, { left: a.key, nearest: rights[nearest]!.key, crosses: { left: lefts[blocker.l]!.key, right: rights[blocker.r]!.key } })
+    } else draw(l, pick, 'update')
   })
 
   // Step 4: nearest. Two known orders never pair here (decision 15): a candidate needs a row with no known order on at least one side.
@@ -166,7 +172,6 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
   })
   candidates.sort((x, y) => cmpBig(x.apart, y.apart) || x.shareGap - y.shareGap || x.l - y.l || x.r - y.r)
   const reached = new Set<number>()
-  const skipped = new Map<number, PairWhy>()
   for (const c of candidates) {
     if (!leftFree[c.l] || !rightFree[c.r]) continue
     const blocker = crossing(c.l, c.r)
@@ -174,7 +179,7 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
     reached.add(c.l)
     if (blocker === null) {
       draw(c.l, c.r, 'differs')
-    } else if (first) {
+    } else if (first && !skipped.has(c.l)) {
       skipped.set(c.l, {
         left: lefts[c.l]!.key,
         nearest: rights[c.r]!.key,

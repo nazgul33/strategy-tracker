@@ -39,11 +39,12 @@ const rightItem = (f: VrFillRow, run: VrRunRow): ViewItem => ({
 })
 
 /**
- * Decision 14: a mark is explained when it cites a booked entry of the group's day and the group's right side holds that fill (its price and shares).
+ * Decision 14: a mark is explained when it cites a booked entry of the group's day and the group's right side holds that fill: its price and shares
+ * are the mark's, and the shares are the row's own (a partly booked order, whose cited fill has other shares than the row, is not explained).
  * A near-day, impossible, twin or legacy (no kind) mark, a mark against a waiting or rejected entry, and a mark whose fill is gone stay hand only.
  */
-function explainsVrMark(mark: MarkTag, fills: readonly ViewSide[], day: string): boolean {
-  return mark.kind === 'booked' && mark.on === day && fills.some((f) => f.price === mark.price && f.shares === mark.shares)
+function explainsVrMark(mark: MarkTag, fills: readonly ViewSide[], row: ViewSide, day: string): boolean {
+  return mark.kind === 'booked' && mark.on === day && fills.some((f) => f.price === mark.price && f.shares === mark.shares && f.shares === row.shares)
 }
 
 /** The groups of the run's waiting rows, oldest day first, buys before sells; `days` keeps only those days (the press rebuilds one day). */
@@ -73,7 +74,7 @@ export async function vrViewGroups(run: VrRunRow, deps: VrViewDeps, days?: reado
     const ordinals = shotOrdinals(mine.map((p) => p.view.captureId))
     const left = mine.map((p) => leftItem(p, ordinals.get(p.view.captureId)!, run, deps.today))
     const right = fills.filter((f) => f.filledOn === day && f.side === side).map((f) => rightItem(f, run))
-    const { lines, why } = linesOf(side, left, right, undefined, (mark, fills) => explainsVrMark(mark, fills, day))
+    const { lines, why } = linesOf(side, left, right, undefined, (mark, fills, row) => explainsVrMark(mark, fills, row, day))
     const shots = [...ordinals].map(([captureId, ordinal]) => ({ ordinal, captureId, rows: mine.filter((p) => p.view.captureId === captureId).length }))
     const body: Omit<ViewGroup, 'version'> = {
       key, runId: run.id, day, side, shots, lines, why, beforeCycle: cycle !== null && day < cycle.startDate, assumed: null, replaced: [], unmatched: [],

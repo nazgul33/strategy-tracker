@@ -159,7 +159,7 @@ function rowTags(r: IbPendingDto, shot: number): ViewTagWire[] {
 
 const replacedOf = (o: IbAssumedRowDto): ReplacedOrderWire => ({ side: o.side, type: o.type, kind: o.kind, price: o.price, shares: o.shares, filled: o.outcome === 'filled' });
 
-/** A day with waiting rows and no booked fill beside them: every row a `new` line, buys first; the day's assumed orders, if any, as replaced. */
+/** A day with waiting rows and no booked fill beside them: every row a `new` line, buys first; with no right side no mark is explained (decision 14), so a marked row is hand only; the day's assumed orders, if any, as replaced. */
 function rowsGroup(date: string, rows: readonly IbPendingDto[], day: IbAssumedDayDto | null, runId: number): ViewGroupWire {
   const captures = [...new Set(rows.map((r) => r.captureId))];
   const line = (r: IbPendingDto): ViewLineWire => {

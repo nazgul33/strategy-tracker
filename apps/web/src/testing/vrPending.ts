@@ -22,7 +22,8 @@ function tagsOf(r: VrPendingDto, day: string, shot: number): ViewTagWire[] {
 
 /**
  * The groups of `rows` as the view route answers them when no booked fill is beside them: one group per day and side, oldest day first, buys
- * before sells, every row a `new` line. A marked or undated row is hand only; a row dated after today, or of a closed run, is greyed. The
+ * before sells, every row a `new` line. With no right side no mark is explained (decision 14), so a marked or undated row is hand only, and no fill
+ * is there to be `from-screenshot` (decision 16); a row dated after today, or of a closed run, is greyed. The
  * version follows the rows, so a view of other rows reads differently.
  */
 export function vrGroupsOf(rows: readonly VrPendingDto[], runId = 5, { closed = false }: VrViewOptions = {}): ViewGroupWire[] {

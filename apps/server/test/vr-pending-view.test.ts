@@ -128,6 +128,20 @@ describe('vrViewGroups', () => {
     expect(g!.lines.flatMap((l) => (l.right === null ? [] : [l.right.handOnly]))).toEqual([null, null, null])
   })
 
+  test("an explained mark needs the cited fill with the row's own shares: a partly booked order is not explained, a typed duplicate is", async () => {
+    const t = await setup()
+    await fill(t, { shares: 4, price: 440_000n })
+    const mark = { dupPrice: 440_000n, dupKind: 'booked' as const, dupOn: DAY, dupShares: 4 }
+    const partial = await t.seed({ shares: 10, price: 440_000n, ...mark })
+    const partialOther = await t.seed({ shares: 10, price: 435_000n, ...mark })
+    const duplicate = await t.seed({ shares: 4, price: 436_600n, ...mark })
+    const [g] = await groups(t)
+    const left = (id: number) => g!.lines.find((l) => l.left?.key === `L${id}`)!.left!
+    const explained = (id: number) => left(id).tags.some((x) => x.t === 'mark' && x.explained === true)
+    expect([partial, partialOther].map((id) => [left(id).handOnly, explained(id)])).toEqual([['marked', false], ['marked', false]])
+    expect([left(duplicate).handOnly, explained(duplicate)]).toEqual([null, true])
+  })
+
   test('a mark whose fill is deleted is no longer explained: the version follows', async () => {
     const t = await setup()
     const typed = await fill(t, { shares: 2, price: 440_000n })
