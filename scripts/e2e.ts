@@ -15,7 +15,7 @@
  * wire/capture against a fake vision model → duplicate guard → HTTP pending
  * confirm → state asserts → morning digest (+ cut-loss stops) → web viewmodels → stop-fill booking →
  * order-type attribution + future-dated fills → moving a sell between buckets + a buy into a chosen bucket → sim drafts (cached bars) → screenshot retention + vision review → web screenshot upload → masking → deterministic sim → Value Rebalancing → VR screenshots →
- * the dashboard → Infinite Buying → on assumed fills → on screenshots → on the candles → intraday candles → the closes → IB candles in other terms. Steps live in e2e-*.ts.
+ * the dashboard → Infinite Buying → on assumed fills → on screenshots → on the candles → intraday candles → the closes → IB candles in other terms → Confirm checked in VR, MR and IB. Steps live in e2e-*.ts.
  * Exit 0 = every pinned assertion below held.
  */
 import { getDb, closeDb, applyMigrations } from '../apps/server/src/db/client'
@@ -43,6 +43,7 @@ import { checkIbStories } from './e2e-ib-stories'
 import { checkPriceBars } from './e2e-price-bars'
 import { checkCloses } from './e2e-closes'
 import { checkLastSteps } from './e2e-last-steps'
+import { checkConfirmChecked } from './e2e-confirm-checked'
 import { PREV, TODAY, makeHarness, startFakeVision } from './e2e-harness'
 import { checkMrOpening } from './e2e-mr-opening'
 
@@ -105,6 +106,7 @@ async function main(): Promise<void> {
     await checkPriceBars(ctx, dayDeps, httpDeps, seeded, db.$client) // intraday candles: the 34 runs a day, the guards, a split, the status route (own clock and fake provider)
     await checkCloses(ctx, dayDeps, httpDeps, seeded, sent) // the closes: a gap backfilled, the paused-only re-check, a closed IB run's close day, the 19:00 and 07:30 lines, the final line
     await checkLastSteps(ctx, dayDeps, httpDeps, sent, seeded, db.$client) // IBSC: safe candles; CHLT and RFZ: candle health, the split calendar's refusal; SHMR and SHVR: an MR and a VR run held for a split
+    await checkConfirmChecked(ctx, dayDeps, httpDeps, seeded, db.$client) // Confirm checked: CCVR (30 rungs on three screenshots), CCMR (a correction and a delete; a refused day rolled back), CCIB (an assumed day settled and undone)
 
     // ---- teardown + idempotency proof -----------------------------------------
     await closeDb()
