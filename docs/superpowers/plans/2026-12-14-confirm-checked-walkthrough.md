@@ -27,7 +27,7 @@ You decided the two open questions with the controller's proposals and asked for
 - **Two-decimal boxes (decision 17):** every dollar box takes two decimals as you type; [Test two-decimal boxes](#test-two-decimal-boxes).
 - **The IB press after an oldest-first refusal** was tried end to end on a throwaway copy of this data: [Test the IB press after an oldest-first refusal](#test-the-ib-press-after-an-oldest-first-refusal).
 
-The old warnings about "Match screenshots" deleting correct fills are gone for fills a screenshot booked. A day you press in steps keeps working too: [Test Q1 after a partial press](#test-q1-after-a-partial-press) shows it. **That test needs the server restarted on the latest code**: the server of the table below was built before the last fix. The controller restarts it after you agree; until then the section may not show what it says.
+The old warnings about "Match screenshots" deleting correct fills are gone for fills a screenshot booked. A day you press in steps keeps working too: [Test Q1 after a partial press](#test-q1-after-a-partial-press) shows it. The server was restarted on that code (15:53 CET).
 
 ## Where things are
 
@@ -123,7 +123,7 @@ The answers I recorded are in the task report (`.superpowers/sdd/2026-12-14-conf
 
 ### Test Q1 after a partial press
 
-A day pressed in steps used to go back to hand only (the stamp a press puts on a typed fill hid the explanation of the other rows' marks, and the cleared typed fills became tickable `Booked only` lines). This is fixed; I ran the steps below on a fresh copy of this data with the web's own tick code and the current server code. It needs the server restarted on this code and the data rebuilt (see "The server"), which the controller does after you agree.
+A day pressed in steps used to go back to hand only (the stamp a press puts on a typed fill hid the explanation of the other rows' marks, and the cleared typed fills became tickable `Booked only` lines). This is fixed; I ran the steps below on a fresh copy of this data with the web's own tick code and the current server code. The server now runs this code on fresh data.
 
 - **Open:** `#/vr/1?tab=pending`, group `DEMOV · Fri 2026-12-11`. Read it first as in [Test Q1](#test-q1-new-ticks-the-ladder-day-again).
 - **Click:** `Clear`, tick the left box of the first six rungs `New` offers (20.00, 19.90, 19.40, 19.30, 19.20, 19.10), `Confirm checked`, `Confirm`. Then read the group again, press `Match screenshots`, read the footer, and press `Clear`. (The press writes to the demo database; rebuild afterwards.)
