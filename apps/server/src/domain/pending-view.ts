@@ -75,6 +75,9 @@ export interface ViewAnswer { today: string; groups: ViewGroup[] }
 export interface MrViewAnswer { today: string; runs: { runId: number; name: string; ticker: string; status: string; groups: ViewGroup[] }[] }
 export interface ViewItem { view: ViewSide; orderKey: string | null; link: string | null }
 
+/** A typed fill for the explanation of a mark (decision 14): typed by hand, with no order price. A fill a screenshot booked never explains a mark. */
+export const isTypedFill = (f: ViewSide): boolean => f.source === 'typed' && f.orderPrice === null
+
 export const groupKey = (day: string, side: 'buy' | 'sell' | null): string => (side === null ? day : `${day}:${side}`)
 
 function normal(v: unknown): unknown {
@@ -122,7 +125,7 @@ export async function groupVersion(g: Omit<ViewGroup, 'version'>, strategy: View
  * Pairs one side's items and applies the shared greying and hand-only rules (D5, D13) in order: a `same` line greys both boxes; a left row with a
  * mark on a `new` or `differs` line is hand only, unless every mark of the row is explained (`explains`, decision 14: the right side holds the
  * fill the mark cites; the tag then carries `explained` and stays a note); a left row whose same-order pair crossed is hand only; a fill a
- * screenshot booked is hand only on a `booked only` line (decision 16); then `finish` runs on each line.
+ * screenshot booked is hand only on a `booked only` or `differs` line (decision 16); then `finish` runs on each line.
  * An item with no price cannot be paired (an assumed order nothing prices): it stays a `new` line after the side's priced lines.
  */
 export function linesOf(
@@ -160,7 +163,7 @@ export function linesOf(
       }
       if (crossed.has(line.left.key)) line.left.handOnly = 'crossed'
     }
-    if (line.kind === 'booked-only' && line.right !== null && line.right.source === 'screenshot' && line.right.handOnly === null) line.right.handOnly = 'from-screenshot'
+    if ((line.kind === 'booked-only' || line.kind === 'differs') && line.right !== null && line.right.source === 'screenshot' && line.right.handOnly === null) line.right.handOnly = 'from-screenshot'
     finish?.(line)
   }
   return { lines, why: result.why }

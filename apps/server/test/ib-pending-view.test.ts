@@ -459,6 +459,16 @@ describe('an assumed order is a plan, not a fill', () => {
     expect(rows.slice(3).map((id) => [leftOf(g!, id).handOnly, explained(id)])).toEqual([['marked', false], ['marked', false]])
     expect(leftOf(g!, rows[3]!).tags).toContainEqual({ t: 'mark', price: 280_000n, kind: null, on: null, shares: null })
   })
+
+  test('a fill a screenshot booked does not explain a mark, even at the mark\'s price and the row\'s shares; a typed fill does (decision 14)', async () => {
+    const t = await threeDays()
+    await t.f.repos.ibFillRepo.insert({ runId: t.runId, side: 'buy', shares: 12, price: 310_700n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: 'main', orderPrice: 314_500n })
+    await t.fill('buy', 12, 309_500n, A_DAY)
+    const reread = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n, dupPrice: 310_700n })
+    const typed = await t.pending({ shares: 12, price: 309_000n, orderPrice: 313_000n, dupPrice: 309_500n })
+    const [g] = await groups(t, [A_DAY])
+    expect([reread, typed].map((id) => [leftOf(g!, id).handOnly, leftOf(g!, id).tags.some((x) => x.t === 'mark' && x.explained === true)])).toEqual([['marked', false], [null, true]])
+  })
 })
 
 describe('a day with screenshot rows that is an assumed day', () => {

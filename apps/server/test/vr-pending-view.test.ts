@@ -142,6 +142,26 @@ describe('vrViewGroups', () => {
     expect([left(duplicate).handOnly, explained(duplicate)]).toEqual([null, true])
   })
 
+  test('a re-read of a booked screenshot fill with a misread order price is not explained (decision 14)', async () => {
+    const t = await setup()
+    await fill(t, { shares: 2, price: 440_000n, source: 'capture', ...ID, orderPrice: 441_000n })
+    const mark = (dupPrice: bigint) => ({ dupPrice, dupKind: 'booked' as const, dupOn: DAY, dupShares: 2 })
+    const reread = await t.seed({ shares: 2, price: 440_000n, ...ID, orderPrice: 442_000n, orderTime: '09:40:00', ...mark(440_000n) })
+    const [g] = await groups(t)
+    const left = (id: number) => g!.lines.find((l) => l.left?.key === `L${id}`)!.left!
+    expect([left(reread).handOnly, left(reread).tags.some((x) => x.t === 'mark' && x.explained === true)]).toEqual(['marked', false])
+    expect(g!.lines.find((l) => l.left?.key === `L${reread}`)!.kind).toBe('new')
+  })
+
+  test('a screenshot fill that pairs differs is hand only from-screenshot (decision 16)', async () => {
+    const t = await setup()
+    const row = await t.seed({ shares: 2, price: 436_600n })
+    const shot = await fill(t, { shares: 2, price: 440_000n, source: 'capture' })
+    const [g] = await groups(t)
+    expect(g!.lines.map(pair)).toEqual([['differs', `L${row}`, `R${shot}`]])
+    expect(g!.lines[0]!.right).toMatchObject({ source: 'screenshot', handOnly: 'from-screenshot' })
+  })
+
   test('a mark whose fill is deleted is no longer explained: the version follows', async () => {
     const t = await setup()
     const typed = await fill(t, { shares: 2, price: 440_000n })

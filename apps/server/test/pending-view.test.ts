@@ -200,6 +200,15 @@ describe('linesOf', () => {
     expect(handOf('R5')).toMatchObject({ kind: 'update', right: { handOnly: null } })
   })
 
+  test('a screenshot fill on a differs line is hand only too; a typed one on a differs line, and an update or same line, are not (decision 16)', () => {
+    const run = (right: ReturnType<typeof item>) => linesOf('buy', [item('L1', { price: 100_000n, shares: 3 })], [right]).lines[0]!
+    expect(run(item('R1', { price: 99_000n, source: 'screenshot' }))).toMatchObject({ kind: 'differs', right: { handOnly: 'from-screenshot' } })
+    expect(run(item('R1', { price: 99_000n, source: 'typed' }))).toMatchObject({ kind: 'differs', right: { handOnly: null } })
+    expect(run(item('R1', { price: 100_000n, shares: 3, source: 'screenshot' }))).toMatchObject({ kind: 'same', right: { handOnly: null } })
+    const update = linesOf('buy', [item('L1', { shares: 3 }, 'a')], [item('R1', { shares: 1, source: 'screenshot' }, 'a')]).lines[0]!
+    expect(update).toMatchObject({ kind: 'update', right: { handOnly: null } })
+  })
+
   test('an assumed-day fill keeps its own reason and an unpaired fill of source assumed stays tickable', () => {
     const { lines } = linesOf('buy', [], [item('R1', { source: 'assumed', handOnly: 'assumed-day-fill' }), item('R2', { price: 90_000n, source: 'assumed' })])
     expect(lines.map((l) => [l.right!.key, l.right!.handOnly])).toEqual([['R1', 'assumed-day-fill'], ['R2', null]])

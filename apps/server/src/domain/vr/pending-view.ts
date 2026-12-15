@@ -1,4 +1,4 @@
-import { groupKey, groupVersion, linesOf, shotOrdinals, undatedDayOf, type MarkTag, type ViewAnswer, type ViewGroup, type ViewItem, type ViewSide, type ViewTag } from '../pending-view'
+import { groupKey, groupVersion, isTypedFill, linesOf, shotOrdinals, undatedDayOf, type MarkTag, type ViewAnswer, type ViewGroup, type ViewItem, type ViewSide, type ViewTag } from '../pending-view'
 import { entryIdentity, vrEntryOf } from './capture-identity'
 import { pendingViews, type VrPendingDeps, type VrPendingView } from './pending-support'
 import type { VrFillRow, VrPendingRow, VrRepos, VrRunRow } from './repo-types'
@@ -39,12 +39,13 @@ const rightItem = (f: VrFillRow, run: VrRunRow): ViewItem => ({
 })
 
 /**
- * Decision 14: a mark is explained when it cites a booked entry of the group's day and the group's right side holds that fill: its price and shares
+ * Decision 14: a mark is explained when it cites a booked entry of the group's day and the group's right side holds that fill as a typed fill (no
+ * order price; a re-read of a screenshot-booked fill with a misread order price is not explained): its price and shares
  * are the mark's, and the shares are the row's own (a partly booked order, whose cited fill has other shares than the row, is not explained).
  * A near-day, impossible, twin or legacy (no kind) mark, a mark against a waiting or rejected entry, and a mark whose fill is gone stay hand only.
  */
 function explainsVrMark(mark: MarkTag, fills: readonly ViewSide[], row: ViewSide, day: string): boolean {
-  return mark.kind === 'booked' && mark.on === day && fills.some((f) => f.price === mark.price && f.shares === mark.shares && f.shares === row.shares)
+  return mark.kind === 'booked' && mark.on === day && fills.some((f) => isTypedFill(f) && f.price === mark.price && f.shares === mark.shares && f.shares === row.shares)
 }
 
 /** The groups of the run's waiting rows, oldest day first, buys before sells; `days` keeps only those days (the press rebuilds one day). */

@@ -149,6 +149,20 @@ describe('Match screenshots and Clear', () => {
     expect(clearTicks([day], ticked, { runId: 5 }).size).toBe(0);
   });
 
+  test('a screenshot fill on a differs line (from-screenshot) is never replaced by Differs or Match screenshots; a hand tick of its box works', () => {
+    const day = groupWire('2026-12-09:buy', 5, {
+      lines: [
+        lineWire('differs', sideWire('L80', { price: myr('36.00'), shares: 2 }), sideWire('R80', { price: myr('36.20'), shares: 2, source: 'screenshot', handOnly: 'from-screenshot' })),
+        lineWire('differs', sideWire('L81', { price: myr('35.00'), shares: 2 }), sideWire('R81', { price: myr('35.20'), shares: 2, source: 'typed' })),
+      ],
+    });
+    expect(categoryBoxes([day], 'differs')).toEqual([id(day, 'L81'), id(day, 'R81')]);
+    expect(counts([day]).differs).toBe(1);
+    expect(sorted(matchScreenshots([day], new Set()))).toEqual(sorted(ids(day, 'L81', 'R81')));
+    expect(sorted(pressToggle([day], new Set(), 'differs'))).toEqual(sorted(ids(day, 'L81', 'R81')));
+    expect(setBox([day], new Set(), id(day, 'R80'), true).has(id(day, 'R80'))).toBe(true);
+  });
+
   test('tags do not change a line\'s category', () => {
     const tagged = groupWire('2026-12-09:buy', 5, {
       lines: [
