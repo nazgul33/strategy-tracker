@@ -222,6 +222,18 @@ describe('confirmCheckedMr: the steps of a day', () => {
     expect(fillId).toBe(fillBefore.id)
   })
 
+  test('a same line whose row is greyed ticker-mismatch is not cleared', async () => {
+    const t = await pressSetup()
+    const { ids } = await t.shot([{ side: 'buy', ticker: 'MSFT', shares: 10, price: '100.00', fee: '0.05', date: D }], 'other-ticker')
+    await t.book('buy', 10, '100.00', { bucketIdx: 2, fee: '0.05' })
+    expect(await t.keyOf(`L${ids[0]}`)).toMatchObject({ kind: 'same', left: { disabled: 'ticker-mismatch' } })
+
+    const res = await t.press({})
+
+    expect(res.days[0]).toMatchObject({ cleared: 0, booked: 0, deleted: 0 })
+    expect(t.f._stores.pending[0]).toMatchObject({ id: ids[0], status: 'pending' })
+  })
+
   test('a refused third step rolls back the first two', async () => {
     const t = await pressSetup()
     await t.book('buy', 10, '100.00', { bucketIdx: 0, filledOn: '2026-11-02' })

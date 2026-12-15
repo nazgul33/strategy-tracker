@@ -11,7 +11,7 @@ export interface PairItem {
   link: string | null
 }
 
-/** shares [booked, screenshot]; fill = left.price - right.price; fee [booked, screenshot] only when the row has a fee and it differs; apart = |left.price - right.price| (differs only). */
+/** shares [booked, screenshot]; fill = left.price - right.price; fee [booked, screenshot] when the row has a fee and it differs (an `update` only), or when the row has none and the fill has one (`[fee, null]`: a replace resets the fill's fee to the automatic fee); apart = |left.price - right.price| (differs only). */
 export interface PairNote {
   shares?: [number, number]
   fill?: bigint
@@ -67,10 +67,16 @@ function sharesNote(booked: PairItem, shot: PairItem): Pick<PairNote, 'shares'> 
   return booked.shares === shot.shares ? {} : { shares: [booked.shares, shot.shares] }
 }
 
+/** A row with no fee that replaces a fill with one resets that fee to the automatic fee: the note says so. */
+function feeResetNote(shot: PairItem, booked: PairItem): Pick<PairNote, 'fee'> {
+  return shot.fee === null && booked.fee !== null ? { fee: [booked.fee, null] } : {}
+}
+
 function updateNote(shot: PairItem, booked: PairItem): PairNote | null {
   const note: PairNote = sharesNote(booked, shot)
   if (shot.price !== booked.price) note.fill = shot.price - booked.price
   if (shot.fee !== null && shot.fee !== booked.fee) note.fee = [booked.fee, shot.fee]
+  else Object.assign(note, feeResetNote(shot, booked))
   return Object.keys(note).length === 0 ? null : note
 }
 
@@ -226,7 +232,7 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
         ? null
         : p.kind === 'update'
           ? updateNote(a, b)
-          : { apart: absBig(a.price - b.price), ...sharesNote(b, a) }
+          : { apart: absBig(a.price - b.price), ...sharesNote(b, a), ...feeResetNote(a, b) }
     lines.push({ kind: p.kind, left: a.key, right: b.key, note })
   })
   flush(gaps[anchors.length]!)

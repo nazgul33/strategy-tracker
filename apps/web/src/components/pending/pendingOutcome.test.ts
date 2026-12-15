@@ -125,6 +125,17 @@ describe('footerTotals', () => {
     expect(footerTotals([G], new Set())).toEqual({ book: 0, delete: 0, ticked: 0, cleared: 1, staysWaiting: 4, twice: 0 });
   });
 
+  test('a same line whose left is greyed for another reason is not cleared: it stays waiting', () => {
+    const g = groupWire('2026-12-09:buy', 9, {
+      lines: [
+        lineWire('same', left('L1', { disabled: 'same' }), right('R1', { disabled: 'same' })),
+        lineWire('same', left('L2', { disabled: 'cycle-closed' }), right('R2', { disabled: 'cycle-closed' })),
+      ],
+    });
+    expect(footerTotals([g], new Set())).toEqual({ book: 0, delete: 0, ticked: 0, cleared: 1, staysWaiting: 1, twice: 0 });
+    expect(stepLists(g, new Set()).clears).toBe(1);
+  });
+
   test('adds the groups of every run and counts Nothing filled as a ticked box, not as a book', () => {
     const totals = footerTotals([OWNER_EXAMPLE, MR_CORRECTION_DAY, IB_ASSUMED_DAY], new Set([...ids(OWNER_EXAMPLE, 'L3'), ...ids(MR_CORRECTION_DAY, 'C7', 'R10'), ...ids(IB_ASSUMED_DAY, 'N')]));
     expect(totals).toMatchObject({ book: 2, delete: 1, ticked: 4, twice: 0 });

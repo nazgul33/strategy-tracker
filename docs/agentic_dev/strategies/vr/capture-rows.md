@@ -47,5 +47,5 @@ A row that updates a booked fill (the same order read later with more executed s
 - Spec: `docs/superpowers/decisions/2026-12-12-capture-bot-fixes.md` (owner ruling 14), `docs/superpowers/decisions/2026-12-12-vr-fixes.md` (R14, R17, R19)
 
 ## Known limits
-One line each; the details are in `docs/superpowers/followups/2026-12-14-confirm-checked-followups.md`.
+One line each; the details are in [the Confirm checked followups](../../../superpowers/followups/2026-12-14-confirm-checked-followups.md).
 - The kept single-confirm route (`confirmVrPending`) still deletes the fill an updating row replaces (`confirmReplacing`) with no tick, on purpose (spec D28, Call 5); no web caller reaches it, and the cleanup that removes the route must not lose this.

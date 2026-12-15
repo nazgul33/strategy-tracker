@@ -54,7 +54,7 @@ Edit opens `VrPendingDialog` ("Edit waiting fill", `vr.pendingEditTitle`; Escape
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D2, D29)
 
 ## Known limits
-One line each; the details are in `docs/superpowers/followups/2026-12-14-confirm-checked-followups.md`.
+One line each; the details are in [the Confirm checked followups](../../../superpowers/followups/2026-12-14-confirm-checked-followups.md).
 - A failed first read of the tab's view hides the Rejected and Set aside lists.
 - On the VR Pending page one run's failed view fails the whole page.
 - The text of a mark in the view loses its "(order price ...)" part, because the view's `mark` tag carries no order price.

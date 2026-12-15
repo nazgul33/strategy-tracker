@@ -215,7 +215,7 @@ describe('mrPendingView and mrRunGroups', () => {
     const booked = await t.fill(1, { side: 'sell', shares: 4, price: 965000n, orderType: 'target', orderPrice: 965000n, orderedShares: 10, orderTime: '09:31:00' })
     const [line] = one(await t.groups()).lines
     expect(pair(line!)).toEqual(['update', `L${row}`, `R${booked}`])
-    expect(line!.note).toEqual({ shares: [4, 10] })
+    expect(line!.note).toEqual({ shares: [4, 10], fee: [0, null] })
     expect(line!.left!).toMatchObject({ orderPrice: 965000n, orderType: '매도/LOC', orderedShares: 10 })
   })
 

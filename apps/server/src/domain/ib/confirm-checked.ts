@@ -1,9 +1,9 @@
 import { DomainError } from '@st/core'
 import { withRunLock } from '../run-lock'
 import {
-  checkTicks, DayAsks, DayRefused, DayStale, pressDays, type DayCounts, type PressAccept, type PressBody, type PressGroup, type PressResult, type RefusedKey,
+  checkTicks, clearedSameLines, DayAsks, DayRefused, DayStale, pressDays, type DayCounts, type PressAccept, type PressBody, type PressGroup, type PressResult, type RefusedKey,
 } from '../pending-press'
-import { groupKey, type ViewGroup } from '../pending-view'
+import { groupKey } from '../pending-view'
 import { checkEarlyLoss, deleteIbFillLocked, waitingDaysOf, type WriteRead } from './booking'
 import { ibAssumedDay } from './confirm-checked-assumed'
 import { acceptOf, askOf, dayThen, namedRefusals, rankOf, type IbDayOp, type IbDayThen } from './confirm-checked-names'
@@ -19,10 +19,6 @@ import type { IbClosing, IbPendingRow, IbRunRow } from './repo-types'
 import { IbClosedAfterError, IbCycleEndBlockedError, IbFillAfterEndError, IbRebookEndsNextError } from './write-errors'
 
 const idOf = (key: string): number => Number(key.slice(1))
-
-/** The `same` lines of a group: a waiting row and the booked fill it equals. */
-const sameLines = (group: ViewGroup): { rowKey: string; fillKey: string }[] =>
-  group.lines.flatMap((l) => (l.kind === 'same' && l.left !== null && l.right !== null ? [{ rowKey: l.left.key, fillKey: l.right.key }] : []))
 
 /** What the day's own write and its checks need of the request: what the owner accepted on this day, and the days a press that stops here still has to run. */
 interface Ctx { run: IbRunRow; read: WriteRead; day: string; ops: readonly IbDayOp[]; accepted: PressAccept | null; later: readonly string[]; deps: IbPendingDeps }
@@ -101,7 +97,7 @@ export async function ibScreenshotDay(
   const deleteIds = group.delete.map(idOf).sort((a, b) => a - b)
   if (deleteIds.some((id) => !read.parts.fills.some((f) => f.id === id))) throw new DayStale()
   const ops: IbDayOp[] = [...deleteIds.map((fillId): IbDayOp => ({ kind: 'delete', key: `R${fillId}`, fillId })), ...bookings.map((b) => b.op)]
-  const cleared = sameLines(view).map(({ rowKey, fillKey }) => {
+  const cleared = clearedSameLines([view]).map(({ rowKey, fillKey }) => {
     const row = storedOf.get(idOf(rowKey)), fill = read.parts.fills.find((f) => f.id === idOf(fillKey))
     if (row === undefined || fill === undefined) throw new DayStale()
     return { row, fill }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import { lookup } from '../../i18n/catalog';
-import { sideWire } from '../../testing/pendingView';
-import { handOnlyText } from './pendingReviewText';
+import { lineWire, sideWire } from '../../testing/pendingView';
+import { handOnlyText, noteText } from './pendingReviewText';
 
 const t = (key: string, params?: Record<string, string | number>) => lookup('en', key, params);
 
@@ -24,5 +24,18 @@ describe('handOnlyText for a booked fill of an assumed day', () => {
     expect(handOnlyText(t, 'assumed-day-fill')).toBe('a booked fill of a day still assumed: delete it by hand, not with a button');
     expect(handOnlyText(ko, 'assumed-day-fill')).not.toBe(handOnlyText(t, 'assumed-day-fill'));
     expect(handOnlyText(ko, 'assumed-day-fill')).not.toMatch(/pendingView\.why/);
+  });
+});
+
+describe('noteText for a fee', () => {
+  const lines = (fee: [number | null, number | null]) => lineWire('update', sideWire('L1'), sideWire('R1'), { fee });
+
+  it('words a changed fee as before', () => {
+    expect(noteText(t, lines([39, 41]))).toBe('fee $0.39 → $0.41');
+  });
+
+  it('says a row with no fee resets the fill fee to the automatic fee, in both languages', () => {
+    expect(noteText(t, lines([120, null]))).toBe('fee $1.20 → auto (row has no fee)');
+    expect(noteText((k, p) => lookup('ko', k, p), lines([120, null]))).toBe('수수료 $1.20 → 자동 (행에 수수료 없음)');
   });
 });

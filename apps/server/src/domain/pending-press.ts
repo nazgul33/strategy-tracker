@@ -131,6 +131,14 @@ export function checkTicks(rebuilt: readonly ViewGroup[], sent: readonly PressGr
   }
 }
 
+/**
+ * The `same` lines a press clears: a waiting row and the booked fill it equals. A `same` line whose left side is greyed for another reason
+ * (`cycle-closed`, `ticker-mismatch`, ...) is not cleared, as the web shows and sends it.
+ */
+export function clearedSameLines(groups: readonly ViewGroup[]): { rowKey: string; fillKey: string }[] {
+  return groups.flatMap((g) => g.lines.flatMap((l) => (l.kind === 'same' && l.left !== null && l.left.disabled === 'same' && l.right !== null ? [{ rowKey: l.left.key, fillKey: l.right.key }] : [])))
+}
+
 /** The named keys carry their codes; every other ticked key is held by the first named one in `ticked` order (`pending-day-held`). */
 export function heldBy(named: ReadonlyMap<string, string>, ticked: readonly string[]): RefusedKey[] {
   const by = ticked.find((k) => named.has(k))

@@ -1,7 +1,7 @@
 import { DomainError } from '@st/core'
 import type { VrSplit } from '@st/strategies/value-rebalancing'
 import { withRunLock } from '../run-lock'
-import { checkTicks, DayRefused, DayStale, namedByPrefix, pressDays, type DayCounts, type PressBody, type PressGroup, type PressResult, type RefusedKey } from '../pending-press'
+import { checkTicks, clearedSameLines, DayRefused, DayStale, namedByPrefix, pressDays, type DayCounts, type PressBody, type PressGroup, type PressResult, type RefusedKey } from '../pending-press'
 import { groupKey, type ViewGroup } from '../pending-view'
 import type { DecisionRecord } from '../vision-records-types'
 import { checkFillDate, checkVrFillTotals, vrFillSetSplits } from './booking'
@@ -25,11 +25,6 @@ const tickedOf = (groups: readonly PressGroup[]): string[] => groups.flatMap((g)
 
 /** A refusal that every ticked key of the day carries as its own code. */
 const refuseAll = (groups: readonly PressGroup[], code: string): DayRefused => new DayRefused(tickedOf(groups).map((key): RefusedKey => ({ key, error: code })), code)
-
-/** The `same` lines of the groups: a waiting row and the booked fill it equals. */
-function sameLines(groups: readonly ViewGroup[]): { rowKey: string; fillKey: string }[] {
-  return groups.flatMap((g) => g.lines.flatMap((l) => (l.kind === 'same' && l.left !== null && l.right !== null ? [{ rowKey: l.left.key, fillKey: l.right.key }] : [])))
-}
 
 /**
  * One press day of a VR run, under the run's lock: the ticked rows are booked, the ticked fills deleted, and the `same` rows cleared in one write.
@@ -98,7 +93,7 @@ async function pressDay(run: VrRunRow, day: string, groups: PressGroup[], deps: 
     }
   }
 
-  const cleared = sameLines(rebuilt.filter((g) => sent.has(g.key))).map(({ rowKey, fillKey }) => {
+  const cleared = clearedSameLines(rebuilt.filter((g) => sent.has(g.key))).map(({ rowKey, fillKey }) => {
     const row = rowOf.get(idOf(rowKey)), fill = fillOf.get(idOf(fillKey))
     if (row === undefined || fill === undefined) throw new DayStale()
     return { row, fill }

@@ -68,6 +68,18 @@ describe('pairGroup: the owner example', () => {
     expect(b.lines).toContainEqual({ kind: 'differs', left: 'L4', right: 'R5', note: { apart: 0n } })
   })
 
+  test('a replace by a row with no fee notes the fill fee going to the automatic fee, on update and on differs', () => {
+    const update = pairGroup('buy', [item('L1', 300_000n, 5, 'o30.00')], [item('R1', 299_500n, 5, 'o30.00', 120)])
+    expect(update.lines).toEqual([{ kind: 'update', left: 'L1', right: 'R1', note: { fill: 500n, fee: [120, null] } }])
+    const differs = pairGroup('buy', [item('L1', 300_000n, 5, 'o30.00')], [item('R1', 299_500n, 6, 'o30.10', 120)])
+    expect(differs.lines).toEqual([{ kind: 'differs', left: 'L1', right: 'R1', note: { apart: 500n, shares: [6, 5], fee: [120, null] } }])
+  })
+
+  test('no fee note when neither side has a fee', () => {
+    const res = pairGroup('buy', [item('L1', 300_000n, 5, 'o30.00')], [item('R1', 299_500n, 5, 'o30.00')])
+    expect(res.lines).toEqual([{ kind: 'update', left: 'L1', right: 'R1', note: { fill: 500n } }])
+  })
+
   test('a row with no fee is identical whatever the fill fee', () => {
     const { L, R } = owner(true, { l4Fee: null, r5Fee: 39 })
     expect(pairGroup('buy', L, R).lines).toContainEqual({ kind: 'same', left: 'L4', right: 'R5', note: null })

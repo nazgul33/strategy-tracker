@@ -111,7 +111,9 @@ export function noteText(t: Translate, line: ViewLineWire): string | null {
   const parts: string[] = [];
   if (note?.shares !== undefined) parts.push(t('pendingView.note.shares', { from: note.shares[0], to: note.shares[1] }));
   if (note?.fill !== undefined) parts.push(t('pendingView.note.fill', { amount: signedUsd(note.fill) }));
-  if (note?.fee !== undefined) parts.push(t('pendingView.note.fee', { from: feeText(t, note.fee[0]), to: feeText(t, note.fee[1]) }));
+  if (note?.fee !== undefined) {
+    parts.push(t(note.fee[1] === null ? 'pendingView.note.feeToAuto' : 'pendingView.note.fee', { from: feeText(t, note.fee[0]), to: feeText(t, note.fee[1]) }));
+  }
   if (note?.apart !== undefined) parts.push(t('pendingView.note.apart', { amount: priceText(note.apart) }));
   const says = left === null ? null : (tagOf(left, 'assumed')?.closeSays ?? null);
   if (says !== null) parts.push(t(`pendingView.note.${camel(says)}`));

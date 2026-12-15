@@ -1,4 +1,3 @@
-import type { NewIbFill } from '../src/domain/ib/repo-types'
 import type { NewVisionDecision } from '../src/domain/vision-records-types'
 
 /**

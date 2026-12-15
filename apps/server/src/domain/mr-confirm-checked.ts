@@ -58,7 +58,7 @@ function planDay(rebuilt: readonly ViewGroup[], groups: readonly PressGroup[], d
         else books.push({ kind: 'book', keys: [left!.key], row: need(data.rows.get(idOf(left!.key))), tick, day: g.day, keep: keep.has(left!.key) })
       } else if (del) {
         deletes.push({ kind: 'delete', keys: [right!.key], fill: need(data.fills.get(idOf(right!.key))), dismiss: isCorrection ? need(data.corrections.get(idOf(left!.key))) : null })
-      } else if (line.kind === 'same' && left !== null && right !== null && !isCorrection) {
+      } else if (line.kind === 'same' && left !== null && left.disabled === 'same' && right !== null && !isCorrection) {
         clears.push({ row: need(data.rows.get(idOf(left.key))), fill: need(data.fills.get(idOf(right.key))), day: g.day })
       }
     }

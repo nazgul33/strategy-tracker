@@ -7,6 +7,8 @@ export type OutcomeKey =
   | 'book' | 'bookAsFilled' | 'maybeDuplicate' | 'staysWaiting' | 'handOnly' | 'notFilled' | 'staysAssumed' | 'nothingFilled'
   | 'delete' | 'keep' | 'staysBooked' | 'replace' | 'replaceInPlace' | 'applyChange' | 'twice' | 'deleteOnly' | 'keepBooked' | 'bookKeepBoth' | 'alreadyBooked';
 
+/** A `same` line leaves the list on a press only when its left side is greyed as `same`; a `same` row greyed for another reason stays waiting. */
+const clearsOnPress = (line: ViewLineWire): boolean => line.kind === 'same' && line.left?.disabled === 'same';
 const isAssumed = (s: ViewSideWire | null): boolean => s !== null && (s.badge === 'assumed' || isAssumedKey(s.key));
 const isMarked = (s: ViewSideWire | null): boolean => s !== null && (s.handOnly === 'marked' || s.tags.some((t) => t.t === 'mark'));
 
@@ -114,7 +116,7 @@ export function stepLists(g: ViewGroupWire, on: ReadonlySet<TickId>): StepLists 
       continue;
     }
     if (kind === 'same') {
-      if (left !== null) out.clears += 1;
+      if (clearsOnPress(line)) out.clears += 1;
       continue;
     }
     if (l && r) (isCorrectionKey(left.key) ? out.applies : out.replaces).push(line);
@@ -142,12 +144,13 @@ export function footerTotals(groups: readonly ViewGroupWire[], on: ReadonlySet<T
     t.book += sum.books;
     t.delete += sum.deletes;
     if (g.assumed !== null && on.has(tickId(g, NOTHING_KEY))) t.ticked += 1;
-    for (const { kind, left, right } of g.lines) {
+    for (const line of g.lines) {
+      const { kind, left, right } = line;
       const l = left !== null && on.has(tickId(g, left.key));
       const r = right !== null && on.has(tickId(g, right.key));
       t.ticked += (l ? 1 : 0) + (r ? 1 : 0);
       if (left === null || isAssumedKey(left.key)) continue;
-      if (kind === 'same') t.cleared += 1;
+      if (kind === 'same' && clearsOnPress(line)) t.cleared += 1;
       else if (!l) t.staysWaiting += 1;
       if (kind === 'update' && l && !r) t.twice += 1;
     }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { DomainError } from '@st/core'
 import {
-  checkTicks, DayAsks, DayRefused, DayStale, heldBy, namedByPrefix, PressAborted, pressDays, readPressBody, PRESS_MAX_GROUPS, PRESS_MAX_KEYS,
+  checkTicks, clearedSameLines, DayAsks, DayRefused, DayStale, heldBy, namedByPrefix, PressAborted, pressDays, readPressBody, PRESS_MAX_GROUPS, PRESS_MAX_KEYS,
   type DayCounts, type IbAsk, type PressBody, type PressGroup,
 } from '../src/domain/pending-press'
 import type { ViewGroup, ViewLine, ViewSide } from '../src/domain/pending-view'
@@ -120,6 +120,18 @@ const viewGroup = (lines: ViewLine[], over: Partial<ViewGroup> = {}): ViewGroup 
   replaced: [], unmatched: [], ...over,
 })
 const ln = (l: ViewSide | null, r: ViewSide | null, kind: ViewLine['kind'] = 'differs'): ViewLine => ({ kind, left: l, right: r, note: null })
+
+describe('clearedSameLines', () => {
+  test('a same line is cleared only when its left is greyed same; one greyed for another reason stays waiting', () => {
+    const g = viewGroup([
+      ln(left('L1', { disabled: 'same' }), left('R1', { disabled: 'same' }), 'same'),
+      ln(left('L2', { disabled: 'cycle-closed' }), left('R2', { disabled: 'cycle-closed' }), 'same'),
+      ln(left('L3', { disabled: 'ticker-mismatch' }), left('R3'), 'same'),
+      ln(left('L4'), left('R4'), 'update'),
+    ])
+    expect(clearedSameLines([g])).toEqual([{ rowKey: 'L1', fillKey: 'R1' }])
+  })
+})
 
 describe('checkTicks', () => {
   const shown = viewGroup([

@@ -1025,6 +1025,7 @@
   "pendingView.note.atClose": "종가 체결",
   "pendingView.note.closeLeLimit": "종가 ≤ 지정가",
   "pendingView.note.fee": "수수료 {from} → {to}",
+  "pendingView.note.feeToAuto": "수수료 {from} → 자동 (행에 수수료 없음)",
   "pendingView.note.fill": "체결가 {amount}",
   "pendingView.note.highLtLimit": "고가 < 지정가",
   "pendingView.note.shares": "{from} → {to}주",

@@ -1025,6 +1025,7 @@
   "pendingView.note.atClose": "at close",
   "pendingView.note.closeLeLimit": "close ≤ limit",
   "pendingView.note.fee": "fee {from} → {to}",
+  "pendingView.note.feeToAuto": "fee {from} → auto (row has no fee)",
   "pendingView.note.fill": "fill {amount}",
   "pendingView.note.highLtLimit": "high < limit",
   "pendingView.note.shares": "{from} → {to} sh",
