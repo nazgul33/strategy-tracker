@@ -34,7 +34,11 @@ export interface FillRow {
 
 export type NewFill = Omit<FillRow, 'id'>
 
-export interface FillPatch { shares?: number; price?: bigint; fee?: number; filledOn?: ISODate }
+// The order identity fields are written only when present (null clears one); a replace in place of a waiting row writes all four.
+export interface FillPatch {
+  shares?: number; price?: bigint; fee?: number; filledOn?: ISODate
+  orderType?: SellOrderType | null; orderPrice?: bigint | null; orderedShares?: number | null; orderTime?: string | null
+}
 
 export interface FillRepo {
   insert(fill: NewFill): Promise<void>

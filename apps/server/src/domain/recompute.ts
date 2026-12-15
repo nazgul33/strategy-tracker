@@ -6,7 +6,8 @@ import { applyMrSplit } from './mr-split'
 import type { RunSplitAnswerRow } from './run-split-types'
 import { notifyBookingOutcome } from './booking-notify'
 import { emptiedBuckets, retireLegs, type EmptyCause } from './retire-legs'
-import { evidenceOfFill } from './order-type'
+import { evidenceOfFill, type SellOrderType } from './order-type'
+import type { FillPatch } from './repo-types'
 import { flippedOrderOf } from './sell-attribute'
 import type { OrderRow } from './sell-match'
 import { withRunLock } from './run-lock'
@@ -53,7 +54,11 @@ export function rebuildState(
   return ageState(replayFills(state, rest), today)
 }
 
-export interface RebookEdit { fillId: number; shares: number; priceStr: string; feeCents: number | null; filledOn?: ISODate }
+// The order identity fields are written onto the fill only when given (null clears one); an edit without them keeps the stored ones.
+export interface RebookEdit {
+  fillId: number; shares: number; priceStr: string; feeCents: number | null; filledOn?: ISODate
+  orderType?: SellOrderType | null; orderPrice?: bigint | null; orderedShares?: number | null; orderTime?: string | null
+}
 
 // Fix the shares/price/fee of a fill (buy or sell), then re-derive the whole run state
 // from history. The cash difference vs the stored state is booked as one
@@ -119,7 +124,14 @@ export async function rebookFillUnlocked(
   // reused for the replayed row, the stored row and the returned fill, so an
   // edited filledOn flows into the age recomputation and the database alike.
   const state = await repos.bucketRepo.loadState(runId)
-  const patch = { shares: edit.shares, price, fee, ...(edit.filledOn ? { filledOn: edit.filledOn } : {}) }
+  const patch: FillPatch = {
+    shares: edit.shares, price, fee,
+    ...(edit.filledOn ? { filledOn: edit.filledOn } : {}),
+    ...(edit.orderType !== undefined ? { orderType: edit.orderType } : {}),
+    ...(edit.orderPrice !== undefined ? { orderPrice: edit.orderPrice } : {}),
+    ...(edit.orderedShares !== undefined ? { orderedShares: edit.orderedShares } : {}),
+    ...(edit.orderTime !== undefined ? { orderTime: edit.orderTime } : {}),
+  }
   const patched = history.map((f) => (f.id === edit.fillId ? { ...f, ...patch } : f))
   const rebuilt = rebuildState(patched, run.poolCents, deps.today, state.buckets.length, await repos.runSplitRepo.listForRun(runId))
 
