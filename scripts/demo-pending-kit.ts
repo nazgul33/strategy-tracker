@@ -102,6 +102,9 @@ export async function upload(d: Demo, runId: number, image: StoryImage): Promise
 export interface WireSide {
   key: string; side: 'buy' | 'sell'; filledOn: string; orderPrice: string | null; shares: number; price: string | null; fee: number | null; shot: number | null
   source: string | null; handOnly: string | null; disabled: string | null; edited: boolean; tags: { t: string; [k: string]: unknown }[]
+  /** MR: a right side's 0-based bucket and `notAlone` (ticks only with its left side), a left row's bucket choices. */
+  bucket?: number | null; notAlone?: 'not-last' | null
+  pick?: { needsBucket: boolean; held: { index: number; shares: number }[]; mergeable: { index: number; shares: number }[]; empty: number[] }
 }
 export interface WireLine { kind: 'same' | 'update' | 'differs' | 'new' | 'booked-only'; left: WireSide | null; right: WireSide | null; note: { kind?: string; [k: string]: unknown } | null }
 /** An IB assumed day's head: the stored prices, the flag, and what "Nothing filled" does (`byNew`: New ticks it). */
@@ -131,7 +134,7 @@ export function viewKinds(g: WireGroup): Record<string, number> {
 const sideText = (x: WireSide | null): string => {
   if (!x) return '-'
   const tags = x.tags.map((t) => (t.t === 'mark' ? `mark:${String(t.kind)}` : t.t)).join('/')
-  return `${x.key} ${x.shares} @ ${x.price === null ? '-' : formatUsd(BigInt(x.price))}${x.orderPrice ? ` (order ${formatUsd(BigInt(x.orderPrice))})` : ''}${x.fee === null ? '' : ` fee ${x.fee}c`}${x.handOnly ? ` hand-only:${x.handOnly}` : ''}${x.disabled ? ` greyed:${x.disabled}` : ''}${tags ? ` [${tags}]` : ''}`
+  return `${x.key}${x.bucket == null ? '' : ` (bucket ${x.bucket + 1})`} ${x.shares} @ ${x.price === null ? '-' : formatUsd(BigInt(x.price))}${x.orderPrice ? ` (order ${formatUsd(BigInt(x.orderPrice))})` : ''}${x.fee === null ? '' : ` fee ${x.fee}c`}${x.handOnly ? ` hand-only:${x.handOnly}` : ''}${x.disabled ? ` greyed:${x.disabled}` : ''}${x.notAlone ? ` not-alone:${x.notAlone}` : ''}${tags ? ` [${tags}]` : ''}`
 }
 
 /** What the page will show for a group: a header and one line per line: left side, kind, right side. */

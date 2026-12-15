@@ -9,6 +9,8 @@
  *   DEMOV, DEMOW  Value Rebalancing: a buy day of 30 rungs from three screenshots, a sell day of five rows, a second run with one waiting row
  *   DEMOK, DEMOL  Infinite Buying: a flagged day, an assumed day, a day of screenshot rows and a day nothing filled on (DEMOK); the cycle-end and
  *                 early-loss asks of a press (DEMOL)
+ *   DEMOM, DEMON  Mean reversion: a buy day of seven lines from two screenshots (two corrections, a same, a differs, a booked-only fill, a new row, a row with
+ *                 no price read) and a sell that needs a bucket (DEMOM); a buy and a sell that only that buy's bucket can take (DEMON)
  * `--at 2026-12-11T10:00:00-05:00` builds as of that instant. The days are the order day of the instant and the trading days before it.
  * To try it: bun --no-env-file scripts/demo-pending-serve.ts [database] [--port <n>] (builds the web app, starts the fake vision endpoint and the server).
  */
@@ -23,6 +25,7 @@ import { parseEnv, todayEt } from '../apps/server/src/wire/deps'
 import { checkCount, dayHelpers, DEMO_PASSWORD, DEMO_SECRET, fail, parseDbName, PARENT_URL, Refusal, staysRightUntil, type Demo, type Made } from './demo-pending-kit'
 import { startFakeVision, type VisionAnswer } from './demo-pending-vision'
 import { storyIb, verifyIb } from './demo-pending-ib'
+import { storyMr, verifyMr } from './demo-pending-mr'
 import { storyVr, verifyVr } from './demo-pending-vr'
 
 const DEFAULT_DB = 'st_demo_pending'
@@ -96,7 +99,7 @@ async function main(): Promise<void> {
     const d: Demo = { db, repos, req, postForm, answers, today, orderDay, P, at: instant, http }
 
     const made: Made[] = []
-    const stories = [{ story: storyVr, verify: verifyVr }, { story: storyIb, verify: verifyIb }]
+    const stories = [{ story: storyVr, verify: verifyVr }, { story: storyIb, verify: verifyIb }, { story: storyMr, verify: verifyMr }]
     for (const s of stories) {
       const m = await s.story(d)
       made.push(...m)
