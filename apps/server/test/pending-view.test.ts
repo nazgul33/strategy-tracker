@@ -161,6 +161,29 @@ describe('linesOf', () => {
     ])
   })
 
+  test("the owner's example (D11) as full rows: every kind, and the possible-duplicate 29.75 row is new and hand only", () => {
+    const px = (usd: string) => BigInt(Math.round(Number(usd) * 10_000))
+    const left = (key: string, order: string, shares: number, fill: string, over: Partial<ViewSide> = {}) =>
+      item(key, { orderPrice: px(order), shares, price: px(fill), ...over }, `o${order}`)
+    const right = (key: string, order: string | null, shares: number, fill: string, over: Partial<ViewSide> = {}) =>
+      item(key, { orderPrice: order === null ? null : px(order), shares, price: px(fill), ...over }, order === null ? null : `o${order}`)
+    const { lines } = linesOf('buy', [
+      left('L1', '31.30', 18, '31.30'), left('L2', '30.50', 5, '30.50'), left('L3', '30.10', 3, '30.10'), left('L4', '29.90', 1, '29.90'),
+      left('L5', '29.75', 2, '29.75', { tags: [mark] }),
+    ], [
+      right('R1', '31.32', 15, '31.32'), right('R2', null, 5, '31.05', { source: 'typed' }), right('R3', '30.90', 4, '30.90'),
+      right('R4', '30.50', 5, '30.45'), right('R5', '29.90', 1, '29.90'),
+    ])
+    expect(lines.map((l) => [l.kind, l.left?.key ?? null, l.right?.key ?? null])).toEqual([
+      ['differs', 'L1', 'R1'], ['booked-only', null, 'R2'], ['booked-only', null, 'R3'],
+      ['update', 'L2', 'R4'], ['new', 'L3', null], ['same', 'L4', 'R5'], ['new', 'L5', null],
+    ])
+    const l5 = lines.find((l) => l.left?.key === 'L5')!
+    expect(l5.kind).toBe('new')
+    expect(l5.left!.handOnly).toBe('marked')
+    expect(lines.filter((l) => l.left?.handOnly != null).map((l) => l.left!.key)).toEqual(['L5'])
+  })
+
   test('calls finish once per line after the rules', () => {
     const seen: { kind: string; disabled: string | null | undefined }[] = []
     const { lines } = linesOf('buy', [item('L1'), item('L2', { price: 90_000n })], [item('R1')], (l) => {

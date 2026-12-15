@@ -1,0 +1,210 @@
+import { describe, expect, test } from 'bun:test'
+import type { ViewGroup, ViewLine } from '../src/domain/pending-view'
+import { vrPendingView, vrViewGroups } from '../src/domain/vr/pending-view'
+import type { NewVrFill } from '../src/domain/vr/repo-types'
+import { createRun } from './http-fakes'
+import { newVrRun, seedCycle, vrSetup } from './vr-http-fixture'
+import { setup } from './vr-pending-fixture'
+
+type T = Awaited<ReturnType<typeof setup>>
+
+const DAY = '2026-11-09'
+const ID = { orderType: '매수', orderedShares: 10, orderPrice: 452_000n, orderTime: '09:31:00' }
+
+const fill = (t: T, over: Partial<NewVrFill> = {}) =>
+  t.s.f.repos.vrFillRepo.insert({ runId: t.id, side: 'buy', shares: 10, price: 451_500n, fee: 0, filledOn: DAY, source: 'manual', ...over })
+const groups = (t: T, days?: readonly string[]) => vrViewGroups(t.run, t.deps, days)
+const pair = (l: ViewLine) => [l.kind, l.left?.key ?? null, l.right?.key ?? null]
+
+describe('vrViewGroups', () => {
+  test('groups by day and side, oldest first, buys before sells; a (day, side) with no waiting row has no group', async () => {
+    const t = await setup()
+    const sellLate = await t.seed({ side: 'sell', filledOn: '2026-11-09' })
+    const buyLate = await t.seed({ filledOn: '2026-11-09' })
+    const buyEarly = await t.seed({ filledOn: '2026-11-06' })
+    await fill(t, { side: 'sell', filledOn: '2026-11-05' })
+    const gs = await groups(t)
+    expect(gs.map((g) => [g.key, g.day, g.side, g.runId])).toEqual([
+      ['2026-11-06:buy', '2026-11-06', 'buy', t.id], ['2026-11-09:buy', '2026-11-09', 'buy', t.id], ['2026-11-09:sell', '2026-11-09', 'sell', t.id],
+    ])
+    expect(gs.map((g) => g.lines.map((l) => l.left?.key))).toEqual([[`L${buyEarly}`], [`L${buyLate}`], [`L${sellLate}`]])
+    for (const g of gs) expect(g.version).toMatch(/^[0-9a-f]{16}$/)
+    expect((await groups(t, ['2026-11-09'])).map((g) => g.key)).toEqual(['2026-11-09:buy', '2026-11-09:sell'])
+  })
+
+  test("the right side holds every fill of the run on the group's day and side, typed or from a screenshot, and no other", async () => {
+    const t = await setup()
+    await t.seed()
+    const typed = await fill(t, { shares: 3, price: 440_000n })
+    const shot = await fill(t, { shares: 4, price: 430_000n, source: 'capture' })
+    await fill(t, { filledOn: '2026-11-08' })
+    await fill(t, { side: 'sell', shares: 2, price: 460_000n })
+    const [g] = await groups(t)
+    const rights = g!.lines.flatMap((l) => (l.right === null ? [] : [l.right]))
+    expect(rights.map((r) => [r.key, r.source]).sort()).toEqual([[`R${shot}`, 'screenshot'], [`R${typed}`, 'typed']].sort())
+    expect(rights.every((r) => r.side === 'buy' && r.filledOn === DAY && r.disabled === null)).toBe(true)
+  })
+
+  test('a row that updates a fill pairs with it by the ruling-14 link', async () => {
+    const t = await setup()
+    const old = await fill(t, { shares: 4, price: 451_500n, source: 'capture', ...ID })
+    await t.s.f.repos.vrCaptureShownRepo.insertMany([{ captureId: 8, runId: t.id, filledOn: DAY, side: 'buy', fillId: old, updates: true }])
+    const row = await t.seed({ captureId: 8, shares: 10, price: 451_500n, dupPrice: 451_500n, ...ID })
+    const [g] = await groups(t)
+    expect(g!.lines.map(pair)).toEqual([['update', `L${row}`, `R${old}`]])
+    expect(g!.lines[0]!.left!.disabled).toBeNull()
+  })
+
+  test('a row and a fill of one order identity pair as the same order by their order keys, with no link', async () => {
+    const t = await setup()
+    const row = await t.seed({ shares: 10, price: 451_500n, ...ID })
+    const booked = await fill(t, { shares: 4, price: 440_000n, source: 'capture', ...ID })
+    const [g] = await groups(t)
+    expect(g!.lines.map(pair)).toEqual([['update', `L${row}`, `R${booked}`]])
+    expect(g!.lines[0]!.left).toMatchObject({ orderPrice: 452_000n, orderType: '매수', orderedShares: 10 })
+  })
+
+  test('a row equal to a typed fill with no order price is same, both boxes greyed', async () => {
+    const t = await setup()
+    const row = await t.seed({ orderPrice: 452_000n, orderType: '매수', orderedShares: 10, orderTime: '09:31:00' })
+    const typed = await fill(t)
+    const [g] = await groups(t)
+    expect(g!.lines.map(pair)).toEqual([['same', `L${row}`, `R${typed}`]])
+    expect(g!.lines[0]!.left!.disabled).toBe('same')
+    expect(g!.lines[0]!.right!.disabled).toBe('same')
+  })
+
+  test('a marked row on a new line is hand only; on an update line it is not', async () => {
+    const t = await setup()
+    const lone = await t.seed({ shares: 2, price: 436_600n, dupPrice: 436_600n, dupKind: 'booked', dupOn: DAY, dupShares: 2 })
+    const [g] = await groups(t)
+    const l = g!.lines[0]!
+    expect(l.kind).toBe('new')
+    expect(l.left).toMatchObject({ key: `L${lone}`, handOnly: 'marked' })
+    expect(l.left!.tags).toContainEqual({ t: 'mark', price: 436_600n, kind: 'booked', on: DAY, shares: 2 })
+
+    const u = await setup()
+    const old = await fill(u, { shares: 4, source: 'capture', ...ID })
+    await u.s.f.repos.vrCaptureShownRepo.insertMany([{ captureId: 8, runId: u.id, filledOn: DAY, side: 'buy', fillId: old, updates: true }])
+    await u.seed({ captureId: 8, shares: 10, dupPrice: 451_500n, ...ID })
+    const update = (await groups(u))[0]!.lines[0]!
+    expect(update.kind).toBe('update')
+    expect(update.left!.handOnly).toBeNull()
+    expect(update.left!.tags.some((x) => x.t === 'mark')).toBe(true)
+  })
+
+  test('an undated row sits on its screenshot\'s day with the undated tag and is hand only', async () => {
+    const t = await setup()
+    await t.seed({ captureId: 7, filledOn: '2026-11-06' })
+    const undated = await t.seed({ captureId: 7, filledOn: '2026-11-10', dateRead: false, shares: 2, price: 400_000n })
+    const gs = await groups(t)
+    expect(gs.map((g) => g.key)).toEqual(['2026-11-06:buy'])
+    const l = gs[0]!.lines.find((x) => x.left?.key === `L${undated}`)!
+    expect(l.left!.tags).toContainEqual({ t: 'undated', day: '2026-11-06', shot: 1 })
+    expect(l.left!.handOnly).toBe('undated')
+    expect(l.kind).toBe('new')
+    expect(gs[0]!.shots).toEqual([{ ordinal: 1, captureId: 7, rows: 2 }])
+  })
+
+  test('an undated row of a screenshot whose dated rows span two days stays on its stored day', async () => {
+    const t = await setup()
+    await t.seed({ captureId: 7, filledOn: '2026-11-05' })
+    await t.seed({ captureId: 7, filledOn: '2026-11-06' })
+    const undated = await t.seed({ captureId: 7, filledOn: '2026-11-10', dateRead: false })
+    const gs = await groups(t)
+    expect(gs.map((g) => g.key)).toEqual(['2026-11-05:buy', '2026-11-06:buy', '2026-11-10:buy'])
+    expect(gs[2]!.lines[0]!.left).toMatchObject({ key: `L${undated}`, handOnly: 'undated' })
+    expect(gs[2]!.lines[0]!.left!.tags).toContainEqual({ t: 'undated', day: '2026-11-10', shot: 1 })
+  })
+
+  test('rows of three screenshots of one day are one group with shots 1, 2, 3 by capture id', async () => {
+    const t = await setup()
+    const c9 = await t.seed({ captureId: 9, price: 450_000n })
+    const c5 = await t.seed({ captureId: 5, price: 440_000n })
+    const c7 = await t.seed({ captureId: 7, price: 430_000n })
+    const c7b = await t.seed({ captureId: 7, price: 420_000n })
+    const gs = await groups(t)
+    expect(gs).toHaveLength(1)
+    expect(gs[0]!.shots).toEqual([{ ordinal: 1, captureId: 5, rows: 1 }, { ordinal: 2, captureId: 7, rows: 2 }, { ordinal: 3, captureId: 9, rows: 1 }])
+    const shotOf = (id: number) => gs[0]!.lines.find((l) => l.left?.key === `L${id}`)!.left!.shot
+    expect([shotOf(c5), shotOf(c7), shotOf(c7b), shotOf(c9)]).toEqual([1, 2, 2, 3])
+  })
+
+  test('a row dated after today is greyed after-today; a closed run greys every left row and right fill run-closed', async () => {
+    const t = await setup()
+    const future = await t.seed({ filledOn: '2026-11-12' })
+    const gs = await groups(t)
+    expect(gs[0]!.lines[0]!.left).toMatchObject({ key: `L${future}`, disabled: 'after-today' })
+
+    const c = await setup()
+    await c.seed()
+    await fill(c)
+    await fill(c, { shares: 3, price: 430_000n })
+    await c.s.f.repos.vrRunRepo.updateStatus(c.id, 'closed')
+    const closed = (await c.s.f.repos.vrRunRepo.get(c.id))!
+    const [g] = await vrViewGroups(closed, c.deps)
+    const sides = g!.lines.flatMap((l) => [l.left, l.right]).filter((s) => s !== null)
+    expect(sides.length).toBeGreaterThanOrEqual(3)
+    expect(sides.every((s) => s!.disabled === 'run-closed' || s!.disabled === 'same')).toBe(true)
+    expect(g!.lines.filter((l) => l.kind === 'new').every((l) => l.left!.disabled === 'run-closed')).toBe(true)
+    expect(g!.lines.filter((l) => l.kind === 'booked-only').every((l) => l.right!.disabled === 'run-closed')).toBe(true)
+  })
+
+  test("a day before the current cycle's start is shown with beforeCycle", async () => {
+    const t = await setup()
+    await seedCycle(t.s, t.id, { startDate: '2026-11-08', scheduledStart: '2026-11-08' })
+    await t.seed({ filledOn: '2026-11-06' })
+    await t.seed({ filledOn: '2026-11-09' })
+    const gs = await groups(t)
+    expect(gs.map((g) => [g.day, g.beforeCycle])).toEqual([['2026-11-06', true], ['2026-11-09', false]])
+  })
+
+  test("the version follows the group's figures and not the image flags", async () => {
+    const t = await setup()
+    const pid = await t.seed()
+    const before = (await groups(t))[0]!
+    await t.s.f.repos.captureImageRepo.deleteFor(7)
+    const noImage = (await groups(t))[0]!
+    expect(noImage.lines[0]!.left!.hasImage).toBe(false)
+    expect(noImage.version).toBe(before.version)
+    await t.s.f.repos.vrPendingRepo.update(t.id, pid, { side: 'buy', shares: 11, price: 451_500n, fee: null, filledOn: DAY })
+    expect((await groups(t))[0]!.version).not.toBe(before.version)
+  })
+
+  test('vrPendingView answers today and the groups', async () => {
+    const t = await setup()
+    await t.seed()
+    const answer = await vrPendingView(t.run, t.deps)
+    expect(answer.today).toBe('2026-11-10')
+    expect(answer.groups.map((g: ViewGroup) => g.key)).toEqual([`${DAY}:buy`])
+  })
+})
+
+describe('GET /api/vr/runs/:id/pending/view', () => {
+  test('answers { today, groups } with prices as strings; 404 for an unknown id or an IB run', async () => {
+    const s = await vrSetup()
+    const id = await newVrRun(s)
+    await s.f.repos.vrPendingRepo.insertMany([{ runId: id, captureId: 7, side: 'buy', shares: 10, price: 451_500n, fee: null, filledOn: DAY, dateRead: true, dupPrice: null, orderPrice: 452_000n }])
+    await s.f.repos.vrFillRepo.insert({ runId: id, side: 'buy', shares: 3, price: 440_000n, fee: 0, filledOn: DAY, source: 'manual' })
+    const res = await s.req('GET', `/api/vr/runs/${id}/pending/view`)
+    expect(res.status).toBe(200)
+    expect(typeof res.body.today).toBe('string')
+    expect(res.body.groups).toHaveLength(1)
+    const g = res.body.groups[0]
+    expect(g).toMatchObject({ key: `${DAY}:buy`, runId: id, day: DAY, side: 'buy', beforeCycle: false })
+    expect(g.version).toMatch(/^[0-9a-f]{16}$/)
+    const left = g.lines.find((l: { left: unknown }) => l.left !== null).left
+    expect(left).toMatchObject({ price: '451500', orderPrice: '452000', shares: 10 })
+    const right = g.lines.find((l: { right: unknown }) => l.right !== null).right
+    expect(right).toMatchObject({ price: '440000', orderPrice: null, source: 'typed' })
+
+    expect(await s.req('GET', '/api/vr/runs/999/pending/view')).toEqual({ status: 404, body: { error: 'not found' } })
+    expect(await s.req('GET', '/api/vr/runs/abc/pending/view')).toEqual({ status: 404, body: { error: 'not found' } })
+  })
+
+  test('404 for a run of another strategy (an MR run has no vr_runs row, as an IB run has none)', async () => {
+    const s = await vrSetup()
+    const mr = await createRun(s.app, s.auth, { name: 'mr', ticker: 'AAPL', costPpm: 0, poolCents: 100 })
+    expect(await s.req('GET', `/api/vr/runs/${mr}/pending/view`)).toEqual({ status: 404, body: { error: 'not found' } })
+  })
+})

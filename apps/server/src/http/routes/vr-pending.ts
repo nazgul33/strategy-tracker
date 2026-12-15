@@ -4,6 +4,7 @@ import {
   bringBackSetAside, confirmAllVrPending, confirmVrPending, editVrPending, listSetAside, listVrPending, listVrRejected, previewVrConfirmAll, rejectVrPending, restoreVrPending,
   type VrConfirmAllDeps, type VrConfirmAllSeen, type VrSetAsideDeps,
 } from '../../domain/vr/pending'
+import { vrPendingView } from '../../domain/vr/pending-view'
 import { vrRouteHelpers } from './vr-entries'
 
 const isIds = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => Number.isInteger(x))
@@ -23,6 +24,7 @@ export function vrPendingRouter(deps: HttpDeps): Hono {
   const { readBody, runRoute, entryRoute } = vrRouteHelpers(deps)
 
   r.get('/runs/:id/pending', runRoute(async (c, run) => c.json(jsonBig(await listVrPending(run, pendingDeps())))))
+  r.get('/runs/:id/pending/view', runRoute(async (c, run) => c.json(jsonBig(await vrPendingView(run, pendingDeps())))))
   r.get('/runs/:id/pending/rejected', runRoute(async (c, run) => c.json(jsonBig(await listVrRejected(run, pendingDeps())))))
   // The reads a screenshot's guess drops were stored as, listed until their cycle's last day; each can be brought back as a waiting row.
   r.get('/runs/:id/pending/set-aside', runRoute(async (c, run) => c.json(jsonBig(await listSetAside(run, setAsideDeps())))))
