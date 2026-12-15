@@ -113,8 +113,8 @@ async function pressDay(run: VrRunRow, day: string, groups: PressGroup[], deps: 
       record: vrRecordOf(reads.get(row.id), row, 'confirmed', { side: row.side, shares: row.shares, price: row.price, fee: row.fee ?? fill.fee, filledOn: day }, false),
     })),
     stamp: cleared.flatMap(({ row, fill }) => (
-      entryIdentity(vrEntryOf('booked')(fill)) === null && row.orderType !== null && row.orderedShares !== null && row.orderTime !== null
-        ? [{ fillId: fill.id, orderPrice: row.orderPrice ?? fill.orderPrice, orderType: row.orderType, orderedShares: row.orderedShares, orderTime: row.orderTime }] : []
+      entryIdentity(vrEntryOf('booked')(fill)) === null && entryIdentity(vrEntryOf('waiting')({ ...row, filledOn: day })) !== null
+        ? [{ fillId: fill.id, orderPrice: row.orderPrice, orderType: row.orderType, orderedShares: row.orderedShares, orderTime: row.orderTime }] : []
     )),
   }
   if (write.confirm.length + write.deleteFillIds.length + write.clear.length > 0) {
@@ -138,10 +138,12 @@ async function pressDay(run: VrRunRow, day: string, groups: PressGroup[], deps: 
 export function confirmCheckedVr(run: VrRunRow, body: PressBody, deps: VrViewDeps): Promise<PressResult> {
   return pressDays(body, async (day, groups) => {
     const { counts, captureIds } = await withRunLock(run.id, () => pressDay(run, day, groups, deps))
-    try {
-      for (const captureId of captureIds) await dropVrImageIfDone(captureId, deps)
-    } catch (e) {
-      console.error('capture image drop failed after a press day:', day, String(e))
+    for (const captureId of captureIds) {
+      try {
+        await dropVrImageIfDone(captureId, deps)
+      } catch (e) {
+        console.error('capture image drop failed after a press day:', day, captureId, String(e))
+      }
     }
     return counts
   }, { stopAfterFailure: false })

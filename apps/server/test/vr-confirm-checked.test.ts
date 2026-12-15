@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { RawFill } from '@st/ingest'
 import type { PressResult } from '../src/domain/pending-press'
 import { SPLIT_HOLD_FROM } from '../src/domain/run-split-types'
+import { entryIdentity, vrEntryOf } from '../src/domain/vr/capture-identity'
 import { confirmCheckedVr } from '../src/domain/vr/confirm-checked'
 import { DAY, fill, idf, img, pressSetup } from './vr-confirm-checked-fixture'
 
@@ -78,6 +79,33 @@ describe('the VR press books, deletes, replaces and clears one day whole', () =>
     })])
     expect(s.h.records.decisions).toMatchObject([{ outcome: 'confirmed', feeOverridden: false, final: { shares: 3, price: 443_900n, filledOn: DAY, fee: 0 } }])
     expect(s.images).toEqual([])
+  })
+
+  test('a market row cleared against a typed fill with an order price and no identity makes the fill\'s identity the row\'s: the order price becomes null', async () => {
+    const s = await pressSetup()
+    const typed = await s.book('buy', 3, 443_900n, DAY, { orderPrice: 452_000n })
+    const row = await s.row({ price: 443_900n, orderPrice: null, orderType: '매수/MOC', orderedShares: 3, orderTime: '09:31:05' })
+    const [g] = await s.groups()
+    expect(g!.lines.map((l) => l.kind)).toEqual(['same'])
+    const res = await s.press({})
+    expect(day0(res)).toMatchObject({ status: 'done', cleared: 1 })
+    const [fill] = await s.fills()
+    expect(fill).toMatchObject({ id: typed, orderPrice: null, orderType: '매수/MOC', orderedShares: 3, orderTime: '09:31:05', shares: 3, price: 443_900n })
+    const stored = (await s.repos.vrPendingRepo.get(s.runId, row))!
+    expect(entryIdentity(vrEntryOf('booked')(fill!))).toBe(entryIdentity(vrEntryOf('waiting')(stored)))
+    expect(entryIdentity(vrEntryOf('booked')(fill!))).not.toBeNull()
+  })
+
+  test('a same row with an empty order type has no identity, so nothing is stamped', async () => {
+    const s = await pressSetup()
+    const written: { stamp: unknown[] }[] = []
+    const real = s.repos.vrPendingRepo.writeDay
+    s.repos.vrPendingRepo.writeDay = (input) => { written.push(input); return real(input) }
+    const typed = await s.book('buy', 3, 443_900n, DAY)
+    await s.row({ orderType: '', orderedShares: 3, orderTime: '09:31:05' })
+    expect(day0(await s.press({}))).toMatchObject({ status: 'done', cleared: 1 })
+    expect(written[0]!.stamp).toEqual([])
+    expect((await s.fills())[0]).toMatchObject({ id: typed, orderType: null, orderTime: null })
   })
 
   test('a same row whose fill already has an identity copies nothing', async () => {
@@ -176,14 +204,14 @@ describe('the VR press books, deletes, replaces and clears one day whole', () =>
     held.h.cal.seed([{ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 4, denominator: 1 }])
     const pre = await held.book('buy', 100, 400_000n, '2026-11-02')
     const split = await held.row({ filledOn: SPLIT_DAY, shares: 5, price: 100_000n })
-    const early = await held.row({ filledOn: '2026-11-02', price: 450_000n })
+    // the waiting row gives the day before the split a group, so its typed fill can be ticked for delete
+    await held.row({ filledOn: '2026-11-02', price: 450_000n })
     const refused = await held.press({ [`${SPLIT_DAY}:buy`]: { take: [L(split)] } })
     expect(day0(refused)).toMatchObject({ status: 'refused', error: 'split-held', refused: [{ key: L(split), error: 'split-held' }] })
     expect(await held.fills()).toHaveLength(1)
     // a held run may still delete: only an answer refuses a delete-only day
     const deleted = await held.press({ '2026-11-02:buy': { delete: [R(pre)] } })
     expect(day0(deleted)).toMatchObject({ status: 'done', deleted: 1 })
-    expect(early).toBeGreaterThan(0)
 
     const answered = await pressSetup({ today: '2026-12-10' })
     answered.h.cal.seed([{ ticker: 'TQQQ', effectiveOn: SPLIT_DAY, numerator: 4, denominator: 1 }])
@@ -308,6 +336,19 @@ describe('the VR press: images and the run', () => {
     const { out: res, logged } = await quiet(() => s.press({ [G]: { take: [L(row!.id)] } }))
     expect(day0(res)).toMatchObject({ status: 'done', booked: 1, refused: [] })
     expect(await s.fills()).toHaveLength(1)
+    expect(logged.length).toBeGreaterThan(0)
+  })
+
+  test('one failing image drop does not skip the others', async () => {
+    const s = await pressSetup()
+    await s.take(img(1), [idf({ price: '44.39' })])
+    await s.take(img(2), [idf({ price: '44.00', orderPrice: '44.00', orderTime: '09:32:00' })])
+    const [a, b] = await s.waiting()
+    const real = s.repos.captureImageRepo.deleteFor
+    s.repos.captureImageRepo.deleteFor = async (id) => { if (id === a!.captureId) throw new Error('disk gone'); return real(id) }
+    const { out: res, logged } = await quiet(() => s.press({ [G]: { take: [L(a!.id), L(b!.id)] } }))
+    expect(day0(res)).toMatchObject({ status: 'done', booked: 2 })
+    expect(s.images.map((i) => i.captureId)).toEqual([a!.captureId])
     expect(logged.length).toBeGreaterThan(0)
   })
 
