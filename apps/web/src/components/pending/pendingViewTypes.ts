@@ -1,0 +1,128 @@
+// The wire shapes of the pending view and of the "Confirm checked" press (spec D4, D12, D18 to D21). They mirror
+// `apps/server/src/domain/pending-view.ts` and `apps/server/src/domain/pending-press.ts` with every bigint (a price in myriadths)
+// as a decimal string, as the rest of the web's wire types write it.
+import type { LineKind } from '@st/core/pending-pairing';
+import type { HeldBucketDto } from '../../api.pending.types';
+
+export type { LineKind };
+export type SideWire = 'buy' | 'sell';
+export type DisabledWire = 'same' | 'after-today' | 'cycle-closed' | 'missing' | 'ticker-mismatch' | 'correction-stale' | 'run-closed' | 'not-last' | 'no-fill-price';
+export type HandOnlyWire = 'marked' | 'undated' | 'not-judged' | 'crossed';
+
+export type ViewTagWire =
+  | { t: 'ib-label'; label: string; planShares: number | null }
+  | { t: 'books-as'; kind: string | null }
+  | { t: 'grown'; from: number }
+  | { t: 'matches-order' }
+  | { t: 'merge-hint' }
+  | { t: 'needs-bucket' }
+  | { t: 'mark'; price: string; kind: string | null; on: string | null; shares: number | null }
+  | { t: 'edited' }
+  | { t: 'undated'; day: string; shot: number }
+  | { t: 'assumed'; outcome: 'filled' | 'not-filled' | 'uncertain' | 'not-placed'; type: 'loc' | 'moc' | 'limit'; kind: string; closeSays: 'at-close' | 'close-le-limit' | 'high-lt-limit' | null };
+
+/** An MR left row's bucket choices, as the pending route lists them. */
+export interface MrPickWire { needsBucket: boolean; held: HeldBucketDto[]; mergeable: HeldBucketDto[]; empty: number[] }
+
+export interface ViewSideWire {
+  /** `L<rowId>` | `C<correctionId>` | `A<bookIndex>` | `R<fillId>` */
+  key: string;
+  side: SideWire;
+  filledOn: string;
+  orderPrice: string | null;
+  orderType: string | null;
+  shares: number;
+  orderedShares: number | null;
+  /** The fill price (myriadths); null for an assumed order with no fill price. */
+  price: string | null;
+  /** Cents; null = "auto". */
+  fee: number | null;
+  shot: number | null;
+  badge: 'assumed' | null;
+  source: 'screenshot' | 'typed' | 'assumed' | null;
+  bucket: number | null;
+  captureId: number | null;
+  hasImage: boolean;
+  imageKept: boolean;
+  edited: boolean;
+  tags: ViewTagWire[];
+  handOnly: HandOnlyWire | null;
+  disabled: DisabledWire | null;
+  notAlone: 'not-last' | null;
+  /** MR left only. */
+  pick?: MrPickWire;
+}
+
+/** shares [booked, screenshot]; fill = left price - right price; fee [booked, screenshot]; apart = |left price - right price| (differs only). Prices in myriadths as strings. */
+export interface PairNoteWire { shares?: [number, number]; fill?: string; fee?: [number | null, number | null]; apart?: string }
+
+export interface ViewLineWire { kind: LineKind; left: ViewSideWire | null; right: ViewSideWire | null; note: PairNoteWire | null }
+
+/** D11: a new row whose nearest free fill was skipped because the line would cross `crosses`. */
+export interface PairWhyWire { left: string; nearest: string; crosses: { left: string; right: string } }
+
+export interface ReplacedOrderWire { side: SideWire; type: 'loc' | 'moc' | 'limit'; kind: string; price: string | null; shares: number; filled: boolean }
+
+export interface AssumedHeadWire {
+  close: string | null;
+  high: string | null;
+  flag: string | null;
+  notCountedYet: boolean;
+  nothing: { handOnly: HandOnlyWire | null; byNew: boolean };
+}
+
+export interface ViewGroupWire {
+  /** `${day}:${side}`, or `${day}` for IB. */
+  key: string;
+  runId: number;
+  day: string;
+  side: SideWire | null;
+  version: string;
+  shots: { ordinal: number; captureId: number; rows: number }[];
+  lines: ViewLineWire[];
+  why: PairWhyWire[];
+  beforeCycle: boolean;
+  /** IB assumed day with no screenshot rows. */
+  assumed: AssumedHeadWire | null;
+  replaced: ReplacedOrderWire[];
+  unmatched: ReplacedOrderWire[];
+}
+
+/** `GET /api/vr/runs/:id/pending/view`, `GET /api/ib/runs/:id/pending/view`. */
+export interface ViewAnswerWire { today: string; groups: ViewGroupWire[] }
+/** `GET /api/pending/view`. */
+export interface MrViewAnswerWire { today: string; runs: { runId: number; name: string; ticker: string; status: string; groups: ViewGroupWire[] }[] }
+
+export interface TakeTickWire { key: string; bucketIdx?: number | null; bucketIntent?: 'start' | 'add' | null }
+export interface PressGroupWire {
+  day: string;
+  side: SideWire | null;
+  version: string;
+  take: TakeTickWire[];
+  delete: string[];
+  settle: { filled: number[] } | null;
+  keep: string[];
+}
+export interface PressAcceptWire { day: string; acceptCycleEnd?: true | string; acceptEarlyLoss?: boolean; rebookLater?: boolean }
+export interface PressBodyWire { groups: PressGroupWire[]; accept?: PressAcceptWire | null }
+
+export interface RefusedKeyWire { key: string; error: string; by?: string; on?: string; closedOn?: string }
+export type DayStatusWire = 'done' | 'refused' | 'stale' | 'not-run';
+export interface DayResultWire {
+  day: string;
+  groups: string[];
+  status: DayStatusWire;
+  booked: number;
+  deleted: number;
+  cleared: number;
+  applied: number;
+  settled: number;
+  refused: RefusedKeyWire[];
+  /** The code of a refused day as a whole; set whenever the status is `refused`. */
+  error?: string;
+}
+export type IbAskWire =
+  | { day: string; kind: 'cycle-end'; endsOn: string; seq: number; book: unknown[]; token: string; leaves: string[]; later: string[] }
+  | { day: string; kind: 'early-loss'; dates: string[] }
+  | { day: string; kind: 'rebook-later'; endsOn: string; later: string[] };
+export interface PressResultWire { days: DayResultWire[]; ask: IbAskWire | null; resent?: boolean; delivered?: boolean }
