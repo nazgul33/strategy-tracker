@@ -1,0 +1,198 @@
+import { describe, expect, test } from 'bun:test'
+import {
+  canonicalJson, groupKey, groupVersion, linesOf, shotOrdinals, undatedDayOf,
+  type ViewGroup, type ViewItem, type ViewLine, type ViewSide, type ViewTag,
+} from '../src/domain/pending-view'
+
+const side = (key: string, over: Partial<ViewSide> = {}): ViewSide => ({
+  key, side: 'buy', filledOn: '2026-12-08', orderPrice: null, orderType: null, shares: 1, orderedShares: null, price: 100_000n, fee: null,
+  shot: null, badge: null, source: null, bucket: null, captureId: null, hasImage: false, imageKept: false, edited: false,
+  tags: [], handOnly: null, disabled: null, notAlone: null, ...over,
+})
+const item = (key: string, over: Partial<ViewSide> = {}, orderKey: string | null = null, link: string | null = null): ViewItem => ({
+  view: side(key, over), orderKey, link,
+})
+const mark: ViewTag = { t: 'mark', price: 100_000n, kind: 'same-day', on: null, shares: 1 }
+
+const group = (lines: ViewLine[], over: Partial<Omit<ViewGroup, 'version'>> = {}): Omit<ViewGroup, 'version'> => ({
+  key: groupKey('2026-12-08', 'buy'), runId: 1, day: '2026-12-08', side: 'buy', shots: [], lines, why: [], beforeCycle: false,
+  assumed: null, replaced: [], unmatched: [], ...over,
+})
+const line = (left: ViewSide | null, right: ViewSide | null = null): ViewLine => ({ kind: right === null ? 'new' : 'differs', left, right, note: null })
+
+describe('canonicalJson', () => {
+  test('sorts keys and writes bigints as decimal strings', () => {
+    expect(canonicalJson({ b: 1n, a: [{ d: 2, c: null }] })).toBe('{"a":[{"c":null,"d":2}],"b":"1"}')
+  })
+  test('drops undefined in objects and writes null in arrays', () => {
+    expect(canonicalJson({ a: undefined, b: [undefined, 1] })).toBe('{"b":[null,1]}')
+  })
+})
+
+describe('groupVersion', () => {
+  test('is 16 lowercase hex and stable for equal groups', async () => {
+    const a = group([line(side('L1', { price: 5n }))])
+    const b = { ...a, lines: [{ note: null, right: null, left: { ...side('L1', { price: 5n }) }, kind: 'new' as const }] }
+    const va = await groupVersion(a, 'vr')
+    expect(va).toMatch(/^[0-9a-f]{16}$/)
+    expect(await groupVersion(b, 'vr')).toBe(va)
+    expect(await groupVersion({ ...a, version: 'ignored' } as Omit<ViewGroup, 'version'>, 'vr')).toBe(va)
+  })
+
+  test('changes with a figure, a kind, a mark, edited, handOnly, disabled, an IB label or an assumed outcome', async () => {
+    const base = group([line(side('L1'))])
+    const versions = new Set<string>([await groupVersion(base, 'ib')])
+    const mutate = (over: Partial<ViewSide>, kind?: ViewLine['kind']) =>
+      group([{ ...line({ ...side('L1'), ...over }), ...(kind ? { kind } : {}) }])
+    const variants = [
+      mutate({ shares: 2 }),
+      mutate({ price: 100_001n }),
+      mutate({}, 'update'),
+      mutate({ tags: [mark] }),
+      mutate({ edited: true }),
+      mutate({ handOnly: 'marked' }),
+      mutate({ disabled: 'after-today' }),
+      mutate({ tags: [{ t: 'ib-label', label: 'as-expected', planShares: 4 }] }),
+      mutate({ tags: [{ t: 'ib-label', label: 'differs', planShares: 4 }] }),
+      mutate({ tags: [{ t: 'assumed', outcome: 'filled', type: 'loc', kind: 'buy', closeSays: 'at-close' }] }),
+      mutate({ tags: [{ t: 'assumed', outcome: 'not-filled', type: 'loc', kind: 'buy', closeSays: 'at-close' }] }),
+    ]
+    for (const v of variants) versions.add(await groupVersion(v, 'ib'))
+    expect(versions.size).toBe(variants.length + 1)
+  })
+
+  test("an MR group's version ignores bucket choices, needsBucket and matches-the-order", async () => {
+    const plain = group([line(side('L1'))])
+    const choosy = group([
+      line(side('L1', {
+        pick: { needsBucket: true, held: [{ idx: 1 }], mergeable: [], empty: [2] },
+        tags: [{ t: 'needs-bucket' }, { t: 'matches-order' }, { t: 'merge-hint' }],
+      })),
+    ])
+    expect(await groupVersion(choosy, 'mr')).toBe(await groupVersion(plain, 'mr'))
+    expect(await groupVersion(choosy, 'vr')).not.toBe(await groupVersion(plain, 'vr'))
+  })
+
+  test("an MR group's version still follows the other tags", async () => {
+    const plain = group([line(side('L1'))])
+    const edited = group([line(side('L1', { tags: [{ t: 'edited' }] }))])
+    expect(await groupVersion(edited, 'mr')).not.toBe(await groupVersion(plain, 'mr'))
+  })
+})
+
+describe('linesOf', () => {
+  test('greys both boxes of a same line', () => {
+    const { lines } = linesOf('buy', [item('L1')], [item('R1')])
+    expect(lines).toHaveLength(1)
+    expect(lines[0]!.kind).toBe('same')
+    expect(lines[0]!.left!.disabled).toBe('same')
+    expect(lines[0]!.right!.disabled).toBe('same')
+  })
+
+  test('keeps a reason a side already has on a same line', () => {
+    const { lines } = linesOf('buy', [item('L1', { disabled: 'after-today' })], [item('R1')])
+    expect(lines[0]!.left!.disabled).toBe('after-today')
+    expect(lines[0]!.right!.disabled).toBe('same')
+  })
+
+  test('does not change the items it was given', () => {
+    const l = item('L1')
+    linesOf('buy', [l], [item('R1')])
+    expect(l.view.disabled).toBeNull()
+  })
+
+  test('makes a marked new or differs row hand only, not a marked update row', () => {
+    const marked = { tags: [mark] }
+    const newLine = linesOf('buy', [item('L1', marked)], []).lines[0]!
+    expect(newLine.kind).toBe('new')
+    expect(newLine.left!.handOnly).toBe('marked')
+
+    const differs = linesOf('buy', [item('L1', { ...marked, price: 100_000n }, 'a')], [item('R1', { price: 100_100n }, 'b')]).lines[0]!
+    expect(differs.kind).toBe('differs')
+    expect(differs.left!.handOnly).toBe('marked')
+
+    const update = linesOf('buy', [item('L1', { ...marked, shares: 3 }, 'a')], [item('R1', { shares: 1 }, 'a')]).lines[0]!
+    expect(update.kind).toBe('update')
+    expect(update.left!.handOnly).toBeNull()
+  })
+
+  test('keeps a hand-only reason the row already has', () => {
+    const { lines } = linesOf('buy', [item('L1', { tags: [mark], handOnly: 'undated' })], [])
+    expect(lines[0]!.left!.handOnly).toBe('undated')
+  })
+
+  test('makes a crossed same-order row hand only', () => {
+    // buys: L1 (order a) is the same order as R2 but sits above it; L2 (order b) is the same order as R1: pairing both would cross
+    const left = [item('L1', { price: 200_000n }, 'a'), item('L2', { price: 100_000n, shares: 2 }, 'b')]
+    const right = [item('R1', { price: 200_000n, shares: 5 }, 'b'), item('R2', { price: 100_000n, shares: 5 }, 'a')]
+    const { lines } = linesOf('buy', left, right)
+    const crossed = lines.map((l) => l.left).filter((s): s is ViewSide => s !== null && s.handOnly === 'crossed')
+    expect(crossed.length).toBeGreaterThan(0)
+  })
+
+  test('calls finish once per line after the rules', () => {
+    const seen: { kind: string; disabled: string | null | undefined }[] = []
+    const { lines } = linesOf('buy', [item('L1'), item('L2', { price: 90_000n })], [item('R1')], (l) => {
+      seen.push({ kind: l.kind, disabled: l.left?.disabled })
+    })
+    expect(seen).toHaveLength(lines.length)
+    expect(seen.find((s) => s.kind === 'same')!.disabled).toBe('same')
+  })
+
+  test('leaves an item with no price unpaired, a new line after its side priced lines (PF9)', () => {
+    const left = [item('A0', { price: null, badge: 'assumed' }), item('A1', { price: 50_000n }), item('A2', { price: 150_000n })]
+    const right = [item('R1', { price: 50_000n })]
+    const { lines } = linesOf('buy', left, right)
+    expect(lines.map((l) => [l.kind, l.left?.key ?? null, l.right?.key ?? null])).toEqual([
+      ['new', 'A2', null],
+      ['same', 'A1', 'R1'],
+      ['new', 'A0', null],
+    ])
+    expect(lines[2]!.note).toBeNull()
+  })
+
+  test('a lone unpriced item and no right side gives one new line', () => {
+    const { lines, why } = linesOf('sell', [item('A0', { price: null, side: 'sell' })], [])
+    expect(lines).toHaveLength(1)
+    expect(lines[0]!.kind).toBe('new')
+    expect(why).toEqual([])
+  })
+})
+
+describe('undatedDayOf', () => {
+  test("puts an undated row on the one day of its screenshot's dated rows", () => {
+    const of = undatedDayOf([
+      { captureId: 7, dated: true, day: '2026-12-08' },
+      { captureId: 7, dated: true, day: '2026-12-08' },
+      { captureId: 7, dated: false, day: '2026-12-10' },
+    ])
+    expect(of(7)).toBe('2026-12-08')
+  })
+
+  test('answers null when the dated rows of the screenshot carry two days', () => {
+    const of = undatedDayOf([
+      { captureId: 7, dated: true, day: '2026-12-08' },
+      { captureId: 7, dated: true, day: '2026-12-09' },
+    ])
+    expect(of(7)).toBeNull()
+  })
+
+  test('answers null when the screenshot has no dated row', () => {
+    const of = undatedDayOf([{ captureId: 7, dated: false, day: '2026-12-10' }])
+    expect(of(7)).toBeNull()
+    expect(of(99)).toBeNull()
+  })
+})
+
+describe('shotOrdinals', () => {
+  test('follow capture id within the group', () => {
+    expect(shotOrdinals([12, 9, 12, 30])).toEqual(new Map([[9, 1], [12, 2], [30, 3]]))
+  })
+})
+
+describe('groupKey', () => {
+  test('is day:side, or the day for IB', () => {
+    expect(groupKey('2026-12-08', 'buy')).toBe('2026-12-08:buy')
+    expect(groupKey('2026-12-08', null)).toBe('2026-12-08')
+  })
+})
