@@ -6,7 +6,7 @@ Branch `feat/confirm-checked`. This is a guide to try every decision of the feat
 
 | | |
 | --- | --- |
-| Address | `http://10.33.32.33:8090/` (this machine's LAN address; `http://127.0.0.1:8090/` on the machine itself) |
+| Address | `http://172.16.69.55:8090/` (this machine's LAN address; `http://127.0.0.1:8090/` on the machine itself) |
 | Password | `demo` |
 | Database | `st_demo_pending` (a scratch database; no production data, no Telegram, no real vision key) |
 | Data stay right until | **2026-12-15 16:00 New York** (22:00 in Central Europe). After that the "order day" moves on and the days shown no longer line up. |
@@ -14,9 +14,9 @@ Branch `feat/confirm-checked`. This is a guide to try every decision of the feat
 | Rebuild (after a stop, or after the time above) | from the repo root: `bun --no-env-file scripts/demo-pending.ts st_demo_pending`, then `bun --no-env-file scripts/demo-pending-serve.ts st_demo_pending --port 8090` (the seed prints `116 checks passed` or stops on the first wrong one) |
 | Log | `.superpowers/sdd/2026-12-14-confirm-checked/serve.log` |
 
-If another machine cannot reach the page while this machine can, macOS may be asking to allow incoming connections for `bun`: answer that prompt. The server listens on all interfaces (`*:8090`).
+This machine's LAN address changed once while I was working (it was 10.33.32.33 at start, then en0 answered 172.16.69.55): if the address does not answer, run `ipconfig getifaddr en0` on this machine. The server itself listens on all interfaces. If another machine cannot reach the page while this machine can, macOS may be asking to allow incoming connections for `bun`: answer that prompt. The server listens on all interfaces (`*:8090`).
 
-Picture links for uploads are served by the same server, `http://10.33.32.33:8090/demo-uploads/<file>` (list at the end). Open the link, save the picture, upload it on the run's Pending tab. The fake vision endpoint "reads" each picture from a fixed answer, so the rows you get are the ones this file says.
+Picture links for uploads are served by the same server, `http://172.16.69.55:8090/demo-uploads/<file>` (list at the end). Open the link, save the picture, upload it on the run's Pending tab. The fake vision endpoint "reads" each picture from a fixed answer, so the rows you get are the ones this file says.
 
 ### Read this first: two open questions about the feature itself
 
@@ -97,7 +97,7 @@ A press writes to the demo database. To get the first state back, rebuild (above
 
 ## Dec 11: this server
 
-- **Open:** `http://10.33.32.33:8090/` and the picture links below.
+- **Open:** `http://172.16.69.55:8090/` and the picture links below.
 - **Click:** upload a picture or a sample on a run's Pending tab; log in with `demo`.
 - **You should see:** "Uploads to try" at the end of this file: a picture's rows join the story day it names, and the sample screenshots land on days no story uses.
 
