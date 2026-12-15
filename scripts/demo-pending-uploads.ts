@@ -18,7 +18,7 @@ export interface UploadDays { vrBuyDay: string; vrSellDay: string; ibRowsDay: st
 export interface UploadNote { story: Story; adds: string; last?: true }
 
 export const UPLOAD_NOTES: Record<string, UploadNote> = {
-  'vr-next-shot.png': { story: 'vr', adds: 'rungs 3 to 5 again (dropped: already waiting or booked) and rung 31 of the buy day (one new row, 3 shares, tickable)' },
+  'vr-next-shot.png': { story: 'vr', adds: 'rungs 3 to 5 again (dropped: already waiting or booked) and rung 31 of the buy day (one new row of 2 shares, tickable)' },
   'vr-late-sell.png': { story: 'vr', adds: 'a sixth row of the sell day, a sell of 2 shares at 22.50 (new)' },
   'ib-take-profit-rest.png': { story: 'ib', adds: 'the take-profit read for 3 shares on the screenshot day: it pairs with the 2 booked as an update, and the 5-share row the day waited with before becomes a new row (marked: hand only)', last: true },
   'ib-average-row.png': { story: 'ib', adds: 'a buy of the average row on the screenshot day (new; marked as a possible duplicate by the typed fill of the day, so hand only)' },
@@ -50,9 +50,9 @@ export async function demoUploads(read: UploadDays): Promise<StoryImage[]> {
     side: 'buy', ticker: mr, shares, price: usd(cents), date: read.mrDay, orderType: MR_BUY_TYPE, orderPrice: usd(cents), orderedShares, orderTime: time,
   })
   return [
-    // rungs 3 to 5 have 2 shares as in the story; rung 31 has 3 so that no typed fill of the day marks it (the mark of a typed fill with no order price is by shares)
+    // rungs 3 to 5 as in the story; rung 31 of 2 shares like every rung: a typed fill of 2 shares marks it, and the view explains that mark
     await picture('vr-next-shot.png', 'Upload: the next shot (rungs 3 to 5 again, rung 31)', [
-      vrRung(vr, read.vrBuyDay, 3, 2), vrRung(vr, read.vrBuyDay, 4, 2), vrRung(vr, read.vrBuyDay, 5, 2), vrRung(vr, read.vrBuyDay, 31, 3),
+      vrRung(vr, read.vrBuyDay, 3, 2), vrRung(vr, read.vrBuyDay, 4, 2), vrRung(vr, read.vrBuyDay, 5, 2), vrRung(vr, read.vrBuyDay, 31, 2),
     ]),
     await picture('vr-late-sell.png', 'Upload: a late sell row', [
       { side: 'sell', ticker: vr, shares: 2, price: '22.50', date: read.vrSellDay, orderType: VR_SELL_TYPE, orderPrice: '22.50', orderedShares: 2, orderTime: '10:10:06' },

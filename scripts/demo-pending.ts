@@ -7,6 +7,7 @@
  * touched), applies the migrations, builds the stories through the real routes and the capture pipeline (a fake vision endpoint answers the
  * uploads, every upload sends a rendered story picture), checks each story through the pending view routes and prints the check count.
  *   DEMOV, DEMOW  Value Rebalancing: a buy day of 30 rungs from three screenshots, a sell day of five rows, a second run with one waiting row
+ *   DEMOX         Value Rebalancing: a day whose first screenshot is already booked through the press and whose second screenshot waits (made last)
  *   DEMOK, DEMOL  Infinite Buying: a flagged day, an assumed day, a day of screenshot rows and a day nothing filled on (DEMOK); the cycle-end and
  *                 early-loss asks of a press (DEMOL)
  *   DEMOM, DEMON  Mean reversion: a buy day of seven lines from two screenshots (two corrections, a same, a differs, a booked-only fill, a new row, a row with
@@ -27,6 +28,7 @@ import { startFakeVision, type VisionAnswer } from './demo-pending-vision'
 import { storyIb, verifyIb } from './demo-pending-ib'
 import { storyMr, verifyMr } from './demo-pending-mr'
 import { storyVr, verifyVr } from './demo-pending-vr'
+import { storyVrQ2, verifyVrQ2 } from './demo-pending-vr-q2'
 import { verifyUploads } from './demo-pending-uploads'
 
 const DEFAULT_DB = 'st_demo_pending'
@@ -100,7 +102,7 @@ async function main(): Promise<void> {
     const d: Demo = { db, repos, req, postForm, answers, today, orderDay, P, at: instant, http }
 
     const made: Made[] = []
-    const stories = [{ story: storyVr, verify: verifyVr }, { story: storyIb, verify: verifyIb }, { story: storyMr, verify: verifyMr }]
+    const stories = [{ story: storyVr, verify: verifyVr }, { story: storyIb, verify: verifyIb }, { story: storyMr, verify: verifyMr }, { story: storyVrQ2, verify: verifyVrQ2 }]
     for (const s of stories) {
       const m = await s.story(d)
       made.push(...m)

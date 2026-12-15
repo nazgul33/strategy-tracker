@@ -104,8 +104,8 @@ describe('the upload pictures', () => {
     // two pictures of each strategy
     for (const story of ['vr', 'ib', 'mr'] as const) expect(Object.values(UPLOAD_NOTES).filter((n) => n.story === story).length).toBe(2)
     const by = Object.fromEntries(pictures.map((p) => [p.name, p.answer.fills]))
-    // rungs 3 to 5 as the story has them (2 shares at 19.80, 19.70, 19.60, each with its own order time) and one new rung of 3 shares
-    expect(by['vr-next-shot.png']!.map((f) => [f.shares, f.price, f.orderTime])).toEqual([[2, '19.80', '10:00:03'], [2, '19.70', '10:00:04'], [2, '19.60', '10:00:05'], [3, '17.00', '10:00:31']])
+    // rungs 3 to 5 as the story has them (2 shares at 19.80, 19.70, 19.60, each with its own order time) and one new rung of 2 shares
+    expect(by['vr-next-shot.png']!.map((f) => [f.shares, f.price, f.orderTime])).toEqual([[2, '19.80', '10:00:03'], [2, '19.70', '10:00:04'], [2, '19.60', '10:00:05'], [2, '17.00', '10:00:31']])
     expect(by['vr-late-sell.png']!.map((f) => [f.side, f.shares, f.price])).toEqual([['sell', 2, '22.50']])
     expect(by['ib-take-profit-rest.png']!.map((f) => [f.side, f.shares, f.orderPrice])).toEqual([['sell', 3, '46.00']])
     expect(by['ib-average-row.png']!.map((f) => [f.side, f.shares, f.orderPrice])).toEqual([['buy', 2, '40.00']])
