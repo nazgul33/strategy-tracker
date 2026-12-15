@@ -5,9 +5,10 @@ import type { RawFill } from '@st/ingest'
 import { ingestVrCapture } from '../src/domain/vr/capture'
 import { matchVrCapture } from '../src/domain/vr/capture-identity'
 import { matchVrFills, type VrExisting, type VrMark } from '../src/domain/vr/capture-match'
-import { confirmAllVrPending, editVrPending, listVrPending, previewVrConfirmAll } from '../src/domain/vr/pending'
+import { editVrPending, listVrPending } from '../src/domain/vr/pending'
 import { fakeRepos } from './booking-fakes'
 import { makeFakes } from './http-fakes'
+import { pressTools } from './vr-confirm-checked-fixture'
 
 const D = '2026-11-09'
 const TODAY = '2026-11-10'
@@ -81,12 +82,7 @@ async function setup() {
   const deps = { repos, today: TODAY }
   const take = (image: ReturnType<typeof img>, fills: RawFill[]) => ingestVrCapture(run, image, fills, deps)
   const rows = (status?: 'pending' | 'confirmed' | 'rejected') => repos.vrPendingRepo.listForRun(runId, status)
-  const preview = () => previewVrConfirmAll(run, deps)
-  const confirmAll = async () => {
-    const p = await preview()
-    return confirmAllVrPending(run, deps, { rowIds: p.book.map((r) => r.id), replaceFillIds: p.replace.map((f) => f.id) })
-  }
-  return { h, repos, run, runId, deps, take, rows, preview, confirmAll }
+  return { h, repos, run, runId, deps, take, rows, ...pressTools({ run, runId, repos, deps }) }
 }
 
 describe('what a mark cites: stored, listed and edited', () => {
@@ -153,48 +149,49 @@ describe('what a mark cites: stored, listed and edited', () => {
   })
 })
 
-describe('Confirm all leaves a row marked for another day or an impossible price waiting', () => {
+describe('a row marked for another day or an impossible price is hand-only in the view', () => {
   // 11-09 booked from screenshot A: 3 @ 44.39 and 3 @ 43.66; 11-10 has a real 3 @ 42.95; a second image of 11-09 read as 11-10.
   async function scenario() {
     const s = await setup()
     await s.take(img(1), [rung('44.39'), rung('43.66')])
-    await s.confirmAll()
+    await s.pressAll()
     const real = await s.repos.vrFillRepo.insert({ runId: s.runId, side: 'buy', shares: 3, price: 429_500n, fee: 0, filledOn: TODAY, source: 'manual', orderPrice: 429_500n })
     return { s, real }
   }
+  const lefts = async (s: Awaited<ReturnType<typeof setup>>) => (await s.groups()).flatMap((g) => g.lines.flatMap((l) => (l.left ? [l.left] : [])))
+  const markKinds = (v: { tags: { t: string; kind?: string | null }[] }) => v.tags.flatMap((t) => (t.t === 'mark' ? [t.kind] : []))
 
-  test('both rows are marked near-day, stay waiting and the real fill is kept', async () => {
+  test('both rows are marked near-day and hand-only, and the real fill of the day is a line of its own', async () => {
     const { s, real } = await scenario()
     await s.take(img(2), [rung('44.39', { date: TODAY }), rung('43.66', { date: TODAY })])
     expect((await s.rows('pending')).map((r) => r.dupKind)).toEqual(['near-day', 'near-day'])
-    const p = await s.preview()
-    expect([p.book.length, p.replace.length, p.skippedMarked]).toEqual([0, 0, 2])
-    expect(await s.confirmAll()).toEqual({ confirmed: 0, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 2 })
+    const left = await lefts(s)
+    expect(left.map((v) => [v.handOnly, markKinds(v)])).toEqual([['marked', ['near-day']], ['marked', ['near-day']]])
+    expect((await s.groups()).flatMap((g) => g.lines.flatMap((l) => (l.right ? [l.right.key] : [])))).toEqual([`R${real}`])
     expect(s.h.vr.fills).toHaveLength(3)
-    expect(s.h.vr.fills.map((f) => f.id)).toContain(real)
     expect(await s.rows('pending')).toHaveLength(2)
   })
 
-  test('an impossible price is skipped too, and the other rows of the press are booked', async () => {
+  test('an impossible price is hand-only too, and a press of the other row books it and leaves the marked one waiting', async () => {
     const s = await setup()
     await s.take(img(1), [fill({ price: '44.50', orderPrice: '44.39' }), rung('43.66', { shares: 2 })])
-    const p = await s.preview()
-    expect(p.skippedMarked).toBe(1)
-    expect(p.book.map((r) => r.price)).toEqual([436_600n])
-    expect(await s.confirmAll()).toMatchObject({ confirmed: 1, skippedMarked: 1 })
+    const left = await lefts(s)
+    expect(left.map((v) => [v.handOnly, markKinds(v)])).toEqual([['marked', ['impossible']], [null, []]])
+    const plain = left.find((v) => v.handOnly === null)!
+    expect((await s.press({ [`${D}:buy`]: { take: [plain.key] } })).days).toMatchObject([{ status: 'done', booked: 1, deleted: 0 }])
     expect((await s.rows('pending')).map((r) => r.dupKind)).toEqual(['impossible'])
   })
 
-  test('a row a screenshot repeats (twin), or one marked against an entry of its own day, is still booked', async () => {
+  test('a row a screenshot repeats (twin), or one marked against an entry of its own day, is booked when ticked', async () => {
     const s = await setup()
     await s.take(img(1), [rung('44.39'), rung('44.39', { shares: 4, price: '44.30' })])
-    expect(await s.confirmAll()).toMatchObject({ confirmed: 2, skippedMarked: 0 })
+    expect((await s.pressAll()).days).toMatchObject([{ status: 'done', booked: 2, deleted: 0 }])
   })
 
-  test('a row stored before kinds were kept is not skipped', async () => {
+  test('a row stored before kinds were kept is marked with a null kind and books when ticked', async () => {
     const s = await setup()
     await s.repos.vrPendingRepo.insertMany([{ runId: s.runId, captureId: 9, side: 'buy', shares: 3, price: 443_900n, fee: null, filledOn: D, dateRead: true, dupPrice: 443_900n, orderPrice: null }])
-    expect(await s.confirmAll()).toMatchObject({ confirmed: 1, skippedMarked: 0 })
+    expect((await s.pressAll()).days).toMatchObject([{ status: 'done', booked: 1, deleted: 0 }])
   })
 })
 

@@ -2,9 +2,10 @@ import { describe, test, expect } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import type { RawFill } from '@st/ingest'
 import { ingestVrCapture } from '../src/domain/vr/capture'
-import { confirmAllVrPending, editVrPending, previewVrConfirmAll } from '../src/domain/vr/pending'
+import { editVrPending } from '../src/domain/vr/pending'
 import { fakeRepos } from './booking-fakes'
 import { makeFakes } from './http-fakes'
+import { pressTools } from './vr-confirm-checked-fixture'
 
 const D = '2026-11-09'
 const TODAY = '2026-11-10'
@@ -24,12 +25,7 @@ async function setup() {
   const edit = (id: number, shares: number, price: string, over: Record<string, unknown> = {}) =>
     editVrPending(run, id, { side: 'buy', shares, price, fee: '', filledOn: D, ...over }, deps)
   const kinds = async () => (await rows()).map((r) => r.dupKind)
-  const preview = () => previewVrConfirmAll(run, deps)
-  const confirmAll = async () => {
-    const p = await previewVrConfirmAll(run, deps)
-    return confirmAllVrPending(run, deps, { rowIds: p.book.map((r) => r.id), replaceFillIds: p.replace.map((f) => f.id) })
-  }
-  return { h, run, deps, take, rows, edit, kinds, preview, confirmAll }
+  return { h, run, deps, take, rows, edit, kinds, ...pressTools({ run, runId, repos, deps }) }
 }
 
 describe('an edit keeps a twin pair marked', () => {
@@ -70,34 +66,22 @@ describe('an edit keeps a twin pair marked', () => {
     expect((await s.rows()).map((r) => r.id)).toEqual([first!.id, second!.id])
   })
 
-  test('Confirm all books one of two exact copies an edit made and leaves the other waiting, counted', async () => {
-    const s = await setup()
-    await s.take([fill(ID), fill({ shares: 4, price: '44.30', ...ID })])
-    const [first, second] = await s.rows()
-    await s.edit(second!.id, 3, '44.39', { orderPrice: '44.39' })
-    const p = await s.preview()
-    expect(p.book.map((r) => r.id)).toEqual([first!.id])
-    expect(p.skippedMarked).toBe(1)
-    expect(await s.confirmAll()).toMatchObject({ confirmed: 1, skippedMarked: 1 })
-    expect(s.h.vr.fills.map((f) => f.shares)).toEqual([3])
-    expect((await s.rows()).map((r) => r.id)).toEqual([second!.id])
-  })
-
-  test('of two exact copies the row with the lowest fee read is the one booked', async () => {
+  test('of two exact copies the row with the lowest fee read is the one left unmarked', async () => {
     const s = await setup()
     await s.take([fill(ID), fill({ shares: 4, price: '44.30', ...ID })])
     const [first, second] = await s.rows()
     await s.edit(first!.id, 3, '44.39', { orderPrice: '44.39', fee: '1.00' })
     await s.edit(second!.id, 3, '44.39', { orderPrice: '44.39', fee: '0.50' })
-    expect((await s.preview()).book.map((r) => r.id)).toEqual([second!.id])
+    expect(await s.kinds()).toEqual(['twin', null])
+    expect((await s.rows()).map((r) => r.id)).toEqual([first!.id, second!.id])
   })
 
-  test('rows without a full identity that are equal keep booking both', async () => {
+  test('rows without a full identity that are equal are not marked as copies, and the press books both', async () => {
     const s = await setup()
     await s.take([fill(), fill({ shares: 4, price: '44.30' })])
     const [, second] = await s.rows()
     await s.edit(second!.id, 3, '44.39', { orderPrice: '44.39' })
-    expect(await s.confirmAll()).toMatchObject({ confirmed: 2, skippedMarked: 0 })
+    expect((await s.pressAll()).days).toMatchObject([{ status: 'done', booked: 2, deleted: 0 }])
     expect(s.h.vr.fills.map((f) => f.shares)).toEqual([3, 3])
   })
 
@@ -106,7 +90,7 @@ describe('an edit keeps a twin pair marked', () => {
     await s.take([fill({ orderPrice: '0', ...ID }), fill({ orderPrice: '0', shares: 4, price: '44.30', ...ID })])
     const [, second] = await s.rows()
     await s.edit(second!.id, 3, '44.39', { orderPrice: '0' })
-    expect(await s.confirmAll()).toMatchObject({ confirmed: 1, skippedMarked: 1 })
+    expect(await s.kinds()).toEqual([null, 'twin'])
   })
 
   test('a leader edited to another day leaves its old group: the twin keeps no stale mark', async () => {

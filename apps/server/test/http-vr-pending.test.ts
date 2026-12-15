@@ -169,71 +169,6 @@ describe('GET /api/vr/runs/:id/pending/rejected and POST .../:pid/restore', () =
   })
 })
 
-describe('GET and POST /api/vr/runs/:id/pending/confirm-all', () => {
-  const seenOf = async (s: Awaited<ReturnType<typeof withRun>>) => {
-    const p = (await s.req('GET', `${s.base}/confirm-all`)).body
-    return { rowIds: p.book.map((r: { id: number }) => r.id), replaceFillIds: p.replace.map((f: { id: number }) => f.id) }
-  }
-
-  test('the preview lists the rows to book and the fills to replace, with the skipped counts', async () => {
-    const s = await withRun()
-    await seedCycle(s, s.id)
-    const typed = await seedFill(s, s.id, 'buy', 24, 451_500n, 0, '2026-11-09')
-    const row = await s.seed({ shares: 12 })
-    await s.seed({ dateRead: false, captureId: 10 }, false)
-    await s.seed({ filledOn: '2026-11-01', captureId: 11 }, false)
-    await s.seed({ shares: 1, captureId: 3 }, false)
-    await s.seed({ filledOn: '2026-11-11', captureId: 12 }, false)
-    const res = await s.req('GET', `${s.base}/confirm-all`)
-    expect(res.status).toBe(200)
-    expect(Object.keys(res.body).sort()).toEqual(['book', 'replace', 'skippedFuture', 'skippedMarked', 'skippedOutsideCycle', 'skippedSuperseded', 'skippedUndated'])
-    expect(res.body.book).toEqual([expect.objectContaining({ id: row, shares: 12, price: '451500', hasImage: true })])
-    expect(res.body.replace).toEqual([expect.objectContaining({ id: typed, shares: 24, source: 'manual', beforeCycle: false })])
-    expect([res.body.skippedUndated, res.body.skippedOutsideCycle, res.body.skippedSuperseded, res.body.skippedFuture]).toEqual([1, 1, 1, 1])
-    expect(s.f.vr.fills).toHaveLength(1)
-  })
-
-  test('the POST replaces the day and answers 200 with the counts', async () => {
-    const s = await withRun()
-    await seedCycle(s, s.id)
-    await seedFill(s, s.id, 'buy', 24, 451_500n, 0, '2026-11-09')
-    await s.seed({ shares: 12 })
-    await s.seed({ shares: 12, price: 443_900n }, false)
-    expect(await s.req('POST', `${s.base}/confirm-all`, { seen: await seenOf(s) })).toEqual({
-      status: 200, body: { confirmed: 2, replaced: 1, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 },
-    })
-    expect(s.f.vr.fills.map((f) => [f.shares, f.source])).toEqual([[12, 'capture'], [12, 'capture']])
-  })
-
-  test('nothing waiting gives zeros', async () => {
-    const s = await withRun()
-    expect(await s.req('GET', `${s.base}/confirm-all`)).toEqual({ status: 200, body: { book: [], replace: [], skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 } })
-    expect(await s.req('POST', `${s.base}/confirm-all`, { seen: { rowIds: [], replaceFillIds: [] } })).toEqual({
-      status: 200, body: { confirmed: 0, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 },
-    })
-  })
-
-  test('a seen that differs, a missing seen and a malformed seen are 409 vr-pending-changed and write nothing', async () => {
-    const s = await withRun()
-    await s.seed()
-    const CHANGED = { status: 409, body: { error: 'vr-pending-changed' } }
-    expect(await s.req('POST', `${s.base}/confirm-all`, { seen: { rowIds: [], replaceFillIds: [] } })).toEqual(CHANGED)
-    expect(await s.req('POST', `${s.base}/confirm-all`)).toEqual(CHANGED)
-    expect(await s.req('POST', `${s.base}/confirm-all`, { seen: { rowIds: 'x', replaceFillIds: [] } })).toEqual(CHANGED)
-    expect(s.f.vr.fills).toHaveLength(0)
-  })
-
-  test('negative shares are 422 vr-negative-shares', async () => {
-    const s = await withRun()
-    await seedCycle(s, s.id)
-    await seedFill(s, s.id, 'buy', 10, 451_500n, 0, '2026-11-05')
-    await seedFill(s, s.id, 'sell', 8, 451_500n, 0, '2026-11-09')
-    await s.seed({ filledOn: '2026-11-05', shares: 5 })
-    expect(await s.req('POST', `${s.base}/confirm-all`, { seen: await seenOf(s) })).toEqual({ status: 422, body: { error: 'vr-negative-shares' } })
-    expect(s.f.vr.fills).toHaveLength(2)
-  })
-})
-
 describe('run and row scoping, authentication', () => {
   test('an MR run, a malformed id and an unknown run answer 404 on every route', async () => {
     const s = await withRun()
@@ -244,8 +179,8 @@ describe('run and row scoping, authentication', () => {
       expect(await s.req('PUT', `${base}/1`, GOOD)).toEqual(NOT_FOUND)
       expect(await s.req('POST', `${base}/1/confirm`)).toEqual(NOT_FOUND)
       expect(await s.req('POST', `${base}/1/reject`)).toEqual(NOT_FOUND)
-      expect(await s.req('POST', `${base}/confirm-all`)).toEqual(NOT_FOUND)
-      expect(await s.req('GET', `${base}/confirm-all`)).toEqual(NOT_FOUND)
+      expect(await s.req('POST', `${base}/confirm-checked`, { groups: [] })).toEqual(NOT_FOUND)
+      expect(await s.req('GET', `${base}/view`)).toEqual(NOT_FOUND)
     }
   })
 
@@ -261,7 +196,7 @@ describe('run and row scoping, authentication', () => {
 
   test('no token answers 401 on every route', async () => {
     const s = await withRun()
-    for (const [method, path] of [['GET', s.base], ['PUT', `${s.base}/1`], ['POST', `${s.base}/1/confirm`], ['POST', `${s.base}/1/reject`], ['POST', `${s.base}/confirm-all`]] as const) {
+    for (const [method, path] of [['GET', s.base], ['PUT', `${s.base}/1`], ['POST', `${s.base}/1/confirm`], ['POST', `${s.base}/1/reject`], ['POST', `${s.base}/confirm-checked`], ['GET', `${s.base}/view`]] as const) {
       const res = await s.app.request(path, { method, headers: json, body: method === 'PUT' ? JSON.stringify(GOOD) : undefined })
       expect(res.status).toBe(401)
     }
@@ -294,7 +229,7 @@ describe('the guard, closed runs and order prices', () => {
     expect((await s.req('POST', `${s.base}/${pid}/confirm`, { seen: { marked: true } })).status).toBe(201)
   })
 
-  test('a closed run answers 409 run-closed on edit, confirm and confirm-all; reject answers 204', async () => {
+  test('a closed run answers 409 run-closed on edit, confirm and confirm-checked; reject answers 204', async () => {
     const s = await withRun()
     const pid = await s.seed()
     const other = await s.seed({ captureId: 8 }, false)
@@ -302,7 +237,7 @@ describe('the guard, closed runs and order prices', () => {
     const CLOSED = { status: 409, body: { error: 'run-closed' } }
     expect(await s.req('PUT', `${s.base}/${pid}`, GOOD)).toEqual(CLOSED)
     expect(await s.req('POST', `${s.base}/${pid}/confirm`)).toEqual(CLOSED)
-    expect(await s.req('POST', `${s.base}/confirm-all`, { seen: { rowIds: [], replaceFillIds: [] } })).toEqual(CLOSED)
+    expect(await s.req('POST', `${s.base}/confirm-checked`, { groups: [] })).toEqual(CLOSED)
     expect(await s.req('POST', `${s.base}/${other}/reject`)).toEqual({ status: 204, body: null })
     expect(s.f.vr.fills).toHaveLength(0)
   })

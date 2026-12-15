@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { confirmVrPending, listVrPending, previewVrConfirmAll } from '../src/domain/vr/pending'
+import { confirmVrPending, listVrPending } from '../src/domain/vr/pending'
 import type { NewVrFill, NewVrPending } from '../src/domain/vr/repo-types'
 import { seedCycle, seedFill } from './vr-http-fixture'
 import { setup, code } from './vr-pending-fixture'
@@ -116,7 +116,7 @@ describe('confirmVrPending: a row that updates a booked fill', () => {
     expect(await t.status(pid)).toBe('pending')
   })
 
-  test('two captures that update one fill: the list, the preview and the single confirm agree for both rows', async () => {
+  test('two captures that update one fill: the list and the single confirm agree for both rows', async () => {
     const fresh = async () => {
       const t = await setup()
       await seedCycle(t.s, t.id)
@@ -130,8 +130,6 @@ describe('confirmVrPending: a row that updates a booked fill', () => {
     const { t, old, r8, r9 } = await fresh()
     const rows = await listVrPending(t.run, t.deps)
     expect(rows.map((r) => [r.id, r.updatesFill])).toEqual([[r8, { id: old, shares: 4 }], [r9, { id: old, shares: 4 }]])
-    const preview = await previewVrConfirmAll(t.run, t.deps)
-    expect(preview.book.map((r) => [r.id, r.updatesFill])).toEqual([[r9, { id: old, shares: 4 }]])
     for (const pick of ['r8', 'r9'] as const) {
       const f = await fresh()
       await confirmVrPending(f.t.run, f[pick], f.t.deps)

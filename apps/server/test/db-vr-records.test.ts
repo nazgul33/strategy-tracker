@@ -9,8 +9,9 @@ import { captureReads, visionCalls } from '../src/db/schema-vision'
 import { getRepos } from '../src/db/repos'
 import type { IntakeCall } from '../src/domain/capture-reads'
 import { ingestVrCapture } from '../src/domain/vr/capture'
-import { bringBackSetAside, confirmAllVrPending, confirmVrPending, editVrPending, listSetAside, listVrPending, previewVrConfirmAll, rejectVrPending, restoreVrPending } from '../src/domain/vr/pending'
+import { bringBackSetAside, confirmVrPending, editVrPending, listSetAside, listVrPending, rejectVrPending, restoreVrPending } from '../src/domain/vr/pending'
 import type { NewVrPending } from '../src/domain/vr/repo-types'
+import { pressTools } from './vr-confirm-checked-fixture'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -50,7 +51,7 @@ describeIf('db integration: VR reads, decisions and set-aside fills', () => {
     const decisionsOf = async (readId: number) => (await db.select().from(visionReviews).where(eq(visionReviews.readId, readId))).sort((a, b) => a.id - b.id)
     const book = (shares: number, price: bigint, filledOn: string) => repos.vrFillRepo.insert({ runId, side: 'buy', shares, price, fee: 0, filledOn, source: 'manual' })
     const readsOfRun = () => db.select().from(captureReads).where(eq(captureReads.ticker, ticker)).orderBy(captureReads.id)
-    return { ticker, runId, run, deps, take, waiting, imageOf, decisionsOf, book, readsOfRun }
+    return { ticker, runId, run, deps, take, waiting, imageOf, decisionsOf, book, readsOfRun, pressAll: pressTools({ run, runId, repos, deps }).pressAll }
   }
 
   test('an intake writes its reads in the rows\' transaction and a guess drop is a listed set-aside read of its capture\'s run', async () => {
@@ -113,14 +114,13 @@ describeIf('db integration: VR reads, decisions and set-aside fills', () => {
     expect(await s2.decisionsOf((await repos.captureReadRepo.forPending('vr', [row2!.id])).get(row2!.id)!.id)).toHaveLength(1)
   })
 
-  test('Confirm all writes every row\'s decision and keeps nothing; a row decided again after a restore has two decisions', async () => {
+  test('the press writes every row\'s decision and keeps nothing it was not told to; a row decided again after a restore has two decisions', async () => {
     const s = await setup()
     await s.take([fill(s.ticker, { fee: '0.32' }), fill(s.ticker, { shares: 5, price: '44.00', fee: '0.30' })])
     const [a, b] = await s.waiting()
     await rejectVrPending(s.run, a!.id, s.deps, true)
     await restoreVrPending(s.run, a!.id, s.deps)
-    const p = await previewVrConfirmAll(s.run, s.deps)
-    await confirmAllVrPending(s.run, s.deps, { rowIds: p.book.map((r) => r.id), replaceFillIds: p.replace.map((f) => f.id) })
+    expect((await s.pressAll()).days).toMatchObject([{ status: 'done', booked: 2, deleted: 0 }])
     const reads = await repos.captureReadRepo.forPending('vr', [a!.id, b!.id])
     expect((await s.decisionsOf(reads.get(a!.id)!.id)).map((d) => d.outcome)).toEqual(['rejected', 'confirmed'])
     expect((await s.decisionsOf(reads.get(b!.id)!.id)).map((d) => d.outcome)).toEqual(['confirmed'])

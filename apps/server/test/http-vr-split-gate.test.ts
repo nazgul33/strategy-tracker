@@ -121,16 +121,20 @@ describe('http: the VR split gates answer 409', () => {
     expect(s.f.vr.fills).toHaveLength(0)
   })
 
-  test('POST pending confirm-all on a held run: 409 split-held for the whole press, the rows stay pending', async () => {
+  test('POST pending confirm-checked on a held run: the held day is refused split-held, the day before the split books', async () => {
     const s = await seed()
     const held = await s.pend()
     const before = await s.pend({ filledOn: '2026-12-07', captureId: 8 })
-    const preview = (await s.req('GET', `${s.base}/pending/confirm-all`)).body
-    const seen = { rowIds: preview.book.map((r: { id: number }) => r.id), replaceFillIds: [] }
-    expect(seen.rowIds).toHaveLength(2)
-    expect(await s.req('POST', `${s.base}/pending/confirm-all`, { seen })).toEqual(SPLIT_HELD)
-    expect([(await s.f.repos.vrPendingRepo.get(s.runId, held))!.status, (await s.f.repos.vrPendingRepo.get(s.runId, before))!.status]).toEqual(['pending', 'pending'])
-    expect(s.f.vr.fills).toHaveLength(0)
+    const view = (await s.req('GET', `${s.base}/pending/view`)).body
+    const groups = view.groups.map((g: { day: string; side: string; version: string; lines: { left: { key: string } }[] }) => ({
+      day: g.day, side: g.side, version: g.version, take: g.lines.map((l) => ({ key: l.left.key })), delete: [], keep: [],
+    }))
+    expect(groups).toHaveLength(2)
+    const res = await s.req('POST', `${s.base}/pending/confirm-checked`, { groups })
+    expect(res.status).toBe(200)
+    expect(res.body.days.map((d: { day: string; status: string; error?: string }) => [d.day, d.status, d.error])).toEqual([['2026-12-07', 'done', undefined], [DAY, 'refused', 'split-held']])
+    expect([(await s.f.repos.vrPendingRepo.get(s.runId, held))!.status, (await s.f.repos.vrPendingRepo.get(s.runId, before))!.status]).toEqual(['pending', 'confirmed'])
+    expect(s.f.vr.fills).toHaveLength(1)
   })
 
   test('POST pending confirm after an answer: a pre-split row is split-answered, a later one books', async () => {

@@ -3,7 +3,7 @@ import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import type { RawFill } from '@st/ingest'
 import { entryIdentity, fillIdentity, storedFill, vrEntryOf } from '../src/domain/vr/capture-identity'
 import { ingestVrCapture } from '../src/domain/vr/capture'
-import { editVrPending, previewVrConfirmAll, restoreVrPending, rejectVrPending } from '../src/domain/vr/pending'
+import { editVrPending, restoreVrPending, rejectVrPending } from '../src/domain/vr/pending'
 import type { VrPendingRow } from '../src/domain/vr/repo-types'
 import { fakeRepos } from './booking-fakes'
 import { makeFakes } from './http-fakes'
@@ -47,15 +47,6 @@ describe('an edit does not mark a second market order that intake kept', () => {
     expect([a!.dupKind, b!.dupKind]).toEqual([null, null])
     await s.edit(b!.id, { fee: '0.01' })
     expect((await s.rows()).map((r) => r.dupKind)).toEqual([null, null])
-  })
-
-  test('the list works the same row out as unmarked too', async () => {
-    const s = await setup()
-    await s.bookMarket()
-    await s.take(1, [mk({ orderTime: '11:00:00' })])
-    const p = await previewVrConfirmAll(s.run, s.deps)
-    expect(p.book.map((r) => r.id)).toHaveLength(1)
-    expect(p.skippedMarked).toBe(0)
   })
 })
 

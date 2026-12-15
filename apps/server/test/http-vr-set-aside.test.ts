@@ -109,12 +109,19 @@ describe('keepImage on the VR decisions', () => {
     expect([left.id, left.edited, left.imageKept]).toEqual([a.id, true, true])
   })
 
-  test('Confirm all writes the decisions and never keeps', async () => {
-    const s = await withAside([second], false)
-    const p = (await s.req('GET', `${s.base}/confirm-all`)).body
-    const res = await s.req('POST', `${s.base}/confirm-all`, { seen: { rowIds: p.book.map((r: { id: number }) => r.id), replaceFillIds: p.replace.map((f: { id: number }) => f.id) }, keepImage: true })
-    expect(res.status).toBe(200)
-    expect(s.f.records.decisions).toHaveLength(1)
-    expect(s.f.captureImages).toEqual([])
+  test('the press writes the decisions and keeps a screenshot only when it is ticked', async () => {
+    const press = async (keepTicked: boolean) => {
+      const s = await withAside([second], false)
+      const view = (await s.req('GET', `${s.base}/view`)).body
+      const groups = view.groups.map((g: { day: string; side: string; version: string; lines: { left: { key: string } }[] }) => ({
+        day: g.day, side: g.side, version: g.version, take: g.lines.map((l) => ({ key: l.left.key })), delete: [], keep: keepTicked ? g.lines.map((l) => l.left.key) : [],
+      }))
+      const res = await s.req('POST', `${s.base}/confirm-checked`, { groups, keepImage: true })
+      expect(res.status).toBe(200)
+      expect(s.f.records.decisions).toHaveLength(1)
+      return s.f.captureImages.map((i) => i.keep)
+    }
+    expect(await press(false)).toEqual([])
+    expect(await press(true)).toEqual([true])
   })
 })

@@ -9,7 +9,7 @@ import type { FetchCalls } from '../../testing/fetchStub';
 import { dayResult } from '../../testing/pendingReviewPage';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { VR_PENDING, VR_REJECTED } from '../../testing/vr';
-import { list, press5, press7, resetVrPendingRoutes, run5, run6, run7, VR_PRESSED, VR_REVIEW, vrPendingRoutes, vrViewOf } from '../../testing/vrPending';
+import { list, press5, press7, resetVrPendingRoutes, run5, run6, run7, VR_PRESSED, VR_REVIEW, view7, vrPendingRoutes, vrViewOf } from '../../testing/vrPending';
 import { press, put, reject, resetVrTabRoutes, view, vrTabRoutes } from '../../testing/vrPendingStale';
 import en from '../../i18n/en.json';
 
@@ -262,7 +262,7 @@ describe('the VR Pending page on the two-sided view', () => {
 
   it('the VR Pending page shows a run head per run and presses each run in run order', async () => {
     // The run list is not in id order; the view is.
-    list.body = [{ ...run7, status: 'closed' }, run6, run5];
+    list.body = [run7, run6, run5];
     await act(async () => root.render(d(VrPendingPage)));
     await h.flush();
     expect(ids(/^vrReview(Run|Group)-/)).toEqual(['vrReviewRun-5', `vrReviewGroup-5-${BUY}`, 'vrReviewRun-7', 'vrReviewGroup-7-2026-12-09:sell']);
@@ -283,5 +283,21 @@ describe('the VR Pending page on the two-sided view', () => {
     expect((calls[1]!.body as { groups: { take: unknown[] }[] }).groups[0]!.take).toEqual([{ key: 'L33' }]);
     expect(text('confirmCheckedDay-5-2026-12-08')).toBe('VR run #5 · 2026-12-08: Done · 1 booked');
     expect(text('confirmCheckedDay-7-2026-12-09')).toBe('VR run #7 · 2026-12-09: Done · 1 booked');
+  });
+
+  it('a closed run on the VR Pending page has its boxes greyed, and the press is sent for the open run only', async () => {
+    list.body = [{ ...run7, status: 'closed' }, run5];
+    view7.body = vrViewOf([VR_PENDING[2]!], 7, { closed: true });
+    await act(async () => root.render(d(VrPendingPage)));
+    await h.flush();
+    expect(ids(/^vrReview(Run|Group)-/)).toEqual(['vrReviewRun-5', `vrReviewGroup-5-${BUY}`, 'vrReviewRun-7', 'vrReviewGroup-7-2026-12-09:sell']);
+    expect(box('2026-12-09:sell', 'L33').disabled).toBe(true);
+    await act(async () => box('2026-12-09:sell', 'L33').click());
+    expect(box('2026-12-09:sell', 'L33').checked).toBe(false);
+    expect(box(BUY, 'L31').checked).toBe(true);
+    press5.json = { days: [dayResult('2026-12-08', [BUY], 'done', { booked: 1 })], ask: null };
+    await h.confirmChecked();
+    expect(calls.map((c) => c.url)).toEqual(['/api/vr/runs/5/pending/confirm-checked']);
+    expect(text('confirmCheckedDay-5-2026-12-08')).toBe('VR run #5 · 2026-12-08: Done · 1 booked');
   });
 });

@@ -178,12 +178,6 @@ export interface VrCaptureShownRepo {
   listForRun(runId: number, from?: ISODate): Promise<VrShownRow[]>
 }
 
-/**
- * The settings key that holds the highest `captures.id` at the first start after shown records were kept: a (day, side) whose newest
- * screenshot is at or below it was read without them, so Confirm all books its rows and replaces nothing there.
- */
-export const VR_SHOWN_FROM = 'vrShownFrom'
-
 /** The once-a-day messages a VR run sends: the held day, the split-held day and the cycle message. */
 export type VrDayNoticeKind = 'vr-held' | 'vr-split-held' | 'vr-cycle'
 export interface VrDayNoticeRepo {

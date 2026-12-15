@@ -185,7 +185,7 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
   } satisfies CaptureRepo
   const captureRepo = {
     ...captureCore,
-    /** The highest captures id, 0 with none (read once at start: `ensureVrShownFrom`). */
+    /** The highest captures id, 0 with none. */
     async maxId(): Promise<number> {
       const rows = await db.select({ id: max(s.captures.id) }).from(s.captures)
       return rows[0]?.id ?? 0

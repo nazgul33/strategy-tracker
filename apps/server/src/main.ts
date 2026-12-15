@@ -8,7 +8,6 @@ import { fetchSplitCalendar } from '@st/market-data/split-calendar'
 import { applyMigrations, closeDb, getDb } from './db/client'
 import { getRepos } from './db/repos'
 import { ensureSplitHoldFrom } from './wire/split-hold-from'
-import { ensureVrShownFrom } from './wire/vr-shown-from'
 import type { DailyChanged } from './db/repos-bars'
 import { ownerBarTickers } from './domain/bar-tickers'
 import { createApp } from './http/app'
@@ -50,8 +49,6 @@ async function main(): Promise<void> {
   const repos = getRepos(db, { onDailyChanged: (ticker, dates) => dailyChanged?.(ticker, dates) })
   // The first start after the deploy: a split dated before today holds no mean reversion or VR run.
   await ensureSplitHoldFrom(repos.settingsRepo, todayEt())
-  // The first start after the deploy: the VR screenshots read before it have no shown records, so Confirm all replaces nothing on their days.
-  await ensureVrShownFrom(repos.settingsRepo, repos.captureRepo)
   // The owner's answer to a refused split calendar, ready once `dayDeps` is built; a press before that waits for it.
   const splitCalendarAnswer = lateAnswer()
 

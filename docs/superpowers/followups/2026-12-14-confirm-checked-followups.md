@@ -10,3 +10,6 @@ Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`. Plan: `docs
 - Web: when the second press after an IB ask fails as a request (a 4xx or a failure in doubt), the result shows the failure's words in place of that run's days, so the days the first press wrote are no longer listed; the view itself is read again and is right. (task C5)
 - Web: the result of a press stays above the toolbar until the next press; it has no dismiss. (task C5)
 - Web: `PendingReview` takes the view's `today` but no shared rule reads it yet. (task C5)
+- VR web (V3 review m3): a failed first read of the VR Pending tab's view hides the Rejected and Set aside lists. (task V4)
+- VR web (V3 review m4): on the VR Pending page one run's failed view fails the whole page. (task V4)
+- VR web (V3 review m5): the mark text in the view loses its "(order price ...)" part, because the view's `mark` tag carries no order price. (task V4)

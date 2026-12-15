@@ -41,25 +41,12 @@ export function withoutConfirmed(booked: readonly VrFillRow[], confirmed: readon
   return left
 }
 
-/** The booked fills left once each row has taken out at most one fill equal to it in side, shares, price and date (the order price is ignored: a typed fill usually has none). */
-export function withoutShownRows(booked: readonly VrFillRow[], rows: readonly VrPendingRow[]): VrFillRow[] {
-  const left = [...booked]
-  for (const r of rows) {
-    const i = left.findIndex((f) => f.side === r.side && f.shares === r.shares && f.price === r.price && f.filledOn === r.filledOn)
-    if (i >= 0) left.splice(i, 1)
-  }
-  return left
-}
-
 /** The mark a waiting row shows: the matcher's `VrMark`, or a stored one whose kind, day, shares and order price are null when the row was stored before kinds were kept. */
 export type VrShownMark = Omit<VrMark, 'kind' | 'on' | 'shares'> & { kind: VrMarkKind | null; on: ISODate | null; shares: number | null }
 
 /** The mark a row stores (its `dup*` columns), or null for an unmarked row. */
 export const storedMark = (r: Pick<VrPendingRow, 'dupPrice' | 'dupKind' | 'dupOn' | 'dupShares' | 'dupOrderPrice'>): VrShownMark | null =>
   r.dupPrice === null ? null : { price: r.dupPrice, kind: r.dupKind, on: r.dupOn, shares: r.dupShares, orderPrice: r.dupOrderPrice }
-
-/** Confirm all leaves a row waiting when its mark cites another day or an impossible price (the row is most likely misread, and booking it would replace the real fills of the day). */
-export const leavesWaiting = (m: VrShownMark | null): boolean => m?.kind === 'near-day' || m?.kind === 'impossible'
 
 /** The columns that store a mark (all null for none). */
 export const markColumns = (m: VrMark | null) =>

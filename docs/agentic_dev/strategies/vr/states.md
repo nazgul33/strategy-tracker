@@ -97,7 +97,7 @@ stateDiagram-v2
 stateDiagram-v2
   [*] --> pending: screenshot intake (fill not dropped)
   pending --> pending: edit (PUT)
-  pending --> confirmed: confirm, or Confirm all
+  pending --> confirmed: confirm, or Confirm checked
   pending --> rejected: reject
   rejected --> pending: restore (Back to waiting)
   [*] --> pending: a set-aside fill brought back
@@ -108,12 +108,12 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | (none) | `pending` | a kept fill of a screenshot taken in for the run | `ingestVrCapture`, `insertMany` |
 | `pending` | `pending` | `PUT /api/vr/runs/:id/pending/:pid` | `editVrPending` |
-| `pending` | `confirmed` | confirm, or Confirm all, in one transaction with the inserted fill and the decision of the row's read (Confirm all also deletes the replaced fills in it) | `confirmVrPending`, `confirmAllVrPending`, `vrPendingRepo` |
+| `pending` | `confirmed` | confirm, or Confirm checked (a ticked row, or a `same` line cleared), in one transaction with the inserted fill and the decision of the row's read (a press also deletes the ticked fills in its day's write) | `confirmVrPending`, `confirmCheckedVr`, `vrPendingRepo` |
 | `pending` | `rejected` | reject, in one transaction with the decision of the row's read | `rejectVrPending` |
 | (none) | `pending` | a set-aside read brought back: the row is made from the read, marked as a possible duplicate, and the read becomes its `row` read ([set-aside fills](capture-records.md#set-aside-fills)) | `bringBackSetAside`, `vrPendingRepo` |
 | `rejected` | `pending` | restore, the owner's undo of a mistaken reject: refused on a closed run (`run-closed`); its mark is worked out again | `restoreVrPending`, `vrPendingRepo` |
 
-Flags of a waiting row, not states: `dup_price` set (a possible duplicate: it guards the single confirm, Confirm all books it unless the mark cites another day or an impossible price, [what a mark cites](capture-marks.md#what-a-mark-cites); the list shows the stored mark or a fresh match against the booked fills, [waiting rows](capture-rows.md#waiting-rows)), `date_read` false (no date in the screenshot: Confirm all leaves it) and `dateAfterToday` (worked out at each read: a confirm is refused with `fill-date-in-future` until the date is edited). An edit sets `date_read` true. A closed run takes no edit, confirm, Confirm all or restore (`run-closed`); reject stays allowed. A rejected row stays an entry of the matcher; a confirmed row is not (its fill is). A restored row waits again, holds the next cycle step again and is planned by Confirm all like any waiting row.
+Flags of a waiting row, not states: `dup_price` set (a possible duplicate: it guards the single confirm, and the view holds the row back as hand-only, [what a mark cites](capture-marks.md#what-a-mark-cites); the list shows the stored mark or a fresh match against the booked fills, [waiting rows](capture-rows.md#waiting-rows)), `date_read` false (no date in the screenshot: hand-only in the view, booked on its group's day when ticked) and `dateAfterToday` (worked out at each read: a confirm is refused with `fill-date-in-future` until the date is edited). An edit sets `date_read` true. A closed run takes no edit, confirm, Confirm checked or restore (`run-closed`); reject stays allowed. A rejected row stays an entry of the matcher; a confirmed row is not (its fill is). A restored row waits again, holds the next cycle step again and is shown in the view like any waiting row.
 - Code: `apps/server/src/db/schema-vr.ts` (`vrPendingFills`), `apps/server/src/domain/vr/repo-types.ts` (`VrPendingStatus`), `apps/server/src/db/repos-vr-pending.ts` (`vrPendingRepo`), `apps/server/src/domain/vr/pending.ts` (`confirmVrPending`, `rejectVrPending`, `editVrPending`), `apps/server/src/domain/vr/pending-rejected.ts` (`restoreVrPending`)
 - Tests: `apps/server/test/vr-pending.test.ts`, `apps/server/test/db-vr-pending.test.ts`
 

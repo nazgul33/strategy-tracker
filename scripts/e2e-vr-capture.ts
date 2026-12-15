@@ -3,10 +3,10 @@
  *   VRCA  a pinned upload leaves three fills waiting (books untouched) -> the same screenshot is a duplicate -> confirm one,
  *         reject one, edit and confirm one (the screenshot goes with the last decision) -> the same screenshot is still a
  *         duplicate, a different one whose fills are all known drops them -> a second screenshot of the day: the next rung's fill
- *         waits unmarked and Confirm all books it, replacing none of the three booked fills the screenshot showed; a fill with a booked
+ *         waits unmarked and Confirm checked books it, deleting none of the three booked fills the screenshot showed; a fill with a booked
  *         fill's order price is marked (matched by order price). An upload whose fills are all dropped stores no image
- *   VRCB  a waiting fill holds the morning cycle step on a run with an opening buy and no cycle; confirm all leaves the
- *         undated row waiting; rejecting it lets the next morning run open cycle 1
+ *   VRCB  a waiting fill holds the morning cycle step on a run with an opening buy and no cycle; the view holds the
+ *         undated row back, hand-only, and the press leaves it waiting; rejecting it lets the next morning run open cycle 1
  *   VRCM  one active mean-reversion run and one active VR run on a ticker: an upload scoped to `mr` lands on the mean-reversion
  *         run only, one scoped to `vr` on the VR run only; the two uploads send no Telegram message
  *   tidy-up  the step's three VR runs are closed, so a step appended later starts quiet
@@ -35,10 +35,16 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
     c.ok(res.status === 201, `POST /api/vr/runs ${ticker} -> 201`)
     return ((await jsonOf(res)) as { id: number }).id
   }
-  // Confirm all as the owner presses it: the preview first, then the press with the ids the preview listed.
-  const confirmAll = async (id: number) => {
-    const preview = (await jsonOf(await call('GET', `/vr/runs/${id}/pending/confirm-all`))) as { book: { id: number }[]; replace: { id: number }[] }
-    return call('POST', `/vr/runs/${id}/pending/confirm-all`, { seen: { rowIds: preview.book.map((r) => r.id), replaceFillIds: preview.replace.map((f) => f.id) } })
+  type ViewLine = { kind: string; left: { key: string; handOnly: string | null } | null; right: { key: string } | null }
+  type ViewGroup = { day: string; side: string; version: string; lines: ViewLine[] }
+  const viewOf = async (id: number): Promise<ViewGroup[]> => ((await jsonOf(await call('GET', `/vr/runs/${id}/pending/view`))) as { groups: ViewGroup[] }).groups
+  // Confirm checked as the owner presses it: the view first, then the press with every row the view does not hold back ticked (a row with no date read or a mark is hand-only).
+  const pressChecked = async (id: number) => {
+    const groups = (await viewOf(id)).map((g) => ({
+      day: g.day, side: g.side, version: g.version, delete: [], keep: [],
+      take: g.lines.flatMap((l) => (l.left !== null && l.left.handOnly === null && l.kind !== 'same' ? [{ key: l.left.key }] : [])),
+    }))
+    return call('POST', `/vr/runs/${id}/pending/confirm-checked`, { groups: groups.filter((g) => g.take.length > 0) })
   }
   const openingBuy = async (id: number, shares: number): Promise<void> => {
     const res = await call('POST', `/vr/runs/${id}/fills`, { side: 'buy', shares, price: '180.00', fee: '0.50', filledOn: today })
@@ -172,9 +178,10 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok(countsOf(next) === outcomeOf(a, 'VRCA', { waiting: 1, dropped: 3, possibleDuplicates: 0 }), `a second screenshot of the whole day -> waiting 1 (the next rung's fill), dropped 3 (the booked buys), not marked: ${JSON.stringify(next)}`)
   c.ok(asideOf(next) === 3, `its three guess drops were set aside: ${asideOf(next)}`)
   const sharesBefore = (await detail(a)).books.shares
-  const allA = await confirmAll(a)
-  c.ok(allA.status === 200 && JSON.stringify(await jsonOf(allA)) === JSON.stringify({ confirmed: 1, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 }),
-    'confirm all books the next rung and replaces none of the three buys the screenshot showed: confirmed 1, replaced 0')
+  const allA = await pressChecked(a)
+  const allABody = (await jsonOf(allA)) as { days: { status: string; booked: number; deleted: number }[] }
+  c.ok(allA.status === 200 && allABody.days.length === 1 && allABody.days[0]!.status === 'done' && allABody.days[0]!.booked === 1 && allABody.days[0]!.deleted === 0,
+    `confirm checked books the next rung and deletes none of the three buys the screenshot showed: booked 1, deleted 0 (got ${JSON.stringify(allABody)})`)
   c.ok((await detail(a)).books.shares === sharesBefore + rung2.shares, `VRCA holds ${sharesBefore + rung2.shares} sh: the three buys stay and the next rung is added`)
   const rung2Price = BigInt(rung2.price)
   const misread = await upload([{ side: 'buy', ticker: 'VRCA', shares: rung2.shares, price: formatUsd(rung2Price - 100n), date: today, orderPrice: formatUsd(rung2Price) }],
@@ -190,12 +197,12 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   const heldRead: VisionFill[] = [{ side: 'buy', ticker: 'VRCB', shares: 1, price: '179.00' }] // undated: the capture date is used
   const heldEvents = await upload(heldRead, pngOf('e2e-vr-capture-b', 'vr-b.png'), b)
   c.ok(JSON.stringify(heldEvents) === outcomeOf(b, 'VRCB', { waiting: 1, dropped: 0, possibleDuplicates: 0 }), `VRCB upload -> waiting 1: ${JSON.stringify(heldEvents)}`)
-  const all = await confirmAll(b)
-  const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, replaced: 0, skippedUndated: 1, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 }),
-    `confirm all leaves the row whose date was not read waiting: skippedUndated 1, confirmed 0: ${JSON.stringify(allBody)}`)
+  const heldLines = (await viewOf(b)).flatMap((g) => g.lines)
+  c.ok(heldLines.length === 1 && heldLines[0]!.left?.handOnly === 'undated', `the view holds the row whose date was not read back: hand-only undated: ${JSON.stringify(heldLines)}`)
+  const allB = await pressChecked(b)
+  c.ok(allB.status === 200 && ((await jsonOf(allB)) as { days: unknown[] }).days.length === 0, 'the press ticks nothing of it: no day is sent')
   const waitingB = await pendingOf(b)
-  c.ok(waitingB.length === 1 && waitingB[0].dateRead === false && (await detail(b)).pendingCount === 1, 'the undated row is still waiting after confirm all (pendingCount 1)')
+  c.ok(waitingB.length === 1 && waitingB[0].dateRead === false && (await detail(b)).pendingCount === 1, 'the undated row is still waiting after the press (pendingCount 1)')
 
   const heldBefore = msgsOf('VRCB').length
   const quietA = msgsOf('VRCA').length

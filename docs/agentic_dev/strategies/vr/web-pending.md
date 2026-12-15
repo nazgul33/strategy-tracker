@@ -53,6 +53,12 @@ Edit opens `VrPendingDialog` ("Edit waiting fill", `vr.pendingEditTitle`; Escape
 - Tests: `apps/web/src/pages/VrPending.test.tsx`, `apps/web/src/pages/VrPendingUpload.test.tsx`, `apps/web/src/components/vr/VrReview.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D2, D29)
 
+## Known limits
+One line each; the details are in `docs/superpowers/followups/2026-12-14-confirm-checked-followups.md`.
+- A failed first read of the tab's view hides the Rejected and Set aside lists.
+- On the VR Pending page one run's failed view fails the whole page.
+- The text of a mark in the view loses its "(order price ...)" part, because the view's `mark` tag carries no order price.
+
 ## Removed or legacy
 - The waiting rows were a table (`VrPendingRowTable`) with a Confirm button per row and "Confirm all" above it, with its preview dialog and summary (`VrConfirmAllDialog`, `VrConfirmAllSummary`, `previewConfirmAll`, `confirmAllPending`, the `vr.confirmAll*` and `vr.pendingConfirmAll` catalog keys); the view and "Confirm checked" replace them.
 - The table's own badges and notes are the view's reasons now: `vr.pendingAfterToday` and `vr.pendingEditDateHint` ("dated after today: edit the date first"), the "date not in the screenshot" badge of a waiting row ("no date read: ..."), `vr.pendingUpdatesFill` (an `update` line), and the per-row "Run closed: only Reject is possible." (`vrPendingRunClosed-{id}`; the view says "this run is closed").

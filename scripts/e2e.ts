@@ -97,7 +97,7 @@ async function main(): Promise<void> {
     const seeded = seedingRepos(db, repos) // closes are seeded through the tests' writer, as `getRepos` has none
     await checkVr(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, seeded.priceHistoryRepo)), sent) // Value Rebalancing: closes stored as main.ts does
     await checkVrCapture(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, seeded.priceHistoryRepo)), sent, db.$client) // VR screenshots: pinned upload, confirm, the cycle hold, a shared ticker
-    await checkVrClosedRun(ctx, TODAY) // VR: Confirm all with its preview, then a closed run is a record
+    await checkVrClosedRun(ctx, TODAY) // VR: Confirm checked on the view, then a closed run is a record
     await checkDashboard(ctx, TODAY, dayDeps, seeded.priceHistoryRepo, httpDeps) // dashboard: every row and total from the lists and the stored closes; a paused VR run's close caught up
     await checkIbStories(ctx, dayDeps, httpDeps, sent, seeded, db.$client) // Infinite Buying: the 04:30 job, orders, splits; assumed fills; screenshots; the candles
     await checkPriceBars(ctx, dayDeps, httpDeps, seeded, db.$client) // intraday candles: the 34 runs a day, the guards, a split, the status route (own clock and fake provider)
