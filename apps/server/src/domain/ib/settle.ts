@@ -143,7 +143,8 @@ export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: Ib
  * "Edit and book"'s write under the caller's run lock and the caller's `beginWrite` (`read`); `settleByHand` is the lock, the body and the
  * read around it. `parsed` are the day's fills read as typed fills (`parseIbFill`, dated `day`).
  * `deleteIds`: fills of `day` that the same transaction deletes. They are left out of the books every check below reads (the assumption of
- * the day, `checkWrite`, the cycle end, the early-sale check), as if already deleted. An id that is not a fill of `day` in `read`, or one the
+ * the day, `checkWrite`, the cycle end, and the books the early-sale check judges the write's result by), as if already deleted; the early-sale
+ * check compares that result with the run as stored (`read.parts`), so another day's early sale that stops counting by the delete is named. An id that is not a fill of `day` in `read`, or one the
  * store no longer has, is `IbDayChangedError` and nothing is written. The Undo of the record does not bring such a fill back (a known limit).
  * Answers the ids of the new fills.
  */
@@ -186,8 +187,9 @@ export async function settleByHandLocked(
     after = one.then
   }
   if (ends !== null && !acceptsEnd(accept, ends)) throw cycleEndsError(ends)
-  // The owner states what filled `day`, so its own early sale is left out; another day's that stops counting is named.
-  checkEarlyLoss(parts, after, cycle, accept ?? {}, day)
+  // The owner states what filled `day`, so its own early sale is left out; another day's that stops counting is named. The run as stored
+  // (`read.parts`, with the fills to delete) is what it stops counting against: a delete is held to the checks of a hand delete.
+  checkEarlyLoss(read.parts, after, cycle, accept ?? {}, day)
   const book = ends === null ? [] : ends.book
   const booked = assumedFillsOf(run.id, book)
   const { fillIds } = await deps.repos.ibSettledDayRepo.settle(

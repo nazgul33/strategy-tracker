@@ -1,12 +1,15 @@
 import { describe, test, expect } from 'bun:test'
-import { parseIbFill } from '../src/domain/ib/booking'
+import { parseIbFill, type IbBookDeps } from '../src/domain/ib/booking'
 import { beginWrite } from '../src/domain/ib/entry'
-import { IbDayChangedError } from '../src/domain/ib/repo-types'
+import { IbDayChangedError, type IbRunRow } from '../src/domain/ib/repo-types'
 import { settleByHand, settleByHandLocked } from '../src/domain/ib/settle'
 import { undoIbSettle } from '../src/domain/ib/settle-undo'
 import { withRunLock } from '../src/domain/run-lock'
-import { A_DAY, A_NEXT } from './ib-assumed-fixture'
+import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS } from './ib-assumed-fixture'
+import { assumedHttp } from './ib-assumed-http-fixture'
+import { candlesKit } from './ib-candles-fixture'
 import { codeOf, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const LINES = [
   { side: 'buy', shares: 12, price: '31.02', orderKind: 'main' },
@@ -17,7 +20,7 @@ const LINES = [
 const stores = (t: ConfirmSetup) => structuredClone({ fills: t.f.ib.fills, settled: t.f.ib.settled, settles: t.f.ib.settles })
 
 /** The run lock and `beginWrite` the way the press holds them, around `settleByHandLocked`. */
-function locked(t: ConfirmSetup, day: string, lines: readonly object[], accept?: Parameters<typeof settleByHandLocked>[4], deleteIds?: readonly number[]) {
+function locked(t: { run: IbRunRow; deps: IbBookDeps }, day: string, lines: readonly object[], accept?: Parameters<typeof settleByHandLocked>[4], deleteIds?: readonly number[]) {
   return withRunLock(t.run.id, async () => {
     const parsed = lines.map((l) => parseIbFill({ ...l, filledOn: day }, t.deps.now.today))
     return settleByHandLocked(await beginWrite(t.run, t.deps), day, parsed, t.deps, accept, deleteIds)
@@ -78,6 +81,38 @@ describe('settleByHandLocked', () => {
     await expect(settle).rejects.toBeInstanceOf(IbDayChangedError)
     expect(t.f.ib.settles).toEqual([])
     expect(t.f.ib.settled).toEqual([])
+  })
+})
+
+describe('a settle that deletes names another day\'s early sale that stops counting', () => {
+  const WED = '2026-12-09'
+  const TUE = '2026-12-08'
+
+  /** 70 shares held and 10 bought on 12-08 (its close fills no order): 80 cover 12-09's assumed early take-profit of 75, which 12-08's buy alone makes possible. */
+  async function earlyAfterBuy() {
+    const s = await assumedHttp('2026-12-09T15:35:00Z')
+    const k = candlesKit(s.f, s.runId, A_TICKER)
+    await s.hold(70)
+    await s.close(TUE, 320_000n, 321_000n)
+    await s.sent(TUE, DAY_ORDERS)
+    const tp = DAY_ORDERS.find((o) => o.kind === 'take-profit')!
+    await k.sentAt(WED, '04:30', DAY_ORDERS)
+    k.candle(WED, '10:00', 'regular', tp.price! + 1_000n)
+    const bought = await s.fill('buy', 10, 310_000n, TUE, 'main')
+    const t = { run: (await s.f.repos.ibRunRepo.get(s.runId))!, deps: { repos: s.f.repos, now: nyNow(WED, '10:35') } }
+    expect((await s.detail()).plan.early).toMatchObject([{ date: WED, why: 'assumed' }])
+    return { s, t, bought }
+  }
+
+  test('without acceptEarlyLoss the settle is refused ib-early-sale-lost and writes nothing; with it the settle goes through', async () => {
+    const { s, t, bought } = await earlyAfterBuy()
+    const before = s.stored()
+    await expect(locked(t, TUE, [], undefined, [bought])).rejects.toMatchObject({ kind: 'ib-early-sale-lost', dates: [WED] })
+    expect(s.stored()).toEqual(before)
+    expect(await locked(t, TUE, [], { acceptEarlyLoss: true }, [bought])).toEqual([])
+    expect(s.f.ib.fills.some((f) => f.id === bought)).toBe(false)
+    expect(s.marks()).toEqual([[TUE, 'manual']])
+    expect((await s.detail()).plan.early).toMatchObject([{ date: WED, why: 'misfit' }])
   })
 })
 
