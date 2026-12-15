@@ -5,6 +5,8 @@ import { ApiError, call, LOGIN_URL, type Http } from './api.call';
 import { getToken } from './api.session';
 import type { CaptureEventDto, UploadTarget } from './api.captures.types';
 import type { NoticePageDto } from './api.notices';
+import type { PendingEditInput } from './api.pending.types';
+import type { MrViewAnswerWire, PressBodyWire, PressResultWire } from './api.pendingview.types';
 import { simConfigBody } from './api.sim';
 import type {
   CorrectionDto,
@@ -85,6 +87,12 @@ export interface Api {
   /** `keepImage` archives the screenshot as evidence; it is sent only when true. */
   confirmPending(id: number, overrides?: PendingOverrides, keepImage?: boolean): Promise<void>;
   rejectPending(id: number, keepImage?: boolean): Promise<void>;
+  /** The pending review of every MR run with a waiting row or an open correction, group by group; `runId` keeps one run. */
+  pendingView(runId?: number): Promise<MrViewAnswerWire>;
+  /** The press of "Confirm checked" for one MR run: 404 `not found`, 422 `invalid-body`, 409 `run-closed`; a refused or stale day is inside the 200. */
+  confirmChecked(runId: number, body: PressBodyWire): Promise<PressResultWire>;
+  /** Stores an edit of a waiting row (204): 404 `not-found`, 409 `not-pending` | `run-closed`, 422 `invalid-*`. */
+  updatePending(id: number, input: PendingEditInput): Promise<void>;
   /** The strategy's kept screenshots with the fills decided from them, newest first (one route for mr, ib and vr). */
   listVisionReviews(strategy: VisionStrategy): Promise<VisionReviewEntryDto[]>;
   /** The accuracy summary of a strategy's reads made in the last 7, 30 or 90 days or ever (the server counts back from its own clock). */
@@ -213,6 +221,9 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
       }).then(() => undefined),
     rejectPending: (id, keepImage) =>
       send<{ ok: true }>('POST', `/api/pending/${id}/reject`, keepImage ? { keepImage: true } : {}).then(() => undefined),
+    pendingView: (runId) => get<MrViewAnswerWire>(runId === undefined ? '/api/pending/view' : `/api/pending/view?runId=${runId}`),
+    confirmChecked: (runId, body) => send<PressResultWire>('POST', `/api/runs/${runId}/pending/confirm-checked`, body),
+    updatePending: (id, input) => send<unknown>('PUT', `/api/pending/${id}`, input).then(() => undefined),
     listVisionReviews: (strategy) =>
       get<{ entries: VisionReviewEntryDto[] }>(`/api/vision-reviews?strategy=${strategy}`).then((r) => r.entries),
     visionSummary: (strategy, period) => get<VisionSummaryDto>(`/api/vision-reviews/summary?strategy=${strategy}&days=${period}`),

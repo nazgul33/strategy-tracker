@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { asksOf, groupsAfterAsk, heldBy, mergeAnswers, refusedShown, versionsOf, type RunAnswer } from './pendingPress';
-import { carryPicks, tickedLines, tickId, type BucketPick, type TickId } from './pendingTicks';
+import { carryOver, carryPicks, tickedLines, tickId, type BucketPick, type TickId } from './pendingTicks';
 import type { DayResultWire, DayStatusWire, IbAskWire, ViewGroupWire } from './pendingViewTypes';
 import { groupWire, IB_ASSUMED_DAY, IB_FLAGGED_DAY, IB_NOTHING_DAY, lineWire, MR_CORRECTION_DAY, myr, OWNER_EXAMPLE, sideWire, withVersion } from '../../testing/pendingView';
 
@@ -78,15 +78,24 @@ describe('asksOf and mergeAnswers', () => {
 describe('carryPicks and tickedLines', () => {
   const pick: BucketPick = { bucketIdx: 2, bucketIntent: 'add' };
   const picks = new Map<TickId, BucketPick>([[tickId(M, 'L12'), pick], [tickId(O, 'L3'), pick], [tickId(O, 'L1'), pick]]);
-  const prev = { groups: [O, M], picks, refusedDays: new Set<string>() };
+  const prev = { groups: [O, M], picks };
 
-  test('a pick stays on a row still shown and not greyed, in a group that reads the same or whose day was refused', () => {
+  test('a pick stays on a row still shown and not greyed, in a group that reads the same', () => {
     expect([...carryPicks(prev, [O, M]).keys()].sort()).toEqual([tickId(M, 'L12'), tickId(O, 'L1'), tickId(O, 'L3')].sort());
     const changed = withVersion(O, 'ffffffffffffffff');
     expect([...carryPicks(prev, [changed, M]).keys()]).toEqual([tickId(M, 'L12')]);
-    expect(carryPicks({ ...prev, refusedDays: new Set([`5:${O.day}`]) }, [changed]).size).toBe(2);
     const greyed = { ...O, lines: O.lines.filter((l) => l.left?.key !== 'L3').map((l) => (l.left?.key === 'L1' ? { ...l, left: { ...l.left, disabled: 'missing' as const } } : l)) };
     expect(carryPicks(prev, [greyed]).size).toBe(0);
+  });
+
+  test('a refused day that reads differently keeps its ticks and loses its picks', () => {
+    const changed = withVersion(O, 'ffffffffffffffff');
+    const refusedDays = new Set([`5:${O.day}`]);
+    const on = new Set([tickId(O, 'L3'), tickId(O, 'L1')]);
+    expect([...carryOver({ groups: [O], on, refusedDays }, [changed])].sort()).toEqual([...on].sort());
+    expect(carryPicks(prev, [changed]).size).toBe(0);
+    // Refused and unchanged, the picks stay with the ticks.
+    expect(carryPicks(prev, [O]).size).toBe(2);
   });
 
   test('tickedLines counts the lines of a category ticked as its button ticks them', () => {

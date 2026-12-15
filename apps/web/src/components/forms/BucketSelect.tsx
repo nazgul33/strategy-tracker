@@ -11,7 +11,7 @@ import { Select } from '../ui';
 // Each option also says what identifies the bucket, as far as `held` carries it: its buy price and date,
 // and for a sell the fill day's target and stop and whether the screenshot's order is this bucket's.
 // For a buy `held` is the buckets that can take more, and `empty` the indexes of the empty buckets a buy can start,
-// listed after them as "Start bucket N".
+// listed after them as "Start bucket N". `compact` is the small select of a line of the pending review.
 export function BucketSelect({
   value,
   held,
@@ -19,6 +19,7 @@ export function BucketSelect({
   side,
   onChange,
   invalid,
+  compact = false,
   'aria-label': ariaLabel,
   'aria-describedby': describedBy,
   'data-testid': testId,
@@ -29,6 +30,7 @@ export function BucketSelect({
   side: 'buy' | 'sell';
   onChange: (value: string) => void;
   invalid?: boolean;
+  compact?: boolean;
   'aria-label': string;
   'aria-describedby'?: string;
   'data-testid'?: string;
@@ -55,11 +57,14 @@ export function BucketSelect({
     ];
     return parts.filter((p) => p !== null).join(' · ');
   };
+  const Control = compact ? 'select' : Select;
+  // A select is as wide as its longest option; the cap keeps the small one inside its line, and the open list still shows every option whole.
+  const shape = compact ? `min-w-0 max-w-[14rem] rounded border bg-background px-1 py-px text-[11px] text-foreground focus:border-primary focus:outline-none max-md:py-1 ${invalid ? '' : 'border-input'}` : '';
   return (
-    <Select
+    <Control
       aria-label={ariaLabel}
       aria-describedby={describedBy}
-      className={invalid ? 'border-warning' : undefined}
+      className={`${shape} ${invalid ? 'border-warning' : ''}`.trim() || undefined}
       data-testid={testId}
       value={value}
       onChange={(e) => onChange(e.target.value)}
@@ -77,6 +82,6 @@ export function BucketSelect({
           </option>
         ))}
       {stale && <option value={value}>{t('bucketLabel', { n: Number(value) + 1 })}</option>}
-    </Select>
+    </Control>
   );
 }

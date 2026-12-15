@@ -1,96 +1,61 @@
+// The MR edit dialog on its own (spec D-MR4, decision 13): the screenshot beside the fields, the client checks, and what a failed save leaves.
+// react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register() (see MrReview.test.tsx).
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import type { PendingFillDto } from '../../api.types';
-import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
-import type { RowValues } from '../../pendingvalues';
+import en from '../../i18n/en.json';
+import { elementByTestId } from '../../testing/dom';
+import { installFetchStub, restoreFetch, type FetchCalls } from '../../testing/fetchStub';
+import { vrDialogHelpers } from '../../testing/vrDialog';
+import type { MrReviewRow } from './mrReviewAdapter';
 
 GlobalRegistrator.register();
 
-// react-dom/client must load AFTER GlobalRegistrator.register() — see
-// PendingTable.test.tsx: a hoisted import binds to the real DOM and onChange
-// silently breaks.
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
-const { PendingReviewDialog } = await import('./PendingReviewDialog');
+const { PendingReviewDialog, pendingEditChecks } = await import('./PendingReviewDialog');
 
 const d = React.createElement;
+const h = vrDialogHelpers(act);
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const ROW: PendingFillDto = {
-  id: 9,
-  runId: 7,
-  captureId: 3,
-  bucketIdx: null,
-  side: 'buy',
-  ticker: 'AAPL',
-  shares: 10,
-  price: '123450000',
-  fee: 100,
-  filledOn: '2026-11-10',
-  status: 'pending',
-  createdAt: '2026-11-10T14:30:00Z',
-  hasImage: true,
-  costPpm: 40,
-  heldBuckets: [],
-  mergeableBuckets: [],
-  detected: { side: 'buy', shares: 10, price: '123450000', filledOn: '2026-11-10', fee: 100 },
-};
+afterAll(() => {
+  GlobalRegistrator.unregister();
+  delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+});
 
-const VALUES: RowValues = { filledOn: '2026-11-10', side: 'buy', shares: '10', price: '12345.00', fee: '1.00', feeTouched: false };
-
-function setInputValue(el: HTMLInputElement, value: string) {
-  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
-  setter.call(el, value);
-  el.dispatchEvent(new Event('input', { bubbles: true }));
-  el.dispatchEvent(new Event('change', { bubbles: true }));
-}
+const ROW: MrReviewRow = { runId: 7, id: 9, captureId: 3, side: 'buy', shares: 10, price: '123450000', fee: 100, filledOn: '2026-11-10', hasImage: true, imageKept: false, edited: false };
+const t = (key: string) => (en as Record<string, string>)[key] ?? key;
+const text = (over: Partial<Parameters<typeof pendingEditChecks>[1]> = {}) => ({ side: 'buy' as const, shares: '10', price: '12,345.00', fee: '', filledOn: '2026-11-10', ...over });
 
 describe('PendingReviewDialog', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
-  let done: RowValues[];
-  let cancels: number;
-  let calls: ReturnType<typeof installFetchStub>;
+  let calls: FetchCalls;
+  let events: string[];
+  const put = { method: 'PUT' as const, url: '/api/pending/9', status: 204, json: undefined as unknown };
 
-  const input = (label: string) => {
-    const wrap = Array.from(container.querySelectorAll('label')).find(
-      (l) => l.querySelector('span')?.textContent === label,
-    );
-    if (!wrap) throw new Error(`field ${label} not found`);
-    return wrap.querySelector('input, select') as HTMLInputElement;
-  };
-  const button = (text: string) => {
-    const b = Array.from(container.querySelectorAll('button')).find((x) => x.textContent === text);
-    if (!b) throw new Error(`button ${text} not found`);
-    return b as HTMLButtonElement;
-  };
-
-  async function show(row: PendingFillDto = ROW, values: RowValues = VALUES) {
-    await act(async () => {
+  const show = async (row: MrReviewRow = ROW, cost: { ppm: number | undefined } = { ppm: 40 }) => {
+    await act(async () =>
       root.render(
         d(PendingReviewDialog, {
-          row,
-          values,
-          onCancel: () => {
-            cancels += 1;
-          },
-          onDone: (v: RowValues) => {
-            done.push(v);
-          },
+          row, ticker: 'AAPL', costPpm: cost.ppm,
+          onClose: () => events.push('close'),
+          onSaved: () => events.push('saved'),
+          onStale: (message?: string) => events.push(`stale:${message ?? ''}`),
         }),
-      );
-    });
-  }
+      ),
+    );
+  };
 
   beforeEach(() => {
-    done = [];
-    cancels = 0;
-    calls = installFetchStub([]);
+    events = [];
+    Object.assign(put, { status: 204, json: undefined });
+    calls = installFetchStub([put]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -102,185 +67,66 @@ describe('PendingReviewDialog', () => {
     restoreFetch();
   });
 
-  afterAll(() => {
-    GlobalRegistrator.unregister();
-    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
-  });
-
-  it('shows the screenshot and fields pre-filled with the row values', async () => {
-    await show(ROW, { filledOn: '2026-11-11', side: 'sell', shares: '4', price: '99.50', fee: '0.25', feeTouched: false });
-
-    const img = container.querySelector('img') as HTMLImageElement;
-    expect(img.getAttribute('src')).toContain('/api/captures/3/image');
-    expect(container.querySelector('[role=dialog]')).toBeTruthy();
-
-    expect(input('Trade date').value).toBe('2026-11-11');
-    expect(input('Side').value).toBe('sell');
-    expect(input('Qty').value).toBe('4');
-    expect(input('Price').value).toBe('99.50');
-    expect(input('Fee').value).toBe('0.25');
-    expect(container.textContent).toContain('AAPL');
-  });
-
-  it('the compare dialog uses the wide modal', async () => {
+  it('shows the screenshot beside the fields in the wide dialog, filled with the stored values', async () => {
     await show();
-    const panel = container.querySelector('[role=dialog] > div')!;
+    const panel = document.querySelector('[data-modal-panel]')!;
     expect(panel.className).toContain('max-w-4xl');
-    expect(panel.className).not.toContain('max-w-md');
+    expect(panel.querySelector('h3')?.textContent).toBe('Edit waiting fill · AAPL');
+    const shot = elementByTestId('mrPendingShot');
+    expect(shot.querySelector('a')!.getAttribute('href')).toBe('/api/captures/3/image');
+    // The screenshot comes first, the fields after it.
+    expect(shot.compareDocumentPosition(panel.querySelector('form')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(['mrPendingSharesInput', 'mrPendingPriceInput', 'mrPendingFeeInput', 'mrPendingDateInput'].map(h.value)).toEqual(['10', '12345.0000', '1.00', '2026-11-10']);
+    expect(panel.textContent).toContain("Leave empty to book the automatic fee at the run's trade cost.");
   });
 
-  it('a side vision missed offers an empty option until one is picked', async () => {
-    await show({ ...ROW, side: '', detected: { ...ROW.detected!, side: null } }, { ...VALUES, side: '' });
-    const select = input('Side') as unknown as HTMLSelectElement;
-    const optionValues = () => Array.from(select.options).map((o) => o.value);
-    expect(optionValues()).toEqual(['', 'buy', 'sell']);
-    expect(select.value).toBe('');
-
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')!.set!;
-      setter.call(select, 'sell');
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    expect(optionValues()).toEqual(['buy', 'sell']);
-
-    await act(async () => {
-      button('Done').click();
-    });
-    expect(done[0]!.side).toBe('sell');
+  it('a row whose screenshot is gone gets the plain dialog; with no cost the fee placeholder says auto alone', async () => {
+    await show({ ...ROW, hasImage: false, fee: null }, { ppm: undefined });
+    expect(document.querySelector('[data-testid="mrPendingShot"]')).toBeNull();
+    expect(document.querySelector('[data-modal-panel]')!.className).toContain('max-w-md');
+    expect((elementByTestId('mrPendingFeeInput') as HTMLInputElement).placeholder).toBe('auto');
   });
 
-  it('the screenshot opens at full size in a new tab', async () => {
+  it('Escape does not close it; Cancel closes it with nothing sent', async () => {
     await show();
-    const link = container.querySelector('a[href="/api/captures/3/image"]') as HTMLAnchorElement;
-    expect(link.target).toBe('_blank');
-    expect(link.rel).toContain('noreferrer');
-    expect(link.querySelector('img')).toBeTruthy();
+    await h.pressEscape();
+    expect(events).toEqual([]);
+    await h.click('Cancel');
+    expect(events).toEqual(['close']);
+    expect(calls).toHaveLength(0);
   });
 
-  it('Escape neither cancels nor drops an edit', async () => {
-    await show();
-    await act(async () => {
-      setInputValue(input('Qty'), '11');
-    });
-    await act(async () => {
-      document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    });
-    expect(cancels).toBe(0);
-    expect(done).toEqual([]);
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(input('Qty').value).toBe('11');
+  it('the checks mirror the server: grouped figures are read, an empty fee is null, a bad value names its field', () => {
+    expect(pendingEditChecks(t, text())).toEqual({ value: { side: 'buy', shares: 10, price: '12345.00', fee: null, filledOn: '2026-11-10' } });
+    expect(pendingEditChecks(t, text({ side: 'sell', fee: '0', price: '12.3456' }))).toEqual({ value: { side: 'sell', shares: 10, price: '12.3456', fee: '0', filledOn: '2026-11-10' } });
+    expect(pendingEditChecks(t, text({ shares: '1e1' }))).toEqual({ error: 'Enter at least 1 share.' });
+    expect(pendingEditChecks(t, text({ shares: '2147483648' }))).toEqual({ error: 'Invalid share count.' });
+    expect(pendingEditChecks(t, text({ price: '0' }))).toEqual({ error: 'Enter a price like 226.81.' });
+    expect(pendingEditChecks(t, text({ price: '12.34567' }))).toEqual({ error: 'Enter a price like 226.81.' });
+    expect(pendingEditChecks(t, text({ fee: '-1' }))).toEqual({ error: 'Enter the fee as a number (0 is fine).' });
+    expect(pendingEditChecks(t, text({ filledOn: '' }))).toEqual({ error: 'Enter a date as YYYY-MM-DD.' });
   });
 
-  it('initial focus lands on a control inside the dialog', async () => {
+  it('a refusal stays in the dialog; a failure in doubt asks for a re-read when the dialog closes', async () => {
+    Object.assign(put, { status: 422, json: { error: 'invalid-price' } });
     await show();
-    const dialog = document.querySelector('[role="dialog"]')!;
-    expect(dialog.contains(document.activeElement)).toBe(true);
-    const focusables = Array.from(dialog.querySelectorAll('a[href], button, input, select, textarea'));
-    expect(focusables).toContain(document.activeElement as HTMLElement);
+    await h.submit();
+    expect(h.errorText()).toBe('The request failed (invalid-price).');
+    await h.click('Cancel');
+    expect(events).toEqual(['close']);
+
+    events = [];
+    Object.assign(put, { status: 500, json: { error: 'boom' } });
+    await h.submit();
+    expect(h.errorText()).toContain('boom');
+    await h.click('Cancel');
+    expect(events).toEqual(['stale:', 'close']);
   });
 
-  it('Done reports the edited values and Cancel reports nothing', async () => {
+  it('a run closed meanwhile closes the dialog with the reason', async () => {
+    Object.assign(put, { status: 409, json: { error: 'run-closed' } });
     await show();
-    await act(async () => {
-      setInputValue(input('Price'), '99.00');
-    });
-    await act(async () => {
-      button('Done').click();
-    });
-    expect(done).toEqual([{ ...VALUES, price: '99.00' }]);
-    expect(cancels).toBe(0);
-
-    done = [];
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    await show();
-    await act(async () => {
-      setInputValue(input('Price'), '77.00');
-    });
-    await act(async () => {
-      button('Cancel').click();
-    });
-    expect(done).toEqual([]);
-    expect(cancels).toBe(1);
-  });
-
-  it('the side can be changed and is reported on Done', async () => {
-    await show();
-    const select = input('Side') as unknown as HTMLSelectElement;
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(window.HTMLSelectElement.prototype, 'value')!.set!;
-      setter.call(select, 'sell');
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await act(async () => {
-      button('Done').click();
-    });
-    expect(done[0]!.side).toBe('sell');
-  });
-
-  describe('a fee vision did not read', () => {
-    // 10 sh @ 12,345.00 at 40 ppm: 4.94; 12 sh: 5.93.
-    const feeless: PendingFillDto = { ...ROW, fee: null, detected: { ...ROW.detected!, fee: null } };
-    const derived: RowValues = { ...VALUES, fee: '4.94' };
-
-    it('marks the derived fee and re-derives it as qty changes, reporting it still untouched', async () => {
-      await show(feeless, derived);
-      expect(container.textContent).toContain('Derived from the run');
-      await act(async () => {
-        setInputValue(input('Qty'), '12');
-      });
-      expect(input('Fee').value).toBe('5.93');
-      expect(container.textContent).toContain('Derived from the run');
-      await act(async () => {
-        button('Done').click();
-      });
-      expect(done).toEqual([{ ...derived, shares: '12', fee: '5.93', feeTouched: false }]);
-    });
-
-    it('a typed fee loses the marker, stops following qty, and is reported touched', async () => {
-      await show(feeless, derived);
-      await act(async () => {
-        setInputValue(input('Fee'), '2.00');
-      });
-      expect(container.textContent).not.toContain('Derived from the run');
-      await act(async () => {
-        setInputValue(input('Qty'), '12');
-      });
-      expect(input('Fee').value).toBe('2.00');
-      await act(async () => {
-        button('Done').click();
-      });
-      expect(done).toEqual([{ ...derived, shares: '12', fee: '2.00', feeTouched: true }]);
-    });
-  });
-
-  it('a fee vision read is not marked and does not follow qty', async () => {
-    await show();
-    await act(async () => {
-      setInputValue(input('Qty'), '12');
-    });
-    expect(input('Fee').value).toBe('1.00');
-    expect(container.textContent).not.toContain('Derived from the run');
-  });
-
-  it('Done does not book anything', async () => {
-    await show();
-    await act(async () => {
-      setInputValue(input('Qty'), '12');
-    });
-    await act(async () => {
-      button('Done').click();
-    });
-    expect(done.length).toBe(1);
-    expect(calls.length).toBe(0);
-  });
-
-  it('closing the dialog from the backdrop cancels', async () => {
-    await show();
-    await act(async () => {
-      (container.querySelector('[role=dialog]') as HTMLElement).click();
-    });
-    expect(cancels).toBe(1);
-    expect(done).toEqual([]);
+    await h.submit();
+    expect(events).toEqual(['stale:This run is closed: its books can no longer be changed.', 'close']);
   });
 });

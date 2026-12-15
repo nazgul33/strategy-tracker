@@ -94,6 +94,6 @@ A row with any of these is sent on Telegram without Yes / No buttons, with one l
 - Several booked fills of one order (twins confirmed, or parts booked by hand) are flagged, not corrected: a read above their total gets a `capture-conflict-several` line and no correction, and the operator edits the fills.
 Details: `docs/superpowers/followups/2026-11-17-pending-vision-review-followups.md`, `docs/superpowers/specs/2026-11-15-capture-reupload-design.md` (Known limitations).
 - The manual fill dialog shows the lowest-id order of each kind for a bucket; booking flips a manual (untyped) fill's order by the price fit, so with two orders of one kind for a bucket on one day the shown target or stop can differ from the one booked (`docs/superpowers/followups/2026-12-11-mr-wave2-followups.md`).
-- The target, stop and order match of a bucket choice are read for the row's stored date; a date typed on the web row does not change them until the list is read again.
+- The target, stop and order match of a bucket choice are read for the row's stored date; an edit of the date changes them once it is saved and the view is read again.
 - A re-sent screenshot whose fills were confirmed is read again; only the dedup key, which holds the date, stops a second booking, so a date read missing or otherwise brings the trade back as a fresh row (with the `capture-booked-earlier` warning).
 - A second, different screenshot that reuses an open correction does not keep its own capture live: sent again, it is read again and repeats the conflict line.

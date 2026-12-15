@@ -76,6 +76,7 @@ describe('App menu', () => {
       { url: '/api/dashboard', json: EMPTY_DASH },
       { url: '/notifications', json: { entries: [], nextBefore: null } },
       { url: '/api/vision-reviews', json: { entries: [] } },
+      { url: '/api/pending/view', json: { today: '2026-11-29', runs: [] } },
       { url: '/api/sim/3', status: 404, json: { error: 'not-found' } },
       { url: '/api/ib/sims/12', status: 404, json: { error: 'not-found' } },
       { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', hasVisionApiKey: false, barTickers: [], digestLang: 'en', defaultCostPpm: 3_000 } },

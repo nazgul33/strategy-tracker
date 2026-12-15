@@ -1,4 +1,13 @@
-// The pending-fill DTOs of `GET /api/pending`; api.types.ts re-exports them.
+// The pending-fill DTOs of `GET /api/pending` and the body of a waiting row's edit; api.types.ts re-exports them.
+
+/** The body of `PUT /api/pending/:id`: `price` and `fee` are dollar strings ("12.34"); a null fee is the automatic fee at booking. */
+export interface PendingEditInput {
+  side: 'buy' | 'sell';
+  shares: number;
+  price: string;
+  fee: string | null;
+  filledOn: string;
+}
 
 /**
  * A non-empty bucket a fill can be booked to. The rest says which bucket it is (prices are myriadths as strings):

@@ -56,7 +56,7 @@ The shared page ([vision-review.md](../../shared/vision-review.md)) reads MR's e
 ## Known limits
 - The one-fill confirm's flip, decision and keep are one transaction; the booking writes that follow (state, fill, ledger, order flip) are not, so a crash between them leaves the row `confirmed` and its decision written with no fill, as the row alone was left before the decision was written with the flip. The flip stays first (it is the booking's race guard). [A day on one database transaction](#a-day-on-one-database-transaction) closes this for the press; the one-fill route is not moved onto it. Followup: `docs/superpowers/followups/2026-12-13-shared-vision-review-followups.md`.
 - An applied correction rebooks its fill before the flip-and-decisions transaction: when that transaction fails the fill carries the proposed price and the correction stays open, and a dismiss then writes `rejected` for a read whose values were applied (a rare window that existed for the flip alone before).
-- The block on a date vision did not read is the web's: a hand-written confirm without `filledOn` books the substituted date.
+- A row whose date vision did not read is held back only by the pending review (hand only, [an undated row](confirm-checked.md#an-undated-row)): a `POST /api/pending/:id/confirm` without `filledOn` books the substituted date.
 - The Vision review delete takes no run lock: a kept screenshot whose rejected row was captured again can lose its image while the new pending row still points at it (that row then reads `hasImage: false`).
 Details: `docs/superpowers/followups/2026-11-17-pending-vision-review-followups.md`.
 

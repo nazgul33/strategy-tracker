@@ -39,7 +39,7 @@ Scope: what every strategy uses.
 | [run-split-holds-jobs.md](run-split-holds-jobs.md) | The split hold's Telegram question, buttons, `/status` lines and the jobs around an answer. | `apps/server/src/pipeline/split-hold-jobs.ts` |
 | [pending-review.md](pending-review.md) | The review view MR, VR and IB share (groups, lines, pairing, greyed and hand-only boxes, version) and the press: body, stale check, day loop, refused lines. | `apps/server/src/domain/pending-view.ts`, `apps/server/src/domain/pending-press.ts` |
 | [pending-review-web.md](pending-review-web.md) | The review view on the web: ticks and buttons, outcomes, footer, confirm step, press, asks, result, layouts. | `apps/web/src/components/pending/PendingReview.tsx` |
-| [pending-web.md](pending-web.md) | What the VR and IB Pending tabs share: the list read, one action at a time, row buttons, the edit dialog, the Confirm all frame. | `apps/web/src/components/pending/usePendingActions.ts` |
+| [pending-web.md](pending-web.md) | What the Pending tabs share: the list read, one action at a time, the keep question, row links, the edit dialog. | `apps/web/src/components/pending/usePendingActions.ts` |
 | [dashboard.md](dashboard.md) | The Dashboard page and `GET /api/dashboard` | `apps/server/src/domain/dashboard.ts` |
 | [jobs.md](jobs.md) | Every cron job (time, function, owning topic); start-up; the reminder, the December nudge, the calendar cross-check, the manual trigger | `apps/server/src/pipeline/wire.ts` |
 | [settings.md](settings.md) | `GET` and `PUT /api/settings` (each field's check, when a value takes effect), the vision test, the default cost, the Settings form and save rule | `apps/server/src/http/routes/settings.ts` |

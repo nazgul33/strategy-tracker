@@ -1,10 +1,10 @@
 // A closed run is a record: the page offers no Add fill, no pool top-up, no Update and no order Cancel, and its pending
-// rows can only be rejected. An open run keeps all of them, and a refusal the server still answers is worded as the closed run.
+// rows can only be rejected (their boxes are greyed and they have no Edit). An open run keeps all of them, and a refusal the server still answers is worded as the closed run.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
-import { PENDING_ROW } from '../testing/pendingRow';
+import { MR_OTHER, mrViewOf, run14 } from '../testing/mrPending';
 import { RUN_WITH_HISTORY, SUB_ROUTES, buttonByText, runDetailHelpers } from '../testing/runDetail';
 
 GlobalRegistrator.register();
@@ -27,6 +27,7 @@ afterAll(() => {
 });
 
 const ORDER = { id: 5, runId: 1, tradeDate: '2026-11-13', kind: 'sell_loc', bucketIdx: 0, limitPrice: '4200000', shares: 10, status: 'open', skipReason: null, cancelReason: null };
+const line = MR_OTHER.lines[0]!;
 const CLOSED_MESSAGE = 'This run is closed: its books can no longer be changed.';
 
 let calls: FetchCalls;
@@ -52,8 +53,7 @@ describe('RunDetailPage write controls by run status', () => {
     const body = { ...RUN_WITH_HISTORY, status };
     calls = installFetchStub([
       ...extra,
-      { url: '/api/pending', json: [{ ...PENDING_ROW, runId: 1, runClosed: status === 'closed' }] },
-      { url: '/api/corrections', json: [] },
+      { url: '/api/pending/view?runId=1', json: mrViewOf({ ...run14, runId: 1, status, groups: [{ ...MR_OTHER, runId: 1, lines: [{ ...line, left: { ...line.left!, disabled: status === 'closed' ? 'run-closed' : null } }] }] }) },
       { url: '/orders', json: [ORDER] },
       { method: 'POST', url: '', json: { ok: true } },
       ...SUB_ROUTES.filter((r) => r.url !== '/orders'),
@@ -87,16 +87,17 @@ describe('RunDetailPage write controls by run status', () => {
     expect(hasButton('Update')).toBe(false);
   });
 
-  it('a closed run lists its pending row with Reject and no Confirm', async () => {
+  it('a closed run lists its pending row greyed, with Reject and no Edit, and nothing to confirm', async () => {
     await open('closed');
     await tab('Pending');
-    expect(document.body.textContent).toContain('AAPL');
+    expect(document.querySelector('[data-testid="mrReviewWhy-2026-12-08:buy#L51"]')!.textContent).toBe('this run is closed');
     expect(hasButton('Reject')).toBe(true);
-    expect(hasButton('Confirm')).toBe(false);
+    expect(hasButton('Edit')).toBe(false);
+    expect((document.querySelector('[data-testid="mrReviewConfirm"]') as HTMLButtonElement).disabled).toBe(true);
   });
 
   for (const status of ['active', 'paused']) {
-    it(`a ${status} run keeps Add fill, the pool top-up, Cancel, Update and Confirm`, async () => {
+    it(`a ${status} run keeps Add fill, the pool top-up, Cancel, Update, Edit and Confirm checked`, async () => {
       await open(status);
       expect(hasButton('Add fill')).toBe(true);
       expect(document.querySelector('[data-testid="uploadScreenshot"]')).not.toBeNull();
@@ -107,7 +108,8 @@ describe('RunDetailPage write controls by run status', () => {
       await tab('History');
       expect(hasButton('Update')).toBe(true);
       await tab('Pending');
-      expect(hasButton('Confirm')).toBe(true);
+      expect(hasButton('Edit')).toBe(true);
+      expect(hasButton('Confirm checked (1)')).toBe(true);
     });
   }
 

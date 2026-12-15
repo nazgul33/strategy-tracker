@@ -2,10 +2,10 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { elementByTestId, setInputValue } from '../testing/dom';
+import { elementByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
-import { PENDING_ROW as PENDING_TABLE_ROW } from '../testing/pendingRow';
+import { MR_BUYS, mrViewOf, run12 } from '../testing/mrPending';
 import { RUN, buttonByText, runDetailHelpers, runDetailRoutes } from '../testing/runDetail';
 import { countGets, imageFile, pickFiles, stubUploads } from '../testing/upload';
 import type { UploadAnswer } from '../testing/upload';
@@ -62,9 +62,9 @@ describe('RunDetailPage upload button', () => {
   let root: ReturnType<typeof createRoot>;
   let sent: { name: string; runId: string | null; strategy: string | null }[];
 
-  async function mount(answers: UploadAnswer[], pending: unknown[] = []) {
+  async function mount(answers: UploadAnswer[], view: unknown = mrViewOf()) {
     runBody = RUN;
-    calls = installFetchStub([{ url: '/api/pending', json: pending }, ...runDetailRoutes(() => runBody)]);
+    calls = installFetchStub([{ url: '/api/pending/view?runId=1', json: view }, ...runDetailRoutes(() => runBody)]);
     sent = stubUploads(answers).sent;
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -155,29 +155,30 @@ describe('RunDetailPage upload button', () => {
     await flush();
   }
 
-  const qty = () => document.querySelector('input[aria-label="Qty"]') as HTMLInputElement;
+  const picker = () => elementByTestId('mrPendingBucket-L41') as HTMLSelectElement;
 
-  it('Go to pending with the Pending tab already open re-reads in place and keeps a typed edit', async () => {
-    await mount([OUTCOME], [{ ...PENDING_TABLE_ROW, runId: 1 }]);
+  it('Go to pending with the Pending tab already open re-reads in place and keeps a picked bucket', async () => {
+    await mount([OUTCOME], mrViewOf({ ...run12, runId: 1, groups: [{ ...MR_BUYS, runId: 1 }] }));
     await openPendingTab();
-    await act(async () => setInputValue(qty(), '11'));
-    const pendingGets = countGets('/api/pending');
-    const correctionGets = countGets('/api/corrections');
+    await act(async () => {
+      picker().value = '4';
+      picker().dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const viewGets = countGets('/api/pending/view');
     await upload();
     await click('uploadGoToPending');
     await flush();
-    expect(qty().value).toBe('11');
-    expect(pendingGets()).toBe(1);
-    expect(correctionGets()).toBe(1);
+    expect(picker().value).toBe('4');
+    expect(viewGets()).toBe(1);
   });
 
-  it('closing after an upload re-reads the corrections while the Pending tab is open', async () => {
+  it('closing after an upload re-reads the view while the Pending tab is open', async () => {
     await mount([DUPLICATE]);
     await openPendingTab();
-    const correctionGets = countGets('/api/corrections');
+    const viewGets = countGets('/api/pending/view');
     await upload();
     await click('uploadClose');
     await flush();
-    expect(correctionGets()).toBe(1);
+    expect(viewGets()).toBe(1);
   });
 });

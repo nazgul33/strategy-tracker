@@ -9,7 +9,7 @@ import type { UploadAnswer } from '../testing/upload';
 GlobalRegistrator.register();
 
 // react-dom/client must load AFTER GlobalRegistrator.register() — see
-// PendingTable.test.tsx.
+// MrReview.test.tsx.
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
@@ -61,8 +61,8 @@ describe('PendingPage upload button', () => {
 
   async function render(answers: UploadAnswer[]) {
     installFetchStub([
-      { url: '/api/corrections', json: [] },
-      { url: '/api/pending', json: [] },
+      { url: '/api/pending/view', json: { today: '2026-12-10', runs: [] } },
+      { url: '/api/runs', json: [] },
     ]);
     const stub = stubUploads(answers);
     await act(async () => {
@@ -87,26 +87,24 @@ describe('PendingPage upload button', () => {
     expect(headings('h1')).toEqual(['Pending']);
   });
 
-  it('closing after an upload re-reads the pending table and the corrections', async () => {
+  it('closing after an upload reads the pending view again, once', async () => {
     await render([DUPLICATE]);
     await upload();
-    const pending = countGets('/api/pending');
+    const view = countGets('/api/pending/view');
     const corrections = countGets('/api/corrections');
     await click('uploadClose');
     await flush();
-    expect(pending()).toBe(1);
-    expect(corrections()).toBe(1);
+    expect(view()).toBe(1);
+    expect(corrections()).toBe(0);
   });
 
   it('closing without an upload re-reads nothing', async () => {
     await render([]);
-    const pending = countGets('/api/pending');
-    const corrections = countGets('/api/corrections');
+    const view = countGets('/api/pending/view');
     await click('uploadScreenshot');
     await act(async () => buttonByText('Cancel').click());
     await flush();
-    expect(pending()).toBe(0);
-    expect(corrections()).toBe(0);
+    expect(view()).toBe(0);
     expect(document.querySelector('[data-testid="uploadSubmit"]')).toBeNull();
   });
 });

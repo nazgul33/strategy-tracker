@@ -200,17 +200,17 @@ export function carryOver(
 }
 
 /**
- * The bucket picks after a re-read: a pick stays where a tick would (`carryOver`), on a left row still shown and not greyed in a group that
- * stays as the owner left it. A group that opens again loses its picks with its ticks, because its bucket choices may have changed.
+ * The bucket picks after a re-read: a pick stays on a left row still shown and not greyed, in a group whose version is unchanged. A group
+ * that reads differently loses its picks, also when its day was refused and its ticks stay: its bucket choices may have changed.
  */
 export function carryPicks(
-  prev: { groups: readonly ViewGroupWire[]; picks: ReadonlyMap<TickId, BucketPick>; refusedDays: ReadonlySet<string> },
+  prev: { groups: readonly ViewGroupWire[]; picks: ReadonlyMap<TickId, BucketPick> },
   next: readonly ViewGroupWire[],
 ): Map<TickId, BucketPick> {
-  const stays = staysAsLeft(prev);
+  const before = new Map(prev.groups.map((g) => [`${g.runId}:${g.key}`, g.version]));
   const out = new Map<TickId, BucketPick>();
   for (const g of next) {
-    if (!stays(g)) continue;
+    if (before.get(`${g.runId}:${g.key}`) !== g.version) continue;
     for (const { left } of g.lines) {
       if (left === null || left.disabled !== null) continue;
       const pick = prev.picks.get(tickId(g, left.key));

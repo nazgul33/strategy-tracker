@@ -11,7 +11,7 @@ import { usePendingActions } from '../pending/usePendingActions';
  */
 export function useIbPendingActions(runId: number, read: () => Promise<void>, onChanged: () => void, onAction?: () => void, dropNotes?: () => void) {
   const t = useT();
-  const { busy, panelError, setPanelError, acting, clearNotes, refresh, exclusive, settle } = usePendingActions<never>(read, onChanged, onAction, dropNotes);
+  const { busy, panelError, setPanelError, acting, clearNotes, refresh, exclusive, settle } = usePendingActions(read, onChanged, onAction, dropNotes);
 
   // `keepImage` is the owner's answer to the keep question (`useKeepAsk`). A failure means the row may be gone (decided elsewhere) or the
   // answer was lost: it is said in the panel, and the view shows what is stored now.

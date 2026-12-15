@@ -7,7 +7,7 @@ import { EDITED, entry, REJECTED, SUMMARY_ROUTE } from '../testing/visionReview'
 GlobalRegistrator.register();
 
 // react-dom/client must load AFTER GlobalRegistrator.register() — see
-// PendingTable.test.tsx: a hoisted import binds to the real DOM and events
+// MrReview.test.tsx: a hoisted import binds to the real DOM and events
 // silently break.
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');

@@ -18,7 +18,7 @@ export interface NotificationDto {
   sentAt: string;
 }
 
-export type { DetectedDto, HeldBucketDto, PendingFillDto } from './api.pending.types';
+export type { DetectedDto, HeldBucketDto, PendingEditInput, PendingFillDto } from './api.pending.types';
 
 /** The strategies the Vision review page lists (`GET /api/vision-reviews?strategy=`). */
 export type VisionStrategy = 'mr' | 'ib' | 'vr';

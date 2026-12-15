@@ -10,7 +10,7 @@ import { usePendingActions } from '../pending/usePendingActions';
 /** `read` reads the view again and `onChanged` lets the run page read the run again. */
 export function useVrPendingActions(read: () => Promise<void>, onChanged: () => void) {
   const t = useT();
-  const { busy, panelError, setPanelError, acting, clearNotes, refresh, exclusive, settle } = usePendingActions<never>(read, onChanged);
+  const { busy, panelError, setPanelError, acting, clearNotes, refresh, exclusive, settle } = usePendingActions(read, onChanged);
 
   /** Runs one request, words any failure in the panel, then reads the view again whatever it answered. */
   const act = (who: number, request: () => Promise<unknown>) =>

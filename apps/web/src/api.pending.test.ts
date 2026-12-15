@@ -90,6 +90,50 @@ describe('pending review wire contract', () => {
   });
 });
 
+describe('the MR pending view, its press and a waiting row edit', () => {
+  const record = (res: () => Response) => {
+    const calls: { url: string; init?: RequestInit }[] = [];
+    const http: Http = async (url, init) => {
+      calls.push({ url, init });
+      return res();
+    };
+    return { calls, api: createApi(http, { getToken: () => 't' }) };
+  };
+  const body = (c: { init?: RequestInit }) => JSON.parse(String(c.init?.body));
+
+  test('pendingView GETs /api/pending/view and /api/pending/view?runId=3', async () => {
+    const answer = { today: '2026-12-15', runs: [] };
+    const { calls, api } = record(() => Response.json(answer));
+    await expect(api.pendingView()).resolves.toEqual(answer);
+    await api.pendingView(3);
+    expect(calls.map((c) => c.url)).toEqual(['/api/pending/view', '/api/pending/view?runId=3']);
+    expect(calls[0]!.init?.method).toBeUndefined();
+  });
+
+  test('confirmChecked POSTs /api/runs/3/pending/confirm-checked', async () => {
+    const answer = { days: [], ask: null };
+    const { calls, api } = record(() => Response.json(answer));
+    const press = { groups: [{ day: '2026-12-08', side: 'sell' as const, version: '0123456789abcdef', take: [{ key: 'L9', bucketIdx: 3 }], delete: [], settle: null, keep: ['L9'] }] };
+    await expect(api.confirmChecked(3, press)).resolves.toEqual(answer);
+    expect(calls[0]!.url).toBe('/api/runs/3/pending/confirm-checked');
+    expect(calls[0]!.init?.method).toBe('POST');
+    expect(body(calls[0]!)).toEqual(press);
+  });
+
+  test('updatePending PUTs /api/pending/9', async () => {
+    const { calls, api } = record(() => new Response(null, { status: 204 }));
+    await expect(api.updatePending(9, { side: 'sell', shares: 4, price: '12.3456', fee: null, filledOn: '2026-12-08' })).resolves.toBeUndefined();
+    await api.updatePending(9, { side: 'buy', shares: 4, price: '12.34', fee: '0.33', filledOn: '2026-12-08' });
+    expect(calls[0]!.url).toBe('/api/pending/9');
+    expect(calls[0]!.init?.method).toBe('PUT');
+    // An empty fee travels as null: the automatic fee.
+    expect(body(calls[0]!)).toEqual({ side: 'sell', shares: 4, price: '12.3456', fee: null, filledOn: '2026-12-08' });
+    expect(body(calls[1]!).fee).toBe('0.33');
+    const gone = record(() => Response.json({ error: 'not-pending' }, { status: 409 }));
+    await expect(gone.api.updatePending(9, { side: 'buy', shares: 1, price: '1', fee: null, filledOn: '2026-12-08' })).rejects.toMatchObject({ status: 409, code: 'not-pending' });
+  });
+});
+
 // A pending confirm can carry a bucket override.
 describe('bucketIdx', () => {
   test('confirmPending carries a bucketIdx override', async () => {

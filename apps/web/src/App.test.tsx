@@ -2,8 +2,8 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import type { CorrectionDto } from './api.types';
 import { installFetchStub, restoreFetch } from './testing/fetchStub';
+import { MR_BUYS, mrViewOf, run12 } from './testing/mrPending';
 import { installScrollShim, restoreScrollShim } from './testing/scrollShim';
 
 GlobalRegistrator.register();
@@ -51,29 +51,11 @@ const EMPTY_DASH = {
   groups: [{ strategy: 'mean-reversion', ...EMPTY_GROUP }, { strategy: 'value-rebalancing', ...EMPTY_GROUP }],
 };
 
-const CORRECTION: CorrectionDto = {
-  id: 1,
-  runId: 1,
-  fillId: 2,
-  captureId: null,
-  side: 'sell',
-  ticker: 'SOXL',
-  bookedShares: 44,
-  bookedFilledOn: '2026-11-11',
-  bookedPrice: '660300',
-  bookedFee: 0,
-  proposedPrice: '640700',
-  proposedFee: 203,
-  proposedShares: null,
-  status: 'open',
-  createdAt: '2026-11-15 00:00:00',
-  stale: false,
-};
-
 function stubFetch() {
   installFetchStub([
-    { method: 'POST', url: '/api/corrections/1/apply', status: 500, json: { error: 'apply-exploded' } },
-    { url: '/api/corrections', json: [CORRECTION] },
+    { method: 'POST', url: '/api/corrections/7/dismiss', status: 500, json: { error: 'dismiss-exploded' } },
+    { url: '/api/pending/view?runId=1', json: mrViewOf({ ...run12, runId: 1, groups: [{ ...MR_BUYS, runId: 1 }] }) },
+    { url: '/api/pending/view', json: mrViewOf() },
     { url: '/api/dashboard', json: EMPTY_DASH },
     // Sub-resources before the bare run routes: matching is by substring.
     { url: '/price-history', json: { start: '2026-11-04', bars: [] } },
@@ -121,7 +103,7 @@ describe('App run route', () => {
     window.location.hash = '';
   });
 
-  it('navigating from run 1 to run 2 remounts the page: no stale Corrections error or tab', async () => {
+  it('navigating from run 1 to run 2 remounts the page: no stale Pending tab error or tab', async () => {
     expect(document.body.textContent).toContain('First run');
 
     await act(async () => {
@@ -129,10 +111,10 @@ describe('App run route', () => {
     });
     await flush();
     await act(async () => {
-      buttonByText('Apply').click();
+      buttonByText('Dismiss').click();
     });
     await flush();
-    expect(document.body.textContent).toContain('apply-exploded');
+    expect(document.body.textContent).toContain('dismiss-exploded');
 
     await act(async () => {
       window.location.hash = '#/mr/2';
@@ -142,20 +124,20 @@ describe('App run route', () => {
 
     expect(document.body.textContent).toContain('Second run');
     expect(document.body.textContent).not.toContain('First run');
-    expect(document.body.textContent).not.toContain('apply-exploded');
+    expect(document.body.textContent).not.toContain('dismiss-exploded');
     // A fresh page opens on the Orders tab, not the Pending tab left on run 1.
-    expect(document.body.textContent).not.toContain('Corrections');
+    expect(document.querySelector('[data-testid="mrPendingReview"]')).toBeNull();
   });
 
   it('going from #/mr/1 to #/mr/1?tab=pending remounts the run on its Pending tab', async () => {
-    expect(document.body.textContent).not.toContain('Corrections');
+    expect(document.querySelector('[data-testid="mrPendingReview"]')).toBeNull();
     await act(async () => {
       window.location.hash = '#/mr/1?tab=pending';
       window.dispatchEvent(new window.Event('hashchange'));
     });
     await flush();
     expect(document.body.textContent).toContain('First run');
-    expect(document.body.textContent).toContain('Corrections');
+    expect(document.querySelector('[data-testid="mrReviewLine-2026-12-08:buy#C7"]')).not.toBeNull();
   });
 
   it('an address that is not a page, followed while the app is open, opens the Dashboard without a new history entry', async () => {
