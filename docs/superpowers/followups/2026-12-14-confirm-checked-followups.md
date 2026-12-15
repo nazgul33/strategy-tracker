@@ -13,3 +13,4 @@ Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`. Plan: `docs
 - VR web (V3 review m3): a failed first read of the VR Pending tab's view hides the Rejected and Set aside lists. (task V4)
 - VR web (V3 review m4): on the VR Pending page one run's failed view fails the whole page. (task V4)
 - VR web (V3 review m5): the mark text in the view loses its "(order price ...)" part, because the view's `mark` tag carries no order price. (task V4)
+- VR marks (task V4): `listVrPending` marks a second market order at another time `booked` (citing the typed or booked market fill of the same price), though intake and an edit leave it unmarked. In the view such a row is hand-only, so the owner has to tick it by hand.

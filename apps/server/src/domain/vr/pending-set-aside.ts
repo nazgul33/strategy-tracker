@@ -68,7 +68,7 @@ function rowOfRead(run: VrRunRow, read: CaptureReadRow, readDay: ISODate): NewVr
 /**
  * Brings a set-aside read back: under the run lock, a waiting row made from the read (marked as a possible duplicate citing the entry it was matched
  * against) and the read turned into a `row` read of it, in one transaction. The capture's shown records stay, so the entry the read was taken as the same
- * as stays protected from Confirm all's replace. A closed run is `run-closed`, an unknown read `VrNotFoundError`, and a read that is not listed as set
+ * as stays recorded as shown. A closed run is `run-closed`, an unknown read `VrNotFoundError`, and a read that is not listed as set
  * aside for this run (brought back already, past its day, or of an older read of its screenshot, or of another run's) is `vr-not-set-aside`; the last is a deliberate answer for a read that exists, as the owner is the only user.
  */
 export function bringBackSetAside(run: VrRunRow, readId: number, deps: VrSetAsideDeps): Promise<{ pendingId: number }> {

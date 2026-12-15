@@ -1,4 +1,4 @@
-import { eq, and, sql, inArray, isNull, lt, desc, max } from 'drizzle-orm'
+import { eq, and, sql, inArray, isNull, lt, desc } from 'drizzle-orm'
 import * as s from './schema'
 import type { Db, DbOrTx } from './db-type'
 import { getMrRunRepos } from './repos-mr-runs'
@@ -183,14 +183,7 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
       }
     },
   } satisfies CaptureRepo
-  const captureRepo = {
-    ...captureCore,
-    /** The highest captures id, 0 with none. */
-    async maxId(): Promise<number> {
-      const rows = await db.select({ id: max(s.captures.id) }).from(s.captures)
-      return rows[0]?.id ?? 0
-    },
-  }
+  const captureRepo = captureCore
 
   const ledgerRepo = {
     async insert(l: NewLedgerEntry): Promise<void> { await db.insert(s.mrLedger).values(l) },
