@@ -2,6 +2,7 @@ import { DomainError, type ISODate } from '@st/core'
 import type { IbDayPlace } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
 import { bookIbFillsLocked, checkIbFillsLocked, parseIbFill, type WriteRead } from './booking'
+import { rankOf } from './confirm-checked-names'
 import { beginWrite } from './entry'
 import { placeOfFill } from './fill-place'
 import { confirmBody, dropIbImageIfDone } from './pending'
@@ -9,6 +10,8 @@ import { decisionOfRow } from './pending-review'
 import { listIbPendingPlaced, type IbPendingDeps, type IbPendingView } from './pending-list'
 import type { IbClosing, IbRunRow, NewIbFill } from './repo-types'
 import { IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError, type IbCycleEndBlockedDay, type IbCycleEndBookDay, type IbWriteAccept } from './write-errors'
+
+export { rankOf }
 
 /** A refused row: its code, the row that held it (`by`), and for `ib-run-closed-after` the day the run was closed (`closedOn`, the refusal's own). */
 export interface IbRefusedRow { id: number; error: string; by?: number; closedOn?: ISODate }
@@ -24,13 +27,6 @@ export interface IbConfirmAllResult {
   cycleEnds: { date: ISODate; endsOn: ISODate; seq: number; book: IbCycleEndBookDay[]; token: string; leaves: ISODate[] } | null
   cycleEndBlocked: { date: ISODate; days: IbCycleEndBlockedDay[] } | null
 }
-
-/**
- * Within a day, by the place the row's fill is stored with: the fills before the close first (the take-profit is counted before the close
- * fills), then the close fills, buys before sells, then the fills after the close. Ids follow this order, so they match the day's.
- */
-export const rankOf = (side: IbPendingView['side'], place: IbDayPlace): number =>
-  place === 'before-close' ? 0 : place === 'after-close' ? 3 : side === 'buy' ? 1 : 2
 
 /** What one day of "Confirm all" did: the captures of the rows it booked, whether it booked the end of a cycle, and whether the press stops here. */
 interface DayOutcome { captures: number[]; ended: boolean; stop: boolean }

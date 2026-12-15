@@ -1,5 +1,5 @@
 import { DomainError, isIsoDate } from '@st/core'
-import { readAccept } from './ib/write-errors'
+import { readAccept, type IbCycleEndBookDay } from './ib/write-errors'
 import { groupKey, type ViewGroup, type ViewSide, type ViewStrategy } from './pending-view'
 
 export interface TakeTick { key: string; bucketIdx?: number | null; bucketIntent?: 'start' | 'add' | null }
@@ -13,7 +13,7 @@ export interface DayCounts { booked: number; deleted: number; cleared: number; a
 /** `error`: the code of a refused day as a whole, set whenever the status is `refused` (it survives a day with no ticked key to carry it). */
 export interface DayResult extends DayCounts { day: string; groups: string[]; status: DayStatus; refused: RefusedKey[]; error?: string }
 export type IbAsk =
-  | { day: string; kind: 'cycle-end'; endsOn: string; seq: number; book: unknown[]; token: string; leaves: string[]; later: string[] }
+  | { day: string; kind: 'cycle-end'; endsOn: string; seq: number; book: IbCycleEndBookDay[]; token: string; leaves: string[]; later: string[] }
   | { day: string; kind: 'early-loss'; dates: string[] }
   | { day: string; kind: 'rebook-later'; endsOn: string; later: string[] }
 export interface PressResult { days: DayResult[]; ask: IbAsk | null; resent?: boolean; delivered?: boolean }

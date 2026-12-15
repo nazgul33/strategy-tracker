@@ -91,6 +91,31 @@ export function getIbPendingRepo(db: Db): IbPendingRepo {
         throw e
       }
     },
+    async writeDay(runId, { deleteIds, confirm, clear }, closing) {
+      const foreign = confirm.find((c) => c.fill.runId !== runId)
+      if (foreign !== undefined) throw new Error(`writeDay: fill.runId ${foreign.fill.runId} differs from runId ${runId}`)
+      for (const r of [...confirm, ...clear]) checkDecision(runId, r.record.decision)
+      try {
+        return await db.transaction(async (tx) => {
+          for (const { id } of [...confirm, ...clear]) {
+            const [res] = await tx.update(s.ibPendingFills).set({ status: 'confirmed' }).where(pendingWhere(runId, id))
+            if (res.affectedRows === 0) throw new NotWaiting()
+          }
+          for (const id of deleteIds) {
+            const [res] = await tx.delete(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
+            if (res.affectedRows === 0) throw new NotWaiting()
+          }
+          const ids: number[] = []
+          for (const c of confirm) ids.push((await tx.insert(s.ibFills).values(c.fill))[0].insertId)
+          for (const r of [...confirm, ...clear]) await writeRecord(tx, r.record)
+          if (closing !== undefined) await writeClosing(tx, runId, closing)
+          return ids
+        })
+      } catch (e) {
+        if (e instanceof NotWaiting) return null
+        throw e
+      }
+    },
     async reject(runId, id, { record }) {
       checkDecision(runId, record.decision)
       return db.transaction(async (tx) => {

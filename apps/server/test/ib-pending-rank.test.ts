@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { IbDayPlace } from '@st/strategies/infinite-buying'
-import { rankOf } from '../src/domain/ib/pending-all'
+import { rankOf } from '../src/domain/ib/confirm-checked-names'
 
 type Row = { id: number; side: 'buy' | 'sell'; place: IbDayPlace }
 const sorted = (rows: Row[]): number[] => [...rows].sort((a, b) => rankOf(a.side, a.place) - rankOf(b.side, b.place) || a.id - b.id).map((r) => r.id)

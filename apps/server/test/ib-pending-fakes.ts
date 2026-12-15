@@ -14,7 +14,7 @@ export type IbRecords = { captureReadRepo: CaptureReadRepo; visionDecisionRepo: 
  * decision and the keep flag; when a step throws, none of them is left, so a test that makes `ibFillRepo.insert` throw leaves the row
  * pending, with no decision and no flag.
  */
-export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'deleteById'>, images: KeepStore, records?: IbRecords) {
+export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'deleteById' | 'get'>, images: KeepStore, records?: IbRecords) {
   const pending: IbPendingRow[] = []
   const checkDecision = (runId: number, d: NewVisionDecision | null) => {
     if (d !== null && d.runId !== runId) throw new Error(`decision of run ${d.runId} given for run ${runId}`)
@@ -95,6 +95,38 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
         rows.forEach((r) => { r!.status = 'pending' })
         for (const id of ids) await ibFillRepo.deleteById(runId, id)
         restoreReviews()
+        throw e
+      }
+      return ids
+    },
+    async writeDay(
+      runId: number,
+      w: { deleteIds: number[]; confirm: { id: number; fill: NewIbFill; record: DecisionRecord }[]; clear: { id: number; record: DecisionRecord }[] },
+      closing?: IbClosing,
+    ) {
+      const foreign = w.confirm.find((c) => c.fill.runId !== runId)
+      if (foreign !== undefined) throw new Error(`writeDay: fill.runId ${foreign.fill.runId} differs from runId ${runId}`)
+      const all = [...w.confirm, ...w.clear]
+      for (const r of all) checkDecision(runId, r.record.decision)
+      const rows = all.map((r) => findPending(runId, r.id))
+      if (rows.some((r) => r === undefined) || new Set(rows).size !== rows.length) return null
+      for (const id of w.deleteIds) if ((await ibFillRepo.get(runId, id)) === null) return null
+      rows.forEach((r) => { r!.status = 'confirmed' }) // before the first await, as in `confirm`
+      const ids: number[] = []
+      const kept = images.map((i) => i.keep)
+      const restoreReviews = savedDecisions()
+      try {
+        for (const r of all) await record(r.record)
+        // The closing goes with the last write, which is atomic with it.
+        const closesDelete = w.confirm.length === 0
+        for (const [n, id] of w.deleteIds.entries()) await ibFillRepo.deleteById(runId, id, closesDelete && n === w.deleteIds.length - 1 ? closing : undefined)
+        for (const [n, c] of w.confirm.entries()) ids.push(await ibFillRepo.insert(c.fill, n === w.confirm.length - 1 ? closing : undefined))
+      } catch (e) {
+        // The real repo rolls back: the flips, the new fills and the records stored so far. A deleted fill is not put back.
+        rows.forEach((r) => { r!.status = 'pending' })
+        for (const id of ids) await ibFillRepo.deleteById(runId, id)
+        restoreReviews()
+        images.forEach((i, n) => { i.keep = kept[n]! })
         throw e
       }
       return ids

@@ -121,8 +121,10 @@ export interface DayResultWire {
   /** The code of a refused day as a whole; set whenever the status is `refused`. */
   error?: string;
 }
+/** A day an accepted cycle end books as assumed, with its fills: the server's `IbCycleEndBookDay`, a price as a decimal string. */
+export interface IbCycleEndBookDayWire { date: string; fills: { side: 'buy' | 'sell'; kind: string; shares: number; price: string }[] }
 export type IbAskWire =
-  | { day: string; kind: 'cycle-end'; endsOn: string; seq: number; book: unknown[]; token: string; leaves: string[]; later: string[] }
+  | { day: string; kind: 'cycle-end'; endsOn: string; seq: number; book: IbCycleEndBookDayWire[]; token: string; leaves: string[]; later: string[] }
   | { day: string; kind: 'early-loss'; dates: string[] }
   | { day: string; kind: 'rebook-later'; endsOn: string; later: string[] };
 export interface PressResultWire { days: DayResultWire[]; ask: IbAskWire | null; resent?: boolean; delivered?: boolean }
