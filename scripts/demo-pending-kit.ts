@@ -7,6 +7,7 @@ import { prevTradingDay } from '../packages/calendar/src/index'
 import { formatUsd } from '../packages/core/src/money'
 import type { getDb } from '../apps/server/src/db/client'
 import type { getRepos } from '../apps/server/src/db/repos'
+import type { HttpDeps } from '../apps/server/src/http/app'
 import { etTime, todayEt } from '../apps/server/src/domain/ny-time'
 import { orderDay as orderDayOf, sessionCloseOf } from '../apps/server/src/domain/ib/order-day'
 import type { VisionFill } from './e2e-ctx'
@@ -72,6 +73,8 @@ export interface Demo {
   orderDay: ISODate
   P: (n: number) => ISODate
   at: Date
+  /** The in-process app's deps: the IB kits move its clock for a story and put it back. */
+  http: HttpDeps
 }
 export interface Made { id: number; name: string; ticker: string; label: string; look: string }
 
@@ -101,9 +104,14 @@ export interface WireSide {
   source: string | null; handOnly: string | null; disabled: string | null; edited: boolean; tags: { t: string; [k: string]: unknown }[]
 }
 export interface WireLine { kind: 'same' | 'update' | 'differs' | 'new' | 'booked-only'; left: WireSide | null; right: WireSide | null; note: { kind?: string; [k: string]: unknown } | null }
+/** An IB assumed day's head: the stored prices, the flag, and what "Nothing filled" does (`byNew`: New ticks it). */
+export interface WireAssumedHead {
+  close: string | null; high: string | null; flag: string | null; notCountedYet: boolean; nothing: { handOnly: string | null; byNew: boolean }
+}
 export interface WireGroup {
   key: string; runId: number; day: string; side: 'buy' | 'sell' | null; version: string
   shots: { ordinal: number; captureId: number; rows: number }[]; lines: WireLine[]; why: unknown[]
+  assumed?: WireAssumedHead | null
 }
 
 /** GET of a strategy's pending view (`/vr/runs/:id/pending/view`): the groups, oldest day first. */

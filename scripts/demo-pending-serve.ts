@@ -113,7 +113,7 @@ async function main(): Promise<void> {
   console.log(`\nthe demo is at ${base}/   password: ${DEMO_PASSWORD}   (database ${dbName}; the fake vision endpoint answers at ${vision.url})`)
   console.log('upload these pictures (open the link in the browser, save the picture, then upload it on the run\'s Pending tab):')
   for (const line of uploadLines(base, Object.keys(expected))) console.log(line)
-  console.log(`the sample dates were moved onto the days before ${P(0)}: the VR samples onto ${storyDays('vr', P).join(' and ')}\n`)
+  console.log(`the sample dates were moved onto the days before ${P(0)}: the VR samples onto ${storyDays('vr', P).join(' and ')}, the IB samples onto ${storyDays('ib', P).join(' and ')} (their run is DEMOK; one sample reads empty)\n`)
 
   const server = Bun.spawn([...SERVER_ARGV], {
     env: serveEnv({ dbName, port, password: DEMO_PASSWORD, secret: DEMO_SECRET, path: process.env.PATH ?? '/usr/bin:/bin', home: process.env.HOME ?? '' }),
