@@ -3,7 +3,7 @@ import { groupVersion, linesOf, shotOrdinals, undatedDayOf, type ViewAnswer, typ
 import { assumption } from './assumed'
 import { latestEnded } from './entry'
 import { cycleFillRows, type IbParts } from './load'
-import { listIbPendingPlaced, type IbPendingDeps, type IbPendingView } from './pending-list'
+import { inEndedCycleOf, listIbPendingPlaced, type IbPendingDeps, type IbPendingView } from './pending-list'
 import {
   assumedDayOf, assumedDaysOf, assumedHead, assumedItems, replacedOrders, unmatchedFilled, unpairedLines,
 } from './pending-view-assumed'
@@ -19,8 +19,11 @@ interface Placed { view: IbPendingView; day: ISODate; placed: boolean }
 
 const orderKeyOf = (price: bigint | null): string | null => (price !== null && price > 0n ? price.toString() : null)
 
-function leftItem(p: Placed, ordinal: number): ViewItem {
+/** `closedOn`: whether a day is in an ended cycle, read only for a row placed on another day than its stored one (D5 greys by the group's day). */
+function leftItem(p: Placed, ordinal: number, today: ISODate, closedOn: (day: ISODate) => boolean): ViewItem {
   const v = p.view
+  const afterToday = p.placed ? p.day > today : v.dateAfterToday
+  const cycleClosed = p.placed ? closedOn(p.day) : v.cycleClosed
   const planShares = v.label === 'differs' && v.order !== null && v.order.shares !== v.shares ? v.order.shares : null
   const tags: ViewTag[] = [{ t: 'ib-label', label: v.label, planShares }, { t: 'books-as', kind: v.bookKind }]
   if (v.grownFrom !== null) tags.push({ t: 'grown', from: v.grownFrom })
@@ -32,7 +35,7 @@ function leftItem(p: Placed, ordinal: number): ViewItem {
       key: `L${v.id}`, side: v.side, filledOn: v.filledOn, orderPrice: v.orderPrice, orderType: null, shares: v.shares, orderedShares: null, price: v.price,
       fee: v.fee, shot: ordinal, badge: null, source: 'screenshot', bucket: null, captureId: v.captureId, hasImage: v.hasImage, imageKept: v.imageKept,
       edited: v.edited, tags, handOnly: v.dateRead ? null : 'undated', notAlone: null,
-      disabled: v.dateAfterToday ? 'after-today' : v.cycleClosed ? 'cycle-closed' : null,
+      disabled: afterToday ? 'after-today' : cycleClosed ? 'cycle-closed' : null,
     },
     orderKey: orderKeyOf(v.orderPrice),
     link: null,
@@ -77,6 +80,8 @@ export async function ibViewGroups(run: IbRunRow, deps: IbPendingDeps, parts: Ib
   const latest = parts.cycles.at(-1)
   const notCountedYet = latest === undefined ? null : assumption(parts, latest).notCountedYet
   const closedOf = await fillsClosedOf(run, deps, parts)
+  const placedAny = [...byDay.values()].some((rs) => rs.some((p) => p.placed))
+  const closedOn = placedAny ? await inEndedCycleOf(run, deps, parts) : () => false
   const wanted = [...new Set([...byDay.keys(), ...assumed.keys()])].filter((d) => days === undefined || days.includes(d)).sort()
 
   const groups: ViewGroup[] = []
@@ -90,7 +95,7 @@ export async function ibViewGroups(run: IbRunRow, deps: IbPendingDeps, parts: Ib
     for (const side of SIDES) {
       const right = fills.filter((f) => f.side === side).map((f) => rightItem(f, closedOf(f)))
       if (mine.length > 0) {
-        const left = mine.filter((p) => p.view.side === side).map((p) => leftItem(p, ordinals.get(p.view.captureId)!))
+        const left = mine.filter((p) => p.view.side === side).map((p) => leftItem(p, ordinals.get(p.view.captureId)!, deps.now.today, closedOn))
         const paired = linesOf(side, left, right)
         lines.push(...paired.lines)
         why.push(...paired.why)

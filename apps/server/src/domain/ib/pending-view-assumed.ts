@@ -46,6 +46,13 @@ function closeSays(row: IbAssumedDayRow, high: bigint | null): AssumedTag['close
   return row.outcome === 'uncertain' && high !== null && price !== null && high < price ? 'high-lt-limit' : null
 }
 
+/**
+ * Whether the day's prices say the order was not filled: it is `not-filled` or `not-placed`, or it is an `uncertain` limit sell whose limit a
+ * stored high is under. An `uncertain` order the high reached or no high judges, a `filled` one and one whose fill is `booked` do not say it.
+ */
+const saysNotFilled = (row: IbAssumedDayRow, high: bigint | null): boolean =>
+  row.outcome === 'not-filled' || row.outcome === 'not-placed' || (row.outcome === 'uncertain' && closeSays(row, high) === 'high-lt-limit')
+
 /** The left side of an assumed day's order: `A<book index>`, priced at its assumed fill, else at its own order price. */
 function assumedSide(day: IbAssumedDay, { row, index }: { row: IbAssumedDayRow; index: number }): ViewSide {
   const o = row.order
@@ -65,13 +72,13 @@ export const assumedItems = (day: IbAssumedDay): ViewItem[] =>
 
 /**
  * The group head of an assumed day. "Nothing filled" is hand only on a flagged day, where the close judges nothing; New ticks it on an
- * unflagged day whose stored close says no order filled.
+ * unflagged day whose stored close says no order filled (`saysNotFilled` of every order of the book).
  */
 export const assumedHead = (day: IbAssumedDay, notCountedYet: ISODate | null): AssumedHead => ({
   close: day.close, high: day.high, flag: day.flag, notCountedYet: notCountedYet === day.date,
   nothing: {
     handOnly: day.flag === null ? null : 'not-judged',
-    byNew: day.flag === null && day.close !== null && !day.book.some((r) => r.outcome === 'filled'),
+    byNew: day.flag === null && day.close !== null && day.book.every((r) => saysNotFilled(r, day.high)),
   },
 })
 

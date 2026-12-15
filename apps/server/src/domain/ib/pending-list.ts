@@ -70,7 +70,7 @@ async function labelWaiting(
  * M: a row dated on or after it belongs to the cycle that write would open. Any other ended latest cycle (a record-locked end, one with no funds
  * for the next) closes every row. Pure: no cycle is opened here.
  */
-async function inEndedCycleOf(run: IbRunRow, deps: IbPendingDeps, given?: IbParts): Promise<(date: ISODate) => boolean> {
+export async function inEndedCycleOf(run: IbRunRow, deps: IbPendingDeps, given?: IbParts): Promise<(date: ISODate) => boolean> {
   const parts = given ?? await loadIbParts(run, deps.repos, orderDay(deps.now))
   const first = parts.cycles[0]
   const latest = parts.cycles.at(-1)

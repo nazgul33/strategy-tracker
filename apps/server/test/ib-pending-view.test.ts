@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ViewGroup, ViewLine } from '../src/domain/pending-view'
-import { assumedDayOf } from '../src/domain/ib/pending-view-assumed'
+import { assumedDayOf, assumedHead } from '../src/domain/ib/pending-view-assumed'
+import type { IbAssumedDayRow as AssumedBookRow } from '../src/domain/ib/assumed'
 import { ibPendingView, ibViewGroups } from '../src/domain/ib/pending-view'
 import { orderDay } from '../src/domain/ib/order-day'
 import { openedParts } from '../src/domain/ib/read-open'
@@ -107,6 +108,41 @@ describe('a day with screenshot rows', () => {
     expect(leftOf(us[2]!, stays).handOnly).toBe('undated')
   })
 
+  test('a placed undated row is greyed by the group\'s day, not by its stored day', async () => {
+    const t = await threeDays()
+    await t.pending({ captureId: 7, filledOn: A_DAY })
+    // Stored on 12-10, after today (12-09), but shown on 12-07: not after-today.
+    const placed = await t.pending({ captureId: 7, filledOn: '2026-12-10', dateRead: false })
+    const [g] = await groups(t, [A_DAY])
+    expect(leftOf(g!, placed)).toMatchObject({ handOnly: 'undated', disabled: null })
+    // Stored on 12-08, shown on 12-10: after-today by the group's day.
+    const late = await threeDays()
+    await late.pending({ captureId: 7, filledOn: '2026-12-10' })
+    const moved = await late.pending({ captureId: 7, filledOn: A_NEXT, dateRead: false })
+    const lg = (await groups(late, ['2026-12-10']))[0]!
+    expect(leftOf(lg, moved).disabled).toBe('after-today')
+    // A row that stays on its stored day is greyed by it.
+    const stays = await threeDays()
+    await stays.pending({ captureId: 7, filledOn: '2026-12-04' })
+    await stays.pending({ captureId: 7, filledOn: A_DAY })
+    const far = await stays.pending({ captureId: 7, filledOn: '2026-12-10', dateRead: false })
+    expect(leftOf((await groups(stays, ['2026-12-10']))[0]!, far).disabled).toBe('after-today')
+  })
+
+  test('a placed undated row is cycle-closed by the group\'s day', async () => {
+    const t = await confirmSetup()
+    await t.fill('buy', 10, 300_000n, A_START)
+    await t.fill('sell', 10, 320_000n, '2026-12-02')
+    await t.pending({ shares: 2, price: 300_000n, filledOn: '2026-12-02', captureId: 9 })
+    // Stored in the open cycle (12-07), placed on 12-02 of the ended one.
+    const placed = await t.pending({ shares: 2, price: 300_000n, filledOn: A_DAY, captureId: 9, dateRead: false })
+    const parts = await openedParts(t.run, t.f.repos, orderDay(t.deps.now))
+    expect(parts.cycles).toHaveLength(2)
+    const byDay = new Map((await ibViewGroups(t.run, t.deps, parts)).map((g) => [g.day, g]))
+    expect(leftOf(byDay.get('2026-12-02')!, placed)).toMatchObject({ handOnly: 'undated', disabled: 'cycle-closed' })
+    expect(byDay.has(A_DAY)).toBe(false)
+  })
+
   test('a row dated after today is greyed after-today', async () => {
     const t = await threeDays()
     const future = await t.pending({ filledOn: '2026-12-10' })
@@ -201,7 +237,38 @@ describe('assumed days', () => {
     expect(first!.key).toBe(A_DAY)
     expect(first!.assumed!.nothing).toEqual({ handOnly: null, byNew: false })
     expect(second!.key).toBe(A_NEXT)
-    expect(second!.assumed).toMatchObject({ close: 320_000n, flag: null, nothing: { handOnly: null, byNew: true } })
+    // The take-profit stays uncertain with no stored high: the close does not say it was not filled.
+    expect(second!.assumed).toMatchObject({ close: 320_000n, flag: null, nothing: { handOnly: null, byNew: false } })
+    // A stored high under every limit says it: all four orders are not filled or uncertain under the high.
+    await t.close(A_NEXT, 320_000n, 330_000n)
+    const [, again] = await groups(t)
+    expect(again!.assumed!.nothing).toEqual({ handOnly: null, byNew: true })
+  })
+
+  test('Nothing filled is not ticked by New when the high reached an uncertain limit, or when a take-profit fill is booked', async () => {
+    const head = (book: AssumedBookRow[], high: bigint | null = 330_000n) =>
+      assumedHead({ date: A_NEXT, close: 320_000n, high, flag: null, rows: [], fills: [], open: false, book }, null).nothing
+    const tp = order('sell', 'limit', 'take-profit', 362_000n, 75)
+    const row = (outcome: AssumedBookRow['outcome'], o = tp, highReached = false): AssumedBookRow =>
+      ({ order: o, outcome, fillPrice: null, feeCents: null, place: null, seen: null, highReached })
+    const loc = order('buy', 'loc', 'main', 300_000n, 5)
+    expect(head([row('not-filled', loc), row('not-placed', loc), row('uncertain')])).toEqual({ handOnly: null, byNew: true })
+    // The candles left it uncertain while the high reached the limit.
+    expect(head([row('not-filled', loc), row('uncertain', tp, true)], 365_000n)).toEqual({ handOnly: null, byNew: false })
+    // No high stored.
+    expect(head([row('uncertain')], null)).toEqual({ handOnly: null, byNew: false })
+    // An uncertain order that is no limit sell says nothing of the high.
+    expect(head([row('uncertain', loc)])).toEqual({ handOnly: null, byNew: false })
+    expect(head([row('filled', loc)])).toEqual({ handOnly: null, byNew: false })
+    expect(head([row('booked')])).toEqual({ handOnly: null, byNew: false })
+  })
+
+  test('a booked take-profit fill on the day gives byNew false', async () => {
+    const t = await threeDays()
+    await t.close(A_NEXT, 320_000n, 330_000n)
+    await t.fill('sell', 75, 362_000n, A_NEXT, 'take-profit')
+    const g = (await groups(t, [A_NEXT]))[0]!
+    expect(g.assumed!.nothing).toEqual({ handOnly: null, byNew: false })
   })
 
   test('the day not counted yet is an assumed group; its MOC with no close is greyed no-fill-price', async () => {
