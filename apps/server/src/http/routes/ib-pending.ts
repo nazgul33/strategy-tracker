@@ -3,6 +3,7 @@ import { jsonBig, type HttpDeps } from '../app'
 import { confirmIbPending, editIbPending, listIbPending, parseKeepImage, parseSeen, rejectIbPending } from '../../domain/ib/pending'
 import { confirmAllIbPending, IbConfirmAllAborted, type IbConfirmAllResult } from '../../domain/ib/pending-all'
 import { orderDay } from '../../domain/ib/order-day'
+import { ibPendingView } from '../../domain/ib/pending-view'
 import { openedParts } from '../../domain/ib/read-open'
 import { readAccept } from '../../domain/ib/write-errors'
 import { ibRouteHelpers, NOT_RESENT } from './ib-entries'
@@ -17,6 +18,12 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
     const rd = readDeps()
     const parts = await openedParts(run, rd.repos, orderDay(rd.now))
     return c.json(jsonBig(await listIbPending(run, rd, parts)))
+  }))
+  // The view the Pending tab presses: `{ today, groups }`, one group per day with waiting rows or an assumed day, prices as strings. It takes no lock.
+  r.get('/runs/:id/pending/view', route(async (c, run) => {
+    const rd = readDeps()
+    const parts = await openedParts(run, rd.repos, orderDay(rd.now))
+    return c.json(jsonBig(await ibPendingView(run, rd, parts)))
   }))
   r.put('/runs/:id/pending/:pid', route(async (c, run, pid) => {
     await editIbPending(run, pid, await readBody(c), readDeps())

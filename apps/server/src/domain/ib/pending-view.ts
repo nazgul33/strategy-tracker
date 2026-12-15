@@ -1,0 +1,115 @@
+import type { ISODate } from '@st/core'
+import { groupVersion, linesOf, shotOrdinals, undatedDayOf, type ViewAnswer, type ViewGroup, type ViewItem, type ViewLine, type ViewTag } from '../pending-view'
+import { assumption } from './assumed'
+import { latestEnded } from './entry'
+import { cycleFillRows, type IbParts } from './load'
+import { listIbPendingPlaced, type IbPendingDeps, type IbPendingView } from './pending-list'
+import {
+  assumedDayOf, assumedDaysOf, assumedHead, assumedItems, replacedOrders, unmatchedFilled, unpairedLines,
+} from './pending-view-assumed'
+import type { IbFillRow, IbRunRow } from './repo-types'
+
+export { assumedDayOf }
+
+type Side = 'buy' | 'sell'
+const SIDES: readonly Side[] = ['buy', 'sell']
+
+/** `placed`: an undated row put on the one day its screenshot's dated rows carry; false for a row that stayed on its stored day. */
+interface Placed { view: IbPendingView; day: ISODate; placed: boolean }
+
+const orderKeyOf = (price: bigint | null): string | null => (price !== null && price > 0n ? price.toString() : null)
+
+function leftItem(p: Placed, ordinal: number): ViewItem {
+  const v = p.view
+  const planShares = v.label === 'differs' && v.order !== null && v.order.shares !== v.shares ? v.order.shares : null
+  const tags: ViewTag[] = [{ t: 'ib-label', label: v.label, planShares }, { t: 'books-as', kind: v.bookKind }]
+  if (v.grownFrom !== null) tags.push({ t: 'grown', from: v.grownFrom })
+  if (v.dupPrice !== null) tags.push({ t: 'mark', price: v.dupPrice, kind: null, on: null, shares: null })
+  if (v.edited) tags.push({ t: 'edited' })
+  if (!v.dateRead) tags.push({ t: 'undated', day: p.day, shot: ordinal, placed: p.placed })
+  return {
+    view: {
+      key: `L${v.id}`, side: v.side, filledOn: v.filledOn, orderPrice: v.orderPrice, orderType: null, shares: v.shares, orderedShares: null, price: v.price,
+      fee: v.fee, shot: ordinal, badge: null, source: 'screenshot', bucket: null, captureId: v.captureId, hasImage: v.hasImage, imageKept: v.imageKept,
+      edited: v.edited, tags, handOnly: v.dateRead ? null : 'undated', notAlone: null,
+      disabled: v.dateAfterToday ? 'after-today' : v.cycleClosed ? 'cycle-closed' : null,
+    },
+    orderKey: orderKeyOf(v.orderPrice),
+    link: null,
+  }
+}
+
+const rightItem = (f: IbFillRow, closed: boolean): ViewItem => ({
+  view: {
+    key: `R${f.id}`, side: f.side, filledOn: f.filledOn, orderPrice: f.orderPrice, orderType: null, shares: f.shares, orderedShares: null, price: f.price,
+    fee: f.fee, shot: null, badge: null, source: f.source === 'manual' ? 'typed' : f.source === 'capture' ? 'screenshot' : 'assumed', bucket: null,
+    captureId: null, hasImage: false, imageKept: false, edited: false, tags: [], handOnly: null, disabled: closed ? 'cycle-closed' : null, notAlone: null,
+  },
+  orderKey: orderKeyOf(f.orderPrice),
+  link: null,
+})
+
+/** Whether a booked fill is in an ended cycle: a cycle that is not the latest, or the latest once it has ended. */
+async function fillsClosedOf(run: IbRunRow, deps: IbPendingDeps, parts: IbParts): Promise<(f: IbFillRow) => boolean> {
+  const latest = parts.cycles.at(-1)
+  if (latest === undefined) return () => true
+  const inLatest = new Set(cycleFillRows(parts, latest).map((f) => f.id))
+  const ended = parts.fills.length > 0 && latestEnded(parts, await deps.repos.ibSettleRepo.latestForCycle(run.id, latest.id))
+  return (f) => ended || !inLatest.has(f.id)
+}
+
+/**
+ * The groups of the run's waiting rows and of the latest cycle's assumed days, oldest day first; `days` keeps only those days. A day with
+ * waiting rows is a screenshot day: its rows on the left and every fill booked that day on the right, each side paired apart from the other
+ * (buys, then sells), with the day's assumed orders, when it is an assumed day, listed as replaced. An assumed day with no waiting rows lists
+ * its orders on the left, never paired with a booked fill: an assumed order is a plan, not a fill. `parts`: the caller's read (a write's `beginWrite`).
+ */
+export async function ibViewGroups(run: IbRunRow, deps: IbPendingDeps, parts: IbParts, days?: readonly string[]): Promise<ViewGroup[]> {
+  const rows = (await listIbPendingPlaced(run, deps, undefined, parts)).map((p) => p.view)
+  const undated = undatedDayOf(rows.map((v) => ({ captureId: v.captureId, dated: v.dateRead, day: v.filledOn })))
+  const byDay = new Map<ISODate, Placed[]>()
+  for (const view of rows) {
+    const shotDay = view.dateRead ? null : undated(view.captureId)
+    const day = shotDay ?? view.filledOn
+    byDay.set(day, [...(byDay.get(day) ?? []), { view, day, placed: shotDay !== null }])
+  }
+  const assumed = new Map(assumedDaysOf(parts).map((d) => [d.date, d]))
+  const latest = parts.cycles.at(-1)
+  const notCountedYet = latest === undefined ? null : assumption(parts, latest).notCountedYet
+  const closedOf = await fillsClosedOf(run, deps, parts)
+  const wanted = [...new Set([...byDay.keys(), ...assumed.keys()])].filter((d) => days === undefined || days.includes(d)).sort()
+
+  const groups: ViewGroup[] = []
+  for (const day of wanted) {
+    const mine = byDay.get(day) ?? []
+    const assumedDay = assumed.get(day) ?? null
+    const fills = parts.fills.filter((f) => f.filledOn === day)
+    const ordinals = shotOrdinals(mine.map((p) => p.view.captureId))
+    const lines: ViewLine[] = []
+    const why: ViewGroup['why'] = []
+    for (const side of SIDES) {
+      const right = fills.filter((f) => f.side === side).map((f) => rightItem(f, closedOf(f)))
+      if (mine.length > 0) {
+        const left = mine.filter((p) => p.view.side === side).map((p) => leftItem(p, ordinals.get(p.view.captureId)!))
+        const paired = linesOf(side, left, right)
+        lines.push(...paired.lines)
+        why.push(...paired.why)
+      } else {
+        lines.push(...unpairedLines(side, assumedItems(assumedDay!).filter((i) => i.view.side === side), right))
+      }
+    }
+    const shots = [...ordinals].map(([captureId, ordinal]) => ({ ordinal, captureId, rows: mine.filter((p) => p.view.captureId === captureId).length }))
+    const body: Omit<ViewGroup, 'version'> = {
+      key: day, runId: run.id, day, side: null, shots, lines, why, beforeCycle: false,
+      assumed: mine.length === 0 ? assumedHead(assumedDay!, notCountedYet) : null,
+      replaced: mine.length > 0 && assumedDay !== null ? replacedOrders(assumedDay) : [],
+      unmatched: mine.length > 0 && assumedDay !== null ? unmatchedFilled(assumedDay, mine.map((p) => p.view)) : [],
+    }
+    groups.push({ ...body, version: await groupVersion(body, 'ib') })
+  }
+  return groups
+}
+
+export async function ibPendingView(run: IbRunRow, deps: IbPendingDeps, parts: IbParts): Promise<ViewAnswer> {
+  return { today: deps.now.today, groups: await ibViewGroups(run, deps, parts) }
+}
