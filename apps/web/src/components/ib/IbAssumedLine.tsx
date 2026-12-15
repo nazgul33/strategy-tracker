@@ -1,6 +1,7 @@
 // One editable fill of the "Edit and book" dialog: side, shares, price, fee, order kind and its remove button.
 import type { IbSide } from '../../api.ib.types';
 import { useT } from '../../i18n';
+import { limitDecimals } from '../../usd';
 import { Button, Input, Select, Td } from '../ui';
 import { IB_ORDER_KINDS } from './ibEntryText';
 import type { IbFillField } from './ibFillChecks';
@@ -72,7 +73,7 @@ export function IbAssumedLine({ line, index, invalid, afterCloseBox, onChange, o
           aria-label={t('manualPrice')}
           className="w-28"
           value={line.price}
-          onChange={(e) => onChange({ price: e.target.value })}
+          onChange={(e) => onChange({ price: limitDecimals(e.target.value, line.price) })}
           inputMode="decimal"
           invalid={invalid === 'price'}
           required
@@ -84,7 +85,10 @@ export function IbAssumedLine({ line, index, invalid, afterCloseBox, onChange, o
           aria-label={t('manualFee')}
           className="w-20"
           value={line.fee}
-          onChange={(e) => onChange({ fee: e.target.value })}
+          onChange={(e) => {
+            const fee = limitDecimals(e.target.value, line.fee);
+            if (fee !== line.fee) onChange({ fee });
+          }}
           inputMode="decimal"
           invalid={invalid === 'fee'}
         />

@@ -6,6 +6,7 @@ import { vrApi } from '../../api.vr';
 import type { VrPendingDto } from '../../api.vr.types';
 import { priceInputValue } from '../../format';
 import { useT } from '../../i18n';
+import { limitDecimals } from '../../usd';
 import { PendingRowDialog, type PendingFillText } from '../pending/PendingRowDialog';
 import { Field, Input } from '../ui';
 import { vrFillChecks } from './vrFillChecks';
@@ -51,7 +52,7 @@ export function VrPendingDialog({ runId, costPpm, row, onClose, onSaved, onStale
             <Input
               data-testid="vrPendingOrderPriceInput"
               value={orderPrice}
-              onChange={(e) => setOrderPrice(e.target.value)}
+              onChange={(e) => setOrderPrice(limitDecimals(e.target.value, orderPrice))}
               inputMode="decimal"
               placeholder="349.99"
             />

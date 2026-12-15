@@ -79,6 +79,12 @@ The page under the menu is wrapped in `PageErrorBoundary` (in `App`, inside `Lay
 - Code: `apps/web/src/components/Modal.tsx` (`Modal`), `apps/web/src/components/inert.ts` (`holdBackgroundInert`)
 - Tests: `apps/web/src/components/Modal.test.tsx`, `apps/web/src/components/ModalStack.test.tsx`, `apps/web/src/components/inert.test.ts`
 
+## Dollar input boxes take two decimals
+Every box whose text is sent as dollars (the price, order price, fee, cash, pool, deposit and cash-in-lieu boxes of the fill, edit, pending, cash, settings and create dialogs of all three strategies, the IB "Edit and book" lines, the simulator's pool) passes its `onChange` text through `limitDecimals(next, prev)`: text with at most two decimals, or no more than the box showed before, is kept; a keystroke that adds a third decimal is silently dropped; any other change (a paste) is cut after its first two decimals. A figure read from a screenshot (four decimals in storage) is shown as it is, may be shortened and is never lengthened. Share counts, percents and ppm boxes are not limited. A fee box whose change was dropped does not mark the automatic fee as typed.
+- Code: `apps/web/src/usd.ts` (`limitDecimals`), `apps/web/src/components/pending/PendingRowDialog.tsx` (`PendingRowDialog`), `apps/web/src/components/forms/FillDialogFields.tsx` (`FillDialogFields`), `apps/web/src/components/vr/VrFillDialog.tsx` (`VrFillDialog`), `apps/web/src/components/ib/IbAssumedLine.tsx` (`IbAssumedLine`)
+- Tests: `apps/web/src/usd.test.ts`, `apps/web/src/components/forms/PendingReviewDialogDecimals.test.tsx`, `apps/web/src/components/vr/VrFillDialogDecimals.test.tsx`, `apps/web/src/components/ib/IbPendingRowDialogDecimals.test.tsx`, `apps/web/src/components/ib/IbAssumedDialogDecimals.test.tsx`
+- Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`
+
 ## Known limits
 - The Local zone is read once per choice (`localZone`), so a browser time-zone change shows after a reload ([display time zone followups](../../superpowers/followups/2026-12-12-display-timezone-followups.md)).
 - Clicking the menu item of the page that crashed does not clear the error card: the address does not change, so there is no new route object ([wave 4 followups](../../superpowers/followups/2026-12-12-wave4-followups.md)).

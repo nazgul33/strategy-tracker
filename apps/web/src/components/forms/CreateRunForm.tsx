@@ -6,6 +6,7 @@ import type { CreateRunInput } from '../../api.types';
 import { isCutLossText, isGapText, isPercentText } from '../../gaps';
 import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
+import { limitDecimals } from '../../usd';
 import { useDefaultCostText } from '../hooks';
 import { Button, Field, Input } from '../ui';
 import { buildCreateRun } from './createRunInput';
@@ -106,7 +107,7 @@ export function CreateRunForm({
           <Input value={ticker} onChange={(e) => setTicker(e.target.value.toUpperCase())} placeholder="QQQ" />
         </Field>
         <Field label={t('runPoolCents')}>
-          <Input value={pool} onChange={(e) => setPool(e.target.value)} inputMode="decimal" placeholder="10000" />
+          <Input value={pool} onChange={(e) => setPool(limitDecimals(e.target.value, pool))} inputMode="decimal" placeholder="10000" />
         </Field>
         <div>
           <Field label={t('runCostPpm')} hint={t('runForm.costHint')}>

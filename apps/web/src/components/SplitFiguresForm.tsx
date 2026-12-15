@@ -6,6 +6,7 @@ import { useState } from 'react';
 import type { SplitHoldDto, SplitPrefillDto } from '../api.runsplits.types';
 import { centsToUsdText, usdTextToCents } from '../format';
 import { useT } from '../i18n';
+import { limitDecimals } from '../usd';
 import { SplitRatioFields, splitRatioPart } from './SplitRatioFields';
 import { Button, Field, Input } from './ui';
 
@@ -88,7 +89,7 @@ export function SplitFiguresForm({ hold, prefill, busy, onSave, onInvalid, onCan
           <Input data-testid="splitHoldEditShares" inputMode="numeric" value={shares} onChange={(e) => setShares(e.target.value)} />
         </Field>
         <Field label={t('splitHold.cashInLieu')}>
-          <Input data-testid="splitHoldEditCash" inputMode="decimal" value={cash} onChange={(e) => setCash(e.target.value)} />
+          <Input data-testid="splitHoldEditCash" inputMode="decimal" value={cash} onChange={(e) => setCash(limitDecimals(e.target.value, cash))} />
         </Field>
         <Button variant="primary" data-testid="splitHoldEditSave" disabled={busy} onClick={save}>
           {t('splitHold.save')}

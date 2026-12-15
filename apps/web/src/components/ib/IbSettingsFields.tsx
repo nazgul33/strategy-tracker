@@ -3,6 +3,7 @@
 import type { IbSettingsDto, IbSplits, IbTakeProfitType } from '../../api.ib.types';
 import { centsToUsdText } from '../../format';
 import { useT } from '../../i18n';
+import { limitDecimals } from '../../usd';
 import { Field, Input, Select } from '../ui';
 import { IB_DEFAULT_SETTINGS_TEXT, defaultPercentText, ppmInputText, type IbSettingsText } from './ibText';
 import { ReverseAboveField } from './ReverseAboveField';
@@ -83,7 +84,7 @@ export function IbSettingsFields({
   return (
     <>
       <Field label={t('ib.poolLabel')} hint={t('ib.poolHint')}>
-        <Input data-testid="ibPoolInput" value={value.pool} onChange={(e) => set('pool', e.target.value)} inputMode="decimal" placeholder="10000" />
+        <Input data-testid="ibPoolInput" value={value.pool} onChange={(e) => set('pool', limitDecimals(e.target.value, value.pool))} inputMode="decimal" placeholder="10000" />
       </Field>
       <Field label={t('ib.splitsLabel')} hint={t('ib.splitsHint')}>
         <Select data-testid="ibSplitsSelect" value={value.splits} onChange={(e) => set('splits', Number(e.target.value) as IbSplits)}>

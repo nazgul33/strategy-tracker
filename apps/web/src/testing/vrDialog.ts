@@ -83,5 +83,10 @@ export function vrDialogHelpers(act: typeof ReactAct) {
   const dialogOpen = (): boolean => document.querySelector('[role="dialog"]') !== null;
   const value = (id: string): string => inputByTestId(id).value;
 
-  return { flush, type, choose, findButton, button, click, clickId, settle, confirmChecked, submit, submitForm, pressEscape, errorText, dialogOpen, value };
+  /** Types the text one key at a time, each key added to what the box shows then (a dropped key leaves the box as it was). */
+  const typeKeys = async (id: string, text: string) => {
+    for (const key of text) await type(id, value(id) + key);
+  };
+
+  return { flush, type, typeKeys, choose, findButton, button, click, clickId, settle, confirmChecked, submit, submitForm, pressEscape, errorText, dialogOpen, value };
 }

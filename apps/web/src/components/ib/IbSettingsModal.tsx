@@ -6,6 +6,7 @@ import type { IbRunDto, IbSettingsCheckDto, IbSplits, IbTakeProfitType } from '.
 import { errorText } from '../../errortext';
 import { centsToUsdText, costInputText } from '../../format';
 import { useT } from '../../i18n';
+import { limitDecimals } from '../../usd';
 import { Button, ErrorNote, Field, Input, Modal, Select } from '../ui';
 import { IbReverseChoice } from './IbReverseChoice';
 import { settingsBody, type IbSettingsBody } from './ibSettingsBody';
@@ -158,7 +159,7 @@ export function IbSettingsModal({
               <Input
                 data-testid="ibPoolInput"
                 value={pool}
-                onChange={(e) => setPool(e.target.value)}
+                onChange={(e) => setPool(limitDecimals(e.target.value, pool))}
                 inputMode="decimal"
                 autoFocus
                 data-autofocus

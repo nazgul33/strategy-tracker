@@ -8,6 +8,7 @@ import { errorText } from '../../errortext';
 import { centsToUsdText } from '../../format';
 import { isPercentText, percentTextToPpm } from '../../gaps';
 import { useT } from '../../i18n';
+import { limitDecimals } from '../../usd';
 import { useDefaultCostText } from '../hooks';
 import { Button, Field, Input, Select } from '../ui';
 import {
@@ -129,7 +130,7 @@ export function VrCreateForm({
           <Input
             data-testid="vrCashInput"
             value={cash}
-            onChange={(e) => setCash(e.target.value)}
+            onChange={(e) => setCash(limitDecimals(e.target.value, cash))}
             inputMode="decimal"
             placeholder="10000"
           />
@@ -138,7 +139,7 @@ export function VrCreateForm({
           <Input
             data-testid="vrStockInput"
             value={stockText ?? followText}
-            onChange={(e) => setStockText(e.target.value)}
+            onChange={(e) => setStockText(limitDecimals(e.target.value, stockText ?? followText))}
             inputMode="decimal"
           />
         </Field>
@@ -166,7 +167,7 @@ export function VrCreateForm({
           />
         </Field>
         <Field label={t('vr.depositLabel')} hint={t('vr.depositHint')}>
-          <Input data-testid="vrDepositInput" value={deposit} onChange={(e) => setDeposit(e.target.value)} />
+          <Input data-testid="vrDepositInput" value={deposit} onChange={(e) => setDeposit(limitDecimals(e.target.value, deposit))} />
         </Field>
         <div>
           <Field label={t('runCostPpm')} hint={t('runForm.costHint')}>

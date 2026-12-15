@@ -6,6 +6,7 @@ import type { VrFormula, VrRunDto } from '../../api.vr.types';
 import { errorText } from '../../errortext';
 import { centsToUsdText } from '../../format';
 import { useT } from '../../i18n';
+import { limitDecimals } from '../../usd';
 import { Button, ErrorNote, Field, Input, Modal, Select } from '../ui';
 import { changedVrSettings, formulaLabelKey, parseVrSettingsText, ppmInputText } from './vrText';
 
@@ -97,7 +98,7 @@ export function VrSettingsModal({ run, onClose, onSaved }: { run: VrRunDto; onCl
               />
             </Field>
             <Field label={t('vr.depositLabel')} hint={t('vr.depositHint')}>
-              <Input data-testid="vrDepositInput" value={deposit} onChange={(e) => setDeposit(e.target.value)} />
+              <Input data-testid="vrDepositInput" value={deposit} onChange={(e) => setDeposit(limitDecimals(e.target.value, deposit))} />
             </Field>
           </div>
           <div className="flex justify-end gap-2">

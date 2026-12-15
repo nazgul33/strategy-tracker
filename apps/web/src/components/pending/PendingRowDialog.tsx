@@ -8,6 +8,7 @@ import { autoFeeUsd } from '../../autofee';
 import { errorText, isRefusal, isSplitRefusal, type Translate } from '../../errortext';
 import { centsToUsdText, isoDate, priceInputValue } from '../../format';
 import { useT } from '../../i18n';
+import { limitDecimals } from '../../usd';
 import { Button, Field, Input, Modal, Select } from '../ui';
 
 type Side = 'buy' | 'sell';
@@ -119,7 +120,7 @@ export function PendingRowDialog<V>({
         <Input
           data-testid={`${testIdPrefix}PriceInput`}
           value={price}
-          onChange={(e) => setPrice(e.target.value)}
+          onChange={(e) => setPrice(limitDecimals(e.target.value, price))}
           inputMode="decimal"
           placeholder="349.99"
           required
@@ -129,7 +130,7 @@ export function PendingRowDialog<V>({
         <Input
           data-testid={`${testIdPrefix}FeeInput`}
           value={fee}
-          onChange={(e) => setFee(e.target.value)}
+          onChange={(e) => setFee(limitDecimals(e.target.value, fee))}
           inputMode="decimal"
           placeholder={auto === '' ? t('pendingFeeAuto') : t('pendingFeeAutoPlaceholder', { fee: auto })}
         />
