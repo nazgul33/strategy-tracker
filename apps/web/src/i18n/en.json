@@ -1108,7 +1108,7 @@
   "pendingView.void.right": "not booked",
   "pendingView.why.assumedDayFill": "a booked fill of a day still assumed: delete it by hand, not with a button",
   "pendingView.why.crossed": "the same order sits on a line that would cross another: booking it alone would book the order twice",
-  "pendingView.why.fromScreenshot": "booked from a screenshot: tick it by hand to delete it",
+  "pendingView.why.fromScreenshot": "booked from a screenshot: tick it by hand to delete or replace it",
   "pendingView.why.marked": "possible duplicate: tick it by hand",
   "pendingView.why.notJudged": "the close does not say it filled: tick it by hand",
   "pendingView.why.undated": "no date read: put on {day} with the other rows of shot {n}",

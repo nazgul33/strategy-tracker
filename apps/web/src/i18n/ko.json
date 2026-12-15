@@ -1108,7 +1108,7 @@
   "pendingView.void.right": "기록 없음",
   "pendingView.why.assumedDayFill": "아직 가정 상태인 날의 기록된 체결: 버튼이 아니라 직접 선택해 삭제하세요",
   "pendingView.why.crossed": "같은 주문이 다른 줄과 교차하는 줄에 있음: 이것만 기록하면 주문이 두 번 기록됩니다",
-  "pendingView.why.fromScreenshot": "스크린샷으로 기록된 체결: 삭제하려면 직접 선택하세요",
+  "pendingView.why.fromScreenshot": "스크린샷으로 기록됨: 삭제하거나 교체하려면 직접 선택하세요",
   "pendingView.why.marked": "중복일 수 있음: 직접 선택하세요",
   "pendingView.why.notJudged": "종가로는 체결 여부를 알 수 없음: 직접 선택하세요",
   "pendingView.why.undated": "날짜를 읽지 못함: 스크린샷 {n}의 다른 행과 같이 {day}에 놓았습니다",

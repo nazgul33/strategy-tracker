@@ -49,7 +49,7 @@ Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`. Plan: `docs
 
 ## Open owner questions
 - Q1. Decided 2026-12-15 (spec decision 14, built in the Q-task): a mark the view explains does not make its row hand only. VR: a `booked` mark of the group's day whose price and shares a typed right fill (no order price) has, with the row's own shares; IB: a mark whose price a typed right fill has with the row's own shares. The mark stays a note and "New" ticks the row.
-- Q2. Decided 2026-12-15 (spec decisions 15 and 16, built in the Q-task): two different known orders never pair (the nearest step needs a null order key on one side), and a fill a screenshot booked is hand only `from-screenshot` on a `booked-only` line, so "Booked only" and "Match screenshots" never delete it.
+- Q2. Decided 2026-12-15 (spec decisions 15 and 16, built in the Q-task): two different known orders never pair (the nearest step needs a null order key on one side), and a fill a screenshot booked is hand only `from-screenshot` on a `booked-only` or `differs` line, so "Booked only", "Differs" and "Match screenshots" never delete or replace it.
 
 ## Plan calls (the plan's index, `docs/superpowers/plans/2026-12-14-confirm-checked.md`)
 - P1: an undated MR row: see Known limits above.
