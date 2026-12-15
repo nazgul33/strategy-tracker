@@ -3,7 +3,9 @@ import { jsonBig, type HttpDeps } from '../app'
 import { DomainError } from '@st/core'
 import { confirmPendingFill, rejectPendingFill, type BookingDeps } from '../../domain/booking'
 import { editPendingFill } from '../../domain/pending-edit'
+import { confirmCheckedMr } from '../../domain/mr-confirm-checked'
 import { mrPendingView } from '../../domain/mr-pending-view'
+import { PressAborted, readPressBody } from '../../domain/pending-press'
 import { loadStateOrNull, pendingPicks } from '../../domain/pending-picks'
 import { isEditedRead } from '../../domain/vision-records'
 import type { CaptureReadRow } from '../../domain/vision-records-types'
@@ -69,6 +71,28 @@ export function pendingRouter(deps: HttpDeps): Hono {
     const runId = raw === undefined ? undefined : parseId(raw)
     if (runId === null) return c.json({ error: 'not-found' }, 404)
     return c.json(jsonBig(await mrPendingView({ repos: deps.repos, today: deps.today() as BookingDeps['today'], defaultCostPpm: deps.defaultSettings.defaultCostPpm }, runId)))
+  })
+  // The press (D18, D20): 404 for an unknown run or a malformed id, 422 `invalid-body`, 409 `run-closed` before the first day; each day is written whole or
+  // refused whole in one transaction and answered 200 with `days` and `ask: null`. An error that is no refusal is 500 after the days before it were written.
+  r.post('/runs/:id/pending/confirm-checked', async (c) => {
+    const id = parseId(c.req.param('id'))
+    const run = id === null ? null : await deps.repos.runRepo.get(id)
+    if (id === null || run === null) return c.json({ error: 'not found' }, 404)
+    let body
+    try {
+      body = readPressBody(await c.req.json().catch(() => ({})), 'mr')
+    } catch (e) {
+      if (e instanceof DomainError) return c.json({ error: e.kind }, refusalStatus(e))
+      throw e
+    }
+    if (run.status === 'closed') return c.json({ error: 'run-closed' }, 409)
+    try {
+      return c.json(jsonBig(await confirmCheckedMr(id, body, {
+        ...fillBookingDeps(deps), repos: deps.repos, inTransaction: deps.inTransaction, defaultCostPpm: deps.defaultSettings.defaultCostPpm,
+      })))
+    } catch (e) {
+      throw e instanceof PressAborted ? e.cause : e
+    }
   })
   r.put('/pending/:id', async (c) => {
     const id = parseId(c.req.param('id'))

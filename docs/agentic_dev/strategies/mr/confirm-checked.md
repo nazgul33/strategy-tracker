@@ -1,9 +1,9 @@
 # MR: The Confirm checked view
-Scope: the mean-reversion pending view that "Confirm checked" shows: the groups of every MR run with a waiting screenshot row or an open correction, the lines a row, a correction and a booked fill make, and what is greyed or hand only. The press that writes the ticks is not here yet.
+Scope: the mean-reversion pending view that "Confirm checked" shows: the groups of every MR run with a waiting screenshot row or an open correction, the lines a row, a correction and a booked fill make, and what is greyed or hand only, and the press that writes the ticks, one day at a time in one database transaction.
 Read with: [capture.md](capture.md), [capture-confirm.md](capture-confirm.md), [edits.md](edits.md), [api.md](api.md), [the shared view](../../shared/pending-review.md).
-Main code: `apps/server/src/domain/mr-pending-view.ts`, `apps/server/src/domain/mr-pending-view-items.ts`, `apps/server/src/domain/pending-picks.ts`
+Main code: `apps/server/src/domain/mr-pending-view.ts`, `apps/server/src/domain/mr-pending-view-items.ts`, `apps/server/src/domain/pending-picks.ts`, `apps/server/src/domain/mr-confirm-checked.ts`, `apps/server/src/domain/mr-confirm-checked-steps.ts`
 
-The shared rules (groups, pairing, kinds, the version) are in [the shared view](../../shared/pending-review.md); this file holds what MR feeds into them. The spec is `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`.
+The shared rules (groups, pairing, kinds, the version, the body, the stale check, the day loop and the naming of a refused line) are in [the shared view](../../shared/pending-review.md); this file holds what MR feeds into them and how its press writes a day. The spec is `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`.
 
 ## Runs and groups
 `mrPendingView(deps, runId?)` answers `{ today, runs: [{ runId, name, ticker, status, groups }] }` for every MR run with a waiting row or an open correction, by run id; `runId` keeps one run (an unknown or quiet run gives `runs: []`). `mrRunGroups(run, deps, days?)` builds one run's groups, one per (day, side) with a waiting row or an open correction, oldest day first, buys before sells; `days` keeps only those days. The left side of a group is its waiting rows (`L<rowId>`) and its open corrections (`C<correctionId>`); the right side is every fill of the run on that day and side (`R<fillId>`). `version` is `groupVersion(group, 'mr')`, which leaves out every `pick` and the tags `needs-bucket`, `matches-order` and `merge-hint`. A run whose state cannot be read is built with no bucket choices.
@@ -40,3 +40,42 @@ The route answers `mrPendingView` through `jsonBig` (every price, mark price, no
 - Code: `apps/server/src/http/routes/pending.ts` (`pendingRouter`)
 - Tests: `apps/server/test/mr-pending-view.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D18)
+
+## A day is one lock and one transaction
+`confirmCheckedMr(runId, body, deps)` (`deps`: `MrPressDeps`, the booking deps with `inTransaction` and `defaultCostPpm`) hands `pressDays` the body (MR goes on after a stale or refused day). Each day is `withRunLock(runId)`, then `deps.inTransaction`, on whose repositories everything of the day runs (they replace `deps.repos`): `requireOpenRun` (a close since the press began refuses every ticked key `run-closed`, and the day `run-closed`), `mrRunGroups(run, deps, [day])`, `checkTicks` (stale when a version, a key or a `notAlone` box does not hold), the plan of the ticks, the four steps. A `DayStale` or `DayRefused` thrown anywhere rolls the whole day back, so a refused third step leaves the deletes and in-place edits of the first two unwritten ([the transaction](capture-confirm.md#a-day-on-one-database-transaction)). The notices, the image drops and the answer come after the commit and the lock ([after a day](#after-a-day)). No repository that retries on a deadlock may be used on the day's path.
+- Code: `apps/server/src/domain/mr-confirm-checked.ts` (`confirmCheckedMr`, `MrPressDeps`), `apps/server/src/domain/pending-press.ts` (`pressDays`, `checkTicks`)
+- Tests: `apps/server/test/mr-confirm-checked.test.ts`, `apps/server/test/mr-confirm-checked-days.test.ts`, `apps/server/test/db-mr-confirm-checked.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D22, D-MR1, D-MR2)
+
+## What a tick does
+The ticks of each line decide its step (`planDay`): L and R of an `update` or `differs` line replace the fill in place (a row) or apply the correction (C and R); R alone deletes the fill, and on a correction's line also dismisses the correction; L alone books (an `update` line's L alone books it twice); a `same` line's row is cleared with no tick. A correction taken without its own fill's box, or a bucket pick (`bucketIdx` or `bucketIntent`, not null) sent with a replace's or an apply's left key refuses that line `invalid-body` (both keys of a replace or an apply), the day's other ticked keys `pending-day-held`. A booking's pick is the tick's `bucketIdx` and `bucketIntent`; an undated row ticked is booked on its group's day, and its decision records that day. A `same` line of a correction is left as it is.
+- Code: `apps/server/src/domain/mr-confirm-checked.ts` (`planDay`)
+- Tests: `apps/server/test/mr-confirm-checked.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D19, D-MR2, D-MR5)
+
+## The four steps
+`runDaySteps` runs, in this order: (1) the deletes, highest fill id first, `deleteFillUnlocked` (`no-fill`, `not-last`, `split-answered` and the replay's codes), each followed by `dismissCorrectionUnlocked` on a correction's line (its `rejected` decisions are in the same transaction); (2) the in-place edits by fill id: `applyCorrectionUnlocked` (writes `confirmed` for each read citing the correction) or `replaceInPlace` (a replace keeps the fill's id, bucket and date, the price as `formatUsd` writes it: 12.3456 stays exact; `not-last` does not apply to either, so a correction or a replace on an older fill of its bucket works); (3) the bookings, buys before sells, then by row id, `confirmPendingUnlocked` with the tick's bucket pick, `filledOn` the group's day and `keepImage` from `keep`; (4) the clears: each `same` row flips `confirmed` (`pendingRepo.decide(id, 'confirmed', undefined, record)`), its `confirmed` decision carrying the row's own values (the row's fee, else the fill's), and nothing is written onto the fill ([the cleared flip](capture-confirm.md#a-cleared-same-row)). The deletes run before any booking can add a newer fill to their bucket, and a same-day buy books before a same-day sell, so the sell finds its bucket. The counts are `booked`, `deleted`, `applied` (corrections and replaces), `cleared`.
+- Code: `apps/server/src/domain/mr-confirm-checked-steps.ts` (`runDaySteps`, `DayPlan`), `apps/server/src/domain/mr-replace.ts` (`replaceInPlace`), `apps/server/src/domain/corrections.ts` (`applyCorrectionUnlocked`, `dismissCorrectionUnlocked`), `apps/server/src/domain/recompute.ts` (`deleteFillUnlocked`)
+- Tests: `apps/server/test/mr-confirm-checked.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D-MR2, D23)
+
+## A refused or stale step
+A step that throws names its own line (`lineStep`): a `DomainError` (`choose-bucket`, `bucket-changed`, `ticker-mismatch`, `not-last`, the split gate's codes, the replay's codes) or a booking code the core throws as a plain error (`no-empty-bucket`, `invalid-bucket`) refuses the day (`DayRefused`, the day's `error` that code) with the line's key, or both keys of a replace or an apply, carrying it and every other ticked key `pending-day-held` with `by` the first named one; the answer is 200, never an HTTP 409. A row or a correction that is no longer waiting (`pending-not-pending`, `correction-not-open`, or a flip that reports nothing changed) makes the day stale (`pending-view-changed`), never a 500. Any other error rolls the day back and ends the press (`PressAborted`). A later day's bucket choices are not in the version, so an earlier day of the same press that books or deletes does not make it stale; the write checks them.
+- Code: `apps/server/src/domain/mr-confirm-checked-steps.ts` (`lineStep`), `apps/server/src/domain/pending-press.ts` (`heldBy`, `DayRefused`, `DayStale`, `PressAborted`)
+- Tests: `apps/server/test/mr-confirm-checked.test.ts`, `apps/server/test/mr-confirm-checked-days.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D25, D26, D-MR2)
+
+## After a day
+Once the transaction has committed and the lock is released, every cancelled leg, sell attribution and orphaned leg the day's steps collected is sent with `notifyBookingOutcome` (through the main repositories, in step order; a refused or stale day sends none), then `dropImageIfDone` runs for each capture whose waiting rows the day booked, replaced or cleared, each in its own try and catch (a failure is logged and never refuses the written day). A screenshot whose rows are all decided loses its image unless a tick kept it (`keep` raises the flag in the decision's own write) or another row of it still waits; an applied or dismissed correction's screenshot is not dropped, as the single apply does not.
+- Code: `apps/server/src/domain/mr-confirm-checked.ts` (`confirmCheckedMr`), `apps/server/src/domain/booking-notify.ts` (`notifyBookingOutcome`), `apps/server/src/domain/vision-records.ts` (`dropImageIfDone`, `imageRuleDeps`)
+- Tests: `apps/server/test/mr-confirm-checked-days.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D23, D24, D-MR6)
+
+## The press route
+`POST /api/runs/:id/pending/confirm-checked`: `readPressBody(raw, 'mr')` first (422 `invalid-body`, a settle, an `A` key, `accept` and a malformed pick included); an unknown run, an IB or VR run id and a malformed id are 404 `{ error: 'not found' }`; a closed run is 409 `run-closed` before the first day. The answer is 200 `{ days, ask: null }` through `jsonBig`, a refused or stale day inside it. An error that is no refusal is 500 `internal` after the days before it were written (`PressAborted` carries its cause).
+- Code: `apps/server/src/http/routes/pending.ts` (`pendingRouter`)
+- Tests: `apps/server/test/http-mr-confirm-checked.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D18, D20, D21)
+
+## Known limits
+- A sell on a later day whose bucket only a buy earlier in the same press creates cannot be offered that bucket by the page: the write refuses it `choose-bucket` when two buckets then fit, and a second press books it. A replace keeps the fill's bucket. Both and the rest: [the followups file](../../../superpowers/followups/2026-12-14-confirm-checked-followups.md).

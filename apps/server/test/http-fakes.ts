@@ -94,9 +94,11 @@ export function makeFakes() {
     settingsRepo, poolEditRepo, simRepo, ibSimRepo: ibSim.repo, priceHistoryRepo, barCoverageRepo, priceSplitRepo, priceSplitPendingRepo, priceBarRepo, splitCalendarRepo: cal.splitCalendarRepo, runSplitRepo: runSplits.runSplitRepo,
   } satisfies HttpRepoSurface
   // MR's tables only (VR and IB write a day through their repositories): a copy before `fn`, put back in place when `fn` throws.
+  // `fn` is handed the very `repos` object above, not a bound copy: a test that replaces a repository method (or spreads `repos` with overrides) is seen by
+  // `fn` as it is, so the press tests keep to these repos and patch their methods in place.
   const mrTables: FakeTable[] = [
     runs, states, poolEdits, fills, ledger, orders, pending, notifications, settings, priceSplits, correctionFake.store, runSplits.answers, runSplits.asks,
-    cal.rows, records.calls, records.reads, records.decisions, captureImages,
+    cal.rows, records.calls, records.reads, records.decisions, records.captureRuns, captureImages, sampleMarked,
   ]
   const inTransaction: InTransaction = async (fn) => {
     const restore = snapshotTables(mrTables)

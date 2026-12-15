@@ -130,6 +130,23 @@ describe('replaceInPlace', () => {
   })
 })
 
+describe('replaceInPlace in a transaction', () => {
+  test('a row that flips at the last moment throws pending-not-pending and the rebook is rolled back with its adjust row', async () => {
+    const { f, deps, runId } = await heldRun([BUY], LEGS)
+    const row = await waiting(f, runId, deps, { side: 'sell', ticker: 'AAPL', shares: 5, price: '97.25', fee: '1.50', date: D }, 'REPL-LATE')
+    await manualFill(runId, { side: 'sell', shares: 4, price: '97.10', filledOn: D }, deps)
+    const fill = fillOf(f, lastFillId(f))
+    const before = JSON.stringify({ fills: f._stores.fills, ledger: f._stores.ledger, pending: f._stores.pending, state: await f.repos.bucketRepo.loadState(runId) }, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
+    // another writer decides the row between the rebook and the flip: the flip finds nothing waiting
+    f.repos.pendingRepo.decide = async () => false
+
+    await expect(f.inTransaction((repos) => withRunLock(runId, () => replaceInPlace(row, fill, { ...deps, repos })))).rejects.toThrow('pending-not-pending')
+
+    expect(JSON.stringify({ fills: f._stores.fills, ledger: f._stores.ledger, pending: f._stores.pending, state: await f.repos.bucketRepo.loadState(runId) }, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))).toBe(before)
+    expect(adjusts(f)).toHaveLength(0)
+  })
+})
+
 describe('applyCorrectionUnlocked', () => {
   test('applies a correction on a fill that is not the newest of its bucket', async () => {
     const { f, deps, runId } = await heldRun([], [])

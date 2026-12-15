@@ -61,9 +61,19 @@ export function rehydrate(raw: any): RunState {
 
 export type FakeTable = unknown[] | Map<unknown, unknown> | Set<unknown> | Record<string, unknown>
 
+/** A deep copy that keeps a `Buffer` a Buffer (`structuredClone` turns it into a `Uint8Array`); anything else it does not walk goes to `structuredClone`. */
+function cloneTable<T>(v: T): T {
+  if (Buffer.isBuffer(v)) return Buffer.from(v) as T
+  if (Array.isArray(v)) return v.map(cloneTable) as T
+  if (v instanceof Map) return new Map([...v].map(([k, x]) => [cloneTable(k), cloneTable(x)])) as T
+  if (v instanceof Set) return new Set([...v].map(cloneTable)) as T
+  if (v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cloneTable(x)])) as T
+  return structuredClone(v)
+}
+
 /** Copies the tables now; the function it returns puts the copies back, into the very arrays, maps, sets and objects (a closure or a test may hold them). */
 export function snapshotTables(tables: readonly FakeTable[]): () => void {
-  const saved = tables.map((t) => structuredClone(t))
+  const saved = tables.map((t) => cloneTable(t))
   return () => tables.forEach((t, i) => {
     const copy = saved[i]
     if (Array.isArray(t)) { t.length = 0; t.push(...(copy as unknown[])) }
@@ -201,6 +211,8 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
       return r ? { mime: r.mime, bytes: r.bytes } : null
     },
     async isKept(captureId: number) { return captureImages.some((x) => x.captureId === captureId && x.keep) },
+    async existingIds(ids: number[]) { return new Set(captureImages.filter((x) => ids.includes(x.captureId)).map((x) => x.captureId)) },
+    async keptIds(ids: number[]) { return new Set(captureImages.filter((x) => x.keep && ids.includes(x.captureId)).map((x) => x.captureId)) },
     async isSample(captureId: number) { return sampleMarked.has(captureId) },
     async setKeep(captureId: number) { const r = captureImages.find((x) => x.captureId === captureId); if (r) r.keep = true },
     async deleteFor(captureId: number) {

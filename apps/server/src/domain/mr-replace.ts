@@ -12,6 +12,8 @@ import type { DecisionRecord } from './vision-records-types'
 // the row would store it. The price goes as `formatUsd` writes it (four myriadth digits kept), never as whole cents. `not-last` does not apply: it
 // refuses a delete only. The row then flips `confirmed` with its decision (and the keep flag, when asked), in the caller's transaction, and the
 // ledger's adjust row says `capture-replace`.
+// It rebooks first and flips the row last, so it is atomic only inside the caller's database transaction (`inTransaction`): a row that is no longer waiting
+// at the flip throws `pending-not-pending` after the rebook wrote, and only the transaction's rollback undoes that rebook.
 // Runs under the caller's run lock and after its `requireOpenRun`; it never notifies and never drops the image: the caller passes `cancelledIds` to
 // notifyBookingOutcome and calls dropImageIfDone once its lock is released. Sides and tickers match by pairing; a row that does not is refused.
 export async function replaceInPlace(row: PendingRow, fill: FillRow, deps: BookingDeps, opts?: { keepImage?: boolean }): Promise<{ cancelledIds: number[] }> {
