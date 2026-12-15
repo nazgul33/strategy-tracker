@@ -123,8 +123,9 @@ export interface DayResultWire {
 }
 /** A day an accepted cycle end books as assumed, with its fills: the server's `IbCycleEndBookDay`, a price as a decimal string. */
 export interface IbCycleEndBookDayWire { date: string; fills: { side: 'buy' | 'sell'; kind: string; shares: number; price: string }[] }
+/** `later`: the body's days after the asking day. `moves`: the stored ids of the fills a `rebookLater` repeat moves into the next cycle (the rebook path only). */
 export type IbAskWire =
-  | { day: string; kind: 'cycle-end'; endsOn: string; seq: number; book: IbCycleEndBookDayWire[]; token: string; leaves: string[]; later: string[] }
+  | { day: string; kind: 'cycle-end'; endsOn: string; seq: number; book: IbCycleEndBookDayWire[]; token: string; leaves: string[]; later: string[]; moves?: number[] }
   | { day: string; kind: 'early-loss'; dates: string[] }
-  | { day: string; kind: 'rebook-later'; endsOn: string; later: string[] };
+  | { day: string; kind: 'rebook-later'; endsOn: string; later: string[]; moves?: number[] };
 export interface PressResultWire { days: DayResultWire[]; ask: IbAskWire | null; resent?: boolean; delivered?: boolean }

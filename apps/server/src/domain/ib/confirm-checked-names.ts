@@ -1,12 +1,32 @@
 import { DomainError, type ISODate } from '@st/core'
 import type { IbDayPlace } from '@st/strategies/infinite-buying'
-import { namedByPrefix, type RefusedKey } from '../pending-press'
+import { DayAsks, namedByPrefix, type PressAccept, type RefusedKey } from '../pending-press'
 import { dayRowsOf, parseIbFill, saleDayOf, type WriteRead } from './booking'
 import { checkWrite, landing, wouldBeFills } from './entry'
 import { cycleOfFill } from './entry-views'
 import type { IbParts } from './load'
 import type { IbCycleRow, IbRunRow, NewIbFill } from './repo-types'
 import type { IbReadDeps } from './runs'
+import { IbCycleEndsError, IbEarlyLostError, type IbWriteAccept } from './write-errors'
+
+/** The accepts of the request that count on a day, as a typed write carries them. */
+export const acceptOf = (a: PressAccept | null): IbWriteAccept => ({
+  ...(a?.acceptCycleEnd !== undefined ? { acceptCycleEnd: a.acceptCycleEnd } : {}), ...(a?.acceptEarlyLoss === true ? { acceptEarlyLoss: true } : {}),
+  ...(a?.rebookLater === true ? { rebookLater: true } : {}),
+})
+
+/**
+ * The ask a day's error is: an unaccepted cycle end (`moves`: the ids a `rebookLater` write moves, only when it moves any) or an early sale that
+ * stops counting. `later`: the body's days after `day`. Null for any other error.
+ */
+export function askOf(e: unknown, day: string, later: readonly string[]): DayAsks | null {
+  if (e instanceof IbCycleEndsError) {
+    return new DayAsks({
+      day, kind: 'cycle-end', endsOn: e.endsOn, seq: e.seq, book: e.book, token: e.token, leaves: e.leaves, later: [...later], ...(e.later.length > 0 ? { moves: e.later } : {}),
+    })
+  }
+  return e instanceof IbEarlyLostError ? new DayAsks({ day, kind: 'early-loss', dates: e.dates }) : null
+}
 
 /**
  * Within a day, by the place the row's fill is stored with: the fills before the close first (the take-profit is counted before the close

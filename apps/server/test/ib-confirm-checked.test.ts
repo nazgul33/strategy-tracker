@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { PressResult } from '../src/domain/pending-press'
 import { A_DAY, A_NEXT } from './ib-assumed-fixture'
-import { laterGroup, L, pressTools, R } from './ib-confirm-checked-fixture'
+import { L, pressTools, R } from './ib-confirm-checked-fixture'
 import { threeDays } from './ib-pending-confirm-fixture'
 
 const SELL_25 = { side: 'sell', shares: 25, price: 331_000n, orderPrice: 331_000n } as const
@@ -167,8 +167,6 @@ describe('a refused, stale or asking day stops the run', () => {
     kept.groups[0]!.keep = [L(row)]
     kept.groups[0]!.take = []
     expect(day0(await p.pressBody(kept)).status).toBe('stale')
-    const later = await p.bodyOf({ [A_DAY]: { take: [L(row)] } })
-    later.groups.push(laterGroup(A_NEXT))
     expect(await p.status(row)).toBe('pending')
   })
 })

@@ -7,8 +7,8 @@ import { type ConfirmSetup } from './ib-pending-confirm-fixture'
 export const L = (id: number): string => `L${id}`
 export const R = (id: number): string => `R${id}`
 
-/** The ticks of a day (its group key is the day): left keys to take, right keys to delete, left keys whose screenshot to keep. */
-export type Ticks = Record<string, { take?: string[]; delete?: string[]; keep?: string[] }>
+/** The ticks of a day (its group key is the day): left keys to take, right keys to delete, left keys whose screenshot to keep, the book indexes of an assumed day to settle as filled (`[]`: Nothing filled). */
+export type Ticks = Record<string, { take?: string[]; delete?: string[]; keep?: string[]; settle?: number[] }>
 
 /** The press tools over an IB fixture: `press(ticks, accept)` reads the view as a page does, sends every group with a tick or a `same` line, and presses. */
 export function pressTools(t: ConfirmSetup) {
@@ -18,7 +18,7 @@ export function pressTools(t: ConfirmSetup) {
     const sent = (await groups()).filter((g) => ticks[g.key] !== undefined || g.lines.some((l) => l.kind === 'same'))
     return {
       groups: sent.map((g): PressGroup => ({
-        day: g.day, side: g.side, version: g.version, settle: null,
+        day: g.day, side: g.side, version: g.version, settle: ticks[g.key]?.settle === undefined ? null : { filled: ticks[g.key]!.settle! },
         take: (ticks[g.key]?.take ?? []).map((key) => ({ key })), delete: ticks[g.key]?.delete ?? [], keep: ticks[g.key]?.keep ?? [],
       })),
       accept,

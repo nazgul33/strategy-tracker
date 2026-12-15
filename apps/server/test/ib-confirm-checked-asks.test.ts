@@ -177,19 +177,20 @@ describe('rebookLater', () => {
   }
 
   test('rebookLater on a day whose whole write is one delete: the ask, then the repeat moves the later fills', async () => {
-    const { t, extra, waiting } = await lateFills()
+    const { t, extra, first, second, waiting } = await lateFills()
     const p = pressTools(t)
     const ticks = { [D1]: { delete: [R(extra)] } }
     const before = structuredClone(t.f.ib.fills)
     const body = await p.bodyOf(ticks)
     body.groups.push(laterGroup(WED))
     const asked = await p.pressBody(body)
-    expect(asked.ask).toEqual({ day: D1, kind: 'rebook-later', endsOn: D4, later: [WED] })
+    expect(asked.ask).toEqual({ day: D1, kind: 'rebook-later', endsOn: D4, later: [WED], moves: [first, second] })
     expect(t.f.ib.fills).toEqual(before)
 
-    // As a typed delete does: the end is asked next, and the repeat carries both answers.
+    // As a typed delete does: the end is asked next (naming the same fills), and the repeat carries both answers.
     const ends = (await p.press(ticks, { day: D1, rebookLater: true })).ask!
     if (ends.kind !== 'cycle-end') throw new Error('not a cycle-end ask')
+    expect(ends.moves).toEqual([first, second])
     expect(t.f.ib.fills).toEqual(before)
     const res = await p.press(ticks, { day: D1, rebookLater: true, acceptCycleEnd: ends.token })
     expect(res.ask).toBeNull()
@@ -217,6 +218,27 @@ describe('rebookLater', () => {
         ],
       })
     }
+    expect(t.f.ib.fills).toEqual(before)
+  })
+
+  test('a refusal of the accepted rebook that is no ask keeps its own code on the delete key (ib-rebook-ends-next-cycle)', async () => {
+    const t = await confirmSetup()
+    const p = pressTools(t)
+    // Buys of 10 and 5, a sell of 10: deleting the buy of 5 sells the cycle out on 12-03, and the fills that would move end the next cycle themselves (a sell of 3 on 12-07).
+    await t.fill('buy', 10, 100_000n, D1, 'main')
+    const extra = await t.fill('buy', 5, 100_000n, '2026-12-02', 'main')
+    await t.fill('sell', 10, 120_000n, D3, 'quarter')
+    await t.fill('buy', 3, 100_000n, D4, 'main')
+    await t.fill('sell', 3, 120_000n, A_DAY, 'quarter')
+    await t.fill('buy', 1, 100_000n, A_NEXT, 'main')
+    await t.pending({ filledOn: '2026-12-02', side: 'sell', shares: 1, price: 900_000n })
+    const before = structuredClone(t.f.ib.fills)
+    const ticks = { '2026-12-02': { delete: [R(extra)] } }
+    // It cannot move them, so no rebook-later is asked: a plain refusal on the line.
+    expect(day0(await p.press(ticks))).toMatchObject({ status: 'refused', error: 'ib-fill-after-cycle-end', refused: [{ key: R(extra), error: 'ib-fill-after-cycle-end' }] })
+    const res = await p.press(ticks, { day: '2026-12-02', rebookLater: true })
+    expect(res.ask).toBeNull()
+    expect(day0(res)).toMatchObject({ status: 'refused', error: 'ib-rebook-ends-next-cycle', refused: [{ key: R(extra), error: 'ib-rebook-ends-next-cycle' }] })
     expect(t.f.ib.fills).toEqual(before)
   })
 })

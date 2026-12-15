@@ -5,7 +5,8 @@ import {
 } from '../pending-press'
 import { groupKey, type ViewGroup } from '../pending-view'
 import { checkEarlyLoss, deleteIbFillLocked, waitingDaysOf, type WriteRead } from './booking'
-import { dayThen, namedRefusals, rankOf, type IbDayOp, type IbDayThen } from './confirm-checked-names'
+import { ibAssumedDay } from './confirm-checked-assumed'
+import { acceptOf, askOf, dayThen, namedRefusals, rankOf, type IbDayOp, type IbDayThen } from './confirm-checked-names'
 import { guardWrite, horizonOf } from './cycle-end'
 import { beginWrite, endWrite } from './entry'
 import { placeOfFill } from './fill-place'
@@ -15,7 +16,7 @@ import { recordOf } from './pending-review'
 import { ibViewGroups } from './pending-view'
 import { canRebook } from './rebook'
 import type { IbClosing, IbPendingRow, IbRunRow } from './repo-types'
-import { IbClosedAfterError, IbCycleEndBlockedError, IbCycleEndsError, IbEarlyLostError, IbFillAfterEndError, type IbWriteAccept } from './write-errors'
+import { IbClosedAfterError, IbCycleEndBlockedError, IbFillAfterEndError } from './write-errors'
 
 const idOf = (key: string): number => Number(key.slice(1))
 
@@ -31,32 +32,28 @@ interface Ctx { run: IbRunRow; read: WriteRead; day: string; ops: readonly IbDay
  * that cannot be booked refuses every op of the day; any other refusal names the op it failed on (`namedRefusals`). An error that is no refusal is raised again.
  */
 function answered(e: unknown, c: Ctx): never {
-  if (e instanceof IbCycleEndsError) {
-    throw new DayAsks({ day: c.day, kind: 'cycle-end', endsOn: e.endsOn, seq: e.seq, book: e.book, token: e.token, leaves: e.leaves, later: [...c.later] })
-  }
-  if (e instanceof IbEarlyLostError) throw new DayAsks({ day: c.day, kind: 'early-loss', dates: e.dates })
+  const ask = askOf(e, c.day, c.later)
+  if (ask !== null) throw ask
   if (!(e instanceof DomainError)) throw e
   if (e instanceof IbCycleEndBlockedError) throw new DayRefused(c.ops.map((o): RefusedKey => ({ key: o.key, error: e.kind })), e.kind)
   const named = namedRefusals(c.run, c.read, c.ops, e.kind, c.deps)
   throw new DayRefused(named.map((r) => (e instanceof IbClosedAfterError && r.error === e.kind ? { ...r, closedOn: e.closedOn } : r)))
 }
 
-/** The accepts of the request that count on this day, as a typed write carries them. */
-const acceptOf = (a: PressAccept | null): IbWriteAccept => ({
-  ...(a?.acceptCycleEnd !== undefined ? { acceptCycleEnd: a.acceptCycleEnd } : {}), ...(a?.acceptEarlyLoss === true ? { acceptEarlyLoss: true } : {}),
-  ...(a?.rebookLater === true ? { rebookLater: true } : {}),
-})
-
 /**
  * A day whose whole write is one delete, refused `ib-fill-after-cycle-end`: with `rebookLater` accepted the fills dated on or after the end morning
  * move into the next cycle (`deleteIbFillLocked`, which also asks for the end and the early sale); without it, the press asks when the move is possible
- * (`canRebook`), and a day that cannot move them is refused as any other.
+ * (`canRebook`), and a day that cannot move them is refused as any other. In the accepted path a refusal that is no ask (`ib-rebook-ends-next-cycle`,
+ * a fault of the next cycle's books) is the delete's own, with its own code.
  */
 async function rebookDelete(c: Ctx, e: IbFillAfterEndError, built: IbDayThen, fillId: number): Promise<void> {
   if (c.accepted?.rebookLater === true) {
     try {
       await deleteIbFillLocked(c.read.run, c.read, fillId, c.deps, acceptOf(c.accepted))
     } catch (x) {
+      if (x instanceof DomainError && askOf(x, c.day, c.later) === null && !(x instanceof IbCycleEndBlockedError)) {
+        throw new DayRefused([{ key: c.ops[0]!.key, error: x.kind }], x.kind)
+      }
       answered(x, c)
     }
     return
@@ -66,7 +63,7 @@ async function rebookDelete(c: Ctx, e: IbFillAfterEndError, built: IbDayThen, fi
     run: c.run, read: { run, parts, target }, cycle: built.cycle, fills: built.then.fills, write: { kind: 'delete' as const, id: fillId }, day: c.day,
     horizon: horizonOf(target, [c.day]), saleDay: null, accept: {}, waitingDays: () => waitingDaysOf(c.run, c.deps), checkEarly: () => {},
   }
-  if (await canRebook(input, e)) throw new DayAsks({ day: c.day, kind: 'rebook-later', endsOn: e.endsOn, later: [...c.later] })
+  if (await canRebook(input, e)) throw new DayAsks({ day: c.day, kind: 'rebook-later', endsOn: e.endsOn, later: [...c.later], moves: e.later })
   answered(e, c)
 }
 
@@ -75,6 +72,8 @@ async function rebookDelete(c: Ctx, e: IbFillAfterEndError, built: IbDayThen, fi
  * and the ticks checked; the ticked rows are booked (in `rankOf` order) and the ticked fills deleted, each read and checked as a typed fill's write
  * would be (`namedRefusals` names the line a refusal failed on); the cycle end (`guardWrite`) and the early sale that stops counting (`checkEarlyLoss`,
  * D-IB2) ask before anything is written; the `same` rows are cleared. All of it is one transaction (`ibPendingRepo.writeDay`) followed by `endWrite`.
+ * An assumed day with no screenshot rows and no settle comes here too: its group has no row to book and no `same` line, so what it writes is its deletes
+ * (a plain delete write, with the checks of a screenshot day), or nothing; the day stays assumed.
  * `later`: the body's days after `day`, carried by an ask. Answers the counts and the captures whose rows the day decided.
  */
 export async function ibScreenshotDay(
@@ -83,7 +82,6 @@ export async function ibScreenshotDay(
   const rebuilt = await ibViewGroups(read.run, deps, read.parts, [day])
   checkTicks(rebuilt, [group])
   const view = rebuilt.find((g) => g.key === groupKey(group.day, group.side))!
-  if (view.assumed !== null) throw new Error(`the press of an assumed day with no screenshot rows is not built yet (${day})`)
 
   // A row put on this day from its screenshot has its own stored date: every row of the run is read, and a ticked one books on the group's day (D6).
   const [placed, stored] = await Promise.all([listIbPendingPlaced(read.run, deps, undefined, read.parts), deps.repos.ibPendingRepo.listForRun(run.id, 'pending')])
@@ -151,14 +149,18 @@ export async function ibScreenshotDay(
 
 /**
  * The IB press (D22, D-IB6): each day of the body is one hold of the run lock, one `beginWrite` read and one transaction; a refused, stale or asking day
- * stops the run's later days (`not-run`). The images of the captures the day decided are dropped after the lock; a failure there is logged and never refuses the written day.
+ * stops the run's later days (`not-run`). A group with a `settle` is an assumed day to settle (`ibAssumedDay`, oldest first); any other is a day written
+ * from its ticks (`ibScreenshotDay`). The images of the captures the day decided are dropped after the lock; a failure there is logged and never refuses the written day.
  */
 export function confirmCheckedIb(run: IbRunRow, body: PressBody, deps: IbPendingDeps): Promise<PressResult> {
   const days = [...new Set(body.groups.map((g) => g.day))].sort()
+  const settledInPress = new Set<string>()
   return pressDays(body, async (day, groups) => {
     const { captures, ...counts } = await withRunLock(run.id, async () => {
       const read = await beginWrite(run, deps)
-      return ibScreenshotDay(run, read, day, groups[0]!, body.accept, deps, days.filter((d) => d > day))
+      const group = groups[0]!, later = days.filter((d) => d > day)
+      if (group.settle !== null) return { ...(await ibAssumedDay(run, read, day, group, body.accept, deps, { settledInPress, later })), captures: [] }
+      return ibScreenshotDay(run, read, day, group, body.accept, deps, later)
     })
     for (const captureId of captures) {
       try {

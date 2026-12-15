@@ -12,10 +12,11 @@ export type DayStatus = 'done' | 'refused' | 'stale' | 'not-run'
 export interface DayCounts { booked: number; deleted: number; cleared: number; applied: number; settled: number }
 /** `error`: the code of a refused day as a whole, set whenever the status is `refused` (it survives a day with no ticked key to carry it). */
 export interface DayResult extends DayCounts { day: string; groups: string[]; status: DayStatus; refused: RefusedKey[]; error?: string }
+/** `later`: the body's days after the asking day. `moves`: the stored ids of the fills a `rebookLater` repeat moves into the next cycle (the rebook path only). */
 export type IbAsk =
-  | { day: string; kind: 'cycle-end'; endsOn: string; seq: number; book: IbCycleEndBookDay[]; token: string; leaves: string[]; later: string[] }
+  | { day: string; kind: 'cycle-end'; endsOn: string; seq: number; book: IbCycleEndBookDay[]; token: string; leaves: string[]; later: string[]; moves?: number[] }
   | { day: string; kind: 'early-loss'; dates: string[] }
-  | { day: string; kind: 'rebook-later'; endsOn: string; later: string[] }
+  | { day: string; kind: 'rebook-later'; endsOn: string; later: string[]; moves?: number[] }
 export interface PressResult { days: DayResult[]; ask: IbAsk | null; resent?: boolean; delivered?: boolean }
 
 /** The day's groups are not what the body saw: nothing of the day is written (`pending-view-changed`). */
