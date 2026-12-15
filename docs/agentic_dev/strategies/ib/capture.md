@@ -52,7 +52,7 @@ No job, no order computation and no cycle step reads `ib_pending_fills`. The run
 - **Marks** next, for every kept fill: a mark never drops a fill and never uses an entry up, so several fills can be marked against one entry. The first that finds an entry gives the mark, `dup_price` being that entry's price: (A) same side and date and both order prices known and equal, whatever the shares and price (the same order read twice with a misread, or a partial fill), against any entry, one already used by a drop and a rejected one included; (C) same side, date and shares, another price, either order price unknown, against an entry no drop used that is not a rejected one (a rejected row marks only where both order prices are known).
 - **Twins** last: kept fills of one screenshot with the same side, date and known order price are most likely one row read twice; in canonical order the first of each group stays as it is and every other one still unmarked is marked, citing the first's price. A dropped fill does not lead a group. Nothing is dropped or used up by this.
 
-The kept rows come back in screenshot order. A mark is the safe direction: "Confirm all" never books a marked row.
+The kept rows come back in screenshot order. A mark is the safe direction: the view makes a marked row hand only, so the press books it only when the owner ticks it by hand.
 - Code: `apps/server/src/domain/ib/capture-match.ts` (`matchIbFills`, `existingEntry`, `rowAsFill`, `IbExisting`, `IbMatch`)
 - Tests: `apps/server/test/ib-capture-match.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "Intake" rule 2), `docs/superpowers/specs/2026-11-26-vr-capture-design.md` ("VR intake" rule 2, the rules IB's copy started from)
@@ -91,7 +91,7 @@ The labelled `order` has `outcome` and `fillPrice` null, so that a take-profit f
 - Tests: `apps/server/test/ib-pending-labels-unchecked.test.ts`, `apps/server/test/ib-pending-unchecked.test.ts`
 
 ## The possible-duplicate mark
-The mark stored on a waiting row (`dup_price`, written by the intake's matching) says what the run had when the screenshot arrived. Every list (`GET /api/ib/runs/:id/pending`) works the marks out again for the rows that carry none, with the intake's own rule against the fills booked now (`currentMarks`: `matchIbFills` with the booked fills as the only entries, over the unmarked rows): a row the rule would drop is shown as a possible duplicate at its own price, one it would mark at the cited price. Nothing is stored. So a fill typed by hand, or another row confirmed, after the screenshot arrived marks the rows that equal it. "Confirm all" leaves marked rows, which can still be confirmed by hand.
+The mark stored on a waiting row (`dup_price`, written by the intake's matching) says what the run had when the screenshot arrived. Every list (`GET /api/ib/runs/:id/pending`) works the marks out again for the rows that carry none, with the intake's own rule against the fills booked now (`currentMarks`: `matchIbFills` with the booked fills as the only entries, over the unmarked rows): a row the rule would drop is shown as a possible duplicate at its own price, one it would mark at the cited price. Nothing is stored. So a fill typed by hand, or another row confirmed, after the screenshot arrived marks the rows that equal it. The view holds marked rows back (hand only); they can still be confirmed by hand.
 
 The list shows, per row, the first that exists (`shownMarks`): the stored mark, else the `currentMarks` one, else the [loose mark](#loose-booked-fills). The view's `dupPrice` is that price, null for none.
 - Code: `apps/server/src/domain/ib/pending-dups.ts` (`currentMarks`, `shownMarks`), `apps/server/src/domain/ib/pending-list.ts` (`listIbPendingDays`)
@@ -103,12 +103,12 @@ A booked fill of a day that the app cannot tie to one sent order is *loose*, and
 - no unanswered order is left for it; or
 - the order it answers has another share count than the fill.
 
-On a day with no sent orders, or one not checked yet, every booked fill is loose. `looseMarks` gives every waiting row of that day and side the price of the oldest (lowest id) loose fill of that day and side; `listIbPendingDays` uses it only for a row with no stored mark and no `currentMarks` mark. Nothing is stored, and no label changes: a 24-share `main` fill still answers the main order, so its row reads `already-booked` and the row of the other order is `as-expected` and marked. So the two rows of a day the owner booked as one total are both shown as possible duplicates and "Confirm all" leaves them.
+On a day with no sent orders, or one not checked yet, every booked fill is loose. `looseMarks` gives every waiting row of that day and side the price of the oldest (lowest id) loose fill of that day and side; `listIbPendingDays` uses it only for a row with no stored mark and no `currentMarks` mark. Nothing is stored, and no label changes: a 24-share `main` fill still answers the main order, so its row reads `already-booked` and the row of the other order is `as-expected` and marked. So the two rows of a day the owner booked as one total are both shown as possible duplicates and the view holds them back.
 - Code: `apps/server/src/domain/ib/pending-labels.ts` (`answerOrders`, `looseMarks`), `apps/server/src/domain/ib/pending-dups.ts` (`shownMarks`)
 - Tests: `apps/server/test/ib-pending-loose.test.ts`
 
 ## Known limits
-- A confirm by hand of a "not expected" or partial fill makes it loose, so every other waiting row of that day and side is marked and "Confirm all" leaves them: `docs/superpowers/followups/2026-11-30-ib-screenshot-intake-followups.md`.
+- A confirm by hand of a "not expected" or partial fill makes it loose, so every other waiting row of that day and side is marked and the view holds them back: `docs/superpowers/followups/2026-11-30-ib-screenshot-intake-followups.md`.
 - On a day whose close is not stored yet every booked fill is loose, so a take-profit booked at midday marks the day's other sells until the close: `docs/superpowers/followups/2026-11-30-ib-screenshot-intake-followups.md`.
 - A day with no sent orders makes every booked fill loose, so each new row of that side is marked: `docs/superpowers/followups/2026-12-01-ib-vision-review-followups.md`.
 - Screenshot dates are read as New York dates; a broker that dates fills in Korean time can show a fill a day late: `docs/superpowers/followups/2026-11-30-ib-screenshot-intake-followups.md`.

@@ -3,7 +3,7 @@ import { t } from '../packages/telegram/src/i18n'
 import { jsonOf } from './e2e-ctx'
 import { evening, filledKinds, logOf, morning, rowOf, usd } from './e2e-ib-assumed-kit'
 import {
-  CP, CP_NAME, NO_LABELS, P, at, books, call, feeOf, fill, fillsOf, followsRows, marksOf, newestSent, outcomeOf, pendingOf, readFill, seenOf, upload, type Ledger,
+  CP, CP_NAME, NO_LABELS, P, at, books, call, feeOf, fill, fillsOf, followsRows, marksOf, newestSent, outcomeOf, pendingOf, pressExpected, readFill, seenOf, upload, viewOf, type Ledger,
 } from './e2e-ib-capture-kit'
 import { checkCaptureTotals } from './e2e-ib-capture-total'
 import type { IbKit } from './e2e-ib-kit'
@@ -50,14 +50,15 @@ async function alreadyBooked(k: IbKit, ledger: Ledger): Promise<void> {
     `"Filled as assumed" for day 3 books its two fills: ${JSON.stringify(body)}`)
   const now = await pendingOf(k)
   // The booked assumed fills carry the orders' prices, so each waiting row equals a booked fill and answers an order that has a fill: already booked, and shown as a possible duplicate.
-  // "Confirm all" leaves these rows through the mark (the duplicate), not through the label: the label alone, with no mark, is covered by the unit tests (ib-pending-confirm-booked).
+  // The view pairs each row with the booked fill it equals (a `same` line, greyed), so the press has nothing to tick: the label alone, with no mark, is covered by the unit tests (ib-pending-confirm-booked).
   c.ok(now.length === 2 && now.every((r) => r.label === 'already-booked' && r.dupPrice !== null && r.order !== null) && now.map((r) => r.order.kind).sort().join() === 'average,main',
     `the rows turn already booked, each naming the order its fill answers, and are marked as possible duplicates: ${JSON.stringify(now.map((r) => [r.label, r.dupPrice]))}`)
   c.ok((await k.repos.ibPendingRepo.listForRun(k.state.id, 'pending')).every((r) => r.dupPrice === null), 'the stored rows carry no mark: the list works it out again')
-  const all = await call(k, 'POST', '/pending/confirm-all', {})
+  const paired = (await viewOf(k)).flatMap((g) => g.lines).filter((l) => l.left?.key.startsWith('L'))
+  c.ok(paired.length === 2 && paired.every((l) => l.kind === 'same' && l.right !== null && l.left!.disabled === 'same'), `the view pairs both rows with their booked fills: same lines, greyed: ${JSON.stringify(paired.map((l) => [l.kind, l.left!.disabled]))}`)
+  const all = await pressExpected(k)
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, refused: [], skippedDuplicates: 2, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false, delivered: false }),
-    `Confirm all books none of them: ${JSON.stringify(allBody)}`)
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ days: [], ask: null, resent: false, delivered: false }), `Confirm checked has no row to tick and books none of them: ${JSON.stringify(allBody)}`)
   c.ok((await fillsOf(k)).length === fillsBefore + 2 && JSON.stringify((await k.detail()).books) === JSON.stringify(before.books), 'no fill was added and the books are unchanged')
   for (const r of now) c.ok((await call(k, 'POST', `/pending/${r.id}/reject`)).status === 204, `reject row ${r.id} -> 204`)
   await followsRows(k, 'after the rows were rejected', 0)
@@ -106,17 +107,20 @@ async function sellFromScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
   c.ok(refused.status === 422 && (await jsonOf(refused)).error === 'ib-settle-first' && (await pendingOf(k)).length === 2 && (await fillsOf(k)).length === fills0.length,
     'confirm of the sell -> 422 ib-settle-first: the row still waits and nothing is booked')
 
-  // "Confirm all" books a day whole or not at all: the sell is refused, so the main row of the same day is not booked alone (it would settle day 6 and
+  // Confirm checked writes a day whole or not at all: the sell is refused, so the main row of the same day is not booked alone (it would settle day 6 and
   // drop the assumed take-profit sell, which is what the sell needs the earlier days' buys for).
-  const beforeAll = await books(k, 'before Confirm all (days 4 to 6 assumed)', [...ledger, ...day6])
-  const refusedAll = await call(k, 'POST', '/pending/confirm-all', {})
+  const beforeAll = await books(k, 'before Confirm checked (days 4 to 6 assumed)', [...ledger, ...day6])
+  const refusedAll = await pressExpected(k)
   const refusedBody = await jsonOf(refusedAll)
   const mainRow = rows.find((r) => r.side === 'buy')
+  const [sellKey, mainKey] = [`L${sellRow.id}`, `L${mainRow.id}`]
   c.ok(refusedAll.status === 200 && JSON.stringify(refusedBody) === JSON.stringify({
-    confirmed: 0, refused: [{ id: sellRow.id, error: 'ib-settle-first' }, { id: mainRow.id, error: 'ib-confirm-day-held', by: sellRow.id }], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0,
-    skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false, delivered: false,
-  }), `Confirm all -> the sell is refused with ib-settle-first and the main row of its day with ib-confirm-day-held (by the sell), nothing is booked: ${JSON.stringify(refusedBody)}`)
-  const afterAll = await books(k, 'after the refused Confirm all', [...ledger, ...day6])
+    days: [{
+      day: P(6), groups: [P(6)], booked: 0, deleted: 0, cleared: 0, applied: 0, settled: 0, status: 'refused',
+      refused: [{ key: sellKey, error: 'ib-settle-first' }, { key: mainKey, error: 'pending-day-held', by: sellKey }], error: 'ib-settle-first',
+    }], ask: null, resent: false, delivered: false,
+  }), `Confirm checked -> day 6 is refused: the sell with ib-settle-first and the main row of its day with pending-day-held (by the sell), nothing is booked: ${JSON.stringify(refusedBody)}`)
+  const afterAll = await books(k, 'after the refused Confirm checked', [...ledger, ...day6])
   c.ok((await fillsOf(k)).length === fills0.length && (await pendingOf(k)).length === 2 && JSON.stringify(afterAll.books) === JSON.stringify(beforeAll.books) && afterAll.plan.assumedDays.some((x: any) => x.date === P(6)),
     'no fill was added, both rows wait, the books are the same and day 6 is still assumed')
 
@@ -230,10 +234,10 @@ async function typedWhileWaiting(k: IbKit, ledger: Ledger): Promise<void> {
   c.ok(row.label === 'as-expected' && row.dupPrice === usd('38.00').toString() && stored!.dupPrice === null,
     `the list shows the row as a possible duplicate of the typed fill (${row.dupPrice}) although the stored row has no mark`)
   const rejectedBefore = (await k.repos.ibPendingRepo.listForRun(k.state.id, 'rejected')).length
-  const all = await call(k, 'POST', '/pending/confirm-all', {})
+  const all = await pressExpected(k)
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, refused: [], skippedDuplicates: 1, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false, delivered: false }), `Confirm all leaves it: ${JSON.stringify(allBody)}`)
-  await books(k, 'after Confirm all', ledger)
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ days: [], ask: null, resent: false, delivered: false }), `Confirm checked has no row to tick, the view holds it back as marked: ${JSON.stringify(allBody)}`)
+  await books(k, 'after Confirm checked', ledger)
   c.ok((await fillsOf(k)).length === fillsBefore + 1 && (await call(k, 'POST', `/pending/${row.id}/reject`)).status === 204, 'no fill was added; the row is rejected -> 204')
   c.ok((await k.repos.ibPendingRepo.listForRun(k.state.id, 'rejected')).length === rejectedBefore + 1 && (await k.repos.ibPendingRepo.listForRun(k.state.id, 'pending')).length === 0, 'it is recorded as rejected, and nothing waits')
   await followsRows(k, 'at the end of the typed fill', 0)

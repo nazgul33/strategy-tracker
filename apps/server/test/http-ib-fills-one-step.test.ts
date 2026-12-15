@@ -3,6 +3,7 @@ import { endsBody } from './ib-accept-end'
 import { A_DAY, A_NEXT, order } from './ib-assumed-fixture'
 import { FRI, fillBody } from './ib-assumed-http-fixture'
 import { BOOK, sellOut, twoBuyDays, type TwoBuyDays } from './ib-one-step-fixture'
+import { press } from './ib-press-http-fixture'
 
 const WED = '2026-12-09'
 const ENDS = { status: 409, body: endsBody(WED, 1, BOOK) }
@@ -64,18 +65,17 @@ describe('the one-step sell-out on every path that books a fill', () => {
     expect(h.f.ib.cycles).toHaveLength(2)
   })
 
-  test('"Confirm all" over a day whose pre day has a waiting row stops with cycleEndBlocked and books nothing of the end', async () => {
-    const s = await twoBuyDays()
+  test('the press over a day whose pre day has a waiting row refuses the end ib-cycle-end-blocked and books nothing of it', async () => {
+    const s = press(await twoBuyDays())
     await withSentSell(s, 335_000n)
-    // Friday's row is marked as a possible duplicate: the press leaves it waiting, so Friday cannot be booked as assumed under it.
+    // Friday's row is marked as a possible duplicate: the owner does not tick it, so Friday cannot be booked as assumed under it.
     await s.pending({ shares: 2, price: 310_000n, orderPrice: 314_000n, filledOn: FRI, dupPrice: 310_000n }, false)
     const sell = await s.pending({ side: 'sell', shares: 10, price: 340_000n, orderPrice: 331_000n, filledOn: A_NEXT }, false)
     const before = s.stored()
-    const res = await s.req('POST', `/api/ib/runs/${s.runId}/pending/confirm-all`)
+    const res = await s.post({ [A_NEXT]: { take: [`L${sell}`] } }, { day: A_NEXT, acceptCycleEnd: true })
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({
-      confirmed: 0, cycleEnds: null, refused: [{ id: sell, error: 'ib-cycle-end-blocked' }],
-      cycleEndBlocked: { date: A_NEXT, days: [{ date: FRI, why: 'rows-waiting' }] },
+      ask: null, days: [{ day: A_NEXT, status: 'refused', error: 'ib-cycle-end-blocked', refused: [{ key: `L${sell}`, error: 'ib-cycle-end-blocked' }] }],
     })
     expect(s.stored()).toEqual(before)
     expect((await s.f.repos.ibPendingRepo.get(s.runId, sell))!.status).toBe('pending')

@@ -4,6 +4,7 @@ import { A_COST_PPM, A_DAY, A_NEXT, A_TICKER, order } from './ib-assumed-fixture
 import { FRI, WED, WED_AM, assumedHttp, fillBody, type AssumedHttp } from './ib-assumed-http-fixture'
 import { acceptEnd, endsBody } from './ib-accept-end'
 import { candlesKit } from './ib-candles-fixture'
+import { press } from './ib-press-http-fixture'
 
 const THU = '2026-12-03'
 const TUE_AM = '2026-12-08T15:00:00Z'
@@ -216,15 +217,18 @@ describe('the confirm routes at the end of a cycle', () => {
     return { s, id }
   }
 
-  it('POST /pending/confirm-all answers cycleEnds with the prices as strings; with the flag in the body it books the end', async () => {
+  it('POST /pending/confirm-checked answers the cycle-end ask with the prices as strings; with accept in the body it books the end', async () => {
     const { s, id } = await sellOutRow()
+    const p = press(s)
     const before = s.stored()
-    const res = await s.req('POST', pendingAt(s, '/confirm-all'), {})
-    expect(res).toMatchObject({ status: 200, body: { confirmed: 0, cycleEndBlocked: null, cycleEnds: { date: A_NEXT, endsOn: WED, seq: 1, book: THREE, leaves: [] } } })
-    expect(res.body.cycleEnds.token).toMatch(/^[0-9a-f]{12}$/)
+    const ticks = { [A_NEXT]: { take: [`L${id}`] } }
+    const res = await p.post(ticks)
+    expect(res).toMatchObject({ status: 200, body: { days: [{ day: A_NEXT, status: 'not-run' }], ask: { day: A_NEXT, kind: 'cycle-end', endsOn: WED, seq: 1, book: THREE, leaves: [] } } })
+    const token = res.body.ask.token
+    expect(token).toMatch(/^[0-9a-f]{12}$/)
     expect(s.stored()).toEqual(before)
-    const accepted = await s.req('POST', pendingAt(s, '/confirm-all'), { acceptCycleEnd: res.body.cycleEnds.token, acceptCycleEndOn: res.body.cycleEnds.date })
-    expect(accepted.body).toMatchObject({ confirmed: 1, cycleEnds: null })
+    const accepted = await p.post(ticks, { day: A_NEXT, acceptCycleEnd: token })
+    expect(accepted.body).toMatchObject({ days: [{ day: A_NEXT, status: 'done', booked: 1 }], ask: null })
     expect((await s.f.repos.ibPendingRepo.get(s.runId, id))!.status).toBe('confirmed')
     expect(s.f.ib.cycles).toHaveLength(2)
   })

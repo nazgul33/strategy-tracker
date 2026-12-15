@@ -6,7 +6,7 @@
  *           that is out of date (nothing is kept or recorded), then taken with `keepImage: true`; the average row is rejected without keep. The
  *           entry of GET /api/vision-reviews?strategy=ib has both fills, the image is still served, mean reversion's list does not show it, and
  *           DELETE /api/vision-reviews/:captureId removes the entry and the image only: the reads and the decisions stay.
- *   day 12  a screenshot of both rows and a fill no order explains: "Confirm all" (sent with `keepImage: true`, which it does not read) books the
+ *   day 12  a screenshot of both rows and a fill no order explains: Confirm checked with the two rows as expected ticked and no keep tick books the
  *           two rows and writes their decisions, keeps nothing; the third row is rejected, and with the last decision the image goes and the decisions stay.
  *   day 13  a screenshot of both rows: the main row is rejected with `keepImage: true`, so that the screenshot is kept and its entry lists the rejected
  *           fill, and the list of waiting rows shows `imageKept: true` on the average row that still waits; that row is confirmed without keep and
@@ -14,7 +14,7 @@
  */
 import { jsonOf } from './e2e-ctx'
 import { evening, morning, usd } from './e2e-ib-assumed-kit'
-import { CP, NO_LABELS, P, at, books, call, feeOf, fill, fillsOf, followsRows, imageStatus, newestSent, outcomeOf, pendingOf, readFill, upload, type Ledger } from './e2e-ib-capture-kit'
+import { CP, NO_LABELS, P, at, books, call, feeOf, fill, fillsOf, followsRows, imageStatus, newestSent, outcomeOf, pendingOf, pressExpected, readFill, upload, type Ledger } from './e2e-ib-capture-kit'
 import type { IbKit } from './e2e-ib-kit'
 
 const entriesOf = async (k: IbKit): Promise<any[]> => (await k.get('/vision-reviews?strategy=ib')).entries
@@ -37,7 +37,7 @@ async function bothRows(k: IbKit, day: ReturnType<typeof P>) {
 
 export async function checkCaptureKeep(k: IbKit, ledger: Ledger): Promise<void> {
   await keptScreenshot(k, ledger)
-  await confirmAllKeepsNothing(k, ledger)
+  await pressKeepsNothing(k, ledger)
   await rejectKeeps(k, ledger)
 }
 
@@ -119,8 +119,8 @@ async function keptScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
   c.ok((await k.send('DELETE', `/vision-reviews/${capture}`)).status === 404, 'deleting it again -> 404')
 }
 
-// ---- day 12: "Confirm all" records and keeps nothing; the image and the records go with the last decision ---------------------------------------
-async function confirmAllKeepsNothing(k: IbKit, ledger: Ledger): Promise<void> {
+// ---- day 12: a press with no keep tick records and keeps nothing; the image and the records go with the last decision ------------------------
+async function pressKeepsNothing(k: IbKit, ledger: Ledger): Promise<void> {
   const { c } = k
   await evening(k, P(12))
   await morning(k, P(13))
@@ -136,15 +136,15 @@ async function confirmAllKeepsNothing(k: IbKit, ledger: Ledger): Promise<void> {
   const capture = rows[0]!.captureId as number
   const other = rows.find((r) => r.label === 'not-expected')
 
-  const all = await call(k, 'POST', '/pending/confirm-all', { keepImage: true })
+  const all = await pressExpected(k)
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && allBody.confirmed === 2 && allBody.skippedLabel === 1 && allBody.refused.length === 0 && allBody.skippedDuplicates === 0 && allBody.skippedUndated === 0,
-    `POST /pending/confirm-all (the body's keepImage is not read) -> confirmed 2, the third row left: ${JSON.stringify(allBody)}`)
+  c.ok(all.status === 200 && allBody.days.length === 1 && allBody.days[0].day === P(12) && allBody.days[0].status === 'done' && allBody.days[0].booked === 2 && allBody.days[0].refused.length === 0 && allBody.ask === null,
+    `POST /pending/confirm-checked with no keep tick -> day ${P(12)} done, booked 2, the third row not ticked: ${JSON.stringify(allBody)}`)
   ledger.push(fill('buy', main.shares, '38.00', P(12)), fill('buy', average.shares, '38.00', P(12)))
-  await books(k, 'after Confirm all (the same books as on the assumption)', ledger)
+  await books(k, 'after Confirm checked (the same books as on the assumption)', ledger)
   const records = await recordsOf(k, capture)
   c.ok(records.length === 2 && records.every((r) => r.outcome === 'confirmed' && r.feeOverridden === false && r.runId === k.state.id)
-    && new Set(records.map((r) => r.readId)).size === 2, 'Confirm all wrote one decision for each row it booked, none with a fee of the owner\'s')
+    && new Set(records.map((r) => r.readId)).size === 2, 'Confirm checked wrote one decision for each row it booked, none with a fee of the owner\'s')
   c.ok(!(await keptOf(k, capture)) && (await entriesOf(k)).length === 0 && await imageStatus(k, capture) === 200, 'nothing is kept: no entry is listed, and the image is served while the third row waits')
 
   const rejected = await call(k, 'POST', `/pending/${other.id}/reject`)

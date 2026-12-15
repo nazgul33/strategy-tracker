@@ -1,9 +1,8 @@
 import { describe, test, expect } from 'bun:test'
 import { listIbPending } from '../src/domain/ib/pending'
-import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { settleAsAssumed, settleByHand } from '../src/domain/ib/settle'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS } from './ib-assumed-fixture'
-import { confirmSetup, ZEROS, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { confirmSetup, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 
 /** 100 shares booked; 12-07's orders are main 12 and average 12, and its close of $30.00 fills both. */
@@ -22,14 +21,13 @@ const twoRows = async (t: ConfirmSetup) => {
 const view = async (t: ConfirmSetup) => (await listIbPending(t.run, t.deps)).map((r) => [r.id, r.label, r.dupPrice] as const)
 
 describe('a booked fill the app cannot tie to one sent order marks the rows of its day and side', () => {
-  test('a day booked as one total with no kind: both rows are possible duplicates and confirm all books nothing', async () => {
+  test('a day booked as one total with no kind: both rows are possible duplicates', async () => {
     const t = await bothBuys()
     const { main, average } = await twoRows(t)
     expect(await t.shares()).toBe(124)
     await t.fill('buy', 24, 299_000n, A_DAY)
     expect(await t.shares()).toBe(124)
     expect(await view(t)).toEqual([[main, 'as-expected', 299_000n], [average, 'as-expected', 299_000n]])
-    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, skippedDuplicates: 2 })
     expect(await t.shares()).toBe(124)
     expect((await t.f.repos.ibFillRepo.listForRun(t.runId))).toHaveLength(2)
   })
@@ -39,7 +37,6 @@ describe('a booked fill the app cannot tie to one sent order marks the rows of i
     const { main, average } = await twoRows(t)
     await settleByHand(t.run, A_DAY, { fills: [{ side: 'buy', shares: 24, price: '29.90' }] }, t.deps)
     expect(await view(t)).toEqual([[main, 'as-expected', 299_000n], [average, 'as-expected', 299_000n]])
-    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, skippedSettledByHand: 2, skippedDuplicates: 0 })
   })
 
   test('the total booked with the kind main answers the main order, whose row is already booked; both rows are marked', async () => {
@@ -47,7 +44,6 @@ describe('a booked fill the app cannot tie to one sent order marks the rows of i
     const { main, average } = await twoRows(t)
     await t.fill('buy', 24, 299_000n, A_DAY, 'main')
     expect(await view(t)).toEqual([[main, 'already-booked', 299_000n], [average, 'as-expected', 299_000n]])
-    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, skippedDuplicates: 2 })
     expect(await t.shares()).toBe(124)
   })
 

@@ -37,7 +37,7 @@ export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status'> {
   orderKind: string | null
   /** The kind a confirm books: the saved one, else the matched order's, else none. */
   bookKind: string | null
-  /** The row's day was settled with "Edit and book" (a `manual` mark): "Confirm all" leaves its rows. */
+  /** The row's day was settled with "Edit and book" (a `manual` mark): its rows are the owner's to tick. */
   settledByHand: boolean
   /** The shares already booked for the order this marked row re-reads with more shares (`grownHints`): a hint only, null for none. */
   grownFrom: number | null

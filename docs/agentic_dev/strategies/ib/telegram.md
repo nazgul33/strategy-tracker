@@ -13,7 +13,7 @@ An orders message (`morning`, `resend`, `provisional` row) goes out through `sen
 ## httpNotify: one broadcast for the IB routes that send
 `httpNotify` in `apps/server/src/http/routes/ib-entries.ts` (the allowed chats, the send function and the notification repository) is the one `BroadcastDeps` of every IB route that sends a message:
 - the settings save with `reverseFrom: 'now'`, and "Resend";
-- the two settles, the Undo, a confirm and "Confirm all", through `resendAfter` of `ibRouteHelpers`;
+- the two settles, the Undo, a confirm and a press, through `resendAfter` of `ibRouteHelpers`;
 - "Try fetching the current price": its own send and, through `httpReplaceEnv`, the jump hold, the fractional notice and the other runs' replacements;
 - a resume on the order day (`PATCH /api/ib/runs/:id` to `active`), whose jump hold message goes through `httpReplaceEnv`.
 - Code: `apps/server/src/http/routes/ib-entries.ts` (`httpNotify`, `ibRouteHelpers`, `resendAfter`), `apps/server/src/http/routes/ib-reference.ts` (`httpReplaceEnv`), `apps/server/src/http/routes/ib.ts` (`httpReplaceEnv`), `apps/server/src/http/routes/ib-settings.ts` (`httpNotify`), `apps/server/src/http/routes/ib-log.ts` (`httpNotify`), `apps/server/src/http/routes/ib-pending.ts` (`resendAfter`)

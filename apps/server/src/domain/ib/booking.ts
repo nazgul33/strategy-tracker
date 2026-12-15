@@ -198,7 +198,7 @@ export async function bookIbFillsLocked(
   run: IbRunRow, fills: DayFill[],
   origin: {
     source: 'manual' | 'capture'; acceptCycleEnd?: true | string; store: (fills: NewIbFill[], closing: IbClosing | undefined) => Promise<number[] | null>
-    /** The typed add with other fills only ("Confirm all" lets an early sale stop counting): refused as a typed fill's write is, unless `acceptEarlyLoss`. */
+    /** The typed add with other fills only (the press lets an early sale stop counting): refused as a typed fill's write is, unless `acceptEarlyLoss`. */
     refuseEarlyLoss?: boolean; acceptEarlyLoss?: boolean
     /** The fills are a typed add with the day's other fills: the set may end the cycle only on the morning after their day (`ib-also-end-elsewhere`). */
     endsNextDay?: boolean

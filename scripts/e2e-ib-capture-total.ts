@@ -1,13 +1,13 @@
 /**
  * The last part of the IB screenshot-intake e2e (see e2e-ib-capture.ts), days 9 to 10: two rules added after the branch review.
  *   - a day booked as one total: the owner types one fill for the sum of two orders, so the two screenshot rows of the day are shown as possible
- *     duplicates and "Confirm all" books nothing;
+ *     duplicates, the view holds them back (hand only) and Confirm checked books nothing;
  *   - an edited row confirmed with what the page showed (`seen`), and a confirm whose `seen` is out of date: 409 ib-pending-changed.
  * Then the keep step (e2e-ib-capture-keep.ts), days 11 to 13. The run closes at the end, so that a step appended later starts quiet.
  */
 import { jsonOf } from './e2e-ctx'
 import { evening, morning, usd } from './e2e-ib-assumed-kit'
-import { NO_LABELS, P, at, books, call, fill, fillsOf, followsRows, newestSent, outcomeOf, pendingOf, readFill, upload, type Ledger } from './e2e-ib-capture-kit'
+import { NO_LABELS, P, at, books, call, fill, fillsOf, followsRows, newestSent, outcomeOf, pendingOf, pressExpected, readFill, upload, viewOf, type Ledger } from './e2e-ib-capture-kit'
 import { checkCaptureKeep } from './e2e-ib-capture-keep'
 import type { IbKit } from './e2e-ib-kit'
 
@@ -27,7 +27,7 @@ export async function checkCaptureTotals(k: IbKit, ledger: Ledger): Promise<void
   c.ok((await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'closed' })).status === 200, 'the run closes, so that a step appended later starts quiet')
 }
 
-// ---- a day booked as one total: both rows are possible duplicates, and "Confirm all" books nothing ------------------------------------------
+// ---- a day booked as one total: both rows are possible duplicates, the view holds them back and Confirm checked books nothing ------------------------------------------
 async function dayBookedAsTotal(k: IbKit, ledger: Ledger): Promise<void> {
   const { c } = k
   await evening(k, P(9))
@@ -50,11 +50,13 @@ async function dayBookedAsTotal(k: IbKit, ledger: Ledger): Promise<void> {
   c.ok(rows.length === 2 && rows.every((r) => r.label === 'as-expected' && r.dupPrice === usd('38.00').toString()) && stored.every((r) => r.dupPrice === null),
     `both rows are shown as possible duplicates of the total's price (the stored rows carry no mark): ${JSON.stringify(rows.map((r) => [r.label, r.dupPrice]))}`)
 
-  const all = await call(k, 'POST', '/pending/confirm-all', {})
+  const held = (await viewOf(k)).flatMap((g) => g.lines).filter((l) => l.left?.key.startsWith('L'))
+  c.ok(held.length === 2 && held.every((l) => l.left!.handOnly === 'marked'), `the view holds both rows back: hand only, marked: ${JSON.stringify(held.map((l) => l.left!.handOnly))}`)
+  const all = await pressExpected(k)
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 0, refused: [], skippedDuplicates: 2, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false, delivered: false }),
-    `Confirm all books none of them: ${JSON.stringify(allBody)}`)
-  const after = await books(k, 'after Confirm all the shares did not change', ledger)
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ days: [], ask: null, resent: false, delivered: false }),
+    `Confirm checked has no row to tick and books none of them: ${JSON.stringify(allBody)}`)
+  const after = await books(k, 'after Confirm checked the shares did not change', ledger)
   c.ok((await fillsOf(k)).length === fillsBefore + 1 && JSON.stringify(after.books) === JSON.stringify(d.books), 'no fill was added')
   for (const r of rows) c.ok((await call(k, 'POST', `/pending/${r.id}/reject`)).status === 204, `reject row ${r.id} -> 204`)
   await followsRows(k, 'after the rows of day 9 were rejected', 0)
@@ -67,7 +69,7 @@ async function editedRowWithSeen(k: IbKit, ledger: Ledger): Promise<void> {
   await morning(k, P(11))
   k.clock(P(11), '10:00')
   const { main, average } = await bothRows(k, P(10))
-  // The first row arrives with no date: the reading day (today) is used, and the row stays out of Confirm all. The owner edits its date.
+  // The first row arrives with no date: the reading day (today) is used, and the view holds the row back (hand only). The owner edits its date.
   const undated = { ...readFill(main, P(10), '38.00'), date: undefined }
   const events = await upload(k, [undated, readFill(average, P(10), '38.00')], 'ibcp-day-10')
   c.ok(events.length === 1 && events[0].outcome.waiting === 2, `upload for day 10 -> 2 waiting: ${JSON.stringify(events)}`)

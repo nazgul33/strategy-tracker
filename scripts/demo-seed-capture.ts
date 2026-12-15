@@ -68,7 +68,7 @@ export async function storyG(s: Shared): Promise<Made> {
   closeStory(st)
   return {
     id: st.id, name: st.name, ticker: st.ticker, label: 'G',
-    look: `Pending tab: 9 screenshot rows (as expected x2 with a take-profit, differs, not expected x2, no orders, not checked x2, already booked); the possible duplicates and the undated row stay out of Confirm all; Vision review: one kept screenshot, with a sibling of it still waiting`,
+    look: `Pending tab: 9 screenshot rows (as expected x2 with a take-profit, differs, not expected x2, no orders, not checked x2, already booked); the possible duplicates and the undated row are hand only (the press leaves them); Vision review: one kept screenshot, with a sibling of it still waiting`,
   }
 }
 

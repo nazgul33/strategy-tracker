@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { A_DAY, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
+import { press } from './ib-press-http-fixture'
 
 /** The stored fills after the first, which `hold` seeds: what a settle or a confirm booked. */
 const booked = (s: AssumedHttp) => s.f.ib.fills.slice(1).map((f) => [f.orderKind, f.dayPart])
@@ -93,12 +94,12 @@ describe('IB confirms of screenshot rows store the place', () => {
     }
   })
 
-  it('"Confirm all" stores each row with its own place: the take-profit before the close, the buy at it', async () => {
-    const s = await monday()
+  it('the press stores each row with its own place: the take-profit before the close, the buy at it', async () => {
+    const s = press(await monday())
     await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
     await s.pending({ side: 'sell', shares: 75, price: 362_000n, orderPrice: 362_000n })
-    const res = await s.req('POST', `/api/ib/runs/${s.runId}/pending/confirm-all`, {})
-    expect(res.body).toMatchObject({ confirmed: 2, refused: [] })
+    const res = await s.postAll()
+    expect(res.body).toMatchObject({ days: [{ day: A_DAY, status: 'done', booked: 2, refused: [] }] })
     expect(booked(s)).toEqual([['take-profit', 'before-close'], ['main', 'close']])
   })
 })

@@ -1,7 +1,6 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
 import { confirmIbPending, editIbPending, listIbPending, parseKeepImage, parseSeen, rejectIbPending } from '../../domain/ib/pending'
-import { confirmAllIbPending, IbConfirmAllAborted, type IbConfirmAllResult } from '../../domain/ib/pending-all'
 import { confirmCheckedIb } from '../../domain/ib/confirm-checked'
 import { orderDay } from '../../domain/ib/order-day'
 import { PressAborted, readPressBody, type PressResult } from '../../domain/pending-press'
@@ -44,25 +43,6 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
     const fillId = await confirmIbPending(run, pid, rd, parseSeen(body), parseKeepImage(body), readAccept(body))
     return c.json({ fillId, ...(await resendAfter(run, rd)) }, 201)
   }, 'pid'))
-  // A day after a closed run's close date is a refused day: its rows are in `refused` with `ib-run-closed-after` and stay waiting.
-  // The rows are booked a day at a time, each day whole or not at all; the orders are sent again once, after the last day, and only when a row was booked.
-  // The press reads `acceptCycleEnd` and `acceptCycleEndOn` from its body: a day that would end the cycle stops it (`cycleEnds` in the answer, with its token) unless the owner accepted
-  // that end by its token on the day the warning named, for one end only. The answer carries bigint prices, so it goes through `jsonBig`.
-  // An error that is not a refusal answers 500, but the days booked before it may have changed the orders: they are sent again first
-  // (`IbConfirmAllAborted` carries what was booked), and the web says that some rows may have been booked.
-  r.post('/runs/:id/pending/confirm-all', route(async (c, run) => {
-    const rd = readDeps()
-    const accept = readAccept(await readBody(c))
-    let res: IbConfirmAllResult
-    try {
-      res = await confirmAllIbPending(run, rd, accept)
-    } catch (e) {
-      if (!(e instanceof IbConfirmAllAborted)) throw e
-      if (e.result.confirmed > 0) await resendAfter(run, rd)
-      throw e.cause
-    }
-    return c.json(jsonBig({ ...res, ...(res.confirmed > 0 ? await resendAfter(run, rd) : NOT_RESENT) }))
-  }))
   // The press (D19 to D21, D-IB7): `{ groups, accept }` read by `readPressBody` (422 `invalid-body`). A closed run is judged per write, never 409. Each day is written whole or
   // refused whole (the answer is 200 with `days` and `ask`); the orders are sent again once after the last day, and only when a day booked, deleted or settled. An error that
   // is no refusal answers 500, but the days before it may have changed the orders: they are sent again first (`PressAborted` carries what was written). The answer goes

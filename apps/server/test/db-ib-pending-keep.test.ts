@@ -130,7 +130,7 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     expect((await decisionsOf(cap)).map((d) => d.readId)).toEqual([readIdOf(first), readIdOf(second)])
   })
 
-  test('two "Confirm all" presses on different runs that share two screenshots in crossed order both finish', async () => {
+  test('two confirmMany writes on different runs that share two screenshots in crossed order both finish', async () => {
     const runA = await newRun()
     const runB = await newRun()
     const c1 = await newCapture(runA)

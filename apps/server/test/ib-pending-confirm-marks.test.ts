@@ -1,9 +1,8 @@
 import { describe, test, expect } from 'bun:test'
 import { confirmIbPending, listIbPending } from '../src/domain/ib/pending'
-import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { settleAsAssumed } from '../src/domain/ib/settle'
 import { A_DAY, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
-import { confirmSetup, seenOf, threeDays, ZEROS, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { confirmSetup, seenOf, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 const view = async (t: ConfirmSetup) => (await listIbPending(t.run, t.deps)).map((r) => ({ id: r.id, label: r.label, dupPrice: r.dupPrice, kind: r.order?.kind ?? null }))
 const status = async (t: ConfirmSetup, id: number) => (await t.f.repos.ibPendingRepo.get(t.runId, id))!.status
@@ -18,25 +17,23 @@ async function ladderDay(): Promise<ConfirmSetup> {
 }
 
 describe('a fill typed while a row waits marks the row as a possible duplicate', () => {
-  test('(a) a typed fill with no kind answers no order: the row stays as expected, is shown marked, and confirm all leaves it', async () => {
+  test('(a) a typed fill with no kind answers no order: the row stays as expected, and is shown marked', async () => {
     const t = await threeDays()
     const id = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
     expect(await view(t)).toEqual([{ id, label: 'as-expected', dupPrice: null, kind: 'main' }])
     await t.fill('buy', 12, 310_200n, A_DAY)
     expect(await view(t)).toEqual([{ id, label: 'as-expected', dupPrice: 310_200n, kind: 'main' }])
     expect(await t.shares()).toBe(112)
-    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, skippedDuplicates: 1 })
     expect(await t.shares()).toBe(112)
     expect(await status(t, id)).toBe('pending')
   })
 
-  test('(b) a typed ladder fill answers the first ladder order: the row for the second is shown marked, and confirm all books nothing', async () => {
+  test('(b) a typed ladder fill answers the first ladder order: the row for the second is shown marked', async () => {
     const t = await ladderDay()
     const id = await t.pending({ shares: 3, price: 290_000n, orderPrice: 295_000n })
     await t.fill('buy', 3, 290_000n, A_DAY, 'ladder')
     expect(await view(t)).toEqual([{ id, label: 'as-expected', dupPrice: 290_000n, kind: 'ladder' }])
     expect((await listIbPending(t.run, t.deps))[0]!.order).toMatchObject({ price: 295_000n })
-    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, skippedDuplicates: 1 })
     expect(await t.f.repos.ibFillRepo.listForRun(t.runId)).toHaveLength(2)
   })
 
@@ -74,11 +71,9 @@ describe('a fill typed while a row waits marks the row as a possible duplicate',
     const second = await t.pending({ shares: 3, price: 290_000n, orderPrice: 295_000n }, false)
     await confirmIbPending(t.run, first, t.deps, await seenOf(t, first))
     expect(await view(t)).toEqual([{ id: second, label: 'as-expected', dupPrice: null, kind: 'ladder' }])
-    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, confirmed: 1 })
-    expect(await status(t, second)).toBe('confirmed')
   })
 
-  test('two equal rows against one equal booked fill: one is the booked fill\'s twin and is marked, the other stays and is booked', async () => {
+  test('two equal rows against one equal booked fill: one is the booked fill\'s twin and is marked, the other is not', async () => {
     const t = await confirmSetup()
     await t.fill('buy', 100, 315_000n, A_START)
     await t.sent(A_DAY, DAY_ORDERS)
@@ -89,8 +84,6 @@ describe('a fill typed while a row waits marks the row as a possible duplicate',
     // A fill with no kind could not be tied to one order and would mark both rows: it is typed as the average order's.
     await t.fill('buy', 12, 300_000n, A_DAY, 'average')
     expect((await view(t)).map((r) => [r.id, r.dupPrice])).toEqual([[first, null], [second, 300_000n]])
-    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, confirmed: 1, skippedDuplicates: 1 })
-    expect([await status(t, first), await status(t, second)]).toEqual(['confirmed', 'pending'])
   })
 })
 
@@ -108,6 +101,5 @@ describe('a day settled by "Filled as assumed" where only the main order was ass
       { id: average, label: 'differs', dupPrice: null, kind: 'average' },
       { id: bare, label: 'already-booked', dupPrice: 310_200n, kind: 'main' },
     ])
-    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, skippedDuplicates: 1, skippedLabel: 1 })
   })
 })

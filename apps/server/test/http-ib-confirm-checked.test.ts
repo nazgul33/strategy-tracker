@@ -1,7 +1,8 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import { createRun } from './http-fakes'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, order } from './ib-assumed-fixture'
-import { WED_AM, assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
+import { WED_AM, assumedHttp } from './ib-assumed-http-fixture'
+import { press } from './ib-press-http-fixture'
 
 const NOT_FOUND = { status: 404, body: { error: 'not found' } }
 const INVALID = { status: 422, body: { error: 'invalid-body' } }
@@ -21,25 +22,6 @@ async function twoDays() {
   await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: A_TICKER, tradeDate: '2026-12-09', price: 320_000n, source: 'premarket' })
   expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
   return press(s)
-}
-
-/** The press tools of a run: the url and the body the web would send for ticks (`{ [day]: { take, delete, settle } }`) read from the view. */
-function press(s: AssumedHttp) {
-  const url = `/api/ib/runs/${s.runId}/pending/confirm-checked`
-  type Tick = { take?: string[]; delete?: string[]; settle?: number[] }
-  const bodyFor = async (ticks: Record<string, Tick>, accept: unknown = null) => {
-    const view = (await s.req('GET', `/api/ib/runs/${s.runId}/pending/view`)).body
-    return {
-      groups: view.groups.filter((g: { key: string }) => ticks[g.key] !== undefined).map((g: { day: string; version: string; key: string }) => ({
-        day: g.day, version: g.version, take: (ticks[g.key]!.take ?? []).map((key) => ({ key })), delete: ticks[g.key]!.delete ?? [], keep: [],
-        ...(ticks[g.key]!.settle === undefined ? {} : { settle: { filled: ticks[g.key]!.settle } }),
-      })),
-      accept,
-    }
-  }
-  const post = async (ticks: Record<string, Tick>, accept: unknown = null) => s.req('POST', url, await bodyFor(ticks, accept))
-  const resends = () => s.f.ib.logs.filter((l) => l.kind === 'resend').length
-  return { ...s, url, bodyFor, post, resends }
 }
 
 describe('POST /api/ib/runs/:id/pending/confirm-checked', () => {

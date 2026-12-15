@@ -219,7 +219,7 @@ describe('the IB Pending tab on the two-sided view', () => {
     expect([...state.calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/pending/42/reject', body: {} }]);
   });
 
-  it('labels show as notes; no Confirm all and no per-row Confirm', async () => {
+  it('labels show as notes; there is no per-row Confirm', async () => {
     const quarter = { ...MAIN, id: 60, orderKind: 'quarter' as const, bookKind: 'quarter' as const };
     const grown = { ...IB_PENDING_MARKED, id: 61, shares: 5, grownFrom: 3 };
     const rows = [...Object.values(IB_PENDING_BY_LABEL), IB_PENDING_MARKED, IB_PENDING_UNDATED, IB_PENDING_EDITED, quarter, grown, IB_PENDING_FUTURE, IB_PENDING_CLOSED];
@@ -261,7 +261,6 @@ describe('the IB Pending tab on the two-sided view', () => {
     expect(query(`ibReviewShot-5-${D07}-1`)!.querySelector('img')).not.toBeNull();
 
     expect(ids(/^ibPendingConfirm/)).toEqual([]);
-    expect(h.findButton('Confirm all as expected')).toBeUndefined();
     expect(h.findButton('Confirm')).toBeUndefined();
     expect(btn('ibReviewConfirm').textContent).toMatch(/^Confirm checked \(\d+\)$/);
   });

@@ -3,14 +3,14 @@
  * through the real HTTP app, the real 04:30 and evening jobs, the real capture routing and the bot's handlers, on the scratch database, over the
  * trading days after the assumed-fills story. e2e-ib-capture-kit.ts says what each day's close and high do to the orders sent that morning.
  *   here:  5a. a screenshot of a day booked with "Filled as assumed": every fill dropped
- *          1-4. five rows wait with their labels, the same screenshot is a duplicate, "Confirm all" books the two as expected, the one that
+ *          1-4. five rows wait with their labels, the same screenshot is a duplicate, Confirm checked books the two as expected, the one that
  *               differs is confirmed by hand, the other two are rejected and the screenshot goes with the last decision
- *   more:  5b. rows wait while their day is booked with "Filled as assumed": already booked, left by "Confirm all"
+ *   more:  5b. rows wait while their day is booked with "Filled as assumed": already booked, held back by the view
  *          8-10. a sell only an earlier assumed buy can carry, a row for the take-profit order, a waiting row that holds nothing
  *          6, 7. the Telegram question and a pinned photo, a ticker shared with a VR run
  *          12. a fill typed by hand while its row waits
  *   keep:  an edited row confirmed with `keepImage` (first refused with a `seen` that is out of date), a sibling rejected, the two Vision review pages,
- *          and "Confirm all" keeping nothing (e2e-ib-capture-keep.ts)
+ *          and Confirm checked keeping the screenshot of the row it keeps (e2e-ib-capture-keep.ts)
  *   11. the counts of the run page, the runs list, the dashboard and /status are checked wherever rows wait or have just been decided.
  */
 import { prevTradingDay } from '../packages/calendar/src/index'
@@ -19,7 +19,7 @@ import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { AQ_COST_PPM, AQ_POOL_CENTS, AQ_SPLITS, evening, logOf, morning, usd } from './e2e-ib-assumed-kit'
 import {
-  CP, CP_NAME, NO_LABELS, P, books, call, fill, feeOf, fillsOf, followsRows, imageStatus, makeCaptureKit, marksOf, newestSent, outcomeOf, pendingOf, readFill, seenOf, sentRowOf, upload, at,
+  CP, CP_NAME, NO_LABELS, P, books, call, fill, feeOf, fillsOf, followsRows, imageStatus, makeCaptureKit, marksOf, newestSent, outcomeOf, pendingOf, pressExpected, readFill, seenOf, sentRowOf, upload, at,
   type Ledger,
 } from './e2e-ib-capture-kit'
 import { checkCaptureDays } from './e2e-ib-capture-more'
@@ -123,12 +123,13 @@ async function fiveRows(k: IbKit, ledger: Ledger): Promise<void> {
   const again = await upload(k, read, 'ibcp-day-2')
   c.ok(JSON.stringify(again) === outcomeOf(k, 'duplicate') && (await pendingOf(k)).length === 5, `the same screenshot again -> ib-outcome duplicate, no row added: ${JSON.stringify(again)}`)
 
-  // 3. "Confirm all": the two rows as expected, the main row first, then the average row (both buys of one day, oldest id first).
+  // 3. Confirm checked with the two rows as expected ticked: the main row first, then the average row (both buys of one day, oldest id first).
   const sentBefore = k.httpSent.length
-  const all = await call(k, 'POST', '/pending/confirm-all', {})
+  const all = await pressExpected(k)
   const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({ confirmed: 2, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 3, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false, delivered: false }),
-    `POST /pending/confirm-all -> confirmed 2, skippedLabel 3 (the ladder fill, the fill no order matches and the row dated before the run began), nothing to send again: ${JSON.stringify(allBody)}`)
+  c.ok(all.status === 200 && JSON.stringify(allBody) === JSON.stringify({
+    days: [{ day: P(2), groups: [P(2)], booked: 2, deleted: 0, cleared: 0, applied: 0, settled: 0, status: 'done', refused: [] }], ask: null, resent: false, delivered: false,
+  }), `POST /pending/confirm-checked -> day ${P(2)} done with booked 2, nothing to send again: ${JSON.stringify(allBody)}`)
   const booked = await fillsOf(k)
   const fillFor = (kind: string) => booked.find((f) => f.filledOn === P(2) && f.orderKind === kind)
   c.ok(booked.length === 3 && [main, average].every((o) => {
@@ -140,8 +141,8 @@ async function fiveRows(k: IbKit, ledger: Ledger): Promise<void> {
     && settled.plan.assumedDays.length === 0, 'day 2 is settled by the fills and no mark was written; the books are what they were on the assumption')
   c.ok(k.httpSent.length === sentBefore && (await logOf(k, P(3), 'resend')).length === 0 && settled.sent === 'same', 'the orders did not change, so none were sent again')
   const left = await pendingOf(k)
-  c.ok(left.map((r) => r.label).sort().join() === 'differs,no-orders,not-expected', 'the three other rows still wait')
-  await books(k, 'after Confirm all', ledger)
+  c.ok(left.map((r) => r.label).sort().join() === 'differs,no-orders,not-expected', 'the three other rows (the ladder fill, the fill no order matches and the row dated before the run began) still wait')
+  await books(k, 'after Confirm checked', ledger)
 
   // 4. The row that differs, confirmed by hand: the ladder buy is booked (a share more: the plan of the day changes and is sent again).
   const one = await call(k, 'POST', `/pending/${rLadder.id}/confirm`, { seen: seenOf(rLadder) })

@@ -54,8 +54,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [split-expected.md](split-expected.md) | A calendar split | `apps/server/src/domain/ib/expected-split.ts` |
 | [split-after.md](split-after.md) | After a recorded split | `apps/server/src/wire/ib-after-split.ts` |
 | [capture.md](capture.md) | Screenshot intake | `apps/server/src/domain/ib/capture.ts` |
-| [pending.md](pending.md) | Waiting-row routes | `apps/server/src/domain/ib/pending-all.ts` |
-| [pending-all.md](pending-all.md) | "Confirm all": rows, whole-day booking, refused day, cycle end, answer | `apps/server/src/domain/ib/pending-all.ts` |
+| [pending.md](pending.md) | Waiting-row routes | `apps/server/src/domain/ib/pending.ts` |
 | [confirm-checked.md](confirm-checked.md) | Confirm checked: the view of waiting rows and assumed days | `apps/server/src/domain/ib/pending-view.ts` |
 | [vision-review.md](vision-review.md) | Read values, kept shots | `apps/server/src/domain/ib/pending-review.ts` |
 | [cycle-view.md](cycle-view.md) | Cycle routes | `apps/server/src/domain/ib/cycle-days.ts` |

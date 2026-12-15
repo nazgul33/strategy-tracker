@@ -24,11 +24,15 @@ export function pressTools(t: ConfirmSetup) {
       accept,
     }
   }
+  /** The ticks a page that ticks every row it may (as-expected rows are pre-ticked there) would send: each day's left rows that are not greyed. */
+  const allTicks = async (): Promise<Ticks> =>
+    Object.fromEntries((await groups()).map((g) => [g.key, { take: g.lines.flatMap((l) => (l.left !== null && l.left.key.startsWith('L') && l.left.disabled === null ? [l.left.key] : [])) }]))
   const pressBody = async (body: PressBody): Promise<PressResult> => confirmCheckedIb(await run(), body, t.deps)
   const press = async (ticks: Ticks, accept: PressAccept | null = null): Promise<PressResult> => pressBody(await bodyOf(ticks, accept))
   const waiting = () => t.f.repos.ibPendingRepo.listForRun(t.runId, 'pending')
   const status = async (id: number) => (await t.f.repos.ibPendingRepo.get(t.runId, id))!.status
-  return { groups, bodyOf, pressBody, press, waiting, status }
+  const pressAll = async (accept: PressAccept | null = null): Promise<PressResult> => press(await allTicks(), accept)
+  return { groups, bodyOf, pressBody, press, pressAll, allTicks, waiting, status }
 }
 
 /** A group nobody built: it only follows a day that stops the press, so it is never read. */

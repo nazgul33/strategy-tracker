@@ -21,9 +21,6 @@ export async function seenOf(t: { run: IbRunRow; deps: IbPendingDeps }, id: numb
   return { label: r.label, kind: r.bookKind, marked: r.dupPrice !== null }
 }
 
-/** What `confirmAllIbPending` answers when it books nothing and skips nothing. */
-export const ZEROS = { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 0, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null }
-
 /** A waiting row of another run (the caller creates it), a buy of one share of capture 9. */
 export const foreignPending = (runId: number, filledOn: string): NewIbPending =>
   ({ runId, captureId: 9, side: 'buy', shares: 1, price: 10_000n, fee: 0, filledOn, dateRead: true, dupPrice: null, orderPrice: null })
