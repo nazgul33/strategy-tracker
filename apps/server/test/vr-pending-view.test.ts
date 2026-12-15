@@ -100,7 +100,7 @@ describe('vrViewGroups', () => {
     const gs = await groups(t)
     expect(gs.map((g) => g.key)).toEqual(['2026-11-06:buy'])
     const l = gs[0]!.lines.find((x) => x.left?.key === `L${undated}`)!
-    expect(l.left!.tags).toContainEqual({ t: 'undated', day: '2026-11-06', shot: 1 })
+    expect(l.left!.tags).toContainEqual({ t: 'undated', day: '2026-11-06', shot: 1, placed: true })
     expect(l.left!.handOnly).toBe('undated')
     expect(l.kind).toBe('new')
     expect(gs[0]!.shots).toEqual([{ ordinal: 1, captureId: 7, rows: 2 }])
@@ -114,7 +114,7 @@ describe('vrViewGroups', () => {
     const gs = await groups(t)
     expect(gs.map((g) => g.key)).toEqual(['2026-11-05:buy', '2026-11-06:buy', '2026-11-10:buy'])
     expect(gs[2]!.lines[0]!.left).toMatchObject({ key: `L${undated}`, handOnly: 'undated' })
-    expect(gs[2]!.lines[0]!.left!.tags).toContainEqual({ t: 'undated', day: '2026-11-10', shot: 1 })
+    expect(gs[2]!.lines[0]!.left!.tags).toContainEqual({ t: 'undated', day: '2026-11-10', shot: 1, placed: false })
   })
 
   test('rows of three screenshots of one day are one group with shots 1, 2, 3 by capture id', async () => {
@@ -144,10 +144,9 @@ describe('vrViewGroups', () => {
     const closed = (await c.s.f.repos.vrRunRepo.get(c.id))!
     const [g] = await vrViewGroups(closed, c.deps)
     const sides = g!.lines.flatMap((l) => [l.left, l.right]).filter((s) => s !== null)
-    expect(sides.length).toBeGreaterThanOrEqual(3)
-    expect(sides.every((s) => s!.disabled === 'run-closed' || s!.disabled === 'same')).toBe(true)
-    expect(g!.lines.filter((l) => l.kind === 'new').every((l) => l.left!.disabled === 'run-closed')).toBe(true)
-    expect(g!.lines.filter((l) => l.kind === 'booked-only').every((l) => l.right!.disabled === 'run-closed')).toBe(true)
+    expect(g!.lines.map((l) => l.kind)).toEqual(['same', 'booked-only'])
+    expect(sides).toHaveLength(3)
+    expect(sides.map((s) => s!.disabled)).toEqual(['run-closed', 'run-closed', 'run-closed'])
   })
 
   test("a day before the current cycle's start is shown with beforeCycle", async () => {

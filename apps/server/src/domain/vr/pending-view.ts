@@ -7,14 +7,15 @@ export interface VrViewDeps extends VrPendingDeps { repos: VrPendingDeps['repos'
 
 type Side = 'buy' | 'sell'
 
-interface Placed { view: VrPendingView; row: VrPendingRow; day: string; side: Side }
+/** `placed`: an undated row put on the one day its screenshot's dated rows carry; false for a row that stayed on its stored day. */
+interface Placed { view: VrPendingView; row: VrPendingRow; day: string; side: Side; placed: boolean }
 
 const leftItem = (p: Placed, ordinal: number, run: VrRunRow, today: string): ViewItem => {
   const v = p.view, row = p.row
   const tags: ViewTag[] = []
   if (v.dupOf !== null) tags.push({ t: 'mark', price: v.dupOf.price, kind: v.dupOf.kind, on: v.dupOf.on, shares: v.dupOf.shares })
   if (v.edited) tags.push({ t: 'edited' })
-  if (!v.dateRead) tags.push({ t: 'undated', day: p.day, shot: ordinal })
+  if (!v.dateRead) tags.push({ t: 'undated', day: p.day, shot: ordinal, placed: p.placed })
   return {
     view: {
       key: `L${v.id}`, side: v.side, filledOn: v.filledOn, orderPrice: v.orderPrice, orderType: row.orderType, shares: v.shares, orderedShares: row.orderedShares,
@@ -47,10 +48,11 @@ export async function vrViewGroups(run: VrRunRow, deps: VrViewDeps, days?: reado
   const placed = new Map<string, Placed[]>()
   const rowOf = new Map(rows.map((r) => [r.id, r]))
   for (const view of views) {
-    const day = view.dateRead ? view.filledOn : undated(view.captureId) ?? view.filledOn
+    const shotDay = view.dateRead ? null : undated(view.captureId)
+    const day = view.dateRead ? view.filledOn : shotDay ?? view.filledOn
     if (days !== undefined && !days.includes(day)) continue
     const key = groupKey(day, view.side)
-    placed.set(key, [...(placed.get(key) ?? []), { view, row: rowOf.get(view.id)!, day, side: view.side }])
+    placed.set(key, [...(placed.get(key) ?? []), { view, row: rowOf.get(view.id)!, day, side: view.side, placed: shotDay !== null }])
   }
   const keys = [...placed.keys()].sort((a, b) => {
     const [da, sa] = a.split(':'), [db, sb] = b.split(':')

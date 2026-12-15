@@ -65,7 +65,7 @@ export function boxLabel(t: Translate, s: ViewSideWire, place: Place, g: ViewGro
 export function handOnlyText(t: Translate, why: HandOnlyWire, s?: ViewSideWire): string {
   if (why !== 'undated') return t(`pendingView.why.${camel(why)}`);
   const put = s === undefined ? undefined : tagOf(s, 'undated');
-  return put === undefined ? t('pendingView.why.undatedAlone') : t('pendingView.why.undated', { day: put.day, n: put.shot });
+  return put === undefined || !put.placed ? t('pendingView.why.undatedAlone') : t('pendingView.why.undated', { day: put.day, n: put.shot });
 }
 
 /** Why a box is greyed (D5), or hand only (D13); null for a box any button may tick. `leftOn`: the left box of the side's line is ticked. */

@@ -4,6 +4,9 @@ import {
   bringBackSetAside, confirmAllVrPending, confirmVrPending, editVrPending, listSetAside, listVrPending, listVrRejected, previewVrConfirmAll, rejectVrPending, restoreVrPending,
   type VrConfirmAllDeps, type VrConfirmAllSeen, type VrSetAsideDeps,
 } from '../../domain/vr/pending'
+import { PressAborted, readPressBody } from '../../domain/pending-press'
+import { confirmCheckedVr } from '../../domain/vr/confirm-checked'
+import { requireOpenVrRun } from '../../domain/vr/closed'
 import { vrPendingView } from '../../domain/vr/pending-view'
 import { vrRouteHelpers } from './vr-entries'
 
@@ -25,6 +28,17 @@ export function vrPendingRouter(deps: HttpDeps): Hono {
 
   r.get('/runs/:id/pending', runRoute(async (c, run) => c.json(jsonBig(await listVrPending(run, pendingDeps())))))
   r.get('/runs/:id/pending/view', runRoute(async (c, run) => c.json(jsonBig(await vrPendingView(run, pendingDeps())))))
+  // The press (D18): 422 `invalid-body`, 409 `run-closed` before the first day; each day is written whole or refused whole. An error that is no refusal is 500
+  // after the days before it were written (`PressAborted` carries its cause).
+  r.post('/runs/:id/pending/confirm-checked', runRoute(async (c, run) => {
+    const body = readPressBody(await readBody(c), 'vr')
+    requireOpenVrRun(run)
+    try {
+      return c.json(jsonBig(await confirmCheckedVr(run, body, pendingDeps())))
+    } catch (e) {
+      throw e instanceof PressAborted ? e.cause : e
+    }
+  }))
   r.get('/runs/:id/pending/rejected', runRoute(async (c, run) => c.json(jsonBig(await listVrRejected(run, pendingDeps())))))
   // The reads a screenshot's guess drops were stored as, listed until their cycle's last day; each can be brought back as a waiting row.
   r.get('/runs/:id/pending/set-aside', runRoute(async (c, run) => c.json(jsonBig(await listSetAside(run, setAsideDeps())))))

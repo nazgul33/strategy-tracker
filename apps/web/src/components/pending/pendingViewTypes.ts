@@ -18,7 +18,7 @@ export type ViewTagWire =
   | { t: 'needs-bucket' }
   | { t: 'mark'; price: string; kind: string | null; on: string | null; shares: number | null }
   | { t: 'edited' }
-  | { t: 'undated'; day: string; shot: number }
+  | { t: 'undated'; day: string; shot: number; placed: boolean }
   | { t: 'assumed'; outcome: 'filled' | 'not-filled' | 'uncertain' | 'not-placed'; type: 'loc' | 'moc' | 'limit'; kind: string; closeSays: 'at-close' | 'close-le-limit' | 'high-lt-limit' | null };
 
 /** An MR left row's bucket choices, as the pending route lists them. */

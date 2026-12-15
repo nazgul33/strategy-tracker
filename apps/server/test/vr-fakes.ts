@@ -14,6 +14,7 @@ import { linkReads } from '../src/domain/capture-reads'
 import type { DecisionRecord, IntakeReads, NewVisionDecision } from '../src/domain/vision-records-types'
 import type { KeepImages } from './decision-fakes'
 import { FAKE_TX, type makeVisionRecordsFake } from './vision-records-fakes'
+import { makeWriteDay } from './vr-fakes-write-day'
 import type { Expect, IsNever, ArityMismatches } from './type-assert'
 
 // VR run ids start above every run id the host fakes hand out or tests pick by hand.
@@ -231,6 +232,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[]; records?: 
       for (const r of rows) r!.status = 'confirmed'
       return ids
     },
+    writeDay: makeWriteDay({ fills, vrFillRepo, findPending, checkDecision, writeRec, snapshot }),
     async reject(runId: number, id: number, record: DecisionRecord) {
       checkDecision(runId, record.decision)
       const r = findPending(runId, id)
