@@ -10,7 +10,7 @@ Branch `feat/confirm-checked`. This is a guide to try every decision of the feat
 | Password | `demo` |
 | Database | `st_demo_pending` (a scratch database; no production data, no Telegram, no real vision key) |
 | Data stay right until | **2026-12-15 16:00 New York** (22:00 in Central Europe). After that the "order day" moves on and the days shown no longer line up. |
-| Stop | `kill 9305 9311` (the serve script, then the server) |
+| Stop | `kill 12227 12236` (the serve script, then the server) |
 | Rebuild (after a stop, or after the time above) | stop the server first (the seed drops and recreates the database), then from the repo root: `bun --no-env-file scripts/demo-pending.ts st_demo_pending`, then `bun --no-env-file scripts/demo-pending-serve.ts st_demo_pending --port 8090` (the seed prints `140 checks passed` or stops on the first wrong one) |
 | Log | `.superpowers/sdd/2026-12-14-confirm-checked/serve.log` |
 
