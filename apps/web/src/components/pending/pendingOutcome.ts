@@ -1,5 +1,5 @@
 // What the ticks do (spec D16, D17): the outcome words of the middle column, and the figures of the footer. Pure: no React, no I/O.
-import { isAssumedKey, NOTHING_KEY, tickId, type TickId } from './pendingTicks';
+import { isAssumedKey, isCorrectionKey, NOTHING_KEY, tickId, type TickId } from './pendingTicks';
 import type { ViewGroupWire, ViewLineWire, ViewSideWire } from './pendingViewTypes';
 
 /** The catalog key is `pendingView.out.<key>`. */
@@ -19,7 +19,7 @@ export function lineOutcome(
 ): { key: OutcomeKey; amber: boolean } {
   const out = (key: OutcomeKey, amber = false): { key: OutcomeKey; amber: boolean } => ({ key, amber });
   const { left, right } = line;
-  const inPlace = (): OutcomeKey => (ctx.strategy !== 'mr' ? 'replace' : left !== null && left.key.startsWith('C') ? 'applyChange' : 'replaceInPlace');
+  const inPlace = (): OutcomeKey => (ctx.strategy !== 'mr' ? 'replace' : left !== null && isCorrectionKey(left.key) ? 'applyChange' : 'replaceInPlace');
   switch (line.kind) {
     case 'same':
       return out('alreadyBooked');
@@ -117,7 +117,7 @@ export function stepLists(g: ViewGroupWire, on: ReadonlySet<TickId>): StepLists 
       if (left !== null) out.clears += 1;
       continue;
     }
-    if (l && r) (left.key.startsWith('C') ? out.applies : out.replaces).push(line);
+    if (l && r) (isCorrectionKey(left.key) ? out.applies : out.replaces).push(line);
     else if (l) out.books.push(line);
     else if (r) out.deletes.push(line);
     if (l && !r && kind === 'update') out.twice.push(line);

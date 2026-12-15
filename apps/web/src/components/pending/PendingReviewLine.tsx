@@ -127,8 +127,9 @@ export function PendingReviewLine({ line, group, on, onBox, picks, onPick, adapt
         onBox={(value) => onBox(id, value)}
       >
         {(shown(cells) || shown(links)) && (
-          // The strategy's own controls: a click here never ticks the box, and they rest while the view is busy.
-          <fieldset data-review-own disabled={busy} className="contents">
+          // The strategy's own controls: a click here never ticks the box, and they rest while the view is busy. The fieldset is there to
+          // rest them, not to group them: each control names its own row.
+          <fieldset role="presentation" data-review-own disabled={busy} className="contents">
             {cells}
             {shown(links) && <span className="ml-auto flex items-center gap-2">{links}</span>}
           </fieldset>

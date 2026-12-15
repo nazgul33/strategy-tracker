@@ -111,7 +111,7 @@ describe('PendingReviewDialog', () => {
     Object.assign(put, { status: 422, json: { error: 'invalid-price' } });
     await show();
     await h.submit();
-    expect(h.errorText()).toBe('The request failed (invalid-price).');
+    expect(h.errorText()).toBe('Enter a price above $0 with at most 4 decimals.');
     await h.click('Cancel');
     expect(events).toEqual(['close']);
 

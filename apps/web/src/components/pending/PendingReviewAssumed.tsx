@@ -4,9 +4,9 @@ import { useId } from 'react';
 import { useT } from '../../i18n';
 import { nothingOutcome } from './pendingOutcome';
 import { CARD, LINE_GRID, LINE_RULE, MIDDLE, ReviewOutcome, ReviewRefusal, STRIP } from './PendingReviewLine';
-import { isOwnClick, LEFT_TINT, OrderCell, sideGrid, sideTint, SourceMark } from './PendingReviewSide';
+import { isOwnClick, LEFT_TINT, OrderCell, ReviewVerb, sideGrid, sideTint, SourceMark } from './PendingReviewSide';
 import { handOnlyText, orderWords, outcomeTone, sideWord } from './pendingReviewText';
-import { isAssumedKey, NOTHING_KEY, tickId, type TickId } from './pendingTicks';
+import { assumedOrderTicked, NOTHING_KEY, tickId, type TickId } from './pendingTicks';
 import type { RefusedKeyWire, ReplacedOrderWire, ViewGroupWire } from './pendingViewTypes';
 import type { ReviewAdapter } from './reviewAdapter';
 
@@ -21,7 +21,10 @@ export interface ReviewNothingProps {
   busy: boolean;
 }
 
-/** "Nothing filled": the last row of an assumed day. Ticking it unticks the day's orders, and ticking an order unticks it. */
+/**
+ * "Nothing filled": the last row of an assumed day. Ticking it unticks the day's orders, and ticking an order unticks it. Narrow, it is a card
+ * like the lines above it: its strip, which is empty while an order is ticked (the row then has nothing to say), over its row with "TAKE".
+ */
 export function ReviewNothing({ group, on, onBox, adapter, refusal, heldBy, narrow, busy }: ReviewNothingProps) {
   const t = useT();
   const uid = useId();
@@ -29,8 +32,7 @@ export function ReviewNothing({ group, on, onBox, adapter, refusal, heldBy, narr
   const p = adapter.testIdPrefix;
   const id = tickId(group, NOTHING_KEY);
   const checked = on.has(id);
-  const orderTicked = group.lines.some((l) => l.left !== null && isAssumedKey(l.left.key) && on.has(tickId(group, l.left.key)));
-  const outcome = nothingOutcome(checked, orderTicked);
+  const outcome = nothingOutcome(checked, assumedOrderTicked(group, on));
   const reason = group.assumed.nothing.handOnly === null ? null : handOnlyText(t, group.assumed.nothing.handOnly);
   const [labelId, outId, whyId] = [`${uid}l`, `${uid}o`, `${uid}w`];
   const describedBy = [outcome === null ? '' : outId, reason === null ? '' : whyId].filter((part) => part !== '').join(' ');
@@ -55,7 +57,8 @@ export function ReviewNothing({ group, on, onBox, adapter, refusal, heldBy, narr
         aria-describedby={describedBy === '' ? undefined : describedBy}
         onChange={(e) => onBox(id, e.target.checked)}
       />
-      <span id={labelId} className="col-span-5 font-medium">
+      {narrow && <ReviewVerb place="left" testId={`${p}Verb-${id}`} />}
+      <span id={labelId} className={`${narrow ? 'col-span-4' : 'col-span-5'} font-medium`}>
         {t('pendingView.ib.nothingFilled')}
       </span>
       {reason !== null && (
@@ -71,7 +74,11 @@ export function ReviewNothing({ group, on, onBox, adapter, refusal, heldBy, narr
     <div role="group" aria-labelledby={labelId} data-testid={`${p}Line-${id}`} className={narrow ? CARD : `${LINE_GRID} ${LINE_RULE}`}>
       {narrow ? (
         <>
-          {out !== null && <div className={`${STRIP} justify-end`}>{out}</div>}
+          <div data-testid={`${p}Strip-${id}`} className={`${STRIP} min-h-[23px]`}>
+            {/* No kind to show: the outcome keeps to the right, where the other strips have theirs. */}
+            <span />
+            {out}
+          </div>
           {side}
         </>
       ) : (

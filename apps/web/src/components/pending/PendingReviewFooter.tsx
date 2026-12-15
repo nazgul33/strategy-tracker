@@ -61,10 +61,10 @@ export function PendingReviewFooter({ groups, on, nameOf, blocked, busy, testIdP
   return (
     <div
       data-testid={`${p}Foot`}
-      className="sticky bottom-0 z-[2] grid grid-cols-1 items-center gap-x-4 gap-y-1 border-t border-border bg-card px-3 py-2.5 text-xs shadow-[0_-10px_18px_rgba(0,0,0,0.18)] md:grid-cols-[minmax(0,1fr)_auto]"
+      className="sticky bottom-0 z-[2] grid grid-cols-1 items-center gap-x-4 gap-y-1 border-t border-border bg-card px-3 py-2.5 text-xs shadow-[0_-10px_18px_rgba(0,0,0,0.18)] min-[960px]:grid-cols-[minmax(0,1fr)_auto]"
     >
-      {/* Many groups scroll inside the footer, so it never covers the lines it sums up. */}
-      <div className="grid max-h-[30vh] gap-0.5 overflow-y-auto tabular-nums">
+      {/* Many groups scroll inside the footer, so it never covers the lines it sums up; narrow, it keeps to a fifth of the screen. */}
+      <div className="grid max-h-[20vh] gap-0.5 overflow-y-auto tabular-nums min-[960px]:max-h-[30vh]">
         {groups.map((g) => {
           const { parts, idle, after } = groupParts(t, g, on);
           return (
@@ -84,7 +84,7 @@ export function PendingReviewFooter({ groups, on, nameOf, blocked, busy, testIdP
           );
         })}
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 md:row-span-2 md:justify-end">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 min-[960px]:row-span-2 min-[960px]:justify-end">
         {blocked !== null && (
           <span id={blockedId} data-testid={`${p}Blocked`} className="text-warning">
             {blocked}

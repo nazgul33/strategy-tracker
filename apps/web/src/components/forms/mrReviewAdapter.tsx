@@ -9,9 +9,10 @@ import { useT } from '../../i18n';
 import { ReviewShots, storedShots } from '../pending/PendingReviewShots';
 import { fillWords } from '../pending/pendingReviewText';
 import { PendingRowActions } from '../pending/PendingRowActions';
-import { tickId, type BucketPick } from '../pending/pendingTicks';
+import { isCorrectionKey, tickId, type BucketPick } from '../pending/pendingTicks';
 import type { MrPickWire, PressResultWire, ViewGroupWire, ViewLineWire, ViewSideWire } from '../pending/pendingViewTypes';
 import type { ReviewAdapter } from '../pending/reviewAdapter';
+import { NARROW_LINK } from '../pending/useNarrow';
 import type { KeepAskRow } from '../pending/useKeepAsk';
 import { BucketSelect } from './BucketSelect';
 
@@ -42,7 +43,7 @@ export interface MrReviewAdapterOptions {
   onAnswer(runId: number, result: PressResultWire): void;
 }
 
-const isCorrection = (side: ViewSideWire): boolean => side.key.startsWith('C');
+const isCorrection = (side: ViewSideWire): boolean => isCorrectionKey(side.key);
 
 /**
  * The left side of a line (key `L<id>`) as the row it shows. A row with no date read takes the day of its group: the view shows it there and a
@@ -104,7 +105,8 @@ function BucketPicker({ side, pick, chosen, onPick, asked }: BucketPickerProps) 
         <span aria-hidden="true">{t('fillBucket')}</span>
         <BucketSelect
           compact
-          aria-label={t('fillBucket')}
+          // Every row has a picker: each says whose bucket it picks.
+          aria-label={t('pendingRowAction', { action: t('fillBucket'), fill: fillWords(t, side) })}
           aria-describedby={asked ? needsId : undefined}
           data-testid={`mrPendingBucket-${side.key}`}
           invalid={asked}
@@ -182,7 +184,7 @@ function DismissLink({ t, side, onDismiss }: { t: Translate; side: ViewSideWire;
       type="button"
       data-testid={`mrPendingDismiss-${id}`}
       aria-label={t('pendingRowAction', { action: t('correctionDismiss'), fill: fillWords(t, side) })}
-      className="rounded px-1.5 py-px text-[11px] text-muted-foreground hover:enabled:bg-foreground/10 hover:enabled:text-destructive disabled:cursor-default disabled:opacity-40 max-md:px-2.5 max-md:py-1.5"
+      className={`rounded px-1.5 py-px text-[11px] text-muted-foreground hover:enabled:bg-foreground/10 hover:enabled:text-destructive disabled:cursor-default disabled:opacity-40 ${NARROW_LINK}`}
       onClick={onDismiss}
     >
       {t('correctionDismiss')}

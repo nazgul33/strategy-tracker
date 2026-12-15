@@ -227,9 +227,9 @@ describe('the IB Pending tab on the two-sided view', () => {
     expect(ids(/^ibReviewGroup-/)).toEqual(['2026-12-03', '2026-12-04', '2026-12-05', D07, D09].map((day) => `ibReviewGroup-5-${day}`));
     const labels = Object.fromEntries([41, 42, 43, 44, 45, 46].map((id) => [id, text(`ibPendingLabel-${id}`)]));
     expect(labels).toEqual({ 41: 'as expected', 42: 'differs', 43: 'already booked', 44: 'not expected', 45: 'no orders that day', 46: 'not checked yet' });
-    // What a label means is the badge's tooltip; "as expected" needs none.
-    expect(query('ibPendingLabel-41')!.getAttribute('title')).toBeNull();
-    expect(query('ibPendingLabel-44')!.getAttribute('title')).toBe(en['ib.pendingLabelHint.not-expected']);
+    // What a label means is said beside it; "as expected" needs no words.
+    expect(query('ibPendingLabelHint-41')).toBeNull();
+    expect(text('ibPendingLabelHint-44')).toBe(en['ib.pendingLabelHint.not-expected']);
     // The plan's shares, where the row's differ from them.
     expect(text('ibPendingPlan-42')).toBe('the plan has 5 sh');
     expect(query('ibPendingPlan-41')).toBeNull();

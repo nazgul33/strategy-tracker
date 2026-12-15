@@ -1,9 +1,10 @@
-// The pending review under 768 px: one card per line, the folded `same` line, the toolbar, and the hook that reads the width.
+// The pending review under 960 px: one card per line, the folded `same` line, IB's "Nothing filled" card, the toolbar, and the hook that reads
+// the width.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { pendingReviewKit, stubMatchMedia } from '../../testing/pendingReviewKit';
-import { OWNER_EXAMPLE } from '../../testing/pendingView';
+import { IB_ASSUMED_DAY, OWNER_EXAMPLE } from '../../testing/pendingView';
 
 GlobalRegistrator.register();
 
@@ -41,7 +42,7 @@ describe('the pending review on a narrow screen', () => {
 
   it('each line is one card: strip, then left, then right, each box at the left edge with TAKE or DELETE', async () => {
     await narrowView();
-    expect(media.queries).toContain('(max-width: 767px)');
+    expect(media.queries).toContain('(max-width: 959px)');
     expect(parts('L2')).toEqual([`xReviewStrip-${id('L2')}`, `xReviewSide-${id('L2')}`, `xReviewSide-${id('R4')}`]);
     // The strip holds what the middle column held.
     const strip = byId(`xReviewStrip-${id('L2')}`);
@@ -101,6 +102,26 @@ describe('the pending review on a narrow screen', () => {
     expect(parts('L4')).toEqual([`xReviewStrip-${id('L4')}`]);
     // Only a same line folds.
     expect(byId(`xReviewStrip-${id('L2')}`).tagName).toBe('DIV');
+  });
+
+  it('"Nothing filled" is a card like the others: its strip, kept while it has nothing to say, over its row with TAKE', async () => {
+    const A = IB_ASSUMED_DAY;
+    const n = `${A.key}#N`;
+    await mount(d(Host, { groups: [A], adapter: stubAdapter({ strategy: 'ib' }), start: new Set<string>() }));
+    const card = () => [...byId(`xReviewLine-${n}`).children].map((c) => c.getAttribute('data-testid'));
+    expect(card()).toEqual([`xReviewStrip-${n}`, `xReviewSide-${n}`]);
+    expect(byId(`xReviewStrip-${n}`).textContent).toContain('stays assumed');
+    expect(byId(`xReviewSide-${n}`).firstElementChild).toBe(box(`xReviewBox-${n}`));
+    expect(byId(`xReviewVerb-${n}`).textContent).toBe('Take');
+    // With an order ticked the row has nothing to say: the strip stays, so the card keeps its shape.
+    await click(box(`xReviewBox-${A.key}#A0`));
+    expect(card()).toEqual([`xReviewStrip-${n}`, `xReviewSide-${n}`]);
+    expect(query(`xReviewOut-${n}`)).toBeNull();
+    // Wide, it has no verb: the column it stands in says what a tick does.
+    kit.unmount();
+    await mount(d(Host, { groups: [A], adapter: stubAdapter({ strategy: 'ib' }), narrow: false }));
+    expect(query(`xReviewVerb-${n}`)).toBeNull();
+    expect(query(`xReviewStrip-${n}`)).toBeNull();
   });
 
   it('the toolbar keeps its counts and states', async () => {

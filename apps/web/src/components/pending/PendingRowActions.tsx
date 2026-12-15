@@ -3,6 +3,7 @@
 // while it is busy (they sit in its disabled fieldset).
 import type { ButtonHTMLAttributes } from 'react';
 import { useT } from '../../i18n';
+import { NARROW_LINK } from './useNarrow';
 
 export interface PendingRowActionsProps {
   /** `vrPending` or `ibPending`: the ids are `{prefix}Edit-{id}` and `{prefix}Reject-{id}`. */
@@ -12,24 +13,32 @@ export interface PendingRowActionsProps {
   fill: string;
   /** False hides Edit (a closed run). */
   canEdit?: boolean;
+  /** Edit cannot open now: the id of the element that says why. Edit is drawn disabled and described by it. */
+  editOff?: string;
   onEdit: () => void;
   onReject: () => void;
 }
 
-// Larger on a phone, where a finger has to hit them.
-const LINK = 'rounded px-1.5 py-px text-[11px] hover:enabled:bg-foreground/10 disabled:cursor-default disabled:opacity-40 max-md:px-2.5 max-md:py-1.5';
+const LINK = `rounded px-1.5 py-px text-[11px] hover:enabled:bg-foreground/10 disabled:cursor-default disabled:opacity-40 ${NARROW_LINK}`;
 
 function RowLink({ className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button type="button" className={`${LINK} ${className}`} {...rest} />;
 }
 
-export function PendingRowActions({ testIdPrefix, row, fill, canEdit = true, onEdit, onReject }: PendingRowActionsProps) {
+export function PendingRowActions({ testIdPrefix, row, fill, canEdit = true, editOff, onEdit, onReject }: PendingRowActionsProps) {
   const t = useT();
   const named = (action: string) => t('pendingRowAction', { action, fill });
   return (
     <div className="flex items-center justify-end gap-0.5">
       {canEdit && (
-        <RowLink data-testid={`${testIdPrefix}Edit-${row.id}`} aria-label={named(t('fillEdit'))} className="text-info" onClick={onEdit}>
+        <RowLink
+          data-testid={`${testIdPrefix}Edit-${row.id}`}
+          aria-label={named(t('fillEdit'))}
+          aria-describedby={editOff}
+          disabled={editOff !== undefined}
+          className="text-info"
+          onClick={onEdit}
+        >
           {t('fillEdit')}
         </RowLink>
       )}

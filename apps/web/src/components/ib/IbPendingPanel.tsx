@@ -2,8 +2,8 @@
 // stored yet with its "Edit and book", an early take-profit, the result of the last settle with its Undo, and "Filled as assumed". Under them
 // the pending review (`IbPendingReview`): the run's assumed days and waiting screenshot fills, a group per day, ticked and written by "Confirm
 // checked". The panel reads the run detail it is given and asks the page to re-read it after a settle or a press; while one of the two parts
-// works, the other rests.
-import { useRef, useState } from 'react';
+// works, the other rests. A run the page reads again for a reason of its own (new settings, a pause) has the view read again too.
+import { useEffect, useRef, useState } from 'react';
 
 import { ibApi } from '../../api.ib';
 import type { IbAssumedDayDto, IbRunDetailDto, IbSettleResultDto } from '../../api.ib.types';
@@ -24,7 +24,7 @@ export interface IbPendingPanelProps {
   onChanged: () => void;
 }
 
-export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps) {
+export function IbPendingPanel({ runId, detail, onChanged: askPage }: IbPendingPanelProps) {
   const t = useT();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -39,6 +39,20 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
   const { withAccept, dialog: cycleEndDialog } = useCycleEndAccept();
   // A settle changes the assumed days and what the waiting rows stand against, so the view is read again.
   const [viewKey, setViewKey] = useState(0);
+  // The next run the page hands down is one the panel expects: the read the page made as it opened the tab, or one the panel or its view
+  // asked for, each beside a read of the view. Any other run was read for a reason of the page's own, and the view is read again with it.
+  const expected = useRef(true);
+  const seenDetail = useRef(detail);
+  useEffect(() => {
+    if (seenDetail.current === detail) return;
+    seenDetail.current = detail;
+    if (expected.current) expected.current = false;
+    else setViewKey((k) => k + 1);
+  }, [detail]);
+  const onChanged = () => {
+    expected.current = true;
+    askPage();
+  };
   // A press, a row action or a read of the view is running: no settle can start, as nothing of the view works while a settle runs.
   const [viewBusy, setViewBusy] = useState(false);
   // The Undo of the newest settle runs: the same guard, both ways. `undone` is the answer of the last one (whether the orders went out).

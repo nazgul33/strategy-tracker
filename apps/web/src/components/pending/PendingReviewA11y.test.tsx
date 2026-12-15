@@ -135,9 +135,14 @@ describe('the pending review, accessibility', () => {
       return labelledBy(el);
     });
     expect(kinds).toEqual(['Differs', 'Booked only', 'Booked only', 'Update', 'New', 'Same', 'New']);
-    // The group's own buttons are one named set.
+    // The group's own buttons are one set, named with the group: tabbing into it says whose buttons they are.
     const links = byId(`xReviewGroupToggle-new-5-${G.key}`).closest('[role="group"]')!;
-    expect(links.getAttribute('aria-label')).toBe('This group:');
+    const names = links.getAttribute('aria-labelledby')!.split(' ').map((part) => document.getElementById(part)!.textContent);
+    expect(names).toEqual(['This group:', 'Buy TQQQ · Tue 2026-12-08']);
+    // The strategy's cells are no group of their own.
+    kit.unmount();
+    await mount(d(Host, { groups: [G], adapter: stubAdapter({ rowLinks: () => d('button', { type: 'button' }, 'Edit') }), narrow: false }));
+    expect(byId(`xReviewSide-${id('L3')}`).querySelector('fieldset')!.getAttribute('role')).toBe('presentation');
   });
 
   it("the toolbar's said line is aria-live polite", async () => {

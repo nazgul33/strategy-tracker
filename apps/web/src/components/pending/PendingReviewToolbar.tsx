@@ -5,6 +5,7 @@ import { useId } from 'react';
 import { useT } from '../../i18n';
 import { CATEGORIES, counts, toggleState, type Category, type TickId, type ToggleState } from './pendingTicks';
 import type { ViewGroupWire } from './pendingViewTypes';
+import { NARROW_LINK } from './useNarrow';
 
 export type ReviewAction = Category | 'match' | 'clear';
 
@@ -32,7 +33,7 @@ export function ReviewToggle({ cat, state, count, small = false, disabled = fals
   const t = useT();
   const tone = TONE[cat];
   const shape = small
-    ? `rounded px-1.5 py-px lowercase hover:enabled:bg-foreground/10 ${tone.text}`
+    ? `rounded px-1.5 py-px lowercase hover:enabled:bg-foreground/10 ${NARROW_LINK} ${tone.text}`
     : `shrink-0 rounded-md border px-2.5 py-1 hover:enabled:bg-muted ${state === 'off' ? 'border-border' : tone.border} ${state === 'mixed' ? 'border-dashed' : ''} ${state === 'on' ? 'bg-muted' : ''}`;
   return (
     <button
@@ -78,7 +79,7 @@ export function PendingReviewToolbar({ groups, on, onAction, said, busy = false,
         data-testid={`${p}Tools`}
         role="group"
         aria-labelledby={labelId}
-        className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible md:pb-0"
+        className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 min-[960px]:flex-wrap min-[960px]:overflow-visible min-[960px]:pb-0"
       >
         <span id={labelId} className="mr-0.5 shrink-0 text-muted-foreground">
           {t('pendingView.tick')}

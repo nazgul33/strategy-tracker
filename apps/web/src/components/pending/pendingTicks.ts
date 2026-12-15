@@ -15,7 +15,8 @@ export const NOTHING_KEY = 'N';
 
 export const tickId = (g: ViewGroupWire, key: string): TickId => `${g.key}#${key}`;
 export const isAssumedKey = (key: string): boolean => /^A\d+$/.test(key);
-const isCorrectionKey = (key: string): boolean => key.startsWith('C');
+/** An MR correction's left side, `C<correctionId>`. */
+export const isCorrectionKey = (key: string): boolean => key.startsWith('C');
 const inScope = (g: ViewGroupWire, scope?: Scope): boolean =>
   (scope?.runId === undefined || g.runId === scope.runId) && (scope?.groupKey === undefined || g.key === scope.groupKey);
 
@@ -73,7 +74,7 @@ export function tickedLines(groups: readonly ViewGroupWire[], on: ReadonlySet<Ti
 }
 
 /** An order box of an assumed day is ticked: "Nothing filled" then stays as it is (a hand tick is not undone by a button). */
-function orderTicked(g: ViewGroupWire, on: ReadonlySet<TickId>): boolean {
+export function assumedOrderTicked(g: ViewGroupWire, on: ReadonlySet<TickId>): boolean {
   return g.lines.some((l) => l.left !== null && isAssumedKey(l.left.key) && on.has(tickId(g, l.left.key)));
 }
 
@@ -81,7 +82,7 @@ function orderTicked(g: ViewGroupWire, on: ReadonlySet<TickId>): boolean {
 function tickableNow(groups: readonly ViewGroupWire[], on: ReadonlySet<TickId>, ix: Index, cat: Category, scope?: Scope): TickId[] {
   return categoryBoxes(groups, cat, scope).filter((id) => {
     const box = ix.get(id);
-    return !(box?.place === 'nothing' && orderTicked(box.g, on));
+    return !(box?.place === 'nothing' && assumedOrderTicked(box.g, on));
   });
 }
 
@@ -142,7 +143,7 @@ export function matchScreenshots(groups: readonly ViewGroupWire[], on: ReadonlyS
   for (const cat of CATEGORIES) {
     for (const id of categoryBoxes(groups, cat, scope)) {
       const box = ix.get(id);
-      if (box?.place === 'nothing' && orderTicked(box.g, next)) continue;
+      if (box?.place === 'nothing' && assumedOrderTicked(box.g, next)) continue;
       put(ix, next, id, true);
     }
   }

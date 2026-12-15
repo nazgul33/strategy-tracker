@@ -5,7 +5,7 @@ import { centsUsd } from '../../format';
 import type { Lang } from '../../i18n';
 import type { OutcomeKey } from './pendingOutcome';
 import { readPriceUsd } from './pendingText';
-import { isAssumedKey, NOTHING_KEY, tickId, type TickId } from './pendingTicks';
+import { assumedOrderTicked, isAssumedKey, isCorrectionKey, NOTHING_KEY, tickId, type TickId } from './pendingTicks';
 import type { HandOnlyWire, LineKind, PairWhyWire, SideWire, ViewGroupWire, ViewLineWire, ViewSideWire, ViewTagWire } from './pendingViewTypes';
 
 export type Place = 'left' | 'right';
@@ -46,7 +46,7 @@ export function fillWords(t: Translate, s: ViewSideWire): string {
 export function sourceWord(t: Translate, s: ViewSideWire, place: Place): string {
   if (place === 'left') {
     if (s.badge === 'assumed') return t('pendingView.ib.assumedBadge');
-    if (s.key.startsWith('C')) return t('pendingView.source.correction');
+    if (isCorrectionKey(s.key)) return t('pendingView.source.correction');
     return s.shot === null ? t('pendingView.source.screenshot') : t('pendingView.shot', { n: s.shot });
   }
   if (s.bucket !== null) return t('bucketLabel', { n: bucketNo(s) });
@@ -134,7 +134,7 @@ export function differingFigures(line: ViewLineWire): ReadonlySet<Figure> {
 /** An IB assumed day has an order or "Nothing filled" ticked: its unticked orders then did not fill (D16). */
 export function dayHasTick(g: ViewGroupWire, on: ReadonlySet<TickId>): boolean {
   if (g.assumed === null) return false;
-  return on.has(tickId(g, NOTHING_KEY)) || g.lines.some((l) => l.left !== null && isAssumedKey(l.left.key) && on.has(tickId(g, l.left.key)));
+  return on.has(tickId(g, NOTHING_KEY)) || assumedOrderTicked(g, on);
 }
 
 const BOOKS: ReadonlySet<OutcomeKey> = new Set<OutcomeKey>(['book', 'bookAsFilled', 'replace', 'replaceInPlace', 'applyChange', 'bookKeepBoth', 'nothingFilled']);

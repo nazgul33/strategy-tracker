@@ -1,5 +1,5 @@
-// IbPendingPanel with screenshot fills waiting: the rows sit under their assumed day, a settle re-reads them, and an edit of a
-// row that is no longer waiting says so. The rows themselves are covered by IbPendingRows*.test.tsx.
+// IbPendingPanel with screenshot fills waiting: the rows sit in their assumed day's group, a settle re-reads the view, and an edit of a
+// row that is no longer waiting says so. The rows' own notes and links are covered by IbReview.test.tsx and IbReviewNarrow.test.tsx.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';

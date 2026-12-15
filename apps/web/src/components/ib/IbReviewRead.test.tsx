@@ -62,6 +62,65 @@ describe('the IB Pending tab: an empty view, a failed read and a failed request'
     expect(text('confirmCheckedRunError-5')).toBe('The server had a problem (boom). Try again; if it keeps failing, check the server log. Some of it may have been booked.');
   });
 
+  it('reads the view again when the page reads the run again for another reason, and not a second time after an action of its own', async () => {
+    await mount(ibAssumedDetail([IB_DAY_FILLED]), [{ ...MAIN, hasImage: false }]);
+    expect(tab.tab.view.gets).toBe(1);
+    // The run the page was reading as it opened the tab lands beside the view's first read: no second read.
+    await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
+    expect(tab.tab.view.gets).toBe(1);
+    // The same run, read again by the page for a reason of its own (new settings, a pause): what waits may have changed too.
+    setIbTab([IB_DAY_FILLED], [{ ...MAIN, hasImage: false }, { ...IB_PENDING_BY_LABEL['not-expected'], hasImage: false }]);
+    await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
+    expect(tab.tab.view.gets).toBe(2);
+    expect(query('ibPendingReject-44')).not.toBeNull();
+    // A reject reads the view itself and has the page read the run: that run, when it lands, starts no second read.
+    setIbTab([IB_DAY_FILLED], [{ ...MAIN, hasImage: false }]);
+    await h.clickId('ibPendingReject-44');
+    expect(tab.tab.view.gets).toBe(3);
+    expect(tab.state.changed).toBe(1);
+    await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
+    expect(tab.tab.view.gets).toBe(3);
+    // The next read of the run by the page is again one of its own.
+    await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
+    expect(tab.tab.view.gets).toBe(4);
+  });
+
+  it('a list of the waiting rows that cannot be read leaves the view up: Edit is off and says why, until a retry reads it', async () => {
+    setIbTab([IB_DAY_FILLED], [MAIN]);
+    Object.assign(tab.tab.list, { status: 500, body: { error: 'boom' } });
+    await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
+    expect(ids(/^ibReviewGroup-/)).toEqual([`ibReviewGroup-5-${D07}`]);
+    const note = query('ibPendingListFailed')!;
+    expect(note.textContent).toContain('The details of the waiting rows could not be read: Edit is off until they are.');
+    const edit = query('ibPendingEdit-41') as HTMLButtonElement;
+    expect(edit.disabled).toBe(true);
+    expect(document.getElementById(edit.getAttribute('aria-describedby')!)!.textContent).toBe('The details of the waiting rows could not be read: Edit is off until they are.');
+    // Everything else of the view works: a tick, Reject, the press.
+    expect((query('ibPendingReject-41') as HTMLButtonElement).disabled).toBe(false);
+    expect(box(D07, 'L41').checked).toBe(true);
+    await click(box(D07, 'L41'));
+    expect(box(D07, 'L41').checked).toBe(false);
+    expect((query('ibReviewConfirm') as HTMLButtonElement).disabled).toBe(true);
+    tab.tab.list.status = 200;
+    setIbTab([IB_DAY_FILLED], [MAIN]);
+    await h.click('Retry', note);
+    expect(query('ibPendingListFailed')).toBeNull();
+    expect((query('ibPendingEdit-41') as HTMLButtonElement).disabled).toBe(false);
+    expect(query('ibPendingEdit-41')!.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('Edit on a row the list no longer has says why it did not open, and the view is read again', async () => {
+    setIbTab([IB_DAY_FILLED], [MAIN]);
+    tab.tab.list.body = [];
+    await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
+    setIbTab([IB_DAY_FILLED], []);
+    await h.clickId('ibPendingEdit-41');
+    expect(h.dialogOpen()).toBe(false);
+    expect(text('ibPendingPanelError')).toBe(en['ibErr.ib-not-pending']);
+    expect(tab.tab.view.gets).toBe(2);
+    expect(query('ibPendingEdit-41')).toBeNull();
+  });
+
   it('a failed reject is worded in the panel and the view is read again', async () => {
     await mount(ibAssumedDetail([IB_DAY_FILLED]), [{ ...MAIN, hasImage: false }]);
     Object.assign(tab.tab.reject, { status: 409, json: { error: 'ib-not-pending' } });

@@ -85,6 +85,16 @@ export function ReviewVoid({ place }: { place: Place }) {
   );
 }
 
+/** Narrow, the small word over where a row comes from: what a tick on it does, "TAKE" or "DELETE". */
+export function ReviewVerb({ place, testId }: { place: Place; testId: string }) {
+  const t = useT();
+  return (
+    <span data-testid={testId} className={`text-[9px] font-bold uppercase tracking-wider ${place === 'left' ? 'text-positive' : 'text-destructive'}`}>
+      {t(`pendingView.verb.${place === 'left' ? 'take' : 'delete'}`)}
+    </span>
+  );
+}
+
 /** The colours of a side: tinted left, plain right; ticked, green with a bar (take) or red with a bar (delete). `live`: a click ticks it. */
 export function sideTint(place: Place, checked: boolean, live: boolean, narrow: boolean): string {
   const cursor = live ? 'cursor-pointer' : '';
@@ -161,11 +171,7 @@ export function ReviewSide({ place, side, group, id, checked, disabled, reason, 
   const sourceKind = place === 'left' ? (side.badge === 'assumed' ? 'assumed' : 'shot') : side.bucket === null && side.source === 'typed' ? 'typed' : 'booked';
   const who = (
     <span className={narrow ? 'flex min-w-0 flex-col items-start gap-px' : 'flex min-w-0 items-center'}>
-      {narrow && (
-        <span data-testid={`${p}Verb-${id}`} className={`text-[9px] font-bold uppercase tracking-wider ${place === 'left' ? 'text-positive' : 'text-destructive'}`}>
-          {t(`pendingView.verb.${place === 'left' ? 'take' : 'delete'}`)}
-        </span>
-      )}
+      {narrow && <ReviewVerb place={place} testId={`${p}Verb-${id}`} />}
       <SourceMark text={sourceWord(t, side, place)} kind={sourceKind} />
     </span>
   );

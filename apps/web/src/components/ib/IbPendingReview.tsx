@@ -1,9 +1,10 @@
 // The pending review of an IB run's Pending tab (spec D28, D30, D31): the run's waiting rows and its assumed days, one group per day, against
 // the fills booked on those days; ticked and written by "Confirm checked", with Edit and Reject on every row and "Edit and book" on an assumed
-// day. It reads its own view, and with it the list of the waiting rows: the edit dialog needs the order kind saved on a row, which the view does
-// not carry. A reject asks first whether to keep the screenshot (`useKeepAsk`); a press asks before a cycle end, an early take-profit that would
-// stop counting and a move of later fills (`useIbAsk`). A re-read of the view, whatever started it, rests every box and button.
-import { useEffect, useState } from 'react';
+// day. It reads its own view, and with it the list of the waiting rows: the edit dialog needs the order kind saved on a row, and a row's notes
+// the order it matches, which the view does not carry. A list that cannot be read costs only those: the view stays, Edit is off and says why.
+// A reject asks first whether to keep the screenshot (`useKeepAsk`); a press asks before a cycle end, an early take-profit that would stop
+// counting and a move of later fills (`useIbAsk`). A re-read of the view, whatever started it, rests every box and button.
+import { useEffect, useId, useState } from 'react';
 import { ibApi } from '../../api.ib';
 import type { IbPendingDto } from '../../api.ib.pending.types';
 import type { IbAssumedDayDto, IbAssumedFlag, IbRunDetailDto } from '../../api.ib.types';
@@ -43,7 +44,8 @@ export function IbPendingReview({ runId, detail, refreshKey, disabled, onBusyCha
   const t = useT();
   const { data, error, loading, reading, read } = usePendingView(
     async () => {
-      const [view, rows] = await Promise.all([ibApi.pendingView(runId), ibApi.listPending(runId)]);
+      // `rows` is null when the list could not be read: the view does not wait on it.
+      const [view, rows] = await Promise.all([ibApi.pendingView(runId), ibApi.listPending(runId).catch(() => null)]);
       return { ...view, rows };
     },
     [runId],
@@ -57,6 +59,7 @@ export function IbPendingReview({ runId, detail, refreshKey, disabled, onBusyCha
   const { busy, acting, panelError, clearNotes, reject, settle } = useIbPendingActions(runId, read, onChanged, onAction, () => setResent(null));
   const { keepAsk, asking, ask, closeAsk, choose } = useKeepAsk<IbReviewRow>(acting, (row, _action, keepImage) => reject(row, keepImage));
   const asks = useIbAsk();
+  const listNoteId = useId();
 
   const acted = busy !== null || reading;
   const resting = acted || pressing;
@@ -73,6 +76,7 @@ export function IbPendingReview({ runId, detail, refreshKey, disabled, onBusyCha
   );
   if (data === undefined) return failure;
 
+  const { rows } = data;
   const days = detail.plan.assumedDays;
   const earlyAssumed = (detail.plan.early ?? []).filter((e) => e.why === 'assumed');
   const adapter = ibReviewAdapter({
@@ -84,13 +88,15 @@ export function IbPendingReview({ runId, detail, refreshKey, disabled, onBusyCha
         ? t('ib.assumed.flag.misfitSplit')
         : assumedFlagText(t, flag as IbAssumedFlag, earlyAssumed.find((e) => e.date === day)),
     settles: (_runId, day) => warnDayOf(detail.warnDays, day)?.date ?? null,
+    matchedOrder: (_runId, rowId) => rows?.find((r) => r.id === rowId)?.order ?? null,
+    editOff: rows === null ? listNoteId : undefined,
     busy: disabled || resting,
     onEditAndBook,
     onEdit: (row) => {
-      if (asking.current || acting.current) return;
-      const stored = data.rows.find((r) => r.id === row.id);
-      // The list no longer has the row (it was decided since the view was read): the view is read again.
-      if (stored === undefined) void settle();
+      if (asking.current || acting.current || rows === null) return;
+      const stored = rows.find((r) => r.id === row.id);
+      // The list no longer has the row (it was decided since the view was read): the panel says so and the view is read again.
+      if (stored === undefined) void settle(t('ibErr.ib-not-pending'));
       else setEditing({ ...stored, filledOn: row.filledOn });
     },
     onReject: (row) => ask(row, 'reject'),
@@ -113,6 +119,14 @@ export function IbPendingReview({ runId, detail, refreshKey, disabled, onBusyCha
         <div data-testid="ibPendingPanelError">
           <ErrorNote message={panelError} />
         </div>
+      )}
+      {rows === null && (
+        <p data-testid="ibPendingListFailed" className="flex flex-wrap items-center gap-3 text-sm text-warning">
+          <span id={listNoteId}>{t('pendingView.ib.listFailed')}</span>
+          <Button disabled={disabled || resting} onClick={() => void read()}>
+            {t('retry')}
+          </Button>
+        </p>
       )}
       {resent !== null && (
         <p data-testid="ibPendingResent" role="status" className="rounded-md bg-muted px-2 py-1.5 text-sm">

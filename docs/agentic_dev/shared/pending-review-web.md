@@ -1,6 +1,6 @@
 # Shared: The pending review on the web
-Scope: the web side of the review view MR, VR and IB share: its components, the ticks and the buttons that set them, what the middle column and the footer say, the confirm step, the press per run with its re-read, refusals, IB asks and result, the two layouts and the accessibility rules.
-Read with: [pending-review.md](pending-review.md) (the groups, lines and press the server builds), [pending-web.md](pending-web.md) (the list read and the row dialogs), [web-shell.md](web-shell.md).
+Scope: the web side of the review view MR, VR and IB share: its components, the ticks and the buttons that set them, what the middle column and the footer say, the confirm step, the press per run with its re-read, refusals, IB asks and result, the test ids and the catalog keys.
+Read with: [pending-review.md](pending-review.md) (the groups, lines and press the server builds), [pending-review-layout.md](pending-review-layout.md) (a group and a line in the wide and the narrow layout, the accessibility rules), [pending-web.md](pending-web.md) (the list read and the row dialogs), [web-shell.md](web-shell.md).
 Main code: `apps/web/src/components/pending/PendingReview.tsx`, `apps/web/src/components/pending/pendingTicks.ts`, `apps/web/src/components/pending/pendingOutcome.ts`, `apps/web/src/components/pending/pendingPress.ts`, `apps/web/src/components/pending/reviewAdapter.ts`
 
 The spec (D numbers below) is `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`. Every file named here by its bare name is in `apps/web/src/components/pending/`. The page never pairs anything: it draws the groups as the view route answers them and sends ticks back.
@@ -107,24 +107,12 @@ When an answer carries an `ask`, the view is read again and the ticks carried ov
 - Tests: `apps/web/src/components/pending/PendingReview.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D21, D29)
 
-## A group, its lines and the two layouts
-`PendingReviewGroup` draws the head (side badge or "IB day", ticker, weekday and date, the screenshot rows by shot, the counts by kind, the sort note, the group's own buttons), the band, the column heads, the lines, the why notes and IB's rows (`ReviewNothing`, `ReviewReplaced`). Wide (768 px and up), a line is three columns: the screenshot row tinted on the left, the middle column, the booked fill on the right; a ticked left side turns green, a ticked right side red with its figures struck through; the figures that differ on an `update` or `differs` line are highlighted; a `same` line is dimmed; a click anywhere on a side toggles its box. Narrow (`useNarrow`, under 768 px), a line is a card: the middle as a strip on top, the left row above the right row with a "TAKE" or "DELETE" verb, a missing side taking no space, a `same` line folded to its strip until tapped; the toolbar scrolls sideways.
-- Code: `apps/web/src/components/pending/PendingReviewGroup.tsx` (`PendingReviewGroup`), `apps/web/src/components/pending/PendingReviewLine.tsx` (`PendingReviewLine`, `LINE_GRID`), `apps/web/src/components/pending/PendingReviewSide.tsx` (`ReviewSide`, `ReviewHeads`), `apps/web/src/components/pending/PendingReviewAssumed.tsx` (`ReviewNothing`, `ReviewReplaced`), `apps/web/src/components/pending/useNarrow.ts` (`useNarrow`), `apps/web/src/components/pending/pendingReviewText.ts` (`differingFigures`, `whyText`)
-- Tests: `apps/web/src/components/pending/PendingReviewGroup.test.tsx`, `apps/web/src/components/pending/PendingReviewLine.test.tsx`, `apps/web/src/components/pending/PendingReviewNarrow.test.tsx`
-- Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D29, D32, D33)
-
-## Accessibility
-Every box has its own label naming the action and the fill (`pendingView.aria.take`, `pendingView.aria.delete`, `pendingView.aria.assumed`, `pendingView.aria.nothingFilled`) and is described by its line's outcome and, when greyed or hand only, by the reason. The toggles carry `aria-pressed` (`true`, `false`, `mixed`) and the word "mixed". A group is a `section` labelled by its head; a line is a `role="group"` labelled by its kind. The box stays the focus target, so the Tab key reaches every box in column order. The toolbar's line and the footer's totals are `aria-live="polite"`; a refused line's reason and a run's failure are `role="alert"`.
-- Code: `apps/web/src/components/pending/pendingReviewText.ts` (`boxLabel`, `sideReason`), `apps/web/src/components/pending/PendingReviewSide.tsx` (`ReviewSide`)
-- Tests: `apps/web/src/components/pending/PendingReviewA11y.test.tsx`
-- Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D34)
-
 ## Test ids
 `p` is the adapter's `testIdPrefix`, `gid` is `<runId>-<group key>`, `id` a tick id, `lineKey` the tick id of a line's left side (else its right).
 - The view: `{p}` (the root), `{p}Empty`, `{p}Run-<runId>`, `{p}RunTitle-<runId>`, `{p}RunCount-<runId>`, `{p}RunError-<runId>`.
 - The toolbar: `pendingReviewTools`, `pendingReviewToggle-<category>`, `pendingReviewMatch`, `pendingReviewClear`, `pendingReviewSaid`.
 - A group: `{p}Group-{gid}`, `{p}GroupHead-`, `{p}GroupInfo-`, `{p}GroupCounts-`, `{p}GroupWhy-`, `{p}Band-`, `{p}Heads-`, `{p}Replaced-`, `{p}Unmatched-`, `{p}GroupMatch-`, `{p}GroupClear-` (all `{gid}`), `{p}GroupToggle-<category>-{gid}`.
-- A line: `{p}Line-{lineKey}`, `{p}Kind-`, `{p}Note-`, `{p}Out-`, `{p}Strip-`, `{p}Error-`, `{p}Held-` (all `{lineKey}`), `{p}Side-{id}`, `{p}Box-{id}`, `{p}Why-{id}`, `{p}Verb-{id}`.
+- A line: `{p}Line-{lineKey}`, `{p}Kind-`, `{p}Note-`, `{p}Out-`, `{p}Strip-`, `{p}Error-`, `{p}Held-` (all `{lineKey}`; "Nothing filled" has them under its own tick id), `{p}Side-{id}`, `{p}Box-{id}`, `{p}Why-{id}`, `{p}Verb-{id}`.
 - The footer: `{p}Foot`, `{p}FootGroup-{gid}`, `{p}FootTotal`, `{p}FootRest`, `{p}FootTwice`, `{p}Blocked`, `{p}Confirm`.
 - The step: `confirmCheckedStep`, `confirmCheckedGroup-{gid}`, `confirmCheckedBooks-`, `confirmCheckedDeletes-`, `confirmCheckedReplaces-`, `confirmCheckedApplies-`, `confirmCheckedSettles-`, `confirmCheckedNotFilled-`, `confirmCheckedNothing-`, `confirmCheckedClears-`, `confirmCheckedTwice-` (all `{gid}`), `confirmCheckedKeep-{id}`, `confirmCheckedBack`, `confirmCheckedGo`.
 - The result: `confirmCheckedResult`, `confirmCheckedDay-<runId>-<day>` (with `data-status`), `confirmCheckedRunError-<runId>`.

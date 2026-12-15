@@ -1,13 +1,14 @@
 // The mean-reversion waiting rows and open corrections on the pending review (spec D18, D30, D-MR3 to D-MR5): each run's rows and
 // corrections against its booked fills, ticked and written by "Confirm checked", with a bucket picker, Edit and Reject on every row and
 // Dismiss on a correction. With `runId` it is a run's own Pending tab; without, the view of every MR run (the MR Pending page), a head per
-// run. It reads its own view, again after each of its actions, on a changed `refreshKey` and when the window is looked at again.
+// run. It reads its own view, again after each of its actions, on a changed `refreshKey` and when the window is looked at again; the page of
+// every run reads the runs' costs once beside it.
 // A reject asks first whether to keep the screenshot (`useKeepAsk`). A re-read of the view, whatever started it, rests every box and link.
 import { useState } from 'react';
 import { ApiError, api } from '../../api';
 import { errorText, isSplitRefusal } from '../../errortext';
 import { useT } from '../../i18n';
-import { useRefreshOnFocus } from '../hooks';
+import { useAsync, useRefreshOnFocus } from '../hooks';
 import { PendingReview } from '../pending/PendingReview';
 import { useKeepAsk } from '../pending/useKeepAsk';
 import { usePendingActions } from '../pending/usePendingActions';
@@ -32,15 +33,10 @@ export interface MrPendingReviewProps {
 
 export function MrPendingReview({ runId, costPpm, refreshKey, onChanged = () => {}, onBusyChange }: MrPendingReviewProps) {
   const t = useT();
-  const { data, error, loading, reading, read } = usePendingView(
-    async () => {
-      // The page of every run has no run of its own to take the cost from. A list that fails only costs the dialog its fee amount.
-      const [view, costs] = await Promise.all([api.pendingView(runId), runId === undefined ? api.listRuns().catch(() => []) : []]);
-      return { ...view, costs: new Map(costs.map((run) => [run.id, run.costPpm])) };
-    },
-    [runId],
-    refreshKey,
-  );
+  const { data, error, loading, reading, read } = usePendingView(() => api.pendingView(runId), [runId], refreshKey);
+  // The page of every run has no run of its own to take the cost from: the runs are read once, as the page opens, for the automatic fee the
+  // edit dialog shows. A list that fails only costs the dialog that amount.
+  const { data: runList } = useAsync(() => (runId === undefined ? api.listRuns() : Promise.resolve([])), [runId]);
   const [editing, setEditing] = useState<MrReviewRow | null>(null);
   // A press of the view runs, its re-reads included.
   const [pressing, setPressing] = useState(false);
@@ -130,7 +126,7 @@ export function MrPendingReview({ runId, costPpm, refreshKey, onChanged = () => 
         <PendingReviewDialog
           row={editing}
           ticker={runOf(editing.runId)?.ticker ?? ''}
-          costPpm={runId === undefined ? data.costs.get(editing.runId) : costPpm}
+          costPpm={runId === undefined ? runList?.find((run) => run.id === editing.runId)?.costPpm : costPpm}
           onClose={() => setEditing(null)}
           onSaved={() => void settle()}
           onStale={(message) => void settle(message)}

@@ -167,6 +167,8 @@ describe('the MR Pending page and the run page tab on the two-sided view', () =>
     await act(async () => void window.dispatchEvent(new Event('focus')));
     await h.flush();
     expect(pageView.gets).toBe(2);
+    // The runs' costs are for the edit dialog alone: they are read once, with the page, not with every read of the view.
+    expect(runsList.gets).toBe(1);
     expect(ids(/^mrReviewRun-/)).toEqual(['mrReviewRun-12']);
     expect(box(BUYS, 'C7').checked).toBe(false);
     expect(picker('L41').value).toBe('4');

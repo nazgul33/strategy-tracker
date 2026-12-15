@@ -59,7 +59,7 @@ export function BucketSelect({
   };
   const Control = compact ? 'select' : Select;
   // A select is as wide as its longest option; the cap keeps the small one inside its line, and the open list still shows every option whole.
-  const shape = compact ? `min-w-0 max-w-[14rem] rounded border bg-background px-1 py-px text-[11px] text-foreground focus:border-primary focus:outline-none max-md:py-1 ${invalid ? '' : 'border-input'}` : '';
+  const shape = compact ? `min-w-0 max-w-[14rem] rounded border bg-background px-1 py-px text-[11px] text-foreground focus:border-primary focus:outline-none max-[959px]:py-1 ${invalid ? '' : 'border-input'}` : '';
   return (
     <Control
       aria-label={ariaLabel}

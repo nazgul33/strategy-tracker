@@ -1,6 +1,7 @@
 // One group of the pending review (spec D1, D29): a run's trade day and side, or an IB day. Its head and its own buttons, the band over the two
-// columns and their heads, its lines, the why notes of its pairing (D11) and IB's rows. Wide, the lines scroll sideways when the view is too
-// small for three columns; narrow, each line is a card.
+// columns and their heads, its lines, the why notes of its pairing (D11) and IB's rows. Wide, a line is three columns; narrow, each line is a
+// card. The view turns narrow where the page no longer has the three columns' width (`useNarrow`), so the wide lines do not scroll sideways
+// in the app; their least width only guards a host that is narrower than the page.
 import { useId } from 'react';
 import { useLang, useT } from '../../i18n';
 import { Badge } from '../ui';
@@ -12,6 +13,7 @@ import { ReviewToggle, type ReviewAction } from './PendingReviewToolbar';
 import { CATEGORIES, counts, NOTHING_KEY, tickId, toggleState, type BucketPick, type TickId } from './pendingTicks';
 import type { LineKind, RefusedKeyWire, ViewGroupWire } from './pendingViewTypes';
 import type { ReviewAdapter } from './reviewAdapter';
+import { NARROW_LINK } from './useNarrow';
 
 const KIND_ORDER: readonly LineKind[] = ['same', 'update', 'differs', 'new', 'booked-only'];
 
@@ -38,6 +40,7 @@ export function PendingReviewGroup({ group, on, onBox, picks, onPick, onGroupAct
   const t = useT();
   const { lang } = useLang();
   const headId = useId();
+  const linksId = useId();
   const p = adapter.testIdPrefix;
   const gid = `${group.runId}-${group.key}`;
   const count = (key: string, n: number): string => (n === 1 ? t(`${key}One`) : t(key, { n }));
@@ -56,7 +59,10 @@ export function PendingReviewGroup({ group, on, onBox, picks, onPick, onGroupAct
   const sorts = [group.side !== 'sell' ? t('pendingView.group.sortBuy') : '', group.side !== 'buy' ? t('pendingView.group.sortSell') : ''].filter((s) => s !== '');
   const leftBand = `${t('pendingView.left')} · ${count(group.assumed === null ? 'pendingView.band.rows' : 'pendingView.band.orders', group.lines.filter((l) => l.left !== null).length)}`;
   const rightBand = `${t('pendingView.right')} · ${count('pendingView.band.fills', group.lines.filter((l) => l.right !== null).length)}`;
-  const whys = group.why.map((why) => whyText(t, group, why)).filter((text): text is string => text !== null);
+  const whys = group.why.flatMap((why) => {
+    const text = whyText(t, group, why);
+    return text === null ? [] : [{ key: why.left, text }];
+  });
   const groupHead = adapter.groupHead?.(group);
 
   /** A line's refusal: its own code before a `pending-day-held` of its other box. */
@@ -68,7 +74,7 @@ export function PendingReviewGroup({ group, on, onBox, picks, onPick, onGroupAct
     refusal?.error === 'pending-day-held' ? heldByName(t, group, siblings, refusal.by) : null;
   const scope = [group];
   const n = counts(scope);
-  const link = 'rounded px-1.5 py-px hover:enabled:bg-foreground/10 disabled:cursor-default disabled:opacity-40';
+  const link = `rounded px-1.5 py-px hover:enabled:bg-foreground/10 disabled:cursor-default disabled:opacity-40 ${NARROW_LINK}`;
   const nothingRefusal = refusalOf(tickId(group, NOTHING_KEY));
 
   const rows = (
@@ -118,8 +124,8 @@ export function PendingReviewGroup({ group, on, onBox, picks, onPick, onGroupAct
       <ReviewNothing group={group} on={on} onBox={onBox} adapter={adapter} refusal={nothingRefusal} heldBy={heldBy(nothingRefusal)} narrow={narrow} busy={busy} />
       {whys.length > 0 && (
         <div data-testid={`${p}GroupWhy-${gid}`} className={`${LINE_RULE} space-y-1 px-3 py-1.5 text-[11px] text-muted-foreground`}>
-          {whys.map((text) => (
-            <p key={text}>{text}</p>
+          {whys.map((why) => (
+            <p key={why.key}>{why.text}</p>
           ))}
         </div>
       )}
@@ -145,8 +151,11 @@ export function PendingReviewGroup({ group, on, onBox, picks, onPick, onGroupAct
             </span>
           )}
         </div>
-        <div role="group" aria-label={t('pendingView.group.links')} className="flex flex-wrap items-baseline gap-0.5 text-[11px] text-muted-foreground">
-          <span aria-hidden="true">{t('pendingView.group.links')}</span>
+        {/* One set of buttons, named with its group: "This group: Buy TQQQ · Tue 2026-12-08". */}
+        <div role="group" aria-labelledby={`${linksId} ${headId}`} className="flex flex-wrap items-baseline gap-0.5 text-[11px] text-muted-foreground">
+          <span id={linksId} aria-hidden="true">
+            {t('pendingView.group.links')}
+          </span>
           {CATEGORIES.map((cat) => (
             <ReviewToggle
               key={cat}

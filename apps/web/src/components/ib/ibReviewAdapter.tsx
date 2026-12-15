@@ -1,22 +1,26 @@
-// What Infinite Buying gives the pending review (spec D4, D7, D8, D28, D30): a waiting row's plan label and its other notes, its Edit and Reject
-// links, an assumed order's kind, a day's close, high, flag and "Edit and book", IB's words for a refusal, the press and the answer to an ask.
-// The adapter holds no run: it reads the run from the group, and what only the page knows (the run detail, the dialogs) comes as callbacks.
+// What Infinite Buying gives the pending review (spec D4, D7, D8, D28, D30): a waiting row's plan label with what it means, the order it
+// matches and its other notes, its Edit and Reject links, an assumed order's kind, a day's close, high, flag and "Edit and book", IB's words
+// for a refusal, the press and the answer to an ask. Every note is text in sight: a phone has no tooltip.
+// The adapter holds no run: it reads the run from the group, and what only the page knows (the run detail, the list of the waiting rows, the
+// dialogs) comes as callbacks.
 import type { ReactNode } from 'react';
 import { ibApi } from '../../api.ib';
-import type { IbPendingDto, IbPendingLabel } from '../../api.ib.pending.types';
+import type { IbPendingDto, IbPendingLabel, IbPendingOrderDto } from '../../api.ib.pending.types';
 import type { IbAssumedDayDto, IbOrderKind } from '../../api.ib.types';
 import { codeText, type Translate } from '../../errortext';
 import { isoDate } from '../../format';
 import { ReviewShots, storedShots } from '../pending/PendingReviewShots';
-import { priceText } from '../pending/pendingReviewText';
+import { orderWords, priceText, sideWord } from '../pending/pendingReviewText';
 import { PendingRowActions } from '../pending/PendingRowActions';
 import { isAssumedKey, tickId } from '../pending/pendingTicks';
 import type {
   IbAskWire, PressAcceptWire, PressBodyWire, PressResultWire, RefusedKeyWire, ViewGroupWire, ViewLineWire, ViewSideWire, ViewTagWire,
 } from '../pending/pendingViewTypes';
 import type { ReviewAdapter } from '../pending/reviewAdapter';
+import { NARROW_LINK } from '../pending/useNarrow';
 import type { KeepAskRow } from '../pending/useKeepAsk';
 import { Badge } from '../ui';
+import { assumedOutcomeText } from './ibAssumedText';
 import { LABEL_TONE, labelHint, labelText, pendingFillText } from './ibPendingRowText';
 import { rowKindText } from './ibText';
 
@@ -35,6 +39,10 @@ export interface IbReviewAdapterOptions {
   flagText(runId: number, day: string, flag: string): string;
   /** The day a fill dated `day` that books with no order kind would settle, null when it takes nothing from any day. */
   settles(runId: number, day: string): string | null;
+  /** The order a waiting row matches, as the list of the waiting rows has it; null for none, and while the list could not be read. */
+  matchedOrder(runId: number, rowId: number): IbPendingOrderDto | null;
+  /** Edit cannot open now (the list of the waiting rows could not be read): the id of the element that says so. */
+  editOff?: string;
   /** The page settles, reads or presses: "Edit and book" rests. The view rests the row links itself. */
   busy: boolean;
   onEditAndBook(day: IbAssumedDayDto): void;
@@ -84,6 +92,10 @@ export function ibPressErrorText(t: Translate, code: string, refused: Pick<Refus
 
 const NOTE = 'text-muted-foreground';
 
+/** An order as the view words one, then which order of the day it is: "Buy 5 LOC $60.86 · Average-price buy". */
+const orderName = (t: Translate, order: IbPendingOrderDto): string =>
+  `${t('pendingView.fillOrder', { side: sideWord(t, order.side), shares: order.shares, order: orderWords(t, order) })} · ${rowKindText(t, order.kind)}`;
+
 /** Under an assumed order: which order it is, and why the close does not say it filled when that is more than "not filled". */
 function orderNotes(t: Translate, side: ViewSideWire, g: ViewGroupWire): ReactNode {
   const tag = tagOf(side, 'assumed');
@@ -104,27 +116,53 @@ function orderNotes(t: Translate, side: ViewSideWire, g: ViewGroupWire): ReactNo
 }
 
 /**
- * Under a waiting row: how it stands against the day's orders (the label, with the plan's shares when they differ), the kind it books as, the
- * grown hint and the possible-duplicate mark unless the line is the update that explains them, and "edited".
+ * Under a waiting row: how it stands against the day's orders (the label and, in words beside it, what it means; the plan's shares when they
+ * differ), the order it matches and what the close implies for it when the row is not as expected, a warning when that order was not placed,
+ * the kind it books as, the grown hint and the possible-duplicate mark unless the line is the update that explains them, and "edited".
  */
 function rowNotes(t: Translate, side: ViewSideWire, line: ViewLineWire, g: ViewGroupWire, opts: IbReviewAdapterOptions): ReactNode {
   const id = side.key.slice(1);
   const label = tagOf(side, 'ib-label');
+  const hint = label === undefined ? null : labelHint(t, label.label as IbPendingLabel);
+  const hintId = `ibPendingLabelHint-${id}`;
   const books = tagOf(side, 'books-as');
   const grown = line.kind === 'update' ? undefined : tagOf(side, 'grown');
   const mark = line.kind === 'update' ? undefined : tagOf(side, 'mark');
+  const order = opts.matchedOrder(g.runId, Number(id));
+  // An as-expected row's own figures are its order's: only a row that stands otherwise names the order.
+  const named = order !== null && label?.label !== 'as-expected' ? order : null;
   // A fill with no order kind settles its day; a row that cannot be booked settles nothing.
   const settles = books === undefined || books.kind !== null || side.disabled !== null ? null : opts.settles(g.runId, g.day);
   return (
     <>
       {label !== undefined && (
-        <span data-testid={`ibPendingLabel-${id}`} title={labelHint(t, label.label as IbPendingLabel) ?? undefined}>
+        <span data-testid={`ibPendingLabel-${id}`} aria-describedby={hint === null ? undefined : hintId}>
           <Badge tone={LABEL_TONE[label.label as IbPendingLabel] ?? 'neutral'}>{labelText(t, label.label as IbPendingLabel)}</Badge>
+        </span>
+      )}
+      {hint !== null && (
+        <span id={hintId} data-testid={hintId} className={NOTE}>
+          {hint}
         </span>
       )}
       {label !== undefined && label.planShares !== null && (
         <span data-testid={`ibPendingPlan-${id}`} className={NOTE}>
           {t('pendingView.ib.planShares', { n: label.planShares })}
+        </span>
+      )}
+      {named !== null && (
+        <span data-testid={`ibPendingOrder-${id}`} className={NOTE}>
+          {t('ib.pendingRows.order', { order: orderName(t, named) })}
+        </span>
+      )}
+      {named !== null && named.outcome !== null && named.outcome !== 'not-placed' && (
+        <span data-testid={`ibPendingAssumed-${id}`} className={NOTE}>
+          {t('ib.pendingRows.assumed', { outcome: assumedOutcomeText(t, { ...named, outcome: named.outcome }) })}
+        </span>
+      )}
+      {order?.outcome === 'not-placed' && (
+        <span data-testid={`ibPendingNotPlaced-${id}`}>
+          <Badge tone="warning">{t('ib.pendingRows.notPlaced')}</Badge>
         </span>
       )}
       {books !== undefined && (
@@ -190,8 +228,10 @@ function dayHead(g: ViewGroupWire, opts: IbReviewAdapterOptions): ReactNode {
         <button
           type="button"
           data-testid={`ibEditAndBook-${g.day}`}
+          // Every assumed day has one: it says whose.
+          aria-label={t('pendingRowAction', { action: t('ib.assumed.editAndBook'), fill: g.day })}
           disabled={opts.busy}
-          className="rounded px-1.5 py-px text-info hover:enabled:bg-foreground/10 disabled:cursor-default disabled:opacity-40 max-md:px-2.5 max-md:py-1.5"
+          className={`rounded px-1.5 py-px text-info hover:enabled:bg-foreground/10 disabled:cursor-default disabled:opacity-40 ${NARROW_LINK}`}
           onClick={() => opts.onEditAndBook(listed)}
         >
           {t('ib.assumed.editAndBook')}
@@ -218,6 +258,7 @@ export function ibReviewAdapter(opts: IbReviewAdapterOptions): ReviewAdapter {
           testIdPrefix="ibPending"
           row={row}
           fill={pendingFillText(t, row)}
+          editOff={opts.editOff}
           onEdit={() => opts.onEdit(row)}
           onReject={() => opts.onReject(row)}
         />

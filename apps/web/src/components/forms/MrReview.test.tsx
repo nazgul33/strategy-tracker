@@ -64,7 +64,7 @@ describe("a mean-reversion run's Pending tab on the two-sided view", () => {
     expect(tabView.gets).toBe(1);
     // A run's own tab has no run head.
     expect(byId('mrReviewRun-12')).toBeNull();
-    expect(picker('L41').getAttribute('aria-label')).toBe('Bucket');
+    expect(picker('L41').getAttribute('aria-label')).toBe('Bucket: Buy 36 @ $27.38');
     expect(options('L41')).toEqual(['Automatic', 'Add to bucket 2 · 40 sh · Bought $26.00 on 2026-12-01', 'Start bucket 5']);
     expect(options('L44')).toEqual(['Automatic', 'Bucket 1 · 10 sh · Bought $26.00 on 2026-12-01', 'Bucket 4 · 10 sh · Bought $26.00 on 2026-12-01 · Target $30.10 · matches the order']);
     expect(text('mrPendingMatches-L44')).toBe('matches the order');

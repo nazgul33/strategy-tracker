@@ -72,7 +72,7 @@ describe('IbApi waiting screenshot fills', () => {
     await expect(one.api.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'])).resolves.toEqual({ fillId: 31, resent: true, delivered: true });
     const view: ViewAnswerWire = { today: '2026-12-10', groups: [] };
     await expect(recorder(200, view).api.pendingView(7)).resolves.toEqual(view);
-    // An ask's prices arrive as decimal strings, as every price on the wire.
+    // An ask's prices arrive as strings of myriadths ('730400' is $73.04), as every price on the wire.
     const pressed: PressResultWire = {
       days: [{ day: '2026-12-07', groups: ['2026-12-07'], status: 'not-run', booked: 0, deleted: 0, cleared: 0, applied: 0, settled: 0, refused: [] }],
       ask: { day: '2026-12-07', kind: 'cycle-end', endsOn: '2026-12-08', seq: 2, book: [{ date: '2026-12-07', fills: [{ side: 'sell', kind: 'take-profit', shares: 6, price: '730400' }] }], token: 'tok', leaves: [], later: [] },

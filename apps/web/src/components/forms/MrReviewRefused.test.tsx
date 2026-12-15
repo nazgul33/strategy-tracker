@@ -1,10 +1,12 @@
-// What a refused press leaves on MR's pending review (spec D14, D-MR3): a sell the write could not place is asked for a bucket, and a
-// refused day keeps its ticks but its picks only while the group reads the same.
+// What a refusal leaves on MR's pending review (spec D14, D20, D-MR3, D-MR4): a sell the write could not place is asked for a bucket, a
+// refused day keeps its ticks but its picks only while the group reads the same, and a refused body or edit is worded.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register() (see MrReview.test.tsx).
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import en from '../../i18n/en.json';
+import ko from '../../i18n/ko.json';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
-import { BUYS, MR_BUYS, MR_SELLS, SELLS, mrPendingRoutes, mrViewOf, press12, resetMrPendingRoutes, run12, tabView } from '../../testing/mrPending';
+import { BUYS, MR_BUYS, MR_SELLS, SELLS, mrPendingRoutes, mrViewOf, press12, put, resetMrPendingRoutes, run12, tabView } from '../../testing/mrPending';
 import { mrReviewKit } from '../../testing/mrReviewKit';
 import { dayResult } from '../../testing/pendingReviewPage';
 import { withVersion } from '../../testing/pendingView';
@@ -66,6 +68,35 @@ describe("a refused press on a mean-reversion run's Pending tab", () => {
     expect(text('mrPendingNeedsBucket-L44')).toBe(NEEDS);
     await pick('L44', '0');
     expect(btn('mrReviewConfirm').disabled).toBe(false);
+  });
+
+  it('a run refused as a whole for its body is worded as the press words it, not as the fill dialog does', async () => {
+    Object.assign(press12, { status: 422, json: { error: 'invalid-body' } });
+    await mount();
+    await pick('L44', '3');
+    await confirmChecked();
+    expect(text('confirmCheckedRunError-12')).toBe(en['pendingErr.invalid-body']);
+    expect(text('confirmCheckedRunError-12')).not.toBe(en['fillErr.invalid-body']);
+  });
+
+  it('a value the server refuses in the edit dialog is worded, whichever field it is', async () => {
+    await mount();
+    const words: Record<string, string> = {
+      'invalid-side': 'Choose buy or sell.',
+      'invalid-shares': 'Enter a whole number of shares above 0.',
+      'invalid-price': 'Enter a price above $0 with at most 4 decimals.',
+      'invalid-fee': 'Enter a fee of $0 or more.',
+      'invalid-date': 'Enter the date as YYYY-MM-DD.',
+    };
+    await h.clickId('mrPendingEdit-41');
+    for (const [code, sentence] of Object.entries(words)) {
+      Object.assign(put, { status: 422, json: { error: code } });
+      await h.submit();
+      // A refusal wrote nothing: the dialog stays open with the reason.
+      expect(h.dialogOpen()).toBe(true);
+      expect(h.errorText()).toBe(sentence);
+      expect(ko[`pendingView.mr.editErr.${code}` as keyof typeof ko]).toBeDefined();
+    }
   });
 
   it('a refused day keeps its ticks, and its picks only while the group reads the same', async () => {
