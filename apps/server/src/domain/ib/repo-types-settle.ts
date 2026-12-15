@@ -19,17 +19,27 @@ export interface IbSettleRow {
   id: number; runId: number; cycleId: number; how: IbSettleHow; endedCycle: boolean; fillHighId: number; correctionHighId: number
   at: number; fillCount: number; fillIds: number[]
 }
+/** A fill a settle was to delete is gone (or is not the run's): the day changed under the caller, and nothing was written. */
+export class IbDayChangedError extends Error {
+  constructor() {
+    super('ib day changed')
+    this.name = 'IbDayChangedError'
+  }
+}
 export interface IbSettledDayRepo {
   /** Ascending tradeDate. */
   listForRun(runId: number): Promise<IbSettledDayRow[]>
   /** Marks the day; a mark that is already there is kept as it is. */
   mark(runId: number, tradeDate: ISODate, how: IbSettledHow): Promise<void>
   /**
-   * One transaction: the record, the fills (each with its `settle_id`), a mark per day with its `settle_id` (an existing mark is kept as it is),
-   * then the record's `fill_high_id` and `correction_high_id` (the run's greatest ids, 0 for none). Nothing at all, `{ settleId: null, fillIds: [] }`,
-   * when `days` and `fills` are both empty and the record does not end the cycle (an end is always recorded: it locks the cycle). A fill of another run throws before anything is written.
+   * One transaction: the fills of the run in `deleteIds` are deleted (a duplicate id counts once), the record, the fills (each with its `settle_id`), a mark per day with its `settle_id` (an existing mark is kept as it is),
+   * then the record's `fill_high_id` and `correction_high_id` (the run's greatest ids after the deletes, 0 for none). Nothing at all, `{ settleId: null, fillIds: [] }`,
+   * when `days`, `fills` and `deleteIds` are all empty and the record does not end the cycle (an end is always recorded: it locks the cycle). A fill of another run throws before anything is written.
+   * A delete id that is gone, or is not the run's: `IbDayChangedError`, and nothing is written (the deletes made so far are rolled back).
    */
-  settle(runId: number, record: IbSettleRecord, days: { tradeDate: ISODate; how: IbSettledHow }[], fills: NewIbFill[]): Promise<{ settleId: number | null; fillIds: number[] }>
+  settle(
+    runId: number, record: IbSettleRecord, days: { tradeDate: ISODate; how: IbSettledHow }[], fills: NewIbFill[], deleteIds?: readonly number[],
+  ): Promise<{ settleId: number | null; fillIds: number[] }>
 }
 export interface IbSettleRepo {
   /** The newest record (greatest id) of the run's cycle; null for none. */

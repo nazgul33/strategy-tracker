@@ -1,5 +1,6 @@
-import type {
-  IbClosing, IbCorrectionRow, IbFillRow, IbSettledDayRepo, IbSettledDayRow, IbSettledHow, IbSettleRecord, IbSettleRepo, IbSettleRow, NewIbFill,
+import {
+  IbDayChangedError,
+  type IbClosing, type IbCorrectionRow, type IbFillRow, type IbSettledDayRepo, type IbSettledDayRow, type IbSettledHow, type IbSettleRecord, type IbSettleRepo, type IbSettleRow, type NewIbFill,
 } from '../src/domain/ib/repo-types'
 import { FAKE_CREATED_AT } from './booking-fakes'
 
@@ -33,9 +34,18 @@ export function makeIbSettleFake(store: { fills: IbFillRow[]; settled: IbSettled
     return { ...r, fillCount: fillIds.length, fillIds }
   }
 
-  const writeSettle = (runId: number, record: IbSettleRecord, days: Days, fills: NewIbFill[]): { settleId: number | null; fillIds: number[] } => {
+  const writeSettle = (runId: number, record: IbSettleRecord, days: Days, fills: NewIbFill[], deleteIds: readonly number[] = []): { settleId: number | null; fillIds: number[] } => {
     foreignFill(runId, fills)
-    if (days.length === 0 && fills.length === 0 && !record.endedCycle) return { settleId: null, fillIds: [] }
+    if (days.length === 0 && fills.length === 0 && deleteIds.length === 0 && !record.endedCycle) return { settleId: null, fillIds: [] }
+    // All or nothing, as the real transaction: a delete id that is not a fill of the run stops the settle before anything changes.
+    const gone = new Set(deleteIds)
+    if ([...gone].some((fillId) => !store.fills.some((f) => f.id === fillId && f.runId === runId))) throw new IbDayChangedError()
+    for (let j = store.fills.length - 1; j >= 0; j--) {
+      if (gone.has(store.fills[j]!.id) && store.fills[j]!.runId === runId) {
+        fillSettle.delete(store.fills[j]!.id)
+        store.fills.splice(j, 1)
+      }
+    }
     const id = ++lastId
     const fillIds = fills.map((f) => {
       const fillId = store.addFill(f)
@@ -83,7 +93,7 @@ export function makeIbSettleFake(store: { fills: IbFillRow[]; settled: IbSettled
       return store.settled.filter((d) => d.runId === runId).sort((a, b) => (a.tradeDate < b.tradeDate ? -1 : 1)).map((d) => ({ ...d }))
     },
     async mark(runId: number, tradeDate: string, how: IbSettledHow) { mark(runId, tradeDate, how, null) },
-    async settle(runId: number, record: IbSettleRecord, days: Days, fills: NewIbFill[]) { return writeSettle(runId, record, days, fills) },
+    async settle(runId: number, record: IbSettleRecord, days: Days, fills: NewIbFill[], deleteIds: readonly number[] = []) { return writeSettle(runId, record, days, fills, deleteIds) },
   } satisfies IbSettledDayRepo
 
   const ibSettleRepo = {

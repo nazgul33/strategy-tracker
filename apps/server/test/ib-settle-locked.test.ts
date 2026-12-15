@@ -1,0 +1,98 @@
+import { describe, test, expect } from 'bun:test'
+import { parseIbFill } from '../src/domain/ib/booking'
+import { beginWrite } from '../src/domain/ib/entry'
+import { IbDayChangedError } from '../src/domain/ib/repo-types'
+import { settleByHand, settleByHandLocked } from '../src/domain/ib/settle'
+import { undoIbSettle } from '../src/domain/ib/settle-undo'
+import { withRunLock } from '../src/domain/run-lock'
+import { A_DAY, A_NEXT } from './ib-assumed-fixture'
+import { codeOf, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
+
+const LINES = [
+  { side: 'buy', shares: 12, price: '31.02', orderKind: 'main' },
+  { side: 'sell', shares: 75, price: '36.2', orderKind: 'take-profit' },
+]
+
+/** What a settle leaves in the stores: the fills, the marks and the records, as the fakes hold them. */
+const stores = (t: ConfirmSetup) => structuredClone({ fills: t.f.ib.fills, settled: t.f.ib.settled, settles: t.f.ib.settles })
+
+/** The run lock and `beginWrite` the way the press holds them, around `settleByHandLocked`. */
+function locked(t: ConfirmSetup, day: string, lines: readonly object[], accept?: Parameters<typeof settleByHandLocked>[4], deleteIds?: readonly number[]) {
+  return withRunLock(t.run.id, async () => {
+    const parsed = lines.map((l) => parseIbFill({ ...l, filledOn: day }, t.deps.now.today))
+    return settleByHandLocked(await beginWrite(t.run, t.deps), day, parsed, t.deps, accept, deleteIds)
+  })
+}
+
+/** A sale of 90 of the 100 shares that rests on 12-07: with it kept, a second sale of 90 would leave the run short of shares. */
+async function soldOn(t: ConfirmSetup): Promise<number> {
+  return t.fill('sell', 90, 330_000n, A_DAY, 'quarter')
+}
+
+describe('settleByHandLocked', () => {
+  test('settleByHandLocked under the caller\'s lock writes what settleByHand writes', async () => {
+    const a = await threeDays()
+    const b = await threeDays()
+    const viaBody = await settleByHand(a.run, A_DAY, { fills: LINES }, a.deps)
+    const viaLocked = await locked(b, A_DAY, LINES)
+    expect(viaLocked).toEqual(viaBody)
+    expect(viaLocked).toHaveLength(2)
+    expect(stores(b)).toEqual(stores(a))
+    expect(b.f.ib.settled.map((d) => [d.tradeDate, d.how])).toEqual([[A_DAY, 'manual']])
+    expect(b.f.ib.settles).toHaveLength(1)
+    expect(b.f.ib.settles[0]).toMatchObject({ how: 'manual', endedCycle: false, fillIds: viaLocked })
+  })
+
+  test('deleteIds are deleted in the settle\'s write and left out of the books it checks', async () => {
+    const t = await threeDays()
+    const sold = await soldOn(t)
+    const kept = await t.fill('buy', 5, 300_000n, A_DAY, 'average')
+    expect(await t.shares()).toBe(100 - 90 + 5)
+    // The day carries booked fills, so it is no assumed day: it can only be settled with them out of the way.
+    expect(await codeOf(settleByHand(t.run, A_DAY, { fills: [] }, t.deps))).toBe('ib-day-not-assumed')
+    // 90 sold twice would leave -80 shares if the stored sale still counted: the check reads the books without it.
+    const ids = await locked(t, A_DAY, [{ side: 'sell', shares: 90, price: '33', orderKind: 'quarter' }], undefined, [sold, kept])
+    expect(ids).toHaveLength(1)
+    const fills = t.f.ib.fills
+    expect(fills.some((f) => f.id === sold || f.id === kept)).toBe(false)
+    expect(fills.filter((f) => f.filledOn === A_DAY).map((f) => [f.id, f.side, f.shares, f.source])).toEqual([[ids[0], 'sell', 90, 'manual']])
+    expect(t.f.ib.settled.map((d) => [d.tradeDate, d.how])).toEqual([[A_DAY, 'manual']])
+    expect(t.f.ib.settles[0]).toMatchObject({ how: 'manual', fillIds: ids, fillHighId: ids[0] })
+    expect(await t.shares()).toBe(10)
+  })
+
+  test('a delete id that is gone throws IbDayChangedError and writes nothing', async () => {
+    const t = await threeDays()
+    const sold = await soldOn(t)
+    const other = await t.fill('buy', 1, 310_000n, A_NEXT, 'main')
+    const before = stores(t)
+    // Gone from the store, dated on another day, and one that is fine next to a gone one: none is deleted and nothing is booked.
+    for (const ids of [[999_999], [other], [sold, 999_999]]) {
+      await expect(locked(t, A_DAY, LINES, undefined, ids)).rejects.toBeInstanceOf(IbDayChangedError)
+      expect(stores(t)).toEqual(before)
+    }
+    // The same through the repository, which a caller that read the day earlier reaches: the id is gone by then.
+    const read = await beginWrite(t.run, t.deps)
+    await t.f.repos.ibFillRepo.deleteById(t.runId, sold)
+    const settle = t.f.repos.ibSettledDayRepo.settle(t.runId, { cycleId: read.parts.cycles.at(-1)!.id, how: 'manual', endedCycle: false }, [{ tradeDate: A_DAY, how: 'manual' }], [], [sold])
+    await expect(settle).rejects.toBeInstanceOf(IbDayChangedError)
+    expect(t.f.ib.settles).toEqual([])
+    expect(t.f.ib.settled).toEqual([])
+  })
+})
+
+describe('the Undo of a settle that deleted fills', () => {
+  test('re-assumes the day and leaves the deleted fill deleted (a known limit)', async () => {
+    const t = await threeDays()
+    const sold = await soldOn(t)
+    const ids = await locked(t, A_DAY, [{ side: 'buy', shares: 5, price: '31', orderKind: 'main' }], undefined, [sold])
+    const record = (await t.f.repos.ibSettleRepo.latestForCycle(t.runId, t.f.ib.cycles.at(-1)!.id))!
+    expect(record).toMatchObject({ how: 'manual', fillIds: ids })
+    expect(await undoIbSettle(t.run, record.id, t.deps)).toEqual({ days: [A_DAY], fills: ids.length })
+    expect(t.f.ib.fills.some((f) => f.id === sold)).toBe(false)
+    expect(t.f.ib.fills.filter((f) => f.filledOn === A_DAY)).toEqual([])
+    expect(t.f.ib.settled).toEqual([])
+    expect(await t.days()).toEqual([[A_DAY, null], [A_NEXT, null]])
+    expect(await t.shares()).toBe(100 + 12)
+  })
+})
