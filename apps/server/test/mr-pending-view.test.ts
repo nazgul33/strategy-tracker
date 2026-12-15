@@ -113,6 +113,13 @@ describe('mrPendingView and mrRunGroups', () => {
     expect(closed.lines.find((l) => l.right?.key === `R${booked}`)!.right!.disabled).toBe('run-closed')
   })
 
+  test('a side that is neither buy nor sell is greyed missing', async () => {
+    const t = await setup()
+    const row = await t.pending({ side: 'hold', price: 940000n }, { price: 940000n })
+    const line = (await t.groups()).flatMap((g) => g.lines).find((l) => l.left?.key === `L${row}`)!
+    expect(line.left!.disabled).toBe('missing')
+  })
+
   test('an undated row still on its intake day is hand only on its screenshot\'s day; once edited to another date it is dated', async () => {
     const t = await setup()
     const intake = '2026-11-14' // the New York day of the fakes' createdAt, 2026-11-15 00:00:00 UTC
@@ -137,6 +144,14 @@ describe('mrPendingView and mrRunGroups', () => {
     const edited = (await t.groups()).flatMap((g) => g.lines).find((l) => l.left!.key === `L${undated}`)!.left!
     expect(edited).toMatchObject({ handOnly: null, filledOn: '2026-11-08' })
     expect(edited.tags.some((x) => x.t === 'undated')).toBe(false)
+  })
+
+  test('an undated row with no capture is hand only, with the undated tag not placed', async () => {
+    const t = await setup()
+    const row = await t.pending({ filledOn: '2026-11-14' }, { filledOn: null })
+    const left = one(await t.groups()).lines[0]!.left!
+    expect(left).toMatchObject({ key: `L${row}`, handOnly: 'undated', shot: null })
+    expect(left.tags).toContainEqual({ t: 'undated', day: '2026-11-14', shot: 0, placed: false })
   })
 
   test('a row with no read is dated and has no order key', async () => {
@@ -255,6 +270,29 @@ describe('open corrections', () => {
     expect(line.note).toMatchObject({ shares: [10, 12] })
     expect(g.lines.some((l) => l.right?.key === `R${other}` && l.kind === 'booked-only')).toBe(true)
     expect(g.shots).toEqual([{ ordinal: 1, captureId: 5, rows: 1 }])
+  })
+
+  test('a correction pairs with its own fill even when another fill equals its proposal; that fill stays booked only', async () => {
+    const t = await setup()
+    const a = await t.fill(2, { price: 965000n })
+    const b = await t.fill(3, { price: 970000n })
+    const c = await t.correction(a, { proposedPrice: 970000n, proposedFee: 0 })
+    const g = one(await t.groups())
+    expect(g.lines.map(pair).sort()).toEqual([['booked-only', null, `R${b}`], ['update', `C${c}`, `R${a}`]].sort())
+    expect(g.lines.find((l) => l.right?.key === `R${b}`)!.right).toMatchObject({ disabled: null, notAlone: null })
+  })
+
+  test('a correction shows the fee its apply books: the proposed fee, else the fill\'s, else the booked fee', async () => {
+    const t = await setup()
+    const withFee = await t.fill(2, { fee: 7, price: 900000n })
+    const c1 = await t.correction(withFee, { bookedFee: 7, bookedPrice: 900000n, proposedFee: 9 })
+    const c2 = await t.correction(withFee, { bookedFee: 7, bookedPrice: 900000n, proposedFee: null, proposedPrice: 910000n })
+    const c3 = await t.correction(404, { bookedFee: 3, bookedFilledOn: '2026-11-03', proposedFee: null })
+    const gs = await t.groups()
+    const fee = (key: string) => gs.flatMap((g) => g.lines).find((l) => l.left?.key === key)!.left!.fee
+    expect(fee(`C${c1}`)).toBe(9)
+    expect(fee(`C${c2}`)).toBe(7)
+    expect(fee(`C${c3}`)).toBe(3)
   })
 
   test('the shares of a correction with none proposed are the fill\'s; a correction counts on its fill\'s day and side', async () => {

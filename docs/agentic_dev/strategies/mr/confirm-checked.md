@@ -24,13 +24,13 @@ A left row is `disabled` with the first that holds of `run-closed` (a closed run
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D5, D15)
 
 ## An undated row
-A waiting row stores no `date_read` (no schema change), so a row is undated when its read has no date and its stored date is still the New York day of its `createdAt`; an edit to another date makes it dated. An undated row is hand only (`handOnly: 'undated'`) and sits in the group of the one day the dated rows of its screenshot carry (the tag `undated` has `placed: true`); with none or two such days it stays on its stored day (`placed: false`). It is greyed `after-today` by the group's day.
+A waiting row stores no `date_read` (no schema change), so a row is undated when its read has no date and its stored date is still the New York day of its `createdAt`; an edit to another date makes it dated. An undated row is hand only (`handOnly: 'undated'`) and sits in the group of the one day the dated rows of its screenshot carry (the tag `undated` has `placed: true`); with none or two such days, or with no screenshot, it stays on its stored day (`placed: false`; `shot` is 0 for a row with no screenshot). It is greyed `after-today` by the group's day.
 - Code: `apps/server/src/domain/mr-pending-view-items.ts` (`isUndatedRow`), `apps/server/src/domain/mr-pending-view.ts` (`mrRunGroups`)
 - Tests: `apps/server/test/mr-pending-view.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D6)
 
 ## An open correction is an update line
-Each open correction is a left side `C<id>` on its fill's day and side (the booked day and side for a fill that is gone), with the proposed shares (the fill's when none is proposed), the proposed price and the proposed fee (null when the booked fee stands), no order key and `link: R<fillId>`, so it pairs with its fill as an `update`. A stale correction (`isCorrectionStale`) is greyed `correction-stale`; a closed run's is `run-closed`. Its screenshot counts in the group's `shots`.
+Each open correction is a left side `C<id>` on its fill's day and side (the booked day and side for a fill that is gone), with the shares, price and fee its apply books (the proposed shares, else the fill's; the proposed price; the proposed fee, else the fill's fee, else the booked one), no order key and `link: R<fillId>`, so it pairs with its own fill first (an `update`, or `same` when the fill already equals the proposal), never with another fill that happens to equal it. A stale correction (`isCorrectionStale`) is greyed `correction-stale`; a closed run's is `run-closed`. Its screenshot counts in the group's `shots`.
 - Code: `apps/server/src/domain/mr-pending-view-items.ts` (`correctionItem`, `correctionPlace`)
 - Tests: `apps/server/test/mr-pending-view.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D1, D15, D-MR5)

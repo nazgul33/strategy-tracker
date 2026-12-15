@@ -101,12 +101,30 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
     drawn.push({ l, r, kind })
   }
 
-  // Step 2: identical, in passes: equal order keys, then both rows typed, then either row typed.
   const identical = (a: PairItem, b: PairItem): boolean =>
     a.shares === b.shares && a.price === b.price && (a.fee === null || a.fee === b.fee)
+
+  // Step 1b: links. A linked left item pairs with the item it names, when that is free and the line crosses nothing: `same` when the two are
+  // identical by step 2's test, else `update`. It never pairs with any other item: with its link taken or crossing it stays `new` (a crossing
+  // link also makes it `crossed`).
+  const linked = (a: PairItem): boolean => a.link !== null
+  lefts.forEach((a, l) => {
+    if (!linked(a)) return
+    const r = rights.findIndex((b) => b.key === a.link)
+    if (r < 0 || !rightFree[r]) return
+    if (crossing(l, r) !== null) {
+      crossed.push(a.key)
+      return
+    }
+    const b = rights[r]!
+    const sameOrder = a.orderKey === null || b.orderKey === null || a.orderKey === b.orderKey
+    draw(l, r, identical(a, b) && sameOrder ? 'same' : 'update')
+  })
+
+  // Step 2: identical, in passes: equal order keys, then both rows typed, then either row typed.
   const identicalPass = (accept: (a: PairItem, b: PairItem) => boolean): void => {
     lefts.forEach((a, l) => {
-      if (!leftFree[l]) return
+      if (!leftFree[l] || linked(a)) return
       for (let r = 0; r < rights.length; r++) {
         const b = rights[r]!
         if (!rightFree[r] || !identical(a, b) || !accept(a, b) || crossing(l, r) !== null) continue
@@ -119,17 +137,13 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
   identicalPass((a, b) => a.orderKey === null && b.orderKey === null)
   identicalPass((a, b) => a.orderKey === null || b.orderKey === null)
 
-  // Step 3: same order (the link first, then equal non-null order keys).
+  // Step 3: same order (equal non-null order keys; a linked item was dealt with in step 1b).
   lefts.forEach((a, l) => {
-    if (!leftFree[l]) return
+    if (!leftFree[l] || linked(a) || a.orderKey === null) return
     const candidates: number[] = []
-    const linked = a.link === null ? -1 : rights.findIndex((b) => b.key === a.link)
-    if (linked >= 0 && rightFree[linked]) candidates.push(linked)
-    if (a.orderKey !== null) {
-      rights.forEach((b, r) => {
-        if (rightFree[r] && r !== linked && b.orderKey === a.orderKey) candidates.push(r)
-      })
-    }
+    rights.forEach((b, r) => {
+      if (rightFree[r] && b.orderKey === a.orderKey) candidates.push(r)
+    })
     if (candidates.length === 0) return
     const pick = candidates.find((r) => crossing(l, r) === null)
     if (pick === undefined) crossed.push(a.key)
@@ -139,7 +153,7 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
   // Step 4: nearest.
   const candidates: { l: number; r: number; apart: bigint; shareGap: number }[] = []
   lefts.forEach((a, l) => {
-    if (!leftFree[l]) return
+    if (!leftFree[l] || linked(a)) return
     rights.forEach((b, r) => {
       if (rightFree[r]) candidates.push({ l, r, apart: absBig(a.price - b.price), shareGap: Math.abs(a.shares - b.shares) })
     })

@@ -44,7 +44,7 @@ export function rowItem(p: Placed, run: RunRow, today: ISODate, flags: ImageFlag
   if (pick.needsBucket) tags.push({ t: 'needs-bucket' })
   const edited = editedRow(row, read)
   if (edited) tags.push({ t: 'edited' })
-  if (p.undated && p.ordinal !== null) tags.push({ t: 'undated', day: p.day, shot: p.ordinal, placed: p.placed })
+  if (p.undated) tags.push({ t: 'undated', day: p.day, shot: p.ordinal ?? 0, placed: p.placed })
   const disabled = run.status === 'closed' ? 'run-closed' : missingField(row) ? 'missing' : row.ticker !== run.ticker ? 'ticker-mismatch' : p.day > today ? 'after-today' : null
   return {
     view: {
@@ -68,7 +68,7 @@ export function correctionItem(c: CorrectionRow, fill: FillRow | undefined, run:
   return {
     view: {
       key: `C${c.id}`, side, filledOn: day, orderPrice: null, orderType: null, shares: c.proposedShares ?? fill?.shares ?? c.bookedShares, orderedShares: null,
-      price: c.proposedPrice, fee: c.proposedFee, shot: ordinal, badge: null, source: 'screenshot', bucket: null, captureId: c.captureId, ...flags,
+      price: c.proposedPrice, fee: c.proposedFee ?? fill?.fee ?? c.bookedFee, shot: ordinal, badge: null, source: 'screenshot', bucket: null, captureId: c.captureId, ...flags,
       edited: false, tags: [], handOnly: null, disabled: run.status === 'closed' ? 'run-closed' : isCorrectionStale(c, fill) ? 'correction-stale' : null,
       notAlone: null,
     },

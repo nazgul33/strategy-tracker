@@ -143,6 +143,46 @@ describe('pairGroup: order of the steps', () => {
     ])
   })
 
+  test('a linked left equal to another right pairs with its link, not with the equal one', () => {
+    const res = pairGroup('buy', [item('C1', 97_000n, 10, null, null, 'R1')], [item('R1', 96_500n, 10), item('R2', 97_000n, 10)])
+    expect(res.lines).toEqual([
+      { kind: 'booked-only', left: null, right: 'R2', note: null },
+      { kind: 'update', left: 'C1', right: 'R1', note: { fill: 500n } },
+    ])
+  })
+
+  test('a linked left identical to its link is same; with different order keys it is an update', () => {
+    expect(pairGroup('buy', [item('L1', 100_000n, 5, 'K', null, 'R1')], [item('R1', 100_000n, 5, 'K')]).lines).toEqual([
+      { kind: 'same', left: 'L1', right: 'R1', note: null },
+    ])
+    expect(pairGroup('buy', [item('L1', 100_000n, 5, 'K', null, 'R1')], [item('R1', 100_000n, 5, 'J')]).lines).toEqual([
+      { kind: 'update', left: 'L1', right: 'R1', note: null },
+    ])
+  })
+
+  test('a linked left whose link would cross a link stays new, never pairs elsewhere, and is crossed', () => {
+    const res = pairGroup(
+      'buy',
+      [item('L1', 100_000n, 5, null, null, 'R1'), item('L2', 95_000n, 5, null, null, 'R2')],
+      [item('R1', 90_000n, 5), item('R2', 96_000n, 5), item('R3', 95_000n, 5)],
+    )
+    expect(res.lines.filter((l) => l.left === 'L2')).toEqual([{ kind: 'new', left: 'L2', right: null, note: null }])
+    expect(res.lines.find((l) => l.left === 'L1')).toMatchObject({ kind: 'update', right: 'R1' })
+    expect(res.lines.find((l) => l.right === 'R3')).toMatchObject({ kind: 'booked-only', left: null })
+    expect(res.crossed).toEqual(['L2'])
+  })
+
+  test('a linked left whose link is taken or missing stays new', () => {
+    const taken = pairGroup('buy', [item('L1', 100_000n, 5, null, null, 'R1'), item('L2', 100_000n, 5, null, null, 'R1')], [item('R1', 100_000n, 5), item('R2', 100_000n, 5)])
+    expect(taken.lines.filter((l) => l.kind === 'new')).toHaveLength(1)
+    expect(taken.lines.find((l) => l.right === 'R2')!.kind).toBe('booked-only')
+    const gone = pairGroup('buy', [item('L1', 100_000n, 5, null, null, 'R9')], [item('R1', 100_000n, 5)])
+    expect(gone.lines).toEqual([
+      { kind: 'new', left: 'L1', right: null, note: null },
+      { kind: 'booked-only', left: null, right: 'R1', note: null },
+    ])
+  })
+
   test('shares that differ show on an update, booked first', () => {
     const res = pairGroup('buy', [item('L1', 100_000n, 5, 'K')], [item('R1', 100_000n, 4, 'K')])
     expect(res.lines).toEqual([{ kind: 'update', left: 'L1', right: 'R1', note: { shares: [4, 5] } }])

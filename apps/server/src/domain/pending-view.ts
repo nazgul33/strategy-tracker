@@ -12,7 +12,7 @@ export type ViewTag =
   | { t: 'matches-order' } | { t: 'merge-hint' } | { t: 'needs-bucket' }
   | { t: 'mark'; price: bigint; kind: string | null; on: string | null; shares: number | null }
   | { t: 'edited' }
-  | { t: 'undated'; day: string; shot: number; placed: boolean }
+  | { t: 'undated'; day: string; /** 0 for a row with no screenshot. */ shot: number; placed: boolean }
   | { t: 'assumed'; outcome: 'filled' | 'not-filled' | 'uncertain' | 'not-placed'; type: 'loc' | 'moc' | 'limit'; kind: string; closeSays: 'at-close' | 'close-le-limit' | 'high-lt-limit' | null }
 
 /** The pending route's bucket choice lists for an MR left row, as they are today; `held` and `mergeable` are 0-based bucket indexes with their prices as bigints. */

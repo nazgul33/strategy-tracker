@@ -17,7 +17,7 @@ export type ViewTagWire =
   | { t: 'needs-bucket' }
   | { t: 'mark'; price: string; kind: string | null; on: string | null; shares: number | null }
   | { t: 'edited' }
-  | { t: 'undated'; day: string; shot: number; placed: boolean }
+  | { t: 'undated'; day: string; /** 0 for a row with no screenshot. */ shot: number; placed: boolean }
   | { t: 'assumed'; outcome: 'filled' | 'not-filled' | 'uncertain' | 'not-placed'; type: 'loc' | 'moc' | 'limit'; kind: string; closeSays: 'at-close' | 'close-le-limit' | 'high-lt-limit' | null };
 
 /** One bucket of an MR row's choices (the server's `BucketChoice`): `index` is the 0-based bucket index, the web shows it plus one; prices in myriadths as strings. */
