@@ -28,6 +28,8 @@ Without `--at` it uses the real clock and refuses after 16:00 New York and on a 
 - Code: `scripts/demo-seed.ts` (`parseArgs`, `main`, `PICTURES`), `scripts/demo-seed-runs.ts` (`storyA`, `storyB`, `storyC`, `storyD`, `storyE`, `storyF`), `scripts/demo-seed-capture.ts` (`storyG`, `verifyScreenshots`), `scripts/demo-seed-splits.ts` (`storyH`, `storyI`, `storyJ`, `seedStates`, `verifySplits`), `scripts/demo-seed-verify.ts` (`verify`, `describe`), `scripts/demo-seed-kit.ts` (`openStory`, `playDay`, `bookAssumed`)
 - Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 21)
 
+The demo for trying Confirm checked (runs with screenshot fills waiting, a fake vision endpoint and a serve script) is a seed of its own: [demo-pending.md](demo-pending.md).
+
 ## Timing the IB settings check and cycle routes
 - Files: `scripts/measure-ib-routes.ts`, `scripts/measure-ib-routes-seed.ts`
 

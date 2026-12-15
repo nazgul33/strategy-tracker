@@ -19,6 +19,7 @@ The commands and the matrix (which suites need the test MariaDB) are in the "Com
 | [e2e-calendar-and-sim.md](e2e-calendar-and-sim.md) | The split calendar's candle half (SPA to SPE) and Infinite Buying half (IBSX, IBSY, IBSZ), and the Infinite Buying simulator step (SIMC, SIMD, ZZNC). | `scripts/e2e-split-calendar.ts`, `scripts/e2e-ib-sim.ts` |
 | [e2e-candles-health.md](e2e-candles-health.md) | Smoke steps 17 and 18 (G11b): CHLT (a ticker whose candle fetches fail, `failing`, held for changed terms, released and told once) and RFZ (the split calendar's refusal, the owner's Keep, a stale press, Accept, the entries turning gone). | `scripts/e2e-candle-health.ts`, `scripts/e2e-split-calendar-refusal.ts` |
 | [tools.md](tools.md) | Scripts outside the tests: the demo seed, the two measuring scripts, the IB log reader `ibRunLog`, the vision check of the sample screenshots and the pull of marked samples. | `scripts/demo-seed.ts`, `scripts/measure-ib-routes.ts`, `scripts/check-vision-samples.ts`, `scripts/pull-vision-samples.ts` |
+| [demo-pending.md](demo-pending.md) | The pending demo for trying Confirm checked in a browser: the seed, its fake vision endpoint (answers by image hash, the samples split between strategies), the serve script and its six-key environment, the VR stories and their checks. | `scripts/demo-pending.ts`, `scripts/demo-pending-serve.ts` |
 | [design-record.md](design-record.md) | The specs, plans and followups behind this folder and the agent docs tree, with its checker and coverage tool | none |
 
 ## The operator smoke
