@@ -61,6 +61,34 @@ describe('groupVersion', () => {
     expect(versions.size).toBe(variants.length + 1)
   })
 
+  test('changes with the assumed head, a right side figure and notAlone', async () => {
+    const head = { close: 100_000n, high: 110_000n, flag: null, notCountedYet: false, nothing: { handOnly: null, byNew: true } }
+    const withRight = (right: Partial<ViewSide>, over: Partial<Omit<ViewGroup, 'version'>> = {}) =>
+      group([line(side('L1'), side('R1', right))], { assumed: head, ...over })
+    const base = withRight({})
+    const variants = [
+      { ...base, assumed: { ...head, flag: 'misfit' } },
+      { ...base, assumed: { ...head, close: 100_001n } },
+      withRight({ shares: 9 }),
+      withRight({ price: 100_001n }),
+      withRight({ fee: 39 }),
+      withRight({ notAlone: 'not-last' }),
+    ]
+    const versions = new Set([await groupVersion(base, 'ib')])
+    for (const v of variants) versions.add(await groupVersion(v, 'ib'))
+    expect(versions.size).toBe(variants.length + 1)
+  })
+
+  test('ignores the image flags and the capture of every side in every strategy', async () => {
+    const make = (over: Partial<ViewSide>) => group([line(side('L1', over), side('R1', over))])
+    for (const strategy of ['mr', 'vr', 'ib'] as const) {
+      const plain = await groupVersion(make({}), strategy)
+      expect(await groupVersion(make({ imageKept: true }), strategy)).toBe(plain)
+      expect(await groupVersion(make({ hasImage: true }), strategy)).toBe(plain)
+      expect(await groupVersion(make({ captureId: 12 }), strategy)).toBe(plain)
+    }
+  })
+
   test("an MR group's version ignores bucket choices, needsBucket and matches-the-order", async () => {
     const plain = group([line(side('L1'))])
     const choosy = group([
@@ -126,8 +154,11 @@ describe('linesOf', () => {
     const left = [item('L1', { price: 200_000n }, 'a'), item('L2', { price: 100_000n, shares: 2 }, 'b')]
     const right = [item('R1', { price: 200_000n, shares: 5 }, 'b'), item('R2', { price: 100_000n, shares: 5 }, 'a')]
     const { lines } = linesOf('buy', left, right)
-    const crossed = lines.map((l) => l.left).filter((s): s is ViewSide => s !== null && s.handOnly === 'crossed')
-    expect(crossed.length).toBeGreaterThan(0)
+    expect(lines.map((l) => [l.kind, l.left?.key ?? null, l.left?.handOnly ?? null, l.right?.key ?? null])).toEqual([
+      ['booked-only', null, null, 'R1'],
+      ['update', 'L1', null, 'R2'],
+      ['new', 'L2', 'crossed', null],
+    ])
   })
 
   test('calls finish once per line after the rules', () => {

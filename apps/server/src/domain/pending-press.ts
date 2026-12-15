@@ -10,7 +10,8 @@ export interface PressBody { groups: PressGroup[]; accept: PressAccept | null }
 export interface RefusedKey { key: string; error: string; by?: string; on?: string; closedOn?: string }
 export type DayStatus = 'done' | 'refused' | 'stale' | 'not-run'
 export interface DayCounts { booked: number; deleted: number; cleared: number; applied: number; settled: number }
-export interface DayResult extends DayCounts { day: string; groups: string[]; status: DayStatus; refused: RefusedKey[] }
+/** `error`: the code of a refused day as a whole, set whenever the status is `refused` (it survives a day with no ticked key to carry it). */
+export interface DayResult extends DayCounts { day: string; groups: string[]; status: DayStatus; refused: RefusedKey[]; error?: string }
 export type IbAsk =
   | { day: string; kind: 'cycle-end'; endsOn: string; seq: number; book: unknown[]; token: string; leaves: string[]; later: string[] }
   | { day: string; kind: 'early-loss'; dates: string[] }
@@ -21,7 +22,8 @@ export interface PressResult { days: DayResult[]; ask: IbAsk | null; resent?: bo
 export class DayStale extends Error {}
 /** The day's write was refused: nothing of it is written; `refused` names the lines. */
 export class DayRefused extends Error {
-  constructor(readonly refused: RefusedKey[]) { super('day-refused') }
+  /** `error`: the day's own code; unset, the first refused key's code that is not `pending-day-held` stands for it. */
+  constructor(readonly refused: RefusedKey[], readonly error?: string) { super('day-refused') }
 }
 /** The day's write needs an answer from the owner first (IB). */
 export class DayAsks extends Error {
@@ -101,7 +103,7 @@ export function readPressBody(raw: unknown, strategy: ViewStrategy): PressBody {
 
 /**
  * D22 step 3: the day is stale when a sent group is not among the rebuilt ones, its version differs, or a ticked key (a take, a delete, a keep, an
- * assumed order of `settle.filled` as `A<i>`) is not shown in that group, is greyed, or is a right box with `notAlone` whose left key is not taken.
+ * assumed order of `settle.filled` as `A<i>`) is not shown in that group, is greyed, is a keep whose key is not taken, is a `settle` on a group with no assumed head, or is a right box with `notAlone` whose left key is not taken.
  */
 export function checkTicks(rebuilt: readonly ViewGroup[], sent: readonly PressGroup[]): void {
   const byKey = new Map(rebuilt.map((g) => [g.key, g]))
@@ -117,7 +119,8 @@ export function checkTicks(rebuilt: readonly ViewGroup[], sent: readonly PressGr
     const taken = new Set(s.take.map((t) => t.key))
     const left = (key: string): void => { const v = lefts.get(key); if (v === undefined || v.disabled !== null) throw new DayStale() }
     for (const t of s.take) left(t.key)
-    for (const k of s.keep) left(k)
+    for (const k of s.keep) { left(k); if (!taken.has(k)) throw new DayStale() }
+    if (s.settle !== null && g.assumed === null) throw new DayStale()
     for (const i of s.settle?.filled ?? []) left(`A${i}`)
     for (const k of s.delete) {
       const r = rights.get(k)
@@ -184,7 +187,9 @@ export async function pressDays(
   for (const day of [...byDay.keys()].sort()) {
     const groups = byDay.get(day)!.sort((a, b) => sideRank(a.side) - sideRank(b.side))
     const base = { day, groups: groups.map((g) => groupKey(g.day, g.side)) }
-    const push = (status: DayStatus, refused: RefusedKey[] = []): void => { result.days.push({ ...base, ...NO_COUNTS, status, refused }) }
+    const push = (status: DayStatus, refused: RefusedKey[] = [], error?: string): void => {
+      result.days.push({ ...base, ...NO_COUNTS, status, refused, ...(error !== undefined ? { error } : {}) })
+    }
     if (halted) { push('not-run'); continue }
     try {
       result.days.push({ ...base, ...(await runDay(day, groups)), status: 'done', refused: [] })
@@ -196,10 +201,10 @@ export async function pressDays(
         continue
       }
       if (e instanceof DayStale) push('stale', tickedKeys(groups).map((key) => ({ key, error: 'pending-view-changed' })))
-      else if (e instanceof DayRefused) push('refused', e.refused)
+      else if (e instanceof DayRefused) push('refused', e.refused, e.error ?? e.refused.find((r) => r.error !== 'pending-day-held')?.error)
       else if (e instanceof DomainError) {
         const keys = tickedKeys(groups)
-        push('refused', keys.length === 0 ? [] : heldBy(new Map([[keys[0]!, e.kind]]), keys))
+        push('refused', keys.length === 0 ? [] : heldBy(new Map([[keys[0]!, e.kind]]), keys), e.kind)
       } else throw new PressAborted(result, e)
       halted = opts.stopAfterFailure
     }

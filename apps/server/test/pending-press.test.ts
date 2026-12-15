@@ -168,11 +168,23 @@ describe('checkTicks', () => {
 
   test('settle.filled indexes are the A<i> keys: out of range or greyed makes the day stale (PF8)', () => {
     const day = (settle: { filled: number[] } | null) => grp({ side: null, settle })
-    const ib = viewGroup(shown.lines, { key: '2026-12-08', side: null })
+    const head = { close: 1n, high: 1n, flag: null, notCountedYet: false, nothing: { handOnly: null, byNew: false } }
+    const ib = viewGroup(shown.lines, { key: '2026-12-08', side: null, assumed: head })
     expect(() => checkTicks([ib], [day({ filled: [0] })])).not.toThrow()
     expect(() => checkTicks([ib], [day({ filled: [] })])).not.toThrow()
     expect(() => checkTicks([ib], [day({ filled: [1] })])).toThrow(DayStale)
     expect(() => checkTicks([ib], [day({ filled: [7] })])).toThrow(DayStale)
+  })
+
+  test('a settle on a group with no assumed head, "Nothing filled" included, makes the day stale', () => {
+    const plain = viewGroup(shown.lines, { key: '2026-12-08', side: null, assumed: null })
+    expect(() => checkTicks([plain], [grp({ side: null, settle: { filled: [] } })])).toThrow(DayStale)
+    expect(() => checkTicks([plain], [grp({ side: null, settle: { filled: [0] } })])).toThrow(DayStale)
+  })
+
+  test('a keep key that is not in take makes the day stale', () => {
+    expect(() => checkTicks([shown], [grp({ keep: ['L1'] })])).toThrow(DayStale)
+    expect(() => checkTicks([shown], [grp({ take: [{ key: 'L1' }], keep: ['L1'] })])).not.toThrow()
   })
 })
 
@@ -269,7 +281,7 @@ describe('pressDays', () => {
       { stopAfterFailure: false },
     )
     expect(days).toEqual(['2026-12-08', '2026-12-09'])
-    expect(result.days[0]).toMatchObject({ status: 'refused', booked: 0, refused: [{ key: 'L2', error: 'too-many' }, { key: 'L1', error: 'pending-day-held', by: 'L2' }] })
+    expect(result.days[0]).toMatchObject({ status: 'refused', error: 'too-many', booked: 0, refused: [{ key: 'L2', error: 'too-many' }, { key: 'L1', error: 'pending-day-held', by: 'L2' }] })
     expect(result.days[1]).toMatchObject({ status: 'done', booked: 1 })
   })
 
@@ -341,6 +353,7 @@ describe('pressDays', () => {
     )
     expect(result.days[0]).toMatchObject({
       status: 'refused',
+      error: 'run-closed',
       booked: 0,
       refused: [
         { key: 'L1', error: 'run-closed' },
@@ -349,6 +362,30 @@ describe('pressDays', () => {
       ],
     })
     expect(result.days[1]!.status).toBe('done')
+  })
+
+  test('a refused day with no ticked key still carries its code in error', async () => {
+    const result = await pressDays(
+      body([grp({ day: '2026-12-08' }), grp({ day: '2026-12-09' }), grp({ day: '2026-12-10' })]),
+      async (day) => {
+        if (day === '2026-12-08') throw new DomainError('run-closed')
+        if (day === '2026-12-09') throw new DayRefused([], 'day-code')
+        return counts()
+      },
+      { stopAfterFailure: false },
+    )
+    expect(result.days[0]).toMatchObject({ status: 'refused', refused: [], error: 'run-closed' })
+    expect(result.days[1]).toMatchObject({ status: 'refused', refused: [], error: 'day-code' })
+    expect(result.days[2]!.error).toBeUndefined()
+  })
+
+  test('a DayRefused with no code takes the first named key as the day code', async () => {
+    const result = await pressDays(
+      body([grp({ take: [{ key: 'L1' }, { key: 'L2' }] })]),
+      async () => { throw new DayRefused([{ key: 'L1', error: 'pending-day-held', by: 'L2' }, { key: 'L2', error: 'too-many' }]) },
+      { stopAfterFailure: false },
+    )
+    expect(result.days[0]!.error).toBe('too-many')
   })
 
   test('a bare DomainError stops later days with stopAfterFailure', async () => {

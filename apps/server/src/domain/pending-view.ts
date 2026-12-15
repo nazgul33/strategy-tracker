@@ -95,19 +95,23 @@ export function canonicalJson(v: unknown): string {
 
 const MR_UNHASHED_TAGS = new Set<string>(['needs-bucket', 'matches-order', 'merge-hint'])
 
-function withoutMrChoices(side: ViewSide | null): ViewSide | null {
+/** The image flags follow a screenshot shared by two days: keeping it on one day must not change another day's version, so no strategy hashes them. */
+function hashedSide(side: ViewSide | null, strategy: ViewStrategy): ViewSide | null {
   if (side === null) return null
-  const { pick: _pick, ...rest } = side
-  return { ...rest, tags: side.tags.filter((t) => !MR_UNHASHED_TAGS.has(t.t)) }
+  const { hasImage: _hasImage, imageKept: _imageKept, captureId: _captureId, ...rest } = side
+  if (strategy !== 'mr') return rest as ViewSide
+  const { pick: _pick, ...noPick } = rest
+  return { ...noPick, tags: side.tags.filter((t) => !MR_UNHASHED_TAGS.has(t.t)) } as ViewSide
 }
 
 /**
- * The version of a group: the first 16 hex characters of the SHA-256 of its canonical JSON, whole but for `version`. An MR group leaves out the
+ * The version of a group: the first 16 hex characters of the SHA-256 of its canonical JSON, whole but for `version` and for every side's
+ * `hasImage`, `imageKept` and `captureId` (a day's keep flag must not make another day stale). An MR group also leaves out the
  * bucket choices (`pick`, `needs-bucket`, `matches-order`, `merge-hint`): they follow the run's state, which an earlier day of the same press changes.
  */
 export async function groupVersion(g: Omit<ViewGroup, 'version'>, strategy: ViewStrategy): Promise<string> {
   const { version: _version, ...rest } = g as ViewGroup
-  const body = strategy === 'mr' ? { ...rest, lines: rest.lines.map((l) => ({ ...l, left: withoutMrChoices(l.left), right: withoutMrChoices(l.right) })) } : rest
+  const body = { ...rest, lines: rest.lines.map((l) => ({ ...l, left: hashedSide(l.left, strategy), right: hashedSide(l.right, strategy) })) }
   return (await sha256(new TextEncoder().encode(canonicalJson(body)))).slice(0, 16)
 }
 
