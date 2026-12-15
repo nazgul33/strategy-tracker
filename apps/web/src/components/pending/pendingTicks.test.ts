@@ -120,6 +120,16 @@ describe('Match screenshots and Clear', () => {
     expect(setBox(groups, new Set(), id(M, 'R13'), true).size).toBe(0);
   });
 
+  test('a booked fill of an assumed day (assumed-day-fill) is ticked by hand only, never by Booked only or Match screenshots', () => {
+    const day = groupWire('2026-12-09', 5, {
+      lines: [lineWire('booked-only', null, sideWire('R60', { price: myr('36.20'), side: 'sell', handOnly: 'assumed-day-fill' }))],
+    });
+    expect(categoryBoxes([day], 'bookedOnly')).toEqual([]);
+    expect(counts([day]).bookedOnly).toBe(0);
+    expect(matchScreenshots([day], new Set()).size).toBe(0);
+    expect([...setBox([day], new Set(), id(day, 'R60'), true)]).toEqual([id(day, 'R60')]);
+  });
+
   test('tags do not change a line\'s category', () => {
     const tagged = groupWire('2026-12-09:buy', 5, {
       lines: [

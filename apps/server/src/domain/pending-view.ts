@@ -3,7 +3,7 @@ import { sha256 } from './hash'
 
 export type ViewStrategy = 'mr' | 'vr' | 'ib'
 export type Disabled = 'same' | 'after-today' | 'cycle-closed' | 'missing' | 'ticker-mismatch' | 'correction-stale' | 'run-closed' | 'not-last' | 'no-fill-price'
-export type HandOnly = 'marked' | 'undated' | 'not-judged' | 'crossed'
+export type HandOnly = 'marked' | 'undated' | 'not-judged' | 'crossed' | 'assumed-day-fill'
 export type ViewTag =
   | { t: 'ib-label'; label: string; planShares: number | null }
   | { t: 'books-as'; kind: string | null }

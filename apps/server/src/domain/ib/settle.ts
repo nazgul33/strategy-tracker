@@ -6,6 +6,7 @@ import { checkEarlyLoss, parseIbFill, waitingDaysOf, withFee, type IbBookDeps, t
 import { acceptsEnd, assumedFillsOf, cycleEndsError, endsCycleAfter, horizonOf, settleFirstEnd, type IbEnds } from './cycle-end'
 import { placeOfFill } from './fill-place'
 import { beginWrite, checkWrite, endMorningOfSlice, endWrite, landing, wouldBeFills } from './entry'
+import { cycleOfFill } from './entry-views'
 import { bookedSliceOf, type IbParts } from './load'
 import { IbDayChangedError, type IbCycleRow, type IbRunRow, type IbSettledHow, type NewIbFill } from './repo-types'
 import type { IbReadDeps } from './runs'
@@ -145,7 +146,7 @@ export function settleByHand(run: IbRunRow, day: string, body: unknown, deps: Ib
  * `deleteIds`: fills of `day` that the same transaction deletes. They are left out of the books every check below reads (the assumption of
  * the day, `checkWrite`, the cycle end, and the books the early-sale check judges the write's result by), as if already deleted; the early-sale
  * check compares that result with the run as stored (`read.parts`), so another day's early sale that stops counting by the delete is named. An id that is not a fill of `day` in `read`, or one the
- * store no longer has, is `IbDayChangedError` and nothing is written. The Undo of the record does not bring such a fill back (a known limit).
+ * store no longer has, is `IbDayChangedError` and nothing is written; a fill of a cycle that is not the latest is `ib-cycle-closed` (`landing`, as a hand delete). The Undo of the record does not bring such a fill back (a known limit).
  * Answers the ids of the new fills.
  */
 export async function settleByHandLocked(
@@ -158,6 +159,7 @@ export async function settleByHandLocked(
   const gone = new Set(deleteIds)
   const ofDay = new Set(read.parts.fills.filter((f) => f.filledOn === day).map((f) => f.id))
   if ([...gone].some((id) => !ofDay.has(id))) throw new IbDayChangedError()
+  for (const id of gone) landing(read.parts, null, cycleOfFill(read.parts.cycles, id), ended)
   const parts: IbParts = gone.size === 0 ? read.parts : { ...read.parts, fills: read.parts.fills.filter((f) => !gone.has(f.id)) }
   const cycle = parts.cycles.at(-1)!
   const a = assumption(parts, cycle)

@@ -53,22 +53,37 @@ function closeSays(row: IbAssumedDayRow, high: bigint | null): AssumedTag['close
 const saysNotFilled = (row: IbAssumedDayRow, high: bigint | null): boolean =>
   row.outcome === 'not-filled' || row.outcome === 'not-placed' || (row.outcome === 'uncertain' && closeSays(row, high) === 'high-lt-limit')
 
+/**
+ * Whether the day's close judges every order that can be ticked: each is `filled` at a fill price, or says it was not filled (`saysNotFilled`). A
+ * settle books the ticked orders and counts every unticked one as not filled, so New may tick an order only when the close has judged them all. A
+ * flagged day, the day not counted yet (no stored close) and a day with an order the close leaves open (an `uncertain` one the high reached or no
+ * high judges, a `filled` one with no fill price) judge nothing. An order whose fill is booked is not offered (`orderable`), so it settles nothing.
+ */
+const judgesDay = (day: IbAssumedDay): boolean =>
+  day.flag === null && day.close !== null &&
+  orderable(day).every(({ row }) => (row.outcome === 'filled' ? row.fillPrice !== null : saysNotFilled(row, day.high)))
+
 /** The left side of an assumed day's order: `A<book index>`, priced at its assumed fill, else at its own order price. */
-function assumedSide(day: IbAssumedDay, { row, index }: { row: IbAssumedDayRow; index: number }): ViewSide {
+function assumedSide(day: IbAssumedDay, { row, index }: { row: IbAssumedDayRow; index: number }, judged: boolean): ViewSide {
   const o = row.order
   const price = row.fillPrice ?? o.price
   return {
     key: `A${index}`, side: o.side, filledOn: day.date, orderPrice: o.price, orderType: o.type, shares: o.shares, orderedShares: null, price,
     fee: row.feeCents, shot: null, badge: 'assumed', source: 'assumed', bucket: null, captureId: null, hasImage: false, imageKept: false, edited: false,
     tags: [{ t: 'assumed', outcome: row.outcome as AssumedTag['outcome'], type: o.type, kind: o.kind, closeSays: closeSays(row, day.high) }],
-    handOnly: day.flag !== null || row.outcome !== 'filled' ? 'not-judged' : null,
+    handOnly: !judged || row.outcome !== 'filled' ? 'not-judged' : null,
     disabled: price === null ? 'no-fill-price' : null, notAlone: null,
   }
 }
 
-/** The assumed orders of a day as left items (no order key, no link: an assumed order is a plan, never paired with a fill). */
-export const assumedItems = (day: IbAssumedDay): ViewItem[] =>
-  orderable(day).map((o) => ({ view: assumedSide(day, o), orderKey: null, link: null }))
+/**
+ * The assumed orders of a day as left items (no order key, no link: an assumed order is a plan, never paired with a fill). Every order is hand
+ * only unless the close judges the whole day (`judgesDay`); an order not `filled` is hand only always.
+ */
+export function assumedItems(day: IbAssumedDay): ViewItem[] {
+  const judged = judgesDay(day)
+  return orderable(day).map((o) => ({ view: assumedSide(day, o, judged), orderKey: null, link: null }))
+}
 
 /**
  * The group head of an assumed day. "Nothing filled" is hand only on a flagged day, where the close judges nothing; New ticks it on an
@@ -104,7 +119,7 @@ export function unmatchedFilled(day: IbAssumedDay, rows: readonly { order: RowOr
 /**
  * One side of an assumed day with no screenshot rows: the assumed orders (`new`) and the day's booked fills (`booked-only`), never paired
  * (an assumed order is a plan, not a fill), merged by price in the side's order (buys high to low, sells low to high; the order first on a tie).
- * An order with no price at all comes last.
+ * An order with no price at all comes last. A booked fill of the day is hand only (`assumed-day-fill`): no button deletes it there.
  */
 export function unpairedLines(side: Side, left: readonly ViewItem[], right: readonly ViewItem[]): ViewLine[] {
   const before = (a: bigint, b: bigint) => (side === 'buy' ? a > b : a < b)
@@ -115,7 +130,10 @@ export function unpairedLines(side: Side, left: readonly ViewItem[], right: read
   let i = 0, j = 0
   while (i < l.length || j < r.length) {
     if (i < l.length && (j >= r.length || !before(r[j]!.view.price!, l[i]!.view.price!))) lines.push({ kind: 'new', left: { ...l[i++]!.view }, right: null, note: null })
-    else lines.push({ kind: 'booked-only', left: null, right: { ...r[j++]!.view }, note: null })
+    else {
+      const view = r[j++]!.view
+      lines.push({ kind: 'booked-only', left: null, right: { ...view, handOnly: view.handOnly ?? 'assumed-day-fill' }, note: null })
+    }
   }
   for (const it of left) if (it.view.price === null) lines.push({ kind: 'new', left: { ...it.view }, right: null, note: null })
   return lines

@@ -82,6 +82,20 @@ describe('settleByHandLocked', () => {
     expect(t.f.ib.settles).toEqual([])
     expect(t.f.ib.settled).toEqual([])
   })
+
+  test('a delete id of a cycle that is not the latest is refused ib-cycle-closed (as a hand delete is) and writes nothing', async () => {
+    const t = await threeDays()
+    const sold = await soldOn(t)
+    const before = stores(t)
+    const read = await beginWrite(t.run, t.deps)
+    // A later cycle that opened after the fill: the fill is of the first cycle, which no longer takes writes.
+    const [first] = read.parts.cycles
+    const later = { ...first!, id: first!.id + 1000, seq: first!.seq + 1, openFillId: sold + 1 }
+    const aged = { ...read, parts: { ...read.parts, cycles: [first!, later] } }
+    const parsed = LINES.map((l) => parseIbFill({ ...l, filledOn: A_DAY }, t.deps.now.today))
+    await expect(withRunLock(t.run.id, () => settleByHandLocked(aged, A_DAY, parsed, t.deps, undefined, [sold]))).rejects.toMatchObject({ kind: 'ib-cycle-closed' })
+    expect(stores(t)).toEqual(before)
+  })
 })
 
 describe('a settle that deletes names another day\'s early sale that stops counting', () => {

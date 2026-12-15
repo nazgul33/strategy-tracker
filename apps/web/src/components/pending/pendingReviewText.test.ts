@@ -17,3 +17,12 @@ describe('handOnlyText for an undated row', () => {
     expect(handOnlyText(t, 'undated')).toBe('no date read: tick it by hand');
   });
 });
+
+describe('handOnlyText for a booked fill of an assumed day', () => {
+  it('words assumed-day-fill in both languages', () => {
+    const ko = (key: string) => lookup('ko', key);
+    expect(handOnlyText(t, 'assumed-day-fill')).toBe('a booked fill of a day still assumed: delete it by hand, not with a button');
+    expect(handOnlyText(ko, 'assumed-day-fill')).not.toBe(handOnlyText(t, 'assumed-day-fill'));
+    expect(handOnlyText(ko, 'assumed-day-fill')).not.toMatch(/pendingView\.why/);
+  });
+});

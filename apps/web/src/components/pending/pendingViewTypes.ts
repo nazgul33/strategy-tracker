@@ -7,7 +7,7 @@ import type { HeldBucketDto } from '../../api.pending.types';
 export type { LineKind };
 export type SideWire = 'buy' | 'sell';
 export type DisabledWire = 'same' | 'after-today' | 'cycle-closed' | 'missing' | 'ticker-mismatch' | 'correction-stale' | 'run-closed' | 'not-last' | 'no-fill-price';
-export type HandOnlyWire = 'marked' | 'undated' | 'not-judged' | 'crossed';
+export type HandOnlyWire = 'marked' | 'undated' | 'not-judged' | 'crossed' | 'assumed-day-fill';
 
 export type ViewTagWire =
   | { t: 'ib-label'; label: string; planShares: number | null }
@@ -107,7 +107,7 @@ export interface PressGroupWire {
 export interface PressAcceptWire { day: string; acceptCycleEnd?: string; acceptEarlyLoss?: boolean; rebookLater?: boolean }
 export interface PressBodyWire { groups: PressGroupWire[]; accept?: PressAcceptWire | null }
 
-export interface RefusedKeyWire { key: string; error: string; by?: string; on?: string; closedOn?: string }
+export interface RefusedKeyWire { key: string; error: string; by?: string; on?: string; closedOn?: string; endsOn?: string }
 export type DayStatusWire = 'done' | 'refused' | 'stale' | 'not-run';
 export interface DayResultWire {
   day: string;

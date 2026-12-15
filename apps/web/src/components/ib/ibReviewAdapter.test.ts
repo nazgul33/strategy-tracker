@@ -13,7 +13,7 @@ describe('ibReviewAdapter words', () => {
     t, tickerOf: () => 'SOXL', assumedDay: () => null, flagText: () => '', settles: () => null, busy: false,
     onEditAndBook: () => {}, onEdit: () => {}, onReject: () => {}, ask: async () => null, onPress: () => {}, onAnswer: () => {},
   });
-  const say = (code: string, refused: { on?: string; closedOn?: string } = {}) => adapter.errorText(code, { key: '', error: code, ...refused });
+  const say = (code: string, refused: { on?: string; closedOn?: string; endsOn?: string } = {}) => adapter.errorText(code, { key: '', error: code, ...refused });
 
   it('is the IB adapter: its test ids, its ticker, and no links for an assumed order', () => {
     expect(adapter.strategy).toBe('ib');
@@ -32,6 +32,12 @@ describe('ibReviewAdapter words', () => {
     expect(say('ib-run-closed-after', { closedOn: '2026-12-09' })).toBe('This run was closed on 2026-12-09: nothing dated after that day can be booked or changed.');
     expect(say('ib-rebook-ends-next-cycle')).not.toMatch(/[{}]/);
     expect(say('ib-rebook-ends-next-cycle')).toContain('on —.');
+  });
+
+  it('a rebook that would end the next cycle names the morning it ends on, in both languages', () => {
+    expect(say('ib-rebook-ends-next-cycle', { endsOn: '2026-12-11' })).toBe(t('ibErr.ib-rebook-ends-next-cycle', { date: '2026-12-11' }));
+    expect(say('ib-rebook-ends-next-cycle', { endsOn: '2026-12-11' })).toContain('on 2026-12-11.');
+    expect(ibPressErrorText(ko, 'ib-rebook-ends-next-cycle', { endsOn: '2026-12-11' })).toContain('2026-12-11');
   });
 
   it("words IB's codes, the press codes, a run refused as a whole and a code it does not know", () => {

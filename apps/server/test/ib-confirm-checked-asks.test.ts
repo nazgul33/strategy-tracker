@@ -238,7 +238,7 @@ describe('rebookLater', () => {
     expect(day0(await p.press(ticks))).toMatchObject({ status: 'refused', error: 'ib-fill-after-cycle-end', refused: [{ key: R(extra), error: 'ib-fill-after-cycle-end' }] })
     const res = await p.press(ticks, { day: '2026-12-02', rebookLater: true })
     expect(res.ask).toBeNull()
-    expect(day0(res)).toMatchObject({ status: 'refused', error: 'ib-rebook-ends-next-cycle', refused: [{ key: R(extra), error: 'ib-rebook-ends-next-cycle' }] })
+    expect(day0(res)).toMatchObject({ status: 'refused', error: 'ib-rebook-ends-next-cycle', refused: [{ key: R(extra), error: 'ib-rebook-ends-next-cycle', endsOn: A_NEXT }] })
     expect(t.f.ib.fills).toEqual(before)
   })
 })

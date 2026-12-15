@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ViewGroup, ViewLine } from '../src/domain/pending-view'
-import { assumedDayOf, assumedHead } from '../src/domain/ib/pending-view-assumed'
-import type { IbAssumedDayRow as AssumedBookRow } from '../src/domain/ib/assumed'
+import { assumedDayOf, assumedHead, assumedItems } from '../src/domain/ib/pending-view-assumed'
+import type { IbAssumedDay, IbAssumedDayRow as AssumedBookRow } from '../src/domain/ib/assumed'
 import { ibPendingView, ibViewGroups } from '../src/domain/ib/pending-view'
 import { orderDay } from '../src/domain/ib/order-day'
 import { openedParts } from '../src/domain/ib/read-open'
@@ -225,10 +225,77 @@ describe('assumed days', () => {
 
   test('an order whose outcome is not filled is hand only (not-judged)', async () => {
     const t = await threeDays()
+    // A stored high under the take-profit: the close judges every order of the day.
+    await t.close(A_DAY, 310_200n, 318_000n)
     const g = (await groups(t, [A_DAY]))[0]!
     const byKey = new Map(g.lines.map((l) => [l.left!.key, l.left!]))
     expect(byKey.get('A0')!.handOnly).toBeNull()
     for (const k of ['A1', 'A2', 'A3']) expect(byKey.get(k)!.handOnly).toBe('not-judged')
+  })
+
+  describe('an order is hand only unless the close judges the whole day', () => {
+    const tpOrder = order('sell', 'limit', 'take-profit', 362_000n, 75)
+    const row = (outcome: AssumedBookRow['outcome'], o: ReturnType<typeof order>, fillPrice: bigint | null = null, highReached = false): AssumedBookRow =>
+      ({ order: o, outcome, fillPrice, feeCents: null, place: null, seen: null, highReached })
+    const dayOf = (book: AssumedBookRow[], over: Partial<IbAssumedDay> = {}): IbAssumedDay =>
+      ({ date: A_NEXT, close: 320_000n, high: 365_000n, flag: null, rows: [], fills: [], open: false, book, ...over })
+    const handOf = (d: IbAssumedDay) => assumedItems(d).map((i) => [i.view.key, i.view.handOnly])
+
+    test('a filled MOC beside an uncertain take-profit the high reached: every order is hand only', () => {
+      const moc = order('sell', 'moc', 'quarter', null, 25)
+      expect(handOf(dayOf([row('filled', moc, 320_000n), row('uncertain', tpOrder, null, true)]))).toEqual([['A0', 'not-judged'], ['A1', 'not-judged']])
+      // No high stored: the close does not say the take-profit was not filled either.
+      expect(handOf(dayOf([row('filled', moc, 320_000n), row('uncertain', tpOrder)], { high: null }))).toEqual([['A0', 'not-judged'], ['A1', 'not-judged']])
+    })
+
+    test('a filled order with no fill price judges nothing', () => {
+      const moc = order('sell', 'moc', 'quarter', null, 25)
+      expect(handOf(dayOf([row('filled', moc, null)]))).toEqual([['A0', 'not-judged']])
+      expect(handOf(dayOf([row('filled', moc, 320_000n)]))).toEqual([['A0', null]])
+    })
+
+    test('an unflagged day with a stored close but no stored high leaves its uncertain take-profit open: the filled order is hand only', async () => {
+      const t = await confirmSetup()
+      await t.fill('buy', 100, 315_000n, A_START)
+      await t.sent(A_DAY, [order('sell', 'moc', 'quarter', null, 25), tpOrder])
+      await t.close(A_DAY, 320_000n)
+      const g = (await groups(t, [A_DAY]))[0]!
+      expect(g.assumed).toMatchObject({ flag: null, nothing: { handOnly: null } })
+      expect(g.lines.map((l) => [l.left!.key, l.left!.handOnly])).toEqual([['A0', 'not-judged'], ['A1', 'not-judged']])
+    })
+
+    test('the day not counted yet: every order is hand only', async () => {
+      const t = await confirmSetup()
+      await t.fill('buy', 100, 315_000n, A_START)
+      await t.sent(A_DAY, DAY_ORDERS)
+      await t.close(A_DAY, 310_200n, 318_000n)
+      await t.sent(A_NEXT, [order('buy', 'moc', 'main', null, 5), order('buy', 'loc', 'average', 305_500n, 12)])
+      const g = (await groups(t, [A_NEXT]))[0]!
+      expect(g.assumed).toMatchObject({ notCountedYet: true })
+      expect(g.lines.map((l) => [l.left!.key, l.left!.handOnly])).toEqual([['A1', 'not-judged'], ['A0', 'not-judged']])
+    })
+
+    test('two filled LOCs and a take-profit the high says was not filled: the LOCs are tickable by New, the take-profit is hand only', async () => {
+      const t = await confirmSetup()
+      await t.fill('buy', 100, 315_000n, A_START)
+      await t.sent(A_DAY, [order('buy', 'loc', 'main', 314_000n, 12), order('buy', 'loc', 'average', 305_500n, 12), tpOrder])
+      await t.close(A_DAY, 300_000n, 330_000n)
+      const g = (await groups(t, [A_DAY]))[0]!
+      const sides = g.lines.map((l) => l.left!)
+      expect(sides.map((s) => [s.key, s.handOnly])).toEqual([['A0', null], ['A1', null], ['A2', 'not-judged']])
+      expect(sides.map((s) => s.tags[0])).toMatchObject([{ outcome: 'filled' }, { outcome: 'filled' }, { outcome: 'uncertain', closeSays: 'high-lt-limit' }])
+    })
+  })
+
+  test('the version covers the hand-only state of an order', async () => {
+    const t = await threeDays()
+    await t.close(A_DAY, 310_200n, 318_000n)
+    const judged = (await groups(t, [A_DAY]))[0]!
+    expect(judged.lines[0]!.left!.handOnly).toBeNull()
+    const bare = await threeDays()
+    const open = (await groups(bare, [A_DAY]))[0]!
+    expect(open.lines[0]!.left!.handOnly).toBe('not-judged')
+    expect(open.version).not.toBe(judged.version)
   })
 
   test('Nothing filled is ticked by New on an unflagged day whose close says nothing filled', async () => {
@@ -347,6 +414,20 @@ describe('an assumed order is a plan, not a fill', () => {
     ])
     expect(g.lines.map((l) => (l.left ?? l.right)!.side)).toEqual(['buy', 'buy', 'buy', 'buy', 'sell', 'sell'])
     expect(rightOf(g, twin)).toMatchObject({ source: 'typed', badge: null })
+  })
+
+  test('a booked fill of an assumed day is hand only (assumed-day-fill): no button deletes it; a fill beside screenshot rows is not', async () => {
+    const t = await threeDays()
+    const tp = await t.fill('sell', 75, 362_000n, A_NEXT, 'take-profit')
+    const g = (await groups(t, [A_NEXT]))[0]!
+    expect(g.assumed).not.toBeNull()
+    const rights = g.lines.filter((l) => l.right !== null).map((l) => [l.kind, l.right!.key, l.right!.handOnly, l.right!.disabled])
+    expect(rights).toEqual([['booked-only', `R${tp}`, 'assumed-day-fill', null]])
+    // A day with waiting rows is a screenshot day: its fills are paired, and an unpaired one is not hand only.
+    await t.pending({ filledOn: A_NEXT, side: 'sell', shares: 5, price: 330_000n, orderPrice: 331_000n })
+    const shot = (await groups(t, [A_NEXT]))[0]!
+    expect(shot.assumed).toBeNull()
+    expect(rightOf(shot, tp).handOnly).toBeNull()
   })
 })
 

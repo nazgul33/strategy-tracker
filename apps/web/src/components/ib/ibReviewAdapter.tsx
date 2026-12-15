@@ -70,13 +70,14 @@ export function ibReviewRow(side: ViewSideWire, g: ViewGroupWire): IbReviewRow {
 
 /**
  * A code of the press in words: IB's own (`ibErr.*`), then the press's (`pendingErr.*`), then the words every screen shares. The oldest-first
- * refusal names the day to settle first (`on`), a write after the run's close the day it closed (`closedOn`).
+ * refusal names the day to settle first (`on`), a write after the run's close the day it closed (`closedOn`), a rebook that would end the next
+ * cycle the morning it would end on (`endsOn`). A refusal with no day to name is worded with a dash.
  */
-export function ibPressErrorText(t: Translate, code: string, refused: Pick<RefusedKeyWire, 'on' | 'closedOn'> = {}): string {
+export function ibPressErrorText(t: Translate, code: string, refused: Pick<RefusedKeyWire, 'on' | 'closedOn' | 'endsOn'> = {}): string {
+  const dated = refused.closedOn ?? refused.endsOn;
   const params = {
     ...(refused.on === undefined ? {} : { day: isoDate(refused.on) }),
-    // A refused line carries no day for the next cycle's end (`ib-rebook-ends-next-cycle`): it is worded with a dash, as a typed write words it.
-    date: refused.closedOn === undefined ? '—' : isoDate(refused.closedOn),
+    date: dated === undefined ? '—' : isoDate(dated),
   };
   return codeText(t, code, ['ibErr', 'pendingErr'], params);
 }

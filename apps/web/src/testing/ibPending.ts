@@ -118,6 +118,9 @@ const ordersOf = (day: IbAssumedDayDto): IbAssumedRowDto[] => day.book ?? day.ro
 
 /** An assumed day with no waiting row: one `new` line per order (`A<index>`), none for an order whose fill is booked. */
 function assumedGroup(day: IbAssumedDayDto, runId: number, notCountedYet: boolean): ViewGroupWire {
+  // The server's rule: New may tick an order only when the close judges every order of the day.
+  const judged = day.flag === null && day.close !== null
+    && ordersOf(day).every((o) => (o.outcome === 'booked' ? true : o.outcome === 'filled' ? o.fillPrice !== null : saysNotFilled(o, day.high)));
   const lines = ordersOf(day).flatMap((row, index): ViewLineWire[] => {
     if (row.outcome === 'booked') return [];
     const price = row.fillPrice ?? row.price;
@@ -127,7 +130,7 @@ function assumedGroup(day: IbAssumedDayDto, runId: number, notCountedYet: boolea
         sideWire(`A${index}`, {
           side: row.side, filledOn: day.date, orderPrice: row.price, orderType: row.type, shares: row.shares, price, fee: row.feeCents, badge: 'assumed', source: 'assumed',
           tags: [{ t: 'assumed', outcome: row.outcome, type: row.type, kind: row.kind, closeSays: closeSays(row, day.high) }],
-          handOnly: day.flag !== null || row.outcome !== 'filled' ? 'not-judged' : null,
+          handOnly: !judged || row.outcome !== 'filled' ? 'not-judged' : null,
           disabled: price === null ? 'no-fill-price' : null,
         }),
         null,

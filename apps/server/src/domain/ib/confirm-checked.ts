@@ -16,7 +16,7 @@ import { recordOf } from './pending-review'
 import { ibViewGroups } from './pending-view'
 import { canRebook } from './rebook'
 import type { IbClosing, IbPendingRow, IbRunRow } from './repo-types'
-import { IbClosedAfterError, IbCycleEndBlockedError, IbFillAfterEndError } from './write-errors'
+import { IbClosedAfterError, IbCycleEndBlockedError, IbFillAfterEndError, IbRebookEndsNextError } from './write-errors'
 
 const idOf = (key: string): number => Number(key.slice(1))
 
@@ -52,7 +52,8 @@ async function rebookDelete(c: Ctx, e: IbFillAfterEndError, built: IbDayThen, fi
       await deleteIbFillLocked(c.read.run, c.read, fillId, c.deps, acceptOf(c.accepted))
     } catch (x) {
       if (x instanceof DomainError && askOf(x, c.day, c.later) === null && !(x instanceof IbCycleEndBlockedError)) {
-        throw new DayRefused([{ key: c.ops[0]!.key, error: x.kind }], x.kind)
+        const key: RefusedKey = { key: c.ops[0]!.key, error: x.kind }
+        throw new DayRefused([x instanceof IbRebookEndsNextError ? { ...key, endsOn: x.endsOn } : key], x.kind)
       }
       answered(x, c)
     }
