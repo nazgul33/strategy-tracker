@@ -72,7 +72,7 @@ Once the transaction has committed and the lock is released, every cancelled leg
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D23, D24, D-MR6)
 
 ## The press route
-`POST /api/runs/:id/pending/confirm-checked`: `readPressBody(raw, 'mr')` first (422 `invalid-body`, a settle, an `A` key, `accept` and a malformed pick included); an unknown run, an IB or VR run id and a malformed id are 404 `{ error: 'not found' }`; a closed run is 409 `run-closed` before the first day. The answer is 200 `{ days, ask: null }` through `jsonBig`, a refused or stale day inside it. An error that is no refusal is 500 `internal` after the days before it were written (`PressAborted` carries its cause).
+`POST /api/runs/:id/pending/confirm-checked`: the run is looked up first: an unknown run, an IB or VR run id and a malformed id are 404 `{ error: 'not found' }`, before the body is read; then `readPressBody(raw, 'mr')` (422 `invalid-body`, a settle, an `A` key, `accept` and a malformed pick included); a closed run is 409 `run-closed` before the first day. The answer is 200 `{ days, ask: null }` through `jsonBig`, a refused or stale day inside it. An error that is no refusal is 500 `internal` after the days before it were written (`PressAborted` carries its cause).
 - Code: `apps/server/src/http/routes/pending.ts` (`pendingRouter`)
 - Tests: `apps/server/test/http-mr-confirm-checked.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D18, D20, D21)

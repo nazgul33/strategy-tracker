@@ -173,8 +173,7 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
     async hasConfirmedForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'confirmed') },
     async decide(id: number, status: 'confirmed' | 'rejected', edited?: PendingDecisionPatch, record?: DecisionRecord): Promise<boolean> {
       const p = pending.find((x) => x.id === id)
-      if (!p) throw new Error('not found')
-      if (p.status !== 'pending') throw new Error('not pending')
+      if (!p || p.status !== 'pending') return false
       await flipWithRecord(p, status, edited, record, recs, captureImages)
       return true
     },
