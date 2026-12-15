@@ -125,7 +125,7 @@ async function pressDay(run: VrRunRow, day: string, groups: PressGroup[], deps: 
     try {
       await remarkAfterStamp(fresh.id, write.stamp.map((s) => fillOf.get(s.fillId)!), deps.repos, deps.today)
     } catch (e) {
-      console.error('marks after a stamp not refreshed:', day, String(e))
+      console.error('marks after a stamp not refreshed:', day, e)
     }
   }
   return {

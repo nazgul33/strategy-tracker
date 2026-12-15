@@ -47,4 +47,4 @@ Each drop is tagged `identity` (the exact identity pass) or `match` (the heurist
 ## Known limits
 - A dropped fill is named only in the reply to its screenshot; storing dropped fills to bring one back waits for its own spec (#186).
 - A row with several candidate entries cites the first the matcher finds, not the closest.
-- A stored mark is a snapshot of intake or of the last edit: only the press refreshes one, and only when it stamps the typed fill the mark cites ([the stamp](confirm-checked.md#a-same-line-is-cleared-and-its-typed-fill-takes-the-rows-order-identity)). A mark whose fill the owner edits or deletes by hand stays as stored until the row is edited.
+- A stored mark is a snapshot of intake or of the last edit: only an intake, an edit, a restore and a press refresh one, and the press only when it stamps the typed fill the mark cites ([the stamp](confirm-checked.md#a-same-line-is-cleared-and-its-typed-fill-takes-the-rows-order-identity)). A mark whose fill the owner edits or deletes by hand stays as stored until the row is edited.

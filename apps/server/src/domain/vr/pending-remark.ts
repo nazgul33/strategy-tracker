@@ -59,15 +59,15 @@ export async function remarkAfterStamp(
     done.add(group)
     for (const [id, mark] of await remarkVrRows(runId, row, row, repos, today)) if (wanted.has(id)) marks.set(id, mark)
   }
-  await storeSiblingMarks(runId, 0, marks, repos)
+  await storeSiblingMarks(runId, null, marks, repos)
 }
 
 const sameMark = (a: VrShownMark | null, b: VrMark | null): boolean =>
   a === null || b === null ? a === b : a.kind === b.kind && a.price === b.price && a.on === b.on && a.shares === b.shares && a.orderPrice === b.orderPrice
 
-/** Stores the marks `remarkVrRows` worked out on the waiting rows of the run other than `id`, where they differ from the stored ones (the caller holds the run lock and stores the row `id` itself). */
-export async function storeSiblingMarks(runId: number, id: number, marks: ReadonlyMap<number, VrMark | null>, repos: Pick<VrRepos, 'vrPendingRepo'>): Promise<void> {
-  for (const sibling of (await repos.vrPendingRepo.listForRun(runId, 'pending')).filter((r) => r.id !== id && marks.has(r.id))) {
+/** Stores the marks `remarkVrRows` worked out on the waiting rows of the run other than `id` (null: no row is skipped), where they differ from the stored ones (the caller holds the run lock and stores the row `id` itself). */
+export async function storeSiblingMarks(runId: number, id: number | null, marks: ReadonlyMap<number, VrMark | null>, repos: Pick<VrRepos, 'vrPendingRepo'>): Promise<void> {
+  for (const sibling of (await repos.vrPendingRepo.listForRun(runId, 'pending')).filter((r) => (id === null || r.id !== id) && marks.has(r.id))) {
     const mark = marks.get(sibling.id) ?? null
     if (sameMark(storedMark(sibling), mark)) continue
     const { side, shares, price, fee, filledOn } = sibling

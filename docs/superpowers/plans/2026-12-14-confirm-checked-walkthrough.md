@@ -27,7 +27,7 @@ You decided the two open questions with the controller's proposals and asked for
 - **Two-decimal boxes (decision 17):** every dollar box takes two decimals as you type; [Test two-decimal boxes](#test-two-decimal-boxes).
 - **The IB press after an oldest-first refusal** was tried end to end on a throwaway copy of this data: [Test the IB press after an oldest-first refusal](#test-the-ib-press-after-an-oldest-first-refusal).
 
-The old warnings about "Match screenshots" deleting correct fills are gone for fills a screenshot booked. **One thing is still open:** on a day you press in steps, the rows still waiting go back to hand only (their note cites a typed fill the press stamped), and the typed fills the press cleared become tickable `Booked only` lines. [After a partial press on DEMOV](#after-a-partial-press-on-demov-what-is-still-open) shows it.
+The old warnings about "Match screenshots" deleting correct fills are gone for fills a screenshot booked. A day you press in steps keeps working too: [Test Q1 after a partial press](#test-q1-after-a-partial-press) shows it. **That test needs the server restarted on the latest code**: the server of the table below was built before the last fix. The controller restarts it after you agree; until then the section may not show what it says.
 
 ## Where things are
 
@@ -121,15 +121,18 @@ The answers I recorded are in the task report (`.superpowers/sdd/2026-12-14-conf
   - Dec 5: `Match screenshots` ticks all four button kinds and leaves the hand-only boxes; `Clear` unticks every box including hand ticks. Hand-only and greyed boxes are never ticked by a button.
   - Dec 6: plan tags on IB rows (see Dec 7) are notes; VR has none here.
 
-### After a partial press on DEMOV (what is still open)
+### Test Q1 after a partial press
 
-This is what I saw when I pressed part of the 30-rung day on a copy. It is a consequence of decisions 14 and 16 as written, and it limits Q1 and Q2 on a day you press in steps, so it is yours to judge.
+A day pressed in steps used to go back to hand only (the stamp a press puts on a typed fill hid the explanation of the other rows' marks, and the cleared typed fills became tickable `Booked only` lines). This is fixed; I ran the steps below on a fresh copy of this data with the web's own tick code and the current server code. It needs the server restarted on this code and the data rebuilt (see "The server"), which the controller does after you agree.
 
-- **Open:** `#/vr/1?tab=pending`. First read the 30-rung buy group as above.
-- **Click:** `Clear`, tick the left box of the first six rungs `New` offers (20.00, 19.90, 19.40, 19.30, 19.20, 19.10), `Confirm checked`, `Confirm`. (Pressing writes to the demo database; rebuild afterwards.)
-- **You should see:** `Done`, "6 booked, 3 cleared" (the three `Same` rows at 19.80, 19.70 and 19.60 leave the list). The group then reads `Booked only 10`, `Differs 2`, `New 19`, `Update 2`:
-  - **`New (0)`.** The 19 other new rows still carry their note, and the note still names the typed 19.80 fill, which the press stamped with the rung's order (it is no longer a typed fill without an order price). The view only explains a mark that cites a typed fill, so every remaining row is hand only again ("possible duplicate: tick it by hand"), including the 18.80 line (`Differs (0)`).
-  - **`Booked only (3)`.** The three typed fills the press cleared (19.80, 19.70, 19.60) have no waiting row left, so they are `Booked only` lines whose delete box is tickable (they are your typed fills, not screenshot fills), and `Match screenshots` ticks them. The six fills the press booked are `Booked only` too, but hand only (`from-screenshot`).
+- **Open:** `#/vr/1?tab=pending`, group `DEMOV · Fri 2026-12-11`. Read it first as in [Test Q1](#test-q1-new-ticks-the-ladder-day-again).
+- **Click:** `Clear`, tick the left box of the first six rungs `New` offers (20.00, 19.90, 19.40, 19.30, 19.20, 19.10), `Confirm checked`, `Confirm`. Then read the group again, press `Match screenshots`, read the footer, and press `Clear`. (The press writes to the demo database; rebuild afterwards.)
+- **You should see:**
+  - `Done`, "6 booked, 3 cleared": the three `Same` rows (19.80, 19.70, 19.60) leave the list. The group reads `Booked only 10`, `Differs 2`, `New 19`, `Update 2`.
+  - The toolbar reads `New (17)`, `Updates (2)`, `Differs (1)`, `Booked only (0)`. All 17 rungs that are not hand only are ticked by `New`; the 19 new lines less the near-day 18.45 row and the undated 16.50 row. The remaining rows keep a note only where it cites the typed 18.77 fill, which the view explains, so they are not hand only.
+  - **`Booked only (0)`:** the three typed fills you had (19.80, 19.70, 19.60) now carry the order of the rows the press cleared, so they read "booked from a screenshot: tick it by hand to delete or replace it", like the six fills the press booked. No button ticks their delete boxes.
+  - `Match screenshots` says "23 boxes ticked": the 17 new rungs, the two update pairs (4 boxes) and the 18.80 / 18.77 pair. It ticks no fill of the first six, no stamped fill and no booked fill of a screenshot.
+  - One line you may notice: the typed 19.65 fill of 1 share is now paired `Differs` with the 19.50 row read with a misread order price (the cleared rows no longer stand between them); that row is hand only, so no button ticks the pair.
   - If you continue a day in steps, read the Confirm step before pressing `Confirm`: it lists `Deletes (n)`.
 
 ## Dec 7: IB assumed days (DEMOK)
@@ -266,7 +269,7 @@ Each picture adds to the story day it names, on the run's Pending tab. Upload th
 
 | File | Page | What it adds |
 | --- | --- | --- |
-| `vr-next-shot.png` | `#/vr/1?tab=pending` | Rungs 3 to 5 again (dropped: 3 dropped, 1 waiting) and rung 31 at 17.00: one new row of 2 shares in the buy group, its note explained so `New` ticks it (on the fresh data; after a partial press it is hand only like the other rows, see above); the group becomes 4 screenshots, `New 27`. |
+| `vr-next-shot.png` | `#/vr/1?tab=pending` | Rungs 3 to 5 again (dropped: 3 dropped, 1 waiting) and rung 31 at 17.00: one new row of 2 shares in the buy group, its note explained so `New` ticks it (its mark cites the typed 18.77 fill, which the view explains); the group becomes 4 screenshots, `New 27`. |
 | `vr-late-sell.png` | `#/vr/1?tab=pending` | A sixth row of the sell day: a sell of 2 shares at 22.50 (`New`, no mark); `New 5` on the sell group. |
 | `ib-average-row.png` | `#/ib/3?tab=pending` | A buy of the average row (2 sh at 40.00) on `2026-12-11`: `New`, marked as a possible duplicate and hand only. Upload before `ib-take-profit-rest.png`. |
 | `ib-take-profit-rest.png` (last) | `#/ib/3?tab=pending` | The take-profit read for 3 shares: it pairs with the 2 booked as `Update`; the 5-share row that waited before becomes a `New`, marked, hand only. |

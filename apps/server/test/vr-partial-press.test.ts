@@ -83,16 +83,25 @@ describe('a partial press on a day with typed fills (decisions 14 and 16, the se
     const { s } = await ladderDay()
     const [g] = await s.groups()
     s.repos.vrPendingRepo.update = async () => { throw new Error('db gone') }
-    const logged: string[] = []
+    const logged: unknown[][] = []
     const was = console.error
-    console.error = (...a: unknown[]) => { logged.push(a.map(String).join(' ')) }
+    console.error = (...a: unknown[]) => { logged.push(a) }
     try {
       const res = await s.press({ [G]: { take: g!.lines.filter((l) => l.kind === 'new').slice(0, 2).map((l) => l.left!.key) } })
       expect(res.days[0]).toMatchObject({ status: 'done', booked: 2, cleared: 3 })
     } finally {
       console.error = was
     }
-    expect(logged.join()).toContain('marks after a stamp not refreshed')
+    expect(logged).toHaveLength(1)
+    expect(logged[0]![0]).toBe('marks after a stamp not refreshed:')
+    expect(logged[0]![2]).toBeInstanceOf(Error)
+    expect((logged[0]![2] as Error).message).toBe('db gone')
     expect(await s.fills()).toHaveLength(4 + 2)
+    // the fail-safe: the remaining rows keep their stored marks, which cite a stamped fill (19.70), so they stay hand only `marked`
+    const [after] = await s.groups()
+    const news = after!.lines.filter((l) => l.kind === 'new')
+    expect(news.length).toBeGreaterThan(0)
+    expect(news.map((l) => l.left!.handOnly)).toEqual(news.map(() => 'marked'))
+    expect(news.flatMap((l) => l.left!.tags.flatMap((t) => (t.t === 'mark' ? [[t.price, t.explained ?? false]] : [])))).toEqual(news.map(() => [usd(3), false]))
   })
 })
