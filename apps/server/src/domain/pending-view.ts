@@ -1,5 +1,6 @@
 import { pairGroup, type LineKind, type PairItem, type PairNote, type PairWhy } from '@st/core/pending-pairing'
 import { sha256 } from './hash'
+import type { BucketChoice } from './pending-buckets'
 
 export type ViewStrategy = 'mr' | 'vr' | 'ib'
 export type Disabled = 'same' | 'after-today' | 'cycle-closed' | 'missing' | 'ticker-mismatch' | 'correction-stale' | 'run-closed' | 'not-last' | 'no-fill-price'
@@ -14,8 +15,8 @@ export type ViewTag =
   | { t: 'undated'; day: string; shot: number; placed: boolean }
   | { t: 'assumed'; outcome: 'filled' | 'not-filled' | 'uncertain' | 'not-placed'; type: 'loc' | 'moc' | 'limit'; kind: string; closeSays: 'at-close' | 'close-le-limit' | 'high-lt-limit' | null }
 
-/** The pending route's bucket choice lists for an MR left row, as they are today. */
-export interface MrPick { needsBucket: boolean; held: unknown[]; mergeable: unknown[]; empty: number[] }
+/** The pending route's bucket choice lists for an MR left row, as they are today; `held` and `mergeable` are 0-based bucket indexes with their prices as bigints. */
+export interface MrPick { needsBucket: boolean; held: BucketChoice[]; mergeable: BucketChoice[]; empty: number[] }
 
 export interface ViewSide {
   /** `L<rowId>` | `C<correctionId>` | `A<bookIndex>` | `R<fillId>` */

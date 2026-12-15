@@ -93,7 +93,7 @@ describe('groupVersion', () => {
     const plain = group([line(side('L1'))])
     const choosy = group([
       line(side('L1', {
-        pick: { needsBucket: true, held: [{ idx: 1 }], mergeable: [], empty: [2] },
+        pick: { needsBucket: true, held: [{ index: 1, shares: 3, buyPrice: 100_000n, boughtOn: '2026-11-02', target: null, stop: null, matchesOrder: true }], mergeable: [], empty: [2] },
         tags: [{ t: 'needs-bucket' }, { t: 'matches-order' }, { t: 'merge-hint' }],
       })),
     ])

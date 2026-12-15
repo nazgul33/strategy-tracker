@@ -1,12 +1,10 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
-import { DomainError, type RunState } from '@st/core'
-import { ageState } from '@st/strategies'
-import { confirmPendingFill, rejectPendingFill } from '../../domain/booking'
+import { DomainError } from '@st/core'
+import { confirmPendingFill, rejectPendingFill, type BookingDeps } from '../../domain/booking'
 import { editPendingFill } from '../../domain/pending-edit'
-import { evidenceOf } from '../../domain/order-type'
-import { emptyChoices, heldChoices, mergeableChoices } from '../../domain/pending-buckets'
-import { readPendingBuckets } from '../../domain/pending-flags'
+import { mrPendingView } from '../../domain/mr-pending-view'
+import { loadStateOrNull, pendingPicks } from '../../domain/pending-picks'
 import { isEditedRead } from '../../domain/vision-records'
 import type { CaptureReadRow } from '../../domain/vision-records-types'
 import { fillBookingDeps } from '../booking-deps'
@@ -29,16 +27,6 @@ function detectedDto(read: CaptureReadRow | undefined) {
   }
 }
 
-// A run whose state cannot be read is listed with no bucket hint, like a run that is gone.
-async function loadStateOrNull(deps: HttpDeps, runId: number): Promise<RunState | null> {
-  try {
-    return await deps.repos.bucketRepo.loadState(runId)
-  } catch (e) {
-    console.error('pending bucket state failed:', { runId }, String(e))
-    return null
-  }
-}
-
 export function pendingRouter(deps: HttpDeps): Hono {
   const r = new Hono()
   r.get('/pending', async (c) => {
@@ -49,17 +37,15 @@ export function pendingRouter(deps: HttpDeps): Hono {
     const perRun = new Map(await Promise.all(
       [...new Set<number>(rows.map((p) => p.runId))].map(async (runId) => {
         const run = await deps.repos.runRepo.get(runId)
-        const state = run ? await loadStateOrNull(deps, runId) : null
-        const flagRows = rows.filter((p) => p.runId === runId).map((p) => ({ id: p.id, side: p.side, shares: p.shares, price: p.price, filledOn: p.filledOn, evidence: evidenceOf(reads.get(p.id)) }))
-        const read = state
-          ? await readPendingBuckets(deps.repos, runId, flagRows, today, state)
-          : { needing: new Set<number>(), orders: null }
-        return [runId, { costPpm: run?.costPpm ?? deps.defaultSettings.defaultCostPpm, runClosed: run?.status === 'closed', state, ...read }] as const
+        const state = run ? await loadStateOrNull(deps.repos, runId) : null
+        const picks = await pendingPicks(deps.repos, runId, rows.filter((p) => p.runId === runId).map((p) => ({ ...p, read: reads.get(p.id) })), today, state)
+        return [runId, { costPpm: run?.costPpm ?? deps.defaultSettings.defaultCostPpm, runClosed: run?.status === 'closed', picks }] as const
       }),
     ))
     return c.json(jsonBig(rows.map((p) => {
       const read = reads.get(p.id)
-      const { costPpm, runClosed, state, needing, orders } = perRun.get(p.runId)!
+      const { costPpm, runClosed, picks } = perRun.get(p.runId)!
+      const pick = picks.get(p.id)!
       return {
         ...p,
         hasImage: p.captureId != null && withImage.has(p.captureId),
@@ -69,14 +55,20 @@ export function pendingRouter(deps: HttpDeps): Hono {
         costPpm,
         // a closed run's rows can be rejected, not confirmed
         runClosed,
-        heldBuckets: state ? heldChoices(state, orders, { side: p.side, runId: p.runId, filledOn: p.filledOn, shares: p.shares, price: p.price, evidence: evidenceOf(read) }) : [],
+        heldBuckets: pick.held,
         // judged on the state aged to today, the page's reading
-        mergeableBuckets: state ? mergeableChoices(ageState(state, today)) : [],
-        emptyBuckets: state ? emptyChoices(state) : [],
-        needsBucket: needing.has(p.id),
+        mergeableBuckets: pick.mergeable,
+        emptyBuckets: pick.empty,
+        needsBucket: pick.needsBucket,
         today,
       }
     })))
+  })
+  r.get('/pending/view', async (c) => {
+    const raw = c.req.query('runId')
+    const runId = raw === undefined ? undefined : parseId(raw)
+    if (runId === null) return c.json({ error: 'not-found' }, 404)
+    return c.json(jsonBig(await mrPendingView({ repos: deps.repos, today: deps.today() as BookingDeps['today'], defaultCostPpm: deps.defaultSettings.defaultCostPpm }, runId)))
   })
   r.put('/pending/:id', async (c) => {
     const id = parseId(c.req.param('id'))

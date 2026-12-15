@@ -2,7 +2,6 @@
 // `apps/server/src/domain/pending-view.ts` and `apps/server/src/domain/pending-press.ts` with every bigint (a price in myriadths)
 // as a decimal string, as the rest of the web's wire types write it.
 import type { LineKind } from '@st/core/pending-pairing';
-import type { HeldBucketDto } from '../../api.pending.types';
 
 export type { LineKind };
 export type SideWire = 'buy' | 'sell';
@@ -21,8 +20,19 @@ export type ViewTagWire =
   | { t: 'undated'; day: string; shot: number; placed: boolean }
   | { t: 'assumed'; outcome: 'filled' | 'not-filled' | 'uncertain' | 'not-placed'; type: 'loc' | 'moc' | 'limit'; kind: string; closeSays: 'at-close' | 'close-le-limit' | 'high-lt-limit' | null };
 
+/** One bucket of an MR row's choices (the server's `BucketChoice`): `index` is the 0-based bucket index, the web shows it plus one; prices in myriadths as strings. */
+export interface BucketChoiceWire {
+  index: number;
+  shares: number;
+  buyPrice: string;
+  boughtOn: string;
+  target: string | null;
+  stop: string | null;
+  matchesOrder: boolean;
+}
+
 /** An MR left row's bucket choices, as the pending route lists them. */
-export interface MrPickWire { needsBucket: boolean; held: HeldBucketDto[]; mergeable: HeldBucketDto[]; empty: number[] }
+export interface MrPickWire { needsBucket: boolean; held: BucketChoiceWire[]; mergeable: BucketChoiceWire[]; empty: number[] }
 
 export interface ViewSideWire {
   /** `L<rowId>` | `C<correctionId>` | `A<bookIndex>` | `R<fillId>` */
@@ -40,6 +50,7 @@ export interface ViewSideWire {
   shot: number | null;
   badge: 'assumed' | null;
   source: 'screenshot' | 'typed' | 'assumed' | null;
+  /** An MR booked fill's bucket, 0-based as stored; the web shows it plus one. */
   bucket: number | null;
   captureId: number | null;
   hasImage: boolean;

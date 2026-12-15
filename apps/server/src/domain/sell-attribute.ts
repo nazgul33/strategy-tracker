@@ -7,6 +7,7 @@ export interface SellInput extends SellFillKey { bucketIdx?: number | null; evid
 const bucketsOf = (ps: Pair[]): Set<number> => new Set(ps.map((p) => p.order.bucketIdx))
 const keep = (ps: Pair[], test: (p: Pair) => boolean): Pair[] => { const kept = ps.filter(test); return kept.length ? kept : ps }
 function nearest(ps: Pair[], metric: (p: Pair) => bigint): Pair[] {
+  if (ps.length === 0) return ps
   const best = ps.reduce((m, p) => { const d = metric(p); return d < m ? d : m }, metric(ps[0]!))
   return ps.filter((p) => metric(p) === best)
 }
