@@ -67,6 +67,10 @@ describe('the pending demo serve script', () => {
     expect(lines[0]).toContain('VR (DEMOV)')
     expect(lines[2]).toContain('IB (DEMOK)')
     expect(lines[4]).toContain('MR (DEMOM)')
+    const last = lines.filter((l) => l.includes('[upload last'))
+    expect(last.length).toBe(2)
+    expect(last.some((l) => l.includes('ib-take-profit-rest.png'))).toBe(true)
+    expect(last.some((l) => l.includes('mr-grown-order.png'))).toBe(true)
     expect(() => pictureLines('http://x', ['nope.png'])).toThrow(/no note/)
   })
 

@@ -70,7 +70,7 @@ export function pictureLines(base: string, files: readonly string[]): string[] {
   return files.map((f) => {
     const note = UPLOAD_NOTES[f]
     if (!note) throw new Error(`no note for the upload picture ${f}`)
-    return `  ${`${STORY_LABEL[note.story]} (${STORY_TICKER[note.story]})`.padEnd(14)}${base}/demo-uploads/${f}\n${' '.repeat(16)}adds ${note.adds}`
+    return `  ${`${STORY_LABEL[note.story]} (${STORY_TICKER[note.story]})`.padEnd(14)}${base}/demo-uploads/${f}\n${' '.repeat(16)}adds ${note.adds}${note.last ? ' [upload last: it changes the rows of the story]' : ''}`
   })
 }
 

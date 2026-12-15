@@ -112,7 +112,7 @@ async function main(): Promise<void> {
     console.log('')
     for (const m of made) console.log(`  ${m.label.padEnd(8)} ${m.ticker.padEnd(6)} run #${m.id}  ${m.look}`)
     console.log(`\n${checkCount()} checks passed; database ${dbName} is left in place`)
-    console.log(`the data are right until ${staysRightUntil(orderDay)}: its days are the trading days before the order day ${orderDay}, and a server's uploads of the sample pictures land on the days before the order day of the moment it runs`)
+    console.log(`the data are right until ${staysRightUntil(orderDay)}: its days are the trading days before the order day ${orderDay}, and the serve script puts the sample pictures on days of the seed's own (P(3) and P(4) for VR and MR, P(3) for IB), whatever the day it runs`)
   } finally {
     vision.stop()
   }

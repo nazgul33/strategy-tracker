@@ -15,15 +15,15 @@ import type { VisionFill } from './e2e-ctx'
 export interface UploadDays { vrBuyDay: string; vrSellDay: string; ibRowsDay: string; mrDay: string; tickers: { vr: string; ib: string; mr: string } }
 
 /** What each upload file is for: the story it adds to and what its rows are in the view. */
-export interface UploadNote { story: Story; adds: string }
+export interface UploadNote { story: Story; adds: string; last?: true }
 
 export const UPLOAD_NOTES: Record<string, UploadNote> = {
   'vr-next-shot.png': { story: 'vr', adds: 'rungs 3 to 5 again (dropped: already waiting or booked) and rung 31 of the buy day (one new row, 3 shares, tickable)' },
   'vr-late-sell.png': { story: 'vr', adds: 'a sixth row of the sell day, a sell of 2 shares at 22.50 (new)' },
-  'ib-take-profit-rest.png': { story: 'ib', adds: 'the take-profit read for 3 shares on the screenshot day: it pairs with the 2 booked as an update, and the 5-share row the day waited with before becomes a new row (marked: hand only)' },
+  'ib-take-profit-rest.png': { story: 'ib', adds: 'the take-profit read for 3 shares on the screenshot day: it pairs with the 2 booked as an update, and the 5-share row the day waited with before becomes a new row (marked: hand only)', last: true },
   'ib-average-row.png': { story: 'ib', adds: 'a buy of the average row on the screenshot day (new; marked as a possible duplicate by the typed fill of the day, so hand only)' },
   'mr-new-row.png': { story: 'mr', adds: 'a buy of 6 shares at 44.00 on the buy day (new: the picker offers the held buckets and the empty ones)' },
-  'mr-grown-order.png': { story: 'mr', adds: 'the 46.00 order read again at 4 shares: a correction that pairs with the fill booked with 3 (update), the older correction of 5 shares turns greyed unpaired (dismiss it)' },
+  'mr-grown-order.png': { story: 'mr', adds: 'the 46.00 order read again at 4 shares: a correction that pairs with the fill booked with 3 (update), the older correction of 5 shares turns greyed unpaired (dismiss it)', last: true },
 }
 
 /** The orders of DEMOK's screenshot day the IB uploads read (the seed's engine makes them; the seed checks them against the day's stored orders). */
