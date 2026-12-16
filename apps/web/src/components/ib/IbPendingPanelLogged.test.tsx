@@ -7,7 +7,8 @@ import type { IbLastSettleDto } from '../../api.ib.settle.types';
 import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { IB_DAY_FILLED, IB_SETTLE_RESULT, ibAssumedDetail } from '../../testing/ibAssumed';
-import { CONFIRM_ALL_QUIET, IB_PENDING_BY_LABEL } from '../../testing/ibPending';
+import { IB_PENDING_BY_LABEL, ibTab, ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
+import { dayResult } from '../../testing/pendingReviewPage';
 import { settingsModalHarness } from '../../testing/ibSettingsModal';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
@@ -40,13 +41,7 @@ const NOT_DELIVERED = { resent: true, delivered: false };
 const post = { method: 'POST' as const, url: '/api/ib/runs/5/assumed', status: 200, json: IB_SETTLE_RESULT as unknown };
 const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], ...NOT_DELIVERED } as unknown };
 const del = { method: 'DELETE' as const, url: '/api/ib/runs/5/settles/12', status: 200, json: { days: ['2026-12-06'], fills: 1, ...NOT_DELIVERED } as unknown };
-const confirm = { method: 'POST' as const, url: '/confirm', status: 201, json: { fillId: 50, ...NOT_DELIVERED } as unknown };
-const confirmAll = {
-  method: 'POST' as const,
-  url: '/pending/confirm-all',
-  status: 200,
-  json: { confirmed: 1, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, ...CONFIRM_ALL_QUIET, ...NOT_DELIVERED } as unknown,
-};
+const pressed = (delivered: boolean) => ({ days: [dayResult('2026-12-07', ['2026-12-07'], 'done', { booked: 1 })], ask: null, resent: true, delivered });
 
 describe('IbPendingPanel when the orders were logged but not delivered', () => {
   let container: HTMLDivElement;
@@ -59,11 +54,18 @@ describe('IbPendingPanel when the orders were logged but not delivered', () => {
   };
   const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const lines = (id: string) => [...(byId(id)?.querySelectorAll('p') ?? [])].map((p) => p.textContent);
+  const confirmChecked = async () => {
+    await h.clickId('ibReviewConfirm');
+    await h.clickId('confirmCheckedGo');
+    await h.settle();
+  };
 
   beforeEach(() => {
     localStorage.removeItem('st-lang');
     post.json = { ...IB_SETTLE_RESULT, ...NOT_DELIVERED };
-    installFetchStub([put, del, confirmAll, confirm, post, { url: '/pending', json: [IB_PENDING_BY_LABEL['as-expected']] }]);
+    resetIbTab();
+    setIbTab([IB_DAY_FILLED], [IB_PENDING_BY_LABEL['as-expected']]);
+    installFetchStub([put, del, post, ...ibTabRoutes]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -76,7 +78,7 @@ describe('IbPendingPanel when the orders were logged but not delivered', () => {
     localStorage.removeItem('st-lang');
   });
 
-  it('a settle, an Edit and book, an Undo, a confirm and a confirm-all answered resent and not delivered show ib.assumed.resultLogged', async () => {
+  it('a settle, an Edit and book, an Undo and a press of "Confirm checked" answered resent and not delivered show ib.assumed.resultLogged', async () => {
     await mount();
     await h.clickId('ibFilledAsAssumed');
     await act(async () => h.button('Confirm', document.querySelector('[role="dialog"]')!).click());
@@ -92,19 +94,16 @@ describe('IbPendingPanel when the orders were logged but not delivered', () => {
     await h.clickId('ibSettleUndoConfirm');
     expect(lines('ibUndoDone')).toEqual(['The settle was undone.', LOGGED]);
 
-    await h.clickId('ibPendingConfirm-41');
+    ibTab.press.answers = [pressed(false)];
+    await confirmChecked();
     expect(byId('ibPendingResent')!.textContent).toBe(LOGGED);
-
-    await h.clickId('ibPendingConfirmAll');
-    expect(lines('ibConfirmAllSummary')).toContain(LOGGED);
   });
 
   it('a delivered answer still shows ib.assumed.resultResent', async () => {
-    confirm.json = { fillId: 50, resent: true, delivered: true };
     await mount();
-    await h.clickId('ibPendingConfirm-41');
+    ibTab.press.answers = [pressed(true)];
+    await confirmChecked();
     expect(byId('ibPendingResent')!.textContent).toBe(SENT);
-    confirm.json = { fillId: 50, ...NOT_DELIVERED };
   });
 });
 

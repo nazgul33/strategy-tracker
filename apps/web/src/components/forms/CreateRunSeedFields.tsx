@@ -1,5 +1,6 @@
 // The optional opening positions of the "New run" dialog: the cash and one row per position.
 import { useT } from '../../i18n';
+import { limitDecimals } from '../../usd';
 import { Button, Field, Input } from '../ui';
 
 export interface SeedRow {
@@ -30,7 +31,7 @@ export function CreateRunSeedFields({
       </summary>
       <div className="mt-3 space-y-3">
         <Field label={t('seedCash')}>
-          <Input value={cash} onChange={(e) => onCash(e.target.value)} inputMode="decimal" className="w-40" />
+          <Input value={cash} onChange={(e) => onCash(limitDecimals(e.target.value, cash))} inputMode="decimal" className="w-40" />
         </Field>
         {rows.map((r, i) => (
           <div key={i} className="flex items-center gap-2">
@@ -48,7 +49,7 @@ export function CreateRunSeedFields({
               inputMode="decimal"
               placeholder={t('seedBuyPrice')}
               value={r.buyPrice}
-              onChange={(e) => setRow(i, { buyPrice: e.target.value })}
+              onChange={(e) => setRow(i, { buyPrice: limitDecimals(e.target.value, r.buyPrice) })}
             />
             <Input
               aria-label={t('seedFilledOn')}

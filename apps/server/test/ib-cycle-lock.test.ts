@@ -3,7 +3,6 @@ import { defaultIbSettings, type IbSettings } from '@st/strategies/infinite-buyi
 import { addIbFill, deleteIbFill } from '../src/domain/ib/booking'
 import { ensureCycle } from '../src/domain/ib/cycles'
 import { confirmIbPending } from '../src/domain/ib/pending'
-import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { listIbPendingDays } from '../src/domain/ib/pending-list'
 import { loadIbDetail, updateIbSettings } from '../src/domain/ib/runs'
 import { makeFakes } from './http-fakes'
@@ -11,6 +10,7 @@ import { acceptEnd } from './ib-accept-end'
 import { ibRunInput } from './ib-day-fixture'
 import { detail, post as postCorrection } from './ib-corrections-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
+import { L, pressTools } from './ib-confirm-checked-fixture'
 import { codeOf, confirmSetup, seenOf } from './ib-pending-confirm-fixture'
 import { A_START } from './ib-assumed-fixture'
 import { nyNow } from './ny-now-fixture'
@@ -201,7 +201,7 @@ describe('the sale that ended cycle 1', () => {
 })
 
 describe('a waiting row dated in an ended cycle', () => {
-  test('is listed cycleClosed: true; "Confirm all" leaves it in skippedClosedCycle', async () => {
+  test('is listed cycleClosed: true, and a tick on it makes the press day stale', async () => {
     const t = await confirmSetup()
     await t.fill('buy', 10, 300_000n, A_START)
     await t.fill('sell', 10, 320_000n, '2026-12-02')
@@ -212,9 +212,12 @@ describe('a waiting row dated in an ended cycle', () => {
     const listed = await listIbPendingDays(t.run, t.deps)
     expect(listed.map((r) => [r.id, r.cycleClosed])).toEqual([[old, true], [fresh, false]])
 
-    const result = await confirmAllIbPending(t.run, t.deps)
-    expect(result).toMatchObject({ skippedClosedCycle: 1, refused: [], cycleEnds: null, cycleEndBlocked: null, skippedSettledByHand: 0 })
-    expect((await t.f.repos.ibPendingRepo.get(t.runId, old))!.status).toBe('pending')
+    const p = pressTools(t)
+    const [g] = (await p.groups()).filter((x) => x.day === '2026-12-02')
+    expect(g!.lines.find((l) => l.left?.key === L(old))!.left!.disabled).toBe('cycle-closed')
+    const res = await p.press({ '2026-12-02': { take: [L(old)] } })
+    expect(res.days.find((d) => d.day === '2026-12-02')).toMatchObject({ status: 'stale', refused: [{ key: L(old), error: 'pending-view-changed' }] })
+    expect(await p.status(old)).toBe('pending')
   })
 
   test('a latest cycle that has ended, with the next one not opened yet, lists a row dated in it cycleClosed', async () => {
@@ -234,7 +237,7 @@ describe('a waiting row dated in an ended cycle', () => {
     expect((await listIbPendingDays(t.run, t.deps)).map((r) => [r.id, r.cycleClosed])).toEqual([[id, false]])
   })
 
-  test('a row dated before the run began is in no cycle: not cycleClosed, left by "Confirm all" as a label skip, and its confirm answers ib-before-start', async () => {
+  test('a row dated before the run began is in no cycle: not cycleClosed, and its confirm answers ib-before-start', async () => {
     const t = await confirmSetup()
     await t.fill('buy', 10, 300_000n, A_START)
     await t.fill('sell', 10, 320_000n, '2026-12-02')
@@ -243,7 +246,6 @@ describe('a waiting row dated in an ended cycle', () => {
     const early = await t.pending({ filledOn: '2026-11-30', shares: 1, price: 310_000n })
     expect((await listIbPendingDays(t.run, t.deps)).map((r) => [r.id, r.cycleClosed])).toEqual([[early, false]])
 
-    expect(await confirmAllIbPending(t.run, t.deps)).toMatchObject({ confirmed: 0, skippedLabel: 1, skippedClosedCycle: 0 })
     expect(await codeOf(confirmIbPending(t.run, early, t.deps, await seenOf(t, early)))).toBe('ib-before-start')
     expect((await t.f.repos.ibPendingRepo.get(t.runId, early))!.status).toBe('pending')
   })

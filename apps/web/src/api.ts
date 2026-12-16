@@ -5,9 +5,10 @@ import { ApiError, call, LOGIN_URL, type Http } from './api.call';
 import { getToken } from './api.session';
 import type { CaptureEventDto, UploadTarget } from './api.captures.types';
 import type { NoticePageDto } from './api.notices';
+import type { PendingEditInput } from './api.pending.types';
+import type { MrViewAnswerWire, PressBodyWire, PressResultWire } from './api.pendingview.types';
 import { simConfigBody } from './api.sim';
 import type {
-  CorrectionDto,
   CreateRunInput,
   FillDto,
   ManualFillInput,
@@ -15,8 +16,6 @@ import type {
   MoveFillsResult,
   NotificationDto,
   OrderDto,
-  PendingFillDto,
-  PendingOverrides,
   PriceHistoryDto,
   RunDetailDto,
   RunDto,
@@ -81,10 +80,13 @@ export interface Api {
    * 404 `no-run`, 422 domain error kind. */
   recalcRun(runId: number): Promise<{ ok: true; deltaCents: number; fillCount: number }>;
   triggerMorning(): Promise<string>;
-  listPending(): Promise<PendingFillDto[]>;
-  /** `keepImage` archives the screenshot as evidence; it is sent only when true. */
-  confirmPending(id: number, overrides?: PendingOverrides, keepImage?: boolean): Promise<void>;
   rejectPending(id: number, keepImage?: boolean): Promise<void>;
+  /** The pending review of every MR run with a waiting row or an open correction, group by group; `runId` keeps one run. */
+  pendingView(runId?: number): Promise<MrViewAnswerWire>;
+  /** The press of "Confirm checked" for one MR run: 404 `not found`, 422 `invalid-body`, 409 `run-closed`; a refused or stale day is inside the 200. */
+  confirmChecked(runId: number, body: PressBodyWire): Promise<PressResultWire>;
+  /** Stores an edit of a waiting row (204): 404 `not-found`, 409 `not-pending` | `run-closed`, 422 `invalid-*`. */
+  updatePending(id: number, input: PendingEditInput): Promise<void>;
   /** The strategy's kept screenshots with the fills decided from them, newest first (one route for mr, ib and vr). */
   listVisionReviews(strategy: VisionStrategy): Promise<VisionReviewEntryDto[]>;
   /** The accuracy summary of a strategy's reads made in the last 7, 30 or 90 days or ever (the server counts back from its own clock). */
@@ -101,9 +103,6 @@ export interface Api {
   maskVisionImage(captureId: number, rects: MaskRectDto[]): Promise<void>;
   /** `<img src>` for a stored screenshot. Raw bytes, so it never goes through `call()`. */
   captureImageUrl(captureId: number): string;
-  listCorrections(): Promise<CorrectionDto[]>;
-  /** 200 `{ok:true,deltaCents}`; 404 `correction-not-found`, 409 `correction-not-open` | `correction-stale`. */
-  applyCorrection(id: number): Promise<void>;
   dismissCorrection(id: number): Promise<void>;
   getSettings(): Promise<SettingsDto>;
   /**
@@ -205,14 +204,11 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
     moveFills: (runId, body) => send<MoveFillsResult>('POST', `/api/runs/${runId}/fills/move`, body),
     recalcRun: (runId) => send<{ ok: true; deltaCents: number; fillCount: number }>('POST', `/api/runs/${runId}/recalc`),
     triggerMorning: () => send<{ result: string }>('POST', '/api/trigger/morning').then((r) => r.result),
-    listPending: () => get<PendingFillDto[]>('/api/pending'),
-    confirmPending: (id, overrides, keepImage) =>
-      send<{ ok: true }>('POST', `/api/pending/${id}/confirm`, {
-        ...(overrides ? { overrides } : {}),
-        ...(keepImage ? { keepImage: true } : {}),
-      }).then(() => undefined),
     rejectPending: (id, keepImage) =>
       send<{ ok: true }>('POST', `/api/pending/${id}/reject`, keepImage ? { keepImage: true } : {}).then(() => undefined),
+    pendingView: (runId) => get<MrViewAnswerWire>(runId === undefined ? '/api/pending/view' : `/api/pending/view?runId=${runId}`),
+    confirmChecked: (runId, body) => send<PressResultWire>('POST', `/api/runs/${runId}/pending/confirm-checked`, body),
+    updatePending: (id, input) => send<unknown>('PUT', `/api/pending/${id}`, input).then(() => undefined),
     listVisionReviews: (strategy) =>
       get<{ entries: VisionReviewEntryDto[] }>(`/api/vision-reviews?strategy=${strategy}`).then((r) => r.entries),
     visionSummary: (strategy, period) => get<VisionSummaryDto>(`/api/vision-reviews/summary?strategy=${strategy}&days=${period}`),
@@ -226,8 +222,6 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
     maskVisionImage: (captureId, rects) =>
       send<{ ok: true }>('POST', `/api/vision-reviews/${captureId}/mask`, { rects }).then(() => undefined),
     captureImageUrl: (captureId) => `/api/captures/${captureId}/image`,
-    listCorrections: () => get<CorrectionDto[]>('/api/corrections'),
-    applyCorrection: (id) => send<{ ok: true }>('POST', `/api/corrections/${id}/apply`).then(() => undefined),
     dismissCorrection: (id) => send<{ ok: true }>('POST', `/api/corrections/${id}/dismiss`).then(() => undefined),
     getSettings: () => get<SettingsDto>('/api/settings'),
     saveSettings: (values) => {

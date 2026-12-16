@@ -11,7 +11,7 @@ import type { UploadCloseOutcome as Outcome } from './UploadDialog';
 GlobalRegistrator.register();
 
 // react-dom/client must load AFTER GlobalRegistrator.register() — see
-// PendingTable.test.tsx.
+// MrReview.test.tsx.
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');

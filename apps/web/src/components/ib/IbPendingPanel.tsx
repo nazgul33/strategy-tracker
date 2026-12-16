@@ -1,17 +1,18 @@
-// Pending tab of an IB run: the days whose fills are assumed, what is assumed for each of their orders, and the two ways
-// to settle them, with the screenshot fills that wait for the run under the day they are dated (`IbPendingRows`). It reads the
-// run detail it is given and asks the page to re-read it after a settle or a confirm.
-import { useRef, useState, type ReactNode } from 'react';
+// Pending tab of an IB run. On top, what settles days in one step (spec D-IB8): the day the run assumes from, the day whose close is not
+// stored yet with its "Edit and book", an early take-profit, the result of the last settle with its Undo, and "Filled as assumed". Under them
+// the pending review (`IbPendingReview`): the run's assumed days and waiting screenshot fills, a group per day, ticked and written by "Confirm
+// checked". The panel reads the run detail it is given and asks the page to re-read it after a settle or a press; while one of the two parts
+// works, the other rests. A run the page reads again for a reason of its own (new settings, a pause) has the view read again too.
+import { useEffect, useRef, useState } from 'react';
 
 import { ibApi } from '../../api.ib';
 import type { IbAssumedDayDto, IbRunDetailDto, IbSettleResultDto } from '../../api.ib.types';
 import { useT } from '../../i18n';
-import { Button, EmptyNote, ErrorNote, Modal } from '../ui';
+import { Button, ErrorNote, Modal } from '../ui';
 import { IbAssumedDialog } from './IbAssumedDialog';
-import { IbAssumedDayTable } from './IbAssumedDayTable';
 import { ibWriteErrorText } from './cycleEndText';
-import { assumedDayHead, assumedFlagText, assumedThrough, countText, needsReread, settleResultTexts } from './ibAssumedText';
-import { IbPendingRows } from './IbPendingRows';
+import { assumedThrough, countText, needsReread, settleResultTexts } from './ibAssumedText';
+import { IbPendingReview } from './IbPendingReview';
 import { IbSettleUndo } from './IbSettleUndo';
 import { earlyPendingText, notCountedYetText } from './ibSeenText';
 import { resentText, type IbResent } from './ibText';
@@ -23,7 +24,7 @@ export interface IbPendingPanelProps {
   onChanged: () => void;
 }
 
-export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps) {
+export function IbPendingPanel({ runId, detail, onChanged: askPage }: IbPendingPanelProps) {
   const t = useT();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -36,10 +37,24 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
   // `busy` is the state of the render a handler was made in; this also stops a second call made before the next render.
   const settling = useRef(false);
   const { withAccept, dialog: cycleEndDialog } = useCycleEndAccept();
-  // A settle changes what the waiting rows stand against (their labels), so they are read again.
-  const [rowsKey, setRowsKey] = useState(0);
-  // A row action, Confirm all or a read of the list is running: no settle can start, as no row action can while a settle runs.
-  const [rowsBusy, setRowsBusy] = useState(false);
+  // A settle changes the assumed days and what the waiting rows stand against, so the view is read again.
+  const [viewKey, setViewKey] = useState(0);
+  // The next run the page hands down is one the panel expects: the read the page made as it opened the tab, or one the panel or its view
+  // asked for, each beside a read of the view. Any other run was read for a reason of the page's own, and the view is read again with it.
+  const expected = useRef(true);
+  const seenDetail = useRef(detail);
+  useEffect(() => {
+    if (seenDetail.current === detail) return;
+    seenDetail.current = detail;
+    if (expected.current) expected.current = false;
+    else setViewKey((k) => k + 1);
+  }, [detail]);
+  const onChanged = () => {
+    expected.current = true;
+    askPage();
+  };
+  // A press, a row action or a read of the view is running: no settle can start, as nothing of the view works while a settle runs.
+  const [viewBusy, setViewBusy] = useState(false);
   // The Undo of the newest settle runs: the same guard, both ways. `undone` is the answer of the last one (whether the orders went out).
   const [undoing, setUndoing] = useState(false);
   const [undone, setUndone] = useState<IbResent | null>(null);
@@ -49,7 +64,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
     setUndone(null);
     setUndoError(null);
   };
-  const blocked = busy || rowsBusy || undoing;
+  const blocked = busy || viewBusy || undoing;
   const settled = result ?? handResent;
   const settleResent = settled === null ? null : resentText(t, settled);
   const undoneResent = undone === null ? null : resentText(t, undone);
@@ -83,13 +98,13 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
       setResult(settled);
       setHandResent(null);
       setAsking(false);
-      setRowsKey((k) => k + 1);
+      setViewKey((k) => k + 1);
       onChanged();
     } catch (err) {
       // Anything but a refusal may have booked the days, and two refusals say the page is stale: the page re-reads, and the
       // question stays open with the error.
       if (needsReread(err)) {
-        setRowsKey((k) => k + 1);
+        setViewKey((k) => k + 1);
         onChanged();
       }
       setError(ibWriteErrorText(err, t));
@@ -98,28 +113,6 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
       setBusy(false);
     }
   };
-
-  // An assumed day: its head, its orders with what is assumed for each, and under them the screenshot fills dated that day.
-  const renderDay = (day: IbAssumedDayDto, rows: ReactNode) => (
-    <section data-testid={`ibAssumedDay-${day.date}`} className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold tabular-nums">{assumedDayHead(t, day)}</h3>
-        <Button data-testid={`ibEditAndBook-${day.date}`} disabled={blocked} onClick={() => setEditing({ day, closePending: false })}>
-          {t('ib.assumed.editAndBook')}
-        </Button>
-      </div>
-      {day.flag === null ? (
-        <IbAssumedDayTable day={day} />
-      ) : (
-        <p data-testid={`ibAssumedFlag-${day.date}`} className="text-sm text-warning">
-          {day.flag === 'misfit' && detail.plan.blocked === 'split-books'
-            ? t('ib.assumed.flag.misfitSplit')
-            : assumedFlagText(t, day.flag, earlyAssumed.find((e) => e.date === day.date))}
-        </p>
-      )}
-      {rows}
-    </section>
-  );
 
   return (
     <div data-testid="ibPendingPanel" data-run-id={runId} className="space-y-4">
@@ -175,12 +168,12 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
             setResult(null);
             setHandResent(null);
             setUndone({ resent, delivered });
-            setRowsKey((k) => k + 1);
+            setViewKey((k) => k + 1);
             onChanged();
           }}
           onFailed={(message) => {
             setUndoError(message);
-            setRowsKey((k) => k + 1);
+            setViewKey((k) => k + 1);
             onChanged();
           }}
         />
@@ -190,23 +183,20 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
           <ErrorNote message={undoError} />
         </div>
       )}
-      {days.length === 0 && earlyAssumed.length === 0 && <EmptyNote>{t('ib.assumed.empty')}</EmptyNote>}
       {through !== null && (
         <Button variant="primary" data-testid="ibFilledAsAssumed" disabled={blocked} onClick={() => ask(true)}>
           {countText(t, 'ib.assumed.filledAs', unflagged)}
         </Button>
       )}
-      <IbPendingRows
+      <IbPendingReview
         runId={runId}
-        costPpm={detail.cycle.costPpm}
-        days={days}
-        onChanged={onChanged}
-        refreshKey={rowsKey}
-        warnDays={detail.warnDays}
+        detail={detail}
+        refreshKey={viewKey}
         disabled={busy || undoing}
-        onBusyChange={setRowsBusy}
+        onBusyChange={setViewBusy}
         onAction={clearUndo}
-        renderDay={renderDay}
+        onChanged={onChanged}
+        onEditAndBook={(day) => setEditing({ day, closePending: false })}
       />
       {asking && through !== null && (
         <Modal title={countText(t, 'ib.assumed.filledAs', unflagged)} onClose={() => ask(false)} closeOnEscape={false} dismissible={!busy}>
@@ -236,7 +226,7 @@ export function IbPendingPanel({ runId, detail, onChanged }: IbPendingPanelProps
             setResult(null);
             clearUndo();
             setHandResent(outcome.resent ? outcome : null);
-            setRowsKey((k) => k + 1);
+            setViewKey((k) => k + 1);
             onChanged();
           }}
         />

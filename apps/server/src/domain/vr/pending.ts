@@ -13,7 +13,6 @@ import { VrPendingChangedError, type VrPendingPatch, type VrPendingRow, type VrR
 export type { VrPendingDeps, VrPendingView } from './pending-support'
 export { listVrRejected, restoreVrPending, type VrRejectedView } from './pending-rejected'
 export { bringBackSetAside, listSetAside, type VrSetAsideDeps, type VrSetAsideView } from './pending-set-aside'
-export { confirmAllVrPending, previewVrConfirmAll, type VrConfirmAllDeps, type VrConfirmAllPreview, type VrConfirmAllResult, type VrConfirmAllSeen } from './pending-all'
 
 async function loadPending(run: VrRunRow, id: number, deps: VrPendingDeps): Promise<VrPendingRow> {
   const row = await deps.repos.vrPendingRepo.get(run.id, id)
@@ -72,7 +71,7 @@ export function confirmVrPending(run: VrRunRow, id: number, deps: VrPendingDeps,
       const marked = (marks.get(row.id) ?? null) !== null
       if (marked !== seen.marked) throw new DomainError('vr-pending-changed')
     }
-    // The row passes the format checks of a typed fill, and the fill keeps its order price and identity: the same patch Confirm all books.
+    // The row passes the format checks of a typed fill, and the fill keeps its order price and identity: the same patch a press books.
     const patch = rowPatch(row, fresh.costPpm)
     const updated = (await loadUpdatedFills(run.id, await sameCapture(run.id, row, deps), deps.repos)).get(row.id)
     await checkNewVrFill(fresh, patch, deps, updated?.id)

@@ -1,7 +1,8 @@
 import type { RunState } from '@st/core'
 import type { BookingNotifier, OrderRow, PendingDecisionPatch, RepoSurface, SellAttribution } from '../src/domain/booking'
+import type { PendingEdit } from '../src/domain/repo-types'
 import type {
-  FillPatch, FillRow, LedgerRow, NewCapture, NewFill, NewLedgerEntry, NewOrder, NewPending, NewRun, OrderRecord, OrderStatus, PendingRow, PriceSplitRow, RunRow, RunStatus,
+  FillPatch, FillRow, InTransaction, LedgerRow, NewCapture, NewFill, NewLedgerEntry, NewOrder, NewPending, NewRun, OrderRecord, OrderStatus, PendingRow, PriceSplitRow, RunRow, RunStatus,
 } from '../src/domain/repo-types'
 import type { CaptureImageInsert } from '../src/db/repos-vision'
 import type { PendingStrategy } from '../src/domain/vision-records-types'
@@ -56,6 +57,30 @@ export function rehydrate(raw: any): RunState {
     closed: (raw.closed ?? []).map((c: any) => ({ ...c, buyPrice: BigInt(c.buyPrice), soldPrice: BigInt(c.soldPrice) })),
     ages,
   }
+}
+
+export type FakeTable = unknown[] | Map<unknown, unknown> | Set<unknown> | Record<string, unknown>
+
+/** A deep copy that keeps a `Buffer` a Buffer (`structuredClone` turns it into a `Uint8Array`); anything else it does not walk goes to `structuredClone`. */
+function cloneTable<T>(v: T): T {
+  if (Buffer.isBuffer(v)) return Buffer.from(v) as T
+  if (Array.isArray(v)) return v.map(cloneTable) as T
+  if (v instanceof Map) return new Map([...v].map(([k, x]) => [cloneTable(k), cloneTable(x)])) as T
+  if (v instanceof Set) return new Set([...v].map(cloneTable)) as T
+  if (v !== null && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, cloneTable(x)])) as T
+  return structuredClone(v)
+}
+
+/** Copies the tables now; the function it returns puts the copies back, into the very arrays, maps, sets and objects (a closure or a test may hold them). */
+export function snapshotTables(tables: readonly FakeTable[]): () => void {
+  const saved = tables.map((t) => cloneTable(t))
+  return () => tables.forEach((t, i) => {
+    const copy = saved[i]
+    if (Array.isArray(t)) { t.length = 0; t.push(...(copy as unknown[])) }
+    else if (t instanceof Map) { t.clear(); for (const [k, v] of copy as Map<unknown, unknown>) t.set(k, v) }
+    else if (t instanceof Set) { t.clear(); for (const v of copy as Set<unknown>) t.add(v) }
+    else { for (const k of Object.keys(t)) delete t[k]; Object.assign(t, copy) }
+  })
 }
 
 /** `records`: the fake vision records an intake's reads are written to (default: a fresh set, as `_stores.records`). */
@@ -137,12 +162,18 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
     insert: insertPending,
     insertMany: fakeInsertMany('mr', (p: NewPending): Promise<number> => pendingRepo.insert(p), recs), // through the object: a test that replaces insert is seen,
     async listPending() { return pending.filter((p) => p.status === 'pending') },
+    async get(id: number) { return pending.find((p) => p.id === id) ?? null },
+    async update(id: number, patch: PendingEdit): Promise<boolean> {
+      const p = pending.find((x) => x.id === id)
+      if (!p || p.status !== 'pending') return false
+      Object.assign(p, patch)
+      return true
+    },
     async hasLiveForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'pending') },
     async hasConfirmedForCapture(captureId: number) { return pending.some((p) => p.captureId === captureId && p.status === 'confirmed') },
     async decide(id: number, status: 'confirmed' | 'rejected', edited?: PendingDecisionPatch, record?: DecisionRecord): Promise<boolean> {
       const p = pending.find((x) => x.id === id)
-      if (!p) throw new Error('not found')
-      if (p.status !== 'pending') throw new Error('not pending')
+      if (!p || p.status !== 'pending') return false
       await flipWithRecord(p, status, edited, record, recs, captureImages)
       return true
     },
@@ -179,6 +210,8 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
       return r ? { mime: r.mime, bytes: r.bytes } : null
     },
     async isKept(captureId: number) { return captureImages.some((x) => x.captureId === captureId && x.keep) },
+    async existingIds(ids: number[]) { return new Set(captureImages.filter((x) => ids.includes(x.captureId)).map((x) => x.captureId)) },
+    async keptIds(ids: number[]) { return new Set(captureImages.filter((x) => x.keep && ids.includes(x.captureId)).map((x) => x.captureId)) },
     async isSample(captureId: number) { return sampleMarked.has(captureId) },
     async setKeep(captureId: number) { const r = captureImages.find((x) => x.captureId === captureId); if (r) r.keep = true },
     async deleteFor(captureId: number) {
@@ -202,12 +235,28 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
   const settings: Record<string, string> = {}
   const priceSplitRepo = { async listForTicker(ticker: string) { return priceSplits.filter((r) => r.ticker === ticker.toUpperCase()) } }
   const settingsRepo = { async getAll() { return { ...settings } } }
+  const repos = {
+    runSplitRepo: runSplits.runSplitRepo, priceSplitRepo, splitCalendarRepo: cal.splitCalendarRepo, settingsRepo,
+    runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: corrections.repo, captureRepo, ledgerRepo, captureImageRepo, captureReadRepo: recs.captureReadRepo,
+    notificationRepo: { async insert(_n: unknown) {} },
+  } satisfies RepoSurface
+  // The real one is a database transaction: a copy of every table before `fn`, put back in place when `fn` throws. Ids already handed out stay used, as auto-increments do.
+  const tables: FakeTable[] = [
+    runs, orders, fills, pending, captures, ledger, captureImages, sampleMarked, settings, priceSplits,
+    corrections.store, runSplits.answers, runSplits.asks, cal.rows, recs.calls, recs.reads, recs.decisions, recs.captureRuns,
+  ]
+  const inTransaction: InTransaction = async (fn) => {
+    const restore = snapshotTables(tables)
+    try {
+      return await fn(repos)
+    } catch (e) {
+      restore()
+      throw e
+    }
+  }
   return {
-    repos: {
-      runSplitRepo: runSplits.runSplitRepo, priceSplitRepo, splitCalendarRepo: cal.splitCalendarRepo, settingsRepo,
-      runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: corrections.repo, captureRepo, ledgerRepo, captureImageRepo, captureReadRepo: recs.captureReadRepo,
-      notificationRepo: { async insert(_n: unknown) {} },
-    } satisfies RepoSurface,
+    repos,
+    inTransaction,
     _stores: { runSplits, cal, priceSplits, settings, runs, orders, fills, pending, captures, ledger, corrections: corrections.store, captureImages, sampleMarked, records: recs },
   }
 }

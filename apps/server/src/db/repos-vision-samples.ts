@@ -1,10 +1,10 @@
 import { and, asc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { DbOrTx } from './db-type'
 import type { MarkedCapture, VisionSampleRepo } from '../domain/vision-samples'
 
 /** The repository of test samples: marking a kept screenshot (and the reads whose values are expected), unmarking it, listing the marked ones and replacing a stored image with its masked bytes. */
-export function getVisionSampleRepos(db: Db) {
+export function getVisionSampleRepos(db: DbOrTx) {
   const visionSampleRepo: VisionSampleRepo = {
     async imageOf(captureId) {
       const rows = await db.select({ visionCallId: s.captures.visionCallId, marked: s.captures.sampleMarkedAt }).from(s.captureImages)

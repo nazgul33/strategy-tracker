@@ -4,6 +4,7 @@ import { loadIbDetail } from '../src/domain/ib/runs'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS } from './ib-assumed-fixture'
 import { WED_AM, assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
+import { press } from './ib-press-http-fixture'
 import { nyNow } from './ny-now-fixture'
 
 const CHATS = ['42', '43']
@@ -139,7 +140,7 @@ describe('a settings save "now" and a reference press', () => {
   })
 })
 
-describe('confirm and confirm-all answer delivered beside resent', () => {
+describe('confirm and confirm-checked answer delivered beside resent', () => {
   test('confirm: delivered true when the chat got the replacing orders; resent true, delivered false when no chat did; both false when nothing changed', async () => {
     const t = flakySend()
     const s = await threeDays({ allowedChatIds: CHATS, send: t.send })
@@ -169,24 +170,23 @@ describe('confirm and confirm-all answer delivered beside resent', () => {
     expect(none.body).toMatchObject({ resent: false, delivered: false })
   })
 
-  test('confirm-all: delivered true beside resent true; nothing booked answers both false', async () => {
-    const s = await threeDays({ allowedChatIds: CHATS })
+  test('confirm-checked: delivered true beside resent true; nothing booked answers both false', async () => {
+    const s = press(await threeDays({ allowedChatIds: CHATS }))
     await sentOrders(s)
-    const all = `/api/ib/runs/${s.runId}/pending/confirm-all`
-    expect((await s.req('POST', all)).body).toMatchObject({ confirmed: 0, resent: false, delivered: false })
+    expect((await s.req('POST', s.url, { groups: [] })).body).toMatchObject({ days: [], resent: false, delivered: false })
     await s.pending({ shares: 12, price: 299_000n, orderPrice: 314_000n })
-    expect((await s.req('POST', all)).body).toMatchObject({ confirmed: 1, resent: true, delivered: true })
+    expect((await s.postAll()).body).toMatchObject({ days: [{ booked: 1 }], resent: true, delivered: true })
   })
 
-  test('confirm-all with every chat failing: resent true, delivered false', async () => {
+  test('confirm-checked with every chat failing: resent true, delivered false', async () => {
     const t = flakySend()
-    const s = await threeDays({ allowedChatIds: CHATS, send: t.send })
+    const s = press(await threeDays({ allowedChatIds: CHATS, send: t.send }))
     await sentOrders(s)
     t.down.on = true
     await s.pending({ shares: 12, price: 299_000n, orderPrice: 314_000n })
     const errors = quiet()
     try {
-      expect((await s.req('POST', `/api/ib/runs/${s.runId}/pending/confirm-all`)).body).toMatchObject({ confirmed: 1, resent: true, delivered: false })
+      expect((await s.postAll()).body).toMatchObject({ days: [{ booked: 1 }], resent: true, delivered: false })
     } finally {
       errors.mockRestore()
     }

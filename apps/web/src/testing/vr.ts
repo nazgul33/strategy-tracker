@@ -163,6 +163,7 @@ export const SETTINGS_ROUTE: Route = {
 
 // Sub-resources first, run details next, the bare list last: the stub matches by substring.
 export const VR_APP_ROUTES: Route[] = [
+  { url: '/pending/view', json: { today: '2026-12-09', groups: [] } },
   { url: '/pending', json: [] },
   { url: '/cycles', json: [] },
   { url: '/fills', json: [] },

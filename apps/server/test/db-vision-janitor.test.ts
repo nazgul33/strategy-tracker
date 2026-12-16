@@ -292,7 +292,7 @@ describeIf('vision janitor (db): the one image rule over every image, records ne
     const on = <T extends { record: { decision: { readId: number } | null } }>(d: T, n: number): T => ({ ...d, record: { ...d.record, decision: { ...d.record.decision!, readId: reads[n]! } } })
     await repos.ibPendingRepo.confirm(runId, a, ibFill(runId), on(decide(runId, a, captureId, true), 0))
     await repos.ibPendingRepo.reject(runId, b, on(decideReject(runId, b, captureId), 1))
-    await repos.ibPendingRepo.confirmMany(runId, [{ id: c, fill: ibFill(runId), decision: on(decide(runId, c, captureId), 2).record.decision }])
+    await repos.ibPendingRepo.writeDay(runId, { deleteIds: [], confirm: [{ id: c, fill: ibFill(runId), record: on(decide(runId, c, captureId), 2).record }], clear: [] })
     const swept: number[] = await repos.captureImageRepo.sweepOrphans(TODAY)
     expect(swept).not.toContain(captureId)
     expect(await repos.captureImageRepo.isKept(captureId)).toBe(true)

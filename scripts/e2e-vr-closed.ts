@@ -1,9 +1,9 @@
 /**
  * Two more VR screenshot stories, on a run of their own (VRCR, no cycle: no morning runs while it lives):
- *   Confirm all with its preview: the preview lists the rows to book and the fill to replace; a press that carries a list
- *   that is not the preview's is refused 409 `vr-pending-changed` and writes nothing; the press with the preview's ids books
- *   the two rows, replaces the typed fill of the same day and side and keeps the fill of another day
- *   a closed run is a record: once VRCR is closed a fill, a cash movement, the settings, an edit, a confirm and a Confirm all
+ *   Confirm checked on the view: the view lists the two rows and every fill of the day and side, the typed 10 sh of today
+ *   included; a press that ticks a row the view does not show finds the day stale and writes nothing; the press that ticks
+ *   the two rows and the typed fill books the two rows, deletes the typed fill and leaves the fill of another day
+ *   a closed run is a record: once VRCR is closed a fill, a cash movement, the settings, an edit, a confirm and a Confirm checked
  *   answer 409 `run-closed` and change nothing; rejecting a waiting row stays allowed; a screenshot pinned to the run is
  *   refused with one `run-closed` event and the fake vision endpoint is not asked
  */
@@ -31,7 +31,7 @@ export async function checkVrClosedRun(c: E2eCtx, today: string): Promise<void> 
   await typed(10, '180.00', today)
   await typed(3, '170.00', prev)
 
-  // ---- Confirm all: the preview, a press that is not the preview's, the press ----
+  // ---- Confirm checked: the view, a press that ticks a row the view does not show, the press ----
   const events = await upload([
     { side: 'buy', ticker: 'VRCR', shares: 6, price: '179.00', date: today },
     { side: 'buy', ticker: 'VRCR', shares: 4, price: '181.00', date: today },
@@ -39,17 +39,22 @@ export async function checkVrClosedRun(c: E2eCtx, today: string): Promise<void> 
   c.ok(events.length === 1 && events[0].type === 'vr-outcome' && events[0].outcome.waiting === 2 && events[0].outcome.dropped === 0, `the screenshot of two buys leaves both waiting: ${JSON.stringify(events)}`)
   const rows = await pendingOf()
   const typedToday = (await fillsOf()).find((f) => f.shares === 10)
-  const previewRes = await call('GET', `/vr/runs/${id}/pending/confirm-all`)
-  const preview = (await jsonOf(previewRes)) as { book: { id: number }[]; replace: { id: number }[]; skippedSuperseded: number }
-  c.ok(previewRes.status === 200 && preview.book.length === 2 && preview.replace.length === 1 && preview.replace[0]!.id === typedToday.id && preview.skippedSuperseded === 0,
-    `the preview lists both rows to book and the typed 10 sh of today to replace, not the fill of ${prev}: ${JSON.stringify(preview)}`)
+  const viewRes = await call('GET', `/vr/runs/${id}/pending/view`)
+  const group = ((await jsonOf(viewRes)) as { groups: { day: string; side: string; version: string; lines: { left: { key: string } | null; right: { key: string } | null }[] }[] }).groups.find((g) => g.day === today && g.side === 'buy')
+  const lefts = (group?.lines ?? []).flatMap((l) => (l.left ? [l.left.key] : []))
+  const rights = (group?.lines ?? []).flatMap((l) => (l.right ? [l.right.key] : []))
+  c.ok(viewRes.status === 200 && group !== undefined && lefts.length === 2 && rows.every((r) => lefts.includes(`L${r.id}`)) && rights.length === 1 && rights[0] === `R${typedToday.id}`,
+    `the view lists both rows and the typed 10 sh of today, not the fill of ${prev}: ${JSON.stringify(group)}`)
+  const press = (take: string[], del: string[]) => call('POST', `/vr/runs/${id}/pending/confirm-checked`, { groups: [{ day: today, side: 'buy', version: group!.version, take: take.map((key) => ({ key })), delete: del, keep: [] }] })
   const before = JSON.stringify(await fillsOf())
-  const stale = await call('POST', `/vr/runs/${id}/pending/confirm-all`, { seen: { rowIds: [rows[0].id], replaceFillIds: preview.replace.map((f) => f.id) } })
-  c.ok(stale.status === 409 && (await jsonOf(stale)).error === 'vr-pending-changed', `a press that names one row of the two the plan books -> 409 vr-pending-changed (got ${stale.status})`)
-  c.ok(JSON.stringify(await fillsOf()) === before && (await pendingOf()).length === 2, 'the refused press wrote nothing: the fills are as they were and both rows wait')
-  const pressed = await call('POST', `/vr/runs/${id}/pending/confirm-all`, { seen: { rowIds: preview.book.map((r) => r.id), replaceFillIds: preview.replace.map((f) => f.id) } })
-  c.ok(pressed.status === 200 && JSON.stringify(await jsonOf(pressed)) === JSON.stringify({ confirmed: 2, replaced: 1, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0, skippedMarked: 0 }),
-    `the press with the preview's ids books 2 and replaces 1 (got ${pressed.status})`)
+  const stale = await press([`L${rows[0].id}`, 'L999999'], [])
+  const staleBody = (await jsonOf(stale)) as { days: { status: string; booked: number }[] }
+  c.ok(stale.status === 200 && staleBody.days.length === 1 && staleBody.days[0]!.status === 'stale' && staleBody.days[0]!.booked === 0, `a press that ticks a row the view does not show -> the day is stale (got ${stale.status} ${JSON.stringify(staleBody)})`)
+  c.ok(JSON.stringify(await fillsOf()) === before && (await pendingOf()).length === 2, 'the stale press wrote nothing: the fills are as they were and both rows wait')
+  const pressed = await press(lefts, rights)
+  const pressedBody = (await jsonOf(pressed)) as { days: { status: string; booked: number; deleted: number }[]; ask: unknown }
+  c.ok(pressed.status === 200 && pressedBody.ask === null && pressedBody.days.length === 1 && pressedBody.days[0]!.status === 'done' && pressedBody.days[0]!.booked === 2 && pressedBody.days[0]!.deleted === 1,
+    `the press that ticks both rows and the typed fill books 2 and deletes 1 (got ${pressed.status} ${JSON.stringify(pressedBody)})`)
   const after = await fillsOf()
   c.ok(after.length === 3 && !after.some((f) => f.shares === 10) && after.some((f) => f.shares === 3 && f.filledOn === prev) && after.filter((f) => f.source === 'capture' && f.filledOn === today).length === 2,
     `three fills: the 3 sh of ${prev} kept, the two captured buys of today, the typed 10 sh gone: ${JSON.stringify(after.map((f) => [f.shares, f.filledOn, f.source]))}`)
@@ -69,7 +74,7 @@ export async function checkVrClosedRun(c: E2eCtx, today: string): Promise<void> 
     ['the settings', 'POST', `/vr/runs/${id}/settings`, { g: 10, formula: 'basic', bandPpm: 150_000, spendLimitPpm: 500_000, cycleDepositCents: 0 }],
     ['an edit of the waiting row', 'PUT', `/vr/runs/${id}/pending/${row.id}`, { side: 'buy', shares: 3, price: '175.00', filledOn: today }],
     ['a confirm of the waiting row', 'POST', `/vr/runs/${id}/pending/${row.id}/confirm`, {}],
-    ['a Confirm all', 'POST', `/vr/runs/${id}/pending/confirm-all`, { seen: { rowIds: [row.id], replaceFillIds: [] } }],
+    ['a Confirm checked', 'POST', `/vr/runs/${id}/pending/confirm-checked`, { groups: [] }],
   ]
   for (const [name, method, path, body] of refused) {
     const res = await call(method, path, body)

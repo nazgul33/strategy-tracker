@@ -99,7 +99,7 @@ export function checkEarlyLoss(now: IbParts, then: IbParts, cycle: IbCycleRow, a
 }
 
 /** A take-profit sale settles nothing, so the cycle-end check holds its day to the close (decision 17). */
-const saleDayOf = (p: { side: string; orderKind?: string | null; filledOn: ISODate }): ISODate | null =>
+export const saleDayOf = (p: { side: string; orderKind?: string | null; filledOn: ISODate }): ISODate | null =>
   p.side === 'sell' && p.orderKind === TAKE_PROFIT ? p.filledOn : null
 
 /**
@@ -156,9 +156,16 @@ export async function bookIbFillLocked(run: IbRunRow, body: unknown, origin: Fil
   return id
 }
 
-type DayFill = { body: unknown; orderPrice: bigint | null; judged?: IbDayPlace | null }
+export type DayFill = { body: unknown; orderPrice: bigint | null; judged?: IbDayPlace | null }
 /** What `beginWrite` read: the run, the parts with the next cycle opened, and what a write is checked against. */
 export type WriteRead = Awaited<ReturnType<typeof beginWrite>>
+
+/** The rows a day's fills are stored as: the fee of the cycle they land in, and the place the kind, the box and the judged place give each. */
+export const dayRowsOf = (run: Pick<IbRunRow, 'id' | 'takeProfitType'>, cycle: IbCycleRow, parsed: readonly ParsedFill[], fills: readonly DayFill[], source: 'manual' | 'capture'): NewIbFill[] =>
+  parsed.map((p, n) => ({
+    runId: run.id, ...withFee(p, cycle.costPpm), source, orderPrice: fills[n]!.orderPrice,
+    dayPart: placeOfFill({ orderKind: p.orderKind, takeProfitType: run.takeProfitType, afterClose: p.afterClose ?? false, judged: fills[n]!.judged }),
+  }))
 
 /** What a day's fills are checked on: each read as a typed fill, the lock, and the run with every would-be fill stored. */
 function checkedFills(run: IbRunRow, read: WriteRead, fills: DayFill[], source: 'manual' | 'capture', deps: IbReadDeps) {
@@ -167,10 +174,7 @@ function checkedFills(run: IbRunRow, read: WriteRead, fills: DayFill[], source: 
   const day = parsed[0]?.filledOn
   if (day === undefined || parsed.some((p) => p.filledOn !== day)) throw new DomainError('invalid-date')
   const cycle = landing(parts, day, null, ended)
-  const rows = parsed.map((p, n): NewIbFill => ({
-    runId: run.id, ...withFee(p, cycle.costPpm), source, orderPrice: fills[n]!.orderPrice,
-    dayPart: placeOfFill({ orderKind: p.orderKind, takeProfitType: current.takeProfitType, afterClose: p.afterClose ?? false, judged: fills[n]!.judged }),
-  }))
+  const rows = dayRowsOf({ id: run.id, takeProfitType: current.takeProfitType }, cycle, parsed, fills, source)
   const then = withFills(parts, [...parts.fills, ...wouldBeFills(rows)])
   return { rows, then, cycle, day }
 }
@@ -194,7 +198,7 @@ export async function bookIbFillsLocked(
   run: IbRunRow, fills: DayFill[],
   origin: {
     source: 'manual' | 'capture'; acceptCycleEnd?: true | string; store: (fills: NewIbFill[], closing: IbClosing | undefined) => Promise<number[] | null>
-    /** The typed add with other fills only ("Confirm all" lets an early sale stop counting): refused as a typed fill's write is, unless `acceptEarlyLoss`. */
+    /** The typed add with other fills only (the press lets an early sale stop counting): refused as a typed fill's write is, unless `acceptEarlyLoss`. */
     refuseEarlyLoss?: boolean; acceptEarlyLoss?: boolean
     /** The fills are a typed add with the day's other fills: the set may end the cycle only on the morning after their day (`ib-also-end-elsewhere`). */
     endsNextDay?: boolean
@@ -258,27 +262,31 @@ export function editIbFill(run: IbRunRow, fillId: number, body: unknown, deps: I
   })
 }
 
-/** A typed fill writes no mark: its day is settled only while the fill is there, so deleting the last one brings the day's assumption back. */
-export function deleteIbFill(run: IbRunRow, fillId: number, deps: IbBookDeps, accept: IbWriteAccept = {}): Promise<void> {
-  return withRunLock(run.id, async () => {
-    const { run: current, parts, target, ended } = await beginWrite(run, deps)
-    const stored = parts.fills.find((f) => f.id === fillId)
-    if (stored === undefined) throw new IbNotFoundError()
-    const cycle = landing(parts, null, cycleOfFill(parts.cycles, fillId), ended)
-    const then = withFills(parts, parts.fills.filter((f) => f.id !== fillId))
-    const horizon = horizonOf(target, [stored.filledOn])
-    try {
-      checkWrite(parts, then, cycle, stored.filledOn, target)
-    } catch (e) {
-      await rebookOrThrow(e, accept, deps, {
-        run, read: { run: current, parts, target }, cycle, fills: then.fills, write: { kind: 'delete', id: fillId }, day: stored.filledOn, horizon, saleDay: null, accept,
-        waitingDays: () => waitingDaysOf(run, deps), checkEarly: (after) => checkEarlyLoss(parts, after, cycle, accept),
-      })
-      return
-    }
-    const closing = guardCycleEnd(run, then, cycle, horizon, null, accept)
-    checkEarlyLoss(parts, then, cycle, accept)
-    await deps.repos.ibFillRepo.deleteById(run.id, fillId, closing)
-    await endWrite(current, deps, target)
-  })
+/**
+ * A typed fill writes no mark: its day is settled only while the fill is there, so deleting the last one brings the day's assumption back.
+ * The caller holds the run lock and has called `beginWrite` for `read`.
+ */
+export async function deleteIbFillLocked(run: IbRunRow, read: WriteRead, fillId: number, deps: IbBookDeps, accept: IbWriteAccept = {}): Promise<void> {
+  const { run: current, parts, target, ended } = read
+  const stored = parts.fills.find((f) => f.id === fillId)
+  if (stored === undefined) throw new IbNotFoundError()
+  const cycle = landing(parts, null, cycleOfFill(parts.cycles, fillId), ended)
+  const then = withFills(parts, parts.fills.filter((f) => f.id !== fillId))
+  const horizon = horizonOf(target, [stored.filledOn])
+  try {
+    checkWrite(parts, then, cycle, stored.filledOn, target)
+  } catch (e) {
+    await rebookOrThrow(e, accept, deps, {
+      run, read: { run: current, parts, target }, cycle, fills: then.fills, write: { kind: 'delete', id: fillId }, day: stored.filledOn, horizon, saleDay: null, accept,
+      waitingDays: () => waitingDaysOf(run, deps), checkEarly: (after) => checkEarlyLoss(parts, after, cycle, accept),
+    })
+    return
+  }
+  const closing = guardCycleEnd(run, then, cycle, horizon, null, accept)
+  checkEarlyLoss(parts, then, cycle, accept)
+  await deps.repos.ibFillRepo.deleteById(run.id, fillId, closing)
+  await endWrite(current, deps, target)
 }
+
+export const deleteIbFill = (run: IbRunRow, fillId: number, deps: IbBookDeps, accept: IbWriteAccept = {}): Promise<void> =>
+  withRunLock(run.id, async () => deleteIbFillLocked(run, await beginWrite(run, deps), fillId, deps, accept))

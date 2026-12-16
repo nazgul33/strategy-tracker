@@ -1,5 +1,6 @@
 // The fixtures and plumbing of the operator smoke (`scripts/e2e.ts`): its constants, the fake vision endpoint and the HTTP app.
 import { getRepos } from '../apps/server/src/db/repos'
+import type { InTransaction } from '../apps/server/src/domain/repo-types'
 import { createApp, type HttpDeps } from '../apps/server/src/http/app'
 import { makeCaptureRouting } from '../apps/server/src/wire/capture-route'
 import { makeLiveSettings } from '../apps/server/src/wire/live-settings'
@@ -34,12 +35,13 @@ export function startFakeVision() {
 export type FakeVision = ReturnType<typeof startFakeVision>
 
 /** The real Hono wiring over the repos with injected fakes; `req` calls it under `/api`, `httpSends` collects what it sent to Telegram. */
-export function makeHarness(repos: Repos, vision: FakeVision['server']) {
+export function makeHarness(repos: Repos, vision: FakeVision['server'], inTransaction: InTransaction) {
   const httpSends: { chat: string; text: string }[] = []
   const barSource = countingUpstream()
   const live = makeLiveSettings({ settingsRepo: repos.settingsRepo, env: { visionBaseUrl: `http://127.0.0.1:${vision.port}/v1`, visionModel: 'e2e-vision', visionApiKey: 'e2e-key', digestLang: 'en' } })
   const httpDeps: HttpDeps = {
     repos,
+    inTransaction,
     password: PASSWORD,
     sessionSecret: SECRET,
     today: () => TODAY,

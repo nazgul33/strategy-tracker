@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { confirmIbPending } from '../src/domain/ib/pending'
-import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { listIbPendingDays } from '../src/domain/ib/pending-list'
-import { A_START, order } from './ib-assumed-fixture'
+import { A_DAY, A_START, order } from './ib-assumed-fixture'
+import { L, pressTools } from './ib-confirm-checked-fixture'
 import { confirmSetup, seenOf, threeDays } from './ib-pending-confirm-fixture'
 
 const MORNING_AFTER = '2026-12-03'
@@ -37,14 +37,16 @@ describe('a waiting row dated the end morning of an unopened end', () => {
     expect((await listIbPendingDays(t.run, t.deps)).map((r) => [r.id, r.cycleClosed])).toEqual([[early, true], [today, true]])
   })
 
-  test('"Confirm all" books a row dated the end morning of an unopened end', async () => {
+  test('the press books a row dated the end morning of an unopened end', async () => {
     const t = await unopenedEnd()
     await t.sent(MORNING_AFTER, [order('buy', 'loc', 'main', 330_000n, 3)])
     await t.close(MORNING_AFTER, 320_000n)
     const id = await t.pending({ filledOn: MORNING_AFTER, side: 'buy', shares: 3, price: 320_000n })
-    const result = await confirmAllIbPending(t.run, t.deps)
-    expect(result).toMatchObject({ confirmed: 1, refused: [], skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null })
-    expect((await t.f.repos.ibPendingRepo.get(t.runId, id))!.status).toBe('confirmed')
+    const p = pressTools(t)
+    const result = await p.pressAll()
+    expect(result.ask).toBeNull()
+    expect(result.days.find((d) => d.day === MORNING_AFTER)).toMatchObject({ status: 'done', booked: 1, refused: [] })
+    expect(await p.status(id)).toBe('confirmed')
     expect(t.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
     expect(t.f.ib.fills.at(-1)).toMatchObject({ filledOn: MORNING_AFTER, side: 'buy', shares: 3, source: 'capture' })
   })
@@ -58,12 +60,12 @@ describe('m2: the parts are loaded once before a confirm stores', () => {
     t.f.repos.ibCycleRepo.listForRun = (...a: Parameters<typeof list>) => { seen.loads++; return list(...a) }
     const confirm = t.f.repos.ibPendingRepo.confirm.bind(t.f.repos.ibPendingRepo)
     t.f.repos.ibPendingRepo.confirm = (...a: Parameters<typeof confirm>) => { seen.atStore = seen.loads; return confirm(...a) }
-    const confirmMany = t.f.repos.ibPendingRepo.confirmMany.bind(t.f.repos.ibPendingRepo)
-    t.f.repos.ibPendingRepo.confirmMany = (...a: Parameters<typeof confirmMany>) => { seen.atStore = seen.loads; return confirmMany(...a) }
+    const writeDay = t.f.repos.ibPendingRepo.writeDay.bind(t.f.repos.ibPendingRepo)
+    t.f.repos.ibPendingRepo.writeDay = (...a: Parameters<typeof writeDay>) => { seen.atStore = seen.loads; return writeDay(...a) }
     return seen
   }
 
-  test('m2: a single confirm and a Confirm-all day load the run\'s parts once each', async () => {
+  test('m2: a single confirm and a press day load the run\'s parts once each', async () => {
     const single = await threeDays()
     const id = await single.pending()
     const seenOfSingle = await seenOf(single, id)
@@ -76,9 +78,11 @@ describe('m2: the parts are loaded once before a confirm stores', () => {
 
     const all = await threeDays()
     const rowId = await all.pending()
+    const pressed = pressTools(all)
+    const body = await pressed.bodyOf({ [A_DAY]: { take: [L(rowId)] } })
     const two = countLoads(all)
-    expect(await confirmAllIbPending(all.run, all.deps)).toMatchObject({ confirmed: 1, refused: [] })
-    expect((await all.f.repos.ibPendingRepo.get(all.runId, rowId))!.status).toBe('confirmed')
+    expect((await pressed.pressBody(body)).days).toMatchObject([{ status: 'done', booked: 1, refused: [] }])
+    expect(await pressed.status(rowId)).toBe('confirmed')
     expect(two.atStore).toBe(1)
     expect(two.loads).toBe(2)
   })

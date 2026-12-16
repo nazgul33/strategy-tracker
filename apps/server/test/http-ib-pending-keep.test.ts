@@ -110,14 +110,16 @@ describe('POST /api/ib/runs/:id/pending/:pid/reject with keepImage', () => {
   })
 })
 
-describe('POST /api/ib/runs/:id/pending/confirm-all with a keepImage body', () => {
-  test('keeps nothing and writes a decision for each row it books', async () => {
+describe('POST /api/ib/runs/:id/pending/confirm-checked with a keep tick', () => {
+  test('keeps the screenshot of the row it keeps and writes a decision for each row it books', async () => {
     const s = await threeDays()
     const booked = await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
     const left = await s.pending({ side: 'sell', shares: 3, price: 315_000n }, false)
-    const res = await s.req('POST', `/api/ib/runs/${s.runId}/pending/confirm-all`, { keepImage: true })
-    expect(res).toEqual({ status: 200, body: expect.objectContaining({ confirmed: 1, skippedLabel: 1, refused: [] }) })
-    expect(await s.kept()).toBe(false)
+    const view = (await s.req('GET', `/api/ib/runs/${s.runId}/pending/view`)).body.groups.find((g: { day: string }) => g.day === A_DAY)
+    const body = { groups: [{ day: A_DAY, version: view.version, take: [{ key: `L${booked}` }], delete: [], keep: [`L${booked}`] }], accept: null }
+    const res = await s.req('POST', `/api/ib/runs/${s.runId}/pending/confirm-checked`, body)
+    expect(res).toEqual({ status: 200, body: expect.objectContaining({ days: [expect.objectContaining({ status: 'done', booked: 1, refused: [] })], ask: null }) })
+    expect(await s.kept()).toBe(true)
     expect(s.f.captureImages).toHaveLength(1)
     expect(s.records().map((r) => [r.readId, r.outcome])).toEqual([[s.f.records.reads.find((x) => x.pendingId === booked)!.id, 'confirmed']])
     expect((await s.f.repos.ibPendingRepo.get(s.runId, left))!.status).toBe('pending')

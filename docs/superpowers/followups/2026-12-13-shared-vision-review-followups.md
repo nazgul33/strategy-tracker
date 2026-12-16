@@ -17,7 +17,7 @@ Spec `docs/superpowers/specs/2026-12-13-shared-vision-review-design.md` (see its
 - Reload the web app after the deploy (new pages and routes).
 
 ## Deferred (collected from the tasks and reviews)
-- MR booking is not one transaction: only the order flip, the decision and the keep are. A crash after the flip leaves the row confirmed with its decision and no fill (see the R2 section).
+- **Done 2026-12-15 (confirm checked, wave 4, M1):** `inTransaction` runs MR's booking writes in one database transaction (`apps/server/src/db/transaction.ts`), proved on MariaDB in `apps/server/test/db-mr-confirm-checked.test.ts`; the press uses it, the one-fill confirm route does not yet. Before: MR booking is not one transaction: only the order flip, the decision and the keep are. A crash after the flip leaves the row confirmed with its decision and no fill (see the R2 section).
 - Expired set-aside images are released only at start-up or at the next decision of their capture (see V1).
 - The mask call costs a whole read per photo, and a mask job waits behind a read of its chat in flight.
 - The `invalid` disposition is reserved: fills that fail validation are dropped inside `extractFills`, and `vision_calls.invalid` counts the refusals per call. VR writes `copy` (`vrIntakeReads`); the MR and IB matchers have no copy case.
@@ -136,7 +136,7 @@ Web (`apps/web/src/i18n/ko.json`):
 - The 18% is an assumption about this phone and this broker layout (the account bar sits in the top ~16%); `MASK_TOP_FRACTION` in `apps/server/src/domain/mask-top.ts` is the one constant to change for another layout.
 
 ## R2 (decisions, image rule, routes)
-- Thread a transaction through MR's booking repos (`bucketRepo.saveState`, `fillRepo.insert`, `ledgerRepo.insert`, the order flip), as IB's `store` callback does, so the MR confirm is one transaction end to end; today only the flip, the decision and the keep are (a crash after the flip leaves the row confirmed with its decision and no fill).
+- **Done 2026-12-15 (confirm checked, M1), for the press:** thread a transaction through MR's booking repos (`bucketRepo.saveState`, `fillRepo.insert`, `ledgerRepo.insert`, the order flip), as IB's `store` callback does, so the MR confirm is one transaction end to end; today only the flip, the decision and the keep are (a crash after the flip leaves the row confirmed with its decision and no fill).
 - `applyCorrection` rebooks the fill before its flip-and-decisions transaction (see the known limit in `docs/agentic_dev/strategies/mr/capture-confirm.md`); building the decisions before the rebook would leave only a database failure in the window.
 - Decisions moved by migration 0052 keep the old `fee_overridden` meaning (any `feeCents`, null included); the P1 summary may accept that or read them as before.
 

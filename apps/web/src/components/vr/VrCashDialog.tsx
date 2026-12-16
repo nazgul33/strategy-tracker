@@ -7,7 +7,7 @@ import { errorText, isRefusal } from '../../errortext';
 import { centsToUsdText, isoDate, signedCentsUsd } from '../../format';
 import { newIdempotencyKey } from '../../idempotencyKey';
 import { useT } from '../../i18n';
-import { usdToCents } from '../../usd';
+import { limitDecimals, usdToCents } from '../../usd';
 import { enumLabelKey } from '../../viewmodels';
 import { Button, Field, Input, Modal, Select } from '../ui';
 import { VrDeleteStep } from './VrDeleteStep';
@@ -149,7 +149,7 @@ export function VrCashDialog({ runId, today, move, startOnDelete = false, onClos
             data-testid="vrCashAmountInput"
             data-autofocus={move ? true : undefined}
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => setAmount(limitDecimals(e.target.value, amount))}
             inputMode={kind === 'adjust' ? 'text' : 'decimal'}
             required
           />

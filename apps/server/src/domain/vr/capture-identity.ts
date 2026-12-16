@@ -81,7 +81,7 @@ const feeOf = (fee: string | null | undefined): bigint | null => {
 }
 
 /**
- * The one rule for copies, used at intake (`copiesOf`) and by Confirm all (`copiesAmong`): of the rows with one identity key, executed shares and
+ * The one rule for copies, used at intake (`copiesOf`): of the rows with one identity key, executed shares and
  * price, one is kept and the others are copies; the kept one has a fee read, then the lowest fee, then the lowest index. A row with no key (no full
  * identity) is never a copy. Answers the indexes of the copies.
  */

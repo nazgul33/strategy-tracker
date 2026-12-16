@@ -2,13 +2,12 @@
 import type { IbFillInput, IbOrderKind, IbSide } from './api.ib.types';
 
 /**
- * What a write may carry: the token of the cycle-end warning the owner accepted, the day "Confirm all" named, the early-loss flag and the
+ * What a write may carry: the token of the cycle-end warning the owner accepted, the early-loss flag and the
  * `rebookLater` flag (only when true; a typed fill's add, edit or delete that would end the cycle before booked fills moves them into the next cycle).
  * `alsoFills` (a typed fill's add only, never with `rebookLater`): the day's other fills, booked in the same write; they carry the main fill's date.
  */
 export interface IbAccept {
   acceptCycleEnd?: string;
-  acceptCycleEndOn?: string;
   acceptEarlyLoss?: boolean;
   rebookLater?: boolean;
   alsoFills?: Omit<IbFillInput, 'filledOn'>[];

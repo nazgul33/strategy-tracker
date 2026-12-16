@@ -80,7 +80,7 @@ A document whose `mime_type` starts with `image/` is answered "Send the screensh
 - Tests: `packages/telegram/test/bot-document.test.ts`
 
 ## The start-up sweeps
-Before them `main` stores `vrShownFrom` once ([VR's watermark](../strategies/vr/confirm-all.md#screenshots-read-before-shown-records-were-kept)). Before the bot, the cron jobs and the HTTP server start, `runBootSweeps` runs five steps in order, each logging its own failure and never stopping the boot:
+Before the bot, the cron jobs and the HTTP server start, `runBootSweeps` runs five steps in order, each logging its own failure and never stopping the boot:
 1. mean reversion's sim draft sweep (`sweepDrafts`; [what it deletes](../strategies/mr/sim.md#the-draft-sweep-at-start));
 2. orphaned screenshots (`sweepOrphans(today)`, given the New York day of the boot): [the one image rule](vision-records.md#the-one-image-rule) over every image: an image with no waiting row of any strategy, no listed set-aside read, no keep flag and no sample mark is deleted; calls, reads and decisions are never deleted (the review-record rebuild `refreezeKept` is gone: a decision and its keep flag are one transaction with the flip);
 3. the parked photos older than 24 hours, whose per-chat counts `main.ts` reports once the bot exists;

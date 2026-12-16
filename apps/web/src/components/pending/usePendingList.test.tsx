@@ -10,6 +10,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { usePendingList } = await import('./usePendingList');
+const { usePendingView } = await import('./usePendingView');
 
 const d = React.createElement;
 const h = vrDialogHelpers(act);
@@ -29,7 +30,7 @@ describe('usePendingList', () => {
   let root: ReturnType<typeof createRoot>;
   let loads: number;
   let gate: Promise<void> | null;
-  let hook: ReturnType<typeof usePendingList<number>>;
+  let hook: ReturnType<typeof usePendingList<number[]>>;
 
   function Probe({ refreshKey }: { refreshKey?: number }) {
     hook = usePendingList(
@@ -89,5 +90,34 @@ describe('usePendingList', () => {
     await act(async () => release());
     await h.flush();
     expect(state()).toBe('2|false');
+  });
+});
+
+describe('usePendingView', () => {
+  it('reads an answer that is not a list, and after a failed re-read keeps it and hands over what was thrown', async () => {
+    const boom = new Error('boom');
+    let loads = 0;
+    let view!: ReturnType<typeof usePendingView<{ today: string }>>;
+    function Probe() {
+      view = usePendingView(async () => {
+        loads += 1;
+        if (loads > 1) throw boom;
+        return { today: '2026-12-15' };
+      }, [1]);
+      return null;
+    }
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    await act(async () => root.render(d(Probe)));
+    await h.flush();
+    expect(view).toMatchObject({ data: { today: '2026-12-15' }, error: undefined, loading: false, reading: false });
+    await act(async () => view.read());
+    await h.flush();
+    expect(view.data).toEqual({ today: '2026-12-15' });
+    expect(view.error).toBe(boom);
+    expect(view.reading).toBe(false);
+    await act(async () => root.unmount());
+    container.remove();
   });
 });

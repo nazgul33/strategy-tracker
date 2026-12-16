@@ -7,7 +7,8 @@ import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { imageFile, pickFiles, stubUploads } from '../testing/upload';
 import type { UploadAnswer } from '../testing/upload';
 import { VR_PENDING } from '../testing/vr';
-import { confirmAll, list, pending5, pending6, resetVrPendingRoutes, run5, run6, vrPendingRoutes } from '../testing/vrPending';
+import { dayResult } from '../testing/pendingReviewPage';
+import { list, press5, resetVrPendingRoutes, run5, run6, view5, view6, vrPendingRoutes, vrViewOf } from '../testing/vrPending';
 
 GlobalRegistrator.register();
 
@@ -32,6 +33,15 @@ async function flush() {
   for (let i = 0; i < 6; i += 1) {
     await act(async () => {
       await Promise.resolve();
+    });
+  }
+}
+
+/** Lets a press of the view, its re-read and what follows them run to the end. */
+async function settle() {
+  for (let i = 0; i < 5; i += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
     });
   }
 }
@@ -79,7 +89,7 @@ describe('VrPendingPage', () => {
 
     beforeEach(() => {
       list.body = [{ ...run5, pendingCount: 0 }, run6];
-      pending6.body = VR_PENDING.slice(0, 2);
+      view6.body = vrViewOf(VR_PENDING.slice(0, 2), 6);
     });
 
     it('the VR Pending upload sends strategy vr, and Go to pending shows the run that now has waiting fills', async () => {
@@ -118,7 +128,7 @@ describe('VrPendingPage', () => {
       };
       // A close button (not Go to pending) shows when the answers leave nothing to look at on the page.
       const DUPLICATE_5: UploadAnswer = { json: { events: [{ type: 'vr-outcome', runId: 5, ticker: 'TQQQ', outcome: 'duplicate' }] } };
-      const rowCount = () => section(5)!.querySelectorAll('tbody tr').length;
+      const rowCount = () => container.querySelectorAll('[data-testid^="vrReviewLine-"]').length;
 
       beforeEach(() => {
         list.body = [run5, run6];
@@ -130,11 +140,11 @@ describe('VrPendingPage', () => {
         expect(rowCount()).toBe(2);
         await upload();
 
-        pending5.body = VR_PENDING.slice(0, 3);
+        view5.body = vrViewOf(VR_PENDING.slice(0, 3), 5);
         list.body = [{ ...run5, pendingCount: 3 }, run6];
-        const before = pending5.gets;
+        const before = view5.gets;
         await click('uploadGoToPending');
-        expect(pending5.gets).toBe(before + 1);
+        expect(view5.gets).toBe(before + 1);
         expect(rowCount()).toBe(3);
       });
 
@@ -143,61 +153,63 @@ describe('VrPendingPage', () => {
         await render();
         await upload();
 
-        pending5.body = VR_PENDING.slice(0, 3);
+        view5.body = vrViewOf(VR_PENDING.slice(0, 3), 5);
         list.body = [{ ...run5, pendingCount: 3 }, run6];
         await click('uploadClose');
         expect(rowCount()).toBe(3);
       });
 
-      it('a section that stayed after its last decision shows the new rows after an upload', async () => {
-        pending5.body = [VR_PENDING[0]];
+      it('a run that stayed after its last decision shows the new rows after an upload', async () => {
+        view5.body = vrViewOf([VR_PENDING[2]!], 5); // no stored screenshot: its reject asks nothing
         list.body = [{ ...run5, pendingCount: 1 }, run6];
         stubUploads([DUPLICATE_5]);
         await render();
 
-        pending5.body = [];
+        view5.body = vrViewOf([], 5);
         list.body = [{ ...run5, pendingCount: 0 }, run6];
-        await click('vrPendingConfirm-31');
-        expect(section(5)!.textContent).toContain('No screenshot fills are waiting.');
+        await click('vrPendingReject-33');
+        expect(elementByTestId('vrReviewEmpty').textContent).toBe('Nothing is waiting for review.');
+        expect(section(5)).toBeTruthy();
 
         await upload();
-        pending5.body = VR_PENDING.slice(0, 2);
+        view5.body = vrViewOf(VR_PENDING.slice(0, 2), 5);
         list.body = [{ ...run5, pendingCount: 2 }, run6];
         await click('uploadClose');
-        expect(section(5)!.textContent).not.toContain('No screenshot fills are waiting.');
+        expect(document.querySelector('[data-testid="vrReviewEmpty"]')).toBeNull();
         expect(rowCount()).toBe(2);
       });
 
-      it('a Confirm all summary on screen survives the refresh after an upload', async () => {
-        const result = { confirmed: 2, replaced: 0, skippedUndated: 0, skippedOutsideCycle: 0, skippedSuperseded: 0, skippedFuture: 0 };
-        confirmAll.json = result;
+      it('the result of a press on screen survives the refresh after an upload', async () => {
+        press5.json = { days: [dayResult('2026-12-08', ['2026-12-08:buy'], 'done', { booked: 1 })], ask: null };
         stubUploads([DUPLICATE_5]);
         await render();
-        pending5.body = [];
-        list.body = [{ ...run5, pendingCount: 0 }, run6];
-        await click('vrPendingConfirmAll');
-        await click('vrConfirmAllConfirm');
-        expect(elementByTestId('vrConfirmAllBooked').textContent).toBe('Booked: 2.');
+        view5.body = vrViewOf([VR_PENDING[1]!], 5);
+        list.body = [{ ...run5, pendingCount: 1 }, run6];
+        await click('vrReviewConfirm');
+        await click('confirmCheckedGo');
+        await settle();
+        const result = 'VR run #5 · 2026-12-08: Done · 1 booked';
+        expect(elementByTestId('confirmCheckedDay-5-2026-12-08').textContent).toBe(result);
 
         await upload();
-        pending5.body = [VR_PENDING[2]];
-        list.body = [{ ...run5, pendingCount: 1 }, run6];
+        view5.body = vrViewOf(VR_PENDING.slice(1, 3), 5);
+        list.body = [{ ...run5, pendingCount: 2 }, run6];
         await click('uploadClose');
-        expect(rowCount()).toBe(1);
-        expect(elementByTestId('vrConfirmAllBooked').textContent).toBe('Booked: 2.');
+        expect(rowCount()).toBe(2);
+        expect(elementByTestId('confirmCheckedDay-5-2026-12-08').textContent).toBe(result);
       });
 
       it('cancelling the popup without an upload re-reads nothing', async () => {
         stubUploads([]);
         await render();
         const lists = list.gets;
-        const rows = pending5.gets;
+        const rows = view5.gets;
         await click('uploadScreenshot');
         const cancel = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!;
         await act(async () => cancel.click());
         await flush();
         expect(list.gets).toBe(lists);
-        expect(pending5.gets).toBe(rows);
+        expect(view5.gets).toBe(rows);
       });
     });
   });

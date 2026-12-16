@@ -24,7 +24,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-type Hook = ReturnType<typeof usePendingActions<string>>;
+type Hook = ReturnType<typeof usePendingActions>;
 
 describe('usePendingActions', () => {
   let container: HTMLDivElement;
@@ -36,7 +36,7 @@ describe('usePendingActions', () => {
   let dropped: number;
 
   function Probe() {
-    hook = usePendingActions<string>(
+    hook = usePendingActions(
       async () => {
         reads += 1;
       },
@@ -44,7 +44,7 @@ describe('usePendingActions', () => {
       () => (actions += 1),
       () => (dropped += 1),
     );
-    return d('div', { 'data-testid': 'state' }, `${hook.busy}|${hook.panelError}|${hook.summary}`);
+    return d('div', { 'data-testid': 'state' }, `${hook.busy}|${hook.panelError}`);
   }
   const state = () => document.querySelector('[data-testid="state"]')!.textContent;
 
@@ -78,30 +78,27 @@ describe('usePendingActions', () => {
       });
     });
     expect(runs).toBe(1);
-    expect(state()).toBe('5|null|null');
+    expect(state()).toBe('5|null');
     await act(async () => release());
     await h.flush();
-    expect(state()).toBe('null|null|null');
+    expect(state()).toBe('null|null');
     await act(async () => void hook.exclusive(6, async () => void (runs += 1)));
     expect(runs).toBe(2);
   });
 
   it('is free again after an action that threw', async () => {
-    await act(async () => void hook.exclusive('all', async () => Promise.reject(new Error('x'))).catch(() => {}));
+    await act(async () => void hook.exclusive('list', async () => Promise.reject(new Error('x'))).catch(() => {}));
     await h.flush();
-    expect(state()).toBe('null|null|null');
+    expect(state()).toBe('null|null');
     expect(hook.acting.current).toBe(false);
   });
 
   it('settle drops the notes, shows the message, re-reads the list and reports the change', async () => {
-    await act(async () => {
-      hook.setSummary('old summary');
-      hook.setPanelError('old error');
-    });
-    expect(state()).toBe('null|old error|old summary');
+    await act(async () => hook.setPanelError('old error'));
+    expect(state()).toBe('null|old error');
     await act(async () => void hook.settle('No longer waiting.'));
     await h.flush();
-    expect(state()).toBe('null|No longer waiting.|null');
+    expect(state()).toBe('null|No longer waiting.');
     expect([reads, changed, actions, dropped]).toEqual([1, 1, 1, 1]);
   });
 
@@ -109,6 +106,6 @@ describe('usePendingActions', () => {
     await act(async () => hook.setPanelError('old error'));
     await act(async () => void hook.settle());
     await h.flush();
-    expect(state()).toBe('null|null|null');
+    expect(state()).toBe('null|null');
   });
 });

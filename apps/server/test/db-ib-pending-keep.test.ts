@@ -130,7 +130,7 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     expect((await decisionsOf(cap)).map((d) => d.readId)).toEqual([readIdOf(first), readIdOf(second)])
   })
 
-  test('two "Confirm all" presses on different runs that share two screenshots in crossed order both finish', async () => {
+  test('two day writes on different runs that share two screenshots in crossed order both finish', async () => {
     const runA = await newRun()
     const runB = await newRun()
     const c1 = await newCapture(runA)
@@ -138,7 +138,7 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     const [a1, a2] = await repos.ibPendingRepo.insertMany([row(runA, c1), row(runA, c2)]) as [number, number]
     const [b1, b2] = await repos.ibPendingRepo.insertMany([row(runB, c2), row(runB, c1)]) as [number, number]
     const press = (run: number, cs: [number, number], ids: [number, number]) =>
-      repos.ibPendingRepo.confirmMany(run, ids.map((id, i) => ({ id, fill: fill(run), decision: decisionFor(run, id, cs[i]!) })))
+      repos.ibPendingRepo.writeDay(run, { deleteIds: [], confirm: ids.map((id, i) => ({ id, fill: fill(run), record: { decision: decisionFor(run, id, cs[i]!), keepCaptureId: null } })), clear: [] })
     const settled = await Promise.allSettled([press(runA, [c1, c2], [a1, a2]), press(runB, [c2, c1], [b1, b2])])
     expect(settled.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled'])
     expect(await repos.ibFillRepo.listForRun(runA)).toHaveLength(2)
@@ -165,38 +165,10 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     const [a] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
     await expect(repos.ibPendingRepo.confirm(run, a, fill(run), decide(other, a, cap, true))).rejects.toThrow('decision of run')
     await expect(repos.ibPendingRepo.reject(run, a, decideReject(other, a, cap, true))).rejects.toThrow('decision of run')
-    await expect(repos.ibPendingRepo.confirmMany(run, [{ id: a, fill: fill(run), decision: decisionFor(other, a, cap) }])).rejects.toThrow('decision of run')
+    await expect(repos.ibPendingRepo.writeDay(run, { deleteIds: [], confirm: [{ id: a, fill: fill(run), record: { decision: decisionFor(other, a, cap), keepCaptureId: null } }], clear: [] })).rejects.toThrow('decision of run')
     expect((await repos.ibPendingRepo.get(run, a))!.status).toBe('pending')
     expect(await kept(cap)).toBe(false)
     expect(await decisionsOf(cap)).toEqual([])
-  })
-
-  test('confirmMany writes one decision per row (a row with no read none), and none of them keeps the image', async () => {
-    const run = await newRun()
-    const cap = await newCapture(run)
-    const [a, b, c] = await repos.ibPendingRepo.insertMany([row(run, cap), row(run, cap), row(run, cap)]) as [number, number, number]
-    const ids = await repos.ibPendingRepo.confirmMany(run, [
-      { id: b, fill: fill(run, { shares: 4 }), decision: decisionFor(run, b, cap) }, { id: a, fill: fill(run), decision: decisionFor(run, a, cap) }, { id: c, fill: fill(run), decision: null },
-    ])
-    expect(ids).toHaveLength(3)
-    expect((await decisionsOf(cap)).map((d) => d.readId)).toEqual([readIdOf(b), readIdOf(a)])
-    expect(await kept(cap)).toBe(false)
-  })
-
-  test('confirmMany rolls everything back when one row is not waiting, and when one fill cannot be stored', async () => {
-    const run = await newRun()
-    const cap = await newCapture(run)
-    const [a, b, c] = await repos.ibPendingRepo.insertMany([row(run, cap), row(run, cap), row(run, cap)]) as [number, number, number]
-    await repos.ibPendingRepo.reject(run, b, decideReject(run, b, cap, false))
-    expect(await repos.ibPendingRepo.confirmMany(run, [
-      { id: a, fill: fill(run), decision: decisionFor(run, a, cap) }, { id: b, fill: fill(run), decision: decisionFor(run, b, cap) }, { id: c, fill: fill(run), decision: decisionFor(run, c, cap) },
-    ])).toBeNull()
-    await expect(repos.ibPendingRepo.confirmMany(run, [
-      { id: a, fill: fill(run), decision: decisionFor(run, a, cap) }, { id: c, fill: fill(run, { shares: 2 ** 31 }), decision: decisionFor(run, c, cap) },
-    ])).rejects.toThrow()
-    expect((await repos.ibPendingRepo.listForRun(run, 'pending')).map((r) => r.id)).toEqual([a, c])
-    expect((await decisionsOf(cap)).map((d) => d.readId)).toEqual([readIdOf(b)])
-    expect(await repos.ibFillRepo.listForRun(run)).toEqual([])
   })
 
   test('reject with keep writes the decision and the flag; one that finds the row decided writes neither', async () => {

@@ -1,5 +1,6 @@
-// VrPendingPanel: the prompt that asks whether to keep the screenshot, before an edited row is confirmed or any row with a screenshot is rejected;
-// Confirm all never asks. react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
+// VrPendingPanel: the question whether to keep the screenshot, asked before any row with a stored screenshot is rejected, and the keep box
+// the confirm step offers for an edited row that is booked.
+// react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { VrPendingDto } from '../../api.vr.types';
@@ -9,7 +10,8 @@ import type { FetchCalls } from '../../testing/fetchStub';
 import { DONT_KEEP } from '../../testing/keepPrompt';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { VR_PENDING } from '../../testing/vr';
-import { confirm, confirmAll, previewAll, reject } from '../../testing/vrPendingStale';
+import { vrViewOf } from '../../testing/vrPending';
+import { resetVrTabRoutes, view, vrTabRoutes } from '../../testing/vrPendingStale';
 
 GlobalRegistrator.register();
 
@@ -31,11 +33,12 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
+const BUY = '2026-12-08:buy';
 const PLAIN = VR_PENDING[0]!;
 const EDITED: VrPendingDto = { ...VR_PENDING[1]!, id: 32, edited: true, dupPrice: null, dupOf: null };
 const GONE_EDITED: VrPendingDto = { ...EDITED, id: 36, hasImage: false };
 const GONE: VrPendingDto = { ...PLAIN, id: 37, hasImage: false };
-const KEPT_EDITED: VrPendingDto = { ...EDITED, id: 38, imageKept: true };
+const KEPT: VrPendingDto = { ...PLAIN, id: 38, imageKept: true };
 
 describe('VrPendingPanel keep prompt', () => {
   let container: HTMLDivElement;
@@ -46,9 +49,11 @@ describe('VrPendingPanel keep prompt', () => {
   const prompt = () => document.querySelector('[role="dialog"]');
   const promptTitle = () => prompt()?.querySelector('h3')?.textContent ?? null;
   const btn = (id: string) => elementByTestId(id) as HTMLButtonElement;
+  const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
   const mount = async (rows: VrPendingDto[]) => {
-    calls = installFetchStub([previewAll, confirmAll, confirm, reject, { url: '/pending', json: rows }]);
+    view.body = vrViewOf(rows);
+    calls = installFetchStub(vrTabRoutes);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -57,8 +62,7 @@ describe('VrPendingPanel keep prompt', () => {
   };
 
   beforeEach(() => {
-    confirm.status = 201;
-    reject.status = 204;
+    resetVrTabRoutes();
     changed = 0;
   });
 
@@ -68,62 +72,20 @@ describe('VrPendingPanel keep prompt', () => {
     restoreFetch();
   });
 
-  describe('Confirm', () => {
-    it('on an edited row with a screenshot asks first and sends nothing', async () => {
-      await mount([EDITED, PLAIN]);
-      await h.clickId('vrPendingConfirm-32');
-      expect(promptTitle()).toBe('Values were edited');
-      expect(calls).toHaveLength(0);
-      expect(changed).toBe(0);
-    });
-
-    it('"Keep for review" confirms with keepImage and what the owner saw of the mark', async () => {
-      await mount([EDITED, PLAIN]);
-      await h.clickId('vrPendingConfirm-32');
-      await h.click('Keep for review');
-      expect(prompt()).toBeNull();
-      expect([...calls]).toEqual([{ method: 'POST', url: '/api/vr/runs/5/pending/32/confirm', body: { seen: { marked: false }, keepImage: true } }]);
-      expect(changed).toBe(1);
-    });
-
-    it("Don't keep confirms without keepImage", async () => {
-      await mount([EDITED, PLAIN]);
-      await h.clickId('vrPendingConfirm-32');
-      await h.click(DONT_KEEP);
-      expect([...calls]).toEqual([{ method: 'POST', url: '/api/vr/runs/5/pending/32/confirm', body: { seen: { marked: false } } }]);
-    });
-
-    it('on a row that was not edited sends at once, with no prompt', async () => {
-      await mount([EDITED, PLAIN]);
-      await h.clickId('vrPendingConfirm-31');
-      expect(prompt()).toBeNull();
-      expect([...calls]).toEqual([{ method: 'POST', url: '/api/vr/runs/5/pending/31/confirm', body: { seen: { marked: false } } }]);
-    });
-
-    it('on an edited row whose screenshot is gone, or already kept, sends at once with no keepImage', async () => {
-      await mount([GONE_EDITED, KEPT_EDITED]);
-      await h.clickId('vrPendingConfirm-36');
-      await h.clickId('vrPendingConfirm-38');
-      expect(prompt()).toBeNull();
-      expect([...calls].map((c) => [c.url, c.body])).toEqual([
-        ['/api/vr/runs/5/pending/36/confirm', { seen: { marked: false } }],
-        ['/api/vr/runs/5/pending/38/confirm', { seen: { marked: false } }],
-      ]);
-    });
-  });
-
   describe('Reject', () => {
     it('on a row with a screenshot asks first, whether or not it was edited, and sends nothing', async () => {
       await mount([PLAIN, EDITED]);
       await h.clickId('vrPendingReject-31');
       expect(promptTitle()).toBe('Rejecting this fill');
       expect(calls).toHaveLength(0);
+      expect(changed).toBe(0);
     });
 
     it('"Keep for review" rejects with keepImage', async () => {
       await mount([PLAIN, EDITED]);
       await h.clickId('vrPendingReject-31');
       await h.click('Keep for review');
+      expect(prompt()).toBeNull();
       expect([...calls]).toEqual([{ method: 'POST', url: '/api/vr/runs/5/pending/31/reject', body: { keepImage: true } }]);
       expect(changed).toBe(1);
     });
@@ -135,41 +97,52 @@ describe('VrPendingPanel keep prompt', () => {
       expect([...calls]).toEqual([{ method: 'POST', url: '/api/vr/runs/5/pending/32/reject', body: {} }]);
     });
 
-    it('on a row whose screenshot is gone sends at once, with no prompt', async () => {
-      await mount([GONE, EDITED]);
+    it('on a row whose screenshot is gone, or already kept, sends at once with no prompt', async () => {
+      await mount([GONE, KEPT]);
       await h.clickId('vrPendingReject-37');
+      await h.clickId('vrPendingReject-38');
       expect(prompt()).toBeNull();
-      expect([...calls]).toEqual([{ method: 'POST', url: '/api/vr/runs/5/pending/37/reject', body: {} }]);
+      expect([...calls]).toEqual([
+        { method: 'POST', url: '/api/vr/runs/5/pending/37/reject', body: {} },
+        { method: 'POST', url: '/api/vr/runs/5/pending/38/reject', body: {} },
+      ]);
     });
   });
 
   describe('while the question is open', () => {
-    it('closing it sends nothing and the buttons work again', async () => {
+    it('closing it sends nothing and the links work again', async () => {
       await mount([EDITED, PLAIN]);
-      await h.clickId('vrPendingConfirm-32');
+      await h.clickId('vrPendingReject-32');
       await h.pressEscape();
       expect(prompt()).toBeNull();
       expect(calls).toHaveLength(0);
-      for (const id of ['vrPendingConfirm-32', 'vrPendingReject-32', 'vrPendingEdit-32', 'vrPendingConfirmAll']) expect(btn(id).disabled).toBe(false);
+      await h.clickId('vrPendingEdit-32');
+      expect(promptTitle()).toBe('Edit waiting fill');
     });
 
-    it('Edit and Confirm all start nothing', async () => {
+    it('Edit and another Reject start nothing', async () => {
       await mount([EDITED, PLAIN]);
       await h.clickId('vrPendingReject-31');
       await h.clickId('vrPendingEdit-32');
-      await h.clickId('vrPendingConfirmAll');
-      expect(h.dialogOpen()).toBe(true);
+      await h.clickId('vrPendingReject-32');
+      expect(document.querySelectorAll('[role="dialog"]')).toHaveLength(1);
       expect(promptTitle()).toBe('Rejecting this fill');
-      expect(calls).toHaveLength(0);
+      await h.click(DONT_KEEP);
+      expect([...calls].map((c) => c.url)).toEqual(['/api/vr/runs/5/pending/31/reject']);
     });
   });
 
-  it('Confirm all opens no keep question and sends no keepImage, with an edited row that has a screenshot in the list', async () => {
-    await mount([EDITED, PLAIN]);
-    await h.confirmAll();
-    expect(promptTitle()).not.toBe('Values were edited');
-    const sent = [...calls].filter((c) => c.method === 'POST');
-    expect(sent.map((c) => c.url)).toEqual(['/api/vr/runs/5/pending/confirm-all']);
-    expect(JSON.stringify(sent[0]!.body)).not.toContain('keepImage');
+  describe('Confirm checked', () => {
+    it('offers a keep box for a ticked edited row with a stored screenshot, and sends its key in keep', async () => {
+      await mount([PLAIN, EDITED, GONE_EDITED]);
+      await h.clickId('vrReviewConfirm');
+      expect(byId(`confirmCheckedKeep-${BUY}#L31`)).toBeNull();
+      expect(byId(`confirmCheckedKeep-${BUY}#L36`)).toBeNull();
+      await act(async () => btn(`confirmCheckedKeep-${BUY}#L32`).click());
+      await h.clickId('confirmCheckedGo');
+      await h.settle();
+      const sent = calls.find((c) => c.url.endsWith('/pending/confirm-checked'))!;
+      expect((sent.body as { groups: { take: unknown; keep: unknown }[] }).groups.map((g) => [g.take, g.keep])).toEqual([[[{ key: 'L31' }, { key: 'L32' }, { key: 'L36' }], ['L32']]]);
+    });
   });
 });

@@ -5,7 +5,7 @@ import { DONT_KEEP } from '../../testing/keepPrompt';
 GlobalRegistrator.register();
 
 // react-dom/client must load AFTER GlobalRegistrator.register() — see
-// PendingTable.test.tsx: a hoisted import binds to the real DOM and onChange
+// MrReview.test.tsx: a hoisted import binds to the real DOM and onChange
 // silently breaks.
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');
@@ -118,7 +118,7 @@ describe('KeepImagePrompt', () => {
   });
 
   it('returns focus to the button that opened the prompt', async () => {
-    // The prompt as it sits in PendingTable: a row button opens it, and
+    // The prompt as it sits in a Pending tab: a row link opens it, and
     // closing it must put the caret back on that button.
     function Host() {
       const [open, setOpen] = React.useState(false);
@@ -131,7 +131,7 @@ describe('KeepImagePrompt', () => {
             action: 'confirm',
             onDecide: (keep: boolean) => {
               decisions.push(keep);
-              setOpen(false); // like PendingTable: a decision ends the prompt
+              setOpen(false); // like the Pending tabs: a decision ends the prompt
             },
             onDismiss: () => {
               dismissals += 1;

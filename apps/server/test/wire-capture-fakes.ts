@@ -87,6 +87,7 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
     insert: insertPending,
     insertMany: fakeInsertMany('mr', (p: NewPending): Promise<number> => pendingRepo.insert(p), records), // through the object: a test that replaces insert is seen,
     get: async (id: number) => pending.find((p) => p.id === id) ?? null,
+    update: async (_id: number, _patch: unknown): Promise<boolean> => false,
     listPending: async () => pending.filter((p) => p.status === 'pending'),
     hasLiveForCapture: async (captureId: number) => pending.some((p) => p.captureId === captureId && p.status === 'pending'),
     hasConfirmedForCapture: async (captureId: number) => pending.some((p) => p.captureId === captureId && p.status === 'confirmed'),

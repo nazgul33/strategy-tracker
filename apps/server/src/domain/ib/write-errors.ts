@@ -1,4 +1,4 @@
-import { DomainError, isIsoDate, type ISODate } from '@st/core'
+import { DomainError, type ISODate } from '@st/core'
 import type { IbAssumedFlag } from './assumed'
 
 /** A day an accepted cycle end books as assumed, with its fills. */
@@ -91,20 +91,19 @@ export class IbEarlyLostError extends DomainError {
 
 /**
  * What the owner accepted in the request. `acceptCycleEnd`: a token (HTTP, Telegram, web) or `true` (in-process tests only: accepts any end).
- * `acceptCycleEndOn`: the day "Confirm all"'s warning named. `acceptEarlyLoss` and `rebookLater` count only when exactly `true`.
+ * `acceptEarlyLoss` and `rebookLater` count only when exactly `true`.
  * `rebookLater`: a typed fill's add, edit or delete that would end the cycle before booked fills moves those fills into the next cycle (`rebookLaterFills`).
  */
-export interface IbWriteAccept { acceptCycleEnd?: true | string; acceptEarlyLoss?: boolean; acceptCycleEndOn?: ISODate; rebookLater?: boolean }
+export interface IbWriteAccept { acceptCycleEnd?: true | string; acceptEarlyLoss?: boolean; rebookLater?: boolean }
 
 const TOKEN = /^[0-9a-f]{12}$/
-/** The accepts of a request body: a token only as 12 lowercase hex characters (a bare `true` is not one), a day only as a date; a body that is not an object accepts nothing. */
+/** The accepts of a request body: a token only as 12 lowercase hex characters (a bare `true` is not one); a body that is not an object accepts nothing. */
 export function readAccept(body: unknown): IbWriteAccept {
   if (body === null || typeof body !== 'object') return {}
-  const b = body as { acceptCycleEnd?: unknown; acceptEarlyLoss?: unknown; acceptCycleEndOn?: unknown; rebookLater?: unknown }
+  const b = body as { acceptCycleEnd?: unknown; acceptEarlyLoss?: unknown; rebookLater?: unknown }
   return {
     ...(typeof b.acceptCycleEnd === 'string' && TOKEN.test(b.acceptCycleEnd) ? { acceptCycleEnd: b.acceptCycleEnd } : {}),
     ...(b.acceptEarlyLoss === true ? { acceptEarlyLoss: true } : {}),
     ...(b.rebookLater === true ? { rebookLater: true } : {}),
-    ...(isIsoDate(b.acceptCycleEndOn) ? { acceptCycleEndOn: b.acceptCycleEndOn } : {}),
   }
 }

@@ -1,7 +1,7 @@
 # Testing: The smoke's step order
-Scope: the nineteen steps (and 5a, 5b, 8a and 11a) `scripts/e2e.ts` runs in order, each with its script and the topic file that describes it.
-Read with: [README.md](README.md#the-operator-smoke) (what the smoke is), [e2e-mr-vr.md](e2e-mr-vr.md), [e2e-ib.md](e2e-ib.md), [e2e-candles.md](e2e-candles.md), [e2e-candles-health.md](e2e-candles-health.md).
-Main code: `scripts/e2e.ts`, `scripts/e2e-last-steps.ts`
+Scope: the twenty steps (and 5a, 5b, 8a and 11a) `scripts/e2e.ts` runs in order, each with its script and the topic file that describes it.
+Read with: [README.md](README.md#the-operator-smoke) (what the smoke is), [e2e-mr-vr.md](e2e-mr-vr.md), [e2e-ib.md](e2e-ib.md), [e2e-candles.md](e2e-candles.md), [e2e-candles-health.md](e2e-candles-health.md), [e2e-confirm-checked.md](e2e-confirm-checked.md).
+Main code: `scripts/e2e.ts`, `scripts/e2e-last-steps.ts`, `scripts/e2e-confirm-checked.ts`
 
 ## The step order
 | # | What | Script | Doc |
@@ -20,7 +20,7 @@ Main code: `scripts/e2e.ts`, `scripts/e2e-last-steps.ts`
 | 9 | The deterministic sim | `scripts/e2e-sim.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#the-deterministic-sim) |
 | 10 | Value Rebalancing | `scripts/e2e-vr.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#value-rebalancing) |
 | 11 | VR screenshots | `scripts/e2e-vr-capture.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#vr-screenshots) |
-| 11a | VR: Confirm all with its preview, a closed run is a record | `scripts/e2e-vr-closed.ts` (`checkVrClosedRun`) | [e2e-mr-vr.md](e2e-mr-vr.md#vr-confirm-all-and-a-closed-run) |
+| 11a | VR: Confirm checked on the view, a closed run is a record | `scripts/e2e-vr-closed.ts` (`checkVrClosedRun`) | [e2e-mr-vr.md](e2e-mr-vr.md#vr-confirm-checked-and-a-closed-run) |
 | 12 | The dashboard | `scripts/e2e-dashboard.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#the-dashboard) |
 | 13 | The fourteen Infinite Buying steps | `scripts/e2e-ib-stories.ts` | [e2e-ib.md](e2e-ib.md#the-fourteen-infinite-buying-steps-run-in-order) |
 | 14 | The candle story: intraday candles, holds, the split calendar, the split recorder, candles for simulations, the simulator | `scripts/e2e-price-bars.ts` | [e2e-candles.md](e2e-candles.md#the-candle-story-runs-in-order) |
@@ -29,8 +29,9 @@ Main code: `scripts/e2e.ts`, `scripts/e2e-last-steps.ts`
 | 17 | CHLT: a ticker whose candle fetches fail (`failing` after four runs, one message), held for changed terms, released and told once | `scripts/e2e-candle-health.ts` | [e2e-candles-health.md](e2e-candles-health.md#chlt-a-failing-ticker-and-a-recovered-one) |
 | 18 | RFZ: the split calendar's refusal of a list that lacks 8 of 13 upcoming rows, Keep, a stale press, Accept, the entries turning gone (called by step 17) | `scripts/e2e-split-calendar-refusal.ts` | [e2e-candles-health.md](e2e-candles-health.md#rfz-the-split-calendars-refusal) |
 | 19 | SHMR, SHRT and SHVR (G15, #234): an MR run held for a listed 1-for-10 split, one held for a split with no readable ratio, and a VR run held for a recorded 4-for-1 split, answered on Telegram and on the web | `scripts/e2e-split-holds.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#the-split-hold-stories) |
+| 20 | Confirm checked: CCVR (30 rungs on three screenshots, three typed fills `same`, booked 27 and cleared 3), CCMR (a correction applied and a fill deleted in one day, a refused second day rolled back), CCIB (an assumed day settled by ticks, then undone) | `scripts/e2e-confirm-checked.ts` (`checkConfirmChecked`) | [e2e-confirm-checked.md](e2e-confirm-checked.md) |
 
-`scripts/e2e.ts` calls steps 16, 17 and 19 as one line, through `scripts/e2e-last-steps.ts` (`checkLastSteps`).
+`scripts/e2e.ts` calls steps 16, 17 and 19 as one line, through `scripts/e2e-last-steps.ts` (`checkLastSteps`), and step 20 after it.
 
 Each story's fakes (the price provider, the chart endpoint, the split calendar's list) are described with the story.
 - Code: `scripts/e2e.ts` (`main`), `scripts/e2e-last-steps.ts` (`checkLastSteps`)

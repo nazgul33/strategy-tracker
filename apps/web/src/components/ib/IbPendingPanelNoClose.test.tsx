@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbPlanDto } from '../../api.ib.types';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
+import { ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
 import { ibPlan } from '../../testing/ib';
 import { IB_DAY_FILLED, IB_DAY_NO_CLOSE, ibAssumedDetail } from '../../testing/ibAssumed';
 import { ibEarly } from '../../testing/ibEarly';
@@ -48,7 +49,9 @@ describe('IbPendingPanel no-close day with an early take-profit', () => {
   const early = () => [...container.querySelectorAll('[data-testid^="ibEarlyPending-"]')].map((e) => e.getAttribute('data-testid'));
 
   beforeEach(() => {
-    installFetchStub([{ url: '/pending', json: [] }]);
+    resetIbTab();
+    setIbTab([IB_DAY_FILLED, IB_DAY_NO_CLOSE]);
+    installFetchStub(ibTabRoutes);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);

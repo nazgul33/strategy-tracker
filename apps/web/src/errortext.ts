@@ -11,6 +11,14 @@ export const isSplitRefusal = (err: unknown): boolean => err instanceof ApiError
 /** A refusal (422, or a split hold's 409) leaves the server's data as it was; any other failure leaves it in doubt. */
 export const isRefusal = (err: unknown): boolean => (err instanceof ApiError && err.status === 422) || isSplitRefusal(err);
 
+/** The words every screen shares for a code its own catalog does not have: a split hold, a closed run, else the code in a worded fallback. */
+function sharedText(t: Translate, code: string, server: boolean): string {
+  if (SPLIT_CODES.includes(code)) return t(`splitErr.${code}`);
+  // A closed mean-reversion run refuses every owner write on its books: the same words on every screen.
+  if (code === 'run-closed') return t('fillErr.run-closed');
+  return t(server ? 'errServer' : 'errRequest', { code });
+}
+
 /** Words a caught request failure. `keyPrefix` names the screen's own codes, e.g. 'fillErr' for `fillErr.not-last`. */
 export function errorText(err: unknown, t: Translate, keyPrefix?: string): string {
   if (err instanceof NetworkError) return t('errNetwork');
@@ -21,13 +29,24 @@ export function errorText(err: unknown, t: Translate, keyPrefix?: string): strin
       const own = t(key, typeof err.body.closedOn === 'string' ? { code: err.code, date: isoDate(err.body.closedOn) } : { code: err.code });
       if (own !== key) return own;
     }
-    if (isSplitRefusal(err)) return t(`splitErr.${err.code}`);
-    // A closed mean-reversion run refuses every owner write on its books: the same words on every screen.
-    if (err.code === 'run-closed') return t('fillErr.run-closed');
-    const server = err.status >= 500 || /^http-5\d\d$/.test(err.code);
-    return t(server ? 'errServer' : 'errRequest', { code: err.code });
+    return sharedText(t, err.code, err.status >= 500 || /^http-5\d\d$/.test(err.code));
   }
   return err instanceof Error ? err.message : String(err);
+}
+
+/**
+ * Words a bare code, as a "Confirm checked" press names a refused line or a run refused as a whole: the first of `prefixes` whose catalog has
+ * the code (a space in a code is a hyphen in its key, so `not found` is `pendingErr.not-found`), then the words every screen shares (a split
+ * hold, a closed run), then "The request failed ({code})." `params` fill the placeholders of the code's own words.
+ */
+export function codeText(t: Translate, code: string, prefixes: readonly string[], params: Record<string, string | number> = {}): string {
+  const name = code.replace(/ /g, '-');
+  for (const prefix of prefixes) {
+    const key = `${prefix}.${name}`;
+    const own = t(key, { code, ...params });
+    if (own !== key) return own;
+  }
+  return sharedText(t, code, false);
 }
 
 /** Words a failed move of fills: the move's own refusals (`moveErr.<code>`), else the fill dialog's words for a replay's code. */

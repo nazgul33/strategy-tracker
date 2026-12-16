@@ -1,30 +1,30 @@
-// Global pending queue. PendingTable fetches, confirms and rejects on its own.
+// MR Pending page: the waiting screenshot fills and open corrections of every mean-reversion run in one pending review, a head per run.
+// `MrPendingReview` reads the view and runs its actions on its own.
 import { useState } from 'react';
-import { CorrectionList } from '../components/forms/CorrectionList';
-import { PendingTable } from '../components/forms/PendingTable';
+import { MrPendingReview } from '../components/forms/MrPendingReview';
 import { UploadDialog } from '../components/forms/UploadDialog';
 import { useMounted } from '../components/hooks';
-import { Button, Card, SectionTitle } from '../components/ui';
+import { Button, Card } from '../components/ui';
 import { useT } from '../i18n';
 
 export function PendingPage() {
   const t = useT();
   const [uploadOpen, setUploadOpen] = useState(false);
   const mounted = useMounted(); // only a counter is bumped here, so the guard saves nothing; kept like the other hosts
-  // Bumped after an upload: the table re-reads in place, the corrections remount.
+  // Bumped after an upload: the view is read again in place.
   const [refresh, setRefresh] = useState(0);
+  // A press of "Confirm checked" runs: an upload would read the view again under it, so the button waits.
+  const [pressing, setPressing] = useState(false);
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">{t('pendingPageTitle')}</h1>
-        <Button data-testid="uploadScreenshot" variant="secondary" onClick={() => setUploadOpen(true)}>
+        <Button data-testid="uploadScreenshot" variant="secondary" disabled={pressing} onClick={() => setUploadOpen(true)}>
           {t('upload.title')}
         </Button>
       </div>
-      <CorrectionList key={`c${refresh}`} framed />
       <Card>
-        <SectionTitle>{t('pendingTitle')}</SectionTitle>
-        <PendingTable refreshKey={refresh} />
+        <MrPendingReview refreshKey={refresh} onBusyChange={setPressing} />
       </Card>
       {uploadOpen && (
         <UploadDialog

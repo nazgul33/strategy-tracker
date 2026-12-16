@@ -20,7 +20,8 @@ import type {
   IbSettleResultDto,
 } from './api.ib.types';
 import type { IbSplitEntry } from './api.ib.split.types';
-import type { IbConfirmAllResult, IbPendingDto, IbPendingInput } from './api.ib.pending.types';
+import type { IbPendingDto, IbPendingInput } from './api.ib.pending.types';
+import type { PressBodyWire, PressResultWire, ViewAnswerWire } from './api.pendingview.types';
 import type { IbRunCycleDto, IbRunDayDetailDto, IbRunDayDto } from './api.ib.cycles.types';
 
 export type * from './api.ib.types';
@@ -47,7 +48,7 @@ export interface IbApi {
   listFills(id: number): Promise<IbFillDto[]>;
   /**
    * A write that would end the cycle is refused with 409 `ib-cycle-ends` unless `accept.acceptCycleEnd` is that 409's token (the same for corrections,
-   * splits, the two settles and a confirm); the token and `acceptCycleEndOn` go into the body when they are strings, `acceptEarlyLoss` when true.
+   * splits, the two settles and a confirm); the token goes into the body when it is a string, `acceptEarlyLoss` when true.
    */
   addFill(id: number, f: IbFillInput, accept?: IbAccept): Promise<{ id: number; alsoIds?: number[] }>;
   updateFill(id: number, fillId: number, f: IbFillInput, accept?: IbAccept): Promise<void>;
@@ -95,7 +96,13 @@ export interface IbApi {
   ): Promise<{ fillId: number; resent: boolean; delivered: boolean }>;
   /** `keepImage` asks the server to keep the screenshot for review; it is sent only when true. */
   rejectPending(id: number, pendingId: number, keepImage?: boolean): Promise<void>;
-  confirmAllPending(id: number, accept?: IbAccept): Promise<IbConfirmAllResult>;
+  /** The pending review of the run: one group per day with waiting rows or an assumed day, each against that day's booked fills. */
+  pendingView(id: number): Promise<ViewAnswerWire>;
+  /**
+   * "Confirm checked": the ticked boxes of the view, a day at a time. The answer says what each day did and the question the press stopped on
+   * (`ask`), which the same body answers with `accept`; `resent` and `delivered` say whether the changed orders were logged and reached a chat.
+   */
+  confirmChecked(id: number, body: PressBodyWire): Promise<PressResultWire>;
   /**
    * Takes back the run's newest settle (`lastSettle.id` of the run detail): its fills are deleted and its days run on assumed fills again. `resent` says
    * whether the changed orders were logged, `delivered` whether a chat got them. 404, 409 `ib-settle-not-latest` / `ib-settle-has-later`, 422 `ib-cycle-closed`, `ib-undo-ends-cycle` or a books code.
@@ -146,11 +153,10 @@ function settleFillBody(f: IbSettleFillInput): Record<string, unknown> {
   return body;
 }
 
-// What a write carries of the owner's acceptances: the token and the day when strings, the early-loss and rebook flags only when true, the day's other fills when given.
+// What a write carries of the owner's acceptances: the token when a string, the early-loss and rebook flags only when true, the day's other fills when given.
 function acceptBody(accept?: IbAccept): Record<string, unknown> {
   return {
     ...(typeof accept?.acceptCycleEnd === 'string' ? { acceptCycleEnd: accept.acceptCycleEnd } : {}),
-    ...(typeof accept?.acceptCycleEndOn === 'string' ? { acceptCycleEndOn: accept.acceptCycleEndOn } : {}),
     ...(accept?.acceptEarlyLoss === true ? { acceptEarlyLoss: true } : {}),
     ...(accept?.rebookLater === true ? { rebookLater: true } : {}),
     ...(accept?.alsoFills !== undefined && accept.alsoFills.length > 0 ? { alsoFills: accept.alsoFills.map(settleFillBody) } : {}),
@@ -229,7 +235,8 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
       }),
     rejectPending: (id, pendingId, keepImage) =>
       send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`, keepImage === true ? { keepImage: true } : undefined).then(() => undefined),
-    confirmAllPending: (id, accept) => send<IbConfirmAllResult>('POST', `${base(id)}/pending/confirm-all`, acceptBody(accept)),
+    pendingView: (id) => get<ViewAnswerWire>(`${base(id)}/pending/view`),
+    confirmChecked: (id, body) => send<PressResultWire>('POST', `${base(id)}/pending/confirm-checked`, body),
     undoSettle: (id, settleId) => send<{ days: string[]; fills: number; resent: boolean; delivered: boolean }>('DELETE', `${base(id)}/settles/${settleId}`),
   };
 }

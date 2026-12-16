@@ -3,7 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import type { IbAssumedFlag, IbAssumedOutcome, IbAssumedRowDto } from '../../api.ib.types';
 import { lookup, type Lang } from '../../i18n/catalog';
 import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_NO_CLOSE, IB_DAY_QUIET, IB_SETTLE_RESULT } from '../../testing/ibAssumed';
-import { assumedDayHead, assumedFlagText, assumedOutcomeText, assumedThrough, countText, foldAssumedRows, settleResultTexts } from './ibAssumedText';
+import { assumedFlagText, assumedOutcomeText, assumedThrough, countText, foldAssumedRows, settleResultTexts } from './ibAssumedText';
 
 const tr = (lang: Lang) => (key: string, params?: Record<string, string | number>) => lookup(lang, key, params);
 const en = tr('en');
@@ -11,15 +11,6 @@ const ko = tr('ko');
 
 const ladder = (outcome: IbAssumedOutcome): IbAssumedRowDto => ({ ...IB_DAY_FILLED.rows[2]!, outcome });
 const shape = (rows: IbAssumedRowDto[]) => foldAssumedRows(rows).map((line) => ('folded' in line ? line.folded : line.row.outcome));
-
-describe('assumedDayHead', () => {
-  it('names the date with the close and the high, the close alone, or the date alone', () => {
-    expect(assumedDayHead(en, IB_DAY_FILLED)).toBe('2026-12-07 · close $60.00 · high $61.20');
-    expect(assumedDayHead(en, IB_DAY_QUIET)).toBe('2026-12-09 · close $65.00');
-    expect(assumedDayHead(en, IB_DAY_NO_CLOSE)).toBe('2026-12-08');
-    expect(assumedDayHead(en, { ...IB_DAY_NO_CLOSE, high: '612000' })).toBe('2026-12-08');
-  });
-});
 
 describe('assumedOutcomeText', () => {
   it('words each outcome, a filled one with its shares and fill price', () => {

@@ -6,7 +6,7 @@ import { ibApi } from '../../api.ib';
 import { errorText } from '../../errortext';
 import { usdTextToCents } from '../../format';
 import { useT } from '../../i18n';
-import { ungroupUsd } from '../../usd';
+import { limitDecimals, ungroupUsd } from '../../usd';
 import { Button, Field, Input, Modal } from '../ui';
 
 const MAX_CENTS = 2_147_483_647;
@@ -66,7 +66,7 @@ export function IbCashDialog({ runId, cycleStart, onClose, onSaved }: IbCashDial
           <Input
             data-testid="ibCashAmountInput"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => setAmount(limitDecimals(e.target.value, amount))}
             inputMode="text"
             placeholder="-12.34"
             autoFocus

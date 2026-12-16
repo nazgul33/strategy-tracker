@@ -1,7 +1,7 @@
 // Small presentational building blocks shared by the pages. All colours come
 // from the semantic Tailwind tokens (see tailwind.config.ts + style.css), so
 // the dark class on <html> repaints everything at once.
-import { cloneElement, isValidElement, useId } from 'react';
+import { cloneElement, forwardRef, isValidElement, useId } from 'react';
 import type { ReactNode } from 'react';
 
 import { useT } from '../i18n';
@@ -94,7 +94,10 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   busy?: boolean;
 };
 
-export function Button({ variant = 'secondary', busy = false, disabled, children, className = '', ...rest }: ButtonProps) {
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  { variant = 'secondary', busy = false, disabled, children, className = '', ...rest },
+  ref,
+) {
   const style =
     variant === 'primary'
       ? 'bg-primary text-primary-foreground hover:opacity-90'
@@ -103,6 +106,7 @@ export function Button({ variant = 'secondary', busy = false, disabled, children
         : 'border border-border bg-transparent text-foreground hover:bg-muted';
   return (
     <button
+      ref={ref}
       type="button"
       disabled={disabled || busy}
       className={`rounded px-3 py-1.5 text-sm font-medium disabled:opacity-50 ${style} ${className}`}
@@ -111,7 +115,7 @@ export function Button({ variant = 'secondary', busy = false, disabled, children
       {busy ? '…' : children}
     </button>
   );
-}
+});
 
 const INPUT_CLASS =
   'rounded border bg-background px-2 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none';

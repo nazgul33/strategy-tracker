@@ -2,14 +2,14 @@ import { and, desc, eq, exists, inArray, isNotNull, notExists, sql } from 'drizz
 import type { AnyMySqlColumn } from 'drizzle-orm/mysql-core'
 import type { ISODate } from '@st/core'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { DbOrTx } from './db-type'
 import type { PendingStrategy } from '../domain/vision-records-types'
 
 export type CaptureImageInsert = { captureId: number; mime: string; bytes: Buffer; byteLen: number }
 /** A kept image for the review page: the call that read it (its model and prompt version), whether bands were applied and whether it is marked as a sample. */
 export type CaptureImageListing = { captureId: number; mime: string; byteLen: number; createdAt: string; model: string; promptVersion: string; masked: boolean; sampleMarked: boolean }
 
-export function getVisionRepos(db: Db) {
+export function getVisionRepos(db: DbOrTx) {
   const captureImageRepo = {
     // INSERT IGNORE rather than a no-op ON DUPLICATE KEY UPDATE: mysql2 connects
     // with CLIENT_FOUND_ROWS, so a no-op update still reports affectedRows = 1

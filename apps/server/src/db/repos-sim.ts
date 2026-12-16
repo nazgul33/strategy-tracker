@@ -1,7 +1,7 @@
 import { eq, and, lt, sql, inArray, desc } from 'drizzle-orm'
 import type { ResultSetHeader } from 'mysql2'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { DbOrTx } from './db-type'
 import type { SimRunRow } from '../sim/sim'
 
 type DayRow = { simRunId: number; tradeDate: string; planJson: string; stateJson: string; eventsJson: string }
@@ -25,7 +25,7 @@ function configValues(v: ConfigRow) {
   }
 }
 
-export function getSimRepo(db: Db) {
+export function getSimRepo(db: DbOrTx) {
   return {
     // New runs are drafts until finalize().
     async insertRun(input: { ticker: string; fromDate: string; toDate: string; poolCents: number; costPpm: number; buyGapPpm: number; sellGapPpm: number; cutLossPpm: number; paramsJson: string }): Promise<number> {

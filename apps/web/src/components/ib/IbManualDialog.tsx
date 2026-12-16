@@ -8,7 +8,7 @@ import { useState, type FormEvent } from 'react';
 import { ibApi } from '../../api.ib';
 import type { IbSplitHoldDto } from '../../api.ib.types';
 import { useT } from '../../i18n';
-import { ungroupUsd, usdOrNull, usdToCents } from '../../usd';
+import { limitDecimals, ungroupUsd, usdOrNull, usdToCents } from '../../usd';
 import { SplitRatioFields, splitRatioPart } from '../SplitRatioFields';
 import { Button, ErrorNote, Field, Input, Modal } from '../ui';
 import { ibWriteErrorText } from './cycleEndText';
@@ -132,14 +132,14 @@ export function IbManualDialog({
               <Input
                 data-testid="ibManualAvg"
                 value={avgPrice}
-                onChange={(e) => setAvgPrice(e.target.value)}
+                onChange={(e) => setAvgPrice(limitDecimals(e.target.value, avgPrice))}
                 inputMode="decimal"
                 placeholder="30.43"
               />
             </Field>
           </div>
           <Field label={t('ib.manual.cash')}>
-            <Input data-testid="ibManualCash" value={cash} onChange={(e) => setCash(e.target.value)} inputMode="decimal" placeholder="12.34" />
+            <Input data-testid="ibManualCash" value={cash} onChange={(e) => setCash(limitDecimals(e.target.value, cash))} inputMode="decimal" placeholder="12.34" />
           </Field>
           <p className="text-xs text-muted-foreground">{t('ib.manual.cashHint')}</p>
           <Field label={t('ib.manual.date')}>

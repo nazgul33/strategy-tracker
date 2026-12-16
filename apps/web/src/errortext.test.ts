@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 
 import { ApiError, NetworkError } from './api';
 import type { ApiErrorCode } from './api';
-import { errorText, isRefusal, moveErrorText } from './errortext';
+import { codeText, errorText, isRefusal, moveErrorText } from './errortext';
 import { lookup } from './i18n/catalog';
 
 const en = (k: string, p?: Record<string, string | number>) => lookup('en', k, p);
@@ -135,5 +135,29 @@ describe('moveErrorText', () => {
     expect(moveErrorText(api(409, 'split-answered'), en)).toBe(en('splitErr.split-answered'));
     expect(moveErrorText(api(422, 'weird-code'), en)).toBe('The request failed (weird-code).');
     expect(moveErrorText(new NetworkError('x'), en)).toBe(en('errNetwork'));
+  });
+});
+
+describe('codeText', () => {
+  it('words a bare code with the first prefix that has it, a space in the code read as a hyphen', () => {
+    expect(codeText(en, 'vr-too-large', ['vrErr', 'pendingErr'])).toBe(en('vrErr.vr-too-large'));
+    expect(codeText(en, 'pending-day-held', ['vrErr', 'pendingErr'])).toBe(en('pendingErr.pending-day-held'));
+    expect(codeText(en, 'not found', ['ibErr', 'pendingErr'])).toBe(en('pendingErr.not-found'));
+    expect(codeText(ko, 'invalid-body', ['ibErr', 'pendingErr'])).toBe(ko('pendingErr.invalid-body'));
+    // The first prefix wins when two catalogs have the code.
+    expect(codeText(en, 'invalid-price', ['ibErr', 'vrErr'])).toBe(en('ibErr.invalid-price'));
+    expect(codeText(en, 'invalid-price', ['vrErr', 'ibErr'])).toBe(en('vrErr.invalid-price'));
+  });
+
+  it('fills the placeholders of the code\'s own words from the params', () => {
+    expect(codeText(en, 'ib-settle-oldest-first', ['ibErr'], { day: '2026-12-10' })).toBe('Settle 2026-12-10 first: assumed days are settled oldest first.');
+    expect(codeText(en, 'ib-run-closed-after', ['ibErr'], { date: '2026-12-09' })).toBe('This run was closed on 2026-12-09: nothing dated after that day can be booked or changed.');
+  });
+
+  it('falls back to the words every screen shares, then to the code in a worded fallback', () => {
+    expect(codeText(en, 'split-held', ['vrErr', 'pendingErr'])).toBe(en('splitErr.split-held'));
+    expect(codeText(en, 'run-closed', ['vrErr', 'pendingErr'])).toBe(en('fillErr.run-closed'));
+    expect(codeText(en, 'some-new-code', ['ibErr', 'pendingErr'])).toBe('The request failed (some-new-code).');
+    expect(codeText(en, 'some-new-code', [])).toBe('The request failed (some-new-code).');
   });
 });

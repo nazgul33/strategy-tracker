@@ -1,9 +1,8 @@
 import { describe, test, expect } from 'bun:test'
 import { confirmIbPending, editIbPending, listIbPending } from '../src/domain/ib/pending'
-import { confirmAllIbPending } from '../src/domain/ib/pending-all'
-import { A_DAY, A_START, DAY_ORDERS } from './ib-assumed-fixture'
+import { A_DAY, DAY_ORDERS } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
-import { codeOf, confirmSetup, seenOf, threeDays, ZEROS } from './ib-pending-confirm-fixture'
+import { codeOf, seenOf, threeDays } from './ib-pending-confirm-fixture'
 
 const MAIN_ROW = { shares: 12, price: 310_200n, orderPrice: 314_000n }
 /** The body of the main row's edit: its own values and a kind. */
@@ -83,21 +82,5 @@ describe('the order kind of a waiting row', () => {
     expect(await t.f.repos.ibFillRepo.listForRun(t.runId)).toHaveLength(1)
     const fillId = await confirmIbPending(t.run, id, t.deps, await seenOf(t, id))
     expect(await t.f.repos.ibFillRepo.get(t.runId, fillId)).toMatchObject({ orderKind: 'average', orderPrice: 314_000n, dayPart: 'close' })
-  })
-
-  test('"Confirm all" leaves a row whose saved kind differs from its matched order\'s (skippedLabel); an equal saved kind changes nothing', async () => {
-    const t = await confirmSetup()
-    await t.fill('buy', 100, 315_000n, A_START)
-    await t.sent(A_DAY, DAY_ORDERS)
-    // The close of $30.00 fills the main and the average buy of 12.
-    await t.close(A_DAY, 300_000n)
-    const main = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n })
-    const average = await t.pending({ shares: 12, price: 300_000n, orderPrice: 305_500n }, false)
-    await editIbPending(t.run, main, { side: 'buy', shares: 12, price: '30.00', filledOn: A_DAY, orderKind: 'ladder' }, t.deps)
-    await editIbPending(t.run, average, { side: 'buy', shares: 12, price: '30.00', filledOn: A_DAY, orderKind: 'average' }, t.deps)
-    expect(await confirmAllIbPending(t.run, t.deps)).toEqual({ ...ZEROS, confirmed: 1, skippedLabel: 1 })
-    const status = async (id: number) => (await t.f.repos.ibPendingRepo.get(t.runId, id))!.status
-    expect([await status(main), await status(average)]).toEqual(['pending', 'confirmed'])
-    expect((await t.f.repos.ibFillRepo.listForRun(t.runId)).slice(1).map((f) => [f.orderKind, f.orderPrice])).toEqual([['average', 305_500n]])
   })
 })

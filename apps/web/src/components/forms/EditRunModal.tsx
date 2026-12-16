@@ -6,6 +6,7 @@ import { useT } from '../../i18n';
 import { cutLossToPpm, gapToPpm, isCutLossText, isGapText, ppmToPercentText } from '../../gaps';
 import { centsToUsdText, priceUsd } from '../../format';
 import { stopCheckUnavailable, underwaterStopCount } from '../../cutloss';
+import { limitDecimals } from '../../usd';
 import { poolAfterTopUp } from '../../viewmodels';
 import { Button, ErrorNote, Field, Input, Modal } from '../ui';
 
@@ -155,7 +156,7 @@ export function EditRunModal({
                 value={amount}
                 disabled={poolSaved}
                 onChange={(e) => {
-                  setAmount(e.target.value);
+                  setAmount(limitDecimals(e.target.value, amount));
                   setFieldError(null);
                 }}
                 inputMode="decimal"

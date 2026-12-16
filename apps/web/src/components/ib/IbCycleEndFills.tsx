@@ -1,6 +1,7 @@
 // The form of the day's other fills inside the cycle-end warning: rows of side, shares, price, fee and which order, booked with the sale.
 import type { IbTakeProfitType } from '../../api.ib.types';
 import { useT } from '../../i18n';
+import { limitDecimals } from '../../usd';
 import { Button, Input, Select } from '../ui';
 import { alsoHasBox, blankAlsoRow, type IbAlsoRow } from './ibAlsoFills';
 import { IB_ORDER_KINDS } from './ibEntryText';
@@ -55,7 +56,7 @@ export function IbCycleEndFills({
             placeholder={t('manualPrice')}
             data-testid={`ibCycleEndAlsoPrice-${n}`}
             value={row.price}
-            onChange={(e) => set(n, { price: e.target.value })}
+            onChange={(e) => set(n, { price: limitDecimals(e.target.value, row.price) })}
             inputMode="decimal"
             className="w-24"
           />
@@ -64,7 +65,7 @@ export function IbCycleEndFills({
             placeholder={`${t('manualFee')} (${t('optional')})`}
             data-testid={`ibCycleEndAlsoFee-${n}`}
             value={row.fee}
-            onChange={(e) => set(n, { fee: e.target.value })}
+            onChange={(e) => set(n, { fee: limitDecimals(e.target.value, row.fee) })}
             inputMode="decimal"
             className="w-28"
           />

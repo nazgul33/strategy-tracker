@@ -14,14 +14,6 @@ export const needsReread = (err: unknown): boolean => !isRefusal(err) || (err in
 /** A counted text and its form for one: `key` with `{n}`, `keyOne` when the count is 1. */
 export const countText = (t: Translate, key: string, n: number): string => t(n === 1 ? `${key}One` : key, { n });
 
-/** The day with its close and high; the close alone when no high is stored, the date alone when no close is. */
-export function assumedDayHead(t: Translate, day: IbAssumedDayDto): string {
-  const date = isoDate(day.date);
-  if (day.close === null) return t('ib.assumed.dayHeadNoClose', { date });
-  if (day.high === null) return t('ib.assumed.dayHeadNoHigh', { date, close: priceUsd(day.close) });
-  return t('ib.assumed.dayHead', { date, close: priceUsd(day.close), high: priceUsd(day.high) });
-}
-
 /**
  * The words of a day's flag. A `no-close` day whose take-profit is assumed filled from a stored candle (`early`, an assumed early entry of
  * that day) says only that sale is assumed, with its half hour and session.

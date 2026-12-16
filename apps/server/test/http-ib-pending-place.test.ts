@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { A_DAY, DAY_ORDERS } from './ib-assumed-fixture'
 import { assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
+import { press } from './ib-press-http-fixture'
 
 const booked = (s: AssumedHttp) => s.f.ib.fills.slice(1).map((f) => [f.orderKind, f.dayPart])
 
@@ -30,12 +31,12 @@ describe('a confirm takes the place from the order the row is labelled against',
     expect(booked(s)).toEqual([['take-profit', 'before-close']])
   })
 
-  it('"Confirm all" does the same for each row', async () => {
-    const s = await reachedThenLoc()
+  it('the press does the same for each row', async () => {
+    const s = press(await reachedThenLoc())
     await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
     await s.pending({ side: 'sell', shares: 75, price: 362_000n, orderPrice: 362_000n })
-    const res = await s.req('POST', `/api/ib/runs/${s.runId}/pending/confirm-all`, {})
-    expect(res.body).toMatchObject({ confirmed: 2, refused: [] })
+    const res = await s.postAll()
+    expect(res.body).toMatchObject({ days: [{ day: A_DAY, status: 'done', booked: 2, refused: [] }] })
     expect(booked(s)).toEqual([['take-profit', 'before-close'], ['main', 'close']])
   })
 })

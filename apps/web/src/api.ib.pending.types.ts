@@ -1,7 +1,7 @@
 // Wire shapes of the waiting screenshot fills of an IB run (apps/server/src/domain/ib/{pending,pending-labels}.ts,
 // apps/server/src/http/routes/ib-pending.ts). Prices are myriadth strings, a fee is cents.
 import type { IbAssumedOutcome } from './api.ib.assumed.types';
-import type { IbCycleEndBlockedDto, IbCycleEndDto, IbOrderKind, IbOrderType, IbSide } from './api.ib.types';
+import type { IbOrderKind, IbOrderType, IbSide } from './api.ib.types';
 
 /** How a waiting row stands against the orders sent for its day; computed on every read, never stored. */
 export type IbPendingLabel = 'as-expected' | 'differs' | 'already-booked' | 'not-expected' | 'no-orders' | 'not-checked';
@@ -49,8 +49,6 @@ export interface IbPendingDto {
   orderKind: IbOrderKind | null;
   /** The kind a confirm books: the saved kind, else the matched order's kind, else none. */
   bookKind: IbOrderKind | null;
-  /** The row's day was settled with "Edit and book": Confirm all leaves the row. */
-  settledByHand: boolean;
   /** The shares already booked for the order this marked row re-reads with more shares; null for none. A hint only. */
   grownFrom: number | null;
 }
@@ -64,22 +62,4 @@ export interface IbPendingInput {
   filledOn: string;
   /** The order the fill answers; null clears it (the row books the matched order's kind). Left out, the server stores null. */
   orderKind?: IbOrderKind | null;
-}
-
-export interface IbConfirmAllResult {
-  confirmed: number;
-  /** `closedOn` comes with `ib-run-closed-after`: the day the run was closed. */
-  refused: { id: number; error: string; by?: number; closedOn?: string }[];
-  skippedDuplicates: number;
-  skippedUndated: number;
-  skippedLabel: number;
-  skippedSettledByHand: number;
-  skippedClosedCycle: number;
-  /** The press stopped at this day: booking it ends the cycle, and the owner has not accepted that. */
-  cycleEnds: ({ date: string } & IbCycleEndDto) | null;
-  /** The first day whose end could not be booked (earlier days must be settled first). */
-  cycleEndBlocked: { date: string; days: IbCycleEndBlockedDto['days'] } | null;
-  resent: boolean;
-  /** A chat got the orders that were sent again. */
-  delivered: boolean;
 }

@@ -1,6 +1,6 @@
 import type { ISODate } from '@st/core'
-import { orderPriceKey, storedFill } from './capture-identity'
-import { markOf, matchVrFills, type VrExisting, type VrMark, type VrMarkKind } from './capture-match'
+import { matchVrCapture, orderPriceKey, storedFill, vrEntryOf } from './capture-identity'
+import { markOf, type VrExisting, type VrMark, type VrMarkKind } from './capture-match'
 import type { VrFillRow, VrPendingRow, VrRepos } from './repo-types'
 
 type Valued = Pick<VrFillRow, 'side' | 'shares' | 'price' | 'filledOn' | 'orderPrice'>
@@ -41,16 +41,6 @@ export function withoutConfirmed(booked: readonly VrFillRow[], confirmed: readon
   return left
 }
 
-/** The booked fills left once each row has taken out at most one fill equal to it in side, shares, price and date (the order price is ignored: a typed fill usually has none). */
-export function withoutShownRows(booked: readonly VrFillRow[], rows: readonly VrPendingRow[]): VrFillRow[] {
-  const left = [...booked]
-  for (const r of rows) {
-    const i = left.findIndex((f) => f.side === r.side && f.shares === r.shares && f.price === r.price && f.filledOn === r.filledOn)
-    if (i >= 0) left.splice(i, 1)
-  }
-  return left
-}
-
 /** The mark a waiting row shows: the matcher's `VrMark`, or a stored one whose kind, day, shares and order price are null when the row was stored before kinds were kept. */
 export type VrShownMark = Omit<VrMark, 'kind' | 'on' | 'shares'> & { kind: VrMarkKind | null; on: ISODate | null; shares: number | null }
 
@@ -58,15 +48,13 @@ export type VrShownMark = Omit<VrMark, 'kind' | 'on' | 'shares'> & { kind: VrMar
 export const storedMark = (r: Pick<VrPendingRow, 'dupPrice' | 'dupKind' | 'dupOn' | 'dupShares' | 'dupOrderPrice'>): VrShownMark | null =>
   r.dupPrice === null ? null : { price: r.dupPrice, kind: r.dupKind, on: r.dupOn, shares: r.dupShares, orderPrice: r.dupOrderPrice }
 
-/** Confirm all leaves a row waiting when its mark cites another day or an impossible price (the row is most likely misread, and booking it would replace the real fills of the day). */
-export const leavesWaiting = (m: VrShownMark | null): boolean => m?.kind === 'near-day' || m?.kind === 'impossible'
-
 /** The columns that store a mark (all null for none). */
 export const markColumns = (m: VrMark | null) =>
   ({ dupPrice: m?.price ?? null, dupKind: m?.kind ?? null, dupOn: m?.on ?? null, dupShares: m?.shares ?? null, dupOrderPrice: m?.orderPrice ?? null })
 
 /**
- * The mark each waiting row shows now: its stored mark when it has one, else what the intake matcher says against the fills booked since.
+ * The mark each waiting row shows now: its stored mark when it has one, else what the intake matcher says against the fills booked since, with
+ * each fill's full order identity (as at intake: no mark between two different known orders, an identity found again is dropped or updates).
  * A fill that a confirmed row of the row's own capture booked is not a duplicate of that capture's other rows, so it is left out (each confirmed
  * row leaves out one fill equal to it). A row the matcher would drop shows its own price, citing the booked fill it equals.
  */
@@ -77,8 +65,7 @@ export function vrShownMarks(
   const existingFor = (captureId: number): VrExisting[] => {
     let list = bookedFor.get(captureId)
     if (list === undefined) {
-      const left = withoutConfirmed(booked, confirmedOfSameCaptures.filter((c) => c.captureId === captureId).sort((a, b) => a.id - b.id))
-      list = left.map((f): VrExisting => ({ kind: 'booked', side: f.side, shares: f.shares, price: f.price, filledOn: f.filledOn, orderPrice: f.orderPrice, source: f.source }))
+      list = withoutConfirmed(booked, confirmedOfSameCaptures.filter((c) => c.captureId === captureId).sort((a, b) => a.id - b.id)).map(vrEntryOf('booked'))
       bookedFor.set(captureId, list)
     }
     return list
@@ -86,7 +73,7 @@ export function vrShownMarks(
   const marks = new Map<number, VrShownMark | null>()
   for (const r of rows) {
     if (r.dupPrice !== null) { marks.set(r.id, storedMark(r)); continue }
-    const { rows: kept, drops } = matchVrFills(existingFor(r.captureId), [storedFill(r)], today)
+    const { rows: kept, drops } = matchVrCapture(existingFor(r.captureId), [storedFill(r)], today)
     marks.set(r.id, drops.length > 0 ? markOf(drops[0]!.entry) : kept[0]?.mark ?? null)
   }
   return marks

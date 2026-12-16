@@ -1,6 +1,6 @@
 import { and, eq, gte, lte, ne, sql, count, sum, type SQL } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { DbOrTx } from './db-type'
 import { decisionFromRow, readFromRow } from './repos-vision-records'
 import type { PendingStrategy } from '../domain/vision-records-types'
 import type { CallGroup, DecidedRead, MaskGroup, ReadGroup, VisionSummaryRepo } from '../domain/vision-summary'
@@ -8,7 +8,7 @@ import type { CallGroup, DecidedRead, MaskGroup, ReadGroup, VisionSummaryRepo } 
 const num = (v: unknown): number => Number(v ?? 0)
 
 /** The accuracy summary's queries: the groups are counted in SQL, and only the decided reads (one row each) are loaded. */
-export function getVisionSummaryRepos(db: Db) {
+export function getVisionSummaryRepos(db: DbOrTx) {
   const c = s.visionCalls
   const r = s.captureReads
   /** The strategy's read calls in the period; a call moved from VR's old rows (model `legacy`) is never counted. */

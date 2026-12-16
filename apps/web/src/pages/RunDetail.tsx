@@ -11,8 +11,7 @@ import { PriceChart } from '../components/PriceChart';
 import { RecalcResultModal, type RecalcResult } from '../components/RecalcSummary';
 import { EditRunModal } from '../components/forms/EditRunModal';
 import { CloseRunModal } from '../components/forms/CloseRunModal';
-import { CorrectionList } from '../components/forms/CorrectionList';
-import { PendingTable } from '../components/forms/PendingTable';
+import { MrPendingReview } from '../components/forms/MrPendingReview';
 import { RunAddFillDialog, useAddFill } from '../components/forms/RunAddFill';
 import { UploadDialog, type UploadCloseOutcome } from '../components/forms/UploadDialog';
 import { RunHeader } from '../components/RunHeader';
@@ -49,7 +48,8 @@ export function RunDetailPage({
   const [showClose, setShowClose] = useState(false);
   const [showPool, setShowPool] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [uploadKey, setUploadKey] = useState(0);
+  // Bumped when something outside the Pending tab changed what waits (an upload, a typed fill, a split answer): its view reads again in place.
+  const [pendingKey, setPendingKey] = useState(0);
   const [recalcResult, setRecalcResult] = useState<RecalcResult | null>(null);
   const [latestClose, setLatestClose] = useState<string | null>(null);
   const mounted = useMounted();
@@ -120,7 +120,7 @@ export function RunDetailPage({
 
       {actionError !== null && <ErrorNote message={actionError} />}
 
-      <SplitHoldBanner key={panelKey} runId={id} closed={runClosed} onChanged={() => { setPanelKey((k) => k + 1); return reload(); }} />
+      <SplitHoldBanner key={panelKey} runId={id} closed={runClosed} onChanged={() => { setPanelKey((k) => k + 1); setPendingKey((k) => k + 1); return reload(); }} />
 
       <RunStats run={run} />
 
@@ -139,23 +139,17 @@ export function RunDetailPage({
       <Card>
         {tab === 'orders' && <OrdersPanel runId={id} runClosed={runClosed} />}
         {tab === 'pending' && (
-          <div className="space-y-6">
-            {/* Both are keyed on tabKey (a tab click remounts them) but not on panelKey: each reloads itself
-                after an action, and the pending table re-reads in place when refreshKey changes. */}
-            <CorrectionList
-              key={`c${tabKey}-${uploadKey}`}
-              runId={id}
-              onChanged={() => {
-                setPanelKey((k) => k + 1); // re-read the panelKey-keyed panels and the run
-                void reload();
-              }}
-            />
-            <PendingTable
-              key={`p${tabKey}`}
-              runId={id}
-              refreshKey={`${panelKey}:${run.costPpm}`}
-            />
-          </div>
+          // Keyed on tabKey (a tab click remounts it) but not on panelKey: it reads itself again after each of its actions.
+          <MrPendingReview
+            key={`p${tabKey}`}
+            runId={id}
+            costPpm={run.costPpm}
+            refreshKey={pendingKey}
+            onChanged={() => {
+              setPanelKey((k) => k + 1); // re-read the panelKey-keyed panels and the run
+              void reload();
+            }}
+          />
         )}
         {tab === 'fills' && (
           <FillsPanel
@@ -209,6 +203,7 @@ export function RunDetailPage({
           onSaved={() => {
             addFill.close();
             setPanelKey((k) => k + 1);
+            setPendingKey((k) => k + 1);
             void reload();
           }}
         />
@@ -220,11 +215,11 @@ export function RunDetailPage({
             if (!mounted.current) return;
             setUploadOpen(false);
             if (!uploaded) return;
-            setUploadKey((k) => k + 1);
-            // Already on Pending: re-read in place, since a tab switch remounts the table and drops typed edits.
+            // Already on Pending: re-read in place, since a tab switch remounts the view and drops its ticks and picks.
             if (goToPending && tab !== 'pending') selectTab('pending');
             else {
               setPanelKey((k) => k + 1);
+              setPendingKey((k) => k + 1);
               void reload();
             }
           }}

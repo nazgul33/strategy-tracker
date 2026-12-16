@@ -8,6 +8,7 @@ import { errorText, isRefusal } from '../../errortext';
 import { centsToUsdText, isoDate, priceInputValue } from '../../format';
 import { newIdempotencyKey } from '../../idempotencyKey';
 import { useT } from '../../i18n';
+import { limitDecimals } from '../../usd';
 import { Button, Field, Input, Modal, Select } from '../ui';
 import { VrDeleteStep } from './VrDeleteStep';
 import { vrFillChecks } from './vrFillChecks';
@@ -197,7 +198,7 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
             data-testid="vrFillPriceInput"
             value={price}
             onChange={(e) => {
-              const v = e.target.value;
+              const v = limitDecimals(e.target.value, price);
               setPrice(v);
               syncAutoFee(shares, v);
             }}
@@ -210,7 +211,7 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
           <Input
             data-testid="vrFillOrderPriceInput"
             value={orderPrice}
-            onChange={(e) => setOrderPrice(e.target.value)}
+            onChange={(e) => setOrderPrice(limitDecimals(e.target.value, orderPrice))}
             inputMode="decimal"
             placeholder="349.99"
           />
@@ -220,7 +221,8 @@ export function VrFillDialog({ runId, costPpm, today, fill, startOnDelete = fals
             data-testid="vrFillFeeInput"
             value={fee}
             onChange={(e) => {
-              const v = e.target.value;
+              const v = limitDecimals(e.target.value, fee);
+              if (v === fee) return;
               setFee(v);
               setFeeTouched(v.trim() !== '');
               if (v.trim() === '') setFee(autoFeeUsd(shares, price, costPpm));

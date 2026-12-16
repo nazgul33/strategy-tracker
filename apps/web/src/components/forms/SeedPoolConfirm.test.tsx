@@ -98,7 +98,7 @@ describe('CreateRunForm: the seeded pool confirm', () => {
     });
   };
 
-  const rows = [{ shares: '5', price: '10.0000' }];
+  const rows = [{ shares: '5', price: '10.00' }];
 
   it('shows the pool, cash, cost and entered figures, and Create posts once', async () => {
     await fill({ pool: '10000', cash: '500', rows });
@@ -126,7 +126,7 @@ describe('CreateRunForm: the seeded pool confirm', () => {
     expect(inputByLabel('Pool').value).toBe('10000');
     expect(inputByLabel('Cash').value).toBe('500');
     expect(byAria('Shares').value).toBe('5');
-    expect(byAria('Buy price (USD)').value).toBe('10.0000');
+    expect(byAria('Buy price (USD)').value).toBe('10.00');
     expect(byAria('Filled on').value).toBe('2026-11-02');
   });
 
@@ -138,10 +138,10 @@ describe('CreateRunForm: the seeded pool confirm', () => {
     expect((stub[0]!.body as Record<string, unknown>).poolCents).toBe(55_000);
   });
 
-  it('a four-decimal price: the confirm shows the figure of seededPoolCents', async () => {
-    await fill({ pool: '10000', cash: '1000', rows: [{ shares: '7', price: '12.3456' }] });
+  it('a price in cents (four decimals can no longer be typed): the confirm shows the figure of seededPoolCents', async () => {
+    await fill({ pool: '10000', cash: '1000', rows: [{ shares: '7', price: '12.35' }] });
     await click(buttonIn(document, 'Create'));
-    const want = seededPoolCents({ cashCents: 100_000, buckets: [{ shares: 7, buyPrice: '12.3456' }] });
+    const want = seededPoolCents({ cashCents: 100_000, buckets: [{ shares: 7, buyPrice: '12.35' }] });
     expect(confirmDialog()!.textContent).toContain(
       `Pool will be set to ${centsUsd(want.poolCents)} = cash $1,000.00 + holdings at cost ${centsUsd(want.costCents)} (you entered $10,000.00).`,
     );

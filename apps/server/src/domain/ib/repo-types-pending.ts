@@ -1,5 +1,5 @@
 import type { ISODate } from '@st/core'
-import type { DecisionRecord, IntakeReads, NewVisionDecision } from '../vision-records-types'
+import type { DecisionRecord, IntakeReads } from '../vision-records-types'
 import type { IbClosing, NewIbFill } from './repo-types-fills'
 
 export type IbPendingStatus = 'pending' | 'confirmed' | 'rejected'
@@ -40,11 +40,15 @@ export interface IbPendingRepo {
    */
   confirm(runId: number, id: number, fill: NewIbFill, extra: { record: DecisionRecord; closing?: IbClosing }): Promise<number | null>
   /**
-   * One transaction: every row goes from pending to confirmed, its fill is stored and its decision written (none for a row with no read), in the
-   * order given. The fill ids in that order; null, with nothing written, when any row is not a pending row of this run. A fill or a decision that
-   * carries another run's id throws before anything is written. Never keeps an image.
+   * One transaction: delete `deleteIds`, insert the `confirm` fills in the order given, flip the `confirm` and `clear` rows from pending to confirmed with
+   * their records (a `clear` row stores no fill), write `closing`. The new fill ids in the order given; null, with nothing written, when a row is not a
+   * pending row of this run or a fill to delete is gone. A fill or a decision that carries another run's id throws before anything is written.
    */
-  confirmMany(runId: number, items: { id: number; fill: NewIbFill; decision: NewVisionDecision | null }[], closing?: IbClosing): Promise<number[] | null>
+  writeDay(
+    runId: number,
+    w: { deleteIds: number[]; confirm: { id: number; fill: NewIbFill; record: DecisionRecord }[]; clear: { id: number; record: DecisionRecord }[] },
+    closing?: IbClosing,
+  ): Promise<number[] | null>
   /** Only a row of this run that is still pending: it is rejected, its decision written and, for `record.keepCaptureId`, the image flagged kept, in one transaction. */
   reject(runId: number, id: number, extra: { record: DecisionRecord }): Promise<boolean>
   countPending(runId: number): Promise<number>

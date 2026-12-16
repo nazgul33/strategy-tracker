@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { ensureCycle } from '../src/domain/ib/cycles'
 import { confirmIbPending } from '../src/domain/ib/pending'
-import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { acceptEnd } from './ib-accept-end'
 import { A_DAY, A_NEXT, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { assumedHttp, fillBody } from './ib-assumed-http-fixture'
@@ -10,6 +9,7 @@ import { failOpenOnce, failReadAfter, logged } from './ib-end-write-fixture'
 import { ibSetup, newIbRun } from './ib-http-fixture'
 import { confirmSetup, seenOf, threeDays, WED } from './ib-pending-confirm-fixture'
 import { enter, position, take, THREE_FOR_TWO } from './ib-owner-split-fixture'
+import { L, pressTools } from './ib-confirm-checked-fixture'
 
 const THU = '2026-12-03'
 const FRI = '2026-12-04'
@@ -73,22 +73,24 @@ describe('a stored write that ends no cycle never answers 500 either', () => {
     expect((await t.f.repos.ibPendingRepo.get(t.runId, pid))!.status).toBe('confirmed')
   })
 
-  it('"Confirm all": the day is booked, counted and logged', async () => {
+  it('the press: the day is booked, counted and logged', async () => {
     const t = await confirmSetup()
     await t.sent(A_DAY, DAY_ORDERS)
     await t.close(A_DAY, 310_200n)
     await t.fill('buy', 100, 315_000n, '2026-12-01')
     const pid = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
-    const failing = failReadAfter(t, [[t.f.repos.ibPendingRepo, 'confirmMany']])
-    const { res, lines } = await logged(() => confirmAllIbPending(t.run, t.deps), t.runId)
-    expect(res).toMatchObject({ confirmed: 1, cycleEnds: null })
+    const p = pressTools(t)
+    const body = await p.bodyOf({ [A_DAY]: { take: [L(pid)] } })
+    const failing = failReadAfter(t, [[t.f.repos.ibPendingRepo, 'writeDay']])
+    const { res, lines } = await logged(() => p.pressBody(body), t.runId)
+    expect(res).toMatchObject({ days: [{ day: A_DAY, status: 'done', booked: 1 }], ask: null })
     expect([failing.thrown(), lines]).toEqual([1, 1])
     expect((await t.f.repos.ibPendingRepo.get(t.runId, pid))!.status).toBe('confirmed')
   })
 })
 
-/** A "Confirm all" press that sells the cycle out: its closing is stored, and the next cycle opens on the next read. */
-describe('"Confirm all" that ends the cycle', () => {
+/** A press that sells the cycle out: its closing is stored, and the next cycle opens on the next read. */
+describe('a press that ends the cycle', () => {
   it('answers its result with the end booked and logs the failed open; the next read opens cycle 2', async () => {
     const t = await confirmSetup()
     await t.fill('buy', 10, 315_000n, '2026-12-01')
@@ -100,12 +102,16 @@ describe('"Confirm all" that ends the cycle', () => {
     await t.close(A_DAY, 310_000n)
     await t.sent(A_NEXT, [order('sell', 'moc', 'quarter', null, 12)])
     await t.close(A_NEXT, 340_000n)
-    await t.pending({ side: 'buy', shares: 2, price: 310_000n, filledOn: THU, orderPrice: 320_000n })
+    const buy = await t.pending({ side: 'buy', shares: 2, price: 310_000n, filledOn: THU, orderPrice: 320_000n })
     const sell = await t.pending({ side: 'sell', shares: 12, price: 340_000n, filledOn: A_NEXT }, false)
-    const asked = await confirmAllIbPending(t.run, t.deps)
+    const p = pressTools(t)
+    const ticks = { [THU]: { take: [L(buy)] }, [A_NEXT]: { take: [L(sell)] } }
+    const asked = (await p.press(ticks)).ask!
+    if (asked.kind !== 'cycle-end') throw new Error('not a cycle-end ask')
     const failing = failOpenOnce(t)
-    const { res, lines } = await logged(() => confirmAllIbPending(t.run, t.deps, { acceptCycleEnd: asked.cycleEnds!.token, acceptCycleEndOn: A_NEXT }), t.runId)
-    expect(res).toMatchObject({ confirmed: 1, cycleEnds: null })
+    const body = await p.bodyOf({ [A_NEXT]: { take: [L(sell)] } }, { day: A_NEXT, acceptCycleEnd: asked.token })
+    const { res, lines } = await logged(() => p.pressBody(body), t.runId)
+    expect(res).toMatchObject({ days: [{ day: A_NEXT, status: 'done', booked: 1 }], ask: null })
     expect([failing.thrown(), lines]).toEqual([1, 1])
     expect((await t.f.repos.ibPendingRepo.get(t.runId, sell))!.status).toBe('confirmed')
     expect(t.f.ib.cycles).toHaveLength(1)

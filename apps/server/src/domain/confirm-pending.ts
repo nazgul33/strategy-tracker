@@ -1,9 +1,10 @@
-import { parseUsd, type ISODate } from '@st/core'
+import { DomainError, parseUsd, type ISODate } from '@st/core'
 import { formatUsd } from '@st/core/money'
 import { bookUnlocked, finalFeeCents, type BookingDeps, type BucketIntent, type FillBookingDeps } from './booking'
+import type { PendingRow, RunRow } from './repo-types'
 import { withRunLock } from './run-lock'
 import { requireOpenRun } from './require-run'
-import { notifyBookingOutcome } from './booking-notify'
+import { notifyBookingOutcome, type BookedOutcome } from './booking-notify'
 import { evidenceOf } from './order-type'
 import { decisionOf, dropImageIfDone, imageRuleDeps } from './vision-records'
 import type { DecisionRecord } from './vision-records-types'
@@ -51,41 +52,49 @@ export async function confirmPendingFill(pendingId: number, overrides: ConfirmOv
 
     // a closed run is a record: its rows can be rejected, not booked
     const run = await requireOpenRun(repos, pending.runId)
-    if (pending.ticker !== run.ticker) throw new Error('ticker-mismatch')
-    const priceStr = overrides?.price ?? formatUsd(pending.price)
-    const shares = overrides?.shares ?? pending.shares
-    const filledOn = overrides?.filledOn ?? pending.filledOn
-
-    const side = overrides?.side ?? pending.side
-    const feeCents: number | null = typedFee !== undefined ? typedFee : pending.fee
-    const price = parseUsd(priceStr)
-    const read = (await repos.captureReadRepo.forPending('mr', [pendingId])).get(pendingId)
-    // The fee the owner typed or cleared differs from the one read (`typedFee` undefined: the row's own fee stands).
-    const feeOverridden = typedFee !== undefined && typedFee !== (read?.fee ?? null)
-    const keepCaptureId = opts?.keepImage === true && pending.captureId != null ? pending.captureId : null
-    const record: DecisionRecord = {
-      decision: read === undefined ? null : decisionOf(read, pending.runId, 'confirmed', { side, shares, price, filledOn, fee: finalFeeCents(run, price, shares, feeCents) }, feeOverridden),
-      keepCaptureId,
-    }
-    const booked = await bookUnlocked({
-      runId: pending.runId,
-      side,
-      shares,
-      priceStr,
-      feeCents,
-      filledOn,
-      pendingId,
-      source: 'capture',
-      record,
-      bucketIdx: overrides?.bucketIdx ?? null,
-      bucketIntent: overrides?.bucketIntent ?? null,
-      // A buy keeps its evidence for the identity match; a row the operator flipped from a sell to a buy keeps none (the evidence is of a sell order).
-      order: side === 'sell' || side === pending.side ? evidenceOf(read) : undefined,
-    }, deps)
-    return { outcome: booked, captureId: pending.captureId }
+    return { outcome: await confirmPendingUnlocked(pending, run, overrides, deps, opts), captureId: pending.captureId }
   })
   if (captureId != null) await dropImageIfDone(captureId, imageRuleDeps(repos, deps.today, (id) => repos.pendingRepo.hasLiveForCapture(id)))
   await notifyBookingOutcome(known.runId, outcome, deps)
+}
+
+// The core of confirmPendingFill, for a caller that holds the run's lock and has read `pending` and the open `run` under it (the lock is not reentrant).
+// It books the row and writes its decision; the image drop and the notices belong to the caller, after its lock is released.
+// `ticker-mismatch` is a DomainError whose message is its kind too, so the route and the Telegram texts read it as before.
+export async function confirmPendingUnlocked(pending: PendingRow, run: RunRow, overrides: ConfirmOverrides | null, deps: BookingDeps, opts?: { keepImage?: boolean }): Promise<BookedOutcome> {
+  const repos = deps.repos
+  if (pending.ticker !== run.ticker) throw new DomainError('ticker-mismatch', 'ticker-mismatch')
+  const typedFee = overrides?.feeCents
+  const priceStr = overrides?.price ?? formatUsd(pending.price)
+  const shares = overrides?.shares ?? pending.shares
+  const filledOn = overrides?.filledOn ?? pending.filledOn
+
+  const side = overrides?.side ?? pending.side
+  const feeCents: number | null = typedFee !== undefined ? typedFee : pending.fee
+  const price = parseUsd(priceStr)
+  const read = (await repos.captureReadRepo.forPending('mr', [pending.id])).get(pending.id)
+  // The fee booked with differs from the one read: typed or cleared in the overrides, or stored by an edit of the row (`typedFee` undefined: the row's own fee stands).
+  const feeOverridden = feeCents !== (read?.fee ?? null)
+  const keepCaptureId = opts?.keepImage === true && pending.captureId != null ? pending.captureId : null
+  const record: DecisionRecord = {
+    decision: read === undefined ? null : decisionOf(read, pending.runId, 'confirmed', { side, shares, price, filledOn, fee: finalFeeCents(run, price, shares, feeCents) }, feeOverridden),
+    keepCaptureId,
+  }
+  return bookUnlocked({
+    runId: pending.runId,
+    side,
+    shares,
+    priceStr,
+    feeCents,
+    filledOn,
+    pendingId: pending.id,
+    source: 'capture',
+    record,
+    bucketIdx: overrides?.bucketIdx ?? null,
+    bucketIntent: overrides?.bucketIntent ?? null,
+    // A sell keeps its evidence; a buy keeps it for the identity match only while it is the side vision read (the row's own side may be an edit's): a sell edited to a buy keeps none.
+    order: side === 'sell' || side === (read?.side ?? pending.side) ? evidenceOf(read) : undefined,
+  }, deps)
 }
 
 // Resolves false when the row is missing or already handled (the HTTP caller

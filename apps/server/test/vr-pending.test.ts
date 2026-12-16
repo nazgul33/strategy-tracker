@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { feeCents } from '@st/core/money'
 import { VrNotFoundError } from '../src/domain/vr/booking'
-import { confirmAllVrPending, confirmVrPending, editVrPending, listVrRejected, rejectVrPending, restoreVrPending } from '../src/domain/vr/pending'
+import { confirmVrPending, editVrPending, listVrRejected, rejectVrPending, restoreVrPending } from '../src/domain/vr/pending'
 import type { NewVrPending } from '../src/domain/vr/repo-types'
 import { newVrRun, seedCycle, seedFill } from './vr-http-fixture'
 import { TODAY, code, setup } from './vr-pending-fixture'
@@ -188,7 +188,7 @@ describe('a run closed after the route read it', () => {
 })
 
 describe('a closed run', () => {
-  test('refuses edit, confirm and Confirm all with run-closed; reject still works', async () => {
+  test('refuses edit and confirm with run-closed; reject still works', async () => {
     const t = await setup()
     const a = await t.seed()
     const b = await t.seed({ price: 443_900n }, false)
@@ -196,7 +196,6 @@ describe('a closed run', () => {
     const closed = (await t.s.f.repos.vrRunRepo.get(t.id))!
     expect(await code(editVrPending(closed, a, { side: 'buy', shares: 4, price: '44.39', filledOn: '2026-11-09' }, t.deps))).toBe('run-closed')
     expect(await code(confirmVrPending(closed, a, t.deps))).toBe('run-closed')
-    expect(await code(confirmAllVrPending(closed, t.deps, { rowIds: [], replaceFillIds: [] }))).toBe('run-closed')
     expect(t.s.f.vr.fills).toHaveLength(0)
     expect(await t.status(a)).toBe('pending')
     await rejectVrPending(closed, b, t.deps)

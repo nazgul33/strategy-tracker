@@ -19,7 +19,7 @@
  *   P9  38.00 / 38.40  the same.
  *   P10 38.00 / 38.40  the same.
  *   P11 38.00 / 38.40  the same: both rows are assumed filled, and a screenshot of them is the one the keep step edits, confirms and rejects.
- *   P12 38.00 / 38.40  the same: a screenshot of both rows for "Confirm all", and a third fill no order explains.
+ *   P12 38.00 / 38.40  the same: a screenshot of both rows for the press, and a third fill no order explains.
  *   P13 38.00 / 38.40  the same: a screenshot of both rows whose main row is rejected with `keepImage: true`.
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
@@ -109,6 +109,25 @@ export const fillsOf = (k: IbKit): Promise<any[]> => k.get(`/ib/runs/${k.state.i
 /** What the page shows of a waiting row, as a confirm sends it: the label, the kind the confirm books and whether the row is marked as a possible duplicate. */
 export const seenOf = (r: any) => ({ label: r.label, kind: r.bookKind, marked: r.dupPrice !== null })
 export const call = (k: IbKit, method: string, path: string, body?: unknown) => k.send(method, `/ib/runs/${k.state.id}${path}`, body)
+
+export type ViewSide = { key: string; handOnly: string | null; disabled: string | null; tags: { t: string; label?: string }[] }
+export type ViewLine = { kind: string; left: ViewSide | null; right: ViewSide | null }
+export type ViewGroup = { day: ISODate; version: string; key: string; lines: ViewLine[] }
+/** The run's Pending view: one group per day with waiting rows or an assumed day. */
+export const viewOf = async (k: IbKit): Promise<ViewGroup[]> => ((await k.get(`/ib/runs/${k.state.id}/pending/view`)) as { groups: ViewGroup[] }).groups
+const isExpected = (s: ViewSide): boolean => s.tags.some((t) => t.t === 'ib-label' && t.label === 'as-expected')
+
+/**
+ * Confirm checked as the owner presses it with the rows labelled as expected ticked (the "New" button ticks every unpaired row the view does not hold back,
+ * and the owner leaves the other labels alone): the view first, then the press of the days that have such a row. A row is held back when it is greyed or hand only.
+ */
+export async function pressExpected(k: IbKit, accept: unknown = null) {
+  const groups = (await viewOf(k)).map((g) => ({
+    day: g.day, version: g.version, delete: [], keep: [],
+    take: g.lines.flatMap((l) => (l.kind === 'new' && l.left !== null && l.left.key.startsWith('L') && l.left.handOnly === null && l.left.disabled === null && isExpected(l.left) ? [{ key: l.left.key }] : [])),
+  }))
+  return call(k, 'POST', '/pending/confirm-checked', { groups: groups.filter((g) => g.take.length > 0), accept })
+}
 export const marksOf = async (k: IbKit): Promise<string[]> => (await k.repos.ibSettledDayRepo.listForRun(k.state.id)).map((m) => `${m.tradeDate} ${m.how}`)
 
 /** The status of GET /api/captures/:id/image: 200 while a row of the screenshot waits, 404 once the last one was decided. */

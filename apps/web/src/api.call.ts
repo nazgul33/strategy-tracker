@@ -118,7 +118,6 @@ export type ApiErrorCode =
   | 'ib-cycle-end-blocked'
   | 'ib-early-sale-lost'
   | 'ib-end-morning-closed'
-  | 'ib-confirm-day-held'
   | 'ib-not-pending'
   | 'ib-pending-changed'
   | 'ib-run-closed'

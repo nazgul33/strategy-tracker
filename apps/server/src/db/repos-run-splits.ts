@@ -1,7 +1,7 @@
 import { and, asc, eq, getTableColumns, sql } from 'drizzle-orm'
 import { DomainError } from '@st/core'
 import * as s from './schema'
-import type { Db } from './db-type'
+import type { DbOrTx } from './db-type'
 import { isDuplicateKey } from './duplicate-key'
 import type { NewRunSplitAnswer, RunSplitRepo } from '../domain/repo-types'
 import { saveStateWith } from './repos-mr-runs'
@@ -18,7 +18,7 @@ async function refuseDuplicate(row: NewRunSplitAnswer, write: () => Promise<numb
   }
 }
 
-export function getRunSplitRepos(db: Db) {
+export function getRunSplitRepos(db: DbOrTx) {
   // an instant is read as epoch milliseconds by the database, so that the connection's time zone does not matter
   const query = () => db.select({ ...getTableColumns(a), createdAtMs: sql<string | number>`unix_timestamp(${a.createdAt}) * 1000` }).from(a)
 

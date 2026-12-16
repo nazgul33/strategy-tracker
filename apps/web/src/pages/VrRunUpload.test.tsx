@@ -9,6 +9,7 @@ import { splitRoute } from '../testing/runSplits';
 import { countGets, imageFile, pickFiles, stubUploads } from '../testing/upload';
 import type { UploadAnswer } from '../testing/upload';
 import { VR_DETAIL, VR_PENDING, VR_RUN, vrDetail } from '../testing/vr';
+import { vrViewOf } from '../testing/vrPending';
 
 GlobalRegistrator.register();
 
@@ -62,10 +63,10 @@ describe('VrRunPage upload button', () => {
     installFetchStub([
       splitRoute(5),
       {
-        url: '/pending',
+        url: '/pending/view',
         get json() {
           pendingGets += 1;
-          return VR_PENDING;
+          return vrViewOf(VR_PENDING);
         },
       },
       { url: '/cycles', json: [] },
@@ -153,10 +154,10 @@ describe('VrRunPage upload button', () => {
     expect(elementByTestId('vrPendingPanel')).not.toBeNull();
   });
 
-  it('Go to pending while on the Pending tab re-reads the list once', async () => {
+  it('Go to pending while on the Pending tab re-reads the view once', async () => {
     await mount([VR_WAITING]);
     await click('vrTab-pending');
-    const gets = countGets('/pending');
+    const gets = countGets('/pending/view');
     await upload();
     await click('uploadGoToPending');
     expect(gets()).toBe(1);

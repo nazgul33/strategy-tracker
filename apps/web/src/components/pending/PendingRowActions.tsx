@@ -1,72 +1,50 @@
-// The buttons of one waiting row, with the notes that belong to them: Edit, Confirm and Reject; the hint of a row dated after today
-// (it describes the disabled Confirm); the row's refusal. Each button is named by its row, so a screen reader hears which fill it acts on.
-import type { ReactNode } from 'react';
+// The links of one waiting row in a line of the pending review (spec D28): Edit and Reject, each named by its row, so a screen reader hears
+// which fill it acts on. A row is booked by its tick and "Confirm checked"; it has no button of its own for that. The view rests the links
+// while it is busy (they sit in its disabled fieldset).
+import type { ButtonHTMLAttributes } from 'react';
 import { useT } from '../../i18n';
-import { Button } from '../ui';
+import { NARROW_LINK } from './useNarrow';
 
 export interface PendingRowActionsProps {
-  /** `vrPending` or `ibPending`: the ids are `{prefix}Edit-{id}`, `{prefix}Confirm-{id}`, `{prefix}Reject-{id}`, `{prefix}FutureHint-{id}` and `{prefix}Error-{id}`. */
+  /** `vrPending` or `ibPending`: the ids are `{prefix}Edit-{id}` and `{prefix}Reject-{id}`. */
   testIdPrefix: string;
-  row: { id: number; dateAfterToday: boolean };
-  /** The row as a sentence ("Buy 3 @ $44.39 on 2026-12-08"): what names the buttons. */
+  row: { id: number };
+  /** The row as a sentence ("Buy 3 @ $44.39 on 2026-12-08"): what names the links. */
   fill: string;
-  /** The strategy's text under the date-after-today row ("Edit the date to confirm: ..."). */
-  futureHint: string;
-  /** True while any action runs; `busyRow` is the row whose action it is. */
-  busy: boolean;
-  busyRow: number | null;
-  /** False hides Confirm (a row that can never be booked, or a closed run). */
-  canConfirm?: boolean;
   /** False hides Edit (a closed run). */
   canEdit?: boolean;
-  error?: string;
+  /** Edit cannot open now: the id of the element that says why. Edit is drawn disabled and described by it. */
+  editOff?: string;
   onEdit: () => void;
-  onConfirm: () => void;
   onReject: () => void;
-  /** Notes of the strategy, between the buttons and the hint. */
-  children?: ReactNode;
 }
 
-export function PendingRowActions({ testIdPrefix, row, fill, futureHint, busy, busyRow, canConfirm = true, canEdit = true, error, onEdit, onConfirm, onReject, children }: PendingRowActionsProps) {
+const LINK = `rounded px-1.5 py-px text-[11px] hover:enabled:bg-foreground/10 disabled:cursor-default disabled:opacity-40 ${NARROW_LINK}`;
+
+function RowLink({ className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" className={`${LINK} ${className}`} {...rest} />;
+}
+
+export function PendingRowActions({ testIdPrefix, row, fill, canEdit = true, editOff, onEdit, onReject }: PendingRowActionsProps) {
   const t = useT();
   const named = (action: string) => t('pendingRowAction', { action, fill });
-  const hintId = `${testIdPrefix}FutureHint-${row.id}`;
   return (
-    <>
-      <div className="flex justify-end gap-2">
-        {canEdit && (
-          <Button data-testid={`${testIdPrefix}Edit-${row.id}`} aria-label={named(t('fillEdit'))} disabled={busy} onClick={onEdit}>
-            {t('fillEdit')}
-          </Button>
-        )}
-        {canConfirm && (
-          <Button
-            variant="primary"
-            data-testid={`${testIdPrefix}Confirm-${row.id}`}
-            aria-label={named(t('pendingConfirm'))}
-            aria-describedby={row.dateAfterToday ? hintId : undefined}
-            busy={busyRow === row.id}
-            disabled={row.dateAfterToday || busy}
-            onClick={onConfirm}
-          >
-            {t('pendingConfirm')}
-          </Button>
-        )}
-        <Button data-testid={`${testIdPrefix}Reject-${row.id}`} aria-label={named(t('pendingReject'))} disabled={busy} onClick={onReject}>
-          {t('pendingReject')}
-        </Button>
-      </div>
-      {children}
-      {row.dateAfterToday && (
-        <p id={hintId} data-testid={hintId} className="text-xs text-warning">
-          {futureHint}
-        </p>
+    <div className="flex items-center justify-end gap-0.5">
+      {canEdit && (
+        <RowLink
+          data-testid={`${testIdPrefix}Edit-${row.id}`}
+          aria-label={named(t('fillEdit'))}
+          aria-describedby={editOff}
+          disabled={editOff !== undefined}
+          className="text-info"
+          onClick={onEdit}
+        >
+          {t('fillEdit')}
+        </RowLink>
       )}
-      {error && (
-        <p role="alert" data-testid={`${testIdPrefix}Error-${row.id}`} className="whitespace-pre-line text-xs text-destructive">
-          {error}
-        </p>
-      )}
-    </>
+      <RowLink data-testid={`${testIdPrefix}Reject-${row.id}`} aria-label={named(t('pendingReject'))} className="text-muted-foreground hover:enabled:text-destructive" onClick={onReject}>
+        {t('pendingReject')}
+      </RowLink>
+    </div>
   );
 }

@@ -81,6 +81,26 @@ describe('vrShownMarks', () => {
     const confirmed = pending({ id: 9, status: 'confirmed', captureId: 8 })
     expect(vrShownMarks([pending()], [booked(1)], [confirmed], '2026-11-10').get(1)?.price).toBe(451_500n)
   })
+
+  describe('the fills carry their full order identity, as at intake', () => {
+    const MOC = { orderType: '매수/MOC', orderedShares: 10 }
+    const limit = { orderType: '매수/LOC', orderedShares: 10, orderPrice: 452_000n }
+
+    test('a second market order at another time is not marked against the booked one; the same order read again is', () => {
+      const fill = booked(1, { source: 'capture', ...MOC, orderTime: '09:31:05' })
+      const marks = vrShownMarks([
+        pending({ id: 1, ...MOC, orderTime: '10:15:00' }), pending({ id: 2, captureId: 8, ...MOC, orderTime: '09:31:05' }),
+      ], [fill], [], '2026-11-10')
+      expect(marks.get(1) ?? null).toBeNull()
+      expect(marks.get(2)).toMatchObject({ kind: 'booked', price: 451_500n, shares: 10 })
+    })
+
+    test('a stamped typed fill is a known order: a row of another order, marked by a typed fill without identity, is not marked against it', () => {
+      const row = pending({ id: 1, shares: 10, price: 450_000n, ...limit, orderPrice: 450_000n, orderTime: '09:35:00' })
+      expect(vrShownMarks([row], [booked(1, { shares: 10 })], [], '2026-11-10').get(1)).toMatchObject({ kind: 'booked' })
+      expect(vrShownMarks([row], [booked(1, { shares: 10, ...limit, orderTime: '09:31:00' })], [], '2026-11-10').get(1) ?? null).toBeNull()
+    })
+  })
 })
 
 describe('withoutConfirmed: identified confirmed rows find their fill by identity first', () => {

@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import type { IbRepos, NewIbFill, NewIbPending } from '../src/domain/ib/repo-types'
-import { decide, decideReject, manyOf } from './ib-review-fixture'
+import { decide, decideReject } from './ib-review-fixture'
 
 /** What a case needs of a repository pair: runs and captures it can hold rows for (a real database refuses a row of neither). */
 export interface PendingRepoWorld {
@@ -129,49 +129,6 @@ export function ibPendingRepoCases(name: string, make: () => Promise<PendingRepo
       expect((await r.get(run, id))!.status).toBe('pending')
       expect(await fills.listForRun(run)).toEqual([])
       expect(await fills.listForRun(other)).toEqual([])
-    })
-
-    test('confirmMany flips every row and stores every fill in the order given, in one transaction', async () => {
-      const { r, fills, run, cap } = await begin()
-      const [a, b, c] = await r.insertMany([row(run, cap), row(run, cap), row(run, cap)]) as [number, number, number]
-      expect(await r.confirmMany(run, [])).toEqual([])
-      // Stored in the order given, not in the order of the row ids.
-      const ids = await r.confirmMany(run, [manyOf(run, c, fill(run, { shares: 3, orderKind: 'main', orderPrice: 443_900n }), cap), manyOf(run, a, fill(run, { shares: 4, side: 'sell', orderKind: 'take-profit' }), cap)])
-      expect(ids).toHaveLength(2)
-      expect(ids![0]!).toBeLessThan(ids![1]!)
-      expect(await fills.get(run, ids![0]!)).toMatchObject({ shares: 3, source: 'capture', orderKind: 'main', orderPrice: 443_900n })
-      expect(await fills.get(run, ids![1]!)).toMatchObject({ shares: 4, side: 'sell', orderKind: 'take-profit' })
-      expect([(await r.get(run, a))!.status, (await r.get(run, b))!.status, (await r.get(run, c))!.status]).toEqual(['confirmed', 'pending', 'confirmed'])
-    })
-
-    test('confirmMany answers null and writes nothing when one row is not waiting', async () => {
-      const { r, fills, run, cap, newRun } = await begin()
-      const other = await newRun()
-      const [a, rejected, c] = await r.insertMany([row(run, cap), row(run, cap), row(run, cap)]) as [number, number, number]
-      await r.reject(run, rejected, decideReject(run, rejected, cap))
-      expect(await r.confirmMany(run, [manyOf(run, a, fill(run), cap), manyOf(run, rejected, fill(run), cap), manyOf(run, c, fill(run), cap)])).toBeNull()
-      expect(await fills.listForRun(run)).toEqual([])
-      expect((await r.listForRun(run, 'pending')).map((x) => x.id)).toEqual([a, c])
-      // A row of another run is not waiting for this one.
-      expect(await r.confirmMany(other, [manyOf(other, a, fill(other), cap)])).toBeNull()
-      expect((await r.get(run, a))!.status).toBe('pending')
-    })
-
-    test('confirmMany rolls every flip and fill back when one fill cannot be stored', async () => {
-      const { r, fills, run, cap } = await begin()
-      const [a, b] = await r.insertMany([row(run, cap), row(run, cap)]) as [number, number]
-      await expect(r.confirmMany(run, [manyOf(run, a, fill(run), cap), manyOf(run, b, unstorable(run), cap)])).rejects.toThrow()
-      expect((await r.listForRun(run, 'pending')).map((x) => x.id)).toEqual([a, b])
-      expect(await fills.listForRun(run)).toEqual([])
-    })
-
-    test('confirmMany throws before writing for a fill of another run', async () => {
-      const { r, fills, run, cap, newRun } = await begin()
-      const other = await newRun()
-      const [a] = await r.insertMany([row(run, cap)]) as [number]
-      await expect(r.confirmMany(run, [manyOf(run, a, fill(run), cap), manyOf(run, a, fill(other), cap)])).rejects.toThrow('fill.runId')
-      expect((await r.get(run, a))!.status).toBe('pending')
-      expect(await fills.listForRun(run)).toEqual([])
     })
 
     test('reject only moves a pending row', async () => {

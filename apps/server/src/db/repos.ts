@@ -1,6 +1,6 @@
-import { eq, and, sql, inArray, isNull, lt, desc, max } from 'drizzle-orm'
+import { eq, and, sql, inArray, isNull, lt, desc } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db, DbOrTx } from './db-type'
+import type { DbOrTx } from './db-type'
 import { getMrRunRepos } from './repos-mr-runs'
 import { getSimRepo } from './repos-sim'
 import { getBarRepos, type DailyChanged } from './repos-bars'
@@ -25,7 +25,7 @@ import type {
   NotificationRepo, OrderRepo, OrderRecord, PendingRepo, PendingRow,
 } from '../domain/repo-types'
 
-export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
+export function getRepos(db: DbOrTx, opts: { onDailyChanged?: DailyChanged } = {}) {
   const { runRepo, bucketRepo } = getMrRunRepos(db)
 
   const orderRepo = {
@@ -110,6 +110,10 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
     async hasLiveForCapture(captureId) { return hasPendingWithStatus(captureId, 'pending') },
     async hasConfirmedForCapture(captureId) { return hasPendingWithStatus(captureId, 'confirmed') },
     async get(id): Promise<PendingRow | null> { const rows = await db.select().from(s.mrPendingFills).where(eq(s.mrPendingFills.id, id)); return rows[0] ?? null },
+    async update(id, patch) {
+      const [res] = await db.update(s.mrPendingFills).set(patch).where(and(eq(s.mrPendingFills.id, id), eq(s.mrPendingFills.status, 'pending')))
+      return res.affectedRows > 0
+    },
     async decide(id, status, edited?, record?) {
       const patch = { status, ...edited }
       const flip = (q: DbOrTx) => q.update(s.mrPendingFills).set(patch).where(and(eq(s.mrPendingFills.id, id), eq(s.mrPendingFills.status, 'pending')))
@@ -183,14 +187,7 @@ export function getRepos(db: Db, opts: { onDailyChanged?: DailyChanged } = {}) {
       }
     },
   } satisfies CaptureRepo
-  const captureRepo = {
-    ...captureCore,
-    /** The highest captures id, 0 with none (read once at start: `ensureVrShownFrom`). */
-    async maxId(): Promise<number> {
-      const rows = await db.select({ id: max(s.captures.id) }).from(s.captures)
-      return rows[0]?.id ?? 0
-    },
-  }
+  const captureRepo = captureCore
 
   const ledgerRepo = {
     async insert(l: NewLedgerEntry): Promise<void> { await db.insert(s.mrLedger).values(l) },

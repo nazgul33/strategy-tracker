@@ -4,6 +4,7 @@
 import { simFieldFlags } from '../../simconfig';
 import type { SimConfigForm } from '../../simconfig';
 import { useT } from '../../i18n';
+import { limitDecimals } from '../../usd';
 import { Field, Input } from '../ui';
 
 export function SimConfigFields({
@@ -34,7 +35,7 @@ export function SimConfigFields({
         <Input data-testid="simToInput" type="date" required {...bind('to')} />
       </Field>
       <Field label={t('simPool')}>
-        <Input data-testid="simPoolInput" inputMode="decimal" placeholder="100000" required {...bind('pool')} />
+        <Input data-testid="simPoolInput" inputMode="decimal" placeholder="100000" required {...bind('pool')} onChange={(e) => onChange('pool', limitDecimals(e.target.value, form.pool))} />
       </Field>
       <div>
         <Field label={t('simCostPpm')} hint={t('runForm.costHint')}>

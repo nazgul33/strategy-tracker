@@ -1,95 +1,68 @@
-import { useState } from 'react';
-import type { PendingFillDto } from '../../api';
-import { useT } from '../../i18n';
-import { autoFeeUsd } from '../../autofee';
-import { patchRowValues, standingIssues, type RowField, type RowValues } from '../../pendingvalues';
+// Edit dialog of one mean-reversion fill read from a screenshot and still waiting (spec D-MR4, decision 13): the shared dialog
+// (`PendingRowDialog`) with the row's screenshot beside the fields, so a figure can be read against the image. Save stores the edit; nothing
+// is booked here. An empty fee is saved as none: the automatic fee is booked.
+import { api } from '../../api';
+import type { PendingEditInput } from '../../api.pending.types';
+import type { Translate } from '../../errortext';
+import { ungroupUsd, usdFeeOrNull, usdOrNull } from '../../usd';
 import { ScreenshotLink } from '../ScreenshotLink';
-import { Button, Field, Input, Modal, Select } from '../ui';
-import { editHint } from './pendingHints';
+import { PendingRowDialog, type PendingFillText } from '../pending/PendingRowDialog';
+import type { MrReviewRow } from './mrReviewAdapter';
 
-interface PendingReviewDialogProps {
-  row: PendingFillDto;
-  values: RowValues;
-  onCancel: () => void;
-  onDone: (values: RowValues) => void;
+const MAX_SHARES = 2_147_483_647;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The client checks of the edit; they mirror the server's (`PUT /api/pending/:id`), so a refusal there is rare. */
+export function pendingEditChecks(t: Translate, f: PendingFillText): { value: PendingEditInput } | { error: string } {
+  const shares = Number(f.shares.trim());
+  if (!/^\d+$/.test(f.shares.trim()) || shares <= 0) return { error: t('manualInvalidQty') };
+  if (shares > MAX_SHARES) return { error: t('fillErr.invalid-shares') };
+  const price = usdOrNull(ungroupUsd(f.price));
+  if (price === null) return { error: t('manualInvalidPrice') };
+  const fee = f.fee.trim() === '' ? null : usdFeeOrNull(ungroupUsd(f.fee));
+  if (f.fee.trim() !== '' && fee === null) return { error: t('manualInvalidFee') };
+  if (!ISO_DATE.test(f.filledOn)) return { error: t('manualInvalidDate') };
+  return { value: { side: f.side, shares, price, fee, filledOn: f.filledOn } };
 }
 
-// The broker's screenshot beside the values about to be booked, so a price can
-// be read against the image at full size. Edits stay local until Done, which
-// hands them back to the row; nothing is booked here — Confirm on the row does that.
-export function PendingReviewDialog({ row, values, onCancel, onDone }: PendingReviewDialogProps) {
-  const t = useT();
-  const [draft, setDraft] = useState<RowValues>(values);
-  const set = (patch: Partial<RowValues>) => setDraft((prev) => patchRowValues(row, prev, patch));
-  // The hint text beside a field and the marks on its control, the same as on the row;
-  // there is room here, so the text is always visible rather than shown on focus.
-  const issues: readonly string[] = standingIssues(row, draft);
-  const hintFor = (f: RowField) => {
-    const h = editHint(row, draft, f);
-    const text = h ? t(h.key) : undefined;
-    const base = issues.includes(f) ? 'w-full border-warning' : 'w-full';
-    const control = h
-      ? { className: `${base} ${h.look}`.trim(), ...(h.state === 'auto' ? {} : { 'data-edit': h.state }) }
-      : { className: base };
-    return { text, control };
-  };
-  const date = hintFor('filledOn');
-  const side = hintFor('side');
-  const shares = hintFor('shares');
-  const price = hintFor('price');
-  const fee = hintFor('fee');
-  const autoFee = draft.fee.trim() === '' ? autoFeeUsd(draft.shares, draft.price, row.costPpm) : '';
+export interface PendingReviewDialogProps {
+  row: MrReviewRow;
+  /** The run's ticker, in the title. */
+  ticker: string;
+  /** The run's cost, for the automatic fee shown as the fee's placeholder; undefined shows "auto" alone. */
+  costPpm: number | undefined;
+  onClose: () => void;
+  onSaved: () => void;
+  /**
+   * The view must be read again: the row is no longer waiting or its run is closed (409, with the worded reason; the dialog closes at
+   * once), or the save failed without a refusal and may have gone through (called when the dialog is closed, with no message).
+   */
+  onStale: (message?: string) => void;
+}
 
+export function PendingReviewDialog({ row, ticker, costPpm, onClose, onSaved, onStale }: PendingReviewDialogProps) {
   return (
-    <Modal wide title={`${t('pendingReviewTitle')} · ${row.ticker || '?'}`} onClose={onCancel} closeOnEscape={false}>
-      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
-        <div className="max-h-[70vh] overflow-auto rounded border border-border bg-background">
-          {row.captureId !== null && <ScreenshotLink captureId={row.captureId} imgClassName="w-full" />}
-        </div>
-        <div className="space-y-3">
-          <Field label={t('pendingColDate')} hint={date.text}>
-            <Input type="date" {...date.control} value={draft.filledOn} onChange={(e) => set({ filledOn: e.target.value })} />
-          </Field>
-          <Field label={t('pendingColSide')} hint={side.text}>
-            <Select {...side.control} value={draft.side} onChange={(e) => set({ side: e.target.value })}>
-              {draft.side === '' && <option value="">—</option>}
-              <option value="buy">{t('orderSideBuy')}</option>
-              <option value="sell">{t('orderSideSell')}</option>
-            </Select>
-          </Field>
-          <Field label={t('pendingColQty')} hint={shares.text}>
-            <Input
-              {...shares.control}
-              inputMode="numeric"
-              value={draft.shares}
-              onChange={(e) => set({ shares: e.target.value })}
-            />
-          </Field>
-          <Field label={t('pendingColPrice')} hint={price.text}>
-            <Input
-              {...price.control}
-              inputMode="decimal"
-              value={draft.price}
-              onChange={(e) => set({ price: e.target.value })}
-            />
-          </Field>
-          <Field label={t('pendingColFee')} hint={fee.text}>
-            <Input
-              {...fee.control}
-              inputMode="decimal"
-              value={draft.fee}
-              placeholder={autoFee ? t('pendingFeeAutoPlaceholder', { fee: autoFee }) : undefined}
-              onChange={(e) => set({ fee: e.target.value })}
-            />
-          </Field>
-          <div className="flex justify-end gap-2 pt-1">
-            <Button onClick={onCancel}>{t('cancel')}</Button>
-            <Button variant="primary" onClick={() => onDone(draft)}>
-              {t('pendingReviewDone')}
-            </Button>
+    <PendingRowDialog
+      testIdPrefix="mrPending"
+      titleKey="pendingView.mr.editTitle"
+      titleParams={{ ticker }}
+      feeHintKey="pendingView.mr.feeHint"
+      errorPrefix="pendingView.mr.editErr"
+      costPpm={costPpm}
+      row={row}
+      check={pendingEditChecks}
+      save={(value) => api.updatePending(row.id, value)}
+      aside={
+        row.captureId !== null && row.hasImage ? (
+          // On a phone the picture sits above the fields: it keeps to less than half the screen and scrolls inside its frame.
+          <div data-testid="mrPendingShot" className="max-h-[40vh] overflow-auto rounded border border-border bg-background md:max-h-[70vh]">
+            <ScreenshotLink captureId={row.captureId} imgClassName="w-full" />
           </div>
-        </div>
-      </div>
-    </Modal>
+        ) : undefined
+      }
+      onClose={onClose}
+      onSaved={onSaved}
+      onStale={onStale}
+    />
   );
 }

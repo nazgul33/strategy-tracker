@@ -42,15 +42,14 @@ describe('acceptsEnd', () => {
 })
 
 describe('readAccept', () => {
-  test('a 12-hex string is read; true, an upper-case or 11-character string, a number are not; acceptCycleEndOn only as a date', () => {
+  test('a 12-hex string is read; true, an upper-case or 11-character string, a number are not', () => {
     expect(readAccept({ acceptCycleEnd: 'abcdef012345' })).toEqual({ acceptCycleEnd: 'abcdef012345' })
     expect(readAccept({ acceptCycleEnd: true })).toEqual({})
     expect(readAccept({ acceptCycleEnd: 'ABCDEF012345' })).toEqual({})
     expect(readAccept({ acceptCycleEnd: 'abcdef01234' })).toEqual({})
     expect(readAccept({ acceptCycleEnd: 'abcdef0123456' })).toEqual({})
     expect(readAccept({ acceptCycleEnd: 123456789012 })).toEqual({})
-    expect(readAccept({ acceptCycleEndOn: '2026-12-08' })).toEqual({ acceptCycleEndOn: '2026-12-08' })
-    expect(readAccept({ acceptCycleEndOn: 'x' })).toEqual({})
+    expect(readAccept({ acceptCycleEndOn: '2026-12-08' })).toEqual({})
     expect(readAccept({ acceptEarlyLoss: true })).toEqual({ acceptEarlyLoss: true })
     expect(readAccept({ acceptEarlyLoss: 'true' })).toEqual({})
     expect(readAccept(null)).toEqual({})

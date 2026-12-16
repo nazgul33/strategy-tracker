@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import type { PriceSplitRepo } from '../src/domain/repo-types'
-import type { IbRepos, IbSettleRecord, NewIbCorrection, NewIbFill } from '../src/domain/ib/repo-types'
+import { IbDayChangedError, type IbRepos, type IbSettleRecord, type NewIbCorrection, type NewIbFill } from '../src/domain/ib/repo-types'
 import { closingRepoCases } from './ib-settle-repo-cases-closing'
 import { newCycle, newRun } from './ib-repo-case-rows'
 import type { RecordsSplits } from './price-seed'
@@ -119,6 +119,35 @@ export function settleRepoCases(name: string, make: () => Promise<SettleRepos>):
       expect(await r.ibSettleRepo.undo(runId, settleId!)).toBe(true)
       expect((await r.ibFillRepo.listForRun(runId)).map((f) => f.id)).toEqual([typed])
       expect(await r.ibSettledDayRepo.listForRun(runId)).toEqual([])
+    })
+
+    test('settle with deleteIds deletes in the same transaction and rolls back when one is gone', async () => {
+      const r = await make()
+      const { runId, cycleId } = await newRun2(r)
+      const other = await newRun2(r)
+      const a = await r.ibFillRepo.insert(fill(runId, '2027-01-05', 1, { source: 'manual' }))
+      const b = await r.ibFillRepo.insert(fill(runId, '2027-01-05', 2, { source: 'manual' }))
+      const kept = await r.ibFillRepo.insert(fill(runId, '2027-01-04', 3, { source: 'manual' }))
+      const foreign = await r.ibFillRepo.insert(fill(other.runId, '2027-01-05', 4, { source: 'manual' }))
+      const manual = { cycleId, how: 'manual' as const, endedCycle: false }
+      const ids = async () => (await r.ibFillRepo.listForRun(runId)).map((f) => f.id)
+      // A gone id, the run's fill next to it, or another run's fill: the settle throws, and the deletes before it are rolled back.
+      for (const deleteIds of [[a, 999_999_999], [999_999_999, a], [a, foreign]]) {
+        await expect(r.ibSettledDayRepo.settle(runId, manual, [day('2027-01-05', 'manual')], [fill(runId, '2027-01-05', 9)], deleteIds)).rejects.toBeInstanceOf(IbDayChangedError)
+        expect(await ids()).toEqual([kept, a, b])
+        expect(await r.ibSettledDayRepo.listForRun(runId)).toEqual([])
+        expect(await r.ibSettleRepo.latestForCycle(runId, cycleId)).toBeNull()
+      }
+      expect(await r.ibFillRepo.get(other.runId, foreign)).not.toBeNull()
+      // The ids that are there: deleted with the settle, the record's high ids read after the deletes, a repeated id counted once.
+      const done = await r.ibSettledDayRepo.settle(runId, manual, [day('2027-01-05', 'manual')], [fill(runId, '2027-01-05', 9, { source: 'manual' })], [a, b, a])
+      expect(done.fillIds).toHaveLength(1)
+      expect(await ids()).toEqual([kept, ...done.fillIds])
+      expect(await r.ibSettleRepo.latestForCycle(runId, cycleId)).toMatchObject({ id: done.settleId, fillCount: 1, fillIds: done.fillIds, fillHighId: done.fillIds[0] })
+      // Deletes alone are a write: the record is written though no fill or day came with them.
+      const only = await r.ibSettledDayRepo.settle(runId, manual, [], [], [kept])
+      expect(only).toEqual({ settleId: expect.any(Number), fillIds: [] })
+      expect(await ids()).toEqual(done.fillIds)
     })
 
     test('a fill of another run throws before anything is written: no record', async () => {

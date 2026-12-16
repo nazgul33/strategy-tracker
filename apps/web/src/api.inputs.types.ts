@@ -12,21 +12,6 @@ export interface CreateRunInput {
   seed?: { cashCents?: number; buckets?: { shares: number; buyPrice: string; filledOn: string }[] };
 }
 
-/**
- * `overrides` of POST /pending/:id/confirm. Only changed fields are present: an
- * unchanged field is omitted (the server rejects `side: null`). `feeCents: null`
- * is meaningful: recompute the fee from the run's cost ppm.
- */
-export interface PendingOverrides {
-  side?: 'buy' | 'sell';
-  shares?: number;
-  price?: string; // "12.34"
-  filledOn?: string; // YYYY-MM-DD
-  feeCents?: number | null;
-  bucketIdx?: number; // the 0-based bucket a sell closes, or a buy adds to or starts; omitted = automatic
-  bucketIntent?: BucketIntent; // a buy's choice only: what the page read the bucket as; omitted = no check
-}
-
 /** What a buy's bucket choice was when it was made: 'start' (an empty bucket) or 'add' (to a held one). A changed bucket is refused 409 `bucket-changed`. */
 export type BucketIntent = 'start' | 'add';
 

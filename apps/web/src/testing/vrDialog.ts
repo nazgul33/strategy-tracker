@@ -1,7 +1,7 @@
 // Interaction helpers for the VR fill and cash dialog and panel tests. `act` comes from the test's dynamic react import,
 // because react-dom has to load after GlobalRegistrator.register().
 import type { act as ReactAct } from 'react';
-import { elementByTestId, inputByTestId, setInputValue } from './dom';
+import { elementByTestId, inputByTestId, pressAlertOkOver, setInputValue } from './dom';
 
 export function vrDialogHelpers(act: typeof ReactAct) {
   async function flush() {
@@ -30,21 +30,37 @@ export function vrDialogHelpers(act: typeof ReactAct) {
     return btn;
   };
 
+  /** Clicks as the owner can: an open popup of a press is answered with OK before anything behind it is clicked. */
+  async function clickEl(el: HTMLElement) {
+    const ok = pressAlertOkOver(el);
+    if (ok !== null) await act(async () => ok.click());
+    await act(async () => el.click());
+    await flush();
+  }
+
   /** Clicks a button by its text and lets the async handlers settle. */
   async function click(text: string, scope: ParentNode = document) {
-    await act(async () => button(text, scope).click());
-    await flush();
+    await clickEl(button(text, scope));
   }
 
   async function clickId(id: string) {
-    await act(async () => (elementByTestId(id) as HTMLElement).click());
-    await flush();
+    await clickEl(elementByTestId(id) as HTMLElement);
   }
 
-  /** Confirm all as the owner does it: press it, read the preview, press Confirm. */
-  async function confirmAll() {
-    await clickId('vrPendingConfirmAll');
-    await clickId('vrConfirmAllConfirm');
+  /** Lets a press of the pending review, its re-read and what follows them run to the end. */
+  async function settle() {
+    for (let i = 0; i < 5; i += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    }
+  }
+
+  /** "Confirm checked" as the owner does it: press it, read the confirm step, press Confirm. */
+  async function confirmChecked() {
+    await clickId('vrReviewConfirm');
+    await clickId('confirmCheckedGo');
+    await settle();
   }
 
   /** The dialog's own submit button (a panel behind it can carry a button with the same text). */
@@ -73,5 +89,10 @@ export function vrDialogHelpers(act: typeof ReactAct) {
   const dialogOpen = (): boolean => document.querySelector('[role="dialog"]') !== null;
   const value = (id: string): string => inputByTestId(id).value;
 
-  return { flush, type, choose, findButton, button, click, clickId, confirmAll, submit, submitForm, pressEscape, errorText, dialogOpen, value };
+  /** Types the text one key at a time, each key added to what the box shows then (a dropped key leaves the box as it was). */
+  const typeKeys = async (id: string, text: string) => {
+    for (const key of text) await type(id, value(id) + key);
+  };
+
+  return { flush, type, typeKeys, choose, findButton, button, click, clickId, settle, confirmChecked, submit, submitForm, pressEscape, errorText, dialogOpen, value };
 }

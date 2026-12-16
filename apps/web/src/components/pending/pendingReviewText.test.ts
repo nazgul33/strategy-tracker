@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'bun:test';
+import { lookup } from '../../i18n/catalog';
+import { lineWire, sideWire } from '../../testing/pendingView';
+import { handOnlyText, noteText } from './pendingReviewText';
+
+const t = (key: string, params?: Record<string, string | number>) => lookup('en', key, params);
+
+describe('handOnlyText for an undated row', () => {
+  it('says the day and the shot when the row was put on its screenshot\'s day', () => {
+    const s = sideWire('L1', { handOnly: 'undated', tags: [{ t: 'undated', day: '2026-11-06', shot: 2, placed: true }] });
+    expect(handOnlyText(t, 'undated', s)).toBe('no date read: put on 2026-11-06 with the other rows of shot 2');
+  });
+
+  it('says it stands alone when the row stayed on its stored day, or has no tag', () => {
+    const stayed = sideWire('L1', { handOnly: 'undated', tags: [{ t: 'undated', day: '2026-11-10', shot: 1, placed: false }] });
+    expect(handOnlyText(t, 'undated', stayed)).toBe('no date read: tick it by hand');
+    expect(handOnlyText(t, 'undated')).toBe('no date read: tick it by hand');
+  });
+});
+
+describe('handOnlyText for a booked fill of an assumed day', () => {
+  it('words assumed-day-fill in both languages', () => {
+    const ko = (key: string) => lookup('ko', key);
+    expect(handOnlyText(t, 'assumed-day-fill')).toBe('a booked fill of a day still assumed: delete it by hand, not with a button');
+    expect(handOnlyText(ko, 'assumed-day-fill')).not.toBe(handOnlyText(t, 'assumed-day-fill'));
+    expect(handOnlyText(ko, 'assumed-day-fill')).not.toMatch(/pendingView\.why/);
+  });
+});
+
+describe('handOnlyText for a fill a screenshot booked', () => {
+  it('words from-screenshot in both languages', () => {
+    const ko = (key: string) => lookup('ko', key);
+    expect(handOnlyText(t, 'from-screenshot')).toBe('booked from a screenshot: tick it by hand to delete or replace it');
+    expect(handOnlyText(ko, 'from-screenshot')).toBe('스크린샷으로 기록됨: 삭제하거나 교체하려면 직접 선택하세요');
+  });
+});
+
+describe('noteText for a fee', () => {
+  const lines = (fee: [number | null, number | null]) => lineWire('update', sideWire('L1'), sideWire('R1'), { fee });
+
+  it('words a changed fee as before', () => {
+    expect(noteText(t, lines([39, 41]))).toBe('fee $0.39 → $0.41');
+  });
+
+  it('says a row with no fee resets the fill fee to the automatic fee, in both languages', () => {
+    expect(noteText(t, lines([120, null]))).toBe('fee $1.20 → auto (row has no fee)');
+    expect(noteText((k, p) => lookup('ko', k, p), lines([120, null]))).toBe('수수료 $1.20 → 자동 (행에 수수료 없음)');
+  });
+});

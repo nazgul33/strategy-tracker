@@ -42,7 +42,7 @@ export function editIbPending(run: IbRunRow, id: number, body: unknown, deps: Ib
 }
 
 /**
- * A waiting row read as a typed fill, for the single confirm and for "Confirm all" alike: a price of 0 or a fee beyond the INT range is refused
+ * A waiting row read as a typed fill, for the single confirm and for the press alike: a price of 0 or a fee beyond the INT range is refused
  * with the typed fill's code. `kind` is the row's `bookKind`: the kind the owner saved on it, else the kind of the order it matches, none when it has neither.
  */
 export const confirmBody = (row: Pick<IbPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'>, kind: string | undefined) => ({

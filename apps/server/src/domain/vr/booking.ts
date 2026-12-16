@@ -81,12 +81,12 @@ function checkBooks(fills: readonly VrFillPatch[], moves: VrCashMove[], splits: 
   }
 }
 
-function checkFillDate(patch: VrFillPatch, deps: VrCheckDeps): void {
+export function checkFillDate(patch: VrFillPatch, deps: VrCheckDeps): void {
   if (patch.filledOn > deps.today) throw new DomainError('fill-date-in-future')
 }
 
 /** The split gate of a write that touches fills dated `dates`; answers the splits the run's answers make, for the books the write is checked against. */
-const gate = async (run: VrRunRow, dates: ISODate[], deps: VrCheckDeps, opts: { held?: boolean } = {}): Promise<VrSplit[]> =>
+export const vrFillSetSplits = async (run: VrRunRow, dates: ISODate[], deps: VrCheckDeps, opts: { held?: boolean } = {}): Promise<VrSplit[]> =>
   vrSplitsOf(await vrSplitGate(deps.repos, run, dates, deps.today, opts))
 
 /** A cash move is money and is never gated; its books are read through the answers as the run's page reads them. */
@@ -95,7 +95,7 @@ const splitsOf = async (run: VrRunRow, deps: VrCheckDeps): Promise<VrSplit[]> =>
 /** The date, split gate, share and books checks a new fill gets; `replacesFillId` is a booked fill the new one takes the place of. Call inside the run lock. */
 export async function checkNewVrFill(run: VrRunRow, patch: VrFillPatch, deps: VrCheckDeps, replacesFillId?: number): Promise<void> {
   checkFillDate(patch, deps)
-  const splits = await gate(run, [patch.filledOn], deps)
+  const splits = await vrFillSetSplits(run, [patch.filledOn], deps)
   const rows = [...(await deps.repos.vrFillRepo.listForRun(run.id)).filter((f) => f.id !== replacesFillId), patch]
   checkTotal(rows, splits)
   checkBooks(rows, await deps.repos.vrCashRepo.listForRun(run.id), splits)
@@ -103,9 +103,14 @@ export async function checkNewVrFill(run: VrRunRow, patch: VrFillPatch, deps: Vr
 
 /** The split gate (for the days `dates`), shares and books checks of the whole set of fills a write leaves. Call inside the run lock. */
 export async function checkVrFillSet(run: VrRunRow, rows: readonly VrFillPatch[], dates: ISODate[], deps: VrCheckDeps): Promise<void> {
-  const splits = await gate(run, dates, deps)
+  const splits = await vrFillSetSplits(run, dates, deps)
+  checkVrFillTotals(rows, await deps.repos.vrCashRepo.listForRun(run.id), splits)
+}
+
+/** The shares and size checks of a set of fills, read through the splits: `vr-negative-shares`, `vr-too-large`. */
+export function checkVrFillTotals(rows: readonly VrFillPatch[], moves: VrCashMove[], splits: readonly VrSplit[]): void {
   checkTotal(rows, splits)
-  checkBooks(rows, await deps.repos.vrCashRepo.listForRun(run.id), splits)
+  checkBooks(rows, moves, splits)
 }
 
 /** `idemKey` is the checked `Idempotency-Key` header: a replay of a key the run has seen answers the stored id and books nothing. */
@@ -127,7 +132,7 @@ export async function editVrFill(routeRun: VrRunRow, fillId: number, body: unkno
     if (!old) throw new VrNotFoundError()
     const patch = parseVrFillBody(body, run.costPpm)
     checkFillDate(patch, deps)
-    const splits = await gate(run, [old.filledOn, patch.filledOn], deps)
+    const splits = await vrFillSetSplits(run, [old.filledOn, patch.filledOn], deps)
     const rows = (await deps.repos.vrFillRepo.listForRun(run.id)).map((f) => (f.id === fillId ? patch : f))
     checkTotal(rows, splits)
     checkBooks(rows, await deps.repos.vrCashRepo.listForRun(run.id), splits)
@@ -141,7 +146,7 @@ export async function deleteVrFill(routeRun: VrRunRow, fillId: number, deps: VrB
     const old = await deps.repos.vrFillRepo.get(run.id, fillId)
     if (!old) throw new VrNotFoundError()
     // A held run may delete: it is how the owner clears the fills an answer waits on; only an answer refuses.
-    const splits = await gate(run, [old.filledOn], deps, { held: false })
+    const splits = await vrFillSetSplits(run, [old.filledOn], deps, { held: false })
     const rows = (await deps.repos.vrFillRepo.listForRun(run.id)).filter((f) => f.id !== fillId)
     checkTotal(rows, splits)
     checkBooks(rows, await deps.repos.vrCashRepo.listForRun(run.id), splits)

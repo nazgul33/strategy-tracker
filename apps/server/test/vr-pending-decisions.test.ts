@@ -1,14 +1,11 @@
 import { describe, test, expect } from 'bun:test'
-import { confirmAllVrPending, confirmVrPending, editVrPending, listVrPending, previewVrConfirmAll, rejectVrPending, restoreVrPending } from '../src/domain/vr/pending'
+import { confirmVrPending, editVrPending, listVrPending, rejectVrPending, restoreVrPending } from '../src/domain/vr/pending'
+import { pressTools } from './vr-confirm-checked-fixture'
 import { fill, ID, idf, img, setup } from './vr-reads-fixture'
 
 type S = Awaited<ReturnType<typeof setup>>
 const rowsOf = (s: S) => s.repos.vrPendingRepo.listForRun(s.runId, 'pending')
 const keptOf = (s: S) => s.images.map((i) => [i.captureId, i.keep])
-const confirmAll = async (s: S) => {
-  const p = await previewVrConfirmAll(s.run, s.deps)
-  return confirmAllVrPending(s.run, s.deps, { rowIds: p.book.map((r) => r.id), replaceFillIds: p.replace.map((f) => f.id) })
-}
 const EDIT = { side: 'buy', shares: 4, price: '45.15', fee: '0.32', filledOn: '2026-11-09' }
 
 describe('a VR confirm writes the decision of its read', () => {
@@ -122,23 +119,24 @@ describe('a VR reject writes the decision of its read', () => {
   })
 })
 
-describe('Confirm all', () => {
+describe('the press', () => {
   test('writes every row\'s decision in its transaction and never keeps the image', async () => {
     const s = await setup()
     await s.take(img(1), [fill({ price: '45.15', fee: '0.32' }), fill({ shares: 5, price: '44.00' })])
     const [a] = await rowsOf(s)
     await editVrPending(s.run, a!.id, { ...EDIT, price: '45.20' }, s.deps)
-    expect(await confirmAll(s)).toMatchObject({ confirmed: 2 })
+    expect((await pressTools(s).pressAll()).days).toMatchObject([{ status: 'done', booked: 2 }])
     expect(s.h.records.decisions.map((d) => [d.outcome, d.final?.price]).sort()).toEqual([['confirmed', 440_000n], ['confirmed', 452_000n]])
     expect(s.images).toEqual([])
   })
 
-  test('a Confirm all refused writes no decision', async () => {
+  test('a press refused for the day writes no decision', async () => {
     const s = await setup()
-    await s.take(img(1), [fill()])
-    const p = await previewVrConfirmAll(s.run, s.deps)
-    await expect(confirmAllVrPending(s.run, s.deps, { rowIds: [...p.book.map((r) => r.id), 999], replaceFillIds: [] })).rejects.toThrow()
+    await s.take(img(1), [fill({ side: 'sell', shares: 5, price: '44.00' })])
+    const out = await pressTools(s).pressAll()
+    expect(out.days).toMatchObject([{ status: 'refused', booked: 0 }])
     expect(s.h.records.decisions).toEqual([])
+    expect(await rowsOf(s)).toHaveLength(1)
   })
 })
 

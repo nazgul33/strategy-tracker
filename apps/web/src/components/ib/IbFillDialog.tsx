@@ -6,6 +6,7 @@ import type { IbAssumedDayDto, IbEarlyDto, IbFillDto, IbFillInput, IbOrderDto, I
 import { autoFeeUsd } from '../../autofee';
 import { centsToUsdText, isoDate, priceInputValue } from '../../format';
 import { useT } from '../../i18n';
+import { limitDecimals } from '../../usd';
 import { VrDeleteStep } from '../vr/VrDeleteStep';
 import { Button, Field, Input, Modal, Select } from '../ui';
 import { IB_ORDER_KINDS } from './ibEntryText';
@@ -171,7 +172,7 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
               data-testid="ibFillPriceInput"
               value={price}
               onChange={(e) => {
-                const v = e.target.value;
+                const v = limitDecimals(e.target.value, price);
                 setPrice(v);
                 syncAutoFee(shares, v);
               }}
@@ -185,7 +186,8 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
               data-testid="ibFillFeeInput"
               value={fee}
               onChange={(e) => {
-                const v = e.target.value;
+                const v = limitDecimals(e.target.value, fee);
+                if (v === fee) return;
                 setFee(v);
                 setFeeTouched(v.trim() !== '');
                 if (v.trim() === '') setFee(autoFeeUsd(shares, price, costPpm));

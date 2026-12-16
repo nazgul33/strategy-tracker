@@ -1,8 +1,8 @@
 import { eq, and, desc, max, sql } from 'drizzle-orm'
 import type { ISODate } from '@st/core'
 import * as s from './schema'
-import type { Db, Tx } from './db-type'
-import type { IbClosing, IbSettledDayRepo, IbSettledHow, IbSettleRecord, IbSettleRepo, IbSettleRow, NewIbFill } from '../domain/ib/repo-types'
+import type { Db, DbOrTx, Tx } from './db-type'
+import { IbDayChangedError, type IbClosing, type IbSettledDayRepo, type IbSettledHow, type IbSettleRecord, type IbSettleRepo, type IbSettleRow, type NewIbFill } from '../domain/ib/repo-types'
 
 // The no-op update keeps a mark that is already there; unlike INSERT IGNORE it still refuses a bad value.
 const markIn = (q: Pick<Db, 'insert'>, runId: number, tradeDate: string, how: IbSettledHow, settleId: number | null) =>
@@ -14,15 +14,20 @@ const foreignFill = (runId: number, fills: NewIbFill[]) => {
 }
 
 /**
- * The record, the fills and the marks that carry its id, then the record's high ids (the run's greatest fill and correction ids, 0 for none),
- * all inside the caller's transaction. Nothing is written for no days and no fills, unless the record says it ended the cycle: that record is
- * written even then, because it is what locks the cycle.
+ * The deletes, then the record, the fills and the marks that carry its id, then the record's high ids (the run's greatest fill and correction
+ * ids after the deletes, 0 for none), all inside the caller's transaction. Nothing is written for no days, no fills and no deletes, unless the
+ * record says it ended the cycle: that record is written even then, because it is what locks the cycle. A delete id that is not a fill of the
+ * run throws `IbDayChangedError`; the caller's transaction rolls the deletes made so far back.
  */
 export async function writeSettle(
-  tx: Tx, runId: number, record: IbSettleRecord, days: { tradeDate: ISODate; how: IbSettledHow }[], fills: NewIbFill[],
+  tx: Tx, runId: number, record: IbSettleRecord, days: { tradeDate: ISODate; how: IbSettledHow }[], fills: NewIbFill[], deleteIds: readonly number[] = [],
 ): Promise<{ settleId: number | null; fillIds: number[] }> {
   foreignFill(runId, fills)
-  if (days.length === 0 && fills.length === 0 && !record.endedCycle) return { settleId: null, fillIds: [] }
+  if (days.length === 0 && fills.length === 0 && deleteIds.length === 0 && !record.endedCycle) return { settleId: null, fillIds: [] }
+  for (const id of new Set(deleteIds)) {
+    const [res] = await tx.delete(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
+    if (res.affectedRows === 0) throw new IbDayChangedError()
+  }
   const [rec] = await tx.insert(s.ibSettles).values({
     runId, cycleId: record.cycleId, how: record.how, endedCycle: record.endedCycle, fillHighId: 0, correctionHighId: 0,
   })
@@ -43,14 +48,14 @@ export async function writeSettle(
 export const writeClosing = (tx: Tx, runId: number, closing: IbClosing) =>
   writeSettle(tx, runId, { cycleId: closing.cycleId, how: 'close', endedCycle: true }, closing.days.map((tradeDate) => ({ tradeDate, how: 'assumed' as const })), closing.fills)
 
-export function getIbSettleRepos(db: Db): { ibSettledDayRepo: IbSettledDayRepo; ibSettleRepo: IbSettleRepo } {
+export function getIbSettleRepos(db: DbOrTx): { ibSettledDayRepo: IbSettledDayRepo; ibSettleRepo: IbSettleRepo } {
   const ibSettledDayRepo = {
     async listForRun(runId) { return db.select().from(s.ibSettledDays).where(eq(s.ibSettledDays.runId, runId)).orderBy(s.ibSettledDays.tradeDate) },
     async mark(runId, tradeDate, how) { await markIn(db, runId, tradeDate, how, null) },
-    async settle(runId, record, days, fills) {
+    async settle(runId, record, days, fills, deleteIds = []) {
       // `writeSettle` refuses a fill of another run and writes nothing for an empty settle; no transaction is opened for the latter.
-      if (days.length === 0 && fills.length === 0 && !record.endedCycle) return { settleId: null, fillIds: [] }
-      return db.transaction((tx) => writeSettle(tx, runId, record, days, fills))
+      if (days.length === 0 && fills.length === 0 && deleteIds.length === 0 && !record.endedCycle) return { settleId: null, fillIds: [] }
+      return db.transaction((tx) => writeSettle(tx, runId, record, days, fills, deleteIds))
     },
   } satisfies IbSettledDayRepo
 

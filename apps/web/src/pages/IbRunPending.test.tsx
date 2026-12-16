@@ -6,7 +6,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { IB_ASSUMED_SPLIT, IB_DETAIL, ibPlan } from '../testing/ib';
+import type { IbRunDetailDto } from '../api.ib.types';
 import { IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_SETTLE_RESULT, ibAssumedDetail } from '../testing/ibAssumed';
+import { ibViewOf } from '../testing/ibPending';
 import { vrDialogHelpers } from '../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -41,6 +43,13 @@ const routes = () => [
   put,
   { url: '/notifications', json: [] },
   { url: '/cycles', json: [] },
+  // The Pending tab's view: the assumed days of the run as the server reads it now.
+  {
+    url: '/pending/view',
+    get json() {
+      return ibViewOf((detail as IbRunDetailDto).plan.assumedDays);
+    },
+  },
   { url: '/pending', json: [] },
   { url: '/fills', json: [] },
   { url: '/corrections', json: [] },
@@ -55,7 +64,7 @@ const routes = () => [
 
 const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 const tabLabels = () => [...document.querySelectorAll('[data-testid^="ibTab-"]')].map((b) => b.textContent);
-const dayIds = () => [...document.querySelectorAll('[data-testid^="ibAssumedDay-"]')].map((e) => e.getAttribute('data-testid'));
+const dayIds = () => [...document.querySelectorAll('[data-testid^="ibReviewGroup-"]')].map((e) => e.getAttribute('data-testid'));
 
 describe('IbRunPage Pending tab', () => {
   let container: HTMLDivElement;
@@ -146,7 +155,7 @@ describe('IbRunPage Pending tab', () => {
     expect(byId('ibFillsPanel')).toBeNull();
     expect(byId('ibTab-pending')!.className).toContain('bg-primary');
     expect(byId('ibTab-fills')!.className).not.toContain('bg-primary');
-    expect(container.textContent).toContain('No day is running on assumed fills.');
+    expect(container.textContent).toContain('Nothing is waiting for review.');
   });
 
   it('clicking the Pending tab shows the days of the detail and re-reads it', async () => {
@@ -154,7 +163,7 @@ describe('IbRunPage Pending tab', () => {
     await render();
     const before = detailGets;
     await h.clickId('ibTab-pending');
-    expect(dayIds()).toEqual(['ibAssumedDay-2026-12-07', 'ibAssumedDay-2026-12-08', 'ibAssumedDay-2026-12-09']);
+    expect(dayIds()).toEqual(['ibReviewGroup-5-2026-12-07', 'ibReviewGroup-5-2026-12-08', 'ibReviewGroup-5-2026-12-09']);
     expect(detailGets).toBe(before + 1);
   });
 
@@ -199,7 +208,7 @@ describe('IbRunPage Pending tab', () => {
     await h.click('Confirm');
     expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/assumed', body: { through: '2026-12-09' } }]);
     expect(detailGets).toBe(before + 1);
-    expect(dayIds()).toEqual(['ibAssumedDay-2026-12-08']);
+    expect(dayIds()).toEqual(['ibReviewGroup-5-2026-12-08']);
     expect(tabLabels()[1]).toBe('Pending 1');
     expect(byId('ibAssumedBanner')!.querySelector('p')!.textContent).toBe('1 day is waiting to be settled.');
     expect(byId('ibAssumedResult')!.textContent).toContain('Booked: 2026-12-07 (2 fills), 2026-12-09 (nothing filled).');
@@ -222,7 +231,7 @@ describe('IbRunPage Pending tab', () => {
     expect(calls[0]!.url).toBe('/api/ib/runs/5/assumed/2026-12-07');
     expect(h.dialogOpen()).toBe(false);
     expect(detailGets).toBe(before + 1);
-    expect(dayIds()).toEqual(['ibAssumedDay-2026-12-08']);
+    expect(dayIds()).toEqual(['ibReviewGroup-5-2026-12-08']);
     expect(tabLabels()[1]).toBe('Pending 1');
   });
 

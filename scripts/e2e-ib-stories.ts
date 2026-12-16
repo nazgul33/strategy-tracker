@@ -21,7 +21,7 @@ import { checkIbSplitCalendar } from './e2e-split-calendar-ib'
 export async function checkIbStories(c: E2eCtx, dayDeps: DayDeps, httpDeps: HttpDeps, sent: readonly { text: string }[], repos: Repos, pool: Pool): Promise<void> {
   await checkIb(c, dayDeps, httpDeps, sent) // the 04:30 job, orders, reverse mode, a provider's split assumed and answered, cycle 2, a split by hand, a split hold
   await checkIbAssumed(c, dayDeps, httpDeps, sent) // the block and its button, settling by the button and by hand, typed fills, a sell-out, a flagged day
-  await checkIbCapture(c, dayDeps, httpDeps, sent) // screenshots: waiting rows and their labels, confirm, confirm all, reject, Telegram, a shared ticker
+  await checkIbCapture(c, dayDeps, httpDeps, sent) // screenshots: waiting rows and their labels, confirm, Confirm checked, reject, Telegram, a shared ticker
   await checkIbSplitCalendar(c, dayDeps, httpDeps, sent, repos) // the split calendar: a run blocked on a split morning, the provider's report, a split entered by hand and a resend
   await checkIbCandles(c, dayDeps, httpDeps, sent, repos, pool) // the candles: a take-profit judged by them, told and counted during the day, orders sent again, the reference price
   await checkIbReverse(c, dayDeps, httpDeps, sent) // the reverse threshold: a change entered now with the orders sent again, one from the next trading day, the check route

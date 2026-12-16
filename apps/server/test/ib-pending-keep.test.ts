@@ -1,11 +1,10 @@
 import { describe, test, expect } from 'bun:test'
 import { feeCents } from '@st/core/money'
 import { confirmIbPending, rejectIbPending, type IbSeen } from '../src/domain/ib/pending'
-import { confirmAllIbPending } from '../src/domain/ib/pending-all'
 import { isEditedRead } from '../src/domain/vision-records'
 import type { NewIbPending } from '../src/domain/ib/repo-types'
-import { A_DAY, A_NEXT, A_START, DAY_ORDERS } from './ib-assumed-fixture'
-import { codeOf, confirmSetup, seenOf, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { A_DAY, A_NEXT } from './ib-assumed-fixture'
+import { codeOf, seenOf, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 /** The decisions written so far, oldest first. */
 const reviews = (t: ConfirmSetup) => [...t.f.records.decisions].sort((a, b) => a.id - b.id)
@@ -155,65 +154,6 @@ describe('a refused confirm that asked to keep', () => {
     const id = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
     t.f.repos.ibFillRepo.insert = async () => { throw new Error('db down') }
     await untouched(t, id, async () => confirmIbPending(t.run, id, t.deps, await seenOf(t, id), true), 'db down')
-  })
-})
-
-describe('a capture decided over time', () => {
-  test('confirm with keep, reject without, then "Confirm all" books the third: the image and all three decisions stay', async () => {
-    const t = await bothBuys()
-    const first = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n })
-    const second = await t.pending({ side: 'sell', shares: 3, price: 315_000n, filledOn: A_NEXT }, false)
-    const third = await t.pending({ shares: 12, price: 300_000n, orderPrice: 305_500n }, false)
-    await edit(t, first, { price: 300_100n })
-    await confirmIbPending(t.run, first, t.deps, await seenOf(t, first), true)
-    await rejectIbPending(t.run, second, t.deps)
-    expect(await kept(t)).toBe(true)
-    expect(await confirmAllIbPending(t.run, t.deps)).toMatchObject({ confirmed: 1, refused: [] })
-    expect(await status(t, third)).toBe('confirmed')
-    expect(t.f.captureImages).toHaveLength(1)
-    expect(reviews(t).map((r) => [r.readId, r.outcome])).toEqual([[readOf(t, first).id, 'confirmed'], [readOf(t, second).id, 'rejected'], [readOf(t, third).id, 'confirmed']])
-    const confirmed = reviews(t).filter((d) => d.final !== null).map((d) => isEditedRead(t.f.records.reads.find((r) => r.id === d.readId)!, d.final!, d.feeOverridden))
-    expect(confirmed).toEqual([true, false])
-  })
-})
-
-/** 100 shares booked; 12-07's close of $30.00 fills the main and the average buy of 12, so both rows of a screenshot are as expected. */
-async function bothBuys(): Promise<ConfirmSetup> {
-  const t = await confirmSetup()
-  await t.fill('buy', 100, 315_000n, A_START)
-  await t.sent(A_DAY, DAY_ORDERS)
-  await t.close(A_DAY, 300_000n)
-  return t
-}
-
-describe('confirmAllIbPending', () => {
-  test('writes a decision for each row it books and never keeps; the image goes after them when nothing else keeps it', async () => {
-    const t = await bothBuys()
-    const a = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n })
-    const b = await t.pending({ shares: 12, price: 300_000n, orderPrice: 305_500n }, false)
-    const deleteFor = t.f.repos.captureImageRepo.deleteFor
-    const atDrop: number[] = []
-    t.f.repos.captureImageRepo.deleteFor = async (id) => { atDrop.push(reviews(t).length); await deleteFor(id) }
-    const res = await confirmAllIbPending(t.run, t.deps)
-    expect(res.confirmed).toBe(2)
-    expect(atDrop).toEqual([2])
-    expect(t.f.captureImages).toHaveLength(0)
-    expect(reviews(t).map((d) => d.outcome)).toEqual(['confirmed', 'confirmed'])
-    expect([await status(t, a), await status(t, b)]).toEqual(['confirmed', 'confirmed'])
-  })
-
-  test('a day whose second fill cannot be stored writes no decision and flips no row', async () => {
-    const t = await bothBuys()
-    const a = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n })
-    const b = await t.pending({ shares: 12, price: 300_000n, orderPrice: 305_500n }, false)
-    const insert = t.f.repos.ibFillRepo.insert
-    let n = 0
-    t.f.repos.ibFillRepo.insert = async (f) => { if (++n === 2) throw new Error('db down'); return insert(f) }
-    await expect(confirmAllIbPending(t.run, t.deps)).rejects.toThrow('db down')
-    expect(reviews(t)).toEqual([])
-    expect(t.f.ib.fills).toHaveLength(1)
-    expect([await status(t, a), await status(t, b)]).toEqual(['pending', 'pending'])
-    expect(t.f.captureImages).toHaveLength(1)
   })
 })
 

@@ -1,4 +1,5 @@
-// VrPendingPanel: the waiting rows, their marks, and the per-row actions. Confirm all lives in VrPendingConfirmAll.test.tsx.
+// VrPendingPanel: the run's waiting rows as lines of the pending review, VR's own cells (marks, "edited", the screenshots, "before this
+// cycle") and the row links. The press and the page are in VrReview.test.tsx.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -9,6 +10,8 @@ import { holdNext } from '../../testing/holdFetch';
 import { DONT_KEEP } from '../../testing/keepPrompt';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { VR_PENDING } from '../../testing/vr';
+import { VR_REVIEW, vrViewOf } from '../../testing/vrPending';
+import { resetVrTabRoutes, view, vrTabRoutes } from '../../testing/vrPendingStale';
 
 GlobalRegistrator.register();
 
@@ -30,55 +33,40 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-const confirmAll = { method: 'POST' as const, url: '/pending/confirm-all', status: 200, json: {} as unknown };
-const confirm = { method: 'POST' as const, url: '/confirm', status: 201, json: { fillId: 50 } as unknown };
-const reject = { method: 'POST' as const, url: '/reject', status: 204, json: undefined as unknown };
-const put = { method: 'PUT' as const, url: '/pending/', status: 204, json: undefined as unknown };
-const list = { url: '/pending', status: 200, json: VR_PENDING as unknown };
+const BUY = '2026-12-08:buy';
+const SELL = '2026-12-09:sell';
+const LATER = '2026-12-10:buy';
 
 describe('VrPendingPanel', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;
   let changed = 0;
-  let gets = 0;
 
-  const rows = () =>
-    [...container.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent ?? ''));
-  const rowEl = (i: number) => container.querySelectorAll('tbody tr')[i]!;
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
+  const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   const btn = (id: string) => elementByTestId(id) as HTMLButtonElement;
+  const box = (group: string, key: string) => elementByTestId(`vrReviewBox-${group}#${key}`) as HTMLInputElement;
+  const lines = () => [...container.querySelectorAll('[data-testid^="vrReviewLine-"]')].map((el) => el.getAttribute('data-testid')!.split('#')[1]);
+  /** The figures of a side: order price, shares, fill price, fee. */
+  const figures = (group: string, key: string) =>
+    [...elementByTestId(`vrReviewSide-${group}#${key}`).querySelectorAll('[data-fig]')].map((el) => el.textContent);
+  /** The view rests a row's links through the disabled fieldset around them. */
+  const rests = (id: string) => btn(id).closest('fieldset')!.disabled;
+  const why = (group: string, key: string) => byId(`vrReviewWhy-${group}#${key}`)?.textContent ?? null;
 
   const mount = async () => {
     await act(async () => root.render(d(VrPendingPanel, { runId: 5, costPpm: 700, onChanged: () => (changed += 1) })));
     await h.flush();
   };
+  const remount = async () => {
+    await act(async () => root.render(null));
+    await mount();
+  };
 
   beforeEach(async () => {
-    confirm.status = 201;
-    confirm.json = { fillId: 50 };
-    reject.status = 204;
-    reject.json = undefined;
-    list.status = 200;
-    list.json = VR_PENDING;
+    resetVrTabRoutes();
     changed = 0;
-    gets = 0;
-    calls = installFetchStub([
-      confirmAll,
-      confirm,
-      reject,
-      put,
-      {
-        url: '/pending',
-        get status() {
-          return list.status;
-        },
-        get json() {
-          gets += 1;
-          return list.json;
-        },
-      },
-    ]);
+    calls = installFetchStub(vrTabRoutes);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -91,167 +79,94 @@ describe('VrPendingPanel', () => {
     restoreFetch();
   });
 
-  it('lists the rows in the server order with their formatting and marks', () => {
-    expect(byId('vrPendingPanel')!.getAttribute('data-run-id')).toBe('5');
-    const r = rows();
-    expect(r).toHaveLength(4);
-    const cut = (row: string[]) => [...row.slice(0, 6), row[7]];
-    expect(cut(r[0]!)).toEqual(['2026-12-08', 'Buy', '3', '$44.39', '$44.39', 'auto', '']);
-    expect(cut(r[1]!)).toEqual(['2026-12-08', 'Buy', '3', '$44.40', '', '$0.09', 'possible duplicate of a fill at $44.39 (booked, waiting or rejected)']);
-    expect(cut(r[2]!)).toEqual(['2026-12-09', 'Sell', '2', '$61.10', '', 'auto', 'date not in the screenshot']);
-    expect(cut(r[3]!)).toEqual(['2026-12-10', 'Buy', '3', '$43.66', '$43.66', 'auto', 'dated after today']);
+  it('shows the rows as lines in the server order with their figures', () => {
+    expect(lines()).toEqual(['L31', 'L32', 'L33', 'L34']);
+    expect(figures(BUY, 'L31')).toEqual(['$44.39', '3', '$44.39', 'auto']);
+    expect(figures(BUY, 'L32')).toEqual(['—', '3', '$44.40', '$0.09']);
+    expect(figures(SELL, 'L33')).toEqual(['—', '2', '$61.10', 'auto']);
+    expect(figures(LATER, 'L34')).toEqual(['$43.66', '3', '$43.66', 'auto']);
   });
 
-  it('has the order price column right after the price', () => {
-    const heads = [...container.querySelectorAll('thead th')].map((th) => th.textContent);
-    expect(heads.slice(3, 6)).toEqual(['Price', 'Order price', 'Fee']);
-  });
-
-  it('shows the screenshot of a row that still has one, and a dash otherwise', () => {
-    expect(rowEl(0).querySelector('img')!.getAttribute('src')).toBe('/api/captures/9/image');
-    expect(rowEl(2).querySelector('img')).toBeNull();
-    expect(rows()[2]![6]).toBe('—');
-  });
-
-  it('puts each mark in its own test id', () => {
-    expect(byId('vrPendingNoDate-33')!.textContent).toBe('date not in the screenshot');
-    expect(byId('vrPendingFuture-34')!.textContent).toBe('dated after today');
-    expect(byId('vrPendingDup-32')!.textContent).toBe('possible duplicate of a fill at $44.39 (booked, waiting or rejected)');
-    expect(byId('vrPendingNoDate-31')).toBeNull();
-    expect(byId('vrPendingFuture-31')).toBeNull();
-    expect(byId('vrPendingDup-31')).toBeNull();
-    expect(byId('vrPendingDup-34')).toBeNull();
-  });
-
-  it('disables Confirm on a row dated after today and says why', () => {
-    expect(btn('vrPendingConfirm-34').disabled).toBe(true);
-    expect(byId('vrPendingFutureHint-34')!.textContent).toBe('Edit the date to confirm: it is after today (New York time).');
-    for (const id of [31, 32, 33]) {
-      expect(btn(`vrPendingConfirm-${id}`).disabled).toBe(false);
-      expect(byId(`vrPendingFutureHint-${id}`)).toBeNull();
-    }
+  it('says why a row is not ticked by a button: a mark, no date read, a date after today', () => {
+    expect(why(BUY, 'L31')).toBeNull();
+    expect(why(BUY, 'L32')).toBe('possible duplicate: tick it by hand');
+    expect(why(SELL, 'L33')).toBe('no date read: tick it by hand');
+    expect(why(LATER, 'L34')).toBe('dated after today: edit the date first');
+    expect(box(LATER, 'L34').disabled).toBe(true);
+    // Edit is the way out of a date after today; Reject stays too.
     expect(btn('vrPendingEdit-34').disabled).toBe(false);
     expect(btn('vrPendingReject-34').disabled).toBe(false);
   });
 
-  it('the disabled Confirm of a row dated after today is described by its hint, and row buttons are named by their row', () => {
-    const hint = byId('vrPendingFutureHint-34')!;
-    expect(hint.id).not.toBe('');
-    expect(btn('vrPendingConfirm-34').disabled).toBe(true);
-    expect(btn('vrPendingConfirm-34').getAttribute('aria-describedby')).toBe(hint.id);
-    expect(btn('vrPendingConfirm-31').getAttribute('aria-describedby')).toBeNull();
-    expect(btn('vrPendingEdit-31').getAttribute('aria-label')).toBe('Edit: Buy 3 @ $44.39 on 2026-12-08');
-    expect(btn('vrPendingConfirm-31').getAttribute('aria-label')).toBe('Confirm: Buy 3 @ $44.39 on 2026-12-08');
-    expect(btn('vrPendingReject-33').getAttribute('aria-label')).toBe('Reject: Sell 2 @ $61.10 on 2026-12-09');
+  it('says what a mark cites under its row, and nothing under a row with no mark', () => {
+    expect(byId('vrPendingDup-32')!.textContent).toBe('possible duplicate of a fill at $44.39 (booked, waiting or rejected)');
+    for (const id of [31, 33, 34]) expect(byId(`vrPendingDup-${id}`)).toBeNull();
+    for (const id of [31, 32, 33, 34]) expect(byId(`vrPendingEdited-${id}`)).toBeNull();
   });
 
-  it('shows the empty note and keeps Confirm all disabled for an empty list', async () => {
-    list.json = [];
-    await act(async () => root.render(null));
-    await mount();
-    expect(container.textContent).toContain('No screenshot fills are waiting.');
-    expect(container.querySelector('table')).toBeNull();
-    expect(btn('vrPendingConfirmAll').disabled).toBe(true);
+  it('an update line explains its own mark, so the mark is not repeated; a marked new row keeps it', async () => {
+    view.body = VR_REVIEW;
+    await remount();
+    expect(elementByTestId(`vrReviewKind-${BUY}#L32`).textContent).toBe('Update');
+    expect(elementByTestId(`vrReviewNote-${BUY}#L32`).textContent).toBe('3 → 4 sh');
+    expect(byId('vrPendingDup-32')).toBeNull();
+    expect(byId('vrPendingDup-34')!.textContent).toBe('the same fill is booked, waiting or rejected on another day (2026-12-07): 3 @ $43.10. Check the date');
   });
 
-  it('shows the error with Retry, and the rows come back after a retry', async () => {
-    list.status = 500;
-    list.json = { error: 'boom' };
-    await act(async () => root.render(null));
-    await mount();
-    expect(document.querySelector('[role="alert"]')).not.toBeNull();
-    expect(container.querySelector('table')).toBeNull();
-    list.status = 200;
-    list.json = VR_PENDING;
+  it('says "edited" under a row the owner changed', async () => {
+    view.body = vrViewOf([{ ...VR_PENDING[0]!, edited: true }]);
+    await remount();
+    expect(byId('vrPendingEdited-31')!.textContent).toBe('edited');
+  });
+
+  it('shows each stored screenshot once, by its number, in its group head', () => {
+    const shot = elementByTestId(`vrReviewShot-5-${BUY}-1`);
+    expect(shot.textContent).toBe('shot 1');
+    expect(shot.querySelector('a')!.getAttribute('href')).toBe('/api/captures/9/image');
+    expect(shot.querySelector('img')!.getAttribute('src')).toBe('/api/captures/9/image');
+    expect(container.querySelectorAll(`[data-testid^="vrReviewShot-5-${BUY}-"]`)).toHaveLength(1);
+    // Row 33's screenshot is gone.
+    expect(byId(`vrReviewShot-5-${SELL}-1`)).toBeNull();
+    expect(byId(`vrReviewShot-5-${LATER}-1`)!.querySelector('img')!.getAttribute('src')).toBe('/api/captures/10/image');
+  });
+
+  it('notes a day before the current cycle in its group head', async () => {
+    const groups = vrViewOf(VR_PENDING).groups.map((g) => (g.key === BUY ? { ...g, beforeCycle: true } : g));
+    view.body = { today: '2026-12-09', groups };
+    await remount();
+    expect(byId(`vrReviewBeforeCycle-5-${BUY}`)!.textContent).toBe('before this cycle');
+    expect(byId(`vrReviewBeforeCycle-5-${SELL}`)).toBeNull();
+  });
+
+  it('with nothing waiting it says so and offers no press', async () => {
+    view.body = vrViewOf([]);
+    await remount();
+    expect(byId('vrReviewEmpty')!.textContent).toBe('Nothing is waiting for review.');
+    expect(byId('vrReviewConfirm')).toBeNull();
+  });
+
+  it('shows the error with Retry, and the view comes after a retry', async () => {
+    view.status = 500;
+    view.body = { error: 'boom' };
+    await remount();
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe('The server had a problem (boom). Try again; if it keeps failing, check the server log.');
+    expect(byId('vrReview')).toBeNull();
+    view.status = 200;
+    view.body = vrViewOf(VR_PENDING);
     await h.click('Retry');
     expect(document.querySelector('[role="alert"]')).toBeNull();
-    expect(rows()).toHaveLength(4);
+    expect(lines()).toHaveLength(4);
   });
 
-  it('confirms a row, then re-reads the list and reports the change', async () => {
-    list.json = VR_PENDING.filter((r) => r.id !== 31);
-    const before = gets;
-    await h.clickId('vrPendingConfirm-31');
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toEqual({ method: 'POST', url: '/api/vr/runs/5/pending/31/confirm', body: { seen: { marked: false } } });
-    expect(gets).toBe(before + 1);
-    expect(changed).toBe(1);
-    expect(rows()).toHaveLength(3);
-  });
-
-  it('rejects a row, then re-reads the list and reports the change', async () => {
-    list.json = VR_PENDING.filter((r) => r.id !== 31);
-    const before = gets;
+  it('rejects a row, then reads the view again and reports the change', async () => {
+    view.body = vrViewOf(VR_PENDING.filter((r) => r.id !== 31));
+    const before = view.gets;
     await h.clickId('vrPendingReject-31');
     await h.click(DONT_KEEP); // the reject asks whether to keep the screenshot
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toEqual({ method: 'POST', url: '/api/vr/runs/5/pending/31/reject', body: {} });
-    expect(gets).toBe(before + 1);
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/vr/runs/5/pending/31/reject', body: {} }]);
+    expect(view.gets).toBe(before + 1);
     expect(changed).toBe(1);
-    expect(rows()).toHaveLength(3);
-  });
-
-  it('words a refused confirm beside the row, keeps the row and does not reload', async () => {
-    confirm.status = 422;
-    confirm.json = { error: 'fill-date-in-future' };
-    const before = gets;
-    await h.clickId('vrPendingConfirm-31');
-    expect(byId('vrPendingError-31')!.textContent).toBe('The trade date is after today (New York time).');
-    expect(rows()).toHaveLength(4);
-    expect(gets).toBe(before);
-    expect(changed).toBe(0);
-    expect(byId('vrPendingError-32')).toBeNull();
-    expect(btn('vrPendingConfirm-31').disabled).toBe(false);
-  });
-
-  it('words a 409 split-held beside the row as a refusal, keeps the row and does not reload', async () => {
-    confirm.status = 409;
-    confirm.json = { error: 'split-held' };
-    const before = gets;
-    await h.clickId('vrPendingConfirm-31');
-    expect(byId('vrPendingError-31')!.textContent).toBe('The run is held for a split. Answer the split first.');
-    expect(byId('vrPendingPanelError')).toBeNull();
-    expect(rows()).toHaveLength(4);
-    expect(gets).toBe(before);
-    expect(changed).toBe(0);
-  });
-
-  it('words vr-negative-shares on a sell', async () => {
-    confirm.status = 422;
-    confirm.json = { error: 'vr-negative-shares' };
-    await h.clickId('vrPendingConfirm-33');
-    expect(byId('vrPendingError-33')!.textContent).toBe(
-      'This change would leave the run with fewer than 0 shares. Check the sells that come after it.',
-    );
-    expect(rows()).toHaveLength(4);
-    expect(changed).toBe(0);
-  });
-
-  it('a later successful action clears the earlier row error', async () => {
-    confirm.status = 422;
-    confirm.json = { error: 'vr-too-large' };
-    await h.clickId('vrPendingConfirm-31');
-    expect(byId('vrPendingError-31')).not.toBeNull();
-    confirm.status = 201;
-    confirm.json = { fillId: 50 };
-    await h.clickId('vrPendingConfirm-31');
-    expect(byId('vrPendingError-31')).toBeNull();
-    expect(changed).toBe(1);
-  });
-
-  it('edits a row: the dialog opens prefilled, Save sends the PUT, the list is re-read and the change reported', async () => {
-    await h.clickId('vrPendingEdit-32');
-    expect(h.dialogOpen()).toBe(true);
-    expect(h.value('vrPendingPriceInput')).toBe('44.4000');
-    expect(h.value('vrPendingFeeInput')).toBe('0.09');
-    const before = gets;
-    await h.submit();
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.method).toBe('PUT');
-    expect(calls[0]!.url).toBe('/api/vr/runs/5/pending/32');
-    expect(gets).toBeGreaterThan(before);
-    expect(changed).toBe(1);
-    expect(h.dialogOpen()).toBe(false);
+    expect(lines()).toEqual(['L32', 'L33', 'L34']);
   });
 
   it('cancelling the edit changes nothing', async () => {
@@ -262,27 +177,17 @@ describe('VrPendingPanel', () => {
     expect(changed).toBe(0);
   });
 
-  it('a successful edit clears that row\'s earlier error', async () => {
-    confirm.status = 422;
-    confirm.json = { error: 'vr-too-large' };
-    await h.clickId('vrPendingConfirm-31');
-    expect(byId('vrPendingError-31')).not.toBeNull();
-    await h.clickId('vrPendingEdit-31');
-    await h.submit();
-    expect(byId('vrPendingError-31')).toBeNull();
-  });
-
-  it('while a confirm is in flight every other button and Confirm all are disabled', async () => {
-    const held = holdNext('POST', '/confirm');
-    await act(async () => btn('vrPendingConfirm-31').click());
+  it('while a reject is in flight every box, row link and the press rest', async () => {
+    const held = holdNext('POST', '/reject');
+    await act(async () => btn('vrPendingReject-33').click()); // no stored screenshot: nothing is asked
     await h.flush();
-    for (const id of [31, 32, 33, 34]) {
-      for (const kind of ['Confirm', 'Reject', 'Edit']) expect(btn(`vrPending${kind}-${id}`).disabled).toBe(true);
-    }
-    expect(btn('vrPendingConfirmAll').disabled).toBe(true);
+    for (const id of [31, 32, 33, 34]) for (const kind of ['Reject', 'Edit']) expect(rests(`vrPending${kind}-${id}`)).toBe(true);
+    expect(box(BUY, 'L31').disabled).toBe(true);
+    expect(btn('vrReviewConfirm').disabled).toBe(true);
     await act(async () => held.release());
     await h.flush();
-    expect(btn('vrPendingConfirm-32').disabled).toBe(false);
-    expect(btn('vrPendingConfirmAll').disabled).toBe(false);
+    expect(rests('vrPendingEdit-32')).toBe(false);
+    expect(box(BUY, 'L31').disabled).toBe(false);
+    expect(btn('vrReviewConfirm').disabled).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 /** The screenshot half of the G5 fills step (see e2e-ib-fills.ts): a day settled by hand, the Undo that resends, a saved order kind, a confirm with no `seen`. */
 import { jsonOf } from './e2e-ctx'
 import { filledKinds, morning, rowOf, usd } from './e2e-ib-assumed-kit'
-import { at, call, fillsOf, marksOf, pendingOf, seenOf, upload } from './e2e-ib-capture-kit'
+import { at, call, fillsOf, marksOf, pendingOf, seenOf, upload, viewOf } from './e2e-ib-capture-kit'
 import { cycle1, eve, F, FV, lf, mark, NOTHING } from './e2e-ib-fills-kit'
 import { asReplacement, dayBlock, normalOrders, ordersMessage } from './e2e-ib-fills-msg'
 import type { IbKit } from './e2e-ib-kit'
@@ -13,7 +13,7 @@ export async function checkFillsRows(k: IbKit): Promise<void> {
   await savedKind(k)
 }
 
-// ---- 3. a day settled by hand: "Confirm all" leaves its screenshot row; the Undo of the settle resends ------------------------------------------
+// ---- 3. a day settled by hand: the view lists its screenshot row beside the booked fill; the Undo of the settle resends ------------------------------------------
 async function handBooked(k: IbKit): Promise<void> {
   const { c } = k
   const ref = '$40.00'
@@ -64,11 +64,11 @@ async function handBooked(k: IbKit): Promise<void> {
   c.ok(again.status === 201 && same({ ...againBody, ids: againBody.ids.length }, { ids: 1, resent: true, delivered: true }) && same(sentAgain(), { web: [mainOnly], job: [] }) && (await marksOf(k)).join() === `${F(1)} assumed,${F(2)} manual`,
     '"Edit and book" again -> 201 with resent true: the same replacing message as before')
 
-  const sentAll = mark(k)
-  const all = await call(k, 'POST', '/pending/confirm-all', {})
-  const allBody = await jsonOf(all)
-  c.ok(all.status === 200 && same(allBody, { confirmed: 0, refused: [], skippedDuplicates: 0, skippedUndated: 0, skippedLabel: 0, skippedSettledByHand: 1, skippedClosedCycle: 0, cycleEnds: null, cycleEndBlocked: null, resent: false, delivered: false })
-    && (await pendingOf(k)).length === 1 && same(sentAll(), NOTHING), `"Confirm all" books nothing, sends nothing and counts the row in skippedSettledByHand: ${JSON.stringify(allBody)}`)
+  // Reading the view books nothing and sends nothing: the day's group pairs the waiting row with the main fill booked by hand (the same side, shares and price), so the line is greyed `same`.
+  const sentView = mark(k)
+  const lines = (await viewOf(k)).find((g) => g.day === F(2))?.lines ?? []
+  c.ok(lines.length === 1 && lines[0]!.kind === 'same' && lines[0]!.left?.key === `L${row.id}` && lines[0]!.left.disabled === 'same' && lines[0]!.right !== null
+    && (await pendingOf(k)).length === 1 && same(sentView(), NOTHING), `the view of day 2 pairs the waiting row with the fill booked by hand (a greyed same line) and sends nothing: ${JSON.stringify(lines.map((l) => [l.kind, l.left?.disabled]))}`)
 
   // The confirm by hand books the average fill: the position is the assumed one again, and the day is settled by fills, with no assumed block.
   const settled = ordersMessage({ ...spec, fills: ledger, replace: true, orders: plan3 })

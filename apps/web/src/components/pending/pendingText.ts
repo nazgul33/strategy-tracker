@@ -23,7 +23,7 @@ export interface PendingFillFields {
   filledOn: string;
 }
 
-/** A fill as a sentence names it (the summary of Confirm all, the label of a row's buttons): side, shares, price (as read) and date, worded by the strategy's own `fillKey`. */
+/** A fill as a sentence names it (the label of a row's buttons): side, shares, price (as read) and date, worded by the strategy's own `fillKey`. */
 export const pendingFillText = (t: Translate, row: PendingFillFields, fillKey: string): string =>
   t(fillKey, {
     side: t(row.side === 'buy' ? 'orderSideBuy' : 'orderSideSell'),

@@ -2,10 +2,10 @@ import { describe, test, expect } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import type { RawFill } from '@st/ingest'
 import { ingestVrCapture } from '../src/domain/vr/capture'
-import { confirmAllVrPending, previewVrConfirmAll } from '../src/domain/vr/pending'
 import { fakeRepos } from './booking-fakes'
 import { makeFakes } from './http-fakes'
 import { NO_RECORD } from './decision-fakes'
+import { pressTools } from './vr-confirm-checked-fixture'
 
 const TODAY = '2026-11-10'
 const img = (n: number) => ({ base64: Buffer.from(`screenshot-${n}`).toString('base64'), mime: 'image/png' })
@@ -22,12 +22,8 @@ async function setup() {
   const rows = (status?: 'pending' | 'confirmed' | 'rejected') => repos.vrPendingRepo.listForRun(runId, status)
   const book = (side: 'buy' | 'sell', shares: number, price: bigint, filledOn: string) =>
     repos.vrFillRepo.insert({ runId, side, shares, price, fee: 0, filledOn, source: 'manual' })
-  const confirmAll = async () => {
-    const p = await previewVrConfirmAll(run, deps)
-    return confirmAllVrPending(run, deps, { rowIds: p.book.map((r) => r.id), replaceFillIds: p.replace.map((f) => f.id) })
-  }
   const shown = () => repos.vrCaptureShownRepo.listForRun(runId)
-  return { h, b, repos, run, runId, deps, take, rows, book, confirmAll, shown }
+  return { h, b, repos, run, runId, deps, take, rows, book, shown, ...pressTools({ run, runId, repos, deps }) }
 }
 
 describe('ingestVrCapture: identity at intake', () => {
@@ -52,15 +48,15 @@ describe('ingestVrCapture: identity at intake', () => {
     expect((await s.shown())).toMatchObject([{ fillId, pendingId: null, updates: true, filledOn: '2026-11-09', side: 'buy' }])
   })
 
-  test('typed, then the same screenshot: the row is kept and marked citing the typed fill; Confirm all replaces the typed fill', async () => {
+  test('typed, then the same screenshot: the row is kept and marked citing the typed fill; the press clears it against the typed fill, which keeps its id and takes the order identity of the row', async () => {
     const s = await setup()
     const typed = await s.book('buy', 3, 443_900n, '2026-11-09')
     expect(await s.take(img(1), [idf()])).toEqual({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
     expect((await s.rows('pending'))[0]).toMatchObject({ dupPrice: 443_900n, ...ID, orderPrice: 443_900n })
     expect(await s.shown()).toEqual([])
-    expect(await s.confirmAll()).toMatchObject({ confirmed: 1, replaced: 1 })
-    expect(s.h.vr.fills.map((f) => f.id)).not.toContain(typed)
-    expect(s.h.vr.fills).toMatchObject([{ shares: 3, source: 'capture', ...ID }])
+    expect((await s.press({})).days).toMatchObject([{ status: 'done', booked: 0, deleted: 0, cleared: 1 }])
+    expect(await s.waiting()).toEqual([])
+    expect(s.h.vr.fills).toMatchObject([{ id: typed, shares: 3, source: 'manual', ...ID, orderPrice: 443_900n }])
   })
 
   test('typed fill of another rung at the same price (no order price): the screenshot rung is kept, not dropped', async () => {
@@ -69,11 +65,11 @@ describe('ingestVrCapture: identity at intake', () => {
     expect(await s.take(img(1), [idf({ price: '42.00', orderPrice: '43.66' })])).toEqual({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
   })
 
-  test('two rows of one full identity, shares and price: one waits, the copy is counted as dropped and not shown; Confirm all books one', async () => {
+  test('two rows of one full identity, shares and price: one waits, the copy is counted as dropped and not shown; the press books one', async () => {
     const s = await setup()
     expect(await s.take(img(1), [idf(), idf()])).toEqual({ waiting: 1, dropped: 1, possibleDuplicates: 0 })
     expect(await s.shown()).toEqual([])
-    expect(await s.confirmAll()).toMatchObject({ confirmed: 1, replaced: 0 })
+    expect((await s.pressAll()).days).toMatchObject([{ status: 'done', booked: 1, deleted: 0 }])
     expect(s.h.vr.fills.map((f) => f.shares)).toEqual([3])
   })
 
@@ -166,36 +162,38 @@ describe('ingestVrCapture: identity at intake', () => {
     expect((await s.shown())).toEqual([])
   })
 
-  test('a screenshot that shows a fill the owner typed after rejecting its first read: Confirm all keeps the typed fill', async () => {
+  test('a screenshot that shows a fill the owner typed after rejecting its first read: the press of the waiting row keeps the typed fill', async () => {
     const s = await setup()
     await s.take(img(1), [idf()])
     const [first] = await s.rows('pending')
     await s.repos.vrPendingRepo.reject(s.runId, first!.id, NO_RECORD)
     const typed = await s.book('buy', 3, 443_900n, '2026-11-09')
     expect(await s.take(img(2), [idf(), idf({ shares: 6, price: '43.00', orderPrice: '43.00', orderTime: '09:45:00' })])).toEqual({ waiting: 1, dropped: 1, possibleDuplicates: 0 })
-    expect(await s.confirmAll()).toMatchObject({ confirmed: 1, replaced: 0 })
+    expect((await s.pressAll()).days).toMatchObject([{ status: 'done', booked: 1, deleted: 0 }])
     expect(s.h.vr.fills.map((f) => f.id)).toContain(typed)
     expect(s.h.vr.fills.map((f) => f.shares).sort()).toEqual([3, 6])
   })
 
-  test('the same after a first read without a date: the typed fill stays and the undated row keeps waiting', async () => {
+  test('the same after a first read without a date: the typed fill stays and the undated row is cleared against it', async () => {
     const s = await setup()
     await s.take(img(1), [idf({ date: undefined })])
     const typed = await s.book('buy', 3, 443_900n, TODAY)
     expect(await s.take(img(2), [idf({ date: TODAY }), idf({ date: TODAY, shares: 6, price: '43.00', orderPrice: '43.00', orderTime: '09:45:00' })])).toEqual({ waiting: 1, dropped: 1, possibleDuplicates: 0 })
-    expect(await s.confirmAll()).toMatchObject({ confirmed: 1, replaced: 0, skippedUndated: 1 })
+    const dated = (await s.waiting()).find((r) => r.dateRead)!
+    expect((await s.press({ [`${TODAY}:buy`]: { take: [`L${dated.id}`] } })).days).toMatchObject([{ status: 'done', booked: 1, deleted: 0, cleared: 1 }])
+    expect(await s.waiting()).toEqual([])
     expect(s.h.vr.fills.map((f) => f.id)).toContain(typed)
     expect(s.h.vr.fills.map((f) => f.shares).sort()).toEqual([3, 6])
   })
 
-  test('an older view of an order (fewer shares executed) read after the newer one: Confirm all books the newer one', async () => {
+  test('an older view of an order (fewer shares executed) read after the newer one: the press books the newer one', async () => {
     const s = await setup()
     const ten = { ...ID, orderedShares: 10 }
     await s.take(img(1), [idf({ ...ten, shares: 10 })])
     const [newer] = await s.rows('pending')
     expect(await s.take(img(2), [idf({ ...ten, shares: 4, price: '44.30' })])).toEqual({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
     expect((await s.shown())).toMatchObject([{ pendingId: newer!.id, fillId: null, updates: false }])
-    expect(await s.confirmAll()).toMatchObject({ confirmed: 1, replaced: 0 })
+    expect((await s.pressAll()).days).toMatchObject([{ status: 'done', booked: 1, deleted: 0 }])
     expect(s.h.vr.fills.map((f) => f.shares)).toEqual([10])
   })
 })

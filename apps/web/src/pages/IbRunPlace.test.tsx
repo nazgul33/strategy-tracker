@@ -8,6 +8,7 @@ import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { IB_DETAIL, IB_RUN, IB_SETTINGS, ibPlan } from '../testing/ib';
 import { IB_DAY_FILLED, ibAssumedDetail } from '../testing/ibAssumed';
 import { ibEarly } from '../testing/ibEarly';
+import { ibViewOf } from '../testing/ibPending';
 import { vrDialogHelpers } from '../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -53,6 +54,7 @@ describe('IbRunPage dialogs of take-profit fills', () => {
       { url: '/notifications', json: [] },
       { url: '/fills', json: [] },
       { url: '/corrections', json: [] },
+      { url: '/pending/view', get json() { return ibViewOf(detail.plan.assumedDays); } },
       { url: '/pending', json: [] },
       { url: '/api/ib/runs/5', get json() { return detail; } },
     ]);

@@ -1,6 +1,6 @@
 import { eq, and, inArray, sql, getTableColumns } from 'drizzle-orm'
 import * as s from './schema'
-import type { Db, DbOrTx } from './db-type'
+import type { DbOrTx } from './db-type'
 import type { NewPendingSplit, PriceSplitPendingRepo, PriceSplitRepo, PriceSplitRow } from '../domain/repo-types'
 import { isDuplicateKey } from './duplicate-key'
 import { normTicker } from './repos-bars'
@@ -11,7 +11,7 @@ import { writeClosing } from './repos-ib-settle'
 export { amendmentRatio } from './split-writer'
 
 export function getPriceSplitRepos(
-  db: Db,
+  db: DbOrTx,
   opts: { sleep?: (ms: number) => Promise<void>; random?: () => number } = {},
 ): { priceSplitRepo: PriceSplitRepo; priceSplitPendingRepo: PriceSplitPendingRepo } {
   const sleep = opts.sleep ?? Bun.sleep

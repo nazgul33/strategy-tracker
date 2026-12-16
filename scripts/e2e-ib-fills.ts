@@ -6,7 +6,7 @@
  *   1  "Filled as assumed" for day 1 is undone: the run page's `lastSettle` is undoable, the route answers its days and fills, they are gone, and a
  *      second undo is 404
  *   2  after a new settle and a typed fill the undo answers 409 ib-settle-has-later until the typed fill is deleted again
- *   3  (e2e-ib-fills-rows.ts) a day settled with "Edit and book" leaves its screenshot row to "Confirm all" (skippedSettledByHand); a confirm by
+ *   3  (e2e-ib-fills-rows.ts) a day settled with "Edit and book" keeps its screenshot row, which the view lists beside the booked fill; a confirm by
  *      hand books it; the Undo of that "Edit and book" sends the replacing orders
  *   4  (e2e-ib-fills-rows.ts) a waiting row no order matches is given the order kind take-profit and booked with it: the day's other assumed fills
  *      still count

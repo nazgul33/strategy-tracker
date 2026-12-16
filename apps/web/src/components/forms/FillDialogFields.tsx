@@ -1,4 +1,5 @@
 import { useT } from '../../i18n';
+import { limitDecimals } from '../../usd';
 import { Field, Input } from '../ui';
 
 // The amount and date fields of the fill dialog; the dialog owns the values and the auto-fee rule.
@@ -37,7 +38,7 @@ export function FillDialogFields({
         <Input
           data-testid="manualPriceInput"
           value={price}
-          onChange={(e) => onPrice(e.target.value)}
+          onChange={(e) => onPrice(limitDecimals(e.target.value, price))}
           inputMode="decimal"
           placeholder="349.99"
           required
@@ -47,7 +48,7 @@ export function FillDialogFields({
         <Input
           data-testid="manualFeeInput"
           value={fee}
-          onChange={(e) => onFee(e.target.value)}
+          onChange={(e) => onFee(limitDecimals(e.target.value, fee))}
           inputMode="decimal"
           placeholder="1.50"
         />

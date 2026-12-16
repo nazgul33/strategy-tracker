@@ -15,11 +15,12 @@
  * wire/capture against a fake vision model → duplicate guard → HTTP pending
  * confirm → state asserts → morning digest (+ cut-loss stops) → web viewmodels → stop-fill booking →
  * order-type attribution + future-dated fills → moving a sell between buckets + a buy into a chosen bucket → sim drafts (cached bars) → screenshot retention + vision review → web screenshot upload → masking → deterministic sim → Value Rebalancing → VR screenshots →
- * the dashboard → Infinite Buying → on assumed fills → on screenshots → on the candles → intraday candles → the closes → IB candles in other terms. Steps live in e2e-*.ts.
+ * the dashboard → Infinite Buying → on assumed fills → on screenshots → on the candles → intraday candles → the closes → IB candles in other terms → Confirm checked in VR, MR and IB. Steps live in e2e-*.ts.
  * Exit 0 = every pinned assertion below held.
  */
 import { getDb, closeDb, applyMigrations } from '../apps/server/src/db/client'
 import { getRepos } from '../apps/server/src/db/repos'
+import { makeInTransaction } from '../apps/server/src/db/transaction'
 import { seedingRepos } from '../apps/server/test/price-seed'
 import { runMorningPipeline } from '../apps/server/src/pipeline/day'
 import { prevTradingDay } from '../packages/calendar/src/index'
@@ -42,6 +43,7 @@ import { checkIbStories } from './e2e-ib-stories'
 import { checkPriceBars } from './e2e-price-bars'
 import { checkCloses } from './e2e-closes'
 import { checkLastSteps } from './e2e-last-steps'
+import { checkConfirmChecked } from './e2e-confirm-checked'
 import { PREV, TODAY, makeHarness, startFakeVision } from './e2e-harness'
 import { checkMrOpening } from './e2e-mr-opening'
 
@@ -67,10 +69,11 @@ async function main(): Promise<void> {
     await closeDb()
     db = await getDb(scratchUrl)
     await applyMigrations(db)
-    const repos = getRepos(db, { onDailyChanged: e2eDaily.call })
+    const reposOpts = { onDailyChanged: e2eDaily.call }
+    const repos = getRepos(db, reposOpts)
     console.log(`  ok  migrations applied on fresh scratch db '${SCRATCH}'`)
 
-    const harness = makeHarness(repos, vision)
+    const harness = makeHarness(repos, vision, makeInTransaction(db, reposOpts))
     const { httpSends, barSource, httpDeps } = harness
     const { ctx, runId, dayDeps, sent } = await checkMrOpening(harness, repos, fakeVision)
 
@@ -97,12 +100,13 @@ async function main(): Promise<void> {
     const seeded = seedingRepos(db, repos) // closes are seeded through the tests' writer, as `getRepos` has none
     await checkVr(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, seeded.priceHistoryRepo)), sent) // Value Rebalancing: closes stored as main.ts does
     await checkVrCapture(ctx, TODAY, () => runMorningPipeline(storingCloses(dayDeps, seeded.priceHistoryRepo)), sent, db.$client) // VR screenshots: pinned upload, confirm, the cycle hold, a shared ticker
-    await checkVrClosedRun(ctx, TODAY) // VR: Confirm all with its preview, then a closed run is a record
+    await checkVrClosedRun(ctx, TODAY) // VR: Confirm checked on the view, then a closed run is a record
     await checkDashboard(ctx, TODAY, dayDeps, seeded.priceHistoryRepo, httpDeps) // dashboard: every row and total from the lists and the stored closes; a paused VR run's close caught up
     await checkIbStories(ctx, dayDeps, httpDeps, sent, seeded, db.$client) // Infinite Buying: the 04:30 job, orders, splits; assumed fills; screenshots; the candles
     await checkPriceBars(ctx, dayDeps, httpDeps, seeded, db.$client) // intraday candles: the 34 runs a day, the guards, a split, the status route (own clock and fake provider)
     await checkCloses(ctx, dayDeps, httpDeps, seeded, sent) // the closes: a gap backfilled, the paused-only re-check, a closed IB run's close day, the 19:00 and 07:30 lines, the final line
     await checkLastSteps(ctx, dayDeps, httpDeps, sent, seeded, db.$client) // IBSC: safe candles; CHLT and RFZ: candle health, the split calendar's refusal; SHMR and SHVR: an MR and a VR run held for a split
+    await checkConfirmChecked(ctx, dayDeps, httpDeps, seeded, db.$client) // Confirm checked: CCVR (30 rungs on three screenshots), CCMR (a correction and a delete; a refused day rolled back), CCIB (an assumed day settled and undone)
 
     // ---- teardown + idempotency proof -----------------------------------------
     await closeDb()

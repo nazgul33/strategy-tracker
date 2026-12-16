@@ -114,6 +114,18 @@ export class VrPendingChangedError extends Error {
 }
 /** `records`: the record of each row of `rowIds`, in that order (a row with no read has a null decision); written in the same transaction. One per row, else the replace is refused. */
 export interface VrConfirmReplacing { runId: number; rowIds: number[]; deleteFillIds: number[]; fills: NewVrFill[]; records: DecisionRecord[] }
+/**
+ * What one press day writes (D-VR2). `confirm`: the rows to book with their fills and records, buys first (the fills get their ids in this order).
+ * `clear`: the rows that equal a booked fill, flipped `confirmed` with their records and no fill. `stamp`: the order identity written onto a booked fill
+ * with none (D23); its shares, price and fee stay.
+ */
+export interface VrDayWrite {
+  runId: number
+  confirm: { rowId: number; fill: NewVrFill; record: DecisionRecord }[]
+  deleteFillIds: number[]
+  clear: { rowId: number; record: DecisionRecord }[]
+  stamp: { fillId: number; orderPrice: bigint | null; orderType: string | null; orderedShares: number | null; orderTime: string | null }[]
+}
 /** The most rows `listRejected` answers. */
 export const VR_REJECTED_LIMIT = 50
 export interface VrPendingRepo {
@@ -135,6 +147,8 @@ export interface VrPendingRepo {
   confirm(runId: number, id: number, fill: NewVrFill, record: DecisionRecord): Promise<number | null>
   /** One transaction: mark every row confirmed, delete the fills `deleteFillIds` names (of this run only), insert the fills; the ids of the inserted fills, in order. VrPendingChangedError (nothing written) when a row is not pending or a fill is gone. */
   confirmReplacing(input: VrConfirmReplacing): Promise<number[]>
+  /** One transaction: flip `confirm` rows and insert their fills, delete `deleteFillIds`, flip `clear` rows, write `stamp`, write every record. VrPendingChangedError (nothing written) when a row is not pending or a fill is gone. Answers the new fill ids in `confirm` order. */
+  writeDay(input: VrDayWrite): Promise<number[]>
   /** Only a row still pending; the flip and `record` are one transaction. */
   reject(runId: number, id: number, record: DecisionRecord): Promise<boolean>
   /** Only a row still rejected, back to pending (a guarded update: its stored mark stays); false otherwise. */
@@ -163,12 +177,6 @@ export interface VrCaptureShownRepo {
   /** Ascending filledOn, then id; only days on or after `from` when given. */
   listForRun(runId: number, from?: ISODate): Promise<VrShownRow[]>
 }
-
-/**
- * The settings key that holds the highest `captures.id` at the first start after shown records were kept: a (day, side) whose newest
- * screenshot is at or below it was read without them, so Confirm all books its rows and replaces nothing there.
- */
-export const VR_SHOWN_FROM = 'vrShownFrom'
 
 /** The once-a-day messages a VR run sends: the held day, the split-held day and the cycle message. */
 export type VrDayNoticeKind = 'vr-held' | 'vr-split-held' | 'vr-cycle'
