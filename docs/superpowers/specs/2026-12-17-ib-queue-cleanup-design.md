@@ -54,6 +54,10 @@ The idea behind the whole pass is that since #296 nothing is booked without the 
 - **C-f** The Korean of `ib.splitAssumed.named` goes to #295's native read.
 - **C-g** (found during the pass) Two equal screenshot rows booked in two presses must not lose the second: see Cluster 1, rule 4.
 - **C-h** The four wave-1 questions settle as the 2026-12-14 defaults: #143.11 keeps "store the reference, then check the block"; #247.1 keeps `goneBefore` active-only; #251.7 joins principle P3; #161.46 keeps the existing not-checkable note.
+- **C-i** (from the builder check) #185.5 is one shared rule, not an IB check: the Vision review's `discard` (`apps/server/src/db/repos-vision.ts`) refuses while any strategy still has a waiting row of that screenshot, the same image rule `sweepOrphans` already applies. MR and VR get the refusal too.
+- **C-j** #142.1 clamps the fill dialog's default date to the first cycle's start (`apps/server/src/domain/ib/view.ts`); a take-profit typed before that day's close keeps needing its date set by hand (a fill is not typed before its close, by design).
+- **C-k** #260.10: an emptied fee in "Edit and book" stays empty while the owner edits, and on save an empty fee means the automatic fee, as everywhere else in the app (`IbPendingRowDialog`); a fee of zero is typed as 0.
+- **C-l** #142.3 is dropped because #296's decision 17 already stops a third decimal as it is typed in the cash dialog (`limitDecimals` in `IbCashDialog`); a space after the sign is harmless.
 
 ## Cluster 1. IB screenshot marks and labels follow what you can see
 
@@ -105,16 +109,16 @@ The README draft (call C-d) goes in the same PR. Size S.
 
 ## Small items done as they are
 
-- With Cluster 1 and 2: #247.3 (a row dated after a closed run's close is greyed `run-closed`), #185.5 (refuse a Vision-review delete while that screenshot's rows wait).
-- With Cluster 3: #260.10, #260.12, #260.13, #260.14, #260.17, #142.1, #142.4, #142.11, and #297's "—" date of `ib-rebook-ends-next-cycle`.
-- With Clusters 4 and 5: #240.7 and #228.19 (a fixed clock in the `/status` tests), #221.7b (check a closed run before `readLocked` in the take-back, verified first), #161.27 (`assumedSplits` filtered by the row's day in `log-check.ts`).
+- With Cluster 1 and 2: #247.3 (a row dated after a closed run's close is greyed `run-closed`), #185.5 (call C-i).
+- With Cluster 3 (web): #260.10 (call C-k), #260.12 (the not-counted-yet line once), #260.13 ("Open Pending" scrolls to the tab), #260.14 (focus on each dialog step), #260.17 (the dashboard's IB link opens the run's Pending tab), #142.4 (the fill dialog cannot be dismissed while a save runs), and #297's "—" date of `ib-rebook-ends-next-cycle`.
+- With Clusters 4 and 5 (server): #240.7 and #228.19 (a fixed clock in the `/status` tests), #221.7b (check a closed run before `readLocked` in the take-back, verified first), #161.27 (`assumedSplits` filtered by the row's day in `log-check.ts`), #142.1 (call C-j), #142.11 (the IB run create stores the ticker through `normTicker`, `apps/server/src/domain/ib/runs.ts`).
 
 ## Order of work
 
 0. **Bookkeeping** (no code): tick or close on GitHub every item the decisions file marks Drop, Accept, Manual or moot, with one comment per issue pointing to the decisions file; add the new Korean strings and `ib.splitAssumed.named` to #295.
 1. **PR A, IB pending (server):** Cluster 1, Cluster 2, #247.3, #185.5. Money-relevant: an Opus review.
 2. **PR B, web:** Cluster 3 and the web items above. A short UX look.
-3. **PR C, messages and splits:** Clusters 4 and 5 and their items.
+3. **PR C, messages, splits and small server fixes:** Clusters 4 and 5 and the server items above.
 4. **PR D, docs:** Cluster 6 and the README draft.
 
 B, C and D do not depend on A and may run in parallel in their own worktrees. After them, what is left in IB is the seven owner checks (five read-only production queries in one sitting, the first live pre-market split jump, ticking #190 and #194) and #295's Korean read.

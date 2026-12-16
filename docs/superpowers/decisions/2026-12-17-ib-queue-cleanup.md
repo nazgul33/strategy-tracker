@@ -54,7 +54,7 @@ Of the 41:
 | #260.6 | Manual (owner decision 5) |
 | #260.7 | C3 |
 | #260.9 | Accept |
-| #260.10 | Keep (PR B) |
+| #260.10 | Keep (PR B, call C-k) |
 | #260.11 | C2 (owner decision 4) |
 | #260.12 | Keep (PR B) |
 | #260.13 | Keep (PR B) |
@@ -190,7 +190,7 @@ Of the 41:
 | #199.12 | OC closed as covered by daily use (call C-c) |
 | #199.13 | OC → #295 Korean read |
 | #185.1 | OC closed as covered by daily use (call C-c) |
-| #185.5 | Keep (PR A) |
+| #185.5 | Keep (PR A, call C-i) |
 | #185.9 | Accept |
 | #184.2 | Accept |
 | #181.3 | Manual |
@@ -236,11 +236,11 @@ Of the 41:
 | #143.14 | C4 |
 | #143.16 | Drop (call C-b) |
 | #143.19 | Drop (call C-b) |
-| #142.1 | Keep (PR B) |
-| #142.3 | Drop (#296) |
+| #142.1 | Keep (PR C, call C-j) |
+| #142.3 | Drop (#296, call C-l) |
 | #142.4 | Keep (PR B) |
 | #142.8 | Drop |
-| #142.11 | Keep (PR B) |
+| #142.11 | Keep (PR C) |
 
 #297, IB lines only:
 - Removing `settledByHand` from the list goes into C2.
