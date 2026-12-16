@@ -10,6 +10,9 @@ Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`. Plan: `docs
 - Web: when the second press after an IB ask fails as a request (a 4xx or a failure in doubt), the result shows the failure's words in place of that run's days, so the days the first press wrote are no longer listed; the view itself is read again and is right. (task C5)
 - Web: the result of a press stays above the toolbar until the next press; it has no dismiss. (task C5)
 - Web: when "Confirm checked" is disabled as OK is pressed on the popup of a press that did not write everything (the page's re-read still runs, no box is ticked, the adapter gives a block reason) or is gone (an empty view), focus falls to `<body>` instead of the button. (task D18)
+- Web tests: the test click helpers answer an open press popup with OK before a click behind it (`pressAlertOkOver` in `apps/web/src/testing/dom.ts`); a `select` change, a typed value or a key event behind an open popup is not covered, and a test whose press opens a popup it did not expect still passes. A dismissal count or a strict mode would catch it. (task D18 re-review)
+- At their limits after task D18: `apps/web/src/components/pending/PendingReview.tsx` (293 lines), `apps/web/src/components/pending/PendingReviewAlert.test.tsx` (296 lines) and `docs/agentic_dev/shared/README.md` (8172 of 8192 bytes); the next change to one of them splits it first (the ask step of `answer`; a second shared index).
+- The press popup at phone width was not drawn in a browser (only its classes are tested); check it on the demo server before the merge. (task D18)
 - Web: `PendingReview` takes the view's `today` but no shared rule reads it yet. (task C5)
 - VR web (V3 review m3): a failed first read of the VR Pending tab's view hides the Rejected and Set aside lists. (task V4)
 - VR web (V3 review m4): on the VR Pending page one run's failed view fails the whole page. (task V4)
