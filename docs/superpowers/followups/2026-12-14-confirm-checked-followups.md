@@ -51,7 +51,7 @@ Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`. Plan: `docs
 - Decision 14 (Q-task): an explained mark needs the cited right fill to be a typed fill (no order price) at the mark's price and with the row's own shares, in VR and IB alike (the owner's ruling, spec decision 14): a day booked as one total and a partly booked order stay hand only. The IB mark carries only a price, so its shares test uses the row's shares alone.
 - Decision 15 (Q-task): a same-order row skipped for crossing keeps its `why` note (recorded in step 3, naming its nearest same-order fill), besides the hand-only `crossed`.
 - VR marks (Q review): the view's `MarkTag` drops the cited entry's `dupOrderPrice`, so the view cannot pin the exact fill a mark cites; `explainsVrMark` tests a typed fill of the mark's price and shares and the row's shares instead.
-- The old demo checks name the pre-decision rules (`docs/agentic_dev/testing/demo-pending.md`: the IB `DEMOK` main row marked and hand only, the VR ladder rows with 3 shares chosen to avoid the mark); the demo data are rebuilt in a later task.
+- The demo checks follow decisions 14 to 16 since task T3 (`docs/agentic_dev/testing/demo-pending.md`: the IB `DEMOK` main row's mark explained, the VR ladder back at 2 shares, `DEMOX` for a day whose first screenshot is booked).
 
 ## Open owner questions
 - Q1. Decided 2026-12-15 (spec decision 14, built in the Q-task): a mark the view explains does not make its row hand only. VR: a `booked` mark of the group's day whose price and shares a typed right fill (no order price) has, with the row's own shares; IB: a mark whose price a typed right fill has with the row's own shares. The mark stays a note and "New" ticks the row.
