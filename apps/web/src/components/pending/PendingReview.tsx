@@ -2,22 +2,24 @@
 // ticks and, beside them, MR's bucket picks, and it runs the press: the confirm step, one request per run, the re-read that carries the ticks
 // over, IB's questions, what a refused, stale or failed press leaves on the view, and the popup of a press that did not write everything.
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { errorText } from '../../errortext';
 import { useLang, useT } from '../../i18n';
 import { EmptyNote } from '../ui';
 import { ConfirmCheckedAlert } from './ConfirmCheckedAlert';
 import { ConfirmCheckedDialog } from './ConfirmCheckedDialog';
 import { ConfirmCheckedResult } from './ConfirmCheckedResult';
 import { footerTotals } from './pendingOutcome';
-import { asksOf, groupsAfterAsk, heldBy, isFailure, NOTHING_HELD, refusedShown, unwritten, versionsOf, type Held, type RunAnswer } from './pendingPress';
+import { asksOf, groupsAfterAsk, heldBy, isFailure, NOTHING_HELD, refusedShown, versionsOf, type AskEnd, type Held, type RunAnswer } from './pendingPress';
 import { PendingReviewFooter } from './PendingReviewFooter';
 import { PendingReviewGroup } from './PendingReviewGroup';
+import { pressAlert, type PressAlert } from './pendingResultText';
 import { groupName, runName } from './pendingReviewText';
 import { PendingReviewToolbar, type ReviewAction } from './PendingReviewToolbar';
 import {
   carryOver, carryPicks, clearTicks, counts, matchScreenshots, openingTicks, pressBodies, pressToggle, setBox, tickedLines,
   type BucketPick, type TickId,
 } from './pendingTicks';
-import type { IbAskWire, ViewGroupWire } from './pendingViewTypes';
+import type { IbAskWire, PressAcceptWire, ViewGroupWire } from './pendingViewTypes';
 import type { ReviewAdapter } from './reviewAdapter';
 import { useConfirmChecked } from './useConfirmChecked';
 import { useNarrow } from './useNarrow';
@@ -80,12 +82,15 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed, onBus
   const [working, setWorking] = useState(false);
   // Whether the last press was made on a page of several runs: its result then names each run, even one that has left the view since.
   const [resultNamed, setResultNamed] = useState(false);
-  // The popup of a press that did not write everything (decision 18): open from the end of that press until the owner's OK.
-  const [alerted, setAlerted] = useState(false);
+  // The popup of a press that did not write everything (decision 18), as that press ended; open until the owner's OK.
+  const [alerted, setAlerted] = useState<PressAlert | null>(null);
+  // How each run's question of this press ended when nothing more was sent for it.
+  const askEnds = useRef(new Map<number, AskEnd>());
   const confirmButton = useRef<HTMLButtonElement>(null);
   const inPress = useRef(false);
-  const latest = useRef({ shown, on, picks, results: confirm.results });
-  latest.current = { shown, on, picks, results: confirm.results };
+  const refused = refusedShown(held, shown);
+  const latest = useRef({ shown, on, picks, results: confirm.results, refused });
+  latest.current = { shown, on, picks, results: confirm.results, refused };
 
   const p = adapter.testIdPrefix;
   const pressing = working || confirm.busy;
@@ -130,6 +135,7 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed, onBus
     inPress.current = true;
     setWorking(true);
     setResultNamed(severalRuns);
+    askEnds.current.clear();
     const answers = await confirm.press(pressBodies(shown, on, picks, keeps));
     setStep(false);
     await land(answers, shown, versionsOf(shown), [], false);
@@ -137,7 +143,7 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed, onBus
 
   /**
    * Asks the next question of a press and, with the owner's accept, presses that run again; with none left, the press is over, and the popup
-   * opens when its answers, the second presses' included, left something unwritten.
+   * opens when its answers, the second presses' included, left something unwritten that is not a question the owner cancelled.
    */
   const answer = async ({ asks, seen }: Flow) => {
     const [next, ...waiting] = asks;
@@ -145,19 +151,31 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed, onBus
       inPress.current = false;
       setFlow(null);
       setWorking(false);
-      setAlerted(unwritten(latest.current.results).runs.length > 0);
+      setAlerted(pressAlert(t, latest.current.results, askEnds.current, latest.current.shown, latest.current.refused));
       onPressed?.();
       return;
     }
     const sendable = () => groupsAfterAsk(latest.current.shown, seen, next.runId, next.ask.day);
-    // An asking day that reads differently now has opened again and waits for the owner: there is nothing to ask for. An adapter whose
-    // question fails counts as the owner backing out: nothing is sent.
-    const asked = sendable().some((g) => g.day === next.ask.day) ? adapter.askAccept?.(next.ask) : undefined;
-    const accept = asked === undefined ? null : await asked.catch(() => null);
+    const waits = (groups: readonly ViewGroupWire[]) => groups.some((g) => g.day === next.ask.day);
+    // `end`: how the question ends when nothing more is sent. An asking day that reads differently now has opened again and waits for the
+    // owner: there is nothing to ask for. A question that fails sends nothing, as one the owner backs out of.
+    let end: AskEnd | null = waits(sendable()) ? null : { how: 'changed' };
+    let accept: PressAcceptWire | null = null;
+    if (end === null && adapter.askAccept !== undefined) {
+      try {
+        accept = (await adapter.askAccept(next.ask)) ?? null;
+        if (accept === null) end = { how: 'cancelled' };
+      } catch (err) {
+        end = { how: 'failed', error: errorText(err, t) };
+      }
+    }
     const groups = sendable();
-    // The owner backed out; or, while the question was open, another read made the asking day read differently or took it away: nothing is
-    // sent, and the ticks stay as that read left them.
-    if (accept === null || accept === undefined || !groups.some((g) => g.day === next.ask.day)) {
+    // While the question was open, another read made the asking day read differently or took it away: the accept is for a day the owner has
+    // not seen as it is now.
+    if (accept !== null && !waits(groups)) [accept, end] = [null, { how: 'changed' }];
+    // Nothing is sent, and the ticks stay as the last read left them.
+    if (accept === null) {
+      if (end !== null) askEnds.current.set(next.runId, end);
       setFlow({ asks: waiting, seen });
       return;
     }
@@ -170,7 +188,6 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed, onBus
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flow]);
 
-  const refused = refusedShown(held, shown);
   const failureOf = (runId: number): string | null => {
     const result = confirm.results.get(runId);
     return result !== undefined && isFailure(result) ? result.error : null;
@@ -262,14 +279,12 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed, onBus
           nameOf={nameOf}
         />
       )}
-      {alerted && (
+      {alerted !== null && (
         <ConfirmCheckedAlert
-          results={confirm.results}
-          groups={shown}
-          refused={refused}
+          alert={alerted}
           errorText={adapter.errorText}
           runName={resultNamed ? nameOfRun : undefined}
-          onClose={() => setAlerted(false)}
+          onClose={() => setAlerted(null)}
           returnFocus={() => confirmButton.current}
         />
       )}

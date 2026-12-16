@@ -87,6 +87,8 @@ describe('the IB Pending tab: the asks of a press', () => {
     expect(box(D07, 'L41').checked).toBe(true);
     expect(text(`confirmCheckedDay-5-${D07}`)).toBe('2026-12-07: Not run');
     expect(state.changed).toBe(1);
+    // His own choice: no popup says the day was not written.
+    expect(query('confirmCheckedAlert')).toBeNull();
 
     await confirmChecked();
     expect(accepts()).toEqual([undefined, undefined]);
@@ -132,6 +134,7 @@ describe('the IB Pending tab: the asks of a press', () => {
     expect(presses()).toHaveLength(1);
     expect(box(D07, 'L41').checked).toBe(true);
     expect(box(D07, 'L41').disabled).toBe(false);
+    expect(query('confirmCheckedAlert')).toBeNull();
   });
 
   it('a rebook-later ask presses again with rebookLater', async () => {

@@ -1,7 +1,7 @@
 // Interaction helpers for the VR fill and cash dialog and panel tests. `act` comes from the test's dynamic react import,
 // because react-dom has to load after GlobalRegistrator.register().
 import type { act as ReactAct } from 'react';
-import { elementByTestId, inputByTestId, setInputValue } from './dom';
+import { elementByTestId, inputByTestId, pressAlertOkOver, setInputValue } from './dom';
 
 export function vrDialogHelpers(act: typeof ReactAct) {
   async function flush() {
@@ -30,15 +30,21 @@ export function vrDialogHelpers(act: typeof ReactAct) {
     return btn;
   };
 
-  /** Clicks a button by its text and lets the async handlers settle. */
-  async function click(text: string, scope: ParentNode = document) {
-    await act(async () => button(text, scope).click());
+  /** Clicks as the owner can: an open popup of a press is answered with OK before anything behind it is clicked. */
+  async function clickEl(el: HTMLElement) {
+    const ok = pressAlertOkOver(el);
+    if (ok !== null) await act(async () => ok.click());
+    await act(async () => el.click());
     await flush();
   }
 
+  /** Clicks a button by its text and lets the async handlers settle. */
+  async function click(text: string, scope: ParentNode = document) {
+    await clickEl(button(text, scope));
+  }
+
   async function clickId(id: string) {
-    await act(async () => (elementByTestId(id) as HTMLElement).click());
-    await flush();
+    await clickEl(elementByTestId(id) as HTMLElement);
   }
 
   /** Lets a press of the pending review, its re-read and what follows them run to the end. */

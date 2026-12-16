@@ -9,6 +9,7 @@ Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`. Plan: `docs
 - Plan call P1: an MR waiting row stores no `date_read` (no schema change), so an MR row is undated when its read has no date (`capture_reads.filled_on` null) and its stored `filledOn` is still the New York date of its `createdAt`; an edit to another date makes it dated. MR's `missing` covers ticker, side, shares and price only.
 - Web: when the second press after an IB ask fails as a request (a 4xx or a failure in doubt), the result shows the failure's words in place of that run's days, so the days the first press wrote are no longer listed; the view itself is read again and is right. (task C5)
 - Web: the result of a press stays above the toolbar until the next press; it has no dismiss. (task C5)
+- Web: when "Confirm checked" is disabled as OK is pressed on the popup of a press that did not write everything (the page's re-read still runs, no box is ticked, the adapter gives a block reason) or is gone (an empty view), focus falls to `<body>` instead of the button. (task D18)
 - Web: `PendingReview` takes the view's `today` but no shared rule reads it yet. (task C5)
 - VR web (V3 review m3): a failed first read of the VR Pending tab's view hides the Rejected and Set aside lists. (task V4)
 - VR web (V3 review m4): on the VR Pending page one run's failed view fails the whole page. (task V4)

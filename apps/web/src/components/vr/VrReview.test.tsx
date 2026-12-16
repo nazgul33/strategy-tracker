@@ -48,7 +48,7 @@ describe('the VR Pending tab on the two-sided view', () => {
   let changed = 0;
   let rejectedReads = 0;
 
-  const mount = async (props: { closed?: boolean; ticker?: string } = {}) => {
+  const mount = async (props: { closed?: boolean; ticker?: string; refreshKey?: number } = {}) => {
     await act(async () => root.render(d(VrPendingPanel, { runId: 5, costPpm: 700, onChanged: () => (changed += 1), ...props })));
     await h.flush();
   };
@@ -237,6 +237,25 @@ describe('the VR Pending tab on the two-sided view', () => {
     press.json = { error: 'run-closed' };
     await mount();
     await h.confirmChecked();
+    expect(text('confirmCheckedRunError-5')).toBe(en['fillErr.run-closed']);
+  });
+
+  it('the popup of a press that did not write everything outlives the re-read of the view, the run read again and a closed run', async () => {
+    press.status = 409;
+    press.json = { error: 'run-closed' };
+    await mount();
+    await h.confirmChecked();
+    // The press read the view again and told the page, which reads the run again; the popup is open over both.
+    expect(view.gets).toBe(2);
+    expect(changed).toBe(1);
+    expect(text('confirmCheckedAlertRunError-5')).toBe(en['fillErr.run-closed']);
+    expect(byId('confirmCheckedAlert')!.closest('[role="alertdialog"]')).not.toBeNull();
+    // The run the page read is closed now, and a read of the page's own lands: the tab is drawn again in place, the popup with it.
+    await mount({ closed: true, refreshKey: 1 });
+    expect(view.gets).toBe(3);
+    expect(text('confirmCheckedAlertRunError-5')).toBe(en['fillErr.run-closed']);
+    await h.clickId('confirmCheckedAlertOk');
+    expect(byId('confirmCheckedAlert')).toBeNull();
     expect(text('confirmCheckedRunError-5')).toBe(en['fillErr.run-closed']);
   });
 });

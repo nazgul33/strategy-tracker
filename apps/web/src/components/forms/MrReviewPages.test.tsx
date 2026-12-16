@@ -8,8 +8,9 @@ import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import type { ViewGroupWire, ViewSideWire } from '../pending/pendingViewTypes';
 import { mrReviewKit } from '../../testing/mrReviewKit';
-import { BUYS, MR_SELLS, SELLS, mrPendingRoutes, mrViewOf, pageView, press12, press14, resetMrPendingRoutes, run12, run14, runsList, tabView } from '../../testing/mrPending';
+import { BUYS, MR_BUYS, MR_SELLS, SELLS, mrPendingRoutes, mrViewOf, pageView, press12, press14, resetMrPendingRoutes, run12, run14, runsList, tabView } from '../../testing/mrPending';
 import { dayResult } from '../../testing/pendingReviewPage';
+import { withVersion } from '../../testing/pendingView';
 import { RUN, SUB_ROUTES, buttonByText } from '../../testing/runDetail';
 import { splitRoute } from '../../testing/runSplits';
 import { countGets } from '../../testing/upload';
@@ -157,6 +158,30 @@ describe('the MR Pending page and the run page tab on the two-sided view', () =>
     await act(async () => buttonByText('Pending').click());
     await h.flush();
     expect(tabView.gets).toBe(3);
+  });
+
+  it('on the run page, the popup of a press that did not write everything outlives the re-read of the view and of the run', async () => {
+    await openTab();
+    const run = countGets('/api/runs/12');
+    await untick(SELLS, 'L44');
+    press12.json = { days: [dayResult('2026-12-08', [BUYS], 'stale')], ask: null };
+    tabView.body = mrViewOf({ ...run12, groups: [withVersion(MR_BUYS, 'ffffffffffffffff'), MR_SELLS] });
+    await confirmChecked();
+    // The view and the run were both read again, and the panels the page keys on its counter were drawn anew; the popup is open.
+    expect(tabView.gets).toBe(2);
+    expect(run()).toBe(2);
+    expect(byId('confirmCheckedAlert')!.closest('[role="alertdialog"]')).not.toBeNull();
+    expect(text('confirmCheckedAlertWhy-12-2026-12-08')).toBe('The page was out of date and has been read again.');
+    // A return to the window reads the run and the view once more: still open.
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    await h.flush();
+    expect(tabView.gets).toBe(3);
+    expect(text('confirmCheckedAlertWhy-12-2026-12-08')).toBe('The page was out of date and has been read again.');
+    await h.clickId('confirmCheckedAlertOk');
+    expect(byId('confirmCheckedAlert')).toBeNull();
+    expect(text('confirmCheckedDay-12-2026-12-08')).toBe('2026-12-08: Changed: read again');
   });
 
   it('a return to the window reads the view again and keeps the ticks and a picked bucket', async () => {

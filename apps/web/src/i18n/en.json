@@ -924,7 +924,7 @@
   "pendingRowAction": "{action}: {fill}",
   "pendingRunClosed": "Run closed: only Reject is possible.",
   "pendingScreenshotAlt": "Captured screenshot",
-  "pendingView.alert.asked": "Its question was not accepted.",
+  "pendingView.alert.askFailed": "Its question could not be asked: {error}",
   "pendingView.alert.done": "{n} other days were written.",
   "pendingView.alert.doneOne": "1 other day was written.",
   "pendingView.alert.line": "Failed on: {line}",

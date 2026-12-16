@@ -73,21 +73,33 @@ export function mergeAnswers(before: RunAnswer | undefined, after: RunAnswer): R
   return { ...before, ...after, days: [...days.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)) };
 }
 
-/** A run a press did not write whole: the words of its failed request, or its days that are not done. `askDay`: the day its open question stopped on. */
-export interface UnwrittenRun { runId: number; failure: string | null; days: DayResultWire[]; askDay: string | null }
+/** How a run's question ended with no second press: the owner cancelled it, it could not be asked (`error`: why), or its day read differently by then. */
+export type AskEnd = { how: 'cancelled' } | { how: 'failed'; error: string } | { how: 'changed' };
 
-/** What the answers left unwritten: the runs with a failed request or a day that is not done, in their order, and how many days were done. */
-export function unwritten(answers: ReadonlyMap<number, RunAnswer>): { runs: UnwrittenRun[]; done: number } {
+/**
+ * A run a press did not write whole: the words of its failed request, or its days that are not done. `askDay`: the day its open question
+ * stopped on; `askEnd`: how that question ended, null when nothing says.
+ */
+export interface UnwrittenRun { runId: number; failure: string | null; days: DayResultWire[]; askDay: string | null; askEnd: AskEnd | null }
+
+/**
+ * What the answers left unwritten: the runs with a failed request or a day that is not done, in their order, and how many days were done.
+ * A question the owner cancelled (`ends`, by run) is his own choice: its day and the days not run behind it are left out (decision 18).
+ */
+export function unwritten(answers: ReadonlyMap<number, RunAnswer>, ends: ReadonlyMap<number, AskEnd> = new Map()): { runs: UnwrittenRun[]; done: number } {
   const runs: UnwrittenRun[] = [];
   let done = 0;
   for (const [runId, answer] of answers) {
     if (isFailure(answer)) {
-      runs.push({ runId, failure: answer.error, days: [], askDay: null });
+      runs.push({ runId, failure: answer.error, days: [], askDay: null, askEnd: null });
       continue;
     }
-    const days = answer.days.filter((day) => day.status !== 'done');
-    done += answer.days.length - days.length;
-    if (days.length > 0) runs.push({ runId, failure: null, days, askDay: answer.ask?.day ?? null });
+    const askDay = answer.ask?.day ?? null;
+    const askEnd = askDay === null ? null : (ends.get(runId) ?? null);
+    const cancelled = (day: DayResultWire): boolean => askDay !== null && askEnd?.how === 'cancelled' && day.status === 'not-run' && day.day >= askDay;
+    const days = answer.days.filter((day) => day.status !== 'done' && !cancelled(day));
+    done += answer.days.filter((day) => day.status === 'done').length;
+    if (days.length > 0) runs.push({ runId, failure: null, days, askDay, askEnd });
   }
   return { runs, done };
 }

@@ -3,6 +3,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import en from '../../i18n/en.json';
+import { IB_RUN } from '../../testing/ib';
 import { IB_DAY_FILLED, ibAssumedDetail } from '../../testing/ibAssumed';
 import { IB_PENDING_BY_LABEL, setIbTab } from '../../testing/ibPending';
 import { ibReviewTab } from '../../testing/ibReviewTab';
@@ -60,6 +61,29 @@ describe('the IB Pending tab: an empty view, a failed read and a failed request'
     Object.assign(tab.tab.press, { status: 500, answers: [{ error: 'boom' }] });
     await confirmChecked();
     expect(text('confirmCheckedRunError-5')).toBe('The server had a problem (boom). Try again; if it keeps failing, check the server log. Some of it may have been booked.');
+  });
+
+  it('the popup of a press that did not write everything outlives the re-read of the view, the run read again and a closed run', async () => {
+    await mount(ibAssumedDetail([IB_DAY_FILLED]), [MAIN]);
+    Object.assign(tab.tab.press, { status: 500, answers: [{ error: 'boom' }] });
+    await confirmChecked();
+    // The press read the view again and had the page read the run again; the popup is open over both.
+    expect(tab.tab.view.gets).toBe(2);
+    expect(tab.state.changed).toBe(1);
+    const words = text('confirmCheckedRunError-5');
+    expect(words).toContain('Some of it may have been booked.');
+    expect(text('confirmCheckedAlertRunError-5')).toBe(words);
+    // The run the page read lands: the tab is drawn over it in place.
+    await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
+    expect(tab.tab.view.gets).toBe(2);
+    expect(text('confirmCheckedAlertRunError-5')).toBe(words);
+    // The run is read again for a reason of the page's own, closed now (a cycle end closed it): the view is read again, the popup stays.
+    await mount(ibAssumedDetail([IB_DAY_FILLED], { run: { ...IB_RUN, status: 'closed' } }), null);
+    expect(tab.tab.view.gets).toBe(3);
+    expect(text('confirmCheckedAlertRunError-5')).toBe(words);
+    await h.clickId('confirmCheckedAlertOk');
+    expect(query('confirmCheckedAlert')).toBeNull();
+    expect(text('confirmCheckedRunError-5')).toBe(words);
   });
 
   it('reads the view again when the page reads the run again for another reason, and not a second time after an action of its own', async () => {

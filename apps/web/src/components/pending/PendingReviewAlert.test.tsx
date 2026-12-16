@@ -3,7 +3,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, describe, expect, it } from 'bun:test';
-import { ApiError } from '../../api';
+import { ApiError, NetworkError } from '../../api';
 import en from '../../i18n/en.json';
 import { dayResult, pendingReviewPage } from '../../testing/pendingReviewPage';
 import { IB_ASSUMED_DAY, IB_FLAGGED_DAY, IB_NOTHING_DAY, MR_CORRECTION_DAY, OWNER_EXAMPLE, withVersion } from '../../testing/pendingView';
@@ -124,7 +124,7 @@ describe('PendingReview: the popup of a press that did not write everything', ()
     expect(text('confirmCheckedAlertDone')).toBe('2 other days were written.');
   });
 
-  it('a refused line is named as its line alert names it, and no longer once its group reads differently', async () => {
+  it('a refused line is named as its line alert names it when the popup opens, and not when its group reads differently by then', async () => {
     const refused = [{ key: 'L3', error: 'vr-oversell' }, ...['L2', 'R4'].map((key) => ({ key, error: 'pending-day-held', by: 'L3' }))];
     const answer = { days: [dayResult(G.day, [G.key], 'refused', { error: 'vr-oversell', refused })], ask: null };
     await open([G], { adapter: stubAdapter({ press: page.press }) });
@@ -132,6 +132,11 @@ describe('PendingReview: the popup of a press that did not write everything', ()
     server.groups = [{ ...G }];
     await confirm();
     expect(byId(`confirmCheckedAlertDay-5-${G.day}`).querySelector('p')!.textContent).toBe('2026-12-08: Refused · refused: vr-oversell');
+    expect(text(`confirmCheckedAlertWhy-5-${G.day}`)).toBe('Failed on: Buy 3 @ $30.10');
+    // A read that lands while it is open takes the line's own alert away, and leaves the popup as it opened.
+    server.groups = [withVersion(G, 'ffffffffffffffff')];
+    await act(() => server.reread());
+    expect(query(`xReviewError-${id('L3', G)}`)).toBeNull();
     expect(text(`confirmCheckedAlertWhy-5-${G.day}`)).toBe('Failed on: Buy 3 @ $30.10');
     page.unmount();
 
@@ -195,18 +200,80 @@ describe('PendingReview: the popup of a press that did not write everything', ()
     expect(text(`confirmCheckedAlertWhy-7-${D14.day}`)).toBe('An earlier day of this run stopped.');
   });
 
-  it('a question the owner backs out of leaves its day not run, and the popup says why', async () => {
-    const ask: IbAskWire = { day: D11.day, kind: 'early-loss', dates: ['2026-12-09'] };
-    await open([D10, D11, D14], { adapter: ib({ askAccept: async () => null }) });
+  /** An IB press that wrote its first day and stopped on a question of the second. */
+  const ASK: IbAskWire = { day: D11.day, kind: 'early-loss', dates: ['2026-12-09'] };
+  const asking = (): PressResultWire => ({
+    days: [dayResult(D10.day, [D10.key], 'done', { settled: 1 }), dayResult(D11.day, [D11.key], 'not-run'), dayResult(D14.day, [D14.key], 'not-run')],
+    ask: ASK,
+  });
+  /** Opens the view with the flagged first day ticked "Nothing filled"; `heads`: a page of several runs. */
+  const openAsking = async (over: Parameters<typeof stubAdapter>[0], groups: ViewGroupWire[] = [D10, D11, D14], heads?: Record<number, null>) => {
+    await open(groups, { adapter: ib(over), ...(heads === undefined ? {} : { heads }) });
     await click(byId(`xReviewBox-${id('N', D10)}`));
-    server.answers = [{ days: [dayResult(D10.day, [D10.key], 'done', { settled: 1 }), dayResult(D11.day, [D11.key], 'not-run'), dayResult(D14.day, [D14.key], 'not-run')], ask }];
+  };
+
+  it('a question the owner cancels opens none: its day and the days not run behind it are his own choice', async () => {
+    await openAsking({ askAccept: async () => null });
+    server.answers = [asking()];
+    server.groups = [{ ...D11 }, { ...D14 }];
+    await confirm();
+    expect(server.presses).toHaveLength(1);
+    expect(server.pressed).toBe(1);
+    // The result still says the days were not run.
+    expect(text(`confirmCheckedDay-7-${D11.day}`)).toBe('2026-12-11: Not run');
+    expect(text(`confirmCheckedDay-7-${D14.day}`)).toBe('2026-12-14: Not run');
+    expect(popup()).toBeNull();
+  });
+
+  it('a cancelled question beside another run\'s refusal: the popup opens and lists only the other run', async () => {
+    await openAsking({ askAccept: async () => null }, [G, D10, D11, D14], { 5: null, 7: null });
+    server.answers = [{ days: [dayResult(G.day, [G.key], 'refused', { error: 'vr-run-busy' })], ask: null }, asking()];
+    server.groups = [{ ...G }, { ...D11 }, { ...D14 }];
+    await confirm();
+    expect(server.presses.map((p) => p.runId)).toEqual([5, 7]);
+    expect(text('confirmCheckedAlertRunName-5')).toBe('IB run #5');
+    expect(byId(`confirmCheckedAlertDay-5-${G.day}`).textContent).toBe('2026-12-08: Refused · refused: vr-run-busy');
+    expect(query('confirmCheckedAlertRun-7')).toBeNull();
+    expect([...byId('confirmCheckedAlert').querySelectorAll('li')]).toHaveLength(1);
+    expect(text('confirmCheckedAlertDone')).toBe('1 other day was written.');
+  });
+
+  it('a question that fails opens it with the failure\'s words on the asking day', async () => {
+    await openAsking({ askAccept: async () => { throw new NetworkError('offline'); } });
+    server.answers = [asking()];
     server.groups = [{ ...D11 }, { ...D14 }];
     await confirm();
     expect(server.presses).toHaveLength(1);
     expect(byId(`confirmCheckedAlertDay-7-${D11.day}`).querySelector('p')!.textContent).toBe('2026-12-11: Not run');
-    expect(text(`confirmCheckedAlertWhy-7-${D11.day}`)).toBe('Its question was not accepted.');
+    expect(text(`confirmCheckedAlertWhy-7-${D11.day}`)).toBe(`Its question could not be asked: ${en.errNetwork}`);
     expect(text(`confirmCheckedAlertWhy-7-${D14.day}`)).toBe('An earlier day of this run stopped.');
-    expect(text('confirmCheckedAlertDone')).toBe('1 other day was written.');
+  });
+
+  it('an asking day that reads differently is not asked about: the popup says the page was read again', async () => {
+    const asked: IbAskWire[] = [];
+    await openAsking({ askAccept: async (a) => (asked.push(a), { day: a.day, acceptEarlyLoss: true }) });
+    server.answers = [asking()];
+    server.groups = [withVersion(D11, 'ffffffffffffffff'), { ...D14 }];
+    await confirm();
+    expect(asked).toEqual([]);
+    expect(server.presses).toHaveLength(1);
+    expect(byId(`confirmCheckedAlertDay-7-${D11.day}`).querySelector('p')!.textContent).toBe('2026-12-11: Not run');
+    expect(text(`confirmCheckedAlertWhy-7-${D11.day}`)).toBe('The page was out of date and has been read again.');
+    expect(text(`confirmCheckedAlertWhy-7-${D14.day}`)).toBe('An earlier day of this run stopped.');
+  });
+
+  it('an accept that comes after another read changed the asking day sends nothing, and the popup says the page was read again', async () => {
+    let answer!: (accept: PressAcceptWire | null) => void;
+    await openAsking({ askAccept: () => new Promise((resolve) => { answer = resolve; }) });
+    server.answers = [asking()];
+    server.groups = [{ ...D11 }, { ...D14 }];
+    await confirm();
+    server.groups = [withVersion(D11, 'ffffffffffffffff'), { ...D14 }];
+    await act(() => server.reread());
+    await act(async () => answer({ day: D11.day, acceptEarlyLoss: true }));
+    await settle();
+    expect(server.presses).toHaveLength(1);
+    expect(text(`confirmCheckedAlertWhy-7-${D11.day}`)).toBe('The page was out of date and has been read again.');
   });
 
   it('Escape closes it and focus returns to Confirm checked; the next press that writes everything opens none', async () => {

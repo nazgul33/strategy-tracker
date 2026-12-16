@@ -1,6 +1,7 @@
 // The test kit of the pending review's pieces: a stub adapter and a host that keeps the ticks and the bucket picks beside each other, as the view
 // does. React and the components load inside the function because they have to load after GlobalRegistrator.register().
 import type { ReactElement } from 'react';
+import { pressAlertOkOver } from './dom';
 import {
   clearTicks, matchScreenshots, openingTicks, pressToggle, setBox,
   type BucketPick, type Category, type Scope, type TickId,
@@ -127,7 +128,12 @@ export async function pendingReviewKit() {
     return el;
   };
   const box = (id: string): HTMLInputElement => byId(id) as HTMLInputElement;
-  const click = (el: Element) => act(async () => (el as HTMLElement).click());
+  /** Clicks as the owner can: an open popup of a press is answered with OK before anything behind it is clicked. */
+  const click = async (el: Element): Promise<void> => {
+    const ok = pressAlertOkOver(el);
+    if (ok !== null) await act(async () => ok.click());
+    await act(async () => (el as HTMLElement).click());
+  };
   /** The texts an element is described by, in the order of its `aria-describedby`. */
   const describedBy = (el: Element): string[] =>
     (el.getAttribute('aria-describedby') ?? '').split(' ').filter((id) => id !== '').map((id) => document.getElementById(id)?.textContent ?? `(no #${id})`);

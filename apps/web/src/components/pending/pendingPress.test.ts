@@ -91,15 +91,38 @@ describe('unwritten', () => {
     ));
     expect(left.done).toBe(2);
     expect(left.runs).toEqual([
-      { runId: 5, failure: null, days: [day(O, 'stale')], askDay: null },
-      { runId: 7, failure: null, days: [refused, day(IB_ASSUMED_DAY, 'not-run')], askDay: null },
-      { runId: 9, failure: 'closed', days: [], askDay: null },
+      { runId: 5, failure: null, days: [day(O, 'stale')], askDay: null, askEnd: null },
+      { runId: 7, failure: null, days: [refused, day(IB_ASSUMED_DAY, 'not-run')], askDay: null, askEnd: null },
+      { runId: 9, failure: 'closed', days: [], askDay: null, askEnd: null },
     ]);
   });
 
-  test('a run whose question is still open names the day it stopped on', () => {
-    const left = unwritten(answers([7, { days: [day(IB_NOTHING_DAY, 'not-run'), day(IB_ASSUMED_DAY, 'not-run')], ask: ASK }]));
-    expect(left.runs.map((run) => run.askDay)).toEqual([IB_NOTHING_DAY.day]);
+  /** An IB press that wrote its first day and stopped on a question of the second. */
+  const asking = answers([7, { days: [day(IB_FLAGGED_DAY, 'done', { settled: 1 }), day(IB_NOTHING_DAY, 'not-run'), day(IB_ASSUMED_DAY, 'not-run')], ask: ASK }]);
+
+  test('a run whose question is still open names the day it stopped on, and nothing says how it ended', () => {
+    const left = unwritten(asking);
+    expect(left.runs).toEqual([{ runId: 7, failure: null, days: [day(IB_NOTHING_DAY, 'not-run'), day(IB_ASSUMED_DAY, 'not-run')], askDay: IB_NOTHING_DAY.day, askEnd: null }]);
+  });
+
+  test('a question the owner cancelled leaves out its day and the days not run behind it', () => {
+    expect(unwritten(asking, new Map([[7, { how: 'cancelled' }]]))).toEqual({ runs: [], done: 1 });
+    // Another run's unwritten day is still listed, and a cancel of another run leaves this one as it is.
+    const both = answers(...asking, [9, { days: [day(M, 'stale')], ask: null }]);
+    expect(unwritten(both, new Map([[7, { how: 'cancelled' }]])).runs.map((run) => run.runId)).toEqual([9]);
+    expect(unwritten(asking, new Map([[9, { how: 'cancelled' }]])).runs.map((run) => run.days.length)).toEqual([2]);
+    // Only the days not run from the asking day on are the question's: an earlier day that is not done stays.
+    const earlier = answers([7, { days: [day(IB_FLAGGED_DAY, 'stale'), day(IB_NOTHING_DAY, 'not-run'), day(IB_ASSUMED_DAY, 'not-run')], ask: ASK }]);
+    expect(unwritten(earlier, new Map([[7, { how: 'cancelled' }]])).runs.map((run) => run.days)).toEqual([[day(IB_FLAGGED_DAY, 'stale')]]);
+  });
+
+  test('a question that failed, or whose day read differently, keeps its days and says how it ended', () => {
+    for (const end of [{ how: 'failed', error: 'offline' }, { how: 'changed' }] as const) {
+      const left = unwritten(asking, new Map([[7, end]]));
+      expect(left.runs.map((run) => [run.days.length, run.askDay, run.askEnd])).toEqual([[2, IB_NOTHING_DAY.day, end]]);
+    }
+    // A run with no question has no end, whatever the map holds.
+    expect(unwritten(answers([7, { days: [day(IB_NOTHING_DAY, 'stale')], ask: null }]), new Map([[7, { how: 'cancelled' }]])).runs[0]!.askEnd).toBeNull();
   });
 });
 

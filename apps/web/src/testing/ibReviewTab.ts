@@ -3,7 +3,7 @@
 // because they have to load after GlobalRegistrator.register().
 import type { IbPendingDto } from '../api.ib.pending.types';
 import type { IbRunDetailDto } from '../api.ib.types';
-import { elementByTestId } from './dom';
+import { elementByTestId, pressAlertOkOver } from './dom';
 import { installFetchStub, restoreFetch, type FetchCalls, type Route } from './fetchStub';
 import { ibTab, ibTabRoutes, resetIbTab, setIbTab, type IbViewOptions } from './ibPending';
 import { vrDialogHelpers } from './vrDialog';
@@ -51,7 +51,12 @@ export async function ibReviewTab() {
   const box = (day: string, key: string): HTMLInputElement => elementByTestId(`ibReviewBox-${day}#${key}`) as HTMLInputElement;
   const ids = (pattern: RegExp): string[] =>
     [...document.querySelectorAll('[data-testid]')].map((el) => el.getAttribute('data-testid')!).filter((id) => pattern.test(id));
-  const click = (el: Element) => act(async () => (el as HTMLElement).click());
+  /** Clicks as the owner can: an open popup of a press is answered with OK before anything behind it is clicked. */
+  const click = async (el: Element): Promise<void> => {
+    const ok = pressAlertOkOver(el);
+    if (ok !== null) await act(async () => ok.click());
+    await act(async () => (el as HTMLElement).click());
+  };
 
   /** "Confirm checked" as the owner does it: press it, read the confirm step, press Confirm, and let the press and its re-read end. */
   async function confirmChecked(): Promise<void> {
