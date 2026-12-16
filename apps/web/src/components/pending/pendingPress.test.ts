@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { asksOf, groupsAfterAsk, heldBy, mergeAnswers, refusedShown, versionsOf, type RunAnswer } from './pendingPress';
+import { asksOf, groupsAfterAsk, heldBy, mergeAnswers, refusedShown, unwritten, versionsOf, type RunAnswer } from './pendingPress';
 import { carryOver, carryPicks, tickedLines, tickId, type BucketPick, type TickId } from './pendingTicks';
 import type { DayResultWire, DayStatusWire, IbAskWire, ViewGroupWire } from './pendingViewTypes';
 import { groupWire, IB_ASSUMED_DAY, IB_FLAGGED_DAY, IB_NOTHING_DAY, lineWire, MR_CORRECTION_DAY, myr, OWNER_EXAMPLE, sideWire, withVersion } from '../../testing/pendingView';
@@ -72,6 +72,34 @@ describe('asksOf and mergeAnswers', () => {
     expect('days' in merged && merged.days.map((d) => [d.day, d.status])).toEqual([[IB_FLAGGED_DAY.day, 'done'], [IB_NOTHING_DAY.day, 'done'], [IB_ASSUMED_DAY.day, 'not-run']]);
     expect(mergeAnswers(first, { error: 'boom' })).toEqual({ error: 'boom' });
     expect(mergeAnswers(undefined, first)).toBe(first);
+  });
+});
+
+describe('unwritten', () => {
+  test('a press whose every day is done left nothing unwritten', () => {
+    expect(unwritten(answers([5, { days: [day(O, 'done', { booked: 2 })], ask: null }], [9, { days: [day(M, 'done')], ask: null }]))).toEqual({ runs: [], done: 2 });
+    expect(unwritten(answers())).toEqual({ runs: [], done: 0 });
+  });
+
+  test('a run is listed with its days that are not done, a failed request with its words, and the done days are counted', () => {
+    const refused = day(IB_NOTHING_DAY, 'refused', { error: 'ib-settle-oldest-first' });
+    const left = unwritten(answers(
+      [5, { days: [day(O, 'stale')], ask: null }],
+      [7, { days: [day(IB_FLAGGED_DAY, 'done', { settled: 1 }), refused, day(IB_ASSUMED_DAY, 'not-run')], ask: null }],
+      [9, { error: 'closed' }],
+      [11, { days: [day(M, 'done')], ask: null }],
+    ));
+    expect(left.done).toBe(2);
+    expect(left.runs).toEqual([
+      { runId: 5, failure: null, days: [day(O, 'stale')], askDay: null },
+      { runId: 7, failure: null, days: [refused, day(IB_ASSUMED_DAY, 'not-run')], askDay: null },
+      { runId: 9, failure: 'closed', days: [], askDay: null },
+    ]);
+  });
+
+  test('a run whose question is still open names the day it stopped on', () => {
+    const left = unwritten(answers([7, { days: [day(IB_NOTHING_DAY, 'not-run'), day(IB_ASSUMED_DAY, 'not-run')], ask: ASK }]));
+    expect(left.runs.map((run) => run.askDay)).toEqual([IB_NOTHING_DAY.day]);
   });
 });
 

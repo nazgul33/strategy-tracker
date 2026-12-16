@@ -38,7 +38,7 @@ Scope: what every strategy uses.
 | [run-split-holds-web.md](run-split-holds-web.md) | The split hold on the web: the routes' client, run-page banner, "Split hold" badge. | `apps/web/src/components/SplitHoldBanner.tsx` |
 | [run-split-holds-jobs.md](run-split-holds-jobs.md) | The split hold's Telegram question, buttons, `/status` lines, the jobs around an answer. | `apps/server/src/pipeline/split-hold-jobs.ts` |
 | [pending-review.md](pending-review.md) | The review view MR, VR and IB share (groups, lines, pairing, greyed and hand-only boxes, version) and the press. | `apps/server/src/domain/pending-view.ts`, `apps/server/src/domain/pending-press.ts` |
-| [pending-review-web.md](pending-review-web.md) | The review view on the web: ticks, buttons, outcomes, footer, confirm step, press, asks, result. | `apps/web/src/components/pending/PendingReview.tsx` |
+| [pending-review-web.md](pending-review-web.md) | The review view on the web: ticks, buttons, outcomes, footer, confirm step, press, asks, result, popup. | `apps/web/src/components/pending/PendingReview.tsx` |
 | [pending-review-layout.md](pending-review-layout.md) | The review view's layouts; accessibility. | `apps/web/src/components/pending/useNarrow.ts` |
 | [pending-web.md](pending-web.md) | What the Pending tabs share: the list read, one action at a time, the keep question, row links, edit dialog. | `apps/web/src/components/pending/usePendingActions.ts` |
 | [dashboard.md](dashboard.md) | The Dashboard page and `GET /api/dashboard` | `apps/server/src/domain/dashboard.ts` |

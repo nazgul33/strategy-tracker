@@ -1,13 +1,14 @@
 // The pending review of one or more runs (spec D14, D17, D21, D26, D29): a head per run, the toolbar, the groups and the footer. It keeps the
 // ticks and, beside them, MR's bucket picks, and it runs the press: the confirm step, one request per run, the re-read that carries the ticks
-// over, IB's questions, and what a refused, stale or failed press leaves on the view.
+// over, IB's questions, what a refused, stale or failed press leaves on the view, and the popup of a press that did not write everything.
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLang, useT } from '../../i18n';
 import { EmptyNote } from '../ui';
+import { ConfirmCheckedAlert } from './ConfirmCheckedAlert';
 import { ConfirmCheckedDialog } from './ConfirmCheckedDialog';
 import { ConfirmCheckedResult } from './ConfirmCheckedResult';
 import { footerTotals } from './pendingOutcome';
-import { asksOf, groupsAfterAsk, heldBy, isFailure, NOTHING_HELD, refusedShown, versionsOf, type Held, type RunAnswer } from './pendingPress';
+import { asksOf, groupsAfterAsk, heldBy, isFailure, NOTHING_HELD, refusedShown, unwritten, versionsOf, type Held, type RunAnswer } from './pendingPress';
 import { PendingReviewFooter } from './PendingReviewFooter';
 import { PendingReviewGroup } from './PendingReviewGroup';
 import { groupName, runName } from './pendingReviewText';
@@ -79,9 +80,12 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed, onBus
   const [working, setWorking] = useState(false);
   // Whether the last press was made on a page of several runs: its result then names each run, even one that has left the view since.
   const [resultNamed, setResultNamed] = useState(false);
+  // The popup of a press that did not write everything (decision 18): open from the end of that press until the owner's OK.
+  const [alerted, setAlerted] = useState(false);
+  const confirmButton = useRef<HTMLButtonElement>(null);
   const inPress = useRef(false);
-  const latest = useRef({ shown, on, picks });
-  latest.current = { shown, on, picks };
+  const latest = useRef({ shown, on, picks, results: confirm.results });
+  latest.current = { shown, on, picks, results: confirm.results };
 
   const p = adapter.testIdPrefix;
   const pressing = working || confirm.busy;
@@ -131,13 +135,17 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed, onBus
     await land(answers, shown, versionsOf(shown), [], false);
   };
 
-  /** Asks the next question of a press and, with the owner's accept, presses that run again; with none left, the press is over. */
+  /**
+   * Asks the next question of a press and, with the owner's accept, presses that run again; with none left, the press is over, and the popup
+   * opens when its answers, the second presses' included, left something unwritten.
+   */
   const answer = async ({ asks, seen }: Flow) => {
     const [next, ...waiting] = asks;
     if (next === undefined) {
       inPress.current = false;
       setFlow(null);
       setWorking(false);
+      setAlerted(unwritten(latest.current.results).runs.length > 0);
       onPressed?.();
       return;
     }
@@ -227,6 +235,7 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed, onBus
             blocked={adapter.blocks?.(shown, on, picks) ?? null}
             busy={busy}
             testIdPrefix={p}
+            confirmRef={confirmButton}
             onConfirm={() => {
               setKeeps(new Set());
               setStep(true);
@@ -251,6 +260,17 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed, onBus
           onBack={() => setStep(false)}
           busy={busy}
           nameOf={nameOf}
+        />
+      )}
+      {alerted && (
+        <ConfirmCheckedAlert
+          results={confirm.results}
+          groups={shown}
+          refused={refused}
+          errorText={adapter.errorText}
+          runName={resultNamed ? nameOfRun : undefined}
+          onClose={() => setAlerted(false)}
+          returnFocus={() => confirmButton.current}
         />
       )}
     </div>

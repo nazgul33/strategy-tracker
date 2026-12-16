@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useT } from '../i18n';
 import { holdBackgroundInert } from './inert';
 
@@ -7,6 +7,9 @@ import { holdBackgroundInert } from './inert';
 // No audio/video: no dialog in the app has any.
 export const MODAL_FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+// A dialog's overlay, plain or alert: the element that carries its role.
+const MODAL_OVERLAY = '[role=dialog], [role=alertdialog]';
 
 // The control that had focus while each panel was mounted, so closing hands
 // focus back to whatever opened it — an outer dialog's control when panels
@@ -57,6 +60,8 @@ function captureOpener(active: HTMLElement | null): { raw: HTMLElement | null; b
 /** Simple fixed-overlay modal used by the dialogs (pool edit, new run); `wide` makes room for side-by-side content.
  * Traps focus inside the panel, closes on Escape unless `closeOnEscape` is off, and returns focus to its opener.
  * `dismissible={false}` turns off the backdrop, the ✕ and Escape together (work in flight).
+ * `alert` makes it an alert the owner answers: `role="alertdialog"` named by its title, with no ✕ and no close on the
+ * backdrop, so the body's own button and Escape are the ways out.
  * The page behind is inert while it is open. */
 export function Modal({
   title,
@@ -64,6 +69,9 @@ export function Modal({
   wide = false,
   closeOnEscape = true,
   dismissible = true,
+  alert = false,
+  describedBy,
+  returnFocus,
   children,
 }: {
   title: string;
@@ -73,10 +81,20 @@ export function Modal({
   closeOnEscape?: boolean;
   /** When false, nothing on the dialog's chrome closes it: backdrop, ✕ (disabled) and Escape. */
   dismissible?: boolean;
+  /** An alert the owner answers: `role="alertdialog"`, named by its title, with no ✕ and no close on the backdrop. */
+  alert?: boolean;
+  /** The id of the element in the body that says what the dialog is about (`aria-describedby`). */
+  describedBy?: string;
+  /** The control focus goes to on close instead of the opener, when it is on screen and enabled by then. */
+  returnFocus?: () => HTMLElement | null;
   children: React.ReactNode;
 }) {
   const t = useT();
+  const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  // Read when the panel goes away: the caller's function as the last render gave it.
+  const returnTo = useRef(returnFocus);
+  returnTo.current = returnFocus;
   // Captured during this panel's first render, so the value is already right
   // when an autoFocus child steals focus during the same commit — and so a
   // host panel that opens together with this one is still in the DOM while
@@ -110,11 +128,13 @@ export function Modal({
       const owner = document.activeElement?.closest('[data-modal-panel]');
       if (owner && owner !== panel && owner.isConnected) return;
       const raw = modalOpeners.get(panel);
-      // What we took if it is still on screen; otherwise the chained opener —
-      // the host panel this one was opened from usually went down with it.
+      const wanted = returnTo.current?.() ?? null;
+      // The control the caller names, when it can take focus. Else what we
+      // took if it is still on screen; otherwise the chained opener — the
+      // host panel this one was opened from usually went down with it.
       // A dead chain end gets nothing: focusing a detached node would drop
       // focus to <body> for no reason.
-      const target = raw && raw.isConnected ? raw : opener.back;
+      const target = wanted && wanted.isConnected && !wanted.matches(':disabled') ? wanted : raw && raw.isConnected ? raw : opener.back;
       if (target && target.isConnected) target.focus();
     };
   }, []);
@@ -129,8 +149,8 @@ export function Modal({
       if (!panel) return;
       // The dialog in use is the last one that is not inert: a dialog that
       // opened later holds every older one inert, wherever it sits in the document.
-      const dialogs = Array.from(document.querySelectorAll('[role=dialog]')).filter((el) => el.closest('[inert]') === null);
-      if (dialogs[dialogs.length - 1] !== panel.closest('[role=dialog]')) return; // another panel owns the keystroke
+      const dialogs = Array.from(document.querySelectorAll(MODAL_OVERLAY)).filter((el) => el.closest('[inert]') === null);
+      if (dialogs[dialogs.length - 1] !== panel.closest(MODAL_OVERLAY)) return; // another panel owns the keystroke
       if (ev.key === 'Escape') {
         if (!closeOnEscape || !dismissible) return; // opt-out: the buttons carry the meaning
         ev.preventDefault();
@@ -166,10 +186,12 @@ export function Modal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-background/70 p-4 pt-16 backdrop-blur-sm"
-      onClick={dismissible ? onClose : undefined}
-      role="dialog"
+      onClick={dismissible && !alert ? onClose : undefined}
+      role={alert ? 'alertdialog' : 'dialog'}
       aria-modal="true"
-      aria-label={title}
+      aria-label={alert ? undefined : title}
+      aria-labelledby={alert ? titleId : undefined}
+      aria-describedby={describedBy}
     >
       <div
         ref={panelRef}
@@ -179,16 +201,20 @@ export function Modal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-3 flex items-center justify-between gap-4">
-          <h3 className="text-sm font-semibold">{title}</h3>
-          <button
-            type="button"
-            aria-label={t('cancel')}
-            className="text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={!dismissible}
-            onClick={onClose}
-          >
-            ✕
-          </button>
+          <h3 id={titleId} className="text-sm font-semibold">
+            {title}
+          </h3>
+          {!alert && (
+            <button
+              type="button"
+              aria-label={t('cancel')}
+              className="text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={!dismissible}
+              onClick={onClose}
+            >
+              ✕
+            </button>
+          )}
         </div>
         <div data-modal-body>{children}</div>
       </div>

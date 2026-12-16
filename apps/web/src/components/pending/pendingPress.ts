@@ -1,7 +1,7 @@
 // What a press leaves on the pending review (spec D14, D21, D26): the answers per run, the lines a refused day names, the days whose ticks
-// stay, and the groups a second press after an IB ask may send. Pure: no React, no I/O.
+// stay, the groups a second press after an IB ask may send, and what it did not write (decision 18). Pure: no React, no I/O.
 import { NOTHING_KEY, tickId, type TickId } from './pendingTicks';
-import type { IbAskWire, PressResultWire, RefusedKeyWire, ViewGroupWire } from './pendingViewTypes';
+import type { DayResultWire, IbAskWire, PressResultWire, RefusedKeyWire, ViewGroupWire } from './pendingViewTypes';
 
 /** A run's press: its answer, or the words of the request's failure (a refusal of the run as a whole, or a failure in doubt). */
 export type RunAnswer = PressResultWire | { error: string };
@@ -71,4 +71,23 @@ export function mergeAnswers(before: RunAnswer | undefined, after: RunAnswer): R
   const days = new Map(before.days.map((d) => [d.day, d]));
   for (const d of after.days) days.set(d.day, d);
   return { ...before, ...after, days: [...days.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)) };
+}
+
+/** A run a press did not write whole: the words of its failed request, or its days that are not done. `askDay`: the day its open question stopped on. */
+export interface UnwrittenRun { runId: number; failure: string | null; days: DayResultWire[]; askDay: string | null }
+
+/** What the answers left unwritten: the runs with a failed request or a day that is not done, in their order, and how many days were done. */
+export function unwritten(answers: ReadonlyMap<number, RunAnswer>): { runs: UnwrittenRun[]; done: number } {
+  const runs: UnwrittenRun[] = [];
+  let done = 0;
+  for (const [runId, answer] of answers) {
+    if (isFailure(answer)) {
+      runs.push({ runId, failure: answer.error, days: [], askDay: null });
+      continue;
+    }
+    const days = answer.days.filter((day) => day.status !== 'done');
+    done += answer.days.length - days.length;
+    if (days.length > 0) runs.push({ runId, failure: null, days, askDay: answer.ask?.day ?? null });
+  }
+  return { runs, done };
 }

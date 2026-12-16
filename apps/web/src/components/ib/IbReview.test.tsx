@@ -180,6 +180,14 @@ describe('the IB Pending tab on the two-sided view', () => {
     expect(text(`confirmCheckedDay-5-${D09}`)).toBe('2026-12-09: Refused · Settle 2026-12-08 first: assumed days are settled oldest first.');
     // The refused day keeps its tick.
     expect(box(D09, 'N').checked).toBe(true);
+    // The popup says it first, in the same words, with the line the day failed on; OK leaves the result and the line's alert.
+    expect(query('confirmCheckedAlert')!.closest('[role="alertdialog"]')).not.toBeNull();
+    expect(query(`confirmCheckedAlertDay-5-${D09}`)!.querySelector('p')!.textContent).toBe('2026-12-09: Refused · Settle 2026-12-08 first: assumed days are settled oldest first.');
+    expect(text(`confirmCheckedAlertWhy-5-${D09}`)).toBe('Failed on: Nothing filled');
+    await click(query('confirmCheckedAlertOk')!);
+    expect(query('confirmCheckedAlert')).toBeNull();
+    expect(query(`ibReviewError-${D09}#N`)!.textContent).toBe('Settle 2026-12-08 first: assumed days are settled oldest first.');
+    expect(text(`confirmCheckedDay-5-${D09}`)).toBe('2026-12-09: Refused · Settle 2026-12-08 first: assumed days are settled oldest first.');
   });
 
   it('Edit opens IbPendingRowDialog; Reject keeps the keep question', async () => {

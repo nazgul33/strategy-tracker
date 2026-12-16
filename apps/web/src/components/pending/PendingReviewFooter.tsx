@@ -1,7 +1,7 @@
 // The footer of the pending review (spec D17): per group what its ticks do, the totals, "Confirm checked (n)", and what else the press does.
 // It stays at the bottom of the view. A group's shares are worded by its side ("bought +3 sh", "sold +2 sh"), so a sell day never reads as
 // shares gained.
-import { Fragment, useId, type ReactNode } from 'react';
+import { Fragment, useId, type ReactNode, type Ref } from 'react';
 import type { Translate } from '../../errortext';
 import { useT } from '../../i18n';
 import { Button } from '../ui';
@@ -20,6 +20,8 @@ export interface PendingReviewFooterProps {
   /** The view is reading or pressing. */
   busy: boolean;
   testIdPrefix: string;
+  /** "Confirm checked" itself, for whoever hands focus back to it. */
+  confirmRef?: Ref<HTMLButtonElement>;
   onConfirm: () => void;
 }
 
@@ -49,7 +51,7 @@ function groupParts(t: Translate, g: ViewGroupWire, on: ReadonlySet<TickId>): { 
   };
 }
 
-export function PendingReviewFooter({ groups, on, nameOf, blocked, busy, testIdPrefix: p, onConfirm }: PendingReviewFooterProps) {
+export function PendingReviewFooter({ groups, on, nameOf, blocked, busy, testIdPrefix: p, confirmRef, onConfirm }: PendingReviewFooterProps) {
   const t = useT();
   const blockedId = useId();
   const totals = footerTotals(groups, on);
@@ -94,6 +96,7 @@ export function PendingReviewFooter({ groups, on, nameOf, blocked, busy, testIdP
           {t('pendingView.foot.total', { book: totals.book, delete: totals.delete })}
         </span>
         <Button
+          ref={confirmRef}
           variant="primary"
           data-testid={`${p}Confirm`}
           disabled={busy || totals.ticked === 0 || blocked !== null}
