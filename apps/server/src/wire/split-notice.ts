@@ -1,6 +1,6 @@
 import { addDays, nextTradingDay, type ISODate } from '@st/calendar'
-import { langOf, t, type Lang, type LangSource } from '@st/telegram/i18n'
-import { renderSplitRecorded, renderSplitRecordedHead, type SplitRecordedView } from '@st/telegram/splits'
+import { langOf, type Lang, type LangSource } from '@st/telegram/i18n'
+import { renderSplitRecorded, renderSplitRecordedRunsUnknown, type SplitRecordedView } from '@st/telegram/splits'
 import { normTicker } from '../db/repos-bars'
 import type { IbCorrectionRepo, IbCycleRepo } from '../domain/ib/repo-types'
 import { differingRatio, splitAnswerOn } from '../domain/ib/splits'
@@ -182,7 +182,7 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
     }
     // The renderer is outside the `try`: a failure in it is not "the runs could not be listed".
     const text = view === null
-      ? `${renderSplitRecordedHead(head, lang)}\n${t('split-recorded-runs-unknown', lang)}`
+      ? renderSplitRecordedRunsUnknown({ ...head, older: ctx.older }, lang)
       : renderSplitRecorded(view, lang)
     await broadcastNotice(
       { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo },

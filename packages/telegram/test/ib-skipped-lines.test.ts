@@ -71,7 +71,7 @@ describe('the retry and held lines of a skipped day', () => {
   })
 
   test('calendar-gone-sent in both languages', () => {
-    expect(t('calendar-gone-sent', 'en', { list: '#3 Ib' })).toBe('The orders of #3 Ib that waited for it today were sent.')
-    expect(t('calendar-gone-sent', 'ko', { list: '#3 Ib' })).toBe('오늘 이 분할을 기다리던 #3 Ib의 주문을 보냈습니다.')
+    expect(t('calendar-gone-sent', 'en', { list: '#3 Ib' })).toBe('The orders of #3 Ib that had not gone out yet today were sent.')
+    expect(t('calendar-gone-sent', 'ko', { list: '#3 Ib' })).toBe('오늘 아직 나가지 않았던 #3 Ib의 주문을 보냈습니다.')
   })
 })

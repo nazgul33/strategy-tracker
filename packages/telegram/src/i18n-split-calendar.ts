@@ -15,8 +15,8 @@ export const SPLIT_CALENDAR_CATALOG: Record<string, MsgEntry> = {
     ko: '분할 일정: {date}에 예정되어 있던 {ticker}의 분할이 목록에서 사라졌습니다.',
   },
   'calendar-gone-sent': {
-    en: 'The orders of {list} that waited for it today were sent.',
-    ko: '오늘 이 분할을 기다리던 {list}의 주문을 보냈습니다.',
+    en: 'The orders of {list} that had not gone out yet today were sent.',
+    ko: '오늘 아직 나가지 않았던 {list}의 주문을 보냈습니다.',
   },
   'calendar-runs': { en: 'Runs on this ticker: {list}.', ko: '이 종목의 런: {list}.' },
   'decision-prices-changed': {

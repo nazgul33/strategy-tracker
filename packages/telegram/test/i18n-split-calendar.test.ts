@@ -15,7 +15,7 @@ describe('the split calendar notice texts', () => {
     expect(t('calendar-split-gone', 'en', { ticker: 'AAA', date: '2026-12-20' })).toBe(
       'Split calendar: the split of AAA listed for 2026-12-20 is no longer on the list.',
     )
-    expect(t('calendar-gone-sent', 'en', { list: '#3 Ib' })).toBe('The orders of #3 Ib that waited for it today were sent.')
+    expect(t('calendar-gone-sent', 'en', { list: '#3 Ib' })).toBe('The orders of #3 Ib that had not gone out yet today were sent.')
     expect(t('calendar-runs', 'en', { list: '#1 A, #2 B' })).toBe('Runs on this ticker: #1 A, #2 B.')
   })
 

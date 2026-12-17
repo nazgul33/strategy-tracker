@@ -191,11 +191,11 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   },
   'ib-split-merged': {
     en: '{ticker}: the {num}-for-{den} split you entered for {ownerOn} is the provider\'s split of {providerOn}. The answers moved to {providerOn} and your entry was removed.',
-    ko: '{ticker}: {ownerOn}로 직접 입력한 {num}대 {den} 분할은 가격 제공처가 보고한 {providerOn}의 분할과 같습니다. 답을 {providerOn}로 옮기고 직접 입력한 분할은 삭제했습니다.',
+    ko: '{ticker}: {ownerOn}자로 직접 입력한 {num}대 {den} 분할은 가격 제공처가 보고한 {providerOn}의 분할과 같습니다. 답을 {providerOn}자로 옮기고 직접 입력한 분할은 삭제했습니다.',
   },
   'ib-split-merge-ask': {
     en: '{ticker}: the provider reports a {num}-for-{den} split on {providerOn}, and you entered one for {ownerOn}. Both count, and no orders go out for the runs on this ticker, until you decide on a run\'s page whether they are the same split.',
-    ko: '{ticker}: 가격 제공처가 {providerOn}에 {num}대 {den} 분할을 보고했고, {ownerOn}로 직접 입력한 분할도 있습니다. 같은 분할인지 런 페이지에서 정할 때까지 두 분할이 모두 반영되고 이 종목의 런에는 주문이 나가지 않습니다.',
+    ko: '{ticker}: 가격 제공처가 {providerOn}에 {num}대 {den} 분할을 보고했고, {ownerOn}자로 직접 입력한 분할도 있습니다. 같은 분할인지 런 페이지에서 정할 때까지 두 분할이 모두 반영되고 이 종목의 런에는 주문이 나가지 않습니다.',
   },
   'ib-skipped-split-merge': {
     en: '{name}  {ticker} — No orders yet today ({date}): the {num}-for-{den} split you entered for {ownerOn} and the provider\'s of {providerOn} may be the same split, and both count now. Decide on the run\'s page; the orders go out as soon as you do.',

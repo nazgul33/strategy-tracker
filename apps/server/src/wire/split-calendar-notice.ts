@@ -93,7 +93,7 @@ function upcomingText(row: SplitCalendarRow, runs: Runs | null, holdFrom: string
  * gone yet (whatever its day; a dismissed one is the owner's decided matter and is left). The entry's mark is written only when
  * the broadcast recorded a copy, so that a message that reached nobody is tried again by the next read. Returns the number of
  * entries told and marked. `sent`: the runs the read's sender sent (`sendWaitingOrders`), by `normTicker`; the gone message of an entry on
- * such a ticker ends with `calendar-gone-sent` naming them, any other has no line. Never throws; an entry that goes wrong is logged and the others go on.
+ * such a ticker ends with `calendar-gone-sent` naming them (in one read only the first gone entry of a ticker, once its message is recorded), any other has no line. Never throws; an entry that goes wrong is logged and the others go on.
  */
 export async function notifySplitCalendar(deps: DayDeps, today: ISODate, sent: SentByTicker = new Map()): Promise<number> {
   let told = 0
@@ -111,21 +111,30 @@ export async function notifySplitCalendar(deps: DayDeps, today: ISODate, sent: S
 
     const runs = await runsByTicker(deps)
     const holdFrom = await holdFromOf(calendar.settings)
-    const tell = async (row: SplitCalendarRow, text: string, what: 'announced' | 'goneTold') => {
+    // true when the broadcast recorded a copy (the message counts as sent)
+    const tell = async (row: SplitCalendarRow, text: string, what: 'announced' | 'goneTold'): Promise<boolean> => {
       try {
         const { recorded } = await broadcastNotice(
           { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },
           null, text, { kind: 'split-calendar', label: '[split-calendar] notice failed:', extra: { ticker: row.ticker, effectiveOn: row.effectiveOn } },
         )
-        if (recorded < 1) return
+        if (recorded < 1) return false
         await calendar.repo.mark(row.id, what)
         told++
+        return true
       } catch (e) {
         console.error('[split-calendar] notice failed:', row.ticker, row.effectiveOn, String(e))
+        return false
       }
     }
     for (const row of upcoming) await tell(row, upcomingText(row, runs, holdFrom, langOf(deps.digestLang)), 'announced')
-    for (const row of gone) await tell(row, goneText(row, sent, langOf(deps.digestLang)), 'goneTold')
+    // the sent line is told once for a ticker: its entry leaves the copy once a message that carried it was recorded
+    const left = new Map(sent)
+    for (const row of gone) {
+      const key = normTicker(row.ticker)
+      const carries = (left.get(key)?.length ?? 0) > 0
+      if (await tell(row, goneText(row, left, langOf(deps.digestLang)), 'goneTold') && carries) left.delete(key)
+    }
   } catch (e) {
     console.error('[split-calendar] notice failed:', String(e))
   }
