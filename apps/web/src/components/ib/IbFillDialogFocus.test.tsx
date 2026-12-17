@@ -1,4 +1,4 @@
-// IbFillDialog: first focus and Escape.
+// IbFillDialog: first focus, focus with the step, and Escape.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { elementByTestId } from '../../testing/dom';
@@ -59,6 +59,14 @@ describe('IbFillDialog focus and Escape', () => {
     expect(document.activeElement).toBe(elementByTestId('ibFillSideSelect'));
     await act(async () => root.render(null));
     await mount({ fill: IB_FILLS[0] });
+    expect(document.activeElement).toBe(elementByTestId('ibFillSideSelect'));
+  });
+
+  it('moves focus with the step: to Cancel on the delete step, and back to the side select', async () => {
+    await mount({ fill: IB_FILLS[0] });
+    await h.clickId('ibFillDeleteBtn');
+    expect(document.activeElement).toBe(h.button('Cancel'));
+    await h.click('Cancel');
     expect(document.activeElement).toBe(elementByTestId('ibFillSideSelect'));
   });
 

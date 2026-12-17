@@ -190,12 +190,12 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
     };
     return (
       <>
-        <Modal title={title} onClose={onClose} closeOnEscape={false} dismissible={!busy}>
+        <Modal key="nothing" title={title} onClose={onClose} closeOnEscape={false} dismissible={!busy}>
           <div className="space-y-3">
             <p className="text-sm">{t('ib.assumed.bookNothingConfirm', { date })}</p>
             {errorLine}
             <div className="flex justify-end gap-2">
-              <Button disabled={busy} onClick={back}>
+              <Button data-autofocus disabled={busy} onClick={back}>
                 {t('cancel')}
               </Button>
               <Button variant="primary" busy={busy} onClick={() => void send([])}>
@@ -212,7 +212,7 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
 
   return (
     <>
-      <Modal title={title} onClose={onClose} wide closeOnEscape={false} dismissible={!busy}>
+      <Modal key="form" title={title} onClose={onClose} wide closeOnEscape={false} dismissible={!busy}>
         <form onSubmit={submit} className="space-y-3">
           <p className="text-sm text-muted-foreground">{closePending ? t('ib.assumed.dialogHintNoClose', { date }) : t('ib.assumed.dialogHint')}</p>
           {lines.length > 0 && (

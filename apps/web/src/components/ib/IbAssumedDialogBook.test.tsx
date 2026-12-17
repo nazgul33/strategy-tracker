@@ -121,6 +121,14 @@ describe('IbAssumedDialog booking', () => {
     expect(closed).toBe(1);
   });
 
+  it('moves focus with the step: to Cancel on the nothing-filled question, to "Add a fill" on the way back', async () => {
+    await mount(IB_DAY_QUIET);
+    await h.submit();
+    expect(document.activeElement).toBe(h.button('Cancel'));
+    await h.click('Cancel');
+    expect(document.activeElement).toBe(elementByTestId('ibAssumedAddLine'));
+  });
+
   it('a flagged day without rows and a day emptied by hand read "Nothing filled that day" too', async () => {
     await mount(IB_DAY_NO_CLOSE);
     expect(bookText()).toBe('Nothing filled that day');
