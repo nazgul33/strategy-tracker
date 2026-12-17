@@ -1,5 +1,5 @@
 # IB: Vision review records, kept screenshots and the keep question
-Scope: what a waiting IB row remembers of the read, the decision each confirm or reject writes, when a screenshot is kept or deleted, IB's use of the shared Vision review routes and page, and the keep question on the Pending tab.
+Scope: what a waiting IB row remembers of the read, the decision each booking or reject writes, when a screenshot is kept or deleted, IB's use of the shared Vision review routes and page, and the keep question on the Pending tab.
 Read with: [capture.md](capture.md), [pending.md](pending.md), [the shared page](../../shared/vision-review.md), [the shared decision writer](../../shared/vision-records.md#one-decision-writer).
 Main code: `apps/server/src/domain/ib/pending-review.ts`, `apps/server/src/domain/ib/pending.ts`, `apps/server/src/db/repos-ib-pending.ts`, `apps/server/src/db/repos-vision.ts`, `apps/web/src/components/pending/useKeepAsk.ts`, `apps/web/src/visionreviewsources.ts`
 
@@ -14,7 +14,7 @@ What the model read for a waiting row is its `capture_reads` row (`pending_strat
 ## An edited row
 A row is *edited* (`isIbEdited`; the list's `edited`) when it has a read and its side, shares, price, date or fee differs from what was read, by [the one rule](../../shared/vision-records.md#the-one-edited-rule) with the fee flag "the row's fee differs from the read's":
 - a row with no read is never edited;
-- a row that arrived without a date (the read's date null) does not count its date, so a confirm that keeps the day the intake gave it is not an edit (and neither is a date typed over it);
+- a row that arrived without a date (the read's date null) does not count its date, so a booking that keeps the day the intake gave it is not an edit (and neither is a date typed over it);
 - a fee that was read and is cleared, or was not read and is typed, is an edit (both empty is no difference).
 
 The saved order kind is not compared (see [editing a waiting row](pending.md#editing-a-waiting-row)).
@@ -27,10 +27,10 @@ Every booking by the press or reject of a waiting IB row that has a read writes 
 - Tests: `apps/server/test/ib-pending-keep.test.ts`, `apps/server/test/ib-pending-review.test.ts`
 
 ## The decision and the keep are written in the decision's transaction
-When the body asks to keep the screenshot (`keepImage: true`), the decision's transaction also raises `capture_images.keep`. The decision and the keep are written inside the decision's own transaction, after its guarded flip of the row matched (`writeRecord`, used by `confirm`, `writeDay` and `reject`), so a refused decision (a check of a typed fill, a `seen` out of date, a row that is not waiting) keeps nothing and records nothing, and a decision that cannot be written leaves the row waiting. A missing image never blocks the decision: the keep is an `UPDATE`, so with no image it raises nothing and the decision is written all the same. A decision belongs to the run it is written for: one of another run is a caller's bug, refused before anything is written (`checkDecision`). The press (`writeDay`) writes a decision for every row it books or clears that has a read, and raises the keep flag for a booked row whose key is in `keep`; it locks no screenshot rows (nothing there takes them in an order that could cross).
+When the body asks to keep the screenshot (`keepImage: true`), the decision's transaction also raises `capture_images.keep`. The decision and the keep are written inside the decision's own transaction, after its guarded flip of the row matched (`writeRecord`, used by `writeDay` and `reject`), so a refused decision (a check of a typed fill, a row that is not waiting) keeps nothing and records nothing, and a decision that cannot be written leaves the row waiting. A missing image never blocks the decision: the keep is an `UPDATE`, so with no image it raises nothing and the decision is written all the same. A decision belongs to the run it is written for: one of another run is a caller's bug, refused before anything is written (`checkDecision`). The press (`writeDay`) writes a decision for every row it books or clears that has a read, and raises the keep flag for a booked row whose key is in `keep`; it locks no screenshot rows (nothing there takes them in an order that could cross).
 
 The keep flag is only ever raised: no later decision, no press and no start-up sweep lowers it or deletes a kept image. Keeping changes nothing that is booked: the decision is refused or accepted, and orders are sent again, exactly as without it.
-- Code: `apps/server/src/db/repos-ib-pending.ts` (`checkDecision`, `confirm`, `writeDay`, `reject`), `apps/server/src/domain/vision-records.ts` (`writeRecord`, `freezeDecision`)
+- Code: `apps/server/src/db/repos-ib-pending.ts` (`checkDecision`, `writeDay`, `reject`), `apps/server/src/domain/vision-records.ts` (`writeRecord`, `freezeDecision`)
 - Tests: `apps/server/test/ib-pending-keep.test.ts`, `apps/server/test/db-ib-pending-keep.test.ts`, `apps/server/test/http-ib-pending-keep.test.ts`, `apps/server/test/ib-pending-fakes.test.ts`
 
 ## The screenshot goes with its last decision unless kept

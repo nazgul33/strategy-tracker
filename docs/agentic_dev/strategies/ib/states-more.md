@@ -112,7 +112,7 @@ The owner's resume of a run held for a split is refused ([run status](states.md#
 stateDiagram-v2
   [*] --> pending: the intake writes the row
   pending --> pending: edited
-  pending --> confirmed: confirm, or a press books its day
+  pending --> confirmed: a press books its day
   pending --> rejected: reject
   confirmed --> [*]
   rejected --> [*]
@@ -124,7 +124,7 @@ stateDiagram-v2
 | `pending` | `pending` | `PUT /:pid` ([edit](pending.md#editing-a-waiting-row)) | `editIbPending` |
 | `pending` | `confirmed` | a press booking its day whole ([day whole](confirm-checked.md#a-screenshot-day-is-one-write)); a fill with source `capture` and a frozen record ([records](vision-review.md#every-decision-writes-one-decision-row)) | `ibScreenshotDay` |
 | `pending` | `rejected` | a reject; its decision; the row stays an entry of later matching ([reject](pending.md#a-reject)) | `rejectIbPending` |
-| `confirmed` or `rejected` | (none) | final: 409 `ib-not-pending` (the guarded update matches no row) | `confirm`, `reject` |
+| `confirmed` or `rejected` | (none) | final: 409 `ib-not-pending` (the guarded update matches no row) | `writeDay`, `reject` |
 
 The label is worked out at every read from the day's sent orders as judged, its stored close and high and its booked fills, never stored ([labels](capture.md#the-label-of-a-waiting-row)); so it moves when one of those changes:
 

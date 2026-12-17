@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-import { DomainError } from '@st/core'
 import type { PressResult } from '../src/domain/pending-press'
 import { A_DAY, A_NEXT } from './ib-assumed-fixture'
 import { L, pressTools, R } from './ib-confirm-checked-fixture'
@@ -147,17 +146,43 @@ describe('a refused, stale or asking day stops the run', () => {
     expect(await p.status(row)).toBe('pending')
   })
 
-  test('two presses of one row at once book one fill: the other is refused or stale, never a second booking', async () => {
+  test('two presses of one row at once are serialised by the run lock: the second reads the row only after the first has written, and is stale', async () => {
     const t = await threeDays()
     const p = pressTools(t)
     const row = await t.pending({ shares: 5, price: 310_000n })
     const body = await p.bodyOf({ [A_DAY]: { take: [L(row)] } })
-    const results = await Promise.allSettled([p.pressBody(body), p.pressBody(body)])
-    const days = results.map((r) => (r.status === 'fulfilled' ? day0(r.value) : null))
-    expect(days.filter((d) => d?.status === 'done' && d.booked === 1)).toHaveLength(1)
-    for (const d of days) if (d !== null && d.status !== 'done') expect(['refused', 'stale']).toContain(d.status)
-    for (const r of results) if (r.status === 'rejected') expect(r.reason).toBeInstanceOf(DomainError)
-    expect(days.reduce((n, d) => n + (d?.booked ?? 0), 0)).toBe(1)
+    const repo = t.f.repos.ibPendingRepo
+    const { listForRun, writeDay } = repo
+    const events: string[] = []
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    let writes = 0
+    repo.listForRun = (...a: Parameters<typeof listForRun>) => { events.push('read'); return listForRun.apply(repo, a) }
+    repo.writeDay = async (...a: Parameters<typeof writeDay>) => {
+      events.push('write:start')
+      if (writes++ === 0) await gate
+      const ids = await writeDay.apply(repo, a)
+      events.push('write:end')
+      return ids
+    }
+    try {
+      const first = p.pressBody(body)
+      const second = p.pressBody(body)
+      // The first press holds its write open while the second one runs as far as it can.
+      while (!events.includes('write:start')) await new Promise((r) => setTimeout(r, 1))
+      await new Promise((r) => setTimeout(r, 30))
+      expect(events.slice(events.indexOf('write:start'))).toEqual(['write:start'])
+      release()
+      const results = [await first, await second]
+      expect(events.slice(events.indexOf('write:start'), events.indexOf('write:end') + 1)).toEqual(['write:start', 'write:end'])
+      expect(events.slice(events.indexOf('write:end') + 1)).toContain('read')
+      expect(events.filter((e) => e === 'write:end')).toHaveLength(1)
+      expect(day0(results[0]!)).toMatchObject({ status: 'done', booked: 1 })
+      expect(day0(results[1]!)).toMatchObject({ status: 'stale', booked: 0, refused: [{ key: L(row), error: 'pending-view-changed' }] })
+    } finally {
+      repo.listForRun = listForRun
+      repo.writeDay = writeDay
+    }
     expect(t.f.ib.fills.filter((f) => f.source === 'capture')).toHaveLength(1)
     expect(t.f.ib.fills).toHaveLength(2)
     expect(await p.status(row)).toBe('confirmed')
