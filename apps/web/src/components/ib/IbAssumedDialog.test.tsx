@@ -124,7 +124,35 @@ describe('IbAssumedDialog lines', () => {
     await h.type('ibAssumedShares-0', '5');
     expect(h.value('ibAssumedFee-0')).toBe('1.00');
     await h.type('ibAssumedFee-0', '');
-    expect(h.value('ibAssumedFee-0')).toBe('0.21');
+    expect(h.value('ibAssumedFee-0')).toBe('');
+  });
+
+  it('an emptied fee stays empty through a change of the shares and a refused Book, and is sent as no fee', async () => {
+    await mount();
+    await h.type('ibAssumedFee-0', '');
+    expect(h.value('ibAssumedFee-0')).toBe('');
+    expect(inputByTestId('ibAssumedFee-0').placeholder).toBe('auto $0.13');
+    await h.type('ibAssumedShares-0', '4');
+    expect(h.value('ibAssumedFee-0')).toBe('');
+    expect(inputByTestId('ibAssumedFee-0').placeholder).toBe('auto $0.17');
+    Object.assign(put, { status: 422, json: { error: 'ib-negative-cash' } });
+    await h.submit();
+    expect(h.value('ibAssumedFee-0')).toBe('');
+    expect(fills()).toEqual([{ side: 'buy', shares: 4, price: '60.0000', orderKind: 'main' }, AVERAGE]);
+  });
+
+  it('an emptied fee with no shares to compute from shows "auto" alone', async () => {
+    await mount();
+    await h.type('ibAssumedFee-0', '');
+    await h.type('ibAssumedShares-0', '');
+    expect(inputByTestId('ibAssumedFee-0').placeholder).toBe('auto');
+  });
+
+  it('a fee of zero is typed as 0 and sent', async () => {
+    await mount();
+    await h.type('ibAssumedFee-0', '0');
+    await h.submit();
+    expect(fills()[0]).toEqual({ ...MAIN, fee: '0' });
   });
 
   it('removes a line', async () => {
