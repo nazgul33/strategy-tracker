@@ -200,10 +200,14 @@ function shownPasses(then: IbParts, cycle: IbCycleRow, target: ISODate): boolean
   return bookFault(shown.cycle, shown.fills, shown.corrections) === null && !shownEndsBeforeFill(shown, then, cycle, target)
 }
 
-/** The day not counted yet (its close is not stored) is on or before `day` and has a sent buy: the books do not hold that buy's fill yet. */
-function uncountedBuys(now: IbParts, cycle: IbCycleRow, day: ISODate): boolean {
+/**
+ * The day not counted yet (its close is not stored) is on or before `day` and has a sent buy: the books do not hold that buy's fill yet.
+ * Not when the write settles that day itself (a mark in `then`, as "Edit and book" writes): the owner is already booking it.
+ */
+function uncountedBuys(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate): boolean {
   const { notCountedYet, closePending } = assumption(now, cycle)
-  return notCountedYet !== null && notCountedYet <= day && (closePending?.book.some((row) => row.order.side === 'buy') ?? false)
+  return notCountedYet !== null && notCountedYet <= day && !then.settled.some((d) => d.tradeDate === notCountedYet)
+    && (closePending?.book.some((row) => row.order.side === 'buy') ?? false)
 }
 
 /**
@@ -216,7 +220,7 @@ function uncountedBuys(now: IbParts, cycle: IbCycleRow, day: ISODate): boolean {
  * When the run as stored fails the books check only because of an assumed split (`splitBooksFault`), a write that still fails is refused
  * `ib-split-answer-first` instead of any of those codes: the split is to be answered first (a write that fixes the books passes).
  * Before the check's own code is thrown, `ib-negative-shares` becomes `ib-negative-shares-uncounted` when the run as stored has a day not
- * counted yet, on or before `day`, with a sent buy (`uncountedBuys`).
+ * counted yet, on or before `day`, with a sent buy (`uncountedBuys`), unless the write settles that day with a mark.
  * `now` is the run as stored and `then` the run as the write would leave it; the cycle is always the latest (`landing`).
  */
 export function checkWrite(now: IbParts, then: IbParts, cycle: IbCycleRow, day: ISODate, target: ISODate): void {
@@ -226,7 +230,7 @@ export function checkWrite(now: IbParts, then: IbParts, cycle: IbCycleRow, day: 
     // The run as stored already fails the books check only because of an assumed split: whatever else the write does, the split is answered first.
     if (e instanceof DomainError && splitBooksFault(now, cycle) !== null) throw new DomainError('ib-split-answer-first')
     if (e instanceof DomainError && shownPasses(keepSettled(now, then), cycle, target)) throw new DomainError('ib-settle-first')
-    if (e instanceof DomainError && e.kind === 'ib-negative-shares' && uncountedBuys(now, cycle, day)) throw new DomainError('ib-negative-shares-uncounted')
+    if (e instanceof DomainError && e.kind === 'ib-negative-shares' && uncountedBuys(now, then, cycle, day)) throw new DomainError('ib-negative-shares-uncounted')
     throw e
   }
   checkSettleFirst(now, then, cycle, day, target)

@@ -87,4 +87,13 @@ describe('the code of an IB write that the booked entries alone refuse', () => {
     expect(await s.addFill(fillBody('sell', 12, '32', A_DAY, 'quarter'))).toEqual(refused('ib-negative-shares'))
     expect(s.stored()).toEqual(before)
   })
+
+  it('"Edit and book" on the day not counted yet answers the plain ib-negative-shares: the write itself settles that day', async () => {
+    const s = await assumedHttp()
+    await s.fill('buy', 10, 300_000n, A_START)
+    await s.sent(A_NEXT, [order('buy', 'loc', 'main', 314_000n, 2)])
+    const before = s.stored()
+    expect(await s.settleByHand(A_NEXT, [fillBody('sell', 12, '32', A_NEXT, 'quarter')])).toEqual(refused('ib-negative-shares'))
+    expect(s.stored()).toEqual(before)
+  })
 })
