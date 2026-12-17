@@ -49,7 +49,7 @@ const STRATEGY_VIEW: Record<DashboardStrategy, StrategyView> = {
     runHref: (id) => `#/vr/${id}`,
     waitingHref: (id) => `#/vr/${id}?tab=pending`,
   },
-  'infinite-buying': { title: 'dash.strategyIb', cashCol: 'dash.colCash', runHref: (id) => `#/ib/${id}`, waitingHref: () => '#/ib/pending' },
+  'infinite-buying': { title: 'dash.strategyIb', cashCol: 'dash.colCash', runHref: (id) => `#/ib/${id}`, waitingHref: (id) => `#/ib/${id}?tab=pending` },
 };
 
 function FigureCells({ row: r, view, strategy }: { row: DashboardRowDto; view: StrategyView; strategy: DashboardStrategy }) {

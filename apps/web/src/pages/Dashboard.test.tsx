@@ -97,11 +97,11 @@ describe('DashboardPage', () => {
     expect(ib.querySelector('table')).toBeNull();
   });
 
-  it('an IB row reads Cash and links to #/ib/<id>; its waiting days link to the IB pending list, and zero renders nothing', async () => {
+  it('an IB row reads Cash and links to #/ib/<id>; its waiting count links to the run\'s Pending tab, and zero renders nothing', async () => {
     const waiting: DashboardRowDto = { ...NVDA_IB, id: 302, name: 'NVDA two', waiting: 2 };
     dash.body = body([mrGroup, vrGroup, { ...ibFull, runs: [...ibFull.runs, waiting] }]);
     await render();
-    expect(q('dashWaiting-infinite-buying-302')?.getAttribute('href')).toBe('#/ib/pending');
+    expect(q('dashWaiting-infinite-buying-302')?.getAttribute('href')).toBe('#/ib/302?tab=pending');
     expect(q('dashWaiting-infinite-buying-302')?.textContent).toBe('2');
     expect(cells(row(IB, 302)).at(-1)).toBe('2');
     const heads = [...q('dashGroup-infinite-buying')!.querySelectorAll('thead th')].map((th) => th.textContent);

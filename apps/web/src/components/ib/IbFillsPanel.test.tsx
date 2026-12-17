@@ -90,8 +90,8 @@ describe('IbFillsPanel', () => {
     expect(elementByTestId('ibFillsPanel')).not.toBeNull();
     const r = rows();
     expect(r).toHaveLength(2);
-    expect(r[0]!.slice(0, 6)).toEqual(['2026-12-08', 'Buy', '3', '$71.80', '$0.15', 'Main buy']);
-    expect(r[1]!.slice(0, 6)).toEqual(['2026-12-01 Cycle 1', 'Sell', '2', '$73.00', '$0.10', '—']);
+    expect(r[0]!.slice(0, 8)).toEqual(['2026-12-08', 'Buy', '3', '$71.80', '$0.15', '$71.80', 'Main buy', 'at the close']);
+    expect(r[1]!.slice(0, 8)).toEqual(['2026-12-01 Cycle 1', 'Sell', '2', '$73.00', '$0.10', '', '—', 'at the close']);
     expect(container.querySelectorAll('tbody tr')[0]!.querySelector('span[title]')).toBeNull();
     expect(container.querySelectorAll('tbody tr')[1]!.querySelector('span[title]')).not.toBeNull();
   });

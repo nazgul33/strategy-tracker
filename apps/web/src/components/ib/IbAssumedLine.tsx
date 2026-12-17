@@ -1,5 +1,6 @@
 // One editable fill of the "Edit and book" dialog: side, shares, price, fee, order kind and its remove button.
 import type { IbSide } from '../../api.ib.types';
+import { autoFeeUsd } from '../../autofee';
 import { useT } from '../../i18n';
 import { limitDecimals } from '../../usd';
 import { Button, Input, Select, Td } from '../ui';
@@ -13,7 +14,10 @@ export interface IbAssumedLineState {
   shares: string;
   price: string;
   fee: string;
-  /** A typed fee stays; until then the fee follows the shares and the price. */
+  /**
+   * The owner edited the fee field, an emptied field too: it stays as it is (empty is sent as no
+   * fee, and the server books the automatic one); until then the fee follows the shares and the price.
+   */
   feeTouched: boolean;
   orderKind: string;
   /** The line is for a limit order: the server counts those before the close fills, and so does the list. */
@@ -31,6 +35,8 @@ export interface IbAssumedLineProps {
   line: IbAssumedLineState;
   /** The line's place in the list: the suffix of its test ids. */
   index: number;
+  /** The fee rate of the line's cycle: the automatic fee shown as the placeholder of an empty fee. */
+  costPpm: number;
   /** The field of the line that failed a client check, which is marked; the line itself is tinted. */
   invalid: IbFillField | null;
   /** The run's take-profit is `normal`: a line of kind take-profit has the "Filled after the close" box. */
@@ -40,8 +46,9 @@ export interface IbAssumedLineProps {
   onRemove: () => void;
 }
 
-export function IbAssumedLine({ line, index, invalid, afterCloseBox, onChange, onAfterClose, onRemove }: IbAssumedLineProps) {
+export function IbAssumedLine({ line, index, costPpm, invalid, afterCloseBox, onChange, onAfterClose, onRemove }: IbAssumedLineProps) {
   const t = useT();
+  const auto = autoFeeUsd(line.shares, line.price, costPpm);
   return (
     <tr data-testid="ibAssumedLine" className={invalid !== null ? 'bg-destructive/10' : undefined}>
       <Td>
@@ -90,6 +97,7 @@ export function IbAssumedLine({ line, index, invalid, afterCloseBox, onChange, o
             if (fee !== line.fee) onChange({ fee });
           }}
           inputMode="decimal"
+          placeholder={auto === '' ? t('pendingFeeAuto') : t('pendingFeeAutoPlaceholder', { fee: auto })}
           invalid={invalid === 'fee'}
         />
       </Td>

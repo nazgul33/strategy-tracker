@@ -81,9 +81,10 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
       all.map((line) => {
         if (line.id !== id) return line;
         const next = { ...line, ...patch };
-        if (patch.fee !== undefined) next.feeTouched = patch.fee.trim() !== '';
-        const figures = patch.shares !== undefined || patch.price !== undefined || patch.fee !== undefined;
-        if (figures && !next.feeTouched) next.fee = autoFeeUsd(next.shares, next.price, costPpm);
+        // A typed fee stays, an emptied one too (it is sent as none and the server books the cycle's rate): only the shares and the
+        // price move a fee the owner never edited.
+        if (patch.fee !== undefined) next.feeTouched = true;
+        else if (!next.feeTouched && (patch.shares !== undefined || patch.price !== undefined)) next.fee = autoFeeUsd(next.shares, next.price, costPpm);
         return next;
       }),
     );
@@ -189,12 +190,12 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
     };
     return (
       <>
-        <Modal title={title} onClose={onClose} closeOnEscape={false} dismissible={!busy}>
+        <Modal key="nothing" title={title} onClose={onClose} closeOnEscape={false} dismissible={!busy}>
           <div className="space-y-3">
             <p className="text-sm">{t('ib.assumed.bookNothingConfirm', { date })}</p>
             {errorLine}
             <div className="flex justify-end gap-2">
-              <Button disabled={busy} onClick={back}>
+              <Button data-autofocus disabled={busy} onClick={back}>
                 {t('cancel')}
               </Button>
               <Button variant="primary" busy={busy} onClick={() => void send([])}>
@@ -211,7 +212,7 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
 
   return (
     <>
-      <Modal title={title} onClose={onClose} wide closeOnEscape={false} dismissible={!busy}>
+      <Modal key="form" title={title} onClose={onClose} wide closeOnEscape={false} dismissible={!busy}>
         <form onSubmit={submit} className="space-y-3">
           <p className="text-sm text-muted-foreground">{closePending ? t('ib.assumed.dialogHintNoClose', { date }) : t('ib.assumed.dialogHint')}</p>
           {lines.length > 0 && (
@@ -234,6 +235,7 @@ export function IbAssumedDialog({ runId, day, closePending = false, costPpm, tak
                     key={line.id}
                     line={line}
                     index={i}
+                    costPpm={costPpm}
                     invalid={line.id === bad?.line ? bad.field : null}
                     afterCloseBox={afterCloseBox}
                     onChange={(patch) => change(line.id, patch)}

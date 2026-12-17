@@ -126,6 +126,7 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
             else setStep('form');
           }}
           onClose={onClose}
+          dismissible={!busy}
         >
           {unsettles !== null && (
             <p data-testid="ibFillUnsettles" className="mt-2 text-sm text-warning">
@@ -141,7 +142,7 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
 
   return (
     <>
-      <Modal title={fill ? t('dialog.editFill') : t('dialog.addFill')} onClose={onClose} closeOnEscape={false}>
+      <Modal title={fill ? t('dialog.editFill') : t('dialog.addFill')} onClose={onClose} closeOnEscape={false} dismissible={!busy}>
         <form onSubmit={submit} className="space-y-3">
           <Field label={t('manualSide')}>
             <Select
@@ -235,10 +236,13 @@ export function IbFillDialog({ runId, costPpm, fillDate, fill, warnDays, early, 
           )}
           {errorLine}
           <div className="flex items-center gap-3">
-            <Button onClick={onClose}>{t('cancel')}</Button>
+            <Button disabled={busy} onClick={onClose}>
+              {t('cancel')}
+            </Button>
             {fill && (
               <Button
                 data-testid="ibFillDeleteBtn"
+                disabled={busy}
                 onClick={() => {
                   clear();
                   setStep('delete');
