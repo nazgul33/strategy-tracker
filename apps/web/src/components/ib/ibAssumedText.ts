@@ -1,8 +1,8 @@
 // Pure text helpers of the assumed days of an IB run: the Pending tab, its banner and the pending page.
-import type { IbAssumedDayDto, IbAssumedFlag, IbAssumedRowDto, IbSeenDto, IbSettleResultDto } from '../../api.ib.types';
+import type { IbAssumedFlag, IbAssumedRowDto, IbSeenDto } from '../../api.ib.types';
 import { ApiError } from '../../api';
 import { isRefusal, type Translate } from '../../errortext';
-import { isoDate, priceUsd } from '../../format';
+import { priceUsd } from '../../format';
 import { seenParams } from './ibSeenText';
 
 /** Refusals that mean what the page shows is out of date: it re-reads, and the worded error stays on screen. */
@@ -72,24 +72,4 @@ export function foldAssumedRows(rows: readonly IbAssumedRowDto[]): AssumedTableL
     else lines.push({ folded: 1 });
   }
   return lines;
-}
-
-/** The day "Filled as assumed" books through: the newest day without a flag, or null when there is none. */
-export function assumedThrough(days: readonly IbAssumedDayDto[]): string | null {
-  return days.reduce<string | null>((newest, d) => (d.flag === null && (newest === null || d.date > newest) ? d.date : newest), null);
-}
-
-function resultItem(t: Translate, day: { date: string; fills: number }): string {
-  const date = isoDate(day.date);
-  if (day.fills === 0) return t('ib.assumed.resultItemNone', { date });
-  return day.fills === 1 ? t('ib.assumed.resultItemOne', { date }) : t('ib.assumed.resultItem', { date, n: day.fills });
-}
-
-/** What "Filled as assumed" did, one sentence a line: the days booked with their fill counts, then the days left to the owner. */
-export function settleResultTexts(t: Translate, result: IbSettleResultDto): string[] {
-  if (result.days.length === 0 && result.left.length === 0) return [t('ib.assumed.resultNothing')];
-  const out: string[] = [];
-  if (result.days.length > 0) out.push(t('ib.assumed.resultBooked', { list: result.days.map((d) => resultItem(t, d)).join(', ') }));
-  if (result.left.length > 0) out.push(t('ib.assumed.resultLeft', { list: result.left.map((d) => isoDate(d.date)).join(', ') }));
-  return out;
 }

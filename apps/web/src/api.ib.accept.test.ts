@@ -23,7 +23,6 @@ const WITH_FLAG: Row[] = [
   ['addCorrection', (a) => a.addCorrection(5, SPLIT, YES), 'POST', '/api/ib/runs/5/corrections', { ...SPLIT, ...YES }],
   ['enterSplit', (a) => a.enterSplit(5, RATIO, YES), 'POST', '/api/ib/runs/5/splits', { ...RATIO, ...YES }],
   ['removeSplit sends the flag as its body', (a) => a.removeSplit(5, '2026-12-08', YES), 'DELETE', '/api/ib/runs/5/splits/2026-12-08', YES],
-  ['settleAsAssumed', (a) => a.settleAsAssumed(5, '2026-12-08', YES), 'POST', '/api/ib/runs/5/assumed', { through: '2026-12-08', ...YES }],
   ['settleByHand', (a) => a.settleByHand(5, '2026-12-08', [SETTLE_FILL], YES), 'PUT', '/api/ib/runs/5/assumed/2026-12-08', { fills: [{ side: 'sell', shares: 2, price: '73.04' }], ...YES }],
   ['updateFill with rebookLater', (a) => a.updateFill(5, 12, FILL, { acceptCycleEnd: TOKEN, rebookLater: true }), 'PUT', '/api/ib/runs/5/fills/12', { ...FILL_BODY, ...YES, rebookLater: true }],
   ['deleteFill with rebookLater', (a) => a.deleteFill(5, 12, { rebookLater: true }), 'DELETE', '/api/ib/runs/5/fills/12', { rebookLater: true }],
@@ -40,7 +39,6 @@ const WITHOUT_FLAG: Row[] = [
   ['addCorrection', (a) => a.addCorrection(5, SPLIT, { acceptEarlyLoss: false }), 'POST', '/api/ib/runs/5/corrections', SPLIT],
   ['enterSplit', (a) => a.enterSplit(5, RATIO), 'POST', '/api/ib/runs/5/splits', RATIO],
   ['removeSplit', (a) => a.removeSplit(5, '2026-12-08', {}), 'DELETE', '/api/ib/runs/5/splits/2026-12-08', {}],
-  ['settleAsAssumed', (a) => a.settleAsAssumed(5, '2026-12-08', {}), 'POST', '/api/ib/runs/5/assumed', { through: '2026-12-08' }],
 ];
 
 describe('the accept flags go into the body only when true; DELETE /fills sends them as its body', () => {

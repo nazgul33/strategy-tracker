@@ -17,7 +17,6 @@ import type {
   IbSettingsDto,
   IbSettleFillInput,
   IbSettleByHandDto,
-  IbSettleResultDto,
 } from './api.ib.types';
 import type { IbSplitEntry } from './api.ib.split.types';
 import type { IbPendingDto, IbPendingInput } from './api.ib.pending.types';
@@ -76,8 +75,6 @@ export interface IbApi {
   resend(id: number): Promise<{ logId: number; sent: boolean; delivered: boolean }>;
   /** Tries to store the day's pre-market price for provisional orders; `resent` says whether the changed orders were logged, `delivered` whether a chat got them. */
   fetchReference(id: number): Promise<{ outcome: IbReferenceOutcome; resent: boolean; delivered: boolean }>;
-  /** "Filled as assumed": books what is assumed for every unflagged assumed day up to `through`. */
-  settleAsAssumed(id: number, through: string, accept?: IbAccept): Promise<IbSettleResultDto>;
   /** "Edit and book": books these fills, possibly none, as the fills of the assumed day `date`. */
   settleByHand(id: number, date: string, fills: IbSettleFillInput[], accept?: IbAccept): Promise<IbSettleByHandDto>;
   /** The screenshot fills waiting on the run, oldest day first. */
@@ -210,7 +207,6 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),
     resend: (id) => send<{ logId: number; sent: boolean; delivered: boolean }>('POST', `${base(id)}/resend`, {}),
     fetchReference: (id) => send<{ outcome: IbReferenceOutcome; resent: boolean; delivered: boolean }>('POST', `${base(id)}/reference`, {}),
-    settleAsAssumed: (id, through, accept) => send<IbSettleResultDto>('POST', `${base(id)}/assumed`, { through, ...acceptBody(accept) }),
     settleByHand: (id, date, fills, accept) =>
       send<IbSettleByHandDto>('PUT', `${base(id)}/assumed/${date}`, { fills: fills.map(settleFillBody), ...acceptBody(accept) }),
     listPending: (id) => get<IbPendingDto[]>(`${base(id)}/pending`),

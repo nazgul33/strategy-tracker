@@ -4,11 +4,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { IbAssumedDayDto, IbRunDetailDto } from '../../api.ib.types';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
-import { holdNext } from '../../testing/holdFetch';
 import { ibPlan } from '../../testing/ib';
-import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_NO_CLOSE, IB_DAY_QUIET, IB_SETTLE_RESULT, ibAssumedDetail } from '../../testing/ibAssumed';
+import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_NO_CLOSE, IB_DAY_QUIET, ibAssumedDetail } from '../../testing/ibAssumed';
 import { ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
-import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -32,8 +30,6 @@ afterAll(() => {
 });
 
 const EMPTY = 'Nothing is waiting for review.';
-const ASK = 'Book the assumed fills of these days as they stand? Uncertain orders are not booked. Screenshot fills of these days that match a fill booked here will then show as "already booked": reject those.';
-const post = { method: 'POST' as const, url: '/api/ib/runs/5/assumed', status: 200, json: IB_SETTLE_RESULT as unknown };
 const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [], resent: false } as unknown };
 
 describe('IbPendingPanel', () => {
@@ -58,14 +54,11 @@ describe('IbPendingPanel', () => {
   const day = (date: string) => byId(`ibReviewGroup-5-${date}`);
   const dayIds = () => [...document.querySelectorAll('[data-testid^="ibReviewGroup-"]')].map((e) => e.getAttribute('data-testid'));
   const dialogText = () => document.querySelector('[role="dialog"]')?.textContent;
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent;
 
   beforeEach(() => {
-    post.status = 200;
-    post.json = IB_SETTLE_RESULT;
     changed = 0;
     resetIbTab();
-    calls = installFetchStub([put, post, ...ibTabRoutes]);
+    calls = installFetchStub([put, ...ibTabRoutes]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -81,7 +74,6 @@ describe('IbPendingPanel', () => {
     await mountDays([]);
     expect(byId('ibPendingPanel')!.getAttribute('data-run-id')).toBe('5');
     expect(container.textContent).toContain(EMPTY);
-    expect(byId('ibFilledAsAssumed')).toBeNull();
     expect(byId('ibNotCountedYet')).toBeNull();
     expect(dayIds()).toEqual([]);
   });
@@ -89,6 +81,7 @@ describe('IbPendingPanel', () => {
   it('notes the day whose close is not stored yet, with or without assumed days', async () => {
     await mount(ibAssumedDetail([], { plan: ibPlan({ notCountedYet: '2026-12-09' }) }));
     expect(byId('ibNotCountedYet')!.textContent).toBe("The close of 2026-12-09 is not stored yet, so that day's fills are not counted yet.");
+    expect(byId('ibNotCountedYet')!.getAttribute('role')).toBe('status');
 
     await mount(ibAssumedDetail([IB_DAY_FILLED], { plan: ibPlan({ assumedDays: [IB_DAY_FILLED], notCountedYet: '2026-12-08' }) }));
     expect(byId('ibNotCountedYet')!.textContent).toContain('The close of 2026-12-08 is not stored yet');
@@ -124,7 +117,6 @@ describe('IbPendingPanel', () => {
     expect(byId('ibReviewDay-5-2026-12-08')).toBeNull();
     expect(byId('ibAssumedFlag-2026-12-08')!.textContent).toBe("No close is stored for that day. Nothing is assumed; book that day's fills.");
     expect(byId('ibEditAndBook-2026-12-08')).not.toBeNull();
-    expect(byId('ibFilledAsAssumed')).toBeNull();
 
     await mountDays([IB_DAY_MISFIT]);
     expect(byId('ibReviewDay-5-2026-12-08')!.textContent).toBe('close $55.00');
@@ -152,112 +144,13 @@ describe('IbPendingPanel', () => {
     expect(byId('ibEditAndBook-2026-12-09')).not.toBeNull();
   });
 
-  it('counts the unflagged days on the button', async () => {
+  it('has no "Filled as assumed" button, whatever days are assumed', async () => {
     await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET]);
-    expect(byId('ibFilledAsAssumed')!.textContent).toBe('Filled as assumed (2 days)');
-    await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE]);
-    expect(byId('ibFilledAsAssumed')!.textContent).toBe('Filled as assumed (1 day)');
-    await mountDays([IB_DAY_QUIET]);
-    expect(byId('ibFilledAsAssumed')!.textContent).toBe('Filled as assumed (1 day)');
-  });
-
-  it('"Filled as assumed" asks first, posts the newest unflagged day, shows the result and reports the change', async () => {
-    await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET]);
-    await h.clickId('ibFilledAsAssumed');
-    expect(dialogText()).toContain(ASK);
-    expect(calls).toHaveLength(0);
-
-    await h.click('Cancel');
-    expect(h.dialogOpen()).toBe(false);
-    expect(calls).toHaveLength(0);
-    expect(byId('ibAssumedResult')).toBeNull();
-
-    await h.clickId('ibFilledAsAssumed');
-    await h.click('Confirm');
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/assumed', body: { through: '2026-12-09' } }]);
-    expect(h.dialogOpen()).toBe(false);
-    expect([...byId('ibAssumedResult')!.querySelectorAll('p')].map((p) => p.textContent)).toEqual([
-      'Booked: 2026-12-07 (2 fills), 2026-12-09 (nothing filled).',
-      'Left for you to book: 2026-12-08.',
-    ]);
-    expect(changed).toBe(1);
-  });
-
-  it('keeps the result when the page hands it the days that are left', async () => {
-    await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET]);
-    await h.clickId('ibFilledAsAssumed');
-    // What the view answers once the settle is in: the tab reads it again itself.
-    setIbTab([IB_DAY_NO_CLOSE]);
-    await h.click('Confirm');
-    await mountDays([IB_DAY_NO_CLOSE], false);
-    expect(dayIds()).toEqual(['ibReviewGroup-5-2026-12-08']);
-    expect(byId('ibAssumedResult')!.textContent).toContain('Booked: 2026-12-07 (2 fills)');
-    expect(byId('ibFilledAsAssumed')).toBeNull();
-  });
-
-  it('says that nothing was left when the server booked no day', async () => {
-    post.json = { days: [], left: [], fillIds: [] };
-    await mountDays([IB_DAY_QUIET]);
-    await h.clickId('ibFilledAsAssumed');
-    await h.click('Confirm');
-    expect(byId('ibAssumedResult')!.textContent).toBe('Nothing was left to book.');
-    expect(changed).toBe(1);
-  });
-
-  it('words a refusal in the question, which stays open, and forgets it when asked again', async () => {
-    post.status = 422;
-    post.json = { error: 'ib-settle-flagged-first' };
-    await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE]);
-    await h.clickId('ibFilledAsAssumed');
-    await h.click('Confirm');
-    expect(alertText()).toBe('Some days could not be assumed, and booking the others first would change the figures. Book those days first, with "Edit and book".');
-    expect(dialogText()).toContain(ASK);
-    expect(byId('ibAssumedResult')).toBeNull();
-    expect(changed).toBe(0);
-    // The newest day is flagged, so the button books through the day before it.
-    expect(calls[0]!.body).toEqual({ through: '2026-12-07' });
-
-    await h.click('Cancel');
-    await h.clickId('ibFilledAsAssumed');
-    expect(alertText()).toBeUndefined();
-
-    post.json = { error: 'ib-settle-with-later' };
-    await h.click('Confirm');
-    expect(alertText()).toBe('These days can only be booked together with the later assumed days. Reload the page and try again.');
-  });
-
-  it('words a failure that leaves the booking in doubt and reports a change, so the page re-reads; the question stays open', async () => {
-    post.status = 500;
-    post.json = {};
-    await mountDays([IB_DAY_FILLED]);
-    await h.clickId('ibFilledAsAssumed');
-    await h.click('Confirm');
-    expect(alertText()).toBe('The server had a problem (http-500). Try again; if it keeps failing, check the server log.');
-    expect(dialogText()).toContain(ASK);
-    expect(byId('ibAssumedResult')).toBeNull();
-    expect(changed).toBe(1);
-
-    goOffline('POST', '/assumed');
-    await h.click('Confirm');
-    expect(alertText()).toBe('Could not reach the server. Check the connection and try again.');
-    expect(changed).toBe(2);
-  });
-
-  it('two presses of "Confirm" in a row send one request', async () => {
-    const hold = holdNext('POST', '/assumed');
-    await mountDays([IB_DAY_FILLED]);
-    await h.clickId('ibFilledAsAssumed');
-    const confirm = h.button('Confirm');
-    // Before the page has drawn the first press: the button is not disabled yet.
-    await act(async () => {
-      confirm.click();
-      confirm.click();
-    });
-    hold.release();
-    await h.flush();
-    expect(calls).toHaveLength(1);
-    expect(changed).toBe(1);
-    expect(byId('ibAssumedResult')).not.toBeNull();
+    expect(container.textContent).not.toContain('Filled as assumed');
+    // Two unflagged days: the panel still shows the view, and "Edit and book" stays in reach.
+    expect(dayIds()).toEqual(['ibReviewGroup-5-2026-12-07', 'ibReviewGroup-5-2026-12-08', 'ibReviewGroup-5-2026-12-09']);
+    expect(byId('ibEditAndBook-2026-12-07')).not.toBeNull();
+    expect(byId('ibEditAndBook-2026-12-09')).not.toBeNull();
   });
 
   it('"Edit and book" opens the dialog of that day, and a booking there reports the change and closes it', async () => {
@@ -276,18 +169,5 @@ describe('IbPendingPanel', () => {
     expect(calls[0]!.url).toBe('/api/ib/runs/5/assumed/2026-12-07');
     expect(h.dialogOpen()).toBe(false);
     expect(changed).toBe(1);
-  });
-
-  it('a booking by hand clears the result of an earlier "Filled as assumed"', async () => {
-    await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE]);
-    await h.clickId('ibFilledAsAssumed');
-    await h.click('Confirm');
-    expect(byId('ibAssumedResult')).not.toBeNull();
-    await h.clickId('ibEditAndBook-2026-12-08');
-    await h.submit();
-    await h.click('Confirm');
-    expect(calls.map((c) => c.url)).toEqual(['/api/ib/runs/5/assumed', '/api/ib/runs/5/assumed/2026-12-08']);
-    expect(byId('ibAssumedResult')).toBeNull();
-    expect(changed).toBe(2);
   });
 });

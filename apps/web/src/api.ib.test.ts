@@ -57,7 +57,6 @@ const ROWS: Row[] = [
   ['checkLog', (a) => a.checkLog(5, 21), undefined, '/api/ib/runs/5/log/21/check'],
   ['resend', (a) => a.resend(5), 'POST', '/api/ib/runs/5/resend', {}],
   ['fetchReference', (a) => a.fetchReference(5), 'POST', '/api/ib/runs/5/reference', {}],
-  ['settleAsAssumed', (a) => a.settleAsAssumed(5, '2026-12-08'), 'POST', '/api/ib/runs/5/assumed', { through: '2026-12-08' }],
   ['settleByHand', (a) => a.settleByHand(5, '2026-12-08', [SETTLE_FILL, FILL]), 'PUT', '/api/ib/runs/5/assumed/2026-12-08', SETTLE_BODY],
   ['settleByHand with no fill', (a) => a.settleByHand(5, '2026-12-08', []), 'PUT', '/api/ib/runs/5/assumed/2026-12-08', { fills: [] }],
 ];
@@ -256,12 +255,6 @@ describe('IbApi splits', () => {
 });
 
 describe('IbApi assumed days', () => {
-  test('settleAsAssumed resolves to what was booked and what was left', async () => {
-    const result = { days: [{ date: '2026-12-07', fills: 2 }], left: [{ date: '2026-12-08', flag: 'no-close' }], fillIds: [31, 32], resent: true, delivered: false };
-    const { api } = recorder(200, result);
-    await expect(api.settleAsAssumed(5, '2026-12-08')).resolves.toEqual(result as never);
-  });
-
   test('settleByHand resolves to the ids of the fills it booked', async () => {
     const { api } = recorder(201, { ids: [31, 32], resent: false, delivered: false });
     await expect(api.settleByHand(5, '2026-12-08', [SETTLE_FILL, FILL])).resolves.toEqual({ ids: [31, 32], resent: false, delivered: false });
@@ -269,7 +262,6 @@ describe('IbApi assumed days', () => {
 
   test('a refused settle keeps its code', async () => {
     const { api } = recorder(422, { error: 'ib-settle-flagged-first' });
-    await expect(api.settleAsAssumed(5, '2026-12-08')).rejects.toMatchObject({ status: 422, code: 'ib-settle-flagged-first' });
     await expect(api.settleByHand(5, '2026-12-08', [])).rejects.toMatchObject({ status: 422, code: 'ib-settle-flagged-first' });
   });
 });

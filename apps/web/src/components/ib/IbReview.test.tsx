@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { IbAssumedDayDto, IbAssumedRowDto, IbLastSettleDto } from '../../api.ib.types';
 import en from '../../i18n/en.json';
 import { IB_CYCLE, IB_RUN, ibPlan } from '../../testing/ib';
-import { IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET, IB_ROW_UNCERTAIN, IB_SETTLE_RESULT, ibAssumedDetail } from '../../testing/ibAssumed';
+import { IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET, IB_ROW_UNCERTAIN, ibAssumedDetail } from '../../testing/ibAssumed';
 import { ibEarly } from '../../testing/ibEarly';
 import { IB_PENDING_BY_LABEL, IB_PENDING_CLOSED, IB_PENDING_EDITED, IB_PENDING_FUTURE, IB_PENDING_MARKED, IB_PENDING_UNDATED, setIbTab } from '../../testing/ibPending';
 import { ibReviewTab } from '../../testing/ibReviewTab';
@@ -35,11 +35,11 @@ const DAY_NOTHING: IbAssumedDayDto = { ...IB_DAY_QUIET, high: '700000' };
 const UNCERTAIN_MAIN: IbAssumedRowDto = { ...IB_ROW_UNCERTAIN, side: 'buy', type: 'loc', kind: 'main', price: '718000', shares: 3 };
 const DAY_PENDING: IbAssumedDayDto = { date: D09, close: null, high: null, flag: null, open: true, rows: [UNCERTAIN_MAIN, IB_ROW_UNCERTAIN], book: [UNCERTAIN_MAIN, IB_ROW_UNCERTAIN] };
 const LAST: IbLastSettleDto = { id: 12, how: 'manual', days: ['2026-12-06'], fills: 1, at: '2026-12-09T14:35:00.000Z', undoable: true, blockedBy: null };
-const settle = { method: 'POST' as const, url: '/api/ib/runs/5/assumed', status: 200, json: IB_SETTLE_RESULT as unknown };
+const book = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], resent: true, delivered: true } as unknown };
 const versionOf = (day: string) => (tab.tab.view.body as { groups: { day: string; version: string }[] }).groups.find((g) => g.day === day)!.version;
 
 describe('the IB Pending tab on the two-sided view', () => {
-  beforeEach(() => start([settle]));
+  beforeEach(() => start([book]));
   afterEach(stop);
 
   it('the IB Pending tab shows the view under the assume_from line, the not-counted-yet line with Edit and book, the early take-profit line, the settle result and Undo', async () => {
@@ -53,8 +53,8 @@ describe('the IB Pending tab on the two-sided view', () => {
     setIbTab([IB_DAY_FILLED, DAY_PENDING], [], { notCountedYet: D09 });
     await mount(detail, null);
     expect(query('ibPendingPanel')!.getAttribute('data-run-id')).toBe('5');
-    expect(ids(/^(ibAssumedFrom|ibNotCountedYet|ibEarlyPending-.*|ibSettleUndoLine|ibFilledAsAssumed|ibReview)$/)).toEqual([
-      'ibAssumedFrom', 'ibNotCountedYet', 'ibEarlyPending-2026-12-10', 'ibSettleUndoLine', 'ibFilledAsAssumed', 'ibReview',
+    expect(ids(/^(ibAssumedFrom|ibNotCountedYet|ibEarlyPending-.*|ibSettleUndoLine|ibReview)$/)).toEqual([
+      'ibAssumedFrom', 'ibNotCountedYet', 'ibEarlyPending-2026-12-10', 'ibSettleUndoLine', 'ibReview',
     ]);
     expect(text('ibAssumedFrom')).toBe('Unbooked days are assumed from 2026-12-07 on. Earlier days of this cycle are booked by hand.');
     expect(text('ibNotCountedYet')).toContain("The close of 2026-12-09 is not stored yet, so that day's fills are not counted yet.");
@@ -71,27 +71,11 @@ describe('the IB Pending tab on the two-sided view', () => {
     expect(query('ibPendingPanel')!.querySelector('table')).toBeNull();
     expect(query('ibPendingPanel')!.textContent).not.toContain('No day is running on assumed fills.');
 
-    // The settle result shows above the view too.
-    await h.clickId('ibFilledAsAssumed');
-    await h.click('Confirm');
+    // What an "Edit and book" save said of the changed orders shows above the view too.
+    await h.clickId(`ibEditAndBook-${D07}`);
+    await h.submit();
     expect(ids(/^(ibAssumedResult|ibSettleUndoLine|ibReview)$/)).toEqual(['ibAssumedResult', 'ibSettleUndoLine', 'ibReview']);
-    expect(text('ibAssumedResult')).toContain('Booked: 2026-12-07 (2 fills)');
-  });
-
-  it('Filled as assumed stays above the view and settles through the newest unflagged day', async () => {
-    await mount(ibAssumedDetail([IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET]));
-    expect(btn('ibFilledAsAssumed').textContent).toBe('Filled as assumed (2 days)');
-    expect(btn('ibFilledAsAssumed').compareDocumentPosition(query('ibReview')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const before = tab.tab.view.gets;
-    await h.clickId('ibFilledAsAssumed');
-    expect(state.calls).toHaveLength(0);
-    // The days it settled are gone from the view the tab reads again.
-    setIbTab([IB_DAY_NO_CLOSE]);
-    await h.click('Confirm');
-    expect([...state.calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/assumed', body: { through: D09 } }]);
-    expect(tab.tab.view.gets).toBe(before + 1);
-    expect(ids(/^ibReviewGroup-/)).toEqual([`ibReviewGroup-5-${D08}`]);
-    expect(state.changed).toBe(1);
+    expect(text('ibAssumedResult')).toContain('The orders changed and were sent to Telegram.');
   });
 
   it("an assumed group's head shows close, high and the flag text, and Edit and book opens IbAssumedDialog", async () => {

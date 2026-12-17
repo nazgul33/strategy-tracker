@@ -221,12 +221,12 @@ describe('the IB Pending tab: the asks of a press', () => {
 
 describe('the IB Pending tab: its own buttons rest while a press runs', () => {
   const LAST: IbLastSettleDto = { id: 12, how: 'manual', days: ['2026-12-06'], fills: 1, at: '2026-12-09T14:35:00.000Z', undoable: true, blockedBy: null };
-  const OWN = ['ibFilledAsAssumed', `ibEditAndBook-${D07}`, 'ibSettleUndoButton'];
+  const OWN = [`ibEditAndBook-${D07}`, 'ibSettleUndoButton'];
 
   beforeEach(() => start());
   afterEach(stop);
 
-  it('"Filled as assumed", "Edit and book" and Undo are disabled from the press to the end of its re-read, and work again after it', async () => {
+  it('"Edit and book" and Undo are disabled from the press to the end of its re-read, and work again after it', async () => {
     await mount(ibAssumedDetail([IB_DAY_FILLED, IB_DAY_QUIET], { lastSettle: LAST }), [MAIN]);
     for (const id of OWN) expect(btn(id).disabled).toBe(false);
     const hold = holdNext('POST', '/pending/confirm-checked');
@@ -239,25 +239,5 @@ describe('the IB Pending tab: its own buttons rest while a press runs', () => {
     await act(async () => hold.release());
     await settle();
     for (const id of OWN) expect(btn(id).disabled).toBe(false);
-  });
-
-  it('while "Filled as assumed" runs, nothing of the view can be ticked or pressed', async () => {
-    const assumed = { method: 'POST' as const, url: '/api/ib/runs/5/assumed', status: 200, json: { days: [], left: [], fillIds: [], resent: false, delivered: false } };
-    stop();
-    start([assumed]);
-    await mount(ibAssumedDetail([IB_DAY_FILLED]), [MAIN]);
-    const hold = holdNext('POST', '/assumed');
-    await h.clickId('ibFilledAsAssumed');
-    await act(async () => h.button('Confirm').click());
-    await h.flush();
-    expect(box(D07, 'L41').disabled).toBe(true);
-    expect(btn('ibReviewConfirm').disabled).toBe(true);
-    // The view rests a row's links through the fieldset it puts around them.
-    expect(btn('ibPendingReject-41').closest('fieldset')!.disabled).toBe(true);
-    expect(btn(`ibEditAndBook-${D07}`).disabled).toBe(true);
-    await act(async () => hold.release());
-    await settle();
-    expect(box(D07, 'L41').disabled).toBe(false);
-    expect(btn('ibReviewConfirm').disabled).toBe(false);
   });
 });

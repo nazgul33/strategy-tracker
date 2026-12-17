@@ -1,6 +1,6 @@
 // Assumed-day fixtures of an IB run (wire-shaped, like testing/ib.ts whose run they continue). The run sent orders on
 // 2026-12-07, 08 and 09 and none of those days is booked; the order day is 2026-12-10.
-import type { IbAssumedDayDto, IbAssumedRowDto, IbRunDetailDto, IbSettleResultDto } from '../api.ib.types';
+import type { IbAssumedDayDto, IbAssumedRowDto, IbRunDetailDto } from '../api.ib.types';
 import { IB_DETAIL, ibPlan } from './ib';
 
 const row = (over: Partial<IbAssumedRowDto>): IbAssumedRowDto => ({
@@ -84,15 +84,3 @@ export function ibAssumedDetail(days: IbAssumedDayDto[] = IB_ASSUMED_DAYS, over:
     ...over,
   };
 }
-
-/** "Filled as assumed" through 2026-12-09: two days booked, the flagged one left. */
-export const IB_SETTLE_RESULT: IbSettleResultDto = {
-  days: [
-    { date: '2026-12-07', fills: 2 },
-    { date: '2026-12-09', fills: 0 },
-  ],
-  left: [{ date: '2026-12-08', flag: 'no-close' }],
-  fillIds: [31, 32],
-  resent: false,
-  delivered: false,
-};
