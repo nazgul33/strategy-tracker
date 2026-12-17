@@ -750,6 +750,7 @@
   "ibErr.ib-name-taken": "Another run already uses this name. Choose a different name.",
   "ibErr.ib-negative-cash": "This change would leave the cycle with less than $0 in cash. Check the buys that come after it.",
   "ibErr.ib-negative-shares": "This change would leave the run with fewer than 0 shares. Check the sells that come after it.",
+  "ibErr.ib-negative-shares-uncounted": "This change would leave the run with fewer than 0 shares: the buys of the day whose close is not stored yet are not counted. Book that day first with \"Edit and book\" on the Pending tab, or, once its close is stored (from 17:00 New York), settle that day on the Pending tab and try again.",
   "ibErr.ib-no-fill-price": "There is no price to book this order at. Use Edit and book.",
   "ibErr.ib-no-recorded-split": "The price provider reports no split on that day.",
   "ibErr.ib-no-split-hold": "This run is not waiting for an answer about a split.",

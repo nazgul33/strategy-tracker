@@ -10,7 +10,7 @@ const AT_16_30 = () => new Date(`${IB_TODAY}T21:30:00Z`)
 const REPLACE = 'These replace the orders sent earlier today.'
 
 /** A run holding 10 shares since THU, held `split-suspected` since today, with a `morning` row of today whose orders were sent at 04:30. */
-async function heldAndSent(trigger: IbSplitTrigger, now: () => Date = AT_09_40) {
+async function heldAndSent(trigger: IbSplitTrigger, now: () => Date = AT_09_40, ordersJson = '[]') {
   const s = await ibDaySetup({}, { premarket: 'absent' })
   s.f.ib.cycles[0]!.startDate = THU
   await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, THU)
@@ -18,7 +18,7 @@ async function heldAndSent(trigger: IbSplitTrigger, now: () => Date = AT_09_40) 
   await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', 'split-suspected')
   const evidence: IbHoldEvidence = { splitTrigger: trigger, priceBefore: 1_000_000n, priceAfter: 500_000n }
   await s.f.repos.ibHoldRepo.insert({ runId: s.runId, fromDate: IB_TODAY, toDate: null, reason: 'split-suspected', ...evidence })
-  await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1,"provisional":true}', ordersJson: '[]', explainJson: '[]', engineVersion: 5 })
+  await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{"cycleSeq":1,"provisional":true}', ordersJson, explainJson: '[]', engineVersion: 5 })
   const after = makeIbAfterSplit({ repos: s.f.repos, allowedChatIds: ['c1'], send: s.deps.send, lang: 'en', today: () => IB_TODAY, now })
   return { ...s, after }
 }
@@ -35,6 +35,28 @@ describe('a recorded split releases a run held today whose orders were already s
       expect(s.sent).toHaveLength(1)
       expect(s.sent[0]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
       expect(s.sent[0]!.split('\n')).toContain(REPLACE)
+    } finally {
+      restore()
+    }
+  })
+
+  test('a premarket hold whose new orders equal the ones sent still gets them: one resend row, one message without the replace line, and nothing on a second record', async () => {
+    const restore = silence()
+    try {
+      const twin = await heldAndSent('premarket')
+      await twin.after({ ticker: 'TQQQ', effectiveOn: IB_TODAY })
+      const same = twin.f.ib.logs[1]!.ordersJson
+
+      const s = await heldAndSent('premarket', AT_09_40, same)
+      await s.after({ ticker: 'TQQQ', effectiveOn: IB_TODAY })
+      expect(kinds(s)).toEqual(['morning', 'resend'])
+      expect(s.sent).toHaveLength(1)
+      expect(s.sent[0]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
+      expect(s.sent[0]!.split('\n')).not.toContain(REPLACE)
+
+      await s.after({ ticker: 'TQQQ', effectiveOn: IB_TODAY })
+      expect(kinds(s)).toEqual(['morning', 'resend'])
+      expect(s.sent).toHaveLength(1)
     } finally {
       restore()
     }

@@ -84,6 +84,7 @@ export type ApiErrorCode =
   | 'ib-also-end-elsewhere'
   | 'ib-rebook-ends-next-cycle'
   | 'ib-negative-shares'
+  | 'ib-negative-shares-uncounted'
   | 'ib-negative-cash'
   | 'ib-cash-after-buy'
   | 'ib-manual-not-split'

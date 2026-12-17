@@ -73,7 +73,7 @@ const assumedBefore = (a: IbAssumption, day: string): IbAssumption => ({
  * has today. Reads only.
  * A row is judged by the reference it was sent with, as its state holds it: the day's stored reference is not read, because it can be stored
  * after a row was sent on the last close (a row whose state says `provisional-close`, or holds no usable price, is replayed as provisional).
- * The plan of now carries the assumed days it stands on (`assumedBefore`), so that it is complete; they are not compared.
+ * The plan of now carries the assumed days and splits it stands on (`assumedBefore`, and the splits dated on or before the row's day), so that it is complete; they are not compared.
  * The calendar is not read: a row that was blocked by an expected split is read again with the entry its state holds (it is checked as it
  * was, whatever became of the entry since), and any other row with none. A row blocked by a split block is read again with the block its
  * state holds (`loggedSplitBlock`), and any other row with none: the block is not worked out from the splits stored now.
@@ -94,11 +94,13 @@ export function checkLog(row: IbDayLogRow, parts: IbParts): IbLogCheck {
   const ref = loggedRef(logged, parts.run.ticker, row.tradeDate)
   // As `ensureCycle` reads it: an end that rests on an assumption is waiting to be settled, not short of funds.
   const waiting = morning.kind === 'cycle-ended' && endsOnAssumption(parts, cycle, morning.date)
-  const now = planFor(parts, cycle, morning, {
+  const planned = planFor(parts, cycle, morning, {
     run: { ...parts.run, status: 'active' }, storedRef: ref, waiting, waitingClose: waiting ? waitingClose(parts, cycle, morning.date) : null,
     expectedSplit: loggedExpectedSplit(logged), splitBlock: loggedSplitBlock(logged),
     assumed: { days: assumedBefore(assumption(parts, cycle), row.tradeDate), on: row.tradeDate },
   })
+  // A split dated after the row's day is not in that morning's books.
+  const now = { ...planned, assumedSplits: planned.assumedSplits.filter((s) => s.effectiveOn <= row.tradeDate) }
   const nowState = planDto(now)
   const fields = FIELDS.map((field) => ({ field, logged: text(logged, field), now: text(nowState, field) })).filter((f) => f.logged !== f.now)
   const ordersChanged = !sameOrders(JSON.parse(row.ordersJson), now.orders.map(orderDto))

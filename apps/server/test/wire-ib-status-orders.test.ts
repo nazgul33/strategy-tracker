@@ -36,7 +36,7 @@ const ASSUMED_LINE =
   "Today's take-profit (5 @ $11.00) is already assumed filled: the price was reached in the half hour from 10:00 New York (regular session). Place the take-profit below only if that order did not fill."
 const MISFIT_LINE =
   "Today's take-profit price ($11.00) was reached in the half hour from 10:00 New York (regular session), but the run's fills do not hold with that sale, so it is not counted. If it filled, book it on the run's page; place the take-profit below only if that order did not fill."
-const BOOKED_LINE = "Today's take-profit already has a booked fill. Place the take-profit below only for shares that order did not sell."
+const BOOKED_LINE = "Today's take-profit already has booked take-profit fills for 5 shares, all the shares that order was for. Do not place the take-profit below."
 
 function candle(h: Harness, hhmm: string, high: bigint): void {
   const startAt = nyAt(TODAY, hhmm)
@@ -127,6 +127,27 @@ describe('/orders says what today\'s take-profit is', () => {
     await h.repos.ibFillRepo.insert({ runId: id, side: 'sell', shares: 5, price: 110_500n, fee: 0, filledOn: TODAY, source: 'manual', orderKind: 'take-profit', orderPrice: null })
     await h.handlers.onOrders('777')
     expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TODAY}:\n${BUY_LINE}\n${TP_LINE}\n${BOOKED_LINE}`)
+  })
+
+  test('Review Focus 1: two take-profit fills of today add up', async () => {
+    const h = makeCapture({ runs: [], now: MORNING })
+    const id = await seedIb(h)
+    await logRow(h, id, 'morning', [buy, takeProfit], TODAY, at)
+    candle(h, '10:00', 111_000n)
+    const sell = (shares: number) => ({ runId: id, side: 'sell' as const, shares, price: 110_500n, fee: 0, filledOn: TODAY, source: 'manual' as const, orderKind: 'take-profit' as const, orderPrice: null })
+    await h.repos.ibFillRepo.insert(sell(3))
+    await h.repos.ibFillRepo.insert(sell(2))
+    await h.handlers.onOrders('777')
+    expect(h.sent[0]!.text).toBe(`IB run #200001 TQQQ\nOrders for ${TODAY}:\n${BUY_LINE}\n${TP_LINE}\n${BOOKED_LINE}`)
+  })
+
+  test('one take-profit fill of 2 shares leaves the other 3 to place', async () => {
+    const h = makeCapture({ runs: [], now: MORNING })
+    const id = await seedIb(h)
+    await logRow(h, id, 'morning', [buy, takeProfit], TODAY, at)
+    await h.repos.ibFillRepo.insert({ runId: id, side: 'sell', shares: 2, price: 110_500n, fee: 0, filledOn: TODAY, source: 'manual', orderKind: 'take-profit', orderPrice: null })
+    await h.handlers.onOrders('777')
+    expect(h.sent[0]!.text.split('\n').at(-1)).toBe("Today's take-profit already has booked take-profit fills for 2 shares. Place the take-profit below only for the 3 shares that order did not sell.")
   })
 
   test('after 16:00 with a take-profit fill booked today and no candle prints the booked line', async () => {

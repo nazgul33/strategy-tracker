@@ -2,7 +2,7 @@ import { prevTradingDay, type ISODate } from '@st/calendar'
 import { renderIbOrders, renderIbSplitHold } from '@st/telegram/ib'
 import { langOf, t } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
-import { epochSeconds, logRow, ordersViewOf } from '../domain/ib/day-log'
+import { bookedTakeProfitShares, epochSeconds, logRow, ordersViewOf } from '../domain/ib/day-log'
 import { expectedSplitNow } from '../domain/ib/expected-split'
 import type { IbHoldEvidence, IbRunRow } from '../domain/ib/repo-types'
 import { provisionalOnly } from '../domain/ib/delivery'
@@ -116,7 +116,7 @@ async function planRun(deps: DayDeps, listed: IbRunRow, today: ISODate, pass: Pa
     if (plan.blocked !== null) return { outcome: 'skipped' as const, reason: plan.blocked === 'no-close' ? ('no-data' as const) : plan.blocked }
     // One read: the text and the button labels sent after the lock and the send turn are in the language of this read.
     const lang = langOf(deps.digestLang)
-    const chunks = renderIbOrders(ordersViewOf(run, cycle, plan), lang)
+    const chunks = renderIbOrders(ordersViewOf(run, cycle, plan, false, false, bookedTakeProfitShares(parts.fills, plan.date)), lang)
     const logId = await repos.ibDayLogRepo.insert(logRow('morning', run.id, cycle.seq, plan, epochSeconds(deps.now)))
     const logged = await guardPending(repos, logId, async () => {
       await liftDayHold(repos, run.id, today)

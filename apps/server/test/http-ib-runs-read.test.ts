@@ -60,9 +60,42 @@ describe('GET /api/ib/runs/:id', () => {
   test('fillDate is the last trading day whose close has passed', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
+    startCycleOn(s, id, '2026-12-01')
     expect((await s.req('GET', `/api/ib/runs/${id}`)).body).toMatchObject({ today: '2026-12-08', fillDate: '2026-12-07' })
     s.setNow('2026-12-08T22:00:00Z')
     expect((await s.req('GET', `/api/ib/runs/${id}`)).body).toMatchObject({ today: '2026-12-08', fillDate: '2026-12-08' })
+  })
+  test("fillDate is never before the first cycle's start: on a run's first day before the close it is that day", async () => {
+    const s = await ibSetup(TUE_AM)
+    const id = await newIbRun(s)
+    expect((await s.req('GET', `/api/ib/runs/${id}`)).body).toMatchObject({ today: '2026-12-08', fillDate: '2026-12-08' })
+  })
+  describe("fillDate is never before the latest cycle's start, unless that start is after today", () => {
+    /** A cycle from 12-07 sold out on 12-08: the next cycle starts on the morning after the sell-out. */
+    const soldOut = async (nowIso: string) => {
+      const s = await ibSetup(nowIso)
+      const id = await newIbRun(s, { splits: 20 })
+      startCycleOn(s, id, '2026-12-07')
+      await seedIbFill(s, id, 'buy', 9, 110_000n, '2026-12-07')
+      await seedIbFill(s, id, 'sell', 9, 120_000n, '2026-12-08')
+      return { s, id }
+    }
+    test('a second cycle that starts today: before the close the default is that day, not the day before', async () => {
+      const { s, id } = await soldOut('2026-12-09T15:00:00Z')
+      const body = (await s.req('GET', `/api/ib/runs/${id}`)).body
+      expect(body).toMatchObject({ today: '2026-12-09', cycle: { seq: 2, startDate: '2026-12-09' }, fillDate: '2026-12-09' })
+    })
+    test('a second cycle that started yesterday: the default is not before it', async () => {
+      const { s, id } = await soldOut('2026-12-10T15:00:00Z')
+      const body = (await s.req('GET', `/api/ib/runs/${id}`)).body
+      expect(body).toMatchObject({ cycle: { seq: 2, startDate: '2026-12-09' } })
+      expect(body.fillDate >= '2026-12-09').toBe(true)
+    })
+    test('the evening of a sell-out day: the next cycle starts tomorrow and the default is not tomorrow', async () => {
+      const { s, id } = await soldOut('2026-12-08T22:00:00Z')
+      const body = (await s.req('GET', `/api/ib/runs/${id}`)).body
+      expect(body).toMatchObject({ today: '2026-12-08', cycle: { seq: 2, startDate: '2026-12-09' }, fillDate: '2026-12-08' })
+    })
   })
   test('a stored reference price makes the plan final', async () => {
     const s = await ibSetup(TUE_AM)

@@ -26,12 +26,17 @@ function modeLine(v: IbOrdersView, lang: Lang): string {
   const why = v.reverseReason === null ? ''
     : v.reverseReason === 't' && v.reverseAbove !== undefined ? t('ib-why-t-above', lang, { above: v.reverseAbove })
     : t(`ib-why-${v.reverseReason}`, lang)
-  return t('ib-mode-reverse', lang, { day: v.reverseDay, since: v.reverseEnteredOn ?? '?', why })
+  if (v.reverseEnteredOn === null) return t('ib-mode-reverse-nosince', lang, { day: v.reverseDay, why })
+  return t('ib-mode-reverse', lang, { day: v.reverseDay, since: v.reverseEnteredOn, why })
 }
 
-function earlyLine(e: IbOrdersEarly | undefined, lang: Lang): string[] {
+function earlyLine(e: IbOrdersEarly | undefined, orders: readonly IbOrderLine[], lang: Lang): string[] {
   if (e === undefined) return []
-  if (e.why === 'booked') return [t('ib-orders-early-booked', lang)]
+  if (e.why === 'booked') {
+    const sells = orders.find((o) => o.kind === 'take-profit')?.shares
+    if (e.shares === undefined || sells === undefined) return [t('ib-orders-early-booked', lang)]
+    return [e.shares >= sells ? t('ib-orders-early-booked-all', lang, { shares: e.shares }) : t('ib-orders-early-booked-part', lang, { shares: e.shares, left: sells - e.shares })]
+  }
   return [t(`ib-orders-early-${e.why}`, lang, { shares: e.shares, price: px(e.price), time: candleTime(e.at), session: t(`ib-session-${e.session}`, lang) })]
 }
 
@@ -46,7 +51,7 @@ export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
     t('ib-orders-head', lang, { name: v.name, ticker: v.ticker, date: v.date, cycle: v.cycleSeq }),
     ...(v.replacesSent ? [t('ib-orders-replace', lang)] : []),
     ...(v.replacesSent && v.replacesProvisional ? [t('ib-orders-replace-provisional', lang)] : []),
-    ...earlyLine(v.early, lang),
+    ...earlyLine(v.early, v.orders, lang),
     ...assumedSplitLines(v.assumedSplits, lang),
     ...(v.splitMismatches ?? []).map((m) => t('ib-split-ratio-mismatch', lang, {
       date: m.effectiveOn, num: m.ratioNum, den: m.ratioDen, rnum: m.recordedNum, rden: m.recordedDen,
@@ -70,5 +75,5 @@ export function renderIbOrders(v: IbOrdersView, lang: Lang): string[] {
 
 /** `early`: the take-profit of the block's own day the app already counts; its line comes last. */
 export function renderIbOrdersBlock(v: { runId: number; ticker: string; date: string; orders: IbOrderLine[]; early?: IbOrdersEarly }, lang: Lang): string {
-  return [t('ib-run-line', lang, { id: v.runId, ticker: v.ticker }), t('ib-orders-for', lang, { date: v.date }), ...orderLines(v.orders, lang), ...earlyLine(v.early, lang)].join('\n')
+  return [t('ib-run-line', lang, { id: v.runId, ticker: v.ticker }), t('ib-orders-for', lang, { date: v.date }), ...orderLines(v.orders, lang), ...earlyLine(v.early, v.orders, lang)].join('\n')
 }

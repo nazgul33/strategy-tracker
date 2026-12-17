@@ -4,7 +4,7 @@ import { renderIbOrdersBlock, renderIbStatus, type IbOrderLine, type IbOrdersEar
 import type { Lang } from '@st/telegram/i18n'
 import { assumption } from '../domain/ib/assumed'
 import { assumedForPlan } from '../domain/ib/assumed-views'
-import { earlyOf } from '../domain/ib/day-log'
+import { bookedTakeProfitShares, earlyOf } from '../domain/ib/day-log'
 import { withTexts } from '../domain/ib/day-log-read'
 import type { IbLoadRepos } from '../domain/ib/load'
 import type { IbOrderDto } from '../domain/ib/order-wire'
@@ -76,8 +76,7 @@ export function ibOrdersBlocks(repos: IbRepos & IbLoadRepos, lang: Lang, today: 
 async function earlyToday(repos: IbLoadRepos, run: IbRunRow, today: ISODate, orderDate: ISODate): Promise<IbOrdersEarly | undefined> {
   const parts = await openedParts(run, repos, orderDate)
   const cycle = parts.cycles.at(-1)
-  return cycle === undefined ? undefined : earlyOf({
-    date: today, ...assumedForPlan(assumption(parts, cycle), today),
-    takeProfitBooked: parts.fills.some((f) => f.orderKind === 'take-profit' && f.filledOn === today),
-  })
+  if (cycle === undefined) return undefined
+  const booked = bookedTakeProfitShares(parts.fills, today)
+  return earlyOf({ date: today, ...assumedForPlan(assumption(parts, cycle), today), takeProfitBooked: booked > 0 }, booked)
 }

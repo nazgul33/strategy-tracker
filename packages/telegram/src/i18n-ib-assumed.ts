@@ -37,6 +37,7 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
     ko: '  내지 않음  {side} {type} {shares}주 @ {price} ({kind}): 주문가 허용 범위 밖',
   },
   'ib-assumed-booked': { en: '  booked      {kind}: you booked this one yourself', ko: '  기록됨  {kind}: 직접 기록한 체결입니다' },
+  'ib-value-unknown': { en: 'unknown', ko: '알 수 없음' },
   'ib-assumed-flag-misfit': {
     en: '{date}: the books cannot carry what the close implies for that day\'s orders. Nothing is assumed; book that day\'s fills on the run page.',
     ko: '{date}: 종가에 따른 그날 주문의 체결을 장부에 담을 수 없습니다. 아무것도 가정하지 않습니다. 런 페이지에서 그날의 체결을 기록하세요.',

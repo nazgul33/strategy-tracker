@@ -27,6 +27,11 @@ describe('POST /api/ib/runs', () => {
     await newIbRun(s, { ticker: 'SOXL' })
     expect(s.f.ib.runs[0]).toMatchObject({ volatilityPpm: 200_000, takeProfitPpm: 200_000 })
   })
+  test('a ticker sent as " soxl " is stored trimmed and upper-cased, with the SOXL defaults (the defaults are a regression pin)', async () => {
+    const s = await ibSetup(TUE_AM)
+    await newIbRun(s, { ticker: ' soxl ' })
+    expect(s.f.ib.runs[0]).toMatchObject({ ticker: 'SOXL', volatilityPpm: 200_000, takeProfitPpm: 200_000 })
+  })
   test('honours every supplied field', async () => {
     const s = await ibSetup(TUE_AM)
     const body = {

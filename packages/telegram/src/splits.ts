@@ -70,11 +70,26 @@ export function renderSplitRecorded(v: SplitRecordedView, lang: Lang): string {
   if (listed === 0) lines.push(t(v.noneAffected === true ? (v.noneNew === true ? 'split-notice-none-new' : 'split-recorded-none-affected') : 'split-recorded-none', lang))
   if (v.nearOwnerSplit !== null) lines.push(t('split-recorded-near-owner', lang, { date: v.nearOwnerSplit }))
   if (v.notOnCalendar === true) lines.push(t('split-recorded-not-on-calendar', lang))
-  if (v.older?.length) {
-    const list = v.older.map((o) => `${o.effectiveOn} ${t('ratio-split', lang, { num: o.numerator, den: o.denominator })}`).join(', ')
-    lines.push(t('split-recorded-older', lang, { count: v.older.length, list }))
-  }
+  const older = olderLine(v.older, lang)
+  if (older !== null) lines.push(older)
   return lines.join('\n')
+}
+
+/** The notice for a split whose runs could not be listed: the head, `split-recorded-runs-unknown` and the older splits' line when there is one. */
+export function renderSplitRecordedRunsUnknown(
+  v: Pick<SplitRecordedView, 'ticker' | 'effectiveOn' | 'numerator' | 'denominator' | 'replacedOwner' | 'refreshed' | 'amendedFrom' | 'older'>, lang: Lang,
+): string {
+  const lines = [renderSplitRecordedHead(v, lang), t('split-recorded-runs-unknown', lang)]
+  const older = olderLine(v.older, lang)
+  if (older !== null) lines.push(older)
+  return lines.join('\n')
+}
+
+// The line of the splits recorded without a notice in the same group; null when there are none.
+function olderLine(older: SplitRecordedView['older'], lang: Lang): string | null {
+  if (!older?.length) return null
+  const list = older.map((o) => `${o.effectiveOn} ${t('ratio-split', lang, { num: o.numerator, den: o.denominator })}`).join(', ')
+  return t('split-recorded-older', lang, { count: older.length, list })
 }
 
 /** The notice of a fractional move the provider reports no split for (`ib-split-fraction`): the ratio it looks like, its day, both prices and the runs it names. */

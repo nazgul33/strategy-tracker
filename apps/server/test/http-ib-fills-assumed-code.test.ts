@@ -76,4 +76,24 @@ describe('the code of an IB write that the booked entries alone refuse', () => {
     expect(await s.deleteFill(buyId)).toEqual(SETTLE_FIRST)
     expect(s.stored()).toEqual(before)
   })
+
+  it('a sell-out that needs the buys of the day not counted yet answers ib-negative-shares-uncounted', async () => {
+    const s = await assumedHttp()
+    await s.fill('buy', 10, 300_000n, A_START)
+    await s.sent(A_NEXT, [order('buy', 'loc', 'main', 314_000n, 2)])
+    const before = s.stored()
+    expect(await s.addFill(fillBody('sell', 12, '32', A_NEXT, 'quarter'))).toEqual(refused('ib-negative-shares-uncounted'))
+    // A sell dated before that day keeps its own code.
+    expect(await s.addFill(fillBody('sell', 12, '32', A_DAY, 'quarter'))).toEqual(refused('ib-negative-shares'))
+    expect(s.stored()).toEqual(before)
+  })
+
+  it('"Edit and book" on the day not counted yet answers the plain ib-negative-shares: the write itself settles that day', async () => {
+    const s = await assumedHttp()
+    await s.fill('buy', 10, 300_000n, A_START)
+    await s.sent(A_NEXT, [order('buy', 'loc', 'main', 314_000n, 2)])
+    const before = s.stored()
+    expect(await s.settleByHand(A_NEXT, [fillBody('sell', 12, '32', A_NEXT, 'quarter')])).toEqual(refused('ib-negative-shares'))
+    expect(s.stored()).toEqual(before)
+  })
 })

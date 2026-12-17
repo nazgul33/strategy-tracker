@@ -5,7 +5,7 @@ import { withRunLock } from '../run-lock'
 import { takeSendTurn, type SendTurn } from '../send-turns'
 import { assumption } from './assumed'
 import type { IbAssumedDayView } from './assumed-views'
-import { logRow, ordersViewOf } from './day-log'
+import { bookedTakeProfitShares, logRow, ordersViewOf } from './day-log'
 import { dayDelivery } from './delivery'
 import { withTexts } from './day-log-read'
 import type { IbParts } from './load'
@@ -68,6 +68,8 @@ export interface IbResendOpts {
   sendProvisional?: boolean
   /** Only orders that replace provisional ones: a plan whose newest sent row for its day is not a provisional one answers null. */
   afterProvisional?: boolean
+  /** Orders that equal the last sent ones are sent too (the send after a recorded split to a run whose `premarket` hold told the owner to cancel them): the row is logged and sent as any other, and the replace line follows `replacesReached`, so equal orders carry none. */
+  evenIfSame?: boolean
   /**
    * Under the lock: null unless the plan day's newest `MESSAGE_KINDS` row is a `morning` or `resend` row with delivery `none` (`dayDelivery`);
    * then the plan is logged as a `resend` row and sent whether or not it is the same, provisional included; a blocked plan answers null.
@@ -122,7 +124,7 @@ async function logPlan(
   const head = against !== undefined ? against : await deps.repos.ibDayLogRepo.latestForDate(parts.run.id, plan.date, SENT_KINDS)
   // The state is read only for a plan that replaces what was sent.
   const replacesProvisional = replacesSent && !plan.provisional && isProvisionalRow(against !== undefined ? against : await withTexts(deps.repos.ibDayLogRepo, head))
-  const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan, replacesSent, replacesProvisional), lang)
+  const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan, replacesSent, replacesProvisional, bookedTakeProfitShares(parts.fills, plan.date)), lang)
   const sentFromNow = !plan.provisional || (deps.now.today === plan.date && deps.now.time >= MORNING_PASS_AT)
   // The moment of the insert, never earlier than the day's newest sent row: rows of one day ascend in moment with their ids.
   const newest = Math.max(0, ...(parts.sent.find((s) => s.tradeDate === plan.date)?.rows ?? []).map((r) => r.sentAt))
@@ -161,6 +163,7 @@ export function logIbPlan(
  * Like every read of the run it first freezes the next cycle when the last one has ended; a caller that has just written has done that.
  * `onlyReplace`: orders are only ever replaced, never sent first: a plan against which nothing was sent for its day answers null too.
  * `afterProvisional`: null unless the newest sent row of the day is a provisional one.
+ * `evenIfSame`: orders equal to the last sent ones are sent too.
  */
 export function resendIfChanged(
   run: IbRunRow, lang: Lang, deps: IbSendDeps, opts: IbResendOpts = {},
@@ -177,7 +180,7 @@ export function resendIfChanged(
     if (read.plan.blocked !== null || (read.plan.provisional && opts.sendProvisional !== true)) return null
     if (opts.afterProvisional === true && !isProvisionalRow(await withTexts(deps.repos.ibDayLogRepo, await deps.repos.ibDayLogRepo.latestForDate(run.id, read.plan.date, SENT_KINDS)))) return null
     const sent = sentAgainst(read.parts, read.plan)
-    if (sent === 'same' || (sent === 'none' && opts.onlyReplace === true)) return null
+    if ((sent === 'same' && opts.evenIfSame !== true) || (sent === 'none' && opts.onlyReplace === true)) return null
     return { ...(await logPlan(read, replacesReached(read.parts, read.plan), lang, deps)), plan: read.plan }
   })
 }

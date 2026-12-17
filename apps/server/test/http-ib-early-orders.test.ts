@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { t } from '@st/telegram/i18n'
 import type { IbOrderDto } from '../src/domain/ib/order-wire'
 import { A_DAY, A_TICKER, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
@@ -58,7 +59,7 @@ describe('an orders message sent while the day\'s take-profit is assumed or book
     expect(typed.status).toBe(201)
     expect((await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})).body.sent).toBe(true)
     const text = s.f.sent[1]!.text
-    expect(text).toContain("Today's take-profit already has a booked fill. Place the take-profit below only for shares that order did not sell.")
+    expect(text).toContain(t('ib-orders-early-booked-all', 'en', { shares: s.tp.shares }))
     expect(text).not.toContain('already assumed')
   })
 

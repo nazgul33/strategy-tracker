@@ -46,9 +46,10 @@ describe('makeSplitRecorder', () => {
     expect(await s.closes()).toEqual(before)
     expect(s.told).toEqual([])
 
-    // the next request that reports the split records it
+    // the failed try stored a pending row, so the request's own report waits for the hour: a sweep (`retryAll`) records it
     s.provider.fail = false
-    expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
+    expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 0, pending: 1 })
+    expect(await s.record('AAA', [SPLIT], { retryAll: true })).toEqual({ recorded: 1, pending: 0 })
     expect(s.f.priceSplits).toMatchObject([{ ...AS_RECORDED, source: 'provider' }])
     expect(Object.values(await s.closes()).every((c) => c === NEW)).toBe(true)
   })

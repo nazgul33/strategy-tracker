@@ -109,6 +109,12 @@ describe('makeSplitNotice: the head and the summary', () => {
     expect(amended.sent[0]![1]).toBe(`${t('split-amended-head', 'en', { ticker: 'TQQQ', num: 2, den: 1, date: '2026-12-08', oldNum: 3, oldDen: 2 })}\n${RUNS_UNKNOWN}`)
   })
 
+  test('a notice whose runs cannot be listed still ends with the older line', async () => {
+    const s = setup({ failList: 'ib' })
+    await logged(() => s.notice(SPLIT, ctxOf(false, { older: [{ effectiveOn: '2026-10-05', numerator: 3, denominator: 2 }] })))
+    expect(s.sent[0]![1].split('\n')).toEqual([HEAD, RUNS_UNKNOWN, 'Also recorded 1 older split(s) without a notice: 2026-10-05 3-for-2.'])
+  })
+
   test('a renderer that throws is logged as such, not as could not be listed', async () => {
     const spy = spyOn(telegramSplits, 'renderSplitRecorded').mockImplementation(() => { throw new Error('render-broke') })
     try {

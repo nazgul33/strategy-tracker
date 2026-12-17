@@ -6,7 +6,7 @@ export interface IbOrderLine { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limi
  * `at`, an ISO instant, and the shares are assumed sold), `booked` (a fill is booked for it) or `misfit` (its price was reached but the sale
  * does not fit the books, so it is not counted).
  */
-export type IbOrdersEarly = { why: 'assumed' | 'misfit'; shares: number; price: bigint; at: string; session: 'pre' | 'regular' | 'post' } | { why: 'booked' }
+export type IbOrdersEarly = { why: 'assumed' | 'misfit'; shares: number; price: bigint; at: string; session: 'pre' | 'regular' | 'post' } | { why: 'booked'; shares?: number }
 export interface IbOrdersView {
   runId: number; name: string; ticker: string; date: string; provisional: boolean; cycleSeq: number
   kind: 'first-buy' | 'first-half' | 'second-half' | 'reverse'; reverseDay: number; reverseEnteredOn: string | null; reverseReason: 't' | 'price' | null

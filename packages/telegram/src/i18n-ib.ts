@@ -5,6 +5,7 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   'ib-orders-head': { en: '{name}  {ticker} — Infinite Buying orders for {date} (cycle {cycle})', ko: '{name}  {ticker} — 무한매수 {date} 주문 (사이클 {cycle})' },
   'ib-mode': { en: 'Mode: {mode}', ko: '모드: {mode}' },
   'ib-mode-reverse': { en: 'Mode: reverse day {day}, since {since}{why}', ko: '모드: 리버스 {day}일째, {since}부터{why}' },
+  'ib-mode-reverse-nosince': { en: 'Mode: reverse day {day}{why}', ko: '모드: 리버스 {day}일째{why}' },
   'ib-why-t': { en: ', because T went above N − 1', ko: ', T가 N − 1을 넘었기 때문' },
   'ib-why-t-above': { en: ', because T went above {above}', ko: ', T가 {above}을(를) 넘었기 때문' },
   'ib-why-price': { en: ', because the last close fell below average × (1 − accepted volatility range)', ko: ', 직전 종가가 평단가 × (1 − 허용 변동폭) 아래로 내려갔기 때문' },
@@ -25,6 +26,14 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   'ib-orders-early-assumed': {
     en: 'Today\'s take-profit ({shares} @ {price}) is already assumed filled: the price was reached in the half hour from {time} New York ({session}). Place the take-profit below only if that order did not fill.',
     ko: '오늘의 익절({shares}주 @ {price})은 이미 체결된 것으로 가정했습니다: {time}(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 ({session}). 그 주문이 체결되지 않은 경우에만 아래 익절 주문을 내세요.',
+  },
+  'ib-orders-early-booked-part': {
+    en: 'Today\'s take-profit already has booked take-profit fills for {shares} shares. Place the take-profit below only for the {left} shares that order did not sell.',
+    ko: '오늘의 익절은 이미 {shares}주가 체결로 기록되어 있습니다. 아래 익절 주문은 그 주문이 팔지 못한 {left}주에 대해서만 내세요.',
+  },
+  'ib-orders-early-booked-all': {
+    en: 'Today\'s take-profit already has booked take-profit fills for {shares} shares, all the shares that order was for. Do not place the take-profit below.',
+    ko: '오늘의 익절은 이미 {shares}주가 체결로 기록되어 그 주문의 수량을 모두 팔았습니다. 아래 익절 주문은 내지 마세요.',
   },
   'ib-orders-early-booked': {
     en: 'Today\'s take-profit already has a booked fill. Place the take-profit below only for shares that order did not sell.',
@@ -182,11 +191,11 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   },
   'ib-split-merged': {
     en: '{ticker}: the {num}-for-{den} split you entered for {ownerOn} is the provider\'s split of {providerOn}. The answers moved to {providerOn} and your entry was removed.',
-    ko: '{ticker}: {ownerOn}로 직접 입력한 {num}대 {den} 분할은 가격 제공처가 보고한 {providerOn}의 분할과 같습니다. 답을 {providerOn}로 옮기고 직접 입력한 분할은 삭제했습니다.',
+    ko: '{ticker}: {ownerOn}자로 직접 입력한 {num}대 {den} 분할은 가격 제공처가 보고한 {providerOn}의 분할과 같습니다. 답을 {providerOn}자로 옮기고 직접 입력한 분할은 삭제했습니다.',
   },
   'ib-split-merge-ask': {
     en: '{ticker}: the provider reports a {num}-for-{den} split on {providerOn}, and you entered one for {ownerOn}. Both count, and no orders go out for the runs on this ticker, until you decide on a run\'s page whether they are the same split.',
-    ko: '{ticker}: 가격 제공처가 {providerOn}에 {num}대 {den} 분할을 보고했고, {ownerOn}로 직접 입력한 분할도 있습니다. 같은 분할인지 런 페이지에서 정할 때까지 두 분할이 모두 반영되고 이 종목의 런에는 주문이 나가지 않습니다.',
+    ko: '{ticker}: 가격 제공처가 {providerOn}에 {num}대 {den} 분할을 보고했고, {ownerOn}자로 직접 입력한 분할도 있습니다. 같은 분할인지 런 페이지에서 정할 때까지 두 분할이 모두 반영되고 이 종목의 런에는 주문이 나가지 않습니다.',
   },
   'ib-skipped-split-merge': {
     en: '{name}  {ticker} — No orders yet today ({date}): the {num}-for-{den} split you entered for {ownerOn} and the provider\'s of {providerOn} may be the same split, and both count now. Decide on the run\'s page; the orders go out as soon as you do.',

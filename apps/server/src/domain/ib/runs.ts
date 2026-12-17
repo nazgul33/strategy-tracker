@@ -2,6 +2,7 @@ import { nextTradingDay } from '@st/calendar'
 import { DomainError, type ISODate } from '@st/core'
 import { defaultIbSettings, reverseFits, type IbSettings, type IbSplits, type IbTakeProfitType } from '@st/strategies/infinite-buying'
 import { isValidCostPpm } from '../ppm'
+import { normTicker } from '../ticker'
 import type { PriceSplitPendingRepo, RunStatus } from '../repo-types'
 import { RUN_TRANSITIONS } from '../run-transitions'
 import { withRunLock } from '../run-lock'
@@ -114,8 +115,9 @@ export function parseIbCreate(body: any, defaultCostPpm: number, today: ISODate)
   if (!nonEmpty(body?.name) || body.name.length > MAX_NAME) throw new IbBadInput('name')
   if (!nonEmpty(body?.ticker) || body.ticker.length > MAX_TICKER) throw new IbBadInput('ticker')
   if (!isInt32(body?.poolCents)) throw new IbBadInput('poolCents')
-  const { settings, costPpm } = parseIbSettings(body, defaultIbSettings(body.ticker, body.poolCents))
-  return { ...settings, ticker: body.ticker, name: body.name, costPpm: costPpm ?? defaultCostPpm, startDate: today }
+  const ticker = normTicker(body.ticker)
+  const { settings, costPpm } = parseIbSettings(body, defaultIbSettings(ticker, body.poolCents))
+  return { ...settings, ticker, name: body.name, costPpm: costPpm ?? defaultCostPpm, startDate: today }
 }
 
 /** `clock`: the writer's clock, read at the insert of a `resend` row (`logPlan`); absent, the read clock's `now.at` stands. */

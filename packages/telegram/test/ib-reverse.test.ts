@@ -16,6 +16,18 @@ const REVERSE: IbOrdersView = {
 
 const text = (v: IbOrdersView, lang: 'en' | 'ko' = 'en') => renderIbOrders(v, lang).join('\n')
 
+describe('the reverse day line with no entry day', () => {
+  test('a reverse day with no entry day leaves "since" out', () => {
+    const noWhy = text({ ...REVERSE, reverseEnteredOn: null, reverseReason: null })
+    const why = text({ ...REVERSE, reverseEnteredOn: null })
+    const ko = text({ ...REVERSE, reverseEnteredOn: null, reverseReason: null }, 'ko')
+    expect(noWhy.split('\n')).toContain('Mode: reverse day 1')
+    expect(why.split('\n')).toContain('Mode: reverse day 1, because T went above N − 1')
+    expect(ko.split('\n')).toContain('모드: 리버스 1일째')
+    for (const out of [noWhy, why, ko]) expect(out).not.toContain('?')
+  })
+})
+
 describe('the reverse day line with a threshold of its own', () => {
   test('names the threshold when the plan\'s is not N − 1', () => {
     const out = text({ ...REVERSE, reverseAbove: '17.4' })

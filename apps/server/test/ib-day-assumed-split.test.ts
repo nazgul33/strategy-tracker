@@ -188,7 +188,7 @@ describe('the IB 04:30 job: a reported split that cannot be recorded', () => {
   /** The holding run with both closes stored, and a recorder whose refresh of the stored prices fails while `provider.down` is set. */
   async function pending() {
     const s = await holding(REPORTED)
-    const provider = { down: true }
+    const provider = { down: true, later: 0 }
     s.deps.recordSplits = makeSplitRecorder({
       cycleStarts: async () => [],
       fetchBars: async () => {
@@ -197,6 +197,7 @@ describe('the IB 04:30 job: a reported split that cannot be recorded', () => {
       },
       repos: s.f.repos,
       today: s.deps.today,
+      now: () => new Date(Date.now() + provider.later),
     })
     return { s, provider }
   }
@@ -219,10 +220,11 @@ describe('the IB 04:30 job: a reported split that cannot be recorded', () => {
     expect(await closesOf(s)).toEqual([[FRI, 1_000_000n], [IB_PREV, 1_000_000n]])
   })
 
-  test('the next pass records the split and sends the orders on the new basis', async () => {
+  test('the pass an hour later records the split and sends the orders on the new basis', async () => {
     const { s, provider } = await pending()
     await quietly(() => runIbMorning(s.deps, { kind: 'early' }))
     provider.down = false
+    provider.later = 3_600_000 // the pending row waits for its hour
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
     expect(s.f.priceSplits).toMatchObject([{ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1, source: 'provider' }])
     expect(await closesOf(s)).toEqual([[FRI, 500_000n], [IB_PREV, 500_000n]])

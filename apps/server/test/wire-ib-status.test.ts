@@ -40,10 +40,10 @@ function captureErrors() {
 
 describe('IB blocks in /status', () => {
   test('after the MR and VR blocks, which are unchanged', async () => {
-    const plain = makeCapture({ runs: [activeRun(1, 'NVDA')] })
+    const plain = makeCapture({ runs: [activeRun(1, 'NVDA')], now: MORNING })
     await seedVr(plain)
     await plain.handlers.onStatus('777')
-    const h = makeCapture({ runs: [activeRun(1, 'NVDA')] })
+    const h = makeCapture({ runs: [activeRun(1, 'NVDA')], now: MORNING })
     await seedVr(h)
     const id = await seedIb(h)
     await logRow(h, id, 'morning', { kind: 'second-half', reverseDay: 0, t: '5.000' }, [buy])
@@ -53,27 +53,27 @@ describe('IB blocks in /status', () => {
   })
 
   test('with only an IB run it is the IB block, not the no-runs text', async () => {
-    const h = makeCapture({ runs: [] })
+    const h = makeCapture({ runs: [], now: MORNING })
     await seedIb(h)
     await h.handlers.onStatus('777')
     expect(h.sent[0]!.text).toBe(IB_NO_LOG)
   })
 
   test('the newest morning or resend row of today decides the day; other kinds and other days do not', async () => {
-    const h = makeCapture({ runs: [] })
+    const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
     await logRow(h, id, 'morning', { kind: 'first-half', reverseDay: 0, t: '4.000' }, [])
     await logRow(h, id, 'resend', { kind: 'reverse', reverseDay: 3, t: '7.500' }, [])
     await logRow(h, id, 'provisional', { kind: 'first-buy', reverseDay: 0, t: '0.000' }, [])
     await logRow(h, id, 'morning', { kind: 'first-buy', reverseDay: 0, t: '0.000' }, [], '2026-11-09')
-    // Yesterday is settled: with no stored close it would be an open assumed day or not, by the hour this runs (the harness has no clock).
+    // Yesterday is settled, so the day line is all this test reads.
     await h.repos.ibSettledDayRepo.mark(id, '2026-11-09', 'manual')
     await h.handlers.onStatus('777')
     expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 10  Cash: $1900.00\nToday: reverse day 3  T: 7.500')
   })
 
   test('the books are those of the current cycle', async () => {
-    const h = makeCapture({ runs: [] })
+    const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
     await h.repos.ibFillRepo.insert({ runId: id, side: 'sell', shares: 10, price: 110_000n, fee: 0, filledOn: '2026-11-04', source: 'manual', orderKind: null, orderPrice: null })
     await h.repos.ibCycleRepo.open({
@@ -85,7 +85,7 @@ describe('IB blocks in /status', () => {
   })
 
   test('a recorded split that is not answered yet is assumed: the share count is doubled', async () => {
-    const h = makeCapture({ runs: [] })
+    const h = makeCapture({ runs: [], now: MORNING })
     await seedIb(h)
     await h.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-11-09', numerator: 2, denominator: 1 }, [])
     await h.handlers.onStatus('777')
@@ -93,7 +93,7 @@ describe('IB blocks in /status', () => {
   })
 
   test('/status counts the assumed fill', async () => {
-    const h = makeCapture({ runs: [] })
+    const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
     // 11-09: a buy of 3 at $11.11 or less was sent and the day closed at $11.00. Nothing is booked for that day.
     await logRow(h, id, 'morning', { cycleSeq: 1 }, [buy], '2026-11-09')
@@ -117,19 +117,19 @@ describe('IB blocks in /status', () => {
   }
 
   test('/status names the number of open assumed days', async () => {
-    const h = makeCapture({ runs: [] })
+    const h = makeCapture({ runs: [], now: MORNING })
     await threeDays(h, await seedIb(h))
     await h.handlers.onStatus('777')
     // The flagged day and the day with an assumed fill are open; the day with nothing assumed filled is not.
     expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nShares: 13  Cash: $1867.00\nNo orders were logged today.\n2 days wait to be settled on the run page.')
-    const ko = makeCapture({ runs: [], lang: 'ko' })
+    const ko = makeCapture({ runs: [], now: MORNING, lang: 'ko' })
     await threeDays(ko, await seedIb(ko))
     await ko.handlers.onStatus('777')
     expect(ko.sent[0]!.text.split('\n').at(-1)).toBe('런 페이지에서 확정을 기다리는 날이 2일 있습니다.')
   })
 
   test('a run whose only assumed day has nothing assumed filled gets no such line', async () => {
-    const h = makeCapture({ runs: [] })
+    const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
     await logRow(h, id, 'morning', { cycleSeq: 1 }, [buy], '2026-11-09')
     h.repos.priceHistoryRepo.listForTicker = async () => [{ tradeDate: '2026-11-09', close: 120_000n, high: null }]
@@ -138,7 +138,7 @@ describe('IB blocks in /status', () => {
   })
 
   test('active and paused runs are listed in ascending id; a paused one says so', async () => {
-    const h = makeCapture({ runs: [] })
+    const h = makeCapture({ runs: [], now: MORNING })
     const a = await seedIb(h, 'A', 'TQQQ')
     const b = await seedIb(h, 'B', 'SOXL')
     await h.repos.ibRunRepo.updateStatus(a, 'paused', null)
@@ -150,7 +150,7 @@ describe('IB blocks in /status', () => {
   })
 
   test('a run whose block throws is logged and left out; the other strategies and runs are still sent', async () => {
-    const h = makeCapture({ runs: [activeRun(1, 'NVDA')] })
+    const h = makeCapture({ runs: [activeRun(1, 'NVDA')], now: MORNING })
     await seedVr(h)
     const bad = await seedIb(h, 'Bad', 'TQQQ')
     const good = await seedIb(h, 'Good', 'SOXL')
@@ -162,7 +162,7 @@ describe('IB blocks in /status', () => {
     } finally {
       errors.restore()
     }
-    const plain = makeCapture({ runs: [activeRun(1, 'NVDA')] })
+    const plain = makeCapture({ runs: [activeRun(1, 'NVDA')], now: MORNING })
     await seedVr(plain)
     await plain.handlers.onStatus('777')
     expect(h.sent[0]!.text).toBe(plain.sent[0]!.text + `\n\nIB run #${good} SOXL\nShares: 10  Cash: $1900.00\nNo orders were logged today.`)
@@ -173,7 +173,7 @@ describe('IB blocks in /status', () => {
   })
 
   test('Korean', async () => {
-    const h = makeCapture({ runs: [], lang: 'ko' })
+    const h = makeCapture({ runs: [], now: MORNING, lang: 'ko' })
     const id = await seedIb(h)
     await logRow(h, id, 'morning', { kind: 'second-half', reverseDay: 0, t: '5.000' }, [buy])
     await h.handlers.onStatus('777')

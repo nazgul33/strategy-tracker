@@ -107,8 +107,8 @@ describe('fetchClose and reported splits', () => {
     expect(s.f.priceHistory).toEqual([])
   })
 
-  it('the provider fails right after it reported a split: no price is stored, the close is missing, the next request records it', async () => {
-    const provider = { fail: true }
+  it('the provider fails right after it reported a split: no price is stored, the close is missing, the request an hour later records it', async () => {
+    const provider = { fail: true, later: 0 }
     const s = setup([SPLIT])
     await s.f.repos.priceHistoryRepo.upsertMany([
       { ticker: 'AAA', tradeDate: '2026-12-11', close: 2_040_000n },
@@ -123,6 +123,7 @@ describe('fetchClose and reported splits', () => {
       },
       repos: s.f.repos,
       today: () => TODAY,
+      now: () => new Date(Date.now() + provider.later),
     })
     const closes = async () => (await s.f.repos.priceHistoryRepo.listForTicker('AAA')).map((r) => [r.tradeDate, r.close])
 
@@ -133,6 +134,7 @@ describe('fetchClose and reported splits', () => {
     expect(await closes()).toEqual([['2026-12-11', 2_040_000n], ['2026-12-14', 2_020_000n]])
 
     provider.fail = false
+    provider.later = 3_600_000 // the pending row waits for its hour
     expect(await fetchClose(s.deps, 'AAA', TODAY)).toEqual({ close: 1_000_000n, closeDate: PREV })
 
     expect(s.f.priceSplits).toMatchObject([{ ticker: 'AAA', effectiveOn: PREV, numerator: 2, denominator: 1, source: 'provider' }])
