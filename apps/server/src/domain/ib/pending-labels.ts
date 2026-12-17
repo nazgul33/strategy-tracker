@@ -107,6 +107,10 @@ function labelDay(rows: readonly LabelInput[], all: readonly IbMatchedOrder[], b
   for (const row of rows) {
     if (!out.has(row.id) && row.orderPrice === null) take(row, 'differs', (o) => o.order.kind === 'take-profit' && o.order.shares === row.shares)
   }
+  // A row with no order price takes any free order of its side and shares, whatever its outcome or kind, before it can read as booked.
+  for (const row of rows) {
+    if (!out.has(row.id) && row.orderPrice === null) take(row, 'differs', (o) => o.order.shares === row.shares)
+  }
   // A row an answered order would have matched is for a fill that is booked already. An answered order is not used up: it labels every such row.
   const mine = all.filter((o) => answered.has(o))
   for (const row of rows) {
@@ -160,7 +164,9 @@ export function labelUnchecked(
  * price, that price, otherwise its shares; whatever the outcome) is already booked, with that order; any other row is not expected. A day missing
  * from `days` counts as a day with no orders; booked fills change no label on a day with no orders (they still mark its rows: `looseMarks`). Fill prices never matter.
  * After those passes, a row with no order price still unlabelled takes the unused take-profit order of its side with its shares, whatever its
- * outcome (differs): the order is often not assumed filled when the day's high did not reach it. A day not checked yet is `labelUnchecked`.
+ * outcome (differs): the order is often not assumed filled when the day's high did not reach it. Then a row with no order price still unlabelled
+ * takes the first unused order of its side and shares, whatever its outcome or kind (differs); it reads already booked only when no such order is
+ * left. A day not checked yet is `labelUnchecked`.
  */
 export function labelRows(rows: readonly LabelInput[], days: ReadonlyMap<ISODate, IbDayExpected>, booked: readonly IbBookedFill[]): Map<number, IbLabelled> {
   const out = new Map<number, IbLabelled>()

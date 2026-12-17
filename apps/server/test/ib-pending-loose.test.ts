@@ -114,6 +114,22 @@ describe('a booked fill the app cannot tie to one sent order marks the rows of i
     expect(await view(t)).toEqual([[buy, 'not-checked', 319_000n]])
   })
 
+  test('a typed main fill of 24 against the day\'s main order of 12 is a day total: it stays loose before the close', async () => {
+    const t = await bothBuys()
+    await t.sent(A_NEXT, DAY_ORDERS)
+    const buy = await t.pending({ shares: 12, price: 320_000n, orderPrice: 314_000n, filledOn: A_NEXT })
+    await t.fill('buy', 24, 321_000n, A_NEXT, 'main')
+    expect(await view(t)).toEqual([[buy, 'not-checked', 321_000n]])
+  })
+
+  test('a waiting row equal to a typed fill tied to its order is still held back by the current marks before the close', async () => {
+    const t = await bothBuys()
+    await t.sent(A_NEXT, DAY_ORDERS)
+    const buy = await t.pending({ shares: 12, price: 321_000n, orderPrice: 314_000n, filledOn: A_NEXT })
+    await t.fill('buy', 12, 321_000n, A_NEXT, 'main')
+    expect(await view(t)).toEqual([[buy, 'not-checked', 321_000n]])
+  })
+
   test('a take-profit booked at midday does not mark the day\'s other sells (#174.2)', async () => {
     const t = await bothBuys()
     await t.sent(A_NEXT, DAY_ORDERS)

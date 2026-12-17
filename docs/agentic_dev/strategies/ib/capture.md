@@ -74,8 +74,9 @@ Per day (`labelDay`), first the orders that the day's booked fills answer are se
 2. A row with no order price takes an unused filled order of its side and shares, whatever its price or type: `as-expected`.
 3. A row with an order price takes an unused order of its side with that price whatever its outcome, preferring the one with the row's own shares: `differs`.
 4. A row with no order price takes the unused take-profit order of its side with its shares, whatever its outcome: `differs` (a limit order that no stored price of the day reached is counted as not filled).
-5. A row that an answered order would have matched (same side and, for a row with an order price, that price, preferring the order with the row's shares; for a row with none, its shares) is `already-booked`, with that order. An answered order is not used up here: it labels every such row.
-6. Any other row is `not-expected`.
+5. A row with no order price still unlabelled takes the first unused order of its side with its shares, whatever its outcome or kind: `differs`, and it books with that order's kind.
+6. A row that an answered order would have matched (same side and, for a row with an order price, that price, preferring the order with the row's shares; for a row with none, its shares) is `already-booked`, with that order. An answered order is not used up here: it labels every such row.
+7. Any other row is `not-expected`.
 
 The exact passes run over all rows first, so a row that only differs never takes the order another row matches exactly.
 - Code: `apps/server/src/domain/ib/pending-labels.ts` (`labelDay`, `answerOrders`)
@@ -103,7 +104,7 @@ A booked fill of a day that the app cannot tie to one sent order is *loose*, and
 - no unanswered order is left for it; or
 - the order it answers has another share count than the fill.
 
-On a day with sent orders and no stored close, the fills are tied to the day's sent orders, with no outcome, as `labelUnchecked` does; only a day with no sent orders (or whose newest row cannot be read) makes every booked fill loose. `looseMarks` gives every waiting row of that day and side the price of the oldest (lowest id) loose fill of that day and side; `listIbPendingDays` uses it only for a row with no stored mark and no `currentMarks` mark. A screenshot fill (source `capture`) still answers its order, so the labels do not change, but it is never loose itself: it marks nothing. Nothing is stored, and no label changes: a typed 24-share `main` fill still answers the main order, so its row reads `already-booked` and the row of the other order is `as-expected` and marked. So the two rows of a day the owner booked as one total are both shown as possible duplicates and the view holds them back.
+On a day with sent orders and no stored close, the fills are tied to the day's sent orders, with no outcome, as `labelUnchecked` does; only a day with no sent orders (or whose newest row cannot be read) makes every booked fill loose. `looseMarks` gives every waiting row of that day and side the price of the oldest (lowest id) loose fill of that day and side; `listIbPendingDays` uses it only for a row with no stored mark and no `currentMarks` mark. A screenshot fill (source `capture`) still answers its order, so the labels do not change, but it is never loose itself: it marks nothing. Nothing is stored, and no label changes. On a checked day, a typed 24-share `main` fill still answers the main order, so its row reads `already-booked` and the row of the other order is `as-expected` and marked. So the two rows of a day the owner booked as one total are both shown as possible duplicates and the view holds them back.
 - Code: `apps/server/src/domain/ib/pending-labels.ts` (`answerOrders`, `looseMarks`), `apps/server/src/domain/ib/pending-dups.ts` (`shownMarks`)
 - Tests: `apps/server/test/ib-pending-loose.test.ts`, `apps/server/test/ib-pending-confirm-marks.test.ts`
 
