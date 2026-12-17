@@ -65,6 +65,14 @@ A screenshot taken in for an IB run (event `ib-outcome`) is answered in its chat
 - Tests: `apps/server/test/wire-ib-capture-message.test.ts`
 
 ## Known limits
-All in the [candles-in-use followups](../../../superpowers/followups/2026-12-01-ib-candles-in-use-followups.md):
-- The step after a candle run waits for a running morning pass with no upper bound and logs one line when it starts to wait.
-- The `settle-waiting` and `split-fraction` claims are not atomic: the read of the mark, the send and the `put` are separate steps, so two concurrent senders can both send.
+- The reference press and the candle collect route still wait for a running morning pass (`ibMorningIdle`, bounded by a pass); no step after a candle run waits: [the messages followups](../../../superpowers/followups/2026-12-07-ib-messages-followups.md#known-limits).
+
+Telegram is best effort (principle P2 of `docs/superpowers/specs/2026-12-17-ib-queue-cleanup-design.md`): a message can be lost, late, repeated or worded for the common case. Only orders messages record a delivery; the run page's Orders tab says when the day's last orders message reached no chat, and its "Resend to Telegram" sends the day's orders again ([the Orders panel](web.md#the-orders-panel), ["Resend"](morning-resend.md#resend)). No further delivery record, retry or send claim is built: each case below is the owner's to fix from the run page.
+- A lost skipped-day, waiting, paused, final or split message is in the server log only; the Notices feed does not mark an undelivered message, and the cycle view's "resent {time}" does not mark delivery: [the G6 followups](../../../superpowers/followups/2026-12-07-ib-messages-followups.md#known-limits).
+- A swept or timed-out `none` row may have reached the owner, so its replacement carries no replace line, and a `pending` earlier row counts as reached, so a replacement can say it replaces orders that never arrived; a failing `setDelivery` leaves its row `pending` until the next start-up sweep ([day-log.md](day-log.md#known-limits)): the same followups.
+- An undelivered day is sent again only by the passes up to the cutoff, and a replacement of provisional orders is tried once, by the call that stored the price ([reference.md](reference.md#known-limits)); after that the owner presses "Resend": the same followups.
+- A "Resend" in the seconds after 04:30:00, before the pass reaches the run, makes the passes skip that run's checks for the day ([morning.md](morning.md#known-limits)).
+- A crash or a failed undo between the claim of a take-profit mark and the record of its line loses that line ([telegram-take-profit.md](telegram-take-profit.md#known-limits)).
+- The `settle-waiting` and `split-fraction` claims are not atomic: the read of the mark, the send and the `put` are separate steps, so two concurrent senders can both send ([one server, one owner](../../shared/runs-and-locks.md#known-limits)): [the candles-in-use followups](../../../superpowers/followups/2026-12-01-ib-candles-in-use-followups.md).
+- The 15:00 final message does not repeat the provisional-orders reminder: [the G7 followups](../../../superpowers/followups/2026-12-07-ib-assumptions-followups.md#known-limits).
+- The closes' 07:30 and 19:00 lines are not tracked or resent: the 19:00 line needs the 19:00 run, and a manual morning run may say the 07:30 line again ([the closes' limits](../../shared/prices-and-closes.md#known-limits), [the catch-up](../../shared/close-jobs.md#the-morning-catch-up)).
