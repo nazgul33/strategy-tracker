@@ -14,7 +14,10 @@ export interface IbAssumedLineState {
   shares: string;
   price: string;
   fee: string;
-  /** The owner edited the fee field, an emptied field too: it stays as it is (empty is sent as no fee, and the server books the automatic one); until then the fee follows the shares and the price. */
+  /**
+   * The owner edited the fee field, an emptied field too: it stays as it is (empty is sent as no
+   * fee, and the server books the automatic one); until then the fee follows the shares and the price.
+   */
   feeTouched: boolean;
   orderKind: string;
   /** The line is for a limit order: the server counts those before the close fills, and so does the list. */
