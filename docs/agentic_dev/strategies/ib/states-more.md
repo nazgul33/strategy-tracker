@@ -134,7 +134,7 @@ The label is worked out at every read from the day's sent orders as judged, its 
 | `no-orders` | no sent orders, or the newest sent row unreadable | a readable sent row of the day |
 | `as-expected` | matched to an order assumed filled with its shares ([the passes](capture.md#how-a-checked-days-rows-take-its-orders)) | a booked fill answers that order, or a new sent row, candle or close judges the order otherwise |
 | `differs` | matched to an order whatever its outcome ([the passes](capture.md#how-a-checked-days-rows-take-its-orders)) | as for `as-expected` |
-| `already-booked` | an order a booked fill answers would have matched it and, for a row with no order price, no unused order of its side and shares is left | that fill is deleted or no longer answers the order |
+| `already-booked` | an order a booked fill answers would have matched it and, for a row with no order price, no unused order of its side and shares is left | that fill is deleted or no longer answers the order, or an order of its side and shares becomes free |
 | `not-expected` | none of the above | a change of the day's orders, close or booked fills that leaves it an order |
 - Code: `apps/server/src/db/schema-ib.ts` (`ibPendingFills`), `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`), `apps/server/src/domain/ib/pending.ts` (`editIbPending`, `rejectIbPending`), `apps/server/src/domain/ib/confirm-checked.ts` (`ibScreenshotDay`), `apps/server/src/db/repos-ib-pending.ts` (`writeDay`, `reject`), `apps/server/src/domain/ib/pending-labels.ts` (`labelRows`, `IB_PENDING_LABELS`)
 

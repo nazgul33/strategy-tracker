@@ -59,11 +59,11 @@ A typed fill resends nothing; the change it makes to a day whose orders were sen
 1. 404 `not found`: no such record of the run.
 2. 422 `ib-cycle-closed`: the record ended the cycle (this covers the `close` record of an accepted end and the days it booked), or its cycle is not the latest, or the latest cycle has ended.
 3. 409 `ib-settle-not-latest`: not the newest record of its cycle.
-4. 409 `ib-settle-has-later`: a fill or a correction with an id above the record's `fill_high_id` or `correction_high_id`. A typed fill, a confirm, a press, a split answer, an owner's split and a cash correction all count; one deleted again no longer does; an edit or a delete of the settle's own fills never does.
+4. 409 `ib-settle-has-later`: a fill or a correction with an id above the record's `fill_high_id` or `correction_high_id`. A typed fill, a press, a split answer, an owner's split and a cash correction all count; one deleted again no longer does; an edit or a delete of the settle's own fills never does.
 5. The booked entries without the record's fills and marks must pass the books check and the cycle-end check on their own (`checkBooked`, their own codes, no remap to `ib-settle-first`).
 6. 422 `ib-undo-ends-cycle`: the cycle would end or look ended without them (an older fill edited after the settle can rest on the settle's fills).
 
-Steps 5 and 6 are `undoRefusal` (`why` `books`, then `ends-cycle`); the run detail asks the same function for `blockedBy` ([what the run detail says](#what-the-run-detail-says-about-settles)). An Undo never ends a cycle and asks no acceptance. The answer is `{ days, fills, resent, delivered }`. A settle made before migration `0038`, one that ended its cycle, a typed fill and a confirm cannot be undone.
+Steps 5 and 6 are `undoRefusal` (`why` `books`, then `ends-cycle`); the run detail asks the same function for `blockedBy` ([what the run detail says](#what-the-run-detail-says-about-settles)). An Undo never ends a cycle and asks no acceptance. The answer is `{ days, fills, resent, delivered }`. A settle made before migration `0038`, one that ended its cycle, a typed fill and a press cannot be undone.
 - Code: `apps/server/src/domain/ib/settle-undo.ts` (`undoIbSettle`, `hasLaterEntry`, `undoRefusal`), `apps/server/src/db/repos-ib-settle.ts` (`undo`)
 - Tests: `apps/server/test/ib-settle-undo.test.ts`, `apps/server/test/http-ib-settle-undo.test.ts`, `apps/server/test/ib-settle-undo-predict.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md` (decision 11)

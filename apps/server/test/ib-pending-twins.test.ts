@@ -197,3 +197,23 @@ describe('a market order matches a market order (rule 4, owner)', () => {
     expect(g!.lines[0]!.left!.handOnly).toBe('marked')
   })
 })
+
+describe('two identical MOC rows booked in two presses (rule 4)', () => {
+  // With an order of 5 the second row reads already booked against the order its twin's fill answers: it must still not pair with that fill.
+  for (const ordered of [10, 5]) {
+    test(`a MOC order of ${ordered} and two 5-share MOC rows read at 0: the first press books one, the second books the other and clears nothing`, async () => {
+      const t = await reverseSell(order('sell', 'moc', 'reverse-sell', null, ordered))
+      expect(await intake(t, [sold('0.0000'), sold('0.0000')])).toMatchObject({ waiting: 2, dropped: 0 })
+      const [first, second] = (await t.f.repos.ibPendingRepo.listForRun(t.runId, 'pending')).map((r) => r.id)
+      const p = pressTools(t)
+      expect((await p.press({ [A_DAY]: { take: [L(first!)] } })).days[0]).toMatchObject({ status: 'done', booked: 1, cleared: 0 })
+      const booked = t.f.ib.fills.find((f) => f.source === 'capture')!
+      const [g] = await p.groups()
+      expect(lines(g!)).toContainEqual(['new', L(second!), null])
+      expect(lines(g!)).not.toContainEqual(['same', L(second!), R(booked.id)])
+      expect((await p.press({ [A_DAY]: { take: [L(second!)] } })).days[0]).toMatchObject({ status: 'done', booked: 1, cleared: 0 })
+      expect(t.f.ib.fills.filter((f) => f.filledOn === A_DAY).map((f) => [f.source, f.shares])).toEqual([['capture', 5], ['capture', 5]])
+      expect(await p.waiting()).toEqual([])
+    })
+  }
+})

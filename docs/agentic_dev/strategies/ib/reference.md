@@ -27,7 +27,7 @@ Four paths store, each knowing the split state:
 3. "Try fetching the current price" (below).
 4. The send after a recorded split (`makeIbAfterSplit`, through `referencePrice`; `split-expected.md`).
 
-A reading never stores: the run page (`loadIbDetail`) and `orderDayPlan` ("Resend", every send after a settle, a confirm or a gained day) read it through `readForPlan` with `ibRefPriceRepo.get` only. A reading cannot know that a split is pending, and the run that stores the 04:00 candle runs the reference step at its end.
+A reading never stores: the run page (`loadIbDetail`) and `orderDayPlan` ("Resend", every send after a settle, a press or a gained day) read it through `readForPlan` with `ibRefPriceRepo.get` only. A reading cannot know that a split is pending, and the run that stores the 04:00 candle runs the reference step at its end.
 - Code: `apps/server/src/wire/ib-premarket.ts` (`finalizePass`, `referenceAfterCandles`), `apps/server/src/pipeline/price-bars.ts` (`storeReferences`), `apps/server/src/domain/ib/runs.ts` (`readForPlan`, `loadIbDetail`), `apps/server/src/domain/ib/resend.ts` (`orderDayPlan`), `apps/server/src/wire/ib-after-split.ts` (`makeIbAfterSplit`)
 - Tests: `apps/server/test/ib-premarket-candles.test.ts`, `apps/server/test/price-bars-job-reference.test.ts`, `apps/server/test/http-ib-reference-candle.test.ts`, `apps/server/test/ib-after-split-reference.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-reference-price-design.md` (decision 3)

@@ -72,7 +72,7 @@ A booked entry never rests on an early sale (`checkWrite`): a write that holds o
 ## Known limits
 - Partial fills are not modelled, which day gives way is a rule and not a search, and an assumption that moves without changing today's orders is told only by the next orders message: `docs/superpowers/followups/2026-11-30-ib-assumed-fills-followups.md`.
 - A candle's high at the price is taken as a fill, and the window starts with the candle the orders were written in: `docs/superpowers/followups/2026-12-01-ib-candles-in-use-followups.md`.
-- A confirm, a settle or a correction that makes an early sale stop counting is accepted: `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`.
+- A press, a settle or a correction that makes an early sale stop counting is accepted: `docs/superpowers/followups/2026-12-04-ib-fills-vs-assumed-followups.md`.
 - A price reached in the half hour the orders were written, before the owner placed them, counts; and an undelivered row (delivery `none`) opens a candle window as a delivered one does.
 - A rise of 40% or a fall of about 29% or more within a day (`differs`, either way; a real crash or spike) looks like a change of terms to the guard: the day is judged without its candles (`docs/superpowers/followups/2026-12-09-ib-safe-candles-followups.md`).
 - A ticker's first session has no previous close, so a day with no stored close and candles on other terms is used (same followups).

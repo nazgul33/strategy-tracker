@@ -29,7 +29,6 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
     await editIbPending(run, pid, await readBody(c), readDeps())
     return c.body(null, 204)
   }, 'pid'))
-  // The reject takes `{ keepImage }`: `keepImage: true` keeps the screenshot, any other body does not.
   // The press (D19 to D21, D-IB7): `{ groups, accept }` read by `readPressBody` (422 `invalid-body`). A closed run is judged per write, never 409. Each day is written whole or
   // refused whole (the answer is 200 with `days` and `ask`); the orders are sent again once after the last day, and only when a day booked, deleted or settled. An error that
   // is no refusal answers 500, but the days before it may have changed the orders: they are sent again first (`PressAborted` carries what was written). The answer goes
@@ -48,6 +47,7 @@ export function ibPendingRouter(deps: HttpDeps): Hono {
     }
     return c.json(jsonBig({ ...res, ...(wrote(res) ? await resendAfter(run, rd) : NOT_RESENT) }))
   }))
+  // The reject takes `{ keepImage }`: `keepImage: true` keeps the screenshot, any other body does not.
   r.post('/runs/:id/pending/:pid/reject', route(async (c, run, pid) => {
     await rejectIbPending(run, pid, readDeps(), parseKeepImage(await readBody(c)))
     return c.body(null, 204)
