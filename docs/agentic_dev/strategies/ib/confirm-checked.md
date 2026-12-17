@@ -70,3 +70,6 @@ A group with a `settle` (`{ filled }`: the book indexes ticked, `[]` for "Nothin
 - Code: `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`), `apps/server/src/http/routes/ib-entries.ts` (`ibRouteHelpers`, `NOT_RESENT`), `apps/server/src/domain/pending-press.ts` (`readPressBody`, `PressAborted`)
 - Tests: `apps/server/test/http-ib-confirm-checked.test.ts`, `apps/server/test/http-ib-confirm-checked-books.test.ts` (the resend after a booked day, a send that fails, an error after a written day, scoping and the 401)
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D19, D20, D21, D-IB7)
+
+## Known limits
+- A fill written by "Edit and book" before migration 0038, and a fill moved by a rebook, has no `settle_id`, so it reads as owner-typed (`ownerTyped`) and rule 4 does not hold it apart from its look-alike row.
