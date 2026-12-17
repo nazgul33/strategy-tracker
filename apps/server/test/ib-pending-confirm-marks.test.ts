@@ -105,3 +105,42 @@ describe('a day settled by "Filled as assumed" where only the main order was ass
     ])
   })
 })
+
+/** 100 shares booked; 12-07's orders are main 12 and average 12, and its close of $30.00 fills both. */
+async function bothBuys(): Promise<ConfirmSetup> {
+  const t = await confirmSetup()
+  await t.fill('buy', 100, 315_000n, A_START)
+  await t.sent(A_DAY, DAY_ORDERS)
+  await t.close(A_DAY, 300_000n)
+  return t
+}
+
+describe('a fill booked from a screenshot marks nothing later (rule 1)', () => {
+  test('a row booked by the press does not mark an equal waiting row; a typed fill of the same order does', async () => {
+    const t = await bothBuys()
+    const main = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n })
+    const bare = await t.pending({ shares: 12, price: 300_000n }, false)
+    await bookRow(t, main)
+    expect(await view(t)).toEqual([{ id: bare, label: 'as-expected', dupPrice: null, kind: 'average' }])
+
+    const typed = await bothBuys()
+    const bare2 = await typed.pending({ shares: 12, price: 300_000n })
+    await typed.fill('buy', 12, 300_000n, A_DAY, 'main')
+    expect((await view(typed))[0]).toMatchObject({ id: bare2, dupPrice: 300_000n })
+  })
+
+  test('a re-read of a row booked from a screenshot still reads already booked, and its stored mark stays', async () => {
+    const t = await bothBuys()
+    const main = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n })
+    await bookRow(t, main)
+    const reread = await t.pending({ shares: 12, price: 300_500n, orderPrice: 314_000n, dupPrice: 300_000n, captureId: 8 })
+    expect(await view(t)).toEqual([{ id: reread, label: 'already-booked', dupPrice: 300_000n, kind: 'main' }])
+  })
+
+  test('a screenshot fill with no kind is not loose: it marks no row of its day and side', async () => {
+    const t = await bothBuys()
+    const row = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n })
+    await t.f.repos.ibFillRepo.insert({ runId: t.runId, side: 'buy', shares: 24, price: 299_000n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: null, orderPrice: null })
+    expect((await view(t))[0]).toMatchObject({ id: row, dupPrice: null })
+  })
+})

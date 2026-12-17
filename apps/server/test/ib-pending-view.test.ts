@@ -68,7 +68,7 @@ describe('a day with screenshot rows', () => {
     await grown.f.repos.ibFillRepo.insert({
       runId: grown.runId, side: 'buy', shares: 4, price: 310_200n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: 'main', orderPrice: 314_000n,
     })
-    const row = await grown.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
+    const row = await grown.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n, dupPrice: 310_200n })
     const [gg] = await groups(grown, [A_DAY])
     expect(leftOf(gg!, row).tags.filter((x) => x.t === 'grown' || x.t === 'mark')).toEqual([
       { t: 'grown', from: 4 }, { t: 'mark', price: 310_200n, kind: null, on: null, shares: null },
