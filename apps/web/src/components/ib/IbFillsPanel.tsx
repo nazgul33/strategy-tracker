@@ -6,6 +6,7 @@ import type { IbAssumedDayDto, IbCycleDto, IbEarlyDto, IbFillDto, IbOrderDto, Ib
 import { centsUsd, isoDate, priceUsd } from '../../format';
 import { useT } from '../../i18n';
 import { useAsync } from '../hooks';
+import { readPriceUsd } from '../pending/pendingText';
 import { Badge, Button, EmptyNote, Spinner, TableWrap, Td, Th } from '../ui';
 import { VrPanelState } from '../vr/VrPanelState';
 import { IbFillDialog } from './IbFillDialog';
@@ -75,7 +76,9 @@ export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, early, assume
                 <Th className="text-right">{t('ib.colQty')}</Th>
                 <Th className="text-right">{t('fillColPrice')}</Th>
                 <Th className="text-right">{t('fillColFee')}</Th>
+                <Th className="text-right">{t('ib.colOrderPrice')}</Th>
                 <Th>{t('ib.colKind')}</Th>
+                <Th>{t('ib.colPlace')}</Th>
                 <Th className="text-right">{t('fillColActions')}</Th>
               </tr>
             </thead>
@@ -107,7 +110,11 @@ export function IbFillsPanel({ runId, costPpm, fillDate, warnDays, early, assume
                   <Td className={NUM}>{f.shares}</Td>
                   <Td className={NUM}>{priceUsd(f.price)}</Td>
                   <Td className={NUM}>{centsUsd(f.fee)}</Td>
+                  <Td className={NUM}>{f.orderPrice === null ? '' : readPriceUsd(f.orderPrice)}</Td>
                   <Td>{fillKindText(t, f.orderKind)}</Td>
+                  <Td className={f.dayPart === 'close' ? 'whitespace-nowrap text-muted-foreground' : 'whitespace-nowrap'}>
+                    <span data-testid={`ibFillPlace-${f.id}`}>{t(`ib.fillPlace.${f.dayPart}`)}</span>
+                  </Td>
                   <Td className="text-right">
                     <div className="flex justify-end gap-2">
                       <Button data-testid={`ibFillEdit-${f.id}`} onClick={() => { setNotice(null); setDialog({ fill: f }); }}>
