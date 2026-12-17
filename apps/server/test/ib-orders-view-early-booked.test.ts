@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { renderIbOrders } from '@st/telegram/ib'
-import { earlyOf, ordersViewOf } from '../src/domain/ib/day-log'
+import { bookedTakeProfitShares, earlyOf, ordersViewOf } from '../src/domain/ib/day-log'
 import type { IbEarlyView } from '../src/domain/ib/assumed-views'
 import type { IbCycleRow, IbRunRow } from '../src/domain/ib/repo-types'
 import type { IbPlanView } from '../src/domain/ib/view'
@@ -40,5 +40,22 @@ describe('a take-profit fill booked for the plan\'s day gives the booked line wh
     const view = ordersViewOf(run, cycle, plan([], true))
     expect(renderIbOrders(view, 'en').join('\n').split('\n')).toContain(LINE)
     expect(renderIbOrders(view, 'ko').join('\n')).not.toContain('{')
+  })
+
+  it('bookedTakeProfitShares sums the take-profit fills of the day only', () => {
+    const fills = [
+      { orderKind: 'take-profit', filledOn: '2026-12-09', shares: 3 }, { orderKind: 'take-profit', filledOn: '2026-12-09', shares: 2 },
+      { orderKind: 'take-profit', filledOn: '2026-12-08', shares: 7 }, { orderKind: 'quarter', filledOn: '2026-12-09', shares: 4 },
+      { orderKind: null, filledOn: '2026-12-09', shares: 1 },
+    ] as const
+    expect(bookedTakeProfitShares(fills, '2026-12-09')).toBe(5)
+    expect(bookedTakeProfitShares(fills, '2026-12-10')).toBe(0)
+  })
+
+  it('the booked shares ride on the booked entry', () => {
+    expect(earlyOf(plan([], true), 74)).toEqual({ why: 'booked', shares: 74 })
+    expect(earlyOf(plan([], true), 0)).toEqual({ why: 'booked' })
+    expect(earlyOf(plan([], true))).toEqual({ why: 'booked' })
+    expect(ordersViewOf(run, cycle, plan([], true), false, false, 74).early).toEqual({ why: 'booked', shares: 74 })
   })
 })

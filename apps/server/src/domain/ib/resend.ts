@@ -5,7 +5,7 @@ import { withRunLock } from '../run-lock'
 import { takeSendTurn, type SendTurn } from '../send-turns'
 import { assumption } from './assumed'
 import type { IbAssumedDayView } from './assumed-views'
-import { logRow, ordersViewOf } from './day-log'
+import { bookedTakeProfitShares, logRow, ordersViewOf } from './day-log'
 import { dayDelivery } from './delivery'
 import { withTexts } from './day-log-read'
 import type { IbParts } from './load'
@@ -122,7 +122,7 @@ async function logPlan(
   const head = against !== undefined ? against : await deps.repos.ibDayLogRepo.latestForDate(parts.run.id, plan.date, SENT_KINDS)
   // The state is read only for a plan that replaces what was sent.
   const replacesProvisional = replacesSent && !plan.provisional && isProvisionalRow(against !== undefined ? against : await withTexts(deps.repos.ibDayLogRepo, head))
-  const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan, replacesSent, replacesProvisional), lang)
+  const chunks = renderIbOrders(ordersViewOf(parts.run, cycle, plan, replacesSent, replacesProvisional, bookedTakeProfitShares(parts.fills, plan.date)), lang)
   const sentFromNow = !plan.provisional || (deps.now.today === plan.date && deps.now.time >= MORNING_PASS_AT)
   // The moment of the insert, never earlier than the day's newest sent row: rows of one day ascend in moment with their ids.
   const newest = Math.max(0, ...(parts.sent.find((s) => s.tradeDate === plan.date)?.rows ?? []).map((r) => r.sentAt))

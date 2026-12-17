@@ -1,10 +1,11 @@
+import type { ISODate } from '@st/core'
 import { IB_ENGINE_VERSION, tenthsText, type IbExplainStep } from '@st/strategies/infinite-buying'
 import type { IbAssumedDayLine, IbOrdersEarly, IbOrdersView } from '@st/telegram/ib'
 import type { IbAssumedDayView, IbAssumedRowView } from './assumed-views'
 import type { IbParts } from './load'
 import { loggedSeq } from './log-light'
 import { orderDto, type IbOrderDto } from './order-wire'
-import type { IbCycleRow, IbDayLogRow, IbLogKind, IbRunRow, NewIbDayLog } from './repo-types'
+import type { IbCycleRow, IbDayLogRow, IbFillRow, IbLogKind, IbRunRow, NewIbDayLog } from './repo-types'
 import type { IbSplitBlockDto } from './split-block'
 import type { IbAssumedSplitView } from './split-views'
 import { cycleViews, type IbCycleView, type IbLaterSplit, type IbPlanView } from './view'
@@ -116,16 +117,23 @@ export function assumedLinesOf(
   }
 }
 
+/** The shares of the take-profit fills booked dated `day`. */
+export function bookedTakeProfitShares(fills: readonly Pick<IbFillRow, 'orderKind' | 'filledOn' | 'shares'>[], day: ISODate): number {
+  return fills.reduce((sum, f) => (f.orderKind === 'take-profit' && f.filledOn === day ? sum + f.shares : sum), 0)
+}
+
 /**
  * What the message says of the plan's own day's take-profit, when the app has anything to say: `booked` when a take-profit fill is booked for the
  * day (`takeProfitBooked`, whatever `early` holds), else the early entry dated that day: `booked`, or `assumed` or `misfit` with its order, candle
- * and session. A `misfit` entry says its sale is not counted.
+ * and session. A `misfit` entry says its sale is not counted. `bookedShares`: the take-profit shares booked for the day
+ * (`bookedTakeProfitShares`); a `booked` answer carries them when they are above 0.
  */
-export function earlyOf(plan: Pick<IbPlanView, 'early' | 'date' | 'takeProfitBooked'>): IbOrdersEarly | undefined {
-  if (plan.takeProfitBooked === true) return { why: 'booked' }
+export function earlyOf(plan: Pick<IbPlanView, 'early' | 'date' | 'takeProfitBooked'>, bookedShares?: number): IbOrdersEarly | undefined {
+  const booked: IbOrdersEarly = bookedShares !== undefined && bookedShares > 0 ? { why: 'booked', shares: bookedShares } : { why: 'booked' }
+  if (plan.takeProfitBooked === true) return booked
   const e = plan.early.find((x) => x.date === plan.date)
   if (e === undefined) return undefined
-  if (e.why === 'booked') return { why: 'booked' }
+  if (e.why === 'booked') return booked
   if (e.order.price !== null) return { why: e.why, shares: e.order.shares, price: BigInt(e.order.price), at: e.seen.at, session: e.seen.session }
   return undefined
 }
@@ -133,10 +141,11 @@ export function earlyOf(plan: Pick<IbPlanView, 'early' | 'date' | 'takeProfitBoo
 /**
  * What the Telegram message shows. Only for a plan that is not blocked. `replacesSent`: orders went out for that day before, and these replace
  * them; `replacesProvisional`: the ones they replace were provisional (the last close stood in for the pre-market price), and the message says why.
+ * `bookedShares`: the take-profit shares booked for the plan's day (`bookedTakeProfitShares`), handed to `earlyOf`.
  */
-export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView, replacesSent = false, replacesProvisional = false): IbOrdersView {
+export function ordersViewOf(run: IbRunRow, cycle: IbCycleRow, plan: IbPlanView, replacesSent = false, replacesProvisional = false, bookedShares?: number): IbOrdersView {
   const { kind, ref, lastClose } = plan
-  const early = earlyOf(plan)
+  const early = earlyOf(plan, bookedShares)
   if (plan.blocked !== null || ref === null || lastClose === null || kind === 'held' || kind === 'cycle-ended') {
     throw new Error(`ib run ${run.id}: no orders to show for ${plan.date} (${plan.blocked ?? kind})`)
   }

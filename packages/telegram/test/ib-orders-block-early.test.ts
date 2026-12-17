@@ -24,6 +24,10 @@ describe('renderIbOrdersBlock with the take-profit of the day', () => {
     expect(renderIbOrdersBlock({ ...v, early: { why: 'booked' } }, 'ko').split('\n').at(-1)).toBe(t('ib-orders-early-booked', 'ko'))
   })
 
+  test('booked with its shares ends the block with the part line', () => {
+    expect(renderIbOrdersBlock({ ...v, early: { why: 'booked', shares: 3 } }, 'en').split('\n').at(-1)).toBe(t('ib-orders-early-booked-part', 'en', { shares: 3, left: 21 }))
+  })
+
   test('a misfit entry ends the block with the misfit line: English whole, Korean without a placeholder', () => {
     const misfit = { why: 'misfit' as const, shares: 10, price: 521_000n, at: '2026-12-08T15:00:00.000Z', session: 'regular' as const }
     expect(renderIbOrdersBlock({ ...v, early: misfit }, 'en').split('\n').at(-1)).toBe(

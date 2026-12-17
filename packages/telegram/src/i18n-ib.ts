@@ -27,6 +27,14 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     en: 'Today\'s take-profit ({shares} @ {price}) is already assumed filled: the price was reached in the half hour from {time} New York ({session}). Place the take-profit below only if that order did not fill.',
     ko: '오늘의 익절({shares}주 @ {price})은 이미 체결된 것으로 가정했습니다: {time}(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 ({session}). 그 주문이 체결되지 않은 경우에만 아래 익절 주문을 내세요.',
   },
+  'ib-orders-early-booked-part': {
+    en: 'Today\'s take-profit already has booked take-profit fills for {shares} shares. Place the take-profit below only for the {left} shares that order did not sell.',
+    ko: '오늘의 익절은 이미 {shares}주가 체결로 기록되어 있습니다. 아래 익절 주문은 그 주문이 팔지 못한 {left}주에 대해서만 내세요.',
+  },
+  'ib-orders-early-booked-all': {
+    en: 'Today\'s take-profit already has booked take-profit fills for {shares} shares, all the shares that order was for. Do not place the take-profit below.',
+    ko: '오늘의 익절은 이미 {shares}주가 체결로 기록되어 그 주문의 수량을 모두 팔았습니다. 아래 익절 주문은 내지 마세요.',
+  },
   'ib-orders-early-booked': {
     en: 'Today\'s take-profit already has a booked fill. Place the take-profit below only for shares that order did not sell.',
     ko: '오늘의 익절은 이미 체결이 기록되어 있습니다. 아래 익절 주문은 그 주문이 팔지 못한 주식에 대해서만 내세요.',
