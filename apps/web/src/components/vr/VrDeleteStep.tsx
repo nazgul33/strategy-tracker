@@ -9,6 +9,7 @@ export function VrDeleteStep({
   onDelete,
   onBack,
   onClose,
+  dismissible = true,
   children,
 }: {
   message: string;
@@ -16,18 +17,20 @@ export function VrDeleteStep({
   onDelete: () => void;
   onBack: () => void;
   onClose: () => void;
+  /** False while the delete runs: the backdrop, the ✕ and Cancel are off. */
+  dismissible?: boolean;
   children?: ReactNode;
 }) {
   const t = useT();
   return (
-    <Modal title={t('dialog.delete')} onClose={onClose} closeOnEscape={false}>
+    <Modal title={t('dialog.delete')} onClose={onClose} closeOnEscape={false} dismissible={dismissible}>
       <p className="text-sm">{message}</p>
       {children}
       <div className="mt-3 flex items-center gap-3">
         <Button variant="danger" busy={busy} onClick={onDelete}>
           {t('dialog.deleteConfirm')}
         </Button>
-        <Button autoFocus data-autofocus onClick={onBack}>
+        <Button autoFocus data-autofocus disabled={!dismissible} onClick={onBack}>
           {t('cancel')}
         </Button>
       </div>
