@@ -2,7 +2,7 @@
 // waiting-fills banners, summary, today's orders and the Fills / Pending / Corrections / Cycles / Alerts tabs.
 // The Pending tab holds both the days that run on assumed fills and the screenshot fills that wait to be confirmed; its count
 // is the two added, and an upload that took rows in opens it.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import type { RunStatus } from '../api';
@@ -53,6 +53,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const [showSettings, setShowSettings] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const mounted = useMounted();
+  const pendingTabRef = useRef<HTMLButtonElement>(null);
 
   const selectTab = (next: Tab) => {
     setTab(next);
@@ -60,9 +61,12 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
     void reload();
   };
 
-  // The banner's button: an open Pending tab stays as it is, with what it shows.
+  // The banner's button: an open Pending tab stays as it is, with what it shows. Either way the tab button comes to the
+  // middle of the view (clear of the sticky page header) and takes focus.
   const openPending = () => {
     if (tab !== 'pending') selectTab('pending');
+    pendingTabRef.current?.scrollIntoView({ block: 'center' });
+    pendingTabRef.current?.focus({ preventScroll: true });
   };
 
   // The banners stay busy until the run has been read again.
@@ -170,6 +174,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
           <button
             key={item.id}
             type="button"
+            ref={item.id === 'pending' ? pendingTabRef : undefined}
             data-testid={`ibTab-${item.id}`}
             onClick={() => selectTab(item.id)}
             className={`rounded px-3 py-1.5 text-sm font-medium ${
