@@ -102,9 +102,12 @@ export async function ibViewGroups(run: IbRunRow, deps: IbPendingDeps, parts: Ib
   const notCountedYet = latest === undefined ? null : assumption(parts, latest).notCountedYet
   const closedOf = await fillsClosedOf(run, deps, parts)
   const settled = await deps.repos.ibFillRepo.settleWrittenIds(run.id)
-  // A fill of a market kind with no order price is a market order ("market matches market"); a typed one keeps no key, so it still pairs as a typed fill.
+  // A fill of a market kind with no order price is a market order ("market matches market") when its day's newest sent orders hold a MOC order of
+  // its side and kind (the kind is LOC on later reverse days); a typed one keeps no key, so it still pairs as a typed fill.
+  const mocSent = new Set(parts.sent.flatMap((d) => (d.orders ?? []).filter((o) => o.type === 'moc').map((o) => `${d.tradeDate}:${o.side}:${o.kind}`)))
   const fillKey = (f: IbFillRow): string | null =>
-    orderKeyOf(f.orderPrice) === null && f.orderKind !== null && MARKET_KINDS.includes(f.orderKind) && !ownerTyped(f, settled) ? MARKET : orderKeyOf(f.orderPrice)
+    orderKeyOf(f.orderPrice) === null && f.orderKind !== null && MARKET_KINDS.includes(f.orderKind) && !ownerTyped(f, settled)
+      && mocSent.has(`${f.filledOn}:${f.side}:${f.orderKind}`) ? MARKET : orderKeyOf(f.orderPrice)
   const placedAny = [...byDay.values()].some((rs) => rs.some((p) => p.placed))
   const closedOn = placedAny ? await inEndedCycleOf(run, deps, parts) : () => false
   const wanted = [...new Set([...byDay.keys(), ...assumed.keys()])].filter((d) => days === undefined || days.includes(d)).sort()

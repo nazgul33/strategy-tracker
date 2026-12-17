@@ -5,6 +5,7 @@ import { ingestIbCapture } from '../src/domain/ib/capture'
 import { settleAsAssumed, settleByHand } from '../src/domain/ib/settle'
 import type { ViewGroup } from '../src/domain/pending-view'
 import { fakeRepos } from './booking-fakes'
+import type { IbOrder } from '@st/strategies/infinite-buying'
 import { A_DAY, A_START, A_TICKER, order } from './ib-assumed-fixture'
 import { L, pressTools, R } from './ib-confirm-checked-fixture'
 import { bothBuys, confirmSetup, pair, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
@@ -93,12 +94,20 @@ describe('look-alike rows and fills stay apart unless the owner typed the fill (
 
 /** 100 shares booked; 12-07's only order is the MOC reverse sell of 5, and its close of $30.00 fills it. */
 async function mocSell(): Promise<ConfirmSetup> {
+  return reverseSell(order('sell', 'moc', 'reverse-sell', null, 5))
+}
+/** The same day on a later reverse day: its only order is the LOC reverse sell of 5 at `limit`. */
+async function reverseSell(sent: IbOrder): Promise<ConfirmSetup> {
   const t = await confirmSetup()
   await t.fill('buy', 100, 315_000n, A_START)
-  await t.sent(A_DAY, [order('sell', 'moc', 'reverse-sell', null, 5)])
+  await t.sent(A_DAY, [sent])
   await t.close(A_DAY, 300_000n)
   return t
 }
+const locSell = (limit: bigint) => reverseSell(order('sell', 'loc', 'reverse-sell', limit, 5))
+/** "Edit and book" of the day with one reverse-sell fill. */
+const editAndBook = (t: ConfirmSetup, shares: number) =>
+  settleByHand(t.run, A_DAY, { fills: [{ side: 'sell', shares, price: '30.00', orderKind: 'reverse-sell' }] }, t.deps)
 const sold = (orderPrice?: string): RawFill => ({ side: 'sell', ticker: A_TICKER, shares: 5, price: '30.00', date: A_DAY, ...(orderPrice === undefined ? {} : { orderPrice }) })
 const rowOf = async (t: ConfirmSetup) => (await t.f.repos.ibPendingRepo.listForRun(t.runId, 'pending'))[0]!.id
 
@@ -136,5 +145,55 @@ describe('a market order matches a market order (rule 4, owner)', () => {
       const typed = await t.fill('sell', 5, 300_000n, A_DAY, 'reverse-sell')
       expect(lines((await pressTools(t).groups())[0]!)).toEqual([['same', L(row), R(typed)]])
     }
+  })
+
+  test('an "Edit and book" reverse-sell fill on a LOC reverse day is no market order: beside a LOC row with its price read and other shares it pairs differs', async () => {
+    const t = await locSell(301_000n)
+    await intake(t, [sold('30.10')])
+    const row = await rowOf(t)
+    await editAndBook(t, 7)
+    const hand = t.f.ib.fills.find((f) => f.filledOn === A_DAY)!
+    expect([hand.source, hand.orderKind, hand.orderPrice]).toEqual(['manual', 'reverse-sell', null])
+    expect(lines((await pressTools(t).groups())[0]!)).toEqual([['differs', L(row), R(hand.id)]])
+  })
+
+  test('an "Edit and book" reverse-sell fill on a MOC day is a market order: beside a MOC row it pairs same and the press clears the row', async () => {
+    const t = await mocSell()
+    await intake(t, [sold('0.0000')])
+    const row = await rowOf(t)
+    await editAndBook(t, 5)
+    const hand = t.f.ib.fills.find((f) => f.filledOn === A_DAY)!
+    const p = pressTools(t)
+    expect(lines((await p.groups())[0]!)).toEqual([['same', L(row), R(hand.id)]])
+    expect((await p.press({})).days[0]).toMatchObject({ status: 'done', booked: 0, cleared: 1 })
+    expect(t.f.ib.fills.filter((f) => f.filledOn === A_DAY).map((f) => f.id)).toEqual([hand.id])
+  })
+
+  test('a MOC row beside an assumed LOC reverse-sell fill of its look is new and hand only marked; a press books nothing', async () => {
+    const t = await locSell(299_000n)
+    await intake(t, [sold('0.0000')])
+    const row = await rowOf(t)
+    await settleAsAssumed(t.run, A_DAY, t.deps)
+    const loc = t.f.ib.fills.find((f) => f.filledOn === A_DAY)!
+    expect([loc.source, loc.orderKind, loc.orderPrice, loc.shares, loc.price]).toEqual(['assumed', 'reverse-sell', 299_000n, 5, 300_000n])
+    const p = pressTools(t)
+    const [g] = await p.groups()
+    expect(lines(g!)).toEqual([['new', L(row), null], ['booked-only', null, R(loc.id)]])
+    expect(g!.lines[0]!.left!.handOnly).toBe('marked')
+    await p.press({})
+    expect(t.f.ib.fills.filter((f) => f.filledOn === A_DAY).map((f) => f.id)).toEqual([loc.id])
+    expect((await p.waiting()).map((r) => r.id)).toEqual([row])
+  })
+
+  test('a row with no read (an intake with no vision call) is never a market order, whatever its order price said', async () => {
+    const t = await mocSell()
+    await ingestIbCapture(t.run, img(2), [sold('0.0000')], { repos: { ...t.f.repos, captureRepo: fakeRepos().repos.captureRepo }, today: WED })
+    expect(t.f.records.reads).toEqual([])
+    const row = await rowOf(t)
+    await settleAsAssumed(t.run, A_DAY, t.deps)
+    const moc = t.f.ib.fills.find((f) => f.filledOn === A_DAY)!
+    const [g] = await pressTools(t).groups()
+    expect(lines(g!)).toEqual([['new', L(row), null], ['booked-only', null, R(moc.id)]])
+    expect(g!.lines[0]!.left!.handOnly).toBe('marked')
   })
 })
