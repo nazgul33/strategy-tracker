@@ -44,7 +44,7 @@ export function ibAssumedThrough(days: readonly Pick<IbAssumedDayLine, 'date' | 
 }
 
 // An unflagged day has its close, and every order but a market-on-close one has its price.
-const priced = (price: bigint | null): string => (price === null ? '?' : px(price))
+const priced = (price: bigint | null, lang: Lang): string => (price === null ? t('ib-value-unknown', lang) : px(price))
 
 /** No outcome there is reaches this: an outcome added later fails to compile at the call until it is given its place. */
 function unknownOutcome(outcome: never): never {
@@ -65,7 +65,7 @@ function filledLine(r: IbAssumedRowLine, order: Record<string, string | number>,
     const seen = { ...order, time: candleTime(r.seen.at), session: t(`ib-session-${r.seen.session}`, lang) }
     return t(r.place === 'after-close' ? 'ib-assumed-filled-seen-after' : 'ib-assumed-filled-seen', lang, seen)
   }
-  return t(r.price === null ? 'ib-assumed-filled-market' : 'ib-assumed-filled', lang, { ...order, fillPrice: priced(r.fillPrice) })
+  return t(r.price === null ? 'ib-assumed-filled-market' : 'ib-assumed-filled', lang, { ...order, fillPrice: priced(r.fillPrice, lang) })
 }
 
 /**
@@ -73,7 +73,7 @@ function filledLine(r: IbAssumedRowLine, order: Record<string, string | number>,
  * fill, which is only counted.
  */
 function listedRow(r: IbAssumedRowLine, lang: Lang): ListedRow | null {
-  const order = { side: t(`ib-side-${r.side}`, lang), type: t(`ib-type-${r.type}`, lang), shares: r.shares, kind: word('ib-kind', r.kind, lang), price: priced(r.price) }
+  const order = { side: t(`ib-side-${r.side}`, lang), type: t(`ib-type-${r.type}`, lang), shares: r.shares, kind: word('ib-kind', r.kind, lang), price: priced(r.price, lang) }
   switch (r.outcome) {
     case 'filled': return { group: 0, line: filledLine(r, order, lang) }
     case 'uncertain': return { group: 1, line: t('ib-assumed-uncertain', lang, order) }
@@ -100,7 +100,7 @@ function dayLines(d: IbAssumedDayLine, lang: Lang): string[] {
   const notFilled = rows.length - listed.length
   const head = listed.some((r) => r.group === 0) ? 'ib-assumed-day' : 'ib-assumed-day-none'
   const rest = listed.length === 0 || notFilled === 0 ? [] : [notFilled === 1 ? t('ib-assumed-not-filled-one', lang) : t('ib-assumed-not-filled', lang, { n: notFilled })]
-  return [t(head, lang, { date: d.date, close: priced(d.close) }), ...listed.map((r) => r.line), ...rest]
+  return [t(head, lang, { date: d.date, close: priced(d.close, lang) }), ...listed.map((r) => r.line), ...rest]
 }
 
 /** How many assumed days a message explains in full: the newest ones. The log row and the web keep every day. */

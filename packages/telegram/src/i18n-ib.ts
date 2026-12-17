@@ -5,6 +5,7 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   'ib-orders-head': { en: '{name}  {ticker} — Infinite Buying orders for {date} (cycle {cycle})', ko: '{name}  {ticker} — 무한매수 {date} 주문 (사이클 {cycle})' },
   'ib-mode': { en: 'Mode: {mode}', ko: '모드: {mode}' },
   'ib-mode-reverse': { en: 'Mode: reverse day {day}, since {since}{why}', ko: '모드: 리버스 {day}일째, {since}부터{why}' },
+  'ib-mode-reverse-nosince': { en: 'Mode: reverse day {day}{why}', ko: '모드: 리버스 {day}일째{why}' },
   'ib-why-t': { en: ', because T went above N − 1', ko: ', T가 N − 1을 넘었기 때문' },
   'ib-why-t-above': { en: ', because T went above {above}', ko: ', T가 {above}을(를) 넘었기 때문' },
   'ib-why-price': { en: ', because the last close fell below average × (1 − accepted volatility range)', ko: ', 직전 종가가 평단가 × (1 − 허용 변동폭) 아래로 내려갔기 때문' },

@@ -26,7 +26,8 @@ function modeLine(v: IbOrdersView, lang: Lang): string {
   const why = v.reverseReason === null ? ''
     : v.reverseReason === 't' && v.reverseAbove !== undefined ? t('ib-why-t-above', lang, { above: v.reverseAbove })
     : t(`ib-why-${v.reverseReason}`, lang)
-  return t('ib-mode-reverse', lang, { day: v.reverseDay, since: v.reverseEnteredOn ?? '?', why })
+  if (v.reverseEnteredOn === null) return t('ib-mode-reverse-nosince', lang, { day: v.reverseDay, why })
+  return t('ib-mode-reverse', lang, { day: v.reverseDay, since: v.reverseEnteredOn, why })
 }
 
 function earlyLine(e: IbOrdersEarly | undefined, lang: Lang): string[] {

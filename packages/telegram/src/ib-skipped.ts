@@ -12,19 +12,20 @@ export function renderIbSplitHold(v: IbSplitHoldView, lang: Lang): string {
 
 function splitHoldText(v: IbSplitHoldView, lang: Lang): string {
   if (v.trigger === 'premarket') {
-    const line = t('ib-split-premarket', lang, {
-      lastDate: v.prevDate ?? '?', lastClose: v.prevClose === null ? '?' : px(v.prevClose), date: v.lastDate ?? '?', price: v.lastClose === null ? '?' : px(v.lastClose),
-    })
+    const { prevDate, prevClose, lastDate, lastClose } = v
+    const line = prevDate !== null && prevClose !== null && lastDate !== null && lastClose !== null
+      ? [t('ib-split-premarket', lang, { lastDate: prevDate, lastClose: px(prevClose), date: lastDate, price: px(lastClose) })]
+      : []
     const cancel = v.sentAt ? [t('ib-split-sent-cancel', lang, { time: v.sentAt })] : []
-    return [t('ib-split-head-premarket', lang, { name: v.name, ticker: v.ticker }), line, ...cancel, t('ib-split-answer', lang)].join('\n')
+    return [t('ib-split-head-premarket', lang, { name: v.name, ticker: v.ticker }), ...line, ...cancel, t('ib-split-answer', lang)].join('\n')
   }
-  const moved = v.prevClose !== null && v.lastClose !== null
-  const closes = v.prevClose !== null && v.lastClose !== null
-    ? t('ib-split-closes', lang, { prevDate: v.prevDate ?? '?', prevClose: px(v.prevClose), lastDate: v.lastDate ?? '?', lastClose: px(v.lastClose) })
-    : v.prevDate !== null && v.lastDate !== null
-      ? t('ib-split-nobars', lang, { prevDate: v.prevDate, lastDate: v.lastDate })
-      : t('ib-split-nobars-nodates', lang)
-  return [t(moved ? 'ib-split-head' : 'ib-split-head-nobars', lang, { name: v.name, ticker: v.ticker }), closes, t('ib-split-answer', lang)].join('\n')
+  const { prevDate, prevClose, lastDate, lastClose } = v
+  const moved = prevClose !== null && lastClose !== null
+  // Both closes with a day missing: the closes line is left out, and the text does not say that no bars were found.
+  const closes: string[] = moved
+    ? prevDate !== null && lastDate !== null ? [t('ib-split-closes', lang, { prevDate, prevClose: px(prevClose), lastDate, lastClose: px(lastClose) })] : []
+    : [prevDate !== null && lastDate !== null ? t('ib-split-nobars', lang, { prevDate, lastDate }) : t('ib-split-nobars-nodates', lang)]
+  return [t(moved ? 'ib-split-head' : 'ib-split-head-nobars', lang, { name: v.name, ticker: v.ticker }), ...closes, t('ib-split-answer', lang)].join('\n')
 }
 
 export type IbSkipReason = 'no-data' | 'no-funds' | 'unsettled' | 'split-pending' | 'split-expected' | 'split-merge' | 'split-books'
