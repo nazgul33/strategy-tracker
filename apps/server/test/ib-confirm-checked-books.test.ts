@@ -1,22 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import { isEditedRead } from '../src/domain/vision-records'
 import { rejectIbPending } from '../src/domain/ib/pending'
-import { A_DAY, A_NEXT, A_START, DAY_ORDERS } from './ib-assumed-fixture'
+import { A_DAY, A_NEXT } from './ib-assumed-fixture'
 import { bookRow, L, pressTools } from './ib-confirm-checked-fixture'
-import { confirmSetup, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { bothBuys, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 /** The decisions written so far, oldest first. */
 const reviews = (t: ConfirmSetup) => [...t.f.records.decisions].sort((a, b) => a.id - b.id)
 const readOf = (t: ConfirmSetup, pendingId: number) => t.f.records.reads.find((r) => r.pendingStrategy === 'ib' && r.pendingId === pendingId)!
-
-/** 100 shares booked; 12-07's close of $30.00 fills the main and the average buy of 12, so both rows of a screenshot are as expected. */
-async function bothBuys(): Promise<ConfirmSetup> {
-  const t = await confirmSetup()
-  await t.fill('buy', 100, 315_000n, A_START)
-  await t.sent(A_DAY, DAY_ORDERS)
-  await t.close(A_DAY, 300_000n)
-  return t
-}
 
 describe('the decisions and the screenshot of a press day', () => {
   test('a decision is written for each row booked, and the image goes after them when nothing else keeps it', async () => {

@@ -73,7 +73,8 @@ export interface ViewGroup {
 
 export interface ViewAnswer { today: string; groups: ViewGroup[] }
 export interface MrViewAnswer { today: string; runs: { runId: number; name: string; ticker: string; status: string; groups: ViewGroup[] }[] }
-export interface ViewItem { view: ViewSide; orderKey: string | null; link: string | null }
+/** `apart`: right keys this left item never pairs with (the IB view's rule 4; MR and VR leave it out). */
+export interface ViewItem { view: ViewSide; orderKey: string | null; link: string | null; apart?: readonly string[] }
 
 /** A typed fill for the explanation of a mark (decision 14): typed by hand, with no order price. A fill a screenshot booked never explains a mark. */
 export const isTypedFill = (f: ViewSide): boolean => f.source === 'typed' && f.orderPrice === null
@@ -133,7 +134,7 @@ export function linesOf(
   explains?: (mark: MarkTag, right: readonly ViewSide[], row: ViewSide) => boolean,
 ): { lines: ViewLine[]; why: PairWhy[] } {
   const pairItem = (it: ViewItem): PairItem => ({
-    key: it.view.key, price: it.view.price!, shares: it.view.shares, fee: it.view.fee, orderKey: it.orderKey, link: it.link,
+    key: it.view.key, price: it.view.price!, shares: it.view.shares, fee: it.view.fee, orderKey: it.orderKey, link: it.link, apart: it.apart,
   })
   const priced = (items: readonly ViewItem[]) => items.filter((i) => i.view.price !== null)
   const result = pairGroup(side, priced(left).map(pairItem), priced(right).map(pairItem))

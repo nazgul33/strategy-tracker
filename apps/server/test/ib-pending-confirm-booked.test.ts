@@ -1,21 +1,12 @@
 import { describe, test, expect } from 'bun:test'
 import { listIbPending } from '../src/domain/ib/pending'
 import { settleAsAssumed } from '../src/domain/ib/settle'
-import { A_DAY, A_START, DAY_ORDERS } from './ib-assumed-fixture'
+import { A_DAY } from './ib-assumed-fixture'
 import { bookRow, pressTools } from './ib-confirm-checked-fixture'
-import { confirmSetup, threeDays, books, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { bothBuys, threeDays, books, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 const labels = async (t: ConfirmSetup) => (await listIbPending(t.run, t.deps)).map((r) => [r.id, r.label])
 const captured = async (t: ConfirmSetup) => (await t.f.repos.ibFillRepo.listForRun(t.runId)).filter((f) => f.source === 'capture')
-
-/** 100 shares held; 12-07's close of $30.00 fills both buys of 12: the main one (LOC @ 31.40) and the average one (LOC @ 30.55). */
-async function bothBuys(): Promise<ConfirmSetup> {
-  const t = await confirmSetup()
-  await t.fill('buy', 100, 315_000n, A_START)
-  await t.sent(A_DAY, DAY_ORDERS)
-  await t.close(A_DAY, 300_000n)
-  return t
-}
 
 describe('two rows for the buys of one day: each order is taken once', () => {
   test('two rows booked one press at a time do the same', async () => {

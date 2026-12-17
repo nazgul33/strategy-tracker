@@ -89,5 +89,4 @@ The rows are shown on the run's Pending tab in [the pending review](../../shared
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "The Pending tab")
 
 ## Known limits
-- Two equal fills with no order price, confirmed one at a time: the second shows as a possible duplicate: `docs/superpowers/followups/2026-11-30-ib-screenshot-intake-followups.md`.
 - A fill dated after today is never "as expected", so the view greys it (`after-today`): `docs/superpowers/followups/2026-11-30-ib-screenshot-intake-followups.md`.

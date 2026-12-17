@@ -9,6 +9,8 @@ export interface PairItem {
   fee: number | null
   orderKey: string | null
   link: string | null
+  /** Right keys this left item never pairs with, in any step. */
+  apart?: readonly string[]
 }
 
 /** shares [booked, screenshot]; fill = left.price - right.price; fee [booked, screenshot] when the row has a fee and it differs (an `update` only), or when the row has none and the fill has one (`[fee, null]`: a replace resets the fill's fee to the automatic fee); apart = |left.price - right.price| (differs only). */
@@ -107,6 +109,7 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
     drawn.push({ l, r, kind })
   }
 
+  const held = (a: PairItem, b: PairItem): boolean => a.apart?.includes(b.key) === true
   const identical = (a: PairItem, b: PairItem): boolean =>
     a.shares === b.shares && a.price === b.price && (a.fee === null || a.fee === b.fee)
 
@@ -117,7 +120,7 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
   lefts.forEach((a, l) => {
     if (!linked(a)) return
     const r = rights.findIndex((b) => b.key === a.link)
-    if (r < 0 || !rightFree[r]) return
+    if (r < 0 || !rightFree[r] || held(a, rights[r]!)) return
     if (crossing(l, r) !== null) {
       crossed.push(a.key)
       return
@@ -133,7 +136,7 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
       if (!leftFree[l] || linked(a)) return
       for (let r = 0; r < rights.length; r++) {
         const b = rights[r]!
-        if (!rightFree[r] || !identical(a, b) || !accept(a, b) || crossing(l, r) !== null) continue
+        if (!rightFree[r] || held(a, b) || !identical(a, b) || !accept(a, b) || crossing(l, r) !== null) continue
         draw(l, r, 'same')
         return
       }
@@ -150,7 +153,7 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
     if (!leftFree[l] || linked(a) || a.orderKey === null) return
     const candidates: number[] = []
     rights.forEach((b, r) => {
-      if (rightFree[r] && b.orderKey === a.orderKey) candidates.push(r)
+      if (rightFree[r] && b.orderKey === a.orderKey && !held(a, b)) candidates.push(r)
     })
     if (candidates.length === 0) return
     const pick = candidates.find((r) => crossing(l, r) === null)
@@ -167,7 +170,7 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
   lefts.forEach((a, l) => {
     if (!leftFree[l] || linked(a)) return
     rights.forEach((b, r) => {
-      if (rightFree[r] && (a.orderKey === null || b.orderKey === null)) candidates.push({ l, r, apart: absBig(a.price - b.price), shareGap: Math.abs(a.shares - b.shares) })
+      if (rightFree[r] && !held(a, b) && (a.orderKey === null || b.orderKey === null)) candidates.push({ l, r, apart: absBig(a.price - b.price), shareGap: Math.abs(a.shares - b.shares) })
     })
   })
   candidates.sort((x, y) => cmpBig(x.apart, y.apart) || x.shareGap - y.shareGap || x.l - y.l || x.r - y.r)

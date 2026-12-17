@@ -2,9 +2,10 @@ import { DomainError } from '@st/core'
 import { ibBooks } from '@st/strategies/infinite-buying'
 import { listIbPending, type IbPendingDeps, type IbSeen } from '../src/domain/ib/pending'
 import type { IbPendingLabel } from '../src/domain/ib/pending-labels'
+import type { ViewLine } from '../src/domain/pending-view'
 import type { IbRunRow, NewIbPending } from '../src/domain/ib/repo-types'
 import { sliceOf } from '../src/domain/ib/slice'
-import { A_DAY, A_NEXT, DAY_ORDERS, assumedOf, assumedSetup, latestCycle } from './ib-assumed-fixture'
+import { A_DAY, A_NEXT, A_START, DAY_ORDERS, assumedOf, assumedSetup, latestCycle } from './ib-assumed-fixture'
 import { nyNow } from './ny-now-fixture'
 
 /** Wednesday 2026-12-09, 10:00 New York: the order day, so 12-07 and 12-08 can be assumed days and a fill can be dated 12-09. */
@@ -68,6 +69,18 @@ export async function threeDays(): Promise<ConfirmSetup> {
   await t.close(A_NEXT, 320_000n)
   return t
 }
+
+/** 100 shares booked; 12-07's orders are main 12 and average 12, and its close of $30.00 fills both. */
+export async function bothBuys(): Promise<ConfirmSetup> {
+  const t = await confirmSetup()
+  await t.fill('buy', 100, 315_000n, A_START)
+  await t.sent(A_DAY, DAY_ORDERS)
+  await t.close(A_DAY, 300_000n)
+  return t
+}
+
+/** A view line as its kind and the keys of its two boxes. */
+export const pair = (l: ViewLine) => [l.kind, l.left?.key ?? null, l.right?.key ?? null]
 
 /** The books the readers show on `WED`: the booked fills plus the assumed fills that count. */
 export async function books(t: ConfirmSetup) {

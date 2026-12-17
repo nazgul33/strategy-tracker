@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { ViewGroup, ViewLine } from '../src/domain/pending-view'
+import type { ViewGroup } from '../src/domain/pending-view'
 import { assumedDayOf, assumedHead, assumedItems } from '../src/domain/ib/pending-view-assumed'
 import type { IbAssumedDay, IbAssumedDayRow as AssumedBookRow } from '../src/domain/ib/assumed'
 import { ibPendingView, ibViewGroups } from '../src/domain/ib/pending-view'
@@ -8,11 +8,10 @@ import { openedParts } from '../src/domain/ib/read-open'
 import { createRun } from './http-fakes'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
-import { confirmSetup, threeDays, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { confirmSetup, pair, threeDays, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 const groups = async (t: ConfirmSetup, days?: readonly string[]): Promise<ViewGroup[]> =>
   ibViewGroups(t.run, t.deps, await t.partsAt(WED), days)
-const pair = (l: ViewLine) => [l.kind, l.left?.key ?? null, l.right?.key ?? null]
 const leftOf = (g: ViewGroup, id: number) => g.lines.find((l) => l.left?.key === `L${id}`)!.left!
 const rightOf = (g: ViewGroup, id: number) => g.lines.find((l) => l.right?.key === `R${id}`)!.right!
 

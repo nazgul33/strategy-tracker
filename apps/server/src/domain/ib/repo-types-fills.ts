@@ -45,6 +45,8 @@ export interface IbFillRepo {
   deleteById(runId: number, id: number, closing?: IbClosing): Promise<void>
   /** One transaction (`IbRebook`): nothing of it stays when any step fails. Only the run's own fills are deleted. */
   rebook(runId: number, plan: IbRebook): Promise<IbRebookResult>
+  /** The ids of the run's fills that a settle or closing record wrote (`settle_id` set): "Edit and book", the press's settle of an assumed day, "Filled as assumed", an accepted end. */
+  settleWrittenIds(runId: number): Promise<Set<number>>
 }
 
 export interface IbCorrectionRow {

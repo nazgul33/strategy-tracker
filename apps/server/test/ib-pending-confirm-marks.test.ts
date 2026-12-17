@@ -3,7 +3,7 @@ import { listIbPending } from '../src/domain/ib/pending'
 import { settleAsAssumed } from '../src/domain/ib/settle'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { bookRow, L, pressTools } from './ib-confirm-checked-fixture'
-import { confirmSetup, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { bothBuys, confirmSetup, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 const view = async (t: ConfirmSetup) => (await listIbPending(t.run, t.deps)).map((r) => ({ id: r.id, label: r.label, dupPrice: r.dupPrice, kind: r.order?.kind ?? null }))
 const status = async (t: ConfirmSetup, id: number) => (await t.f.repos.ibPendingRepo.get(t.runId, id))!.status
@@ -105,15 +105,6 @@ describe('a day settled by "Filled as assumed" where only the main order was ass
     ])
   })
 })
-
-/** 100 shares booked; 12-07's orders are main 12 and average 12, and its close of $30.00 fills both. */
-async function bothBuys(): Promise<ConfirmSetup> {
-  const t = await confirmSetup()
-  await t.fill('buy', 100, 315_000n, A_START)
-  await t.sent(A_DAY, DAY_ORDERS)
-  await t.close(A_DAY, 300_000n)
-  return t
-}
 
 describe('a fill booked from a screenshot marks nothing later (rule 1)', () => {
   test('a row booked by the press does not mark an equal waiting row; a typed fill of the same order does', async () => {

@@ -40,10 +40,10 @@ It is refused as [an end that a day blocks](writes-ends.md#an-end-that-a-day-blo
 - Spec: `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md` (decisions 15 and 16)
 
 ## The settle record
-Every settle writes a record in `ib_settles` in its transaction (`ibSettledDayRepo.settle(runId, { cycleId, how, endedCycle }, days, fills, deleteIds?)`, the deletes of `deleteIds` first): `how` `assumed` ("Filled as assumed") or `manual` ("Edit and book"), `ended_cycle`, and the run's greatest fill and correction ids right after the settle's own fills, `fill_high_id` and `correction_high_id`. The fills (`ib_fills.settle_id`) and the marks (`ib_settled_days.settle_id`) carry its id. A settle that books nothing, marks nothing, deletes nothing and does not end the cycle writes no record; a record that ends the cycle is written even then, because it is what locks the cycle. A mark that is already there is kept as it is.
+Every settle writes a record in `ib_settles` in its transaction (`ibSettledDayRepo.settle(runId, { cycleId, how, endedCycle }, days, fills, deleteIds?)`, the deletes of `deleteIds` first): `how` `assumed` ("Filled as assumed") or `manual` ("Edit and book"), `ended_cycle`, and the run's greatest fill and correction ids right after the settle's own fills, `fill_high_id` and `correction_high_id`. The fills (`ib_fills.settle_id`) and the marks (`ib_settled_days.settle_id`) carry its id; `ibFillRepo.settleWrittenIds` lists the fills a record wrote (the view tells an "Edit and book" fill from a typed one by it). A settle that books nothing, marks nothing, deletes nothing and does not end the cycle writes no record; a record that ends the cycle is written even then, because it is what locks the cycle. A mark that is already there is kept as it is.
 
 Any other write that ends a cycle writes a record with `how` `close` ([IbClosing](writes-ends.md#ibclosing-an-accepted-end-in-the-writes-transaction)). Marks are written only by the two settles and by an accepted cycle end (`assumed`, for the days it books), and only the Undo of a settle removes them.
-- Code: `apps/server/src/db/repos-ib-settle.ts` (`writeSettle`, `writeClosing`, `getIbSettleRepos`)
+- Code: `apps/server/src/db/repos-ib-settle.ts` (`writeSettle`, `writeClosing`, `getIbSettleRepos`), `apps/server/src/db/repos-ib.ts` (`settleWrittenIds`)
 - Tests: `apps/server/test/db-ib-settle.test.ts`, `apps/server/test/db-ib-settled.test.ts`, `apps/server/test/ib-fakes-settle.test.ts`, `apps/server/test/migration-sql-ib-settles.test.ts`
 
 ## Orders sent after a settle

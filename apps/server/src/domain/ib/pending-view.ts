@@ -1,6 +1,6 @@
 import type { ISODate } from '@st/core'
 import {
-  groupVersion, isTypedFill, linesOf, shotOrdinals, undatedDayOf, type MarkTag, type ViewAnswer, type ViewGroup, type ViewItem, type ViewLine, type ViewSide, type ViewTag,
+  groupVersion, linesOf, shotOrdinals, undatedDayOf, type MarkTag, type ViewAnswer, type ViewGroup, type ViewItem, type ViewLine, type ViewSide, type ViewTag,
 } from '../pending-view'
 import { assumption } from './assumed'
 import { latestEnded } from './entry'
@@ -54,12 +54,21 @@ const rightItem = (f: IbFillRow, closed: boolean): ViewItem => ({
   link: null,
 })
 
+/** Decision 14's typed fill: one the owner typed, with source manual, no order price and no settle record (an "Edit and book" fill is not one). */
+const ownerTyped = (f: IbFillRow, settled: ReadonlySet<number>): boolean => f.source === 'manual' && orderKeyOf(f.orderPrice) === null && !settled.has(f.id)
+
+/** What two boxes are compared by: a waiting row or a fill, as stored or as the view shows it. */
+type Look = Pick<ViewSide, 'side' | 'shares' | 'price' | 'fee'>
+/** Rule 4: the same side, shares and price, and the same fee where the row read one. */
+const looksAlike = (row: Look, f: Look): boolean =>
+  row.side === f.side && row.shares === f.shares && row.price === f.price && (row.fee === null || row.fee === f.fee)
+
 /**
- * Decision 14: an IB mark carries only a price; it is explained when a typed fill (no order price) of the group's day and side is booked at that price with the row's own shares.
- * (The shares are the one narrowing of the decision: a day the owner booked as one total, with more shares than either row, keeps its rows hand only.)
+ * Decision 14 narrowed by rule 4: a mark is explained by a typed fill (`typed`: its R keys) at the mark's price with the row's shares, when that fill does not look like the row.
+ * (The shares are the decision's other narrowing: a day the owner booked as one total, with more shares than either row, keeps its rows hand only.)
  */
-const explainsIbMark = (mark: MarkTag, fills: readonly ViewSide[], row: ViewSide): boolean =>
-  fills.some((f) => isTypedFill(f) && f.price === mark.price && f.shares === row.shares)
+const explainsIbMark = (typed: ReadonlySet<string>) => (mark: MarkTag, fills: readonly ViewSide[], row: ViewSide): boolean =>
+  fills.some((f) => typed.has(f.key) && f.price === mark.price && f.shares === row.shares && !looksAlike(row, f))
 
 /** Whether a booked fill is in an ended cycle: a cycle that is not the latest, or the latest once it has ended. */
 async function fillsClosedOf(run: IbRunRow, deps: IbPendingDeps, parts: IbParts): Promise<(f: IbFillRow) => boolean> {
@@ -89,6 +98,7 @@ export async function ibViewGroups(run: IbRunRow, deps: IbPendingDeps, parts: Ib
   const latest = parts.cycles.at(-1)
   const notCountedYet = latest === undefined ? null : assumption(parts, latest).notCountedYet
   const closedOf = await fillsClosedOf(run, deps, parts)
+  const settled = await deps.repos.ibFillRepo.settleWrittenIds(run.id)
   const placedAny = [...byDay.values()].some((rs) => rs.some((p) => p.placed))
   const closedOn = placedAny ? await inEndedCycleOf(run, deps, parts) : () => false
   const wanted = [...new Set([...byDay.keys(), ...assumed.keys()])].filter((d) => days === undefined || days.includes(d)).sort()
@@ -98,14 +108,21 @@ export async function ibViewGroups(run: IbRunRow, deps: IbPendingDeps, parts: Ib
     const mine = byDay.get(day) ?? []
     const assumedDay = assumed.get(day) ?? null
     const fills = parts.fills.filter((f) => f.filledOn === day)
+    const explains = explainsIbMark(new Set(fills.filter((f) => ownerTyped(f, settled)).map((f) => `R${f.id}`)))
     const ordinals = shotOrdinals(mine.map((p) => p.view.captureId))
     const lines: ViewLine[] = []
     const why: ViewGroup['why'] = []
     for (const side of SIDES) {
       const right = fills.filter((f) => f.side === side).map((f) => rightItem(f, closedOf(f)))
       if (mine.length > 0) {
-        const left = mine.filter((p) => p.view.side === side).map((p) => leftItem(p, ordinals.get(p.view.captureId)!, deps.now.today, closedOn))
-        const paired = linesOf(side, left, right, undefined, explainsIbMark)
+        const sideFills = fills.filter((f) => f.side === side)
+        // Rule 4: a look-alike with an order price missing on either side is never paired, unless the owner typed the fill.
+        const apartOf = (v: IbPendingView): string[] => sideFills
+          .filter((f) => looksAlike(v, f) && (orderKeyOf(v.orderPrice) === null || orderKeyOf(f.orderPrice) === null) && !ownerTyped(f, settled))
+          .map((f) => `R${f.id}`)
+        const left = mine.filter((p) => p.view.side === side)
+          .map((p) => ({ ...leftItem(p, ordinals.get(p.view.captureId)!, deps.now.today, closedOn), apart: apartOf(p.view) }))
+        const paired = linesOf(side, left, right, undefined, explains)
         lines.push(...paired.lines)
         why.push(...paired.why)
       } else {

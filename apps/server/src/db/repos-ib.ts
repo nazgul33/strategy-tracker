@@ -1,4 +1,4 @@
-import { eq, and, desc, gte, isNull, inArray, sql, getTableColumns } from 'drizzle-orm'
+import { eq, and, desc, gte, isNull, isNotNull, inArray, sql, getTableColumns } from 'drizzle-orm'
 import { INFINITE_BUYING } from '@st/strategies/infinite-buying'
 import * as s from './schema'
 import { lightFields } from '../domain/ib/log-light'
@@ -152,6 +152,10 @@ export function getIbRepos(db: DbOrTx): IbRepos {
       await inTransaction(db, closing, runId, async (q) => { await q.delete(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId))) })
     },
     async rebook(runId, plan) { return rebookFills(db, runId, plan) },
+    async settleWrittenIds(runId) {
+      const rows = await db.select({ id: s.ibFills.id }).from(s.ibFills).where(and(eq(s.ibFills.runId, runId), isNotNull(s.ibFills.settleId)))
+      return new Set(rows.map((r) => r.id))
+    },
   } satisfies IbFillRepo
 
   const ibCorrectionRepo = {

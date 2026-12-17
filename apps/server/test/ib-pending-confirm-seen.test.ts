@@ -2,17 +2,9 @@ import { describe, test, expect } from 'bun:test'
 import { DomainError } from '@st/core'
 import { confirmIbPending, parseSeen, type IbSeen } from '../src/domain/ib/pending'
 import { settleAsAssumed } from '../src/domain/ib/settle'
-import { A_DAY, A_NEXT, A_START, DAY_ORDERS } from './ib-assumed-fixture'
-import { codeOf, confirmSetup, seenOf, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { A_DAY, A_NEXT } from './ib-assumed-fixture'
+import { bothBuys, codeOf, seenOf, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
-/** 100 shares booked; 12-07's close of $30.00 fills the main and the average buy of 12. */
-async function bothBuys(): Promise<ConfirmSetup> {
-  const t = await confirmSetup()
-  await t.fill('buy', 100, 315_000n, A_START)
-  await t.sent(A_DAY, DAY_ORDERS)
-  await t.close(A_DAY, 300_000n)
-  return t
-}
 const fills = (t: ConfirmSetup) => t.f.repos.ibFillRepo.listForRun(t.runId)
 
 describe('a confirm with `seen`', () => {

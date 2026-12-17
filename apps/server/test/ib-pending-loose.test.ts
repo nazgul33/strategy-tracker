@@ -1,18 +1,10 @@
 import { describe, test, expect } from 'bun:test'
 import { listIbPending } from '../src/domain/ib/pending'
 import { settleAsAssumed, settleByHand } from '../src/domain/ib/settle'
-import { A_DAY, A_NEXT, A_START, DAY_ORDERS } from './ib-assumed-fixture'
-import { confirmSetup, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { A_DAY, A_NEXT, DAY_ORDERS } from './ib-assumed-fixture'
+import { bothBuys, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 
-/** 100 shares booked; 12-07's orders are main 12 and average 12, and its close of $30.00 fills both. */
-async function bothBuys(): Promise<ConfirmSetup> {
-  const t = await confirmSetup()
-  await t.fill('buy', 100, 315_000n, A_START)
-  await t.sent(A_DAY, DAY_ORDERS)
-  await t.close(A_DAY, 300_000n)
-  return t
-}
 const twoRows = async (t: ConfirmSetup) => {
   const main = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n })
   const average = await t.pending({ shares: 12, price: 300_000n, orderPrice: 305_500n }, false)
