@@ -60,8 +60,14 @@ describe('GET /api/ib/runs/:id', () => {
   test('fillDate is the last trading day whose close has passed', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
+    startCycleOn(s, id, '2026-12-01')
     expect((await s.req('GET', `/api/ib/runs/${id}`)).body).toMatchObject({ today: '2026-12-08', fillDate: '2026-12-07' })
     s.setNow('2026-12-08T22:00:00Z')
+    expect((await s.req('GET', `/api/ib/runs/${id}`)).body).toMatchObject({ today: '2026-12-08', fillDate: '2026-12-08' })
+  })
+  test("fillDate is never before the first cycle's start: on a run's first day before the close it is that day", async () => {
+    const s = await ibSetup(TUE_AM)
+    const id = await newIbRun(s)
     expect((await s.req('GET', `/api/ib/runs/${id}`)).body).toMatchObject({ today: '2026-12-08', fillDate: '2026-12-08' })
   })
   test('a stored reference price makes the plan final', async () => {
