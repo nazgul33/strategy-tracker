@@ -159,6 +159,15 @@ describe('checkLog', () => {
     expect(typeof res.same).toBe('boolean')
   })
 
+  test("the plan of now lists only the assumed splits dated on or before the row's day", async () => {
+    const { f, runId, row } = await morningLogged() // the row of 2026-12-08
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-07', numerator: 2, denominator: 1 }, [])
+    await f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-09', numerator: 2, denominator: 1 }, [])
+    const run = (await f.repos.ibRunRepo.get(runId))!
+    const res = checkLog(row, await loadIbParts(run, f.repos, '2026-12-09'))
+    expect(res.now.assumedSplits.map((s) => s.effectiveOn)).toEqual(['2026-12-07'])
+  })
+
   test('a row that holds no state compares as empty values', async () => {
     const { f, runId } = await morningLogged()
     const bare: IbDayLogRow = { id: 99, runId, tradeDate: IB_TODAY, kind: 'morning', stateJson: '{}', ordersJson: '[]', explainJson: '[]', engineVersion: 1, createdAt: '', delivery: null }
