@@ -68,6 +68,8 @@ export interface IbResendOpts {
   sendProvisional?: boolean
   /** Only orders that replace provisional ones: a plan whose newest sent row for its day is not a provisional one answers null. */
   afterProvisional?: boolean
+  /** Orders that equal the last sent ones are sent too (the send after a recorded split to a run whose `premarket` hold told the owner to cancel them): the row is logged and sent as any other, and the replace line follows `replacesReached`, so equal orders carry none. */
+  evenIfSame?: boolean
   /**
    * Under the lock: null unless the plan day's newest `MESSAGE_KINDS` row is a `morning` or `resend` row with delivery `none` (`dayDelivery`);
    * then the plan is logged as a `resend` row and sent whether or not it is the same, provisional included; a blocked plan answers null.
@@ -161,6 +163,7 @@ export function logIbPlan(
  * Like every read of the run it first freezes the next cycle when the last one has ended; a caller that has just written has done that.
  * `onlyReplace`: orders are only ever replaced, never sent first: a plan against which nothing was sent for its day answers null too.
  * `afterProvisional`: null unless the newest sent row of the day is a provisional one.
+ * `evenIfSame`: orders equal to the last sent ones are sent too.
  */
 export function resendIfChanged(
   run: IbRunRow, lang: Lang, deps: IbSendDeps, opts: IbResendOpts = {},
@@ -177,7 +180,7 @@ export function resendIfChanged(
     if (read.plan.blocked !== null || (read.plan.provisional && opts.sendProvisional !== true)) return null
     if (opts.afterProvisional === true && !isProvisionalRow(await withTexts(deps.repos.ibDayLogRepo, await deps.repos.ibDayLogRepo.latestForDate(run.id, read.plan.date, SENT_KINDS)))) return null
     const sent = sentAgainst(read.parts, read.plan)
-    if (sent === 'same' || (sent === 'none' && opts.onlyReplace === true)) return null
+    if ((sent === 'same' && opts.evenIfSame !== true) || (sent === 'none' && opts.onlyReplace === true)) return null
     return { ...(await logPlan(read, replacesReached(read.parts, read.plan), lang, deps)), plan: read.plan }
   })
 }

@@ -70,11 +70,12 @@ async function unblocked(deps: IbWaitingSendDeps, runs: readonly IbRunRow[], day
  * is pending (the stored prices are on the old basis: `resendIfChanged`), and then no reference price is stored.
  * Today's reference price is stored first when it is not (once for the ticker): the pre-market price, else the close of the day's stored
  * 04:00 candle, never the last close; with neither the orders go out provisional (one line says so).
- * A run sent since is left alone, so a second call sends nothing. Each run's lock is taken here, never held by the caller.
+ * A run sent since is left alone, so a second call sends nothing. A run whose id is in `resendSame` (its released `premarket` hold told the owner to cancel the orders sent) is sent
+ * the orders even when they equal the last sent ones (`evenIfSame`); the replace line is written only when they differ. Each run's lock is taken here, never held by the caller.
  * `label` names the caller in the log lines (`a recorded split`, `a calendar read`, `a dismissal`). Answers the ids sent. Never rejects.
  */
 export async function sendWaitingOrders(
-  deps: IbWaitingSendDeps, ticker: string, also: readonly IbRunRow[] = [], label = 'an unblocking event',
+  deps: IbWaitingSendDeps, ticker: string, also: readonly IbRunRow[] = [], label = 'an unblocking event', resendSame: ReadonlySet<number> = new Set(),
 ): Promise<Set<number>> {
   const sent = new Set<number>()
   try {
@@ -99,7 +100,7 @@ export async function sendWaitingOrders(
     if (ref === null) console.log(`ib orders after ${label}: no pre-market price for the day, the plan is provisional:`, { ticker: normTicker(ticker), day })
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
     for (const run of runs) {
-      if ((await sendChangedOrders(run, langOf(deps.lang), { repos, now, clock, notify }, { sendProvisional: true })) !== null) {
+      if ((await sendChangedOrders(run, langOf(deps.lang), { repos, now, clock, notify }, { sendProvisional: true, evenIfSame: resendSame.has(run.id) })) !== null) {
         sent.add(run.id)
         console.log(`ib orders sent after ${label}:`, { runId: run.id, ticker: normTicker(ticker) })
       }

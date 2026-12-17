@@ -106,6 +106,13 @@ describe('the day\'s orders after an answer', () => {
     expect(w.sent.length).toBe(sent)
   })
 
+  test('on an early-close day the window ends at its 13:00 close', async () => {
+    const w = await planned(new Date('2026-12-24T18:30:00Z'))
+    await answerNow(w, w.mrIds[0]!)
+    w.deps.today = () => '2026-12-24'
+    expect(await planMrAfterSplitAnswer(w.deps, w.mrIds[0]!)).toBe('after-close')
+  })
+
   test('before the morning job the morning plans it, and on a day the market is closed nothing happens', async () => {
     const early = await planned(mondayAt('11:00'))
     await answerNow(early, early.mrIds[0]!)

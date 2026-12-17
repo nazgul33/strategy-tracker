@@ -63,8 +63,5 @@ All in the [followups](../../../superpowers/followups/2026-12-05-ib-reference-pr
 - A provisional "Resend" before 04:30 is a `provisional` row: the owner may get the orders twice.
 - The reference price's limits: [reference.md](reference.md#known-limits).
 
-Also, in [the G11a followups](../../../superpowers/followups/2026-12-09-ib-safe-candles-followups.md):
-- Other hard-coded 16:00s in the IB code (outside `orderDay`, `fillDay` and the `sessionCloseOf` readers) are not audited.
-
 Also, in [the group 2 decisions](../../../superpowers/decisions/2026-12-13-group2-fixes.md) (ruling 10):
 - The no-funds notice is told once per cycle end from the day log, whose `skipped` rows carry no delivery: a first send that failed (Telegram down at 04:30) is not retried the next day, and only the run page's banner remains.

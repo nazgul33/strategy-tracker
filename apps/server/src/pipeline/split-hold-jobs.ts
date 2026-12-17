@@ -2,6 +2,7 @@ import { isTradingDay, type ISODate } from '@st/calendar'
 import { cycleDue, vrBooks } from '@st/strategies/value-rebalancing'
 import { langOf } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
+import { sessionCloseOf } from '../domain/ib/order-day'
 import type { NewPriceSplit } from '../domain/repo-types'
 import { findSplitRun, type SplitRunRef } from '../domain/run-split-answer'
 import { loadSplitHold } from '../domain/run-split-hold'
@@ -21,14 +22,13 @@ import { sendVrNoticeOnce, storedScheduleOf } from './vr-day-notices'
 export type AfterAnswer = 'planned' | 'after-close' | 'not-trading' | 'before-morning' | 'held' | 'inactive' | 'no-close' | 'unchanged'
 
 const MORNING_JOB = '07:30'
-const MARKET_CLOSE = '16:00'
 const nowOf = (deps: DayDeps): Date => (deps.now ?? (() => new Date()))()
 
-/** Why `today` is no time for a job that stands in for the morning one: the market is closed, or it is before 07:30 or from 16:00 New York; null inside the window. */
+/** Why `today` is no time for a job that stands in for the morning one: the market is closed, or it is before 07:30 or from the day's close (`sessionCloseOf`: 16:00 New York, 13:00 on an early-close day); null inside the window. */
 function outsideMorningWindow(deps: DayDeps, today: ISODate): 'not-trading' | 'after-close' | 'before-morning' | null {
   if (!isTradingDay(today)) return 'not-trading'
   const time = etTime(nowOf(deps))
-  if (time >= MARKET_CLOSE) return 'after-close'
+  if (time >= sessionCloseOf(today)) return 'after-close'
   if (time < MORNING_JOB) return 'before-morning'
   return null
 }
