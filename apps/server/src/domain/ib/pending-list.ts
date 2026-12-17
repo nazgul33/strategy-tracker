@@ -99,11 +99,11 @@ export async function listIbPendingDays(run: IbRunRow, deps: IbPendingDeps, date
 /**
  * The same rows, each with `judged`: the place the assumption gives the order the row is labelled against, when that order was assumed filled
  * (on a day not checked yet: the place a candle showed for the judged take-profit), otherwise null. What a confirm stores as the fill's place; the view itself does not show it. `parts`: the parts the caller read for the order day
- * (a write's `beginWrite`, which has opened the next cycle), so a confirm loads them once.
+ * (a write's `beginWrite`, which has opened the next cycle), so a confirm loads them once. `market`: the row's read read an order price of exactly 0 (a market order).
  */
 export async function listIbPendingPlaced(
   run: IbRunRow, deps: IbPendingDeps, dates?: readonly ISODate[], parts?: IbParts,
-): Promise<{ view: IbPendingView; judged: IbDayPlace | null }[]> {
+): Promise<{ view: IbPendingView; judged: IbDayPlace | null; market: boolean }[]> {
   const wanted = dates === undefined ? null : new Set(dates)
   const rows = (await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')).filter((r) => wanted === null || wanted.has(r.filledOn))
   const days = new Set(rows.map((r) => r.filledOn))
@@ -135,7 +135,9 @@ export async function listIbPendingPlaced(
     }
     // A row of a day not counted yet has no outcome: its judged order carries the place of the candles' judgement, when it has one.
     const judged = row !== null && (row.outcome === 'filled' || row.order.kind === 'take-profit') ? row.place ?? null : null
-    return { view, judged }
+    // A market order shows an order price of 0, which the row stores as none: its read keeps the 0.
+    const read = reads.get(r.id)
+    return { view, judged, market: read !== undefined && read.orderPriceRead && read.orderPrice === 0n }
   })
 }
 

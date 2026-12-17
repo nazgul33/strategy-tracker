@@ -27,6 +27,9 @@ interface Budget { source: 'budget' | 'all-cash' | 'quarter-cash' | 'quarter-cap
 interface Day { buys: IbOrder[]; sells: IbOrder[] }
 interface Ctx { m: IbMorning; input: IbPlanInput; trace: IbTrace; warn: (w: IbWarning) => void }
 
+/** The order kinds the engine sends as a market order (type `moc`, no price): a fill of such a kind with no order price is a market order. */
+export const IB_MARKET_KINDS = ['reverse-sell'] as const satisfies readonly IbOrderKind[]
+
 const order = (side: 'buy' | 'sell', type: IbOrderType, kind: IbOrderKind, price: bigint | null, shares: bigint | number, remarks: IbRemark[] = []): IbOrder =>
   ({ side, type, kind, price, shares: typeof shares === 'bigint' ? num(shares) : shares, remarks })
 

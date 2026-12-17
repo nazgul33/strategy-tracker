@@ -1,18 +1,21 @@
 import { describe, expect, test } from 'bun:test'
 import type { RawFill } from '@st/ingest'
+import type { IntakeCall } from '../src/domain/capture-reads'
 import { ingestIbCapture } from '../src/domain/ib/capture'
 import { settleAsAssumed, settleByHand } from '../src/domain/ib/settle'
 import type { ViewGroup } from '../src/domain/pending-view'
 import { fakeRepos } from './booking-fakes'
-import { A_DAY, A_TICKER } from './ib-assumed-fixture'
+import { A_DAY, A_START, A_TICKER, order } from './ib-assumed-fixture'
 import { L, pressTools, R } from './ib-confirm-checked-fixture'
-import { bothBuys, pair, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { bothBuys, confirmSetup, pair, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 const lines = (g: ViewGroup) => g.lines.map(pair)
 const img = (n: number) => ({ base64: Buffer.from(`ib-twins-${n}`).toString('base64'), mime: 'image/png' })
-/** The intake of one screenshot, as `ib-capture.test.ts` drives it. */
-const intake = (t: ConfirmSetup, fills: RawFill[]) =>
-  ingestIbCapture(t.run, img(1), fills, { repos: { ...t.f.repos, captureRepo: fakeRepos().repos.captureRepo }, today: WED })
+/** The intake of one screenshot, as `ib-capture-reads.test.ts` drives it: with its vision call, so each fill is recorded as a read. */
+const intake = (t: ConfirmSetup, fills: readonly RawFill[]) => {
+  const call: IntakeCall = { id: 1, positionOf: (f) => fills.indexOf(f) }
+  return ingestIbCapture(t.run, img(1), fills, { repos: { ...t.f.repos, captureRepo: fakeRepos().repos.captureRepo }, today: WED, call })
+}
 
 describe('look-alike rows and fills stay apart unless the owner typed the fill (rule 4)', () => {
   test('(a) twins: two equal rows with no order price; the first press books one, the second is new, unmarked and ticked by New, and the next press books it', async () => {
@@ -85,5 +88,53 @@ describe('look-alike rows and fills stay apart unless the owner typed the fill (
     const [g] = await pressTools(t).groups()
     const line = g!.lines.find((l) => l.left?.key === L(row))!
     expect([line.kind, line.right, line.left!.handOnly]).toEqual(['new', null, 'marked'])
+  })
+})
+
+/** 100 shares booked; 12-07's only order is the MOC reverse sell of 5, and its close of $30.00 fills it. */
+async function mocSell(): Promise<ConfirmSetup> {
+  const t = await confirmSetup()
+  await t.fill('buy', 100, 315_000n, A_START)
+  await t.sent(A_DAY, [order('sell', 'moc', 'reverse-sell', null, 5)])
+  await t.close(A_DAY, 300_000n)
+  return t
+}
+const sold = (orderPrice?: string): RawFill => ({ side: 'sell', ticker: A_TICKER, shares: 5, price: '30.00', date: A_DAY, ...(orderPrice === undefined ? {} : { orderPrice }) })
+const rowOf = async (t: ConfirmSetup) => (await t.f.repos.ibPendingRepo.listForRun(t.runId, 'pending'))[0]!.id
+
+describe('a market order matches a market order (rule 4, owner)', () => {
+  test('(g) a MOC sell row (order price read as 0) beside its assumed MOC fill pairs same; the press clears it and books nothing', async () => {
+    const t = await mocSell()
+    expect(await intake(t, [sold('0.0000')])).toMatchObject({ waiting: 1, dropped: 0 })
+    const row = await rowOf(t)
+    await settleAsAssumed(t.run, A_DAY, t.deps)
+    const moc = t.f.ib.fills.find((f) => f.filledOn === A_DAY)!
+    expect([moc.source, moc.orderKind, moc.orderPrice]).toEqual(['assumed', 'reverse-sell', null])
+    const p = pressTools(t)
+    expect(lines((await p.groups())[0]!)).toEqual([['same', L(row), R(moc.id)]])
+    expect((await p.press({})).days[0]).toMatchObject({ status: 'done', booked: 0, cleared: 1 })
+    expect(t.f.ib.fills.filter((f) => f.filledOn === A_DAY).map((f) => f.id)).toEqual([moc.id])
+    expect(await p.waiting()).toEqual([])
+  })
+
+  test('(h) a row with no order price beside that assumed MOC fill stays apart and hand only marked', async () => {
+    const t = await mocSell()
+    await intake(t, [sold()])
+    const row = await rowOf(t)
+    await settleAsAssumed(t.run, A_DAY, t.deps)
+    const moc = t.f.ib.fills.find((f) => f.filledOn === A_DAY)!
+    const [g] = await pressTools(t).groups()
+    expect(lines(g!)).toEqual([['new', L(row), null], ['booked-only', null, R(moc.id)]])
+    expect(g!.lines[0]!.left!.handOnly).toBe('marked')
+  })
+
+  test('a typed reverse-sell fill pairs same with a MOC row and with a LOC reverse-sell row alike', async () => {
+    for (const read of ['0.0000', '30.10']) {
+      const t = await mocSell()
+      await intake(t, [sold(read)])
+      const row = await rowOf(t)
+      const typed = await t.fill('sell', 5, 300_000n, A_DAY, 'reverse-sell')
+      expect(lines((await pressTools(t).groups())[0]!)).toEqual([['same', L(row), R(typed)]])
+    }
   })
 })
