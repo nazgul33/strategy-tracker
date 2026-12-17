@@ -17,6 +17,8 @@ export interface IbOrdersPanelProps {
   detail: IbRunDetailDto;
   /** A resend logged a row: the page re-reads, so the note about the sent orders is up to date. */
   onChanged: () => void;
+  /** The page shows the not-counted-yet line elsewhere (the Pending tab, with "Edit and book"): the panel leaves it out. */
+  hideNotCountedYet?: boolean;
 }
 
 const FETCH_REF_KEYS: Record<Exclude<IbReferenceOutcome, 'stored'>, string> = {
@@ -46,7 +48,7 @@ const fetchRefKey = (outcome: IbReferenceOutcome, { resent, delivered }: IbResen
 const sameOrder = (a: IbOrderDto, b: IbOrderDto): boolean =>
   a.side === b.side && a.type === b.type && a.kind === b.kind && a.price === b.price && a.shares === b.shares;
 
-export function IbOrdersPanel({ detail, onChanged }: IbOrdersPanelProps) {
+export function IbOrdersPanel({ detail, onChanged, hideNotCountedYet = false }: IbOrdersPanelProps) {
   const t = useT();
   const { plan } = detail;
   const early = earlyOnPlanDay(plan);
@@ -113,7 +115,7 @@ export function IbOrdersPanel({ detail, onChanged }: IbOrdersPanelProps) {
           {t('ib.provisional')}
         </p>
       )}
-      {notCountedYet !== null && (
+      {notCountedYet !== null && !hideNotCountedYet && (
         <p data-testid="ibNotCountedYet" role="status" className="text-sm text-muted-foreground">
           {notCountedYet}
         </p>

@@ -80,6 +80,13 @@ describe('IbOrdersPanel notes around an assumed day', () => {
     expect(notCounted()!.textContent).toBe(NOT_COUNTED);
   });
 
+  it('leaves the not-counted-yet line out when the page shows it on the Pending tab', async () => {
+    const detail = { ...IB_DETAIL, plan: ibPlan({ notCountedYet: '2026-12-07' }) };
+    await act(async () => root.render(d(LangProvider, null, d(IbOrdersPanel, { detail, onChanged: () => {}, hideNotCountedYet: true }))));
+    await h.flush();
+    expect(notCounted()).toBeNull();
+  });
+
   it('on a blocked plan says no "differ" note (its own note is in IbOrdersPanelSent.test.tsx), but still says that a close is not counted', async () => {
     await render({ sent: 'differs', plan: ibPlan({ blocked: 'no-funds', kind: 'cycle-ended', orders: [], explain: [], notCountedYet: '2026-12-07' }) });
     expect(differ()).toBeNull();

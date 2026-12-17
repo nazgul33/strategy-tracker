@@ -162,7 +162,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         <IbSummary detail={data} onChanged={() => void reload()} />
       </Card>
       <Card>
-        <IbOrdersPanel detail={data} onChanged={ordersChanged} />
+        <IbOrdersPanel detail={data} onChanged={ordersChanged} hideNotCountedYet={tab === 'pending'} />
       </Card>
 
       <div className="flex flex-wrap gap-1">
