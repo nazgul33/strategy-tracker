@@ -317,8 +317,8 @@ closed run's close day is greyed too, with the reason: reject it.
 - *Differs*: paired with the booked fill nearest in price, other figures.
 - *Same*: already booked. Its box is greyed, and **Confirm checked** clears the row from waiting. A
   row that looks like a booked fill (same side, shares and price) while an order price is missing on
-  either side is *Same* only when you typed that fill, or when both are market orders; otherwise it
-  is not paired with that fill.
+  either side is *Same* only when you typed that fill on the Fills tab (never one from a settle or
+  "Edit and book"), or when both are market orders; otherwise it is not paired with that fill.
 - *Booked only*: a booked fill that no row matches. Ticking it deletes that fill.
 
 **Ticking.** The toolbar toggles New, Updates, Differs and Booked only, and has "Match screenshots"
@@ -336,10 +336,13 @@ marks a waiting row that equals it. So does a booked fill of that day and side t
 to one sent order: a day you typed as one total, or, on a day with no orders sent, every booked fill
 that did not come from a screenshot. On a day whose orders were sent but whose close is not stored
 yet, fills are tied to the orders instead. A fill booked from a screenshot marks no other row. A
-marked row is booked only when you tick it by hand. The one exception: a fill you typed (never one
-that looks like the row itself) at the mark's price and with the row's own shares explains the mark;
-"New" then ticks the row, and the middle column warns. Two equal rows booked in two presses both
-book.
+marked row is booked only when you tick it by hand. The one exception: a fill you typed on the Fills
+tab (never one from a settle or "Edit and book", and never one that looks like the row itself) at
+the mark's price and with the row's own shares explains the mark; "New" then ticks the row, and the
+middle column warns. Two equal rows with no order price, or two market-order rows, booked in two
+presses both book. Two equal rows of one order, with the same order price, are booked in one press:
+tick the second (marked) row by hand too. Booked one at a time, the second would read *Same* and be
+cleared.
 
 **Rows.** Each row has Edit (side, shares, price, fee, the date and which order; a fee left empty is
 the automatic fee) and Reject. No row has a Confirm of its own, and there is no "Confirm all".
@@ -405,9 +408,10 @@ Orders tab says where (under the take-profit row: "Price reached in the half hou
 take-profit assumed filled (price reached in the half hour from 10:00, regular session); the rest is
 judged at the close."); the figures carry the note "These figures include assumed fills." Today's
 other orders stay as sent, and the sale counts in tomorrow's. The day is not one of the days to
-settle yet. Once the day is over, **Edit and book** works on it before its close price is stored,
-from its own button on the "not counted yet" line; Telegram's "Filled as assumed" waits for the
-close. You get one Telegram line per run and day, the first time the app sees it:
+settle yet. Once the day is over, **Edit and book** works on it: from its own button on the "not
+counted yet" line until the day's close price is stored, and then from the day's group on the
+Pending tab. Telegram's "Filled as assumed" waits for the close. You get one Telegram line per run
+and day, the first time the app sees it:
 
 > Main (XYZ): the take-profit price $11.50 was reached in the half hour from 10:00 New
 > York (regular session). 74 shares are assumed sold at $11.50. If it filled otherwise, type the

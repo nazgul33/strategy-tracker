@@ -73,3 +73,4 @@ A group with a `settle` (`{ filled }`: the book indexes ticked, `[]` for "Nothin
 
 ## Known limits
 - A fill written by "Edit and book" before migration 0038, and a fill moved by a rebook, has no `settle_id`, so it reads as owner-typed (`ownerTyped`) and rule 4 does not hold it apart from its look-alike row.
+- Two equal rows of one order with the same known order price are booked in one press, the second ticked by hand (the intake marks it as a twin, so "New" does not tick it). Booked one at a time, the second pairs `same` with the fill booked from its twin and "Confirm checked" clears it without booking it; equal known order prices pair as before (the design's decision). Rows with no order price, or two market-order rows, book in two presses.
