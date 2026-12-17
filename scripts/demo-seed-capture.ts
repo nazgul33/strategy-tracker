@@ -90,9 +90,13 @@ async function keptScreenshot(st: Story, orders: Wire[]): Promise<void> {
     `${DEMO_G}: the rows name the main, the average and the ladder order, and one fill has no date read`)
   const edit = { side: 'buy', shares: main.shares, price: usdS(price(main) - 12n * TICK), filledOn: st.s.today }
   check((await st.k.send('PUT', `/ib/runs/${st.id}/pending/${mainRow.id}`, edit)).status === 204, `${DEMO_G}: the price of the main row corrected to ${edit.price} -> 204`)
-  const seen = { label: mainRow.label, kind: mainRow.order.kind, marked: mainRow.dupPrice !== null }
-  const confirmed = await st.k.send('POST', `/ib/runs/${st.id}/pending/${mainRow.id}/confirm`, { seen, keepImage: true })
-  check(confirmed.status === 201, `${DEMO_G}: the corrected main fill confirmed with keepImage -> 201 (got ${confirmed.status})`)
+  const group = ((await st.k.get(`/ib/runs/${st.id}/pending/view`)) as { groups: { day: string; version: string; lines: { left: { key: string } | null }[] }[] }).groups
+    .find((g) => g.lines.some((l) => l.left?.key === `L${mainRow.id}`))!
+  const confirmed = await st.k.send('POST', `/ib/runs/${st.id}/pending/confirm-checked`, {
+    groups: [{ day: group.day, version: group.version, take: [{ key: `L${mainRow.id}` }], delete: [], keep: [`L${mainRow.id}`] }], accept: null,
+  })
+  const confirmedBody = confirmed.status === 200 ? await confirmed.json() as { days: { status: string }[] } : null
+  check(confirmed.status === 200 && confirmedBody?.days[0]?.status === 'done', `${DEMO_G}: the corrected main fill booked by a press with its keep tick -> done (got ${confirmed.status})`)
   const rejected = await st.k.send('POST', `/ib/runs/${st.id}/pending/${averageRow.id}/reject`, { keepImage: false })
   check(rejected.status === 204, `${DEMO_G}: the average fill rejected without keep -> 204 (got ${rejected.status})`)
   // The undated fill is rejected with keep, so that its record (no date read) stays on the Vision review page.
@@ -134,8 +138,8 @@ export async function verifyScreenshots(s: Shared, g: Made, get: (path: string) 
   const booked = by('already-booked')[0]
   check(booked.filledOn === wed && booked.order.kind === 'main' && booked.dupPrice !== null,
     `G: the fill of ${wed}, booked as assumed since, is already booked and marked as a possible duplicate`)
-  // Today's orders have no close yet, so the app cannot tie the main fill confirmed from the kept screenshot to one sent order: it is loose, and marks the waiting buy of its day.
-  check(rows.filter((r) => r.dupPrice !== null).length === 4 && undated.dupPrice !== null && ladderToday.dupPrice !== null, 'G: four rows carry a mark: the twin, the already booked one, the undated one and the waiting ladder fill (today has a booked fill that no close ties to an order)')
+  // The main fill booked from the kept screenshot is a screenshot fill: it marks no other row (a mark comes from a fill the owner typed or the app assumed), so only the twin and the already booked row are marked.
+  check(rows.filter((r) => r.dupPrice !== null).length === 2 && undated.dupPrice === null && ladderToday.dupPrice === null, 'G: two rows carry a mark: the twin and the already booked one; the undated one and the waiting ladder fill carry none, as a booked screenshot fill marks nothing')
 
   const [older] = (await s.db.$client.query(
     "SELECT id FROM ib_pending_fills p WHERE run_id = ? AND status = 'pending' AND NOT EXISTS (SELECT 1 FROM capture_reads r WHERE r.pending_strategy = 'ib' AND r.pending_id = p.id)", [g.id],

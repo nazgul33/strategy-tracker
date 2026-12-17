@@ -2,19 +2,19 @@
  * The last part of the IB screenshot-intake e2e (see e2e-ib-capture.ts), days 11 to 13: keeping a screenshot and the IB Vision review page.
  * Each day closed at 38.00 / 38.40 (see e2e-ib-capture-kit.ts): the main row and the average row of each are at or over the close, so each fills at
  * the close and both are assumed filled; the sells and the ladder row are not.
- *   day 11  a screenshot of the main row and the average row: the main row is edited (its price) and its confirm is first refused with a `seen`
- *           that is out of date (nothing is kept or recorded), then taken with `keepImage: true`; the average row is rejected without keep. The
+ *   day 11  a screenshot of the main row and the average row: the main row is edited (its price) and booked by a press with its keep tick;
+ *           the average row is rejected without keep. The
  *           entry of GET /api/vision-reviews?strategy=ib has both fills, the image is still served, mean reversion's list does not show it, and
  *           DELETE /api/vision-reviews/:captureId removes the entry and the image only: the reads and the decisions stay.
  *   day 12  a screenshot of both rows and a fill no order explains: Confirm checked with the two rows as expected ticked and no keep tick books the
  *           two rows and writes their decisions, keeps nothing; the third row is rejected, and with the last decision the image goes and the decisions stay.
  *   day 13  a screenshot of both rows: the main row is rejected with `keepImage: true`, so that the screenshot is kept and its entry lists the rejected
- *           fill, and the list of waiting rows shows `imageKept: true` on the average row that still waits; that row is confirmed without keep and
+ *           fill, and the list of waiting rows shows `imageKept: true` on the average row that still waits; that row is booked by a press without keep and
  *           the screenshot stays kept, with both fills listed.
  */
 import { jsonOf } from './e2e-ctx'
 import { evening, morning, usd } from './e2e-ib-assumed-kit'
-import { CP, NO_LABELS, P, at, books, call, feeOf, fill, fillsOf, followsRows, imageStatus, newestSent, outcomeOf, pendingOf, pressExpected, readFill, upload, type Ledger } from './e2e-ib-capture-kit'
+import { CP, NO_LABELS, P, at, books, call, feeOf, fill, fillsOf, followsRows, imageStatus, newestSent, outcomeOf, pendingOf, pressExpected, pressRow, readFill, upload, type Ledger } from './e2e-ib-capture-kit'
 import type { IbKit } from './e2e-ib-kit'
 
 const entriesOf = async (k: IbKit): Promise<any[]> => (await k.get('/vision-reviews?strategy=ib')).entries
@@ -41,7 +41,7 @@ export async function checkCaptureKeep(k: IbKit, ledger: Ledger): Promise<void> 
   await rejectKeeps(k, ledger)
 }
 
-// ---- day 11: edit, a refused confirm that asked to keep, the confirm that keeps, a reject, both Vision review pages -----------------------------
+// ---- day 11: edit, the press that keeps, a reject, both Vision review pages -----------------------------
 async function keptScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
   const { c } = k
   await evening(k, P(11))
@@ -67,21 +67,12 @@ async function keptScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
   c.ok(put.status === 204 && mainNow.edited === true && mainNow.label === 'as-expected' && mainNow.order.kind === 'main' && edited.find((r) => r.id === averageRow.id).edited === false,
     'PUT the price of the main row -> 204: it is listed as edited, still as expected; the average row is not')
 
-  // A confirm that asks to keep and is refused (the `seen` is not what the row reads now) keeps nothing and records nothing.
-  const fillsBefore = (await fillsOf(k)).length
-  const stale = await call(k, 'POST', `/pending/${mainRow.id}/confirm`, { seen: { label: 'differs', kind: 'main', marked: false }, keepImage: true })
-  c.ok(stale.status === 409 && (await jsonOf(stale)).error === 'ib-pending-changed' && (await fillsOf(k)).length === fillsBefore
-    && (await k.repos.ibPendingRepo.get(k.state.id, mainRow.id))!.status === 'pending', 'confirm with keepImage and a seen that is out of date -> 409 ib-pending-changed: nothing is booked and the row waits')
-  c.ok(!(await keptOf(k, capture)) && (await recordsOf(k, capture)).length === 0 && (await entriesOf(k)).length === 0 && await imageStatus(k, capture) === 200,
-    'the refused confirm kept nothing and recorded nothing: the screenshot is not kept, it has no decision, and it is still served while its rows wait')
-
-  // The same confirm with what the page shows: the edited fill is booked and the screenshot is kept.
-  const seen = { label: mainNow.label, kind: mainNow.order.kind, marked: mainNow.dupPrice !== null }
-  const confirmed = await call(k, 'POST', `/pending/${mainRow.id}/confirm`, { seen, keepImage: true })
-  const { fillId } = await jsonOf(confirmed)
+  // A press of the edited row with its keep tick: the edited fill is booked and the screenshot is kept.
+  const confirmed = await pressRow(k, mainRow.id, { keep: true })
+  const confirmedDay = (await jsonOf(confirmed)).days[0]
   const booked = (await fillsOf(k))[0]
-  c.ok(confirmed.status === 201 && booked.id === fillId && booked.source === 'capture' && booked.orderKind === 'main' && booked.filledOn === P(11) && booked.shares === main.shares
-    && String(booked.price) === usd('37.95').toString() && booked.fee === feeOf('37.95', main.shares), `confirm with keepImage -> 201: a capture fill of kind main at 37.95, ${main.shares} sh, the automatic fee`)
+  c.ok(confirmed.status === 200 && confirmedDay.status === 'done' && confirmedDay.booked === 1 && booked.source === 'capture' && booked.orderKind === 'main' && booked.filledOn === P(11) && booked.shares === main.shares
+    && String(booked.price) === usd('37.95').toString() && booked.fee === feeOf('37.95', main.shares), `a press with the keep tick -> done: a capture fill of kind main at 37.95, ${main.shares} sh, the automatic fee`)
   ledger.push(fill('buy', main.shares, '37.95', P(11)))
   const settled = await books(k, 'the confirmed fill settles day 11 alone (the average row\'s assumed fill is gone)', ledger)
   c.ok(open(settled) === [P(6), P(7)].join() && settled.waitingCount === 1 && settled.sent === 'same', 'day 11 is no longer assumed, one row waits, and the orders sent are the plan')
@@ -183,11 +174,11 @@ async function rejectKeeps(k: IbKit, ledger: Ledger): Promise<void> {
     && first.detected.price === usd('38.00').toString() && first.detected.shares === main.shares, `GET /api/vision-reviews?strategy=ib lists the screenshot with the rejected fill: ${JSON.stringify(first)}`)
   await books(k, 'a reject books nothing (day 13 is still assumed filled)', both)
 
-  // The sibling is confirmed as it stands, with no keepImage: the screenshot is kept already, so it stays and the entry has both fills.
-  const seen = { label: waiting[0].label, kind: waiting[0].order.kind, marked: waiting[0].dupPrice !== null }
-  const confirmed = await call(k, 'POST', `/pending/${averageRow.id}/confirm`, { seen })
+  // The sibling is booked by a press as it stands, with no keep tick: the screenshot is kept already, so it stays and the entry has both fills.
+  const confirmed = await pressRow(k, averageRow.id)
+  const confirmedDay = (await jsonOf(confirmed)).days[0]
   ledger.push(fill('buy', average.shares, '38.00', P(13)))
-  c.ok(confirmed.status === 201 && (await pendingOf(k)).length === 0 && await keptOf(k, capture) && await imageStatus(k, capture) === 200, 'confirm the average row with no keepImage -> 201: no row waits and the screenshot stays kept')
+  c.ok(confirmed.status === 200 && confirmedDay.status === 'done' && (await pendingOf(k)).length === 0 && await keptOf(k, capture) && await imageStatus(k, capture) === 200, 'a press of the average row with no keep tick -> done: no row waits and the screenshot stays kept')
   const settled = await books(k, 'the confirmed fill settles day 13 alone (the main row\'s assumed fill is gone)', ledger)
   c.ok(open(settled) === [P(6), P(7)].join(), `day 13 is no longer assumed: ${open(settled)}`)
   const after = await entriesOf(k)

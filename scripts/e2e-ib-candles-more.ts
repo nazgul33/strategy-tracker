@@ -2,14 +2,14 @@
  * The Infinite Buying candles step, days 5 to 8 (e2e-ib-candles.ts has the first four):
  *   day 5   a take-profit fill typed on a day whose take-profit is assumed early: the day says `booked`, the sale counts once, no second line
  *   day 6   a settle of the day before at 11:00 changes the plan, so the orders are sent again with another take-profit price: the first row's price,
- *           reached at 10:00, stays assumed; on day 7 a waiting screenshot row at that price is as expected, and its confirm is stored before the close
+ *           reached at 10:00, stays assumed; on day 7 a waiting screenshot row at that price is as expected, and its press is stored before the close
  *   day 7   no candle is stored (the collector does not run): the take-profit is judged by the day's high, as before this change
  *   day 8   the owner settled the day with a typed buy, and the candles show the take-profit reached: the settled line, and no figure moves
  */
 import { formatUsd } from '../packages/core/src/money'
 import { t } from '../packages/telegram/src/i18n'
 import { jsonOf } from './e2e-ctx'
-import { at, call, pendingOf, readFill, seenOf, upload } from './e2e-ib-capture-kit'
+import { at, pendingOf, pressRow, readFill, upload } from './e2e-ib-capture-kit'
 import { CN, CN_NAME, S, dayOf, morningOf, netShares, nothing, px, proceeds, same, settledLine, startOf, toldLine, tpOf, tpRow, type CandlesKit, type TpOrder } from './e2e-ib-candles-kit'
 import { row } from './e2e-ib-kit'
 
@@ -119,11 +119,12 @@ async function noCandles(k: CandlesKit, sold: { price: bigint; shares: number })
     `the waiting row at the first row's price is as expected: ${waiting?.label}`)
   const before = await k.detail()
   const confirmSince = await k.mark()
-  const confirm = await call(k, 'POST', `/pending/${waiting.id}/confirm`, { seen: seenOf(waiting) })
+  const known = new Set((await k.fills()).map((f) => f.id))
+  const confirm = await pressRow(k, waiting.id)
   const confirmed = await jsonOf(confirm)
-  const fill = (await k.fills()).find((f) => f.id === confirmed.fillId)
-  c.ok(confirm.status === 201 && confirmed.resent === false && nothing(await confirmSince()) && fill.source === 'capture' && fill.orderKind === 'take-profit' && fill.dayPart === 'before-close' && String(fill.orderPrice) === sold.price.toString(),
-    'confirm: stored as a capture fill of the take-profit, before the close (the place of the order it answers), with its order price, and nothing is sent (the stand-in fill changes no order)')
+  const fill = (await k.fills()).find((f) => !known.has(f.id))
+  c.ok(confirm.status === 200 && confirmed.days[0].status === 'done' && confirmed.days[0].booked === 1 && confirmed.resent === false && nothing(await confirmSince()) && fill.source === 'capture' && fill.orderKind === 'take-profit' && fill.dayPart === 'before-close' && String(fill.orderPrice) === sold.price.toString(),
+    'a press of the row: stored as a capture fill of the take-profit, before the close (the place of the order it answers), with its order price, and nothing is sent (the stand-in fill changes no order)')
   const after = await k.detail()
   c.ok(same(after.books, before.books) && after.pendingCount === before.pendingCount && after.waitingCount === 0, 'the take-profit stands as booked: no figure moves')
 

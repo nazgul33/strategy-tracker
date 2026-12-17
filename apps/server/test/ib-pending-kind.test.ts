@@ -3,6 +3,7 @@ import { editIbPending, listIbPending } from '../src/domain/ib/pending'
 import { A_DAY, DAY_ORDERS } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
 import { bookRow } from './ib-confirm-checked-fixture'
+import { press } from './ib-press-http-fixture'
 import { codeOf, shownOf, threeDays } from './ib-pending-confirm-fixture'
 
 const MAIN_ROW = { shares: 12, price: 310_200n, orderPrice: 314_000n }
@@ -68,7 +69,7 @@ describe('the order kind of a waiting row', () => {
     expect((await s.req('PUT', `${url}/${plain}`, { ...body, orderKind: 'quarter' })).status).toBe(204)
     const row = (await s.req('GET', url)).body[0]
     expect(row).toMatchObject({ label: 'as-expected', orderKind: 'quarter', bookKind: 'quarter', order: { kind: 'take-profit' } })
-    expect((await s.req('POST', `${url}/${plain}/confirm`, { seen: await s.seenOf(plain) })).status).toBe(201)
+    expect((await press(s).bookRow(plain)).body.days[0]).toMatchObject({ status: 'done', booked: 1 })
     expect(s.f.ib.fills.slice(1).map((f) => [f.orderKind, f.dayPart])).toEqual([['quarter', 'close']])
   })
 

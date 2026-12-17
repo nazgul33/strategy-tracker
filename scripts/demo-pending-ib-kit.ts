@@ -60,9 +60,6 @@ export async function shot(d: Demo, runId: number, name: string, fills: VisionFi
   return outcome
 }
 
-/** What the page sends to confirm a row one by one: the label, the kind it books as, and whether it is marked. */
-export const seenOf = (r: any) => ({ label: r.label, kind: r.bookKind, marked: r.dupPrice !== null })
-
 /** The waiting rows of a run (`GET /api/ib/runs/:id/pending`). */
 export async function waitingRows(d: Demo, runId: number): Promise<any[]> {
   return (await d.req('GET', `/ib/runs/${runId}/pending`)).json() as Promise<any[]>

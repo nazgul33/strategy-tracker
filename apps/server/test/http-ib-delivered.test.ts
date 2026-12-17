@@ -140,33 +140,32 @@ describe('a settings save "now" and a reference press', () => {
   })
 })
 
-describe('confirm and confirm-checked answer delivered beside resent', () => {
-  test('confirm: delivered true when the chat got the replacing orders; resent true, delivered false when no chat did; both false when nothing changed', async () => {
+describe('press and confirm-checked answer delivered beside resent', () => {
+  test('a press of one row: delivered true when the chat got the replacing orders; resent true, delivered false when no chat did; both false when nothing changed', async () => {
     const t = flakySend()
-    const s = await threeDays({ allowedChatIds: CHATS, send: t.send })
+    const s = press(await threeDays({ allowedChatIds: CHATS, send: t.send }))
     await sentOrders(s)
-    const at = (pid: number) => `/api/ib/runs/${s.runId}/pending/${pid}/confirm`
     const first = await s.pending({ shares: 5, price: 310_200n, orderPrice: 314_000n })
-    const res = await s.req('POST', at(first), { seen: await s.seenOf(first) })
+    const res = await s.bookRow(first)
     expect(res.body).toMatchObject({ resent: true, delivered: true })
 
-    const s2 = await threeDays({ allowedChatIds: CHATS, send: t.send })
+    const s2 = press(await threeDays({ allowedChatIds: CHATS, send: t.send }))
     await sentOrders(s2)
     t.down.on = true
     const errors = quiet()
     try {
       const pid = await s2.pending({ shares: 5, price: 310_200n, orderPrice: 314_000n })
-      const down = await s2.req('POST', `/api/ib/runs/${s2.runId}/pending/${pid}/confirm`, { seen: await s2.seenOf(pid) })
+      const down = await s2.bookRow(pid)
       expect(down.body).toMatchObject({ resent: true, delivered: false })
     } finally {
       errors.mockRestore()
     }
     t.down.on = false
 
-    const s3 = await threeDays({ allowedChatIds: CHATS })
+    const s3 = press(await threeDays({ allowedChatIds: CHATS }))
     await sentOrders(s3)
     const same = await s3.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n, fee: 26 })
-    const none = await s3.req('POST', `/api/ib/runs/${s3.runId}/pending/${same}/confirm`, { seen: await s3.seenOf(same) })
+    const none = await s3.bookRow(same)
     expect(none.body).toMatchObject({ resent: false, delivered: false })
   })
 

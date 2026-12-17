@@ -23,11 +23,11 @@ async function reachedThenLoc() {
 
 describe('a confirm takes the place from the order the row is labelled against', () => {
   it('a take-profit row confirmed after the run turned LOC is before the close, as the assumption put it', async () => {
-    const s = await reachedThenLoc()
+    const s = press(await reachedThenLoc())
     const pid = await s.pending({ side: 'sell', shares: 75, price: 362_000n, orderPrice: 362_000n })
     const rows = (await s.req('GET', `/api/ib/runs/${s.runId}/pending`)).body
     expect(rows[0]).toMatchObject({ label: 'as-expected', order: { kind: 'take-profit', type: 'limit', outcome: 'filled' } })
-    expect((await s.req('POST', `/api/ib/runs/${s.runId}/pending/${pid}/confirm`, { seen: await s.seenOf(pid) })).status).toBe(201)
+    expect((await s.bookRow(pid)).body.days[0]).toMatchObject({ status: 'done', booked: 1 })
     expect(booked(s)).toEqual([['take-profit', 'before-close']])
   })
 

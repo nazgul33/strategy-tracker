@@ -13,7 +13,7 @@
  * yet). A day that nothing filled on is shown only as the trading day before the order day, so the "Nothing filled" day is P(1), not P(3).
  */
 import { check, describeGroup, kindsText, view, type Demo, type Made, type WireGroup } from './demo-pending-kit'
-import { openStory, press, pressGroup, quiet, readOf, seenOf, sharedOf, shot, startRun, stateOf, waitingRows, type Ticks } from './demo-pending-ib-kit'
+import { openStory, press, pressGroup, quiet, readOf, sharedOf, shot, startRun, stateOf, waitingRows, type Ticks } from './demo-pending-ib-kit'
 import { storyAsks, verifyAsks } from './demo-pending-ib-asks'
 import { bookAssumed, closeStory, find, firstBuy, playDay, price, prices, TICK, usdS } from './demo-seed-kit'
 
@@ -44,7 +44,7 @@ async function storyK(d: Demo): Promise<Made> {
   // No other day leans on what P(5) would have filled: nothing filled on it.
   await d.db.$client.query('DELETE FROM price_history WHERE ticker = ? AND trade_date = ?', [TICKER, d5])
 
-  // P(2): the first screenshot reads the take-profit in part and the main row; the part is confirmed one by one, so it is booked with its order
+  // P(2): the first screenshot reads the take-profit in part and the main row; the part is booked by a press of that row alone, so it is booked with its order
   // price. The owner types the main fill at a price the screenshot does not read. A second screenshot then reads the whole take-profit.
   const main = find(orders2, 'main')
   const tp = find(orders2, 'take-profit')
@@ -54,8 +54,8 @@ async function storyK(d: Demo): Promise<Made> {
   const close2 = st.closes[d2]!
   await shot(d, st.id, `${TICKER} ${d2}: first screenshot (take-profit in part, main row)`, [readOf(TICKER, tp, d2, tpPrice, part), readOf(TICKER, main, d2, close2)])
   const row = (await waitingRows(d, st.id)).find((r) => r.side === 'sell' && r.filledOn === d2)
-  const confirm = await d.req('POST', `/ib/runs/${st.id}/pending/${row.id}/confirm`, { seen: seenOf(row) })
-  check(confirm.status === 201, `${TICKER}: the take-profit row (${part} of ${tp.shares} sh) confirmed one by one -> 201 (got ${confirm.status} ${confirm.status === 201 ? '' : await confirm.text()})`)
+  const pressed = await press(d, st.id, [pressGroup(groupOf(await view(d, `/ib/runs/${st.id}/pending/view`), d2), { take: [`L${row.id}`] })])
+  check(pressed.days[0]?.status === 'done' && pressed.days[0].booked === 1, `${TICKER}: the take-profit row (${part} of ${tp.shares} sh) booked by a press of that row alone -> done (got ${JSON.stringify(pressed.days[0])})`)
   const typedPrice = usdS(BigInt(Math.round(Number(close2) * 10_000)) + 7n * TICK)
   const typed = await d.req('POST', `/ib/runs/${st.id}/fills`, { side: 'buy', shares: main.shares, price: typedPrice, filledOn: d2 })
   check(typed.status === 201, `${TICKER}: typed buy ${main.shares} sh @ ${typedPrice} dated ${d2} -> 201 (got ${typed.status})`)

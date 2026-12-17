@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { A_TICKER, DAY_ORDERS } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
 import { candlesKit } from './ib-candles-fixture'
+import { press } from './ib-press-http-fixture'
 
 /** Wednesday 2026-12-09, 10:35 New York. */
 const WED_1035 = '2026-12-09T15:35:00Z'
@@ -25,18 +26,19 @@ async function earlyDay(now: string, day: string) {
 const LOST = { status: 409, body: { error: 'ib-early-sale-lost', dates: [WED] } }
 
 describe('a screenshot row confirmed or an assumed day edited and booked that loses another day\'s early sale', () => {
-  it('a single confirm that loses another day\'s early sale answers 409 ib-early-sale-lost with its dates; with acceptEarlyLoss it books', async () => {
-    const s = await earlyDay(WED_1035, WED)
+  it('a press of a row that loses another day\'s early sale asks early-loss with its dates; with acceptEarlyLoss it books', async () => {
+    const s = press(await earlyDay(WED_1035, WED))
     expect((await s.detail()).plan.early).toMatchObject([{ date: WED, why: 'assumed' }])
     const pid = await s.pending({ side: 'sell', shares: 100 - s.tp.shares + 1, price: 320_000n, filledOn: TUE })
-    const at = `/api/ib/runs/${s.runId}/pending/${pid}/confirm`
-    const seen = await s.seenOf(pid)
     const before = s.stored()
-    expect(await s.req('POST', at, { seen })).toEqual(LOST)
+    const asked = await s.bookRow(pid)
+    expect(asked.status).toBe(200)
+    expect(asked.body.ask).toEqual({ day: TUE, kind: 'early-loss', dates: [WED] })
     expect(s.stored()).toEqual(before)
     expect((await s.f.repos.ibPendingRepo.get(s.runId, pid))!.status).toBe('pending')
-    const done = await s.req('POST', at, { seen, acceptEarlyLoss: true })
-    expect(done.status).toBe(201)
+    const done = await s.bookRow(pid, { acceptEarlyLoss: true })
+    expect(done.status).toBe(200)
+    expect(done.body.days[0]).toMatchObject({ status: 'done', booked: 1 })
     expect((await s.f.repos.ibPendingRepo.get(s.runId, pid))!.status).toBe('confirmed')
     expect((await s.detail()).plan.early).toMatchObject([{ date: WED, why: 'misfit' }])
   })
