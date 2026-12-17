@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { listIbPending } from '../src/domain/ib/pending'
 import { settleAsAssumed } from '../src/domain/ib/settle'
-import { A_DAY, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
+import { A_DAY, A_NEXT, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { bookRow, L, pressTools } from './ib-confirm-checked-fixture'
 import { confirmSetup, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
@@ -142,5 +142,15 @@ describe('a fill booked from a screenshot marks nothing later (rule 1)', () => {
     const row = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n })
     await t.f.repos.ibFillRepo.insert({ runId: t.runId, side: 'buy', shares: 24, price: 299_000n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: null, orderPrice: null })
     expect((await view(t))[0]).toMatchObject({ id: row, dupPrice: null })
+  })
+
+  test('a screenshot fill on a day with sent orders and no stored close marks no waiting row', async () => {
+    const t = await bothBuys()
+    await t.sent(A_NEXT, DAY_ORDERS)
+    const row = await t.pending({ shares: 10, price: 320_000n, orderPrice: 305_500n, filledOn: A_NEXT })
+    await t.f.repos.ibFillRepo.insert({ runId: t.runId, side: 'buy', shares: 24, price: 321_000n, fee: 0, filledOn: A_NEXT, source: 'capture', orderKind: null, orderPrice: null })
+    expect(await view(t)).toEqual([{ id: row, label: 'not-checked', dupPrice: null, kind: 'average' }])
+    await t.fill('buy', 24, 321_000n, A_NEXT)
+    expect((await view(t))[0]).toMatchObject({ id: row, dupPrice: 321_000n })
   })
 })

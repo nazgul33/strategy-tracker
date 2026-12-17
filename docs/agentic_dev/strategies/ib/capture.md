@@ -103,11 +103,10 @@ A booked fill of a day that the app cannot tie to one sent order is *loose*, and
 - no unanswered order is left for it; or
 - the order it answers has another share count than the fill.
 
-On a day with no sent orders, or one not checked yet, every booked fill is loose. `looseMarks` gives every waiting row of that day and side the price of the oldest (lowest id) loose fill of that day and side; `listIbPendingDays` uses it only for a row with no stored mark and no `currentMarks` mark. A screenshot fill (source `capture`) still answers its order, so the labels do not change, but it is never loose itself: it marks nothing. Nothing is stored, and no label changes: a 24-share `main` fill still answers the main order, so its row reads `already-booked` and the row of the other order is `as-expected` and marked. So the two rows of a day the owner booked as one total are both shown as possible duplicates and the view holds them back.
+On a day with sent orders and no stored close, the fills are tied to the day's sent orders, with no outcome, as `labelUnchecked` does; only a day with no sent orders (or whose newest row cannot be read) makes every booked fill loose. `looseMarks` gives every waiting row of that day and side the price of the oldest (lowest id) loose fill of that day and side; `listIbPendingDays` uses it only for a row with no stored mark and no `currentMarks` mark. A screenshot fill (source `capture`) still answers its order, so the labels do not change, but it is never loose itself: it marks nothing. Nothing is stored, and no label changes: a typed 24-share `main` fill still answers the main order, so its row reads `already-booked` and the row of the other order is `as-expected` and marked. So the two rows of a day the owner booked as one total are both shown as possible duplicates and the view holds them back.
 - Code: `apps/server/src/domain/ib/pending-labels.ts` (`answerOrders`, `looseMarks`), `apps/server/src/domain/ib/pending-dups.ts` (`shownMarks`)
-- Tests: `apps/server/test/ib-pending-loose.test.ts`
+- Tests: `apps/server/test/ib-pending-loose.test.ts`, `apps/server/test/ib-pending-confirm-marks.test.ts`
 
 ## Known limits
-- On a day whose close is not stored yet every booked fill is loose, so a take-profit booked at midday marks the day's other sells until the close: `docs/superpowers/followups/2026-11-30-ib-screenshot-intake-followups.md`.
-- A day with no sent orders makes every booked fill loose, so each new row of that side is marked: `docs/superpowers/followups/2026-12-01-ib-vision-review-followups.md`.
+- A day with no sent orders makes every booked fill that is not a screenshot fill loose, so each new row of that side is marked: `docs/superpowers/followups/2026-12-01-ib-vision-review-followups.md`.
 - Screenshot dates are read as New York dates; a broker that dates fills in Korean time can show a fill a day late: `docs/superpowers/followups/2026-11-30-ib-screenshot-intake-followups.md`.

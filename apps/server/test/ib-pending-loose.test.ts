@@ -104,11 +104,29 @@ describe('a booked fill the app cannot tie to one sent order marks the rows of i
     expect(await view(t)).toEqual([[buy, 'no-orders', 321_000n], [sell, 'no-orders', null]])
   })
 
-  test('a day with orders and no close stored: every booked fill is loose, a kind or not', async () => {
+  test('a day with orders and no close stored: a booked fill is tied to the sent orders; only one it cannot tie marks the rows', async () => {
     const t = await bothBuys()
     await t.sent(A_NEXT, DAY_ORDERS)
-    const buy = await t.pending({ shares: 12, price: 320_000n, orderPrice: 314_000n, filledOn: A_NEXT })
+    const buy = await t.pending({ shares: 10, price: 320_000n, orderPrice: 305_500n, filledOn: A_NEXT })
     await t.fill('buy', 12, 321_000n, A_NEXT, 'main')
-    expect(await view(t)).toEqual([[buy, 'not-checked', 321_000n]])
+    expect(await view(t)).toEqual([[buy, 'not-checked', null]])
+    await t.fill('buy', 5, 319_000n, A_NEXT)
+    expect(await view(t)).toEqual([[buy, 'not-checked', 319_000n]])
+  })
+
+  test('a take-profit booked at midday does not mark the day\'s other sells (#174.2)', async () => {
+    const t = await bothBuys()
+    await t.sent(A_NEXT, DAY_ORDERS)
+    const quarter = await t.pending({ side: 'sell', shares: 25, price: 331_000n, orderPrice: 331_000n, filledOn: A_NEXT })
+    await t.fill('sell', 75, 362_000n, A_NEXT, 'take-profit')
+    expect(await view(t)).toEqual([[quarter, 'not-checked', null]])
+  })
+
+  test('a fill whose kind no sent order has is still loose before the close', async () => {
+    const t = await bothBuys()
+    await t.sent(A_NEXT, DAY_ORDERS)
+    const buy = await t.pending({ shares: 10, price: 320_000n, orderPrice: 305_500n, filledOn: A_NEXT })
+    await t.fill('buy', 3, 318_000n, A_NEXT, 'ladder')
+    expect(await view(t)).toEqual([[buy, 'not-checked', 318_000n]])
   })
 })

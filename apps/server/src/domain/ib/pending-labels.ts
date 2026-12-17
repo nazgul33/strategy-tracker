@@ -53,16 +53,21 @@ function answerOrders(orders: readonly IbMatchedOrder[], booked: readonly IbBook
 
 /**
  * The possible-duplicate marks that loose booked fills give the waiting rows, by row id: every row of a day and side that has a loose booked
- * fill is shown at the price of the oldest such fill. On a day with no orders, or one not checked, every booked fill is loose. A fill booked
- * from a screenshot (source `capture`) still answers its order (`answerOrders` runs over every booked fill of the day) but is never loose
- * itself: it marks nothing, as the intake judged the waiting rows to be other fills. Never stored.
+ * fill is shown at the price of the oldest such fill. A checked day's fills are tied to its rows, a day not checked yet to the orders sent that
+ * day with no outcome (as `labelUnchecked` does), so a take-profit booked at midday marks no other sell; on any other day (no orders sent, the
+ * row unreadable, the day missing from `days`) every booked fill is loose. Then a fill booked from a screenshot (source `capture`) is left
+ * out: it still answers its order (`answerOrders` runs over every booked fill of the day) but is never loose itself, as the intake judged the
+ * waiting rows to be other fills. Never stored.
  */
 export function looseMarks(rows: readonly Pick<LabelInput, 'id' | 'side' | 'filledOn'>[], days: ReadonlyMap<ISODate, IbDayExpected>, booked: readonly IbBookedFill[]): Map<number, bigint> {
   const marks = new Map<number, bigint>()
   for (const date of new Set(rows.map((r) => r.filledOn))) {
     const ofDay = booked.filter((f) => f.filledOn === date)
-    const orders = days.get(date)?.rows
-    const loose = (orders == null ? [...ofDay].sort(byId) : answerOrders(orders, ofDay).loose).filter((f) => f.source !== 'capture')
+    const day = days.get(date)
+    const orders = day === undefined ? null
+      : day.checked ? day.rows
+      : day.orders !== undefined && day.orders.length > 0 ? day.orders.map((order): IbMatchedOrder => ({ order, outcome: null, fillPrice: null })) : null
+    const loose = (orders === null ? [...ofDay].sort(byId) : answerOrders(orders, ofDay).loose).filter((f) => f.source !== 'capture')
     for (const side of ['buy', 'sell'] as const) {
       const oldest = loose.find((f) => f.side === side)
       if (oldest === undefined) continue
