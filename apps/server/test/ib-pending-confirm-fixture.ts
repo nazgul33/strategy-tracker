@@ -1,6 +1,6 @@
 import { DomainError } from '@st/core'
 import { ibBooks } from '@st/strategies/infinite-buying'
-import { listIbPending, type IbPendingDeps, type IbSeen } from '../src/domain/ib/pending'
+import { listIbPending, type IbPendingDeps } from '../src/domain/ib/pending'
 import type { IbPendingLabel } from '../src/domain/ib/pending-labels'
 import type { ViewLine } from '../src/domain/pending-view'
 import type { IbRunRow, NewIbPending } from '../src/domain/ib/repo-types'
@@ -15,12 +15,6 @@ export const NOW = nyNow(WED, '10:00')
 export const codeOf = async (p: Promise<unknown>) => {
   try { await p } catch (e) { return e instanceof DomainError ? e.kind : e }
   return 'resolved'
-}
-
-/** The seen of the row as listed now: what a page would send. Task 7 removes it with the single confirm. */
-export async function seenOf(t: { run: IbRunRow; deps: IbPendingDeps }, id: number): Promise<IbSeen> {
-  const r = (await listIbPending(t.run, t.deps)).find((x) => x.id === id)!
-  return { label: r.label, kind: r.bookKind, marked: r.dupPrice !== null }
 }
 
 /** What the page shows of a row as listed now. */

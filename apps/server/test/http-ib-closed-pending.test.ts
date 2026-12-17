@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { DAY_ORDERS } from './ib-assumed-fixture'
-import { C, LATER, closedAtC, refusedAfter } from './ib-closed-writes-fixture'
+import { C, LATER, closedAtC } from './ib-closed-writes-fixture'
 import { press } from './ib-press-http-fixture'
 
 const CLOSE_C = 310_000n
@@ -13,13 +13,16 @@ async function marked() {
 }
 
 describe('a closed run: waiting screenshot rows', () => {
-  test('a waiting row dated 2026-12-10: confirm answers 422 with closedOn and books nothing; reject answers 204', async () => {
-    const s = await marked()
+  test('a waiting row dated 2026-12-10: the press refuses it with closedOn and books nothing; reject answers 204', async () => {
+    const s = press(await marked())
     const pid = await s.pending({ filledOn: LATER })
     const at = `/api/ib/runs/${s.runId}/pending/${pid}`
-    const seen = await s.seenOf(pid)
     const before = s.stored()
-    expect(await s.req('POST', `${at}/confirm`, { seen })).toEqual(refusedAfter(C))
+    const res = await s.bookRow(pid)
+    expect(res.status).toBe(200)
+    expect(res.body.days.find((d: { day: string }) => d.day === LATER)).toMatchObject({
+      status: 'refused', error: 'ib-run-closed-after', refused: [{ key: `L${pid}`, error: 'ib-run-closed-after', closedOn: C }],
+    })
     expect(s.stored()).toEqual(before)
     expect((await s.f.repos.ibPendingRepo.get(s.runId, pid))!.status).toBe('pending')
     expect((await s.req('POST', `${at}/reject`, {})).status).toBe(204)

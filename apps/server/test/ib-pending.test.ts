@@ -49,7 +49,7 @@ describe('listIbPending', () => {
     expect(rows[0]).toEqual({
       id: exact, captureId: 7, side: 'buy', shares: 12, price: 310_200n, fee: null, filledOn: A_DAY, dateRead: true, dupPrice: null, orderPrice: 314_000n,
       createdAt: expect.any(String), dateAfterToday: false, hasImage: true, imageKept: false, label: 'as-expected', edited: false, cycleClosed: false,
-      orderKind: null, bookKind: 'main', settledByHand: false, grownFrom: null,
+      orderKind: null, bookKind: 'main', grownFrom: null,
       order: { side: 'buy', type: 'loc', kind: 'main', price: 314_000n, shares: 12, outcome: 'filled', fillPrice: 310_200n },
     })
     expect(rows[1]!.order).toBeNull()

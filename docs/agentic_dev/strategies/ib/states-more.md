@@ -122,7 +122,7 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | (none) | `pending` | a screenshot for the run ([intake](capture.md#the-intake-writes-waiting-rows-and-books-nothing)) | `ingestIbCapture` |
 | `pending` | `pending` | `PUT /:pid` ([edit](pending.md#editing-a-waiting-row)) | `editIbPending` |
-| `pending` | `confirmed` | a confirm whose `seen` still holds, under the checks of a typed fill ([confirm](pending.md#a-confirm-books-the-row-as-a-typed-fill)), or a press booking its day whole ([day whole](confirm-checked.md#a-screenshot-day-is-one-write)); a fill with source `capture` and a frozen record ([records](vision-review.md#every-decision-writes-one-decision-row)) | `confirmIbPending`, `ibScreenshotDay` |
+| `pending` | `confirmed` | a press booking its day whole ([day whole](confirm-checked.md#a-screenshot-day-is-one-write)); a fill with source `capture` and a frozen record ([records](vision-review.md#every-decision-writes-one-decision-row)) | `ibScreenshotDay` |
 | `pending` | `rejected` | a reject; its decision; the row stays an entry of later matching ([reject](pending.md#a-reject)) | `rejectIbPending` |
 | `confirmed` or `rejected` | (none) | final: 409 `ib-not-pending` (the guarded update matches no row) | `confirm`, `reject` |
 
@@ -136,7 +136,7 @@ The label is worked out at every read from the day's sent orders as judged, its 
 | `differs` | matched to an order whatever its outcome ([the passes](capture.md#how-a-checked-days-rows-take-its-orders)) | as for `as-expected` |
 | `already-booked` | an order a booked fill answers would have matched it and, for a row with no order price, no unused order of its side and shares is left | that fill is deleted or no longer answers the order |
 | `not-expected` | none of the above | a change of the day's orders, close or booked fills that leaves it an order |
-- Code: `apps/server/src/db/schema-ib.ts` (`ibPendingFills`), `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`), `apps/server/src/domain/ib/pending.ts` (`editIbPending`, `confirmIbPending`, `rejectIbPending`), `apps/server/src/domain/ib/confirm-checked.ts` (`ibScreenshotDay`), `apps/server/src/db/repos-ib-pending.ts` (`confirm`, `writeDay`, `reject`), `apps/server/src/domain/ib/pending-labels.ts` (`labelRows`, `IB_PENDING_LABELS`)
+- Code: `apps/server/src/db/schema-ib.ts` (`ibPendingFills`), `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`), `apps/server/src/domain/ib/pending.ts` (`editIbPending`, `rejectIbPending`), `apps/server/src/domain/ib/confirm-checked.ts` (`ibScreenshotDay`), `apps/server/src/db/repos-ib-pending.ts` (`writeDay`, `reject`), `apps/server/src/domain/ib/pending-labels.ts` (`labelRows`, `IB_PENDING_LABELS`)
 
 ## Settle record
 An `ib_settles` row: `how` `assumed` ("Filled as assumed"), `manual` ("Edit and book") or `close` (any other write that ends a cycle), `ended_cycle`, `fill_high_id` and `correction_high_id`; its fills and marks carry its id ([the settle record](settles.md#the-settle-record)). The run detail's `lastSettle` shows the latest cycle's newest one, with `blockedBy` `ended-cycle`, `later-entry`, `ends-cycle` or `books` ([the run detail](settles.md#what-the-run-detail-says-about-settles)).

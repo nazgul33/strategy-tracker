@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { createRun } from './http-fakes'
+import { createRun, json } from './http-fakes'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { WED_AM, assumedHttp } from './ib-assumed-http-fixture'
 import { press } from './ib-press-http-fixture'
@@ -145,12 +145,14 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked', () => {
     expect(s.f.sent).toHaveLength(sentBefore)
   })
 
-  test('the single confirm route still answers 201', async () => {
+  test('the single confirm route is gone: 404, and nothing is booked', async () => {
     const s = press(await assumedHttp(WED_AM))
     await s.hold(100)
     const row = await s.pending({ shares: 1, price: 310_000n })
-    const res = await s.req('POST', `/api/ib/runs/${s.runId}/pending/${row}/confirm`, { seen: await s.seenOf(row) })
-    expect(res.status).toBe(201)
-    expect(typeof res.body.fillId).toBe('number')
+    const res = await s.app.request(`/api/ib/runs/${s.runId}/pending/${row}/confirm`, {
+      method: 'POST', headers: { ...json, ...s.auth }, body: JSON.stringify({ seen: { label: 'no-orders', kind: null, marked: false } }),
+    })
+    expect(res.status).toBe(404)
+    expect((await s.f.repos.ibPendingRepo.get(s.runId, row))!.status).toBe('pending')
   })
 })

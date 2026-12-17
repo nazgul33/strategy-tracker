@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { DomainError } from '@st/core'
 import type { PressResult } from '../src/domain/pending-press'
 import { A_DAY, A_NEXT } from './ib-assumed-fixture'
 import { L, pressTools, R } from './ib-confirm-checked-fixture'
@@ -144,6 +145,22 @@ describe('a refused, stale or asking day stops the run', () => {
     expect(day0(res).refused).toEqual([{ key: L(row), error: 'pending-view-changed' }])
     expect(t.f.ib.fills).toEqual(before)
     expect(await p.status(row)).toBe('pending')
+  })
+
+  test('two presses of one row at once book one fill: the other is refused or stale, never a second booking', async () => {
+    const t = await threeDays()
+    const p = pressTools(t)
+    const row = await t.pending({ shares: 5, price: 310_000n })
+    const body = await p.bodyOf({ [A_DAY]: { take: [L(row)] } })
+    const results = await Promise.allSettled([p.pressBody(body), p.pressBody(body)])
+    const days = results.map((r) => (r.status === 'fulfilled' ? day0(r.value) : null))
+    expect(days.filter((d) => d?.status === 'done' && d.booked === 1)).toHaveLength(1)
+    for (const d of days) if (d !== null && d.status !== 'done') expect(['refused', 'stale']).toContain(d.status)
+    for (const r of results) if (r.status === 'rejected') expect(r.reason).toBeInstanceOf(DomainError)
+    expect(days.reduce((n, d) => n + (d?.booked ?? 0), 0)).toBe(1)
+    expect(t.f.ib.fills.filter((f) => f.source === 'capture')).toHaveLength(1)
+    expect(t.f.ib.fills).toHaveLength(2)
+    expect(await p.status(row)).toBe('confirmed')
   })
 
   test('a day after a closed run\'s close date is refused ib-run-closed-after with closedOn', async () => {

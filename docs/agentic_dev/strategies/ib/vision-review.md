@@ -22,7 +22,7 @@ The saved order kind is not compared (see [editing a waiting row](pending.md#edi
 - Tests: `apps/server/test/ib-pending-review.test.ts`
 
 ## Every decision writes one decision row
-Every confirm or reject of a waiting IB row that has a read writes one `vision_reviews` row for that read (`decisionOfRow`; [the shared decision](../../shared/vision-records.md#a-decision-vision_reviews)): `read_id`, `capture_id`, `run_id`, `outcome` (`confirmed` or `rejected`), the booked fill as `final_*` (its fee being the booked one, an automatic fee included; the order price the read's; all null for a reject) and `fee_overridden` (a confirm of a row whose fee was read and was then typed or cleared, or was not read and was typed; false for a reject). `edited` is not stored: it is `isEditedRead` of the read against the decision. A row with no read writes no decision (a requested keep is still raised).
+Every booking by the press or reject of a waiting IB row that has a read writes one `vision_reviews` row for that read (`decisionOfRow`; [the shared decision](../../shared/vision-records.md#a-decision-vision_reviews)): `read_id`, `capture_id`, `run_id`, `outcome` (`confirmed` or `rejected`), the booked fill as `final_*` (its fee being the booked one, an automatic fee included; the order price the read's; all null for a reject) and `fee_overridden` (a confirm of a row whose fee was read and was then typed or cleared, or was not read and was typed; false for a reject). `edited` is not stored: it is `isEditedRead` of the read against the decision. A row with no read writes no decision (a requested keep is still raised).
 - Code: `apps/server/src/domain/ib/pending-review.ts` (`decisionOfRow`, `recordOf`), `apps/server/src/db/schema-vision.ts` (`visionReviews`)
 - Tests: `apps/server/test/ib-pending-keep.test.ts`, `apps/server/test/ib-pending-review.test.ts`
 
@@ -34,7 +34,7 @@ The keep flag is only ever raised: no later decision, no press and no start-up s
 - Tests: `apps/server/test/ib-pending-keep.test.ts`, `apps/server/test/db-ib-pending-keep.test.ts`, `apps/server/test/http-ib-pending-keep.test.ts`, `apps/server/test/ib-pending-fakes.test.ts`
 
 ## The screenshot goes with its last decision unless kept
-`dropIbImageIfDone(captureId, deps)` runs once a decision is committed: after a confirm (once its lock is released), after a reject (still inside its lock) and after each day of a press once its lock is released. It is [the one image rule](../../shared/vision-records.md#the-one-image-rule) with IB's waiting-row check (`ibPendingRepo.hasPendingForCapture`): the image is deleted when no row of the capture waits, no set-aside read of it is listed, it is not kept (`captureImageRepo.isKept`) and not marked as a sample. Only the image goes: the capture's reads and decisions stay. A failure is only logged; the start-up sweep removes what was left at the next start.
+`dropIbImageIfDone(captureId, deps)` runs once a decision is committed: after a reject (still inside its lock) and after each day of a press once its lock is released. It is [the one image rule](../../shared/vision-records.md#the-one-image-rule) with IB's waiting-row check (`ibPendingRepo.hasPendingForCapture`): the image is deleted when no row of the capture waits, no set-aside read of it is listed, it is not kept (`captureImageRepo.isKept`) and not marked as a sample. Only the image goes: the capture's reads and decisions stay. A failure is only logged; the start-up sweep removes what was left at the next start.
 - Code: `apps/server/src/domain/ib/pending.ts` (`dropIbImageIfDone`), `apps/server/src/domain/vision-records.ts` (`dropImageIfDone`), `apps/server/src/db/repos-ib-pending.ts` (`hasPendingForCapture`)
 - Tests: `apps/server/test/ib-pending-keep.test.ts`, `apps/server/test/ib-pending.test.ts`
 
@@ -54,11 +54,11 @@ On the Pending tab (`apps/web/src/components/ib/IbPendingReview.tsx` with `apps/
 - Asking is not an action: nothing is busy and nothing is sent until a choice is made.
 - "Keep for review" (`keepImageKeep`) sends the reject with `keepImage: true`; "Don't keep" (the catalog's `keepImageDiscard`) sends it with no `keepImage`. A screenshot that is not kept is deleted once its last fill is decided; the body text (`keepImageRejectBody`) says so.
 - Closing the dialog (Escape, the close button) cancels and sends nothing.
-- `ibApi.rejectPending(id, pendingId, keepImage)` in `apps/web/src/api.ib.ts` adds `keepImage` only when true. `confirmPending` (the single confirm, with [`seen`](pending.md#a-confirm-checks-what-the-page-showed)) stays in the client with no web caller.
+- `ibApi.rejectPending(id, pendingId, keepImage)` in `apps/web/src/api.ib.ts` adds `keepImage` only when true.
 - While a question is open no other reject and no Edit starts (`ask` and the edit handler check `asking`).
 
 The question's state and guards (`keepAsk`, `asking`, `ask`, `closeAsk`, `choose`) are the shared hook `useKeepAsk` (`apps/web/src/components/pending/useKeepAsk.ts`, generic over a row with `hasImage`, `imageKept` and `edited`; VR's Pending tab uses it too); `ask` also does nothing while a row action runs (`acting`).
-- Code: `apps/web/src/components/pending/useKeepAsk.ts` (`useKeepAsk`), `apps/web/src/components/ib/IbPendingReview.tsx` (`IbPendingReview`), `apps/web/src/components/forms/KeepImagePrompt.tsx` (`KeepImagePrompt`), `apps/web/src/api.ib.ts` (`confirmPending`, `rejectPending`)
+- Code: `apps/web/src/components/pending/useKeepAsk.ts` (`useKeepAsk`), `apps/web/src/components/ib/IbPendingReview.tsx` (`IbPendingReview`), `apps/web/src/components/forms/KeepImagePrompt.tsx` (`KeepImagePrompt`), `apps/web/src/api.ib.ts` (`rejectPending`)
 - Tests: `apps/web/src/components/ib/IbReview.test.tsx`, `apps/web/src/components/pending/ConfirmCheckedDialog.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-01-ib-vision-review-design.md` ("How it works": "The prompt")
 

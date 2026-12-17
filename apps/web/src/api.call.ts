@@ -120,7 +120,6 @@ export type ApiErrorCode =
   | 'ib-early-sale-lost'
   | 'ib-end-morning-closed'
   | 'ib-not-pending'
-  | 'ib-pending-changed'
   | 'ib-run-closed'
   | 'ib-run-closed-after'
   | 'ib-run-no-funds'

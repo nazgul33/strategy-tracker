@@ -757,7 +757,6 @@
   "ibErr.ib-none-not-hold": "This date is before the day the split hold is about. Leave the date empty, or pick that day or later.",
   "ibErr.ib-not-pending": "That screenshot fill was already confirmed or rejected.",
   "ibErr.ib-nothing-to-send": "There are no orders to send: the run is paused, has no closing price, or has no cash left.",
-  "ibErr.ib-pending-changed": "This fill no longer reads as the page showed it. The list was read again: look at it before you confirm.",
   "ibErr.ib-rebook-ends-next-cycle": "Moving the later fills into the next cycle would end that cycle too, on {date}. Nothing was changed. Correct the fills in steps instead: delete the later fills, make this change, then add them again, oldest first.",
   "ibErr.ib-reverse-change-applies": "This change already applies. To change the value, save another one in the settings.",
   "ibErr.ib-run-closed": "This run is closed: its settings, its cash and the owner's splits on it cannot be changed.",

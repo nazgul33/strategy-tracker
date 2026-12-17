@@ -35,10 +35,8 @@ export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status'> {
   imageKept: boolean
   /** The order kind the owner saved on the row (`orderKind` of the row itself), null for none. Labels and marks do not read it. */
   orderKind: string | null
-  /** The kind a confirm books: the saved one, else the matched order's, else none. */
+  /** The kind a booking of the row stores: the saved one, else the matched order's, else none. */
   bookKind: string | null
-  /** The row's day was settled with "Edit and book" (a `manual` mark): its rows are the owner's to tick. */
-  settledByHand: boolean
   /** The shares already booked for the order this marked row re-reads with more shares (`grownHints`): a hint only, null for none. */
   grownFrom: number | null
   label: IbPendingLabel
@@ -98,8 +96,8 @@ export async function listIbPendingDays(run: IbRunRow, deps: IbPendingDeps, date
 
 /**
  * The same rows, each with `judged`: the place the assumption gives the order the row is labelled against, when that order was assumed filled
- * (on a day not checked yet: the place a candle showed for the judged take-profit), otherwise null. What a confirm stores as the fill's place; the view itself does not show it. `parts`: the parts the caller read for the order day
- * (a write's `beginWrite`, which has opened the next cycle), so a confirm loads them once. `market`: the row's read read an order price of exactly 0 (a market order).
+ * (on a day not checked yet: the place a candle showed for the judged take-profit), otherwise null. What a booking stores as the fill's place; the view itself does not show it. `parts`: the parts the caller read for the order day
+ * (a write's `beginWrite`, which has opened the next cycle), so a booking loads them once. `market`: the row's read read an order price of exactly 0 (a market order).
  */
 export async function listIbPendingPlaced(
   run: IbRunRow, deps: IbPendingDeps, dates?: readonly ISODate[], parts?: IbParts,
@@ -109,15 +107,13 @@ export async function listIbPendingPlaced(
   const days = new Set(rows.map((r) => r.filledOn))
   const booked = (await deps.repos.ibFillRepo.listForRun(run.id)).filter((f) => days.has(f.filledOn))
   const captureIds = [...new Set(rows.map((r) => r.captureId))]
-  const [reads, withImage, keptImage, labels, inEndedCycle, marks] = await Promise.all([
+  const [reads, withImage, keptImage, labels, inEndedCycle] = await Promise.all([
     deps.repos.captureReadRepo.forPending('ib', rows.map((r) => r.id)),
     deps.repos.captureImageRepo.existingIds(captureIds),
     deps.repos.captureImageRepo.keptIds(captureIds),
     labelWaiting(run, rows, booked, deps),
     inEndedCycleOf(run, deps, parts),
-    deps.repos.ibSettledDayRepo.listForRun(run.id),
   ])
-  const byHand = new Set(marks.filter((m) => m.how === 'manual').map((m) => m.tradeDate))
   const { labelled, days: expected } = labels
   const dups = shownMarks(run.ticker, rows, expected, booked, deps.now.today)
   const grown = grownHints(rows, dups, booked)
@@ -127,7 +123,7 @@ export async function listIbPendingPlaced(
       id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
       dateAfterToday: r.filledOn > deps.now.today, dupPrice: dups.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), imageKept: keptImage.has(r.captureId), createdAt: r.createdAt,
       label, edited: isIbEdited(reads.get(r.id), r), cycleClosed: inEndedCycle(r.filledOn),
-      orderKind: r.orderKind, bookKind: r.orderKind ?? row?.order.kind ?? null, settledByHand: byHand.has(r.filledOn),
+      orderKind: r.orderKind, bookKind: r.orderKind ?? row?.order.kind ?? null,
       grownFrom: grown.get(r.id) ?? null,
       order: row === null ? null : {
         side: row.order.side, type: row.order.type, kind: row.order.kind, price: row.order.price, shares: row.order.shares, outcome: row.outcome, fillPrice: row.fillPrice,

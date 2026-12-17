@@ -5,15 +5,12 @@ import { ApiError } from './api';
 import type { IbApi } from './api.ib';
 import { recorder } from './testing/ibApiRecorder';
 import { CYCLE_ENDS_BODY } from './testing/ibCycleEnd';
-import { IB_PENDING_BY_LABEL, SEEN_AS_EXPECTED_MAIN } from './testing/ibPending';
 
 const FILL = { side: 'buy', shares: 3, price: '71.80', fee: '0.50', filledOn: '2026-12-08', orderKind: 'main' } as const;
 const FILL_BODY = { side: 'buy', shares: 3, price: '71.80', fee: '0.50', filledOn: '2026-12-08', orderKind: 'main' };
 const SETTLE_FILL = { side: 'sell', shares: 2, price: '73.04', fee: '' } as const;
 const SPLIT = { kind: 'split', effectiveOn: '2026-12-08' } as const;
 const RATIO = { effectiveOn: '2026-12-08', ratioNum: 1, ratioDen: 10 };
-const ROW = IB_PENDING_BY_LABEL['as-expected'];
-const SEEN = { seen: SEEN_AS_EXPECTED_MAIN };
 const TOKEN = '0123456789ab';
 const YES = { acceptCycleEnd: TOKEN };
 
@@ -28,8 +25,6 @@ const WITH_FLAG: Row[] = [
   ['removeSplit sends the flag as its body', (a) => a.removeSplit(5, '2026-12-08', YES), 'DELETE', '/api/ib/runs/5/splits/2026-12-08', YES],
   ['settleAsAssumed', (a) => a.settleAsAssumed(5, '2026-12-08', YES), 'POST', '/api/ib/runs/5/assumed', { through: '2026-12-08', ...YES }],
   ['settleByHand', (a) => a.settleByHand(5, '2026-12-08', [SETTLE_FILL], YES), 'PUT', '/api/ib/runs/5/assumed/2026-12-08', { fills: [{ side: 'sell', shares: 2, price: '73.04' }], ...YES }],
-  ['confirmPending', (a) => a.confirmPending(5, ROW, undefined, YES), 'POST', '/api/ib/runs/5/pending/41/confirm', { ...SEEN, ...YES }],
-  ['confirmPending with keepImage', (a) => a.confirmPending(5, ROW, true, YES), 'POST', '/api/ib/runs/5/pending/41/confirm', { ...SEEN, keepImage: true, ...YES }],
   ['updateFill with rebookLater', (a) => a.updateFill(5, 12, FILL, { acceptCycleEnd: TOKEN, rebookLater: true }), 'PUT', '/api/ib/runs/5/fills/12', { ...FILL_BODY, ...YES, rebookLater: true }],
   ['deleteFill with rebookLater', (a) => a.deleteFill(5, 12, { rebookLater: true }), 'DELETE', '/api/ib/runs/5/fills/12', { rebookLater: true }],
   ['addFill with the day\'s other fills', (a) => a.addFill(5, FILL, { ...YES, alsoFills: [{ side: 'buy', shares: 5, price: '31', fee: '' }, { side: 'sell', shares: 2, price: '36.2', orderKind: 'take-profit', afterClose: true }] }), 'POST', '/api/ib/runs/5/fills',
@@ -46,7 +41,6 @@ const WITHOUT_FLAG: Row[] = [
   ['enterSplit', (a) => a.enterSplit(5, RATIO), 'POST', '/api/ib/runs/5/splits', RATIO],
   ['removeSplit', (a) => a.removeSplit(5, '2026-12-08', {}), 'DELETE', '/api/ib/runs/5/splits/2026-12-08', {}],
   ['settleAsAssumed', (a) => a.settleAsAssumed(5, '2026-12-08', {}), 'POST', '/api/ib/runs/5/assumed', { through: '2026-12-08' }],
-  ['confirmPending', (a) => a.confirmPending(5, ROW, undefined, {}), 'POST', '/api/ib/runs/5/pending/41/confirm', SEEN],
 ];
 
 describe('the accept flags go into the body only when true; DELETE /fills sends them as its body', () => {
