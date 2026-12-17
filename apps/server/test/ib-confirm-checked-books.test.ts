@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { isEditedRead } from '../src/domain/vision-records'
-import { confirmIbPending, rejectIbPending } from '../src/domain/ib/pending'
+import { rejectIbPending } from '../src/domain/ib/pending'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS } from './ib-assumed-fixture'
-import { L, pressTools } from './ib-confirm-checked-fixture'
-import { confirmSetup, seenOf, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { bookRow, L, pressTools } from './ib-confirm-checked-fixture'
+import { confirmSetup, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 /** The decisions written so far, oldest first. */
 const reviews = (t: ConfirmSetup) => [...t.f.records.decisions].sort((a, b) => a.id - b.id)
@@ -57,7 +57,7 @@ describe('the decisions and the screenshot of a press day', () => {
     const second = await t.pending({ side: 'sell', shares: 3, price: 315_000n, filledOn: A_NEXT }, false)
     const third = await t.pending({ shares: 12, price: 300_000n, orderPrice: 305_500n }, false)
     await t.f.repos.ibPendingRepo.update(t.runId, first, { side: 'buy', shares: 12, price: 300_100n, fee: null, filledOn: A_DAY, orderKind: null })
-    await confirmIbPending(t.run, first, t.deps, await seenOf(t, first), true)
+    await bookRow(t, first, { keep: true })
     await rejectIbPending(t.run, second, t.deps)
     expect(await t.f.repos.captureImageRepo.isKept(7)).toBe(true)
     const p = pressTools(t)

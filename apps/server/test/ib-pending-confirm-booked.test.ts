@@ -1,8 +1,9 @@
 import { describe, test, expect } from 'bun:test'
-import { confirmIbPending, listIbPending } from '../src/domain/ib/pending'
+import { listIbPending } from '../src/domain/ib/pending'
 import { settleAsAssumed } from '../src/domain/ib/settle'
 import { A_DAY, A_START, DAY_ORDERS } from './ib-assumed-fixture'
-import { confirmSetup, seenOf, threeDays, books, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { bookRow, pressTools } from './ib-confirm-checked-fixture'
+import { confirmSetup, threeDays, books, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 const labels = async (t: ConfirmSetup) => (await listIbPending(t.run, t.deps)).map((r) => [r.id, r.label])
 const captured = async (t: ConfirmSetup) => (await t.f.repos.ibFillRepo.listForRun(t.runId)).filter((f) => f.source === 'capture')
@@ -17,14 +18,14 @@ async function bothBuys(): Promise<ConfirmSetup> {
 }
 
 describe('two rows for the buys of one day: each order is taken once', () => {
-  test('two single confirms in a row do the same', async () => {
+  test('two rows booked one press at a time do the same', async () => {
     const t = await bothBuys()
     const first = await t.pending({ shares: 12, price: 299_000n })
     const second = await t.pending({ shares: 12, price: 299_500n }, false)
-    await confirmIbPending(t.run, first, t.deps, await seenOf(t, first))
+    await bookRow(t, first)
     // The main order has its fill: the second row is on the average order now, not on the main one again.
     expect((await listIbPending(t.run, t.deps))[0]).toMatchObject({ id: second, label: 'as-expected', order: { kind: 'average' } })
-    await confirmIbPending(t.run, second, t.deps, await seenOf(t, second))
+    await bookRow(t, second)
     expect((await captured(t)).map((f) => f.orderKind)).toEqual(['main', 'average'])
   })
 
@@ -34,8 +35,8 @@ describe('two rows for the buys of one day: each order is taken once', () => {
     const second = await t.pending({ shares: 12, price: 299_500n }, false)
     const third = await t.pending({ shares: 12, price: 299_900n }, false)
     expect(await labels(t)).toEqual([[first, 'as-expected'], [second, 'as-expected'], [third, 'not-expected']])
-    await confirmIbPending(t.run, first, t.deps, await seenOf(t, first))
-    await confirmIbPending(t.run, second, t.deps, await seenOf(t, second))
+    await bookRow(t, first)
+    await bookRow(t, second)
     expect(await labels(t)).toEqual([[third, 'already-booked']])
   })
 })
@@ -61,10 +62,10 @@ describe('rows that wait while their day is booked', () => {
     expect((await t.f.repos.ibPendingRepo.listForRun(t.runId, 'pending')).map((r) => r.id)).toEqual([exact, bare])
   })
 
-  test('an already booked row can still be confirmed by hand, with the kind of its order', async () => {
+  test('an already booked row with the booked fill\'s own order price is cleared by the press, and nothing is booked twice', async () => {
     const { t, exact } = await waitingThenBooked()
-    const fillId = await confirmIbPending(t.run, exact, t.deps, await seenOf(t, exact))
-    expect(await t.f.repos.ibFillRepo.get(t.runId, fillId)).toMatchObject({ source: 'capture', orderKind: 'main', orderPrice: 314_000n, shares: 12, filledOn: A_DAY })
+    expect((await pressTools(t).press({})).days[0]).toMatchObject({ status: 'done', booked: 0, cleared: 1 })
     expect((await t.f.repos.ibPendingRepo.get(t.runId, exact))!.status).toBe('confirmed')
+    expect(await captured(t)).toEqual([])
   })
 })

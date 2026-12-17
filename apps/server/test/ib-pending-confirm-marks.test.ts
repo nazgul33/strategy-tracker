@@ -1,8 +1,9 @@
 import { describe, test, expect } from 'bun:test'
-import { confirmIbPending, listIbPending } from '../src/domain/ib/pending'
+import { listIbPending } from '../src/domain/ib/pending'
 import { settleAsAssumed } from '../src/domain/ib/settle'
 import { A_DAY, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
-import { confirmSetup, seenOf, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { bookRow, L, pressTools } from './ib-confirm-checked-fixture'
+import { confirmSetup, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 const view = async (t: ConfirmSetup) => (await listIbPending(t.run, t.deps)).map((r) => ({ id: r.id, label: r.label, dupPrice: r.dupPrice, kind: r.order?.kind ?? null }))
 const status = async (t: ConfirmSetup, id: number) => (await t.f.repos.ibPendingRepo.get(t.runId, id))!.status
@@ -55,21 +56,22 @@ describe('a fill typed while a row waits marks the row as a possible duplicate',
     expect((await view(t))[0]!.dupPrice).toBe(300_000n)
   })
 
-  test('a row shown as a possible duplicate can still be confirmed by hand', async () => {
+  test('a row beside an equal fill the owner typed reads same, and the press clears it and books nothing', async () => {
     const t = await threeDays()
     const id = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
     await t.fill('buy', 12, 310_200n, A_DAY)
     expect((await view(t))[0]!.dupPrice).toBe(310_200n)
-    const fillId = await confirmIbPending(t.run, id, t.deps, await seenOf(t, id))
-    expect(await t.f.repos.ibFillRepo.get(t.runId, fillId)).toMatchObject({ source: 'capture', orderKind: 'main', shares: 12 })
-    expect(await t.shares()).toBe(124)
+    expect((await pressTools(t).groups()).flatMap((g) => g.lines).find((l) => l.left?.key === L(id))!.kind).toBe('same')
+    expect((await pressTools(t).press({})).days[0]).toMatchObject({ status: 'done', booked: 0, cleared: 1 })
+    expect((await t.f.repos.ibPendingRepo.get(t.runId, id))!.status).toBe('confirmed')
+    expect(await t.shares()).toBe(112)
   })
 
   test('a row that only resembles a booked fill is not marked: the same shares and price under another order price is normal', async () => {
     const t = await ladderDay()
     const first = await t.pending({ shares: 3, price: 290_000n, orderPrice: 300_000n })
     const second = await t.pending({ shares: 3, price: 290_000n, orderPrice: 295_000n }, false)
-    await confirmIbPending(t.run, first, t.deps, await seenOf(t, first))
+    await bookRow(t, first)
     expect(await view(t)).toEqual([{ id: second, label: 'as-expected', dupPrice: null, kind: 'ladder' }])
   })
 

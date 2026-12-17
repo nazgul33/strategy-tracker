@@ -1,7 +1,8 @@
 import { describe, test, expect } from 'bun:test'
-import { confirmIbPending, listIbPending, listIbPendingDays } from '../src/domain/ib/pending'
+import { listIbPending, listIbPendingDays } from '../src/domain/ib/pending'
 import { A_DAY, A_NEXT, A_START, order } from './ib-assumed-fixture'
-import { codeOf, confirmSetup, seenOf, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { bookRow } from './ib-confirm-checked-fixture'
+import { confirmSetup, shownOf, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 const FRIDAY = '2026-12-04'
 const booked = (t: ConfirmSetup) => t.f.repos.ibFillRepo.listForRun(t.runId)
@@ -23,7 +24,7 @@ async function twoOpenDays() {
 }
 
 describe('the kind a confirm books is the row\'s, labelled with all the day\'s waiting rows', () => {
-  test('a row that only differs gives the order to the row that matches it exactly, so a single confirm books it with no kind', async () => {
+  test('a row that only differs gives the order to the row that matches it exactly, so the press books it with no kind', async () => {
     const t = await confirmSetup()
     await t.fill('buy', 100, 315_000n, A_START)
     await t.sent(A_DAY, [order('buy', 'loc', 'main', 314_000n, 12)])
@@ -31,14 +32,12 @@ describe('the kind a confirm books is the row\'s, labelled with all the day\'s w
     // Labelled alone, the 7-share row would take the main order (as `differs`); the 12-share row, with the higher id, matches it exactly.
     const odd = await t.pending({ shares: 7, price: 310_200n, orderPrice: 314_000n })
     const exact = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n }, false)
-    const seen = await seenOf(t, odd)
-    expect(seen).toMatchObject({ label: 'not-expected', kind: null })
-    expect(await seenOf(t, exact)).toMatchObject({ label: 'as-expected', kind: 'main' })
-    expect(await codeOf(confirmIbPending(t.run, odd, t.deps, { ...seen, label: 'differs', kind: 'main' }))).toBe('ib-pending-changed')
-    await confirmIbPending(t.run, odd, t.deps, seen)
+    expect(await shownOf(t, odd)).toMatchObject({ label: 'not-expected', kind: null })
+    expect(await shownOf(t, exact)).toMatchObject({ label: 'as-expected', kind: 'main' })
+    await bookRow(t, odd)
     expect((await booked(t)).at(-1)).toMatchObject({ shares: 7, source: 'capture', orderKind: null })
     // With the 7-share row gone, the other one is the day's only waiting row and still matches.
-    expect(await seenOf(t, exact)).toMatchObject({ label: 'as-expected', kind: 'main' })
+    expect(await shownOf(t, exact)).toMatchObject({ label: 'as-expected', kind: 'main' })
   })
 })
 

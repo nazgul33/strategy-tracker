@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'bun:test'
 import { ensureCycle } from '../src/domain/ib/cycles'
-import { confirmIbPending } from '../src/domain/ib/pending'
 import { acceptEnd } from './ib-accept-end'
 import { A_DAY, A_NEXT, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { assumedHttp, fillBody } from './ib-assumed-http-fixture'
 import { post } from './ib-corrections-fixture'
 import { failOpenOnce, failReadAfter, logged } from './ib-end-write-fixture'
 import { ibSetup, newIbRun } from './ib-http-fixture'
-import { confirmSetup, seenOf, threeDays, WED } from './ib-pending-confirm-fixture'
+import { confirmSetup, WED } from './ib-pending-confirm-fixture'
 import { enter, position, take, THREE_FOR_TWO } from './ib-owner-split-fixture'
 import { L, pressTools } from './ib-confirm-checked-fixture'
 
@@ -61,16 +60,6 @@ describe('a stored write that ends no cycle never answers 500 either', () => {
     expect([failing.thrown(), lines]).toEqual([1, 1])
     expect(s.f.ib.corrections).toEqual([])
     expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ status: 'active', holdReason: null })
-  })
-
-  it('a screenshot row confirmed: the fill id is answered and logged', async () => {
-    const t = await threeDays()
-    const pid = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
-    const failing = failReadAfter(t, [[t.f.repos.ibPendingRepo, 'confirm']])
-    const { res: fillId, lines } = await logged(async () => confirmIbPending(t.run, pid, t.deps, await seenOf(t, pid)), t.runId)
-    expect(fillId).toBeGreaterThan(0)
-    expect([failing.thrown(), lines]).toEqual([1, 1])
-    expect((await t.f.repos.ibPendingRepo.get(t.runId, pid))!.status).toBe('confirmed')
   })
 
   it('the press: the day is booked, counted and logged', async () => {

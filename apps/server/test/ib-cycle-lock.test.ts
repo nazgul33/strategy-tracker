@@ -2,7 +2,6 @@ import { describe, test, expect } from 'bun:test'
 import { defaultIbSettings, type IbSettings } from '@st/strategies/infinite-buying'
 import { addIbFill, deleteIbFill } from '../src/domain/ib/booking'
 import { ensureCycle } from '../src/domain/ib/cycles'
-import { confirmIbPending } from '../src/domain/ib/pending'
 import { listIbPendingDays } from '../src/domain/ib/pending-list'
 import { loadIbDetail, updateIbSettings } from '../src/domain/ib/runs'
 import { makeFakes } from './http-fakes'
@@ -10,8 +9,8 @@ import { acceptEnd } from './ib-accept-end'
 import { ibRunInput } from './ib-day-fixture'
 import { detail, post as postCorrection } from './ib-corrections-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
-import { L, pressTools } from './ib-confirm-checked-fixture'
-import { codeOf, confirmSetup, seenOf } from './ib-pending-confirm-fixture'
+import { bookRow, L, pressTools } from './ib-confirm-checked-fixture'
+import { codeOf, confirmSetup } from './ib-pending-confirm-fixture'
 import { A_START } from './ib-assumed-fixture'
 import { nyNow } from './ny-now-fixture'
 
@@ -237,7 +236,7 @@ describe('a waiting row dated in an ended cycle', () => {
     expect((await listIbPendingDays(t.run, t.deps)).map((r) => [r.id, r.cycleClosed])).toEqual([[id, false]])
   })
 
-  test('a row dated before the run began is in no cycle: not cycleClosed, and its confirm answers ib-before-start', async () => {
+  test('a row dated before the run began is in no cycle: not cycleClosed, and its press answers ib-before-start', async () => {
     const t = await confirmSetup()
     await t.fill('buy', 10, 300_000n, A_START)
     await t.fill('sell', 10, 320_000n, '2026-12-02')
@@ -246,7 +245,7 @@ describe('a waiting row dated in an ended cycle', () => {
     const early = await t.pending({ filledOn: '2026-11-30', shares: 1, price: 310_000n })
     expect((await listIbPendingDays(t.run, t.deps)).map((r) => [r.id, r.cycleClosed])).toEqual([[early, false]])
 
-    expect(await codeOf(confirmIbPending(t.run, early, t.deps, await seenOf(t, early)))).toBe('ib-before-start')
+    expect(await codeOf(bookRow(t, early))).toBe('ib-before-start')
     expect((await t.f.repos.ibPendingRepo.get(t.runId, early))!.status).toBe('pending')
   })
 })
