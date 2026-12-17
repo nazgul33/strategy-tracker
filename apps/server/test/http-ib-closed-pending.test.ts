@@ -13,7 +13,7 @@ async function marked() {
 }
 
 describe('a closed run: waiting screenshot rows', () => {
-  test('a waiting row dated 2026-12-10: the press refuses it with closedOn and books nothing; reject answers 204', async () => {
+  test('a waiting row dated 2026-12-10 is greyed run-closed in the view and a tick on it books nothing; reject answers 204', async () => {
     const s = press(await marked())
     const pid = await s.pending({ filledOn: LATER })
     const at = `/api/ib/runs/${s.runId}/pending/${pid}`
@@ -21,7 +21,7 @@ describe('a closed run: waiting screenshot rows', () => {
     const res = await s.bookRow(pid)
     expect(res.status).toBe(200)
     expect(res.body.days.find((d: { day: string }) => d.day === LATER)).toMatchObject({
-      status: 'refused', error: 'ib-run-closed-after', refused: [{ key: `L${pid}`, error: 'ib-run-closed-after', closedOn: C }],
+      status: 'stale', refused: [{ key: `L${pid}`, error: 'pending-view-changed' }],
     })
     expect(s.stored()).toEqual(before)
     expect((await s.f.repos.ibPendingRepo.get(s.runId, pid))!.status).toBe('pending')
@@ -29,7 +29,7 @@ describe('a closed run: waiting screenshot rows', () => {
     expect((await s.f.repos.ibPendingRepo.get(s.runId, pid))!.status).toBe('rejected')
   })
 
-  test('a press over rows dated C and 2026-12-10: the C day is booked, the other day is refused ib-run-closed-after with closedOn and its row stays pending', async () => {
+  test('a press over rows dated C and 2026-12-10: the greyed row is not ticked, so only the C day is booked and the later row stays pending', async () => {
     const s = press(await marked())
     await s.sent(LATER, DAY_ORDERS)
     await s.close(LATER, 160_000n, 161_000n)
@@ -37,10 +37,8 @@ describe('a closed run: waiting screenshot rows', () => {
     const later = await s.pending({ filledOn: LATER, price: 160_000n })
     const res = await s.postAll()
     expect(res.status).toBe(200)
-    expect(res.body.days.find((d: { day: string }) => d.day === C)).toMatchObject({ status: 'done', booked: 1 })
-    expect(res.body.days.find((d: { day: string }) => d.day === LATER)).toMatchObject({
-      status: 'refused', error: 'ib-run-closed-after', refused: [{ key: `L${later}`, error: 'ib-run-closed-after', closedOn: C }],
-    })
+    expect(res.body.days.map((d: { day: string }) => d.day)).toEqual([C])
+    expect(res.body.days[0]).toMatchObject({ day: C, status: 'done', booked: 1 })
     expect((await s.f.repos.ibPendingRepo.get(s.runId, onC))!.status).toBe('confirmed')
     expect((await s.f.repos.ibPendingRepo.get(s.runId, later))!.status).toBe('pending')
   })

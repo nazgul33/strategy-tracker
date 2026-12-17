@@ -24,11 +24,14 @@ const orderKeyOf = (price: bigint | null): string | null => (price !== null && p
 const MARKET = 'market'
 const MARKET_KINDS: readonly string[] = IB_MARKET_KINDS
 
-/** `closedOn`: whether a day is in an ended cycle, read only for a row placed on another day than its stored one (D5 greys by the group's day). */
-function leftItem(p: Placed, ordinal: number, today: ISODate, closedOn: (day: ISODate) => boolean): ViewItem {
+/**
+ * `cycleClosedOn`: whether a day is in an ended cycle, read only for a row placed on another day than its stored one (D5 greys by the group's day).
+ * `runClosedOn`: the close date of a closed run; a row whose group's day is after it is greyed `run-closed`.
+ */
+function leftItem(p: Placed, ordinal: number, today: ISODate, cycleClosedOn: (day: ISODate) => boolean, runClosedOn: ISODate | null): ViewItem {
   const v = p.view
   const afterToday = p.placed ? p.day > today : v.dateAfterToday
-  const cycleClosed = p.placed ? closedOn(p.day) : v.cycleClosed
+  const cycleClosed = p.placed ? cycleClosedOn(p.day) : v.cycleClosed
   const planShares = v.label === 'differs' && v.order !== null && v.order.shares !== v.shares ? v.order.shares : null
   const tags: ViewTag[] = [{ t: 'ib-label', label: v.label, planShares }, { t: 'books-as', kind: v.bookKind }]
   if (v.grownFrom !== null) tags.push({ t: 'grown', from: v.grownFrom })
@@ -40,7 +43,7 @@ function leftItem(p: Placed, ordinal: number, today: ISODate, closedOn: (day: IS
       key: `L${v.id}`, side: v.side, filledOn: v.filledOn, orderPrice: v.orderPrice, orderType: null, shares: v.shares, orderedShares: null, price: v.price,
       fee: v.fee, shot: ordinal, badge: null, source: 'screenshot', bucket: null, captureId: v.captureId, hasImage: v.hasImage, imageKept: v.imageKept,
       edited: v.edited, tags, handOnly: v.dateRead ? null : 'undated', notAlone: null,
-      disabled: afterToday ? 'after-today' : cycleClosed ? 'cycle-closed' : null,
+      disabled: afterToday ? 'after-today' : runClosedOn !== null && p.day > runClosedOn ? 'run-closed' : cycleClosed ? 'cycle-closed' : null,
     },
     orderKey: p.market ? MARKET : orderKeyOf(v.orderPrice),
     link: null,
@@ -129,7 +132,7 @@ export async function ibViewGroups(run: IbRunRow, deps: IbPendingDeps, parts: Ib
         const apartOf = (item: ViewItem): string[] => sideFills
           .filter((f) => looksAlike(item.view, f) && (item.orderKey === null || fillKey(f) === null) && !ownerTyped(f, settled))
           .map((f) => `R${f.id}`)
-        const left = mine.filter((p) => p.view.side === side).map((p) => leftItem(p, ordinals.get(p.view.captureId)!, deps.now.today, closedOn))
+        const left = mine.filter((p) => p.view.side === side).map((p) => leftItem(p, ordinals.get(p.view.captureId)!, deps.now.today, closedOn, run.status === 'closed' ? run.closedOn : null))
           .map((item) => ({ ...item, apart: apartOf(item) }))
         const paired = linesOf(side, left, right, undefined, explains)
         lines.push(...paired.lines)

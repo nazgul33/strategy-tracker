@@ -188,13 +188,13 @@ describe('a refused, stale or asking day stops the run', () => {
     expect(await p.status(row)).toBe('confirmed')
   })
 
-  test('a day after a closed run\'s close date is refused ib-run-closed-after with closedOn', async () => {
+  test('a row after a closed run\'s close date is greyed run-closed, and a tick on it makes the day stale', async () => {
     const t = await threeDays()
     const p = pressTools(t)
     const row = await t.pending({ filledOn: A_NEXT, shares: 1, price: 320_000n })
     await t.f.repos.ibRunRepo.updateStatus(t.runId, 'closed', null, A_DAY)
     const res = await p.press({ [A_NEXT]: { take: [L(row)] } })
-    expect(day0(res)).toMatchObject({ status: 'refused', error: 'ib-run-closed-after', refused: [{ key: L(row), error: 'ib-run-closed-after', closedOn: A_DAY }] })
+    expect(day0(res)).toMatchObject({ status: 'stale', refused: [{ key: L(row), error: 'pending-view-changed' }] })
     expect(await p.status(row)).toBe('pending')
   })
 

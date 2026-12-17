@@ -44,7 +44,7 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked', () => {
     expect(bad.status).toBe(422)
   })
 
-  test('a closed IB run is judged per write, not 409', async () => {
+  test('a closed IB run is judged per day, not 409: a row after its close is greyed and its tick makes the day stale', async () => {
     const s = press(await assumedHttp(WED_AM))
     await s.hold(100)
     const row = await s.pending({ filledOn: A_NEXT, shares: 1, price: 320_000n })
@@ -52,7 +52,7 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked', () => {
     expect(await s.req('POST', s.url, { groups: [] })).toEqual({ status: 200, body: { days: [], ask: null, ...NO_RESEND } })
     const res = await s.post({ [A_NEXT]: { take: [`L${row}`] } })
     expect(res.status).toBe(200)
-    expect(res.body.days[0]).toMatchObject({ day: A_NEXT, status: 'refused', error: 'ib-run-closed-after', refused: [{ key: `L${row}`, error: 'ib-run-closed-after', closedOn: A_DAY }] })
+    expect(res.body.days[0]).toMatchObject({ day: A_NEXT, status: 'stale', refused: [{ key: `L${row}`, error: 'pending-view-changed' }] })
     expect(res.body).toMatchObject(NO_RESEND)
   })
 
