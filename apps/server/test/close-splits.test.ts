@@ -107,7 +107,7 @@ describe('fetchClose and reported splits', () => {
     expect(s.f.priceHistory).toEqual([])
   })
 
-  it('the provider fails right after it reported a split: no price is stored, the close is missing, the next request records it', async () => {
+  it('the provider fails right after it reported a split: no price is stored, the close is missing, the request an hour later records it', async () => {
     const provider = { fail: true, later: 0 }
     const s = setup([SPLIT])
     await s.f.repos.priceHistoryRepo.upsertMany([

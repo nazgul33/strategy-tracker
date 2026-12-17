@@ -220,7 +220,7 @@ describe('the IB 04:30 job: a reported split that cannot be recorded', () => {
     expect(await closesOf(s)).toEqual([[FRI, 1_000_000n], [IB_PREV, 1_000_000n]])
   })
 
-  test('the next pass records the split and sends the orders on the new basis', async () => {
+  test('the pass an hour later records the split and sends the orders on the new basis', async () => {
     const { s, provider } = await pending()
     await quietly(() => runIbMorning(s.deps, { kind: 'early' }))
     provider.down = false

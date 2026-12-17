@@ -36,3 +36,4 @@ A row not due for a retry is not tried (no provider request) but its day counts 
 
 ## Known limits
 - `docs/superpowers/followups/2026-12-06-ib-split-recorder-followups.md` (the pending rows and the recorder).
+- After a failed try, a reported pending split waits about an hour for its retry, so that morning's IB orders arrive about an hour later, and a failure around 14:30 to 15:00 New York can leave the day unsent (`ib-unsent-final`).
