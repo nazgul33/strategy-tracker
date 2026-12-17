@@ -2,6 +2,7 @@ import { isTradingDay, type ISODate } from '@st/calendar'
 import { langOf, t } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import type { IbRunRow } from '../domain/ib/repo-types'
+import { SENT_KINDS } from '../domain/ib/sent-orders'
 import type { IbPassKind } from '../domain/ib/session-close'
 import { noticeSplitFractions } from '../wire/ib-split-fraction'
 import { finalizePass } from '../wire/ib-premarket'
@@ -81,12 +82,26 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
   return counts
 }
 
-/** What a closed answer tells: null when every listed run is served today (`servedOrUnknown`), `ib-market-closed` when none is, else `ib-market-closed-some`. */
+/**
+ * What a closed answer tells: null when every listed run is served today (`servedOrUnknown`); else `ib-market-closed-some` when some listed run
+ * has a sent orders row of today (`SENT_KINDS`, any delivery; a `paused` or `skipped` row does not count, though it serves the run), else `ib-market-closed`.
+ */
 async function closedTell(deps: DayDeps, listed: readonly IbRunRow[], today: ISODate): Promise<IbClosedTell | null> {
   let served = 0
   for (const run of listed) if (await servedOrUnknown(deps, run, today)) served++
   if (served === listed.length) return null
-  return served === 0 ? 'ib-market-closed' : 'ib-market-closed-some'
+  for (const run of listed) if (await sentToday(deps, run, today)) return 'ib-market-closed-some'
+  return 'ib-market-closed'
+}
+
+/** Whether orders went out for the run today: its newest `SENT_KINDS` row of today exists; a read that fails counts as none. */
+async function sentToday(deps: DayDeps, run: IbRunRow, today: ISODate): Promise<boolean> {
+  try {
+    return (await deps.repos.ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) !== null
+  } catch (e) {
+    console.error('ib morning sent check failed:', { runId: run.id }, String(e))
+    return false
+  }
 }
 
 /** `servedToday`, with a read that fails counted as not served: the run goes through `processRun`, which reports a failure of its own. */

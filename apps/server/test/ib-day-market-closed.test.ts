@@ -6,7 +6,7 @@ import { logIbPlan } from '../src/domain/ib/resend'
 import { runMorningPipeline, type DayDeps } from '../src/pipeline/day'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { sendIbOrders } from '../src/wire/ib-orders'
-import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, seedCloses, silence } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
 
 type Answer = Awaited<ReturnType<DayDeps['crossCheck']>>
@@ -197,6 +197,33 @@ describe('the 04:30 IB job and the outside calendar', () => {
     const ko = t('ib-market-closed-some', 'ko', { date: IB_TODAY })
     expect(ko).toContain(IB_TODAY)
     expect(ko).not.toContain('{')
+  })
+
+  test('a paused run or one skipped no-funds is "served" but sent nothing: another unserved run gets the plain text, not the some-runs one', async () => {
+    const restore = silence()
+    try {
+      for (const how of ['paused', 'no-funds'] as const) {
+        let answer: Answer = { agree: true, error: 'down' }
+        const s = await ibDaySetup({ crossCheck: async () => answer })
+        if (how === 'paused') {
+          await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
+          expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...ZERO, paused: 1 })
+        } else {
+          s.f.ib.cycles[0]!.startDate = '2026-12-02'
+          await ibFill(s.f, s.runId, 'buy', 1, 19_999_900n, '2026-12-03')
+          await ibFill(s.f, s.runId, 'sell', 1, 1n, '2026-12-03')
+          expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...ZERO, skipped: 1 })
+        }
+        expect(s.f.ib.logs.some((l) => l.kind === 'morning' || l.kind === 'resend')).toBe(false)
+        await addIbRun(s.f, 'SOXL', 'So')
+        answer = CLOSED
+        const before = s.sent.length
+        expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('market-closed')
+        expect(s.sent.slice(before)).toEqual([MESSAGE])
+      }
+    } finally {
+      restore()
+    }
   })
 
   test('only a paused IB run counts as a run: the check is asked', async () => {
