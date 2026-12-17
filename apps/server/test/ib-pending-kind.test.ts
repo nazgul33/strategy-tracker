@@ -1,8 +1,10 @@
 import { describe, test, expect } from 'bun:test'
-import { confirmIbPending, editIbPending, listIbPending } from '../src/domain/ib/pending'
+import { editIbPending, listIbPending } from '../src/domain/ib/pending'
 import { A_DAY, DAY_ORDERS } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
-import { codeOf, seenOf, threeDays } from './ib-pending-confirm-fixture'
+import { bookRow } from './ib-confirm-checked-fixture'
+import { press } from './ib-press-http-fixture'
+import { codeOf, shownOf, threeDays } from './ib-pending-confirm-fixture'
 
 const MAIN_ROW = { shares: 12, price: 310_200n, orderPrice: 314_000n }
 /** The body of the main row's edit: its own values and a kind. */
@@ -47,9 +49,8 @@ describe('the order kind of a waiting row', () => {
     const id = await t.pending({ side: 'sell', shares: 5, price: 362_000n })
     expect((await listIbPending(t.run, t.deps))[0]).toMatchObject({ label: 'not-expected', order: null, bookKind: null })
     await editIbPending(t.run, id, { side: 'sell', shares: 5, price: '36.20', filledOn: A_DAY, orderKind: 'take-profit' }, t.deps)
-    const seen = await seenOf(t, id)
-    expect(seen).toEqual({ label: 'not-expected', kind: 'take-profit', marked: false })
-    const fillId = await confirmIbPending(t.run, id, t.deps, seen)
+    expect(await shownOf(t, id)).toEqual({ label: 'not-expected', kind: 'take-profit', marked: false })
+    const fillId = await bookRow(t, id)
     expect(await t.f.repos.ibFillRepo.get(t.runId, fillId)).toMatchObject({ source: 'capture', side: 'sell', shares: 5, orderKind: 'take-profit', dayPart: 'before-close' })
     expect(await t.shares()).toBe(107)
     expect((await t.days()).map(([d]) => d)).toContain(A_DAY)
@@ -68,19 +69,16 @@ describe('the order kind of a waiting row', () => {
     expect((await s.req('PUT', `${url}/${plain}`, { ...body, orderKind: 'quarter' })).status).toBe(204)
     const row = (await s.req('GET', url)).body[0]
     expect(row).toMatchObject({ label: 'as-expected', orderKind: 'quarter', bookKind: 'quarter', order: { kind: 'take-profit' } })
-    expect((await s.req('POST', `${url}/${plain}/confirm`, { seen: await s.seenOf(plain) })).status).toBe(201)
+    expect((await press(s).bookRow(plain)).body.days[0]).toMatchObject({ status: 'done', booked: 1 })
     expect(s.f.ib.fills.slice(1).map((f) => [f.orderKind, f.dayPart])).toEqual([['quarter', 'close']])
   })
 
-  test('seen.kind is bookKind: a seen with the matched kind after a kind was saved answers ib-pending-changed', async () => {
+  test('a kind saved after the page was read is the kind the press books', async () => {
     const t = await threeDays()
     const id = await t.pending(MAIN_ROW)
-    const before = await seenOf(t, id)
-    expect(before).toEqual({ label: 'as-expected', kind: 'main', marked: false })
+    expect(await shownOf(t, id)).toEqual({ label: 'as-expected', kind: 'main', marked: false })
     await editIbPending(t.run, id, mainBody('average'), t.deps)
-    expect(await codeOf(confirmIbPending(t.run, id, t.deps, before))).toBe('ib-pending-changed')
-    expect(await t.f.repos.ibFillRepo.listForRun(t.runId)).toHaveLength(1)
-    const fillId = await confirmIbPending(t.run, id, t.deps, await seenOf(t, id))
+    const fillId = await bookRow(t, id)
     expect(await t.f.repos.ibFillRepo.get(t.runId, fillId)).toMatchObject({ orderKind: 'average', orderPrice: 314_000n, dayPart: 'close' })
   })
 })

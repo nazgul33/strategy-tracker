@@ -106,8 +106,6 @@ export const outcomeOf = (k: IbKit, outcome: unknown): string => JSON.stringify(
 
 export const pendingOf = (k: IbKit): Promise<any[]> => k.get(`/ib/runs/${k.state.id}/pending`)
 export const fillsOf = (k: IbKit): Promise<any[]> => k.get(`/ib/runs/${k.state.id}/fills`)
-/** What the page shows of a waiting row, as a confirm sends it: the label, the kind the confirm books and whether the row is marked as a possible duplicate. */
-export const seenOf = (r: any) => ({ label: r.label, kind: r.bookKind, marked: r.dupPrice !== null })
 export const call = (k: IbKit, method: string, path: string, body?: unknown) => k.send(method, `/ib/runs/${k.state.id}${path}`, body)
 
 export type ViewSide = { key: string; handOnly: string | null; disabled: string | null; tags: { t: string; label?: string }[] }
@@ -127,6 +125,17 @@ export async function pressExpected(k: IbKit, accept: unknown = null) {
     take: g.lines.flatMap((l) => (l.kind === 'new' && l.left !== null && l.left.key.startsWith('L') && l.left.handOnly === null && l.left.disabled === null && isExpected(l.left) ? [{ key: l.left.key }] : [])),
   }))
   return call(k, 'POST', '/pending/confirm-checked', { groups: groups.filter((g) => g.take.length > 0), accept })
+}
+
+/** Confirm checked for one waiting row alone, as the view shows it now: its day's group with the row ticked (and kept with `keep`), and the day's `accept` when one is given. */
+export async function pressRow(k: IbKit, rowId: number, o: { keep?: boolean; accept?: Record<string, unknown> } = {}): Promise<Response> {
+  const key = `L${rowId}`
+  const g = (await viewOf(k)).find((x) => x.lines.some((l) => l.left !== null && l.left.key === key))
+  if (g === undefined) throw new Error(`no view group holds ${key}`)
+  return call(k, 'POST', '/pending/confirm-checked', {
+    groups: [{ day: g.day, version: g.version, take: [{ key }], delete: [], keep: o.keep ? [key] : [] }],
+    accept: o.accept === undefined ? null : { day: g.day, ...o.accept },
+  })
 }
 export const marksOf = async (k: IbKit): Promise<string[]> => (await k.repos.ibSettledDayRepo.listForRun(k.state.id)).map((m) => `${m.tradeDate} ${m.how}`)
 

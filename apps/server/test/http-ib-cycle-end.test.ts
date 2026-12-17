@@ -205,9 +205,7 @@ describe('a write that ends no cycle', () => {
   })
 })
 
-describe('the confirm routes at the end of a cycle', () => {
-  const pendingAt = (s: AssumedHttp, path: string) => `/api/ib/runs/${s.runId}/pending${path}`
-
+describe('the press at the end of a cycle', () => {
   /** `threeDays` and the sell-out of 12-08, as a waiting screenshot row. */
   async function sellOutRow() {
     const s = await threeDays()
@@ -233,22 +231,4 @@ describe('the confirm routes at the end of a cycle', () => {
     expect(s.f.ib.cycles).toHaveLength(2)
   })
 
-  it('POST /pending/:pid/confirm with no seen answers 422 invalid-body, not the 409 of the cycle end, and writes nothing', async () => {
-    const { s, id } = await sellOutRow()
-    const before = s.stored()
-    const invalid = { status: 422, body: { error: 'invalid-body' } }
-    expect(await s.req('POST', pendingAt(s, `/${id}/confirm`), {})).toEqual(invalid)
-    expect(await s.req('POST', pendingAt(s, `/${id}/confirm`), { acceptCycleEnd: NO_END })).toEqual(invalid)
-    expect(s.stored()).toEqual(before)
-    expect((await s.f.repos.ibPendingRepo.get(s.runId, id))!.status).toBe('pending')
-  })
-
-  it('POST /pending/:pid/confirm answers 409 ib-cycle-ends and the row waits; with acceptCycleEnd it answers 201', async () => {
-    const { s, id } = await sellOutRow()
-    const seen = await s.seenOf(id)
-    expect(await s.req('POST', pendingAt(s, `/${id}/confirm`), { seen })).toEqual(ends(THREE))
-    expect((await s.f.repos.ibPendingRepo.get(s.runId, id))!.status).toBe('pending')
-    expect((await acceptEnd((a) => s.req('POST', pendingAt(s, `/${id}/confirm`), { ...a, seen }))).status).toBe(201)
-    expect(s.f.ib.cycles).toHaveLength(2)
-  })
 })

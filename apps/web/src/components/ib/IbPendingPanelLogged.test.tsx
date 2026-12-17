@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { IbLastSettleDto } from '../../api.ib.settle.types';
 import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
-import { IB_DAY_FILLED, IB_SETTLE_RESULT, ibAssumedDetail } from '../../testing/ibAssumed';
+import { IB_DAY_FILLED, ibAssumedDetail } from '../../testing/ibAssumed';
 import { IB_PENDING_BY_LABEL, ibTab, ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
 import { dayResult } from '../../testing/pendingReviewPage';
 import { settingsModalHarness } from '../../testing/ibSettingsModal';
@@ -38,7 +38,6 @@ const LOGGED = 'The orders changed; the new ones were logged but not delivered t
 const SENT = 'The orders changed and were sent to Telegram.';
 const LAST: IbLastSettleDto = { id: 12, how: 'manual', days: ['2026-12-06'], fills: 1, at: '2026-12-09T14:35:00.000Z', undoable: true, blockedBy: null };
 const NOT_DELIVERED = { resent: true, delivered: false };
-const post = { method: 'POST' as const, url: '/api/ib/runs/5/assumed', status: 200, json: IB_SETTLE_RESULT as unknown };
 const put = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], ...NOT_DELIVERED } as unknown };
 const del = { method: 'DELETE' as const, url: '/api/ib/runs/5/settles/12', status: 200, json: { days: ['2026-12-06'], fills: 1, ...NOT_DELIVERED } as unknown };
 const pressed = (delivered: boolean) => ({ days: [dayResult('2026-12-07', ['2026-12-07'], 'done', { booked: 1 })], ask: null, resent: true, delivered });
@@ -62,10 +61,9 @@ describe('IbPendingPanel when the orders were logged but not delivered', () => {
 
   beforeEach(() => {
     localStorage.removeItem('st-lang');
-    post.json = { ...IB_SETTLE_RESULT, ...NOT_DELIVERED };
     resetIbTab();
     setIbTab([IB_DAY_FILLED], [IB_PENDING_BY_LABEL['as-expected']]);
-    installFetchStub([put, del, post, ...ibTabRoutes]);
+    installFetchStub([put, del, ...ibTabRoutes]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -78,17 +76,12 @@ describe('IbPendingPanel when the orders were logged but not delivered', () => {
     localStorage.removeItem('st-lang');
   });
 
-  it('a settle, an Edit and book, an Undo and a press of "Confirm checked" answered resent and not delivered show ib.assumed.resultLogged', async () => {
+  it('an Edit and book, an Undo and a press of "Confirm checked" answered resent and not delivered show ib.assumed.resultLogged', async () => {
     await mount();
-    await h.clickId('ibFilledAsAssumed');
-    await act(async () => h.button('Confirm', document.querySelector('[role="dialog"]')!).click());
-    await h.flush();
-    expect(lines('ibAssumedResult')).toContain(LOGGED);
-    expect(lines('ibAssumedResult')).not.toContain(SENT);
-
     await h.clickId('ibEditAndBook-2026-12-07');
     await h.submit();
     expect(lines('ibAssumedResult')).toEqual([LOGGED]);
+    expect(lines('ibAssumedResult')).not.toContain(SENT);
 
     await h.clickId('ibSettleUndoButton');
     await h.clickId('ibSettleUndoConfirm');

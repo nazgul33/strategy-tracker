@@ -8,8 +8,9 @@ export type IbMarkRow = Pick<IbPendingRow, 'id' | 'side' | 'shares' | 'price' | 
 
 /**
  * The possible-duplicate marks the waiting rows would get now, against the fills booked since they arrived: the intake's own rule
- * (`matchIbFills`) with the booked fills as the only entries, over the rows that carry no stored mark. A row the rule drops (it equals a booked
- * fill) cites its own price; a row it marks cites that price. Rows that already carry a mark are not part of the run. Nothing is stored.
+ * (`matchIbFills`) with the booked fills as the only entries, over the rows that carry no stored mark. The caller leaves out the fills booked
+ * from a screenshot. A row the rule drops (it equals a booked fill) cites its own price; a row it marks cites that price. Rows that already
+ * carry a mark are not part of the run. Nothing is stored.
  */
 function currentMarks(
   ticker: string, rows: readonly IbMarkRow[], booked: readonly Omit<IbExisting, 'kind'>[], today: ISODate,
@@ -27,6 +28,7 @@ function currentMarks(
 
 /**
  * The possible-duplicate mark the list shows for each row that has one, by row id: the stored mark, else `currentMarks`, else `looseMarks`.
+ * A fill booked from a screenshot marks no later row in either (a re-read that comes after it is caught by the intake's stored mark).
  * The list and the intake both call this, so that the intake's reply counts what the list will show. `rows` are the waiting rows of the days
  * (ascending id) and `booked` the fills booked for those days; only the order of the ids and their being unique matter, so the intake gives
  * the rows it is about to store the ids they will get after the rows that wait. Nothing is stored.
@@ -34,7 +36,7 @@ function currentMarks(
 export function shownMarks(
   ticker: string, rows: readonly IbMarkRow[], days: ReadonlyMap<ISODate, IbDayExpected>, booked: readonly IbBookedFill[], today: ISODate,
 ): Map<number, bigint> {
-  const current = currentMarks(ticker, rows, booked, today)
+  const current = currentMarks(ticker, rows, booked.filter((f) => f.source !== 'capture'), today)
   const loose = looseMarks(rows, days, booked)
   const shown = new Map<number, bigint>()
   for (const r of rows) {

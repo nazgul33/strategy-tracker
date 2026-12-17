@@ -2,12 +2,12 @@
  * The last part of the IB screenshot-intake e2e (see e2e-ib-capture.ts), days 9 to 10: two rules added after the branch review.
  *   - a day booked as one total: the owner types one fill for the sum of two orders, so the two screenshot rows of the day are shown as possible
  *     duplicates, the view holds them back (hand only) and Confirm checked books nothing;
- *   - an edited row confirmed with what the page showed (`seen`), and a confirm whose `seen` is out of date: 409 ib-pending-changed.
+ *   - an edited row with no date read, hand only, booked by a hand tick and a press, and its sibling then rejected beside a fill typed by hand.
  * Then the keep step (e2e-ib-capture-keep.ts), days 11 to 13. The run closes at the end, so that a step appended later starts quiet.
  */
 import { jsonOf } from './e2e-ctx'
 import { evening, morning, usd } from './e2e-ib-assumed-kit'
-import { NO_LABELS, P, at, books, call, fill, fillsOf, followsRows, newestSent, outcomeOf, pendingOf, pressExpected, readFill, upload, viewOf, type Ledger } from './e2e-ib-capture-kit'
+import { NO_LABELS, P, at, books, call, fill, fillsOf, followsRows, newestSent, outcomeOf, pendingOf, pressExpected, pressRow, readFill, upload, viewOf, type Ledger } from './e2e-ib-capture-kit'
 import { checkCaptureKeep } from './e2e-ib-capture-keep'
 import type { IbKit } from './e2e-ib-kit'
 
@@ -21,7 +21,7 @@ async function bothRows(k: IbKit, day: ReturnType<typeof P>) {
 
 export async function checkCaptureTotals(k: IbKit, ledger: Ledger): Promise<void> {
   await dayBookedAsTotal(k, ledger)
-  await editedRowWithSeen(k, ledger)
+  await editedRowBooked(k, ledger)
   await checkCaptureKeep(k, ledger)
   const { c } = k
   c.ok((await k.send('PATCH', `/ib/runs/${k.state.id}`, { status: 'closed' })).status === 200, 'the run closes, so that a step appended later starts quiet')
@@ -62,8 +62,8 @@ async function dayBookedAsTotal(k: IbKit, ledger: Ledger): Promise<void> {
   await followsRows(k, 'after the rows of day 9 were rejected', 0)
 }
 
-// ---- an edited row confirmed with `seen`, and a confirm that is out of date -------------------------------------------------------------------
-async function editedRowWithSeen(k: IbKit, ledger: Ledger): Promise<void> {
+// ---- an edited row booked by a press beside a typed fill -------------------------------------------------------------------
+async function editedRowBooked(k: IbKit, ledger: Ledger): Promise<void> {
   const { c } = k
   await evening(k, P(10))
   await morning(k, P(11))
@@ -82,25 +82,18 @@ async function editedRowWithSeen(k: IbKit, ledger: Ledger): Promise<void> {
   const [now] = (await pendingOf(k)).filter((r) => r.id === mainRow.id)
   c.ok(edited.status === 204 && now.filledOn === P(10) && now.dateRead === false && now.label === 'as-expected' && now.order.kind === 'main', 'PUT the date -> 204: the row is for day 10 and as expected for the main order, and still has no date read')
 
-  // The page shows the average row; before its confirm, a fill of that order is typed by hand.
-  const seen = { label: averageRow.label, kind: averageRow.order.kind, marked: averageRow.dupPrice !== null }
-  const fillsBefore = (await fillsOf(k)).length
-  c.ok((await call(k, 'POST', '/fills', { side: 'buy', shares: average.shares, price: '38.00', filledOn: P(10), orderKind: 'average' })).status === 201, 'the owner types the average fill by hand -> 201')
-  const stale = await call(k, 'POST', `/pending/${averageRow.id}/confirm`, { seen })
-  c.ok(stale.status === 409 && (await jsonOf(stale)).error === 'ib-pending-changed' && (await fillsOf(k)).length === fillsBefore + 1
-    && (await k.repos.ibPendingRepo.get(k.state.id, averageRow.id))!.status === 'pending', 'confirm with a seen that is out of date -> 409 ib-pending-changed: nothing is booked and the row waits')
-  const [fresh] = (await pendingOf(k)).filter((r) => r.id === averageRow.id)
-  c.ok(fresh.label === 'already-booked' && fresh.dupPrice !== null, 'the row now reads already booked and marked')
-  c.ok((await call(k, 'POST', `/pending/${averageRow.id}/reject`)).status === 204, 'reject it -> 204')
-
-  // The edited row is confirmed with what the page shows of it now.
-  const [current] = (await pendingOf(k)).filter((r) => r.id === mainRow.id)
-  const ok = await call(k, 'POST', `/pending/${mainRow.id}/confirm`, { seen: { label: current.label, kind: current.order?.kind ?? null, marked: current.dupPrice !== null } })
-  const okBody = await jsonOf(ok)
+  // The edited row is hand only (its date was not read); a hand tick and a press book it. A fill of the average order typed beside it would look like the row and,
+  // being typed by the owner, pair with it as a greyed `same` line (the press clears it and books nothing), so the press comes first.
+  const ok = await pressRow(k, mainRow.id)
+  const okDay = (await jsonOf(ok)).days[0]
   const [booked] = await fillsOf(k)
-  c.ok(ok.status === 201 && booked.id === okBody.fillId && booked.source === 'capture' && booked.orderKind === 'main' && booked.filledOn === P(10) && booked.shares === main.shares,
-    'confirm with the seen of the page -> 201: a capture fill of kind main dated day 10')
+  c.ok(ok.status === 200 && okDay.status === 'done' && okDay.booked === 1 && booked.source === 'capture' && booked.orderKind === 'main' && booked.filledOn === P(10) && booked.shares === main.shares,
+    'a hand tick and a press of the edited row -> done: a capture fill of kind main dated day 10')
+  c.ok((await call(k, 'POST', '/fills', { side: 'buy', shares: average.shares, price: '38.00', filledOn: P(10), orderKind: 'average' })).status === 201, 'the owner types the average fill by hand -> 201')
+  const [fresh] = (await pendingOf(k)).filter((r) => r.id === averageRow.id)
+  c.ok(fresh.label === 'already-booked' && fresh.dupPrice !== null, 'the average row now reads already booked and marked')
+  c.ok((await call(k, 'POST', `/pending/${averageRow.id}/reject`)).status === 204, 'reject it -> 204')
   ledger.push(fill('buy', main.shares, '38.00', P(10)), fill('buy', average.shares, '38.00', P(10)))
-  await books(k, 'day 10 is booked by the typed fill and the confirmed one', ledger)
+  await books(k, 'day 10 is booked by the pressed fill and the typed one', ledger)
   await followsRows(k, 'at the end', 0)
 }

@@ -1,7 +1,8 @@
+import { DomainError } from '@st/core'
 import { confirmCheckedIb } from '../src/domain/ib/confirm-checked'
 import { beginWrite } from '../src/domain/ib/entry'
 import { ibViewGroups } from '../src/domain/ib/pending-view'
-import type { PressAccept, PressBody, PressGroup, PressResult } from '../src/domain/pending-press'
+import { PressAborted, type PressAccept, type PressBody, type PressGroup, type PressResult } from '../src/domain/pending-press'
 import { type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 export const L = (id: number): string => `L${id}`
@@ -37,3 +38,38 @@ export function pressTools(t: ConfirmSetup) {
 
 /** A group nobody built: it only follows a day that stops the press, so it is never read. */
 export const laterGroup = (day: string): PressGroup => ({ day, side: null, version: '0'.repeat(16), take: [], delete: [], settle: null, keep: [] })
+
+/** A press that did not book the row: `kind` is the day's `error`, else its first refused key's error, else its status; `ask:<kind>` for an ask. */
+export class RowRefused extends DomainError {
+  constructor(kind: string, readonly result: PressResult) { super(kind) }
+}
+
+/**
+ * Books one waiting row as the page does with only its box ticked: the group whose lines hold `L<id>` is pressed alone
+ * (`take: [L<id>]`, `keep: [L<id>]` when `keep`, `accept: { day: <group day>, ...accept }` when `accept`). The `same` lines of that group are cleared, as every press clears them.
+ * Answers the id of the screenshot fill it stored. A row not in the view throws `DomainError('ib-not-pending')`; a day that is not `done`, or an ask, throws `RowRefused`;
+ * a `PressAborted` is thrown again as its `cause`, so `codeOf` sees the original error.
+ */
+export async function bookRow(t: ConfirmSetup, id: number, o: { keep?: boolean; accept?: Omit<PressAccept, 'day'> } = {}): Promise<number> {
+  const run = (await t.f.repos.ibRunRepo.get(t.runId))!
+  const key = L(id)
+  const group = (await ibViewGroups(run, t.deps, (await beginWrite(run, t.deps)).parts)).find((g) => g.lines.some((l) => l.left?.key === key))
+  if (group === undefined) throw new DomainError('ib-not-pending')
+  const before = new Set(t.f.ib.fills.map((f) => f.id))
+  const body: PressBody = {
+    groups: [{ day: group.day, side: group.side, version: group.version, settle: null, take: [{ key }], delete: [], keep: o.keep === true ? [key] : [] }],
+    accept: o.accept === undefined ? null : { day: group.day, ...o.accept },
+  }
+  let result: PressResult
+  try {
+    result = await confirmCheckedIb(run, body, t.deps)
+  } catch (e) {
+    throw e instanceof PressAborted ? e.cause : e
+  }
+  const day = result.days[0]
+  if (result.ask !== null) throw new RowRefused(`ask:${result.ask.kind}`, result)
+  if (day === undefined || day.status !== 'done') throw new RowRefused(day?.error ?? day?.refused[0]?.error ?? day?.status ?? 'not-run', result)
+  const fill = t.f.ib.fills.find((f) => f.source === 'capture' && !before.has(f.id))
+  if (fill === undefined) throw new RowRefused('no-fill', result)
+  return fill.id
+}

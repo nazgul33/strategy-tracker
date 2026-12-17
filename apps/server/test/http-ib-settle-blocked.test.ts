@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { assumedHttp, TUE_AM_ISO } from './ib-assumed-http-fixture'
 import { A_DAY, DAY_ORDERS } from './ib-assumed-fixture'
+import { press } from './ib-press-http-fixture'
 
 const ORDER_DAY = '2026-12-08'
 const OWNER_ON = '2026-12-02'
@@ -32,16 +33,16 @@ describe('control: the same run with no pair of splits', () => {
     expect(s.f.sent).toHaveLength(1)
   })
 
-  test('a confirm sends the orders of the order day (resent: true)', async () => {
-    const s = await blockedByPair(false)
+  test('a press sends the orders of the order day (resent: true)', async () => {
+    const s = press(await blockedByPair(false))
     const pid = await s.pending({ filledOn: A_DAY, shares: 12, price: 310_000n })
-    const res = await s.req('POST', `/api/ib/runs/${s.runId}/pending/${pid}/confirm`, { seen: await s.seenOf(pid) })
-    expect(res).toMatchObject({ status: 201, body: { resent: true } })
+    const res = await s.bookRow(pid)
+    expect(res).toMatchObject({ status: 200, body: { days: [{ status: 'done', booked: 1 }], resent: true } })
     expect(s.f.sent).toHaveLength(1)
   })
 })
 
-describe('a settle and a confirm on a run whose plan is blocked by a pair of splits', () => {
+describe('a settle and a press on a run whose plan is blocked by a pair of splits', () => {
   test('"Filled as assumed" answers resent: false and notifies nobody', async () => {
     const s = await blockedByPair()
     const logs = s.f.ib.logs.length
@@ -51,12 +52,12 @@ describe('a settle and a confirm on a run whose plan is blocked by a pair of spl
     expect(s.f.ib.logs).toHaveLength(logs)
   })
 
-  test('a confirm answers resent: false and notifies nobody', async () => {
-    const s = await blockedByPair()
+  test('a press answers resent: false and notifies nobody', async () => {
+    const s = press(await blockedByPair())
     const pid = await s.pending({ filledOn: A_DAY, shares: 12, price: 310_000n })
     const logs = s.f.ib.logs.length
-    const res = await s.req('POST', `/api/ib/runs/${s.runId}/pending/${pid}/confirm`, { seen: await s.seenOf(pid) })
-    expect(res).toMatchObject({ status: 201, body: { resent: false } })
+    const res = await s.bookRow(pid)
+    expect(res).toMatchObject({ status: 200, body: { days: [{ status: 'done', booked: 1 }], resent: false } })
     expect(s.f.sent).toEqual([])
     expect(s.f.ib.logs).toHaveLength(logs)
   })

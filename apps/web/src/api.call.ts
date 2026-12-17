@@ -47,6 +47,7 @@ export type ApiErrorCode =
   | 'vision-not-configured'
   // test-sample routes (/api/vision-reviews/:id/sample, /mask)
   | 'sample-marked'
+  | 'rows-waiting'
   | 'invalid-reads'
   | 'invalid-rects'
   | 'undecodable'
@@ -120,7 +121,6 @@ export type ApiErrorCode =
   | 'ib-early-sale-lost'
   | 'ib-end-morning-closed'
   | 'ib-not-pending'
-  | 'ib-pending-changed'
   | 'ib-run-closed'
   | 'ib-run-closed-after'
   | 'ib-run-no-funds'

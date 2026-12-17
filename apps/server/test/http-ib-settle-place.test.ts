@@ -61,13 +61,13 @@ describe('IB "Edit and book" stores the place of each line', () => {
   })
 })
 
-describe('IB confirms of screenshot rows store the place', () => {
-  const confirmAt = (s: AssumedHttp, pid: number | string) => `/api/ib/runs/${s.runId}/pending/${pid}/confirm`
+describe('IB presses of screenshot rows store the place', () => {
+  const bookOne = async (s: AssumedHttp, pid: number) => expect((await press(s).bookRow(pid)).body.days[0]).toMatchObject({ status: 'done', booked: 1 })
 
   it('a take-profit fill the day\'s high reached is stored before the close', async () => {
     const s = await monday()
     const pid = await s.pending({ side: 'sell', shares: 75, price: 362_000n, orderPrice: 362_000n })
-    expect((await s.req('POST', confirmAt(s, pid), { seen: await s.seenOf(pid) })).status).toBe(201)
+    await bookOne(s, pid)
     expect(booked(s)).toEqual([['take-profit', 'before-close']])
   })
 
@@ -77,7 +77,7 @@ describe('IB confirms of screenshot rows store the place', () => {
     await s.sent(A_DAY, DAY_ORDERS)
     await s.close(A_DAY, 310_200n, 330_000n)
     const pid = await s.pending({ side: 'sell', shares: 75, price: 362_000n })
-    expect((await s.req('POST', confirmAt(s, pid), { seen: await s.seenOf(pid) })).status).toBe(201)
+    await bookOne(s, pid)
     expect(booked(s)).toEqual([['take-profit', 'before-close']])
   })
 
@@ -89,7 +89,7 @@ describe('IB confirms of screenshot rows store the place', () => {
       await s.sent(A_DAY, [order('sell', type === 'loc' ? 'loc' : 'limit', 'take-profit', 362_000n, 75)])
       const pid = await s.pending({ side: 'sell', shares: 75, price: 362_000n })
       expect((await s.req('GET', `/api/ib/runs/${s.runId}/pending`)).body[0]).toMatchObject({ label: 'not-checked', order: { kind: 'take-profit' } })
-      expect((await s.req('POST', confirmAt(s, pid), { seen: await s.seenOf(pid) })).status).toBe(201)
+      await bookOne(s, pid)
       expect(booked(s)).toEqual([['take-profit', part]])
     }
   })

@@ -76,7 +76,10 @@ export function makeFakes() {
       const r = runs.find((x) => x.id === id); if (r) { r.buyGapPpm = v.buyGapPpm; r.sellGapPpm = v.sellGapPpm; r.cutLossPpm = v.cutLossPpm }
     },
   } satisfies HttpRepoSurface['runRepo']
-  const { sampleMarked, captureImageRepo, visionSampleRepo } = makeVisionFakes(captureImages, records)
+  const { sampleMarked, captureImageRepo, visionSampleRepo } = makeVisionFakes(
+    captureImages, records,
+    async (id) => (await pendingRepo.hasLiveForCapture(id)) || (await vrFakes.repos.vrPendingRepo.hasPendingForCapture(id)) || (await ibFakes.repos.ibPendingRepo.hasPendingForCapture(id)),
+  )
   const sent: { chatId: string; text: string; extra?: Record<string, unknown> }[] = []
   const { repo: simRepo, simRuns, simDays } = fakeSimRepo()
   const ibSim = makeIbSimFake()

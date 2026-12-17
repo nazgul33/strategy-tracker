@@ -3,6 +3,7 @@ import { ensureCycle } from '../src/domain/ib/cycles'
 import { acceptEnd } from './ib-accept-end'
 import { A_DAY, A_NEXT, A_START, order } from './ib-assumed-fixture'
 import { FRI, TUE_AM_ISO, assumedHttp, fillBody } from './ib-assumed-http-fixture'
+import { press } from './ib-press-http-fixture'
 import { CHATS, undoSetup } from './ib-settle-undo-fixture'
 
 const logRows = (u: Awaited<ReturnType<typeof undoSetup>>) => u.s.f.ib.logs.map((l) => [l.kind, l.tradeDate])
@@ -69,10 +70,11 @@ describe('DELETE /api/ib/runs/:id/settles/:settleId', () => {
     await u.s.f.repos.ibCorrectionRepo.deleteById(u.s.runId, correction)
 
     const pid = await u.s.pending({ filledOn: A_NEXT, shares: 12, price: 320_000n })
-    const confirmed = await u.s.req('POST', `/api/ib/runs/${u.s.runId}/pending/${pid}/confirm`, { seen: await u.s.seenOf(pid) })
-    expect(confirmed.status).toBe(201)
+    const confirmed = await press(u.s).bookRow(pid)
+    expect(confirmed.body.days[0]).toMatchObject({ status: 'done', booked: 1 })
     expect(await u.undo(row.id)).toEqual(later)
-    expect((await u.s.deleteFill(confirmed.body.fillId)).status).toBe(204)
+    const booked = u.s.f.ib.fills.filter((f) => f.source === 'capture').at(-1)!
+    expect((await u.s.deleteFill(booked.id)).status).toBe(204)
 
     expect(await u.undo(row.id)).toMatchObject({ status: 200, body: { days: [A_DAY], fills: 1 } })
   })

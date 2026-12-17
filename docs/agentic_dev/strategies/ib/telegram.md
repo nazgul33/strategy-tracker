@@ -13,7 +13,7 @@ An orders message (`morning`, `resend`, `provisional` row) goes out through `sen
 ## httpNotify: one broadcast for the IB routes that send
 `httpNotify` in `apps/server/src/http/routes/ib-entries.ts` (the allowed chats, the send function and the notification repository) is the one `BroadcastDeps` of every IB route that sends a message:
 - the settings save with `reverseFrom: 'now'`, and "Resend";
-- the two settles, the Undo, a confirm and a press, through `resendAfter` of `ibRouteHelpers`;
+- the two settles, the Undo and a press, through `resendAfter` of `ibRouteHelpers`;
 - "Try fetching the current price": its own send and, through `httpReplaceEnv`, the jump hold, the fractional notice and the other runs' replacements;
 - a resume on the order day (`PATCH /api/ib/runs/:id` to `active`), whose jump hold message goes through `httpReplaceEnv`.
 - Code: `apps/server/src/http/routes/ib-entries.ts` (`httpNotify`, `ibRouteHelpers`, `resendAfter`), `apps/server/src/http/routes/ib-reference.ts` (`httpReplaceEnv`), `apps/server/src/http/routes/ib.ts` (`httpReplaceEnv`), `apps/server/src/http/routes/ib-settings.ts` (`httpNotify`), `apps/server/src/http/routes/ib-log.ts` (`httpNotify`), `apps/server/src/http/routes/ib-pending.ts` (`resendAfter`)
@@ -25,7 +25,7 @@ An orders message (`morning`, `resend`, `provisional` row) goes out through `sen
 - Tests: `apps/server/test/ib-day-notice-lock.test.ts`, `apps/server/test/db-ib-day-notices.test.ts`, `apps/server/test/migration-sql-ib-notices.test.ts`
 
 ## The orders message
-Sent by the 04:30 job ([morning.md](morning.md#how-a-pass-serves-one-run)), by "Resend" and by every send of changed orders (settles, confirms, an Undo, a settings save with `reverseFrom: 'now'`, gained days, the replacement of provisional orders, the send after a recorded split), kind `ib-orders`, with its buttons ([telegram-buttons.md](telegram-buttons.md#the-buttons-under-an-orders-message)). `renderIbOrders` takes `ordersViewOf`'s view (only for a plan that is not blocked) and writes, in this order:
+Sent by the 04:30 job ([morning.md](morning.md#how-a-pass-serves-one-run)), by "Resend" and by every send of changed orders (settles, presses, an Undo, a settings save with `reverseFrom: 'now'`, gained days, the replacement of provisional orders, the send after a recorded split), kind `ib-orders`, with its buttons ([telegram-buttons.md](telegram-buttons.md#the-buttons-under-an-orders-message)). `renderIbOrders` takes `ordersViewOf`'s view (only for a plan that is not blocked) and writes, in this order:
 1. `ib-orders-head` ("{name}  {ticker} — Infinite Buying orders for {date} (cycle {cycle})").
 2. `ib-orders-replace` ("These replace the orders sent earlier today.") when the orders replace ones sent for that day (`replacesSent`), and right after it `ib-orders-replace-provisional` when those were provisional and these are final (`replacesProvisional`).
 3. The early take-profit line (next section).

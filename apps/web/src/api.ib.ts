@@ -17,7 +17,6 @@ import type {
   IbSettingsDto,
   IbSettleFillInput,
   IbSettleByHandDto,
-  IbSettleResultDto,
 } from './api.ib.types';
 import type { IbSplitEntry } from './api.ib.split.types';
 import type { IbPendingDto, IbPendingInput } from './api.ib.pending.types';
@@ -76,24 +75,11 @@ export interface IbApi {
   resend(id: number): Promise<{ logId: number; sent: boolean; delivered: boolean }>;
   /** Tries to store the day's pre-market price for provisional orders; `resent` says whether the changed orders were logged, `delivered` whether a chat got them. */
   fetchReference(id: number): Promise<{ outcome: IbReferenceOutcome; resent: boolean; delivered: boolean }>;
-  /** "Filled as assumed": books what is assumed for every unflagged assumed day up to `through`. */
-  settleAsAssumed(id: number, through: string, accept?: IbAccept): Promise<IbSettleResultDto>;
   /** "Edit and book": books these fills, possibly none, as the fills of the assumed day `date`. */
   settleByHand(id: number, date: string, fills: IbSettleFillInput[], accept?: IbAccept): Promise<IbSettleByHandDto>;
   /** The screenshot fills waiting on the run, oldest day first. */
   listPending(id: number): Promise<IbPendingDto[]>;
   updatePending(id: number, pendingId: number, input: IbPendingInput): Promise<void>;
-  /**
-   * Books the waiting row. The body says what the page shows of it (`seen`: its label, the kind of the order it matches, whether it is marked as a
-   * possible duplicate); the server refuses with `ib-pending-changed` when the row reads otherwise now. `resent` says whether the changed orders were logged, `delivered` whether a chat got them.
-   * `keepImage` asks the server to keep the screenshot for review; it is sent only when true.
-   */
-  confirmPending(
-    id: number,
-    row: Pick<IbPendingDto, 'id' | 'label' | 'bookKind' | 'dupPrice'>,
-    keepImage?: boolean,
-    accept?: IbAccept,
-  ): Promise<{ fillId: number; resent: boolean; delivered: boolean }>;
   /** `keepImage` asks the server to keep the screenshot for review; it is sent only when true. */
   rejectPending(id: number, pendingId: number, keepImage?: boolean): Promise<void>;
   /** The pending review of the run: one group per day with waiting rows or an assumed day, each against that day's booked fills. */
@@ -221,18 +207,11 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     checkLog: (id, logId) => get<IbLogCheckDto>(`${base(id)}/log/${logId}/check`),
     resend: (id) => send<{ logId: number; sent: boolean; delivered: boolean }>('POST', `${base(id)}/resend`, {}),
     fetchReference: (id) => send<{ outcome: IbReferenceOutcome; resent: boolean; delivered: boolean }>('POST', `${base(id)}/reference`, {}),
-    settleAsAssumed: (id, through, accept) => send<IbSettleResultDto>('POST', `${base(id)}/assumed`, { through, ...acceptBody(accept) }),
     settleByHand: (id, date, fills, accept) =>
       send<IbSettleByHandDto>('PUT', `${base(id)}/assumed/${date}`, { fills: fills.map(settleFillBody), ...acceptBody(accept) }),
     listPending: (id) => get<IbPendingDto[]>(`${base(id)}/pending`),
     updatePending: (id, pendingId, input) =>
       send<unknown>('PUT', `${base(id)}/pending/${pendingId}`, pendingBody(input)).then(() => undefined),
-    confirmPending: (id, row, keepImage, accept) =>
-      send<{ fillId: number; resent: boolean; delivered: boolean }>('POST', `${base(id)}/pending/${row.id}/confirm`, {
-        seen: { label: row.label, kind: row.bookKind, marked: row.dupPrice !== null },
-        ...(keepImage === true ? { keepImage: true } : {}),
-        ...acceptBody(accept),
-      }),
     rejectPending: (id, pendingId, keepImage) =>
       send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`, keepImage === true ? { keepImage: true } : undefined).then(() => undefined),
     pendingView: (id) => get<ViewAnswerWire>(`${base(id)}/pending/view`),

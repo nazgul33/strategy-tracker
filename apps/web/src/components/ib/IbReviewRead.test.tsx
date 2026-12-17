@@ -33,7 +33,7 @@ describe('the IB Pending tab: an empty view, a failed read and a failed request'
   it('with nothing assumed and nothing waiting the view says so', async () => {
     await mount(ibAssumedDetail([]));
     expect(text('ibReviewEmpty')).toBe('Nothing is waiting for review.');
-    expect(query('ibFilledAsAssumed')).toBeNull();
+    expect(ids(/^ibReviewGroup-/)).toEqual([]);
   });
 
   it('says so, with Retry, when the view cannot be read, and shows it after a retry', async () => {
@@ -44,7 +44,7 @@ describe('the IB Pending tab: an empty view, a failed read and a failed request'
     expect(document.querySelector('[role="alert"]')!.textContent).toBe('The server had a problem (boom). Try again; if it keeps failing, check the server log.');
     expect(query('ibReview')).toBeNull();
     // What stays above the view does not wait for it.
-    expect(query('ibFilledAsAssumed')).not.toBeNull();
+    expect(query('ibPendingPanel')).not.toBeNull();
     tab.tab.view.status = 200;
     setIbTab([IB_DAY_FILLED]);
     await h.click('Retry');

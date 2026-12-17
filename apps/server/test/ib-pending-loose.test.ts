@@ -1,18 +1,10 @@
 import { describe, test, expect } from 'bun:test'
 import { listIbPending } from '../src/domain/ib/pending'
 import { settleAsAssumed, settleByHand } from '../src/domain/ib/settle'
-import { A_DAY, A_NEXT, A_START, DAY_ORDERS } from './ib-assumed-fixture'
-import { confirmSetup, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { A_DAY, A_NEXT, DAY_ORDERS } from './ib-assumed-fixture'
+import { bothBuys, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 
-/** 100 shares booked; 12-07's orders are main 12 and average 12, and its close of $30.00 fills both. */
-async function bothBuys(): Promise<ConfirmSetup> {
-  const t = await confirmSetup()
-  await t.fill('buy', 100, 315_000n, A_START)
-  await t.sent(A_DAY, DAY_ORDERS)
-  await t.close(A_DAY, 300_000n)
-  return t
-}
 const twoRows = async (t: ConfirmSetup) => {
   const main = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n })
   const average = await t.pending({ shares: 12, price: 300_000n, orderPrice: 305_500n }, false)
@@ -104,11 +96,45 @@ describe('a booked fill the app cannot tie to one sent order marks the rows of i
     expect(await view(t)).toEqual([[buy, 'no-orders', 321_000n], [sell, 'no-orders', null]])
   })
 
-  test('a day with orders and no close stored: every booked fill is loose, a kind or not', async () => {
+  test('a day with orders and no close stored: a booked fill is tied to the sent orders; only one it cannot tie marks the rows', async () => {
+    const t = await bothBuys()
+    await t.sent(A_NEXT, DAY_ORDERS)
+    const buy = await t.pending({ shares: 10, price: 320_000n, orderPrice: 305_500n, filledOn: A_NEXT })
+    await t.fill('buy', 12, 321_000n, A_NEXT, 'main')
+    expect(await view(t)).toEqual([[buy, 'not-checked', null]])
+    await t.fill('buy', 5, 319_000n, A_NEXT)
+    expect(await view(t)).toEqual([[buy, 'not-checked', 319_000n]])
+  })
+
+  test('a typed main fill of 24 against the day\'s main order of 12 is a day total: it stays loose before the close', async () => {
     const t = await bothBuys()
     await t.sent(A_NEXT, DAY_ORDERS)
     const buy = await t.pending({ shares: 12, price: 320_000n, orderPrice: 314_000n, filledOn: A_NEXT })
+    await t.fill('buy', 24, 321_000n, A_NEXT, 'main')
+    expect(await view(t)).toEqual([[buy, 'not-checked', 321_000n]])
+  })
+
+  test('a waiting row equal to a typed fill tied to its order is still held back by the current marks before the close', async () => {
+    const t = await bothBuys()
+    await t.sent(A_NEXT, DAY_ORDERS)
+    const buy = await t.pending({ shares: 12, price: 321_000n, orderPrice: 314_000n, filledOn: A_NEXT })
     await t.fill('buy', 12, 321_000n, A_NEXT, 'main')
     expect(await view(t)).toEqual([[buy, 'not-checked', 321_000n]])
+  })
+
+  test('a take-profit booked at midday does not mark the day\'s other sells (#174.2)', async () => {
+    const t = await bothBuys()
+    await t.sent(A_NEXT, DAY_ORDERS)
+    const quarter = await t.pending({ side: 'sell', shares: 25, price: 331_000n, orderPrice: 331_000n, filledOn: A_NEXT })
+    await t.fill('sell', 75, 362_000n, A_NEXT, 'take-profit')
+    expect(await view(t)).toEqual([[quarter, 'not-checked', null]])
+  })
+
+  test('a fill whose kind no sent order has is still loose before the close', async () => {
+    const t = await bothBuys()
+    await t.sent(A_NEXT, DAY_ORDERS)
+    const buy = await t.pending({ shares: 10, price: 320_000n, orderPrice: 305_500n, filledOn: A_NEXT })
+    await t.fill('buy', 3, 318_000n, A_NEXT, 'ladder')
+    expect(await view(t)).toEqual([[buy, 'not-checked', 318_000n]])
   })
 })

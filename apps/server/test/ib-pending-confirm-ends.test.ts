@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { IbCycleEndBlockedError, IbCycleEndsError } from '../src/domain/ib/write-errors'
-import { confirmIbPending } from '../src/domain/ib/pending'
 import { A_DAY, A_NEXT, A_START, order } from './ib-assumed-fixture'
-import { confirmSetup, seenOf, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { bookRow, RowRefused } from './ib-confirm-checked-fixture'
+import { confirmSetup, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
 import { nyNow } from './ny-now-fixture'
 
 const THU = '2026-12-03'
@@ -38,9 +37,10 @@ describe('a confirm that ends the cycle', () => {
     const t = await sellOutDay()
     const id = await t.pending({ side: 'sell', shares: 10, price: 340_000n, filledOn: A_NEXT })
     const before = await t.snapshot()
-    const e = await thrown(confirmIbPending(t.run, id, t.deps, await seenOf(t, id)))
-    expect(e).toBeInstanceOf(IbCycleEndsError)
-    expect(e).toMatchObject({ endsOn: WED, seq: 1, book: [
+    const e = await thrown(bookRow(t, id))
+    expect(e).toBeInstanceOf(RowRefused)
+    expect((e as RowRefused).kind).toBe('ask:cycle-end')
+    expect((e as RowRefused).result.ask).toMatchObject({ kind: 'cycle-end', endsOn: WED, seq: 1, book: [
       { date: THU, fills: [{ side: 'buy', kind: 'main', shares: 2, price: 310_000n }] },
       { date: FRI, fills: [{ side: 'sell', kind: 'quarter', shares: 2, price: 310_000n }] },
       { date: A_DAY, fills: [] },
@@ -48,7 +48,7 @@ describe('a confirm that ends the cycle', () => {
     expect(await t.snapshot()).toEqual(before)
     expect((await t.f.repos.ibPendingRepo.get(t.runId, id))!.status).toBe('pending')
 
-    const fillId = await confirmIbPending(t.run, id, t.deps, await seenOf(t, id), false, ACCEPT)
+    const fillId = await bookRow(t, id, { accept: ACCEPT })
     expect((await t.f.repos.ibPendingRepo.get(t.runId, id))!.status).toBe('confirmed')
     expect(t.f.ib.settles).toMatchObject([{ how: 'close', endedCycle: true }])
     expect(t.f.ib.settles[0]!.fillIds).toHaveLength(2)
@@ -57,7 +57,7 @@ describe('a confirm that ends the cycle', () => {
     expect(t.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
   })
 
-  test('a take-profit sell-out confirmed from a screenshot before the close: 422 sale-before-close; the row waits', async () => {
+  test('a take-profit sell-out confirmed from a screenshot before the close: the press refuses ib-cycle-end-blocked (its day is sale-before-close); the row waits', async () => {
     const t = await confirmSetup()
     await t.fill('buy', 10, 315_000n, A_START)
     await t.sent(A_DAY, [order('sell', 'limit', 'take-profit', 340_000n, 10)])
@@ -65,9 +65,9 @@ describe('a confirm that ends the cycle', () => {
     const deps = { repos: t.f.repos, now: nyNow(A_DAY, '11:00') }
     const before = await t.snapshot()
     for (const accept of [undefined, ACCEPT]) {
-      const e = await thrown(confirmIbPending(t.run, id, deps, await seenOf({ run: t.run, deps }, id), false, accept))
-      expect(e).toBeInstanceOf(IbCycleEndBlockedError)
-      expect(e).toMatchObject({ endsOn: A_NEXT, seq: 1, days: [{ date: A_DAY, why: 'sale-before-close' }] })
+      const e = await thrown(bookRow({ ...t, deps }, id, { accept }))
+      expect(e).toBeInstanceOf(RowRefused)
+      expect((e as RowRefused).kind).toBe('ib-cycle-end-blocked')
     }
     expect(await t.snapshot()).toEqual(before)
     expect((await t.f.repos.ibPendingRepo.get(t.runId, id))!.status).toBe('pending')

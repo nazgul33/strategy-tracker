@@ -24,7 +24,7 @@ An Infinite Buying run is *blocked by an expected split* when the split calendar
 ## Nothing sends orders while blocked
 Every path that sends orders reads the plan through `readForPlan` (`readLocked`, `expectedSplitFor`, the day's stored reference and the split block, see [the plan's split block](split-holds.md#the-plans-split-block)), so while the plan is blocked none sends:
 - `POST /api/ib/runs/:id/resend` answers 409 `ib-nothing-to-send` (`logIbPlan`);
-- `resendIfChanged` (after a settle or a confirm) answers null (`resent: false`);
+- `resendIfChanged` (after a settle or a press) answers null (`resent: false`);
 - the 04:30 job plans nothing ([below](#the-0430-job-waits));
 - the run page shows the orders as not sent.
 

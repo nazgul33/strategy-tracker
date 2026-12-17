@@ -128,7 +128,7 @@ async function rebookOrThrow(e: unknown, accept: IbWriteAccept, deps: IbBookDeps
 /**
  * A fill booked under the write rule: every check of a typed fill, then the store. The caller holds the run lock (it is not re-entrant).
  * Null when `origin.store` stored nothing; nothing else is written then. The fill lands in the latest cycle or is refused (`landing`).
- * `read`: the caller's own `beginWrite` under the same hold (a confirm lists its row with those parts), else it is read here.
+ * `read`: the caller's own `beginWrite` under the same hold (a press lists its day's rows with those parts), else it is read here.
  */
 export async function bookIbFillLocked(run: IbRunRow, body: unknown, origin: FillOrigin, deps: IbBookDeps, read?: WriteRead): Promise<number | null> {
   const { run: current, parts, target, ended } = read ?? await beginWrite(run, deps)

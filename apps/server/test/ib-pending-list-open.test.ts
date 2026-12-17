@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { confirmIbPending } from '../src/domain/ib/pending'
 import { listIbPendingDays } from '../src/domain/ib/pending-list'
 import { A_DAY, A_START, order } from './ib-assumed-fixture'
 import { L, pressTools } from './ib-confirm-checked-fixture'
-import { confirmSetup, seenOf, threeDays } from './ib-pending-confirm-fixture'
+import { confirmSetup, threeDays } from './ib-pending-confirm-fixture'
 
 const MORNING_AFTER = '2026-12-03'
 
@@ -58,24 +57,12 @@ describe('m2: the parts are loaded once before a confirm stores', () => {
     const seen = { loads: 0, atStore: -1 }
     const list = t.f.repos.ibCycleRepo.listForRun.bind(t.f.repos.ibCycleRepo)
     t.f.repos.ibCycleRepo.listForRun = (...a: Parameters<typeof list>) => { seen.loads++; return list(...a) }
-    const confirm = t.f.repos.ibPendingRepo.confirm.bind(t.f.repos.ibPendingRepo)
-    t.f.repos.ibPendingRepo.confirm = (...a: Parameters<typeof confirm>) => { seen.atStore = seen.loads; return confirm(...a) }
     const writeDay = t.f.repos.ibPendingRepo.writeDay.bind(t.f.repos.ibPendingRepo)
     t.f.repos.ibPendingRepo.writeDay = (...a: Parameters<typeof writeDay>) => { seen.atStore = seen.loads; return writeDay(...a) }
     return seen
   }
 
-  test('m2: a single confirm and a press day load the run\'s parts once each', async () => {
-    const single = await threeDays()
-    const id = await single.pending()
-    const seenOfSingle = await seenOf(single, id)
-    const one = countLoads(single)
-    await confirmIbPending(single.run, id, single.deps, seenOfSingle)
-    expect((await single.f.repos.ibPendingRepo.get(single.runId, id))!.status).toBe('confirmed')
-    expect(one.atStore).toBe(1)
-    // The one more load is the read after the write, which opens a cycle the write ended.
-    expect(one.loads).toBe(2)
-
+  test('m2: a press day loads the run\'s parts once', async () => {
     const all = await threeDays()
     const rowId = await all.pending()
     const pressed = pressTools(all)

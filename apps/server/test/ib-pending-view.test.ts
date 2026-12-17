@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { ViewGroup, ViewLine } from '../src/domain/pending-view'
+import type { ViewGroup } from '../src/domain/pending-view'
 import { assumedDayOf, assumedHead, assumedItems } from '../src/domain/ib/pending-view-assumed'
 import type { IbAssumedDay, IbAssumedDayRow as AssumedBookRow } from '../src/domain/ib/assumed'
 import { ibPendingView, ibViewGroups } from '../src/domain/ib/pending-view'
@@ -8,11 +8,10 @@ import { openedParts } from '../src/domain/ib/read-open'
 import { createRun } from './http-fakes'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
-import { confirmSetup, threeDays, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { confirmSetup, pair, threeDays, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
 
 const groups = async (t: ConfirmSetup, days?: readonly string[]): Promise<ViewGroup[]> =>
   ibViewGroups(t.run, t.deps, await t.partsAt(WED), days)
-const pair = (l: ViewLine) => [l.kind, l.left?.key ?? null, l.right?.key ?? null]
 const leftOf = (g: ViewGroup, id: number) => g.lines.find((l) => l.left?.key === `L${id}`)!.left!
 const rightOf = (g: ViewGroup, id: number) => g.lines.find((l) => l.right?.key === `R${id}`)!.right!
 
@@ -68,7 +67,7 @@ describe('a day with screenshot rows', () => {
     await grown.f.repos.ibFillRepo.insert({
       runId: grown.runId, side: 'buy', shares: 4, price: 310_200n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: 'main', orderPrice: 314_000n,
     })
-    const row = await grown.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
+    const row = await grown.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n, dupPrice: 310_200n })
     const [gg] = await groups(grown, [A_DAY])
     expect(leftOf(gg!, row).tags.filter((x) => x.t === 'grown' || x.t === 'mark')).toEqual([
       { t: 'grown', from: 4 }, { t: 'mark', price: 310_200n, kind: null, on: null, shares: null },

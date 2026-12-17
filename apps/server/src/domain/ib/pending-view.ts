@@ -1,6 +1,7 @@
 import type { ISODate } from '@st/core'
+import { IB_MARKET_KINDS } from '@st/strategies/infinite-buying'
 import {
-  groupVersion, isTypedFill, linesOf, shotOrdinals, undatedDayOf, type MarkTag, type ViewAnswer, type ViewGroup, type ViewItem, type ViewLine, type ViewSide, type ViewTag,
+  groupVersion, linesOf, shotOrdinals, undatedDayOf, type MarkTag, type ViewAnswer, type ViewGroup, type ViewItem, type ViewLine, type ViewSide, type ViewTag,
 } from '../pending-view'
 import { assumption } from './assumed'
 import { latestEnded } from './entry'
@@ -16,16 +17,21 @@ export { assumedDayOf }
 type Side = 'buy' | 'sell'
 const SIDES: readonly Side[] = ['buy', 'sell']
 
-/** `placed`: an undated row put on the one day its screenshot's dated rows carry; false for a row that stayed on its stored day. */
-interface Placed { view: IbPendingView; day: ISODate; placed: boolean }
+/** `placed`: an undated row put on the one day its screenshot's dated rows carry; false for a row that stayed on its stored day. `market`: its read order price was 0. */
+interface Placed { view: IbPendingView; day: ISODate; placed: boolean; market: boolean }
 
 const orderKeyOf = (price: bigint | null): string | null => (price !== null && price > 0n ? price.toString() : null)
+const MARKET = 'market'
+const MARKET_KINDS: readonly string[] = IB_MARKET_KINDS
 
-/** `closedOn`: whether a day is in an ended cycle, read only for a row placed on another day than its stored one (D5 greys by the group's day). */
-function leftItem(p: Placed, ordinal: number, today: ISODate, closedOn: (day: ISODate) => boolean): ViewItem {
+/**
+ * `cycleClosedOn`: whether a day is in an ended cycle, read only for a row placed on another day than its stored one (D5 greys by the group's day).
+ * `runClosedOn`: the close date of a closed run; a row whose group's day is after it is greyed `run-closed`.
+ */
+function leftItem(p: Placed, ordinal: number, today: ISODate, cycleClosedOn: (day: ISODate) => boolean, runClosedOn: ISODate | null): ViewItem {
   const v = p.view
   const afterToday = p.placed ? p.day > today : v.dateAfterToday
-  const cycleClosed = p.placed ? closedOn(p.day) : v.cycleClosed
+  const cycleClosed = p.placed ? cycleClosedOn(p.day) : v.cycleClosed
   const planShares = v.label === 'differs' && v.order !== null && v.order.shares !== v.shares ? v.order.shares : null
   const tags: ViewTag[] = [{ t: 'ib-label', label: v.label, planShares }, { t: 'books-as', kind: v.bookKind }]
   if (v.grownFrom !== null) tags.push({ t: 'grown', from: v.grownFrom })
@@ -37,29 +43,38 @@ function leftItem(p: Placed, ordinal: number, today: ISODate, closedOn: (day: IS
       key: `L${v.id}`, side: v.side, filledOn: v.filledOn, orderPrice: v.orderPrice, orderType: null, shares: v.shares, orderedShares: null, price: v.price,
       fee: v.fee, shot: ordinal, badge: null, source: 'screenshot', bucket: null, captureId: v.captureId, hasImage: v.hasImage, imageKept: v.imageKept,
       edited: v.edited, tags, handOnly: v.dateRead ? null : 'undated', notAlone: null,
-      disabled: afterToday ? 'after-today' : cycleClosed ? 'cycle-closed' : null,
+      disabled: afterToday ? 'after-today' : runClosedOn !== null && p.day > runClosedOn ? 'run-closed' : cycleClosed ? 'cycle-closed' : null,
     },
-    orderKey: orderKeyOf(v.orderPrice),
+    orderKey: p.market ? MARKET : orderKeyOf(v.orderPrice),
     link: null,
   }
 }
 
-const rightItem = (f: IbFillRow, closed: boolean): ViewItem => ({
+const rightItem = (f: IbFillRow, closed: boolean, key: string | null): ViewItem => ({
   view: {
     key: `R${f.id}`, side: f.side, filledOn: f.filledOn, orderPrice: f.orderPrice, orderType: null, shares: f.shares, orderedShares: null, price: f.price,
     fee: f.fee, shot: null, badge: null, source: f.source === 'manual' ? 'typed' : f.source === 'capture' ? 'screenshot' : 'assumed', bucket: null,
     captureId: null, hasImage: false, imageKept: false, edited: false, tags: [], handOnly: null, disabled: closed ? 'cycle-closed' : null, notAlone: null,
   },
-  orderKey: orderKeyOf(f.orderPrice),
+  orderKey: key,
   link: null,
 })
 
+/** Decision 14's typed fill: one the owner typed, with source manual, no order price and no settle record (an "Edit and book" fill is not one). */
+const ownerTyped = (f: IbFillRow, settled: ReadonlySet<number>): boolean => f.source === 'manual' && orderKeyOf(f.orderPrice) === null && !settled.has(f.id)
+
+/** What two boxes are compared by: a waiting row or a fill, as stored or as the view shows it. */
+type Look = Pick<ViewSide, 'side' | 'shares' | 'price' | 'fee'>
+/** Rule 4: the same side, shares and price, and the same fee where the row read one. */
+const looksAlike = (row: Look, f: Look): boolean =>
+  row.side === f.side && row.shares === f.shares && row.price === f.price && (row.fee === null || row.fee === f.fee)
+
 /**
- * Decision 14: an IB mark carries only a price; it is explained when a typed fill (no order price) of the group's day and side is booked at that price with the row's own shares.
- * (The shares are the one narrowing of the decision: a day the owner booked as one total, with more shares than either row, keeps its rows hand only.)
+ * Decision 14 narrowed by rule 4: a mark is explained by a typed fill (`typed`: its R keys) at the mark's price with the row's shares, when that fill does not look like the row.
+ * (The shares are the decision's other narrowing: a day the owner booked as one total, with more shares than either row, keeps its rows hand only.)
  */
-const explainsIbMark = (mark: MarkTag, fills: readonly ViewSide[], row: ViewSide): boolean =>
-  fills.some((f) => isTypedFill(f) && f.price === mark.price && f.shares === row.shares)
+const explainsIbMark = (typed: ReadonlySet<string>) => (mark: MarkTag, fills: readonly ViewSide[], row: ViewSide): boolean =>
+  fills.some((f) => typed.has(f.key) && f.price === mark.price && f.shares === row.shares && !looksAlike(row, f))
 
 /** Whether a booked fill is in an ended cycle: a cycle that is not the latest, or the latest once it has ended. */
 async function fillsClosedOf(run: IbRunRow, deps: IbPendingDeps, parts: IbParts): Promise<(f: IbFillRow) => boolean> {
@@ -77,18 +92,26 @@ async function fillsClosedOf(run: IbRunRow, deps: IbPendingDeps, parts: IbParts)
  * its orders on the left, never paired with a booked fill: an assumed order is a plan, not a fill. `parts`: the caller's read (a write's `beginWrite`).
  */
 export async function ibViewGroups(run: IbRunRow, deps: IbPendingDeps, parts: IbParts, days?: readonly string[]): Promise<ViewGroup[]> {
-  const rows = (await listIbPendingPlaced(run, deps, undefined, parts)).map((p) => p.view)
-  const undated = undatedDayOf(rows.map((v) => ({ captureId: v.captureId, dated: v.dateRead, day: v.filledOn })))
+  const rows = await listIbPendingPlaced(run, deps, undefined, parts)
+  const undated = undatedDayOf(rows.map(({ view: v }) => ({ captureId: v.captureId, dated: v.dateRead, day: v.filledOn })))
   const byDay = new Map<ISODate, Placed[]>()
-  for (const view of rows) {
+  for (const { view, market } of rows) {
     const shotDay = view.dateRead ? null : undated(view.captureId)
     const day = shotDay ?? view.filledOn
-    byDay.set(day, [...(byDay.get(day) ?? []), { view, day, placed: shotDay !== null }])
+    byDay.set(day, [...(byDay.get(day) ?? []), { view, day, placed: shotDay !== null, market }])
   }
   const assumed = new Map(assumedDaysOf(parts).map((d) => [d.date, d]))
   const latest = parts.cycles.at(-1)
   const notCountedYet = latest === undefined ? null : assumption(parts, latest).notCountedYet
   const closedOf = await fillsClosedOf(run, deps, parts)
+  const settled = await deps.repos.ibFillRepo.settleWrittenIds(run.id)
+  // A fill of a market kind with no order price is a market order ("market matches market") when its day's newest sent orders hold a MOC order of
+  // its side and kind (the kind is LOC on later reverse days); a typed one keeps no key, so it still pairs as a typed fill, and a fill booked from
+  // a screenshot keeps none either, so a second identical MOC row is never paired with the fill its twin booked.
+  const mocSent = new Set(parts.sent.flatMap((d) => (d.orders ?? []).filter((o) => o.type === 'moc').map((o) => `${d.tradeDate}:${o.side}:${o.kind}`)))
+  const fillKey = (f: IbFillRow): string | null =>
+    orderKeyOf(f.orderPrice) === null && f.orderKind !== null && MARKET_KINDS.includes(f.orderKind) && !ownerTyped(f, settled) && f.source !== 'capture'
+      && mocSent.has(`${f.filledOn}:${f.side}:${f.orderKind}`) ? MARKET : orderKeyOf(f.orderPrice)
   const placedAny = [...byDay.values()].some((rs) => rs.some((p) => p.placed))
   const closedOn = placedAny ? await inEndedCycleOf(run, deps, parts) : () => false
   const wanted = [...new Set([...byDay.keys(), ...assumed.keys()])].filter((d) => days === undefined || days.includes(d)).sort()
@@ -98,14 +121,21 @@ export async function ibViewGroups(run: IbRunRow, deps: IbPendingDeps, parts: Ib
     const mine = byDay.get(day) ?? []
     const assumedDay = assumed.get(day) ?? null
     const fills = parts.fills.filter((f) => f.filledOn === day)
+    const explains = explainsIbMark(new Set(fills.filter((f) => ownerTyped(f, settled)).map((f) => `R${f.id}`)))
     const ordinals = shotOrdinals(mine.map((p) => p.view.captureId))
     const lines: ViewLine[] = []
     const why: ViewGroup['why'] = []
     for (const side of SIDES) {
-      const right = fills.filter((f) => f.side === side).map((f) => rightItem(f, closedOf(f)))
+      const right = fills.filter((f) => f.side === side).map((f) => rightItem(f, closedOf(f), fillKey(f)))
       if (mine.length > 0) {
-        const left = mine.filter((p) => p.view.side === side).map((p) => leftItem(p, ordinals.get(p.view.captureId)!, deps.now.today, closedOn))
-        const paired = linesOf(side, left, right, undefined, explainsIbMark)
+        const sideFills = fills.filter((f) => f.side === side)
+        // Rule 4: a look-alike with an order price missing on either side is never paired, unless the owner typed the fill.
+        const apartOf = (item: ViewItem): string[] => sideFills
+          .filter((f) => looksAlike(item.view, f) && (item.orderKey === null || fillKey(f) === null) && !ownerTyped(f, settled))
+          .map((f) => `R${f.id}`)
+        const left = mine.filter((p) => p.view.side === side).map((p) => leftItem(p, ordinals.get(p.view.captureId)!, deps.now.today, closedOn, run.status === 'closed' ? run.closedOn : null))
+          .map((item) => ({ ...item, apart: apartOf(item) }))
+        const paired = linesOf(side, left, right, undefined, explains)
         lines.push(...paired.lines)
         why.push(...paired.why)
       } else {

@@ -6,6 +6,7 @@ import type { Translate } from './errortext';
 export function visionReviewErrorText(err: unknown, t: Translate): string {
   if (err instanceof ApiError) {
     if (err.code === 'sample-marked') return t('visionReviewErr.sampleMarked');
+    if (err.code === 'rows-waiting') return t('visionReviewErr.rowsWaiting');
     if (err.code === 'invalid-rects') return t('visionReviewErr.invalidRects');
     if (err.code === 'undecodable') return t('visionReviewErr.undecodable');
     const server = /^http-5\d\d$/.test(err.code) || err.status >= 500;

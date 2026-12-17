@@ -146,13 +146,55 @@ describe('a refused, stale or asking day stops the run', () => {
     expect(await p.status(row)).toBe('pending')
   })
 
-  test('a day after a closed run\'s close date is refused ib-run-closed-after with closedOn', async () => {
+  test('two presses of one row at once are serialised by the run lock: the second reads the row only after the first has written, and is stale', async () => {
+    const t = await threeDays()
+    const p = pressTools(t)
+    const row = await t.pending({ shares: 5, price: 310_000n })
+    const body = await p.bodyOf({ [A_DAY]: { take: [L(row)] } })
+    const repo = t.f.repos.ibPendingRepo
+    const { listForRun, writeDay } = repo
+    const events: string[] = []
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    let writes = 0
+    repo.listForRun = (...a: Parameters<typeof listForRun>) => { events.push('read'); return listForRun.apply(repo, a) }
+    repo.writeDay = async (...a: Parameters<typeof writeDay>) => {
+      events.push('write:start')
+      if (writes++ === 0) await gate
+      const ids = await writeDay.apply(repo, a)
+      events.push('write:end')
+      return ids
+    }
+    try {
+      const first = p.pressBody(body)
+      const second = p.pressBody(body)
+      // The first press holds its write open while the second one runs as far as it can.
+      while (!events.includes('write:start')) await new Promise((r) => setTimeout(r, 1))
+      await new Promise((r) => setTimeout(r, 30))
+      expect(events.slice(events.indexOf('write:start'))).toEqual(['write:start'])
+      release()
+      const results = [await first, await second]
+      expect(events.slice(events.indexOf('write:start'), events.indexOf('write:end') + 1)).toEqual(['write:start', 'write:end'])
+      expect(events.slice(events.indexOf('write:end') + 1)).toContain('read')
+      expect(events.filter((e) => e === 'write:end')).toHaveLength(1)
+      expect(day0(results[0]!)).toMatchObject({ status: 'done', booked: 1 })
+      expect(day0(results[1]!)).toMatchObject({ status: 'stale', booked: 0, refused: [{ key: L(row), error: 'pending-view-changed' }] })
+    } finally {
+      repo.listForRun = listForRun
+      repo.writeDay = writeDay
+    }
+    expect(t.f.ib.fills.filter((f) => f.source === 'capture')).toHaveLength(1)
+    expect(t.f.ib.fills).toHaveLength(2)
+    expect(await p.status(row)).toBe('confirmed')
+  })
+
+  test('a row after a closed run\'s close date is greyed run-closed, and a tick on it makes the day stale', async () => {
     const t = await threeDays()
     const p = pressTools(t)
     const row = await t.pending({ filledOn: A_NEXT, shares: 1, price: 320_000n })
     await t.f.repos.ibRunRepo.updateStatus(t.runId, 'closed', null, A_DAY)
     const res = await p.press({ [A_NEXT]: { take: [L(row)] } })
-    expect(day0(res)).toMatchObject({ status: 'refused', error: 'ib-run-closed-after', refused: [{ key: L(row), error: 'ib-run-closed-after', closedOn: A_DAY }] })
+    expect(day0(res)).toMatchObject({ status: 'stale', refused: [{ key: L(row), error: 'pending-view-changed' }] })
     expect(await p.status(row)).toBe('pending')
   })
 

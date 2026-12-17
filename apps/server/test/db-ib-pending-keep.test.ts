@@ -123,7 +123,7 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     const cap = await newCapture(run)
     const [first, second] = await repos.ibPendingRepo.insertMany([row(run, cap), row(run, cap)]) as [number, number]
     await repos.ibPendingRepo.reject(run, first, decideReject(run, first, cap, true))
-    expect(await repos.captureImageRepo.discard(cap)).toBe('deleted')
+    await repos.captureImageRepo.deleteFor(cap)
     expect(await repos.ibPendingRepo.reject(run, second, decideReject(run, second, cap, true))).toBe(true)
     expect((await repos.ibPendingRepo.get(run, second))!.status).toBe('rejected')
     expect(await hasImage(cap)).toBe(false)

@@ -2,9 +2,10 @@ import { describe, test, expect } from 'bun:test'
 import { DomainError } from '@st/core'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { IbNotFoundError } from '../src/domain/ib/booking'
-import { confirmIbPending, dropIbImageIfDone, editIbPending, listIbPending, rejectIbPending } from '../src/domain/ib/pending'
+import { dropIbImageIfDone, editIbPending, listIbPending, rejectIbPending } from '../src/domain/ib/pending'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
-import { foreignPending, seenOf } from './ib-pending-confirm-fixture'
+import { bookRow } from './ib-confirm-checked-fixture'
+import { confirmSetup, foreignPending } from './ib-pending-confirm-fixture'
 import { decide, decideReject } from './ib-review-fixture'
 import { nyNow } from './ny-now-fixture'
 
@@ -48,7 +49,7 @@ describe('listIbPending', () => {
     expect(rows[0]).toEqual({
       id: exact, captureId: 7, side: 'buy', shares: 12, price: 310_200n, fee: null, filledOn: A_DAY, dateRead: true, dupPrice: null, orderPrice: 314_000n,
       createdAt: expect.any(String), dateAfterToday: false, hasImage: true, imageKept: false, label: 'as-expected', edited: false, cycleClosed: false,
-      orderKind: null, bookKind: 'main', settledByHand: false, grownFrom: null,
+      orderKind: null, bookKind: 'main', grownFrom: null,
       order: { side: 'buy', type: 'loc', kind: 'main', price: 314_000n, shares: 12, outcome: 'filled', fillPrice: 310_200n },
     })
     expect(rows[1]!.order).toBeNull()
@@ -81,7 +82,7 @@ describe('listIbPending', () => {
   })
 
   test('imageKept is true for the rows of a kept screenshot, false for another capture and for a row whose image is gone', async () => {
-    const t = await setup()
+    const t = await confirmSetup(undefined, NOW)
     await t.sent(A_DAY, DAY_ORDERS)
     await t.close(A_DAY, 310_200n, 318_000n)
     const first = await t.pending({ orderPrice: 314_000n })
@@ -90,7 +91,7 @@ describe('listIbPending', () => {
     await t.pending({ shares: 6, captureId: 9 }, false)
     const kept = () => listIbPending(t.run, t.deps).then((rows) => rows.map((r) => [r.captureId, r.hasImage, r.imageKept]))
     expect(await kept()).toEqual([[7, true, false], [8, true, false], [9, false, false], [7, true, false]])
-    await confirmIbPending(t.run, first, t.deps, await seenOf(t, first), true)
+    await bookRow(t, first, { keep: true })
     expect(await kept()).toEqual([[8, true, false], [9, false, false], [7, true, true]])
     expect((await listIbPending(t.run, t.deps)).find((r) => r.id === sibling)!.imageKept).toBe(true)
     t.f.captureImages.length = 0

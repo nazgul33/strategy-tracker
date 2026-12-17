@@ -1,13 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { IbApi } from './api.ib';
-import type { IbPendingDto } from './api.ib.pending.types';
 import type { PressBodyWire, PressResultWire, ViewAnswerWire } from './api.pendingview.types';
 import { recorder } from './testing/ibApiRecorder';
-import { IB_PENDING_BY_LABEL, SEEN_AS_EXPECTED_MAIN } from './testing/ibPending';
 
 const PENDING = { side: 'buy', shares: 3, price: '71.80', fee: '0.50', filledOn: '2026-12-08' } as const;
-const QUARTER: IbPendingDto = { ...IB_PENDING_BY_LABEL['as-expected'], orderKind: 'quarter', bookKind: 'quarter' };
 const PENDING_BODY = { side: 'buy', shares: 3, price: '71.80', fee: '0.50', filledOn: '2026-12-08' };
 /** A press of two days: a screenshot day that books, deletes and keeps, and an assumed day settled with two orders filled. */
 const PRESS: PressBodyWire = {
@@ -23,14 +20,8 @@ type Row = [label: string, call: (api: IbApi) => Promise<unknown>, method: strin
 const ROWS: Row[] = [
   ['listPending', (a) => a.listPending(5), undefined, '/api/ib/runs/5/pending'],
   ['updatePending', (a) => a.updatePending(5, 41, PENDING), 'PUT', '/api/ib/runs/5/pending/41', PENDING_BODY],
-  ['confirmPending', (a) => a.confirmPending(5, IB_PENDING_BY_LABEL['as-expected']), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: SEEN_AS_EXPECTED_MAIN }],
-  ['confirmPending of a marked row that matches no order', (a) => a.confirmPending(5, { ...IB_PENDING_BY_LABEL['not-expected'], id: 41, dupPrice: '600000' }), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: { label: 'not-expected', kind: null, marked: true } }],
-  ['confirmPending asked to keep the screenshot', (a) => a.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'], true), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: SEEN_AS_EXPECTED_MAIN, keepImage: true }],
-  ['confirmPending asked not to keep it', (a) => a.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'], false), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: SEEN_AS_EXPECTED_MAIN }],
   ['updatePending with a saved order kind', (a) => a.updatePending(5, 41, { ...PENDING, orderKind: 'quarter' }), 'PUT', '/api/ib/runs/5/pending/41', { ...PENDING_BODY, orderKind: 'quarter' }],
   ['updatePending with the kind cleared', (a) => a.updatePending(5, 41, { ...PENDING, orderKind: null }), 'PUT', '/api/ib/runs/5/pending/41', { ...PENDING_BODY, orderKind: null }],
-  ['confirmPending sends seen.kind from bookKind: the saved kind wins over the matched order', (a) => a.confirmPending(5, QUARTER), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: { label: 'as-expected', kind: 'quarter', marked: false } }],
-  ['confirmPending sends no kind for a row that books none, whatever order it matches', (a) => a.confirmPending(5, { ...IB_PENDING_BY_LABEL['as-expected'], bookKind: null }), 'POST', '/api/ib/runs/5/pending/41/confirm', { seen: { label: 'as-expected', kind: null, marked: false } }],
   ['undoSettle', (a) => a.undoSettle(5, 12), 'DELETE', '/api/ib/runs/5/settles/12', {}],
   ['rejectPending', (a) => a.rejectPending(5, 41), 'POST', '/api/ib/runs/5/pending/41/reject', {}],
   ['rejectPending asked to keep the screenshot', (a) => a.rejectPending(5, 41, true), 'POST', '/api/ib/runs/5/pending/41/reject', { keepImage: true }],
@@ -65,11 +56,9 @@ describe('IbApi waiting screenshot fills', () => {
     expect(bodies).toEqual([base, base, { ...base, fee: '0.10' }]);
   });
 
-  test('the list, the confirm, the view and the press resolve to what the server answers', async () => {
+  test('the list, the view and the press resolve to what the server answers', async () => {
     const rows = recorder(200, [{ id: 41, label: 'as-expected' }]);
     await expect(rows.api.listPending(5)).resolves.toEqual([{ id: 41, label: 'as-expected' }] as never);
-    const one = recorder(201, { fillId: 31, resent: true, delivered: true });
-    await expect(one.api.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'])).resolves.toEqual({ fillId: 31, resent: true, delivered: true });
     const view: ViewAnswerWire = { today: '2026-12-10', groups: [] };
     await expect(recorder(200, view).api.pendingView(7)).resolves.toEqual(view);
     // An ask's prices arrive as strings of myriadths ('730400' is $73.04), as every price on the wire.
@@ -95,7 +84,6 @@ describe('IbApi waiting screenshot fills', () => {
 
   test('a row that no longer waits keeps its code', async () => {
     const { api } = recorder(409, { error: 'ib-not-pending' });
-    await expect(api.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'])).rejects.toMatchObject({ status: 409, code: 'ib-not-pending' });
     await expect(api.rejectPending(5, 41)).rejects.toMatchObject({ status: 409, code: 'ib-not-pending' });
   });
 
@@ -104,10 +92,5 @@ describe('IbApi waiting screenshot fills', () => {
     await expect(recorder(200, answer).api.undoSettle(5, 12)).resolves.toEqual(answer);
     await expect(recorder(409, { error: 'ib-settle-has-later' }).api.undoSettle(5, 12)).rejects.toMatchObject({ status: 409, code: 'ib-settle-has-later' });
     await expect(recorder(422, { error: 'ib-undo-ends-cycle' }).api.undoSettle(5, 12)).rejects.toMatchObject({ status: 422, code: 'ib-undo-ends-cycle' });
-  });
-
-  test('a row that reads otherwise than the page showed keeps its code', async () => {
-    const { api } = recorder(409, { error: 'ib-pending-changed' });
-    await expect(api.confirmPending(5, IB_PENDING_BY_LABEL['as-expected'])).rejects.toMatchObject({ status: 409, code: 'ib-pending-changed' });
   });
 });

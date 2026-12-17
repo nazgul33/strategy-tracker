@@ -91,7 +91,7 @@ export interface Api {
   listVisionReviews(strategy: VisionStrategy): Promise<VisionReviewEntryDto[]>;
   /** The accuracy summary of a strategy's reads made in the last 7, 30 or 90 days or ever (the server counts back from its own clock). */
   visionSummary(strategy: VisionStrategy, period: VisionPeriod): Promise<VisionSummaryDto>;
-  /** Deletes a kept screenshot's image only (the reads and decisions stay); 404 `not-found` when not kept, 409 `sample-marked` while it is a test sample. */
+  /** Deletes a kept screenshot's image only (the reads and decisions stay); 404 `not-found` when not kept, 409 `sample-marked` while it is a test sample, 409 `rows-waiting` while a fill of it still waits. */
   deleteVisionReview(captureId: number): Promise<void>;
   /** The reads of the call behind a screenshot, with their decisions, for the test-sample popup; 404 `not-found` without an image. */
   visionSampleReads(captureId: number): Promise<VisionSampleReadsDto>;

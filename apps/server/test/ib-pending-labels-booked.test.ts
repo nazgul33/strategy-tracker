@@ -18,7 +18,7 @@ const LADDER_DAYS = new Map([[A_DAY, dayOf(LADDER, 290_000n, null)]])
 
 const row = (id: number, side: 'buy' | 'sell', shares: number, orderPrice: bigint | null, filledOn = A_DAY): Row => ({ id, side, shares, orderPrice, filledOn })
 const fill = (id: number, side: 'buy' | 'sell', orderKind: string | null, orderPrice: bigint | null, filledOn = A_DAY, shares = 12): Booked =>
-  ({ id, side, filledOn, orderKind, orderPrice, shares, price: 300_000n })
+  ({ id, side, filledOn, orderKind, orderPrice, shares, price: 300_000n, source: 'manual' as const })
 const labelOf = (rows: Row[], booked: Booked[], days = DAYS) => {
   const out = labelRows(rows, days, booked)
   return rows.map((r) => [r.id, out.get(r.id)!.label, out.get(r.id)!.row?.order.kind ?? null, out.get(r.id)!.row?.order.price ?? null] as const)
@@ -28,8 +28,8 @@ describe('labels take the booked fills of the day into account', () => {
   it('a booked fill with a kind and an order price answers that order: a row for it is already booked', () => {
     const booked = [fill(1, 'buy', 'main', 314_000n)]
     expect(labelRows([row(1, 'buy', 12, 314_000n)], DAYS, booked).get(1)).toMatchObject({ label: 'already-booked', row: { order: { kind: 'main', price: 314_000n }, outcome: 'filled' } })
-    // The same row with no order price: the answered order has its side and shares.
-    expect(labelRows([row(2, 'buy', 12, null)], DAYS, booked).get(2)).toMatchObject({ label: 'already-booked', row: { order: { kind: 'main' } } })
+    // The same row with no order price: the answered order is taken, so it takes the free average order of its shares (not filled) instead.
+    expect(labelRows([row(2, 'buy', 12, null)], DAYS, booked).get(2)).toMatchObject({ label: 'differs', row: { order: { kind: 'average' } } })
   })
 
   it('a booked fill with a kind and no order price answers the first order of its side and kind', () => {
@@ -41,7 +41,7 @@ describe('labels take the booked fills of the day into account', () => {
 
   it('a booked fill with no order kind answers nothing: the row stays as expected', () => {
     expect(labelOf([row(1, 'buy', 12, 314_000n), row(2, 'buy', 12, null)], [fill(1, 'buy', null, null), fill(2, 'buy', null, 314_000n)]))
-      .toEqual([[1, 'as-expected', 'main', 314_000n], [2, 'not-expected', null, null]])
+      .toEqual([[1, 'as-expected', 'main', 314_000n], [2, 'differs', 'average', 305_500n]])
   })
 
   it('two 12-share buys with no order price, the first booked as main: the second is labelled on the average order', () => {
@@ -83,9 +83,9 @@ describe('labels take the booked fills of the day into account', () => {
     expect(labelOf([row(1, 'buy', 12, 305_500n)], [fill(1, 'buy', 'average', 305_500n)])).toEqual([[1, 'already-booked', 'average', 305_500n]])
   })
 
-  it('a row that matches no answered order is not expected', () => {
+  it('a row that matches no answered order is not expected; a row with no order price takes a free order of its shares instead', () => {
     expect(labelOf([row(1, 'buy', 5, 308_000n), row(2, 'sell', 25, null)], [fill(1, 'buy', 'main', 314_000n)])).toEqual([
-      [1, 'not-expected', null, null], [2, 'not-expected', null, null],
+      [1, 'not-expected', null, null], [2, 'differs', 'quarter', 331_000n],
     ])
   })
 

@@ -105,4 +105,14 @@ describeIf('db integration: the Vision review listing of each strategy', () => {
     expect(reads).toHaveLength(1)
     expect((await repos.visionDecisionRepo.latestForReads([reads[0]!.id])).size).toBe(1)
   })
+
+  test('discard answers rows-waiting while an IB row of the capture waits, and deletes once it is decided', async () => {
+    const { runId, captureId } = await capture('ib', true)
+    const [id] = await repos.ibPendingRepo.insertMany([{ runId, captureId, side: 'buy', shares: 3, price: 451_500n, fee: null, filledOn: '2026-11-03', dateRead: true, dupPrice: null, orderPrice: null }]) as [number]
+    expect(await repos.captureImageRepo.discard(captureId)).toBe('rows-waiting')
+    expect(await hasImage(captureId)).toBe(true)
+    expect(await repos.ibPendingRepo.reject(runId, id, { record: { decision: null, keepCaptureId: null } })).toBe(true)
+    expect(await repos.captureImageRepo.discard(captureId)).toBe('deleted')
+    expect(await hasImage(captureId)).toBe(false)
+  })
 })

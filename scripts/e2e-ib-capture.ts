@@ -4,12 +4,12 @@
  * trading days after the assumed-fills story. e2e-ib-capture-kit.ts says what each day's close and high do to the orders sent that morning.
  *   here:  5a. a screenshot of a day booked with "Filled as assumed": every fill dropped
  *          1-4. five rows wait with their labels, the same screenshot is a duplicate, Confirm checked books the two as expected, the one that
- *               differs is confirmed by hand, the other two are rejected and the screenshot goes with the last decision
+ *               differs is booked by a press of that row alone, the other two are rejected and the screenshot goes with the last decision
  *   more:  5b. rows wait while their day is booked with "Filled as assumed": already booked, held back by the view
  *          8-10. a sell only an earlier assumed buy can carry, a row for the take-profit order, a waiting row that holds nothing
  *          6, 7. the Telegram question and a pinned photo, a ticker shared with a VR run
  *          12. a fill typed by hand while its row waits
- *   keep:  an edited row confirmed with `keepImage` (first refused with a `seen` that is out of date), a sibling rejected, the two Vision review pages,
+ *   keep:  an edited row booked by a press with its keep tick, a sibling rejected, the two Vision review pages,
  *          and Confirm checked keeping the screenshot of the row it keeps (e2e-ib-capture-keep.ts)
  *   11. the counts of the run page, the runs list, the dashboard and /status are checked wherever rows wait or have just been decided.
  */
@@ -19,7 +19,7 @@ import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { jsonOf, type E2eCtx } from './e2e-ctx'
 import { AQ_COST_PPM, AQ_POOL_CENTS, AQ_SPLITS, evening, logOf, morning, usd } from './e2e-ib-assumed-kit'
 import {
-  CP, CP_NAME, NO_LABELS, P, books, call, fill, feeOf, fillsOf, followsRows, imageStatus, makeCaptureKit, marksOf, newestSent, outcomeOf, pendingOf, pressExpected, readFill, seenOf, sentRowOf, upload, at,
+  CP, CP_NAME, NO_LABELS, P, books, call, fill, feeOf, fillsOf, followsRows, imageStatus, makeCaptureKit, marksOf, newestSent, outcomeOf, pendingOf, pressExpected, pressRow, readFill, sentRowOf, upload, at,
   type Ledger,
 } from './e2e-ib-capture-kit'
 import { checkCaptureDays } from './e2e-ib-capture-more'
@@ -145,17 +145,16 @@ async function fiveRows(k: IbKit, ledger: Ledger): Promise<void> {
   await books(k, 'after Confirm checked', ledger)
 
   // 4. The row that differs, confirmed by hand: the ladder buy is booked (a share more: the plan of the day changes and is sent again).
-  const one = await call(k, 'POST', `/pending/${rLadder.id}/confirm`, { seen: seenOf(rLadder) })
-  const { fillId, resent } = await jsonOf(one)
+  const one = await pressRow(k, rLadder.id)
+  const { days: oneDays, resent } = await jsonOf(one)
   const newest = (await fillsOf(k))[0]
   ledger.push(fill('buy', 1, '33.30', P(2)))
-  c.ok(one.status === 201 && resent === true && newest.id === fillId && newest.source === 'capture' && newest.orderKind === 'ladder' && String(newest.orderPrice) === ladder.price
-    && String(newest.price) === usd('33.30').toString() && newest.shares === 1 && newest.fee === feeOf('33.30', 1), `confirm the ladder row -> 201: a capture fill of kind ladder, ${resent ? 'the changed orders were sent' : 'nothing sent'}`)
+  c.ok(one.status === 200 && oneDays[0].status === 'done' && oneDays[0].booked === 1 && resent === true && newest.source === 'capture' && newest.orderKind === 'ladder' && String(newest.orderPrice) === ladder.price
+    && String(newest.price) === usd('33.30').toString() && newest.shares === 1 && newest.fee === feeOf('33.30', 1), `press the ladder row alone -> done: a capture fill of kind ladder, ${resent ? 'the changed orders were sent' : 'nothing sent'}`)
   const changed = await books(k, 'after the ladder fill', ledger)
   const resend = await logOf(k, P(3), 'resend')
   c.ok(resend.length === 1 && JSON.stringify(resend[0].orders) === JSON.stringify(changed.plan.orders) && k.httpSent.length === sentBefore + 1 && changed.sent === 'same' && (await marksOf(k)).join() === `${P(1)} assumed`,
     'the new orders are one resend row and one message; still no mark')
-  c.ok((await call(k, 'POST', `/pending/${rLadder.id}/confirm`, { seen: seenOf(rLadder) })).status === 409, 'confirming it again -> 409 (ib-not-pending)')
   c.ok((await call(k, 'POST', `/pending/${rOther.id}/reject`)).status === 204 && await imageStatus(k, capture) === 200, 'reject the row that is not expected -> 204; the screenshot stays while the last row waits')
   c.ok((await call(k, 'POST', `/pending/${rNone.id}/reject`)).status === 204 && await imageStatus(k, capture) === 404, 'reject the row of the day with no orders -> 204; the last decision deletes the screenshot')
   const decided = [(await k.repos.ibPendingRepo.listForRun(k.state.id, 'rejected')).length, (await k.repos.ibPendingRepo.listForRun(k.state.id, 'pending')).length]

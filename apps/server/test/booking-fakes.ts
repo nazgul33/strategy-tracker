@@ -218,10 +218,11 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
       const i = captureImages.findIndex((x) => x.captureId === captureId)
       if (i >= 0) captureImages.splice(i, 1)
     },
-    async discard(captureId: number): Promise<'deleted' | 'not-found' | 'sample-marked'> {
+    async discard(captureId: number): Promise<'deleted' | 'not-found' | 'sample-marked' | 'rows-waiting'> {
       const i = captureImages.findIndex((x) => x.captureId === captureId && x.keep)
       if (i < 0) return 'not-found'
       if (sampleMarked.has(captureId)) return 'sample-marked'
+      if (pending.some((p) => p.captureId === captureId && p.status === 'pending')) return 'rows-waiting'
       captureImages.splice(i, 1)
       return 'deleted'
     },

@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { IbLastSettleDto } from '../../api.ib.settle.types';
 import { installFetchStub, restoreFetch, type FetchCalls } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
-import { IB_DAY_FILLED, IB_SETTLE_RESULT, ibAssumedDetail } from '../../testing/ibAssumed';
+import { IB_DAY_FILLED, ibAssumedDetail } from '../../testing/ibAssumed';
 import { IB_PENDING_BY_LABEL, ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
@@ -33,7 +33,7 @@ afterAll(() => {
 const LAST: IbLastSettleDto = { id: 12, how: 'manual', days: ['2026-12-06'], fills: 1, at: '2026-12-09T14:35:00.000Z', undoable: true, blockedBy: null };
 const del = { method: 'DELETE' as const, url: '/api/ib/runs/5/settles/12', status: 200, json: { days: ['2026-12-06'], fills: 1, resent: false } as unknown };
 const del13 = { method: 'DELETE' as const, url: '/api/ib/runs/5/settles/13', status: 200, json: { days: ['2026-12-09'], fills: 2, resent: false } as unknown };
-const settle = { method: 'POST' as const, url: '/api/ib/runs/5/assumed', status: 200, json: IB_SETTLE_RESULT as unknown };
+const book = { method: 'PUT' as const, url: '/api/ib/runs/5/assumed/', status: 201, json: { ids: [31], resent: false } as unknown };
 // Row 41's screenshot is gone, so a reject of it asks nothing.
 const ROW = { ...IB_PENDING_BY_LABEL['as-expected'], hasImage: false };
 const L41 = 'ibReviewBox-2026-12-07#L41';
@@ -74,7 +74,7 @@ describe('IbPendingPanel Undo', () => {
     afterRead = undefined;
     resetIbTab();
     setIbTab([IB_DAY_FILLED], [ROW]);
-    calls = installFetchStub([del, del13, settle, ...ibTabRoutes]);
+    calls = installFetchStub([del, del13, book, ...ibTabRoutes]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -113,13 +113,12 @@ describe('IbPendingPanel Undo', () => {
     ]);
   });
 
-  it('while the Undo runs, no settle, row action or press of "Confirm checked" can start', async () => {
+  it('while the Undo runs, no Edit and book, row action or press of "Confirm checked" can start', async () => {
     await mount(LAST);
     const hold = holdNext('DELETE', '/settles/');
     await h.clickId('ibSettleUndoButton');
     await act(async () => (byId('ibSettleUndoConfirm') as HTMLElement).click());
     await h.flush();
-    expect(button('ibFilledAsAssumed').disabled).toBe(true);
     expect(button('ibEditAndBook-2026-12-07').disabled).toBe(true);
     expect(button(L41).disabled).toBe(true);
     expect(button('ibReviewConfirm').disabled).toBe(true);
@@ -127,7 +126,7 @@ describe('IbPendingPanel Undo', () => {
     expect(button('ibPendingEdit-41').closest('fieldset')!.disabled).toBe(true);
     await act(async () => hold.release());
     await h.flush();
-    expect(button('ibFilledAsAssumed').disabled).toBe(false);
+    expect(button('ibEditAndBook-2026-12-07').disabled).toBe(false);
     expect(button('ibReviewConfirm').disabled).toBe(false);
   });
 
@@ -140,17 +139,6 @@ describe('IbPendingPanel Undo', () => {
     await act(async () => hold.release());
     await h.flush();
     expect(button('ibSettleUndoButton').disabled).toBe(false);
-  });
-
-  it('while a settle runs, the Undo cannot start', async () => {
-    await mount(LAST);
-    const hold = holdNext('POST', '/api/ib/runs/5/assumed');
-    await h.clickId('ibFilledAsAssumed');
-    await act(async () => h.button('Confirm', document.querySelector('[role="dialog"]')!).click());
-    await h.flush();
-    expect(button('ibSettleUndoButton').disabled).toBe(true);
-    await act(async () => hold.release());
-    await h.flush();
   });
 
   const undo = async () => {
@@ -218,10 +206,9 @@ describe('IbPendingPanel Undo', () => {
 
     await undo();
     expect(errorNote()).not.toBeNull();
-    await h.clickId('ibFilledAsAssumed');
+    await h.clickId('ibEditAndBook-2026-12-07');
     expect(errorNote()).not.toBeNull();
-    await act(async () => h.button('Confirm', document.querySelector('[role="dialog"]')!).click());
-    await h.flush();
+    await h.submit();
     expect(errorNote()).toBeNull();
   });
 });

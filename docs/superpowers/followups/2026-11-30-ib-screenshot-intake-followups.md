@@ -115,7 +115,7 @@ Decided by the controller during the build, for the owner to overrule:
   good fills of its day with "invalid price". The owner finds the bad one by eye.
 - **Marks before the close come and go.** On a day whose close is not stored yet, every booked
   fill marks the waiting fills of its side. A take-profit fill booked at midday so marks that
-  day's other sells until the close is stored.
+  day's other sells until the close is stored. (changed by the IB queue cleanup, rule 2: booked fills are tied to the sent orders before the close, so a midday take-profit no longer marks the day's other sells; `docs/superpowers/specs/2026-12-17-ib-queue-cleanup-design.md`)
 - **A confirm sent without what the page showed books as before.** Only the web sends `seen`;
   a script calling the route without it is not protected against a stale view.
 - **Two equal fills with no order price, confirmed one at a time:** the second shows as a

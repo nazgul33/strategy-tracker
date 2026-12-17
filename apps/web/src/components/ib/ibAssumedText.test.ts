@@ -2,8 +2,8 @@ import { describe, expect, it } from 'bun:test';
 
 import type { IbAssumedFlag, IbAssumedOutcome, IbAssumedRowDto } from '../../api.ib.types';
 import { lookup, type Lang } from '../../i18n/catalog';
-import { IB_DAY_FILLED, IB_DAY_MISFIT, IB_DAY_NO_CLOSE, IB_DAY_QUIET, IB_SETTLE_RESULT } from '../../testing/ibAssumed';
-import { assumedFlagText, assumedOutcomeText, assumedThrough, countText, foldAssumedRows, settleResultTexts } from './ibAssumedText';
+import { IB_DAY_FILLED } from '../../testing/ibAssumed';
+import { assumedFlagText, assumedOutcomeText, countText, foldAssumedRows } from './ibAssumedText';
 
 const tr = (lang: Lang) => (key: string, params?: Record<string, string | number>) => lookup(lang, key, params);
 const en = tr('en');
@@ -61,40 +61,7 @@ describe('countText', () => {
     expect(countText(en, 'ib.assumed.ladderNotFilled', 1)).toBe('1 ladder row not filled');
     expect(countText(en, 'ib.assumed.banner', 2)).toBe('2 days are waiting to be settled.');
     expect(countText(en, 'ib.assumed.banner', 1)).toBe('1 day is waiting to be settled.');
-    expect(countText(en, 'ib.assumed.filledAs', 2)).toBe('Filled as assumed (2 days)');
-    expect(countText(en, 'ib.assumed.filledAs', 1)).toBe('Filled as assumed (1 day)');
     expect(countText(en, 'ib.pendingRunLine', 4)).toBe('4 days wait to be settled');
     expect(countText(en, 'ib.pendingRunLine', 1)).toBe('1 day waits to be settled');
-  });
-});
-
-describe('assumedThrough', () => {
-  it('is the newest day without a flag, whatever the order, and null without one', () => {
-    expect(assumedThrough([IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET])).toBe('2026-12-09');
-    expect(assumedThrough([IB_DAY_QUIET, IB_DAY_FILLED])).toBe('2026-12-09');
-    expect(assumedThrough([IB_DAY_FILLED, IB_DAY_MISFIT])).toBe('2026-12-07');
-    expect(assumedThrough([IB_DAY_NO_CLOSE])).toBeNull();
-    expect(assumedThrough([])).toBeNull();
-  });
-});
-
-describe('settleResultTexts', () => {
-  it('lists the booked days with their fill counts, then the days left', () => {
-    expect(settleResultTexts(en, IB_SETTLE_RESULT)).toEqual([
-      'Booked: 2026-12-07 (2 fills), 2026-12-09 (nothing filled).',
-      'Left for you to book: 2026-12-08.',
-    ]);
-  });
-
-  it('words one fill, and leaves the second line out when no day is left', () => {
-    expect(settleResultTexts(en, { days: [{ date: '2026-12-07', fills: 1 }], left: [], fillIds: [31], resent: false, delivered: false })).toEqual(['Booked: 2026-12-07 (1 fill).']);
-  });
-
-  it('says what was left when no day was booked', () => {
-    expect(settleResultTexts(en, { days: [], left: IB_SETTLE_RESULT.left, fillIds: [], resent: false, delivered: false })).toEqual(['Left for you to book: 2026-12-08.']);
-  });
-
-  it('says so when nothing was booked and nothing left', () => {
-    expect(settleResultTexts(en, { days: [], left: [], fillIds: [], resent: false, delivered: false })).toEqual(['Nothing was left to book.']);
   });
 });

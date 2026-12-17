@@ -8,7 +8,7 @@ type Booked = Parameters<typeof labelRows>[2][number]
 
 const row = (id: number, side: 'buy' | 'sell', shares: number, orderPrice: bigint | null): Row => ({ id, side, shares, orderPrice, filledOn: A_DAY })
 const fill = (id: number, side: 'buy' | 'sell', orderKind: string | null, orderPrice: bigint | null): Booked =>
-  ({ id, side, filledOn: A_DAY, orderKind, orderPrice, shares: 12, price: 300_000n })
+  ({ id, side, filledOn: A_DAY, orderKind, orderPrice, shares: 12, price: 300_000n, source: 'manual' as const })
 const unchecked = (orders = DAY_ORDERS): IbDayExpected => ({ date: A_DAY, rows: null, checked: false, close: null, high: null, orders })
 const labelOf = (rows: Row[], booked: Booked[] = [], day = unchecked()) => {
   const out = labelRows(rows, new Map([[A_DAY, day]]), booked)

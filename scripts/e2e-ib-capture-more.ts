@@ -3,7 +3,7 @@ import { t } from '../packages/telegram/src/i18n'
 import { jsonOf } from './e2e-ctx'
 import { evening, filledKinds, logOf, morning, rowOf, usd } from './e2e-ib-assumed-kit'
 import {
-  CP, CP_NAME, NO_LABELS, P, at, books, call, feeOf, fill, fillsOf, followsRows, marksOf, newestSent, outcomeOf, pendingOf, pressExpected, readFill, seenOf, upload, viewOf, type Ledger,
+  CP, CP_NAME, NO_LABELS, P, at, books, call, feeOf, fill, fillsOf, followsRows, marksOf, newestSent, outcomeOf, pendingOf, pressExpected, pressRow, readFill, upload, viewOf, type Ledger,
 } from './e2e-ib-capture-kit'
 import { checkCaptureTotals } from './e2e-ib-capture-total'
 import type { IbKit } from './e2e-ib-kit'
@@ -103,9 +103,10 @@ async function sellFromScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
   const fills0 = await fillsOf(k)
   const assumedBuys = ledger.filter((f) => f.filledOn === P(4) || f.filledOn === P(5)).reduce((n, f) => n + f.shares, 0)
   c.ok(takeProfit.shares > bookedShares(fills0) && takeProfit.shares <= bookedShares(fills0) + assumedBuys, `the sell of ${takeProfit.shares} sh is over the ${bookedShares(fills0)} booked and within ${bookedShares(fills0) + assumedBuys} with days 4 and 5`)
-  const refused = await call(k, 'POST', `/pending/${sellRow.id}/confirm`, { seen: seenOf(sellRow) })
-  c.ok(refused.status === 422 && (await jsonOf(refused)).error === 'ib-settle-first' && (await pendingOf(k)).length === 2 && (await fillsOf(k)).length === fills0.length,
-    'confirm of the sell -> 422 ib-settle-first: the row still waits and nothing is booked')
+  const refused = await pressRow(k, sellRow.id)
+  const refusedDay = (await jsonOf(refused)).days[0]
+  c.ok(refused.status === 200 && refusedDay.status === 'refused' && refusedDay.error === 'ib-settle-first' && (await pendingOf(k)).length === 2 && (await fillsOf(k)).length === fills0.length,
+    'a press of the sell alone -> day 6 refused with ib-settle-first: the row still waits and nothing is booked')
 
   // Confirm checked writes a day whole or not at all: the sell is refused, so the main row of the same day is not booked alone (it would settle day 6 and
   // drop the assumed take-profit sell, which is what the sell needs the earlier days' buys for).
@@ -128,12 +129,13 @@ async function sellFromScreenshot(k: IbKit, ledger: Ledger): Promise<void> {
   const settledBody = await jsonOf(settled)
   c.ok(settled.status === 200 && settledBody.days.map((x: any) => x.date).join() === `${P(4)},${P(5)}` && settledBody.resent === false, `"Filled as assumed" through day 5 books days 4 and 5: ${JSON.stringify(settledBody)}`)
   const httpBefore = k.httpSent.length
-  const taken = await call(k, 'POST', `/pending/${sellRow.id}/confirm`, { seen: seenOf(sellRow) })
+  const taken = await pressRow(k, sellRow.id)
   const takenBody = await jsonOf(taken)
+  const takenDay = takenBody.days[0]
   const sold = (await fillsOf(k))[0]
-  c.ok(taken.status === 201 && sold.id === takenBody.fillId && sold.source === 'capture' && sold.side === 'sell' && sold.orderKind === 'take-profit' && String(sold.orderPrice) === takeProfit.price
+  c.ok(taken.status === 200 && takenDay.status === 'done' && takenDay.booked === 1 && sold.source === 'capture' && sold.side === 'sell' && sold.orderKind === 'take-profit' && String(sold.orderPrice) === takeProfit.price
     && sold.shares === takeProfit.shares && String(sold.price) === takeProfit.price && sold.fee === feeOf(at(takeProfit.price), takeProfit.shares) && sold.filledOn === P(6),
-  `the same confirm is taken now: a capture fill of kind take-profit, ${sold.shares} sh at ${at(sold.price)}`)
+  `the same press is taken now: a capture fill of kind take-profit, ${sold.shares} sh at ${at(sold.price)}`)
 
   // 9. The take-profit fill stands in for the take-profit order only: day 6 stays assumed for its main row, and the sell is counted once.
   ledger.push(...day6)

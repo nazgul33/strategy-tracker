@@ -409,3 +409,14 @@ describe('pairGroup: properties over seeded random groups', () => {
     }
   })
 })
+
+describe('pairGroup: apart', () => {
+  test('a left item never pairs with a right key it holds apart: identical, same order and nearest all pass it by', () => {
+    const r = pairGroup('buy', [{ ...item('L1', 300_000n, 12), apart: ['R1'] }], [item('R1', 300_000n, 12)])
+    expect(r.lines.map((l) => [l.kind, l.left, l.right])).toEqual([['new', 'L1', null], ['booked-only', null, 'R1']])
+    const keyed = pairGroup('buy', [{ ...item('L1', 300_500n, 12, 'o1'), apart: ['R1'] }, item('L2', 299_000n, 3)], [item('R1', 300_000n, 12, 'o1')])
+    expect(keyed.lines.find((l) => l.right === 'R1')).toMatchObject({ kind: 'differs', left: 'L2' })
+    const linked = pairGroup('buy', [{ ...item('L1', 300_000n, 12, null, null, 'R1'), apart: ['R1'] }], [item('R1', 300_000n, 12)])
+    expect(linked.lines.map((l) => [l.kind, l.left, l.right])).toEqual([['new', 'L1', null], ['booked-only', null, 'R1']])
+  })
+})

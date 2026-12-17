@@ -61,17 +61,6 @@ export interface IbAssumedDayDto {
 /** A fill of "Edit and book": its date is the day being booked. */
 export type IbSettleFillInput = Omit<IbFillInput, 'filledOn'>;
 
-/** The answer to "Filled as assumed": the days booked with their fill counts, and the flagged days it left. */
-export interface IbSettleResultDto {
-  days: { date: string; fills: number }[];
-  left: { date: string; flag: IbAssumedFlag }[];
-  fillIds: number[];
-  /** The orders changed and a row was logged (the orders were sent again). */
-  resent: boolean;
-  /** A chat got those orders; false with `resent` true: logged, not delivered. */
-  delivered: boolean;
-}
-
 /** The answer to "Edit and book". */
 export interface IbSettleByHandDto {
   ids: number[];

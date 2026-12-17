@@ -165,6 +165,7 @@ export function makeIbFakes(opts: {
       fills, cycles, settled, corrections, settle: settleFake, addFill,
       openCycle: (c: NewIbCycle) => { const id = cycleId(cycles); cycles.push({ ...c, id, createdAt: FAKE_CREATED_AT }); return id },
     }),
+    async settleWrittenIds(runId: number) { return new Set(fills.filter((f) => f.runId === runId && settleFake.fillSettle.has(f.id)).map((f) => f.id)) },
   } satisfies IbFillRepo
 
   const ibCorrectionRepo = {

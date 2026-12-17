@@ -16,19 +16,18 @@ async function withSentSell(s: TwoBuyDays, close = 320_000n) {
 }
 
 describe('the one-step sell-out on every path that books a fill', () => {
-  test('a capture confirm, an edit and "Edit and book" each ask once and book the days with the token', async () => {
-    // A capture confirm.
-    const c = await twoBuyDays()
+  test('a press of a capture row, an edit and "Edit and book" each ask once and book the days with the token', async () => {
+    // A press of a capture row.
+    const c = press(await twoBuyDays())
     await withSentSell(c)
     const pid = await c.pending({ side: 'sell', shares: 10, price: 340_000n, orderPrice: 331_000n, filledOn: A_NEXT })
-    const at = `/api/ib/runs/${c.runId}/pending/${pid}/confirm`
-    const seen = await c.seenOf(pid)
     const before = c.stored()
-    const asked = await c.req('POST', at, { seen })
-    expect(asked).toEqual(ENDS)
+    const asked = await c.bookRow(pid)
+    expect(asked.status).toBe(200)
+    expect(asked.body.ask).toMatchObject({ kind: 'cycle-end' })
     expect(c.stored()).toEqual(before)
     expect((await c.f.repos.ibPendingRepo.get(c.runId, pid))!.status).toBe('pending')
-    expect((await c.req('POST', at, { seen, acceptCycleEnd: asked.body.token })).status).toBe(201)
+    expect((await c.bookRow(pid, { acceptCycleEnd: asked.body.ask.token })).body.days[0]).toMatchObject({ status: 'done', booked: 1 })
     expect(c.marks()).toEqual(BOOKED)
     expect(c.f.ib.fills.filter((f) => f.source === 'assumed').map((f) => f.shares)).toEqual([2, 3])
     expect(c.f.ib.settles).toEqual([expect.objectContaining({ how: 'close', endedCycle: true })])

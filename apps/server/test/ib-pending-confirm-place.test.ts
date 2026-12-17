@@ -1,9 +1,9 @@
 import { describe, test, expect, spyOn } from 'bun:test'
-import { confirmIbPending } from '../src/domain/ib/pending'
 import { listIbPendingPlaced } from '../src/domain/ib/pending-list'
 import { A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { candlesKit } from './ib-candles-fixture'
-import { WED, confirmSetup, seenOf } from './ib-pending-confirm-fixture'
+import { bookRow } from './ib-confirm-checked-fixture'
+import { WED, confirmSetup, shownOf } from './ib-pending-confirm-fixture'
 import { nyNow } from './ny-now-fixture'
 
 const TP = 362_000n
@@ -24,7 +24,7 @@ const takeProfitRow = (s: Setup, over: { orderPrice?: bigint | null; price?: big
   s.t.pending({ side: 'sell', shares: 75, price: over.price ?? TP, orderPrice: 'orderPrice' in over ? over.orderPrice! : TP, filledOn: WED })
 
 const confirm = async (s: Setup, id: number) => {
-  await confirmIbPending(s.t.run, id, s.t.deps, await seenOf(s.t, id))
+  await bookRow(s.t, id)
   return (await s.t.f.repos.ibFillRepo.listForRun(s.t.runId)).at(-1)!
 }
 
@@ -33,7 +33,7 @@ describe('a take-profit row of a day not counted yet is stored with the place of
     const s = await setup()
     s.k.candle(WED, '16:00', 'post', 363_000n)
     const id = await takeProfitRow(s)
-    expect(await seenOf(s.t, id)).toEqual({ label: 'not-checked', kind: 'take-profit', marked: false })
+    expect(await shownOf(s.t, id)).toEqual({ label: 'not-checked', kind: 'take-profit', marked: false })
     expect(await confirm(s, id)).toMatchObject({ side: 'sell', shares: 75, orderKind: 'take-profit', dayPart: 'after-close' })
   })
 
