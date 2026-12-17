@@ -6,7 +6,7 @@ import { logIbPlan } from '../src/domain/ib/resend'
 import { runMorningPipeline, type DayDeps } from '../src/pipeline/day'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { sendIbOrders } from '../src/wire/ib-orders'
-import { IB_PREV, IB_TODAY, ibDaySetup, seedCloses, silence } from './ib-day-fixture'
+import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, seedCloses, silence } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
 
 type Answer = Awaited<ReturnType<DayDeps['crossCheck']>>
@@ -174,6 +174,29 @@ describe('the 04:30 IB job and the outside calendar', () => {
     } finally {
       restore()
     }
+  })
+
+  test('Review Focus 2: a closed answer after one run was served and another was not: the some-runs text, once, from an early and from a retry pass', async () => {
+    const restore = silence()
+    try {
+      for (const kind of ['early', 'retry'] as const) {
+        let answer: Answer = { agree: true, error: 'down' }
+        const s = await ibDaySetup({ crossCheck: async () => answer })
+        expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...ZERO, sent: 1 })
+        await addIbRun(s.f, 'SOXL', 'So')
+        answer = CLOSED
+        const before = s.sent.length
+        expect(await runIbMorning(s.deps, { kind })).toBe('market-closed')
+        expect(s.sent.slice(before)).toEqual([t('ib-market-closed-some', 'en', { date: IB_TODAY })])
+        expect(await runIbMorning(s.deps, { kind })).toBe('market-closed')
+        expect(s.sent.slice(before)).toEqual([t('ib-market-closed-some', 'en', { date: IB_TODAY })])
+      }
+    } finally {
+      restore()
+    }
+    const ko = t('ib-market-closed-some', 'ko', { date: IB_TODAY })
+    expect(ko).toContain(IB_TODAY)
+    expect(ko).not.toContain('{')
   })
 
   test('only a paused IB run counts as a run: the check is asked', async () => {
