@@ -162,7 +162,7 @@ Of the 41:
 | #221.1 | Accept | A reopened cycle's carried-over change rows are not re-checked against that cycle's splits, so a moved threshold can fall outside its range |
 | #221.2 | Accept | No message when a move drops the reopened cycle's later change rows |
 | #221.4a | Accept | `ibBudgetCents` returns a negative cash as it is (`cashCents <= 0` returns it) |
-| #221.7b | Keep (PR C) | The take-back's closed check runs after `readLocked`/`ensureCycle`, which may open a closed run's next cycle first |
+| #221.7b | Drop (verified harmless while planning: a closed run opens no cycle after its close, `nextCycleAt`) | The take-back's closed check runs after `readLocked`/`ensureCycle`, which may open a closed run's next cycle first |
 | #221.7c | Drop (call C-b) | The second half of the test asserts rows only, not the run's values |
 | #221.8 | Drop | `cashLanding`'s `waiting` argument never decides in a reachable state (a waiting cycle has bought) |
 | #221.9e | Drop | The JSX of the new block in `IbRun.tsx` is laid out oddly |
@@ -244,6 +244,6 @@ Of the 41:
 
 #297, IB lines only:
 - Removing `settledByHand` from the list goes into C2.
-- The `ib-rebook-ends-next-cycle` "—" is Keep (PR B).
+- The `ib-rebook-ends-next-cycle` "—" was already fixed by #296 (`RefusedKey.endsOn`, `ibPressErrorText`); PR B corrects the two doc lines that still say "—".
 - The other IB behaviour and web lines are Accept: they are already the known limits in `docs/agentic_dev/strategies/ib/web-pending.md` and `docs/superpowers/followups/2026-12-14-confirm-checked-followups.md`.
 - The shared code and test lines (copied press helpers, the second `listIbPendingPlaced` read, files at their limits) are done when that code is next touched.
