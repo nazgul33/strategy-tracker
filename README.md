@@ -242,26 +242,27 @@ You settle a day in one of three ways:
   ticking any other order adds a line at its price; unticking removes the line.
 - **On the Pending tab**: each assumed day is a group of the orders sent that day. Tick the orders
   that filled, or "Nothing filled", and press **Confirm checked**; an order you leave unticked on a
-  ticked day is settled as not filled. The button "New" ticks the orders the close says filled, but
-  only when the close judges the whole day; otherwise you tick each order yourself. Assumed days are
+  ticked day is settled as not filled. The button "New" ticks the orders the close says filled (and
+  "Nothing filled" when the stored prices say no order filled), but only when the close judges the
+  whole day; otherwise you tick each order yourself. Assumed days are
   settled oldest first. A screenshot settles a day the same way, by its rows: see "The Pending tab"
   below.
 
 Typing a fill on the Fills tab also settles its day while that fill is there. The dialog warns you
-when that makes assumed fills stop counting (a day whose take-profit is assumed during the day
-too), and when it makes an assumed take-profit stop counting. It also warns when a sell you type
-as a take-profit lands on a day whose take-profit order is not assumed filled with those shares
-while another sell order of the same shares is (the warning names that order), and, on the order
-day and on the day not counted yet, when the take-profit that was sent has other shares or was not
-sent. **Edit and book** and the Pending tab's **Confirm checked** ask the same early-sale question
-("Save anyway"); there is no single confirm any more. The fill dialog's date starts at the
-previous trading day (today once the day's close has passed), but at the latest cycle's start
-when the previous trading day falls before it. A take-profit the app shows as "uncertain" (no
-stored price of the day reached it) is, if it filled anyway, booked as a take-profit fill; that fill
-leaves the rest of the day assumed. In the **Edit and book** dialog the word is "Unlikely to have
-filled: no stored price of the day reached it", or "Not known" with its reason (the day's high
-reached it, but not while the order was live; the close is not stored yet). The Orders tab and the
-day tables still say "uncertain".
+when that makes assumed fills stop counting (a day whose take-profit is assumed during the day too),
+and when it makes an assumed take-profit stop counting. It also warns when a sell you type as a
+take-profit lands on a day whose take-profit order is not assumed filled with those shares while
+another sell order of the same shares is (the warning names that order), and, on the order day and
+on the day not counted yet, when the take-profit that was sent has other shares or was not sent.
+**Edit and book** and the Pending tab's **Confirm checked** ask the same early-sale question ("Save
+anyway"); there is no single confirm any more. The fill dialog's date starts as today when today's
+take-profit is assumed filled; otherwise as the last trading day whose close has passed; but never
+before the current cycle's start, unless that start is still in the future. A take-profit the app
+shows as "uncertain" (no stored price of the day reached it) is, if it filled anyway, booked as a
+take-profit fill; that fill leaves the rest of the day assumed. In the **Edit and book** dialog the
+word is "Unlikely to have filled: no stored price of the day reached it", or "Not known" with its
+reason (the day's high reached it, but not while the order was live; the close is not stored yet).
+The Orders tab and the day tables still say "uncertain".
 
 A day the app cannot judge (no close stored, the day's orders unreadable or sent for an earlier
 cycle, or fills the books cannot carry) counts as nothing filled until you book it by hand. Booked
@@ -313,11 +314,11 @@ closed run's close day is greyed too, with the reason: reject it.
 
 - *New*: nothing booked looks like it.
 - *Update*: the same order, other figures.
-- *Differs*: the nearest price.
+- *Differs*: paired with the booked fill nearest in price, other figures.
 - *Same*: already booked. Its box is greyed, and **Confirm checked** clears the row from waiting. A
   row that looks like a booked fill (same side, shares and price) while an order price is missing on
   either side is *Same* only when you typed that fill, or when both are market orders; otherwise it
-  is *New*.
+  is not paired with that fill.
 - *Booked only*: a booked fill that no row matches. Ticking it deletes that fill.
 
 **Ticking.** The toolbar toggles New, Updates, Differs and Booked only, and has "Match screenshots"
@@ -330,14 +331,15 @@ date after today, an ended cycle, already booked, no price, a run closed before 
 
 **Possible duplicates.** When a screenshot comes in, a fill equal to one already booked, waiting or
 rejected is dropped (the bot's reply counts it), and one that only looks like such an entry is
-marked. Later, a fill you type or settle marks a waiting row that equals it. So does a booked fill
-of that day and side that cannot be tied to one sent order: a day you typed as one total, or, on a
-day with no orders sent, every booked fill that did not come from a screenshot. On a day whose orders were sent but whose close is not
-stored yet, fills are tied to the orders instead. A fill booked from a screenshot marks no other
-row. A marked row is booked only when you tick it by hand. The one exception: a fill you typed
-(never one that looks like the row itself) at the mark's price and with the row's own shares
-explains the mark; "New" then ticks the row, and the middle column warns. Two equal rows booked in
-two presses both book.
+marked. Later, a fill you typed on the Fills tab (or one booked by a settle or "Edit and book")
+marks a waiting row that equals it. So does a booked fill of that day and side that cannot be tied
+to one sent order: a day you typed as one total, or, on a day with no orders sent, every booked fill
+that did not come from a screenshot. On a day whose orders were sent but whose close is not stored
+yet, fills are tied to the orders instead. A fill booked from a screenshot marks no other row. A
+marked row is booked only when you tick it by hand. The one exception: a fill you typed (never one
+that looks like the row itself) at the mark's price and with the row's own shares explains the mark;
+"New" then ticks the row, and the middle column warns. Two equal rows booked in two presses both
+book.
 
 **Rows.** Each row has Edit (side, shares, price, fee, the date and which order; a fee left empty is
 the automatic fee) and Reject. No row has a Confirm of its own, and there is no "Confirm all".
@@ -349,9 +351,9 @@ rows already booked that leave the list.
 - The press writes day by day, oldest first; each day is written whole or not at all. A refused day
   keeps your ticks, its failing line says why and the day's other lines say they were held; a day
   that changed since you looked is read again; the run's later days are not written.
-- Before writing a day it may ask: a cycle end (the cycle-end warning), an early take-profit that
-  would stop counting ("Save anyway"), or fills that move to the next cycle. Accepting presses that
-  run again; cancelling sends nothing and keeps your ticks.
+- Before writing a day it may ask: a cycle end (the cycle-end warning, which also names any fills
+  that move to the next cycle) or an early take-profit that would stop counting ("Save anyway").
+  Accepting presses that run again; cancelling sends nothing and keeps your ticks.
 - After a press that wrote, the changed orders are sent to you once, and a line says whether they
   reached Telegram.
 - A confirmed fill is a fill like a typed one: it must stand on its own (a sell that only an earlier
@@ -394,19 +396,18 @@ server log says that a day's candles were not used.
 
 **During the day.** The take-profit of today's orders is assumed filled, and counted, as soon as a
 candle run stores the candle that reached its price (the run that follows the half hour, so up to
-about half an hour later). The run page shows what the run holds: its shares drop and its cash rises at
-once, and a line under the figures names the position the day was worked out from ("Mode, T, the
-star figures, the unit or daily budget and this day's orders are worked out from the position
-before today's fills: 98 shares, cash $5,131.20, average $60.86."; no line while the two are the
-same). The Orders tab says where
-(under the take-profit row: "Price reached in the half hour from 10:00 (regular session); assumed
-filled."); the Pending tab has a line for the day ("2026-12-08: take-profit assumed filled (price
-reached in the half hour from 10:00, regular session); the rest is judged at the close."); the
-figures carry the note "These figures include assumed fills." Today's other orders stay as sent, and
-the sale counts in tomorrow's. The day is not one of the days to settle yet, but **Edit and book**
-works on it before its close, from its own button on the "not counted yet" line; Telegram's "Filled
-as assumed" waits for the close. You get one Telegram line per run and day, the first time the app
-sees it:
+about half an hour later). The run page shows what the run holds: its shares drop and its cash rises
+at once, and a line under the figures names the position the day was worked out from ("Mode, T, the
+star figures, the unit or daily budget and this day's orders are worked out from the position before
+today's fills: 98 shares, cash $5,131.20, average $60.86."; no line while the two are the same). The
+Orders tab says where (under the take-profit row: "Price reached in the half hour from 10:00
+(regular session); assumed filled."); the Pending tab has a line for the day ("2026-12-08:
+take-profit assumed filled (price reached in the half hour from 10:00, regular session); the rest is
+judged at the close."); the figures carry the note "These figures include assumed fills." Today's
+other orders stay as sent, and the sale counts in tomorrow's. The day is not one of the days to
+settle yet. Once the day is over, **Edit and book** works on it before its close price is stored,
+from its own button on the "not counted yet" line; Telegram's "Filled as assumed" waits for the
+close. You get one Telegram line per run and day, the first time the app sees it:
 
 > Main (XYZ): the take-profit price $11.50 was reached in the half hour from 10:00 New
 > York (regular session). 74 shares are assumed sold at $11.50. If it filled otherwise, type the
@@ -431,7 +432,7 @@ order did not sell ("only for the N shares left"). When the booked shares cannot
 the take-profit already has a booked fill and to place it only for shares that order did not sell.
 This line shows with no stored candle at all, and on `/orders` too.
 
-A sale that does not fit the run's fills ("misfit") gets a line of its own in the orders message:
+A sale that does not fit the run's fills gets a line of its own in the orders message:
 
 > Today's take-profit price ($11.50) was reached in the half hour from 10:00 New York (regular
 > session), but the run's fills do not hold with that sale, so it is not counted. If it filled,
@@ -443,8 +444,8 @@ When a candle shows its price you also get one Telegram line:
 > session), but the run's fills do not hold with that sale, so nothing is assumed sold. If the order
 > filled, book it on the run's page.
 
-A take-profit line already sent whose price the stored prices no longer show reached is taken back
-with one line.
+When corrected prices no longer show a take-profit price reached, the line already sent is taken
+back with one line.
 
 - **If it filled otherwise**, type the fill on the run's page: a take-profit fill typed (or
   booked from a screenshot) for that day stands in for the assumed one, and the sale counts once.
@@ -455,8 +456,9 @@ with one line.
   sells): the Orders tab then
   says "Price reached in the half hour from 10:00 (regular session); nothing is assumed, because it
   does not fit this run's fills." and the two lines above tell you.
-- **If it did not fill**, use **Edit and book** on the day not counted yet: it records the day
-  before the close is stored, and the assumed sale stops counting once the day is marked. Until you
+- **If it did not fill**, use **Edit and book** once the day is over, on the "not counted yet" line
+  if its close price is not stored yet: it records the day before the close is stored, and the
+  assumed sale stops counting once the day is marked. Until you
   do, the figures carry the assumed sale, as they carry any assumed fill until you correct it.
 - **A day you settled already.** When the candles show the price reached on a day you settled (with
   "Filled as assumed", "Edit and book", **Confirm checked** or a fill of another kind) and no take-profit fill is booked
@@ -473,31 +475,31 @@ with one line.
   touch the kind or the box never moves a fill. The place is shown only in the fill dialog's box.
 
 **When a past day's candles arrive late.** A candle of an earlier day is stored only when it is
-missing, so a day's judgement changes only when missing candles arrive: a gap that heals, a backfill,
-the first runs after you update. If such a run stores candles of earlier days and orders were
-already sent for today, the app works today's orders out again; when they are not the same as the
-ones sent, they are sent again once, with the line "These replace the orders sent earlier today."
-Orders that are the same are not sent, nor is anything sent for a day with no orders sent, a run
-that waits on a split or is provisional. If the new judgement shows the cycle may be finished (an
-assumed take-profit sold the last shares) while today's orders are out, you get one message instead:
-"... New price data for an earlier day shows the cycle may be finished: an assumed take-profit sold
-the last shares. The orders sent for 2026-12-10 were made before that and belong to the cycle that
-looks finished: if the take-profit did fill, cancel them at your broker. Settle the assumed days on
-the run page to start the next cycle; if the take-profit did not fill, use "Edit and book" there."
-The app does not remember which days gained candles, so after
-a restart of the server on a trading day, from 04:30 until the close, it sends each active run its
-orders again when they differ from those sent today (not for a provisional or blocked plan). Every
-orders message records whether it reached Telegram. When one did not, the Orders tab says "The last
-orders message for this day did not reach Telegram", and the 04:30 job's passes send it again every
-half hour until one hour before the close; after that, press **Resend**. The first read after you update can move figures: an open assumed day with stored
-candles (60 trading days at most) is judged by the new rule, so a take-profit that was "uncertain"
-can become "assumed filled".
+missing, so a day's judgement changes only when missing candles arrive: a gap that heals, a
+backfill, the first runs after you update. If such a run stores candles of earlier days and orders
+were already sent for today, the app works today's orders out again; when they are not the same as
+the ones sent, they are sent again once, with the line "These replace the orders sent earlier
+today." Orders that are the same are not sent, nor is anything sent for a day with no orders sent, a
+run that waits on a split or is provisional. If the new judgement shows the cycle may be finished
+(an assumed take-profit sold the last shares) while today's orders are out, you get one message
+instead: "... New price data for an earlier day shows the cycle may be finished: an assumed
+take-profit sold the last shares. The orders sent for 2026-12-10 were made before that and belong to
+the cycle that looks finished: if the take-profit did fill, cancel them at your broker. Settle the
+assumed days on the run page to start the next cycle; if the take-profit did not fill, use "Edit and
+book" there." The app does not remember which days gained candles, so after a restart of the server
+on a trading day, from 04:30 until the close, it sends each active run its orders again when they
+differ from those sent today (not for a provisional or blocked plan). Every orders message records
+whether it reached Telegram. When one did not, the Orders tab says "The last orders message for this
+day did not reach Telegram", and the 04:30 job's passes send it again every half hour until one hour
+before the close; after that, press **Resend**. The first read after you update can move figures: an
+open assumed day with stored candles (60 trading days at most) is judged by the new rule, so a
+take-profit that was "uncertain" can become "assumed filled".
 
 **Before and after an update that changes how days are judged.** Settle every open assumed day
-before the deploy (**Confirm checked** on the Pending tab, **Edit and book**, or Telegram's
-"Filled as assumed"), so that nothing is left to be judged by the new rule. After it, open each run's Pending tab before you press a button
-under an older Telegram message: the button books the day as the app judges it now, which can
-differ from what that message showed.
+before the deploy (**Confirm checked** on the Pending tab, **Edit and book**, or Telegram's "Filled
+as assumed"), so that nothing is left to be judged by the new rule. After it, open each run's
+Pending tab before you press a button under an older Telegram message: the button books the day as
+the app judges it now, which can differ from what that message showed.
 
 **The reference price of a day** is, in this order: the one already stored for the day, the
 pre-market price the 04:30 job asks the provider for (unchanged), and the close of the day's 04:00
@@ -542,7 +544,7 @@ already (a kept screenshot stays kept, so the offer could change nothing). On a 
 without keeping it, and a screenshot that is not kept is deleted once its last fill is decided;
 closing the question (the close button or Escape) cancels, and the row stays as it was. While the
 question is open, no other row action or press starts. Keeping changes nothing that is booked: the
-confirm or reject is refused or accepted, and orders are sent again, exactly as without it. A
+reject, or the press of **Confirm checked**, is refused or accepted exactly as without it. A
 decision that is refused keeps nothing.
 
 Every booking or reject of a screenshot row also leaves a small record of what vision read and what
