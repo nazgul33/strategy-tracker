@@ -66,6 +66,23 @@ describe('makeSplitRecorder: a split that could not be recorded is remembered', 
     expect(s.f.pendingSplits).toEqual([row({ lastTriedAtMs: NOW - 59 * 60_000 })])
   })
 
+  it('the request\'s own report of a pending day with the row\'s ratio waits for the hour like any pending row', async () => {
+    const s = await start()
+    s.f.pendingSplits.push(row({ lastTriedAtMs: NOW - 59 * 60_000 }))
+    expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 0, pending: 1 })
+    expect(s.calls).toEqual([])
+    expect(s.f.pendingSplits).toEqual([row({ lastTriedAtMs: NOW - 59 * 60_000 })])
+
+    const due = await start()
+    due.f.pendingSplits.push(row({ lastTriedAtMs: NOW - HOUR }))
+    expect(await due.record('AAA', [SPLIT])).toEqual({ recorded: 1, pending: 0 })
+    expect(due.calls).toHaveLength(1)
+
+    const swept = await start()
+    swept.f.pendingSplits.push(row({ lastTriedAtMs: NOW - 60_000 }))
+    expect(await swept.record('AAA', [SPLIT], { retryAll: true })).toEqual({ recorded: 1, pending: 0 })
+  })
+
   it('a waiting row the covering refresh lists is recorded with the reported split and its row goes', async () => {
     const s = await start()
     s.f.pendingSplits.push(row({ effectiveOn: '2026-12-10', lastTriedAtMs: NOW - 1000 }))

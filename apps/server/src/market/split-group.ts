@@ -2,6 +2,7 @@ import { prevTradingDay, type ISODate } from '@st/calendar'
 import type { SplitEvent } from '@st/market-data'
 import type { NewPriceSplit, PendingSplitRow } from '../domain/repo-types'
 import { cycleAssumes } from '../domain/ib/split-cycles-rule'
+import { sameRatio } from '../domain/split-calendar'
 import type { RecordedContext, RecordSplitsOptions } from './splits'
 
 /** A pending split joins a call that does not report it only when it was last tried this long ago (or the call is the sweep's). */
@@ -54,9 +55,10 @@ export function addSummary(members: { split: NewPriceSplit; origin: SplitOrigin;
 export const oldestDue = (list: readonly DueSplit[]): DueSplit[] => [...list].sort((a, b) => (a.event.date < b.event.date ? -1 : a.event.date > b.event.date ? 1 : 0))
 
 /**
- * The request's splits and the pending rows that join it, oldest first. A day the request reports keeps the request's ratio and takes the
- * pending row's `quiet` (how the split first arrived); a pending row the request does not report joins only when `opts.retryAll` or its last
- * try is at least `PENDING_RETRY_MS` old. A day reported twice counts once.
+ * The request's splits and the pending rows that join it, oldest first. A day the request reports with no row, or with a row of another
+ * ratio, is due at once with the request's ratio and takes the row's `quiet` (how the split first arrived); a day it reports with the row's
+ * own ratio, like a row it does not report, joins only when `opts.retryAll` or its last try is at least `PENDING_RETRY_MS` old. A day
+ * reported twice counts once.
  */
 export function dueSplits(reported: readonly SplitEvent[], pending: readonly PendingSplitRow[], opts: RecordSplitsOptions, nowMs: number): DueSplit[] {
   const rows = new Map(pending.map((r) => [r.effectiveOn, r]))
@@ -64,6 +66,7 @@ export function dueSplits(reported: readonly SplitEvent[], pending: readonly Pen
   for (const event of reported) {
     if (due.has(event.date)) continue
     const row = rows.get(event.date)
+    if (row !== undefined && sameRatio(row, event, 0) && opts.retryAll !== true && nowMs - row.lastTriedAtMs < PENDING_RETRY_MS) continue
     due.set(event.date, { event, origin: 'reported', quiet: row === undefined ? opts.quiet === true : row.quiet, stored: row !== undefined })
   }
   for (const row of pending) {

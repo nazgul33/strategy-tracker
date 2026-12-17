@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { acceptEnd } from './ib-accept-end'
+import { autoMergeSplit } from '../src/domain/ib/split-merge-run'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
 import { days, merge, provider } from './ib-split-merge-fixture'
+import { nyNow } from './ny-now-fixture'
 
 const OWNER = '2026-12-10'
 // A well-formed token no write asks for: these merges write nothing, so whatever is accepted changes nothing.
@@ -58,5 +60,23 @@ describe('a merge pressed on a run locked by an accepted sell-out whose end morn
     expect([s.f.ib.settles, s.f.ib.fills.length, s.f.ib.corrections, s.f.ib.cycles.length]).toEqual(before)
     expect(s.f.ib.settles).toHaveLength(1)
     expect(s.f.ib.cycles).toHaveLength(1)
+  })
+})
+
+describe('the automatic merge on a run whose latest cycle ended with no funds', () => {
+  test('its cycle ends on the same morning with and without the merge: merged, not asked', async () => {
+    const s = await ibSetup('2026-12-14T15:00:00Z')
+    const id = await newIbRun(s)
+    startCycleOn(s, id, '2026-12-07')
+    await seedIbFill(s, id, 'buy', 200, 100_000n, '2026-12-07')
+    await seedIbFill(s, id, 'sell', 200, 5n, '2026-12-08')
+    await seedClose(s, 'TQQQ', PROVIDER, 100_000n)
+    await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: OWNER, numerator: 2, denominator: 1 })
+    await provider(s, PROVIDER)
+
+    const deps = { repos: s.f.repos, now: nyNow('2026-12-14', '10:00') }
+    expect(await autoMergeSplit(deps, { ticker: 'TQQQ', effectiveOn: PROVIDER, numerator: 2, denominator: 1 }))
+      .toEqual({ outcome: 'merged', pair: { ownerOn: OWNER, providerOn: PROVIDER, ratioNum: 2, ratioDen: 1 } })
+    expect(days(s)).toEqual([[PROVIDER, 'provider']])
   })
 })

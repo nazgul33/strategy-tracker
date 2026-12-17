@@ -76,7 +76,8 @@ describe('makeSplitRecorder: the splits of the refresh answer', () => {
     expect(s.f.priceSplits).toEqual([])
     expect(s.told).toEqual([])
     s.f.repos.priceSplitRepo.recordGroup = recordGroup
-    expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 2, pending: 0 })
+    expect(await s.record('AAA', [SPLIT])).toEqual({ recorded: 0, pending: 2 }) // both rows were just tried: the request's report waits for the hour
+    expect(await s.record('AAA', [SPLIT], { retryAll: true })).toEqual({ recorded: 2, pending: 0 })
   })
 
   it('a split recorded without a fetch reads no answer, so nothing joins it', async () => {

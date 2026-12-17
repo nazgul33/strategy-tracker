@@ -61,17 +61,18 @@ const movesOntoEndMorning = (p: MergePlan, pair: IbSplitPair): boolean => {
 const movesPastClose = (p: MergePlan, pair: IbSplitPair): boolean =>
   countsOn(p.parts.run, earlierDay(pair)) && p.moves.length > 0 && afterClose(p.parts.run, pair.providerOn)
 
-/** Whether the run's latest cycle ends with the booked entries alone (the cycle-end check's own reading, `endsCycleAfter`). */
-function endsNow(parts: IbParts, horizon: ISODate): boolean {
+/** The morning the run's latest cycle ends on with the booked entries alone (the cycle-end check's own reading, `endsCycleAfter`, an end or a block), null when it does not end or there is no cycle. */
+function endMorningOf(parts: IbParts, horizon: ISODate): ISODate | null {
   const cycle = parts.cycles.at(-1)
-  return cycle !== undefined && endsCycleAfter(parts, cycle, horizon, null) !== null
+  const end = cycle === undefined ? null : endsCycleAfter(parts, cycle, horizon, null)
+  return end === null ? null : 'ends' in end ? end.ends.endsOn : end.blocked.endsOn
 }
 
-/** The booked entries of a counted run pass the books check and the cycle-end check with the merge, and its cycle does not end before or after it. */
+/** The booked entries of a counted run pass the books check and the cycle-end check with the merge, and its cycle ends on the same morning with and without it (no end either way, or the same morning). */
 function checkedClean(p: MergePlan, pair: IbSplitPair, target: ISODate): boolean {
   const day = asOfDay(p.parts.run, target)
   const horizon = horizonOf(day, [laterDay(pair)])
-  return holds(p.merged, day) && !endsNow(p.parts, horizon) && !endsNow(p.merged, horizon)
+  return holds(p.merged, day) && endMorningOf(p.parts, horizon) === endMorningOf(p.merged, horizon)
 }
 
 /**
@@ -82,7 +83,7 @@ function checkedClean(p: MergePlan, pair: IbSplitPair, target: ISODate): boolean
  * ended cycle stays, the owner's row is deleted), when every run the pair touches booked nothing between the two days, none has an answer
  * dated the provider's day in its latest cycle, no move would date an answer before the run's latest cycle and none would move a split or manual
  * answer onto the morning the cycle before ended on (`movesOntoEndMorning`); and every live touched run's booked entries pass
- * the books check and the cycle-end check with the merge and its cycle does not end before or after it. Every run that counts for the pair
+ * the books check and the cycle-end check with the merge and its cycle ends on the same morning with and without the merge (`endMorningOf`). Every run that counts for the pair
  * (`countsOn` its earlier day: a closed run up to its close date, read as of it) is checked so, and a closed run whose answer the merge would
  * move onto a day after its close date is not clean (`movesPastClose`); a closed run with no answer to move is checked like a live one (its books). A closed run that closed before the pair is not read; its answer moves unchecked.
  * Otherwise nothing is written and the owner decides (`asked`: every touched run's plan is blocked `split-merge`). `none` when no pair has
