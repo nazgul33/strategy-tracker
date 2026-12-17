@@ -10,7 +10,9 @@ export type FakeImage = CaptureImageInsert & { keep: boolean; createdAt?: string
  * The screenshot store of the HTTP fakes. A kept capture is listed for a strategy when it has a decision in `records` whose read's call is of that
  * strategy; `sampleMarked` holds the captures marked as test samples (the real column is `captures.sample_marked_at`).
  */
-export function makeVisionFakes(captureImages: FakeImage[], records: ReturnType<typeof makeVisionRecordsFake>) {
+export function makeVisionFakes(
+  captureImages: FakeImage[], records: ReturnType<typeof makeVisionRecordsFake>, waiting: (captureId: number) => Promise<boolean> = async () => false,
+) {
   const sampleMarked = new Set<number>()
   const callOf = (captureId: number) => {
     const read = records.reads.find((r) => r.captureId === captureId)
@@ -37,6 +39,7 @@ export function makeVisionFakes(captureImages: FakeImage[], records: ReturnType<
       const i = captureImages.findIndex((x) => x.captureId === captureId && x.keep)
       if (i < 0) return 'not-found' as const
       if (sampleMarked.has(captureId)) return 'sample-marked' as const
+      if (await waiting(captureId)) return 'rows-waiting' as const
       captureImages.splice(i, 1)
       return 'deleted' as const
     },

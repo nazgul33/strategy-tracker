@@ -185,7 +185,7 @@ export interface RepoSurface {
     setKeep(captureId: number): Promise<void>
     deleteFor(captureId: number): Promise<void>
     /** One transaction: only the image goes (calls, reads and decisions stay), and only a kept one that is not marked as a sample. */
-    discard(captureId: number): Promise<'deleted' | 'not-found' | 'sample-marked'>
+    discard(captureId: number): Promise<'deleted' | 'not-found' | 'sample-marked' | 'rows-waiting'>
     /** The kept captures of a strategy that have a decision, newest first; the limit counts those only. */
     listKept(strategy: PendingStrategy, limit: number): Promise<CaptureImageListing[]>
   }

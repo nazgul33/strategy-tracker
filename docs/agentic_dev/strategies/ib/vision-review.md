@@ -44,9 +44,9 @@ The start-up screenshot sweep (`sweepOrphans(today)`) keeps every image with a w
 - Tests: `apps/server/test/db-vision-janitor.test.ts`, `apps/server/test/boot-sweeps.test.ts`
 
 ## IB's use of the Vision review routes
-IB has no routes of its own: its page reads `GET /api/vision-reviews?strategy=ib` (the kept captures read by an IB call that have a decision) and deletes with `DELETE /api/vision-reviews/:captureId`, [both shared](../../shared/vision-review.md#the-shared-routes-and-the-entry-shape). The delete removes the image only (the reads and decisions stay) and answers 409 `sample-marked` for a marked sample. The picture is [`GET /api/captures/:id/image`](../../shared/vision-review.md#the-screenshot-route).
+IB has no routes of its own: its page reads `GET /api/vision-reviews?strategy=ib` (the kept captures read by an IB call that have a decision) and deletes with `DELETE /api/vision-reviews/:captureId`, [both shared](../../shared/vision-review.md#the-shared-routes-and-the-entry-shape). The delete removes the image only (the reads and decisions stay) and answers 409 `sample-marked` for a marked sample and 409 `rows-waiting` while a fill of that screenshot still waits. The picture is [`GET /api/captures/:id/image`](../../shared/vision-review.md#the-screenshot-route).
 - Code: `apps/server/src/http/routes/vision-reviews.ts` (`visionReviewsRouter`), `apps/server/src/db/repos-vision.ts` (`listKept`, `discard`)
-- Tests: `apps/server/test/http-vision-review.test.ts`, `apps/server/test/db-vision-review-kinds.test.ts`
+- Tests: `apps/server/test/http-vision-review.test.ts`, `apps/server/test/http-vision-review-waiting.test.ts`, `apps/server/test/db-vision-review-kinds.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-ib-vision-review-design.md` ("How it works": "The page"), `docs/superpowers/specs/2026-12-13-shared-vision-review-design.md` (2)
 
 ## The keep question on the Pending tab
@@ -69,7 +69,6 @@ The question's state and guards (`keepAsk`, `asking`, `ask`, `closeAsk`, `choose
 
 ## Known limits
 - When the list of waiting rows empties while the keep question is open, the question disappears without being closed and can come back when rows return: `docs/superpowers/followups/2026-12-01-ib-vision-review-followups.md`.
-- Deleting an entry while fills of that screenshot still wait removes the picture those rows show: `docs/superpowers/followups/2026-12-01-ib-vision-review-followups.md`.
 - A date typed over a fill that arrived without one is not an edit (the shared rule cannot tell it from the day the intake gave).
 - "Don't keep" on one fill followed by "Keep for review" on a later one keeps the screenshot with the first fill listed too: `docs/superpowers/followups/2026-12-01-ib-vision-review-followups.md`.
 

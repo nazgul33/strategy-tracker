@@ -54,12 +54,14 @@ export function visionReviewsRouter(deps: HttpDeps): Hono {
     return c.json(await summarize(strategy as PendingStrategy, from, to, deps.repos))
   })
 
-  // Only a kept image can be deleted here: an unkept one is still the evidence for a waiting row and goes by the image rule.
+  // Only a kept image can be deleted here: an unkept one is still the evidence for a waiting row and goes by the image rule. A kept one
+  // that a waiting row of any strategy still points to is refused too (409 `rows-waiting`): the row shows that picture.
   r.delete('/vision-reviews/:captureId', async (c) => {
     const captureId = parseId(c.req.param('captureId'))
     const result = captureId === null ? 'not-found' : await captureImageRepo.discard(captureId)
     if (result === 'not-found') return c.json({ error: 'not-found' }, 404)
     if (result === 'sample-marked') return c.json({ error: 'sample-marked' }, 409)
+    if (result === 'rows-waiting') return c.json({ error: 'rows-waiting' }, 409)
     return c.json({ ok: true })
   })
 

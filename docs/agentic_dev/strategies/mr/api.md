@@ -56,7 +56,7 @@ The routers are mounted at `/api` (runs, fills, pending, vision review, correcti
 | Method and path | Route file | Domain function | Success | Errors, in order |
 | --- | --- | --- | --- | --- |
 | `GET /api/vision-reviews?strategy=mr` ([the shared routes](../../shared/vision-review.md#the-shared-routes-and-the-entry-shape)) | `apps/server/src/http/routes/vision-reviews.ts` | `listKept`, `visionReviewEntries` | 200 `{ entries }` ([the entry shape](../../shared/vision-review.md#the-shared-routes-and-the-entry-shape)) | 400 `invalid-strategy` (none, or not `mr`, `ib` or `vr`) |
-| `DELETE /api/vision-reviews/:captureId` ([MR's Vision review list and delete](capture-confirm.md#mrs-vision-review-list-and-delete)) | `apps/server/src/http/routes/vision-reviews.ts` | `discard` | 200 `{ ok: true }` (the image only) | 404 `not-found` (malformed id, not kept, unknown); 409 `sample-marked` |
+| `DELETE /api/vision-reviews/:captureId` ([MR's Vision review list and delete](capture-confirm.md#mrs-vision-review-list-and-delete)) | `apps/server/src/http/routes/vision-reviews.ts` | `discard` | 200 `{ ok: true }` (the image only) | 404 `not-found` (malformed id, not kept, unknown); 409 `sample-marked`; 409 `rows-waiting` |
 | `GET /api/captures/:id/image` ([the screenshot route](../../shared/vision-review.md#the-screenshot-route)) | `apps/server/src/http/routes/vision-review.ts` | `getBytes` | 200: the image bytes | 404 `not-found` |
 - Code: `apps/server/src/http/routes/vision-reviews.ts` (`visionReviewsRouter`), `apps/server/src/http/routes/vision-review.ts` (`visionReviewRouter`), `apps/server/src/db/repos-vision.ts` (`listKept`, `discard`, `getBytes`)
 - Tests: `apps/server/test/http-vision-review.test.ts`

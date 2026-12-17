@@ -9,6 +9,15 @@ export type CaptureImageInsert = { captureId: number; mime: string; bytes: Buffe
 /** A kept image for the review page: the call that read it (its model and prompt version), whether bands were applied and whether it is marked as a sample. */
 export type CaptureImageListing = { captureId: number; mime: string; byteLen: number; createdAt: string; model: string; promptVersion: string; masked: boolean; sampleMarked: boolean }
 
+/** The three "a waiting row points to this capture" subqueries (MR, VR, IB), for `exists` or `notExists`: `sweepOrphans` over a column, `discard` over an id. */
+function waitingRowQueries(tx: DbOrTx, captureId: AnyMySqlColumn | number) {
+  return [
+    tx.select({ one: sql`1` }).from(s.mrPendingFills).where(and(eq(s.mrPendingFills.captureId, captureId), eq(s.mrPendingFills.status, 'pending'))),
+    tx.select({ one: sql`1` }).from(s.vrPendingFills).where(and(eq(s.vrPendingFills.captureId, captureId), eq(s.vrPendingFills.status, 'pending'))),
+    tx.select({ one: sql`1` }).from(s.ibPendingFills).where(and(eq(s.ibPendingFills.captureId, captureId), eq(s.ibPendingFills.status, 'pending'))),
+  ] as const
+}
+
 export function getVisionRepos(db: DbOrTx) {
   const captureImageRepo = {
     // INSERT IGNORE rather than a no-op ON DUPLICATE KEY UPDATE: mysql2 connects
@@ -49,14 +58,16 @@ export function getVisionRepos(db: DbOrTx) {
     async deleteFor(captureId: number): Promise<void> {
       await db.delete(s.captureImages).where(eq(s.captureImages.captureId, captureId))
     },
-    // Only the image goes: calls, reads and decisions stay. A kept image is deleted by the owner's own press; a sample marked one is refused.
-    async discard(captureId: number): Promise<'deleted' | 'not-found' | 'sample-marked'> {
+    // Only the image goes: calls, reads and decisions stay. A kept image is deleted by the owner's own press; a sample marked one is refused,
+    // and so is one a waiting row of any strategy still points to (`waitingRowQueries`, the rule `sweepOrphans` applies).
+    async discard(captureId: number): Promise<'deleted' | 'not-found' | 'sample-marked' | 'rows-waiting'> {
       return db.transaction(async (tx) => {
         const kept = await tx.select({ keep: s.captureImages.keep }).from(s.captureImages)
           .where(eq(s.captureImages.captureId, captureId)).limit(1).for('update')
         if (kept[0]?.keep !== true) return 'not-found'
         const [capture] = await tx.select({ marked: s.captures.sampleMarkedAt }).from(s.captures).where(eq(s.captures.id, captureId)).limit(1)
         if (capture?.marked != null) return 'sample-marked'
+        for (const q of waitingRowQueries(tx, captureId)) if ((await q.limit(1)).length > 0) return 'rows-waiting'
         await tx.delete(s.captureImages).where(eq(s.captureImages.captureId, captureId))
         return 'deleted'
       })
@@ -71,20 +82,14 @@ export function getVisionRepos(db: DbOrTx) {
     // (The flip, the record and the keep flag of a decision are one transaction, so a pass sees all of it or none.)
     async sweepOrphans(today: ISODate): Promise<number[]> {
       return db.transaction(async (tx) => {
-        const liveFor = (captureId: AnyMySqlColumn) => tx.select({ one: sql`1` }).from(s.mrPendingFills)
-          .where(and(eq(s.mrPendingFills.captureId, captureId), eq(s.mrPendingFills.status, 'pending')))
-        const vrLiveFor = (captureId: AnyMySqlColumn) => tx.select({ one: sql`1` }).from(s.vrPendingFills)
-          .where(and(eq(s.vrPendingFills.captureId, captureId), eq(s.vrPendingFills.status, 'pending')))
-        const ibLiveFor = (captureId: AnyMySqlColumn) => tx.select({ one: sql`1` }).from(s.ibPendingFills)
-          .where(and(eq(s.ibPendingFills.captureId, captureId), eq(s.ibPendingFills.status, 'pending')))
+        const waitingFor = (captureId: AnyMySqlColumn) => waitingRowQueries(tx, captureId).map((q) => notExists(q))
         const sampleFor = (captureId: AnyMySqlColumn) => tx.select({ one: sql`1` }).from(s.captures)
           .where(and(eq(s.captures.id, captureId), isNotNull(s.captures.sampleMarkedAt)))
         // `listSetAside`'s rule: a set-aside read of the capture's newest call whose day has not passed.
         const listedFor = (captureId: AnyMySqlColumn) => sql`exists (select 1 from capture_reads r where r.capture_id = ${captureId} and r.disposition = 'set-aside' and r.set_aside_until >= ${today} and r.vision_call_id = (select max(m.vision_call_id) from capture_reads m where m.capture_id = r.capture_id))`
         const unkept = await tx.select({ captureId: s.captureImages.captureId }).from(s.captureImages)
           .where(and(
-            eq(s.captureImages.keep, false), notExists(liveFor(s.captureImages.captureId)),
-            notExists(vrLiveFor(s.captureImages.captureId)), notExists(ibLiveFor(s.captureImages.captureId)),
+            eq(s.captureImages.keep, false), ...waitingFor(s.captureImages.captureId),
             notExists(sampleFor(s.captureImages.captureId)), sql`not ${listedFor(s.captureImages.captureId)}`,
           ))
           .for('update')

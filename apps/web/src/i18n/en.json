@@ -1525,6 +1525,7 @@
   "visionReviewEmpty": "No screenshots kept for review yet. You are asked whether to keep one when you confirm a fill you edited, or reject one.",
   "visionReviewErr.invalidRects": "Draw at least one black box over the picture first.",
   "visionReviewErr.other": "The request failed ({code}). Try again.",
+  "visionReviewErr.rowsWaiting": "Fills of this screenshot are still waiting on a Pending tab. Book or reject them first.",
   "visionReviewErr.sampleMarked": "This screenshot is a test sample. Remove the sample mark first.",
   "visionReviewErr.server": "The server hit an error ({code}). Try again.",
   "visionReviewErr.undecodable": "This picture type cannot be masked here.",

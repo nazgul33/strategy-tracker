@@ -47,6 +47,7 @@ export type ApiErrorCode =
   | 'vision-not-configured'
   // test-sample routes (/api/vision-reviews/:id/sample, /mask)
   | 'sample-marked'
+  | 'rows-waiting'
   | 'invalid-reads'
   | 'invalid-rects'
   | 'undecodable'
