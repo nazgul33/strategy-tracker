@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { addDays, isTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { nyToday, type MarketState } from './staging-market-model'
 import {
-  checkMarketUrl, checkStagingUrl, fillFor, marketSteps, NAME_PREFIX, parseSeedArgs, POOL_CENTS, readPassword, RUNS, rehearsalDays, runName, SeedRefusal,
+  checkMarketUrl, checkStagingUrl, fillFor, marketSteps, NAME_PREFIX, parseSeedArgs, POOL_CENTS, readPassword, RUNS, rehearsalDays, freeRunName, SeedRefusal,
   WATCH_TICKERS,
 } from './staging-seed-plan'
 
@@ -38,7 +38,7 @@ async function probe(deps: SeedDeps, days: ReturnType<typeof rehearsalDays>): Pr
   if (typeof at !== 'number' || at < t0) throw new SeedRefusal(NOT_FAKE)
 }
 
-async function closeEarlier(deps: SeedDeps): Promise<number> {
+async function closeEarlier(deps: SeedDeps): Promise<{ closed: number; names: string[] }> {
   const runs: { id: number; name: string; ticker: string; status: string }[] = await need(await deps.staging('GET', '/api/ib/runs'), 200, 'the runs list')
   const tickers = RUNS.map((r) => r.ticker)
   let closed = 0
@@ -48,7 +48,7 @@ async function closeEarlier(deps: SeedDeps): Promise<number> {
     deps.log(`closed run ${run.id}: ${run.name}`)
     closed++
   }
-  return closed
+  return { closed, names: runs.map((r) => r.name) }
 }
 
 export async function seed(deps: SeedDeps, opts: { closeOnly: boolean; password: string }): Promise<void> {
@@ -63,7 +63,7 @@ export async function seed(deps: SeedDeps, opts: { closeOnly: boolean; password:
   await need(await deps.staging('POST', '/api/login', { password: opts.password }), 200, 'the login')
   await probe(deps, days)
 
-  const closed = await closeEarlier(deps)
+  const { closed, names: taken } = await closeEarlier(deps)
   if (opts.closeOnly) {
     deps.log(`closed ${closed} earlier rehearsal run${closed === 1 ? '' : 's'}`)
     return
@@ -75,7 +75,7 @@ export async function seed(deps: SeedDeps, opts: { closeOnly: boolean; password:
 
   const created: { id: number; name: string; ticker: string }[] = []
   for (const { ticker, label } of RUNS) {
-    const name = runName(days.morning, label)
+    const name = freeRunName(days.morning, label, taken)
     const { id } = await need(await deps.staging('POST', '/api/ib/runs', { name, ticker, poolCents: POOL_CENTS }), 201, `creating ${name}`)
     await need(await deps.staging('POST', `/api/ib/runs/${id}/fills`, fillFor(ticker, state, today)), 201, `the fill of ${name}`)
     created.push({ id, name, ticker })

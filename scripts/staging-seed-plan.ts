@@ -22,6 +22,15 @@ const LOOPBACK = ['127.0.0.1', 'localhost', '[::1]']
 
 export const runName = (morning: ISODate, label: string): string => `${NAME_PREFIX}${morning} #${label}`
 
+/** `runName`, or the first of `<name> (2)`, `<name> (3)` ... that no name in `taken` has (run names are unique, closed runs included). */
+export function freeRunName(morning: ISODate, label: string, taken: readonly string[]): string {
+  const plain = runName(morning, label)
+  if (!taken.includes(plain)) return plain
+  let n = 2
+  while (taken.includes(`${plain} (${n})`)) n++
+  return `${plain} (${n})`
+}
+
 function checkLoopback(raw: string, what: string, needPort: boolean): URL {
   let url: URL
   try {

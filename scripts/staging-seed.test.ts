@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { closeOn, emptyState, tickerState } from './staging-market-model'
-import { checkMarketUrl, checkStagingUrl, fillFor, marketSteps, parseSeedArgs, readPassword, RUNS, rehearsalDays, runName, SeedRefusal } from './staging-seed-plan'
+import { checkMarketUrl, checkStagingUrl, fillFor, freeRunName, marketSteps, parseSeedArgs, readPassword, RUNS, rehearsalDays, runName, SeedRefusal } from './staging-seed-plan'
 import { seed, type Call, type SeedDeps } from './staging-seed'
 
 interface Recorded { method: string; path: string; body: unknown }
@@ -29,13 +29,13 @@ const RUN_LIST = [
   { id: 9, name: 'Rehearsal 2026-12-15 #3 listed split', ticker: 'STGB', status: 'closed' },
 ]
 
-function stub(now: Date, opts: { probe?: Response; seenAt?: number | null } = {}) {
+function stub(now: Date, opts: { probe?: Response; seenAt?: number | null; runs?: unknown[] } = {}) {
   let nextId = 100
   const created: number[] = []
   const staging = recorder({
     'POST /api/login': () => json({ token: 'tok' }),
     'POST /api/ib/sims/daily-prices': (body: any) => (String(body.ticker).startsWith('STGP') && opts.probe ? opts.probe : json({ ok: true, count: 9 })),
-    'GET /api/ib/runs': () => json(RUN_LIST),
+    'GET /api/ib/runs': () => json(opts.runs ?? RUN_LIST),
     'PATCH /api/ib/runs/*': () => json({ ok: true }),
     'POST /api/ib/runs': () => {
       const id = nextId++
@@ -84,6 +84,14 @@ describe('the seed plan', () => {
     })
     expect(() => parseSeedArgs(['--nope'])).toThrow(SeedRefusal)
     expect(() => parseSeedArgs(['--url'])).toThrow(SeedRefusal)
+  })
+
+  test('freeRunName keeps the plain name unless it is taken', () => {
+    const plain = 'Rehearsal 2026-12-22 #1 jump after the orders'
+    expect(freeRunName('2026-12-22', '1 jump after the orders', [])).toBe(plain)
+    expect(freeRunName('2026-12-22', '1 jump after the orders', [plain])).toBe(`${plain} (2)`)
+    expect(freeRunName('2026-12-22', '1 jump after the orders', [plain, `${plain} (2)`])).toBe(`${plain} (3)`)
+    expect(freeRunName('2026-12-22', '1 jump after the orders', ['Mine'])).toBe(plain)
   })
 
   test('rehearsalDays on Monday 2026-12-21', () => {
@@ -194,6 +202,14 @@ describe('seed', () => {
     const inner = s.deps.market
     s.deps.market = async (m, p, b) => (m === 'POST' ? json({ error: 'nope' }, 400) : inner(m, p, b))
     await expect(seed(s.deps, OPTS)).rejects.toThrow(SeedRefusal)
+  })
+
+  test('a same-day re-seed names its runs apart', async () => {
+    const taken = { id: 5, name: 'Rehearsal 2026-12-22 #1 jump after the orders', ticker: 'STGA', status: 'closed' }
+    const s = stub(MONDAY, { runs: [taken] })
+    await seed(s.deps, OPTS)
+    const names = s.staging.filter((c) => c.method === 'POST' && c.path === '/api/ib/runs').map((c) => (c.body as { name: string }).name)
+    expect(names).toEqual([`${taken.name} (2)`, ...RUNS.slice(1).map((r) => runName('2026-12-22', r.label))])
   })
 
   test('close-only closes and stops, also on a closed day', async () => {
