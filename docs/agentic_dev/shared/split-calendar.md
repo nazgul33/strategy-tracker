@@ -9,14 +9,14 @@ The split calendar is Nasdaq.com's stock splits list (`https://api.nasdaq.com/ap
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (Intent and why, The calendar)
 
 ## Reading the list
-`fetchSplitCalendar(from, fetchImpl)` asks for the list from `from` on through the provider's `request` (the 15-second limit of every provider request; `fetch` injectable), with browser-like headers, and answers `CalendarSplit[]`, one per usable row of `data.rows` (whose fields are `symbol`, `ratio` and `executionDate`):
+`fetchSplitCalendar(from, fetchImpl)` asks for the list from `from` on through the provider's `request` (the 15-second limit of every provider request; `fetch` injectable), with browser-like headers (`HEADERS`: a browser's user agent, `Accept`, `Accept-Language`, and `Origin` and `Referer` of `https://www.nasdaq.com`, plus the fetch-metadata headers `sec-fetch-dest: empty`, `sec-fetch-mode: cors` and `sec-fetch-site: same-site`, without which the address stalls until the 15-second limit, measured 2026-12-18), and answers `CalendarSplit[]`, one per usable row of `data.rows` (whose fields are `symbol`, `ratio` and `executionDate`):
 - `symbol`: trimmed and upper-cased; a row whose symbol is longer than 16 characters is left out, not cut.
 - `effectiveOn`: from `M/D/YYYY` (leading zeros optional), a real calendar day.
 - `numerator` and `denominator`: new shares for old, in lowest terms ([ratio texts](#ratio-texts)).
 - `ratioText`: the text as given, cut to 32 characters.
 
 A row is left out when its `symbol`, `ratio` or `executionDate` is not a string, when its symbol is empty, when its date is not a real day and when its ratio is no split ([ratio texts](#ratio-texts)). A `ratio` that is an empty string is kept, with a null ratio. [A complete answer](#a-complete-answer) also counts the rows it cannot use.
-- Code: `packages/market-data/src/split-calendar.ts` (`fetchSplitCalendar`, `parseSplitCalendar`, `CalendarSplit`, `MAX_SYMBOL`, `MAX_RATIO_TEXT`), `packages/market-data/src/provider.ts` (`request`, `REQUEST_TIMEOUT_MS`)
+- Code: `packages/market-data/src/split-calendar.ts` (`fetchSplitCalendar`, `HEADERS`, `parseSplitCalendar`, `CalendarSplit`, `MAX_SYMBOL`, `MAX_RATIO_TEXT`), `packages/market-data/src/provider.ts` (`request`, `REQUEST_TIMEOUT_MS`)
 - Tests: `packages/market-data/test/split-calendar.test.ts` (on the recorded answer `packages/market-data/test/fixtures/split-calendar-nasdaq.json`)
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (The calendar)
 
