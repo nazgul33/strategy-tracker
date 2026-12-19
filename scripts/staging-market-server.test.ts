@@ -86,17 +86,19 @@ describe('the staging market server', () => {
   })
 
   test('a failing split list upstream is a 502 and the read throws', async () => {
-    const { f, via } = setup(fakeUpstream(() => jsonResponse({}, 500)))
+    const { f, via, lines } = setup(fakeUpstream(() => jsonResponse({}, 500)))
     expect((await via(`${BASE}/nasdaq/api/calendar/splits?date=2026-11-17`)).status).toBe(502)
+    expect(lines).toContain('[staging-market] upstream failed: https://api.nasdaq.com/api/calendar/splits?date=2026-11-17: status 500')
     await expect(fetchSplitCalendar('2026-11-17', f)).rejects.toBeInstanceOf(MarketDataError)
   })
 
   test('a split list answer that is not the list, or an upstream that throws, is a 502', async () => {
     for (const answer of [() => new Response('<html>', { status: 200 }), () => jsonResponse({ status: { rCode: 400 } }), () => { throw new Error('down') }]) {
-      const { via } = setup(fakeUpstream(answer))
+      const { via, lines } = setup(fakeUpstream(answer))
       const res = await via(`${BASE}/nasdaq/api/calendar/splits?date=2026-11-17`)
       expect(res.status).toBe(502)
       expect(await res.json()).toEqual({ error: 'upstream' })
+      expect(lines.filter((l) => l.startsWith('[staging-market] upstream failed: https://api.nasdaq.com/api/calendar/splits?date=2026-11-17: '))).toHaveLength(1)
     }
   })
 
@@ -130,10 +132,11 @@ describe('the staging market server', () => {
   })
 
   test('a pass-through whose upstream throws is a 502', async () => {
-    const { via } = setup(fakeUpstream(() => { throw new Error('down') }))
+    const { via, lines } = setup(fakeUpstream(() => { throw new Error('down') }))
     const res = await via(`${BASE}/yahoo/v7/finance/quote?symbols=AAPL`)
     expect(res.status).toBe(502)
     expect(await res.json()).toEqual({ error: 'upstream' })
+    expect(lines).toContain('[staging-market] upstream failed: https://query1.finance.yahoo.com/v7/finance/quote?symbols=AAPL: down')
   })
 
   test('the seen log records the app\'s requests', async () => {
@@ -196,7 +199,7 @@ describe('the staging market command line', () => {
   })
 
   test('parseCliArgs refuses what it cannot map and explains with the usage', () => {
-    for (const argv of [[], ['fly'], ['jump', 'STGA'], ['jump', 'STGA', '2:1', '--on'], ['list', 'STGB', '2026-12-22', '2:1', '--on', '2026-12-22'], ['status', '--yes'], ['quiet', 'STGA', '--port', 'x'], ['quiet', 'STGA', '--nope', '1']]) {
+    for (const argv of [[], ['fly'], ['jump', 'STGA'], ['jump', 'STGA', '2:1', '--on'], ['list', 'STGB', '2026-12-22', '2:1', '--on', '2026-12-22'], ['status', '--yes'], ['drift', 'STGD', '1.5', '--on', '2026-12-22'], ['status', '--on', '2026-12-22'], ['reset', '--yes', '--on', '2026-12-22'], ['quiet', 'STGA', '--port', 'x'], ['quiet', 'STGA', '--nope', '1']]) {
       expect(() => parseCliArgs(argv)).toThrow(/usage:/)
     }
   })

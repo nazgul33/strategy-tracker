@@ -3,7 +3,8 @@
  * Run from the repo root: `bun --no-env-file scripts/staging-market.ts serve`, then `bun --no-env-file scripts/staging-market.ts jump STGA 2:1`.
  */
 import { makeMarketHandler } from './staging-market-server'
-import { CommandError, DEFAULT_STATE_FILE, fileStore } from './staging-market-state'
+import { existsSync } from 'node:fs'
+import { CommandError, DEFAULT_STATE_FILE, fileStore, stateFileLine } from './staging-market-state'
 
 export type CliAction =
   | { kind: 'serve'; port: number; host: string; statePath: string }
@@ -14,11 +15,12 @@ const DEFAULT_PORT = 8790
 const USAGE = [
   'usage: staging-market.ts serve [--port 8790] [--host 127.0.0.1] [--state <file>]',
   '       staging-market.ts quiet|normal <T> | jump <T> <n:d> | report <T> [<n:d>] [--on YYYY-MM-DD]',
-  '       staging-market.ts drift <T> <factor> [--on YYYY-MM-DD] | list <T> <YYYY-MM-DD> <n:d> | unlist <T> <YYYY-MM-DD>',
+  '       staging-market.ts drift <T> <factor> | list <T> <YYYY-MM-DD> <n:d> | unlist <T> <YYYY-MM-DD>',
   '       staging-market.ts status | reset --yes   (every sending command takes [--port 8790])',
 ].join('\n')
 
 const usage = (why: string): CommandError => new CommandError(`${why}\n${USAGE}`)
+const DATED = ['quiet', 'normal', 'jump', 'report']
 const VALUE_FLAGS = ['--port', '--host', '--state', '--on']
 
 export function parseCliArgs(argv: string[]): CliAction {
@@ -40,7 +42,7 @@ export function parseCliArgs(argv: string[]): CliAction {
   const portText = flags.get('--port') ?? String(DEFAULT_PORT)
   const port = Number(portText)
   if (!/^\d+$/.test(portText) || port < 1 || port > 65535) throw usage(`${portText} is not a port`)
-  const allowed = command === 'serve' ? ['--port', '--host', '--state'] : command === 'list' || command === 'unlist' ? ['--port'] : ['--port', '--on']
+  const allowed = command === 'serve' ? ['--port', '--host', '--state'] : DATED.includes(command) ? ['--port', '--on'] : ['--port']
   for (const flag of flags.keys()) if (!allowed.includes(flag)) throw usage(`${command} does not take ${flag}`)
   if (yes && command !== 'reset') throw usage(`${command} does not take --yes`)
   const arity = (min: number, max = min) => {
@@ -100,11 +102,12 @@ async function main(argv: string[]): Promise<number> {
   const action = parseCliArgs(argv)
   if (action.kind === 'serve') {
     const store = fileStore(action.statePath)
+    const existed = existsSync(action.statePath)
     store.load()
     const handler = makeMarketHandler({ now: () => new Date(), upstream: fetch, store })
     const server = Bun.serve({ port: action.port, hostname: action.host, fetch: handler.handle })
     console.log(`staging market listening on ${server.url}`)
-    console.log(`state file: ${action.statePath}`)
+    console.log(stateFileLine(action.statePath, existed))
     console.log(`set on the staging server: MARKET_FAKE_URL=http://host.docker.internal:${action.port}`)
     return 0
   }

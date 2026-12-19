@@ -9,3 +9,4 @@ data/
 .claude/
 docker-compose.*.yml*
 backup/
+.staging-market-state.json

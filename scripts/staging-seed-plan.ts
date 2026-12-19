@@ -2,6 +2,7 @@
  * What the staging rehearsal seed builds and the guards around it: pure functions and constants (staging-seed.ts runs them).
  */
 import { addDays, nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
+import { near } from '../apps/server/src/domain/split-calendar'
 import { closeOn, tickerState, type MarketState } from './staging-market-model'
 
 export class SeedRefusal extends Error {}
@@ -12,6 +13,7 @@ export const RUNS: readonly { ticker: string; label: string }[] = [
   { ticker: 'STGB', label: '3 listed split' },
   { ticker: 'STGE', label: '3b listed split, calendar wrong' },
 ]
+export const LISTED_TICKER = 'STGB'
 export const WATCH_TICKERS = ['STGD', 'STGF', 'STGG'] as const
 export const NAME_PREFIX = 'Rehearsal '
 export const POOL_CENTS = 1_000_000
@@ -69,17 +71,34 @@ export function rehearsalDays(today: ISODate): RehearsalDays {
   return { today, morning: nextTradingDay(today), notSeenOn, pricesFrom: addDays(pricesTo, -60), pricesTo }
 }
 
-export function marketSteps(d: RehearsalDays): Record<string, unknown>[] {
+/**
+ * The day of a reported split of the listed run's ticker that the app's calendar block would count as answering the listing on `morning`
+ * (the rule of `near` in the server: within three trading days, either way), or null. A run seeded then is not blocked and would be held
+ * by the price jump instead.
+ */
+export function listedRunLeftOut(state: MarketState, morning: ISODate): ISODate | null {
+  return tickerState(state, LISTED_TICKER).splits.find((s) => s.reported && near(morning, s.on))?.on ?? null
+}
+
+/** The first trading day `s` from `today` on whose next trading day `listedRunLeftOut` no longer blocks. */
+export function comesBackOn(state: MarketState, today: ISODate): ISODate {
+  let s = today
+  for (let i = 0; i < 40 && listedRunLeftOut(state, nextTradingDay(s)) !== null; i++) s = nextTradingDay(s)
+  return s
+}
+
+export function marketSteps(d: RehearsalDays, opts: { withoutListed?: boolean } = {}): Record<string, unknown>[] {
   const ratio = '2:1'
-  return [
+  const steps: Record<string, unknown>[] = [
     { cmd: 'quiet', ticker: 'STGA', on: d.morning },
     { cmd: 'jump', ticker: 'STGC', ratio, on: d.morning },
-    { cmd: 'jump', ticker: 'STGB', ratio, on: d.morning },
-    { cmd: 'list', ticker: 'STGB', on: d.morning, ratio },
+    { cmd: 'jump', ticker: LISTED_TICKER, ratio, on: d.morning },
+    { cmd: 'list', ticker: LISTED_TICKER, on: d.morning, ratio },
     { cmd: 'list', ticker: 'STGE', on: d.morning, ratio },
     { cmd: 'list', ticker: 'STGF', on: d.morning, ratio },
     { cmd: 'list', ticker: 'STGG', on: d.notSeenOn, ratio },
   ]
+  return opts.withoutListed ? steps.filter((s) => s.ticker !== LISTED_TICKER) : steps
 }
 
 /** One turn's buy at the fake market's close of `today`. */

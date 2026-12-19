@@ -42,6 +42,11 @@ export function makeMarketHandler(deps: MarketDeps): { handle(req: Request): Pro
   const logRequest = (who: string, url: URL, pass: boolean): void =>
     log(`[staging-market] ${pass ? 'pass ' : ''}${who} ${url.searchParams.get('interval') ?? '-'} ${url.searchParams.get('range') ?? '-'}`)
 
+  const upstreamFailed = (target: string, why: string): Response => {
+    log(`[staging-market] upstream failed: ${target}: ${why}`)
+    return badGateway()
+  }
+
   async function passThrough(req: Request, target: string): Promise<Response> {
     try {
       const init: RequestInit = { method: req.method, headers: forwardedHeaders(req) }
@@ -51,16 +56,18 @@ export function makeMarketHandler(deps: MarketDeps): { handle(req: Request): Pro
       const type = res.headers.get('content-type')
       if (type) headers.set('content-type', type)
       return new Response(NO_BODY_STATUS.has(res.status) ? null : await res.arrayBuffer(), { status: res.status, headers })
-    } catch {
-      return badGateway()
+    } catch (error) {
+      return upstreamFailed(target, error instanceof Error ? error.message : String(error))
     }
   }
 
   async function splitList(req: Request, url: URL): Promise<Response> {
+    const target = `${NASDAQ}api/calendar/splits${url.search}`
     try {
-      const res = await deps.upstream(`${NASDAQ}api/calendar/splits${url.search}`, { headers: forwardedHeaders(req) })
-      const body: any = res.ok ? await res.json().catch(() => null) : null
-      if (body?.status?.rCode !== 200) return badGateway()
+      const res = await deps.upstream(target, { headers: forwardedHeaders(req) })
+      if (!res.ok) return upstreamFailed(target, `status ${res.status}`)
+      const body: any = await res.json().catch(() => null)
+      if (body?.status?.rCode !== 200) return upstreamFailed(target, 'the answer is not the split list')
       const data = typeof body.data === 'object' && body.data !== null ? body.data : (body.data = {})
       const rows: unknown[] = Array.isArray(data.rows) ? data.rows : []
       for (const l of deps.store.load().listed) {
@@ -68,8 +75,8 @@ export function makeMarketHandler(deps: MarketDeps): { handle(req: Request): Pro
       }
       data.rows = rows
       return json(200, body)
-    } catch {
-      return badGateway()
+    } catch (error) {
+      return upstreamFailed(target, error instanceof Error ? error.message : String(error))
     }
   }
 

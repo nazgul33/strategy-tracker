@@ -3,7 +3,6 @@
  * status, and where the state is kept. Pure apart from the file store.
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { emptyState, isFakeTicker, tickerState, type FakeSplit, type Listing, type MarketState, type TickerState } from './staging-market-model'
@@ -147,7 +146,12 @@ export interface StateStore {
   save(state: MarketState): void
 }
 
-export const DEFAULT_STATE_FILE = join(tmpdir(), 'staging-market-state.json')
+/** A gitignored file at the repository root (from this script's own folder, not the working directory); the OS temp folder gets cleaned. */
+export const DEFAULT_STATE_FILE = join(import.meta.dir, '..', '.staging-market-state.json')
+
+/** The one line `serve` prints about its state file: loaded, or none found and starting empty. */
+export const stateFileLine = (path: string, existed: boolean): string =>
+  existed ? `loaded the state file ${path}` : `found no state file at ${path}; starting empty`
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 

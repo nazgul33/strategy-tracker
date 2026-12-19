@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { closeOn, emptyState, tickerState } from './staging-market-model'
-import { checkMarketUrl, checkStagingUrl, fillFor, freeRunName, marketSteps, parseSeedArgs, readPassword, RUNS, rehearsalDays, runName, SeedRefusal } from './staging-seed-plan'
+import { addTradingDays, near } from '../apps/server/src/domain/split-calendar'
+import { nextTradingDay, prevTradingDay } from '../packages/calendar/src/index'
+import { closeOn, emptyState, tickerState, type MarketState } from './staging-market-model'
+import {
+  checkMarketUrl, checkStagingUrl, comesBackOn, fillFor, freeRunName, listedRunLeftOut, marketSteps, parseSeedArgs, readPassword, RUNS, rehearsalDays, runName, SeedRefusal,
+} from './staging-seed-plan'
 import { seed, type Call, type SeedDeps } from './staging-seed'
 
 interface Recorded { method: string; path: string; body: unknown }
@@ -29,7 +33,7 @@ const RUN_LIST = [
   { id: 9, name: 'Rehearsal 2026-12-15 #3 listed split', ticker: 'STGB', status: 'closed' },
 ]
 
-function stub(now: Date, opts: { probe?: Response; seenAt?: number | null; runs?: unknown[] } = {}) {
+function stub(now: Date, opts: { probe?: Response; seenAt?: number | null; runs?: unknown[]; state?: MarketState } = {}) {
   let nextId = 100
   const created: number[] = []
   const staging = recorder({
@@ -47,7 +51,7 @@ function stub(now: Date, opts: { probe?: Response; seenAt?: number | null; runs?
     'PUT /api/settings': () => json({ ok: true }),
   })
   const market = recorder({
-    'GET /control/status': () => json({ today: '2026-12-21', state: emptyState(), seen: {}, text: 'ok' }),
+    'GET /control/status': () => json({ today: '2026-12-21', state: opts.state ?? emptyState(), seen: {}, text: 'ok' }),
     'GET /control/seen': () => json({ at: opts.seenAt === undefined ? now.getTime() + 5 : opts.seenAt }),
     'POST /control': () => json({ ok: true, text: 'done' }),
   })
@@ -108,6 +112,35 @@ describe('the seed plan', () => {
       { cmd: 'list', ticker: 'STGF', on: '2026-12-22', ratio: '2:1' },
       { cmd: 'list', ticker: 'STGG', on: '2026-12-14', ratio: '2:1' },
     ])
+  })
+
+  test('marketSteps without the listed run leaves out the STGB jump and listing only', () => {
+    const all = marketSteps(rehearsalDays('2026-12-21'))
+    const left = marketSteps(rehearsalDays('2026-12-21'), { withoutListed: true })
+    expect(left).toEqual(all.filter((s) => s.ticker !== 'STGB'))
+    expect(left).toHaveLength(5)
+    expect(marketSteps(rehearsalDays('2026-12-21'), { withoutListed: false })).toEqual(all)
+  })
+
+  test('listedRunLeftOut names a reported STGB split within three trading days of the morning, either way', () => {
+    const stateWith = (...splits: [string, boolean][]): MarketState => ({
+      ...emptyState(),
+      tickers: { STGB: { quiet: [], drift: 1, splits: splits.map(([on, reported]) => ({ on, numerator: 2, denominator: 1, reported })) } },
+    })
+    expect(listedRunLeftOut(emptyState(), '2026-12-23')).toBeNull()
+    expect(listedRunLeftOut(stateWith(['2026-12-22', true]), '2026-12-23')).toBe('2026-12-22')
+    expect(listedRunLeftOut(stateWith(['2026-12-22', false]), '2026-12-23')).toBeNull()
+    expect(listedRunLeftOut(stateWith(['2026-12-14', true]), '2026-12-23')).toBeNull()
+    expect(listedRunLeftOut(stateWith(['2026-12-28', true]), '2026-12-23')).toBe('2026-12-28')
+    expect(listedRunLeftOut(stateWith(['2026-12-14', true], ['2026-12-24', true]), '2026-12-23')).toBe('2026-12-24')
+  })
+
+  test('comesBackOn is the first seed day whose morning is more than three trading days from every reported STGB split', () => {
+    const state: MarketState = { ...emptyState(), tickers: { STGB: { quiet: [], drift: 1, splits: [{ on: '2026-12-22', numerator: 2, denominator: 1, reported: true }] } } }
+    const back = comesBackOn(state, '2026-12-22')
+    expect(near(nextTradingDay(back), '2026-12-22')).toBe(false)
+    expect(near(nextTradingDay(prevTradingDay(back)), '2026-12-22')).toBe(true)
+    expect(comesBackOn(emptyState(), '2026-12-22')).toBe('2026-12-22')
   })
 
   test("fillFor buys about one turn at the model's close", () => {
@@ -210,6 +243,38 @@ describe('seed', () => {
     await seed(s.deps, OPTS)
     const names = s.staging.filter((c) => c.method === 'POST' && c.path === '/api/ib/runs').map((c) => (c.body as { name: string }).name)
     expect(names).toEqual([`${taken.name} (2)`, ...RUNS.slice(1).map((r) => runName('2026-12-22', r.label))])
+  })
+
+  test('a reported STGB split near the morning leaves rehearsal 3 out and says when it comes back', async () => {
+    const split = { on: '2026-12-22', numerator: 2, denominator: 1, reported: true }
+    const state: MarketState = { ...emptyState(), tickers: { STGB: { quiet: [], drift: 1, splits: [split] } } }
+    const s = stub(new Date('2026-12-22T22:00:00Z'), { state })
+    await seed(s.deps, OPTS)
+    const created = s.staging.filter((c) => c.method === 'POST' && c.path === '/api/ib/runs').map((c) => (c.body as { ticker: string }).ticker)
+    expect(created).toEqual(['STGA', 'STGC', 'STGE'])
+    expect(s.staging.filter((c) => c.path.endsWith('/fills'))).toHaveLength(3)
+    const steps = s.market.filter((c) => c.method === 'POST').map((c) => c.body as Record<string, unknown>)
+    expect(steps).toEqual(marketSteps(rehearsalDays('2026-12-22'), { withoutListed: true }))
+    expect(steps.some((c) => c.ticker === 'STGB')).toBe(false)
+    expect(steps.filter((c) => c.cmd === 'list').map((c) => c.ticker)).toEqual(['STGE', 'STGF', 'STGG'])
+    const back = prevTradingDay(addTradingDays('2026-12-22', 4))
+    const line = s.logs.find((l) => l.includes('rehearsal 3'))!
+    expect(line).toContain('left out')
+    expect(line).toContain('2026-12-22')
+    expect(line).toContain(back)
+    expect(s.logs.join('\n')).not.toContain('market report STGB')
+    expect(s.logs.join('\n')).toContain('seeded 3 runs')
+  })
+
+  test('a reported STGB split further back leaves nothing out', async () => {
+    const split = { on: '2026-12-14', numerator: 2, denominator: 1, reported: true }
+    const state: MarketState = { ...emptyState(), tickers: { STGB: { quiet: [], drift: 1, splits: [split] } } }
+    const s = stub(new Date('2026-12-22T22:00:00Z'), { state })
+    await seed(s.deps, OPTS)
+    const created = s.staging.filter((c) => c.method === 'POST' && c.path === '/api/ib/runs').map((c) => (c.body as { ticker: string }).ticker)
+    expect(created).toEqual(RUNS.map((r) => r.ticker))
+    expect(s.market.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual(marketSteps(rehearsalDays('2026-12-22')))
+    expect(s.logs.some((l) => l.includes('left out'))).toBe(false)
   })
 
   test('close-only closes and stops, also on a closed day', async () => {

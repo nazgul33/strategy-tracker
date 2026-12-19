@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { emptyState, tickerState, type MarketState } from './staging-market-model'
-import { applyCommand, CommandError, fileStore, memoryStore, parseCommand, statusText, type Command } from './staging-market-state'
+import { applyCommand, CommandError, DEFAULT_STATE_FILE, fileStore, memoryStore, parseCommand, stateFileLine, statusText, type Command } from './staging-market-state'
 
 const TODAY = '2026-12-22'
 
@@ -160,6 +160,19 @@ describe('the state stores', () => {
     expect(readFileSync(path, 'utf8')).toBe('{')
     writeFileSync(path, '{"tickers":{"STGA":{"quiet":"x"}},"listed":[]}')
     expect(() => store.load()).toThrow(`the state file ${path} is damaged; move it away to start empty`)
+  })
+
+  test('the default state file is a file at the repository root, not in the temp folder', () => {
+    expect(DEFAULT_STATE_FILE).toBe(join(import.meta.dir, '..', '.staging-market-state.json'))
+    expect(DEFAULT_STATE_FILE.startsWith(tmpdir())).toBe(false)
+    expect(readFileSync(join(import.meta.dir, '..', '.gitignore'), 'utf8').split('\n')).toContain('.staging-market-state.json')
+  })
+
+  test('stateFileLine says whether the file was loaded or none was found', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'stgmkt-'))
+    const path = join(dir, 'state.json')
+    expect(stateFileLine(path, false)).toBe(`found no state file at ${path}; starting empty`)
+    expect(stateFileLine(path, true)).toBe(`loaded the state file ${path}`)
   })
 
   test('memoryStore keeps the last saved state', () => {

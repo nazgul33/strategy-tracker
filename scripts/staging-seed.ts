@@ -7,8 +7,8 @@ import { readFileSync } from 'node:fs'
 import { addDays, isTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { nyToday, type MarketState } from './staging-market-model'
 import {
-  checkMarketUrl, checkStagingUrl, fillFor, marketSteps, NAME_PREFIX, parseSeedArgs, POOL_CENTS, readPassword, RUNS, rehearsalDays, freeRunName, SeedRefusal,
-  WATCH_TICKERS,
+  checkMarketUrl, checkStagingUrl, comesBackOn, fillFor, freeRunName, LISTED_TICKER, listedRunLeftOut, marketSteps, NAME_PREFIX, parseSeedArgs, POOL_CENTS,
+  readPassword, RUNS, rehearsalDays, SeedRefusal, WATCH_TICKERS,
 } from './staging-seed-plan'
 
 export type Call = (method: string, path: string, body?: unknown) => Promise<Response>
@@ -73,8 +73,9 @@ export async function seed(deps: SeedDeps, opts: { closeOnly: boolean; password:
     await need(await deps.staging('POST', '/api/ib/sims/daily-prices', { ticker, from: days.pricesFrom, to: days.pricesTo }), 200, `the daily prices of ${ticker}`)
   }
 
+  const blockedBy = listedRunLeftOut(state, days.morning)
   const created: { id: number; name: string; ticker: string }[] = []
-  for (const { ticker, label } of RUNS) {
+  for (const { ticker, label } of RUNS.filter((r) => blockedBy === null || r.ticker !== LISTED_TICKER)) {
     const name = freeRunName(days.morning, label, taken)
     const { id } = await need(await deps.staging('POST', '/api/ib/runs', { name, ticker, poolCents: POOL_CENTS }), 201, `creating ${name}`)
     await need(await deps.staging('POST', `/api/ib/runs/${id}/fills`, fillFor(ticker, state, today)), 201, `the fill of ${name}`)
@@ -86,15 +87,23 @@ export async function seed(deps: SeedDeps, opts: { closeOnly: boolean; password:
   const barTickers = [...existing, ...WATCH_TICKERS.filter((t) => !existing.includes(t))]
   await need(await deps.staging('PUT', '/api/settings', { barTickers }), 200, 'saving the settings')
 
-  for (const step of marketSteps(days)) await need(await deps.market('POST', '/control', step), 200, `the market step ${JSON.stringify(step)}`)
+  for (const step of marketSteps(days, { withoutListed: blockedBy !== null })) await need(await deps.market('POST', '/control', step), 200, `the market step ${JSON.stringify(step)}`)
 
   deps.log(`seeded ${created.length} runs for the morning of ${days.morning}:`)
   for (const run of created) deps.log(`  run ${run.id}: ${run.name} (${run.ticker})`)
+  if (blockedBy !== null) {
+    deps.log(
+      `rehearsal 3 (${LISTED_TICKER}) was left out: ${LISTED_TICKER}'s split of ${blockedBy} is within three trading days of ${days.morning}, ` +
+        `so the calendar would not block the run; a seed run on ${comesBackOn(state, today)} or later brings it back`,
+    )
+  }
   deps.log(`candle list: ${barTickers.join(', ')}`)
   deps.log(`on ${days.morning}, after the 04:30 New York orders, type:`)
   deps.log('  market jump STGA 2:1      (rehearsal 1: then market report STGA)')
   deps.log('  market report STGC        (rehearsal 2)')
-  deps.log('  market report STGB        (rehearsal 3; STGE: press "The calendar is wrong: dismiss" on its run page)')
+  deps.log(blockedBy === null
+    ? '  market report STGB        (rehearsal 3; STGE: press "The calendar is wrong: dismiss" on its run page)'
+    : '  (rehearsal 3b, STGE: press "The calendar is wrong: dismiss" on its run page)')
   deps.log('the step-by-step guide is the README section "Rehearsing a split in staging"')
 }
 
