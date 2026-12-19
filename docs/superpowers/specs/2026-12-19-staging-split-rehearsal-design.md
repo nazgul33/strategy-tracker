@@ -42,10 +42,15 @@ real screens on the web:
 
 **One morning holds rehearsals 1 to 3** (the controller's call; the owner should not have to spend three mornings):
 - Each rehearsal has its own ticker and run: `STGA` for rehearsal 1, `STGC` for rehearsal 2 and `STGB` for rehearsal 3.
+  `STGE` is a second run blocked by a listed split, for "The calendar is wrong: dismiss".
 - Their steps do not collide: `STGC` jumps before 04:30 while `STGA` stays quiet until its orders are out.
 - Rehearsal 3's advance message comes from a calendar read the day before (12:15 or 20:15 New York).
+- `STGB` also jumps on its split day. On a real split day the pre-market already trades on the new basis. Without the
+  jump, the day's stored price would stay on the old basis. The recorded split would then halve the last close, and the
+  run would be held for a jump right after its block ends.
 - Rehearsal 4 needs no morning. It runs at any weekday hour while the candle job runs (04:33 to 21:03 New York), on
-  its own ticker or tickers (`STGD`, and more if the builder needs them).
+  three tickers in the owner's candle list, with no runs: `STGD` (changed prices), `STGF` (a reported ratio that
+  differs from the listed one) and `STGG` (a listed split the provider never reports).
 - Another morning means seeding again.
 
 ## Non-goals
@@ -133,22 +138,26 @@ real screens on the web:
 
 The fake market is `scripts/staging-market.ts`, run on the Mac with Bun, from the repository root.
 
-- **Its tickers:** it serves made-up tickers, at least `STGA` (rehearsal 1), `STGC` (rehearsal 2), `STGB`
-  (rehearsal 3) and `STGD` (rehearsal 4), plus more for the decision screens if the builder needs them.
+- **Its tickers:** it serves exactly the made-up tickers `STGA` to `STGG`, plus probe tickers (`STGP` and six letters
+  or digits) for the seed's guard. Any other ticker is passed through.
 - **Prices:** each ticker has deterministic daily closes and consistent 30-minute and 1-hour candles. The history is
-  long enough for every range the app asks: 730 trading days of 1-hour candles. Prices are in even cents, so a 2-for-1
-  split halves them exactly. The same request gives the same answer until a step changes the ticker.
-- **Steps:** each ticker has a step, changed with a command, for example `bun scripts/staging-market.ts stage jump STGA`,
-  sent to the running server:
-  - `normal` (the default): today's pre-market price and today's 04:00 candle sit near the last close.
-  - `quiet`: no pre-market price, and no pre-market candle of today. The 04:30 pass then sends provisional orders on the
-    last close.
-  - `jump <n>:<d>`: today's pre-market price and today's candles move as an n-for-d split would. The history is
+  long enough for every range the app asks: 730 trading days of 1-hour candles. Base prices are in even cents, so a
+  2-for-1 split halves them exactly. The same request gives the same answer until a step changes the ticker.
+- **Steps:** a command sent to the running server, for example
+  `bun --no-env-file scripts/staging-market.ts jump STGA 2:1`, changes one ticker. A step is dated: it applies to New
+  York's today unless `--on <date>` names another trading day.
+  - `normal` (the default): the pre-market price and the 04:00 candle equal the last close.
+  - `quiet`: on that day, no pre-market price and no pre-market candle. The 04:30 pass then sends provisional orders on
+    the last close.
+  - `jump <n>:<d>`: from that day on, prices move as an n-for-d split would, pre-market included. The days before are
     unchanged and no split is reported.
-  - `report <n>:<d>`: the daily and intraday answers carry the split event dated today, and the whole history is adjusted
-    by it, as Yahoo does.
-  - `drift <factor>`: the history is rescaled with no split event, which makes the candle collector hold the ticker
-    ("prices changed").
+  - `report [<n>:<d>]`: the split of that day (the jump, or a new one with the ratio given) is reported. The answers
+    carry the split event, and the whole history is adjusted by it, as Yahoo does.
+  - `drift <factor>`: every price is multiplied by the factor, with no split event. The candle collector then holds the
+    ticker ("prices changed").
+  - A reported split and a drift stay for good: they are the ticker's history, which the app has stored by then. Undoing
+    them would make every stored price disagree with the provider. So `normal` only clears that day's `quiet` and an
+    unreported jump.
 - **The calendar:**
   - `list <ticker> <date> <n>:<d>` adds an entry to the Nasdaq answer, and `unlist` removes it.
   - The answer is the real Nasdaq list, fetched with the request's headers, with the fake entries added. This keeps
@@ -156,25 +165,33 @@ The fake market is `scripts/staging-market.ts`, run on the Mac with Bun, from th
 - **Everything else is passed through** to the real host, path and query unchanged, so staging's runs on real tickers
   keep working.
 - **The state** (each ticker's step and the listed entries) survives a restart of the fake.
-- `status` prints each ticker's step and the listed entries.
-- `reset` returns every ticker to `normal` and removes the listed entries.
+- `status` prints each ticker's steps, the listed entries and when the app last asked for each ticker.
+- `reset --yes` wipes the whole state. It is only for a fresh staging database, and seeding again does not need it.
 
 ### D4. The staged runs
 
 `scripts/staging-seed.ts` creates the rehearsal runs through staging's own HTTP routes. It logs in with the password,
 creates the runs, and books fills, so the data is built the way the owner would build it.
 
-- **The runs:** one Infinite Buying run per rehearsal ticker (`STGA`, `STGB`, `STGC`, `STGD`).
-  - Each is started a few trading days back and holds shares on the next order day.
-  - Each has no unsettled day and no assumed day left that would block or change the next morning.
-  - On a `normal` morning each gets its orders at 04:30.
-  - The seed runs the day before the rehearsal morning, or on the morning before 04:15 New York.
+- **The runs:** one Infinite Buying run each on `STGA`, `STGC`, `STGB` and `STGE`.
+  - A run starts on the day it is created, and a fill cannot be dated before that. So the seed runs on a trading day
+    before the rehearsal, and the rehearsal is the next trading day. The seed books one buy dated its own day, so each run
+    holds shares on the rehearsal morning, with no unsettled or assumed day left.
+  - The best time is after 15:00 New York (21:00 in Spain), when no orders go out that day. Seeded earlier, the new
+    runs get that day's orders from the next half-hourly pass, which is harmless.
+  - The seed stores about two months of daily prices for every rehearsal ticker (`POST /api/ib/sims/daily-prices`), as
+    a ticker in real use has. `STGG`'s "not seen" item needs prices from before its entry's day.
+  - It adds `STGD`, `STGF` and `STGG` to the owner's candle list (`PUT /api/settings`, keeping the tickers already there).
+  - It sets the next morning in the fake market: `STGA` quiet; `STGC` and `STGB` jump 2:1; `STGB`, `STGE` and `STGF`
+    listed 2:1 on that morning; `STGG` listed 2:1 five trading days back. On the morning, the owner types only the live
+    steps.
+  - `--close-only` closes the rehearsal runs and does nothing else, so they send nothing more after a rehearsal.
 - **Guards (the controller's call):** the seed must never write to production.
   - It takes `--url`, default `http://127.0.0.1:8009` (the host port in the owner's staging compose file).
   - It refuses port 8008 (production) and any host that is not the loopback address.
-  - The decisive guard comes before any write: it checks that the server sees the fake market, for example that
-    `STGA`'s price history comes back through the server. A server on the real market, production included, never has
-    it.
+  - The decisive guard comes before any write. Through the server, it asks for the daily prices of a fresh probe ticker
+    that only the fake market serves. The server must answer them, and the fake market must have seen that request. A
+    server on the real market, production included, answers 502 for the probe and stores nothing.
 - **Seeding again** closes the earlier rehearsal runs and creates a fresh set with new names. Earlier rehearsals stay as
   closed records.
 
@@ -201,15 +218,22 @@ creates the runs, and books fills, so the data is built the way the owner would 
 - **The steps:** `jump` moves the pre-market price and leaves the history; `report` adds the split event and adjusts the
   history; `quiet` gives no pre-market price; `drift` rescales the history with no event; the merged calendar keeps the
   real rows.
-- **The seed's guards** refuse the production port and a foreign address.
+- **The seed's guards** refuse the production port and a foreign address, and nothing is written when the probe fails.
 
 ## Left to the builder
 
-- The port of the fake market (8790 is proposed) and how the command talks to it.
-- Where the state file lives. It must be outside the repository; the system temp folder is fine.
-- The price model: base prices, how candles are derived from closes, and the session windows. The e2e kits' fake
-  providers (`scripts/e2e-price-bars-kit.ts` and siblings) are a starting point.
-- How the seed reaches a plannable state: the start date, which fills are booked, and how earlier days are settled.
-- Whether the decision-screen rehearsals need a third ticker, and the exact staging of a "not seen" item. Its rule is in
-  `docs/agentic_dev/shared/split-decisions.md`.
 - How the files are split to stay under 300 lines.
+- The plan (`docs/superpowers/plans/2026-12-19-staging-split-rehearsal.md`) settles the port (8790), the state file
+  (the system temp folder), the price model and the control API.
+
+## Changed after approval (2026-12-19, while planning)
+
+Reading the code for the plan corrected four points. None changes what the owner approved:
+1. The seed runs on a trading day before the rehearsal, not on the rehearsal morning before 04:15. A run starts on the day
+   it is created, and a fill cannot be dated before that. The run must hold shares on the rehearsal morning for the
+   jump test to apply.
+2. `STGB` jumps on its split day too (see "One morning holds rehearsals 1 to 3").
+3. Steps are dated, and reported splits and drifts stay for good. `reset` wipes everything and is only for a fresh
+   staging database.
+4. The seed also sets the next morning's steps and listings in the fake market. `STGE` was added for the dismissal, and
+   rehearsal 4 uses `STGD`, `STGF` and `STGG` from the owner's candle list, with no runs.
