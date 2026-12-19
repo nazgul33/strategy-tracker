@@ -176,6 +176,9 @@ describe('fetchSplitCalendar', () => {
     expect(headers.get('accept-language')).toBe('en-US,en;q=0.9');
     expect(headers.get('origin')).toBe('https://www.nasdaq.com');
     expect(headers.get('referer')).toBe('https://www.nasdaq.com/');
+    expect(headers.get('sec-fetch-dest')).toBe('empty');
+    expect(headers.get('sec-fetch-mode')).toBe('cors');
+    expect(headers.get('sec-fetch-site')).toBe('same-site');
     expect(seen[0]!.init?.signal).toBeInstanceOf(AbortSignal);
   });
 

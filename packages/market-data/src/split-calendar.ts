@@ -113,6 +113,9 @@ const HEADERS = {
   'Accept-Language': 'en-US,en;q=0.9',
   Origin: 'https://www.nasdaq.com',
   Referer: 'https://www.nasdaq.com/',
+  'sec-fetch-dest': 'empty',
+  'sec-fetch-mode': 'cors',
+  'sec-fetch-site': 'same-site',
 };
 
 /** Every split with an effective date on or after `from`. Throws MarketDataError('http') for anything but a complete answer, one with no row from `from` on included. */
