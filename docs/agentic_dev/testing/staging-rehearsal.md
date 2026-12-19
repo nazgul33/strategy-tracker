@@ -56,3 +56,15 @@ After the probe the seed reads `GET /api/ib/runs` and closes (`PATCH /api/ib/run
 - Code: `scripts/staging-seed-plan.ts` (`RUNS`, `WATCH_TICKERS`, `NAME_PREFIX`, `POOL_CENTS`, `TURN_DOLLARS`, `runName`, `freeRunName`, `rehearsalDays`, `marketSteps`, `fillFor`), `scripts/staging-seed.ts` (`seed`)
 - Tests: `scripts/staging-seed.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-19-staging-split-rehearsal-design.md`
+
+## The compose override
+`staging-rehearsal.compose.yml` (repo root) is a compose override for the `app` service of `docker-compose.staging.yml`: it sets `MARKET_FAKE_URL` from the environment (a start without the variable stops with `set MARKET_FAKE_URL in .env.staging for a rehearsal`) and adds `host.docker.internal:host-gateway` to `extra_hosts`, so that the container reaches the fake market on the Mac. It is used as `docker compose -f docker-compose.staging.yml -f staging-rehearsal.compose.yml --env-file .env.staging up -d --build` and never with the production compose file; without it staging runs on the real market (start staging again without the override to go back). `bun --no-env-file scripts/staging-market.ts serve` prints the `MARKET_FAKE_URL` line to put in `.env.staging`.
+- Code: `scripts/staging-market.ts` (`parseCliArgs`)
+- Spec: `docs/superpowers/specs/2026-12-19-staging-split-rehearsal-design.md`
+
+## Known limits
+- Real clock only: the morning rehearsals need a weekday morning.
+- The two-day stale calendar line is not rehearsed.
+- The fake's split list depends on the real Nasdaq answering through this Mac.
+- A step typed before 04:00 New York applies to the New York date of that moment.
+- The seed leaves `STGD`, `STGF` and `STGG` on the candle list; the owner takes them out on the Settings page before staging goes back to the real market.
