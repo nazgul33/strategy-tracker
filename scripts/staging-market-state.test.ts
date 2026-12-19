@@ -30,6 +30,27 @@ describe('the staging market steps', () => {
     expect(stga(state).splits).toEqual([{ on: TODAY, numerator: 4, denominator: 1, reported: true }])
   })
 
+  test('a reported split is never rewritten: jump and a different report ratio are refused', () => {
+    const reported = run(run(emptyState(), { cmd: 'jump', ticker: 'STGA', ratio: '2:1' }), { cmd: 'report', ticker: 'STGA' })
+    const before = structuredClone(reported)
+    expect(() => run(reported, { cmd: 'jump', ticker: 'STGA', ratio: '2:1' })).toThrow('STGA already has a reported 2:1 split on 2026-12-22; a reported split stays')
+    expect(() => run(reported, { cmd: 'jump', ticker: 'STGA', ratio: '3:1' })).toThrow(CommandError)
+    expect(() => run(reported, { cmd: 'report', ticker: 'STGA', ratio: '3:1' })).toThrow(/already has a reported 2:1 split on 2026-12-22/)
+    expect(reported).toEqual(before)
+    expect(stga(reported).splits).toEqual([{ on: TODAY, numerator: 2, denominator: 1, reported: true }])
+  })
+
+  test('report with no ratio or the same ratio on a reported split changes nothing', () => {
+    const reported = run(emptyState(), { cmd: 'report', ticker: 'STGA', ratio: '2:1' })
+    expect(run(reported, { cmd: 'report', ticker: 'STGA' })).toEqual(reported)
+    expect(run(reported, { cmd: 'report', ticker: 'STGA', ratio: '2:1' })).toEqual(reported)
+  })
+
+  test('a reported split on another day does not block a jump', () => {
+    const reported = run(emptyState(), { cmd: 'report', ticker: 'STGA', ratio: '2:1' })
+    expect(stga(run(reported, { cmd: 'jump', ticker: 'STGA', on: '2026-12-23', ratio: '3:1' })).splits).toHaveLength(2)
+  })
+
   test('normal clears quiet and an unreported jump, never a reported split', () => {
     let state = run(emptyState(), { cmd: 'quiet', ticker: 'STGA' })
     state = run(state, { cmd: 'jump', ticker: 'STGA', ratio: '2:1' })

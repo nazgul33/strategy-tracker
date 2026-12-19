@@ -103,6 +103,9 @@ export function applyCommand(state: MarketState, c: Command): MarketState {
   }
   const dated = ts.splits.find((s) => s.on === c.on)
   const others = ts.splits.filter((s) => s.on !== c.on)
+  if (dated?.reported && (c.cmd === 'jump' || (c.cmd === 'report' && c.numerator !== undefined && (c.numerator !== dated.numerator || c.denominator !== dated.denominator)))) {
+    throw new CommandError(`${ticker} already has a reported ${dated.numerator}:${dated.denominator} split on ${c.on}; a reported split stays`)
+  }
   if (c.cmd !== 'quiet') ts.quiet = ts.quiet.filter((d) => d !== c.on)
   if (c.cmd === 'quiet') {
     if (!ts.quiet.includes(c.on)) ts.quiet = [...ts.quiet, c.on].sort()
