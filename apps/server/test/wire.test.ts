@@ -37,6 +37,23 @@ describe('parseEnv', () => {
     expect(cfg.telegram).toBeNull();
   });
 
+  test('MARKET_FAKE_URL unset is null', () => {
+    expect(parseEnv(FULL_ENV).marketFakeUrl).toBeNull();
+    expect(parseEnv({ ...FULL_ENV, MARKET_FAKE_URL: '  ' }).marketFakeUrl).toBeNull();
+  });
+
+  test('MARKET_FAKE_URL keeps an http URL without its trailing slash', () => {
+    expect(parseEnv({ ...FULL_ENV, MARKET_FAKE_URL: 'http://host.docker.internal:8790/' }).marketFakeUrl).toBe(
+      'http://host.docker.internal:8790',
+    );
+  });
+
+  test('MARKET_FAKE_URL that is not an http or https URL stops the start', () => {
+    for (const bad of ['ftp://x', 'not a url']) {
+      expect(() => parseEnv({ ...FULL_ENV, MARKET_FAKE_URL: bad })).toThrow(/invalid environment: MARKET_FAKE_URL/);
+    }
+  });
+
   test('vision variables are read without a bot token', () => {
     const cfg = parseEnv({
       DATABASE_URL: 'mysql://x', APP_PASSWORD: 'p', SESSION_SECRET: 's',

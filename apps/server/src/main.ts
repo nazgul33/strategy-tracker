@@ -28,6 +28,7 @@ import { drainReads, limitWithin, makeCaptureInflight } from './wire/capture-inf
 import { captureRouteDepsOf } from './wire/capture-deps'
 import { makeCaptureRouting } from './wire/capture-route'
 import { parseEnv, todayEt } from './wire/deps'
+import { installMarketFake } from './wire/market-fake'
 import { makeIbActions } from './wire/ib-actions'
 import { makeLiveSettings } from './wire/live-settings'
 import { makeDailyChangedHook } from './wire/ib-after-closes'
@@ -42,6 +43,7 @@ import { makeSplitNotice } from './wire/split-notice'
 
 async function main(): Promise<void> {
   const env = parseEnv(process.env)
+  installMarketFake(env.marketFakeUrl)
   const db = await getDb(env.databaseUrl)
   await applyMigrations(db)
   // The one repositories object: send turns are kept per object (`takeSendTurn`), so every sender must be handed this one, never a copy.

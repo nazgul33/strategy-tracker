@@ -72,6 +72,7 @@ unset.
 | `VISION_BASE_URL` | no | — | OpenAI-compatible vision endpoint base URL; read with or without a token; needed for any screenshot reading (Telegram or web upload), from here or from the web Settings page |
 | `VISION_MODEL` | no | — | model name for fill extraction; read with or without a token; needed for any screenshot reading (Telegram or web upload), from here or from the web Settings page |
 | `VISION_API_KEY` | no | empty | can also be set later in the web Settings page |
+| `MARKET_FAKE_URL` | no | unset | staging rehearsals only: sends the Yahoo and Nasdaq requests to the fake market at this URL (see "Rehearsing a split in staging"); never set it in production |
 
 Settings stored in the DB `settings` table **override the env values** for vision base URL, model,
 API key and digest language. Every saved setting applies without a restart: the vision base URL, model,
