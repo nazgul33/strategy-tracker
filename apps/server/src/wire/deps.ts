@@ -19,6 +19,8 @@ export interface EnvConfig {
   visionBaseUrl: string;
   visionModel: string;
   visionApiKey: string;
+  /** staging rehearsals only: the fake market's base URL, no trailing slash; null when unset */
+  marketFakeUrl: string | null;
 }
 
 const DEFAULT_COST_PPM = 700;
@@ -89,6 +91,18 @@ export function parseEnv(raw: Record<string, string | undefined> = process.env):
     else defaultCostPpm = ppm;
   }
 
+  let marketFakeUrl: string | null = null;
+  const fakeRaw = get('MARKET_FAKE_URL');
+  if (fakeRaw !== undefined) {
+    try {
+      const protocol = new URL(fakeRaw).protocol;
+      if (protocol !== 'http:' && protocol !== 'https:') missing.push('MARKET_FAKE_URL');
+      else marketFakeUrl = fakeRaw.replace(/\/+$/, '');
+    } catch {
+      missing.push('MARKET_FAKE_URL');
+    }
+  }
+
   if (missing.length > 0) {
     throw new Error(`invalid environment: ${missing.join(', ')}`);
   }
@@ -104,6 +118,7 @@ export function parseEnv(raw: Record<string, string | undefined> = process.env):
     visionBaseUrl: get('VISION_BASE_URL') ?? '',
     visionModel: get('VISION_MODEL') ?? '',
     visionApiKey: get('VISION_API_KEY') ?? '',
+    marketFakeUrl,
   };
 }
 

@@ -72,6 +72,7 @@ unset.
 | `VISION_BASE_URL` | no | — | OpenAI-compatible vision endpoint base URL; read with or without a token; needed for any screenshot reading (Telegram or web upload), from here or from the web Settings page |
 | `VISION_MODEL` | no | — | model name for fill extraction; read with or without a token; needed for any screenshot reading (Telegram or web upload), from here or from the web Settings page |
 | `VISION_API_KEY` | no | empty | can also be set later in the web Settings page |
+| `MARKET_FAKE_URL` | no | unset | staging rehearsals only: sends the Yahoo and Nasdaq requests to the fake market at this URL (see "Rehearsing a split in staging"); never set it in production |
 
 Settings stored in the DB `settings` table **override the env values** for vision base URL, model,
 API key and digest language. Every saved setting applies without a restart: the vision base URL, model,
@@ -1058,3 +1059,195 @@ Integration gate (requires the test DB from the quickstart running on 127.0.0.1:
 ```sh
 TEST_DATABASE_URL=mysql://root:test@127.0.0.1:3307/st_test bun test
 ```
+
+## Rehearsing a split in staging
+
+This rehearses a split morning on staging with made-up tickers, so that you see the Telegram messages and
+the web pages of a real one before it happens. **Staging only, never production.**
+
+A fake market on this Mac answers for the tickers `STGA` to `STGG`, which only it knows. Every other
+request staging makes to Yahoo and Nasdaq passes through it to the real ones, so the fake market must run
+for as long as staging runs with the rehearsal override (below). The messages go to staging's own Telegram
+bot (the comment in `docker-compose.staging.yml` about leaving `TELEGRAM_*` empty is about the production
+token). The rehearsal uses the real clock: the morning steps need a trading morning, 04:30 New York.
+Spain is six hours ahead of New York except for a few weeks around the clock changes in March and
+October/November, when it is five; the Spain times below are for the six.
+
+### One-time setup
+
+1. Add this line to `.env.staging`:
+
+   ```
+   MARKET_FAKE_URL=http://host.docker.internal:8790
+   ```
+
+2. In every terminal you type steps in, from the repository root:
+
+   ```sh
+   alias market="bun --no-env-file $PWD/scripts/staging-market.ts"
+   ```
+
+   (The double quotes make the shell write the repository's full path into the alias when you type it, so
+   it works from any folder. Put the line in your shell's startup file to keep it, typed with the
+   repository root as the current folder. Every `market ...` below is this alias.)
+
+3. In its own terminal, from the repository root, start the fake market and leave it running. `caffeinate`
+   keeps the Mac awake for the steps between 04:15 and 05:00 New York:
+
+   ```sh
+   caffeinate -i bun --no-env-file scripts/staging-market.ts serve
+   ```
+
+   It prints its address, one line saying whether it loaded the state file or found none and starts empty,
+   and the `MARKET_FAKE_URL` line. The state file is `.staging-market-state.json` at the repository root
+   (not tracked by git). It holds the splits the fake market has already reported, which staging has
+   stored as adjusted prices: keep it between rehearsals, and delete it only together with a fresh staging
+   database, as `market reset --yes` does. Without it, the next morning holds every run (prices changed).
+4. Start staging with the override on top of the staging file:
+
+   ```sh
+   docker compose -f docker-compose.staging.yml -f staging-rehearsal.compose.yml --env-file .env.staging up -d --build
+   ```
+
+5. Check it took: this shows the `[main] market requests go to the fake market at ...` line:
+
+   ```sh
+   docker logs strategy_tracker_staging 2>&1 | grep 'fake market'
+   ```
+
+   The web app is at `http://127.0.0.1:8009`.
+
+### The day before
+
+Seed on a trading day, best after 15:00 New York (21:00 in Spain). From the repository root:
+
+```sh
+bun --no-env-file scripts/staging-seed.ts
+```
+
+What it builds, all on staging (`<morning>` is the next trading day, the day it prints):
+
+- Four Infinite Buying runs of 10,000 each, named `Rehearsal <morning> #...`, each with one buy fill of
+  about 250 dated today, so that it holds shares on the morning:
+
+  | Run | Ticker | What it rehearses |
+  | --- | --- | --- |
+  | `#1 jump after the orders` | `STGA` | The orders go out, then the price jumps and the run is held. |
+  | `#2 jump before the orders` | `STGC` | The price has jumped before 04:30, so the run is held with no orders. |
+  | `#3 listed split` | `STGB` | The calendar lists the split and the price has jumped: the orders wait for the provider. |
+  | `#3b listed split, calendar wrong` | `STGE` | The calendar lists a split that never happens: you dismiss the entry. |
+
+- 60 days of daily prices for these four and for `STGD`, `STGF` and `STGG`, and those last three added to
+  "Extra tickers for price candles" on the Settings page (the candle list).
+- The morning's steps on the fake market: `STGA` has no pre-market price at all; `STGC` and `STGB` jump
+  2-for-1 on `<morning>`; the calendar lists 2-for-1 for `STGB`, `STGE` and `STGF` on `<morning>`, and for
+  `STGG` five trading days back. Nothing is reported by the provider yet.
+
+It prints the runs and the commands of the morning. It refuses, and writes nothing, when today is not a
+trading day, when the staging address is not on this Mac or is port 8008 (production), when the fake
+market does not answer, or when the server does not read its prices from the fake market ("this server
+does not read its prices from the fake market ... Nothing was written."). Seeding again on the same day
+is fine: it closes its own earlier runs and names the new ones `... (2)`, `... (3)`.
+
+What follows that evening on its own: the candle table under Settings fills in, and the calendar read of
+20:15 New York (02:15 in Spain), or of 04:15 the next morning, sends "Split calendar: STGB 2-for-1 on
+`<morning>`. Runs on this ticker: ..." and the same for `STGE` and `STGF` (that one with "No active or
+paused run trades it."). It also opens `STGG`'s "not seen" item under Settings, "Needs your decision".
+Before 04:30, Settings, "Split calendar" should list `STGB`, `STGE` and `STGF` as "Upcoming" with a
+"Last read" time since the seed.
+
+### The morning
+
+On `<morning>`, New York time (Spain in the second column), what you type and what you should see. The
+quotes are shortened with "...".
+
+| New York | Spain | You type | You should see |
+| --- | --- | --- | --- |
+| 04:30 | 10:30 | nothing | `STGA` (#1): its orders, ending with the provisional line, because the fake market has no pre-market price for it: "Provisional: no pre-market price is stored for this day yet, so the last close stands in. ..." |
+| 04:30 | 10:30 | nothing | `STGC` (#2): "⚠️ ... — this morning's pre-market price moved like a stock split from the last close, and the provider reports none. The run is paused.", the last close and the pre-market price, and "No orders today. The run stays paused until you answer on the run's page ...". No line about orders sent earlier, since none were. |
+| 04:30 | 10:30 | nothing | `STGB` (#3) and `STGE` (#3b): "... (STGB): the split calendar lists 2-for-1 for `<morning>` and the price provider has not reported it, so no orders were sent yet. They go out by themselves once the provider reports the split, and at once when you dismiss the calendar entry on the run's page (if it is wrong), enter the split or fix shares and price there." |
+| Once `STGA`'s orders are in, before 04:55 | Before 10:55 | `market jump STGA 2:1` | Within half an hour (the 04:33 or 05:03 candle run, or the 05:00 pass), `STGA`'s hold message: "⚠️ ... this morning's pre-market price moved like a stock split from the last close, and the provider reports none. The run is paused.", then "The orders sent today at 04:30 New York were computed on the old share count: cancel them at your broker.", then "No orders today. ...". No new orders. The run page shows the banner "Paused: a split may have happened", with the pre-market text, "Enter split ratio", "Fix shares and price" and "No split". |
+| After the hold message | After it | `market report STGA` | Within half an hour (the next :03 or :33 candle run): the split notice, "STGA: the provider reports a 2-for-1 split on `<morning>`. The stored prices were refreshed.", then `STGA`'s orders with "These replace the orders sent earlier today." The hold is gone. |
+| After the 04:30 messages | After them | `market report STGC` | Within half an hour: the split notice for `STGC`, then `STGC` is released and its orders go out, with no "These replace ..." line (none were sent before). |
+| After the 04:30 messages | After them | nothing first | `STGB`: look at the run page. The banner says "The split calendar lists 2-for-1 for `<morning>` and the price provider has not reported it. No orders are sent until this is answered. ..." with "Enter the split", "Fix shares and price" and "The calendar is wrong: dismiss". Press "Enter the split": its dialog is filled with `<morning>` and 2-for-1 (press "Cancel" to leave it). |
+| After that | After that | `market report STGB` | Within half an hour: the split notice for `STGB`, and the orders go out by themselves. (Alternative: press "Enter the split" and save it first, then `market report STGB`, to see the provider's record take over yours: "... It replaces the split entered by hand.") |
+| After the 04:30 messages | After them | nothing | `STGE`: on the run page press "The calendar is wrong: dismiss". The orders go out at once. Under Settings, "Split calendar", `STGE`'s entry reads "Dismissed", and "Take back" restores it. |
+
+Every `report` must come before the close (16:00 New York, 22:00 in Spain; 13:00 and 19:00 on an
+early-close day such as 24 December): after the close nothing is sent until the next morning.
+
+### Rehearsal 4, the decision screens
+
+Candle runs go at :03 and :33 past each hour from 04:33 to 21:03 New York on trading days, and the
+calendar is read at 04:15, 12:15 and 20:15 New York (10:15, 18:15 and 02:15 in Spain). What each part
+needs:
+
+- `STGD`: a candle run has stored its candles since the seed (the first run after the seed does), and
+  then you type the drift. Type it later and the next run holds the ticker.
+- `STGF` and `STGG`: a calendar read since the seed, so from 20:15 New York on the seed's evening (02:15 in
+  Spain) on. `STGF` also needs the `report STGF 3:1` on `<morning>` or within three trading days of it
+  (`report` dates itself today unless you add `--on`): typed later, the calendar entry is not recorded and
+  `STGF` becomes a "not seen" item instead of "ratios differ". `STGG`'s item stays until you decide it.
+
+- `market drift STGD 1.5` (type it once: `drift` multiplies, so typing it twice makes ×2.25). After the
+  next candle run (:03 or :33): Telegram says "Price candles for STGD are not being stored: the provider's
+  prices changed and neither a reported split nor the split calendar explains it. Decide on the Settings
+  page ("Needs your decision")." Under Settings, "Needs your decision" shows "STGD: since `<date>`, ...
+  candles came back at ×1.50" with "Start again", which opens its dialog (you need not confirm it), and the
+  "Price candles" table shows `STGD` as "Stopped: needs your decision".
+- `market report STGF 3:1`. After the next candle run: the split notice for `STGF`, and "Needs your
+  decision" shows "STGF: the split calendar lists 2-for-1 for `<morning>`; the provider reported 3-for-1,
+  which is what is recorded. Check the shares of your runs on this ticker." with "OK".
+- `STGG` needs no step: "STGG: the split calendar listed 2-for-1 for `<date>`; the price provider shows
+  neither a report nor a price change." with "Keep watching" and "Dismiss". Its Telegram message reads
+  "The split calendar listed STGG 2-for-1 for `<date>`; the price provider shows neither a report nor a
+  price change. Decide on the Settings page ("Needs your decision")."
+- The "Split calendar" table shows each state: "Upcoming" (the day is after today), "Waiting for the
+  provider" (its day is today or past), "Recorded", "Dismissed" (with "Take back"), and "Needs your
+  decision" (with "Dismiss" for `STGG`).
+- Korean: switch the web app to Korean (the `한국어` button beside the theme button at the top of the page),
+  set the digest language to `한국어` on the Settings page ("Digest language") for Telegram, and look at the
+  same screens and messages again.
+
+### After the rehearsal
+
+- Close the rehearsal's runs:
+
+  ```sh
+  bun --no-env-file scripts/staging-seed.ts --close-only
+  ```
+
+- Back to the real market: start staging again without the override, then stop the fake market with Ctrl-C
+  in its terminal:
+
+  ```sh
+  docker compose -f docker-compose.staging.yml --env-file .env.staging up -d
+  ```
+
+  Staging then asks Yahoo and Nasdaq directly, which do not know `STGD`, `STGF` and `STGG`: take them out
+  of "Extra tickers for price candles" on the Settings page first, or its candle table shows them failing.
+  `STGD` stays stopped until you press "Start again".
+- Another morning: seed again on a trading day. There is no need for `market reset --yes`; it is only for
+  a fresh staging database.
+  - A seed within three trading days after a morning on which you reported `STGB`'s split leaves
+    rehearsal 3 out: the recorded split would answer the calendar's entry and the run would be held by the
+    price jump instead of being blocked. The seed says so and names the first day on which a seed brings
+    rehearsal 3 back; everything else is seeded as usual. The same happens to `STGE`'s run if you pressed
+    "Enter the split" on `STGE` that morning, but the fake market cannot see that one, so the seed does not
+    warn: seed on a later day for rehearsal 3b, or expect `STGE`'s run to be held instead of blocked.
+  - Old listings stay in the fake market. A `STGF` listing you did not report becomes a "not seen" item a
+    few days later, and `market unlist <T> <YYYY-MM-DD>` removes a listing from the fake's list.
+- Every step you type yourself applies to New York's today unless you add `--on YYYY-MM-DD`. A step typed
+  before 04:00 New York applies to the New York date of that moment.
+
+### When something looks wrong
+
+- `market status` shows each ticker's steps, the listings, and when staging last asked the fake market
+  for each ticker.
+- The fake market's terminal prints each request it gets. Staging's own log: `docker logs -f
+  strategy_tracker_staging`.
+- If the fake market is stopped, staging's price and calendar requests fail until it runs again.
+- If the fake market's terminal prints nothing when staging asks for prices, check that staging took the
+  override: `docker logs strategy_tracker_staging 2>&1 | grep 'fake market'` must show the `[main] market
+  requests go to the fake market at ...` line (if not, start staging again as in "One-time setup", step 4).
+  `market status` shows, per ticker, "last asked by the app at ..." or "never asked by the app".

@@ -43,7 +43,7 @@ Rules for the tree:
 ## Repo map
 
 - Root: `package.json` (Bun workspaces `packages/*` and `apps/*`; `test` and `typecheck` scripts), `README.md` (the owner's document), `AGENTS.md`.
-- `Dockerfile`, `docker-compose.yml`: the container image and its compose file; `prod_helpers/`: scripts that build, push and run the production container.
+- `Dockerfile`, `docker-compose.yml`: the container image and its compose file; `staging-rehearsal.compose.yml`: the staging rehearsal's compose override; `prod_helpers/`: scripts that build, push and run the production container.
 - `resources/trade_images/`: sample broker screenshots (`resources/trade_images/mpop/`; `resources/trade_images/mpop/stop/` holds stop-order samples; `resources/trade_images/samples/` holds the samples pulled from production; `resources/trade_images/expected.json` is the expected table of all of them).
 - `docs/agentic_dev/`: the agent docs (see "Agent docs"). `docs/superpowers/`: the design record (`docs/superpowers/specs/`, `docs/superpowers/plans/`, `docs/superpowers/followups/`, `docs/superpowers/decisions/`).
 - `packages/`: libraries that never import `apps/`; each has its source (`packages/*/src`), its tests (`packages/*/test`), a package.json and a tsconfig.json.
@@ -64,7 +64,7 @@ Rules for the tree:
   - `apps/server/db/migrations/`: the SQL migrations and their snapshots (`apps/server/db/migrations/meta/`); `apps/server/test/`: the server tests.
 - `apps/web/`: the web app (React, Vite, Tailwind).
   - `apps/web/src/`: `apps/web/src/App.tsx`, `apps/web/src/routes.ts` (hash addresses), the clients and wire types (`apps/web/src/api*.ts`), `apps/web/src/pages/`, `apps/web/src/components/` (shared ones, then a folder each for forms, VR and IB), `apps/web/src/i18n/` (the en/ko catalogs) and `apps/web/src/testing/` (test fixtures); tests sit next to their files.
-- `scripts/`: the operator e2e smoke, the demo seed, the measuring scripts and the agent docs checker and coverage tool.
+- `scripts/`: the operator e2e smoke, the demo seed, the measuring scripts, the staging rehearsal's fake market and seed, and the agent docs checker and coverage tool.
 
 ## Commands
 
@@ -77,6 +77,7 @@ Rules for the tree:
 - Demo seed for looking at the IB pages in a browser (not a test), from the repo root: `bun scripts/demo-seed.ts [database] [--at <ISO instant>]`; what it builds, its refusals and how to serve it: [`docs/agentic_dev/testing/tools.md`](docs/agentic_dev/testing/tools.md#the-demo-seed).
 - Pending demo seed, to try Confirm checked in a browser (not a test), from the repo root: `bun --no-env-file scripts/demo-pending.ts [database] [--at <ISO instant>]`; it drops and recreates a `st_demo_*` database (default `st_demo_pending`) and builds the stories; what it builds and its refusals: [`docs/agentic_dev/testing/demo-pending.md`](docs/agentic_dev/testing/demo-pending.md).
 - Pending demo server, from the repo root: `bun --no-env-file scripts/demo-pending-serve.ts [database] [--port <n>]` builds the web app and serves that database beside a fake vision endpoint, with the upload pictures and the samples; the six-key environment and the days they land on: [`docs/agentic_dev/testing/demo-pending.md`](docs/agentic_dev/testing/demo-pending.md#the-serve-script-runs-the-demo-database-with-the-fake-endpoint-beside-it).
+- Staging split rehearsal (staging only, never production), from the repo root: fake market `bun --no-env-file scripts/staging-market.ts serve`, seed `bun --no-env-file scripts/staging-seed.ts [--close-only]`; the owner's steps are the README section "Rehearsing a split in staging", the as-built rules are in [`docs/agentic_dev/testing/staging-rehearsal.md`](docs/agentic_dev/testing/staging-rehearsal.md).
 - Drizzle migrations (every migration's notes, what was edited by hand and which test pins it: [`docs/agentic_dev/shared/migrations.md`](docs/agentic_dev/shared/migrations.md) up to 0039, [`docs/agentic_dev/shared/migrations-2.md`](docs/agentic_dev/shared/migrations-2.md) from 0040; new notes go into the latter):
   1. Edit `apps/server/src/db/schema.ts` (or a file it re-exports, `apps/server/src/db/schema-*.ts`).
   2. Run `bun run --cwd apps/server db:generate`; it writes the SQL into `apps/server/db/migrations/` and the snapshots into `apps/server/db/migrations/meta/`.

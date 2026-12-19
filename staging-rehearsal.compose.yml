@@ -1,0 +1,9 @@
+# Staging split rehearsal only (README, "Rehearsing a split in staging"). Use it on top of docker-compose.staging.yml:
+#   docker compose -f docker-compose.staging.yml -f staging-rehearsal.compose.yml --env-file .env.staging up -d --build
+# Never with the production compose file.
+services:
+  app:
+    environment:
+      MARKET_FAKE_URL: ${MARKET_FAKE_URL:?set MARKET_FAKE_URL in .env.staging for a rehearsal}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
