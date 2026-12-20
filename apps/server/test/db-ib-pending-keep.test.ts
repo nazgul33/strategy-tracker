@@ -2,7 +2,7 @@ import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
 import { sql } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
-import { decide, decideReject, decisionFor, readIdOf } from './ib-review-fixture'
+import { decide, decideReject, decisionFor, readIdOf, writeOne } from './ib-review-fixture'
 import type { NewIbFill, NewIbPending } from '../src/domain/ib/repo-types'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
@@ -51,12 +51,12 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
   const kept = (captureId: number) => repos.captureImageRepo.isKept(captureId)
   const hasImage = async (captureId: number) => (await repos.captureImageRepo.existingIds([captureId])).has(captureId)
 
-  test('confirm with keep writes the fill, the decision and the flag, and reads them back', async () => {
+  test('a one-row writeDay with keep writes the fill, the decision and the flag, and reads them back', async () => {
     const run = await newRun()
     const cap = await newCapture(run)
     const [id] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
     const final = { side: 'buy' as const, shares: 3, price: 451_500n, filledOn: '2026-11-03', fee: 3, orderPrice: 440_000n }
-    const fid = await repos.ibPendingRepo.confirm(run, id, fill(run), { record: { decision: { ...decisionFor(run, id, cap), final, feeOverridden: true }, keepCaptureId: cap } })
+    const fid = await writeOne(repos.ibPendingRepo, run, id, fill(run), { record: { decision: { ...decisionFor(run, id, cap), final, feeOverridden: true }, keepCaptureId: cap } })
     expect(typeof fid).toBe('number')
     expect(await kept(cap)).toBe(true)
     const stored = (await repos.visionDecisionRepo.latestForReads([readIdOf(id)])).get(readIdOf(id))!
@@ -65,11 +65,11 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     expect(await repos.ibFillRepo.listForRun(run)).toHaveLength(1)
   })
 
-  test('confirm without keep writes the decision and leaves the flag down', async () => {
+  test('a one-row writeDay without keep writes the decision and leaves the flag down', async () => {
     const run = await newRun()
     const cap = await newCapture(run)
     const [id] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
-    await repos.ibPendingRepo.confirm(run, id, fill(run), decide(run, id, cap, false))
+    await writeOne(repos.ibPendingRepo, run, id, fill(run), decide(run, id, cap, false))
     expect(await kept(cap)).toBe(false)
     expect(await decisionsOf(cap)).toHaveLength(1)
   })
@@ -78,7 +78,7 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     const run = await newRun()
     const cap = await newCapture(run)
     const [id] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
-    await repos.ibPendingRepo.confirm(run, id, fill(run), { record: { decision: null, keepCaptureId: cap } })
+    await writeOne(repos.ibPendingRepo, run, id, fill(run), { record: { decision: null, keepCaptureId: cap } })
     expect(await kept(cap)).toBe(true)
     expect(await decisionsOf(cap)).toEqual([])
   })
@@ -87,7 +87,7 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     const run = await newRun()
     const cap = await newCapture(run)
     const [id] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
-    await expect(repos.ibPendingRepo.confirm(run, id, fill(run, { shares: 2 ** 31 }), decide(run, id, cap, true))).rejects.toThrow()
+    await expect(writeOne(repos.ibPendingRepo, run, id, fill(run, { shares: 2 ** 31 }), decide(run, id, cap, true))).rejects.toThrow()
     expect((await repos.ibPendingRepo.get(run, id))!.status).toBe('pending')
     expect(await decisionsOf(cap)).toEqual([])
     expect(await kept(cap)).toBe(false)
@@ -99,7 +99,7 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     const cap = await newCapture(run)
     const [id] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
     const broken = { ...decisionFor(run, id, cap), readId: null as unknown as number }
-    await expect(repos.ibPendingRepo.confirm(run, id, fill(run), { record: { decision: broken, keepCaptureId: cap } })).rejects.toThrow()
+    await expect(writeOne(repos.ibPendingRepo, run, id, fill(run), { record: { decision: broken, keepCaptureId: cap } })).rejects.toThrow()
     expect((await repos.ibPendingRepo.get(run, id))!.status).toBe('pending')
     expect(await kept(cap)).toBe(false)
     expect(await repos.ibFillRepo.listForRun(run)).toEqual([])
@@ -111,7 +111,7 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     const [id] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
     // `writeClosing` refuses a fill of another run, after the confirm's own writes.
     const foreign = { cycleId: 1, days: [], fills: [fill(run + 1)] }
-    await expect(repos.ibPendingRepo.confirm(run, id, fill(run), { ...decide(run, id, cap, true), closing: foreign })).rejects.toThrow('was given a fill of run')
+    await expect(writeOne(repos.ibPendingRepo, run, id, fill(run), { ...decide(run, id, cap, true), closing: foreign })).rejects.toThrow('was given a fill of run')
     expect((await repos.ibPendingRepo.get(run, id))!.status).toBe('pending')
     expect(await kept(cap)).toBe(false)
     expect(await decisionsOf(cap)).toEqual([])
@@ -147,12 +147,12 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     expect(await decisionsOf(c2)).toHaveLength(2)
   })
 
-  test('confirm of a row that is not waiting writes no fill, no decision and no flag', async () => {
+  test('a one-row writeDay of a row that is not waiting writes no fill, no decision and no flag', async () => {
     const run = await newRun()
     const cap = await newCapture(run)
     const [id] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
     await repos.ibPendingRepo.reject(run, id, decideReject(run, id, cap, false))
-    expect(await repos.ibPendingRepo.confirm(run, id, fill(run), decide(run, id, cap, true))).toBeNull()
+    expect(await writeOne(repos.ibPendingRepo, run, id, fill(run), decide(run, id, cap, true))).toBeNull()
     expect(await kept(cap)).toBe(false)
     expect((await decisionsOf(cap)).map((d) => d.outcome)).toEqual(['rejected'])
     expect(await repos.ibFillRepo.listForRun(run)).toEqual([])
@@ -163,7 +163,6 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     const other = await newRun()
     const cap = await newCapture(run)
     const [a] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
-    await expect(repos.ibPendingRepo.confirm(run, a, fill(run), decide(other, a, cap, true))).rejects.toThrow('decision of run')
     await expect(repos.ibPendingRepo.reject(run, a, decideReject(other, a, cap, true))).rejects.toThrow('decision of run')
     await expect(repos.ibPendingRepo.writeDay(run, { deleteIds: [], confirm: [{ id: a, fill: fill(run), record: { decision: decisionFor(other, a, cap), keepCaptureId: null } }], clear: [] })).rejects.toThrow('decision of run')
     expect((await repos.ibPendingRepo.get(run, a))!.status).toBe('pending')

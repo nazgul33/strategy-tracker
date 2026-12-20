@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import type { IbClosing, NewIbCorrection, NewIbFill, NewIbPending } from '../src/domain/ib/repo-types'
-import { decide } from './ib-review-fixture'
+import { decide, writeOne } from './ib-review-fixture'
 import { newRun } from './ib-repo-case-rows'
 import type { SettleRepos } from './ib-settle-repo-cases'
 
@@ -87,12 +87,12 @@ export function closingRepoCases(make: () => Promise<SettleRepos>): void {
       await nothingWritten(r, runId, cycleId)
     })
 
-    test('confirm and writeDay with a closing write it in the decision\'s transaction', async () => {
+    test('writeDay with a closing, of one row and of two, writes it in the decision\'s transaction', async () => {
       const r = await make()
       const { runId, cycleId } = await newRun2(r)
       const [a, b, c] = await r.ibPendingRepo.insertMany([waiting(runId), waiting(runId), waiting(runId)]) as [number, number, number]
 
-      const one = await r.ibPendingRepo.confirm(runId, a, typed(runId, '2027-01-04', { source: 'capture' }), { ...decide(runId, a), closing: closing(runId, cycleId, '2027-01-05', '2027-01-06') })
+      const one = await writeOne(r.ibPendingRepo, runId, a, typed(runId, '2027-01-04', { source: 'capture' }), { ...decide(runId, a), closing: closing(runId, cycleId, '2027-01-05', '2027-01-06') })
       expect(one).not.toBeNull()
       const first = (await r.ibSettleRepo.latestForCycle(runId, cycleId))!
       expect(first).toMatchObject({ how: 'close', endedCycle: true, fillCount: 2 })
@@ -114,13 +114,13 @@ export function closingRepoCases(make: () => Promise<SettleRepos>): void {
       const other = await newRun2(r)
       const [a, b] = await r.ibPendingRepo.insertMany([waiting(runId), waiting(runId)]) as [number, number]
       const bad: IbClosing = { cycleId, days: ['2027-01-05'], fills: [fill(other.runId, '2027-01-05', 6)] }
-      await expect(r.ibPendingRepo.confirm(runId, a, typed(runId, '2027-01-04', { source: 'capture' }), { ...decide(runId, a), closing: bad })).rejects.toThrow(`run ${other.runId}`)
+      await expect(writeOne(r.ibPendingRepo, runId, a, typed(runId, '2027-01-04', { source: 'capture' }), { ...decide(runId, a), closing: bad })).rejects.toThrow(`run ${other.runId}`)
       await expect(r.ibPendingRepo.writeDay(runId, { deleteIds: [], confirm: [a, b].map((id) => ({ id, fill: typed(runId, '2027-01-04'), record: decide(runId, id).record })), clear: [] }, bad)).rejects.toThrow(`run ${other.runId}`)
       expect((await r.ibPendingRepo.listForRun(runId)).map((p) => p.status)).toEqual(['pending', 'pending'])
       expect(await r.ibFillRepo.listForRun(runId)).toEqual([])
       await nothingWritten(r, runId, cycleId)
       // The rows are still waiting, so a confirm without a closing goes through.
-      expect(await r.ibPendingRepo.confirm(runId, a, typed(runId, '2027-01-04', { source: 'capture' }), decide(runId, a))).not.toBeNull()
+      expect(await writeOne(r.ibPendingRepo, runId, a, typed(runId, '2027-01-04', { source: 'capture' }), decide(runId, a))).not.toBeNull()
     })
 
     describe('the removal of an owner\'s split with a closing', () => {

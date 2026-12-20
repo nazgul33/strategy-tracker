@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { makeCapture } from './wire-capture-fakes'
-import { decide, decideReject } from './ib-review-fixture'
+import { decide, decideReject, writeOne } from './ib-review-fixture'
 
 const MORNING = () => new Date('2026-11-10T15:00:00Z')
 
@@ -48,7 +48,7 @@ describe('/status and the waiting screenshot fills of an IB run', () => {
     const b = await seedIb(h, 'B', 'SOXL')
     await waiting(h, a, 2)
     const waitingId = (await waiting(h, b, 1))[0]!
-    await h.repos.ibPendingRepo.confirm(b, waitingId, { runId: b, side: 'buy', shares: 1, price: 100_000n, fee: 0, filledOn: '2026-11-04', source: 'capture', orderKind: null, orderPrice: null }, decide(b, waitingId))
+    await writeOne(h.repos.ibPendingRepo, b, waitingId, { runId: b, side: 'buy', shares: 1, price: 100_000n, fee: 0, filledOn: '2026-11-04', source: 'capture', orderKind: null, orderPrice: null }, decide(b, waitingId))
     await h.handlers.onStatus('777')
     const [first, second] = h.sent[0]!.text.split('\n\n')
     expect(first).toContain('2 screenshot fills wait on the run page.')
