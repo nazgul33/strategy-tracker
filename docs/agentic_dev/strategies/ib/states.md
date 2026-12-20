@@ -116,6 +116,7 @@ stateDiagram-v2
   reverse --> normal: no stay condition holds
   normal --> ce: no share after a sale
   reverse --> ce: no share after a sale
+  held --> ce: no share after a sale
   fb --> held: a hold covers the morning
   normal --> held: a hold covers the morning
   reverse --> held: a hold covers the morning
