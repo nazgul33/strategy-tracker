@@ -34,11 +34,11 @@ describe('an orders message whose take-profit of the day is already assumed or b
 
   test('booked with its shares: the part line, the all line, and the plain line without a take-profit order', () => {
     expect(lines({ ...VIEW, early: { why: 'booked', shares: 10 } })[1]).toBe(
-      "Today's take-profit already has booked take-profit fills for 10 shares. Place the take-profit below only for the 14 shares that order did not sell.",
+      "Today's take-profit already has booked take-profit fills for 10 sh. Place the take-profit below only for the 14 sh that order did not sell.",
     )
-    const ALL = "Today's take-profit already has booked take-profit fills for 24 shares, all the shares that order was for. Do not place the take-profit below."
+    const ALL = "Today's take-profit already has booked take-profit fills for 24 sh, all the shares that order was for. Do not place the take-profit below."
     expect(lines({ ...VIEW, early: { why: 'booked', shares: 24 } })[1]).toBe(ALL)
-    expect(lines({ ...VIEW, early: { why: 'booked', shares: 30 } })[1]).toBe(ALL.replace('for 24 shares', 'for 30 shares'))
+    expect(lines({ ...VIEW, early: { why: 'booked', shares: 30 } })[1]).toBe(ALL.replace('for 24 sh', 'for 30 sh'))
     expect(lines({ ...VIEW, orders: [], early: { why: 'booked', shares: 10 } })[1]).toBe("Today's take-profit already has a booked fill. Place the take-profit below only for shares that order did not sell.")
     const ko = lines({ ...VIEW, early: { why: 'booked', shares: 10 } }, 'ko')[1]!
     expect(ko).toContain('10주')

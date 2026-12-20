@@ -195,7 +195,7 @@ describe('digest', () => {
     const why = (key: string, lang: 'en' | 'ko') => t(`sell-attributed-why-${key}`, lang, { shares: 10, orderPrice: '61.80', orderedShares: 7 })
     expect(why('order-price', 'en')).toBe('More than one order of this type could have filled; the one whose limit is nearest the order price on the screenshot ($61.80) was chosen.')
     expect(why('ordered-shares', 'en')).toBe('More than one order of this type could have filled; the one placed for the ordered quantity on the screenshot (7 sh) was chosen.')
-    expect(why('shares', 'en')).toBe('More than one order of this type could have filled; the bucket holding exactly 10 shares was chosen.')
+    expect(why('shares', 'en')).toBe('More than one order of this type could have filled; the bucket holding exactly 10 sh was chosen.')
     expect(why('older', 'en')).toBe('More than one order of this type could have filled and nothing else told them apart; the bucket bought earliest was chosen.')
     expect(why('shares', 'ko')).toBe('체결된 주문으로 볼 수 있는 이 유형의 주문이 둘 이상입니다. 정확히 10주를 보유한 버킷을 선택했습니다.')
     for (const key of ['order-price', 'ordered-shares', 'shares', 'price', 'older']) {

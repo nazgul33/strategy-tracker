@@ -158,7 +158,7 @@ describe('the IB 04:30 job: the message explains the assumed days', () => {
     await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: IB_TODAY, numerator: 2, denominator: 1 }, [])
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual(SENT_ONE)
     expect(linesOf(s).slice(1, 7)).toEqual([
-      'The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 18 shares at $5.25, was 9 at $10.50.',
+      'The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 18 sh at $5.25, was 9 at $10.50.',
       'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
       '2026-12-07: the fills are not booked. Assumed from the close $10.50:',
       '  filled      Buy LOC 9 @ $11.00 (main row) → 9 @ $10.50',

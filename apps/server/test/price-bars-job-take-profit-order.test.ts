@@ -23,7 +23,7 @@ describe('the take-profit line comes after the collector\'s own messages', () =>
     expect(texts[0]).toContain('Price candles for CCC are not being stored')
     expect(texts[0]).toContain('The split calendar has not been read yet.')
     expect(texts[1]).toBe(PRICES('CCC'))
-    expect(texts[2]).toContain('shares are assumed sold at $52.10')
+    expect(texts[2]).toContain('sh are assumed sold at $52.10')
     expect(t.f.notifications.map((n) => n.runId)).toEqual([null, null, runId])
   })
 })

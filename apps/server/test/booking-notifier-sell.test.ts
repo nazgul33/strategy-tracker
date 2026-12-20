@@ -73,7 +73,7 @@ describe('booking notifier: sellAttributed', () => {
       chosen: { orderId: 31, bucketIdx: 2, kind: 'market_sell', shares: 10 },
       alternatives: [{ orderId: 32, bucketIdx: 5, kind: 'market_sell', shares: 10 }],
     })
-    expect(sent).toEqual([{ chatId: '42', text: 'ℹ️ Run #7 AAPL: sell 10 sh @ $50.00 was booked to bucket 3 market sell. Also possible: bucket 6 market sell. More than one order of this type could have filled; the bucket holding exactly 10 shares was chosen.' }])
+    expect(sent).toEqual([{ chatId: '42', text: 'ℹ️ Run #7 AAPL: sell 10 sh @ $50.00 was booked to bucket 3 market sell. Also possible: bucket 6 market sell. More than one order of this type could have filled; the bucket holding exactly 10 sh was chosen.' }])
   })
 
   test('with no allowed chats one row is recorded for the web and nothing is sent', async () => {

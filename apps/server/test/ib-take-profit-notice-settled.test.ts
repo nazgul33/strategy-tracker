@@ -63,6 +63,6 @@ describe('the line for a day that is settled already', () => {
     expect(await t.marked()).toBe(false)
     run.assumeFrom = A_DAY
     expect(await t.step()).toBe(1) // an assuming run: the day is not settled, so it is the assumed line
-    expect(t.sent[0]).toContain('shares are assumed sold')
+    expect(t.sent[0]).toContain('sh are assumed sold')
   })
 })
