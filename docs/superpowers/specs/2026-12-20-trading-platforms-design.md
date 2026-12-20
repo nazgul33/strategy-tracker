@@ -24,7 +24,7 @@ Decided with the owner:
    | **Semi-automatic** | The app, after the owner's tap on Telegram or the web | Booked by themselves |
    | **Full automatic** | The app | Booked by themselves |
 
-   A new run on an account starts at Manual.
+   The create form offers all three levels, with Manual as the default. A run created at Semi or Full needs no preview, since it has no orders yet: it places from its first plan event.
 3. **The dry run, not paper trading.** The Manual level never makes up fills. The run's books are real, built from the owner's own trades, so the dry run's account checks stay meaningful. The owner chose this over paper trading and over a separate rehearsal switch.
 4. **Changing the level.** The level can change at any time.
    - **Raising** a run from Manual goes through a preview: it adopts matching orders the owner already placed, shows what it will place and cancel, and acts only on the owner's confirm. Nothing is ever placed twice.
@@ -38,7 +38,9 @@ Decided with the owner:
    - safety cancels (decision 16).
 7. **Accounts.** Broker accounts live in Settings. Each has a nickname. Wherever an account is chosen, a dropdown shows `nickname · platform · ****1234`.
 8. **Market.** US stocks only. The Korean market stays in #182, and nothing here may block it.
-9. **Cut-loss.** At Semi-automatic and Full automatic, an MR run's cut-loss is an **app-side stop**, because Meritz has no stop order for US stocks. The app watches the live Meritz price and sends a market sell when the trigger is touched.
+9. **Cut-loss.** At Semi-automatic and Full automatic, an MR run's cut-loss is an **app-side stop**, because Meritz's API has no stop order for US stocks. The app watches the live Meritz price and sends a market sell when the trigger is touched.
+   - mPOP is Samsung Securities' app, so the owner's existing mPOP stops are at another broker.
+   - A stop the owner sets in Meritz's own app, if it offers one, is invisible to the API until it triggers. The preview of a raise therefore reminds the owner to remove any such stop for the run, since the app-side stop takes over.
 10. **Structure: approach B.**
     - One platform interface with an orders half and a fills half.
     - Every fill source writes into the strategies' existing pending rows, so one review keeps a fill from being booked twice.
@@ -52,8 +54,8 @@ Decided with the owner:
 12. **Shared accounts.** Several runs may share one account, and the owner may also trade in it for himself.
     - The fills of an order the app placed go to the run that placed it, matched by the order number Meritz returned.
     - An order the app did not place is routed by account and ticker to the runs that are not closed and name that account:
-      - one such run trades the ticker: its fills go to that run's Pending tab;
-      - several do: Telegram asks which run, one button per run;
+      - exactly one such run trades the ticker, and it is at Manual: the fills go to that run's Pending tab. At Manual the owner's orders are the run's orders.
+      - one such run at Semi or Full, or several runs: Telegram asks which run, with one button per run and a **Personal** button. At Semi or Full an owner order is unusual, so it is never routed without asking.
       - none does: it is a personal trade, stored but ignored.
 13. **VR rungs as reservations.** Each VR rung is placed once per cycle as a Meritz reservation of type "period, remaining quantity". On every trading day of the cycle, Meritz submits whatever of the rung is still unfilled. If the reservation's daily orders cannot be linked back to their rungs, the fallback is day limit orders placed every morning.
 14. **The waiting-fill guard.** An automated run places nothing while a Meritz fill of the run waits in Pending, because that means a real trade is missing from its books. A typed or screenshot entry never blocks.
@@ -61,18 +63,23 @@ Decided with the owner:
 Proposed in the conversation and kept here. To confirm at review:
 
 15. **Approval timing.** An ask is reminded once, 60 minutes later. An unanswered ask expires at the close-order cutoff, and that day's orders are then not placed.
-16. **Safety cancels.** A cancel that only removes an order made wrong by events is made without a tap, at Semi and Full, and is reported. The events:
+16. **Safety cancels.** A cancel that only removes an order made wrong by events is made without a tap and is reported. It applies to every open order or reservation the app placed, at whatever level the run is now, a run lowered or halted to Manual included. The events:
     - a split hold;
     - the run closing;
     - the stop's sequence;
     - a bucket emptied.
 17. **Real fees.** A broker fill is booked with the fee Meritz reports, not the run's cost rate. Fill and pending tables store fees in whole cents, so the fee is rounded to the cent, half up.
 18. **Order types.** How each strategy's orders map onto Meritz's is in the table under "What each plan wants". Two of them are choices:
-    - MR's forced exit is a market-on-open order, as the simulator assumes;
+    - MR's forced exit is a market-on-open order, since the simulator fills it at the day's open (its code calls it limit-on-open);
     - VR's buy instruction is a market-on-close order.
-19. **Warnings.** A Meritz order warning (`warn_cls_code` `1` or `3`) is never confirmed by the app. The order is not placed, the run halts, and the message has a **Place anyway** button that resends it confirmed. A hold (`2`) is a refusal.
+19. **Warnings.** A Meritz order warning (`warn_cls_code` `1` or `3`) is never confirmed by the app. The order is not placed, and the run halts. The message has a **Place anyway** button, which is Resume with that order's warning confirmed: its preview lists the warned order, marked as confirmed, together with the rest of the day's changes. A hold (`2`) is a refusal.
 20. **Encryption.** Credentials and tokens are encrypted at rest with AES-256-GCM, under a key from a new environment variable, `BROKER_SECRET_KEY`.
-21. **A stop alert at Manual.** Meritz holds no stop order, so a Manual MR run with a cut-loss gets a Telegram alert when its trigger is touched: "sell by hand".
+21. **A stop alert at Manual.** Meritz's API holds no stop order, so a Manual MR run with a cut-loss gets a Telegram alert when its trigger is touched: "sell by hand".
+22. **IB's questions at Semi and Full.** The automatic press of an IB day handles IB's own questions this way:
+    - **The cycle end:** it accepts a cycle end that Meritz's fills make, since the sale did happen. The owner is told: "Run #12 TQQQ: cycle 3 ended with the sale of 40 sh @ $70.10".
+    - **`early-loss` and `rebook-later`:** it never accepts these. They arise only from fills booked out of order by hand. The day's rows wait for the owner.
+    - **A cycle end refused for `sale-before-close`:** it is pressed again at the 20:10 sweep, after the evening job has stored the close.
+23. **Pausing.** Pausing a run cancels the reservations the app placed for it. Today's day orders stay, unless a safety cancel removes them, and the notice says so. A reservation would otherwise keep trading for the rest of the cycle on a run the owner stopped.
 
 ## Terms
 
@@ -245,7 +252,8 @@ Changes to the stored rows:
   - the MR press and single confirm (`apps/server/src/domain/confirm-pending.ts`);
   - `apps/server/src/domain/mr-replace.ts`;
   - the VR and IB row edits (`apps/server/src/domain/vr/pending.ts`, `apps/server/src/domain/ib/pending.ts`);
-  - `GET /api/pending` (`apps/server/src/http/routes/pending.ts`).
+  - `GET /api/pending` (`apps/server/src/http/routes/pending.ts`);
+  - the review views and the three presses: `apps/server/src/domain/mr-pending-view.ts`, `apps/server/src/domain/mr-confirm-checked-steps.ts`, `apps/server/src/domain/vr/confirm-checked.ts`, `apps/server/src/domain/vr/pending-support.ts`, `apps/server/src/domain/ib/confirm-checked.ts` and `apps/server/src/domain/ib/pending-list.ts`.
 
   A broker row's evidence fills the same fields from the broker order:
   - order type: the text VR keeps in `order_type`, and the class MR's `classifyOrderType` would give, such as `target` for a limit-on-close sell;
@@ -334,7 +342,8 @@ An mPOP run has no `run_brokers` row. `AGENTS.md`'s list of shared tables gains 
 - MR wants today's `open` `mr_orders`.
 - VR wants the rungs the current cycle has left (`ladderOf`, `apps/server/src/domain/vr/view.ts`), or the buy instruction.
   - Its reservations are placed when the cycle opens (cycle 1 or a roll), and the old cycle's are cancelled.
-  - A reservation already carries a rung's unfilled rest from day to day, so a rung filled at Meritz is never placed again, even while the books lag.
+  - A reservation placed after the open (a late approval or a raise) starts on the next trading day. That day's rungs go out the same day as day limit orders.
+  - A reservation already carries a rung's unfilled rest from day to day, so a rung filled at Meritz is never placed again, even while the books lag. Reconcile pairs a reservation by its rung, not by shares (below).
   - VR wants no ladder while the run is held for a split, since the prices would be in the old share basis; the hold's safety cancel removes the reservations.
   - VR wants no ladder while the roll is held or no close is stored. The old cycle's reservations end with its last day, and the owner is told the run has no ladder at Meritz.
 - IB wants the orders of the day's newest sent `ib_day_logs` row. That covers resends, replacements of provisional orders and the sends after a settle. Two exceptions:
@@ -345,7 +354,10 @@ An mPOP run has no `run_brokers` row. `AGENTS.md`'s list of shared tables gains 
 
 For each run at Semi or Full, the broker follows the newest plan:
 1. It reads the wanted orders, and the run's broker orders and reservations that are not final.
-2. It pairs each wanted order with a live one of the same kind, side, type and price whose unfilled shares equal the wanted shares. Pairs are left alone.
+2. It pairs the wanted orders with the live ones, and leaves pairs alone:
+   - A **reservation** pairs with the wanted rung of the same cycle, side and rung index (its `plan_ref`) and the same price. Its remaining shares are Meritz's, so a difference in shares never breaks the pair.
+   - An **order with a fill today** pairs with any wanted order of the same side, type and price. The books may not have that fill yet, so its shares are never compared.
+   - **Any other order** pairs with a wanted order of the same side, type and price whose shares equal its unfilled shares.
 3. A live order that pairs with nothing is cancelled. A wanted order that pairs with nothing is placed.
 
 There is no "modify": a change is a cancel and a place.
@@ -360,7 +372,7 @@ Reconcile runs:
 
 After the close-order cutoff, it neither places nor cancels a close order.
 
-When a run is paused, its open broker orders stay, and the notice says so. Closing a run cancels the open orders and reservations the app placed for it, as closing already cancels MR's open orders (`cancelOpenOrders`). The owner's own orders are never cancelled by the app.
+When a run is paused, its reservations are cancelled and its day orders stay, unless a safety cancel removes them (decision 23). An IB split hold pauses the run, and its safety cancel removes that day's orders. Closing a run cancels the open orders and reservations the app placed for it, as closing already cancels MR's open orders (`cancelOpenOrders`). The owner's own orders are never cancelled by the app.
 
 ### When orders are placed
 
@@ -376,16 +388,20 @@ Meritz's window for US orders and reservations at those hours has to be confirme
 
 Every place, reserve and cancel goes through one gate function. Nothing else calls the session's order methods. Before any place or reserve, the gate checks these in order; the first that fails halts the run and names the check:
 1. **The level allows it.** The run is active, at Semi or Full, and the account's session logs in.
-2. **Nothing waits.** Every broker order of the run's past days is final, and no Meritz fill of the run waits in Pending (decision 14).
+2. **Nothing waits.** Every day order and every reservation's daily order of the run's past days is final, and no Meritz fill of the run waits in Pending (decision 14). A reservation itself stays live through its period and does not count.
 3. **Shares are there.** For sells, the account's holdings of the ticker are at least the sum of the shares that the runs at Semi or Full on that account and ticker hold in their books. Each sell is also at most the run's own shares.
-4. **Cash is there.** The cost of all buy orders and buy reservations the account will have open, across every run at Semi or Full on it, is at most the USD Meritz reports as orderable. A market order is costed at the last close plus 10%.
+4. **Cash is there.** Two checks, costing a market order at the last close plus 10%:
+   - **Orders:** the cost of the buy orders about to be placed is at most the USD Meritz reports as orderable. That figure already holds back the cash of orders open at Meritz, which is to be confirmed.
+   - **Reservations:** a reservation holds no cash until Meritz submits its daily order. So when reserving, the cost of every live buy reservation the app holds on the account, plus the new ones, is at most the orderable USD.
+
+   A daily order that Meritz refuses later for lack of cash is a refusal, and halts the run.
 5. **Within the run's means.** No order exceeds the size its plan computed, and the run's buys do not exceed its cash as its books compute it.
 
 ### The dry run (Manual)
 
-At each plan event of a Manual account run, the app computes the wanted orders and runs guards 2 to 5 with real reads (cash, holdings), without calling any order method. It stores the result in `broker_dry_runs`: the exact requests it would have sent, and each check's result.
+At each plan event of a Manual account run, the app computes the run's whole set of wanted orders: for VR, every rung the cycle has left, as reservations. It runs guards 2 to 5 with real reads (cash, holdings), without calling any order method. It stores the result in `broker_dry_runs`: the exact requests the set would take, and each check's result.
 
-The Broker panel shows the newest dry run of the day. Each line is marked placed when an owner order routed to the run has the same side, type, price and shares.
+The Broker panel shows the newest dry run of the day. Each line is marked **placed** when a live owner order or owner reservation on the account and ticker has the same side, type, price and unfilled shares. The kind is not compared: the owner may cover a rung with a day order. A raise's preview, by contrast, lists only what is not yet covered.
 
 ### Approvals (Semi-automatic)
 
@@ -400,15 +416,20 @@ The callbacks:
 - `bk:k:<approvalId>`: Skip today;
 - `bk:r:<runId>`: Resume, which replies with its preview;
 - `bk:rc:<runId>:<token>`: Confirm the previewed raise;
-- `bk:w:<brokerOrderId>`: Place anyway;
-- `bk:f:<brokerOrderId>:<runId>`: the run an owner order's fills belong to (decision 12).
+- `bk:w:<brokerOrderId>`: Place anyway, which replies with Resume's preview;
+- `bk:f:<brokerOrderId>:<runId>`, or `bk:f:<brokerOrderId>:0` for Personal: where an owner order's fills belong (decision 12).
 
 ### Changing the level
 
 The level dropdown on the Broker panel, and Resume, both go through these rules:
 - **Raising from Manual** (a change or Resume) never acts blindly:
   1. **Adopt.** The owner's live orders on the run's account and ticker that equal a wanted order (same kind, side, type, price and unfilled shares) are adopted: they get the run's id and `origin` `adopted`, and from then on they count as orders the app placed.
-  2. **Preview.** It lists what it would still place and cancel, and the owner's orders on the ticker it leaves alone. The web shows it as a dialog; Telegram as a reply with a Confirm button.
+  2. **Preview.** It lists:
+     - what it would still place and cancel;
+     - the owner's orders on the ticker that it leaves alone;
+     - for an MR run with a cut-loss, the reminder to remove any stop the owner set in Meritz's own app.
+
+     The web shows it as a dialog; Telegram as a reply with a Confirm button.
   3. **Confirm.** Confirming sets the level, clears any halt, and runs reconcile. At Semi, the confirm counts as the tap for the previewed changes. A preview older than 10 minutes, or one whose wanted orders have changed since, is shown again instead.
 - **Between Semi and Full**, the change takes effect at once. An open ask is withdrawn, and at Full reconcile places it without asking.
 - **Lowering to Manual** keeps the app's open orders and reservations at Meritz, unless the owner ticks "also cancel the app's open orders". The run's later fills of those orders wait in Pending.
@@ -441,10 +462,10 @@ The fee is the order's `oder_cfee` from today's orders. It goes on the order's f
 
 **A reservation's daily order** is stored as an order row whose `parent_id` is the reservation. It is linked by account, ticker, side, type and price on the day, and that link is unique within a run, since a VR cycle's rungs have distinct prices. A daily order that matches the reservations of two runs halts both.
 
-**An order the app did not place** but that appears in the account's notices or order list is stored with `origin` `owner`. It is routed by decision 12:
-- **One run** on the account trades the ticker: the order gets that run's id when it first appears, so the run's Broker panel shows it.
-- **Several runs** do: the ask is sent once the order is final with fills. Until the owner answers, the fills wait unrouted.
-- **None** does: the order keeps no run.
+**An order the app did not place** but that appears in the account's notices or order list is stored with `origin` `owner`. So is a reservation the owner made in the Meritz app; the account's reservations are read on each sweep. Their daily orders are owner orders too. An owner order is routed by decision 12, by the level each run has when the order first appears:
+- **One run at Manual** trades the ticker: the order gets that run's id at once, so the run's Broker panel shows it.
+- **Otherwise**, if any run trades the ticker: the ask (runs and Personal) is sent once the order is final with fills. Until the owner answers, the fills wait unrouted. An answered Personal keeps no run.
+- **No run** trades the ticker: the order keeps no run.
 
 An app-placed order cancelled by anything other than the gate (the owner, at Meritz) halts its run, because reconcile would otherwise place it again.
 
@@ -479,7 +500,12 @@ A broker row names its MR order directly through `plan_ref`, so the sell attribu
 
 ### IB days
 
-An IB run at Semi or Full has its day settled from the broker once every app-placed order of the day is final. It takes up to two steps, both the owner's own paths:
+An IB run has its day settled from the broker only when all of these hold:
+- it is at Semi or Full;
+- the app placed, or a preview adopted, every wanted order of the day's newest sent row;
+- each of those orders is final.
+
+A day it did not wholly place (Skip today, an expired ask, a halt) is left to the owner, as on a Manual run: the owner's own orders may be part of it. The settle takes up to two steps, both the owner's own paths, with IB's questions handled by decision 22:
 1. **Book the day's broker rows.** The auto-press books them. A booked fill that is not a take-profit settles the day by itself (`isSettled`, `apps/server/src/domain/ib/assumed.ts`).
 2. **Settle the rest.** When nothing settled the day (no fills, or take-profit fills only), the day is settled as an assumed day with nothing more filled. This uses the press's assumed-day path, with no order ticked.
 
@@ -497,7 +523,7 @@ Each sweep, per account that a run which is not closed names:
 5. settles IB days.
 
 They run:
-- at 16:20 and 20:10 New York on trading days;
+- at 16:20 and 20:10 New York on trading days. The 20:10 sweep comes after the evening job has stored the day's close, so a cycle end that IB held for the close goes through there;
 - at start-up;
 - before each morning's placement.
 
@@ -505,14 +531,14 @@ They run:
 
 - **What is watched.** Each held bucket of an MR account run with a `stop_sell` planned today. The trigger is the order's `limitPrice`.
 - **When.** From 09:30 New York to the close-order cutoff, on the run's account's live connection. It uses the regular-session trade feed `ohhts_exst_cntg`, with the key `<price exchange>@<ticker>`.
-- **At Semi or Full.** On the first real-time trade at or below the trigger, it:
+- **At Semi or Full, on a day the app placed the run's orders.** On the first real-time trade at or below the trigger, it:
   1. marks the stop as firing, at most once a bucket a day;
   2. cancels the bucket's limit-on-close target through the gate, and waits up to 30 seconds for Meritz to confirm the cancel;
   3. places a market sell (`05`) for the bucket's shares;
   4. tells the owner.
 
   If step 2 fails, it does not sell. The run halts, so shares are never sold twice.
-- **At Manual.** It only alerts, once a bucket a day: "Run #3 SOXL: bucket 2's stop $41.20 was touched: sell by hand" (decision 21).
+- **At Manual, and on a day the app did not place (Skip today, an expired ask, a halt).** It only alerts, once a bucket a day: "Run #3 SOXL: bucket 2's stop $41.20 was touched: sell by hand" (decision 21).
 - **Delayed prices.** A trade marked delayed (`dely_yn` `1`) never fires the stop or the alert. When the feed for a watched ticker is delayed, or the connection is down for more than 2 minutes during the session, the owner is told once a day that the run's stops are not being watched.
 - **After the cutoff.** A touch after the cutoff is reported, not acted on, because the target can no longer be cancelled.
 - **Ticks.** Pre-market and after-hours trades are ignored.
@@ -545,7 +571,7 @@ A halt changes no books and cancels nothing at the broker.
   - Renewed when under 24 hours are left; a daily check at 03:30 New York renews it.
   - The app never calls Meritz's revoke, which would end every session of the key.
 - **Behind the login.** The accounts and run broker routes sit behind the existing session login.
-- **No test or script in this project sends an order to Meritz.** The first real order is the owner's own act: raising a run to Semi or Full. A read-only check script (`scripts/broker-check.ts`) logs in with an account and runs `check`, `holdings`, `todayOrders`, `reservations` and one price read. Only the owner runs it, against his own account.
+- **No test or script in this project sends an order to Meritz.** The first real order is the owner's own act: choosing Semi or Full, when creating a run or by raising one. A read-only check script (`scripts/broker-check.ts`) logs in with an account and runs `check`, `holdings`, `todayOrders`, `reservations` and one price read. Only the owner runs it, against his own account.
 
 ## Meritz facts the adapter must honour
 
@@ -592,7 +618,10 @@ From the meritz-dev MCP:
   - The level changes: adoption, the preview and its staleness, lowering with and without the cancel.
   - The crash and timeout recovery.
   - Finality, the intake grouping and owner-order routing.
-  - The auto-press decision.
+  - The auto-press decision, with IB's questions: a cycle end accepted, `early-loss` and `rebook-later` left, `sale-before-close` retried at 20:10.
+  - A day the app did not wholly place: no IB settle, and only the stop alert.
+  - Safety cancels on a run lowered to Manual, and pausing a VR run with reservations.
+  - The reconcile pairing of a reservation, and of an order with a fill today.
   - The screenshot routing leaving account runs out.
   - The stop watcher, on a fake clock and fake ticks: firing, the Manual alert, cancel failure, delayed ticks and the cutoff.
 - **DB tests.**
@@ -639,8 +668,8 @@ Five PRs, each in its own worktree, built by subagents. Each lands only on the o
 | --- | --- | --- |
 | 1. Platforms and accounts | `packages/brokers` (types, registry, Meritz read side, fake platform); `broker_accounts`, `broker_symbols`, encryption, the token store; Settings Accounts with Test connection; the check script. Nothing places an order. | — |
 | 2. The fills half | Pending rows with a broker source: `broker_fill_id`, nullable `capture_id` on VR and IB, source `broker` on the fill tables; the evidence reader and its callers; the review and the three presses reading a broker row's evidence. Screenshot behavior unchanged, its tests untouched. | — |
-| 3. Account runs at Manual | `run_brokers` (Manual only); the Broker field on the three create forms; the live connection and reconnects; `broker_orders` and `broker_fills` for owner orders; finality, intake into Pending and routing; close sweeps; screenshots off for account runs; the Broker panel's order list. This alone replaces screenshots for Meritz runs. | 1, 2 |
-| 4. Automation | Wanted orders per strategy, VR reservations included; the dry run; Semi and Full; reconcile, the gate and guards; approvals; level changes, previews and halts; crash recovery; Meritz place, cancel and reservations; auto-press; IB day settles. The first PR that can send a real order. The plan may split it in two. | 3 |
+| 3. Account runs at Manual | `run_brokers` (Manual only); the Broker field on the three create forms; the live connection and reconnects; `broker_orders` and `broker_fills` for owner orders and owner reservations; finality, intake into Pending and routing, with the Personal answer; close sweeps; screenshots off for account runs; the Broker panel's order list. This alone replaces screenshots for Meritz runs. | 1, 2 |
+| 4. Automation | Wanted orders per strategy, VR reservations included; the dry run; Semi and Full, at creation and by a raise; reconcile, the gate and guards; approvals; level changes, previews, Place anyway and halts; safety cancels and pausing; crash recovery; Meritz place, cancel and reservations; auto-press with IB's questions; IB day settles. The first PR that can send a real order. The plan may split it in two. | 3 |
 | 5. The app-side stop | The price subscription, the delayed check, the stop watcher and the Manual alert. | 4 |
 
 PRs 1 and 2 can be built in parallel.
@@ -665,5 +694,5 @@ PRs 1 and 2 can be built in parallel.
 - What `mac_address` must hold.
 - Whether asking for a token again returns the same token.
 - The WebSocket session limit per app key.
-- Which orderable USD figure to use (integrated margin or not).
+- Which orderable USD figure to use (integrated margin or not), and whether it already holds back the cash of open orders.
 - Whether `ovs_orders_today` pages.
