@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, afterAll, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
+import { alertText } from '../../testing/dom';
 
 GlobalRegistrator.register();
 
@@ -154,7 +155,6 @@ describe('CreateRunForm: the seeded pool confirm', () => {
   });
 
   it('a seed with no holdings and $0 cash shows the worded seed error: no confirm, no post', async () => {
-    const alertText = () => document.querySelector('[role="alert"]')?.textContent;
     await fill({ pool: '10000', cash: '0', rows: [] });
     await click(buttonIn(document, 'Create'));
     expect(alertText()).toBe('The seeded pool (cash plus holdings at cost) must be more than $0.00.');

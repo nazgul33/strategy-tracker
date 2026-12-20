@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { holdNext } from '../testing/holdFetch';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -24,14 +25,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 describe('PriceBarRestartDialog', () => {
   let container: HTMLDivElement;

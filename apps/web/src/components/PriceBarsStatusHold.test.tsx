@@ -5,6 +5,7 @@ import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { Route } from '../testing/fetchStub';
 import ko from '../i18n/ko.json';
 import en from '../i18n/en.json';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -25,14 +26,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const row = (ticker: string, over: Record<string, unknown> = {}) => ({
   ticker, source: 'run', count30m: 1234, count1h: 56, oldest30m: '2026-10-05T13:30:00.000Z', newest30m: '2026-11-09T20:00:00.000Z',

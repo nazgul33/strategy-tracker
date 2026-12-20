@@ -2,11 +2,12 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { inputByTestId, setInputValue } from '../../testing/dom';
+import { alertText, inputByTestId, setInputValue } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { goOffline } from '../../testing/offline';
 import type { BucketDto } from '../../api';
+import { flush } from '../../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -65,11 +66,7 @@ async function save() {
   await act(async () => {
     saveButton().click();
   });
-  for (let i = 0; i < 4; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
+  await flush();
 }
 
 describe('EditRunModal cut-loss', () => {
@@ -265,8 +262,6 @@ describe('EditRunModal cut-loss', () => {
     expect(saved).toBe(0);
     expect(document.activeElement).toBe(opener);
   });
-
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent;
 
   it('a refused save names the gap update and keeps the code', async () => {
     restoreFetch();

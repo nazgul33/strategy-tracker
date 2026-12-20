@@ -8,6 +8,7 @@ import { imageFile, pickFiles, stubUploads } from '../../testing/upload';
 import type { UploadAnswer } from '../../testing/upload';
 import type { UploadTarget } from '../../api';
 import type { UploadCloseOutcome as Outcome } from './UploadDialog';
+import { flush } from '../../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -43,14 +44,6 @@ const SELL_ROW = {
 };
 const OUTCOME: UploadAnswer = { json: { events: [{ type: 'outcome', runId: 7, ticker: 'NVDA', outcome: { pending: [SELL_ROW] } }] } };
 const DUPLICATE: UploadAnswer = { json: { events: [{ type: 'outcome', runId: 1, ticker: 'NVDA', outcome: 'duplicate' }] } };
-
-async function flush() {
-  for (let i = 0; i < 5; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const has = (testId: string) => document.querySelector(`[data-testid="${testId}"]`) !== null;
 const panel = () => document.querySelector('[data-modal-panel]')!;

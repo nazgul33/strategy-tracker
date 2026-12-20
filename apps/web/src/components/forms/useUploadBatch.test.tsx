@@ -4,6 +4,7 @@ import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
 import { imageFile, stubUploads } from '../../testing/upload';
 import type { UploadItem } from '../../uploadlines';
+import { flush } from '../../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -20,14 +21,6 @@ declare global {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const DUPLICATE = { json: { events: [{ type: 'outcome', runId: 1, ticker: 'NVDA', outcome: 'duplicate' }] } };
-
-async function flush() {
-  for (let i = 0; i < 5; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 describe('useUploadBatch', () => {
   let container: HTMLDivElement;

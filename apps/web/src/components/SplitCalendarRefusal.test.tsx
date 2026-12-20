@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { RefusalDto } from '../api.splitcalendar';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -24,14 +25,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 /** 2026-12-10T01:00Z is 9 December 20:00 in New York and already 10 December in UTC and Seoul: the date shown is New York's. */
 const SINCE = '2026-12-10T01:00:00.000Z';

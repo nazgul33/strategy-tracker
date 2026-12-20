@@ -7,6 +7,7 @@ import { holdNext } from '../../testing/holdFetch';
 import { imageFile, pickFiles, stubUploads } from '../../testing/upload';
 import type { UploadAnswer } from '../../testing/upload';
 import type { UploadCloseOutcome as Outcome } from './UploadDialog';
+import { flush } from '../../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -37,14 +38,6 @@ const TIMEOUT: UploadAnswer = {
     ],
   },
 };
-
-async function flush() {
-  for (let i = 0; i < 5; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const has = (testId: string) => document.querySelector(`[data-testid="${testId}"]`) !== null;
 const retryButtons = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-testid="uploadRetry"]'));

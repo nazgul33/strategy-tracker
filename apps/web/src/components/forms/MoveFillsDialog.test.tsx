@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { MOVE_BUCKETS, MOVE_FILLS } from '../../testing/moveFills';
+import { byId } from '../../testing/dom';
 
 GlobalRegistrator.register();
 
@@ -23,11 +24,10 @@ let stub: FetchCalls;
 let failure: { status: number; error: string } | null = null;
 let answer = { ok: true, moved: 1, deltaCents: 0 };
 
-const byTestId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
-const select = (id: string) => byTestId(id) as HTMLSelectElement;
-const tick = (id: number) => byTestId(`moveTick-${id}`) as HTMLInputElement;
+const select = (id: string) => byId(id) as HTMLSelectElement;
+const tick = (id: number) => byId(`moveTick-${id}`) as HTMLInputElement;
 const optionTexts = (id: string) => Array.from(select(id).options).map((o) => o.textContent);
-const moveButton = () => byTestId('moveSubmit') as HTMLButtonElement;
+const moveButton = () => byId('moveSubmit') as HTMLButtonElement;
 const rowTexts = () => Array.from(document.querySelectorAll('[data-testid^="moveRow-"]')).map((r) => r.textContent ?? '');
 
 async function choose(id: string, value: string) {
@@ -196,7 +196,7 @@ describe('MoveFillsDialog', () => {
     await render({ initialBucket: 0, initialFillId: 3 });
     await choose('moveTo', '2');
     await press();
-    expect(byTestId('error')?.textContent).toBe(
+    expect(byId('error')?.textContent).toBe(
       'Orders were planned for one of these buckets after the fill. Delete the fills and enter them again instead.',
     );
     expect(closed).toBe(0);
@@ -209,7 +209,7 @@ describe('MoveFillsDialog', () => {
     await render({ initialBucket: 0, initialFillId: 3 });
     await choose('moveTo', '2');
     await press();
-    expect(byTestId('error')?.textContent).toBe('This bucket is not currently held.');
+    expect(byId('error')?.textContent).toBe('This bucket is not currently held.');
   });
 
   it('a split hold is worded by the split text', async () => {
@@ -217,7 +217,7 @@ describe('MoveFillsDialog', () => {
     await render({ initialBucket: 0, initialFillId: 3 });
     await choose('moveTo', '2');
     await press();
-    expect(byTestId('error')?.textContent).toBe('The run is held for a split. Answer the split first.');
+    expect(byId('error')?.textContent).toBe('The run is held for a split. Answer the split first.');
   });
 
   it('Cancel closes without a request', async () => {
