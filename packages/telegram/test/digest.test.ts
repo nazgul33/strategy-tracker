@@ -55,15 +55,28 @@ describe('digest', () => {
         { kind: 'sell_loc', bucketIndex: 2, limitPrice: 0n, shares: 100 },
       ],
       notices: [
-        { code: 'sell-capped', params: { bucket: '1', price: 164.5 } },
-        { code: 'sell-capped', params: { bucket: '2', price: 150.7007 } },
+        { code: 'shares-zero', params: { bucket: '1', price: '164.50' } },
+        { code: 'shares-zero', params: { bucket: '2', price: '150.70' } },
       ],
     }
     const out = renderDigest(run, plan, ctx, 'en').join('\n')
-    expect(out).toContain('SKIP  sell_loc  bucket 2  sell capped (price 164.5)')
-    expect(out).toContain('SKIP  sell_loc  bucket 3  sell capped (price 150.7007)')
+    expect(out).toContain('SKIP  sell_loc  bucket 2  shares zero')
+    expect(out).toContain('SKIP  sell_loc  bucket 3  shares zero')
     // The consumed notices must not also render as standalone lines.
-    expect(out.split('\n').filter((l) => l.includes('sell capped'))).toHaveLength(2)
+    expect(out.split('\n').filter((l) => l.includes('shares zero'))).toHaveLength(2)
+  })
+  test('a notice code the catalog lacks reads as itself, on a skip line and on its own', () => {
+    const plan: DayPlan = {
+      orders: [],
+      skips: [{ kind: 'sell_loc', bucketIndex: 1, limitPrice: 0n, shares: 700 }],
+      notices: [{ code: 'sell-capped', params: { bucket: '1', price: 164.5 } }, { code: 'no-such-notice' }],
+    }
+    const en = renderDigest(run, plan, ctx, 'en').join('\n').split('\n')
+    expect(en).toContain('SKIP  sell_loc  bucket 2  sell-capped')
+    expect(en).toContain('no-such-notice')
+    const ko = renderDigest(run, plan, ctx, 'ko').join('\n').split('\n')
+    expect(ko).toContain('건너뜀  sell_loc  bucket 2  sell-capped')
+    expect(ko).toContain('no-such-notice')
   })
   test('ko variant 매수/매도', () => {
     const plan: DayPlan = {

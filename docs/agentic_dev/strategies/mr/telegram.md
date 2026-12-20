@@ -74,3 +74,4 @@ The codes only an override raises (`invalid-side`, `invalid-fee`, and a chosen b
 
 ## Removed or legacy
 - The skip line ("SKIP  {kind}  bucket {n}  {reason}", the reason being the first unused notice of that bucket): `renderDigest` still prints it, but the digest is rendered only from a fresh plan, whose skips are always empty.
+- `sell-capped` ("sell capped (price {price})"): no plan makes it, and the Telegram catalog no longer has it; a notice code the catalog lacks reads as itself ([the Telegram catalog](../../shared/web-shell.md#the-telegram-catalog-and-the-digest-language)). The web keeps `digest.sell-capped` for stored simulations ([sim.md](sim.md#removed-or-legacy)).

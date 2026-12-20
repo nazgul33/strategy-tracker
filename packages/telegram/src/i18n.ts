@@ -38,6 +38,11 @@ export const CATALOG: Record<string, MsgEntry> = {
   ...SPLIT_HOLD_CATALOG,
 }
 
+export type MsgKey = keyof typeof CATALOG
+
+/** Whether a code that arrives as data (a stored plan's notice code, a word built from an engine value) is a catalog key. */
+export const isMsgKey = (code: string): code is MsgKey => Object.hasOwn(CATALOG, code)
+
 export function t(code: string, lang: Lang, params?: Record<string, string | number>): string {
   const entry = CATALOG[code]
   const base = entry ? entry[lang] : code
