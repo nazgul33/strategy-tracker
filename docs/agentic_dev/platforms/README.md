@@ -1,0 +1,12 @@
+# Platforms: agent index
+
+Scope: the trading platforms (the brokers an account can sit at): the platform types and the registry in `packages/brokers/`, what each platform can do, and the numbers and masking helpers every adapter uses.
+
+A platform is a broker the owner trades at. Meritz has an Open API that the app reads (and, in later stages, orders through); mPOP has no API, so its fills come in as screenshots. Each platform states what it can do in a `PlatformInfo`, and the registry is the one place that lists them. The package `packages/brokers/` never imports `apps/`.
+
+## Topics
+
+| File | Covers | Main code |
+| --- | --- | --- |
+| [interface-and-registry.md](interface-and-registry.md) | The platform types, the error type, the registry with mPOP and Meritz's settings, the number readers and the secret masking. | `packages/brokers/src/` |
+| [design-record.md](design-record.md) | The specs and plans behind this folder. | none |

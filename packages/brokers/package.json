@@ -1,0 +1,12 @@
+{
+  "name": "@st/brokers",
+  "version": "0.0.1",
+  "private": true,
+  "dependencies": {
+    "@st/core": "workspace:*",
+    "@st/ingest": "workspace:*"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

@@ -12,6 +12,7 @@ How to read it: start at this index, open the one folder index your task belongs
 | [Value Rebalancing (VR)](strategies/vr/README.md) | Value Rebalancing runs: states, the method and its ladder, books, screenshot fills, the web pages, Telegram and the routes. |
 | [Infinite Buying (IB)](strategies/ib/README.md) | Infinite Buying runs: states, the engine, T and replay, reverse mode, the 04:30 job, assumed fills, writes and cycle ends, splits, screenshot intake, the cycle view, the simulator, the web pages, Telegram, the routes and the feature history. |
 | [Shared subsystems](shared/README.md) | What every strategy uses: run status and locks, the Telegram bot and capture queue, vision review, notices, prices and closes, recorded splits, intraday candles, the split calendar, the dashboard, the job schedule, settings, the web shell and the migrations. |
+| [Platforms](platforms/README.md) | The trading platforms: the platform types and the registry, mPOP and Meritz's settings, the number readers and the secret masking. |
 | [Testing](testing/README.md) | The test detail (the test matrix itself is in `AGENTS.md`): DB-gated suites and scratch databases, fixtures and fakes, the e2e smoke stories, the demo seed and the measuring scripts. |
 
 ## The fact format
@@ -19,7 +20,7 @@ How to read it: start at this index, open the one folder index your task belongs
 Each topic file starts with this header:
 
 ```
-# <Strategy, Shared or Testing>: <Topic>
+# <Strategy, Shared, Platforms or Testing>: <Topic>
 Scope: <one line>.
 Read with: <links to neighbouring topic files>.
 Main code: `<path>`, `<path>`, ...
