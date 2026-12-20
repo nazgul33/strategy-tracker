@@ -166,10 +166,10 @@ describe('more rules', () => {
       `${IB}/a.md: unknown file name fake-*.ts`,
     ])
   })
-  test('a bare file name under "Removed or legacy" or "Dropped tokens" is not checked, up to the next ## section', () => {
+  test('a bare file name under "Removed or legacy" is not checked, up to the next ## section', () => {
     const body = '# IB: A\n## Removed or legacy\n- `gone.ts`\n### Detail\n`gone.sql`\n## Dropped tokens\n`dropped.md`\n## Known limits\n`back.json`\n'
     const t = tree({ ...CLEAN, [`${IB}/a.md`]: body })
-    expect(checkDocs(t, { agents: false })).toEqual([`${IB}/a.md: unknown file name back.json`])
+    expect(checkDocs(t, { agents: false })).toEqual([`${IB}/a.md: unknown file name dropped.md`, `${IB}/a.md: unknown file name back.json`])
   })
   test('a folder index missing from the root index', () => {
     const t = tree({ ...CLEAN, 'docs/agentic_dev/shared/README.md': '[t](t.md)\n', 'docs/agentic_dev/shared/t.md': '# Shared: T\n' })

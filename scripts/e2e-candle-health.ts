@@ -31,8 +31,8 @@ async function stored(pool: Pool): Promise<{ outcome: string | null; streak: num
   return { outcome: row.last_outcome, streak: Number(row.fail_streak), released: row.released_at !== null }
 }
 
-/** `sent` is the morning digest's list of the script; the story keeps its own messages (`k.sends`). */
-export async function checkCandleHealth(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, repos: Repos, _sent: readonly { text: string }[], pool: Pool): Promise<void> {
+/** The story keeps its own messages (`k.sends`). */
+export async function checkCandleHealth(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, repos: Repos, pool: Pool): Promise<void> {
   const k = makeKit(dayDeps, repos, pool)
   k.deps.repos = { ...k.deps.repos, runRepo: only(k.deps.repos.runRepo, () => false), vrRunRepo: only(k.deps.repos.vrRunRepo, () => false), ibRunRepo: only(k.deps.repos.ibRunRepo, () => false) }
   // the job serves CHLT alone: no simulation has used a ticker lately as far as it can see (the earlier stories' tickers are not this provider's)

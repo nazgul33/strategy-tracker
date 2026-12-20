@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { PoolChangedError, setRunPool } from '../src/domain/pool-edit'
 import { recalcRunState } from '../src/domain/recompute'
 import { withRunLock } from '../src/domain/run-lock'
-import { cash, deferred, heldRun, poolOf, poolRows, setup, tick } from './pool-edit-fixture'
+import { deferred, tick } from './deferred'
+import { cash, heldRun, poolOf, poolRows, setup } from './pool-edit-fixture'
 
 describe('setRunPool, the compare-and-set and the run lock', () => {
   test('two edits started from the same pool: the first applies, the second is refused pool-changed and writes nothing', async () => {

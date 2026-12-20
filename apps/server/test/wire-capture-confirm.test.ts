@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test';
-import { applyBuyFill, parseUsd } from '@st/core';
+import { applyBuyFill, DomainError, parseUsd } from '@st/core';
 import { t } from '@st/telegram/i18n';
 import { makeCaptureHandlers } from '../src/wire/capture';
 import { makeInlineLane } from '../src/wire/capture-lane';
@@ -149,34 +149,21 @@ describe('capture onConfirm — human-readable errors (#7)', () => {
     expect(h.sent.at(-1)!.text).toBe('이 매도를 처리할 수 있는 보유 버킷이 없습니다 — 수량을 확인하세요.');
   });
 
-  test('a thrown bucket-not-held renders the catalog copy in en and ko', async () => {
-    for (const [lang, text] of [
-      ['en', 'The matched bucket is not currently held — check the side and the share count.'],
-      ['ko', '매칭된 버킷이 현재 보유 중이 아닙니다 — 매매 구분과 수량을 확인하세요.'],
-    ] as const) {
-      const { h, p } = await capturedPending(lang);
-      h.repos.runRepo.get = async () => {
-        throw new Error('bucket-not-held');
-      };
-      await h.handlers.onConfirm('777', `yes:${p.id}`, true);
-      expect(h.sent.at(-1)!.text).toBe(text);
-      expect(h.fills.length).toBe(0);
+  test('a code only an override can raise reads the unknown line with its code, en and ko', async () => {
+    const codes = ['bucket-not-held', 'bucket-not-found', 'bucket-not-mergeable', 'invalid-side', 'invalid-fee'];
+    for (const lang of ['en', 'ko'] as const) {
+      for (const code of codes) {
+        const { h, p } = await capturedPending(lang);
+        h.repos.runRepo.get = async () => {
+          throw code.startsWith('invalid-') ? new Error(code) : new DomainError(code);
+        };
+        await h.handlers.onConfirm('777', `yes:${p.id}`, true);
+        expect(h.sent.at(-1)).toEqual({ chatId: '777', text: t('confirm-err-unknown', lang, { code }), extra: undefined });
+        expect(p.status).toBe('pending');
+        expect(h.fills.length).toBe(0);
+      }
     }
-  });
-
-  test('a thrown bucket-not-found renders the worded copy in en and ko, not the unknown fallback', async () => {
-    for (const [lang, text] of [
-      ['en', 'That bucket no longer exists on this run; book it from the web Pending view.'],
-      ['ko', '이 런에 해당 버킷이 더 이상 없습니다. 웹의 대기 목록에서 처리하세요.'],
-    ] as const) {
-      const { h, p } = await capturedPending(lang);
-      h.repos.runRepo.get = async () => {
-        throw new Error('bucket-not-found');
-      };
-      await h.handlers.onConfirm('777', `yes:${p.id}`, true);
-      expect(h.sent.at(-1)!.text).toBe(text);
-      expect(h.sent.at(-1)!.text).not.toBe(t('confirm-err-unknown', lang, { code: 'bucket-not-found' }));
-    }
+    expect(t('confirm-err-unknown', 'en', { code: 'bucket-not-held' })).toBe('Could not confirm this fill (bucket-not-held).');
   });
 
   test('Yes on a future-dated row is refused with its own text', async () => {

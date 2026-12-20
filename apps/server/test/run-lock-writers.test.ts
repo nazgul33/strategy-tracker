@@ -5,17 +5,10 @@ import { applyCorrection } from '../src/domain/corrections'
 import { deleteFill, rebookFill, recalcRunState } from '../src/domain/recompute'
 import { withRunLock } from '../src/domain/run-lock'
 import { fakeRepos, silentNotifier } from './booking-fakes'
+import { deferred, tick } from './deferred'
 
 const TODAY: ISODate = '2026-11-15'
 type F = ReturnType<typeof fakeRepos>
-
-const tick = () => new Promise<void>((r) => setTimeout(r, 5))
-
-function deferred() {
-  let release!: () => void
-  const promise = new Promise<void>((r) => { release = r })
-  return { promise, release }
-}
 
 async function setup() {
   const f = fakeRepos()
