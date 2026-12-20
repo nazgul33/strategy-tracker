@@ -98,7 +98,9 @@ export async function mrRunGroups(run: RunRow, deps: MrViewDeps, days?: readonly
     const fillKeyOf = new Map(cors.map(({ c }) => [`C${c.id}`, `R${c.fillId}`]))
     for (const line of lines) {
       if (line.left === null || line.right !== null || line.left.disabled !== null || !line.left.key.startsWith('C')) continue
-      if (taken.has(fillKeyOf.get(line.left.key) ?? '')) line.left.disabled = 'correction-unpaired'
+      if (!taken.has(fillKeyOf.get(line.left.key) ?? '')) continue
+      line.left.disabled = 'correction-unpaired'
+      line.left.handOnly = null
     }
     const shots = [...ordinals].map(([captureId, ordinal]) => ({ ordinal, captureId, rows: shotIds.filter((id) => id === captureId).length }))
     const body: Omit<ViewGroup, 'version'> = { key, runId: run.id, day, side, shots, lines, why, beforeCycle: false, assumed: null, replaced: [], unmatched: [] }

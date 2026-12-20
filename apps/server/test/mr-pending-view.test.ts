@@ -357,6 +357,7 @@ describe('open corrections', () => {
     expect(g.lines.map(pair).sort()).toEqual([['new', `C${second}`, null], ['update', `C${first}`, `R${booked}`]].sort())
     expect(lineOf(g, `C${first}`).left!.disabled).toBeNull()
     expect(lineOf(g, `C${second}`).left).toMatchObject({ disabled: 'correction-unpaired' })
+    expect(lineOf(g, `C${second}`).left!.handOnly).toBeNull()
   })
 
   test('a correction whose link would cross another link keeps its free fill on a line of its own and is hand only crossed, not greyed correction-unpaired', async () => {

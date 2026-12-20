@@ -35,6 +35,14 @@ describe('handOnlyText for a fill a screenshot booked', () => {
   });
 });
 
+describe('handOnlyText for a linked row with no line', () => {
+  it('says where its fill is, in both languages', () => {
+    const ko = (key: string) => lookup('ko', key);
+    expect(handOnlyText(t, 'linked-elsewhere')).toBe('it updates a booked fill that is on another line or not in this day: tick it by hand');
+    expect(handOnlyText(ko, 'linked-elsewhere')).toBe('다른 줄에 있거나 이 날에 없는 기록된 체결을 갱신하는 행: 직접 선택하세요');
+  });
+});
+
 describe('noteText for a fee', () => {
   const lines = (fee: [number | null, number | null]) => lineWire('update', sideWire('L1'), sideWire('R1'), { fee });
 
