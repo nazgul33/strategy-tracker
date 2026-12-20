@@ -23,13 +23,15 @@ export type {
 
 export interface PendingDecisionPatch { side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; bucketIdx: number }
 
-export type FillSource = 'capture' | 'manual' | 'seed'
+export type FillSource = 'capture' | 'manual' | 'seed' | 'broker'
 
 // orderType, orderPrice, orderedShares and orderTime are what the screenshot said about the order a fill was booked with (order-type.ts);
 // null or absent for a manual fill and a seed: nothing is known. A buy's orderType is always 'unknown' (the classifier reads sells only).
 export interface FillRow {
   id: number; runId: number; bucketIdx: number; side: 'buy' | 'sell'; ticker: string; shares: number; price: bigint; fee: number; filledOn: ISODate; source: FillSource
   orderType?: SellOrderType | null; orderPrice?: bigint | null; orderedShares?: number | null; orderTime?: string | null
+  /** The broker row a source 'broker' fill was booked from; absent or null: not a broker fill. */
+  brokerFillId?: number | null
 }
 
 export type NewFill = Omit<FillRow, 'id'>
@@ -112,6 +114,8 @@ export interface PendingRow {
   id: number; runId: number; ticker: string
   captureId: number | null; bucketIdx: number | null; side: 'buy' | 'sell'; shares: number; price: bigint
   fee: number | null; filledOn: ISODate; status: PendingStatus; createdAt: string
+  /** The broker row the pending fill was read from; absent or null: not a broker row. A row never has both this and a captureId. */
+  brokerFillId?: number | null
 }
 
 export type NewPending = Omit<PendingRow, 'id' | 'createdAt'>

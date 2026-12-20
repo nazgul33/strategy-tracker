@@ -12,6 +12,7 @@ import { vrViewGroups, type VrViewDeps } from './pending-view'
 import { vrRecordOf } from './pending-review'
 import { dropVrImageIfDone, rowPatch } from './pending-support'
 import { VrPendingChangedError, type NewVrFill, type VrDayWrite, type VrFillRow, type VrPendingRow, type VrRunRow } from './repo-types'
+import { captureIdsOf } from '../capture-ids'
 
 type Patch = Omit<NewVrFill, 'runId'>
 type DeleteOp = { kind: 'delete'; key: string; fill: VrFillRow }
@@ -121,7 +122,7 @@ async function pressDay(run: VrRunRow, day: string, groups: PressGroup[], deps: 
   }
   return {
     counts: { booked: write.confirm.length, deleted: write.deleteFillIds.length, cleared: write.clear.length, applied: 0, settled: 0 },
-    captureIds: [...new Set([...bookings.map((b) => b.row.captureId), ...cleared.map((c) => c.row.captureId)])],
+    captureIds: captureIdsOf([...bookings.map((b) => b.row), ...cleared.map((c) => c.row)]),
   }
 }
 

@@ -57,6 +57,6 @@ export function rejectIbPending(run: IbRunRow, id: number, deps: IbPendingDeps, 
     const row = await loadIbPending(run, id, deps)
     const read = (await deps.repos.captureReadRepo.forPending('ib', [id])).get(id)
     if (!(await deps.repos.ibPendingRepo.reject(run.id, id, { record: recordOf(read, row, 'rejected', null, keepImage) }))) throw new DomainError('ib-not-pending')
-    await dropIbImageIfDone(row.captureId, deps)
+    if (row.captureId !== null) await dropIbImageIfDone(row.captureId, deps)
   })
 }

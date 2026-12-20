@@ -5,6 +5,7 @@ import type { IbPendingRepo, IbPendingStatus } from '../domain/ib/repo-types'
 import type { NewVisionDecision } from '../domain/vision-records-types'
 import { writeRecord } from '../domain/vision-records'
 import { linkReads } from '../domain/capture-reads'
+import { withoutNullBrokerFillId } from './pending-broker-key'
 import { getVisionRecordRepos } from './repos-vision-records'
 import { writeClosing } from './repos-ib-settle'
 
@@ -27,13 +28,14 @@ export function getIbPendingRepo(db: DbOrTx): IbPendingRepo {
   }
   return {
     async listForRun(runId, status?) {
-      return db.select().from(s.ibPendingFills)
+      const rows = await db.select().from(s.ibPendingFills)
         .where(status === undefined ? eq(s.ibPendingFills.runId, runId) : and(eq(s.ibPendingFills.runId, runId), eq(s.ibPendingFills.status, status)))
         .orderBy(s.ibPendingFills.filledOn, s.ibPendingFills.id)
+      return rows.map(withoutNullBrokerFillId)
     },
     async get(runId, id) {
       const rows = await db.select().from(s.ibPendingFills).where(and(eq(s.ibPendingFills.id, id), eq(s.ibPendingFills.runId, runId)))
-      return rows[0] ?? null
+      return rows[0] === undefined ? null : withoutNullBrokerFillId(rows[0])
     },
     async insertMany(rows, reads) {
       if (rows.length === 0 && (reads === undefined || reads.others.length === 0)) return []
@@ -41,7 +43,7 @@ export function getIbPendingRepo(db: DbOrTx): IbPendingRepo {
         const ids: number[] = []
         for (const r of rows) {
           const [res] = await tx.insert(s.ibPendingFills).values({
-            runId: r.runId, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee,
+            runId: r.runId, captureId: r.captureId, brokerFillId: r.brokerFillId ?? null, side: r.side, shares: r.shares, price: r.price, fee: r.fee,
             filledOn: r.filledOn, dateRead: r.dateRead, dupPrice: r.dupPrice, orderPrice: r.orderPrice,
           })
           ids.push(res.insertId)

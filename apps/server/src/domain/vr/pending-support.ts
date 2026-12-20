@@ -8,6 +8,7 @@ import { loadShownMarks, type VrShownMark } from './pending-dups'
 import { isVrEdited } from './pending-review'
 import { loadUpdatedFills, type VrUpdatedFill } from './pending-updates'
 import type { NewVrFill, VrPendingRow, VrRepos } from './repo-types'
+import { captureIdsOf } from '../capture-ids'
 
 export interface VrPendingDeps {
   repos: Pick<VrRepos, 'vrRunRepo' | 'vrPendingRepo' | 'vrFillRepo' | 'vrCashRepo' | 'vrCaptureShownRepo'> & SplitHoldRepos & {
@@ -52,7 +53,7 @@ export const dropVrImageIfDone = (captureId: number, deps: VrPendingDeps): Promi
 
 /** `dupOf` is the mark shown now: the stored one, else a match against the fills booked since. */
 export async function pendingViews(runId: number, rows: readonly VrPendingRow[], deps: VrPendingDeps): Promise<VrPendingView[]> {
-  const captureIds = [...new Set(rows.map((r) => r.captureId))]
+  const captureIds = captureIdsOf(rows)
   const [withImage, kept, reads, marks, updates] = await Promise.all([
     deps.repos.captureImageRepo.existingIds(captureIds),
     deps.repos.captureImageRepo.keptIds(captureIds),
@@ -63,6 +64,6 @@ export async function pendingViews(runId: number, rows: readonly VrPendingRow[],
   return rows.map((r) => ({
     id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
     dupOf: marks.get(r.id) ?? null, orderPrice: r.orderPrice,
-    hasImage: withImage.has(r.captureId), imageKept: kept.has(r.captureId), edited: isVrEdited(reads.get(r.id), r), updatesFill: updates.get(r.id) ?? null, createdAt: r.createdAt,
+    hasImage: r.captureId !== null && withImage.has(r.captureId), imageKept: r.captureId !== null && kept.has(r.captureId), edited: isVrEdited(reads.get(r.id), r), updatesFill: updates.get(r.id) ?? null, createdAt: r.createdAt,
   }))
 }

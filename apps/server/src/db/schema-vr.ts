@@ -1,4 +1,5 @@
-import { mysqlTable, int, bigint, boolean, varchar, char, date, timestamp, mysqlEnum, index, uniqueIndex, primaryKey } from 'drizzle-orm/mysql-core'
+import { sql } from 'drizzle-orm'
+import { mysqlTable, int, bigint, boolean, varchar, char, date, timestamp, mysqlEnum, index, uniqueIndex, primaryKey, check } from 'drizzle-orm/mysql-core'
 
 export const vrRuns = mysqlTable('vr_runs', {
   runId: int('run_id').primaryKey(),
@@ -45,7 +46,8 @@ export const vrFills = mysqlTable('vr_fills', {
   price: bigint('price', { mode: 'bigint' }).notNull(),
   fee: int('fee').notNull(),
   filledOn: date('filled_on', { mode: 'string' }).notNull(),
-  source: mysqlEnum('source', ['manual', 'capture']).notNull(),
+  source: mysqlEnum('source', ['manual', 'capture', 'broker']).notNull(),
+  brokerFillId: int('broker_fill_id'),
   orderPrice: bigint('order_price', { mode: 'bigint' }),
   orderType: varchar('order_type', { length: 32 }),
   orderedShares: int('ordered_shares'),
@@ -53,6 +55,7 @@ export const vrFills = mysqlTable('vr_fills', {
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   runIdx: index('vr_fills_run_idx').on(t.runId),
+  brokerFillUnique: uniqueIndex('vr_fills_broker_fill_unique').on(t.brokerFillId),
 }))
 
 export const vrCashMoves = mysqlTable('vr_cash_moves', {
@@ -71,7 +74,8 @@ export const vrCashMoves = mysqlTable('vr_cash_moves', {
 export const vrPendingFills = mysqlTable('vr_pending_fills', {
   id: int('id').primaryKey().autoincrement(),
   runId: int('run_id').notNull(),
-  captureId: int('capture_id').notNull(),
+  captureId: int('capture_id'),
+  brokerFillId: int('broker_fill_id'),
   side: varchar('side', { length: 8 }).$type<'buy' | 'sell'>().notNull(),
   shares: int('shares').notNull(),
   price: bigint('price', { mode: 'bigint' }).notNull(),
@@ -92,6 +96,8 @@ export const vrPendingFills = mysqlTable('vr_pending_fills', {
 }, (t) => ({
   runStatusIdx: index('vr_pending_fills_run_status_idx').on(t.runId, t.status),
   captureIdx: index('vr_pending_fills_capture_idx').on(t.captureId),
+  brokerFillUnique: uniqueIndex('vr_pending_fills_broker_fill_unique').on(t.brokerFillId),
+  oneSource: check('vr_pending_fills_one_source', sql`(capture_id IS NULL) <> (broker_fill_id IS NULL)`),
 }))
 
 export const vrCaptureShown = mysqlTable('vr_capture_shown', {

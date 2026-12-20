@@ -13,6 +13,7 @@ import type { CaptureReadRepo } from '../vision-records-types'
 import type { IbFillRow, IbPendingRow, IbRepos, IbRunRow } from './repo-types'
 import type { IbReadDeps } from './runs'
 import { sliceOf } from './slice'
+import { captureIdsOf } from '../capture-ids'
 
 export interface IbPendingDeps extends IbReadDeps {
   repos: IbReadDeps['repos'] & Pick<IbRepos, 'ibPendingRepo'> & {
@@ -98,7 +99,7 @@ export async function listIbPendingPlaced(
   const rows = await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')
   const days = new Set(rows.map((r) => r.filledOn))
   const booked = (await deps.repos.ibFillRepo.listForRun(run.id)).filter((f) => days.has(f.filledOn))
-  const captureIds = [...new Set(rows.map((r) => r.captureId))]
+  const captureIds = captureIdsOf(rows)
   const [reads, withImage, keptImage, labels, inEndedCycle] = await Promise.all([
     deps.repos.captureReadRepo.forPending('ib', rows.map((r) => r.id)),
     deps.repos.captureImageRepo.existingIds(captureIds),
@@ -113,7 +114,7 @@ export async function listIbPendingPlaced(
     const { label, row } = labelled.get(r.id)!
     const view: IbPendingView = {
       id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
-      dateAfterToday: r.filledOn > deps.now.today, dupPrice: dups.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), imageKept: keptImage.has(r.captureId), createdAt: r.createdAt,
+      dateAfterToday: r.filledOn > deps.now.today, dupPrice: dups.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: r.captureId !== null && withImage.has(r.captureId), imageKept: r.captureId !== null && keptImage.has(r.captureId), createdAt: r.createdAt,
       label, edited: isIbEdited(reads.get(r.id), r), cycleClosed: inEndedCycle(r.filledOn),
       orderKind: r.orderKind, bookKind: r.orderKind ?? row?.order.kind ?? null,
       grownFrom: grown.get(r.id) ?? null,

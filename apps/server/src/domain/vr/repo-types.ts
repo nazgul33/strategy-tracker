@@ -49,16 +49,17 @@ export interface VrCycleRepo {
 }
 
 export interface VrFillRow {
-  id: number; runId: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; source: 'manual' | 'capture'
+  id: number; runId: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; source: 'manual' | 'capture' | 'broker'
   orderPrice: bigint | null    // read from the screenshot or typed; null when none was read or typed
   orderType: string | null      // the screenshot's order type (주문구분), as read; null for a typed fill or a view without the column
   orderedShares: number | null  // the screenshot's order quantity (주문수량), not the executed shares
   orderTime: string | null      // the screenshot's order time (주문시간) as HH:MM:SS
+  brokerFillId?: number | null  // the broker row a source 'broker' fill was booked from; absent or null for any other fill
   createdAt: string
 }
 /** The identity fields are null when absent. */
 export type NewVrFill = Omit<VrFillRow, 'id' | 'createdAt' | 'orderPrice' | 'orderType' | 'orderedShares' | 'orderTime'>
-  & { orderPrice?: bigint | null; orderType?: string | null; orderedShares?: number | null; orderTime?: string | null }
+  & { orderPrice?: bigint | null; orderType?: string | null; orderedShares?: number | null; orderTime?: string | null; brokerFillId?: number }
 /** `orderPrice` absent keeps the stored one (null clears it). */
 export type VrFillPatch = Pick<VrFillRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'> & { orderPrice?: bigint | null }
 export interface VrFillRepo {
@@ -84,7 +85,7 @@ export interface VrCashRepo {
 
 export type VrPendingStatus = 'pending' | 'confirmed' | 'rejected'
 export interface VrPendingRow {
-  id: number; runId: number; captureId: number; side: 'buy' | 'sell'; shares: number; price: bigint
+  id: number; runId: number; captureId: number | null; side: 'buy' | 'sell'; shares: number; price: bigint
   fee: number | null            // null = compute from the run's trade cost at confirm
   filledOn: ISODate; dateRead: boolean   // false = the screenshot had no date and the reading day was used
   dupPrice: bigint | null       // price of the booked, waiting or rejected entry, or another row of the same screenshot, this may duplicate
@@ -96,11 +97,12 @@ export interface VrPendingRow {
   orderType: string | null      // identity fields as on VrFillRow; null when the view has no such column
   orderedShares: number | null
   orderTime: string | null
+  brokerFillId?: number         // the broker row the pending fill was read from; absent for a screenshot row (exactly one of captureId and brokerFillId is set)
   status: VrPendingStatus; createdAt: string
 }
 /** The identity fields are null when absent. */
 export type NewVrPending = Omit<VrPendingRow, 'id' | 'status' | 'createdAt' | 'orderType' | 'orderedShares' | 'orderTime' | 'dupKind' | 'dupOn' | 'dupShares' | 'dupOrderPrice'>
-  & { orderType?: string | null; orderedShares?: number | null; orderTime?: string | null }
+  & { orderType?: string | null; orderedShares?: number | null; orderTime?: string | null; brokerFillId?: number }
   & Partial<Pick<VrPendingRow, 'dupKind' | 'dupOn' | 'dupShares' | 'dupOrderPrice'>>
 /** `orderPrice` absent keeps the stored one (null clears it); `dateRead` absent keeps the stored flag; the mark columns (`dupPrice` and the four others) are all kept when `dupPrice` is absent, else all replaced (an absent one is null). */
 export type VrPendingPatch = Pick<VrPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'>

@@ -97,7 +97,7 @@ describeIf('db integration: the reads of an intake are written in its rows\' tra
     expect(out).toMatchObject({ waiting: 2, dropped: 1 })
     const rows = await repos.ibPendingRepo.listForRun(runId, 'pending')
     const mine = rows.filter((r) => r.captureId !== rows[0]!.captureId || r.shares !== 2)
-    const captureId = rows.find((r) => r.shares === 3)!.captureId
+    const captureId = rows.find((r) => r.shares === 3)!.captureId!
     const reads = await repos.captureReadRepo.listForCaptures([captureId])
     expect(reads.map((r) => [r.position, r.disposition, r.visionCallId])).toEqual([[0, 'row', c.id], [1, 'duplicate', c.id], [2, 'row', c.id]])
     expect(reads[1]).toMatchObject({ pendingId: null, cites: { kind: 'waiting', id: seedId, shares: 2, price: 451_500n, day: '2026-11-03' } })

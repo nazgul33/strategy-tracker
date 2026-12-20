@@ -33,7 +33,7 @@ export interface VrExisting {
   // The entry's own id (a fill's or a waiting row's) and the order identity stored with it; the heuristic passes ignore them.
   id?: number; orderType?: string | null; orderedShares?: number | null; orderTime?: string | null
   // A booked fill's origin: a typed fill ('manual') without an order price cannot tell which rung a screenshot fill is; unset reads as typed.
-  source?: 'manual' | 'capture'
+  source?: 'manual' | 'capture' | 'broker'
 }
 /** What a mark cites: a booked, waiting or rejected entry, another fill of the same screenshot (twin), an entry of another day (near-day) or the fill's own price beyond its order price (impossible). */
 export type VrMarkKind = 'booked' | 'waiting' | 'rejected' | 'twin' | 'near-day' | 'impossible'

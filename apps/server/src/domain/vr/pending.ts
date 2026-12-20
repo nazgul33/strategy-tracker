@@ -44,6 +44,6 @@ export function rejectVrPending(run: VrRunRow, id: number, deps: VrPendingDeps, 
     const row = await loadPending(run, id, deps)
     const read = (await deps.repos.captureReadRepo.forPending('vr', [id])).get(id)
     if (!(await deps.repos.vrPendingRepo.reject(run.id, id, vrRecordOf(read, row, 'rejected', null, keepImage)))) throw new DomainError('vr-not-pending')
-    await dropVrImageIfDone(row.captureId, deps)
+    if (row.captureId !== null) await dropVrImageIfDone(row.captureId, deps)
   })
 }

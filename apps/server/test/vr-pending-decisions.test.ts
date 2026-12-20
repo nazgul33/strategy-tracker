@@ -28,7 +28,7 @@ describe('a VR booking writes the decision of its read', () => {
     await editVrPending(s.run, row!.id, EDIT, s.deps)
     await pressTools(s).pressRows([row!.id], [row!.id])
     expect(s.h.records.decisions).toMatchObject([{ outcome: 'confirmed', final: { shares: 4, price: 451_500n, fee: 32 }, feeOverridden: false }])
-    expect(keptOf(s)).toEqual([[row!.captureId, true]])
+    expect(keptOf(s)).toEqual([[row!.captureId!, true]])
   })
 
   test('a typed fee where none was read is an override', async () => {
@@ -68,7 +68,7 @@ describe('a VR booking writes the decision of its read', () => {
     await expect(pressTools(s).pressRows([row!.id], [row!.id])).rejects.toThrow('decision-down')
     expect(s.h.vr.fills).toEqual([])
     expect((await rowsOf(s)).map((r) => r.id)).toEqual([row!.id])
-    expect(keptOf(s)).toEqual([[row!.captureId, false]])
+    expect(keptOf(s)).toEqual([[row!.captureId!, false]])
   })
 
   test('a row updating a booked fill records its decision in the same replace', async () => {
@@ -78,7 +78,7 @@ describe('a VR booking writes the decision of its read', () => {
     const [row] = await rowsOf(s)
     await pressTools(s).pressRows([row!.id], [row!.id])
     expect(s.h.records.decisions).toMatchObject([{ outcome: 'confirmed', final: { shares: 3, price: 443_900n } }])
-    expect(keptOf(s)).toEqual([[row!.captureId, true]])
+    expect(keptOf(s)).toEqual([[row!.captureId!, true]])
   })
 
   test('a row with no read (from before reads were recorded) is decided and its image kept, with no record', async () => {
@@ -98,7 +98,7 @@ describe('a VR reject writes the decision of its read', () => {
     const [row] = await rowsOf(s)
     await rejectVrPending(s.run, row!.id, s.deps, true)
     expect(s.h.records.decisions).toMatchObject([{ outcome: 'rejected', final: null, feeOverridden: false, captureId: row!.captureId }])
-    expect(keptOf(s)).toEqual([[row!.captureId, true]])
+    expect(keptOf(s)).toEqual([[row!.captureId!, true]])
   })
 
   test('a reject without keepImage drops the image and keeps the decision', async () => {

@@ -104,7 +104,7 @@ export interface VrFillDto {
   orderPrice: string | null;
   fee: number;
   filledOn: string;
-  source: 'manual' | 'capture';
+  source: 'manual' | 'capture' | 'broker';
   createdAt: string;
   beforeCycle: boolean;
   /** Dated in the current cycle but booked before it opened: part of the cycle's opening count, not of its ladder. */

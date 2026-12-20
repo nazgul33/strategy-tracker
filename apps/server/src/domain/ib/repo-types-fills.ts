@@ -4,11 +4,13 @@ import type { NewIbCycle } from './repo-types'
 
 export interface IbFillRow {
   id: number; runId: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate
-  source: 'manual' | 'capture' | 'assumed'; orderKind: string | null
+  source: 'manual' | 'capture' | 'assumed' | 'broker'; orderKind: string | null
   /** The price of the order the fill answers, null when it is not known. */
   orderPrice: bigint | null
   /** Where in its day the fill happened; every fill booked before the column existed is `close`. */
   dayPart: IbDayPlace
+  /** The broker row a source 'broker' fill was booked from; absent or null for any other fill. */
+  brokerFillId?: number | null
   createdAt: string
 }
 /** `dayPart` absent: the fill is at the close. */

@@ -17,6 +17,7 @@ import { ibViewRead } from './pending-view'
 import { canRebook } from './rebook'
 import type { IbClosing, IbPendingRow, IbRunRow } from './repo-types'
 import { IbClosedAfterError, IbCycleEndBlockedError, IbFillAfterEndError, IbRebookEndsNextError } from './write-errors'
+import { captureIdsOf } from '../capture-ids'
 
 /** What the day's own write and its checks need of the request: what the owner accepted on this day, and the days a press that stops here still has to run. */
 interface Ctx { run: IbRunRow; read: WriteRead; day: string; ops: readonly IbDayOp[]; accepted: PressAccept | null; later: readonly string[]; deps: IbPendingDeps }
@@ -138,7 +139,7 @@ export async function ibScreenshotDay(
   const decided: IbPendingRow[] = [...bookings.map((b) => b.row), ...cleared.map((x) => x.row)]
   return {
     booked: write.confirm.length, deleted: write.deleteIds.length, cleared: write.clear.length, applied: 0, settled: 0,
-    captures: [...new Set(decided.map((r) => r.captureId))],
+    captures: captureIdsOf(decided),
   }
 }
 

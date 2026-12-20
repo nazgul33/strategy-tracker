@@ -2,6 +2,7 @@ import { groupKey, groupVersion, isTypedFill, linesOf, shotOrdinals, undatedDayO
 import { entryIdentity, vrEntryOf } from './capture-identity'
 import { pendingViews, type VrPendingDeps, type VrPendingView } from './pending-support'
 import type { VrFillRow, VrPendingRow, VrRepos, VrRunRow } from './repo-types'
+import { captureIdsOf } from '../capture-ids'
 
 export interface VrViewDeps extends VrPendingDeps { repos: VrPendingDeps['repos'] & Pick<VrRepos, 'vrCycleRepo'> }
 
@@ -10,12 +11,12 @@ type Side = 'buy' | 'sell'
 /** `placed`: an undated row put on the one day its screenshot's dated rows carry; false for a row that stayed on its stored day. */
 interface Placed { view: VrPendingView; row: VrPendingRow; day: string; side: Side; placed: boolean }
 
-const leftItem = (p: Placed, ordinal: number, run: VrRunRow, today: string): ViewItem => {
+const leftItem = (p: Placed, ordinal: number | null, run: VrRunRow, today: string): ViewItem => {
   const v = p.view, row = p.row
   const tags: ViewTag[] = []
   if (v.dupOf !== null) tags.push({ t: 'mark', price: v.dupOf.price, kind: v.dupOf.kind, on: v.dupOf.on, shares: v.dupOf.shares, ...(v.dupOf.orderPrice === null ? {} : { orderPrice: v.dupOf.orderPrice }) })
   if (v.edited) tags.push({ t: 'edited' })
-  if (!v.dateRead) tags.push({ t: 'undated', day: p.day, shot: ordinal, placed: p.placed })
+  if (!v.dateRead) tags.push({ t: 'undated', day: p.day, shot: ordinal ?? 0, placed: p.placed })
   return {
     view: {
       key: `L${v.id}`, side: v.side, filledOn: v.filledOn, orderPrice: v.orderPrice, orderType: row.orderType, shares: v.shares, orderedShares: row.orderedShares,
@@ -61,11 +62,11 @@ export async function vrViewGroups(run: VrRunRow, deps: VrViewDeps, days?: reado
     deps.repos.vrPendingRepo.listForRun(run.id, 'pending'), deps.repos.vrFillRepo.listForRun(run.id), deps.repos.vrCycleRepo.latest(run.id),
   ])
   const views = await pendingViews(run.id, rows, deps)
-  const undated = undatedDayOf(views.map((v) => ({ captureId: v.captureId, dated: v.dateRead, day: v.filledOn })))
+  const undated = undatedDayOf(views.flatMap((v) => (v.captureId === null ? [] : [{ captureId: v.captureId, dated: v.dateRead, day: v.filledOn }])))
   const placed = new Map<string, Placed[]>()
   const rowOf = new Map(rows.map((r) => [r.id, r]))
   for (const view of views) {
-    const shotDay = view.dateRead ? null : undated(view.captureId)
+    const shotDay = view.dateRead || view.captureId === null ? null : undated(view.captureId)
     const day = view.dateRead ? view.filledOn : shotDay ?? view.filledOn
     if (days !== undefined && !days.includes(day)) continue
     const key = groupKey(day, view.side)
@@ -79,8 +80,8 @@ export async function vrViewGroups(run: VrRunRow, deps: VrViewDeps, days?: reado
   for (const key of keys) {
     const mine = placed.get(key)!
     const { day, side } = mine[0]!
-    const ordinals = shotOrdinals(mine.map((p) => p.view.captureId))
-    const left = mine.map((p) => leftItem(p, ordinals.get(p.view.captureId)!, run, deps.today))
+    const ordinals = shotOrdinals(captureIdsOf(mine.map((p) => p.view)))
+    const left = mine.map((p) => leftItem(p, p.view.captureId === null ? null : ordinals.get(p.view.captureId)!, run, deps.today))
     const right = fills.filter((f) => f.filledOn === day && f.side === side).map((f) => rightItem(f, run))
     const { lines, why } = linesOf(side, left, right, undefined, (mark, fills, row) => explainsVrMark(mark, fills, row, day))
     const shots = [...ordinals].map(([captureId, ordinal]) => ({ ordinal, captureId, rows: mine.filter((p) => p.view.captureId === captureId).length }))

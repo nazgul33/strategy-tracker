@@ -17,7 +17,7 @@ async function withRun() {
   const seed = async (over: Partial<NewVrPending> = {}, image = true) => {
     const row: NewVrPending = { runId: id, captureId: 7, side: 'buy', shares: 10, price: 451_500n, fee: null, filledOn: '2026-11-09', dateRead: true, dupPrice: null, orderPrice: null, ...over }
     const [pid] = await s.f.repos.vrPendingRepo.insertMany([row])
-    if (image) await s.f.repos.captureImageRepo.insertIgnore({ captureId: row.captureId, mime: 'image/png', bytes: Buffer.from('x'), byteLen: 1 })
+    if (image) await s.f.repos.captureImageRepo.insertIgnore({ captureId: row.captureId!, mime: 'image/png', bytes: Buffer.from('x'), byteLen: 1 })
     return pid!
   }
   return { ...s, id, base, seed }

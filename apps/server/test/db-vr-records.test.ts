@@ -60,7 +60,7 @@ describeIf('db integration: VR reads, decisions and set-aside fills', () => {
     const out = await s.take([fill(s.ticker, { fee: '0.32' }), fill(s.ticker, { shares: 5, price: '44.00' })])
     expect(out).toMatchObject({ waiting: 1, dropped: 1, setAside: 1 })
     const [row] = await s.waiting()
-    const reads = await repos.captureReadRepo.listForCaptures([row!.captureId])
+    const reads = await repos.captureReadRepo.listForCaptures([row!.captureId!])
     expect(reads.map((r) => [r.position, r.disposition, r.pendingStrategy, r.pendingId])).toEqual([[0, 'set-aside', null, null], [1, 'row', 'vr', row!.id]])
     expect(reads[0]).toMatchObject({ setAsideUntil: '2026-11-16', cites: { kind: 'booked', shares: 3, price: 443_900n, day: '2026-11-09', orderPrice: null } })
     expect((await repos.captureReadRepo.listSetAside(s.runId, TODAY)).map((r) => r.id)).toEqual([reads[0]!.id])
@@ -91,7 +91,7 @@ describeIf('db integration: VR reads, decisions and set-aside fills', () => {
     await s.pressRows([a!.id], [a!.id])
     const [readA] = [...(await repos.captureReadRepo.forPending('vr', [a!.id])).values()]
     expect(await s.decisionsOf(readA!.id)).toMatchObject([{ outcome: 'confirmed', finalShares: 4, finalPrice: 443_900n, finalFee: 32, feeOverridden: false, runId: s.runId }])
-    expect((await s.imageOf(a!.captureId))!.keep).toBe(true)
+    expect((await s.imageOf(a!.captureId!))!.keep).toBe(true)
     expect((await s.shownRows()).map((r) => [r.id, r.imageKept, r.edited])).toEqual([[b!.id, true, false]])
     // a decision of another run is refused before anything is written
     await expect(repos.vrPendingRepo.reject(s.runId, b!.id, { decision: { readId: 1, captureId: b!.captureId, runId: s.runId + 999, outcome: 'rejected', final: null, feeOverridden: false }, keepCaptureId: null })).rejects.toThrow('decision of run')
@@ -105,12 +105,12 @@ describeIf('db integration: VR reads, decisions and set-aside fills', () => {
     await rejectVrPending(s.run, row!.id, s.deps, true)
     const read = (await repos.captureReadRepo.forPending('vr', [row!.id])).get(row!.id)!
     expect(await s.decisionsOf(read.id)).toMatchObject([{ outcome: 'rejected', finalShares: null }])
-    expect((await s.imageOf(row!.captureId))!.keep).toBe(true)
+    expect((await s.imageOf(row!.captureId!))!.keep).toBe(true)
     const s2 = await setup()
     await s2.take([fill(s2.ticker)])
     const [row2] = await s2.waiting()
     await rejectVrPending(s2.run, row2!.id, s2.deps)
-    expect(await s2.imageOf(row2!.captureId)).toBeUndefined()
+    expect(await s2.imageOf(row2!.captureId!)).toBeUndefined()
     expect(await s2.decisionsOf((await repos.captureReadRepo.forPending('vr', [row2!.id])).get(row2!.id)!.id)).toHaveLength(1)
   })
 
@@ -125,7 +125,7 @@ describeIf('db integration: VR reads, decisions and set-aside fills', () => {
     expect((await s.decisionsOf(reads.get(a!.id)!.id)).map((d) => d.outcome)).toEqual(['rejected', 'confirmed'])
     expect((await s.decisionsOf(reads.get(b!.id)!.id)).map((d) => d.outcome)).toEqual(['confirmed'])
     expect((await repos.visionDecisionRepo.latestForReads([reads.get(a!.id)!.id])).get(reads.get(a!.id)!.id)).toMatchObject({ outcome: 'confirmed' })
-    expect((await s.imageOf(a!.captureId))!.keep).toBe(true)
+    expect((await s.imageOf(a!.captureId!))!.keep).toBe(true)
   })
 
   test('a row that updates a booked fill records its decision in the press transaction', async () => {
@@ -137,7 +137,7 @@ describeIf('db integration: VR reads, decisions and set-aside fills', () => {
     await s.pressRows([row!.id], [row!.id])
     const read = (await repos.captureReadRepo.forPending('vr', [row!.id])).get(row!.id)!
     expect(await s.decisionsOf(read.id)).toMatchObject([{ outcome: 'confirmed', finalShares: 3 }])
-    expect((await s.imageOf(row!.captureId))!.keep).toBe(true)
+    expect((await s.imageOf(row!.captureId!))!.keep).toBe(true)
   })
 
   test('bring back makes a marked waiting row, links the read and keeps the shown record; a second bring back is refused', async () => {

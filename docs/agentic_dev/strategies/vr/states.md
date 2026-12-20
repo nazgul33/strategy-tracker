@@ -93,6 +93,8 @@ stateDiagram-v2
 ## A waiting screenshot row
 `vr_pending_fills.status` is `pending`, `confirmed` or `rejected` (`VrPendingStatus`). Every change of status is one guarded `UPDATE ... WHERE status = <the status it leaves>`: a confirmed row never changes again, a decided row cannot be decided again (409 `vr-not-pending`) and only a rejected row can be restored (409 `vr-not-rejected` otherwise).
 
+`vr_pending_fills.capture_id` is nullable: a row read from a broker row has no screenshot and carries `broker_fill_id` instead (unique), and the check `vr_pending_fills_one_source` makes exactly one of the two set. Such a row reads back with `brokerFillId` and a null `captureId` (it has no ordinal, no image and no place in a capture list); a screenshot row reads back with no `brokerFillId` key (`withoutNullBrokerFillId`).
+
 ```mermaid
 stateDiagram-v2
   [*] --> pending: screenshot intake (fill not dropped)
@@ -114,7 +116,7 @@ stateDiagram-v2
 | `rejected` | `pending` | restore, the owner's undo of a mistaken reject: refused on a closed run (`run-closed`); its mark is worked out again | `restoreVrPending`, `vrPendingRepo` |
 
 Flags of a waiting row, not states: `dup_price` set (a possible duplicate: the view holds the row back as hand-only, [what a mark cites](capture-marks.md#what-a-mark-cites); the view shows the stored mark or a fresh match against the booked fills, [waiting rows](capture-rows.md#waiting-rows)), `date_read` false (no date in the screenshot: hand-only in the view, booked on its group's day when ticked); a row dated after today is greyed `after-today` in the view and cannot be ticked while its date is after today. An edit sets `date_read` true. A closed run takes no edit, Confirm checked or restore (`run-closed`); reject stays allowed. A rejected row stays an entry of the matcher; a confirmed row is not (its fill is). A restored row waits again, holds the next cycle step again and is shown in the view like any waiting row.
-- Code: `apps/server/src/db/schema-vr.ts` (`vrPendingFills`), `apps/server/src/domain/vr/repo-types.ts` (`VrPendingStatus`), `apps/server/src/db/repos-vr-pending.ts` (`vrPendingRepo`), `apps/server/src/domain/vr/pending.ts` (`rejectVrPending`, `editVrPending`), `apps/server/src/domain/vr/pending-rejected.ts` (`restoreVrPending`)
+- Code: `apps/server/src/db/schema-vr.ts` (`vrPendingFills`), `apps/server/src/domain/vr/repo-types.ts` (`VrPendingStatus`), `apps/server/src/db/repos-vr-pending.ts` (`vrPendingRepo`), `apps/server/src/domain/vr/pending.ts` (`rejectVrPending`, `editVrPending`), `apps/server/src/domain/vr/pending-rejected.ts` (`restoreVrPending`), `apps/server/src/db/pending-broker-key.ts` (`withoutNullBrokerFillId`)
 - Tests: `apps/server/test/vr-pending.test.ts`, `apps/server/test/db-vr-pending.test.ts`
 
 ## A VR screenshot
@@ -167,7 +169,7 @@ stateDiagram-v2
 | Column or type | Values | Meaning |
 | --- | --- | --- |
 | `vr_runs.formula`, `vr_cycles.formula` | `basic`, `skill` | the next-V formula ([next V](method.md#next-v)) |
-| `vr_fills.source` | `manual`, `capture` | typed, or a confirmed screenshot row |
+| `vr_fills.source` | `manual`, `capture`, `broker` | typed, a confirmed screenshot row, or a fill booked from a broker row (`vr_fills.broker_fill_id`, unique) |
 | `vr_fills.side`, `vr_pending_fills.side` | `buy`, `sell` | a VARCHAR typed `'buy' \| 'sell'` |
 | `vr_cash_moves.kind` | `open`, `deposit`, `withdraw`, `adjust` | [cash movements](books.md#cash-movements) |
 | `vr_capture_shown.side` | `buy`, `sell` | the side of the row the screenshot showed |

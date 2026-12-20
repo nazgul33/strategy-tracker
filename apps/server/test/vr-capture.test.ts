@@ -44,7 +44,7 @@ describe('ingestVrCapture: first take-in', () => {
     ])
     expect(new Set(rows.map((r) => r.captureId)).size).toBe(1)
     expect(s.h.captureImages).toHaveLength(1)
-    expect(s.h.captureImages[0]!.captureId).toBe(rows[0]!.captureId)
+    expect(s.h.captureImages[0]!.captureId).toBe(rows[0]!.captureId!)
   })
 
   test('a fill dated after today keeps its date, read as such', async () => {

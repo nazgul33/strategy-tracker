@@ -5,6 +5,7 @@ import { linkReads } from '../domain/capture-reads'
 import { writeRecord } from '../domain/vision-records'
 import type { DecisionRecord, IntakeReads, NewVisionDecision } from '../domain/vision-records-types'
 import { getVisionRecordRepos } from './repos-vision-records'
+import { withoutNullBrokerFillId } from './pending-broker-key'
 import { shownValues } from './repos-vr-shown'
 import { VR_REJECTED_LIMIT, VrPendingChangedError, type NewVrPending, type VrPendingRepo, type VrPendingStatus } from '../domain/vr/repo-types'
 
@@ -27,7 +28,7 @@ export function getVrPendingRepos(db: DbOrTx) {
     const ids: number[] = []
     for (const r of rows) {
       const [res] = await tx.insert(s.vrPendingFills).values({
-        runId: r.runId, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee,
+        runId: r.runId, captureId: r.captureId, brokerFillId: r.brokerFillId ?? null, side: r.side, shares: r.shares, price: r.price, fee: r.fee,
         filledOn: r.filledOn, dateRead: r.dateRead, dupPrice: r.dupPrice, orderPrice: r.orderPrice,
         dupKind: r.dupKind ?? null, dupOn: r.dupOn ?? null, dupShares: r.dupShares ?? null, dupOrderPrice: r.dupOrderPrice ?? null,
         orderType: r.orderType ?? null, orderedShares: r.orderedShares ?? null, orderTime: r.orderTime ?? null,
@@ -39,13 +40,14 @@ export function getVrPendingRepos(db: DbOrTx) {
 
   const vrPendingRepo = {
     async listForRun(runId, status?) {
-      return db.select().from(s.vrPendingFills)
+      const rows = await db.select().from(s.vrPendingFills)
         .where(status === undefined ? eq(s.vrPendingFills.runId, runId) : and(eq(s.vrPendingFills.runId, runId), eq(s.vrPendingFills.status, status)))
         .orderBy(s.vrPendingFills.filledOn, s.vrPendingFills.id)
+      return rows.map(withoutNullBrokerFillId)
     },
     async get(runId, id) {
       const rows = await db.select().from(s.vrPendingFills).where(and(eq(s.vrPendingFills.id, id), eq(s.vrPendingFills.runId, runId)))
-      return rows[0] ?? null
+      return rows[0] === undefined ? null : withoutNullBrokerFillId(rows[0])
     },
     async insertMany(rows) {
       if (rows.length === 0) return []
@@ -124,7 +126,8 @@ export function getVrPendingRepos(db: DbOrTx) {
     },
     async listRejected(runId, sinceDate) {
       const where = and(eq(s.vrPendingFills.runId, runId), eq(s.vrPendingFills.status, 'rejected'), ...(sinceDate === null ? [] : [or(gte(s.vrPendingFills.filledOn, sinceDate), gte(s.vrPendingFills.createdAt, `${sinceDate} 00:00:00`))]))
-      return db.select().from(s.vrPendingFills).where(where).orderBy(desc(s.vrPendingFills.filledOn), desc(s.vrPendingFills.id)).limit(VR_REJECTED_LIMIT)
+      const rows = await db.select().from(s.vrPendingFills).where(where).orderBy(desc(s.vrPendingFills.filledOn), desc(s.vrPendingFills.id)).limit(VR_REJECTED_LIMIT)
+      return rows.map(withoutNullBrokerFillId)
     },
     async countPending(runId) {
       const [r] = await db.select({ n: count() }).from(s.vrPendingFills)

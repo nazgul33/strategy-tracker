@@ -1,4 +1,5 @@
-import { mysqlTable, int, bigint, boolean, varchar, text, mediumtext, date, timestamp, mysqlEnum, index, uniqueIndex, primaryKey } from 'drizzle-orm/mysql-core'
+import { sql } from 'drizzle-orm'
+import { mysqlTable, int, bigint, boolean, varchar, text, mediumtext, date, timestamp, mysqlEnum, index, uniqueIndex, primaryKey, check } from 'drizzle-orm/mysql-core'
 import type { IbSplits } from '@st/strategies/infinite-buying'
 
 export const ibRuns = mysqlTable('ib_runs', {
@@ -80,7 +81,8 @@ export const ibFills = mysqlTable('ib_fills', {
   price: bigint('price', { mode: 'bigint' }).notNull(),
   fee: int('fee').notNull(),
   filledOn: date('filled_on', { mode: 'string' }).notNull(),
-  source: mysqlEnum('source', ['manual', 'capture', 'assumed']).notNull(),
+  source: mysqlEnum('source', ['manual', 'capture', 'assumed', 'broker']).notNull(),
+  brokerFillId: int('broker_fill_id'),
   orderKind: varchar('order_kind', { length: 16 }),
   orderPrice: bigint('order_price', { mode: 'bigint' }),
   dayPart: mysqlEnum('day_part', ['before-close', 'close', 'after-close']).notNull().default('close'),
@@ -89,6 +91,7 @@ export const ibFills = mysqlTable('ib_fills', {
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   runIdx: index('ib_fills_run_idx').on(t.runId),
+  brokerFillUnique: uniqueIndex('ib_fills_broker_fill_unique').on(t.brokerFillId),
 }))
 
 export const ibCorrections = mysqlTable('ib_corrections', {
@@ -136,7 +139,8 @@ export const ibDayLogs = mysqlTable('ib_day_logs', {
 export const ibPendingFills = mysqlTable('ib_pending_fills', {
   id: int('id').primaryKey().autoincrement(),
   runId: int('run_id').notNull(),
-  captureId: int('capture_id').notNull(),
+  captureId: int('capture_id'),
+  brokerFillId: int('broker_fill_id'),
   side: varchar('side', { length: 8 }).$type<'buy' | 'sell'>().notNull(),
   shares: int('shares').notNull(),
   price: bigint('price', { mode: 'bigint' }).notNull(),
@@ -151,6 +155,8 @@ export const ibPendingFills = mysqlTable('ib_pending_fills', {
 }, (t) => ({
   runStatusIdx: index('ib_pending_fills_run_status_idx').on(t.runId, t.status),
   captureIdx: index('ib_pending_fills_capture_idx').on(t.captureId),
+  brokerFillUnique: uniqueIndex('ib_pending_fills_broker_fill_unique').on(t.brokerFillId),
+  oneSource: check('ib_pending_fills_one_source', sql`(capture_id IS NULL) <> (broker_fill_id IS NULL)`),
 }))
 
 // One row says that the owner was told of a kind of event of a run on a day; it is written only when the message was recorded.

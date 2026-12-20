@@ -2,6 +2,7 @@ import type { ISODate } from '@st/core'
 import { matchVrCapture, orderPriceKey, storedFill, vrEntryOf } from './capture-identity'
 import { markOf, type VrExisting, type VrMark, type VrMarkKind } from './capture-match'
 import type { VrFillRow, VrPendingRow, VrRepos } from './repo-types'
+import { captureIdsOf } from '../capture-ids'
 
 type Valued = Pick<VrFillRow, 'side' | 'shares' | 'price' | 'filledOn' | 'orderPrice'>
 
@@ -73,6 +74,7 @@ export function vrShownMarks(
   const marks = new Map<number, VrShownMark | null>()
   for (const r of rows) {
     if (r.dupPrice !== null) { marks.set(r.id, storedMark(r)); continue }
+    if (r.captureId === null) { marks.set(r.id, null); continue }
     const { rows: kept, drops } = matchVrCapture(existingFor(r.captureId), [storedFill(r)], today)
     marks.set(r.id, drops.length > 0 ? markOf(drops[0]!.entry) : kept[0]?.mark ?? null)
   }
@@ -84,7 +86,7 @@ export async function loadShownMarks(
   runId: number, rows: readonly VrPendingRow[], repos: Pick<VrRepos, 'vrFillRepo' | 'vrPendingRepo'>, today: ISODate,
 ): Promise<Map<number, VrShownMark | null>> {
   if (rows.every((r) => r.dupPrice !== null)) return vrShownMarks(rows, [], [], today)
-  const captures = new Set(rows.map((r) => r.captureId))
+  const captures = new Set(captureIdsOf(rows))
   const [booked, confirmed] = await Promise.all([repos.vrFillRepo.listForRun(runId), repos.vrPendingRepo.listForRun(runId, 'confirmed')])
-  return vrShownMarks(rows, booked, confirmed.filter((c) => captures.has(c.captureId)), today)
+  return vrShownMarks(rows, booked, confirmed.filter((c) => c.captureId !== null && captures.has(c.captureId)), today)
 }
