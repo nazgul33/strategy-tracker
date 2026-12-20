@@ -72,7 +72,11 @@ export interface ViewGroup {
 }
 
 export interface ViewAnswer { today: string; groups: ViewGroup[] }
-export interface MrViewAnswer { today: string; runs: { runId: number; name: string; ticker: string; status: string; groups: ViewGroup[] }[] }
+/** `held`: the buckets that hold shares, of how many, and their shares; null when the run's state cannot be read. */
+export interface MrViewRun {
+  runId: number; name: string; ticker: string; status: string; costPpm: number; held: { buckets: number; total: number; shares: number } | null; groups: ViewGroup[]
+}
+export interface MrViewAnswer { today: string; runs: MrViewRun[] }
 /** `apart`: right keys this left item never pairs with (the IB view's rule 4; MR and VR leave it out). */
 export interface ViewItem { view: ViewSide; orderKey: string | null; link: string | null; apart?: readonly string[] }
 

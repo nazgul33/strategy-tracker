@@ -102,7 +102,10 @@ export interface ViewGroupWire {
 /** `GET /api/vr/runs/:id/pending/view`, `GET /api/ib/runs/:id/pending/view`. */
 export interface ViewAnswerWire { today: string; groups: ViewGroupWire[] }
 /** `GET /api/pending/view`. */
-export interface MrViewAnswerWire { today: string; runs: { runId: number; name: string; ticker: string; status: string; groups: ViewGroupWire[] }[] }
+export interface MrViewAnswerWire {
+  today: string;
+  runs: { runId: number; name: string; ticker: string; status: string; costPpm: number; held: { buckets: number; total: number; shares: number } | null; groups: ViewGroupWire[] }[];
+}
 
 export interface TakeTickWire { key: string; bucketIdx?: number | null; bucketIntent?: 'start' | 'add' | null }
 export interface PressGroupWire {

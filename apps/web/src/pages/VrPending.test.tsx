@@ -33,6 +33,7 @@ describe('VrPendingPage', () => {
     expect(headIds()).toEqual(['vrReviewRun-5']);
     expect(byId('vrReviewRunTitle-5')!.textContent).toBe('VR run #5 · TQQQ');
     expect(byId('vrReviewRun-5')!.querySelector('a[href="#/vr/5"]')!.textContent).toBe('TQQQ lump sum');
+    expect(byId('vrPendingHeld-5')!.textContent).toBe('holds 179 sh · Pool $864.46');
     expect(lines()).toEqual(['L31', 'L32']);
     expect(sectionIds()).toEqual(['vrPendingRun-5']);
     const s = section(5)!;

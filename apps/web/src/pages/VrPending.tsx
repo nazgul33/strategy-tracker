@@ -11,6 +11,7 @@ import { usePendingView } from '../components/pending/usePendingView';
 import { VrPendingReview } from '../components/vr/VrPendingPanel';
 import { Button, Card, EmptyNote, ErrorNote, Spinner } from '../components/ui';
 import { errorText } from '../errortext';
+import { centsUsd } from '../format';
 import { useT } from '../i18n';
 
 interface Shown {
@@ -53,6 +54,9 @@ export function VrPendingPage() {
   const head = (r: VrRunSummaryDto) => (
     <>
       {name(r)}
+      <span data-testid={`vrPendingHeld-${r.id}`} className="ml-2">
+        {t('vr.pendingHeld', { shares: r.shares, pool: centsUsd(r.poolCents) })}
+      </span>
       {r.status === 'closed' && <span className="ml-2">{t('pendingRunClosed')}</span>}
     </>
   );
