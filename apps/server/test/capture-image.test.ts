@@ -1,9 +1,9 @@
 import { describe, test, expect, spyOn } from 'bun:test'
-import { emptyState } from '@st/core'
+import { emptyState, MAX_IMAGE_BYTES } from '@st/core'
 import { parseUsd } from '@st/core/money'
 import type { ExtractResult } from '@st/ingest'
 import { ingestCapture, type BookingDeps, type CaptureConflict, type PendingFillRow } from '../src/domain/booking'
-import { MAX_IMAGE_BYTES, storeCaptureImage } from '../src/domain/capture-image'
+import { storeCaptureImage } from '../src/domain/capture-image'
 import { fakeRepos } from './booking-fakes'
 
 const TODAY = '2026-11-06'

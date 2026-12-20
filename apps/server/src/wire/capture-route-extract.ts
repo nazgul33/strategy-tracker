@@ -1,6 +1,5 @@
+import { VISION_TIMEOUT_DETAIL } from '@st/core';
 import { extractFills } from '@st/ingest';
-
-import { VISION_TIMEOUT_DETAIL } from './capture-route-record';
 
 type ExtractArgs = Parameters<typeof extractFills>;
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { t } from '@st/telegram/i18n';
 import { badExtractMessage } from '../src/wire/capture-bad-extract-message';
-import { VISION_TIMEOUT_DETAIL } from '../src/wire/capture-route';
+import { VISION_TIMEOUT_DETAIL } from '@st/core';
 import type { VisionInUse } from '../src/wire/capture-route';
 
 const VISION: VisionInUse = { model: 'qwen2.5-vl', modelSource: 'settings', baseUrl: 'http://lm:1234/v1', baseUrlSource: 'env', keySource: 'none' };

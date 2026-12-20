@@ -1,7 +1,7 @@
+import { VISION_TIMEOUT_DETAIL } from '@st/core';
 import { t } from '@st/telegram/i18n';
 import type { Lang } from '@st/telegram/i18n';
 
-import { VISION_TIMEOUT_DETAIL } from './capture-route';
 import type { BadExtractEvent, VisionInUse } from './capture-route';
 
 // The Telegram reply for a failed screenshot read, one line per part. A read that timed out is one

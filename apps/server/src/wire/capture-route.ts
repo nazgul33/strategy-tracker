@@ -15,12 +15,10 @@ import type { CallRecordRepos, NewVisionCall } from '../domain/vision-records-ty
 import type { CaptureInflight } from './capture-inflight';
 import { checkedImage } from './capture-mask';
 import { extractWithin } from './capture-route-extract';
-import { otherTickerReads, readCall, VISION_TIMEOUT_DETAIL } from './capture-route-record';
+import { otherTickerReads, readCall } from './capture-route-record';
 import { activeCandidates, candidateId, candidateTicker, pinnedCandidate, unreachable } from './capture-route-candidates';
 import type { Candidate } from './capture-route-candidates';
 import type { VisionNow } from './live-settings';
-
-export { VISION_TIMEOUT_DETAIL };
 
 /** Whether the vision URL and model both have a value (the key is optional). */
 export function visionIsSet(v: VisionNow): v is VisionNow & { baseUrl: string; model: string; baseUrlSource: VisionSource; modelSource: VisionSource } {

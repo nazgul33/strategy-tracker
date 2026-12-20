@@ -1,11 +1,10 @@
+import { isCaptureMime, MAX_IMAGE_BYTES } from '@st/core'
+
 import type { RepoSurface } from './booking'
 
-export const MAX_IMAGE_BYTES = 8 * 1024 * 1024
-
-// Image types the vision path accepts; anything else is stored as the default
-// Telegram applies when it sends no mime_type, so the stored value always fits
-// the column and the serving route never echoes an arbitrary header.
-export const ALLOWED_MIMES: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+// A type outside CAPTURE_MIMES is stored as the default Telegram applies when it
+// sends no mime_type, so the stored value always fits the column and the serving
+// route never echoes an arbitrary header.
 const DEFAULT_MIME = 'image/jpeg'
 
 // Stores the screenshot for a capture. A missing screenshot must never block
@@ -19,7 +18,7 @@ export async function storeCaptureImage(
 ): Promise<boolean> {
   const bytes = Buffer.from(image.base64, 'base64')
   if (bytes.length > MAX_IMAGE_BYTES) return false
-  const mime = ALLOWED_MIMES.has(image.mime) ? image.mime : DEFAULT_MIME
+  const mime = isCaptureMime(image.mime) ? image.mime : DEFAULT_MIME
   try {
     await repos.captureImageRepo.insertIgnore({ captureId, mime, bytes, byteLen: bytes.length })
     return true
