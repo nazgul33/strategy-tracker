@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { resendAfterCandles } from '../src/wire/ib-after-candles'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, silence } from './ib-day-fixture'
+import { deferred } from './deferred'
 
 const REPLACES = 'These replace the orders sent earlier today.'
 const settled = <T>(p: Promise<T>) => Promise.race([p.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 30))])
@@ -12,8 +13,7 @@ async function heldPass() {
   const s = await ibDaySetup()
   s.deps.now = () => new Date(`${IB_TODAY}T15:00:00Z`) // 10:00 New York
   const out: string[] = []
-  let release!: () => void
-  const gate = new Promise<void>((r) => { release = r })
+  const { promise: gate, release } = deferred()
   let reached = false
   s.deps.send = async (_chat, text) => {
     reached = true

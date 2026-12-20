@@ -7,11 +7,11 @@ import type { Db } from '../src/db/db-type'
 import { candle } from './price-bar-fixture'
 import { freshBarTicker } from './price-bar-ticker'
 import { recordSplit } from './price-seed'
+import { deferred, never } from './deferred'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 const SPLIT_DAY = '2026-12-15'
-const never = (ms: number) => new Promise<'pending'>((r) => setTimeout(() => r('pending'), ms))
 
 // "Start again" keeps its day (`restarted_on`); a provider's split dated on or before it adjusts none of the ticker's candles
 describeIf('a split recorded after "Start again" (real repos)', () => {
@@ -120,10 +120,8 @@ describeIf('a split recorded after "Start again" (real repos)', () => {
     test('it reads the ticker\'s row with a lock before it touches a candle: a row locked by another transaction makes it wait, and it holds no candle lock meanwhile', async () => {
       const ticker = freshTicker()
       await started(ticker, null)
-      let locked!: () => void
-      const held = new Promise<void>((r) => { locked = r })
-      let commit!: () => void
-      const gate = new Promise<void>((r) => { commit = r })
+      const { promise: held, release: locked } = deferred()
+      const { promise: gate, release: commit } = deferred()
       let candlesFree: string = 'pending'
       const other = db.transaction(async (tx) => {
         await tx.select().from(s.priceBarTickers).where(eq(s.priceBarTickers.ticker, ticker)).for('update')

@@ -7,6 +7,7 @@ import { recalcRunState } from '../src/domain/recompute'
 import { withRunLock } from '../src/domain/run-lock'
 import type { NewOrder } from '../src/domain/repo-types'
 import { makeRepos } from './day-fakes'
+import { deferred, turn } from './deferred'
 
 describe('day pipeline run lock', () => {
   async function setup() {
@@ -28,13 +29,6 @@ describe('day pipeline run lock', () => {
     }
     return { f, runId, deps }
   }
-  // The locks and the fakes are promise chains: a macrotask turn lets every queued step that can run, run.
-  const tick = () => new Promise<void>((r) => setImmediate(r))
-  const deferred = () => {
-    let resolve!: () => void
-    const promise = new Promise<void>((r) => { resolve = r })
-    return { promise, resolve }
-  }
 
   test('morning span waits for a held run lock', async () => {
     const { f, runId, deps } = await setup()
@@ -43,12 +37,12 @@ describe('day pipeline run lock', () => {
     let settled = false
     const morning = runMorningPipeline(deps).finally(() => { settled = true })
     try {
-      await tick()
+      await turn()
       expect(settled).toBe(false)
       expect(f.orders.length).toBe(0)
       expect((await f.repos.bucketRepo.loadState(runId)).ages[1]).toBe(2)
     } finally {
-      gate.resolve()
+      gate.release()
     }
     await holder
     expect(await morning).toBe('sent')
@@ -65,11 +59,11 @@ describe('day pipeline run lock', () => {
     const holder = withRunLock(runId, () => gate.promise)
     let settled = false
     const morning = runMorningPipeline(deps).finally(() => { settled = true })
-    await tick()
+    await turn()
     expect(settled).toBe(false)
     expect(f.orders.length).toBe(0)
     edit(f, runId)
-    gate.resolve()
+    gate.release()
     await holder
     const result = await morning
     return { f, runId, sent, result }
@@ -109,18 +103,18 @@ describe('day pipeline run lock', () => {
     const insertMany = orderRepo.insertMany.bind(orderRepo)
     bucketRepo.loadState = async (id: number) => { log.push('load'); return loadState(id) }
     bucketRepo.saveState = async (id: number, s: RunState) => { log.push('save'); await saveState(id, s) }
-    orderRepo.insertMany = async (rows: NewOrder[]) => { entered.resolve(); await gate.promise; await insertMany(rows) }
+    orderRepo.insertMany = async (rows: NewOrder[]) => { entered.release(); await gate.promise; await insertMany(rows) }
 
     const morning = runMorningPipeline(deps)
     let recalc: Promise<unknown> | undefined
     try {
       await entered.promise
       recalc = recalcRunState(runId, { repos: f.repos, today: '2026-11-06' })
-      await tick()
+      await turn()
       // the morning span holds the lock between its load and its save
       expect(log).toEqual(['load'])
     } finally {
-      gate.resolve()
+      gate.release()
     }
     await Promise.all([morning, recalc])
     expect(log).toEqual(['load', 'save', 'load', 'save'])

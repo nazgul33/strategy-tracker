@@ -8,6 +8,7 @@ import * as afterCandles from '../src/wire/ib-after-candles'
 import { makeDailyChangedHook } from '../src/wire/ib-after-closes'
 import { A_START, A_TICKER, order } from './ib-assumed-fixture'
 import { REACHED, TP_PRICE, TUE, WED, setup } from './ib-after-candles-fixture'
+import { deferred } from './deferred'
 
 // Tuesday's close moves from 31.02 to 31.50: above the main buy's 31.40, so that LOC no longer fills and Wednesday's orders change.
 const ABOVE_MAIN = 315_000n
@@ -145,8 +146,7 @@ describe('the hook runs its steps one at a time', () => {
     const x = await hooked()
     await x.sendMorning()
     await x.close(TUE, ABOVE_MAIN, 318_000n)
-    let release = () => {}
-    const gate = new Promise<void>((r) => { release = r })
+    const { promise: gate, release } = deferred()
     let sends = 0
     x.deps.send = async (chatId, text, extra) => {
       sends++

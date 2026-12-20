@@ -8,6 +8,7 @@ import {
 } from '../src/domain/booking'
 import { withRunLock } from '../src/domain/run-lock'
 import { fakeRepos, serializeState, silentNotifier } from './booking-fakes'
+import { tick } from './deferred'
 
 describe('booking', () => {
   test('(i) double-confirm throws and over-size sell throws', async () => {
@@ -67,7 +68,7 @@ describe('booking', () => {
     f.repos.bucketRepo.loadState = async (rid: number) => {
       inflight++
       maxInflight = Math.max(maxInflight, inflight)
-      await new Promise((r) => setTimeout(r, 1))
+      await tick(1)
       const s = await origLoad(rid)
       inflight--
       return s
@@ -256,7 +257,7 @@ describe('buy bucket selection', () => {
 describe('withRunLock', () => {
   test('serializes by key and survives rejections', async () => {
     const log: string[] = []
-    const slow = (s: string, ms: number) => withRunLock(1, async () => { log.push(s + 's'); await new Promise((r) => setTimeout(r, ms)); log.push(s + 'e') })
+    const slow = (s: string, ms: number) => withRunLock(1, async () => { log.push(s + 's'); await tick(ms); log.push(s + 'e') })
     const a = slow('a', 5)
     const b = withRunLock(1, async () => { throw new Error('boom') })
     const c = slow('c', 1)
@@ -267,7 +268,7 @@ describe('withRunLock', () => {
 
   test('does not serialize across keys', async () => {
     let active = 0, max = 0
-    const j = (id: number) => withRunLock(id, async () => { active++; max = Math.max(max, active); await new Promise((r) => setTimeout(r, 2)); active-- })
+    const j = (id: number) => withRunLock(id, async () => { active++; max = Math.max(max, active); await tick(2); active-- })
     await Promise.all([j(1), j(2)])
     expect(max).toBe(2)
   })

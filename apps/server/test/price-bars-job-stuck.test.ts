@@ -1,6 +1,7 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { priceBarsRunning, lastPriceBarsResult } from '../src/pipeline/price-bars'
 import { NINE_03, setup } from './price-bars-job-fixture'
+import { deferred } from './deferred'
 
 const MINUTES = 60 * 1000
 // the run is awaiting its first request: the repositories are fakes, so a few turns of the event loop are enough
@@ -13,8 +14,8 @@ describe('runPriceBars, a run that never finishes', () => {
   async function stuckRun() {
     const t = await setup({ owner: ['AAA', 'BBB'] })
     t.script.silent.add('AAA')
-    let release!: () => void
-    t.script.gate = new Promise<void>((r) => { release = r })
+    const { promise: gate, release } = deferred()
+    t.script.gate = gate
     const first = t.run()
     await until(() => t.calls.length > 0)
     return { t, first, release }
@@ -62,8 +63,8 @@ describe('runPriceBars, a run that never finishes', () => {
     // when the old request returns it has failed, which a run that went on would report as a ticker without candles
     t.script.answers.set('AAA', 'failed')
     // a third run starts while the old one is still hanging: the flag is its own
-    let release3!: () => void
-    t.script.gate = new Promise<void>((r) => { release3 = r })
+    const { promise: gate3, release: release3 } = deferred()
+    t.script.gate = gate3
     t.clock.now = later(62)
     const calls = t.calls.length
     const third = t.run()
@@ -96,8 +97,8 @@ describe('runPriceBars, a run that never finishes', () => {
   test('an old run that resumes on its last ticker sends no notice either', async () => {
     const t = await setup({ owner: ['AAA'] })
     t.script.silent.add('AAA')
-    let release!: () => void
-    t.script.gate = new Promise<void>((r) => { release = r })
+    const { promise: gate, release } = deferred()
+    t.script.gate = gate
     const first = t.run()
     await until(() => t.calls.length > 0)
     t.script.gate = null

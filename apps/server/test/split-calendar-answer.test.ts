@@ -3,6 +3,7 @@ import { t as text } from '@st/telegram/i18n'
 import { answerRefusal } from '../src/pipeline/split-calendar-refusal'
 import { listed } from './split-calendar-fixture'
 import { setupRefusal } from './split-calendar-refusal-fixture'
+import { deferred, tick } from './deferred'
 
 /** Ten stored entries, the next answer lists two of them: the first read refuses (missing 8) and sends the question. */
 async function refusing() {
@@ -75,14 +76,13 @@ describe('the owner answers a refused split calendar', () => {
   test('a press during a read waits for it, then answers on the state that read left', async () => {
     const t = await refusing()
     t.script.answer = [...t.tickers.map((x) => listed(x, '2026-12-20')), listed('ZZZ', '2027-03-01')] // the next read lists every held split again: it ends the state
-    let open: () => void = () => {}
-    const gate = new Promise<void>((resolve) => { open = resolve })
+    const { promise: gate, release: open } = deferred()
     const fetch = t.splitCalendar.fetch
     t.splitCalendar.fetch = async (from) => { await gate; return fetch(from) }
     const order: string[] = []
     const read = t.quiet(() => t.run()).then((r) => { order.push('read'); return r.out })
     const press = answerRefusal(t.deps, t.opened.token, 'keep').then((r) => { order.push('press'); return r })
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    await tick(10)
     expect(order).toEqual([])
     expect(t.state()).toMatchObject({ token: t.opened.token, answer: null })
     open()

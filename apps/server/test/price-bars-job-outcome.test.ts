@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { loginAs, makeDeps, makeFakes } from './http-fakes'
 import { NINE_03, setup } from './price-bars-job-fixture'
+import { deferred } from './deferred'
 
 const MINUTES = 60 * 1000
 const until = async (done: () => boolean) => { for (let i = 0; i < 100 && !done(); i++) await Promise.resolve() }
@@ -67,8 +68,8 @@ describe('runPriceBars, the stored outcome', () => {
 
   test('a run taken over while its ticker hangs records no outcome for that ticker when it resumes', async () => {
     const t = await setup({ owner: ['AAA'] })
-    let release!: () => void
-    t.script.gate = new Promise<void>((r) => { release = r })
+    const { promise: gate, release } = deferred()
+    t.script.gate = gate
     const first = t.run()
     await until(() => t.calls.length > 0)
     t.script.gate = null
