@@ -1,9 +1,10 @@
 import { DomainError, isIsoDate, type ISODate } from '@st/core'
-import { centsFromUsd, feeCents, parseUsd } from '@st/core/money'
+import { feeCents } from '@st/core/money'
 import { vrBooks, type VrCashKind, type VrCashMove, type VrFill, type VrSplit } from '@st/strategies/value-rebalancing'
 import type { SplitHoldRepos } from '../run-split-hold'
 import { withRunLock } from '../run-lock'
 import { vrSplitGate } from '../split-gate'
+import { MIN_DATE, parseFeeCents, parseFilledOn, parseSideSharesPrice } from '../fill-fields'
 import { isInt32 } from '../int32'
 import type { VrCashMoveRow, VrCashPatch, VrFillPatch, VrRepos, VrRunRow } from './repo-types'
 import { requireOpenVrRunNow, VrNotFoundError } from './closed'
@@ -24,36 +25,15 @@ export interface VrBookingDeps extends VrCheckDeps {
 }
 
 const MAX_NOTE = 255
-const MIN_DATE = '1970-01-01'
 const CASH_KINDS: readonly VrCashKind[] = ['open', 'deposit', 'withdraw', 'adjust']
 
-function usd(v: unknown, code: string): bigint {
-  if (typeof v !== 'string') throw new DomainError(code)
-  try {
-    return parseUsd(v)
-  } catch {
-    throw new DomainError(code)
-  }
-}
-
 export function parseVrFillBody(body: any, costPpm: number): VrFillPatch {
-  const side = body?.side
-  if (side !== 'buy' && side !== 'sell') throw new DomainError('invalid-side')
-  const shares = body?.shares
-  if (!isInt32(shares) || shares <= 0) throw new DomainError('invalid-shares')
-  const price = usd(body?.price, 'invalid-price')
-  if (price <= 0n || price > BigInt(Number.MAX_SAFE_INTEGER)) throw new DomainError('invalid-price')
-  let fee: number
-  if (body?.fee === undefined || body.fee === null) fee = feeCents(price, shares, costPpm)
-  else {
-    const v = usd(body.fee, 'invalid-fee')
-    if (v < 0n) throw new DomainError('invalid-fee')
-    fee = centsFromUsd(v)
-  }
+  const { side, shares, price } = parseSideSharesPrice(body)
+  const fee = body?.fee === undefined || body.fee === null ? feeCents(price, shares, costPpm) : parseFeeCents(body.fee)
   if (!isInt32(fee)) throw new DomainError('invalid-fee')
-  if (!isIsoDate(body?.filledOn) || body.filledOn < MIN_DATE) throw new DomainError('invalid-date')
+  const filledOn = parseFilledOn(body)
   const orderPrice = parseOrderPriceField(body?.orderPrice)
-  return { side, shares, price, fee, filledOn: body.filledOn, ...(orderPrice === undefined ? {} : { orderPrice }) }
+  return { side, shares, price, fee, filledOn, ...(orderPrice === undefined ? {} : { orderPrice }) }
 }
 
 const engineFills = (rows: readonly VrFillPatch[]): VrFill[] => rows.map((f) => ({ side: f.side, shares: f.shares, price: f.price, feeCents: f.fee, filledOn: f.filledOn }))

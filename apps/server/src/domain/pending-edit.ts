@@ -1,39 +1,16 @@
-import { DomainError, isIsoDate, parseUsd } from '@st/core'
-import { centsFromUsd } from '@st/core/money'
+import { DomainError } from '@st/core'
 import type { BookingDeps } from './booking'
-import { isInt32 } from './int32'
+import { parseFeeCents, parseFilledOn, parseSideSharesPrice } from './fill-fields'
 import type { PendingEdit, PendingRepo } from './repo-types'
 import { requireOpenRun } from './require-run'
 import { withRunLock } from './run-lock'
 
-const MIN_DATE = '1970-01-01'
-
-function usd(v: unknown, code: string): bigint {
-  if (typeof v !== 'string') throw new DomainError(code)
-  try {
-    return parseUsd(v)
-  } catch {
-    throw new DomainError(code)
-  }
-}
-
 /** The format checks of a manual fill: `price` and `fee` are dollar strings; a fee that is absent, null or `''` is null (the automatic fee at booking). */
 export function parsePendingEdit(body: any): PendingEdit {
-  const side = body?.side
-  if (side !== 'buy' && side !== 'sell') throw new DomainError('invalid-side')
-  const shares = body?.shares
-  if (!isInt32(shares) || shares <= 0) throw new DomainError('invalid-shares')
-  const price = usd(body?.price, 'invalid-price')
-  if (price <= 0n || price > BigInt(Number.MAX_SAFE_INTEGER)) throw new DomainError('invalid-price')
-  let fee: number | null = null
-  if (!(body?.fee === undefined || body.fee === null || body.fee === '')) {
-    const v = usd(body.fee, 'invalid-fee')
-    if (v < 0n) throw new DomainError('invalid-fee')
-    fee = centsFromUsd(v)
-    if (!isInt32(fee)) throw new DomainError('invalid-fee')
-  }
-  if (!isIsoDate(body?.filledOn) || body.filledOn < MIN_DATE) throw new DomainError('invalid-date')
-  return { side, shares, price, fee, filledOn: body.filledOn }
+  const { side, shares, price } = parseSideSharesPrice(body)
+  const fee = body?.fee === undefined || body.fee === null || body.fee === '' ? null : parseFeeCents(body.fee)
+  const filledOn = parseFilledOn(body)
+  return { side, shares, price, fee, filledOn }
 }
 
 /** The booking deps with the row lookup the surface leaves out. */

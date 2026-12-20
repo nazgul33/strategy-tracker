@@ -173,8 +173,10 @@ describe('editIbPending', () => {
     ['invalid-side', { side: 'hold' }], ['invalid-side', { side: undefined }],
     ['invalid-shares', { shares: 0 }], ['invalid-shares', { shares: 1.5 }], ['invalid-shares', { shares: '3' }], ['invalid-shares', { shares: 2_147_483_648 }],
     ['invalid-price', { price: '0' }], ['invalid-price', { price: 'abc' }], ['invalid-price', { price: '1.23456' }], ['invalid-price', { price: 36.2 }],
+    ['invalid-price', { price: '900719925474.0992' }],
     ['invalid-fee', { fee: '-1' }], ['invalid-fee', { fee: 'x' }], ['invalid-fee', { fee: 1 }], ['invalid-fee', { fee: '21474836.48' }],
     ['invalid-date', { filledOn: '2026/12/01' }], ['invalid-date', { filledOn: '2026-13-45' }], ['invalid-date', { filledOn: undefined }],
+    ['invalid-date', { filledOn: '1969-12-31' }],
   ]
   for (const [c, patch] of bad) {
     test(`${c} for ${JSON.stringify(patch)}`, async () => {

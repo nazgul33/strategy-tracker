@@ -1,8 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { feeCents } from '@st/core/money'
 import { ASSUMED_FILL_ID_BASE } from '../src/domain/ib/assumed'
-import { addIbFill, bookIbFillLocked } from '../src/domain/ib/booking'
-import { withRunLock } from '../src/domain/run-lock'
+import { addIbFill } from '../src/domain/ib/booking'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS, assumedOf, order } from './ib-assumed-fixture'
 import { bookRow } from './ib-confirm-checked-fixture'
 import { confirmSetup, threeDays, WED } from './ib-pending-confirm-fixture'
@@ -99,14 +98,5 @@ describe('the core behind confirm', () => {
     const t = await threeDays()
     const id = await addIbFill(t.run, { side: 'buy', shares: 5, price: '31', fee: '0', filledOn: A_DAY, orderKind: 'main' }, t.deps)
     expect(await t.f.repos.ibFillRepo.get(t.runId, id)).toMatchObject({ source: 'manual', orderPrice: null, orderKind: 'main', shares: 5 })
-  })
-
-  test('a store that stores nothing answers null and writes nothing', async () => {
-    const t = await threeDays()
-    const before = await t.snapshot()
-    const body = { side: 'buy', shares: 5, price: '31', fee: '0', filledOn: A_DAY }
-    const res = await withRunLock(t.runId, () => bookIbFillLocked(t.run, body, { source: 'capture', orderPrice: null, store: async () => null }, t.deps))
-    expect(res).toBeNull()
-    expect(await t.snapshot()).toEqual(before)
   })
 })

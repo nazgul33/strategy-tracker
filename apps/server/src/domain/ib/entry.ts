@@ -1,5 +1,4 @@
 import { DomainError, type ISODate } from '@st/core'
-import { parseUsd } from '@st/core/money'
 import { ibReplay, type IbCorrection, type IbFill, type IbMorning } from '@st/strategies/infinite-buying'
 import { ASSUMED_FILL_ID_BASE, assumption, isSettled } from './assumed'
 import { bookFault } from './assumed-fit'
@@ -28,15 +27,6 @@ export const wouldBeFills = (fills: readonly NewIbFill[]): IbFillRow[] =>
 /** Every stored fill's id is below this; the ids of would-be, pre-booked (`PRE_BOOK_ID_BASE`) and assumed fills are not. */
 export const STORED_ID_LIMIT = ASSUMED_FILL_ID_BASE - 1_000_000
 export const MAX_NOTE = 255
-
-export function usd(v: unknown, code: string): bigint {
-  if (typeof v !== 'string') throw new DomainError(code)
-  try {
-    return parseUsd(v)
-  } catch {
-    throw new DomainError(code)
-  }
-}
 
 /**
  * Decision 14, pure (no cycle is opened): the latest cycle has ended when the replay to the order day finds it ended on a morning that does
