@@ -8,6 +8,7 @@ import { createApp, type HttpDeps } from '../apps/server/src/http/app'
 import { makeCaptureRouting } from '../apps/server/src/wire/capture-route'
 import { makeLiveSettings } from '../apps/server/src/wire/live-settings'
 import { parseEnv, todayEt } from '../apps/server/src/wire/deps'
+import { shownRows } from '../apps/server/test/ib-view-rows'
 import { dayHelpers, DEMO_PASSWORD, DEMO_SECRET, storyDays } from './demo-pending-kit'
 import { imageHash, sampleAnswers, startFakeVision, STORY_TICKER, type VisionAnswer } from './demo-pending-vision'
 import { readExpected, TRADE_IMAGES_DIR } from './vision-samples-table'
@@ -58,7 +59,8 @@ describeIf('the IB sample with an account bar through the masking capture route'
     expect(events.map((e) => e.type)).toEqual(['ib-outcome'])
     expect(events[0].outcome.waiting).toBe(answer.fills.length)
 
-    const rows = (await (await app.request(`/api/ib/runs/${id}/pending`, { headers: auth })).json()) as any[]
+    const view = (await (await app.request(`/api/ib/runs/${id}/pending/view`, { headers: auth })).json()) as { groups: any[] }
+    const rows = shownRows(view.groups)
     expect(rows.length).toBe(answer.fills.length)
     expect(rows.every((r) => r.hasImage === true)).toBe(true)
 

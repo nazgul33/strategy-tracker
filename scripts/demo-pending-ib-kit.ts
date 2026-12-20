@@ -5,6 +5,7 @@
  */
 import { prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { etTime } from '../apps/server/src/domain/ny-time'
+import { shownRows } from '../apps/server/test/ib-view-rows'
 import { check, upload, storyImage, type Demo, type WireGroup } from './demo-pending-kit'
 import { find, openStory, price, prices, TICK, usdS, type Prices, type Shared, type Story, type Wire } from './demo-seed-kit'
 import type { VisionFill } from './e2e-ctx'
@@ -60,9 +61,10 @@ export async function shot(d: Demo, runId: number, name: string, fills: VisionFi
   return outcome
 }
 
-/** The waiting rows of a run (`GET /api/ib/runs/:id/pending`). */
+/** The waiting rows of a run as its view shows them (`GET /api/ib/runs/:id/pending/view`), read back by `shownRows`. */
 export async function waitingRows(d: Demo, runId: number): Promise<any[]> {
-  return (await d.req('GET', `/ib/runs/${runId}/pending`)).json() as Promise<any[]>
+  const view: any = await (await d.req('GET', `/ib/runs/${runId}/pending/view`)).json()
+  return shownRows(view.groups)
 }
 
 export interface Ticks { take?: string[]; delete?: string[]; settle?: number[] | null }
@@ -79,9 +81,9 @@ export async function press(d: Demo, runId: number, groups: ReturnType<typeof pr
   return res.json()
 }
 
-/** What a press must leave alone: the run's fills, its waiting rows' statuses and the settle marks, as text. */
+/** What a press must leave alone: the run's fills, which rows still wait (with their shares and prices) and the settle marks, as text. */
 export async function stateOf(d: Demo, runId: number): Promise<string> {
   const [fills, rows] = await Promise.all([d.req('GET', `/ib/runs/${runId}/fills`).then((r) => r.json()), waitingRows(d, runId)])
   const [marks] = (await d.db.$client.query('SELECT trade_date, how FROM ib_settled_days WHERE run_id = ? ORDER BY trade_date', [runId])) as unknown as [unknown[]]
-  return JSON.stringify({ fills, rows: rows.map((r) => [r.id, r.status, r.shares, r.price]), marks })
+  return JSON.stringify({ fills, rows: rows.map((r) => [r.id, r.shares, r.price]), marks })
 }

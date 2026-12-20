@@ -5,12 +5,14 @@ import { ibPendingView } from '../src/domain/ib/pending-view'
 import type { IbRunRow } from '../src/domain/ib/repo-types'
 import type { ViewGroup, ViewSide, ViewTag } from '../src/domain/pending-view'
 
-/** A waiting row as the IB view shows its left side. `price` and `orderPrice` are bigints in-process and the wire's decimal strings when a script passes wire groups. */
+type ShownOrder = Omit<NonNullable<IbPendingView['order']>, 'price' | 'fillPrice'> & { price: bigint | string | null; fillPrice: bigint | string | null }
+
+/** A waiting row as the IB view shows its left side. `price`, `orderPrice`, `dupPrice` and the prices inside `order` are bigints in-process and the wire's decimal strings when a script passes wire groups. */
 export interface ShownRow {
   id: number; day: string /* the group's day */; side: 'buy' | 'sell'; shares: number; price: bigint | string; fee: number | null
   filledOn: string /* stored */; orderPrice: bigint | string | null; captureId: number | null; hasImage: boolean; imageKept: boolean; edited: boolean
   dateRead: boolean /* no `undated` tag */; label: string | null; planShares: number | null /* `ib-label` */; bookKind: string | null /* `books-as` */
-  orderKind: string | null /* `saved-kind` */; order: IbPendingView['order'] /* `ib-order` without `t` */; dupPrice: bigint | null /* `mark`'s price */
+  orderKind: string | null /* `saved-kind` */; order: ShownOrder | null /* `ib-order` without `t` */; dupPrice: bigint | string | null /* `mark`'s price */
   grownFrom: number | null /* `grown` */; disabled: ViewSide['disabled']; handOnly: ViewSide['handOnly']
 }
 

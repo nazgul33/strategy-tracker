@@ -107,7 +107,7 @@ async function fiveRows(k: IbKit, ledger: Ledger): Promise<void> {
   const rowOf = (orderPrice: string | null, day = P(2)) => rows.find((r) => r.filledOn === day && r.orderPrice === orderPrice)
   const [rMain, rAverage, rLadder, rOther, rNone] = [rowOf(main.price), rowOf(average.price), rowOf(ladder.price), rowOf(usd('31.07').toString()), rowOf(null, noOrdersDay)]
   const capture = rows[0]?.captureId as number
-  c.ok(rows.length === 5 && rows.every((r) => r.captureId === capture && r.dupPrice === null && r.hasImage === true && r.dateRead === true && r.dateAfterToday === false),
+  c.ok(rows.length === 5 && rows.every((r) => r.captureId === capture && r.dupPrice === null && r.hasImage === true && r.dateRead === true && r.disabled !== 'after-today'),
     `GET /pending lists 5 rows of one screenshot, none marked as a duplicate: ${JSON.stringify(rows.map((r) => [r.id, r.label]))}`)
   c.ok(rMain.label === 'as-expected' && rMain.order.kind === 'main' && rMain.order.outcome === 'filled' && rAverage.label === 'as-expected' && rAverage.order.kind === 'average' && rAverage.order.outcome === 'filled',
     'the fills of the main row and the average row are as expected, each naming its order')

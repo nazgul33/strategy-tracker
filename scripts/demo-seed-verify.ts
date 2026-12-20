@@ -1,6 +1,7 @@
 /** The checks of the demo seed, through the in-process HTTP app on the seed's clock, and the table it prints. */
 import { createApp } from '../apps/server/src/http/app'
 import { t } from '../packages/telegram/src/i18n'
+import { shownRows } from '../apps/server/test/ib-view-rows'
 import { check, centsS, find, money, price, type Made, type Shared } from './demo-seed-kit'
 import { verifyScreenshots } from './demo-seed-capture'
 import { ibRunLog } from './ib-run-log'
@@ -132,9 +133,9 @@ export async function describe(s: Shared, made: Made[], app: ReturnType<typeof c
     if (d.plan.orders.length > 4) console.log(`      ... ${d.plan.orders.length - 4} more orders`)
     if (d.waitingCount > 0) {
       console.log(`    screenshot rows waiting: ${d.waitingCount}`)
-      for (const r of await get(`/ib/runs/${m.id}/pending`)) {
+      for (const r of shownRows((await get(`/ib/runs/${m.id}/pending/view`)).groups)) {
         const order = r.order === null ? 'no order' : `${r.order.kind} order`
-        console.log(`      ${r.label.padEnd(14)} ${r.filledOn}${r.dateRead ? '' : ' (no date read)'} ${r.side} ${r.shares} sh @ ${money(r.price)}; ${order}${r.dupPrice === null ? '' : `; possible duplicate of ${money(r.dupPrice)}`}`)
+        console.log(`      ${(r.label ?? '').padEnd(14)} ${r.filledOn}${r.dateRead ? '' : ' (no date read)'} ${r.side} ${r.shares} sh @ ${money(r.price)}; ${order}${r.dupPrice === null ? '' : `; possible duplicate of ${money(r.dupPrice)}`}`)
       }
     }
     for (const a of d.plan.assumedDays) {
