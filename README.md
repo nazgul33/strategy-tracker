@@ -811,22 +811,25 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
 - **Entries and the advance message.** Every row of the list is stored, tracked ticker or not. For a
   ticker you track (a ticker of an active or paused run, or on your list of extra tickers) you get one
   message when its entry appears: "Split calendar: TQQQ 2-for-1 on 2026-12-15. Runs on this ticker:
-  #3 My run. On 2026-12-15 #3 My run will be held until you answer the split question." (or "No run
-  is on this ticker."; a ratio the app cannot read is shown as the list's own text: "Split calendar: X
-  lists a split on 2026-12-15 whose ratio could not be read ("2 : 15.5x").", with the same last
-  sentence). The last sentence names the mean-reversion and Value Rebalancing runs on the ticker that
-  were created before the entry's day, the runs the split will hold; with no such run it is left out.
+  #3 My run. On 2026-12-15 #3 My run will be held until you answer the split question." (with no
+  active or paused run on the ticker, the second sentence reads "No active or paused run trades it.";
+  a ratio the app cannot read is shown as the list's own text: "Split calendar: X lists a split on
+  2026-12-15 whose ratio could not be read ("2 : 15.5x").", with the same last sentence). The last
+  sentence names the mean-reversion and Value Rebalancing runs on the ticker that were created before
+  the entry's day, the runs the split will hold; with no such run it is left out.
   The ratio is new shares for old ones, as the provider writes it: `1 : 4` is "1-for-4", one new share
   for four old ones. Percent entries are read as a stock dividend (`5%` is 21-for-20). When an entry that
   was announced is no longer on the list, one message says so ("Split calendar: the split of X listed for
-  2026-12-15 is no longer on the list."); when an active Infinite Buying run is on the ticker the
-  message adds "If a run's orders waited for this split today, send them again from the run's page."
-  (an entry that turns gone on a morning it blocked a run unblocks the run, and nothing sends the orders by
-  themselves then). An entry that comes back on the list after it was gone is announced again, and told
-  gone again if it goes again. A split the calendar lists for a ticker that has no run and is
-  not on your list is stored and never told. Mean-reversion and Value Rebalancing runs on the ticker
-  are held for the split from its day until you answer it (see "A mean-reversion or Value Rebalancing
-  run on a split" below): the message names their runs, as the split announcement does.
+  2026-12-15 is no longer on the list."). An entry that turns gone on a morning it blocked an Infinite
+  Buying run unblocks the run: the read sends the orders that had not gone out yet that day by itself,
+  as their own message before the gone message, and the gone message then ends with "The orders of #3
+  My run that had not gone out yet today were sent." (only the first gone entry of a ticker in one read
+  carries it, and the 20:15 read, after the close, sends no orders). An entry that comes back on the
+  list after it was gone is announced again, and told gone again if it goes again. A split the
+  calendar lists for a ticker that has no run and is not on your list is stored and never told.
+  Mean-reversion and Value Rebalancing runs on the ticker are held for the split from its day until
+  you answer it (see "A mean-reversion or Value Rebalancing run on a split" below): the message names
+  their runs, as the split announcement does.
 - **Needs your decision.** The Settings page has a list of what only you can decide, above the table of
   price candles (not shown while it is empty). Nothing is stored for the list itself: it is worked out
   every time the page asks, and every item has a Telegram message that tells you to come here (the text
@@ -955,9 +958,9 @@ decision" (or the run's page, for an Infinite Buying run); the app has no link t
 
 - A split appears on the calendar for a ticker you track: "Split calendar: X 5-for-4 on 2026-12-15.
   Runs on this ticker: #3 My run. On 2026-12-15 #3 My run will be held until you answer the split
-  question." Once per entry; again as "Split calendar: the split of X listed for
-  2026-12-15 is no longer on the list." if it is gone (with the sentence about sending a run's orders
-  again when an active Infinite Buying run is on the ticker).
+  question." Once per entry; again as "Split calendar: the split of X listed for 2026-12-15 is no
+  longer on the list." if it is gone (ending with "The orders of #3 My run that had not gone out yet
+  today were sent." when that read sent the orders of Infinite Buying runs on the ticker).
 - A stop that nothing explains: "Price candles for X are not being stored: the provider's prices changed
   and neither a reported split nor the split calendar explains it. Decide on the Settings page ("Needs
   your decision")." Once per stop; the daily message repeats it every day while it lasts.
