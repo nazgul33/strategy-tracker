@@ -9,4 +9,5 @@ A platform is a broker the owner trades at. Meritz has an Open API that the app 
 | File | Covers | Main code |
 | --- | --- | --- |
 | [interface-and-registry.md](interface-and-registry.md) | The platform types, the error type, the registry with mPOP and Meritz's settings, the number readers and the secret masking. | `packages/brokers/src/` |
+| [meritz.md](meritz.md) | The Meritz client: the token, requests, pacing, errors, paging and masking. | `packages/brokers/src/meritz/` |
 | [design-record.md](design-record.md) | The specs and plans behind this folder. | none |

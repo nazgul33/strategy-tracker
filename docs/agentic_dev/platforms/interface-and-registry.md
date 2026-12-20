@@ -38,6 +38,6 @@ A `PlatformSession` is bound to one account and offers `check` (the login and ac
 - Tests: `packages/brokers/test/numbers.test.ts`
 
 ## Secrets are masked in any text that leaves
-`maskSecrets` takes a text and the secrets that may be in it. Empty, null and undefined secrets are skipped; a secret of more than 8 characters goes through `maskKey` (its first and last 4 characters stay, so `ABCDEFGHIJKLMNOP` shows as `ABCD....MNOP`), a shorter one is replaced whole by `....`.
+`maskSecrets` takes a text and the secrets that may be in it. It masks the longest secret first, so a short secret inside a long one cannot fragment it. Empty, null and undefined secrets are skipped; a secret of more than 8 characters goes through `maskKey` (its first and last 4 characters stay, so `ABCDEFGHIJKLMNOP` shows as `ABCD....MNOP`), a shorter one is replaced whole by `....`.
 - Code: `packages/brokers/src/mask.ts` (`maskSecrets`), `packages/ingest/src/mask-key.ts` (`maskKey`)
 - Tests: `packages/brokers/test/mask.test.ts`
