@@ -136,7 +136,6 @@ export function IbPendingReview({ runId, detail, refreshKey, disabled, onBusyCha
       )}
       <PendingReview
         runs={[{ runId, groups: data.groups }]}
-        today={data.today}
         adapter={adapter}
         reread={read}
         reading={acted || disabled || failure !== null}

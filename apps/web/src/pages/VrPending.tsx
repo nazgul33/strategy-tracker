@@ -13,7 +13,6 @@ import { errorText } from '../errortext';
 import { useT } from '../i18n';
 
 interface Shown {
-  today: string;
   runs: (VrRunSummaryDto & { groups: ViewGroupWire[] })[];
 }
 
@@ -30,7 +29,7 @@ export function VrPendingPage() {
       // Runs by id: the order the view shows them in and the press writes them in.
       const runs = all.filter((r) => seen.current.has(r.id)).sort((a, b) => a.id - b.id);
       const views = await Promise.all(runs.map((r) => vrApi.pendingView(r.id)));
-      return { today: views[0]?.today ?? '', runs: runs.map((r, i) => ({ ...r, groups: views[i]!.groups })) };
+      return { runs: runs.map((r, i) => ({ ...r, groups: views[i]!.groups })) };
     },
     [],
     refresh,
@@ -75,7 +74,6 @@ export function VrPendingPage() {
           ) : (
             <VrPendingReview
               runs={data.runs.map((r) => ({ runId: r.id, ticker: r.ticker, costPpm: r.costPpm, closed: r.status === 'closed', groups: r.groups, head: head(r), name: name(r) }))}
-              today={data.today}
               error={error}
               read={read}
               reading={reading}

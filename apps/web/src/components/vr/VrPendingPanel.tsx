@@ -37,7 +37,6 @@ export interface VrPendingReviewRun {
 
 export interface VrPendingReviewProps {
   runs: VrPendingReviewRun[];
-  today: string;
   /** What the last read of the view threw; the groups on screen are then the last ones read, and nothing can be ticked or pressed. */
   error: unknown;
   read: () => Promise<void>;
@@ -50,7 +49,7 @@ export interface VrPendingReviewProps {
   onBusyChange?: (busy: boolean) => void;
 }
 
-export function VrPendingReview({ runs, today, error, read, reading, reads, onChanged, onBusyChange }: VrPendingReviewProps) {
+export function VrPendingReview({ runs, error, read, reading, reads, onChanged, onBusyChange }: VrPendingReviewProps) {
   const t = useT();
   const [editing, setEditing] = useState<VrReviewRow | null>(null);
   // A press of the view runs, its re-reads included: the lists rest, as the view rests while one of their rows is acted on.
@@ -91,7 +90,6 @@ export function VrPendingReview({ runs, today, error, read, reading, reads, onCh
       <PendingReview
         // A run with nothing waiting has no head in the view; its lists stay below.
         runs={runs.filter((run) => run.groups.length > 0).map(({ runId, head, groups }) => (head === undefined ? { runId, groups } : { runId, head, groups }))}
-        today={today}
         adapter={adapter}
         reread={read}
         reading={acted || failed}
@@ -159,7 +157,6 @@ export function VrPendingPanel({
     return (
       <VrPendingReview
         runs={[{ runId, ticker, costPpm, closed, groups: data.groups }]}
-        today={data.today}
         error={error}
         read={read}
         reading={reading}

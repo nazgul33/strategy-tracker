@@ -108,7 +108,6 @@ export function MrPendingReview({ runId, costPpm, refreshKey, onChanged = () => 
       )}
       <PendingReview
         runs={data.runs.map((run) => (runId === undefined ? { runId: run.runId, head: head(run), groups: run.groups } : { runId: run.runId, groups: run.groups }))}
-        today={data.today}
         adapter={adapter}
         reread={read}
         reading={acted || failure !== null}

@@ -37,7 +37,6 @@ export interface PendingReviewRun {
 export interface PendingReviewProps {
   runs: PendingReviewRun[];
   /** The view's day, as its answer gives it. */
-  today: string;
   /** One adapter for every run shown. */
   adapter: ReviewAdapter;
   /** Reads the view again. It resolves once the page holds the answer and does not reject: a failed read is the page's to show. */
