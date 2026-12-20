@@ -1,4 +1,4 @@
-import { MERITZ_INFO } from './meritz/info'
+import { meritzPlatform } from './meritz/session'
 import type { Platform, PlatformId, PlatformInfo } from './types'
 
 export const MPOP_INFO: PlatformInfo = {
@@ -37,5 +37,5 @@ export function makeRegistry(platforms: readonly Platform[]): Registry {
 }
 
 export function defaultRegistry(): Registry {
-  return makeRegistry([{ info: MERITZ_INFO }, mpopPlatform])
+  return makeRegistry([meritzPlatform, mpopPlatform])
 }

@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 import { makeMeritzClient } from '../src/meritz/client'
+import { makeMasker } from '../src/meritz/http'
 import { ACCOUNT, fakeDeps, fixture, meritzFetch, type MeritzRoute } from './meritz-fetch'
 
 const TOKEN: MeritzRoute = { match: '/oauth2/token', body: fixture('token') }
@@ -105,6 +106,16 @@ test('error details and log lines are masked', async () => {
   }
   expect(err.message).toContain('IGW50004')
   expect(deps.lines.at(-1)).toContain('debug')
+})
+
+test('the account number is replaced whole by **** and its last 4 digits, the other secrets by maskSecrets', () => {
+  const account = { ...ACCOUNT, accountNumber: '9988776655' }
+  const mask = makeMasker(account, () => 'TOKEN-AAAAAAAA-0001')
+  const out = mask('acct 9988776655 key APPKEY-1234567890 token TOKEN-AAAAAAAA-0001 again 9988776655')
+  expect(out).toBe('acct ****6655 key APPK....7890 token TOKE....0001 again ****6655')
+  expect(out).not.toContain('998877')
+  expect(makeMasker({ ...ACCOUNT, accountNumber: '' }, () => null)('nothing 12 here')).toBe('nothing 12 here')
+  expect(makeMasker({ ...ACCOUNT, accountNumber: '123' }, () => null)('a 123 b')).toBe('a **** b')
 })
 
 test('a thrown fetch message is masked too', async () => {
