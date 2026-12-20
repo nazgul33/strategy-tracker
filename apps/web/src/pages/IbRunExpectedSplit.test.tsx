@@ -3,9 +3,10 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbExpectedSplitDto } from '../api.ib.types';
-import { inputByTestId } from '../testing/dom';
+import { byId, inputByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 import { IB_DETAIL, ibPlan, ibRunDetail } from '../testing/ib';
 
 GlobalRegistrator.register();
@@ -27,14 +28,6 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
 const EXPECTED: IbExpectedSplitDto = { entryId: 7, effectiveOn: '2026-12-07', numerator: 2, denominator: 1, ratioText: '2 : 1' };
 const BLOCKED = {
   ...IB_DETAIL,
@@ -48,7 +41,6 @@ describe('IbRunPage: a split the calendar lists', () => {
   let detail: unknown;
   let detailGets: number;
 
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const click = async (text: string) => {
     const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === text);
     if (!btn) throw new Error(`button [${text}] not found`);

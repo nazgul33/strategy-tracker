@@ -2,6 +2,8 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { buttonByText, byId } from '../testing/dom';
+import { flush } from '../testing/flush';
 import { holdNext } from '../testing/holdFetch';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { IB_ASSUMED_SPLIT, IB_DETAIL, IB_HELD_DETAIL, ibPlan } from '../testing/ib';
@@ -25,14 +27,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const SERVER_ERROR = 'The server had a problem (http-500). Try again; if it keeps failing, check the server log.';
 
@@ -64,7 +58,6 @@ const routes = () => [
   },
 ];
 
-const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 const summary = () => byId('ibSummary')!;
 const valueEl = (label: string) =>
   [...summary().querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent === label)!
@@ -77,11 +70,6 @@ describe('IbRunPage', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
-  const buttonByText = (text: string) => {
-    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === text);
-    if (!btn) throw new Error(`button [${text}] not found`);
-    return btn;
-  };
   const findButton = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text);
   const render = async () => {
     await act(async () => root.render(d(IbRunPage, { id: 5 })));

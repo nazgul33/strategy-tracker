@@ -4,8 +4,10 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbRunDetailDto } from '../api.ib.types';
 import { lookup } from '../i18n/catalog';
+import { buttonByText } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 import { IB_DETAIL } from '../testing/ib';
 
 GlobalRegistrator.register();
@@ -28,14 +30,6 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
 const LINE = "Today's orders were sent. Unless you book today's fills, they are assumed from today's close.";
 const CLOSE_ASK = 'Close this run? No further buys.';
 const TODAY = { date: IB_DETAIL.today, assumedFills: null };
@@ -47,11 +41,6 @@ describe('IbRunPage closing and pausing with orders sent today', () => {
   let calls: FetchCalls;
   let detail: IbRunDetailDto = IB_DETAIL;
 
-  const buttonByText = (text: string) => {
-    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === text);
-    if (!btn) throw new Error(`button [${text}] not found`);
-    return btn;
-  };
   const click = async (text: string) => {
     await act(async () => buttonByText(text).click());
     await flush();

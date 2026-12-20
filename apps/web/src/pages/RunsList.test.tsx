@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { RunDto } from '../api.types';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 import { goOffline } from '../testing/offline';
 
 GlobalRegistrator.register();
@@ -40,14 +41,6 @@ const RUN: RunDto = {
   stateJson: '{}',
   createdAt: '2026-11-01T00:00:00Z',
 };
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const notice = (id: number, text: string) => ({
   id,

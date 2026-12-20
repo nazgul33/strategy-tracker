@@ -2,8 +2,10 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { byId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 import { RUN, runDetailRoutes } from '../testing/runDetail';
 import { SPLIT_DAY, SPLIT_HELD, SPLIT_NOTHING, splitAnswer, splitRoute } from '../testing/runSplits';
 
@@ -26,14 +28,6 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
 describe('RunDetailPage split hold', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
@@ -52,7 +46,6 @@ describe('RunDetailPage split hold', () => {
     await act(async () => root.render(d(RunDetailPage, { id: 1 })));
     await flush();
   };
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 
   beforeEach(() => {
     runGets = 0;

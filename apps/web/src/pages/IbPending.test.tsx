@@ -3,6 +3,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbRunSummaryDto } from '../api.ib.types';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 import { IB_SUMMARY, IB_SUMMARY_REVERSE } from '../testing/ib';
 
 GlobalRegistrator.register();
@@ -23,14 +24,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const EMPTY = 'Nothing is waiting: no day on assumed fills and no screenshot fill to confirm.';
 const SERVER_ERROR = 'The server had a problem (http-500). Try again; if it keeps failing, check the server log.';

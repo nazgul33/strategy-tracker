@@ -2,8 +2,10 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { byId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 import { IB_DETAIL, ibPlan } from '../testing/ib';
 
 GlobalRegistrator.register();
@@ -25,14 +27,6 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
 const MERGE = { kind: 'merge', ownerOn: '2026-12-08', providerOn: '2026-12-10', ratioNum: 2, ratioDen: 1 } as const;
 const BLOCKED = { ...IB_DETAIL, plan: ibPlan({ blocked: 'split-merge', orders: [], explain: [], starPrice: null, starPpm: null, ref: null, splitBlock: MERGE }) };
 
@@ -43,7 +37,6 @@ describe('IbRunPage: the same split twice', () => {
   let detail: unknown;
   let detailGets: number;
 
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const click = async (text: string) => {
     const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === text);
     if (!btn) throw new Error(`button [${text}] not found`);

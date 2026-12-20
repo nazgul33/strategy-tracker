@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { RunDto } from '../api.types';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -30,14 +31,6 @@ const RUN: RunDto = {
   status: 'active', stateJson: '{}', createdAt: '2026-11-01T00:00:00Z',
 };
 const HOLD = { effectiveOn: '2026-12-08', numerator: 1, denominator: 10 };
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 describe('RunsListPage split hold badge', () => {
   let container: HTMLDivElement;
