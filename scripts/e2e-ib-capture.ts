@@ -144,7 +144,7 @@ async function fiveRows(k: IbKit, ledger: Ledger): Promise<void> {
   c.ok(left.map((r) => r.label).sort().join() === 'differs,no-orders,not-expected', 'the three other rows (the ladder fill, the fill no order matches and the row dated before the run began) still wait')
   await books(k, 'after Confirm checked', ledger)
 
-  // 4. The row that differs, confirmed by hand: the ladder buy is booked (a share more: the plan of the day changes and is sent again).
+  // 4. The row that differs, booked by a press of that row alone: the ladder buy is booked (a share more: the plan of the day changes and is sent again).
   const one = await pressRow(k, rLadder.id)
   const { days: oneDays, resent } = await jsonOf(one)
   const newest = (await fillsOf(k))[0]
