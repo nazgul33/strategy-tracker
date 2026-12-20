@@ -1,12 +1,13 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { readdirSync } from 'node:fs'
+import { t } from '@st/telegram/i18n'
 import { makeCaptureHandlers, type CaptureDeps } from '../src/wire/capture'
 import { makeInlineLane } from '../src/wire/capture-lane'
 import { makeFakes } from './http-fakes'
 import { LEAK_KEY, keyEchoFetch, keyParts, staticVision } from './wire-capture-fakes'
 
 const IMAGE = { base64: 'aGVsbG8=', mime: 'image/png' }
-const ADVICE_EN = 'This is a vision setup problem, not the screenshot.'
+const ADVICE_EN = t('capture-vision-setup-advice', 'en')
 const TEXT = [
   'The vision service did not accept the request.',
   'In use: model m (env), URL https://vision.example/v1 (env), key (env).',

@@ -5,10 +5,15 @@ import { VISION_TIMEOUT_DETAIL } from '@st/core';
 import type { VisionInUse } from '../src/wire/capture-route';
 
 const VISION: VisionInUse = { model: 'qwen2.5-vl', modelSource: 'settings', baseUrl: 'http://lm:1234/v1', baseUrlSource: 'env', keySource: 'none' };
-const ADVICE_EN = 'This is a vision setup problem, not the screenshot.';
-const ADVICE_KO = '스크린샷 문제가 아니라 비전 설정 문제입니다.';
+const ADVICE_EN = t('capture-vision-setup-advice', 'en');
+const ADVICE_KO = t('capture-vision-setup-advice', 'ko');
 
 describe('badExtractMessage', () => {
+  test('the setup advice is a catalog line in both languages', () => {
+    expect(ADVICE_EN).not.toBe('capture-vision-setup-advice');
+    expect(ADVICE_KO).not.toBe(ADVICE_EN);
+  });
+
   test('http: main line, in-use line, setup advice, original error', () => {
     expect(badExtractMessage({ type: 'bad-extract', reason: 'http', detail: "http 404: The model 'x' is not loaded", vision: VISION }, 'en')).toBe([
       'The vision service did not accept the request.',
