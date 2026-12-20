@@ -32,13 +32,16 @@ afterAll(() => {
 
 let detail: unknown = IB_DETAIL;
 let detailGets = 0;
+let viewGets = 0;
 
 const routes = () => [
+  { method: 'PATCH' as const, url: '/api/ib/runs/5', json: {} },
   { url: '/notifications', json: [] },
   { url: '/cycles', json: [] },
   {
     url: '/pending/view',
     get json() {
+      viewGets += 1;
       return ibViewOf((detail as IbRunDetailDto).plan.assumedDays);
     },
   },
@@ -77,6 +80,7 @@ describe('IbRunPage Pending tab and the page around it', () => {
   beforeEach(() => {
     detail = IB_DETAIL;
     detailGets = 0;
+    viewGets = 0;
     installScrollShim();
     installFetchStub(routes());
     container = document.createElement('div');
@@ -107,7 +111,7 @@ describe('IbRunPage Pending tab and the page around it', () => {
     expect(byId('ibOrdersPanel')!.contains(lines()[0]!)).toBe(true);
   });
 
-  it('"Open Pending" opens the tab, scrolls it to the middle of the view and focuses it', async () => {
+  it('"Open Pending" opens the tab, scrolls it to the top of the view, under the page header, and focuses it', async () => {
     const { scrolled, spy } = watchScroll();
     try {
       detail = ibAssumedDetail();
@@ -116,7 +120,8 @@ describe('IbRunPage Pending tab and the page around it', () => {
       expect(byId('ibPendingPanel')).not.toBeNull();
       expect(scrolled).toHaveLength(1);
       expect(scrolled[0]).toBe(byId('ibTab-pending')!);
-      expect(spy).toHaveBeenCalledWith({ block: 'center' });
+      expect(spy).toHaveBeenCalledWith({ block: 'start' });
+      expect(byId('ibTab-pending')!.className).toContain('scroll-mt-28');
       expect(document.activeElement).toBe(byId('ibTab-pending'));
     } finally {
       spy.mockRestore();
@@ -136,5 +141,16 @@ describe('IbRunPage Pending tab and the page around it', () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('a pause on a tab opened by its address reads the view again once and keeps the panel', async () => {
+    await render({ initialTab: 'pending' });
+    const panel = byId('ibPendingPanel');
+    expect(viewGets).toBe(1);
+    const runGets = detailGets;
+    await h.click('Pause');
+    expect(detailGets).toBe(runGets + 1);
+    expect(viewGets).toBe(2);
+    expect(byId('ibPendingPanel')).toBe(panel);
   });
 });

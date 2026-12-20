@@ -77,8 +77,8 @@ describe('the IB Pending tab: an empty view, a failed read and a failed request'
     await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
     expect(tab.tab.view.gets).toBe(2);
     expect(text('confirmCheckedAlertRunError-5')).toBe(words);
-    // The run is read again for a reason of the page's own, closed now (a cycle end closed it): the view is read again, the popup stays.
-    await mount(ibAssumedDetail([IB_DAY_FILLED], { run: { ...IB_RUN, status: 'closed' } }), null);
+    // The page read the run for a reason of its own, closed now: it raises the key, the view is read again, the popup stays.
+    await mount(ibAssumedDetail([IB_DAY_FILLED], { run: { ...IB_RUN, status: 'closed' } }), null, {}, 1);
     expect(tab.tab.view.gets).toBe(3);
     expect(text('confirmCheckedAlertRunError-5')).toBe(words);
     await h.clickId('confirmCheckedAlertOk');
@@ -86,26 +86,26 @@ describe('the IB Pending tab: an empty view, a failed read and a failed request'
     expect(text('confirmCheckedRunError-5')).toBe(words);
   });
 
-  it('reads the view again when the page reads the run again for another reason, and not a second time after an action of its own', async () => {
-    await mount(ibAssumedDetail([IB_DAY_FILLED]), [{ ...MAIN, hasImage: false }]);
+  it('reads the view again when the page raises its refresh key, never because the run it is handed is a new one', async () => {
+    const rows = [{ ...MAIN, hasImage: false }, { ...IB_PENDING_BY_LABEL['not-expected'], hasImage: false }];
+    await mount(ibAssumedDetail([IB_DAY_FILLED]), rows);
     expect(tab.tab.view.gets).toBe(1);
-    // The run the page was reading as it opened the tab lands beside the view's first read: no second read.
+    // A run read again with the same key (the read the page made as it opened the tab, or one the panel asked for): no read of the view.
+    await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
     await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
     expect(tab.tab.view.gets).toBe(1);
-    // The same run, read again by the page for a reason of its own (new settings, a pause): what waits may have changed too.
-    setIbTab([IB_DAY_FILLED], [{ ...MAIN, hasImage: false }, { ...IB_PENDING_BY_LABEL['not-expected'], hasImage: false }]);
-    await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
+    // The page read the run for a reason of its own (new settings, a pause): one read of the view.
+    await mount(ibAssumedDetail([IB_DAY_FILLED]), null, {}, 1);
     expect(tab.tab.view.gets).toBe(2);
-    expect(query('ibPendingReject-44')).not.toBeNull();
-    // A reject reads the view itself and has the page read the run: that run, when it lands, starts no second read.
+    // A reject reads the view itself and has the page read the run: that run, handed with the same key, starts no second read.
     setIbTab([IB_DAY_FILLED], [{ ...MAIN, hasImage: false }]);
     await h.clickId('ibPendingReject-44');
     expect(tab.tab.view.gets).toBe(3);
     expect(tab.state.changed).toBe(1);
-    await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
+    await mount(ibAssumedDetail([IB_DAY_FILLED]), null, {}, 1);
     expect(tab.tab.view.gets).toBe(3);
-    // The next read of the run by the page is again one of its own.
-    await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
+    // The next read of the page's own raises the key again.
+    await mount(ibAssumedDetail([IB_DAY_FILLED]), null, {}, 2);
     expect(tab.tab.view.gets).toBe(4);
   });
 
