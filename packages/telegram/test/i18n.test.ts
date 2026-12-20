@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { CATALOG, bucketNo, isMsgKey } from '../src/i18n'
+import { CATALOG, bucketNo, isMsgKey, t } from '../src/i18n'
 
 const placeholders = (value: string): string[] => [...new Set([...value.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))].sort()
 
@@ -7,6 +7,11 @@ describe('telegram catalog', () => {
   test('bucketNo turns the stored 0-based index into the number shown to the operator', () => {
     expect(bucketNo(0)).toBe(1)
     expect(bucketNo(9)).toBe(10)
+  })
+
+  test('t takes only catalog keys, and still answers an unknown code with itself at run time', () => {
+    // @ts-expect-error 'sell-capped' is not a catalog key any more
+    expect(t('sell-capped', 'en')).toBe('sell-capped')
   })
 
   test('isMsgKey answers true only for an own key of the catalog', () => {
