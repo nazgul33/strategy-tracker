@@ -21,7 +21,7 @@ import { VR_CATALOG } from './i18n-vr'
 
 export interface MsgEntry { en: string; ko: string }
 // The message table is assembled from one catalog per area, in this order.
-export const CATALOG: Record<string, MsgEntry> = {
+export const CATALOG = {
   ...DIGEST_CATALOG,
   ...CAPTURE_CATALOG,
   ...MR_CATALOG,
@@ -36,9 +36,14 @@ export const CATALOG: Record<string, MsgEntry> = {
   ...SPLIT_CALENDAR_CATALOG,
   ...SPLITS_CATALOG,
   ...SPLIT_HOLD_CATALOG,
-}
+} satisfies Record<string, MsgEntry>
 
-export function t(code: string, lang: Lang, params?: Record<string, string | number>): string {
+export type MsgKey = keyof typeof CATALOG
+
+/** Whether a code that arrives as data (a stored plan's notice code, a word built from an engine value) is a catalog key. */
+export const isMsgKey = (code: string): code is MsgKey => Object.hasOwn(CATALOG, code)
+
+export function t(code: MsgKey, lang: Lang, params?: Record<string, string | number>): string {
   const entry = CATALOG[code]
   const base = entry ? entry[lang] : code
   if (!params) return base

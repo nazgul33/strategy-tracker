@@ -1,8 +1,8 @@
 import { formatUsd } from '@st/core'
-import type { Run, DayPlan, DayContext, PlannedOrder } from '@st/core'
+import type { Run, DayPlan, DayContext, PlannedOrder, Notice } from '@st/core'
 import { dayInfo, type DayInfo } from '@st/calendar'
 import type { Lang } from './i18n'
-import { t, bucketNo } from './i18n'
+import { t, bucketNo, isMsgKey } from './i18n'
 
 export type { Lang }
 
@@ -27,13 +27,13 @@ export function renderDigest(run: Run, plan: DayPlan, ctx: DayContext, lang: Lan
     if (idx >= 0) {
       consumedNotices.add(idx)
       const n = plan.notices[idx]
-      reason = t(n.code, lang, n.params)
+      reason = noticeText(n, lang)
     }
     lines.push(`${t('skip', lang)}  ${o.kind}  bucket ${bucketNo(o.bucketIndex)}  ${reason}`.trim())
   }
   plan.notices.forEach((n, i) => {
     if (consumedNotices.has(i)) return
-    lines.push(t(n.code, lang, n.params))
+    lines.push(noticeText(n, lang))
   })
 
   const chunks: string[] = []
@@ -49,6 +49,11 @@ export function renderDigest(run: Run, plan: DayPlan, ctx: DayContext, lang: Lan
   }
   if (cur) chunks.push(cur)
   return chunks.length ? chunks : ['']
+}
+
+// A notice's code arrives as data (core's Notice.code is a string): a code the catalog lacks reads as itself.
+function noticeText(n: Notice, lang: Lang): string {
+  return isMsgKey(n.code) ? t(n.code, lang, n.params) : n.code
 }
 
 function buyLine(o: PlannedOrder, lang: Lang): string {

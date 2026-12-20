@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'bun:test'
-import { CATALOG } from '../src/i18n'
+import { CATALOG, type MsgKey } from '../src/i18n'
 import { renderIbOrders, type IbAssumedDayLine, type IbOrdersView } from '../src/ib'
+import { catalogEntry } from './catalog-entry'
 
 type Row = IbAssumedDayLine['rows'][number]
 type Lang = 'en' | 'ko'
@@ -66,8 +67,8 @@ describe('an assumed take-profit says where its price was seen', () => {
   })
 
   test('the two old uncertain texts are one, and the session words are in both languages', () => {
-    expect(CATALOG['ib-assumed-uncertain-nohigh']).toBeUndefined()
-    for (const key of ['ib-session-pre', 'ib-session-regular', 'ib-session-post', 'ib-assumed-filled-seen', 'ib-assumed-filled-seen-after']) {
+    expect(catalogEntry('ib-assumed-uncertain-nohigh')).toBeUndefined()
+    for (const key of ['ib-session-pre', 'ib-session-regular', 'ib-session-post', 'ib-assumed-filled-seen', 'ib-assumed-filled-seen-after'] satisfies MsgKey[]) {
       expect(CATALOG[key]?.en).toBeTruthy()
       expect(CATALOG[key]?.ko).toBeTruthy()
     }

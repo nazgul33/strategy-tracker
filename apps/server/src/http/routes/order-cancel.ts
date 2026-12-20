@@ -32,7 +32,7 @@ export function orderCancelRouter(deps: HttpDeps): Hono {
       kind: order.kind,
       bucket: bucketNo(order.bucketIdx),
       price: formatUsd(order.limitPrice),
-      reason: tgT('reason-' + order.cancelReason, lang),
+      reason: tgT(`reason-${order.cancelReason}`, lang),
     })
     await broadcastNotice(
       { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo },

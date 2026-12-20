@@ -1,5 +1,6 @@
 import { prevTradingDay, type ISODate } from '@st/calendar'
 import { langOf, t } from '@st/telegram/i18n'
+import type { MsgKey } from '@st/telegram/i18n'
 import type { PriceBarStatusRow } from '../domain/repo-types'
 import { calendarRead } from '../domain/split-calendar-read'
 import { readRefusal } from '../domain/split-calendar-refusal'
@@ -108,7 +109,7 @@ export async function notifyPriceBars(deps: DayDeps, result: PriceBarsCounts): P
 
     const lang = langOf(deps.digestLang)
     const lines: string[] = []
-    const line = (key: string, tickers: string[]) => { if (tickers.length > 0) lines.push(t(key, lang, { tickers: tickers.join(', ') })) }
+    const line = (key: MsgKey, tickers: string[]) => { if (tickers.length > 0) lines.push(t(key, lang, { tickers: tickers.join(', ') })) }
     line('bars-behind', named.behind)
     line('bars-failing', named.failing)
     line('bars-terms-changed', named.unexplained)

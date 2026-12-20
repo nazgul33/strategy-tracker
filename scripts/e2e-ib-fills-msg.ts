@@ -5,13 +5,13 @@
  */
 import { ceilDiv, floorCents, roundDiv } from '../packages/core/src/money'
 import type { ISODate } from '../packages/calendar/src/index'
-import { formatT, ibBooks, ibBudgetCents, starPpm, starPrice, type IbCycleParams, type IbFill } from '../packages/strategies/src/infinite-buying'
-import { t } from '../packages/telegram/src/i18n'
+import { formatT, ibBooks, ibBudgetCents, starPpm, starPrice, type IbCycleParams, type IbFill, type IbOrderKind } from '../packages/strategies/src/infinite-buying'
+import { t, type MsgKey } from '../packages/telegram/src/i18n'
 import { formatPct } from '../packages/telegram/src/ib'
 import { bookedLine, filledLine, notFilledLine, orderLine, px, uncertainLine, usd, type OrderWire } from './e2e-ib-assumed-kit'
 import { SPLITS, VOLATILITY_PPM } from './e2e-ib-kit'
 
-const wire = (side: 'buy' | 'sell', type: 'loc' | 'limit', kind: string, shares: number, price: bigint): OrderWire =>
+const wire = (side: 'buy' | 'sell', type: 'loc' | 'limit', kind: IbOrderKind, shares: number, price: bigint): OrderWire =>
   ({ side, type, kind, shares, price: price.toString(), remarks: [] })
 
 /** The one-share ladder row: the day's budget (cents) over the number of shares the rows above it buy, plus one. */
@@ -67,7 +67,7 @@ export interface MessageSpec {
   replace?: boolean
   /** The assumed days it explains, oldest first, and the line that says how to settle them. */
   blocks?: string[][]
-  how?: string
+  how?: MsgKey
   /** A day the books cannot carry what its close implies: the one line that says so, then the settle line without the button. */
   flagged?: ISODate
   /** The run the message is about, when it is not the fills step's (IBFV). */

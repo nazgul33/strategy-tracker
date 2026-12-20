@@ -1,7 +1,7 @@
 import type { MsgEntry } from './i18n'
 
 /** The once-a-day notice about the 30-minute price candles: a ticker that fell behind, one whose fetches keep failing, one that recovered from a hold, one the collector stopped storing (with or without an explanation), one that has no candle at all, the open calendar decisions and a split calendar that could not be read. */
-export const PRICE_BARS_CATALOG: Record<string, MsgEntry> = {
+export const PRICE_BARS_CATALOG = {
   'bars-behind': {
     en: 'Price candles are behind for {tickers}: nothing new was stored for the last trading day. The app tries again every 30 minutes; the Settings page shows each ticker\'s state.',
     ko: '{tickers}의 가격 캔들이 뒤처져 있습니다: 지난 거래일의 새 캔들이 저장되지 않았습니다. 앱이 30분마다 다시 시도하며, 설정 페이지에서 각 종목의 상태를 볼 수 있습니다.',
@@ -50,4 +50,4 @@ export const PRICE_BARS_CATALOG: Record<string, MsgEntry> = {
     en: 'The price candles of these unused tickers will be removed on {date}, 7 days from now: {tickers}. To keep a ticker\'s candles, start a run on it, add it to the list on the Settings page, or run a simulation on it.',
     ko: '사용하지 않는 다음 종목의 가격 캔들은 7일 뒤인 {date}에 삭제됩니다: {tickers}. 종목의 캔들을 보관하려면 그 종목으로 런을 시작하거나, 설정 페이지의 목록에 추가하거나, 시뮬레이션을 실행하세요.',
   },
-}
+} satisfies Record<string, MsgEntry>

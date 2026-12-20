@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { CATALOG, t } from '../src/i18n'
+import { t } from '../src/i18n'
 import { PRICE_BARS_CATALOG } from '../src/i18n-price-bars'
+import { catalogEntry } from './catalog-entry'
 
 const placeholders = (text: string): string[] => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))].sort()
 
@@ -46,10 +47,10 @@ describe('the price candle notice texts', () => {
 
   test('every text is registered in the catalog with the same placeholders in each language', () => {
     for (const [key, entry] of Object.entries(PRICE_BARS_CATALOG)) {
-      expect(CATALOG[key]).toBe(entry)
+      expect(catalogEntry(key)).toBe(entry)
       expect(placeholders(entry.ko)).toEqual(placeholders(entry.en))
     }
-    for (const key of ['bars-behind', 'bars-failing', 'bars-no-candles', 'bars-released', 'bars-terms-changed', 'bars-terms-explained']) expect(placeholders(PRICE_BARS_CATALOG[key]!.en)).toEqual(['tickers'])
+    for (const key of ['bars-behind', 'bars-failing', 'bars-no-candles', 'bars-released', 'bars-terms-changed', 'bars-terms-explained'] satisfies (keyof typeof PRICE_BARS_CATALOG)[]) expect(placeholders(PRICE_BARS_CATALOG[key].en)).toEqual(['tickers'])
     expect(placeholders(PRICE_BARS_CATALOG['bars-decisions']!.en)).toEqual(['items'])
     expect(placeholders(PRICE_BARS_CATALOG['bars-calendar-stale']!.en)).toEqual(['date'])
     expect(placeholders(PRICE_BARS_CATALOG['bars-calendar-never']!.en)).toEqual([])

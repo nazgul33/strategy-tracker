@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { CATALOG } from '../src/i18n'
 import { SPLIT_HOLD_CATALOG } from '../src/i18n-split-holds'
+import { catalogEntry } from './catalog-entry'
 
 const placeholders = (text: string): string[] => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))].sort()
 
@@ -15,7 +15,7 @@ describe('the split hold texts', () => {
       'split-recorded-answer-differs', 'split-recorded-answered', 'split-recorded-held', 'split-recorded-no-split',
     ])
     for (const [key, entry] of Object.entries(SPLIT_HOLD_CATALOG)) {
-      expect(CATALOG[key]).toBe(entry)
+      expect(catalogEntry(key)).toBe(entry)
       expect(entry.en.length).toBeGreaterThan(0)
       expect(entry.ko.length).toBeGreaterThan(0)
       expect(placeholders(entry.ko)).toEqual(placeholders(entry.en))
@@ -37,6 +37,6 @@ describe('the split hold question text', () => {
   })
 
   test('split-recorded-other is gone', () => {
-    expect(CATALOG['split-recorded-other']).toBeUndefined()
+    expect(catalogEntry('split-recorded-other')).toBeUndefined()
   })
 })

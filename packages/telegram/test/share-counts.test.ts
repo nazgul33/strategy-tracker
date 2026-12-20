@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { CATALOG, t } from '../src/i18n'
+import { CATALOG, t, type MsgKey } from '../src/i18n'
 
-const KEYS = [
+const KEYS: MsgKey[] = [
   'ib-take-profit-assumed', 'ib-take-profit-assumed-high', 'ib-orders-early-booked-part', 'ib-orders-early-booked-all',
   'ib-assumed-split', 'ib-assumed-split-owner', 'ib-assumed-split-emptied', 'ib-assumed-split-owner-emptied', 'sell-attributed-why-shares',
 ]
@@ -13,7 +13,7 @@ describe('a share count on Telegram reads "{n} sh"', () => {
   })
 
   test('the nine lines say "{n} sh"', () => {
-    for (const key of KEYS) expect(CATALOG[key]!.en).toMatch(/\{(shares|sharesBefore|left)\} sh\b/)
+    for (const key of KEYS) expect(CATALOG[key].en).toMatch(/\{(shares|sharesBefore|left)\} sh\b/)
   })
 
   test('one share reads "1 sh"', () => {
