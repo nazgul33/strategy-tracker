@@ -3,8 +3,10 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbReverseDto } from '../api.ib.types';
+import { byId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 import { ibRunDetail } from '../testing/ib';
 
 GlobalRegistrator.register();
@@ -26,14 +28,6 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
 const PENDING: IbReverseDto = {
   aboveTenths: 190,
   isDefault: true,
@@ -51,7 +45,6 @@ describe('IbRunPage: the reverse threshold line', () => {
   let detailGets: number;
   const del = { method: 'DELETE' as const, url: '/api/ib/runs/5/reverse-changes/2026-12-09', status: 204, json: undefined as unknown };
 
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const render = async () => {
     await act(async () => root.render(d(IbRunPage, { id: 5 })));
     await flush();

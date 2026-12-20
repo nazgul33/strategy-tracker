@@ -1,6 +1,6 @@
 import type { MsgEntry } from './i18n'
 
-export const IB_CATALOG: Record<string, MsgEntry> = {
+export const IB_CATALOG = {
   'ib-run-line': { en: 'IB run #{id} {ticker}', ko: 'IB 런 #{id} {ticker}' },
   'ib-orders-head': { en: '{name}  {ticker} — Infinite Buying orders for {date} (cycle {cycle})', ko: '{name}  {ticker} — 무한매수 {date} 주문 (사이클 {cycle})' },
   'ib-mode': { en: 'Mode: {mode}', ko: '모드: {mode}' },
@@ -217,4 +217,4 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   'ib-today-no-t': { en: 'Today: {mode}', ko: '오늘: {mode}' },
   'ib-no-log': { en: 'No orders were logged today.', ko: '오늘 기록된 주문이 없습니다.' },
   'ib-orders-for': { en: 'Orders for {date}:', ko: '{date} 주문:' },
-}
+} satisfies Record<string, MsgEntry>

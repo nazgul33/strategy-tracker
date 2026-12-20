@@ -29,6 +29,7 @@ import { ibBooks, type IbCycleParams, type IbFill } from '../packages/strategies
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
 import { SENT_KINDS } from '../apps/server/src/domain/ib/sent-orders'
+import { shownRows } from '../apps/server/test/ib-view-rows'
 import { jsonOf, type E2eCtx, type VisionFill } from './e2e-ctx'
 import { A, AQ_COST_PPM, AQ_POOL_CENTS, AQ_SPLITS, AQ_VOLATILITY_PPM, px, usd, type OrderWire } from './e2e-ib-assumed-kit'
 import { makeIbKit, type IbKit } from './e2e-ib-kit'
@@ -104,7 +105,8 @@ export const NO_LABELS = { 'as-expected': 0, differs: 0, 'already-booked': 0, 'n
 /** The `ib-outcome` event of a screenshot for this run, as the answer carries it. */
 export const outcomeOf = (k: IbKit, outcome: unknown): string => JSON.stringify([{ type: 'ib-outcome', runId: k.state.id, ticker: CP, outcome }])
 
-export const pendingOf = (k: IbKit): Promise<any[]> => k.get(`/ib/runs/${k.state.id}/pending`)
+/** The run's waiting rows as its view shows them, read back by `shownRows`: by stored date, then id. */
+export const pendingOf = async (k: IbKit): Promise<any[]> => shownRows((await k.get(`/ib/runs/${k.state.id}/pending/view`)).groups)
 export const fillsOf = (k: IbKit): Promise<any[]> => k.get(`/ib/runs/${k.state.id}/fills`)
 export const call = (k: IbKit, method: string, path: string, body?: unknown) => k.send(method, `/ib/runs/${k.state.id}${path}`, body)
 

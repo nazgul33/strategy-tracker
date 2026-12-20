@@ -1,10 +1,9 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { emptyState, type RunState } from '@st/core'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import type { NewOrder } from '../src/domain/repo-types'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('db day plan write', () => {
   let repos: ReturnType<typeof getRepos>

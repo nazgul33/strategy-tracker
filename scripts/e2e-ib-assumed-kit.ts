@@ -8,7 +8,7 @@
  */
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { feeCents, formatUsd, parseUsd } from '../packages/core/src/money'
-import { ibBooks, formatT, type IbCycleParams, type IbFill } from '../packages/strategies/src/infinite-buying'
+import { ibBooks, formatT, type IbCycleParams, type IbFill, type IbOrderKind, type IbOrderType, type IbRemark } from '../packages/strategies/src/infinite-buying'
 import { t } from '../packages/telegram/src/i18n'
 import type { HttpDeps } from '../apps/server/src/http/app'
 import type { DayDeps } from '../apps/server/src/pipeline/day'
@@ -84,10 +84,10 @@ export const booksOf = (fills: readonly IbFill[]) => {
 }
 
 // ---- the lines of an orders message, from the catalog -----------------------------------------------------------------------------------
-export interface OrderWire { side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: string | null; shares: number; remarks: string[] }
-const kindWord = (kind: string): string => t(`ib-kind-${kind}`, 'en')
-const sideWord = (side: string): string => t(`ib-side-${side}`, 'en')
-const typeWord = (type: string): string => t(`ib-type-${type}`, 'en')
+export interface OrderWire { side: 'buy' | 'sell'; type: IbOrderType; kind: IbOrderKind; price: string | null; shares: number; remarks: IbRemark[] }
+const kindWord = (kind: IbOrderKind): string => t(`ib-kind-${kind}`, 'en')
+const sideWord = (side: 'buy' | 'sell'): string => t(`ib-side-${side}`, 'en')
+const typeWord = (type: IbOrderType): string => t(`ib-type-${type}`, 'en')
 
 /** An order line as the message words it. */
 export function orderLine(o: OrderWire): string {

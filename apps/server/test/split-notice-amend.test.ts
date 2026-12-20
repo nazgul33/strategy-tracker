@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { t } from '@st/telegram/i18n'
+import { t, type MsgKey } from '@st/telegram/i18n'
 import { setup, SPLIT, type Run } from './split-notice-fixture'
 import { ctxOf } from './recorded-ctx'
 
@@ -7,7 +7,7 @@ import { ctxOf } from './recorded-ctx'
 const AMENDED = { ...SPLIT, numerator: 3, denominator: 1 }
 const FROM = { numerator: 2, denominator: 1 }
 const DAY = SPLIT.effectiveOn
-const head = (key: string) => t(key, 'en', { ticker: 'TQQQ', num: 3, den: 1, date: DAY, oldNum: 2, oldDen: 1 })
+const head = (key: MsgKey) => t(key, 'en', { ticker: 'TQQQ', num: 3, den: 1, date: DAY, oldNum: 2, oldDen: 1 })
 const run = (id: number, name: string): Run => ({ id, name, ticker: 'TQQQ', status: 'active' })
 
 describe('makeSplitNotice: a corrected ratio', () => {

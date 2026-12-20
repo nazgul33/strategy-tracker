@@ -2,6 +2,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
+import { byId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { IB_DETAIL, ibPlan } from '../testing/ib';
 import type { IbRunDetailDto } from '../api.ib.types';
@@ -45,7 +46,6 @@ const routes = () => [
       return ibViewOf((detail as IbRunDetailDto).plan.assumedDays);
     },
   },
-  { url: '/pending', json: [] },
   { url: '/fills', json: [] },
   { url: '/corrections', json: [] },
   {
@@ -57,7 +57,6 @@ const routes = () => [
   },
 ];
 
-const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 
 // Which elements were scrolled into view, and the spy that saw the calls.
 const watchScroll = () => {

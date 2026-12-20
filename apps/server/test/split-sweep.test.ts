@@ -4,6 +4,7 @@ import { startJobs } from '../src/pipeline/wire'
 import { sweepSplits, SWEEP_DAYS, type SplitSweepDeps } from '../src/pipeline/split-sweep'
 import type { RecordSplits, RecordSplitsOptions } from '../src/market/splits'
 import { setup } from './vr-day-fixture'
+import { deferred } from './deferred'
 
 const SUNDAY = '2026-12-06'
 const NOON = new Date('2026-12-06T17:00:00Z')
@@ -83,8 +84,7 @@ describe('sweepSplits', () => {
 
   test('a second start while one runs answers busy', async () => {
     quiet()
-    let release!: () => void
-    const gate = new Promise<void>((r) => { release = r })
+    const { promise: gate, release } = deferred()
     const t = await sweepSetup({ fetch: async () => { await gate; return { bars: [], splits: [] } } })
     const first = sweepSplits(t.deps)
     expect(await sweepSplits(t.deps)).toBe('busy')

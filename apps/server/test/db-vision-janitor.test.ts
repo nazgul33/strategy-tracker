@@ -1,4 +1,5 @@
-import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
+import { test, expect, beforeAll, afterAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { sql } from 'drizzle-orm'
@@ -6,8 +7,6 @@ import { decide, decideReject, writeOne } from './ib-review-fixture'
 import { freezeDecision } from '../src/domain/vision-records'
 import type { NewCaptureRead, PendingStrategy } from '../src/domain/vision-records-types'
 import { NO_RECORD } from './decision-fakes'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 // sweepOrphans deletes globally, so this suite runs on its own scratch database
 // (like scripts/e2e.ts) and never touches the tables other suites share in st_test.
@@ -228,7 +227,9 @@ describeIf('vision janitor (db): the one image rule over every image, records ne
     const a = await newVrCapture()
     await image(a.captureId)
     const pid = await vrPending(a.runId, a.captureId)
-    await repos.vrPendingRepo.confirm(a.runId, pid, { runId: a.runId, side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture' }, NO_RECORD)
+    await repos.vrPendingRepo.writeDay({
+      runId: a.runId, confirm: [{ rowId: pid, fill: { runId: a.runId, side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture' }, record: NO_RECORD }], deleteFillIds: [], clear: [], stamp: [],
+    })
     const b = await newVrCapture()
     await image(b.captureId)
     await repos.vrPendingRepo.reject(b.runId, await vrPending(b.runId, b.captureId), NO_RECORD)

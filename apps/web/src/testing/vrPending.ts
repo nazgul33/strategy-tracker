@@ -9,6 +9,7 @@ import { VR_PENDING, VR_SUMMARY, VR_SUMMARY_FRESH } from './vr';
 export interface VrViewOptions {
   /** A closed run: every box is greyed `run-closed`. */
   closed?: boolean;
+  /** The view's today (default 2026-12-09): a row dated after it is greyed `after-today`. */
   today?: string;
 }
 
@@ -26,7 +27,7 @@ function tagsOf(r: VrPendingDto, day: string, shot: number): ViewTagWire[] {
  * is there to be `from-screenshot` (decision 16); a row dated after today, or of a closed run, is greyed. The
  * version follows the rows, so a view of other rows reads differently.
  */
-export function vrGroupsOf(rows: readonly VrPendingDto[], runId = 5, { closed = false }: VrViewOptions = {}): ViewGroupWire[] {
+export function vrGroupsOf(rows: readonly VrPendingDto[], runId = 5, { closed = false, today = '2026-12-09' }: VrViewOptions = {}): ViewGroupWire[] {
   const keys = [...new Set(rows.map((r) => `${r.filledOn}:${r.side}`))].sort();
   return keys.map((key) => {
     const mine = rows.filter((r) => `${r.filledOn}:${r.side}` === key);
@@ -42,7 +43,7 @@ export function vrGroupsOf(rows: readonly VrPendingDto[], runId = 5, { closed = 
             side: r.side, filledOn: r.filledOn, orderPrice: r.orderPrice, shares: r.shares, price: r.price, fee: r.fee, shot, source: 'screenshot',
             captureId: r.captureId, hasImage: r.hasImage, imageKept: r.imageKept, edited: r.edited, tags: tagsOf(r, r.filledOn, shot),
             handOnly: !r.dateRead ? 'undated' : r.dupPrice !== null ? 'marked' : null,
-            disabled: closed ? 'run-closed' : r.dateAfterToday ? 'after-today' : null,
+            disabled: closed ? 'run-closed' : r.filledOn > today ? 'after-today' : null,
           }),
           null,
         );

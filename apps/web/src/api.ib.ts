@@ -19,7 +19,7 @@ import type {
   IbSettleByHandDto,
 } from './api.ib.types';
 import type { IbSplitEntry } from './api.ib.split.types';
-import type { IbPendingDto, IbPendingInput } from './api.ib.pending.types';
+import type { IbPendingInput } from './api.ib.pending.types';
 import type { PressBodyWire, PressResultWire, ViewAnswerWire } from './api.pendingview.types';
 import type { IbRunCycleDto, IbRunDayDetailDto, IbRunDayDto } from './api.ib.cycles.types';
 
@@ -77,8 +77,6 @@ export interface IbApi {
   fetchReference(id: number): Promise<{ outcome: IbReferenceOutcome; resent: boolean; delivered: boolean }>;
   /** "Edit and book": books these fills, possibly none, as the fills of the assumed day `date`. */
   settleByHand(id: number, date: string, fills: IbSettleFillInput[], accept?: IbAccept): Promise<IbSettleByHandDto>;
-  /** The screenshot fills waiting on the run, oldest day first. */
-  listPending(id: number): Promise<IbPendingDto[]>;
   updatePending(id: number, pendingId: number, input: IbPendingInput): Promise<void>;
   /** `keepImage` asks the server to keep the screenshot for review; it is sent only when true. */
   rejectPending(id: number, pendingId: number, keepImage?: boolean): Promise<void>;
@@ -209,7 +207,6 @@ export function createIbApi(http: Http, opts: { getToken: () => string | null } 
     fetchReference: (id) => send<{ outcome: IbReferenceOutcome; resent: boolean; delivered: boolean }>('POST', `${base(id)}/reference`, {}),
     settleByHand: (id, date, fills, accept) =>
       send<IbSettleByHandDto>('PUT', `${base(id)}/assumed/${date}`, { fills: fills.map(settleFillBody), ...acceptBody(accept) }),
-    listPending: (id) => get<IbPendingDto[]>(`${base(id)}/pending`),
     updatePending: (id, pendingId, input) =>
       send<unknown>('PUT', `${base(id)}/pending/${pendingId}`, pendingBody(input)).then(() => undefined),
     rejectPending: (id, pendingId, keepImage) =>

@@ -1,4 +1,5 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import type { RawFill } from '@st/ingest'
 import { eq } from 'drizzle-orm'
@@ -12,8 +13,6 @@ import { vrRecordOf } from '../src/domain/vr/pending-review'
 import { rowPatch } from '../src/domain/vr/pending-support'
 import { VrPendingChangedError, type VrDayWrite, type VrPendingRow } from '../src/domain/vr/repo-types'
 import type { DecisionRecord } from '../src/domain/vision-records-types'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 const TODAY = '2026-11-10'
 const DAY = '2026-11-09'

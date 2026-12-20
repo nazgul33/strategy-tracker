@@ -56,6 +56,6 @@ Edit opens `VrPendingDialog` ("Edit waiting fill", `vr.pendingEditTitle`; Escape
 ## Removed or legacy
 - The waiting rows were a table (`VrPendingRowTable`) with a Confirm button per row and "Confirm all" above it, with its preview dialog and summary (`VrConfirmAllDialog`, `VrConfirmAllSummary`, `previewConfirmAll`, `confirmAllPending`, the `vr.confirmAll*` and `vr.pendingConfirmAll` catalog keys); the view and "Confirm checked" replace them.
 - The table's own badges and notes are the view's reasons now: `vr.pendingAfterToday` and `vr.pendingEditDateHint` ("dated after today: edit the date first"), the "date not in the screenshot" badge of a waiting row ("no date read: ..."), `vr.pendingUpdatesFill` (an `update` line), and the per-row "Run closed: only Reject is possible." (`vrPendingRunClosed-{id}`; the view says "this run is closed").
-- A single Confirm on the web sent `seen: { marked }` and asked the keep question for an edited row; `vrApi.confirmPending` and `vrApi.listPending` stay in the client with no caller on the web.
+- A single Confirm on the web sent `seen: { marked }` and asked the keep question for an edited row; `vrApi.confirmPending` and `vrApi.listPending` are gone with their routes (`POST /api/vr/runs/:id/pending/:pid/confirm`, `GET /api/vr/runs/:id/pending`).
 - A refused reject was worded beside its row with no re-read; every failure of a reject is worded above the view now, and the view is read again.
 - The VR Pending page drew one Pending panel per run, in the order of the run list, each with its own read.

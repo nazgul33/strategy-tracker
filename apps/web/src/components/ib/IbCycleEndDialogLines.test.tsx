@@ -1,6 +1,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { byId } from '../../testing/dom';
 import type { IbCycleEndDto } from '../../api.ib.types';
 import en from '../../i18n/en.json';
 import ko from '../../i18n/ko.json';
@@ -39,7 +40,6 @@ describe('the same-day and leaves lines of IbCycleEndDialog', () => {
     await act(async () => root.render(d(IbCycleEndDialog, { end, onAccept: () => {}, onCancel: () => {} })));
     await h.flush();
   };
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 
   beforeEach(() => {
     container = document.createElement('div');

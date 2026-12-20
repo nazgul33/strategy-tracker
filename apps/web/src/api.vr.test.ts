@@ -47,12 +47,8 @@ const ROWS: Row[] = [
   ['addCash', (a) => a.addCash(5, CASH), 'POST', '/api/vr/runs/5/cash', { kind: 'deposit', amountCents: 5000, movedOn: '2026-12-01', note: 'top up' }],
   ['updateCash', (a) => a.updateCash(5, 21, { amountCents: 6000, movedOn: '2026-12-02' }), 'PUT', '/api/vr/runs/5/cash/21', { amountCents: 6000, movedOn: '2026-12-02' }],
   ['deleteCash', (a) => a.deleteCash(5, 21), 'DELETE', '/api/vr/runs/5/cash/21', {}],
-  ['listPending', (a) => a.listPending(5), undefined, '/api/vr/runs/5/pending'],
   ['updatePending', (a) => a.updatePending(5, 31, FILL), 'PUT', '/api/vr/runs/5/pending/31', { side: 'buy', shares: 3, price: '45.15', fee: '0.09', filledOn: '2026-12-08' }],
-  ['confirmPending', (a) => a.confirmPending(5, 31), 'POST', '/api/vr/runs/5/pending/31/confirm', {}],
   ['rejectPending', (a) => a.rejectPending(5, 31), 'POST', '/api/vr/runs/5/pending/31/reject', {}],
-  ['confirmPending asked to keep the screenshot', (a) => a.confirmPending(5, 31, { marked: true }, true), 'POST', '/api/vr/runs/5/pending/31/confirm', { seen: { marked: true }, keepImage: true }],
-  ['confirmPending with keepImage false sends none', (a) => a.confirmPending(5, 31, { marked: true }, false), 'POST', '/api/vr/runs/5/pending/31/confirm', { seen: { marked: true } }],
   ['rejectPending asked to keep the screenshot', (a) => a.rejectPending(5, 31, true), 'POST', '/api/vr/runs/5/pending/31/reject', { keepImage: true }],
   ['listRejected', (a) => a.listRejected(5), undefined, '/api/vr/runs/5/pending/rejected'],
   ['listSetAside', (a) => a.listSetAside(5), undefined, '/api/vr/runs/5/pending/set-aside'],
@@ -198,13 +194,6 @@ describe('VrApi optional body keys', () => {
     expect(bodies[1]!.orderPrice).toBe('44.39');
   });
 
-  test('confirmPending sends what the owner saw only when given', async () => {
-    const { calls, api } = recorder(201, { fillId: 44 });
-    await api.confirmPending(5, 31);
-    await api.confirmPending(5, 31, { marked: false });
-    expect(calls.map((c) => JSON.parse(String(c.init?.body)))).toEqual([{}, { seen: { marked: false } }]);
-  });
-
   test('cash bodies omit the note unless given', async () => {
     const { calls, api } = recorder();
     await api.addCash(5, { kind: 'withdraw', amountCents: -100, movedOn: '2026-12-01' });
@@ -217,27 +206,10 @@ describe('VrApi optional body keys', () => {
   });
 });
 
-describe('VrApi pending results', () => {
-  test('confirmPending resolves to { fillId }', async () => {
-    const { api } = recorder(201, { fillId: 44 });
-    await expect(api.confirmPending(5, 31)).resolves.toEqual({ fillId: 44 });
-  });
-
-  test('listPending resolves to the rows', async () => {
-    const { api } = recorder(200, [{ id: 31 }]);
-    await expect(api.listPending(5)).resolves.toEqual([{ id: 31 }] as never);
-  });
-});
-
 describe('VrApi failures', () => {
   test('a 409 vr-not-rejected on restorePending becomes an ApiError with its code', async () => {
     const { api } = recorder(409, { error: 'vr-not-rejected' });
     await expect(api.restorePending(5, 31)).rejects.toMatchObject({ status: 409, code: 'vr-not-rejected' });
-  });
-
-  test('a 409 vr-not-pending on confirmPending becomes an ApiError with its code', async () => {
-    const { api } = recorder(409, { error: 'vr-not-pending' });
-    await expect(api.confirmPending(5, 31)).rejects.toMatchObject({ status: 409, code: 'vr-not-pending' });
   });
 
   test('a 409 vr-name-taken becomes an ApiError with its code', async () => {

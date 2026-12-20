@@ -1,7 +1,7 @@
 import type { MsgEntry } from './i18n'
 
 /** Value Rebalancing cycle, ladder, buy instruction and warning texts. */
-export const VR_CATALOG: Record<string, MsgEntry> = {
+export const VR_CATALOG = {
   'vr-cycle-head': { en: '{name}  {ticker} — VR cycle {seq}: {start} to {end}', ko: '{name}  {ticker} — VR {seq}번째 사이클: {start} ~ {end}' },
   'vr-last-close': { en: 'Last close: {price} ({date})', ko: '최근 종가: {price} ({date})' },
   'vr-target': { en: 'V: {v}  Band: {min} – {max}', ko: 'V: {v}  밴드: {min} – {max}' },
@@ -62,4 +62,4 @@ export const VR_CATALOG: Record<string, MsgEntry> = {
     en: '{name}  {ticker} — VR: a screenshot for this run is queued and being read, so this morning\'s cycle step is held; orders already placed still stand. A later morning run continues once it is in. Once nothing waits, \'Run morning pipeline\' in the web app continues today.',
     ko: '{name}  {ticker} — VR: 이 런의 스크린샷이 대기열에 있고 읽는 중이라 오늘 아침 사이클 진행을 보류했으며, 이미 낸 주문은 그대로 유효합니다. 반영되면 이후 아침 실행에서 이어서 진행합니다. 대기 항목이 모두 없어지면 웹 앱에서 \'아침 파이프라인 실행\'을 눌러 오늘 바로 이어서 진행할 수 있습니다.',
   },
-}
+} satisfies Record<string, MsgEntry>

@@ -5,6 +5,7 @@ import { sendChangedOrders, sendIbOrders } from '../src/wire/ib-orders'
 import { takeSendTurn } from '../src/domain/send-turns'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
 import { nyNow } from './ny-now-fixture'
+import { deferred } from './deferred'
 
 const TUE_10H: NyNow = nyNow(IB_TODAY, '10:00')
 
@@ -76,8 +77,7 @@ describe('sendIbOrders writes the delivery of its row', () => {
     const s = await setup()
     const l = await s.logged()
     expect(s.delivery(l.logId)).toBe('pending')
-    let release!: () => void
-    const gate = new Promise<void>((r) => { release = r })
+    const { promise: gate, release } = deferred()
     const sending = sendIbOrders(s.notify({ send: async () => { await gate } }), s.f.repos.ibDayLogRepo, s.runId, l, l, 'en')
     for (let i = 0; i < 50; i++) await Promise.resolve()
     expect(s.delivery(l.logId)).toBe('pending')

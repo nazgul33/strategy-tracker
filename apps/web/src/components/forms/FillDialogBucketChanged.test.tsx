@@ -2,6 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
+import { byId, setInputValue } from '../../testing/dom';
 
 GlobalRegistrator.register();
 
@@ -10,7 +11,6 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { FillDialog } = await import('./FillDialog');
-const { setInputValue } = await import('../../testing/dom');
 
 const d = React.createElement;
 
@@ -18,8 +18,6 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 
 describe('FillDialog when the chosen bucket changed', () => {
   let container: HTMLDivElement;

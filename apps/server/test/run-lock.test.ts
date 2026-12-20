@@ -1,14 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { withRunLock, withRunLocks } from '../src/domain/run-lock'
-
-// The locks are promise chains: a macrotask turn lets every queued step that can run, run.
-const tick = () => new Promise<void>((r) => setImmediate(r))
-
-function gate() {
-  let open!: () => void
-  const wait = new Promise<void>((r) => { open = r })
-  return { wait, open }
-}
+import { deferred, turn } from './deferred'
 
 describe('withRunLocks', () => {
   test('every lock is held inside fn: a taker of each id queued from inside fn has not run when fn returns', async () => {
@@ -16,7 +8,7 @@ describe('withRunLocks', () => {
     const queued: Promise<void>[] = []
     await withRunLocks([5, 3], async () => {
       for (const id of [3, 5]) queued.push(withRunLock(id, async () => { ran.push(id) }))
-      await tick()
+      await turn()
       expect(ran).toEqual([])
     })
     await Promise.all(queued)
@@ -24,32 +16,32 @@ describe('withRunLocks', () => {
   })
 
   test('withRunLocks holds every lock while fn runs: a withRunLock of each id waits until fn returns', async () => {
-    const g = gate()
+    const g = deferred()
     const events: string[] = []
-    const held = withRunLocks([5, 3], async () => { events.push('start'); await g.wait; events.push('end') })
-    await tick()
+    const held = withRunLocks([5, 3], async () => { events.push('start'); await g.promise; events.push('end') })
+    await turn()
     const a = withRunLock(3, async () => { events.push('lock 3') })
     const b = withRunLock(5, async () => { events.push('lock 5') })
-    await tick()
+    await turn()
     expect(events).toEqual(['start'])
-    g.open()
+    g.release()
     await Promise.all([held, a, b])
     expect(events.slice(0, 2)).toEqual(['start', 'end'])
     expect(events.slice(2).sort()).toEqual(['lock 3', 'lock 5'])
   })
 
   test('two callers with crossing ids both finish', async () => {
-    const g1 = gate()
-    const g2 = gate()
+    const g1 = deferred()
+    const g2 = deferred()
     const events: string[] = []
-    const one = withRunLocks([1, 2], async () => { events.push('one'); await g1.wait })
-    const two = withRunLocks([2, 1], async () => { events.push('two'); await g2.wait })
-    await tick()
+    const one = withRunLocks([1, 2], async () => { events.push('one'); await g1.promise })
+    const two = withRunLocks([2, 1], async () => { events.push('two'); await g2.promise })
+    await turn()
     expect(events).toEqual(['one'])
-    g1.open()
-    await tick()
+    g1.release()
+    await turn()
     expect(events).toEqual(['one', 'two'])
-    g2.open()
+    g2.release()
     await Promise.all([one, two])
   })
 

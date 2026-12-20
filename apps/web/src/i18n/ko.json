@@ -997,7 +997,6 @@
   "pendingView.ib.close": "종가 {close}",
   "pendingView.ib.closeHigh": "종가 {close} · 고가 {high}",
   "pendingView.ib.day": "IB 하루",
-  "pendingView.ib.listFailed": "대기 중인 행의 세부 내용을 읽지 못했습니다. 읽을 때까지 수정은 쓸 수 없고, 주문 안내와 경고(예: \"이 주문은 내지 않았습니다\")도 표시되지 않습니다.",
   "pendingView.ib.noCloseRows": "종가가 아직 저장되지 않음: 익절 외의 행을 기록하면 이 날이 지금 확정되고, 그날의 다른 주문은 미체결로 처리됩니다",
   "pendingView.ib.noCloseYet": "종가가 아직 저장되지 않음",
   "pendingView.ib.nothingFilled": "체결 없음",

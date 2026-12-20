@@ -5,7 +5,7 @@
  */
 import { type ISODate } from '../packages/calendar/src/index'
 import { fetchSplitCalendar } from '../packages/market-data/src/split-calendar'
-import { t } from '../packages/telegram/src/i18n'
+import { t, type MsgKey } from '../packages/telegram/src/i18n'
 import { ratioLabel } from '../packages/telegram/src/splits'
 import type { getRepos } from '../apps/server/src/db/repos'
 import { ownerBarTickers } from '../apps/server/src/domain/bar-tickers'
@@ -74,7 +74,7 @@ export const entryOf = (board: { entries: any[] }, ticker: string, effectiveOn: 
 
 /** The day's candle message as the notice words it (`notifyPriceBars`): the lines of the kinds that apply, in its order. */
 export function daily(p: { unexplained?: string[]; explained?: string[]; items?: string[]; released?: string[]; staleSince?: ISODate }): string {
-  const line = (key: string, tickers: string[] | undefined): string[] => (tickers?.length ? [t(key, 'en', { tickers: tickers.join(', ') })] : [])
+  const line = (key: MsgKey, tickers: string[] | undefined): string[] => (tickers?.length ? [t(key, 'en', { tickers: tickers.join(', ') })] : [])
   return [
     ...line('bars-terms-changed', p.unexplained), ...line('bars-terms-explained', p.explained),
     ...(p.items?.length ? [t('bars-decisions', 'en', { items: p.items.map((x) => `${x} (calendar)`).join(', ') })] : []),

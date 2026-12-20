@@ -11,7 +11,6 @@ import type {
   VrCycleDto,
   VrFillDto,
   VrFillInput,
-  VrPendingDto,
   VrRejectedDto,
   VrSetAsideDto,
   VrPendingInput,
@@ -38,10 +37,7 @@ export interface VrApi {
   addCash(id: number, c: VrCashInput, opts?: { idempotencyKey?: string }): Promise<{ id: number }>;
   updateCash(id: number, cashId: number, c: VrCashEdit): Promise<void>;
   deleteCash(id: number, cashId: number): Promise<void>;
-  listPending(id: number): Promise<VrPendingDto[]>;
   updatePending(id: number, pendingId: number, input: VrPendingInput): Promise<void>;
-  /** `keepImage` asks the server to keep the screenshot for review; it is sent only when true. */
-  confirmPending(id: number, pendingId: number, seen?: { marked: boolean }, keepImage?: boolean): Promise<{ fillId: number }>;
   /** `keepImage` asks the server to keep the screenshot for review; it is sent only when true. */
   rejectPending(id: number, pendingId: number, keepImage?: boolean): Promise<void>;
   listRejected(id: number): Promise<VrRejectedDto[]>;
@@ -126,14 +122,8 @@ export function createVrApi(http: Http, opts: { getToken: () => string | null } 
     addCash: (id, c, opts) => send<{ id: number }>('POST', `${base(id)}/cash`, cashBody(c), opts?.idempotencyKey),
     updateCash: (id, cashId, c) => send<unknown>('PUT', `${base(id)}/cash/${cashId}`, cashBody(c)).then(() => undefined),
     deleteCash: (id, cashId) => send<unknown>('DELETE', `${base(id)}/cash/${cashId}`).then(() => undefined),
-    listPending: (id) => get<VrPendingDto[]>(`${base(id)}/pending`),
     updatePending: (id, pendingId, input) =>
       send<unknown>('PUT', `${base(id)}/pending/${pendingId}`, pendingBody(input)).then(() => undefined),
-    confirmPending: (id, pendingId, seen, keepImage) =>
-      send<{ fillId: number }>('POST', `${base(id)}/pending/${pendingId}/confirm`, {
-        ...(seen === undefined ? {} : { seen: { marked: seen.marked } }),
-        ...(keepImage === true ? { keepImage: true } : {}),
-      }),
     rejectPending: (id, pendingId, keepImage) =>
       send<unknown>('POST', `${base(id)}/pending/${pendingId}/reject`, keepImage === true ? { keepImage: true } : undefined).then(() => undefined),
     listRejected: (id) => get<VrRejectedDto[]>(`${base(id)}/pending/rejected`),

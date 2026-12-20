@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { splitRoute } from '../testing/runSplits';
 import { VR_DETAIL, vrDetail } from '../testing/vr';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -23,14 +24,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 describe('VrRunPage cycle drift', () => {
   let container: HTMLDivElement;

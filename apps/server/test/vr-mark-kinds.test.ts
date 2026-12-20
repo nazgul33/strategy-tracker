@@ -5,7 +5,7 @@ import type { RawFill } from '@st/ingest'
 import { ingestVrCapture } from '../src/domain/vr/capture'
 import { matchVrCapture } from '../src/domain/vr/capture-identity'
 import { matchVrFills, type VrExisting, type VrMark } from '../src/domain/vr/capture-match'
-import { editVrPending, listVrPending } from '../src/domain/vr/pending'
+import { editVrPending } from '../src/domain/vr/pending'
 import { fakeRepos } from './booking-fakes'
 import { makeFakes } from './http-fakes'
 import { pressTools } from './vr-confirm-checked-fixture'
@@ -91,14 +91,14 @@ describe('what a mark cites: stored, listed and edited', () => {
     await s.repos.vrFillRepo.insert({ runId: s.runId, side: 'buy', shares: 3, price: 443_900n, fee: 0, filledOn: '2026-11-06', source: 'capture', orderPrice: 443_900n })
     await s.take(img(1), [rung('44.39')])
     expect((await s.rows('pending'))[0]).toMatchObject({ dupPrice: 443_900n, dupKind: 'near-day', dupOn: '2026-11-06', dupShares: 3, dupOrderPrice: 443_900n })
-    const [view] = await listVrPending(s.run, s.deps)
+    const [view] = await s.shownRows()
     expect(view!.dupOf).toEqual({ price: 443_900n, kind: 'near-day', on: '2026-11-06', shares: 3, orderPrice: 443_900n })
   })
 
   test('a row stored before kinds were kept lists its price with a null kind', async () => {
     const s = await setup()
     await s.repos.vrPendingRepo.insertMany([{ runId: s.runId, captureId: 9, side: 'buy', shares: 3, price: 443_900n, fee: null, filledOn: D, dateRead: true, dupPrice: 443_900n, orderPrice: null }])
-    const [view] = await listVrPending(s.run, s.deps)
+    const [view] = await s.shownRows()
     expect(view).toMatchObject({ dupPrice: 443_900n, dupOf: { price: 443_900n, kind: null, on: null, shares: null, orderPrice: null } })
   })
 
@@ -110,7 +110,7 @@ describe('what a mark cites: stored, listed and edited', () => {
     ])
     await s.repos.vrFillRepo.insert({ runId: s.runId, side: 'buy', shares: 3, price: 443_900n, fee: 0, filledOn: D, source: 'manual' })
     await s.repos.vrFillRepo.insert({ runId: s.runId, side: 'buy', shares: 4, price: 450_000n, fee: 0, filledOn: '2026-11-06', source: 'capture', orderPrice: 450_000n })
-    const [a, b] = await listVrPending(s.run, s.deps)
+    const [a, b] = await s.shownRows()
     expect(a!.dupOf).toEqual({ price: 443_900n, kind: 'booked', on: D, shares: 3, orderPrice: null })
     expect(b!.dupOf).toEqual({ price: 450_000n, kind: 'near-day', on: '2026-11-06', shares: 4, orderPrice: 450_000n })
   })

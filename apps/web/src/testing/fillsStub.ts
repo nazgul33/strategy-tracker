@@ -1,5 +1,7 @@
 import type { act as ReactAct } from 'react';
+import { buttonByText } from './dom';
 import { installFetchStub } from './fetchStub';
+import { flush as flushActs } from './flush';
 import type { FetchCalls } from './fetchStub';
 
 // FillsDto wire shape (price = myriadths string, fee = cents); the server lists
@@ -47,7 +49,6 @@ export const FILLS = [
   },
 ];
 
-
 interface FetchCall {
   method: string;
   url: string;
@@ -83,21 +84,10 @@ export function fillsStubKit(act: typeof ReactAct) {
     ]);
   }
 
-
   async function flush() {
-    for (let i = 0; i < 6; i += 1) {
-      await act(async () => {
-        await Promise.resolve();
-      });
-    }
+    await flushActs();
     // Mirror the helper's recorded non-GET calls into the local shape.
     st.calls = stub.map((c) => ({ method: c.method, url: c.url, body: c.body as Record<string, unknown> }));
-  }
-
-  function button(text: string): HTMLButtonElement {
-    const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === text);
-    if (!btn) throw new Error(`button [${text}] not found`);
-    return btn;
   }
 
   async function click(el: Element) {
@@ -107,5 +97,5 @@ export function fillsStubKit(act: typeof ReactAct) {
     await flush();
   }
 
-  return { st, stubFetch, flush, button, click };
+  return { st, stubFetch, flush, button: buttonByText, click };
 }

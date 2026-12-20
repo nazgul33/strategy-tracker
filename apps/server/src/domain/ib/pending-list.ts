@@ -50,7 +50,7 @@ export interface IbPendingView extends Omit<IbPendingRow, 'runId' | 'status'> {
 }
 
 /**
- * The labels of the waiting rows together, by row id, as the list and the intake count them: against the day's orders and the fills booked for
+ * The labels of the waiting rows together, by row id, as the view and the intake count them: against the day's orders and the fills booked for
  * those days. The days are returned too: the orders are read once for the labels and the marks.
  */
 async function labelWaiting(
@@ -84,26 +84,18 @@ export async function inEndedCycleOf(run: IbRunRow, deps: IbPendingDeps, given?:
 }
 
 /**
- * The waiting rows by day then id, labelled together so the labels are the ones the intake counted: those of the given days, or of every day
- * when `dates` is omitted. Labels, the possible-duplicate matching and the loose rule are all per day, so a day read alone is the day as the
- * full list shows it. The view's `dupPrice` is the stored mark or, failing that, the one the intake's rule gives now against the fills booked
- * since the row arrived (`currentMarks`), or the one a loose booked fill gives (`looseMarks`); it is computed on every list and never stored.
- * `parts`: the parts the caller read for the order day (`openedParts`), so the list does not load them again.
- */
-export async function listIbPendingDays(run: IbRunRow, deps: IbPendingDeps, dates?: readonly ISODate[], parts?: IbParts): Promise<IbPendingView[]> {
-  return (await listIbPendingPlaced(run, deps, dates, parts)).map((r) => r.view)
-}
-
-/**
- * The same rows, each with `judged`: the place the assumption gives the order the row is labelled against, when that order was assumed filled
- * (on a day not checked yet: the place a candle showed for the judged take-profit), otherwise null. What a booking stores as the fill's place; the view itself does not show it. `parts`: the parts the caller read for the order day
- * (a write's `beginWrite`, which has opened the next cycle), so a booking loads them once. `market`: the row's read read an order price of exactly 0 (a market order).
+ * The waiting rows by day then id, labelled together so the labels are the ones the intake counted. Labels, the possible-duplicate matching and
+ * the loose rule are all per day. A row's `dupPrice` is the stored mark or, failing that, the one the intake's rule gives now against the fills
+ * booked since the row arrived (`currentMarks`), or the one a loose booked fill gives (`looseMarks`); it is computed on every read and never stored.
+ * Each row comes with `judged`: the place the assumption gives the order the row is labelled against, when that order was assumed filled
+ * (on a day not checked yet: the place a candle showed for the judged take-profit), otherwise null. What a booking stores as the fill's place; the view itself does not show it.
+ * `parts`: the parts the caller read for the order day (`openedParts`, or a write's `beginWrite`, which has opened the next cycle), so they are not loaded again.
+ * `market`: the row's read read an order price of exactly 0 (a market order).
  */
 export async function listIbPendingPlaced(
-  run: IbRunRow, deps: IbPendingDeps, dates?: readonly ISODate[], parts?: IbParts,
+  run: IbRunRow, deps: IbPendingDeps, parts?: IbParts,
 ): Promise<{ view: IbPendingView; judged: IbDayPlace | null; market: boolean }[]> {
-  const wanted = dates === undefined ? null : new Set(dates)
-  const rows = (await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')).filter((r) => wanted === null || wanted.has(r.filledOn))
+  const rows = await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')
   const days = new Set(rows.map((r) => r.filledOn))
   const booked = (await deps.repos.ibFillRepo.listForRun(run.id)).filter((f) => days.has(f.filledOn))
   const captureIds = [...new Set(rows.map((r) => r.captureId))]
@@ -136,5 +128,3 @@ export async function listIbPendingPlaced(
     return { view, judged, market: read !== undefined && read.orderPriceRead && read.orderPrice === 0n }
   })
 }
-
-export const listIbPending = (run: IbRunRow, deps: IbPendingDeps, parts?: IbParts): Promise<IbPendingView[]> => listIbPendingDays(run, deps, undefined, parts)

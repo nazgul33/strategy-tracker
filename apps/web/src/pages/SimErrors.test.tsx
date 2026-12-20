@@ -5,6 +5,7 @@ import { afterEach, afterAll, beforeEach, describe, expect, it } from 'bun:test'
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { inputByTestId } from '../testing/dom';
 import { simFormKit } from '../testing/simForm';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -62,11 +63,7 @@ describe('SimPage gap fields', () => {
     await act(async () => {
       root.render(d(SimPage));
     });
-    for (let i = 0; i < 4; i += 1) {
-      await act(async () => {
-        await Promise.resolve();
-      });
-    }
+    await flush();
     expect(document.querySelector('[role="alert"]')!.textContent).toBe('The server hit an error (http-500). Try again.');
   });
 

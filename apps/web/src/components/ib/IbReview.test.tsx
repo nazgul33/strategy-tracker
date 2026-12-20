@@ -80,7 +80,7 @@ describe('the IB Pending tab on the two-sided view', () => {
     expect(text('ibAssumedResult')).toContain('The orders changed and were sent to Telegram.');
   });
 
-  it('a day with rows whose close is not stored yet says that booking a row settles it now', async () => {
+  it('a day with rows whose close is not stored yet says that booking a row other than a take-profit settles it now', async () => {
     const detail = ibAssumedDetail([IB_DAY_FILLED], { plan: ibPlan({ date: '2026-12-10', assumedDays: [IB_DAY_FILLED], notCountedYet: D09, closePendingDay: DAY_PENDING }) });
     await mount(detail, [MAIN, { ...MAIN, id: 62, filledOn: D09 }], { notCountedYet: D09 });
     const note = query(`ibReviewNoClose-5-${D09}`)!;

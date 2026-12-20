@@ -2,9 +2,10 @@ import { describe, it, expect } from 'bun:test'
 import { withRunLock } from '../src/domain/run-lock'
 import { seedIbFill } from './ib-http-fixture'
 import { addRun, books, DAY, enter, enteredAndTakenBack, gone, position, remove, sell, THREE_FOR_TWO, THU_AM } from './ib-owner-split-fixture'
+import { never } from './deferred'
 
 const HALVE = { effectiveOn: DAY, ratioNum: 1, ratioDen: 2 }
-const settled = async <T>(p: Promise<T>): Promise<'pending' | T> => Promise.race([p, new Promise<'pending'>((r) => setTimeout(() => r('pending'), 20))])
+const settled = async <T>(p: Promise<T>): Promise<'pending' | T> => Promise.race([p, never(20)])
 
 describe('IB split entered or removed by hand: the locks of every run on the ticker', () => {
   it('an entry waits for a sibling\'s fill write that holds its lock, then sees the fill', async () => {

@@ -3,7 +3,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbAssumedSplitDto } from '../../api.ib.types';
 import { lookup } from '../../i18n/catalog';
-import { inputByTestId } from '../../testing/dom';
+import { alertText, byId, inputByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { IB_ASSUMED_SPLIT } from '../../testing/ib';
@@ -46,9 +46,7 @@ describe('IbSplitBanner', () => {
     await act(async () => root.render(d(IbSplitBanner, { runId: 5, splits, today: '2026-12-09', onChanged: async () => void (changed += 1) })));
     await h.flush();
   };
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const text = (date = DAY) => byId(`ibSplitText-${date}`)!.textContent;
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent;
   const dialogText = () => document.querySelector('[role="dialog"]')?.textContent;
 
   beforeEach(() => {

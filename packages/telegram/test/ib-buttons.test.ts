@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { buildIbOrdersKeyboard, createBot } from '../src/bot'
-import { t } from '../src/i18n'
+import { t, type MsgKey } from '../src/i18n'
 
 function harness(isBlocked = false, allowedChatIds = ['111']) {
   const log: string[] = []
@@ -115,7 +115,7 @@ describe('buildIbOrdersKeyboard: the split rows', () => {
 
 describe('the texts of the split button and its answers', () => {
   const split = { name: 'Tq', ticker: 'TQQQ', num: 2, den: 1, date: '2026-12-08' }
-  test.each([
+  test.each<[MsgKey, Record<string, string | number>, string, string]>([
     ['ib-btn-split-assumed', {}, 'Split as assumed', '가정대로 분할'],
     ['ib-btn-split-assumed-dated', { date: '2026-12-08' }, 'Split as assumed (2026-12-08)', '가정대로 분할 (2026-12-08)'],
     [

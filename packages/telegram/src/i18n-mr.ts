@@ -1,7 +1,7 @@
 import type { MsgEntry } from './i18n'
 
 /** Mean-reversion status, orders, buckets, cancel and sell-attribution texts. */
-export const MR_CATALOG: Record<string, MsgEntry> = {
+export const MR_CATALOG = {
   'unknown-run': { en: 'No run with id {id}.', ko: 'id {id}인 런이 없습니다.' },
   'no-runs': { en: 'No runs yet — start one from the web app.', ko: '아직 런이 없습니다 — 웹 앱에서 시작하세요.' },
   'status-run-line': { en: 'Run #{id} {ticker}', ko: '런 #{id} {ticker}' },
@@ -58,4 +58,4 @@ export const MR_CATALOG: Record<string, MsgEntry> = {
   'reason-strategy-change': { en: 'strategy change', ko: '전략 변경' },
   'reason-stale-price': { en: 'price no longer valid', ko: '가격 무효화' },
   'reason-other': { en: 'other', ko: '기타' },
-}
+} satisfies Record<string, MsgEntry>

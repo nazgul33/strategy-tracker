@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { ViewGroup, ViewLine } from '../src/domain/pending-view'
+import { rejectVrPending } from '../src/domain/vr/pending'
 import { vrPendingView, vrViewGroups } from '../src/domain/vr/pending-view'
 import type { NewVrFill } from '../src/domain/vr/repo-types'
 import { createRun } from './http-fakes'
@@ -43,6 +44,16 @@ describe('vrViewGroups', () => {
     const rights = g!.lines.flatMap((l) => (l.right === null ? [] : [l.right]))
     expect(rights.map((r) => [r.key, r.source]).sort()).toEqual([[`R${shot}`, 'screenshot'], [`R${typed}`, 'typed']].sort())
     expect(rights.every((r) => r.side === 'buy' && r.filledOn === DAY && r.disabled === null)).toBe(true)
+  })
+
+  test('a rejected row is not in the view; a waiting row with an image says so', async () => {
+    const t = await setup()
+    const kept = await t.seed({ captureId: 7 })
+    const gone = await t.seed({ captureId: 8 }, false)
+    await rejectVrPending(t.run, gone, t.deps)
+    const lefts = (await groups(t)).flatMap((g) => g.lines.flatMap((l) => (l.left === null ? [] : [l.left])))
+    expect(lefts.map((l) => l.key)).toEqual([`L${kept}`])
+    expect(lefts[0]!.hasImage).toBe(true)
   })
 
   test('a row that updates a fill pairs with it by the ruling-14 link', async () => {

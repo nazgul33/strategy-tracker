@@ -1,12 +1,11 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { fileURLToPath } from 'node:url'
 import { sql, TransactionRollbackError } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
 import type { NewOrder, OrderStatus } from '../src/domain/repo-types'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('db migration 0010', () => {
   let repos: ReturnType<typeof getRepos>

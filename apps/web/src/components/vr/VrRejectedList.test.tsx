@@ -2,7 +2,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { elementByTestId } from '../../testing/dom';
+import { byId, elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { DONT_KEEP } from '../../testing/keepPrompt';
@@ -43,7 +43,6 @@ describe('the Rejected list of the Pending tab', () => {
   let rejectedReads = 0;
   let waitingReads = 0;
 
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const btn = (id: string) => elementByTestId(id) as HTMLButtonElement;
   const bodyRows = () =>
     [...(byId('vrRejectedBody')?.querySelectorAll('tbody tr') ?? [])].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent ?? ''));

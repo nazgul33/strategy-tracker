@@ -7,7 +7,7 @@ import { recordOf } from './pending-review'
 import { dropImageIfDone, imageRuleDeps } from '../vision-records'
 import type { IbPendingRow, IbRunRow } from './repo-types'
 
-export { listIbPending, listIbPendingDays, type IbPendingDeps, type IbPendingView } from './pending-list'
+export type { IbPendingDeps, IbPendingView } from './pending-list'
 
 /** A waiting row may be dated after today (it then cannot be confirmed), so an edit reads its date for the format only. */
 const ANY_DAY = '9999-12-31'

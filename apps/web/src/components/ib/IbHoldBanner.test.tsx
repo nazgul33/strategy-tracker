@@ -4,7 +4,8 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbRunDto, IbSplitHoldDto } from '../../api.ib.types';
 import { lookup } from '../../i18n/catalog';
-import { inputByTestId, setInputValue } from '../../testing/dom';
+import { alertText, byId, inputByTestId, setInputValue } from '../../testing/dom';
+import { flush } from '../../testing/flush';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { goOffline } from '../../testing/offline';
@@ -28,14 +29,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const HELD: IbRunDto = { ...IB_RUN, status: 'paused', holdReason: 'split-suspected' };
 const NO_BARS =
@@ -71,8 +64,6 @@ describe('IbHoldBanner', () => {
     await flush();
   };
   const type = (id: string, value: string) => act(async () => setInputValue(inputByTestId(id), value));
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent;
 
   beforeEach(async () => {
     post.status = 201;

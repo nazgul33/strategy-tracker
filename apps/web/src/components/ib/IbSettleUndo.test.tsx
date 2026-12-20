@@ -2,6 +2,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { byId } from '../../testing/dom';
 import type { IbLastSettleDto } from '../../api.ib.settle.types';
 import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
@@ -56,7 +57,6 @@ describe('IbSettleUndo', () => {
     await act(async () => root.render(view(last)));
     await h.flush();
   };
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const text = (id: string) => byId(id)?.textContent ?? null;
 
   beforeEach(() => {

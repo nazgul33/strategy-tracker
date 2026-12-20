@@ -3,6 +3,7 @@ import type { PressResult } from '../src/domain/pending-press'
 import { A_DAY, A_NEXT } from './ib-assumed-fixture'
 import { L, pressTools, R } from './ib-confirm-checked-fixture'
 import { threeDays } from './ib-pending-confirm-fixture'
+import { deferred, tick } from './deferred'
 
 const SELL_25 = { side: 'sell', shares: 25, price: 331_000n, orderPrice: 331_000n } as const
 const BUY_12 = { shares: 12, price: 310_200n, orderPrice: 314_000n } as const
@@ -101,7 +102,7 @@ describe('the IB press writes a screenshot day whole', () => {
     const p = pressTools(t)
     const row = await t.pending(BUY_12)
     const body = await p.bodyOf({ [A_DAY]: { take: [L(row)] } })
-    // Every listing of the waiting rows (`listIbPendingPlaced`) asks once which screenshots are kept.
+    // Every read of the waiting rows (`listIbPendingPlaced`, which the view `ibViewRead` and so the press call) asks once which screenshots are kept.
     let listings = 0
     const keptIds = t.f.repos.captureImageRepo.keptIds.bind(t.f.repos.captureImageRepo)
     t.f.repos.captureImageRepo.keptIds = (ids) => { listings++; return keptIds(ids) }
@@ -167,8 +168,7 @@ describe('a refused, stale or asking day stops the run', () => {
     const repo = t.f.repos.ibPendingRepo
     const { listForRun, writeDay } = repo
     const events: string[] = []
-    let release!: () => void
-    const gate = new Promise<void>((resolve) => { release = resolve })
+    const { promise: gate, release } = deferred()
     let writes = 0
     repo.listForRun = (...a: Parameters<typeof listForRun>) => { events.push('read'); return listForRun.apply(repo, a) }
     repo.writeDay = async (...a: Parameters<typeof writeDay>) => {
@@ -182,8 +182,8 @@ describe('a refused, stale or asking day stops the run', () => {
       const first = p.pressBody(body)
       const second = p.pressBody(body)
       // The first press holds its write open while the second one runs as far as it can.
-      while (!events.includes('write:start')) await new Promise((r) => setTimeout(r, 1))
-      await new Promise((r) => setTimeout(r, 30))
+      while (!events.includes('write:start')) await tick(1)
+      await tick(30)
       expect(events.slice(events.indexOf('write:start'))).toEqual(['write:start'])
       release()
       const results = [await first, await second]

@@ -2,6 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { VisionSummaryDto } from '../api.types';
 import { summary } from '../testing/visionReview';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -18,10 +19,6 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-async function flush() {
-  for (let i = 0; i < 5; i += 1) await act(async () => { await Promise.resolve(); });
-}
 
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;

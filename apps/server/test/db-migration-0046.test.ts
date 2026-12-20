@@ -1,12 +1,11 @@
-import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
+import { test, expect, beforeAll, afterAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { sql } from 'drizzle-orm'
 import { migrate } from 'drizzle-orm/mysql2/migrator'
 import { getDb, applyMigrations } from '../src/db/client'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 // The migration is run against a database that is one step behind, so it has its own scratch database and never touches the tables other suites share in st_test.
 describeIf('db migration 0046: ib_reference_prices.source', () => {

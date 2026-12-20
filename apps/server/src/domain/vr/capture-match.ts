@@ -5,7 +5,7 @@ import type { RawFill } from '@st/ingest'
 
 // Matches the fills of a VR screenshot against what the run already has, by side, date, shares, price and the order price
 // the single-day view shows (see the spec, "VR intake" rule 2). A fill is dropped only when nothing tells it apart from an
-// entry; a mark is the safe direction (it guards the single confirm, and the view holds a marked row back as hand-only). Pure: no repository, no mean reversion code.
+// entry; a mark is the safe direction (the view holds a marked row back as hand-only). Pure: no repository, no mean reversion code.
 //  - Only drops use an entry up. Marks never do, so several fills can be marked against one entry and a duplicate cannot
 //    come back unmarked because another fill took the entry first.
 //  - Drops are decided in a canonical order of the fills, never in screenshot order, so the result does not depend on

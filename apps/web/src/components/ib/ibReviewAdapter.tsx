@@ -1,11 +1,11 @@
 // What Infinite Buying gives the pending review (spec D4, D7, D8, D28, D30): a waiting row's plan label with what it means, the order it
 // matches and its other notes, its Edit and Reject links, an assumed order's kind, a day's close, high, flag and "Edit and book", IB's words
 // for a refusal, the press and the answer to an ask. Every note is text in sight: a phone has no tooltip.
-// The adapter holds no run: it reads the run from the group, and what only the page knows (the run detail, the list of the waiting rows, the
-// dialogs) comes as callbacks.
+// The adapter holds no run: it reads the run from the group, and what only the page knows (the run detail, the dialogs) comes as callbacks.
+// A waiting row's saved kind and the order it matches are tags of its left side.
 import type { ReactNode } from 'react';
 import { ibApi } from '../../api.ib';
-import type { IbPendingDto, IbPendingLabel, IbPendingOrderDto } from '../../api.ib.pending.types';
+import type { IbPendingLabel, IbPendingOrderDto } from '../../api.ib.pending.types';
 import type { IbAssumedDayDto, IbOrderKind } from '../../api.ib.types';
 import { codeText, type Translate } from '../../errortext';
 import { isoDate } from '../../format';
@@ -18,17 +18,12 @@ import type {
 } from '../pending/pendingViewTypes';
 import type { ReviewAdapter } from '../pending/reviewAdapter';
 import { NARROW_LINK } from '../pending/useNarrow';
-import type { KeepAskRow } from '../pending/useKeepAsk';
 import { Badge } from '../ui';
 import { cycleEndBlockedLines } from './cycleEndText';
 import { assumedOutcomeText } from './ibAssumedText';
 import { LABEL_TONE, labelHint, labelText, pendingFillText } from './ibPendingRowText';
+import { ibReviewRow, matchedOrderOf, tagOf, type IbReviewRow } from './ibReviewRow';
 import { rowKindText } from './ibText';
-
-/** A waiting row as its links hand it to the page: its run, its id, the figures it shows and what the keep question asks about. */
-export interface IbReviewRow extends KeepAskRow, Pick<IbPendingDto, 'id' | 'side' | 'shares' | 'price' | 'filledOn'> {
-  runId: number;
-}
 
 export interface IbReviewAdapterOptions {
   t: Translate;
@@ -42,10 +37,6 @@ export interface IbReviewAdapterOptions {
   closePending(runId: number, day: string): boolean;
   /** The day a fill dated `day` that books with no order kind would settle, null when it takes nothing from any day. */
   settles(runId: number, day: string): string | null;
-  /** The order a waiting row matches, as the list of the waiting rows has it; null for none, and while the list could not be read. */
-  matchedOrder(runId: number, rowId: number): IbPendingOrderDto | null;
-  /** Edit cannot open now (the list of the waiting rows could not be read): the id of the element that says so. */
-  editOff?: string;
   /** The page settles, reads or presses: "Edit and book" rests. The view rests the row links itself. */
   busy: boolean;
   onEditAndBook(day: IbAssumedDayDto): void;
@@ -56,27 +47,6 @@ export interface IbReviewAdapterOptions {
   /** A press is about to be sent; `again`: it answers an ask of the press before it. */
   onPress(again: boolean): void;
   onAnswer(result: PressResultWire): void;
-}
-
-const tagOf = <T extends ViewTagWire['t']>(side: ViewSideWire, name: T): Extract<ViewTagWire, { t: T }> | undefined =>
-  side.tags.find((tag): tag is Extract<ViewTagWire, { t: T }> => tag.t === name);
-
-/**
- * The left side of a line (key `L<id>`) as the row it shows. A row with no date read takes the day of its group: the view shows it there and a
- * tick books it there, so the edit dialog opens with that day.
- */
-export function ibReviewRow(side: ViewSideWire, g: ViewGroupWire): IbReviewRow {
-  return {
-    runId: g.runId,
-    id: Number(side.key.slice(1)),
-    side: side.side,
-    shares: side.shares,
-    price: side.price ?? '',
-    filledOn: tagOf(side, 'undated') === undefined ? side.filledOn : g.day,
-    hasImage: side.hasImage,
-    imageKept: side.imageKept,
-    edited: side.edited,
-  };
 }
 
 /**
@@ -132,7 +102,7 @@ function rowNotes(t: Translate, side: ViewSideWire, line: ViewLineWire, g: ViewG
   const books = tagOf(side, 'books-as');
   const grown = line.kind === 'update' ? undefined : tagOf(side, 'grown');
   const mark = line.kind === 'update' ? undefined : tagOf(side, 'mark');
-  const order = opts.matchedOrder(g.runId, Number(id));
+  const order = matchedOrderOf(side);
   // An as-expected row's own figures are its order's: only a row that stands otherwise names the order.
   const named = order !== null && label?.label !== 'as-expected' ? order : null;
   // A fill with no order kind settles its day; a row that cannot be booked settles nothing.
@@ -200,7 +170,7 @@ function rowNotes(t: Translate, side: ViewSideWire, line: ViewLineWire, g: ViewG
 /**
  * Under a group's head: the day's close and high (of an assumed day as the view has it, of a day with rows as the run detail lists it), its
  * flag in words, "Edit and book" for a day the run detail lists as assumed, and each screenshot still stored. The day not counted yet has its
- * "Edit and book" in the line above the view; a day with rows that is that day says that booking a row settles it now.
+ * "Edit and book" in the line above the view; a day with rows that is that day says that booking a row other than a take-profit settles it now.
  */
 function dayHead(g: ViewGroupWire, opts: IbReviewAdapterOptions): ReactNode {
   const { t } = opts;
@@ -268,7 +238,6 @@ export function ibReviewAdapter(opts: IbReviewAdapterOptions): ReviewAdapter {
           testIdPrefix="ibPending"
           row={row}
           fill={pendingFillText(t, row)}
-          editOff={opts.editOff}
           onEdit={() => opts.onEdit(row)}
           onReject={() => opts.onReject(row)}
         />

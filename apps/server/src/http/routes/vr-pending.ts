@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
 import {
-  bringBackSetAside, confirmVrPending, editVrPending, listSetAside, listVrPending, listVrRejected, rejectVrPending, restoreVrPending, type VrSetAsideDeps,
+  bringBackSetAside, editVrPending, listSetAside, listVrRejected, rejectVrPending, restoreVrPending, type VrSetAsideDeps,
 } from '../../domain/vr/pending'
 import { PressAborted, readPressBody } from '../../domain/pending-press'
 import { confirmCheckedVr } from '../../domain/vr/confirm-checked'
@@ -18,7 +18,6 @@ export function vrPendingRouter(deps: HttpDeps): Hono {
   const setAsideDeps = (): VrSetAsideDeps => ({ repos: deps.repos, today: deps.today() })
   const { readBody, runRoute, entryRoute } = vrRouteHelpers(deps)
 
-  r.get('/runs/:id/pending', runRoute(async (c, run) => c.json(jsonBig(await listVrPending(run, pendingDeps())))))
   r.get('/runs/:id/pending/view', runRoute(async (c, run) => c.json(jsonBig(await vrPendingView(run, pendingDeps())))))
   // The press (D18): 422 `invalid-body`, 409 `run-closed` before the first day; each day is written whole or refused whole. An error that is no refusal is 500
   // after the days before it were written (`PressAborted` carries its cause).
@@ -38,14 +37,6 @@ export function vrPendingRouter(deps: HttpDeps): Hono {
   r.put('/runs/:id/pending/:pid', entryRoute(async (c, run, pid) => {
     await editVrPending(run, pid, await readBody(c), pendingDeps())
     return c.body(null, 204)
-  }, 'pid'))
-  // The body `{ seen: { marked }, keepImage }`: `seen` is what the page showed of the row's mark, and `keepImage: true` keeps the screenshot for review
-  // (a refused confirm keeps nothing). The reject reads `keepImage` the same way.
-  r.post('/runs/:id/pending/:pid/confirm', entryRoute(async (c, run, pid) => {
-    const body = await readBody(c)
-    const marked = body?.seen?.marked
-    const seen = typeof marked === 'boolean' ? { marked } : undefined
-    return c.json({ fillId: await confirmVrPending(run, pid, pendingDeps(), seen, wantsKeep(body)) }, 201)
   }, 'pid'))
   r.post('/runs/:id/pending/:pid/reject', entryRoute(async (c, run, pid) => {
     await rejectVrPending(run, pid, pendingDeps(), wantsKeep(await readBody(c)))

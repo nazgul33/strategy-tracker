@@ -1,11 +1,10 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { sql } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { summarize } from '../src/domain/vision-summary'
 import type { FinalValues, NewCaptureRead, NewVisionCall } from '../src/domain/vision-records-types'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 // The summary's SQL against real rows. Every call is moved into the year 2031 and read through a window of its own, so rows other tests wrote do not count.
 describeIf('db integration: the accuracy summary', () => {

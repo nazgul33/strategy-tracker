@@ -1,9 +1,8 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import type { NewIbFill } from '../src/domain/ib/repo-types'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('db integration: the place of an infinite buying fill in its day', () => {
   let repos: ReturnType<typeof getRepos>

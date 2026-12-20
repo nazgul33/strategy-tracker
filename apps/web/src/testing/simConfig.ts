@@ -1,6 +1,7 @@
 import type { act as ReactAct } from 'react';
 import type { SimRunDto } from '../api';
 import { setInputValue } from './dom';
+import { flushTimers } from './flush';
 
 export const DRAFT: SimRunDto = {
   id: 3,
@@ -48,13 +49,7 @@ export function simConfigKit(act: typeof ReactAct) {
     });
   }
 
-  async function flush() {
-    for (let i = 0; i < 3; i += 1) {
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 0));
-      });
-    }
-  }
+  const flush = (): Promise<void> => flushTimers(3);
 
   async function click(id: string) {
     const btn = button(id);

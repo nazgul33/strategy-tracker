@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { IbRunSummaryDto } from '../api.ib.types';
 import { elementByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 import { IB_SUMMARY, IB_SUMMARY_REVERSE } from '../testing/ib';
 import { NO_LABELS } from '../testing/ibPending';
 import { imageFile, pickFiles, stubUploads } from '../testing/upload';
@@ -28,14 +29,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const list = { url: '/api/ib/runs', json: [] as unknown, gets: 0 };
 

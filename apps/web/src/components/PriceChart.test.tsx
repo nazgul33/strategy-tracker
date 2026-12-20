@@ -3,6 +3,8 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { json } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
+import { byId } from '../testing/dom';
 
 GlobalRegistrator.register();
 
@@ -50,19 +52,6 @@ function stubFetch(bars: { tradeDate: string; close: string }[], fills: unknown[
   }) as unknown as typeof fetch;
 }
 
-async function flush() {
-  // two chained fetches (fills → price-history) need a few microtask turns
-  for (let i = 0; i < 4; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
-function byTestId(id: string): Element | null {
-  return document.querySelector(`[data-testid="${id}"]`);
-}
-
 describe('PriceChart', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
@@ -84,7 +73,7 @@ describe('PriceChart', () => {
     await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
     await flush();
 
-    const line = byTestId('priceChartLine');
+    const line = byId('priceChartLine');
     expect(line).not.toBeNull();
     expect(line!.getAttribute('points')!.trim().split(/\s+/)).toHaveLength(BARS.length);
 
@@ -93,7 +82,7 @@ describe('PriceChart', () => {
     // and it ends at the previous trading day → to param is sent
     expect(new URL(historyUrls[0], 'http://x').searchParams.get('to')).toBe(prevTradingDay(TODAY));
 
-    const current = byTestId('priceChartCurrent');
+    const current = byId('priceChartCurrent');
     expect(current!.textContent).toContain('$46.50');
     expect(current!.textContent).toContain('2026-11-06');
   });
@@ -103,7 +92,7 @@ describe('PriceChart', () => {
     await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
     await flush();
 
-    expect(byTestId('priceChartCurrent')!.textContent).toBe('Last close: $46.50 (2026-11-06)');
+    expect(byId('priceChartCurrent')!.textContent).toBe('Last close: $46.50 (2026-11-06)');
   });
 
   it('one bar draws a visible dot, not only a one-point line', async () => {
@@ -111,7 +100,7 @@ describe('PriceChart', () => {
     await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
     await flush();
 
-    const dot = byTestId('priceChartDot');
+    const dot = byId('priceChartDot');
     expect(dot).not.toBeNull();
     expect(dot!.tagName.toLowerCase()).toBe('circle');
     expect(Number(dot!.getAttribute('r'))).toBeGreaterThan(0);
@@ -122,7 +111,7 @@ describe('PriceChart', () => {
     await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
     await flush();
 
-    expect(byTestId('priceChartDot')).toBeNull();
+    expect(byId('priceChartDot')).toBeNull();
   });
 
   it('a run without fills sends the end of the window but no start', async () => {
@@ -149,12 +138,12 @@ describe('PriceChart', () => {
     await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
     await flush();
 
-    const svg = byTestId('priceChartSvg')!;
+    const svg = byId('priceChartSvg')!;
     // happy-dom reports a zero-width rect, so any x clamps to the last bar
     await act(async () => {
       svg.dispatchEvent(new window.MouseEvent('mousemove', { bubbles: true, clientX: 320 }));
     });
-    const tip = byTestId('priceChartTooltip');
+    const tip = byId('priceChartTooltip');
     expect(tip).not.toBeNull();
     expect(tip!.textContent).toContain('2026-11-06');
     expect(tip!.textContent).toContain('$46.50');
@@ -164,7 +153,7 @@ describe('PriceChart', () => {
     await act(async () => {
       svg.dispatchEvent(new window.MouseEvent('mouseout', { bubbles: true }));
     });
-    expect(byTestId('priceChartTooltip')).toBeNull();
+    expect(byId('priceChartTooltip')).toBeNull();
   });
 
   it('shows the empty hint when no bars were collected', async () => {
@@ -172,8 +161,8 @@ describe('PriceChart', () => {
     await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
     await flush();
 
-    expect(byTestId('priceChartLine')).toBeNull();
-    expect(byTestId('priceChartEmpty')!.textContent).toContain('No price history yet');
+    expect(byId('priceChartLine')).toBeNull();
+    expect(byId('priceChartEmpty')!.textContent).toContain('No price history yet');
   });
 
   it('reports the latest close once per value and not again on a re-render with the same callback', async () => {

@@ -1,7 +1,7 @@
 import type { MsgEntry } from './i18n'
 
 /** The notices of the split calendar: a split appears for a tracked ticker (or is no longer listed), a decision opens for the owner, the refusal of a list that dropped most of its splits (the question, its buttons and answers), and the line of a split announcement that the calendar did not list. */
-export const SPLIT_CALENDAR_CATALOG: Record<string, MsgEntry> = {
+export const SPLIT_CALENDAR_CATALOG = {
   'calendar-split': {
     en: 'Split calendar: {ticker} {numerator}-for-{denominator} on {date}. {runs}',
     ko: '분할 일정: {ticker} {date}에 {numerator}대 {denominator} 분할. {runs}',
@@ -78,4 +78,4 @@ export const SPLIT_CALENDAR_CATALOG: Record<string, MsgEntry> = {
     en: 'Split calendar: the splits that went missing on {date} are listed again; the list is read as usual and no answer is needed any more.',
     ko: '분할 일정: 빠졌던 분할이 다시 올라왔습니다 (시작: {date}). 목록을 평소대로 읽으며 더 이상 답할 필요가 없습니다.',
   },
-}
+} satisfies Record<string, MsgEntry>

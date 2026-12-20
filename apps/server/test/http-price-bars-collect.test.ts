@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { json, loginAs, makeCollectFake, makeDeps, makeFakes } from './http-fakes'
 import { candle } from './price-bar-fixture'
+import { deferred, tick } from './deferred'
 
 async function setup(over: { morningIdle?: () => Promise<void>; withCollect?: boolean } = {}) {
   const f = makeFakes()
@@ -157,11 +158,10 @@ describe('POST /api/price-bars/:ticker/collect', () => {
   })
 
   test('the collector is not asked while a pass of the 04:30 job runs', async () => {
-    let release!: () => void
-    const idle = new Promise<void>((resolve) => { release = resolve })
+    const { promise: idle, release } = deferred()
     const { collect, post } = await setup({ morningIdle: () => idle })
     const pending = post('SOXL')
-    await new Promise((r) => setTimeout(r, 20))
+    await tick(20)
     expect(collect.calls).toEqual([])
     release()
     expect((await pending).status).toBe(200)

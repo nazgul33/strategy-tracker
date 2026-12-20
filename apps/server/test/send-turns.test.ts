@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { SEND_TURN_WAIT_MS, takeSendTurn, type TurnTimer } from '../src/domain/send-turns'
+import { deferred } from './deferred'
 
 interface FakeTimer extends TurnTimer {
   calls: Array<{ fn: () => void; ms: number; cleared: boolean }>
@@ -51,10 +52,7 @@ test('two turns of one run send in turn order even when the first send is slower
   const order: string[] = []
   const a = takeSendTurn(S, 1, timer)
   const b = takeSendTurn(S, 1, timer)
-  let releaseA!: () => void
-  const aSend = new Promise<void>((r) => {
-    releaseA = r
-  })
+  const { promise: aSend, release: releaseA } = deferred()
   const runA = (async () => {
     try {
       await a.wait()

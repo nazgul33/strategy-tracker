@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { RunStatus } from '../api';
 import { elementByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 import { IB_DETAIL, IB_RUN, ibDetail } from '../testing/ib';
 import { IB_LABEL_COUNTS, NO_LABELS, ibViewOf } from '../testing/ibPending';
 import { countGets, imageFile, pickFiles, stubUploads } from '../testing/upload';
@@ -28,14 +29,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const waiting = (runId: number, labels = NO_LABELS): UploadAnswer => ({
   json: { events: [{ type: 'ib-outcome', runId, ticker: 'SOXL', outcome: { waiting: 2, dropped: 0, possibleDuplicates: 0, labels } }] },
@@ -62,7 +55,6 @@ describe('IbRunPage upload button', () => {
       { url: '/notifications', json: [] },
       { url: '/cycles', json: [] },
       { url: '/pending/view', json: ibViewOf([]) },
-      { url: '/pending', json: [] },
       { url: '/fills', json: [] },
       { url: '/corrections', json: [] },
       {
@@ -139,10 +131,10 @@ describe('IbRunPage upload button', () => {
     const viewGets = countGets('/api/ib/runs/5/pending/view');
     detailBody = ibDetail({ waitingCount: 2 });
     await click('uploadGoToPending');
-    // The run is read once, and the tab it opens reads its view once, with the list of the waiting rows beside it.
+    // The run is read once, and the tab it opens reads its view once, and nothing else.
     expect(gets() - tabGets()).toBe(1);
     expect(viewGets()).toBe(1);
-    expect(tabGets()).toBe(2);
+    expect(tabGets()).toBe(1);
     expect(tabButton('pending').className).toContain('bg-primary');
     expect(tabButton('pending').textContent).toBe('Pending 2');
     expect(elementByTestId('ibPendingPanel')).not.toBeNull();

@@ -1,8 +1,7 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 // The state of a plan lists every open assumed day with every order sent that day, and the explanation has steps for each:
 // both pass the 65,535 bytes of a TEXT column once enough days are unsettled, and the 04:30 job writes the row before it sends.

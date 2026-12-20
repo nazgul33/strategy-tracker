@@ -4,6 +4,7 @@
 import { afterEach, beforeEach } from 'bun:test';
 import { installFetchStub, restoreFetch } from './fetchStub';
 import type { FetchCalls } from './fetchStub';
+import { flush, flushTimers } from './flush';
 import { resetVrPendingRoutes, vrPendingRoutes } from './vrPending';
 
 export async function vrPendingPage() {
@@ -17,22 +18,8 @@ export async function vrPendingPage() {
   let root: ReturnType<typeof createRoot>;
   let stub: FetchCalls;
 
-  async function flush() {
-    for (let i = 0; i < 6; i += 1) {
-      await act(async () => {
-        await Promise.resolve();
-      });
-    }
-  }
-
   /** Lets a press of the view, its re-read and what follows them run to the end. */
-  async function settle() {
-    for (let i = 0; i < 5; i += 1) {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
-    }
-  }
+  const settle = (): Promise<void> => flushTimers(5);
 
   return {
     act,

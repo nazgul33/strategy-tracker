@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { VR_SUMMARY, VR_SUMMARY_FRESH } from '../testing/vr';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -23,14 +24,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 describe('VrRunsPage split hold badge', () => {
   let container: HTMLDivElement;

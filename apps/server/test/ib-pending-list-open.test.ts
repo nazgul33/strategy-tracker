@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
-import { listIbPendingDays } from '../src/domain/ib/pending-list'
 import { A_DAY, A_START, order } from './ib-assumed-fixture'
 import { L, pressTools } from './ib-confirm-checked-fixture'
 import { confirmSetup, threeDays } from './ib-pending-confirm-fixture'
+import { viewRows } from './ib-view-rows'
 
 const MORNING_AFTER = '2026-12-03'
 
@@ -21,7 +21,7 @@ describe('a waiting row dated the end morning of an unopened end', () => {
     const before = await t.pending({ filledOn: '2026-12-02', shares: 1, price: 310_000n })
     const onMorning = await t.pending({ filledOn: MORNING_AFTER, shares: 1, price: 310_000n })
     const after = await t.pending({ filledOn: '2026-12-04', shares: 1, price: 310_000n })
-    expect((await listIbPendingDays(t.run, t.deps)).map((r) => [r.id, r.cycleClosed])).toEqual([[before, true], [onMorning, false], [after, false]])
+    expect((await viewRows(t)).map((r) => [r.id, r.disabled === 'cycle-closed'])).toEqual([[before, true], [onMorning, false], [after, false]])
     expect(t.f.ib.cycles).toHaveLength(1)
   })
 
@@ -33,7 +33,7 @@ describe('a waiting row dated the end morning of an unopened end', () => {
     await t.f.repos.ibSettledDayRepo.settle(t.runId, { cycleId: t.f.ib.cycles[0]!.id, how: 'close', endedCycle: true }, [], [])
     const early = await t.pending({ filledOn: '2026-12-08', shares: 1, price: 310_000n })
     const today = await t.pending({ filledOn: '2026-12-09', shares: 1, price: 310_000n })
-    expect((await listIbPendingDays(t.run, t.deps)).map((r) => [r.id, r.cycleClosed])).toEqual([[early, true], [today, true]])
+    expect((await viewRows(t)).map((r) => [r.id, r.disabled === 'cycle-closed'])).toEqual([[early, true], [today, true]])
   })
 
   test('the press books a row dated the end morning of an unopened end', async () => {

@@ -1,12 +1,11 @@
-import { describe, beforeAll } from 'bun:test'
+import { beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import type { Db } from '../src/db/db-type'
 import { candle } from './price-bar-fixture'
 import { seedPriceHistory, recordSplit } from './price-seed'
 import { splitGroupCases, type SplitGroupHarness } from './price-split-group-cases'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('recordGroup and record on the real repos', () => {
   let db: Db

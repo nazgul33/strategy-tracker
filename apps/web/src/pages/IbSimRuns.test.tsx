@@ -3,7 +3,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { ApiError } from '../api.call';
 import { NEEDED, ITEM, stubs } from '../testing/ibSimStubs';
-import { inputByTestId, setInputValue } from '../testing/dom';
+import { alertTextOrNull, inputByTestId, setInputValue } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { vrDialogHelpers } from '../testing/vrDialog';
 
@@ -29,7 +29,6 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-
 describe('IbSimPage', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
@@ -49,7 +48,6 @@ describe('IbSimPage', () => {
     await act(async () => (document.querySelector('[data-testid="ibSimRun"]') as HTMLElement).click());
     await h.flush();
   };
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent ?? null;
   const page = () => document.querySelector('[data-testid="ib-sim-page"]')!;
   const rows = () => [...document.querySelectorAll('[data-testid^="ibSimRow-"]')];
 
@@ -130,7 +128,7 @@ describe('IbSimPage', () => {
   it('again for a sim that is gone says so on the form and leaves the defaults', async () => {
     const s = stubs();
     await mount(s, 99);
-    expect(alertText()).not.toBeNull();
+    expect(alertTextOrNull()).not.toBeNull();
     expect(inputByTestId('ibSimFrom').value).toBe(defaults.from);
   });
 
@@ -139,19 +137,19 @@ describe('IbSimPage', () => {
     await mount(s);
     await fill({ ibSimTicker: 'TQ QQ' });
     await submit();
-    expect(alertText()).toBe('Enter a 1–10 character ticker.');
+    expect(alertTextOrNull()).toBe('Enter a 1–10 character ticker.');
     await fill({ ibSimTicker: 'labu', ibSimFrom: '2020-01-02' });
     await submit();
-    expect(alertText()).toBe('From must be within the last 730 days.');
+    expect(alertTextOrNull()).toBe('From must be within the last 730 days.');
     await fill({ ibSimFrom: defaults.from, ibSimTo: today });
     await submit();
-    expect(alertText()).toBe('To must be the last finished trading day or earlier.');
+    expect(alertTextOrNull()).toBe('To must be the last finished trading day or earlier.');
     await fill({ ibSimTo: defaults.to, ibSimFrom: defaults.to, ibPoolInput: 'abc' });
     await submit();
-    expect(alertText()).not.toBeNull();
+    expect(alertTextOrNull()).not.toBeNull();
     await fill({ ibPoolInput: '10000', ibCostInput: 'x' });
     await submit();
-    expect(alertText()).toBe('Cost must be a percent with at most 3 decimals (0 to 100)');
+    expect(alertTextOrNull()).toBe('Cost must be a percent with at most 3 decimals (0 to 100)');
     expect(s.log).toEqual([]);
   });
 });

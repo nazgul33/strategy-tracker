@@ -79,7 +79,7 @@ describe('ibCaptureMessage in Korean', () => {
   const outcome = waiting(21, { dropped: 2, possibleDuplicates: 1, labels: { 'as-expected': 1, differs: 2, 'already-booked': 3, 'not-expected': 4, 'no-orders': 5, 'not-checked': 6 } })
 
   test('every line is the Korean catalog text with its placeholders filled', () => {
-    const list = ['as-expected', 'differs', 'already-booked', 'not-expected', 'no-orders', 'not-checked']
+    const list = (['as-expected', 'differs', 'already-booked', 'not-expected', 'no-orders', 'not-checked'] satisfies IbPendingLabel[])
       .map((k, n) => t(`ib-capture-label-${k}`, 'ko', { n: n + 1 }))
       .join(', ')
     expect(msg(outcome, 'ko')).toBe([

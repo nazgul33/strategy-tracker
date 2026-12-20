@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test'
+import { describeIf } from './db-gate'
 import { sql } from 'drizzle-orm'
 import { applyMigrations } from '../src/db/client'
 import {
@@ -6,7 +7,6 @@ import {
   type ScratchDb,
 } from './mr-split-fixture'
 
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 const TIMEOUT = 120_000
 
 // Each scenario is one real boot dying inside one migration file: `k` statements of file `fileIndex`

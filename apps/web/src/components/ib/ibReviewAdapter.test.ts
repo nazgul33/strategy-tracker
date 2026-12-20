@@ -4,14 +4,15 @@ import en from '../../i18n/en.json';
 import { lookup } from '../../i18n/catalog';
 import { CYCLE_END_BLOCKED_BODY, CYCLE_END_BLOCKED_TEXT } from '../../testing/ibCycleEnd';
 import { IB_ASSUMED_DAY, groupWire, lineWire, myr, sideWire } from '../../testing/pendingView';
-import { ibPressErrorText, ibReviewAdapter, ibReviewRow } from './ibReviewAdapter';
+import { ibPressErrorText, ibReviewAdapter } from './ibReviewAdapter';
+import { ibReviewRow, matchedOrderOf } from './ibReviewRow';
 
 const t = (key: string, params?: Record<string, string | number>) => lookup('en', key, params);
 const ko = (key: string, params?: Record<string, string | number>) => lookup('ko', key, params);
 
 describe('ibReviewAdapter words', () => {
   const adapter = ibReviewAdapter({
-    t, tickerOf: () => 'SOXL', assumedDay: () => null, flagText: () => '', closePending: () => false, settles: () => null, matchedOrder: () => null, busy: false,
+    t, tickerOf: () => 'SOXL', assumedDay: () => null, flagText: () => '', closePending: () => false, settles: () => null, busy: false,
     onEditAndBook: () => {}, onEdit: () => {}, onReject: () => {}, ask: async () => null, onPress: () => {}, onAnswer: () => {},
   });
   const say = (code: string, refused: { on?: string; closedOn?: string; endsOn?: string; days?: { date: string; why: string; flag?: string }[] } = {}) => adapter.errorText(code, { key: '', error: code, ...refused });
@@ -66,8 +67,16 @@ describe('ibReviewRow', () => {
 
   it('is the row a left side shows: its run, id and figures, and what the keep question asks about', () => {
     expect(ibReviewRow(dated, group)).toEqual({
-      runId: 5, id: 41, side: 'sell', shares: 2, price: '640000', filledOn: '2026-12-08', hasImage: true, imageKept: false, edited: true,
+      runId: 5, id: 41, side: 'sell', shares: 2, price: '640000', fee: null, filledOn: '2026-12-08', orderKind: null, order: null, hasImage: true, imageKept: false, edited: true,
     });
+  });
+
+  it('carries the fee, the saved kind and the matched order of the tags; a row without the tags has neither', () => {
+    const order = { side: 'buy', type: 'loc', kind: 'main', price: '718000', shares: 3, outcome: 'filled', fillPrice: '600000' } as const;
+    const tagged = sideWire('L43', { fee: 9, price: myr('60.00'), tags: [{ t: 'ib-order', ...order }, { t: 'saved-kind', kind: 'average' }] });
+    expect(ibReviewRow(tagged, group)).toMatchObject({ id: 43, fee: 9, orderKind: 'average', order });
+    expect(matchedOrderOf(tagged)).toEqual(order);
+    expect(matchedOrderOf(dated)).toBeNull();
   });
 
   it('a row with no date read takes the day of its group: the view shows it there and a tick books it there', () => {

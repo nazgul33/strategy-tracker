@@ -156,6 +156,7 @@ export interface VrDupOfDto {
   orderPrice: string | null;
 }
 
+/** Not an API shape: no server answer has it any more. It stays for the test fixtures and the component picks. */
 export interface VrPendingDto {
   id: number;
   captureId: number;
@@ -169,7 +170,6 @@ export interface VrPendingDto {
   filledOn: string;
   /** false = the screenshot showed no date and the reading day was used. */
   dateRead: boolean;
-  dateAfterToday: boolean;
   /** Price of the booked, waiting or rejected entry, or another row of the same screenshot, this may duplicate. */
   dupPrice: string | null;
   /** What the mark cites; null without a mark. A row stored before kinds were kept has a null kind, day, shares and order price (the old text is shown). */
@@ -179,7 +179,7 @@ export interface VrPendingDto {
   imageKept: boolean;
   /** The owner changed side, shares, price, date, fee or order price from what the screenshot read (false for a row with no read). */
   edited: boolean;
-  /** The booked fill this row updates (more of the same order executed); a single Confirm replaces it. null when it updates none. */
+  /** The booked fill this row updates (more of the same order executed); the view pairs them as an `update` line. null when it updates none. */
   updatesFill: { id: number; shares: number } | null;
   createdAt: string;
 }

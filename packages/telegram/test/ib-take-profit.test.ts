@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { CATALOG } from '../src/i18n'
 import { IB_TAKE_PROFIT_CATALOG } from '../src/i18n-ib-take-profit'
 import { renderIbTakeProfit, type IbTakeProfitView } from '../src/ib-take-profit'
+import { catalogEntry } from './catalog-entry'
 
 const placeholders = (text: string): string[] => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))].sort()
 
@@ -74,7 +74,7 @@ describe('the take-profit notice', () => {
       'ib-take-profit-withdrawn', 'ib-take-profit-withdrawn-day',
     ])
     for (const [key, entry] of Object.entries(IB_TAKE_PROFIT_CATALOG)) {
-      expect(CATALOG[key]).toBe(entry)
+      expect(catalogEntry(key)).toBe(entry)
       expect(placeholders(entry.ko)).toEqual(placeholders(entry.en))
     }
   })

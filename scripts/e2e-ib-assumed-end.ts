@@ -8,6 +8,7 @@
  *   12. cycle 2 sells out on an assumed fill (day 12), and this time the web settles it (409 until it accepts the end): the orders of cycle 3 are
  *       sent, and day 13 is assumed
  */
+import type { IbOrderKind } from '../packages/strategies/src/infinite-buying'
 import { t } from '../packages/telegram/src/i18n'
 import { jsonOf } from './e2e-ctx'
 import {
@@ -90,7 +91,7 @@ async function assumedSellOut(k: IbKit, ledger: Ledger): Promise<void> {
   const fillsAsked = ((await k.get(`/ib/runs/${id}/fills`)) as any[]).length
   const marksAsked = (await k.repos.ibSettledDayRepo.listForRun(id)).length
   await bot.press('chat-1', data)
-  const fillWord = (kind: string, side: 'buy' | 'sell', shares: number, price: bigint): string =>
+  const fillWord = (kind: IbOrderKind, side: 'buy' | 'sell', shares: number, price: bigint): string =>
     t('ib-cycle-ends-fill', 'en', { kind: t(`ib-kind-${kind}`, 'en'), side: t(`ib-side-${side}`, 'en'), shares, price: px(price) })
   const warning = [
     t('ib-cycle-ends-head', 'en', { name: AQ_NAME, ticker: AQ, seq: 1, date: A(10) }), t('ib-cycle-ends-books', 'en'),

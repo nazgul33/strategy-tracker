@@ -16,6 +16,7 @@
  */
 import { prevTradingDay } from '../packages/calendar/src/index'
 import { parseUsd } from '../packages/core/src/money'
+import { shownRows } from '../apps/server/test/ib-view-rows'
 import type { VisionFill } from './e2e-ctx'
 import {
   bookAssumed, check, closeStory, createRun, find, firstBuy, mainOnly, morningOf, openStory, playDay, price, prices, TICK, usdS, type Made, type Shared, type Story, type Wire,
@@ -83,7 +84,7 @@ async function keptScreenshot(st: Story, orders: Wire[]): Promise<void> {
   const outcome = events[0]?.outcome
   check(events.length === 1 && outcome.waiting === 4 && outcome.dropped === 0 && outcome.possibleDuplicates === 0 && outcome.labels['not-checked'] === 4,
     `${DEMO_G}: the kept screenshot leaves 4 rows waiting, all for orders whose day has no close yet: ${JSON.stringify(events)}`)
-  const rows: any[] = await st.k.get(`/ib/runs/${st.id}/pending`)
+  const rows: any[] = shownRows((await st.k.get(`/ib/runs/${st.id}/pending/view`)).groups)
   const [mainRow, averageRow, ladderRow] = [main, average, ladder].map((o) => rows.find((r) => r.orderPrice === o.price && r.filledOn === st.s.today))
   const undatedRow = rows.find((r) => r.dateRead === false && r.shares === 2)
   check(mainRow?.order?.kind === 'main' && averageRow?.order?.kind === 'average' && ladderRow?.order?.kind === 'ladder' && mainRow.edited === false && undatedRow !== undefined,
@@ -112,7 +113,7 @@ const zero = () => ({ 'as-expected': 0, differs: 0, 'already-booked': 0, 'not-ex
 export async function verifyScreenshots(s: Shared, g: Made, get: (path: string) => Promise<any>, raw: (path: string) => Promise<Response>, listed: any): Promise<void> {
   const [wed, fri] = [s.P(2), s.P(1)]
   const d = await get(`/ib/runs/${g.id}`)
-  const rows: any[] = await get(`/ib/runs/${g.id}/pending`)
+  const rows: any[] = shownRows((await get(`/ib/runs/${g.id}/pending/view`)).groups)
   const by = (label: string) => rows.filter((r) => r.label === label)
   const counts = Object.fromEntries(Object.keys(zero()).map((l) => [l, by(l).length]))
   check(rows.length === 9 && JSON.stringify(counts) === JSON.stringify({ 'as-expected': 2, differs: 1, 'already-booked': 1, 'not-expected': 2, 'no-orders': 1, 'not-checked': 2 }),

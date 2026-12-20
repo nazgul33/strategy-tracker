@@ -55,15 +55,28 @@ describe('digest', () => {
         { kind: 'sell_loc', bucketIndex: 2, limitPrice: 0n, shares: 100 },
       ],
       notices: [
-        { code: 'sell-capped', params: { bucket: '1', price: 164.5 } },
-        { code: 'sell-capped', params: { bucket: '2', price: 150.7007 } },
+        { code: 'shares-zero', params: { bucket: '1', price: '164.50' } },
+        { code: 'shares-zero', params: { bucket: '2', price: '150.70' } },
       ],
     }
     const out = renderDigest(run, plan, ctx, 'en').join('\n')
-    expect(out).toContain('SKIP  sell_loc  bucket 2  sell capped (price 164.5)')
-    expect(out).toContain('SKIP  sell_loc  bucket 3  sell capped (price 150.7007)')
+    expect(out).toContain('SKIP  sell_loc  bucket 2  shares zero')
+    expect(out).toContain('SKIP  sell_loc  bucket 3  shares zero')
     // The consumed notices must not also render as standalone lines.
-    expect(out.split('\n').filter((l) => l.includes('sell capped'))).toHaveLength(2)
+    expect(out.split('\n').filter((l) => l.includes('shares zero'))).toHaveLength(2)
+  })
+  test('a notice code the catalog lacks reads as itself, on a skip line and on its own', () => {
+    const plan: DayPlan = {
+      orders: [],
+      skips: [{ kind: 'sell_loc', bucketIndex: 1, limitPrice: 0n, shares: 700 }],
+      notices: [{ code: 'sell-capped', params: { bucket: '1', price: 164.5 } }, { code: 'no-such-notice' }],
+    }
+    const en = renderDigest(run, plan, ctx, 'en').join('\n').split('\n')
+    expect(en).toContain('SKIP  sell_loc  bucket 2  sell-capped')
+    expect(en).toContain('no-such-notice')
+    const ko = renderDigest(run, plan, ctx, 'ko').join('\n').split('\n')
+    expect(ko).toContain('건너뜀  sell_loc  bucket 2  sell-capped')
+    expect(ko).toContain('no-such-notice')
   })
   test('ko variant 매수/매도', () => {
     const plan: DayPlan = {
@@ -173,7 +186,7 @@ describe('digest', () => {
   })
   test('sell-attributed names the chosen leg, the alternatives and the deciding rule in both languages', () => {
     const WHY_PRICE = 'More than one order of this type could have filled; the one whose price is nearest the fill price was chosen.'
-    const leg = (lang: 'en' | 'ko', bucket: number, kind: string, limit: string, distance: string) =>
+    const leg = (lang: 'en' | 'ko', bucket: number, kind: 'sell_loc' | 'stop_sell', limit: string, distance: string) =>
       t('sell-attributed-alt', lang, { bucket, leg: t(`leg-${kind}`, lang), limit, distance })
     const render = (lang: 'en' | 'ko') => t('sell-attributed', lang, {
       id: 7, ticker: 'AAPL', shares: 10, price: '96.50', chosen: leg(lang, 0, 'stop_sell', '97.00', '0.50'),
@@ -192,13 +205,14 @@ describe('digest', () => {
     expect(t('sell-attributed-alt-market', 'en', { bucket: 3, leg: t('leg-market_sell', 'en') })).toBe('bucket 3 market sell')
     expect(t('sell-attributed-alt-market', 'ko', { bucket: 3, leg: t('leg-market_sell', 'ko') })).toBe('버킷 3 시장가 매도')
     expect(t('leg-stop_sell', 'en')).toBe('stop')
-    const why = (key: string, lang: 'en' | 'ko') => t(`sell-attributed-why-${key}`, lang, { shares: 10, orderPrice: '61.80', orderedShares: 7 })
+    type WhyRule = 'order-price' | 'ordered-shares' | 'shares' | 'price' | 'older'
+    const why = (key: WhyRule, lang: 'en' | 'ko') => t(`sell-attributed-why-${key}`, lang, { shares: 10, orderPrice: '61.80', orderedShares: 7 })
     expect(why('order-price', 'en')).toBe('More than one order of this type could have filled; the one whose limit is nearest the order price on the screenshot ($61.80) was chosen.')
     expect(why('ordered-shares', 'en')).toBe('More than one order of this type could have filled; the one placed for the ordered quantity on the screenshot (7 sh) was chosen.')
     expect(why('shares', 'en')).toBe('More than one order of this type could have filled; the bucket holding exactly 10 sh was chosen.')
     expect(why('older', 'en')).toBe('More than one order of this type could have filled and nothing else told them apart; the bucket bought earliest was chosen.')
     expect(why('shares', 'ko')).toBe('체결된 주문으로 볼 수 있는 이 유형의 주문이 둘 이상입니다. 정확히 10주를 보유한 버킷을 선택했습니다.')
-    for (const key of ['order-price', 'ordered-shares', 'shares', 'price', 'older']) {
+    for (const key of ['order-price', 'ordered-shares', 'shares', 'price', 'older'] satisfies WhyRule[]) {
       for (const lang of ['en', 'ko'] as const) expect(why(key, lang)).not.toBe(`sell-attributed-why-${key}`)
       expect(why(key, 'ko')).toMatch(/[가-힣]/)
     }

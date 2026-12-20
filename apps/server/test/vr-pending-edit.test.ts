@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { VrNotFoundError } from '../src/domain/vr/booking'
-import { confirmVrPending, editVrPending, listVrPending, rejectVrPending } from '../src/domain/vr/pending'
+import { editVrPending, rejectVrPending } from '../src/domain/vr/pending'
 import type { NewVrPending } from '../src/domain/vr/repo-types'
 import { code, setup } from './vr-pending-fixture'
 
@@ -99,19 +99,5 @@ describe('rejectVrPending', () => {
     await rejectVrPending(t.run, pid, t.deps)
     expect(await code(rejectVrPending(t.run, pid, t.deps))).toBe('vr-not-pending')
     expect(await code(rejectVrPending(t.run, 999, t.deps))).toBeInstanceOf(VrNotFoundError)
-  })
-})
-
-describe('listVrPending', () => {
-  test('waiting rows only, in date then id order, with the flags', async () => {
-    const t = await setup()
-    const late = await t.seed({ filledOn: '2026-11-11' })
-    const early = await t.seed({ filledOn: '2026-11-02', captureId: 8 }, false)
-    const done = await t.seed({ filledOn: '2026-11-01', captureId: 8 }, false)
-    await rejectVrPending(t.run, done, t.deps)
-    const rows = await listVrPending(t.run, t.deps)
-    expect(rows.map((r) => r.id)).toEqual([early, late])
-    expect(rows.map((r) => [r.dateAfterToday, r.hasImage])).toEqual([[false, false], [true, true]])
-    expect(rows[0]).toEqual({ id: early, captureId: 8, side: 'buy', shares: 10, price: 451_500n, fee: null, filledOn: '2026-11-02', dateRead: true, dupPrice: null, dupOf: null, orderPrice: null, dateAfterToday: false, hasImage: false, imageKept: false, edited: false, updatesFill: null, createdAt: expect.any(String) })
   })
 })

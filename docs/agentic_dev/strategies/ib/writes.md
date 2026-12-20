@@ -28,7 +28,7 @@ The routes answer through `ibFail`; which refusal is a 409 and which a 422, and 
 - Spec: `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md` (decision 14)
 
 ## The lock: beginWrite and landing
-`beginWrite` reads the run again under the run lock, freezes the next cycle when the last one has ended (`ensureCycle`), and answers `ended`: the replay finds the latest cycle ended on booked entries with no funds for the next, not resting on an assumption (`ensureCycle`'s `waiting` is false), or the newest `ib_settles` record of the latest cycle has `ended_cycle`. `latestEnded` is the same test without opening a cycle, for readers outside a write (the pending list's `cycleClosed`, the split merge).
+`beginWrite` reads the run again under the run lock, freezes the next cycle when the last one has ended (`ensureCycle`), and answers `ended`: the replay finds the latest cycle ended on booked entries with no funds for the next, not resting on an assumption (`ensureCycle`'s `waiting` is false), or the newest `ib_settles` record of the latest cycle has `ended_cycle`. `latestEnded` is the same test without opening a cycle, for readers outside a write (the waiting rows' `cycleClosed`, the split merge).
 
 `landing(parts, date, belongs, ended)` answers the latest cycle, the only one that takes writes, or throws, in this order: `ib-before-start` for a date before the first cycle; 422 `ib-run-closed-after` for a date after a closed run's close date ([the date gate](closed-run.md#a-closed-run-as-a-record)); then 422 `ib-cycle-closed` for a fill of a cycle that is not the latest (`belongs`: an edit or a delete), a date before the latest cycle's start (this also catches an edit that moves a fill into an earlier cycle), or a latest cycle that has ended.
 

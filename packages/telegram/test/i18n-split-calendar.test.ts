@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { CATALOG, t } from '../src/i18n'
+import { t, type MsgKey } from '../src/i18n'
 import { SPLIT_CALENDAR_CATALOG } from '../src/i18n-split-calendar'
+import { catalogEntry, catalogKeys } from './catalog-entry'
 
 const placeholders = (text: string): string[] => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))].sort()
 
@@ -36,7 +37,8 @@ describe('the split calendar notice texts', () => {
     expect(t('decision-not-seen-restarted', 'ko', { ...params, restarted: '2026-12-04' })).toBe(
       '분할 일정에 SOXL의 분할(1-for-15)이 2026-12-20로 올라 있었지만, 가격 제공처는 이를 보고하지 않았고, 이 종목의 캔들은 가격이 바뀐 뒤 2026-12-04에 다시 시작되었습니다. 설정 페이지의 "결정이 필요한 항목"에서 결정하세요.',
     )
-    for (const key of ['decision-prices-changed', 'decision-not-seen', 'decision-ratios-differ']) {
+    const decisionKeys: MsgKey[] = ['decision-prices-changed', 'decision-not-seen', 'decision-ratios-differ']
+    for (const key of decisionKeys) {
       const ko = t(key, 'ko', params)
       expect(ko).toContain('SOXL')
       expect(ko.endsWith('설정 페이지의 "결정이 필요한 항목"에서 결정하세요.')).toBe(true)
@@ -72,7 +74,7 @@ describe('the split calendar notice texts', () => {
 
   test('the Korean texts fill every placeholder', () => {
     const params = { ticker: 'SOXL', numerator: 1, denominator: 15, date: '2026-12-20', text: 'odd', runs: 'RUNS', list: 'LIST' }
-    for (const key of Object.keys(SPLIT_CALENDAR_CATALOG)) {
+    for (const key of catalogKeys(SPLIT_CALENDAR_CATALOG)) {
       const ko = t(key, 'ko', params)
       expect(ko).not.toContain('{')
       expect(ko).toMatch(/[가-힣]/)
@@ -91,7 +93,7 @@ describe('the split calendar notice texts', () => {
       'decision-not-seen', 'decision-not-seen-restarted', 'decision-prices-changed', 'decision-ratios-differ', 'ratio-split', 'ratio-unread', 'split-recorded-not-on-calendar',
     ])
     for (const [key, entry] of Object.entries(SPLIT_CALENDAR_CATALOG)) {
-      expect(CATALOG[key]).toBe(entry)
+      expect(catalogEntry(key)).toBe(entry)
       expect(placeholders(entry.ko)).toEqual(placeholders(entry.en))
     }
   })

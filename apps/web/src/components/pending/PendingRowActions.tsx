@@ -13,8 +13,6 @@ export interface PendingRowActionsProps {
   fill: string;
   /** False hides Edit (a closed run). */
   canEdit?: boolean;
-  /** Edit cannot open now: the id of the element that says why. Edit is drawn disabled and described by it. */
-  editOff?: string;
   onEdit: () => void;
   onReject: () => void;
 }
@@ -25,7 +23,7 @@ function RowLink({ className = '', ...rest }: ButtonHTMLAttributes<HTMLButtonEle
   return <button type="button" className={`${LINK} ${className}`} {...rest} />;
 }
 
-export function PendingRowActions({ testIdPrefix, row, fill, canEdit = true, editOff, onEdit, onReject }: PendingRowActionsProps) {
+export function PendingRowActions({ testIdPrefix, row, fill, canEdit = true, onEdit, onReject }: PendingRowActionsProps) {
   const t = useT();
   const named = (action: string) => t('pendingRowAction', { action, fill });
   return (
@@ -34,8 +32,6 @@ export function PendingRowActions({ testIdPrefix, row, fill, canEdit = true, edi
         <RowLink
           data-testid={`${testIdPrefix}Edit-${row.id}`}
           aria-label={named(t('fillEdit'))}
-          aria-describedby={editOff}
-          disabled={editOff !== undefined}
           className="text-info"
           onClick={onEdit}
         >

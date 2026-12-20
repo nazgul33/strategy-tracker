@@ -1,5 +1,5 @@
 import { formatUsd } from '@st/core'
-import { bucketNo, langOf, t } from '@st/telegram/i18n'
+import { bucketNo, isMsgKey, langOf, t } from '@st/telegram/i18n'
 import type { Lang, LangSource } from '@st/telegram/i18n'
 import type { BookingNotifier } from '../domain/booking'
 import { absDiff, type SellAttribution, type SellLeg } from '../domain/sell-match'
@@ -13,6 +13,12 @@ export interface BookingNotifierDeps {
   allowedChatIds: string[]
   send: (chatId: string, text: string) => Promise<void>
   lang: LangSource
+}
+
+// A stored order's kind is a plain string: a kind with a leg word reads as that word, any other as its raw key, as before.
+function legWord(kind: string, lang: Lang): string {
+  const key = `leg-${kind}`
+  return isMsgKey(key) ? t(key, lang) : key
 }
 
 type Notice = 'sell-attributed' | 'sibling-cancelled' | 'buy-removed'
@@ -48,7 +54,7 @@ export function makeBookingNotifier(deps: BookingNotifierDeps): BookingNotifier 
   return {
     siblingCancelled: async (runId, order) => {
       const lang = langOf(deps.lang)
-      const params = { ...(await runParams(runId)), bucket: bucketNo(order.bucketIdx), leg: t(`leg-${order.kind}`, lang) }
+      const params = { ...(await runParams(runId)), bucket: bucketNo(order.bucketIdx), leg: legWord(order.kind, lang) }
       const text = order.kind === 'market_sell'
         ? t('sibling-cancelled-market', lang, params)
         : t('sibling-cancelled', lang, { ...params, limit: formatUsd(order.limitPrice) })
@@ -56,7 +62,7 @@ export function makeBookingNotifier(deps: BookingNotifierDeps): BookingNotifier 
     },
     buyRemoved: async (runId, order) => {
       const lang = langOf(deps.lang)
-      const params = { ...(await runParams(runId)), bucket: bucketNo(order.bucketIdx), leg: t(`leg-${order.kind}`, lang) }
+      const params = { ...(await runParams(runId)), bucket: bucketNo(order.bucketIdx), leg: legWord(order.kind, lang) }
       const text = order.kind === 'market_sell'
         ? t('buy-removed-cancelled-market', lang, params)
         : t('buy-removed-cancelled', lang, { ...params, limit: formatUsd(order.limitPrice) })

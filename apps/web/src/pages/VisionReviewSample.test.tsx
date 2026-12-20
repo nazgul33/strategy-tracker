@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { VisionReviewEntryDto } from '../api.types';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { EDITED, entry, SUMMARY_ROUTE } from '../testing/visionReview';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -19,14 +20,6 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-async function flush() {
-  for (let i = 0; i < 5; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 describe('the test sample button of a Vision review card', () => {
   let container: HTMLDivElement;

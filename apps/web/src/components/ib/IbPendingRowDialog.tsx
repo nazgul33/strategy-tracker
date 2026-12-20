@@ -2,24 +2,24 @@
 // An empty fee stays empty: the server computes it from the cycle's rate when the row is confirmed.
 import { useState } from 'react';
 import { ibApi } from '../../api.ib';
-import type { IbPendingDto } from '../../api.ib.pending.types';
 import type { IbOrderKind } from '../../api.ib.types';
 import { useT } from '../../i18n';
 import { PendingRowDialog } from '../pending/PendingRowDialog';
 import { Field, Select } from '../ui';
 import { IB_ORDER_KINDS } from './ibEntryText';
 import { ibFillChecks } from './ibFillChecks';
+import type { IbReviewRow } from './ibReviewRow';
 import { rowKindText } from './ibText';
 
 export interface IbPendingRowDialogProps {
   runId: number;
   /** The fee rate of the cycle, for the automatic fee shown as the placeholder. */
   costPpm: number;
-  row: IbPendingDto;
+  row: Pick<IbReviewRow, 'id' | 'side' | 'shares' | 'price' | 'fee' | 'filledOn' | 'orderKind' | 'order'>;
   onClose: () => void;
   onSaved: () => void;
   /**
-   * The list must be read again: the row is no longer waiting (409, with the worded reason; the dialog closes at once), or
+   * The view must be read again: the row is no longer waiting (409, with the worded reason; the dialog closes at once), or
    * the save failed without a refusal and may have gone through (called when the dialog is closed, with no message).
    */
   onStale: (message?: string) => void;

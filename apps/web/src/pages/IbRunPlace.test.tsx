@@ -55,7 +55,6 @@ describe('IbRunPage dialogs of take-profit fills', () => {
       { url: '/fills', json: [] },
       { url: '/corrections', json: [] },
       { url: '/pending/view', get json() { return ibViewOf(detail.plan.assumedDays); } },
-      { url: '/pending', json: [] },
       { url: '/api/ib/runs/5', get json() { return detail; } },
     ]);
     container = document.createElement('div');

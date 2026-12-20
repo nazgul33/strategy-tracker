@@ -5,6 +5,7 @@ import { runIbMorning } from '../src/pipeline/ib-day'
 import { runIbStartupPass } from '../src/pipeline/ib-startup'
 import { runIbStartupResend } from '../src/pipeline/ib-startup-resend'
 import { IB_PREV, IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { deferred } from './deferred'
 
 const REPLACE = 'These replace the orders sent earlier today.'
 const at = (hhmm: string, day = IB_TODAY) => () => new Date(`${day}T${hhmm}:00-05:00`)
@@ -134,8 +135,7 @@ describe('the start-up check: what it sends', () => {
 async function heldPass() {
   const s = await ibDaySetup({ now: at('10:00') })
   const out: string[] = []
-  let release!: () => void
-  const gate = new Promise<void>((r) => { release = r })
+  const { promise: gate, release } = deferred()
   let reached = false
   s.deps.send = async (_chat, text) => {
     reached = true

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { NewVrPending } from '../src/domain/vr/repo-types'
-import { createRun } from './http-fakes'
+import { createRun, json } from './http-fakes'
 import { newVrRun, vrSetup } from './vr-http-fixture'
 
 const NOT_FOUND = { status: 404, body: { error: 'not found' } }
@@ -80,11 +80,12 @@ describe('POST /api/vr/runs/:id/pending/confirm-checked', () => {
     expect(await s.f.repos.vrFillRepo.listForRun(s.id)).toHaveLength(1)
   })
 
-  test('the single confirm route still answers 201', async () => {
+  test('the single confirm route is gone: 404, and nothing is booked', async () => {
     const s = await withRun()
     const row = await s.seed()
-    const res = await s.req('POST', `${s.base}/${row}/confirm`, {})
-    expect(res.status).toBe(201)
-    expect(typeof res.body.fillId).toBe('number')
+    const res = await s.app.request(`${s.base}/${row}/confirm`, { method: 'POST', headers: { ...json, ...s.auth }, body: '{}' })
+    expect(res.status).toBe(404)
+    expect((await s.f.repos.vrPendingRepo.get(s.id, row))!.status).toBe('pending')
+    expect(await s.f.repos.vrFillRepo.listForRun(s.id)).toHaveLength(0)
   })
 })

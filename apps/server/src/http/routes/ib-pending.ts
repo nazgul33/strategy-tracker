@@ -1,6 +1,6 @@
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
-import { editIbPending, listIbPending, parseKeepImage, rejectIbPending } from '../../domain/ib/pending'
+import { editIbPending, parseKeepImage, rejectIbPending } from '../../domain/ib/pending'
 import { confirmCheckedIb } from '../../domain/ib/confirm-checked'
 import { orderDay } from '../../domain/ib/order-day'
 import { PressAborted, readPressBody, type PressResult } from '../../domain/pending-press'
@@ -8,17 +8,11 @@ import { ibPendingView } from '../../domain/ib/pending-view'
 import { openedParts } from '../../domain/ib/read-open'
 import { ibRouteHelpers, NOT_RESENT } from './ib-entries'
 
-/** The waiting rows of a screenshot: list, view, edit, press, reject. */
+/** The waiting rows of a screenshot: view, edit, press, reject. */
 export function ibPendingRouter(deps: HttpDeps): Hono {
   const r = new Hono()
   const { readDeps, readBody, route, resendAfter } = ibRouteHelpers(deps)
 
-  // The cycle a write would open is opened first (under the lock, which is let go before the list is read), so a row dated its first morning reads as open.
-  r.get('/runs/:id/pending', route(async (c, run) => {
-    const rd = readDeps()
-    const parts = await openedParts(run, rd.repos, orderDay(rd.now))
-    return c.json(jsonBig(await listIbPending(run, rd, parts)))
-  }))
   // The view the Pending tab presses: `{ today, groups }`, one group per day with waiting rows or an assumed day, prices as strings. It takes no lock.
   r.get('/runs/:id/pending/view', route(async (c, run) => {
     const rd = readDeps()

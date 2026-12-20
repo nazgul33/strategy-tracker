@@ -2,6 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { VisionSampleReadDto, VisionSampleReadsDto } from '../api.types';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -36,14 +37,6 @@ const READS: VisionSampleReadsDto = {
     read(7, { shares: 9 }),
   ],
 };
-
-async function flush() {
-  for (let i = 0; i < 5; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 describe('VisionSamplePopup', () => {
   let container: HTMLDivElement;

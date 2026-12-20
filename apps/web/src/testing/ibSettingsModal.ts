@@ -4,8 +4,9 @@ import type { act as ReactAct, createElement as ReactCreateElement } from 'react
 import type { createRoot as ReactCreateRoot } from 'react-dom/client';
 import type { IbRunDto, IbSettingsCheckDto, IbSplits } from '../api.ib.types';
 import type { IbSettingsModal } from '../components/ib/IbSettingsModal';
-import { elementByTestId, inputByTestId, setInputValue } from './dom';
+import { alertText, buttonByText, elementByTestId, inputByTestId, setInputValue } from './dom';
 import { installFetchStub, restoreFetch } from './fetchStub';
+import { flush } from './flush';
 import type { FetchCalls } from './fetchStub';
 import { IB_RUN, IB_SETTINGS } from './ib';
 
@@ -30,19 +31,6 @@ export function settingsModalHarness({ act, createRoot, createElement, IbSetting
   const check = { method: 'POST' as const, url: '/api/ib/runs/5/settings/check', status: 200, json: { flip: null } as unknown };
   const save = { method: 'POST' as const, url: '/api/ib/runs/5/settings', status: 200, json: { resent: false } as unknown };
 
-  async function flush() {
-    for (let i = 0; i < 6; i += 1) {
-      await act(async () => {
-        await Promise.resolve();
-      });
-    }
-  }
-
-  const buttonByText = (text: string) => {
-    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === text);
-    if (!btn) throw new Error(`button [${text}] not found`);
-    return btn;
-  };
   const type = (id: string, value: string) => act(async () => setInputValue(inputByTestId(id), value));
   const choose = (id: string, value: string) =>
     act(async () => {
@@ -54,7 +42,6 @@ export function settingsModalHarness({ act, createRoot, createElement, IbSetting
     await act(async () => buttonByText(text).click());
     await flush();
   };
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent;
   const statusText = () => document.querySelector('[role="status"]')?.textContent;
   const mount = async (run: IbRunDto = IB_RUN, cycleSplits?: IbSplits) => {
     await act(async () => root.render(createElement(Modal, { key: (mounts += 1), run, cycleSplits, onClose: () => {}, onSaved })));

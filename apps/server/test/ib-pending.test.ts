@@ -2,12 +2,14 @@ import { describe, test, expect } from 'bun:test'
 import { DomainError } from '@st/core'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { IbNotFoundError } from '../src/domain/ib/booking'
-import { dropIbImageIfDone, editIbPending, listIbPending, rejectIbPending } from '../src/domain/ib/pending'
+import { dropIbImageIfDone, editIbPending, rejectIbPending } from '../src/domain/ib/pending'
+import { ibViewGroups } from '../src/domain/ib/pending-view'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
 import { bookRow } from './ib-confirm-checked-fixture'
 import { confirmSetup, foreignPending } from './ib-pending-confirm-fixture'
 import { decide, decideReject, writeOne } from './ib-review-fixture'
 import { nyNow } from './ny-now-fixture'
+import { viewRows } from './ib-view-rows'
 
 const NOW = nyNow(A_NEXT, '10:00')
 const GOOD = { side: 'sell', shares: 4, price: '36.20', fee: '0.50', filledOn: A_DAY }
@@ -34,7 +36,7 @@ const quietly = async (fn: () => Promise<void>): Promise<string[]> => {
   return lines
 }
 
-describe('listIbPending', () => {
+describe('the waiting rows as the view shows them', () => {
   test('lists the waiting rows by day then id with their labels and the order each matches', async () => {
     const t = await setup()
     await t.sent(A_DAY, DAY_ORDERS)
@@ -44,14 +46,15 @@ describe('listIbPending', () => {
     const loose = await t.pending({ side: 'sell', shares: 2, price: 362_000n }, false)
     const done = await t.pending({ filledOn: '2026-12-04' }, false)
     await rejectIbPending(t.run, done, t.deps)
-    const rows = await listIbPending(t.run, t.deps)
+    const rows = await viewRows(t)
     expect(rows.map((r) => [r.id, r.label])).toEqual([[exact, 'as-expected'], [loose, 'not-expected'], [late, 'no-orders']])
     expect(rows[0]).toEqual({
-      id: exact, captureId: 7, side: 'buy', shares: 12, price: 310_200n, fee: null, filledOn: A_DAY, dateRead: true, dupPrice: null, orderPrice: 314_000n,
-      createdAt: expect.any(String), dateAfterToday: false, hasImage: true, imageKept: false, label: 'as-expected', edited: false, cycleClosed: false,
+      id: exact, day: A_DAY, captureId: 7, side: 'buy', shares: 12, price: 310_200n, fee: null, filledOn: A_DAY, dateRead: true, dupPrice: null, orderPrice: 314_000n,
+      hasImage: true, imageKept: false, label: 'as-expected', planShares: null, edited: false, disabled: null, handOnly: null,
       orderKind: null, bookKind: 'main', grownFrom: null,
       order: { side: 'buy', type: 'loc', kind: 'main', price: 314_000n, shares: 12, outcome: 'filled', fillPrice: 310_200n },
     })
+    expect((await t.stored(exact))!.createdAt).toEqual(expect.any(String))
     expect(rows[1]!.order).toBeNull()
     expect(rows[2]!.order).toBeNull()
   })
@@ -61,7 +64,7 @@ describe('listIbPending', () => {
     await t.sent(A_DAY, DAY_ORDERS)
     await t.close(A_DAY, 310_200n, 318_000n)
     const id = await t.pending({ shares: 10, orderPrice: 305_500n })
-    const [row] = await listIbPending(t.run, t.deps)
+    const [row] = await viewRows(t)
     expect(row).toMatchObject({ id, label: 'differs', order: { kind: 'average', price: 305_500n, shares: 12, outcome: 'not-filled', fillPrice: null } })
   })
 
@@ -69,16 +72,16 @@ describe('listIbPending', () => {
     const t = await setup()
     await t.pending({ filledOn: '2026-12-09' })
     await t.pending({ filledOn: A_NEXT, captureId: 8 }, false)
-    expect((await listIbPending(t.run, t.deps)).map((r) => [r.filledOn, r.dateAfterToday])).toEqual([[A_NEXT, false], ['2026-12-09', true]])
+    expect((await viewRows(t)).map((r) => [r.filledOn, r.disabled === 'after-today'])).toEqual([[A_NEXT, false], ['2026-12-09', true]])
   })
 
   test('hasImage follows the stored screenshots', async () => {
     const t = await setup()
     await t.pending()
     await t.pending({ shares: 3, captureId: 8 }, false)
-    expect((await listIbPending(t.run, t.deps)).map((r) => [r.captureId, r.hasImage])).toEqual([[7, true], [8, false]])
+    expect((await viewRows(t)).map((r) => [r.captureId, r.hasImage])).toEqual([[7, true], [8, false]])
     t.f.captureImages.length = 0
-    expect((await listIbPending(t.run, t.deps)).map((r) => r.hasImage)).toEqual([false, false])
+    expect((await viewRows(t)).map((r) => r.hasImage)).toEqual([false, false])
   })
 
   test('imageKept is true for the rows of a kept screenshot, false for another capture and for a row whose image is gone', async () => {
@@ -89,45 +92,47 @@ describe('listIbPending', () => {
     const sibling = await t.pending({ shares: 3, price: 320_000n, filledOn: A_NEXT }, false)
     await t.pending({ shares: 5, captureId: 8 })
     await t.pending({ shares: 6, captureId: 9 }, false)
-    const kept = () => listIbPending(t.run, t.deps).then((rows) => rows.map((r) => [r.captureId, r.hasImage, r.imageKept]))
+    const kept = () => viewRows(t).then((rows) => rows.map((r) => [r.captureId, r.hasImage, r.imageKept]))
     expect(await kept()).toEqual([[7, true, false], [8, true, false], [9, false, false], [7, true, false]])
     await bookRow(t, first, { keep: true })
     expect(await kept()).toEqual([[8, true, false], [9, false, false], [7, true, true]])
-    expect((await listIbPending(t.run, t.deps)).find((r) => r.id === sibling)!.imageKept).toBe(true)
+    expect((await viewRows(t)).find((r) => r.id === sibling)!.imageKept).toBe(true)
     t.f.captureImages.length = 0
     expect((await kept()).map((r) => r[2])).toEqual([false, false, false])
   })
 
   test('a day with orders and no stored close is not checked; a run with nothing waiting lists nothing', async () => {
     const t = await setup()
-    expect(await listIbPending(t.run, t.deps)).toEqual([])
+    expect(await viewRows(t)).toEqual([])
     await t.sent(A_DAY, DAY_ORDERS)
     await t.pending()
-    expect((await listIbPending(t.run, t.deps)).map((r) => [r.label, r.order])).toEqual([['not-checked', null]])
+    expect((await viewRows(t)).map((r) => [r.label, r.order])).toEqual([['not-checked', null]])
   })
 
   test('a fresh row lists as not edited, and an edit of its price makes it edited', async () => {
     const t = await setup()
     const id = await t.pending()
-    expect((await listIbPending(t.run, t.deps)).map((r) => [r.id, r.edited])).toEqual([[id, false]])
+    expect((await viewRows(t)).map((r) => [r.id, r.edited])).toEqual([[id, false]])
     await editIbPending(t.run, id, { side: 'buy', shares: 12, price: '31.03', fee: '', filledOn: A_DAY }, t.deps)
-    expect((await listIbPending(t.run, t.deps)).map((r) => [r.id, r.edited])).toEqual([[id, true]])
+    expect((await viewRows(t)).map((r) => [r.id, r.edited])).toEqual([[id, true]])
   })
 
   test('an undated row left as it came is not edited', async () => {
     const t = await setup()
     const id = await t.pending({ dateRead: false })
-    expect((await listIbPending(t.run, t.deps)).map((r) => [r.id, r.edited])).toEqual([[id, false]])
+    expect((await viewRows(t)).map((r) => [r.id, r.edited])).toEqual([[id, false]])
     await editIbPending(t.run, id, { side: 'buy', shares: 12, price: '31.02', fee: '', filledOn: A_DAY }, t.deps)
-    expect((await listIbPending(t.run, t.deps)).map((r) => [r.id, r.edited])).toEqual([[id, false]])
+    expect((await viewRows(t)).map((r) => [r.id, r.edited])).toEqual([[id, false]])
   })
 
   test('a row with no read is never edited, and the view carries no detected value', async () => {
     const t = await setup()
     await t.pending({ shares: 99 })
-    const [view] = await listIbPending(t.run, t.deps)
+    const [view] = await viewRows(t)
     expect(view!.edited).toBe(false)
-    expect(Object.keys(view!).filter((k) => k.startsWith('detected'))).toEqual([])
+    const sides = (await ibViewGroups(t.run, t.deps, await t.partsAt(A_NEXT))).flatMap((g) => g.lines.flatMap((l) => (l.left === null ? [] : [l.left])))
+    expect(sides).toHaveLength(1)
+    expect(Object.keys(sides[0]!).filter((k) => k.startsWith('detected'))).toEqual([])
   })
 })
 
@@ -146,9 +151,9 @@ describe('editIbPending', () => {
     await t.sent(A_DAY, DAY_ORDERS)
     await t.close(A_DAY, 335_000n, 340_000n)
     const id = await t.pending({ side: 'buy', shares: 25 })
-    expect((await listIbPending(t.run, t.deps))[0]).toMatchObject({ label: 'not-expected', order: null })
+    expect((await viewRows(t))[0]).toMatchObject({ label: 'not-expected', order: null })
     await editIbPending(t.run, id, { ...GOOD, shares: 25, price: '33.50' }, t.deps)
-    expect((await listIbPending(t.run, t.deps))[0]).toMatchObject({ label: 'as-expected', order: { side: 'sell', kind: 'quarter', shares: 25, outcome: 'filled' } })
+    expect((await viewRows(t))[0]).toMatchObject({ label: 'as-expected', order: { side: 'sell', kind: 'quarter', shares: 25, outcome: 'filled' } })
   })
 
   test('an empty, null or absent fee is stored as null', async () => {

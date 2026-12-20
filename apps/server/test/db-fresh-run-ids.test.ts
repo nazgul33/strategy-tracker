@@ -1,10 +1,9 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { ibSettles } from '../src/db/schema'
 import { freshRunIds } from './fresh-run-ids'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('freshRunIds (real database)', () => {
   let db: Awaited<ReturnType<typeof getDb>>

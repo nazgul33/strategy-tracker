@@ -2,7 +2,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { elementByTestId } from '../../testing/dom';
+import { byId, elementByTestId } from '../../testing/dom';
 
 GlobalRegistrator.register();
 
@@ -42,7 +42,6 @@ describe('PendingRowActions', () => {
       ),
     );
   const btn = (id: string) => elementByTestId(id) as HTMLButtonElement;
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 
   beforeEach(() => {
     pressed = [];
@@ -63,6 +62,8 @@ describe('PendingRowActions', () => {
     for (const kind of ['Edit', 'Reject']) {
       expect(btn(`xPending${kind}-7`).getAttribute('type')).toBe('button');
       expect(btn(`xPending${kind}-7`).className).toContain('text-[11px]');
+      // Larger where a finger has to hit them: under the width the view turns narrow at.
+      expect(btn(`xPending${kind}-7`).className).toContain('max-[959px]:py-1.5');
     }
     expect(btn('xPendingEdit-7').getAttribute('aria-label')).toBe('Edit: Buy 3 @ $44.39 on 2026-12-08');
     expect(btn('xPendingReject-7').getAttribute('aria-label')).toBe('Reject: Buy 3 @ $44.39 on 2026-12-08');
@@ -85,17 +86,4 @@ describe('PendingRowActions', () => {
     expect(btn('xPendingReject-7').textContent).toBe('Reject');
   });
 
-  it('draws an Edit that cannot open now disabled and described by the reason, and Reject stays live', async () => {
-    await mount({ editOff: 'whyNot' });
-    expect(btn('xPendingEdit-7').disabled).toBe(true);
-    expect(btn('xPendingEdit-7').getAttribute('aria-describedby')).toBe('whyNot');
-    expect(btn('xPendingEdit-7').getAttribute('aria-label')).toBe('Edit: Buy 3 @ $44.39 on 2026-12-08');
-    await act(async () => {
-      btn('xPendingEdit-7').click();
-      btn('xPendingReject-7').click();
-    });
-    expect(pressed).toEqual(['reject']);
-    // Larger where a finger has to hit them: under the width the view turns narrow at.
-    expect(btn('xPendingReject-7').className).toContain('max-[959px]:py-1.5');
-  });
 });

@@ -6,6 +6,7 @@ import { order } from './ib-assumed-fixture'
 import { REACHED, TP_PRICE, WED, setup } from './ib-after-candles-fixture'
 import { IB_PREV, ibFill, seedCloses } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
+import { tick } from './deferred'
 
 let errors: ReturnType<typeof spyOn<typeof console, 'error'>>
 beforeEach(() => { errors = spyOn(console, 'error').mockImplementation(() => {}) })
@@ -21,7 +22,7 @@ function probePut(repo: IbDayNoticeRepo): boolean[] {
   repo.put = async (runId, day, kind) => {
     let ran = false
     void withRunLock(runId, async () => { ran = true })
-    await new Promise<void>((r) => setTimeout(r, 0))
+    await tick(0)
     held.push(!ran)
     return put(runId, day, kind)
   }

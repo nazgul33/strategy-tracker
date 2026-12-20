@@ -4,7 +4,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { VrPendingDto } from '../../api.vr.types';
-import { elementByTestId } from '../../testing/dom';
+import { byId, elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { DONT_KEEP } from '../../testing/keepPrompt';
@@ -49,7 +49,6 @@ describe('VrPendingPanel keep prompt', () => {
   const prompt = () => document.querySelector('[role="dialog"]');
   const promptTitle = () => prompt()?.querySelector('h3')?.textContent ?? null;
   const btn = (id: string) => elementByTestId(id) as HTMLButtonElement;
-  const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
   const mount = async (rows: VrPendingDto[]) => {
     view.body = vrViewOf(rows);

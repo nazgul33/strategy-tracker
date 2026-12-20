@@ -6,6 +6,7 @@ import { json, loginAs, makeDeps } from './http-fakes'
 import { A_DAY, A_START, DAY_ORDERS, assumedKit, assumedRun } from './ib-assumed-fixture'
 import { IB_TODAY, ibDaySetup, silence } from './ib-day-fixture'
 import { AT_09_40, waiting, type Setup } from './ib-expected-split-fixture'
+import { deferred, tick } from './deferred'
 
 const PRE = 1_010_000n
 const ticks = async () => { for (let i = 0; i < 100; i++) await Promise.resolve() }
@@ -13,8 +14,7 @@ const ticks = async () => { for (let i = 0; i < 100; i++) await Promise.resolve(
 /** The first send waits for `release`; every later one goes out at once. `texts` is what the chat got, in order. */
 function gatedFirst() {
   const texts: string[] = []
-  let release!: () => void
-  const gate = new Promise<void>((r) => { release = r })
+  const { promise: gate, release } = deferred()
   let calls = 0
   const send = async (_chat: string, text: string) => {
     if (calls++ === 0) await gate
@@ -102,7 +102,7 @@ describe('one run\'s messages arrive in the order of their rows', () => {
         method: 'PUT', headers: { ...json, ...auth }, body: JSON.stringify({ fills: [{ side: 'buy', shares: 5, price: '31', orderKind: 'main' }] }),
       })
       await ticks()
-      for (let i = 0; i < 200 && today().length < 2; i++) await new Promise((r) => setTimeout(r, 1))
+      for (let i = 0; i < 200 && today().length < 2; i++) await tick(1)
       expect(today()).toEqual(['morning', 'resend'])
       expect(out.texts).toEqual([])
 

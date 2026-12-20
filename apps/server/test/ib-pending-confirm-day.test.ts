@@ -1,8 +1,9 @@
 import { describe, test, expect } from 'bun:test'
-import { listIbPending, listIbPendingDays } from '../src/domain/ib/pending'
+import { ibViewGroups } from '../src/domain/ib/pending-view'
 import { A_DAY, A_NEXT, A_START, order } from './ib-assumed-fixture'
 import { bookRow } from './ib-confirm-checked-fixture'
-import { confirmSetup, shownOf, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { confirmSetup, shownOf, WED, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { viewRows } from './ib-view-rows'
 
 const FRIDAY = '2026-12-04'
 const booked = (t: ConfirmSetup) => t.f.repos.ibFillRepo.listForRun(t.runId)
@@ -41,7 +42,7 @@ describe('the kind a confirm books is the row\'s, labelled with all the day\'s w
   })
 })
 
-describe('a day read alone is the day as the full list shows it', () => {
+describe('a day read alone is the day as the full view shows it', () => {
   test('labels, order and marks of each day are the same', async () => {
     const { t, buy, sell } = await twoOpenDays()
     await t.sent(A_NEXT, [order('buy', 'loc', 'main', 314_000n, 12), order('buy', 'loc', 'average', 305_500n, 12)])
@@ -50,12 +51,15 @@ describe('a day read alone is the day as the full list shows it', () => {
     const marked = await t.pending({ shares: 12, price: 300_000n, orderPrice: 305_500n, filledOn: A_NEXT, dupPrice: 111_000n }, false)
     const other = await t.pending({ side: 'sell', shares: 3, price: 300_000n, filledOn: A_NEXT }, false)
     await t.fill('buy', 24, 299_000n, A_NEXT)
-    const full = await listIbPending(t.run, t.deps)
+    const full = await viewRows(t)
     expect(full.map((r) => r.id)).toEqual([buy, sell, later, marked, other])
     expect(full.map((r) => r.dupPrice)).toEqual([null, null, 299_000n, 111_000n, null])
+    const parts = await t.partsAt(WED)
+    const all = await ibViewGroups(t.run, t.deps, parts)
+    expect(all.map((g) => g.day)).toEqual(expect.arrayContaining([A_DAY, A_NEXT]))
     for (const day of [A_DAY, A_NEXT]) {
-      expect(await listIbPendingDays(t.run, t.deps, [day])).toEqual(full.filter((r) => r.filledOn === day))
+      expect(await ibViewGroups(t.run, t.deps, parts, [day])).toEqual(all.filter((g) => g.day === day))
     }
-    expect(await listIbPendingDays(t.run, t.deps, [])).toEqual([])
+    expect(await ibViewGroups(t.run, t.deps, parts, [])).toEqual([])
   })
 })

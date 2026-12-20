@@ -6,6 +6,7 @@ import { calendarBehind, runIbStartupPass } from '../src/pipeline/ib-startup'
 import type { DayDeps } from '../src/pipeline/day'
 import { IB_TODAY, ibDaySetup, seedCloses, silence } from './ib-day-fixture'
 import { waiting } from './ib-expected-split-fixture'
+import { deferred } from './deferred'
 
 const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 /** The given time New York on a day (winter: UTC-5). */
@@ -143,10 +144,8 @@ describe('the start-up pass: the calendar read first', () => {
     try {
       const s = await waiting({}, { now: at('08:00') }) // the calendar lists a split nothing has answered
       s.f.cal.rows[0]!.announcedAt = Date.now() // the read has told the owner of the entry already: its message is not counted below
-      let release = () => {}
-      const gate = new Promise<void>((r) => { release = r })
-      let entered = () => {}
-      const reading = new Promise<void>((r) => { entered = r })
+      const { promise: gate, release } = deferred()
+      const { promise: reading, release: entered } = deferred()
       wireCalendar(s, async () => { entered(); await gate })
       const startup = runIbStartupPass(s.deps) // a stale read: it awaits the calendar before it registers its pass
       await reading

@@ -7,7 +7,7 @@
 import { nextTradingDay, prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import { ceilDiv, floorCents, formatUsd, parseUsd, roundDiv } from '../packages/core/src/money'
 import type { OHLCBar, SplitEvent } from '../packages/market-data/src/yahoo'
-import { formatT, ibBooks, starPrice, type IbCorrection, type IbCycleParams, type IbFill } from '../packages/strategies/src/infinite-buying'
+import { formatT, ibBooks, starPrice, type IbCorrection, type IbCycleParams, type IbFill, type IbOrderKind } from '../packages/strategies/src/infinite-buying'
 import { evalCents } from '../packages/strategies/src/value-rebalancing'
 import { t } from '../packages/telegram/src/i18n'
 import type { HttpDeps } from '../apps/server/src/http/app'
@@ -41,7 +41,7 @@ export const joined = (texts: readonly string[]): string => texts.join('\n')
 export const head = (date: string, cycle: number): string => t('ib-orders-head', 'en', { name: NAME, ticker: TICKER, date, cycle })
 
 /** An order line as the Telegram text writes it, built from the catalog. */
-export function row(side: 'buy' | 'sell', type: 'loc' | 'moc' | 'limit', kind: string, shares: bigint | number, price: bigint | null): string {
+export function row(side: 'buy' | 'sell', type: 'loc' | 'moc' | 'limit', kind: IbOrderKind, shares: bigint | number, price: bigint | null): string {
   const params = { side: t(`ib-side-${side}`, 'en'), shares: Number(shares), type: t(`ib-type-${type}`, 'en'), kind: t(`ib-kind-${kind}`, 'en'), remarks: '' }
   return price === null ? t('ib-order-line-market', 'en', params) : t('ib-order-line', 'en', { ...params, price: px(price) })
 }

@@ -1,11 +1,10 @@
-import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
+import { test, expect, beforeAll, afterAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import * as s from '../src/db/schema'
 import type { Db } from '../src/db/db-type'
 import { simCycle, simDay, simHead, simRepoCases } from './ib-sim-repo-cases'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('ib sim repository (real repos)', () => {
   let db: Db

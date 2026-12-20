@@ -3,13 +3,14 @@
  *   Confirm checked on the view: the view lists the two rows and every fill of the day and side, the typed 10 sh of today
  *   included; a press that ticks a row the view does not show finds the day stale and writes nothing; the press that ticks
  *   the two rows and the typed fill books the two rows, deletes the typed fill and leaves the fill of another day
- *   a closed run is a record: once VRCR is closed a fill, a cash movement, the settings, an edit, a confirm and a Confirm checked
+ *   a closed run is a record: once VRCR is closed a fill, a cash movement, the settings, an edit, a Confirm checked that ticks the waiting row and an empty one
  *   answer 409 `run-closed` and change nothing; rejecting a waiting row stays allowed; a screenshot pinned to the run is
  *   refused with one `run-closed` event and the fake vision endpoint is not asked
  */
 import { prevTradingDay } from '../packages/calendar/src/index'
 import { jsonOf, type E2eCtx, type VisionFill } from './e2e-ctx'
 import { formOf, pngOf } from './e2e-photo'
+import { shownOf } from './e2e-vr-press'
 
 export async function checkVrClosedRun(c: E2eCtx, today: string): Promise<void> {
   const prev = prevTradingDay(today)
@@ -18,7 +19,7 @@ export async function checkVrClosedRun(c: E2eCtx, today: string): Promise<void> 
   c.ok(created.status === 201, 'POST /api/vr/runs VRCR -> 201')
   const id = ((await jsonOf(created)) as { id: number }).id
   const fillsOf = async (): Promise<any[]> => jsonOf(await call('GET', `/vr/runs/${id}/fills`))
-  const pendingOf = async (): Promise<any[]> => jsonOf(await call('GET', `/vr/runs/${id}/pending`))
+  const pendingOf = (): Promise<any[]> => shownOf(call, id)
   const upload = async (fills: VisionFill[], name: string): Promise<any[]> => {
     const res = await c.upload(fills, formOf(pngOf(`e2e-vr-closed-${name}`, `${name}.png`), { runId: id }))
     c.ok(res.status === 200, `upload ${name} -> 200 (got ${res.status})`)
@@ -66,6 +67,9 @@ export async function checkVrClosedRun(c: E2eCtx, today: string): Promise<void> 
   const [row] = await pendingOf()
   const closing = await call('PATCH', `/vr/runs/${id}`, { status: 'closed' })
   c.ok(closing.status === 200, 'PATCH the VRCR run closed -> 200')
+  const closedGroup = ((await jsonOf(await call('GET', `/vr/runs/${id}/pending/view`))) as { groups: { day: string; side: string; version: string }[] }).groups.find((g) => g.day === today && g.side === 'buy')
+  if (closedGroup === undefined) throw new Error('VRCR: no today:buy group in the view of the closed run')
+  const tickRow = { groups: [{ day: closedGroup.day, side: closedGroup.side, version: closedGroup.version, take: [{ key: `L${row.id}` }], delete: [], keep: [] }] }
   const snapshot = async () => JSON.stringify([await jsonOf(await call('GET', `/vr/runs/${id}`)), await fillsOf(), await jsonOf(await call('GET', `/vr/runs/${id}/cash`))])
   const state = await snapshot()
   const refused: Array<[string, string, string, unknown]> = [
@@ -73,7 +77,7 @@ export async function checkVrClosedRun(c: E2eCtx, today: string): Promise<void> 
     ['a cash movement', 'POST', `/vr/runs/${id}/cash`, { kind: 'deposit', amountCents: 1_000, movedOn: today }],
     ['the settings', 'POST', `/vr/runs/${id}/settings`, { g: 10, formula: 'basic', bandPpm: 150_000, spendLimitPpm: 500_000, cycleDepositCents: 0 }],
     ['an edit of the waiting row', 'PUT', `/vr/runs/${id}/pending/${row.id}`, { side: 'buy', shares: 3, price: '175.00', filledOn: today }],
-    ['a confirm of the waiting row', 'POST', `/vr/runs/${id}/pending/${row.id}/confirm`, {}],
+    ['a Confirm checked that ticks the waiting row', 'POST', `/vr/runs/${id}/pending/confirm-checked`, tickRow],
     ['a Confirm checked', 'POST', `/vr/runs/${id}/pending/confirm-checked`, { groups: [] }],
   ]
   for (const [name, method, path, body] of refused) {

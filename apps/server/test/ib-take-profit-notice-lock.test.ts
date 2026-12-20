@@ -5,6 +5,7 @@ import { withRunLock } from '../src/domain/run-lock'
 import { withdrawTakeProfits } from '../src/wire/ib-take-profit-notice'
 import { ASSUMED_LINE, ORDERS, REACHED, THU, WED, setup, type Setup } from './ib-take-profit-fixture'
 import { quietly } from './split-recorder-fixture'
+import { deferred } from './deferred'
 
 const LOWERED = 515_000n
 const CLOSE = 310_200n
@@ -111,10 +112,8 @@ describe('the take-profit marks change under the run lock', () => {
 
   test('while the line is being sent the mark is already claimed: a locked section run meanwhile sees it', async () => {
     const t = await ready()
-    let open: () => void = () => {}
-    const gate = new Promise<void>((r) => { open = r })
-    let entered: () => void = () => {}
-    const inSend = new Promise<void>((r) => { entered = r })
+    const { promise: gate, release: open } = deferred()
+    const { promise: inSend, release: entered } = deferred()
     t.deps.send = async (_chat, text) => { t.sent.push(text); entered(); await gate }
     const step = t.step()
     await inSend

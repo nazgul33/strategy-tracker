@@ -3,6 +3,7 @@ import { quietly } from './split-recorder-fixture'
 import { DIFFER, FOUR_33, NOT_SEEN, setup, withoutDaily } from './split-decisions-notice-fixture'
 import { listed } from './split-calendar-fixture'
 import { notifySplitDecisions } from '../src/wire/split-decisions-notice'
+import { deferred } from './deferred'
 
 describe('a ratio difference that follows a not-seen question about the same entry', () => {
   // AAA's entry of 12-10 is not seen and is told at 04:33 on 12-16; the provider's 3-for-2 of 12-11 is then recorded at 09:50 UTC
@@ -64,8 +65,7 @@ describe('two callers at once', () => {
     const t = await setup({ owner: ['AAA'] })
     await t.seed('AAA')
     const e = t.entry('AAA', '2026-12-10')
-    let release!: () => void
-    const gate = new Promise<void>((r) => { release = r })
+    const { promise: gate, release } = deferred()
     let sends = 0
     t.deps.send = async () => { sends++; await gate }
     const first = notifySplitDecisions(t.deps)

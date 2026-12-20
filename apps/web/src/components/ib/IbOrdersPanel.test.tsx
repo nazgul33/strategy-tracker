@@ -2,6 +2,7 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { flush } from '../../testing/flush';
 import type { IbOrderDto, IbRunDetailDto } from '../../api.ib.types';
 import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
@@ -27,15 +28,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 import { withPlan, resend, reference } from '../../testing/ibOrdersPanel';
-
 
 describe('IbOrdersPanel', () => {
   let container: HTMLDivElement;
@@ -73,7 +66,6 @@ describe('IbOrdersPanel', () => {
     container.remove();
     restoreFetch();
   });
-
 
   it('lists the orders of the day with their type, price, row kind and remarks', async () => {
     await render(IB_DETAIL);

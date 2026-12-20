@@ -1,12 +1,11 @@
-import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
+import { test, expect, beforeAll, afterAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { sql } from 'drizzle-orm'
 import { migrate } from 'drizzle-orm/mysql2/migrator'
 import { getDb } from '../src/db/client'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 type Rows = Record<string, unknown>[]
 

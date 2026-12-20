@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { ApiError } from '../api.call';
 import { DONE, NEEDED, stubs } from '../testing/ibSimStubs';
 import { IB_SETTINGS } from '../testing/ib';
-import { inputByTestId, setInputValue } from '../testing/dom';
+import { alertTextOrNull, inputByTestId, setInputValue } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { vrDialogHelpers } from '../testing/vrDialog';
 
@@ -30,7 +30,6 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-
 describe('IbSimPage', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
@@ -50,7 +49,6 @@ describe('IbSimPage', () => {
     await act(async () => (document.querySelector('[data-testid="ibSimRun"]') as HTMLElement).click());
     await h.flush();
   };
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent ?? null;
   const page = () => document.querySelector('[data-testid="ib-sim-page"]')!;
   const rows = () => [...document.querySelectorAll('[data-testid^="ibSimRow-"]')];
 
@@ -126,7 +124,7 @@ describe('IbSimPage', () => {
     await fill({ ibReverseAboveInput: '40' });
     await submit();
     expect(s.log).toEqual([]);
-    expect(alertText()).toBe('Reverse mode starts above T: a number with one decimal, at least half the splits and below the splits (for 20 splits: 10.0 to 19.9), or empty.');
+    expect(alertTextOrNull()).toBe('Reverse mode starts above T: a number with one decimal, at least half the splits and below the splits (for 20 splits: 10.0 to 19.9), or empty.');
   });
 
   it('a ticker that needs candles opens the popup with the steps ready says', async () => {
@@ -147,7 +145,7 @@ describe('IbSimPage', () => {
     await mount(s);
     await fill();
     await submit();
-    expect(alertText()).toBe('This ticker\'s candles are stopped. Decide on the Settings page ("Needs your decision").');
+    expect(alertTextOrNull()).toBe('This ticker\'s candles are stopped. Decide on the Settings page ("Needs your decision").');
     expect(s.log).toEqual(['ready LABU']);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
@@ -161,7 +159,7 @@ describe('IbSimPage', () => {
     await h.flush();
     await act(async () => s.run.next!.reject(new ApiError(409, 'not-enough-bars')));
     await h.flush();
-    expect(alertText()).toBe('The price provider has no daily prices in this range.');
+    expect(alertTextOrNull()).toBe('The price provider has no daily prices in this range.');
     expect((document.querySelector('[data-testid="ibSimRun"]') as HTMLButtonElement).disabled).toBe(false);
     expect(window.location.hash).toBe('#/ib/sim');
   });
@@ -173,7 +171,7 @@ describe('IbSimPage', () => {
     await submit();
     await act(async () => s.daily.next!.reject(new ApiError(404, 'unknown-symbol')));
     await h.flush();
-    expect(alertText()).toBe('The price provider does not know this symbol.');
+    expect(alertTextOrNull()).toBe('The price provider does not know this symbol.');
     expect(s.log.some((l) => l.startsWith('run'))).toBe(false);
   });
 });

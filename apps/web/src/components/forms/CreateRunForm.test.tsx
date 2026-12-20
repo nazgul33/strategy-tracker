@@ -5,6 +5,7 @@ import { afterEach, afterAll, beforeEach, describe, expect, it } from 'bun:test'
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { goOffline } from '../../testing/offline';
+import { alertText } from '../../testing/dom';
 
 GlobalRegistrator.register();
 
@@ -225,7 +226,6 @@ describe('CreateRunForm gap fields', () => {
     expect(createButton().disabled).toBe(false);
   });
 
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent;
   const fillAndSubmit = async () => {
     await act(async () => {
       root.render(d(CreateRunForm));

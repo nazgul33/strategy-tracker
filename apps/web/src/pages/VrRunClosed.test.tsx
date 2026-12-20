@@ -5,6 +5,8 @@ import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { splitRoute } from '../testing/runSplits';
 import { VR_CASH, VR_DETAIL, VR_FILLS, VR_PENDING, vrDetail } from '../testing/vr';
 import { vrViewOf } from '../testing/vrPending';
+import { byId } from '../testing/dom';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -25,15 +27,6 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
-const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 const closedDetail = () => {
   const open = vrDetail({ buyInstruction: { shares: 203, targetCents: 935_000 } });
   return { ...open, run: { ...open.run, status: 'closed' as const } };

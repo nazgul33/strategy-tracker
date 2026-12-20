@@ -2,7 +2,7 @@
  * The Value Rebalancing stories of the pending demo, made through the real routes and the capture pipeline:
  *   DEMOV  a buy day of 30 rungs (rung i: a limit buy of 2 shares at 20.00 - 0.10 x (i - 1), its own order time) read from three screenshots
  *          (rungs 1-14, 10-24 and 20-30, so the overlaps are dropped at intake), against what the owner booked before: three fills of a first
- *          screenshot confirmed one by one (rung 22 with 1 of its 2 shares, rung 25, rung 6, which a later screenshot reads with a misread order
+ *          screenshot booked one by one through Confirm checked (rung 22 with 1 of its 2 shares, rung 25, rung 6, which a later screenshot reads with a misread order
  *          price), and typed fills with no order price (rungs 3, 4 and 5, a fill
  *          beside rung 13, a fill between rungs 4 and 5 that no line can reach without crossing, and a fill of the day before that a row repeats);
  *          a sell day of five rows, one of them the same order as a fill a first screenshot booked, read later at another price
@@ -13,6 +13,7 @@ import { check, describeGroup, kindsText, storyImage, upload, view, type Demo, t
 import { categoryBoxes, matchScreenshots, openingTicks, tickId } from '../apps/web/src/components/pending/pendingTicks'
 import type { ViewGroupWire } from '../apps/web/src/components/pending/pendingViewTypes'
 import type { VisionFill } from './e2e-ctx'
+import { pressVrRows, shownOf } from './e2e-vr-press'
 
 const TICKER = 'DEMOV'
 const OTHER = 'DEMOW'
@@ -57,15 +58,17 @@ export async function storyVr(d: Demo): Promise<Made[]> {
   const typed = async (id: number, side: 'buy' | 'sell', shares: number, price: string, day: string, orderPrice?: string): Promise<void> => {
     await post(`/vr/runs/${id}/fills`, { side, shares, price, filledOn: day, ...(orderPrice ? { orderPrice } : {}) }, 201, `typed ${side} ${shares} sh @ ${price} on ${day}`)
   }
-  const waiting = async (id: number): Promise<any[]> => (await d.req('GET', `/vr/runs/${id}/pending`)).json() as Promise<any[]>
+  const waiting = (id: number): Promise<any[]> => shownOf(d.req, id)
   const rowOf = async (id: number, side: string, day: string, orderCents: number): Promise<any> => {
     const row = (await waiting(id)).find((r) => r.side === side && r.filledOn === day && r.orderPrice === String(orderCents * 100))
     if (!row) throw new Error(`no waiting ${side} row of ${day} with the order price ${usd(orderCents)}`)
     return row
   }
-  // a first screenshot's row confirmed through the single confirm route, as before Confirm checked
+  // a first screenshot's row booked one by one through Confirm checked
   const confirmOne = async (id: number, row: any, label: string): Promise<void> => {
-    await post(`/vr/runs/${id}/pending/${row.id}/confirm`, {}, 201, `confirm ${label}`)
+    const res = await pressVrRows(d.req, id, [row.id])
+    const days: { status: string }[] = (await res.json()).days
+    check(res.status === 200 && days.length === 1 && days[0]!.status === 'done', `book ${label} -> 200, day done (got ${res.status} ${JSON.stringify(days)})`)
   }
 
   // ---- DEMOV --------------------------------------------------------------------------------------------------------------------------

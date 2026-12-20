@@ -18,7 +18,6 @@ const ACCEPT = { day: '2026-12-07', acceptCycleEnd: 'tok', acceptEarlyLoss: true
 type Row = [label: string, call: (api: IbApi) => Promise<unknown>, method: string | undefined, url: string, body?: unknown];
 
 const ROWS: Row[] = [
-  ['listPending', (a) => a.listPending(5), undefined, '/api/ib/runs/5/pending'],
   ['updatePending', (a) => a.updatePending(5, 41, PENDING), 'PUT', '/api/ib/runs/5/pending/41', PENDING_BODY],
   ['updatePending with a saved order kind', (a) => a.updatePending(5, 41, { ...PENDING, orderKind: 'quarter' }), 'PUT', '/api/ib/runs/5/pending/41', { ...PENDING_BODY, orderKind: 'quarter' }],
   ['updatePending with the kind cleared', (a) => a.updatePending(5, 41, { ...PENDING, orderKind: null }), 'PUT', '/api/ib/runs/5/pending/41', { ...PENDING_BODY, orderKind: null }],
@@ -56,9 +55,7 @@ describe('IbApi waiting screenshot fills', () => {
     expect(bodies).toEqual([base, base, { ...base, fee: '0.10' }]);
   });
 
-  test('the list, the view and the press resolve to what the server answers', async () => {
-    const rows = recorder(200, [{ id: 41, label: 'as-expected' }]);
-    await expect(rows.api.listPending(5)).resolves.toEqual([{ id: 41, label: 'as-expected' }] as never);
+  test('the view and the press resolve to what the server answers', async () => {
     const view: ViewAnswerWire = { today: '2026-12-10', groups: [] };
     await expect(recorder(200, view).api.pendingView(7)).resolves.toEqual(view);
     // An ask's prices arrive as strings of myriadths ('730400' is $73.04), as every price on the wire.

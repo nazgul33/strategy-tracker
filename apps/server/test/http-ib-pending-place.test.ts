@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { A_DAY, DAY_ORDERS } from './ib-assumed-fixture'
 import { assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
 import { press } from './ib-press-http-fixture'
+import { shownRows } from './ib-view-rows'
 
 const booked = (s: AssumedHttp) => s.f.ib.fills.slice(1).map((f) => [f.orderKind, f.dayPart])
 
@@ -25,7 +26,7 @@ describe('a confirm takes the place from the order the row is labelled against',
   it('a take-profit row confirmed after the run turned LOC is before the close, as the assumption put it', async () => {
     const s = press(await reachedThenLoc())
     const pid = await s.pending({ side: 'sell', shares: 75, price: 362_000n, orderPrice: 362_000n })
-    const rows = (await s.req('GET', `/api/ib/runs/${s.runId}/pending`)).body
+    const rows = shownRows((await s.req('GET', `/api/ib/runs/${s.runId}/pending/view`)).body.groups)
     expect(rows[0]).toMatchObject({ label: 'as-expected', order: { kind: 'take-profit', type: 'limit', outcome: 'filled' } })
     expect((await s.bookRow(pid)).body.days[0]).toMatchObject({ status: 'done', booked: 1 })
     expect(booked(s)).toEqual([['take-profit', 'before-close']])

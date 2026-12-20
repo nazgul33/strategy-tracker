@@ -1,5 +1,6 @@
 // Pure text helpers of the waiting screenshot fills of an IB run: a row's label, an order as a line of words and a fill named in a sentence.
-import type { IbPendingDto, IbPendingLabel, IbPendingOrderDto } from '../../api.ib.pending.types';
+import type { IbPendingLabel, IbPendingOrderDto } from '../../api.ib.pending.types';
+import type { IbSide } from '../../api.ib.types';
 import type { Translate } from '../../errortext';
 import { priceUsd } from '../../format';
 import type { BadgeTone } from '../../viewmodels';
@@ -35,5 +36,5 @@ export function orderLineText(t: Translate, order: OrderFields): string {
 }
 
 /** A fill as a row's links name it: side, shares, price (as read) and date. */
-export const pendingFillText = (t: Translate, row: Pick<IbPendingDto, 'side' | 'shares' | 'price' | 'filledOn'>): string =>
+export const pendingFillText = (t: Translate, row: { side: IbSide; shares: number; price: string; filledOn: string }): string =>
   fillText(t, row, 'ib.pendingRows.fillLine');
