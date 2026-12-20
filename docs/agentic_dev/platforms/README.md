@@ -10,6 +10,6 @@ A platform is a broker the owner trades at. Meritz has an Open API that the app 
 | --- | --- | --- |
 | [interface-and-registry.md](interface-and-registry.md) | The platform types, the error type, the registry with mPOP and Meritz's settings, the number readers and the secret masking. | `packages/brokers/src/` |
 | [meritz.md](meritz.md) | The Meritz client: the token, requests, pacing, errors, paging and masking. | `packages/brokers/src/meritz/` |
-| [accounts-and-secrets.md](accounts-and-secrets.md) | The `BROKER_SECRET_KEY` variable, the secret box that seals stored broker credentials and tokens, and what a lost or changed key does. | `apps/server/src/wire/broker/secret-box.ts`, `apps/server/src/wire/deps.ts` |
-| [tables.md](tables.md) | The `broker_accounts` and `broker_symbols` tables, what `settings_json` holds, how instants are stored and the two repositories. | `apps/server/src/db/schema-broker.ts`, `apps/server/src/db/repos-broker.ts`, `apps/server/src/domain/broker/repo-types.ts` |
+| [accounts-and-secrets.md](accounts-and-secrets.md) | The `BROKER_SECRET_KEY` variable, the secret box, what a lost or changed key does, and the accounts service: input rules, token and session of each account, add, edit, remove, Test connection. | `apps/server/src/wire/broker/` |
+| [tables.md](tables.md) | The `broker_accounts` and `broker_symbols` tables, what `settings_json` holds, how instants are stored, the two repositories and the symbol cache. | `apps/server/src/db/schema-broker.ts`, `apps/server/src/db/repos-broker.ts`, `apps/server/src/domain/broker/repo-types.ts` |
 | [design-record.md](design-record.md) | The specs and plans behind this folder. | none |

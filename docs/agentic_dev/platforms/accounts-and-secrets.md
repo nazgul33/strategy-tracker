@@ -1,7 +1,7 @@
 # Platforms: Accounts and secrets
-Scope: the `BROKER_SECRET_KEY` environment variable, the box that seals and opens stored broker credentials and tokens, and what a key that is lost or changed does.
+Scope: the `BROKER_SECRET_KEY` environment variable, the box that seals and opens stored broker credentials and tokens, what a key that is lost or changed does, and the accounts service (the input rules, the token and session of each account, add, edit, remove and Test connection).
 Read with: [README.md](README.md), [interface-and-registry.md](interface-and-registry.md) (the secret masking in messages).
-Main code: `apps/server/src/wire/broker/secret-box.ts`, `apps/server/src/wire/deps.ts`
+Main code: `apps/server/src/wire/broker/secret-box.ts`, `apps/server/src/wire/deps.ts`, `apps/server/src/wire/broker/accounts.ts`
 
 ## The key
 `BROKER_SECRET_KEY` is 32 random bytes in standard base64 with padding (`openssl rand -base64 32`), which is exactly 43 base64 characters and one `=`. `parseBrokerKey` accepts only that form and returns the 32 bytes; URL-safe characters, missing padding and any other length give null. `parseEnv` reads it into `EnvConfig.brokerSecretKey`: unset or blank gives null (broker accounts cannot be stored), and a value that `parseBrokerKey` refuses adds `BROKER_SECRET_KEY` to the `invalid environment:` list, so the server does not start; the value itself is never in the message.
@@ -18,6 +18,55 @@ Main code: `apps/server/src/wire/broker/secret-box.ts`, `apps/server/src/wire/de
 Nothing re-encrypts stored values: a sealed value opens only with the key that sealed it. After the key is lost or changed, `open` throws for every stored credential and token, and the owner enters the credentials again in Settings. With no key set, accounts cannot be stored at all.
 - Code: `apps/server/src/wire/broker/secret-box.ts` (`makeSecretBox`)
 - Tests: `apps/server/test/broker-secret-box.test.ts`
+
+## What is sealed and what stays plain
+`secrets_enc` is the box's `broker-secrets` seal of the JSON `{ accountNumber, credentials }`: the full account number and only the credential fields the platform marks `secret`. `settings_json` stays plain: `fields` holds the non-secret fields (the MAC address) and `secretKeys` names the keys that are in `secrets_enc`. `account_last4` is the number's last four digits and is the only part of the number kept in the clear. A session's `AccountSecrets` is the number and `{ ...fields, ...secrets }`. The web wire (`AccountWire`) carries `fields`, `hasSecret` (true for each of `secretKeys`) and `accountLast4`, never a secret value or the full number; a log line names the account id and the operation, never a credential value.
+- Code: `apps/server/src/wire/broker/accounts-seal.ts` (`sealAccount`, `openSealed`, `openAccount`), `apps/server/src/wire/broker/accounts-wire.ts` (`toAccountWire`, `AccountWire`)
+- Tests: `apps/server/test/broker-accounts.test.ts`
+
+## The input rules
+`parseAccountInput` reads a request body for an add (against the platforms that have an orders half, so mPOP gives `invalid-platform`) or an edit (against the account's platform) and answers the input or a refusal. A body that is not an object reads as an empty one. The checks run in this order:
+- `platform`: required on add; any `platform` key on edit gives `immutable-field`.
+- `nickname`: trimmed, 1 to 64 characters, no control characters; required on add, optional on edit; else `invalid-nickname`.
+- `accountNumber`: hyphens and spaces stripped, then six to twenty digits; required on add; absent or `''` on edit keeps the stored number; else `invalid-account-number`.
+- `credentials`: an object of strings, each trimmed. A key the platform does not list, a non-string value or a value over the field's `maxLength` gives `invalid-credential` with the key as `field`. On add every listed field is required and non-empty; on edit an absent or blank value is left out of the result, which means keep.
+- Code: `apps/server/src/domain/broker/account-input.ts` (`parseAccountInput`, `AccountInput`, `InputRefusal`)
+- Tests: `apps/server/test/broker-account-input.test.ts`
+
+## One token for each account
+`makeTokenStore` binds a `TokenStore` to one account: `put` seals the token (`broker-token`) with its expiry into `token_enc`, `get` opens it, `clear` nulls both columns. A token that cannot be opened (another key, another purpose) logs `token unreadable` and reads as none, so the platform fetches a new one. An error from the repository or the box can carry SQL parameters, and with them the token, so the store rethrows a plain error that names only the operation and the account (`token store put failed for account 3`).
+- Code: `apps/server/src/wire/broker/token-store.ts` (`makeTokenStore`)
+- Tests: `apps/server/test/broker-token-store.test.ts`
+
+## One session for each account
+`makeBrokerSessions` opens a platform session once for each account id and keeps it until `drop(id)` (an edit and a removal drop it). A session opens with the account's secrets, the account's token store and a `log` that prefixes `account <id>: `. Secrets that cannot be opened throw `SecretsUnreadable`; a platform with no `open` throws `Error('platform <id> has no orders half')`. A failed open is not kept.
+- Code: `apps/server/src/wire/broker/sessions.ts` (`makeBrokerSessions`, `BrokerSessions`, `SecretsUnreadable`)
+- Tests: `apps/server/test/broker-sessions.test.ts`
+
+## Add, list and the key
+`makeBrokerAccounts` is the service the routes call. Every write except remove, and Test connection, needs the box; without it they throw `BrokerAccountError(409, 'broker-key-missing')`. `list` and `remove` work without it, and `list` never opens `secrets_enc`: it answers `storable`, the platforms with an orders half (`id` and their credential fields) and the accounts as `AccountWire`. A refused input on add is a 400 with the refusal's code (and its `field`).
+- Code: `apps/server/src/wire/broker/accounts.ts` (`makeBrokerAccounts`, `BrokerAccounts`, `BrokerAccountsDeps`), `apps/server/src/wire/broker/accounts-wire.ts` (`BrokerAccountError`, `AccountsListWire`)
+- Tests: `apps/server/test/broker-accounts.test.ts`
+
+## The unique app key
+A credential field marked `unique` (Meritz's app key: one token for each app key) may not repeat on another account of the same platform. Add and edit compare each supplied unique field with the same field of the other accounts, opening a secret one's `secrets_enc`; a row that cannot be opened is skipped and logged. A match is 409 `credential-taken` with the `field`. A taken nickname is 409 `nickname-taken` (the duplicate-key error on `NICKNAME_UNIQUE`).
+- Code: `apps/server/src/wire/broker/accounts.ts` (`makeBrokerAccounts`)
+- Tests: `apps/server/test/broker-accounts.test.ts`, `apps/server/test/broker-accounts-edit.test.ts`
+
+## Edit rules
+An unknown id is 404 `not-found`. A blank field keeps its stored value. An edit that changes no secret and no number never opens `secrets_enc`. An edit that keeps any secret or the number opens it, and when it cannot be opened the edit is 409 `secrets-unreadable`; an edit that supplies every secret field and the number re-seals without opening the old value (so it counts as a change). A changed secret field or a changed non-secret field (the MAC address) clears the stored token and the stored check; a changed account number clears the check; a nickname change clears nothing. Every edit drops the account's cached session.
+- Code: `apps/server/src/wire/broker/accounts.ts` (`makeBrokerAccounts`)
+- Tests: `apps/server/test/broker-accounts-edit.test.ts`, `apps/server/test/broker-accounts.test.ts`
+
+## The removal check
+`remove` answers 404 for an unknown id and 409 `account-in-use` with `{ runs }` when `runsUsing(id)` lists any run; otherwise it deletes the row and drops the session. It does not call the platform and never revokes a token.
+- Code: `apps/server/src/wire/broker/accounts.ts` (`makeBrokerAccounts`)
+- Tests: `apps/server/test/broker-accounts.test.ts`
+
+## Test connection stores its result
+`test(id)` runs the session's `check()` and stores whatever it gets through `putCheck`, answering `{ check, checkedAt }` where `checkedAt` is the stored `last_check_at` as an ISO instant. The stored shape is `CheckWire` (`toCheckWire`: the cash as a decimal string); `readCheckWire` reads a stored value back and answers null for any other shape. Unreadable secrets store `{ ok: false, reason: 'secrets-unreadable', code: 'secrets', detail: '' }` and make no platform call. A `check` that throws is stored as `unexpected` with code `error` and a detail masked with the account's number, credentials and token and cut at 300 characters. A platform that answers a failure (login, unreachable) is stored as it is; `test` still resolves.
+- Code: `apps/server/src/wire/broker/accounts.ts` (`makeBrokerAccounts`), `apps/server/src/domain/broker/check-wire.ts` (`toCheckWire`, `readCheckWire`, `CheckWire`)
+- Tests: `apps/server/test/broker-accounts.test.ts`
 
 ## Known limits
 - The key is read once at start-up; there is no key rotation and no second key.

@@ -10,6 +10,7 @@
     { "path": "../../packages/core" },
     { "path": "../../packages/calendar" },
     { "path": "../../packages/strategies" },
-    { "path": "../../packages/ingest" }
+    { "path": "../../packages/ingest" },
+    { "path": "../../packages/brokers" }
   ]
 }
