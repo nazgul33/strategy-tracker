@@ -62,6 +62,17 @@ describe('http trigger', () => {
     expect(f.notifications.find((n) => n.runId === runId)!.text).toBe('🚫 Cancelled: sell_loc bucket 3 — price no longer valid (350.00)')
     expect(f.sent).toEqual([{ chatId: '42', text: f.notifications.find((n) => n.runId === runId)!.text }])
   })
+  test('cancel order: each of the four reasons words its notice', async () => {
+    const words = { 'broker-filled': 'filled elsewhere at broker', 'strategy-change': 'strategy change', 'stale-price': 'price no longer valid', other: 'other' }
+    const { f, app, auth, runId } = await setup()
+    for (const reason of CANCEL_REASONS) {
+      await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-10', kind: 'sell_loc', bucketIdx: 2, limitPrice: 3500000n, shares: 1, status: 'open' }])
+      const id = f.orders[f.orders.length - 1].id
+      const res = await app.request(`/api/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason }) })
+      expect(res.status).toBe(200)
+      expect(f.notifications.filter((n) => n.runId === runId).at(-1)?.text).toBe(`🚫 Cancelled: sell_loc bucket 3 — ${words[reason]} (350.00)`)
+    }
+  })
   test('cancel order: 400 invalid-reason, 404 unknown order, 409 not open', async () => {
     const { f, app, auth, runId } = await setup()
     await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-10', kind: 'buy_loc', bucketIdx: 0, limitPrice: 1000000n, shares: 1, status: 'open' }])

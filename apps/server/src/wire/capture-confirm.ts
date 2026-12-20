@@ -1,13 +1,13 @@
 import { DomainError, formatUsd } from '@st/core';
 import { bucketNo, langOf, t } from '@st/telegram/i18n';
-import type { Lang, LangSource } from '@st/telegram/i18n';
+import type { Lang, LangSource, MsgKey } from '@st/telegram/i18n';
 
 import { confirmPendingFill, rejectPendingFill } from '../domain/booking';
 import { parseId } from '../http/params';
 import { makeBookingNotifier } from './booking-notifier';
 import type { CaptureDeps } from './capture-types';
 
-const CONFIRM_ERROR_KEYS: Record<string, string> = {
+const CONFIRM_ERROR_KEYS: Record<string, MsgKey> = {
   'ticker-mismatch': 'confirm-err-ticker-mismatch',
   'pending-not-pending': 'confirm-err-already-handled',
   'pending-not-found-or-not-pending': 'confirm-err-already-handled',
@@ -26,7 +26,7 @@ export function makeConfirmHandler(deps: CaptureDeps, langSource: LangSource) {
   // confirmPendingFill throws plain Errors (code in message) and DomainErrors (code in kind, message empty).
   function confirmErrorText(e: unknown, lang: Lang): string {
     const code = e instanceof DomainError ? e.kind : e instanceof Error ? e.message : String(e);
-    if (Object.hasOwn(CONFIRM_ERROR_KEYS, code)) return t(CONFIRM_ERROR_KEYS[code]!, lang);
+    if (Object.hasOwn(CONFIRM_ERROR_KEYS, code)) return t(CONFIRM_ERROR_KEYS[code], lang);
     return t('confirm-err-unknown', lang, { code: code || 'error' });
   }
 

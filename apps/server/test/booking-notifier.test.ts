@@ -23,6 +23,12 @@ describe('booking notifier: siblingCancelled', () => {
     expect(sent).toEqual([{ chatId: '42', text: `⚠️ Run #7 AAPL: cancel bucket 3 market sell ${TAIL}` }])
   })
 
+  test('a stored kind with no leg word reads as its raw key, as before', async () => {
+    const { notifier, sent } = harness(['42'])
+    await notifier.siblingCancelled(7, order({ kind: 'buy_loc', bucketIdx: 1, limitPrice: parseUsd('10.00') }))
+    expect(sent).toEqual([{ chatId: '42', text: `⚠️ Run #7 AAPL: cancel bucket 2 leg-buy_loc ($10.00) ${TAIL}` }])
+  })
+
   test('siblingCancelled renders in ko', async () => {
     const { notifier, sent } = harness(['42'], undefined, 'ko')
     await notifier.siblingCancelled(7, order({ kind: 'sell_loc', bucketIdx: 1, limitPrice: parseUsd('103.00') }))
