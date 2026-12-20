@@ -93,7 +93,7 @@ stateDiagram-v2
 ## A waiting screenshot row
 `vr_pending_fills.status` is `pending`, `confirmed` or `rejected` (`VrPendingStatus`). Every change of status is one guarded `UPDATE ... WHERE status = <the status it leaves>`: a confirmed row never changes again, a decided row cannot be decided again (409 `vr-not-pending`) and only a rejected row can be restored (409 `vr-not-rejected` otherwise).
 
-`vr_pending_fills.capture_id` is nullable: a row read from a broker row has no screenshot and carries `broker_fill_id` instead (unique), and the check `vr_pending_fills_one_source` makes exactly one of the two set. Such a row reads back with `brokerFillId` and a null `captureId` (it has no ordinal, no image and no place in a capture list); a screenshot row reads back with no `brokerFillId` key (`withoutNullBrokerFillId`).
+`vr_pending_fills.capture_id` is nullable: a row read from a broker row has no screenshot and carries `broker_fill_id` instead (unique), and the check `vr_pending_fills_one_source` makes exactly one of the two set. Such a row reads back with `brokerFillId` and a null `captureId` (it has no ordinal, no image and no place in a capture list); a screenshot row, and a fill that is no broker fill, reads back with no `brokerFillId` key (`withoutNullBrokerFillId`, on every read of `vr_pending_fills` and `vr_fills`).
 
 ```mermaid
 stateDiagram-v2

@@ -10,6 +10,7 @@ import {
   VrNameTakenError, type VrIdempotencyWrite,
   type SharedRunRepo, type VrCashRepo, type VrCycleRepo, type VrFillRepo, type VrRunRepo, type VrRunRow,
 } from '../domain/vr/repo-types'
+import { withoutNullBrokerFillId } from './pending-broker-key'
 
 const sharedColumns = {
   id: s.strategyRuns.id, strategyKey: s.strategyRuns.strategyKey, ticker: s.strategyRuns.ticker, name: s.strategyRuns.name,
@@ -98,10 +99,10 @@ export function getVrRepos(db: DbOrTx) {
   } satisfies VrCycleRepo
 
   const vrFillRepo = {
-    async listForRun(runId) { return db.select().from(s.vrFills).where(eq(s.vrFills.runId, runId)).orderBy(s.vrFills.filledOn, s.vrFills.id) },
+    async listForRun(runId) { return (await db.select().from(s.vrFills).where(eq(s.vrFills.runId, runId)).orderBy(s.vrFills.filledOn, s.vrFills.id)).map(withoutNullBrokerFillId) },
     async get(runId, id) {
       const rows = await db.select().from(s.vrFills).where(and(eq(s.vrFills.id, id), eq(s.vrFills.runId, runId)))
-      return rows[0] ?? null
+      return rows[0] === undefined ? null : withoutNullBrokerFillId(rows[0])
     },
     async insert(f, idem?) { return keyedInsert(db, s.vrFills, f, idem) },
     async update(runId, id, p) {

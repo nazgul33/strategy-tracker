@@ -9,6 +9,7 @@ import { getPriceBarRepos } from './repos-price-bars'
 import { getSplitCalendarRepos } from './repos-split-calendar'
 import { getRunSplitRepos } from './repos-run-splits'
 import { getVisionRepos } from './repos-vision'
+import { withoutNullBrokerFillId } from './pending-broker-key'
 import { getVisionRecordRepos } from './repos-vision-records'
 import { getVisionSampleRepos } from './repos-vision-samples'
 import { getVisionSummaryRepos } from './repos-vision-summary'
@@ -72,7 +73,7 @@ export function getRepos(db: DbOrTx, opts: { onDailyChanged?: DailyChanged } = {
 
   const fillRepo = {
     async insert(fill: NewFill): Promise<void> { await db.insert(s.mrFills).values(fill) },
-    async listForRun(runId: number) { return db.select().from(s.mrFills).where(eq(s.mrFills.runId, runId)).orderBy(s.mrFills.id) },
+    async listForRun(runId: number) { return (await db.select().from(s.mrFills).where(eq(s.mrFills.runId, runId)).orderBy(s.mrFills.id)).map(withoutNullBrokerFillId) },
     // Run-scoped guard: a foreign fillId can never be touched. Field names
     // match the mr_fills schema; price is bigint myriadths.
     async update(runId: number, fillId: number, patch: FillPatch): Promise<void> {
@@ -106,10 +107,10 @@ export function getRepos(db: DbOrTx, opts: { onDailyChanged?: DailyChanged } = {
         return ids
       })
     },
-    async listPending() { return db.select().from(s.mrPendingFills).where(eq(s.mrPendingFills.status, 'pending')) },
+    async listPending() { return (await db.select().from(s.mrPendingFills).where(eq(s.mrPendingFills.status, 'pending'))).map(withoutNullBrokerFillId) },
     async hasLiveForCapture(captureId) { return hasPendingWithStatus(captureId, 'pending') },
     async hasConfirmedForCapture(captureId) { return hasPendingWithStatus(captureId, 'confirmed') },
-    async get(id): Promise<PendingRow | null> { const rows = await db.select().from(s.mrPendingFills).where(eq(s.mrPendingFills.id, id)); return rows[0] ?? null },
+    async get(id): Promise<PendingRow | null> { const rows = await db.select().from(s.mrPendingFills).where(eq(s.mrPendingFills.id, id)); return rows[0] === undefined ? null : withoutNullBrokerFillId(rows[0]) },
     async update(id, patch) {
       const [res] = await db.update(s.mrPendingFills).set(patch).where(and(eq(s.mrPendingFills.id, id), eq(s.mrPendingFills.status, 'pending')))
       return res.affectedRows > 0

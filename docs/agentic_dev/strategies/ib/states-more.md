@@ -108,7 +108,7 @@ The owner's resume of a run held for a split is refused ([run status](states.md#
 ## Waiting screenshot row
 `ib_pending_fills.status` is `pending`, `confirmed` or `rejected`; only a `pending` row moves. Nothing from a screenshot is booked by itself.
 
-`ib_pending_fills.capture_id` is nullable: a row read from a broker row has no screenshot and carries `broker_fill_id` instead (unique), and the check `ib_pending_fills_one_source` makes exactly one of the two set. A broker row reads back with `brokerFillId` and a null `captureId` (no ordinal, no image, no place in a capture list); a screenshot row reads back with no `brokerFillId` key (`withoutNullBrokerFillId`). `ib_fills.source` also takes `broker` (with the fill's own unique `broker_fill_id`).
+`ib_pending_fills.capture_id` is nullable: a row read from a broker row has no screenshot and carries `broker_fill_id` instead (unique), and the check `ib_pending_fills_one_source` makes exactly one of the two set. A broker row reads back with `brokerFillId` and a null `captureId` (no ordinal, no image, no place in a capture list); a screenshot row, and a fill that is no broker fill, reads back with no `brokerFillId` key (`withoutNullBrokerFillId`, on every read of `ib_pending_fills` and `ib_fills`). `ib_fills.source` also takes `broker` (with the fill's own unique `broker_fill_id`).
 
 ```mermaid
 stateDiagram-v2

@@ -11,14 +11,17 @@ import type { VrFillRow, VrPendingRow, VrRepos } from './repo-types'
  * and rejected rows of other screenshots). So the twin pairing is worked out as at intake: the first row in canonical order leads and carries
  * none, the others cite it; of rows that are exact copies the first (by fee read, then id) is kept and the others are marked twins. A row the
  * matcher would drop cites the entry it equals. The map holds the edited row and those siblings; the caller stores what differs.
+ * A row with no screenshot (a broker row) is in none of these rules: its map holds only itself, with no mark, and no row of another capture is
+ * matched against it.
  */
 export async function remarkVrRows(
   runId: number, edited: VrPendingRow, before: Pick<VrPendingRow, 'filledOn' | 'side'>, repos: Pick<VrRepos, 'vrFillRepo' | 'vrPendingRepo'>, today: ISODate,
 ): Promise<Map<number, VrMark | null>> {
+  if (edited.captureId === null) return new Map([[edited.id, null]])
   const [booked, rows] = await Promise.all([repos.vrFillRepo.listForRun(runId), repos.vrPendingRepo.listForRun(runId)])
   const own = rows.filter((r) => r.captureId === edited.captureId)
   const left = withoutConfirmed(booked, own.filter((r) => r.status === 'confirmed').sort((a, b) => a.id - b.id))
-  const others = rows.filter((r) => r.captureId !== edited.captureId)
+  const others = rows.filter((r) => r.captureId !== null && r.captureId !== edited.captureId)
   const existing = [
     ...left.map(vrEntryOf('booked')),
     ...others.filter((r) => r.status === 'pending').map(vrEntryOf('waiting')),
@@ -49,7 +52,7 @@ export async function remarkAfterStamp(
 ): Promise<void> {
   const citing = (r: VrPendingRow, f: Pick<VrFillRow, 'side' | 'shares' | 'price' | 'filledOn'>): boolean =>
     r.side === f.side && r.filledOn === f.filledOn && r.dupPrice === f.price && (r.dupKind === 'booked' || r.dupKind === null) && (r.dupOn ?? f.filledOn) === f.filledOn && (r.dupShares ?? f.shares) === f.shares
-  const hit = (await repos.vrPendingRepo.listForRun(runId, 'pending')).filter((r) => stamped.some((f) => citing(r, f)))
+  const hit = (await repos.vrPendingRepo.listForRun(runId, 'pending')).filter((r) => r.captureId !== null && stamped.some((f) => citing(r, f)))
   const wanted = new Set(hit.map((r) => r.id))
   const marks = new Map<number, VrMark | null>()
   const done = new Set<string>()

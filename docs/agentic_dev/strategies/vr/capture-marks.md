@@ -22,8 +22,9 @@ Migration 0051 adds `dup_kind`, `dup_on`, `dup_shares` and `dup_order_price` (al
 
 ## An edit works the mark out again
 `editVrPending` runs the intake matcher (`remarkVrRows`) for the capture's waiting rows, in id order, with the edited row at its new values, and stores the result under the run lock: first the edited row's five mark columns, then those of the capture's other waiting rows on the day and side the edited row has now or had, where they differ (a row of another screenshot, day or side is never rewritten). So an edit that fixes the misread clears the mark, and a twin pair is re-marked as at intake: the first row in canonical order leads and carries no twin mark, the others cite it, so editing the twin so that it sorts first moves the twin mark to the old leader. Rows that are exact copies (same identity, executed shares and price) keep the first (a fee read, then the lowest fee, then the lowest id) and mark the others `twin`, citing their own equal values. The entries are the booked fills its own capture's confirmed rows did not make and the waiting and rejected rows of other screenshots; a row the matcher would drop cites the entry it equals. The press books every row the owner ticks, a copy included; the owner ticks one and rejects the copy.
+A waiting row with no screenshot (a broker row, `captureId` null) is in none of these rules: its remark holds only itself, with no mark, no other row is marked from it, and no screenshot row is matched against it; `remarkAfterStamp` skips such a row.
 - Code: `apps/server/src/domain/vr/pending-remark.ts` (`remarkVrRows`, `storeSiblingMarks`), `apps/server/src/domain/vr/pending.ts` (`editVrPending`)
-- Tests: `apps/server/test/vr-mark-kinds.test.ts`, `apps/server/test/vr-mark-edit-twins.test.ts`, `apps/server/test/vr-pending-edit.test.ts`
+- Tests: `apps/server/test/vr-mark-kinds.test.ts`, `apps/server/test/vr-mark-edit-twins.test.ts`, `apps/server/test/vr-pending-edit.test.ts`, `apps/server/test/vr-remark-broker-rows.test.ts`
 - Spec: `docs/superpowers/decisions/2026-12-13-vr-leftovers.md` (ruling 9)
 
 ## One copy rule and one stored identity
