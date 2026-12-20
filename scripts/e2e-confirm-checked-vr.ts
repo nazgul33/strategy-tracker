@@ -14,6 +14,7 @@ import { has, webBodies, type DayAnswer, type ViewGroupWire } from './e2e-confir
 import { formOf, pngOf } from './e2e-photo'
 import { only, type Pool, type Repos } from './e2e-price-bars-kit'
 import { storingCloses } from './e2e-vr'
+import { shownOf } from './e2e-vr-press'
 
 const TICKER = 'CCVR'
 const ORDER_TYPE = '매수/LOC'
@@ -30,7 +31,7 @@ export async function checkVrConfirmChecked(c: E2eCtx, dayDeps: DayDeps, http: H
   const id = ((await jsonOf(created)) as { id: number }).id
   const base = `/vr/runs/${id}`
   const detail = async () => jsonOf(await call('GET', base))
-  const pendingOf = async (): Promise<any[]> => jsonOf(await call('GET', `${base}/pending`))
+  const pendingOf = (): Promise<any[]> => shownOf(call, id)
   const fillsOf = async (): Promise<any[]> => jsonOf(await call('GET', `${base}/fills`))
   const viewOf = async (): Promise<ViewGroupWire[]> => ((await jsonOf(await call('GET', `${base}/pending/view`))) as { groups: ViewGroupWire[] }).groups
 

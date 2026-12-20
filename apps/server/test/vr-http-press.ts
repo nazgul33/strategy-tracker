@@ -3,7 +3,7 @@ import { idOf, type PressGroup } from '../src/domain/pending-press'
 export type VrReq = (method: string, path: string, body?: unknown) => Promise<{ status: number; body: any }>
 
 type WireLine = { kind: string; left: any | null; right: any | null }
-type WireGroup = { day: string; side: 'buy' | 'sell'; version: string; lines: WireLine[] }
+export type WireGroup = { day: string; side: 'buy' | 'sell'; version: string; lines: WireLine[] }
 
 const viewOf = async (req: VrReq, runId: number): Promise<WireGroup[]> => {
   const res = await req('GET', `/api/vr/runs/${runId}/pending/view`)
@@ -43,9 +43,9 @@ export async function httpBook(req: VrReq, runId: number, ids: readonly number[]
   return req('POST', `/api/vr/runs/${runId}/pending/confirm-checked`, { groups, accept: null })
 }
 
-/** The view's left sides as list-like rows in their wire form (prices and order prices as strings), the ShownRow fields less updatesFill; sorted by filledOn, then id. */
-export async function httpShown(req: VrReq, runId: number): Promise<Record<string, any>[]> {
-  const rows = (await viewOf(req, runId)).flatMap((g) => g.lines.flatMap((l): Record<string, any>[] => {
+/** The wire groups of a pending view as list-like rows: their left sides in wire form (prices and order prices as strings), the ShownRow fields less updatesFill; sorted by filledOn, then id. The one mapping the HTTP tests and the e2e scripts share. */
+export function shownRowsOf(groups: readonly WireGroup[]): Record<string, any>[] {
+  const rows = groups.flatMap((g) => g.lines.flatMap((l): Record<string, any>[] => {
     const v = l.left
     if (v === null) return []
     const mark = v.tags.find((t: { t: string }) => t.t === 'mark')
@@ -57,4 +57,9 @@ export async function httpShown(req: VrReq, runId: number): Promise<Record<strin
     }]
   }))
   return rows.sort((a, b) => (a.filledOn === b.filledOn ? a.id - b.id : a.filledOn < b.filledOn ? -1 : 1))
+}
+
+/** GET .../pending/view, as `shownRowsOf` maps it. */
+export async function httpShown(req: VrReq, runId: number): Promise<Record<string, any>[]> {
+  return shownRowsOf(await viewOf(req, runId))
 }
