@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { getDb } from '../apps/server/src/db/client'
@@ -8,13 +8,13 @@ import { createApp, type HttpDeps } from '../apps/server/src/http/app'
 import { makeCaptureRouting } from '../apps/server/src/wire/capture-route'
 import { makeLiveSettings } from '../apps/server/src/wire/live-settings'
 import { parseEnv, todayEt } from '../apps/server/src/wire/deps'
+import { describeIf } from '../apps/server/test/db-gate'
 import { shownRows } from '../apps/server/test/ib-view-rows'
 import { dayHelpers, DEMO_PASSWORD, DEMO_SECRET, storyDays } from './demo-pending-kit'
 import { imageHash, sampleAnswers, startFakeVision, STORY_TICKER, type VisionAnswer } from './demo-pending-vision'
 import { readExpected, TRADE_IMAGES_DIR } from './vision-samples-table'
 
 const SAMPLE = 'mpop/IMG_2103.PNG'
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 /** The serve script's path: the screenshots are masked after the read (`maskScreenshots` on, as the server wires it). */
 describeIf('the IB sample with an account bar through the masking capture route', () => {
