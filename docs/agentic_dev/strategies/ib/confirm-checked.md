@@ -74,3 +74,4 @@ A group with a `settle` (`{ filled }`: the book indexes ticked, `[]` for "Nothin
 ## Known limits
 - A fill written by "Edit and book" before migration 0038, and a fill moved by a rebook, has no `settle_id`, so it reads as owner-typed (`ownerTyped`) and rule 4 does not hold it apart from its look-alike row. [Decisions](../../../superpowers/decisions/2026-12-17-ib-queue-cleanup.md).
 - Of two equal rows of one order with the same known order price the intake marks the second. Booked alone, the marked twin leaves the other row to pair `same` with its fill and be cleared: the owner judged the two one fill. A marked re-read of a fill a screenshot booked is no longer cleared by the press: reject it. [Decisions](../../../superpowers/decisions/2026-12-17-ib-queue-cleanup.md).
+- `apartOf` holds a twin apart on any `mark`, a typed fill's too: not cleared. [Followups](../../../superpowers/followups/2026-12-14-confirm-checked-followups.md).

@@ -59,12 +59,12 @@ test('cap: 200 code points kept whole, 201 cut to 199 plus an ellipsis', async (
   const spaced = Array(67).fill('ab').join('\n\n')
   expect(await detailOf(failWith(400, spaced))).toEqual(['http', `http 400: ${Array(67).fill('ab').join(' ')}`])
 })
-test('a long run of periods that is not at the end is handled in linear time', async () => {
+test('a long run of periods followed by text is capped in linear time', async () => {
   const started = performance.now()
   expect(await detailOf(failWith(500, '.'.repeat(200_000) + 'x'))).toEqual(['http', `http 500: ${'.'.repeat(199)}…`])
   expect(performance.now() - started).toBeLessThan(1000)
 })
-test('a long run of question marks that is not at the end is handled in linear time', async () => {
+test('a long run of question marks followed by text is capped in linear time', async () => {
   const started = performance.now()
   expect(await detailOf(failWith(500, '?'.repeat(200_000) + 'x'))).toEqual(['http', `http 500: ${'?'.repeat(199)}…`])
   expect(performance.now() - started).toBeLessThan(1000)

@@ -22,7 +22,7 @@ The links: Edit and Reject on a row (`PendingRowActions`; no Edit on a closed ru
 
 A crossed correction says "this correction would cross another line: dismiss it and take the screenshot again" (`pendingView.why.crossedCorrection`, `handOnlyText`); a crossed row keeps the order words.
 - Code: `apps/web/src/components/forms/mrReviewAdapter.tsx` (`mrReviewAdapter`, `MrReviewAdapterOptions`, `MrReviewRow`, `mrReviewRow`, `rowCells`, `BucketPicker`, `offered`, `DismissLink`), `apps/web/src/components/forms/BucketSelect.tsx` (`BucketSelect`), `apps/web/src/components/pending/pendingReviewText.ts` (`handOnlyText`)
-- Tests: `apps/web/src/components/forms/MrReview.test.tsx`, `apps/web/src/components/forms/MrReviewNarrow.test.tsx` (the narrow card, the labels, the picker by keyboard, a stale correction's greyed line with its Dismiss), `apps/web/src/components/forms/BucketSelect.test.tsx`
+- Tests: `apps/web/src/components/forms/MrReview.test.tsx`, `apps/web/src/components/forms/MrReviewNarrow.test.tsx` (the narrow card, the labels, the picker by keyboard, a stale correction's greyed line with its Dismiss), `apps/web/src/components/forms/BucketSelect.test.tsx`, `apps/web/src/components/pending/pendingReviewText.test.ts` (the crossed correction's words)
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D15, D30, D33, D34; decisions 6 and 8; Known limits 1 and 3)
 
 ## A sell that needs a bucket

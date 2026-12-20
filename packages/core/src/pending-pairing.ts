@@ -118,9 +118,9 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
   const identical = (a: PairItem, b: PairItem): boolean =>
     a.shares === b.shares && a.price === b.price && (a.fee === null || a.fee === b.fee)
 
-  // Step 1b: links. A linked left item pairs with the item it names, when that is free and the line crosses nothing: `same` when the two are
-  // identical by step 2's test, else `update`. It never pairs with any other item: with its link taken (`elsewhere`) or crossing it stays `new` (a crossing
-  // link also makes it `crossed`).
+  // Step 1b: links. A linked left item pairs with the item it names when that is free, not held apart and crossing nothing: `same` when the two
+  // are identical by step 2's test, else `update`. It pairs with no other item. A link whose fill is missing, taken or held apart reports
+  // `elsewhere`; a crossing link reports `crossed`. Either way the item stays `new`.
   const linked = (a: PairItem): boolean => a.link !== null
   lefts.forEach((a, l) => {
     if (!linked(a)) return

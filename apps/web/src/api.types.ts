@@ -161,7 +161,7 @@ export interface SettingsDto {
   /** '' | 'en' | 'ko' */
   digestLang: string;
   inEffect: SettingsInEffectDto;
-  /** Time limit of one vision read, whole seconds (5 to 240). */
+  /** Time limit of one vision read, whole seconds (`MIN_VISION_TIMEOUT_SEC` to `MAX_VISION_TIMEOUT_SEC` of `@st/core`). */
   visionTimeoutSec: number;
   hasVisionApiKey: boolean;
   /** The owner's extra tickers for price candles, upper-case. */

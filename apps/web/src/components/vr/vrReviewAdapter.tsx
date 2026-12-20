@@ -49,7 +49,7 @@ export function vrReviewRow(side: ViewSideWire, g: ViewGroupWire): VrReviewRow {
   };
 }
 
-/** What a mark cites, in the words of the old badge. an impossible price cites the row's own order price. */
+/** What a mark cites, in the words of the old badge. An impossible price cites the row's own order price. */
 function markText(t: Translate, side: ViewSideWire): string | null {
   const mark = side.tags.find((tag): tag is Extract<ViewTagWire, { t: 'mark' }> => tag.t === 'mark');
   if (mark === undefined) return null;

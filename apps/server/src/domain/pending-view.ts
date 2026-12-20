@@ -127,10 +127,10 @@ export async function groupVersion(g: Omit<ViewGroup, 'version'>, strategy: View
 }
 
 /**
- * Pairs one side's items and applies the shared greying and hand-only rules (D5, D13) in order: a `same` line greys both boxes; a left row with a
- * mark on a `new` or `differs` line is hand only, unless every mark of the row is explained (`explains`, decision 14: the right side holds the
- * fill the mark cites; the tag then carries `explained` and stays a note); a left row whose same-order pair crossed is hand only; a left row
- * whose link found no line is hand only; a fill a screenshot booked is hand only on a `booked only` or `differs` line (decision 16); then
+ * Pairs one side's items and applies the shared greying and hand-only rules (D5, D13) in order: a `same` line greys both boxes; a left row
+ * whose link found no line is hand only (`linked-elsewhere`); a left row with a mark on a `new` or `differs` line is hand only, unless every
+ * mark of the row is explained (`explains`, decision 14: the right side holds the fill the mark cites; the tag then carries `explained` and
+ * stays a note); a left row whose same-order pair crossed is hand only; a fill a screenshot booked is hand only on a `booked only` or `differs` line (decision 16); then
  * `finish` runs on each line.
  * An item with no price cannot be paired (an assumed order nothing prices): it stays a `new` line after the side's priced lines.
  */

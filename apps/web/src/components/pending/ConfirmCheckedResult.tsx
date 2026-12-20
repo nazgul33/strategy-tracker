@@ -1,5 +1,6 @@
 // What "Confirm checked" did (spec D21, D26, D29): per run, each day done, refused, changed or not run, with its counts; or the words of a
-// run whose request failed. A refused day says the reason of the line it failed on, or the day's own code when no line is named.
+// run whose request failed; a later press that failed shows under the run's days. A refused day says the reason of the line it failed on, or the
+// day's own code when no line is named. "Dismiss" (when `onDismiss` is given) forgets the result; it waits while a press runs.
 import { Fragment, type Ref } from 'react';
 import { useT } from '../../i18n';
 import { Button } from '../ui';

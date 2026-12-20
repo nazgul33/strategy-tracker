@@ -1,4 +1,5 @@
-// A run's head on a page of several runs: its title, what the page says of it, how many groups wait, and the words of its failed press.
+// A run's head on a page of several runs, or on a one-run tab once the run has a failure: its title, what the page says of it, how many groups
+// wait, and the words of its failed press.
 import type { ReactNode } from 'react';
 import { useT } from '../../i18n';
 
