@@ -38,6 +38,8 @@ export interface IbReviewAdapterOptions {
   assumedDay(runId: number, day: string): IbAssumedDayDto | null;
   /** A day's flag in words (the run's split block and an early sale change them). */
   flagText(runId: number, day: string, flag: string): string;
+  /** The day is the finished day whose close is not stored yet (the run detail's `plan.notCountedYet`). */
+  closePending(runId: number, day: string): boolean;
   /** The day a fill dated `day` that books with no order kind would settle, null when it takes nothing from any day. */
   settles(runId: number, day: string): string | null;
   /** The order a waiting row matches, as the list of the waiting rows has it; null for none, and while the list could not be read. */
@@ -198,7 +200,7 @@ function rowNotes(t: Translate, side: ViewSideWire, line: ViewLineWire, g: ViewG
 /**
  * Under a group's head: the day's close and high (of an assumed day as the view has it, of a day with rows as the run detail lists it), its
  * flag in words, "Edit and book" for a day the run detail lists as assumed, and each screenshot still stored. The day not counted yet has its
- * "Edit and book" in the line above the view.
+ * "Edit and book" in the line above the view; a day with rows that is that day says that booking a row settles it now.
  */
 function dayHead(g: ViewGroupWire, opts: IbReviewAdapterOptions): ReactNode {
   const { t } = opts;
@@ -213,7 +215,8 @@ function dayHead(g: ViewGroupWire, opts: IbReviewAdapterOptions): ReactNode {
         ? t('pendingView.ib.close', { close: priceText(head.close) })
         : t('pendingView.ib.closeHigh', { close: priceText(head.close), high: priceText(head.high) });
   const flag = head === null || head.flag === null ? null : opts.flagText(g.runId, g.day, head.flag);
-  if (prices === null && flag === null && listed === null && storedShots(g).length === 0) return null;
+  const noClose = g.assumed === null && opts.closePending(g.runId, g.day);
+  if (prices === null && flag === null && !noClose && listed === null && storedShots(g).length === 0) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
       {prices !== null && (
@@ -224,6 +227,11 @@ function dayHead(g: ViewGroupWire, opts: IbReviewAdapterOptions): ReactNode {
       {flag !== null && (
         <span data-testid={`ibAssumedFlag-${g.day}`} className="text-warning">
           {flag}
+        </span>
+      )}
+      {noClose && (
+        <span data-testid={`ibReviewNoClose-${gid}`} className="text-warning">
+          {t('pendingView.ib.noCloseRows')}
         </span>
       )}
       {listed !== null && (

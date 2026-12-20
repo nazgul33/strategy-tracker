@@ -11,7 +11,7 @@ const ko = (key: string, params?: Record<string, string | number>) => lookup('ko
 
 describe('ibReviewAdapter words', () => {
   const adapter = ibReviewAdapter({
-    t, tickerOf: () => 'SOXL', assumedDay: () => null, flagText: () => '', settles: () => null, matchedOrder: () => null, busy: false,
+    t, tickerOf: () => 'SOXL', assumedDay: () => null, flagText: () => '', closePending: () => false, settles: () => null, matchedOrder: () => null, busy: false,
     onEditAndBook: () => {}, onEdit: () => {}, onReject: () => {}, ask: async () => null, onPress: () => {}, onAnswer: () => {},
   });
   const say = (code: string, refused: { on?: string; closedOn?: string; endsOn?: string; days?: { date: string; why: string; flag?: string }[] } = {}) => adapter.errorText(code, { key: '', error: code, ...refused });

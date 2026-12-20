@@ -997,6 +997,7 @@
   "pendingView.ib.closeHigh": "close {close} · high {high}",
   "pendingView.ib.day": "IB day",
   "pendingView.ib.listFailed": "The details of the waiting rows could not be read: Edit is off, and the order notes and warnings (such as \"this order was not placed\") are missing until they are.",
+  "pendingView.ib.noCloseRows": "No close stored yet: booking a row settles this day now, and its other orders count as not filled",
   "pendingView.ib.noCloseYet": "close not stored yet",
   "pendingView.ib.nothingFilled": "Nothing filled",
   "pendingView.ib.planShares": "the plan has {n} sh",

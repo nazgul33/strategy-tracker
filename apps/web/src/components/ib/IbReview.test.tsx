@@ -64,6 +64,7 @@ describe('the IB Pending tab on the two-sided view', () => {
     expect(document.querySelectorAll(`[data-testid="ibEditAndBook-${D09}"]`)).toHaveLength(1);
     expect(ids(/^ibReviewGroup-/)).toEqual([`ibReviewGroup-5-${D07}`, `ibReviewGroup-5-${D09}`]);
     expect(text(`ibReviewDay-5-${D09}`)).toBe('close not stored yet');
+    expect(query(`ibReviewNoClose-5-${D09}`)).toBeNull();
     // Neither order of that day has a fill price the close gave it: no button ticks them.
     expect(box(D09, 'A0').checked).toBe(false);
     expect(box(D09, 'A1').checked).toBe(false);
@@ -77,6 +78,16 @@ describe('the IB Pending tab on the two-sided view', () => {
     await h.submit();
     expect(ids(/^(ibAssumedResult|ibSettleUndoLine|ibReview)$/)).toEqual(['ibAssumedResult', 'ibSettleUndoLine', 'ibReview']);
     expect(text('ibAssumedResult')).toContain('The orders changed and were sent to Telegram.');
+  });
+
+  it('a day with rows whose close is not stored yet says that booking a row settles it now', async () => {
+    const detail = ibAssumedDetail([IB_DAY_FILLED], { plan: ibPlan({ date: '2026-12-10', assumedDays: [IB_DAY_FILLED], notCountedYet: D09, closePendingDay: DAY_PENDING }) });
+    await mount(detail, [MAIN, { ...MAIN, id: 62, filledOn: D09 }], { notCountedYet: D09 });
+    const note = query(`ibReviewNoClose-5-${D09}`)!;
+    expect(note.textContent).toBe('No close stored yet: booking a row settles this day now, and its other orders count as not filled');
+    expect(note.className).toContain('text-warning');
+    // A day with rows whose close is stored says nothing of it.
+    expect(query(`ibReviewNoClose-5-${MAIN.filledOn}`)).toBeNull();
   });
 
   it("an assumed group's head shows close, high and the flag text, and Edit and book opens IbAssumedDialog", async () => {
