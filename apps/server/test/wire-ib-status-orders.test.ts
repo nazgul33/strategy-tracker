@@ -7,7 +7,7 @@ import { MORNING, TODAY, buy, seedIb, sellMarket, type Harness } from './wire-ib
 type Kind = 'morning' | 'resend' | 'provisional'
 
 const TOMORROW = '2026-11-11'
-// 10:00 and 17:00 New York on 2026-11-10 (winter time).
+// 17:00 New York on 2026-11-10 (winter time).
 const EVENING = () => new Date('2026-11-10T22:00:00Z')
 
 const logRow = (h: Harness, runId: number, kind: Kind, orders: object[], tradeDate: string, at?: number) =>

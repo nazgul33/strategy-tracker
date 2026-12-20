@@ -88,6 +88,9 @@ The VR idempotency keys older than 24 hours are swept after those five (`vrIdemp
 - Code: `apps/server/src/wire/boot-sweeps.ts` (`runBootSweeps`), `apps/server/src/db/repos-vision.ts` (`sweepOrphans`), `apps/server/src/db/repos-ib.ts` (`sweepPendingDelivery`), `apps/server/src/db/repos-capture-choice.ts` (`requeueUnfinished`), `apps/server/src/wire/capture-queue-morning.ts` (`makeMorning`, `reportRequeued`)
 - Tests: `apps/server/test/boot-sweeps.test.ts`, `apps/server/test/main-boot-order.test.ts`, `apps/server/test/wire-capture-requeue.test.ts`
 
+## Removed or legacy
+- `MAX_PHOTO_BYTES` (the bot's photo size cap, in `packages/telegram/src/bot.ts`) is now `MAX_IMAGE_BYTES` in `packages/core/src/capture-limits.ts`.
+
 ## Known limits
 - A claimed-unfinished photo whose row passes the 24 h expiry before the next boot is deleted without a notice; a stranded claim is re-queued by the next photo, message or press, or by the morning's VR walk (a quiet chat with no VR run keeps it until then, boot or expiry); a press redelivered after a restart can race the boot re-ask (booking stays safe: a second take-in is a duplicate).
 - The capture error words' open points: `docs/superpowers/followups/2026-11-24-capture-error-messages-followups.md`.
