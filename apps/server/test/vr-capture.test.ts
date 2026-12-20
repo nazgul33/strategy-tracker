@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import type { RawFill } from '@st/ingest'
 import { ingestVrCapture } from '../src/domain/vr/capture'
-import { confirmVrPending, editVrPending, rejectVrPending } from '../src/domain/vr/pending'
+import { editVrPending, rejectVrPending } from '../src/domain/vr/pending'
 import { fakeRepos } from './booking-fakes'
 import { makeFakes } from './http-fakes'
 import { pressTools } from './vr-confirm-checked-fixture'
@@ -86,8 +86,7 @@ describe('ingestVrCapture: the same screenshot again', () => {
   async function decideThree(s: Awaited<ReturnType<typeof setup>>) {
     await s.take(img(1), THREE())
     const [a, b, c] = await s.rows('pending')
-    await confirmVrPending(s.run, a!.id, s.deps)
-    await confirmVrPending(s.run, b!.id, s.deps)
+    await s.press({ '2026-11-09:buy': { take: [`L${a!.id}`, `L${b!.id}`] } })
     await rejectVrPending(s.run, c!.id, s.deps)
     expect(s.h.captureImages).toHaveLength(0)
   }
@@ -127,7 +126,7 @@ describe('ingestVrCapture: the same screenshot again', () => {
     await s.take(img(1), [fill({ shares: 3 })])
     const [row] = await s.rows('pending')
     await editVrPending(s.run, row!.id, { side: 'buy', shares: 30, price: '44.39', filledOn: '2026-11-09' }, s.deps)
-    await confirmVrPending(s.run, row!.id, s.deps)
+    await s.pressRows([row!.id])
     expect(await s.take(img(1), [fill({ shares: 3 })])).toBe('duplicate')
     expect(await s.rows()).toHaveLength(1)
     expect(s.h.vr.fills).toHaveLength(1)
@@ -225,7 +224,7 @@ describe('ingestVrCapture: the order price', () => {
     await s.take(img(1), [fill({ price: '44.30', orderPrice: '44.39' })])
     const [row] = await s.rows('pending')
     await editVrPending(s.run, row!.id, { side: 'buy', shares: 3, price: '44.39', filledOn: '2026-11-09' }, s.deps)
-    await confirmVrPending(s.run, row!.id, s.deps)
+    await s.pressRows([row!.id])
     expect(await s.take(img(2), [fill({ price: '44.39', orderPrice: '44.39' })])).toMatchObject({ waiting: 0, dropped: 1, possibleDuplicates: 0 })
     expect(await s.take(img(3), [fill({ price: '44.30', orderPrice: '44.39' })])).toEqual({ waiting: 1, dropped: 0, possibleDuplicates: 1 })
   })
