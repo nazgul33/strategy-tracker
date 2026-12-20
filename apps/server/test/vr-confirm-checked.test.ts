@@ -5,7 +5,6 @@ import { SPLIT_HOLD_FROM } from '../src/domain/run-split-types'
 import { entryIdentity, vrEntryOf } from '../src/domain/vr/capture-identity'
 import { editVrFill } from '../src/domain/vr/booking'
 import { confirmCheckedVr } from '../src/domain/vr/confirm-checked'
-import { confirmVrPending } from '../src/domain/vr/pending'
 import { DAY, fill, idf, img, pressSetup } from './vr-confirm-checked-fixture'
 
 const G = `${DAY}:buy`
@@ -146,9 +145,10 @@ describe('the VR press books, deletes, replaces and clears one day whole', () =>
     }
     const rungs = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => rung(from + i))
     await s.take(img(1), rungs(1, 14))
-    // one rung of the first screenshot is booked by the single confirm before the other two arrive: a same-day booked fill the press must leave alone
+    // one rung of the first screenshot is booked by an earlier press before the other two arrive: a same-day booked fill the press must leave alone
     const [first] = await s.waiting()
-    const booked = await confirmVrPending(s.run, first!.id, s.deps)
+    await s.pressRows([first!.id])
+    const booked = (await s.fills()).find((f) => f.filledOn === DAY)!.id
     await s.take(img(2), rungs(10, 24))
     await s.take(img(3), rungs(20, 30))
     expect(await s.waiting()).toHaveLength(29)

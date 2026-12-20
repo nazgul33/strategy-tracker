@@ -53,7 +53,7 @@ async function alreadyBooked(k: IbKit, ledger: Ledger): Promise<void> {
   // The view pairs each row with the booked fill it equals (a `same` line, greyed), so the press has nothing to tick: the label alone, with no mark, is covered by the unit tests (ib-pending-confirm-booked).
   c.ok(now.length === 2 && now.every((r) => r.label === 'already-booked' && r.dupPrice !== null && r.order !== null) && now.map((r) => r.order.kind).sort().join() === 'average,main',
     `the rows turn already booked, each naming the order its fill answers, and are marked as possible duplicates: ${JSON.stringify(now.map((r) => [r.label, r.dupPrice]))}`)
-  c.ok((await k.repos.ibPendingRepo.listForRun(k.state.id, 'pending')).every((r) => r.dupPrice === null), 'the stored rows carry no mark: the list works it out again')
+  c.ok((await k.repos.ibPendingRepo.listForRun(k.state.id, 'pending')).every((r) => r.dupPrice === null), 'the stored rows carry no mark: the view works it out again')
   const paired = (await viewOf(k)).flatMap((g) => g.lines).filter((l) => l.left?.key.startsWith('L'))
   c.ok(paired.length === 2 && paired.every((l) => l.kind === 'same' && l.right !== null && l.left!.disabled === 'same'), `the view pairs both rows with their booked fills: same lines, greyed: ${JSON.stringify(paired.map((l) => [l.kind, l.left!.disabled]))}`)
   const all = await pressExpected(k)
@@ -206,7 +206,7 @@ async function sharedTicker(k: IbKit): Promise<void> {
   const { c } = k
   const vr = await jsonOf(await k.send('POST', '/vr/runs', { name: 'E2E VR on the IB ticker', ticker: CP, cashCents: 1_000_000 }))
   const shared = await upload(k, [{ side: 'buy', ticker: CP, shares: 4, price: '38.00', date: P(7), orderPrice: '19.00' }], 'ibcp-shared', { strategy: 'ib' })
-  c.ok(JSON.stringify(shared) === outcomeOf(k, { waiting: 1, dropped: 0, possibleDuplicates: 0, labels: { ...NO_LABELS, 'not-expected': 1 } }) && (await k.get(`/vr/runs/${vr.id}/pending`)).length === 0 && (await pendingOf(k)).length === 6,
+  c.ok(JSON.stringify(shared) === outcomeOf(k, { waiting: 1, dropped: 0, possibleDuplicates: 0, labels: { ...NO_LABELS, 'not-expected': 1 } }) && (await k.get(`/vr/runs/${vr.id}`)).pendingCount === 0 && (await pendingOf(k)).length === 6,
     `strategy ib for a ticker held by an IB run and a VR run -> one ib-outcome, no row on the VR run: ${JSON.stringify(shared)}`)
   for (const r of await pendingOf(k)) c.ok((await call(k, 'POST', `/pending/${r.id}/reject`)).status === 204, `reject row ${r.id} (${r.label}) -> 204`)
   c.ok((await k.send('PATCH', `/vr/runs/${vr.id}`, { status: 'closed' })).status === 200, 'the VR run closes -> 200')
@@ -234,7 +234,7 @@ async function typedWhileWaiting(k: IbKit, ledger: Ledger): Promise<void> {
   const [row] = await pendingOf(k)
   const [stored] = await k.repos.ibPendingRepo.listForRun(k.state.id, 'pending')
   c.ok(row.label === 'as-expected' && row.dupPrice === usd('38.00').toString() && stored!.dupPrice === null,
-    `the list shows the row as a possible duplicate of the typed fill (${row.dupPrice}) although the stored row has no mark`)
+    `the view shows the row as a possible duplicate of the typed fill (${row.dupPrice}) although the stored row has no mark`)
   const rejectedBefore = (await k.repos.ibPendingRepo.listForRun(k.state.id, 'rejected')).length
   const all = await pressExpected(k)
   const allBody = await jsonOf(all)

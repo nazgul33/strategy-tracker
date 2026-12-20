@@ -1,9 +1,10 @@
 /**
  * VR screenshot intake step of the operator e2e, through the real HTTP app and the shared capture core, on runs of their own:
- *   VRCA  a pinned upload leaves three fills waiting (books untouched) -> the same screenshot is a duplicate -> confirm one,
- *         reject one, edit and confirm one (the screenshot goes with the last decision) -> the same screenshot is still a
- *         duplicate, a different one whose fills are all known drops them -> a second screenshot of the day: the next rung's fill
- *         waits unmarked and Confirm checked books it, deleting none of the three booked fills the screenshot showed; a fill with a booked
+ *   VRCA  a pinned upload leaves three fills waiting (books untouched) -> the same screenshot is a duplicate -> Confirm checked
+ *         books one (pressing the booked row again, with the day's version from before, finds the day stale), reject one, edit
+ *         and book one (the screenshot goes with the last decision) -> the same screenshot is still a duplicate, a different
+ *         one whose fills are all known drops them -> a second screenshot of the day: the next rung's fill waits unmarked and
+ *         Confirm checked books it, deleting none of the three booked fills the screenshot showed; a fill with a booked
  *         fill's order price is marked (matched by order price). An upload whose fills are all dropped stores no image
  *   VRCB  a waiting fill holds the morning cycle step on a run with an opening buy and no cycle; the view holds the
  *         undated row back, hand-only, and the press leaves it waiting; rejecting it lets the next morning run open cycle 1
@@ -18,6 +19,7 @@ import { VR_CYCLE_DAYS, addDays } from '../packages/strategies/src/value-rebalan
 import { t } from '../packages/telegram/src/i18n'
 import { jsonOf, type E2eCtx, type VisionFill } from './e2e-ctx'
 import { formOf, pngOf } from './e2e-photo'
+import { pressVrRows, shownOf } from './e2e-vr-press'
 import type { Pool } from './e2e-price-bars-kit'
 
 /** How many screenshots are stored (`capture_images` rows), for the steps that show a screenshot is, or is not, kept. */
@@ -51,7 +53,7 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
     c.ok(res.status === 201, `POST /api/vr/runs/${id}/fills opening buy ${shares} sh @ 180.00 -> 201`)
   }
   const detail = async (id: number) => jsonOf(await call('GET', `/vr/runs/${id}`))
-  const pendingOf = async (id: number): Promise<any[]> => jsonOf(await call('GET', `/vr/runs/${id}/pending`))
+  const pendingOf = (id: number): Promise<any[]> => shownOf(call, id)
   const fillsOf = async (id: number): Promise<any[]> => jsonOf(await call('GET', `/vr/runs/${id}/fills`))
   const upload = async (fills: VisionFill[], image: File, runId: number): Promise<any[]> => {
     const res = await c.upload(fills, formOf(image, { runId }))
@@ -91,7 +93,7 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   const roleOf = { rung: (r: any) => r.orderPrice === rung.price, extra: (r: any) => r.orderPrice === null && r.dateRead === true, undated: (r: any) => r.dateRead === false }
   const row = (role: keyof typeof roleOf) => rows.find((r) => r.side === 'buy' && roleOf[role](r))
   const capA = rows[0]?.captureId as number
-  c.ok(rows.length === 3 && rows.every((r) => r.captureId === capA && r.side === 'buy' && r.dupPrice === null && r.hasImage === true), `GET /api/vr/runs/:id/pending lists 3 waiting buys of one screenshot: ${JSON.stringify(rows.map((r) => [r.id, r.shares]))}`)
+  c.ok(rows.length === 3 && rows.every((r) => r.captureId === capA && r.side === 'buy' && r.dupPrice === null && r.hasImage === true), `the view lists 3 waiting buys of one screenshot: ${JSON.stringify(rows.map((r) => [r.id, r.shares]))}`)
   c.ok(row('rung')?.price === rung.price && row('rung')?.fee === 10 && row('rung')?.dateRead === true && row('rung')?.filledOn === today,
     `the rung fill keeps price ${rung.price} (${formatUsd(rungPrice)}), fee 10c, date ${today} read`)
   c.ok(row('rung')?.orderPrice === rung.price && row('extra')?.orderPrice === null, `the order price is kept on the rung fill (${rung.price}) and is null where the view had none`)
@@ -110,12 +112,15 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok(JSON.stringify(again) === outcomeOf(a, 'VRCA', 'duplicate'), `the same screenshot again -> vr-outcome duplicate: ${JSON.stringify(again)}`)
   c.ok((await pendingOf(a)).length === 3, 'the duplicate added no waiting row: still 3')
 
-  // ---- 3. confirm the first-rung fill ----------------------------------------
-  const confirm1 = await call('POST', `/vr/runs/${a}/pending/${row('rung').id}/confirm`, {})
-  const { fillId } = (await jsonOf(confirm1)) as { fillId: number }
-  c.ok(confirm1.status === 201 && Number.isInteger(fillId), `confirm the rung fill -> 201 with a fillId (got ${confirm1.status})`)
+  // ---- 3. Confirm checked books the first-rung fill ---------------------------
+  // The version of today's buy group before the press: once the rung is booked, that group is gone (the undated row moves to the day before's group).
+  const todayBuyBefore = (await viewOf(a)).find((g) => g.day === today && g.side === 'buy')
+  if (todayBuyBefore === undefined) throw new Error('VRCA: no today:buy group before step 3')
+  const confirm1 = await pressVrRows(call, a, [row('rung').id])
+  const days1 = ((await jsonOf(confirm1)) as { days: { status: string; booked: number }[] }).days
+  c.ok(confirm1.status === 200 && days1.length === 1 && days1[0]!.status === 'done' && days1[0]!.booked === 1, `Confirm checked books the rung fill -> 200, booked 1 (got ${confirm1.status})`)
   const newest = (await fillsOf(a))[0]
-  c.ok(newest?.id === fillId && newest.source === 'capture' && newest.shares === rung.shares && newest.price === rung.price && newest.fee === 10 && newest.filledOn === today,
+  c.ok(newest?.source === 'capture' && newest.shares === rung.shares && newest.price === rung.price && newest.fee === 10 && newest.filledOn === today,
     `the newest fill is the confirmed one: source capture, ${newest?.shares} sh @ ${newest?.price}, fee 10c, ${newest?.filledOn}`)
   const spent = Number((rungPrice * BigInt(rung.shares)) / 100n)
   const d3 = await detail(a)
@@ -124,12 +129,16 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok(d3.budgetLeftCents === d0.cycle.buyBudgetCents - spent && d3.budgetLeftCents === 2_430_265, `budget left ${d3.budgetLeftCents}c = ${d0.cycle.buyBudgetCents} - ${spent} (shares x price, not the fee)`)
   c.ok(JSON.stringify(d3.ladder.buy) === JSON.stringify(d0.ladder.buy.slice(1)) && d3.ladder.buyTotal === d0.ladder.buyTotal && JSON.stringify(d3.ladder.sell) === JSON.stringify(d0.ladder.sell),
     'the first buy rung is used up; the other buy rungs and the sell side are unchanged')
-  c.ok(d3.pendingCount === 2, 'pendingCount is 2 after the confirm')
-  const reConfirm = await call('POST', `/vr/runs/${a}/pending/${row('rung').id}/confirm`, {})
-  c.ok(reConfirm.status === 409 && (await jsonOf(reConfirm)).error === 'vr-not-pending', 'confirming the same row again -> 409 vr-not-pending')
+  c.ok(d3.pendingCount === 2, 'pendingCount is 2 after Confirm checked')
+  const fillsBooked = (await fillsOf(a)).length
+  const reConfirm = await call('POST', `/vr/runs/${a}/pending/confirm-checked`,
+    { groups: [{ day: today, side: 'buy', version: todayBuyBefore.version, take: [{ key: `L${row('rung').id}` }], delete: [], keep: [] }] })
+  const reDays = ((await jsonOf(reConfirm)) as { days: { status: string }[] }).days
+  c.ok(reConfirm.status === 200 && reDays.length === 1 && reDays[0]!.status === 'stale' && (await fillsOf(a)).length === fillsBooked,
+    `pressing the booked row again finds the day stale and books nothing (got ${reConfirm.status} ${JSON.stringify(reDays)})`)
   c.ok(await imageStatus(capA) === 200, 'the screenshot is kept while two rows wait')
 
-  // ---- 4. reject one, edit and confirm the last: the screenshot goes ---------
+  // ---- 4. reject one, edit and book the last: the screenshot goes -------------
   const rej = await call('POST', `/vr/runs/${a}/pending/${row('extra').id}/reject`, {})
   c.ok(rej.status === 204, `reject the extra buy -> 204 (got ${rej.status})`)
   const edit = await call('PUT', `/vr/runs/${a}/pending/${row('undated').id}`, { side: 'buy', shares: 6, price: '175.00', filledOn: today })
@@ -137,14 +146,15 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   const edited = (await pendingOf(a))
   c.ok(edited.length === 1 && edited[0].shares === 6 && edited[0].price === '1750000' && edited[0].fee === null && edited[0].dateRead === true,
     `one row waits: 6 sh @ 1750000, fee still unread, dateRead now true (an edit that sends the date marks it read): ${JSON.stringify(edited)}`)
-  const confirm3 = await call('POST', `/vr/runs/${a}/pending/${edited[0].id}/confirm`, {})
-  c.ok(confirm3.status === 201, `confirm the edited fill -> 201 (got ${confirm3.status})`)
+  const confirm3 = await pressVrRows(call, a, [edited[0].id])
+  const days3 = ((await jsonOf(confirm3)) as { days: { status: string }[] }).days
+  c.ok(confirm3.status === 200 && days3.length === 1 && days3[0]!.status === 'done', `Confirm checked books the edited fill -> 200, day done (got ${confirm3.status})`)
   const last = (await fillsOf(a))[0]
   c.ok(last?.source === 'capture' && last.shares === 6 && last.fee === 74, `the confirmed fill takes the automatic fee: 74c = half-up of 73.5 (got ${last?.fee})`)
   const d4 = await detail(a)
   c.ok(d4.books.shares === 288 && d4.books.poolCents === 4_937_230 - (6 * 17_500 + 74) && d4.books.poolCents === 4_832_156,
     `books after the edited fill: 288 sh, Pool ${d4.books.poolCents}c = 4937230 - (105000 + 74)`)
-  c.ok(d4.pendingCount === 0 && (await pendingOf(a)).length === 0, 'pendingCount 0 and the pending list is empty')
+  c.ok(d4.pendingCount === 0 && (await pendingOf(a)).length === 0, 'pendingCount 0 and the view is empty')
   c.ok(await imageStatus(capA) === 404, 'GET /api/captures/:id/image -> 404: the last waiting row was decided, so the screenshot was deleted')
 
   // ---- 5. the same screenshot, then a different one with the known fills -----

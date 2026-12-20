@@ -1,13 +1,15 @@
 import { describe, test, expect } from 'bun:test'
-import { confirmVrPending, editVrPending, listVrPending } from '../src/domain/vr/pending'
+import { editVrPending } from '../src/domain/vr/pending'
 import { vrShownMarks, withoutConfirmed } from '../src/domain/vr/pending-dups'
 import type { VrFillRow, VrPendingRow } from '../src/domain/vr/repo-types'
+import { pressTools } from './vr-confirm-checked-fixture'
 import { seedFill } from './vr-http-fixture'
 import { setup } from './vr-pending-fixture'
 
-const dupOf = async (t: Awaited<ReturnType<typeof setup>>, pid: number) => (await listVrPending(t.run, t.deps)).find((r) => r.id === pid)!.dupPrice
+const pressOf = (t: Awaited<ReturnType<typeof setup>>) => pressTools({ run: t.run, runId: t.id, repos: t.s.f.repos, deps: t.deps })
+const dupOf = async (t: Awaited<ReturnType<typeof setup>>, pid: number) => (await pressOf(t).shownRows()).find((r) => r.id === pid)!.dupPrice
 
-describe('the marks the list shows', () => {
+describe('the marks the view shows', () => {
   test('a fill typed after the row arrived marks it', async () => {
     const t = await setup()
     const pid = await t.seed({ orderPrice: 460_000n })
@@ -20,7 +22,7 @@ describe('the marks the list shows', () => {
     const t = await setup()
     const first = await t.seed({ shares: 3, price: 451_500n, orderPrice: 451_500n })
     const sibling = await t.seed({ shares: 3, price: 451_500n, orderPrice: 451_500n }, false)
-    await confirmVrPending(t.run, first, t.deps)
+    await pressOf(t).pressRows([first])
     expect(t.s.f.vr.fills).toHaveLength(1)
     expect(await dupOf(t, sibling)).toBeNull()
   })
@@ -29,7 +31,7 @@ describe('the marks the list shows', () => {
     const t = await setup()
     const first = await t.seed({ shares: 3, orderPrice: 451_500n })
     const sibling = await t.seed({ shares: 3, orderPrice: 451_500n }, false)
-    await confirmVrPending(t.run, first, t.deps)
+    await pressOf(t).pressRows([first])
     expect(await dupOf(t, sibling)).toBeNull()
     await seedFill(t.s, t.id, 'buy', 3, 451_500n, 0, '2026-11-09')
     expect(await dupOf(t, sibling)).toBe(451_500n)

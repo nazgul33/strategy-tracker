@@ -6,6 +6,11 @@ import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
 
 const DAY = '2026-12-08'
 
+// the press body that ticks every row of a pending view
+const takeAll = (view: { groups: { day: string; side: string; version: string; lines: { left: { key: string } }[] }[] }) => view.groups.map((g) => ({
+  day: g.day, side: g.side, version: g.version, take: g.lines.map((l) => ({ key: l.left.key })), delete: [], keep: [],
+}))
+
 // a TQQQ run on a calendar 4-for-1 of DAY, held from that day, with 100 shares bought on 2026-11-02
 async function seed() {
   const f = makeFakes()
@@ -113,22 +118,12 @@ describe('http: the VR split gates answer 409', () => {
     expect((await s.fill('buy', 1, '2026-12-09')).status).toBe(201)
   })
 
-  test('POST pending confirm on a held run: 409 split-held, the row stays pending', async () => {
-    const s = await seed()
-    const id = await s.pend()
-    expect(await s.req('POST', `${s.base}/pending/${id}/confirm`)).toEqual(SPLIT_HELD)
-    expect((await s.f.repos.vrPendingRepo.get(s.runId, id))!.status).toBe('pending')
-    expect(s.f.vr.fills).toHaveLength(0)
-  })
-
   test('POST pending confirm-checked on a held run: the held day is refused split-held, the day before the split books', async () => {
     const s = await seed()
     const held = await s.pend()
     const before = await s.pend({ filledOn: '2026-12-07', captureId: 8 })
     const view = (await s.req('GET', `${s.base}/pending/view`)).body
-    const groups = view.groups.map((g: { day: string; side: string; version: string; lines: { left: { key: string } }[] }) => ({
-      day: g.day, side: g.side, version: g.version, take: g.lines.map((l) => ({ key: l.left.key })), delete: [], keep: [],
-    }))
+    const groups = takeAll(view)
     expect(groups).toHaveLength(2)
     const res = await s.req('POST', `${s.base}/pending/confirm-checked`, { groups })
     expect(res.status).toBe(200)
@@ -137,14 +132,19 @@ describe('http: the VR split gates answer 409', () => {
     expect(s.f.vr.fills).toHaveLength(1)
   })
 
-  test('POST pending confirm after an answer: a pre-split row is split-answered, a later one books', async () => {
+  test('POST pending confirm-checked after an answer: the pre-split day is refused split-answered, a later day books', async () => {
     const s = await seed()
     await s.preSplit()
     await s.answer()
     const old = await s.pend({ filledOn: '2026-12-04' })
     const post = await s.pend({ filledOn: '2026-12-09', captureId: 8 })
-    expect(await s.req('POST', `${s.base}/pending/${old}/confirm`)).toEqual(SPLIT_ANSWERED)
-    expect((await s.req('POST', `${s.base}/pending/${post}/confirm`)).status).toBe(201)
+    const view = (await s.req('GET', `${s.base}/pending/view`)).body
+    const groups = takeAll(view)
+    expect(groups).toHaveLength(2)
+    const res = await s.req('POST', `${s.base}/pending/confirm-checked`, { groups })
+    expect(res.status).toBe(200)
+    expect(res.body.days.map((d: { day: string; status: string; error?: string }) => [d.day, d.status, d.error])).toEqual([['2026-12-04', 'refused', 'split-answered'], ['2026-12-09', 'done', undefined]])
+    expect([(await s.f.repos.vrPendingRepo.get(s.runId, old))!.status, (await s.f.repos.vrPendingRepo.get(s.runId, post))!.status]).toEqual(['pending', 'confirmed'])
   })
 })
 

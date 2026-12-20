@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { confirmVrPending, editVrPending, listVrPending, rejectVrPending, restoreVrPending } from '../src/domain/vr/pending'
+import { editVrPending, rejectVrPending, restoreVrPending } from '../src/domain/vr/pending'
 import { pressTools } from './vr-confirm-checked-fixture'
 import { fill, ID, idf, img, setup } from './vr-reads-fixture'
 
@@ -8,12 +8,12 @@ const rowsOf = (s: S) => s.repos.vrPendingRepo.listForRun(s.runId, 'pending')
 const keptOf = (s: S) => s.images.map((i) => [i.captureId, i.keep])
 const EDIT = { side: 'buy', shares: 4, price: '45.15', fee: '0.32', filledOn: '2026-11-09' }
 
-describe('a VR confirm writes the decision of its read', () => {
+describe('a VR booking writes the decision of its read', () => {
   test('a confirm as it stands is a confirmed decision with the read\'s values and no override', async () => {
     const s = await setup()
     await s.take(img(1), [fill({ price: '45.15', fee: '0.32', orderPrice: '45.15' })])
     const [row] = await rowsOf(s)
-    await confirmVrPending(s.run, row!.id, s.deps)
+    await pressTools(s).pressRows([row!.id])
     expect(s.h.records.decisions).toMatchObject([{
       readId: s.reads[0]!.id, captureId: row!.captureId, runId: s.runId, outcome: 'confirmed', feeOverridden: false,
       final: { side: 'buy', shares: 3, price: 451_500n, filledOn: '2026-11-09', fee: 32, orderPrice: 451_500n },
@@ -26,7 +26,7 @@ describe('a VR confirm writes the decision of its read', () => {
     await s.take(img(1), [fill({ price: '45.15', fee: '0.32' })])
     const [row] = await rowsOf(s)
     await editVrPending(s.run, row!.id, EDIT, s.deps)
-    await confirmVrPending(s.run, row!.id, s.deps, undefined, true)
+    await pressTools(s).pressRows([row!.id], [row!.id])
     expect(s.h.records.decisions).toMatchObject([{ outcome: 'confirmed', final: { shares: 4, price: 451_500n, fee: 32 }, feeOverridden: false }])
     expect(keptOf(s)).toEqual([[row!.captureId, true]])
   })
@@ -36,7 +36,7 @@ describe('a VR confirm writes the decision of its read', () => {
     await s.take(img(1), [fill()])
     const [row] = await rowsOf(s)
     await editVrPending(s.run, row!.id, { ...EDIT, shares: 3, price: '44.39' }, s.deps)
-    await confirmVrPending(s.run, row!.id, s.deps)
+    await pressTools(s).pressRows([row!.id])
     expect(s.h.records.decisions).toMatchObject([{ final: { fee: 32 }, feeOverridden: true }])
   })
 
@@ -45,8 +45,8 @@ describe('a VR confirm writes the decision of its read', () => {
     await s.take(img(1), [fill({ orderPrice: '44.39' }), fill({ side: 'sell', price: '61.10', orderPrice: '61.10' })])
     const [a, b] = await rowsOf(s)
     await editVrPending(s.run, a!.id, { side: 'buy', shares: 3, price: '44.39', filledOn: '2026-11-09', orderPrice: '44.00' }, s.deps)
-    await confirmVrPending(s.run, a!.id, s.deps)
-    await confirmVrPending(s.run, b!.id, s.deps)
+    await pressTools(s).pressRows([a!.id])
+    await pressTools(s).pressRows([b!.id])
     expect(s.h.records.decisions.map((d) => d.final?.orderPrice)).toEqual([440_000n, 611_000n])
   })
 
@@ -55,7 +55,7 @@ describe('a VR confirm writes the decision of its read', () => {
     await s.take(img(1), [fill()])
     const [row] = await rowsOf(s)
     await editVrPending(s.run, row!.id, { ...EDIT, shares: 3, price: '44.39' }, s.deps)
-    await confirmVrPending(s.run, row!.id, s.deps)
+    await pressTools(s).pressRows([row!.id])
     expect(s.images).toEqual([])
     expect(s.h.records.decisions).toHaveLength(1)
   })
@@ -65,7 +65,7 @@ describe('a VR confirm writes the decision of its read', () => {
     await s.take(img(1), [fill()])
     const [row] = await rowsOf(s)
     s.h.records.visionDecisionRepo.insert = async () => { throw new Error('decision-down') }
-    await expect(confirmVrPending(s.run, row!.id, s.deps, undefined, true)).rejects.toThrow('decision-down')
+    await expect(pressTools(s).pressRows([row!.id], [row!.id])).rejects.toThrow('decision-down')
     expect(s.h.vr.fills).toEqual([])
     expect((await rowsOf(s)).map((r) => r.id)).toEqual([row!.id])
     expect(keptOf(s)).toEqual([[row!.captureId, false]])
@@ -76,7 +76,7 @@ describe('a VR confirm writes the decision of its read', () => {
     await s.book('buy', 2, 443_000n, '2026-11-09', { source: 'capture', orderPrice: 443_900n, ...ID })
     await s.take(img(1), [idf()])
     const [row] = await rowsOf(s)
-    await confirmVrPending(s.run, row!.id, s.deps, undefined, true)
+    await pressTools(s).pressRows([row!.id], [row!.id])
     expect(s.h.records.decisions).toMatchObject([{ outcome: 'confirmed', final: { shares: 3, price: 443_900n } }])
     expect(keptOf(s)).toEqual([[row!.captureId, true]])
   })
@@ -147,22 +147,22 @@ describe('a restored row decided again', () => {
     const [row] = await rowsOf(s)
     await rejectVrPending(s.run, row!.id, s.deps, true)
     await restoreVrPending(s.run, row!.id, s.deps)
-    await confirmVrPending(s.run, row!.id, s.deps)
+    await pressTools(s).pressRows([row!.id])
     const readId = s.reads[0]!.id
     expect(s.h.records.decisions.filter((d) => d.readId === readId).map((d) => d.outcome)).toEqual(['rejected', 'confirmed'])
     expect((await s.h.records.visionDecisionRepo.latestForReads([readId])).get(readId)).toMatchObject({ outcome: 'confirmed', final: { shares: 3 } })
   })
 })
 
-describe('the waiting list', () => {
+describe('the waiting rows the view shows', () => {
   test('carries imageKept and edited: edited against the read, imageKept from the image', async () => {
     const s = await setup()
     await s.take(img(1), [fill({ price: '45.15', fee: '0.32' }), fill({ shares: 5, price: '44.00', fee: '0.30' })])
     const [a, b] = await rowsOf(s)
-    expect((await listVrPending(s.run, s.deps)).map((r) => [r.hasImage, r.imageKept, r.edited])).toEqual([[true, false, false], [true, false, false]])
+    expect((await pressTools(s).shownRows()).map((r) => [r.hasImage, r.imageKept, r.edited])).toEqual([[true, false, false], [true, false, false]])
     await editVrPending(s.run, a!.id, EDIT, s.deps)
-    await confirmVrPending(s.run, a!.id, s.deps, undefined, true)
-    const left = await listVrPending(s.run, s.deps)
+    await pressTools(s).pressRows([a!.id], [a!.id])
+    const left = await pressTools(s).shownRows()
     expect(left.map((r) => [r.id, r.hasImage, r.imageKept, r.edited])).toEqual([[b!.id, true, true, false]])
   })
 
@@ -171,14 +171,14 @@ describe('the waiting list', () => {
     await s.take(img(1), [fill({ date: undefined })])
     const [row] = await rowsOf(s)
     await editVrPending(s.run, row!.id, { side: 'buy', shares: 3, price: '44.39', filledOn: '2026-11-05' }, s.deps)
-    expect((await listVrPending(s.run, s.deps))[0]!.edited).toBe(false)
+    expect((await pressTools(s).shownRows())[0]!.edited).toBe(false)
     await editVrPending(s.run, row!.id, { side: 'sell', shares: 3, price: '44.39', filledOn: '2026-11-05' }, s.deps)
-    expect((await listVrPending(s.run, s.deps))[0]!.edited).toBe(true)
+    expect((await pressTools(s).shownRows())[0]!.edited).toBe(true)
   })
 
   test('a row with no read is never edited', async () => {
     const s = await setup()
     await s.repos.vrPendingRepo.insertMany([{ runId: s.runId, captureId: 7, side: 'buy', shares: 3, price: 443_900n, fee: null, filledOn: '2026-11-09', dateRead: true, dupPrice: null, orderPrice: null }])
-    expect((await listVrPending(s.run, s.deps))[0]).toMatchObject({ edited: false, imageKept: false })
+    expect((await pressTools(s).shownRows())[0]).toMatchObject({ edited: false, imageKept: false })
   })
 })

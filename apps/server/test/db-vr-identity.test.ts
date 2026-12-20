@@ -42,8 +42,8 @@ describeIf('db integration: value rebalancing identity and shown records', () =>
     expect(await repos.vrPendingRepo.get(runId, a!)).toMatchObject(identity)
     expect(await repos.vrPendingRepo.get(runId, b!)).toMatchObject({ orderType: null, orderedShares: null, orderTime: null })
 
-    const booked = (await repos.vrPendingRepo.confirm(runId, a!, { ...fill, ...identity }, NO_RECORD))!
-    expect(await repos.vrFillRepo.get(runId, booked)).toMatchObject(identity)
+    const [booked] = await repos.vrPendingRepo.writeDay({ runId, confirm: [{ rowId: a!, fill: { ...fill, ...identity }, record: NO_RECORD }], deleteFillIds: [], clear: [], stamp: [] })
+    expect(await repos.vrFillRepo.get(runId, booked!)).toMatchObject(identity)
   })
 
   test('insertCapture writes the rows and the shown records together, a shown record pointing at a row by its index', async () => {

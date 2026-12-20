@@ -1,7 +1,7 @@
 import { VALUE_REBALANCING } from '@st/strategies/value-rebalancing'
 import type { RunStatus } from '../src/domain/repo-types'
 import {
-  VR_REJECTED_LIMIT, VrNameTakenError, VrPendingChangedError, type VrConfirmReplacing,
+  VR_REJECTED_LIMIT, VrNameTakenError,
   type NewVrCashMove, type NewVrCycle, type NewVrFill, type NewVrRun, type SharedRunRepo, type SharedRunRow, type VrCashMoveRow, type VrCashPatch,
   type VrCashRepo, type VrCycleRepo, type VrCycleRow, type VrFillPatch, type VrFillRepo, type VrFillRow, type VrPendingPatch, type VrPendingRepo, type VrPendingRow, type VrPendingStatus, type NewVrPending,
   type VrRepos, type VrRunRepo, type VrRunRow, type VrDayNoticeRepo, type VrDayNoticeKind, type VrIdempotencyRepo, type VrIdempotencyRow, type VrIdempotencyWrite,
@@ -132,9 +132,7 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[]; records?: 
     },
   } satisfies VrCashRepo
 
-  // A row whose confirm insert is still running reads pending, as it does in the database until the transaction commits; a second write finds it taken.
-  const confirming = new Set<number>()
-  const findPending = (runId: number, id: number) => pending.find((p) => p.id === id && p.runId === runId && p.status === 'pending' && !confirming.has(p.id))
+  const findPending = (runId: number, id: number) => pending.find((p) => p.id === id && p.runId === runId && p.status === 'pending')
   const insertRows = (rows: NewVrPending[]) => rows.map((r) => {
     const id = nextPendingId(pending)
     pending.push({ ...r, dupKind: r.dupKind ?? null, dupOn: r.dupOn ?? null, dupShares: r.dupShares ?? null, dupOrderPrice: r.dupOrderPrice ?? null, orderType: r.orderType ?? null, orderedShares: r.orderedShares ?? null, orderTime: r.orderTime ?? null, id, status: 'pending', createdAt: FAKE_CREATED_AT })
@@ -191,46 +189,6 @@ export function makeVrFakes(opts: { otherRuns?: () => SharedRunRow[]; records?: 
       if (p.dateRead !== undefined) r.dateRead = p.dateRead
       if (p.dupPrice !== undefined) Object.assign(r, { dupPrice: p.dupPrice, dupKind: p.dupKind ?? null, dupOn: p.dupOn ?? null, dupShares: p.dupShares ?? null, dupOrderPrice: p.dupOrderPrice ?? null })
       return true
-    },
-    async confirm(runId: number, id: number, fill: NewVrFill, record: DecisionRecord) {
-      if (fill.runId !== runId) throw new Error(`confirm: fill.runId ${fill.runId} differs from runId ${runId}`)
-      checkDecision(runId, record.decision)
-      const r = findPending(runId, id)
-      if (!r) return null
-      confirming.add(r.id) // before the first await, so a second write started now finds the row taken
-      const restore = snapshot()
-      try {
-        await writeRec(record)
-        const fillId = await vrFillRepo.insert(fill) // through the object: a test that makes insert throw leaves the row pending
-        r.status = 'confirmed'
-        return fillId
-      } catch (e) {
-        restore()
-        throw e
-      } finally {
-        confirming.delete(r.id)
-      }
-    },
-    async confirmReplacing({ runId, rowIds, deleteFillIds, fills: add, records: recs }: VrConfirmReplacing) {
-      if (add.some((f) => f.runId !== runId)) throw new Error(`confirmReplacing: a fill of another run than ${runId}`)
-      if (!Array.isArray(recs) || recs.length !== rowIds.length) throw new Error(`confirmReplacing: ${recs?.length ?? 'no'} records for ${rowIds.length} rows`)
-      for (const r of recs) checkDecision(runId, r.decision)
-      const rows = rowIds.map((id) => findPending(runId, id))
-      if (new Set(rowIds).size !== rowIds.length || new Set(deleteFillIds).size !== deleteFillIds.length) throw new VrPendingChangedError()
-      if (rows.some((r) => !r) || deleteFillIds.some((id) => !fills.some((f) => f.id === id && f.runId === runId))) throw new VrPendingChangedError()
-      // All checks are done before the first write, so a throw leaves everything as it was, as the database transaction does.
-      for (const id of deleteFillIds) await vrFillRepo.deleteById(runId, id)
-      const ids: number[] = []
-      for (const f of add) ids.push(await vrFillRepo.insert(f))
-      const restore = snapshot()
-      try {
-        for (const rec of recs) await writeRec(rec)
-      } catch (e) {
-        restore()
-        throw e
-      }
-      for (const r of rows) r!.status = 'confirmed'
-      return ids
     },
     writeDay: makeWriteDay({ fills, vrFillRepo, findPending, checkDecision, writeRec, snapshot }),
     async reject(runId: number, id: number, record: DecisionRecord) {

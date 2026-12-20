@@ -9,7 +9,7 @@ import { captureReads, visionCalls } from '../src/db/schema-vision'
 import { getRepos } from '../src/db/repos'
 import type { IntakeCall } from '../src/domain/capture-reads'
 import { ingestVrCapture } from '../src/domain/vr/capture'
-import { bringBackSetAside, confirmVrPending, editVrPending, listSetAside, listVrPending, rejectVrPending, restoreVrPending } from '../src/domain/vr/pending'
+import { bringBackSetAside, editVrPending, listSetAside, rejectVrPending, restoreVrPending } from '../src/domain/vr/pending'
 import type { NewVrPending } from '../src/domain/vr/repo-types'
 import { pressTools } from './vr-confirm-checked-fixture'
 
@@ -51,7 +51,8 @@ describeIf('db integration: VR reads, decisions and set-aside fills', () => {
     const decisionsOf = async (readId: number) => (await db.select().from(visionReviews).where(eq(visionReviews.readId, readId))).sort((a, b) => a.id - b.id)
     const book = (shares: number, price: bigint, filledOn: string) => repos.vrFillRepo.insert({ runId, side: 'buy', shares, price, fee: 0, filledOn, source: 'manual' })
     const readsOfRun = () => db.select().from(captureReads).where(eq(captureReads.ticker, ticker)).orderBy(captureReads.id)
-    return { ticker, runId, run, deps, take, waiting, imageOf, decisionsOf, book, readsOfRun, pressAll: pressTools({ run, runId, repos, deps }).pressAll }
+    const { pressAll, pressRows, shownRows } = pressTools({ run, runId, repos, deps })
+    return { ticker, runId, run, deps, take, waiting, imageOf, decisionsOf, book, readsOfRun, pressAll, pressRows, shownRows }
   }
 
   test('an intake writes its reads in the rows\' transaction and a guess drop is a listed set-aside read of its capture\'s run', async () => {
@@ -83,16 +84,16 @@ describeIf('db integration: VR reads, decisions and set-aside fills', () => {
     expect(await s2.imageOf(dup!.captureId!)).toBeUndefined()
   })
 
-  test('a confirm with keepImage writes its decision and raises keep in one transaction; a refused write leaves the row waiting', async () => {
+  test('a booking with keep writes its decision and raises keep in one transaction; a refused write leaves the row waiting', async () => {
     const s = await setup()
     await s.take([fill(s.ticker, { fee: '0.32' }), fill(s.ticker, { shares: 5, price: '44.00', fee: '0.30' })])
     const [a, b] = await s.waiting()
     await editVrPending(s.run, a!.id, { side: 'buy', shares: 4, price: '44.39', fee: '0.32', filledOn: '2026-11-09' }, s.deps)
-    await confirmVrPending(s.run, a!.id, s.deps, undefined, true)
+    await s.pressRows([a!.id], [a!.id])
     const [readA] = [...(await repos.captureReadRepo.forPending('vr', [a!.id])).values()]
     expect(await s.decisionsOf(readA!.id)).toMatchObject([{ outcome: 'confirmed', finalShares: 4, finalPrice: 443_900n, finalFee: 32, feeOverridden: false, runId: s.runId }])
     expect((await s.imageOf(a!.captureId))!.keep).toBe(true)
-    expect((await listVrPending(s.run, s.deps)).map((r) => [r.id, r.imageKept, r.edited])).toEqual([[b!.id, true, false]])
+    expect((await s.shownRows()).map((r) => [r.id, r.imageKept, r.edited])).toEqual([[b!.id, true, false]])
     // a decision of another run is refused before anything is written
     await expect(repos.vrPendingRepo.reject(s.runId, b!.id, { decision: { readId: 1, captureId: b!.captureId, runId: s.runId + 999, outcome: 'rejected', final: null, feeOverridden: false }, keepCaptureId: null })).rejects.toThrow('decision of run')
     expect((await repos.vrPendingRepo.get(s.runId, b!.id))!.status).toBe('pending')
@@ -128,13 +129,13 @@ describeIf('db integration: VR reads, decisions and set-aside fills', () => {
     expect((await s.imageOf(a!.captureId))!.keep).toBe(true)
   })
 
-  test('a row that updates a booked fill records its decision in the replace transaction', async () => {
+  test('a row that updates a booked fill records its decision in the press transaction', async () => {
     const s = await setup()
     const ID = { orderType: 'LOC', orderedShares: 3, orderTime: '09:31:05' }
     await repos.vrFillRepo.insert({ runId: s.runId, side: 'buy', shares: 2, price: 443_000n, fee: 0, filledOn: '2026-11-09', source: 'capture', orderPrice: 443_900n, ...ID })
     await s.take([fill(s.ticker, { orderPrice: '44.39', ...ID })])
     const [row] = await s.waiting()
-    await confirmVrPending(s.run, row!.id, s.deps, undefined, true)
+    await s.pressRows([row!.id], [row!.id])
     const read = (await repos.captureReadRepo.forPending('vr', [row!.id])).get(row!.id)!
     expect(await s.decisionsOf(read.id)).toMatchObject([{ outcome: 'confirmed', finalShares: 3 }])
     expect((await s.imageOf(row!.captureId))!.keep).toBe(true)
@@ -152,7 +153,7 @@ describeIf('db integration: VR reads, decisions and set-aside fills', () => {
     expect(await repos.vrCaptureShownRepo.listForRun(s.runId)).toMatchObject([{ captureId: aside!.captureId, fillId, pendingId: null, updates: false }])
     await expect(bringBackSetAside(s.run, aside!.id, s.deps)).rejects.toMatchObject({ kind: 'vr-not-set-aside' })
     expect(await s.waiting()).toHaveLength(1)
-    await confirmVrPending(s.run, pendingId, s.deps, { marked: true })
+    await s.pressRows([pendingId])
     expect(await s.decisionsOf(aside!.id)).toMatchObject([{ outcome: 'confirmed' }])
   })
 
@@ -172,17 +173,6 @@ describeIf('db integration: VR reads, decisions and set-aside fills', () => {
     const pair = { ...read, pendingStrategy: 'vr' as const, pendingId: 987_654 }
     await expect(repos.vrPendingRepo.insertCapture([taken], [], { ofRows: [{ ...read, disposition: 'row' }], others: [pair, pair] })).rejects.toThrow()
     expect(await s.waiting()).toEqual([])
-  })
-
-  test('a replace whose records do not match its rows is refused before anything is written', async () => {
-    const s = await setup()
-    await s.take([fill(s.ticker), fill(s.ticker, { shares: 5, price: '44.00' })])
-    const [a, b] = await s.waiting()
-    const f = { runId: s.runId, side: 'buy' as const, shares: 3, price: 443_900n, fee: 0, filledOn: '2026-11-09', source: 'capture' as const }
-    const none = { decision: null, keepCaptureId: null }
-    await expect(repos.vrPendingRepo.confirmReplacing({ runId: s.runId, rowIds: [a!.id, b!.id], deleteFillIds: [], fills: [f, f], records: [none] })).rejects.toThrow('records')
-    await expect(repos.vrPendingRepo.confirmReplacing({ runId: s.runId, rowIds: [a!.id], deleteFillIds: [], fills: [f], records: undefined as never })).rejects.toThrow('records')
-    expect((await s.waiting()).map((r) => r.id)).toEqual([a!.id, b!.id])
   })
 
   test('an undated read is brought back on the New York day of its call', async () => {

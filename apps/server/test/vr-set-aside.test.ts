@@ -1,8 +1,9 @@
 import { describe, test, expect } from 'bun:test'
 import { DomainError } from '@st/core'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
-import { bringBackSetAside, confirmVrPending, listSetAside, listVrPending } from '../src/domain/vr/pending'
+import { bringBackSetAside, listSetAside } from '../src/domain/vr/pending'
 import { VrNotFoundError } from '../src/domain/vr/booking'
+import { pressTools } from './vr-confirm-checked-fixture'
 import { fill, img, setup, TODAY } from './vr-reads-fixture'
 
 type S = Awaited<ReturnType<typeof setup>>
@@ -51,7 +52,7 @@ describe('bringBackSetAside', () => {
     })
     expect(s.reads.find((r) => r.id === read.id)).toMatchObject({ disposition: 'row', pendingStrategy: 'vr', pendingId })
     expect(await listSetAside(s.run, s.deps)).toEqual([])
-    expect((await listVrPending(s.run, s.deps)).map((r) => [r.id, r.dupOf?.kind, r.hasImage])).toEqual([[pendingId, 'booked', true]])
+    expect((await pressTools(s).shownRows()).map((r) => [r.id, r.dupOf?.kind, r.hasImage])).toEqual([[pendingId, 'booked', true]])
   })
 
   test('keeps the capture\'s shown record, and the image stays while the brought-back row waits', async () => {
@@ -87,7 +88,7 @@ describe('bringBackSetAside', () => {
     const s = await setup()
     const { read } = await setAside(s)
     const { pendingId } = await bringBackSetAside(s.run, read.id, s.deps)
-    await confirmVrPending(s.run, pendingId, s.deps, { marked: true })
+    await pressTools(s).pressRows([pendingId])
     expect(s.h.records.decisions).toMatchObject([{ readId: read.id, outcome: 'confirmed', final: { shares: 3, price: 443_900n, fee: 32 } }])
   })
 
