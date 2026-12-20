@@ -32,7 +32,8 @@ export function SplitHoldBanner({ runId, closed = false, onChanged }: { runId: n
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
 
-  // A refusal that says the run's state moved (409) is followed by a fresh read, so the pre-fill and the hold shown are current.
+  // A request that works leaves the next read to the page: `onChanged` reads the run and remounts this banner (the pages key it).
+  // A refusal that says the run's state moved (409) is followed by a read here, so the pre-fill and the hold shown are current.
   const run = async (request: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
@@ -40,7 +41,6 @@ export function SplitHoldBanner({ runId, closed = false, onChanged }: { runId: n
       await request();
       setEditing(false);
       await onChanged();
-      await reload();
     } catch (err) {
       setError(errorText(err, t, 'splitErr'));
       if (err instanceof ApiError && err.status === 409) await reload();

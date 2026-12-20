@@ -29,14 +29,27 @@ export async function splitHoldHarness() {
     root: undefined as unknown as ReturnType<typeof createRoot>,
     calls: undefined as unknown as FetchCalls,
     changed: 0,
+    /** GETs of the banner's own read (`/api/runs/7/split`) since the hooks ran. */
+    viewGets: 0,
     view: undefined as unknown as Route,
     post: undefined as unknown as Route,
     del: undefined as unknown as Route,
     mount: async (lang?: 'ko', closed = false) => {
       if (lang) localStorage.setItem('st-lang', lang);
-      await act(async () =>
-        h.root.render(d(LangProvider, null, d(SplitHoldBanner, { runId: 7, closed, onChanged: async () => void (h.changed += 1) }))),
-      );
+      // Keyed and raised in onChanged, as RunDetailPage and VrRunPage do with their panelKey.
+      const Host = ({ closed }: { closed: boolean }) => {
+        const [key, setKey] = React.useState(0);
+        return d(SplitHoldBanner, {
+          key,
+          runId: 7,
+          closed,
+          onChanged: async () => {
+            h.changed += 1;
+            setKey((k) => k + 1);
+          },
+        });
+      };
+      await act(async () => h.root.render(d(LangProvider, null, d(Host, { closed }))));
       await flush();
     },
     remount: async () => {
@@ -63,6 +76,12 @@ export async function splitHoldHarness() {
         h.del = { method: 'DELETE', url: '/api/runs/7/split-answers/3', status: 204, json: {} };
         h.calls = installFetchStub([h.post, h.del, h.view]);
         h.changed = 0;
+        h.viewGets = 0;
+        const inner = globalThis.fetch;
+        globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+          if ((init?.method ?? 'GET').toUpperCase() === 'GET' && String(input).endsWith('/api/runs/7/split')) h.viewGets += 1;
+          return inner(input, init);
+        }) as typeof fetch;
         localStorage.removeItem('st-lang');
         h.container = document.createElement('div');
         document.body.appendChild(h.container);
