@@ -113,7 +113,11 @@ describe('a row that updates a booked fill', () => {
     await updatesRecord(t, old, { side: 'sell' })
     const pid = await updatingRow(t, { side: 'sell', shares: 11 })
     const res = await pressOf(t).press({ [`${DAY}:sell`]: { take: [`L${pid}`], delete: [`R${old}`] } })
-    expect(res.days).toMatchObject([{ status: 'refused', error: 'vr-negative-shares', refused: expect.arrayContaining([{ key: `L${pid}`, error: 'vr-negative-shares' }]) }])
+    expect(res.days).toMatchObject([{ status: 'refused', error: 'vr-negative-shares', booked: 0, deleted: 0 }])
+    expect(res.days[0]!.refused).toEqual([
+      { key: `R${old}`, error: 'pending-day-held', by: `L${pid}` },
+      { key: `L${pid}`, error: 'vr-negative-shares' },
+    ])
     expect(t.s.f.vr.fills.map((f) => f.id)).toContain(old)
     expect(t.s.f.vr.fills).toHaveLength(2)
     expect(await t.status(pid)).toBe('pending')
