@@ -46,12 +46,6 @@ Every path is repo-root relative and in backticks, with no line numbers; a bare 
 
 ## Keeping it true
 
-The rules for this tree (where a fact goes, the fact format, the size caps, updating a topic file in the same change as the code) live in the "Agent docs" section of `AGENTS.md`. `bun test` runs the checker `scripts/agentic-docs.test.ts` (rules in `scripts/agentic-docs-check.ts`, with `scripts/agentic-docs-md.ts` and `scripts/agentic-docs-repo.ts`):
-- every backticked path under `apps/`, `packages/`, `scripts/`, `docs/` or `resources/` exists;
-- every backticked bare file name (no `/`, ending in `.ts`, `.tsx`, `.sql`, `.json`, `.md` or `.sh`) is the name of a file at the repo root or under those folders or `prod_helpers/`, `node_modules` left out; a `## Removed or legacy` section is not checked;
-- every `Code:` symbol occurs in its file as a whole word: a hyphen counts as part of the word (`ib-cycle` is not found in `ib-cycle-ends`), and an occurrence in a comment counts;
-- every topic is linked from its folder index and every folder index from this one;
-- every relative link and anchor resolves (a link starting with `/` from the repo root);
-- every file is under its size cap, and no Hanzi or Cyrillic character appears.
+The rules for this tree (where a fact goes, the fact format, the size caps, updating a topic file in the same change as the code) and what the checker checks are written once, in [the "Agent docs" section of `AGENTS.md`](../../AGENTS.md#agent-docs) ("The checker"). `bun test` runs the checker, `scripts/agentic-docs.test.ts`.
 
 The ledger that maps every unit of the old `AGENTS.md` to its home, the disagreements found between docs and code, and the tokens deliberately dropped are in `docs/superpowers/followups/2026-12-05-agentic-dev-docs-followups.md`.
