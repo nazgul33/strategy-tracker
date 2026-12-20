@@ -62,7 +62,6 @@ describe('IbRunPage upload button', () => {
       { url: '/notifications', json: [] },
       { url: '/cycles', json: [] },
       { url: '/pending/view', json: ibViewOf([]) },
-      { url: '/pending', json: [] },
       { url: '/fills', json: [] },
       { url: '/corrections', json: [] },
       {
@@ -139,10 +138,10 @@ describe('IbRunPage upload button', () => {
     const viewGets = countGets('/api/ib/runs/5/pending/view');
     detailBody = ibDetail({ waitingCount: 2 });
     await click('uploadGoToPending');
-    // The run is read once, and the tab it opens reads its view once, with the list of the waiting rows beside it.
+    // The run is read once, and the tab it opens reads its view once, and nothing else.
     expect(gets() - tabGets()).toBe(1);
     expect(viewGets()).toBe(1);
-    expect(tabGets()).toBe(2);
+    expect(tabGets()).toBe(1);
     expect(tabButton('pending').className).toContain('bg-primary');
     expect(tabButton('pending').textContent).toBe('Pending 2');
     expect(elementByTestId('ibPendingPanel')).not.toBeNull();

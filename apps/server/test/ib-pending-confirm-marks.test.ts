@@ -1,11 +1,11 @@
 import { describe, test, expect } from 'bun:test'
-import { listIbPending } from '../src/domain/ib/pending'
 import { settleAsAssumed } from '../src/domain/ib/settle'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { bookRow, L, pressTools } from './ib-confirm-checked-fixture'
 import { bothBuys, confirmSetup, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { viewRows } from './ib-view-rows'
 
-const view = async (t: ConfirmSetup) => (await listIbPending(t.run, t.deps)).map((r) => ({ id: r.id, label: r.label, dupPrice: r.dupPrice, kind: r.order?.kind ?? null }))
+const view = async (t: ConfirmSetup) => (await viewRows(t)).map((r) => ({ id: r.id, label: r.label, dupPrice: r.dupPrice, kind: r.order?.kind ?? null }))
 const status = async (t: ConfirmSetup, id: number) => (await t.f.repos.ibPendingRepo.get(t.runId, id))!.status
 
 /** 100 shares held; 12-07's close of $29.00 fills both ladder buys of 3: L1 (LOC @ 30.00) and L2 (LOC @ 29.50). */
@@ -34,7 +34,7 @@ describe('a fill typed while a row waits marks the row as a possible duplicate',
     const id = await t.pending({ shares: 3, price: 290_000n, orderPrice: 295_000n })
     await t.fill('buy', 3, 290_000n, A_DAY, 'ladder')
     expect(await view(t)).toEqual([{ id, label: 'as-expected', dupPrice: 290_000n, kind: 'ladder' }])
-    expect((await listIbPending(t.run, t.deps))[0]!.order).toMatchObject({ price: 295_000n })
+    expect((await viewRows(t))[0]!.order).toMatchObject({ price: 295_000n })
     expect(await t.f.repos.ibFillRepo.listForRun(t.runId)).toHaveLength(2)
   })
 

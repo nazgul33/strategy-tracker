@@ -27,6 +27,7 @@ const MARKET_KINDS: readonly string[] = IB_MARKET_KINDS
 /**
  * `cycleClosedOn`: whether a day is in an ended cycle, read only for a row placed on another day than its stored one (D5 greys by the group's day).
  * `runClosedOn`: the close date of a closed run; a row whose group's day is after it is greyed `run-closed`.
+ * `ib-order` and `saved-kind` carry the matched order and the saved kind, which the edit dialog and the row's notes show.
  */
 function leftItem(p: Placed, ordinal: number, today: ISODate, cycleClosedOn: (day: ISODate) => boolean, runClosedOn: ISODate | null): ViewItem {
   const v = p.view
@@ -38,6 +39,8 @@ function leftItem(p: Placed, ordinal: number, today: ISODate, cycleClosedOn: (da
   if (v.dupPrice !== null) tags.push({ t: 'mark', price: v.dupPrice, kind: null, on: null, shares: null })
   if (v.edited) tags.push({ t: 'edited' })
   if (!v.dateRead) tags.push({ t: 'undated', day: p.day, shot: ordinal, placed: p.placed })
+  if (v.order !== null) tags.push({ t: 'ib-order', ...v.order })
+  if (v.orderKind !== null) tags.push({ t: 'saved-kind', kind: v.orderKind })
   return {
     view: {
       key: `L${v.id}`, side: v.side, filledOn: v.filledOn, orderPrice: v.orderPrice, orderType: null, shares: v.shares, orderedShares: null, price: v.price,
@@ -99,7 +102,7 @@ export async function ibViewGroups(run: IbRunRow, deps: IbPendingDeps, parts: Ib
 export async function ibViewRead(
   run: IbRunRow, deps: IbPendingDeps, parts: IbParts, days?: readonly string[],
 ): Promise<{ groups: ViewGroup[]; placed: Awaited<ReturnType<typeof listIbPendingPlaced>> }> {
-  const rows = await listIbPendingPlaced(run, deps, undefined, parts)
+  const rows = await listIbPendingPlaced(run, deps, parts)
   const undated = undatedDayOf(rows.map(({ view: v }) => ({ captureId: v.captureId, dated: v.dateRead, day: v.filledOn })))
   const byDay = new Map<ISODate, Placed[]>()
   for (const { view, market } of rows) {

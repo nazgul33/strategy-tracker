@@ -7,6 +7,7 @@ import { IB_RUN } from '../../testing/ib';
 import { IB_DAY_FILLED, ibAssumedDetail } from '../../testing/ibAssumed';
 import { IB_PENDING_BY_LABEL, setIbTab } from '../../testing/ibPending';
 import { ibReviewTab } from '../../testing/ibReviewTab';
+import { countGets } from '../../testing/upload';
 
 GlobalRegistrator.register();
 
@@ -109,40 +110,17 @@ describe('the IB Pending tab: an empty view, a failed read and a failed request'
     expect(tab.tab.view.gets).toBe(4);
   });
 
-  it('a list of the waiting rows that cannot be read leaves the view up: Edit is off and says why, until a retry reads it', async () => {
+  it('reads the view alone, once per read; a view that cannot be read shows one error and no second note', async () => {
+    const pendingGets = countGets('/api/ib/runs/5/pending');
     setIbTab([IB_DAY_FILLED], [MAIN]);
-    Object.assign(tab.tab.list, { status: 500, body: { error: 'boom' } });
     await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
-    expect(ids(/^ibReviewGroup-/)).toEqual([`ibReviewGroup-5-${D07}`]);
-    const note = query('ibPendingListFailed')!;
-    expect(note.textContent).toContain('The details of the waiting rows could not be read: Edit is off, and the order notes and warnings (such as "this order was not placed") are missing until they are.');
-    const edit = query('ibPendingEdit-41') as HTMLButtonElement;
-    expect(edit.disabled).toBe(true);
-    expect(document.getElementById(edit.getAttribute('aria-describedby')!)!.textContent).toBe('The details of the waiting rows could not be read: Edit is off, and the order notes and warnings (such as "this order was not placed") are missing until they are.');
-    // Everything else of the view works: a tick, Reject, the press.
-    expect((query('ibPendingReject-41') as HTMLButtonElement).disabled).toBe(false);
-    expect(box(D07, 'L41').checked).toBe(true);
-    await click(box(D07, 'L41'));
-    expect(box(D07, 'L41').checked).toBe(false);
-    expect((query('ibReviewConfirm') as HTMLButtonElement).disabled).toBe(true);
-    tab.tab.list.status = 200;
-    setIbTab([IB_DAY_FILLED], [MAIN]);
-    await h.click('Retry', note);
+    expect(pendingGets()).toBe(1);
+    expect(tab.tab.view.gets).toBe(1);
+    Object.assign(tab.tab.view, { status: 500, body: { error: 'boom' } });
+    await mount(ibAssumedDetail([IB_DAY_FILLED]), null, {}, 1);
+    expect(pendingGets()).toBe(2);
+    expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
     expect(query('ibPendingListFailed')).toBeNull();
-    expect((query('ibPendingEdit-41') as HTMLButtonElement).disabled).toBe(false);
-    expect(query('ibPendingEdit-41')!.getAttribute('aria-describedby')).toBeNull();
-  });
-
-  it('Edit on a row the list no longer has says why it did not open, and the view is read again', async () => {
-    setIbTab([IB_DAY_FILLED], [MAIN]);
-    tab.tab.list.body = [];
-    await mount(ibAssumedDetail([IB_DAY_FILLED]), null);
-    setIbTab([IB_DAY_FILLED], []);
-    await h.clickId('ibPendingEdit-41');
-    expect(h.dialogOpen()).toBe(false);
-    expect(text('ibPendingPanelError')).toBe(en['ibErr.ib-not-pending']);
-    expect(tab.tab.view.gets).toBe(2);
-    expect(query('ibPendingEdit-41')).toBeNull();
   });
 
   it('a failed reject is worded in the panel and the view is read again', async () => {

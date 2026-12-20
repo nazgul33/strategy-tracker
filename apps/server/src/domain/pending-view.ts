@@ -15,6 +15,8 @@ export type ViewTag =
   | MarkTag
   | { t: 'edited' }
   | { t: 'undated'; day: string; /** 0 for a row with no screenshot. */ shot: number; placed: boolean }
+  | { t: 'ib-order'; side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; price: bigint | null; shares: number; outcome: 'filled' | 'not-filled' | 'uncertain' | 'not-placed' | null; fillPrice: bigint | null }
+  | { t: 'saved-kind'; kind: string }
   | { t: 'assumed'; outcome: 'filled' | 'not-filled' | 'uncertain' | 'not-placed'; type: 'loc' | 'moc' | 'limit'; kind: string; closeSays: 'at-close' | 'close-le-limit' | 'high-lt-limit' | null }
 
 /** The pending route's bucket choice lists for an MR left row, as they are today; `held` and `mergeable` are 0-based bucket indexes with their prices as bigints. */

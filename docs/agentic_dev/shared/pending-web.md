@@ -22,7 +22,7 @@ Each strategy keeps its own test ids (a `testIdPrefix` of `vrPending`, `ibPendin
 - Spec: `docs/superpowers/specs/2026-12-13-shared-vision-review-design.md` (7)
 
 ## The row links
-`PendingRowActions` draws Edit and Reject as the small links of a left row of the pending review (larger under 960 px, for a finger: [the narrow layout](pending-review-layout.md#what-else-a-narrow-screen-changes)); it has no Confirm: a row is booked by its tick and "Confirm checked". Each link's `aria-label` names its row (`pendingRowAction`: "{action}: {fill}", Korean "{fill} {action}"; the fill is "Buy 3 @ $44.39 on 2026-12-08"). `canEdit` (default true) hides Edit: VR's and MR's adapters hide it on a row of a closed run. `editOff` draws Edit disabled and described by the element of that id, which says why it cannot open now (IB, while the list of its waiting rows could not be read). Otherwise the links carry no busy state, hint or error of their own: the view rests them through the disabled fieldset it puts around a row's own cells, and says itself why a row cannot be ticked. The ids are `{prefix}Edit-{id}` and `{prefix}Reject-{id}` (`vrPending`, `ibPending`, `mrPending`).
+`PendingRowActions` draws Edit and Reject as the small links of a left row of the pending review (larger under 960 px, for a finger: [the narrow layout](pending-review-layout.md#what-else-a-narrow-screen-changes)); it has no Confirm: a row is booked by its tick and "Confirm checked". Each link's `aria-label` names its row (`pendingRowAction`: "{action}: {fill}", Korean "{fill} {action}"; the fill is "Buy 3 @ $44.39 on 2026-12-08"). `canEdit` (default true) hides Edit: VR's and MR's adapters hide it on a row of a closed run. Otherwise the links carry no busy state, hint or error of their own: the view rests them through the disabled fieldset it puts around a row's own cells, and says itself why a row cannot be ticked. The ids are `{prefix}Edit-{id}` and `{prefix}Reject-{id}` (`vrPending`, `ibPending`, `mrPending`).
 - Code: `apps/web/src/components/pending/PendingRowActions.tsx` (`PendingRowActions`), `apps/web/src/components/vr/vrReviewAdapter.tsx` (`vrReviewAdapter`), `apps/web/src/components/ib/ibReviewAdapter.tsx` (`ibReviewAdapter`)
 - Tests: `apps/web/src/components/pending/PendingRowActions.test.tsx`, `apps/web/src/components/vr/VrReview.test.tsx`, `apps/web/src/components/ib/IbReview.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D28, D31)
@@ -38,6 +38,7 @@ Each strategy keeps its own test ids (a `testIdPrefix` of `vrPending`, `ibPendin
 - Tests: `apps/web/src/components/pending/pendingText.test.ts`
 
 ## Removed or legacy
+- `PendingRowActions`' `editOff` (IB's Edit drawn disabled while its list could not be read) is gone with that list.
 - `readPriceUsd` was in `vrText.ts`, which re-exported it until the VR panels imported it from `pendingText.ts`; `vrText.ts` no longer has it.
 - The VR panel drew a list error in place of the whole tab (`VrPanelState`); it now draws it first, with the buttons and notes below.
 - VR's rows had Edit, Confirm and Reject buttons in a table (`VrPendingRowTable`) and a Confirm all summary (`VrConfirmAllSummary`); the pending review replaced them.

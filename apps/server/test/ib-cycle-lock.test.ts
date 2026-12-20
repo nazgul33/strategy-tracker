@@ -2,7 +2,6 @@ import { describe, test, expect } from 'bun:test'
 import { defaultIbSettings, type IbSettings } from '@st/strategies/infinite-buying'
 import { addIbFill, deleteIbFill } from '../src/domain/ib/booking'
 import { ensureCycle } from '../src/domain/ib/cycles'
-import { listIbPendingDays } from '../src/domain/ib/pending-list'
 import { loadIbDetail, updateIbSettings } from '../src/domain/ib/runs'
 import { makeFakes } from './http-fakes'
 import { acceptEnd } from './ib-accept-end'
@@ -13,6 +12,7 @@ import { bookRow, L, pressTools } from './ib-confirm-checked-fixture'
 import { codeOf, confirmSetup } from './ib-pending-confirm-fixture'
 import { A_START } from './ib-assumed-fixture'
 import { nyNow } from './ny-now-fixture'
+import { viewRows } from './ib-view-rows'
 
 const MON_AM = '2026-12-07T15:00:00Z'
 const TUE_AM = '2026-12-08T15:00:00Z'
@@ -200,7 +200,7 @@ describe('the sale that ended cycle 1', () => {
 })
 
 describe('a waiting row dated in an ended cycle', () => {
-  test('is listed cycleClosed: true, and a tick on it makes the press day stale', async () => {
+  test('is greyed cycle-closed in the view, and a tick on it makes the press day stale', async () => {
     const t = await confirmSetup()
     await t.fill('buy', 10, 300_000n, A_START)
     await t.fill('sell', 10, 320_000n, '2026-12-02')
@@ -208,8 +208,8 @@ describe('a waiting row dated in an ended cycle', () => {
     expect(t.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
     const old = await t.pending({ filledOn: '2026-12-02', shares: 1, price: 310_000n })
     const fresh = await t.pending({ filledOn: '2026-12-04', shares: 1, price: 310_000n })
-    const listed = await listIbPendingDays(t.run, t.deps)
-    expect(listed.map((r) => [r.id, r.cycleClosed])).toEqual([[old, true], [fresh, false]])
+    const listed = await viewRows(t)
+    expect(listed.map((r) => [r.id, r.disabled === 'cycle-closed'])).toEqual([[old, true], [fresh, false]])
 
     const p = pressTools(t)
     const [g] = (await p.groups()).filter((x) => x.day === '2026-12-02')
@@ -219,31 +219,31 @@ describe('a waiting row dated in an ended cycle', () => {
     expect(await p.status(old)).toBe('pending')
   })
 
-  test('a latest cycle that has ended, with the next one not opened yet, lists a row dated in it cycleClosed', async () => {
+  test('a latest cycle that has ended, with the next one not opened yet, greys a row dated in it cycle-closed', async () => {
     const t = await confirmSetup()
     await t.fill('buy', 10, 300_000n, A_START)
     await t.fill('sell', 10, 320_000n, '2026-12-02')
     expect(t.f.ib.cycles).toHaveLength(1)
     const id = await t.pending({ filledOn: '2026-12-02', shares: 1, price: 310_000n })
-    expect((await listIbPendingDays(t.run, t.deps)).map((r) => [r.id, r.cycleClosed])).toEqual([[id, true]])
+    expect((await viewRows(t)).map((r) => [r.id, r.disabled === 'cycle-closed'])).toEqual([[id, true]])
     expect(t.f.ib.cycles).toHaveLength(1)
   })
 
-  test('a row of a cycle that is still running is not cycleClosed', async () => {
+  test('a row of a cycle that is still running is not greyed cycle-closed', async () => {
     const t = await confirmSetup()
     await t.fill('buy', 10, 300_000n, A_START)
     const id = await t.pending({ filledOn: '2026-12-02', shares: 1, price: 310_000n })
-    expect((await listIbPendingDays(t.run, t.deps)).map((r) => [r.id, r.cycleClosed])).toEqual([[id, false]])
+    expect((await viewRows(t)).map((r) => [r.id, r.disabled === 'cycle-closed'])).toEqual([[id, false]])
   })
 
-  test('a row dated before the run began is in no cycle: not cycleClosed, and its press answers ib-before-start', async () => {
+  test('a row dated before the run began is in no cycle: not greyed cycle-closed, and its press answers ib-before-start', async () => {
     const t = await confirmSetup()
     await t.fill('buy', 10, 300_000n, A_START)
     await t.fill('sell', 10, 320_000n, '2026-12-02')
     await addIbFill(t.run, { side: 'buy', shares: 5, price: '31', fee: '0', filledOn: '2026-12-04' }, t.deps)
     expect(t.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
     const early = await t.pending({ filledOn: '2026-11-30', shares: 1, price: 310_000n })
-    expect((await listIbPendingDays(t.run, t.deps)).map((r) => [r.id, r.cycleClosed])).toEqual([[early, false]])
+    expect((await viewRows(t)).map((r) => [r.id, r.disabled === 'cycle-closed'])).toEqual([[early, false]])
 
     expect(await codeOf(bookRow(t, early))).toBe('ib-before-start')
     expect((await t.f.repos.ibPendingRepo.get(t.runId, early))!.status).toBe('pending')

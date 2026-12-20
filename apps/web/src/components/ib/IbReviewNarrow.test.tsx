@@ -3,10 +3,9 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import type { IbPendingDto } from '../../api.ib.pending.types';
 import en from '../../i18n/en.json';
 import { IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET, ibAssumedDetail } from '../../testing/ibAssumed';
-import { IB_PENDING_BY_LABEL } from '../../testing/ibPending';
+import { IB_PENDING_BY_LABEL, type IbPendingFixture } from '../../testing/ibPending';
 import { ibReviewTab } from '../../testing/ibReviewTab';
 import { stubMatchMedia } from '../../testing/pendingReviewKit';
 import { IB_ASSUMED_DAY, groupWire, lineWire, myr, sideWire } from '../../testing/pendingView';
@@ -30,7 +29,7 @@ const [D07, D08, D09, D14] = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12
 const MAIN = IB_PENDING_BY_LABEL['as-expected'];
 const OTHER = IB_PENDING_BY_LABEL['not-expected'];
 /** Row 62 matches the ladder buy that was not placed. */
-const UNPLACED: IbPendingDto = {
+const UNPLACED: IbPendingFixture = {
   ...IB_PENDING_BY_LABEL.differs, id: 62, shares: 1, price: '400000', orderPrice: '400000', bookKind: 'ladder',
   order: { side: 'buy', type: 'loc', kind: 'ladder', price: '400000', shares: 1, outcome: 'not-placed', fillPrice: null },
 };
@@ -72,7 +71,6 @@ describe('the IB Pending tab, narrow and named', () => {
 
   it("narrow: each line is a card, strip on top, left above right, the strategy's columns read straight down", async () => {
     tab.tab.view.body = { today: '2026-12-10', groups: [BOOKED_DAY, ASSUMED_DAY] };
-    tab.tab.list.body = [MAIN];
     await mount(ibAssumedDetail([]), null);
     expect(media.queries).toContain('(max-width: 959px)');
     expect(parts(D07, 'L41')).toEqual([`ibReviewStrip-${D07}#L41`, `ibReviewSide-${D07}#L41`, `ibReviewSide-${D07}#R31`]);
@@ -111,7 +109,6 @@ describe('the IB Pending tab, narrow and named', () => {
 
   it("every box's label names the action and the fill in the strategy's words", async () => {
     tab.tab.view.body = { today: '2026-12-10', groups: [BOOKED_DAY, ASSUMED_DAY] };
-    tab.tab.list.body = [MAIN];
     await mount(ibAssumedDetail([]), null);
     expect(box(D07, 'L41').getAttribute('aria-label')).toBe('Take: Buy 3 @ $60.00 on 2026-12-07 (shot 1)');
     expect(box(D07, 'R31').getAttribute('aria-label')).toBe('Delete booked fill: Buy 2 @ $60.00 on 2026-12-07 (assumed)');

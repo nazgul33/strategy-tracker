@@ -1,12 +1,13 @@
 import { DomainError } from '@st/core'
 import { ibBooks } from '@st/strategies/infinite-buying'
-import { listIbPending, type IbPendingDeps } from '../src/domain/ib/pending'
+import type { IbPendingDeps } from '../src/domain/ib/pending'
 import type { IbPendingLabel } from '../src/domain/ib/pending-labels'
 import type { ViewLine } from '../src/domain/pending-view'
 import type { IbRunRow, NewIbPending } from '../src/domain/ib/repo-types'
 import { sliceOf } from '../src/domain/ib/slice'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS, assumedOf, assumedSetup, latestCycle } from './ib-assumed-fixture'
 import { nyNow } from './ny-now-fixture'
+import { viewRows } from './ib-view-rows'
 
 /** Wednesday 2026-12-09, 10:00 New York: the order day, so 12-07 and 12-08 can be assumed days and a fill can be dated 12-09. */
 export const WED = '2026-12-09'
@@ -21,8 +22,8 @@ export const codeOf = async (p: Promise<unknown>) => {
 export interface Shown { label: IbPendingLabel; kind: string | null; marked: boolean }
 
 export async function shownOf(t: { run: IbRunRow; deps: IbPendingDeps }, id: number): Promise<Shown> {
-  const r = (await listIbPending(t.run, t.deps)).find((x) => x.id === id)!
-  return { label: r.label, kind: r.bookKind, marked: r.dupPrice !== null }
+  const r = (await viewRows(t)).find((x) => x.id === id)!
+  return { label: r.label as IbPendingLabel, kind: r.bookKind, marked: r.dupPrice !== null }
 }
 
 /** A waiting row of another run (the caller creates it), a buy of one share of capture 9. */

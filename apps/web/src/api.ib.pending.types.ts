@@ -1,5 +1,4 @@
-// Wire shapes of the waiting screenshot fills of an IB run (apps/server/src/domain/ib/{pending,pending-labels}.ts,
-// apps/server/src/http/routes/ib-pending.ts). Prices are myriadth strings, a fee is cents.
+// Wire shapes of the waiting screenshot fills of an IB run (apps/server/src/domain/ib/{pending-list,pending-labels}.ts). Prices are myriadth strings, a fee is cents.
 import type { IbAssumedOutcome } from './api.ib.assumed.types';
 import type { IbOrderKind, IbOrderType, IbSide } from './api.ib.types';
 
@@ -17,40 +16,6 @@ export interface IbPendingOrderDto {
   /** What the day's close implied for the order; never `booked` (a booked fill is a label, not an outcome). null on a day whose close is not stored yet: the row only names its order. */
   outcome: Exclude<IbAssumedOutcome, 'booked'> | null;
   fillPrice: string | null;
-}
-
-export interface IbPendingDto {
-  id: number;
-  captureId: number;
-  side: IbSide;
-  shares: number;
-  price: string;
-  /** null = computed from the cycle's cost rate when it is confirmed. */
-  fee: number | null;
-  filledOn: string;
-  /** false = the screenshot showed no date and the reading day was used. */
-  dateRead: boolean;
-  dateAfterToday: boolean;
-  /** Price of the fill it may duplicate: the stored mark, or one worked out when the list is read. */
-  dupPrice: string | null;
-  /** The order price read from the screenshot; null when it had none. */
-  orderPrice: string | null;
-  hasImage: boolean;
-  /** The row's screenshot is kept for review: a reject or an edited confirm of this row asks nothing about keeping. */
-  imageKept: boolean;
-  /** True when the owner changed the row's side, shares, price, date or fee since it arrived. */
-  edited: boolean;
-  createdAt: string;
-  label: IbPendingLabel;
-  order: IbPendingOrderDto | null;
-  /** Dated in a cycle that has ended: it can no longer be booked (Edit and Reject stay). */
-  cycleClosed: boolean;
-  /** The order kind the owner saved on the row; null for none. Labels do not read it. */
-  orderKind: IbOrderKind | null;
-  /** The kind a confirm books: the saved kind, else the matched order's kind, else none. */
-  bookKind: IbOrderKind | null;
-  /** The shares already booked for the order this marked row re-reads with more shares; null for none. A hint only. */
-  grownFrom: number | null;
 }
 
 /** USD strings; a blank or missing fee is left to the server at confirm. */

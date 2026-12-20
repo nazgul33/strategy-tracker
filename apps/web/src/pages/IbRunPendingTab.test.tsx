@@ -45,7 +45,6 @@ const routes = () => [
       return ibViewOf((detail as IbRunDetailDto).plan.assumedDays);
     },
   },
-  { url: '/pending', json: [] },
   { url: '/fills', json: [] },
   { url: '/corrections', json: [] },
   {

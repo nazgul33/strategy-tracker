@@ -18,6 +18,8 @@ export type ViewTagWire =
   | { t: 'mark'; price: string; kind: string | null; on: string | null; shares: number | null; /** The cited entry's order price (VR); left out when it has none. */ orderPrice?: string; /** The group's right side holds the fill the mark cites: the mark is a note, not a hand-only reason. */ explained?: true }
   | { t: 'edited' }
   | { t: 'undated'; day: string; /** 0 for a row with no screenshot. */ shot: number; placed: boolean }
+  | { t: 'ib-order'; side: 'buy' | 'sell'; type: 'loc' | 'moc' | 'limit'; kind: string; /** null for a market-on-close order. */ price: string | null; shares: number; outcome: 'filled' | 'not-filled' | 'uncertain' | 'not-placed' | null; fillPrice: string | null }
+  | { t: 'saved-kind'; kind: string }
   | { t: 'assumed'; outcome: 'filled' | 'not-filled' | 'uncertain' | 'not-placed'; type: 'loc' | 'moc' | 'limit'; kind: string; closeSays: 'at-close' | 'close-le-limit' | 'high-lt-limit' | null };
 
 /** One bucket of an MR row's choices (the server's `BucketChoice`): `index` is the 0-based bucket index, the web shows it plus one; prices in myriadths as strings. */

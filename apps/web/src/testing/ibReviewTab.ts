@@ -1,11 +1,10 @@
-// The IB Pending tab on its stub routes, for the tests of the two-sided view: it mounts `IbPendingPanel` over a run detail, answers the view and
-// the list from the detail's assumed days and the given rows, and records what the tab sends. React and the panel load inside the function
+// The IB Pending tab on its stub routes, for the tests of the two-sided view: it mounts `IbPendingPanel` over a run detail, answers the view
+// alone, from the detail's assumed days and the given rows, and records what the tab sends. React and the panel load inside the function
 // because they have to load after GlobalRegistrator.register().
-import type { IbPendingDto } from '../api.ib.pending.types';
 import type { IbRunDetailDto } from '../api.ib.types';
 import { elementByTestId, pressAlertOkOver } from './dom';
 import { installFetchStub, restoreFetch, type FetchCalls, type Route } from './fetchStub';
-import { ibTab, ibTabRoutes, resetIbTab, setIbTab, type IbViewOptions } from './ibPending';
+import { ibTab, ibTabRoutes, resetIbTab, setIbTab, type IbPendingFixture, type IbViewOptions } from './ibPending';
 import { vrDialogHelpers } from './vrDialog';
 
 export async function ibReviewTab() {
@@ -38,7 +37,7 @@ export async function ibReviewTab() {
   }
 
   /** Draws the tab over `detail`; the view shows the detail's assumed days and `rows`, unless a test set the routes itself (`rows` null). */
-  async function mount(detail: IbRunDetailDto, rows: readonly IbPendingDto[] | null = [], opts: IbViewOptions = {}, refreshKey = 0): Promise<void> {
+  async function mount(detail: IbRunDetailDto, rows: readonly IbPendingFixture[] | null = [], opts: IbViewOptions = {}, refreshKey = 0): Promise<void> {
     if (rows !== null) setIbTab(detail.plan.assumedDays, rows, opts);
     await act(async () => root!.render(React.createElement(IbPendingPanel, { runId: 5, detail, refreshKey, onChanged: () => { state.changed += 1; } })));
     await h.flush();
