@@ -811,8 +811,11 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
 - **Entries and the advance message.** Every row of the list is stored, tracked ticker or not. For a
   ticker you track (a ticker of an active or paused run, or on your list of extra tickers) you get one
   message when its entry appears: "Split calendar: TQQQ 2-for-1 on 2026-12-15. Runs on this ticker:
-  #3 My run." (or "No run is on this ticker."; a ratio the app cannot read is shown as the list's own
-  text: "Split calendar: X lists a split on 2026-12-15 whose ratio could not be read ("2 : 15.5x").").
+  #3 My run. On 2026-12-15 #3 My run will be held until you answer the split question." (or "No run
+  is on this ticker."; a ratio the app cannot read is shown as the list's own text: "Split calendar: X
+  lists a split on 2026-12-15 whose ratio could not be read ("2 : 15.5x").", with the same last
+  sentence). The last sentence names the mean-reversion and Value Rebalancing runs on the ticker that
+  were created before the entry's day, the runs the split will hold; with no such run it is left out.
   The ratio is new shares for old ones, as the provider writes it: `1 : 4` is "1-for-4", one new share
   for four old ones. Percent entries are read as a stock dividend (`5%` is 21-for-20). When an entry that
   was announced is no longer on the list, one message says so ("Split calendar: the split of X listed for
@@ -951,7 +954,8 @@ decision" (or the run's page, for an Infinite Buying run); the app has no link t
 (the Korean texts are in `packages/telegram/src/i18n-split-calendar.ts` and `i18n-price-bars.ts`):
 
 - A split appears on the calendar for a ticker you track: "Split calendar: X 5-for-4 on 2026-12-15.
-  Runs on this ticker: #3 My run." Once per entry; again as "Split calendar: the split of X listed for
+  Runs on this ticker: #3 My run. On 2026-12-15 #3 My run will be held until you answer the split
+  question." Once per entry; again as "Split calendar: the split of X listed for
   2026-12-15 is no longer on the list." if it is gone (with the sentence about sending a run's orders
   again when an active Infinite Buying run is on the ticker).
 - A stop that nothing explains: "Price candles for X are not being stored: the provider's prices changed
