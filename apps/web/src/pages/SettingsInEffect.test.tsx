@@ -2,6 +2,7 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { holdNext } from '../testing/holdFetch';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
 import { elementByTestId, inputByTestId, setInputValue } from '../testing/dom';
@@ -185,6 +186,36 @@ describe('SettingsPage: what is in effect', () => {
     expect(container.textContent).not.toContain('Settings saved.');
     expect(removeKeyButton()).toBeNull();
     expect(text('inUse-visionApiKey')).toBe('In use: not set');
+  });
+
+  it('Save stays busy and says nothing until the settings are read again', async () => {
+    await render();
+    await act(async () => setInputValue(inputByTestId('visionTimeoutSec'), '90'));
+    const held = holdNext('GET', '/api/settings');
+    await save();
+    const submit = container.querySelector('button[type="submit"]') as HTMLButtonElement;
+    expect(stub).toHaveLength(1);
+    expect(submit.disabled).toBe(true);
+    expect(container.textContent).not.toContain('Settings saved.');
+    await act(async () => held.release());
+    await flush();
+    expect(submit.disabled).toBe(false);
+    expect(container.textContent).toContain('Settings saved.');
+  });
+
+  it('the key removal stays busy and says nothing until the settings are read again', async () => {
+    getRoute.json = { ...base, hasVisionApiKey: true, inEffect: { ...base.inEffect, visionApiKey: { source: 'settings' } } };
+    await render();
+    await click('removeVisionApiKey');
+    const held = holdNext('GET', '/api/settings');
+    await click('confirmRemoveVisionApiKey');
+    expect((elementByTestId('confirmRemoveVisionApiKey') as HTMLButtonElement).disabled).toBe(true);
+    expect(container.textContent).not.toContain('Saved key removed.');
+    getRoute.json = base;
+    await act(async () => held.release());
+    await flush();
+    expect(container.textContent).toContain('Saved key removed.');
+    expect(removeKeyButton()).toBeNull();
   });
 
   it('a refused removal shows the error and keeps the question closed', async () => {

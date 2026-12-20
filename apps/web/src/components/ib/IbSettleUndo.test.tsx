@@ -105,6 +105,20 @@ describe('IbSettleUndo', () => {
     expect([...calls]).toEqual([]);
   });
 
+  it('the question of an "Edit and book" settle adds that the fills it deleted do not come back; the other kinds do not say it', async () => {
+    await mount({ ...LAST, how: 'manual' });
+    await h.clickId('ibSettleUndoButton');
+    expect(text('ibSettleUndoManual')).toBe('Any fills this settle deleted do not come back with the Undo: book them again if they belong.');
+    await h.clickId('ibSettleUndoCancel');
+    for (const how of ['assumed', 'close'] as const) {
+      await mount({ ...LAST, how });
+      await h.clickId('ibSettleUndoButton');
+      expect(byId('ibSettleUndoManual')).toBeNull();
+      await h.clickId('ibSettleUndoCancel');
+    }
+    expect(lookup('ko', 'ib.undo.bodyManual')).toBe('이 확정이 삭제한 체결은 되돌려도 돌아오지 않습니다. 필요한 체결이면 다시 기록하세요.');
+  });
+
   it('deletes the record, closes the question and tells the page what came back', async () => {
     await mount();
     await h.clickId('ibSettleUndoButton');

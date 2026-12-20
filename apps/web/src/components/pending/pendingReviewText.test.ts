@@ -35,6 +35,27 @@ describe('handOnlyText for a fill a screenshot booked', () => {
   });
 });
 
+describe('handOnlyText for a linked row with no line', () => {
+  it('says where its fill is, in both languages', () => {
+    const ko = (key: string) => lookup('ko', key);
+    expect(handOnlyText(t, 'linked-elsewhere')).toBe('the booked fill it updates is not on this line: a tick books it as a new fill and leaves that fill alone; Reject it if it is the same order');
+    expect(handOnlyText(ko, 'linked-elsewhere')).toBe('이 행이 갱신하는 기록된 체결이 이 줄에 없음: 선택하면 새 체결로 기록되고 그 체결은 그대로 남습니다. 같은 주문이면 반려하세요');
+  });
+});
+
+describe('handOnlyText for a crossed line', () => {
+  const ko = (key: string) => lookup('ko', key);
+
+  it('a correction says to dismiss it; a row keeps the order words', () => {
+    const correction = sideWire('C7', { handOnly: 'crossed' });
+    const row = sideWire('L41', { handOnly: 'crossed' });
+    expect(handOnlyText(t, 'crossed', correction)).toBe('this correction would cross another line: dismiss it and take the screenshot again');
+    expect(handOnlyText(ko, 'crossed', correction)).toBe('이 수정 제안은 다른 줄과 교차하게 됩니다: 무시하고 스크린샷을 다시 찍으세요');
+    expect(handOnlyText(t, 'crossed', row)).toBe('the same order sits on a line that would cross another: booking it alone would book the order twice');
+    expect(handOnlyText(t, 'crossed')).toBe(handOnlyText(t, 'crossed', row));
+  });
+});
+
 describe('noteText for a fee', () => {
   const lines = (fee: [number | null, number | null]) => lineWire('update', sideWire('L1'), sideWire('R1'), { fee });
 

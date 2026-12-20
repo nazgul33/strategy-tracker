@@ -18,7 +18,7 @@ describe('after a split is recorded', () => {
       expect(s.f.ib.logs[1]).toMatchObject({ tradeDate: IB_TODAY })
       expect(s.sent).toHaveLength(2)
       expect(s.sent[1]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
-      expect(s.sent[1]).toContain('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 20 shares at $50.00, was 10 at $100.00.')
+      expect(s.sent[1]).toContain('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 20 sh at $50.00, was 10 at $100.00.')
       expect(s.sent[1]).toContain('$50.50')
       expect(s.sentExtras[1]).toMatchObject({ reply_markup: { inline_keyboard: [[{ callback_data: `ib:s:${s.runId}:${IB_TODAY}` }]] } })
       expect(s.f.notifications).toHaveLength(2)

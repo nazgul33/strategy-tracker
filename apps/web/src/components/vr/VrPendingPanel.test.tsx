@@ -8,6 +8,7 @@ import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
 import { DONT_KEEP } from '../../testing/keepPrompt';
+import { myr } from '../../testing/pendingView';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { VR_PENDING } from '../../testing/vr';
 import { VR_REVIEW, vrViewOf } from '../../testing/vrPending';
@@ -111,6 +112,15 @@ describe('VrPendingPanel', () => {
     expect(elementByTestId(`vrReviewNote-${BUY}#L32`).textContent).toBe('3 → 4 sh');
     expect(byId('vrPendingDup-32')).toBeNull();
     expect(byId('vrPendingDup-34')!.textContent).toBe('the same fill is booked, waiting or rejected on another day (2026-12-07): 3 @ $43.10. Check the date');
+  });
+
+  it('a mark that cites an order price shows it', async () => {
+    const cited = structuredClone(VR_REVIEW);
+    const tag = cited.groups[2]!.lines[0]!.left!.tags[0]!;
+    if (tag.t === 'mark') tag.orderPrice = myr('43.66');
+    view.body = cited;
+    await remount();
+    expect(byId('vrPendingDup-34')!.textContent).toBe('the same fill is booked, waiting or rejected on another day (2026-12-07): 3 @ $43.10 (order price $43.66). Check the date');
   });
 
   it('says "edited" under a row the owner changed', async () => {

@@ -46,6 +46,8 @@ const SETTINGS = {
 const held = { ticker: 'QID', source: 'run', count30m: 5, count1h: 1, oldest30m: null, newest30m: null, state: 'terms-changed', why: null, explanation: null,
   hold: { since: HELD_SINCE, compared: 120, differed: 118, factorPpm: 500_000 } };
 
+const question = (token: string) => ({ token, since: HELD_SINCE, listed: 12, missing: 9, examples: [{ ticker: 'AAA', effectiveOn: '2026-12-10' }], answer: null, answeredAt: null });
+
 describe('SettingsPage: decisions and the split calendar', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
@@ -61,7 +63,8 @@ describe('SettingsPage: decisions and the split calendar', () => {
     decide = { method: 'POST', url: '/decision', json: { ok: true } };
     const restart = { method: 'POST' as const, url: '/api/price-bars/QID/restart', json: { ok: true } };
     const put = { method: 'PUT' as const, url: '/api/settings', json: { ok: true } };
-    calls = installFetchStub([decide, restart, put, { url: '/api/settings', json: SETTINGS }, board, status]);
+    const refusalAnswer = { method: 'POST' as const, url: '/api/split-calendar/refusal', json: { result: 'accepted-later' } };
+    calls = installFetchStub([refusalAnswer, decide, restart, put, { url: '/api/settings', json: SETTINGS }, board, status]);
     gets = [];
     const inner = globalThis.fetch;
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
@@ -250,6 +253,42 @@ describe('SettingsPage: decisions and the split calendar', () => {
     expect(titles()).toContain('Price candles');
     expect(container.querySelector('form')).not.toBeNull();
     expect(container.querySelector('[data-testid="bars-QID"]')).not.toBeNull();
+  });
+
+  it('the line of an answered refusal question does not stay on a newer question', async () => {
+    board.json = splitBoard({ refusal: question('a1b2c3d4e5f6') });
+    await render();
+    // The acceptance is stored for the next read; the board read after the answer carries a newer question.
+    board.json = splitBoard({ refusal: question('0f9e8d7c6b5a') });
+    await press('[data-testid="split-refusal"]', 'Accept the new list');
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/split-calendar/refusal' });
+    expect(container.querySelector('[data-testid="split-refusal"]')).not.toBeNull();
+    expect(container.querySelector('[data-refusal-later]')).toBeNull();
+  });
+
+  it('a board whose re-read failed shows only its error, with no list of the earlier read; the next read that works brings the lists back', async () => {
+    await render();
+    expect(titles()).toContain('Needs your decision');
+    const good = board.json;
+    board.status = 500;
+    board.json = { error: 'boom' };
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await flush();
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    expect(titles()).not.toContain('Needs your decision');
+    expect(titles()).not.toContain('Split calendar');
+    expect(titles()).toContain('Price candles');
+    expect(container.querySelector('[data-testid="decision-not-seen-8"], [data-testid="split-entry-8"]')).toBeNull();
+    // The window's focus refreshes at most once in 30 seconds: a save of the settings raises the same counter.
+    board.status = 200;
+    board.json = good;
+    await act(async () => setInputValue(textareaByTestId('barTickers'), 'TQQQ, SOXL'));
+    await act(async () => {
+      container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await flush();
+    expect(titles()).toContain('Needs your decision');
+    expect(titles()).toContain('Split calendar');
   });
 
   it('is worded in Korean', async () => {

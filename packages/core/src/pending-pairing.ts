@@ -35,11 +35,15 @@ export interface PairWhy {
   crosses: { left: string; right: string }
 }
 
-/** crossed: left keys whose same-order pair was skipped for crossing (D11: hand only). */
+/**
+ * crossed: left keys whose same-order pair was skipped for crossing (D11: hand only).
+ * elsewhere: left keys whose link names an item that is not among the rights, that an earlier link took, or that the row is held apart from. They stay `new`.
+ */
 export interface PairResult {
   lines: PairLine[]
   why: PairWhy[]
   crossed: string[]
+  elsewhere: string[]
 }
 
 interface Pair {
@@ -89,6 +93,7 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
   const rightFree = rights.map(() => true)
   const drawn: Pair[] = []
   const crossed: string[] = []
+  const elsewhere: string[] = []
 
   // Position of a price in the side's order: negative = a comes first.
   const order = (a: bigint, b: bigint): number => (side === 'buy' ? cmpBig(b, a) : cmpBig(a, b))
@@ -113,14 +118,17 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
   const identical = (a: PairItem, b: PairItem): boolean =>
     a.shares === b.shares && a.price === b.price && (a.fee === null || a.fee === b.fee)
 
-  // Step 1b: links. A linked left item pairs with the item it names, when that is free and the line crosses nothing: `same` when the two are
-  // identical by step 2's test, else `update`. It never pairs with any other item: with its link taken or crossing it stays `new` (a crossing
-  // link also makes it `crossed`).
+  // Step 1b: links. A linked left item pairs with the item it names when that is free, not held apart and crossing nothing: `same` when the two
+  // are identical by step 2's test, else `update`. It pairs with no other item. A link whose fill is missing, taken or held apart reports
+  // `elsewhere`; a crossing link reports `crossed`. Either way the item stays `new`.
   const linked = (a: PairItem): boolean => a.link !== null
   lefts.forEach((a, l) => {
     if (!linked(a)) return
     const r = rights.findIndex((b) => b.key === a.link)
-    if (r < 0 || !rightFree[r] || held(a, rights[r]!)) return
+    if (r < 0 || !rightFree[r] || held(a, rights[r]!)) {
+      elsewhere.push(a.key)
+      return
+    }
     if (crossing(l, r) !== null) {
       crossed.push(a.key)
       return
@@ -245,5 +253,5 @@ export function pairGroup(side: PairSide, left: readonly PairItem[], right: read
   })
   flush(gaps[anchors.length]!)
 
-  return { lines, why, crossed }
+  return { lines, why, crossed, elsewhere }
 }

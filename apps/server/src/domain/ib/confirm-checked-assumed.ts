@@ -4,7 +4,7 @@ import {
 } from '../pending-press'
 import type { IbAssumedDay } from './assumed'
 import type { ParsedFill, WriteRead } from './booking'
-import { acceptOf, askOf } from './confirm-checked-names'
+import { acceptOf, askOf, endBlocked } from './confirm-checked-names'
 import { ibViewGroups } from './pending-view'
 import { assumedDayOf, assumedDaysOf } from './pending-view-assumed'
 import type { IbPendingDeps } from './pending-list'
@@ -78,7 +78,7 @@ export async function ibAssumedDay(
     const ask = askOf(e, day, ctx.later)
     if (ask !== null) throw ask
     if (e instanceof IbDayChangedError) throw new DayStale()
-    if (e instanceof IbCycleEndBlockedError) throw new DayRefused(ticked.map((key): RefusedKey => ({ key, error: e.kind })), e.kind)
+    if (e instanceof IbCycleEndBlockedError) throw endBlocked(e, ticked)
     if (!(e instanceof DomainError)) throw e
     throw new DayRefused(heldBy(new Map([[ticked[0]!, e.kind]]), ticked).map((r) => (e instanceof IbClosedAfterError && r.error === e.kind ? { ...r, closedOn: e.closedOn } : r)), e.kind)
   }

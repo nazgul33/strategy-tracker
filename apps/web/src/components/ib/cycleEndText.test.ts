@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { ApiError, NetworkError } from '../../api';
 import { lookup } from '../../i18n/catalog';
 import { CYCLE_END, CYCLE_END_BLOCKED_BODY, CYCLE_END_BLOCKED_TEXT, CYCLE_END_TEXT, CYCLE_ENDS_BODY } from '../../testing/ibCycleEnd';
-import { cycleEndBlockedText, cycleEndDayText, cycleEndOf, ibWriteErrorText } from './cycleEndText';
+import { cycleEndBlockedLines, cycleEndBlockedText, cycleEndDayText, cycleEndOf, ibWriteErrorText } from './cycleEndText';
 
 const en = (key: string, params?: Record<string, string | number>) => lookup('en', key, params);
 const ko = (key: string, params?: Record<string, string | number>) => lookup('ko', key, params);
@@ -41,6 +41,12 @@ describe('cycleEndBlockedText', () => {
     expect(cycleEndBlockedText(new ApiError(409, 'ib-cycle-ends', CYCLE_ENDS_BODY), en)).toBeNull();
     expect(cycleEndBlockedText(new NetworkError('offline'), en)).toBeNull();
     expect(cycleEndBlockedText(new Error('x'), en)).toBeNull();
+  });
+});
+
+describe('cycleEndBlockedLines', () => {
+  test('is the days of a blocked refusal, one line each, without the refusal\'s own line', () => {
+    expect(cycleEndBlockedLines(en, CYCLE_END_BLOCKED_BODY.days)).toEqual(CYCLE_END_BLOCKED_TEXT.split('\n').slice(1));
   });
 });
 

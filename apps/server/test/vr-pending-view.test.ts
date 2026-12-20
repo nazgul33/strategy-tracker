@@ -55,6 +55,18 @@ describe('vrViewGroups', () => {
     expect(g!.lines[0]!.left!.disabled).toBeNull()
   })
 
+  test('a second row that updates the same fill finds it taken: it stays new and is hand only linked-elsewhere (W7)', async () => {
+    const t = await setup()
+    const old = await fill(t, { shares: 4, price: 451_500n, source: 'capture', ...ID })
+    await t.s.f.repos.vrCaptureShownRepo.insertMany([8, 9].map((captureId) => ({ captureId, runId: t.id, filledOn: DAY, side: 'buy' as const, fillId: old, updates: true })))
+    const first = await t.seed({ captureId: 8, shares: 7, price: 451_500n, ...ID })
+    const second = await t.seed({ captureId: 9, shares: 10, price: 451_500n, ...ID })
+    const [g] = await groups(t)
+    const of = (id: number) => g!.lines.find((l) => l.left?.key === `L${id}`)!
+    expect(of(first)).toMatchObject({ kind: 'update', right: { key: `R${old}` } })
+    expect(of(second)).toMatchObject({ kind: 'new', right: null, left: { handOnly: 'linked-elsewhere', disabled: null } })
+  })
+
   test('a row and a fill of one order identity pair as the same order by their order keys, with no link', async () => {
     const t = await setup()
     const row = await t.seed({ shares: 10, price: 451_500n, ...ID })
@@ -82,6 +94,10 @@ describe('vrViewGroups', () => {
     expect(l.kind).toBe('new')
     expect(l.left).toMatchObject({ key: `L${lone}`, handOnly: 'marked' })
     expect(l.left!.tags).toContainEqual({ t: 'mark', price: 436_600n, kind: 'booked', on: DAY, shares: 2 })
+
+    const cited = await setup()
+    await cited.seed({ shares: 2, price: 436_600n, dupPrice: 436_600n, dupKind: 'booked', dupOn: DAY, dupShares: 2, dupOrderPrice: 440_000n })
+    expect((await groups(cited))[0]!.lines[0]!.left!.tags).toContainEqual({ t: 'mark', price: 436_600n, kind: 'booked', on: DAY, shares: 2, orderPrice: 440_000n })
 
     const u = await setup()
     const old = await fill(u, { shares: 4, source: 'capture', ...ID })

@@ -11,9 +11,10 @@ test('a 200 answer that states an error is a refused request with that error', a
   const cases: Array<[unknown, string]> = [
     [{ error: { message: 'Rate limit exceeded', code: 429 } }, 'http 200: Rate limit exceeded'],
     [{ error: 'model overloaded' }, 'http 200: model overloaded'],
-    [{ message: 'Unauthorized.' }, 'http 200: Unauthorized'],
+    [{ message: 'Unauthorized.' }, 'http 200: Unauthorized.'],
     [{ detail: 'Not Found' }, 'http 200: Not Found'],
     [{ error: { message: 'x' } }, 'http 200: x'],
+    [{ error: { message: '...' } }, 'http 200: ...'],
   ];
   for (const [body, detail] of cases) {
     expect(await extractFills(IMG, CFG, answer(body))).toEqual({ ok: false, reason: 'http', detail });
@@ -27,7 +28,7 @@ test('the key is masked in a 200 error', async () => {
 });
 
 test('a 200 answer without a stated error stays incompatible', async () => {
-  const bodies = [{}, { error: {} }, { error: { message: '   ' } }, { error: { message: '...' } }, { choices: [] }, []];
+  const bodies = [{}, { error: {} }, { error: { message: '   ' } }, { choices: [] }, []];
   for (const body of bodies) {
     expect(await extractFills(IMG, CFG, answer(body))).toEqual({ ok: false, reason: 'incompatible', detail: 'no content' });
   }

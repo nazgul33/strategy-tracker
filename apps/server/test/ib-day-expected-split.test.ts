@@ -101,7 +101,7 @@ describe('the IB 04:30 job: a split the calendar lists and nothing has answered'
       expect(rows(s)).toEqual([['skipped', IB_TODAY], ['morning', IB_TODAY]])
       expect(s.f.ib.holds).toEqual([])
       expect(s.sent).toHaveLength(2)
-      expect(s.sent[1]).toContain('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 20 shares at $50.00, was 10 at $100.00.')
+      expect(s.sent[1]).toContain('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 20 sh at $50.00, was 10 at $100.00.')
       expect(s.sent[1]).toContain('pre-market')
       expect(s.sent[1]).toContain('$50.50')
     } finally {

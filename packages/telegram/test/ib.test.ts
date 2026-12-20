@@ -149,7 +149,7 @@ describe('renderIbOrders: assumed splits', () => {
   test('a provider\'s split is explained right after the head line, then how to answer', () => {
     const en = lines([SPLIT])
     expect(en[0]).toContain('Soxl  SOXL')
-    expect(en[1]).toBe('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 8 shares at $60.86, was 4 at $121.72.')
+    expect(en[1]).toBe('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 8 sh at $60.86, was 4 at $121.72.')
     expect(en[2]).toBe('Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.')
     expect(en[3]).toBe('Mode: first half')
     const ko = lines([SPLIT], 'ko')
@@ -163,12 +163,12 @@ describe('renderIbOrders: assumed splits', () => {
   })
 
   test('a split that rounds the run\'s last shares down to none gets the emptied line', () => {
-    expect(lines([{ ...SPLIT, ratioNum: 1, ratioDen: 20, shares: 0, avg: null }])[1]).toContain('1-for-20 split on 2026-12-08. Assumed until you answer: it rounds the run\'s 4 shares down to none.')
+    expect(lines([{ ...SPLIT, ratioNum: 1, ratioDen: 20, shares: 0, avg: null }])[1]).toContain('1-for-20 split on 2026-12-08. Assumed until you answer: it rounds the run\'s 4 sh down to none.')
   })
 
   test('a split entered by hand starts differently, with shares and without', () => {
     const owner: Assumed = { ...SPLIT, source: 'owner' }
-    expect(lines([owner])[1]).toBe('A 2-for-1 split on 2026-12-08 was entered by hand. Assumed until you answer: 8 shares at $60.86, was 4 at $121.72.')
+    expect(lines([owner])[1]).toBe('A 2-for-1 split on 2026-12-08 was entered by hand. Assumed until you answer: 8 sh at $60.86, was 4 at $121.72.')
     expect(lines([owner], 'ko')[1]).toBe('2026-12-08의 2대 1 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다: 8주, 평단가 $60.86 (이전 4주, $121.72).')
     const flat: Assumed = { ...FLAT, source: 'owner' }
     expect(lines([flat])[1]).toBe('A 2-for-1 split on 2026-12-08 was entered by hand. Assumed until you answer; the run holds no shares.')
@@ -180,7 +180,7 @@ describe('renderIbOrders: assumed splits', () => {
     const later: Assumed = { effectiveOn: '2026-12-09', ratioNum: 3, ratioDen: 2, source: 'owner', sharesBefore: 8, avgBefore: 608_600n, shares: 12, avg: 405_700n }
     const out = lines([SPLIT, later])
     expect(out[1]).toContain('2-for-1 split on 2026-12-08')
-    expect(out[2]).toBe('A 3-for-2 split on 2026-12-09 was entered by hand. Assumed until you answer: 12 shares at $40.57, was 8 at $60.86.')
+    expect(out[2]).toBe('A 3-for-2 split on 2026-12-09 was entered by hand. Assumed until you answer: 12 sh at $40.57, was 8 at $60.86.')
     expect(out[3]).toContain('Answer with the button')
     expect(out[4]).toBe('Mode: first half')
     expect(out.filter((l) => l.includes('Answer with the button'))).toHaveLength(1)

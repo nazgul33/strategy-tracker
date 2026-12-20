@@ -42,58 +42,63 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
     inflight: deps.inflight, lane: deps.lane, chatAction: deps.chatAction, every: deps.every,
   });
 
-  // A failed read, worded by kind: recorded for System notices (no run) and then sent, to the asking chat only.
+  // A failed read, worded by kind: recorded for System notices (no run) and then sent, to the asking chat only,
+  // threaded to the photo when its message id is known.
   // broadcastNotice logs a failing insert or send and never throws, so the photo handler resolves.
-  async function tellBadExtract(chatId: string, event: BadExtractEvent): Promise<void> {
-    const lang = langOf(langSource);
+  async function tellBadExtract(chatId: string, event: BadExtractEvent, extra?: Record<string, unknown>): Promise<void> {
+    const text = badExtractMessage(event, langOf(langSource));
     await broadcastNotice(
       { allowedChatIds: [chatId], send: deps.send, notificationRepo: deps.repos.notificationRepo },
-      null, badExtractMessage(event, lang), { kind: 'capture-bad-extract' },
+      null, extra === undefined ? text : { record: text, send: [text], extra }, { kind: 'capture-bad-extract' },
     );
   }
+
+  // A row with no message id is sent exactly as before, with two arguments.
+  const sendTo = (chatId: string, text: string, extra: Record<string, unknown> | undefined): Promise<void> =>
+    extra === undefined ? deps.send(chatId, text) : deps.send(chatId, text, extra);
 
   function strategyLabel(strategy: CaptureStrategy, lang: Lang): string {
     return t(STRATEGY_LABEL_KEYS[strategy], lang);
   }
 
-  async function reply(chatId: string, event: CaptureEvent): Promise<void> {
+  async function reply(chatId: string, event: CaptureEvent, extra?: Record<string, unknown>): Promise<void> {
     const lang = langOf(langSource);
     switch (event.type) {
       case 'unknown-run':
-        await deps.send(chatId, t('unknown-run', lang, { id: event.id }));
+        await sendTo(chatId, t('unknown-run', lang, { id: event.id }), extra);
         return;
       case 'run-closed':
-        await deps.send(chatId, t('capture-run-closed', lang, { id: event.runId, ticker: event.ticker }));
+        await sendTo(chatId, t('capture-run-closed', lang, { id: event.runId, ticker: event.ticker }), extra);
         return;
       case 'vision-not-configured':
-        await deps.send(chatId, t('vision-not-configured', lang));
+        await sendTo(chatId, t('vision-not-configured', lang), extra);
         return;
       case 'bad-extract':
-        await tellBadExtract(chatId, event);
+        await tellBadExtract(chatId, event, extra);
         return;
       case 'not-checked':
-        await deps.send(chatId, t('capture-not-checked', lang));
+        await sendTo(chatId, t('capture-not-checked', lang), extra);
         return;
       case 'pin-nomatch':
-        await deps.send(chatId, t('capture-pin-nomatch', lang, { ticker: event.ticker, id: event.runId }));
+        await sendTo(chatId, t('capture-pin-nomatch', lang, { ticker: event.ticker, id: event.runId }), extra);
         return;
       case 'pin-skipped':
-        await deps.send(chatId, t('capture-pin-skipped', lang, { tickers: event.tickers.join(', '), id: event.runId }));
+        await sendTo(chatId, t('capture-pin-skipped', lang, { tickers: event.tickers.join(', '), id: event.runId }), extra);
         return;
       case 'no-run':
-        await deps.send(chatId, t('capture-no-run', lang, { ticker: event.ticker, strategy: strategyLabel(event.strategy, lang) }));
+        await sendTo(chatId, t('capture-no-run', lang, { ticker: event.ticker, strategy: strategyLabel(event.strategy, lang) }), extra);
         return;
       case 'ambiguous':
-        await deps.send(chatId, t('capture-ambiguous', lang, { ticker: event.ticker, strategy: strategyLabel(event.strategy, lang) }));
+        await sendTo(chatId, t('capture-ambiguous', lang, { ticker: event.ticker, strategy: strategyLabel(event.strategy, lang) }), extra);
         return;
       case 'outcome':
-        await sendOutcome(chatId, event.outcome);
+        await sendOutcome(chatId, event.outcome, extra);
         return;
       case 'vr-outcome':
-        await deps.send(chatId, vrCaptureMessage(event, lang));
+        await sendTo(chatId, vrCaptureMessage(event, lang), extra);
         return;
       case 'ib-outcome':
-        await deps.send(chatId, ibCaptureMessage(event, lang));
+        await sendTo(chatId, ibCaptureMessage(event, lang), extra);
         return;
       default: {
         const unhandled: never = event;
@@ -102,14 +107,14 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
     }
   }
 
-  async function sendOutcome(chatId: string, outcome: CaptureOutcome): Promise<void> {
+  async function sendOutcome(chatId: string, outcome: CaptureOutcome, extra?: Record<string, unknown>): Promise<void> {
     const lang = langOf(langSource);
     if (outcome === 'duplicate') {
-      await deps.send(chatId, t('duplicate-capture', lang));
+      await sendTo(chatId, t('duplicate-capture', lang), extra);
       return;
     }
     if (outcome === 'rejected') {
-      await tellBadExtract(chatId, { type: 'bad-extract', reason: 'empty', detail: 'no fills recognized' });
+      await tellBadExtract(chatId, { type: 'bad-extract', reason: 'empty', detail: 'no fills recognized' }, extra);
       return;
     }
     const pending = 'pending' in outcome ? outcome.pending : [];
@@ -118,9 +123,9 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
     // every send is tried and the failures are thrown once at the end, so the caller words the fallback.
     let failed = 0;
     let first: unknown;
-    const attempt = async (text: string, extra?: Record<string, unknown>): Promise<void> => {
+    const attempt = async (text: string, more?: Record<string, unknown>): Promise<void> => {
       try {
-        await deps.send(chatId, text, extra);
+        await deps.send(chatId, text, more === undefined && extra === undefined ? undefined : { ...extra, ...more });
       } catch (e) {
         if (failed++ === 0) first = e;
       }

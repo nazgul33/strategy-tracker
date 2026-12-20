@@ -21,7 +21,7 @@ describe('a Telegram photo pinned to an IB run', () => {
     expect(h.sent).toEqual([{
       chatId: '777',
       text: `IB run #${id} TQQQ: fills waiting: 1. Confirm on the run's Pending tab in the web app.\nOf those: 1 on a day with no orders.`,
-      extra: undefined,
+      extra: { reply_parameters: { message_id: 10, allow_sending_without_reply: true } },
     }])
     expect(h.ib.pending.map((p) => [p.runId, p.status])).toEqual([[id, 'pending']])
     expect(h.ib.fills).toEqual([])

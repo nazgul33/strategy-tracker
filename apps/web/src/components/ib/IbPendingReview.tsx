@@ -87,6 +87,7 @@ export function IbPendingReview({ runId, detail, refreshKey, disabled, onBusyCha
       flag === 'misfit' && detail.plan.blocked === 'split-books'
         ? t('ib.assumed.flag.misfitSplit')
         : assumedFlagText(t, flag as IbAssumedFlag, earlyAssumed.find((e) => e.date === day)),
+    closePending: (_runId, day) => detail.plan.notCountedYet === day,
     settles: (_runId, day) => warnDayOf(detail.warnDays, day)?.date ?? null,
     matchedOrder: (_runId, rowId) => rows?.find((r) => r.id === rowId)?.order ?? null,
     editOff: rows === null ? listNoteId : undefined,
@@ -135,7 +136,6 @@ export function IbPendingReview({ runId, detail, refreshKey, disabled, onBusyCha
       )}
       <PendingReview
         runs={[{ runId, groups: data.groups }]}
-        today={data.today}
         adapter={adapter}
         reread={read}
         reading={acted || disabled || failure !== null}

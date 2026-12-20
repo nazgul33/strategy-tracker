@@ -49,14 +49,14 @@ export function vrReviewRow(side: ViewSideWire, g: ViewGroupWire): VrReviewRow {
   };
 }
 
-/** What a mark cites, in the words of the old badge. The tag has no order price of the cited entry; an impossible price cites the row's own. */
+/** What a mark cites, in the words of the old badge. An impossible price cites the row's own order price. */
 function markText(t: Translate, side: ViewSideWire): string | null {
   const mark = side.tags.find((tag): tag is Extract<ViewTagWire, { t: 'mark' }> => tag.t === 'mark');
   if (mark === undefined) return null;
   const kind = mark.kind as NonNullable<VrPendingDto['dupOf']>['kind'];
   return vrDupText(t, {
     dupPrice: mark.price,
-    dupOf: { price: mark.price, kind, on: mark.on, shares: mark.shares, orderPrice: kind === 'impossible' ? side.orderPrice : null },
+    dupOf: { price: mark.price, kind, on: mark.on, shares: mark.shares, orderPrice: kind === 'impossible' ? side.orderPrice : (mark.orderPrice ?? null) },
   });
 }
 

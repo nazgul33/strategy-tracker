@@ -2,8 +2,8 @@
 // stored yet with its "Edit and book", an early take-profit, and the result of the last "Edit and book" with its Undo. Under them
 // the pending review (`IbPendingReview`): the run's assumed days and waiting screenshot fills, a group per day, ticked and written by "Confirm
 // checked". The panel reads the run detail it is given and asks the page to re-read it after a settle or a press; while one of the two parts
-// works, the other rests. A run the page reads again for a reason of its own (new settings, a pause) has the view read again too.
-import { useEffect, useRef, useState } from 'react';
+// works, the other rests. A run the page reads again for a reason of its own (new settings, a pause) comes with a raised `refreshKey`, and the view is read again too.
+import { useState } from 'react';
 
 import type { IbAssumedDayDto, IbRunDetailDto } from '../../api.ib.types';
 import { useT } from '../../i18n';
@@ -17,31 +17,19 @@ import { resentText, type IbResent } from './ibText';
 export interface IbPendingPanelProps {
   runId: number;
   detail: IbRunDetailDto;
+  /** Raised by the page with each read of the run it makes for a reason of its own (a status change, a cash change, saved settings): the view is read again. Optional, as MR's is. */
+  refreshKey?: number;
   onChanged: () => void;
 }
 
-export function IbPendingPanel({ runId, detail, onChanged: askPage }: IbPendingPanelProps) {
+export function IbPendingPanel({ runId, detail, refreshKey = 0, onChanged }: IbPendingPanelProps) {
   const t = useT();
   // The day being edited; `closePending`: it is the finished day whose close is not stored yet.
   const [editing, setEditing] = useState<{ day: IbAssumedDayDto; closePending: boolean } | null>(null);
   // What "Edit and book" said of the changed orders; null when it sent none.
   const [handResent, setHandResent] = useState<IbResent | null>(null);
-  // An "Edit and book" save changes the assumed days and what the waiting rows stand against, so the view is read again.
+  // An "Edit and book" save changes the assumed days and what the waiting rows stand against, so the view is read again; the page's `refreshKey` is added to it.
   const [viewKey, setViewKey] = useState(0);
-  // The next run the page hands down is one the panel expects: the read the page made as it opened the tab, or one the panel or its view
-  // asked for, each beside a read of the view. Any other run was read for a reason of the page's own, and the view is read again with it.
-  const expected = useRef(true);
-  const seenDetail = useRef(detail);
-  useEffect(() => {
-    if (seenDetail.current === detail) return;
-    seenDetail.current = detail;
-    if (expected.current) expected.current = false;
-    else setViewKey((k) => k + 1);
-  }, [detail]);
-  const onChanged = () => {
-    expected.current = true;
-    askPage();
-  };
   // A press, a row action or a read of the view is running: no Undo can start.
   const [viewBusy, setViewBusy] = useState(false);
   // The Undo of the newest settle runs: the same guard, both ways. `undone` is the answer of the last one (whether the orders went out).
@@ -133,7 +121,7 @@ export function IbPendingPanel({ runId, detail, onChanged: askPage }: IbPendingP
       <IbPendingReview
         runId={runId}
         detail={detail}
-        refreshKey={viewKey}
+        refreshKey={viewKey + refreshKey}
         disabled={undoing}
         onBusyChange={setViewBusy}
         onAction={clearUndo}

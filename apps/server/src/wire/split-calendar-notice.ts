@@ -4,6 +4,7 @@ import type { Lang } from '@st/telegram/i18n'
 import { runList } from '@st/telegram/splits'
 import { normTicker } from '../db/repos-bars'
 import { simBarTickers } from '../domain/bar-tickers'
+import { tradingDayOf } from '../domain/run-split-hold'
 import { SPLIT_HOLD_FROM } from '../domain/run-split-types'
 import { isGone, isOpen } from '../domain/split-calendar'
 import type { SplitCalendarRow } from '../domain/repo-types'
@@ -71,11 +72,12 @@ function goneText(row: SplitCalendarRow, sent: SentByTicker, lang: Lang): string
   return runs !== undefined && runs.length > 0 ? `${text} ${t('calendar-gone-sent', lang, { list: runList([...runs]) })}` : text
 }
 
-// The mean reversion and VR runs an entry will hold on its day (a readable ratio or not): the ones created before it, when `splitHoldFrom` is stored and not after the day.
+// The mean reversion and VR runs an entry will hold on its trading day (a readable ratio or not): the ones created before it, when `splitHoldFrom` is stored and not after the day.
 function heldText(row: SplitCalendarRow, runs: Runs | null, holdFrom: string | null, lang: Lang): string {
-  if (runs === null || holdFrom === null || holdFrom > row.effectiveOn) return ''
-  const held = (runs.holdable.get(normTicker(row.ticker)) ?? []).filter((r) => r.created < row.effectiveOn)
-  return held.length === 0 ? '' : t('calendar-held', lang, { date: row.effectiveOn, list: runList(held) })
+  const day = tradingDayOf(row.effectiveOn)
+  if (runs === null || holdFrom === null || holdFrom > day) return ''
+  const held = (runs.holdable.get(normTicker(row.ticker)) ?? []).filter((r) => r.created < day)
+  return held.length === 0 ? '' : t('calendar-held', lang, { date: day, list: runList(held) })
 }
 
 function upcomingText(row: SplitCalendarRow, runs: Runs | null, holdFrom: string | null, lang: Lang): string {

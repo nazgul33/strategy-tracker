@@ -229,7 +229,7 @@ describe('renderIbWaiting', () => {
     const out = renderIbWaiting({ ...v, assumedSplits: [split] }, 'en').join('\n').split('\n')
     expect(out.slice(0, 4)).toEqual([
       SKIP,
-      'The provider reports a 2-for-1 split on 2026-12-03. Assumed until you answer: 20 shares at $50.00, was 10 at $100.00.',
+      'The provider reports a 2-for-1 split on 2026-12-03. Assumed until you answer: 20 sh at $50.00, was 10 at $100.00.',
       'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
       '2026-12-07: the fills are not booked. Assumed from the close $31.02:',
     ])

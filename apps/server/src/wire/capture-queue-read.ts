@@ -1,24 +1,27 @@
 import { langOf, t } from '@st/telegram/i18n';
 import type { LangSource } from '@st/telegram/i18n';
 
-import type { CaptureChoiceRepo } from '../domain/capture-choice';
+import type { CaptureChoiceRepo, CaptureChoiceRow } from '../domain/capture-choice';
 import type { CaptureInflight } from './capture-inflight';
 import type { Lane } from './capture-lane';
 import type { CaptureEvent, CaptureStrategy, RouteCapture, RouteCaptureRequest } from './capture-route';
-import { brief, storedRows } from './capture-queue-parts';
+import { brief, replyTo, storedRows } from './capture-queue-parts';
 import { STRATEGY_LABEL_KEYS } from './strategy-labels';
 
 export const TYPING_EVERY_MS = 4000;
 
 export type Target = { strategy: CaptureStrategy } | { pinnedRunId: number };
-export type Arrived = { masked: boolean | null; imageHash: string | null };
+export type Arrived = { masked: boolean | null; imageHash: string | null; messageId: number | null };
+
+export const arrivedOf = (row: Pick<CaptureChoiceRow, 'masked' | 'imageHash' | 'messageId'>): Arrived =>
+  ({ masked: row.masked ?? null, imageHash: row.imageHash ?? null, messageId: row.messageId });
 
 export interface ReadDeps {
   repo: CaptureChoiceRepo;
   lang: LangSource;
   route: RouteCapture;
-  reply(chatId: string, event: CaptureEvent): Promise<void>;
-  safeSend(chatId: string, text: string): Promise<void>;
+  reply(chatId: string, event: CaptureEvent, extra?: Record<string, unknown>): Promise<void>;
+  safeSend(chatId: string, text: string, extra?: Record<string, unknown>): Promise<void>;
   lane: Lane;
   /** A read counts in it from its claim (the queueing) to the end of its take-in, so the morning wait sees a read that waits in the lane. */
   inflight?: CaptureInflight;
@@ -35,7 +38,7 @@ const everyWithTimer = (fn: () => void, ms: number): (() => void) => {
 
 // The reads of the claimed rows: each is queued on the chat's lane and runs there, one at a time.
 export function makeReader(deps: ReadDeps): {
-  /** `arrived`: the parked row's notes from its arrival: whether a band was applied (`null`: parked unchecked) and the hash of the photo as it arrived (`null`: not kept). */
+  /** `arrived`: the parked row's notes from its arrival: whether a band was applied (`null`: parked unchecked) and the hash of the photo as it arrived (`null`: not kept), and the photo's message id (`null`: not known), which the replies are threaded to. */
   read(chatId: string, id: number, target: Target, image: { base64: string; mime: string }, receivedOn: string, arrived: Arrived): Promise<void>;
   whileTyping(chatId: string, fn: () => Promise<void>): Promise<void>;
 } {
@@ -77,6 +80,7 @@ export function makeReader(deps: ReadDeps): {
       ? ['[capture] replying to the strategy answer failed:', '[capture] answering the strategy question failed:']
       : ['[capture] replying for a pinned screenshot failed:', '[capture] taking in a pinned screenshot failed:'];
     const notes = { ...(arrived.masked === null ? {} : { arrivedMasked: arrived.masked }), ...(arrived.imageHash === null ? {} : { imageHash: arrived.imageHash }) };
+    const thread = replyTo(arrived.messageId);
     const request: RouteCaptureRequest = 'strategy' in target
       ? { image, pinnedRunId: null, strategy: target.strategy, receivedOn, onVision, ...notes }
       : { image, pinnedRunId: target.pinnedRunId, receivedOn, onVision, ...notes };
@@ -87,7 +91,7 @@ export function makeReader(deps: ReadDeps): {
         await deps.route(request, async (event) => {
           stored ||= storedRows(event);
           try {
-            await deps.reply(chatId, event);
+            await deps.reply(chatId, event, thread);
           } catch (e) {
             replyFailed = true;
             console.error(replyLog, { id, ...target }, brief(e));
@@ -95,10 +99,10 @@ export function makeReader(deps: ReadDeps): {
         });
       } catch (e) {
         console.error(takeInLog, { id, ...target }, brief(e));
-        await deps.safeSend(chatId, t('capture-choice-failed', lang, { strategy: label }));
+        await deps.safeSend(chatId, t('capture-choice-failed', lang, { strategy: label }), thread);
         return;
       }
-      if (replyFailed) await deps.safeSend(chatId, t(stored ? 'capture-choice-reply-failed' : 'capture-choice-reply-failed-none', lang, { strategy: label }));
+      if (replyFailed) await deps.safeSend(chatId, t(stored ? 'capture-choice-reply-failed' : 'capture-choice-reply-failed-none', lang, { strategy: label }), thread);
     } finally {
       // The row keeps its screenshot until here: a server that stops mid take-in leaves it for the boot to ask about again.
       await finish(id);

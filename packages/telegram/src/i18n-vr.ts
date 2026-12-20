@@ -59,7 +59,7 @@ export const VR_CATALOG: Record<string, MsgEntry> = {
     ko: '{name}  {ticker} — VR: 텔레그램으로 보낸 스크린샷이 아직 전략 선택을 기다리고 있어 오늘 아침 사이클 진행을 보류했으며, 이미 낸 주문은 그대로 유효합니다. 텔레그램에서 전략을 선택하세요(스크린샷은 보낸 지 24시간 뒤 만료됩니다). 기다리는 스크린샷이 없으면 이후 아침 실행에서 이어서 진행합니다. 대기 항목이 모두 없어지면 웹 앱에서 \'아침 파이프라인 실행\'을 눌러 오늘 바로 이어서 진행할 수 있습니다.',
   },
   'vr-cycle-held-queued': {
-    en: '{name}  {ticker} — A screenshot for this run is queued and being read; the cycle step waits until it is in.',
-    ko: '{name}  {ticker} — 이 런의 스크린샷이 대기열에 있고 읽는 중입니다. 반영될 때까지 사이클 진행을 기다립니다.',
+    en: '{name}  {ticker} — VR: a screenshot for this run is queued and being read, so this morning\'s cycle step is held; orders already placed still stand. A later morning run continues once it is in. Once nothing waits, \'Run morning pipeline\' in the web app continues today.',
+    ko: '{name}  {ticker} — VR: 이 런의 스크린샷이 대기열에 있고 읽는 중이라 오늘 아침 사이클 진행을 보류했으며, 이미 낸 주문은 그대로 유효합니다. 반영되면 이후 아침 실행에서 이어서 진행합니다. 대기 항목이 모두 없어지면 웹 앱에서 \'아침 파이프라인 실행\'을 눌러 오늘 바로 이어서 진행할 수 있습니다.',
   },
 }

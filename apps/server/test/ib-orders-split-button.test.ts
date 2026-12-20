@@ -38,7 +38,7 @@ describe('a split notice that never reaches Telegram', () => {
     expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
     expect(s.sent).toHaveLength(1)
     const lines = s.sent[0]!.split('\n')
-    expect(lines[1]).toBe('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 20 shares at $50.00, was 10 at $100.00.')
+    expect(lines[1]).toBe('The provider reports a 2-for-1 split on 2026-12-08. Assumed until you answer: 20 sh at $50.00, was 10 at $100.00.')
     expect(lines[2]).toBe('Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.')
     expect(s.sentExtras).toEqual([{ reply_markup: buildIbOrdersKeyboard(s.runId, [{ effectiveOn: IB_TODAY, label: 'Split as assumed' }], null) }])
     expect(JSON.stringify(s.sentExtras[0])).toContain(`ib:s:${s.runId}:${IB_TODAY}`)

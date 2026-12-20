@@ -42,13 +42,17 @@ export function cycleEndDayText(t: Translate, day: IbCycleEndBookDto): string {
   return t('ib.cycleEnd.bookDay', { date, fills });
 }
 
+/** One line per day that blocks a cycle end; a reason this version does not know is the date alone. */
+export function cycleEndBlockedLines(t: Translate, days: readonly { date: string; why: string }[]): string[] {
+  const keys: Record<string, string> = WHY_KEY;
+  return days.map((d) => (Object.hasOwn(keys, d.why) ? t(keys[d.why]!, { date: isoDate(d.date) }) : isoDate(d.date)));
+}
+
 /** For an ApiError 'ib-cycle-end-blocked': the refusal's own line, then one line per day that cannot be booked yet. Null for any other error. */
 export function cycleEndBlockedText(err: unknown, t: Translate): string | null {
   if (!(err instanceof ApiError) || err.code !== 'ib-cycle-end-blocked') return null;
   const days = Array.isArray(err.body.days) ? (err.body.days as IbCycleEndBlockedDto['days']) : [];
-  // A reason this version does not know is shown as the date alone.
-  const lines = days.map((d) => (Object.hasOwn(WHY_KEY, d.why) ? t(WHY_KEY[d.why], { date: isoDate(d.date) }) : isoDate(d.date)));
-  return [t('ibErr.ib-cycle-end-blocked'), ...lines].join('\n');
+  return [t('ibErr.ib-cycle-end-blocked'), ...cycleEndBlockedLines(t, days)].join('\n');
 }
 
 /** For an ApiError 'ib-rebook-ends-next-cycle': the refusal's text with the morning the next cycle would end on. Null for any other error. */

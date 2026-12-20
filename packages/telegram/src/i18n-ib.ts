@@ -28,11 +28,11 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     ko: '오늘의 익절({shares}주 @ {price})은 이미 체결된 것으로 가정했습니다: {time}(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 ({session}). 그 주문이 체결되지 않은 경우에만 아래 익절 주문을 내세요.',
   },
   'ib-orders-early-booked-part': {
-    en: 'Today\'s take-profit already has booked take-profit fills for {shares} shares. Place the take-profit below only for the {left} shares that order did not sell.',
+    en: 'Today\'s take-profit already has booked take-profit fills for {shares} sh. Place the take-profit below only for the {left} sh that order did not sell.',
     ko: '오늘의 익절은 이미 {shares}주가 체결로 기록되어 있습니다. 아래 익절 주문은 그 주문이 팔지 못한 {left}주에 대해서만 내세요.',
   },
   'ib-orders-early-booked-all': {
-    en: 'Today\'s take-profit already has booked take-profit fills for {shares} shares, all the shares that order was for. Do not place the take-profit below.',
+    en: 'Today\'s take-profit already has booked take-profit fills for {shares} sh, all the shares that order was for. Do not place the take-profit below.',
     ko: '오늘의 익절은 이미 {shares}주가 체결로 기록되어 그 주문의 수량을 모두 팔았습니다. 아래 익절 주문은 내지 마세요.',
   },
   'ib-orders-early-booked': {
@@ -124,7 +124,7 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
   'ib-expected-ratio': { en: '{num}-for-{den}', ko: '{num}대 {den}' },
   'ib-expected-ratio-unread': { en: 'a split ("{text}")', ko: '"{text}"' },
   'ib-assumed-split': {
-    en: 'The provider reports a {num}-for-{den} split on {date}. Assumed until you answer: {shares} shares at {avg}, was {sharesBefore} at {avgBefore}.',
+    en: 'The provider reports a {num}-for-{den} split on {date}. Assumed until you answer: {shares} sh at {avg}, was {sharesBefore} at {avgBefore}.',
     ko: '가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다: {shares}주, 평단가 {avg} (이전 {sharesBefore}주, {avgBefore}).',
   },
   'ib-assumed-split-flat': {
@@ -132,7 +132,7 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     ko: '가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 수량이 없습니다.',
   },
   'ib-assumed-split-owner': {
-    en: 'A {num}-for-{den} split on {date} was entered by hand. Assumed until you answer: {shares} shares at {avg}, was {sharesBefore} at {avgBefore}.',
+    en: 'A {num}-for-{den} split on {date} was entered by hand. Assumed until you answer: {shares} sh at {avg}, was {sharesBefore} at {avgBefore}.',
     ko: '{date}의 {num}대 {den} 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다: {shares}주, 평단가 {avg} (이전 {sharesBefore}주, {avgBefore}).',
   },
   'ib-assumed-split-owner-flat': {
@@ -140,11 +140,11 @@ export const IB_CATALOG: Record<string, MsgEntry> = {
     ko: '{date}의 {num}대 {den} 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다. 보유 수량이 없습니다.',
   },
   'ib-assumed-split-emptied': {
-    en: 'The provider reports a {num}-for-{den} split on {date}. Assumed until you answer: it rounds the run\'s {sharesBefore} shares down to none. If your broker paid cash for them, answer with "fix shares and price" and the cash received.',
+    en: 'The provider reports a {num}-for-{den} split on {date}. Assumed until you answer: it rounds the run\'s {sharesBefore} sh down to none. If your broker paid cash for them, answer with "fix shares and price" and the cash received.',
     ko: '가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 답하기 전까지 분할이 있었다고 가정합니다: 보유 {sharesBefore}주가 내림되어 0주가 됩니다. 증권사가 현금으로 지급했다면 "수량과 가격 수정"으로 받은 현금과 함께 답하세요.',
   },
   'ib-assumed-split-owner-emptied': {
-    en: 'A {num}-for-{den} split on {date} was entered by hand. Assumed until you answer: it rounds the run\'s {sharesBefore} shares down to none. If your broker paid cash for them, answer with "fix shares and price" and the cash received.',
+    en: 'A {num}-for-{den} split on {date} was entered by hand. Assumed until you answer: it rounds the run\'s {sharesBefore} sh down to none. If your broker paid cash for them, answer with "fix shares and price" and the cash received.',
     ko: '{date}의 {num}대 {den} 분할이 직접 입력되었습니다. 답하기 전까지 분할이 있었다고 가정합니다: 보유 {sharesBefore}주가 내림되어 0주가 됩니다. 증권사가 현금으로 지급했다면 "수량과 가격 수정"으로 받은 현금과 함께 답하세요.',
   },
   'ib-assumed-split-how': {

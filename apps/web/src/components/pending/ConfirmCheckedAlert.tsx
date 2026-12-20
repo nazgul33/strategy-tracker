@@ -1,6 +1,7 @@
-// The popup of a press that did not write everything (spec decision 18): per run the words of a request that failed, or each day that is not
-// done, with its status and reason as the result says them, the line a refused day failed on, and why a stale or not-run day was left. The
-// days that were written are only counted, and a question the owner cancelled is not in it. It shows the press as it ended (`PressAlert`).
+// The popup of a press that did not write everything (spec decision 18): per run each day that is not done, with its status and reason as the
+// result says them, the line a refused day failed on, and why a stale or not-run day was left, and, under them, the words of a request that
+// failed. The days that were written are only counted, and a question the owner cancelled is not in it. It shows the press as it ended
+// (`PressAlert`).
 // One button, "OK"; Escape closes it too. The result and the line alerts stay behind it.
 import { useId } from 'react';
 import { useT } from '../../i18n';
@@ -36,17 +37,13 @@ export function ConfirmCheckedAlert({ alert: { runs, done, lines }, errorText, r
                   {name}
                 </h4>
               )}
-              {failure !== null ? (
-                <p data-testid={`confirmCheckedAlertRunError-${runId}`} className="whitespace-pre-line text-destructive">
-                  {failure}
-                </p>
-              ) : (
+              {days.length > 0 && (
                 <ul className="space-y-1.5 tabular-nums">
                   {days.map((day) => {
                     const why = dayWhy(t, day, lines.get(alertLineKey(runId, day.day)) ?? null, run);
                     return (
                       <li key={day.day} data-testid={`confirmCheckedAlertDay-${runId}-${day.day}`} data-status={day.status}>
-                        <p className={DAY_STATUS[day.status].className}>
+                        <p className={`whitespace-pre-line ${DAY_STATUS[day.status].className}`}>
                           <b className="font-semibold">{day.day}</b>: {dayText(t, errorText, day)}
                         </p>
                         {why !== null && (
@@ -58,6 +55,11 @@ export function ConfirmCheckedAlert({ alert: { runs, done, lines }, errorText, r
                     );
                   })}
                 </ul>
+              )}
+              {failure !== null && (
+                <p data-testid={`confirmCheckedAlertRunError-${runId}`} className="whitespace-pre-line text-destructive">
+                  {failure}
+                </p>
               )}
             </section>
           );

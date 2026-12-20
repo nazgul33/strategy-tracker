@@ -57,8 +57,8 @@ export const MR_OTHER: ViewGroupWire = groupWire(BUYS, 14, {
   lines: [lineWire('new', row('L51', '50.00', 5, { captureId: 11, hasImage: false, pick: mrPick({ empty: [0] }) }), null)],
 });
 
-export const run12 = { runId: 12, name: 'Semis', ticker: 'SOXL', status: 'active', groups: [MR_BUYS, MR_SELLS] };
-export const run14 = { runId: 14, name: 'Triple Q', ticker: 'TQQQ', status: 'active', groups: [MR_OTHER] };
+export const run12 = { runId: 12, name: 'Semis', ticker: 'SOXL', status: 'active', costPpm: 700, held: { buckets: 2, total: 5, shares: 20 }, groups: [MR_BUYS, MR_SELLS] };
+export const run14 = { runId: 14, name: 'Triple Q', ticker: 'TQQQ', status: 'active', costPpm: 0, held: null, groups: [MR_OTHER] };
 export const mrViewOf = (...runs: MrViewAnswerWire['runs']): MrViewAnswerWire => ({ today: '2026-12-10', runs });
 
 export const DONE: PressResultWire = { days: [], ask: null };
@@ -71,6 +71,7 @@ const viewRoute = (url: string, body: MrViewAnswerWire) => ({
 /** The view of one run (`?runId=12`), as a run's tab asks for it, and of every run, as the MR Pending page does. */
 export const tabView = viewRoute('/api/pending/view?runId=12', mrViewOf(run12));
 export const pageView = viewRoute('/api/pending/view', mrViewOf(run12, run14));
+// The page no longer reads the runs: the tests assert 0 reads.
 export const runsList = {
   url: '/api/runs', status: 200, gets: 0,
   get json(): unknown { this.gets += 1; return [{ id: 12, costPpm: 700 }, { id: 14, costPpm: 0 }]; },

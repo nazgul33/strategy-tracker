@@ -128,7 +128,7 @@ describe('the press at the end of a cycle', () => {
     const before = await t.snapshot()
     const res = await p.pressAll({ day: A_DAY, acceptCycleEnd: true })
     expect(res.ask).toBeNull()
-    expect(res.days.find((d) => d.day === A_DAY)).toMatchObject({ status: 'refused', error: 'ib-cycle-end-blocked', refused: [{ key: L(sell), error: 'ib-cycle-end-blocked' }] })
+    expect(res.days.find((d) => d.day === A_DAY)).toMatchObject({ status: 'refused', error: 'ib-cycle-end-blocked', refused: [{ key: L(sell), error: 'ib-cycle-end-blocked', days: [{ date: FRI, why: 'flagged', flag: 'no-close' }] }] })
     expect(await t.snapshot()).toEqual(before)
 
     await settleByHand(t.run, FRI, { fills: [] }, t.deps)

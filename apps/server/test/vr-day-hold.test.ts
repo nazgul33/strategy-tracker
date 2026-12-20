@@ -333,7 +333,9 @@ describe('VR morning job: waiting fills hold the cycle', () => {
   })
 })
 
-const HELD_QUEUED = 'Q  TQQQ — A screenshot for this run is queued and being read; the cycle step waits until it is in.'
+const HELD_QUEUED =
+  'Q  TQQQ — VR: a screenshot for this run is queued and being read, so this morning\'s cycle step is held; orders already placed still stand. '
+  + 'A later morning run continues once it is in. Once nothing waits, \'Run morning pipeline\' in the web app continues today.'
 
 describe('VR morning job: what holds a run, and the reminder about a parked question', () => {
   test('a photo pinned to another run does not hold', async () => {
@@ -362,6 +364,7 @@ describe('VR morning job: what holds a run, and the reminder about a parked ques
     expect(sent[0]).toBe(text + dueLineKo())
     expect(text).toContain('TQQQ')
     expect(text).not.toContain('{')
+    expect(text).toContain('아침 파이프라인 실행')
   })
 
   test('waiting fills win over a queued photo: the waiting-fills wording', async () => {

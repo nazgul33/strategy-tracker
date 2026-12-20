@@ -59,7 +59,7 @@ describe('after a corrected ratio the changed orders are sent again', () => {
       expect(s.sent).toHaveLength(3)
       expect(s.sent[2]).toContain(`Infinite Buying orders for ${IB_TODAY}`)
       expect(s.sent[2]).toContain(REPLACE)
-      expect(s.sent[2]).toContain('Assumed until you answer: 30 shares')
+      expect(s.sent[2]).toContain('Assumed until you answer: 30 sh')
       expect(resends()).toHaveLength(2)
       expect(s.sentExtras[2]).toMatchObject({ reply_markup: { inline_keyboard: [[{ callback_data: `ib:s:${s.runId}:${IB_TODAY}` }]] } })
 

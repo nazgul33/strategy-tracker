@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { IbAssumedDayDto, IbAssumedRowDto, IbLastSettleDto } from '../../api.ib.types';
 import en from '../../i18n/en.json';
 import { IB_CYCLE, IB_RUN, ibPlan } from '../../testing/ib';
+import { CYCLE_END_BLOCKED_BODY, CYCLE_END_BLOCKED_TEXT } from '../../testing/ibCycleEnd';
 import { IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET, IB_ROW_UNCERTAIN, ibAssumedDetail } from '../../testing/ibAssumed';
 import { ibEarly } from '../../testing/ibEarly';
 import { IB_PENDING_BY_LABEL, IB_PENDING_CLOSED, IB_PENDING_EDITED, IB_PENDING_FUTURE, IB_PENDING_MARKED, IB_PENDING_UNDATED, setIbTab } from '../../testing/ibPending';
@@ -63,6 +64,7 @@ describe('the IB Pending tab on the two-sided view', () => {
     expect(document.querySelectorAll(`[data-testid="ibEditAndBook-${D09}"]`)).toHaveLength(1);
     expect(ids(/^ibReviewGroup-/)).toEqual([`ibReviewGroup-5-${D07}`, `ibReviewGroup-5-${D09}`]);
     expect(text(`ibReviewDay-5-${D09}`)).toBe('close not stored yet');
+    expect(query(`ibReviewNoClose-5-${D09}`)).toBeNull();
     // Neither order of that day has a fill price the close gave it: no button ticks them.
     expect(box(D09, 'A0').checked).toBe(false);
     expect(box(D09, 'A1').checked).toBe(false);
@@ -76,6 +78,16 @@ describe('the IB Pending tab on the two-sided view', () => {
     await h.submit();
     expect(ids(/^(ibAssumedResult|ibSettleUndoLine|ibReview)$/)).toEqual(['ibAssumedResult', 'ibSettleUndoLine', 'ibReview']);
     expect(text('ibAssumedResult')).toContain('The orders changed and were sent to Telegram.');
+  });
+
+  it('a day with rows whose close is not stored yet says that booking a row settles it now', async () => {
+    const detail = ibAssumedDetail([IB_DAY_FILLED], { plan: ibPlan({ date: '2026-12-10', assumedDays: [IB_DAY_FILLED], notCountedYet: D09, closePendingDay: DAY_PENDING }) });
+    await mount(detail, [MAIN, { ...MAIN, id: 62, filledOn: D09 }], { notCountedYet: D09 });
+    const note = query(`ibReviewNoClose-5-${D09}`)!;
+    expect(note.textContent).toBe('No close stored yet: booking a row other than a take-profit settles this day now, and its other orders count as not filled');
+    expect(note.className).toContain('text-warning');
+    // A day with rows whose close is stored says nothing of it.
+    expect(query(`ibReviewNoClose-5-${MAIN.filledOn}`)).toBeNull();
   });
 
   it("an assumed group's head shows close, high and the flag text, and Edit and book opens IbAssumedDialog", async () => {
@@ -172,6 +184,19 @@ describe('the IB Pending tab on the two-sided view', () => {
     expect(query('confirmCheckedAlert')).toBeNull();
     expect(query(`ibReviewError-${D09}#N`)!.textContent).toBe('Settle 2026-12-08 first: assumed days are settled oldest first.');
     expect(text(`confirmCheckedDay-5-${D09}`)).toBe('2026-12-09: Refused · Settle 2026-12-08 first: assumed days are settled oldest first.');
+  });
+
+  it('a blocked cycle end lists its days once, on the line it failed on, in the result and in the popup', async () => {
+    await mount(ibAssumedDetail([IB_DAY_NO_CLOSE, DAY_NOTHING]));
+    const refused = [{ key: 'N', error: 'ib-cycle-end-blocked', days: CYCLE_END_BLOCKED_BODY.days }];
+    tab.tab.press.answers = [{ days: [dayResult(D09, [D09], 'refused', { error: 'ib-cycle-end-blocked', refused })], ask: null }];
+    await confirmChecked();
+    expect(query(`confirmCheckedAlertDay-5-${D09}`)!.querySelector('p')!.textContent).toBe(`2026-12-09: Refused · ${CYCLE_END_BLOCKED_TEXT}`);
+    expect(query(`confirmCheckedAlertDay-5-${D09}`)!.querySelector('p')!.className).toContain('whitespace-pre-line');
+    await click(query('confirmCheckedAlertOk')!);
+    expect(text(`confirmCheckedDay-5-${D09}`)).toBe(`2026-12-09: Refused · ${CYCLE_END_BLOCKED_TEXT}`);
+    expect(query(`confirmCheckedDay-5-${D09}`)!.className).toContain('whitespace-pre-line');
+    expect(query(`ibReviewError-${D09}#N`)!.textContent).toBe(CYCLE_END_BLOCKED_TEXT);
   });
 
   it('Edit opens IbPendingRowDialog; Reject keeps the keep question', async () => {

@@ -32,15 +32,15 @@ test('a top-level string detail is picked; a non-string detail keeps the body te
   const validation = '{"detail":[{"loc":["body","model"],"msg":"field required"}]}'
   expect(await detailOf(failWith(422, validation))).toEqual(['http', `http 422: ${validation}`])
 })
-test('trailing ? and ! are stripped too', async () => {
-  expect(await detailOf(failWith(404, 'Did you mean qwen?'))).toEqual(['http', 'http 404: Did you mean qwen'])
-  expect(await detailOf(failWith(404, 'No!?.'))).toEqual(['http', 'http 404: No'])
-  expect(await detailOf(failWith(404, '?!.'))).toEqual(['http', 'http 404'])
+test('trailing ? and ! are kept', async () => {
+  expect(await detailOf(failWith(404, 'Did you mean qwen?'))).toEqual(['http', 'http 404: Did you mean qwen?'])
+  expect(await detailOf(failWith(404, 'No!?.'))).toEqual(['http', 'http 404: No!?.'])
+  expect(await detailOf(failWith(404, '?!.'))).toEqual(['http', 'http 404: ?!.'])
 })
-test('trailing periods are trimmed; a message of only periods leaves http <status>', async () => {
-  expect(await detailOf(failWith(404, 'Model not found.'))).toEqual(['http', 'http 404: Model not found'])
-  expect(await detailOf(failWith(404, '{"error":{"message":"Model not found. "}}'))).toEqual(['http', 'http 404: Model not found'])
-  expect(await detailOf(failWith(404, '...'))).toEqual(['http', 'http 404'])
+test('a trailing period is kept, white space after it is not', async () => {
+  expect(await detailOf(failWith(404, 'Model not found.'))).toEqual(['http', 'http 404: Model not found.'])
+  expect(await detailOf(failWith(404, '{"error":{"message":"Model not found. "}}'))).toEqual(['http', 'http 404: Model not found.'])
+  expect(await detailOf(failWith(404, '...'))).toEqual(['http', 'http 404: ...'])
 })
 test('an HTML error page collapses to one line', async () => {
   expect(await detailOf(failWith(502, '<html>\n  <body>\n\t<h1>502 Bad Gateway</h1>\n  </body>\n</html>\n')))
@@ -59,12 +59,12 @@ test('cap: 200 code points kept whole, 201 cut to 199 plus an ellipsis', async (
   const spaced = Array(67).fill('ab').join('\n\n')
   expect(await detailOf(failWith(400, spaced))).toEqual(['http', `http 400: ${Array(67).fill('ab').join(' ')}`])
 })
-test('a long run of periods that is not at the end is handled in linear time', async () => {
+test('a long run of periods followed by text is capped in linear time', async () => {
   const started = performance.now()
   expect(await detailOf(failWith(500, '.'.repeat(200_000) + 'x'))).toEqual(['http', `http 500: ${'.'.repeat(199)}…`])
   expect(performance.now() - started).toBeLessThan(1000)
 })
-test('a long run of question marks that is not at the end is handled in linear time', async () => {
+test('a long run of question marks followed by text is capped in linear time', async () => {
   const started = performance.now()
   expect(await detailOf(failWith(500, '?'.repeat(200_000) + 'x'))).toEqual(['http', `http 500: ${'?'.repeat(199)}…`])
   expect(performance.now() - started).toBeLessThan(1000)
@@ -79,26 +79,27 @@ test('a network failure keeps the thrown message', async () => {
   const down = (async () => { throw new Error('connect ECONNREFUSED 127.0.0.1:1234') }) as unknown as typeof fetch
   expect(await detailOf(down)).toEqual(['http', 'connect ECONNREFUSED 127.0.0.1:1234'])
   const hangUp = (async () => { throw new Error('socket hang up.') }) as unknown as typeof fetch
-  expect(await detailOf(hangUp)).toEqual(['http', 'socket hang up'])
+  expect(await detailOf(hangUp)).toEqual(['http', 'socket hang up.'])
 })
 const throwing = (message: string) => (async () => { throw new Error(message) }) as unknown as typeof fetch
-test('a refused connection reads as one sentence without trailing punctuation', async () => {
+test('a refused connection reads as the runtime wrote it', async () => {
   // Bun 1.4.5's own message for fetch('http://127.0.0.1:9/') on a closed port
   expect(await detailOf(throwing('ECONNREFUSED: Unable to connect. Is the computer able to access the url?')))
-    .toEqual(['http', 'ECONNREFUSED: Unable to connect. Is the computer able to access the url'])
+    .toEqual(['http', 'ECONNREFUSED: Unable to connect. Is the computer able to access the url?'])
 })
 test('a thrown message is collapsed and capped like a body', async () => {
   expect(await detailOf(throwing('a\n\n  b'))).toEqual(['http', 'a b'])
   expect(await detailOf(throwing('a'.repeat(201)))).toEqual(['http', `${'a'.repeat(199)}…`])
 })
-test('a thrown message of only punctuation reads as network error', async () => {
-  expect(await detailOf(throwing('...'))).toEqual(['http', 'network error'])
+test('a thrown message of only white space reads as network error; punctuation alone is kept', async () => {
+  expect(await detailOf(throwing(' \n '))).toEqual(['http', 'network error'])
+  expect(await detailOf(throwing('...'))).toEqual(['http', '...'])
 })
 const KEY = 'sk-LEAKCHECK-7f3a9c2e'
 test('the whole key and 8+ character runs of it are masked; masked forms and short runs are kept', async () => {
   const cfg = { ...CFG, apiKey: KEY }
   const masked = JSON.stringify({ error: { message: 'Incorrect API key provided: sk-LEA*********9c2e. You can find your API key at https://x.' } })
-  expect(await detailOf(failWith(401, masked), cfg)).toEqual(['http', 'http 401: Incorrect API key provided: sk-LEA*********9c2e. You can find your API key at https://x'])
+  expect(await detailOf(failWith(401, masked), cfg)).toEqual(['http', 'http 401: Incorrect API key provided: sk-LEA*********9c2e. You can find your API key at https://x.'])
   expect(await detailOf(failWith(401, `bad key ${KEY}`), cfg)).toEqual(['http', 'http 401: bad key sk-L....9c2e'])
   expect(await detailOf(failWith(401, 'key ending CHECK-7f3a9c2e rejected'), cfg)).toEqual(['http', 'http 401: key ending ....9c2e rejected'])
   expect(await detailOf(failWith(401, 'key ending 7f3a9c2 rejected'), cfg)).toEqual(['http', 'http 401: key ending 7f3a9c2 rejected'])
@@ -112,11 +113,11 @@ test('ordinary words sharing short runs with the key are kept; keys of 8 charact
     .toEqual(['http', 'http 401: token abcde refused, abcd ok'])
   expect(await detailOf(failWith(401, 'kick back k'), { ...CFG, apiKey: 'k' })).toEqual(['http', 'http 401: kick back k'])
 })
-test('a mask at the end of the message loses its dots to the punctuation strip', async () => {
+test('a mask at the end of the message keeps its dots', async () => {
   const cfg = { ...CFG, apiKey: KEY }
-  expect(await detailOf(failWith(401, 'unknown key sk-LEAKCHECK'), cfg)).toEqual(['http', 'http 401: unknown key sk-L'])
-  expect(await detailOf(failWith(401, 'AKCHECK-7f'), cfg)).toEqual(['http', 'http 401'])
-  expect(await detailOf(throwing('AKCHECK-7f'), cfg)).toEqual(['http', 'network error'])
+  expect(await detailOf(failWith(401, 'unknown key sk-LEAKCHECK'), cfg)).toEqual(['http', 'http 401: unknown key sk-L....'])
+  expect(await detailOf(failWith(401, 'AKCHECK-7f'), cfg)).toEqual(['http', 'http 401: ....'])
+  expect(await detailOf(throwing('AKCHECK-7f'), cfg)).toEqual(['http', '....'])
 })
 test('the key is masked before the cap', async () => {
   expect(await detailOf(failWith(401, `${'a'.repeat(180)} ${KEY}`), { ...CFG, apiKey: KEY }))
@@ -134,6 +135,6 @@ test('masking a long repetition of a key prefix is linear', async () => {
 })
 test('masking with a key whose windows repeat is linear', async () => {
   const started = performance.now()
-  expect(await detailOf(failWith(401, 'ab'.repeat(250_000)), { ...CFG, apiKey: 'ab'.repeat(32) })).toEqual(['http', 'http 401'])
+  expect(await detailOf(failWith(401, 'ab'.repeat(250_000)), { ...CFG, apiKey: 'ab'.repeat(32) })).toEqual(['http', 'http 401: ....'])
   expect(performance.now() - started).toBeLessThan(1000)
 })

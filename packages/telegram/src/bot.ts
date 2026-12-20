@@ -51,8 +51,13 @@ export interface BotDeps {
   blocked(chatId: string): Promise<boolean> | boolean
 }
 
+/** How many albums of image files the bot remembers having answered, so that an album gets one photo-as-file line. */
+export const ALBUMS_REMEMBERED = 100
+
 export function createBot(deps: BotDeps): Bot {
   const bot = new Bot(deps.token)
+  // The albums (chat and media_group_id) already answered, oldest first; in memory, so a restart may answer one again.
+  const albumsAnswered = new Set<string>()
   const langNow = (): Lang => langOf(deps.lang ?? 'en')
   const allowed = new Set(deps.allowedChatIds)
 
@@ -123,6 +128,13 @@ export function createBot(deps: BotDeps): Bot {
     const chatId = String(ctx.chat?.id ?? '')
     if (!gate(chatId) || (await deps.blocked(chatId))) return
     if (!(ctx.message?.document?.mime_type ?? '').startsWith('image/')) return
+    const album = ctx.message?.media_group_id
+    if (album !== undefined) {
+      const key = `${chatId}:${album}`
+      if (albumsAnswered.has(key)) return
+      albumsAnswered.add(key)
+      if (albumsAnswered.size > ALBUMS_REMEMBERED) albumsAnswered.delete(albumsAnswered.values().next().value as string)
+    }
     try {
       await ctx.reply(t('photo-as-file', langNow()))
     } catch (e) {

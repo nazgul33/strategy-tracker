@@ -18,6 +18,8 @@ import { useT } from '../i18n';
 // `none` has no name here: a field with nothing behind it reads settingsInUseNone
 const SOURCE_KEYS = { settings: 'upload.visionSourceSettings', env: 'upload.visionSourceEnv' } as const;
 
+const timeoutRange = { min: MIN_VISION_TIMEOUT_SEC, max: MAX_VISION_TIMEOUT_SEC };
+
 function InUseLine({ id, text }: { id: string; text: string }) {
   return <p data-testid={id} className="mt-1 text-xs text-muted">{text}</p>;
 }
@@ -74,12 +76,17 @@ export function SettingsPage() {
       if (Object.keys(changes).length > 0) {
         await api.saveSettings(changes);
         setVisionApiKey('');
-        reload();
+        await reload();
         setRefresh((n) => n + 1);
       }
       setNotice(t('settingsSaved'));
     } catch (err) {
-      setSaveError(err instanceof ApiError && err.code === 'invalid barTickers' ? t('settings.barTickersInvalid') : errorText(err, t, 'settingsErr'));
+      const code: string | null = err instanceof ApiError ? err.code : null;
+      setSaveError(
+        code === 'invalid barTickers' ? t('settings.barTickersInvalid')
+          : code === 'invalid visionTimeoutSec' ? t('settingsErr.invalid visionTimeoutSec', timeoutRange)
+            : errorText(err, t, 'settingsErr'),
+      );
     } finally {
       setBusy(false);
     }
@@ -91,7 +98,7 @@ export function SettingsPage() {
     setSaveError(null);
     try {
       await api.saveSettings({ visionApiKey: null });
-      reload();
+      await reload();
       setNotice(t('settingsKeyRemoved'));
     } catch (err) {
       setSaveError(errorText(err, t, 'settingsErr'));
@@ -146,7 +153,7 @@ export function SettingsPage() {
           )}
         </Field>
         <VisionTest input={typedVision} modelName={visionModel.trim() || inEffect?.visionModel.value || ''} disabled={busy} />
-        <Field label={t('settingsVisionTimeout')} hint={t('settingsVisionTimeoutHint')}>
+        <Field label={t('settingsVisionTimeout')} hint={t('settingsVisionTimeoutHint', timeoutRange)}>
           <Input
             type="number"
             data-testid="visionTimeoutSec"
@@ -182,10 +189,11 @@ export function SettingsPage() {
       </form>
       <div className="mt-6">
         {board.error !== undefined && <ErrorNote message={board.error} />}
-        {board.data !== undefined && (
+        {/* A board whose last read failed is not shown: its buttons would act on a list that may be out of date. */}
+        {board.error === undefined && board.data !== undefined && (
           <>
             <SplitDecisionNote decided={decision.decided} error={decision.error} />
-            {board.data.refusal != null && <SplitCalendarRefusal refusal={board.data.refusal} onChanged={onDecided} />}
+            {board.data.refusal != null && <SplitCalendarRefusal key={board.data.refusal.token} refusal={board.data.refusal} onChanged={onDecided} />}
             <SplitDecisions decisions={board.data.decisions} busy={decision.busy} decide={decision.decide} onChanged={onDecided} />
             <SplitCalendarTable board={board.data} busy={decision.busy} decide={decision.decide} />
           </>

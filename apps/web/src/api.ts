@@ -106,7 +106,7 @@ export interface Api {
   dismissCorrection(id: number): Promise<void>;
   getSettings(): Promise<SettingsDto>;
   /**
-   * 400 `invalid visionTimeoutSec` when the limit is not a whole number from 5 to 240, 400 `invalid barTickers` when the text is
+   * 400 `invalid visionTimeoutSec` when the limit is not a whole number from `MIN_VISION_TIMEOUT_SEC` to `MAX_VISION_TIMEOUT_SEC` (`@st/core`), 400 `invalid barTickers` when the text is
    * not a list of up to 20 tickers; nothing is saved then. `barTickers` is the text typed, which the server parses.
    */
   saveSettings(values: Partial<Pick<SettingsDto, 'visionBaseUrl' | 'visionModel' | 'digestLang' | 'visionTimeoutSec'>> & {

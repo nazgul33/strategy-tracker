@@ -26,6 +26,8 @@ export function useConfirmChecked(adapter: ReviewAdapter): {
    * IB ask), whose days replace the same days of the run's earlier answer in `results`.
    */
   press(bodies: readonly { runId: number; body: PressBodyWire }[], again?: boolean): Promise<Map<number, RunAnswer>>;
+  /** Forgets the answers: the result goes. */
+  clear(): void;
 } {
   const t = useT();
   const [busy, setBusy] = useState(false);
@@ -59,5 +61,7 @@ export function useConfirmChecked(adapter: ReviewAdapter): {
     return answers;
   };
 
-  return { busy, results, press };
+  const clear = () => setResults(new Map());
+
+  return { busy, results, press, clear };
 }
