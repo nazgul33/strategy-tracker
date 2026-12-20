@@ -4,6 +4,7 @@ import { confirmCheckedVr } from '../src/domain/vr/confirm-checked'
 import { vrViewGroups } from '../src/domain/vr/pending-view'
 import type { NewVrPending } from '../src/domain/vr/repo-types'
 import { setup } from './vr-reads-fixture'
+import { pressGroupsOf } from './vr-http-press'
 
 export { fill, ID, idf, img } from './vr-reads-fixture'
 
@@ -50,23 +51,7 @@ export function pressTools(s: PressBase) {
   }
   /** Ticks the named waiting rows in the view (an update line also deletes the fill it replaces; `keep` ids also keep their screenshot) and presses every group with a tick. */
   const pressRows = async (ids: readonly number[], keep: readonly number[] = []): Promise<PressResult> => {
-    const view = await groups()
-    const lefts = new Map(view.flatMap((g) => g.lines.flatMap((l) => (l.left === null ? [] : [[idOf(l.left.key), l.left] as const]))))
-    for (const id of ids) {
-      const left = lefts.get(id)
-      if (left === undefined) throw new Error(`pressRows: row ${id} is not in the view`)
-      if (left.disabled !== null) throw new Error(`pressRows: row ${id} is disabled: ${left.disabled}`)
-    }
-    const sent: PressGroup[] = []
-    for (const g of view) {
-      const ticked = g.lines.filter((l) => l.left !== null && ids.includes(idOf(l.left.key)))
-      if (ticked.length === 0) continue
-      const keys = ticked.map((l) => l.left!.key)
-      sent.push({
-        day: g.day, side: g.side, version: g.version, settle: null,
-        take: keys.map((key) => ({ key })), delete: ticked.filter((l) => l.kind === 'update').map((l) => l.right!.key), keep: keys.filter((key) => keep.includes(idOf(key))),
-      })
-    }
+    const sent = pressGroupsOf(await groups(), ids, keep, 'pressRows')
     const res = await confirmCheckedVr(s.run, { groups: sent, accept: null }, s.deps)
     if (!res.days.every((d) => d.status === 'done')) throw new Error('pressRows: ' + JSON.stringify(res.days))
     return res

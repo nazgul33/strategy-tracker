@@ -1,4 +1,4 @@
-import { idOf } from '../src/domain/pending-press'
+import { idOf, type PressGroup } from '../src/domain/pending-press'
 
 export type VrReq = (method: string, path: string, body?: unknown) => Promise<{ status: number; body: any }>
 
@@ -7,29 +7,39 @@ type WireGroup = { day: string; side: 'buy' | 'sell'; version: string; lines: Wi
 
 const viewOf = async (req: VrReq, runId: number): Promise<WireGroup[]> => {
   const res = await req('GET', `/api/vr/runs/${runId}/pending/view`)
-  if (res.status !== 200) throw new Error(`httpBook: the view answered ${res.status}: ${JSON.stringify(res.body)}`)
+  if (res.status !== 200) throw new Error(`vr-http-press: the view answered ${res.status}: ${JSON.stringify(res.body)}`)
   return res.body.groups
+}
+
+type ViewGroup = {
+  day: string; side: PressGroup['side']; version: string
+  lines: readonly { kind: string; left: { key: string; disabled: string | null } | null; right: { key: string } | null }[]
+}
+
+/** The press groups for ticking the rows `ids` of a pending view (an update line also deletes the fill it replaces; `keep` ids also keep their screenshot): the one rule the in-process and the HTTP tests share. Throws, prefixed with `who`, for a row the view does not show or whose box is disabled. */
+export function pressGroupsOf(view: readonly ViewGroup[], ids: readonly number[], keep: readonly number[], who: string): PressGroup[] {
+  const lefts = new Map(view.flatMap((g) => g.lines.flatMap((l) => (l.left === null ? [] : [[idOf(l.left.key), l.left] as const]))))
+  for (const id of ids) {
+    const left = lefts.get(id)
+    if (left === undefined) throw new Error(`${who}: row ${id} is not in the view`)
+    if (left.disabled !== null) throw new Error(`${who}: row ${id} is disabled: ${left.disabled}`)
+  }
+  const sent: PressGroup[] = []
+  for (const g of view) {
+    const ticked = g.lines.filter((l) => l.left !== null && ids.includes(idOf(l.left.key)))
+    if (ticked.length === 0) continue
+    const keys = ticked.map((l) => l.left!.key)
+    sent.push({
+      day: g.day, side: g.side, version: g.version, settle: null,
+      take: keys.map((key) => ({ key })), delete: ticked.filter((l) => l.kind === 'update').map((l) => l.right!.key), keep: keys.filter((key) => keep.includes(idOf(key))),
+    })
+  }
+  return sent
 }
 
 /** GET .../pending/view, then POST .../pending/confirm-checked with the groups `pressRows` would send; answers the press response. Throws for a row the view does not show or whose box is disabled. */
 export async function httpBook(req: VrReq, runId: number, ids: readonly number[], keep: readonly number[] = []): Promise<{ status: number; body: any }> {
-  const view = await viewOf(req, runId)
-  const lefts = new Map(view.flatMap((g) => g.lines.flatMap((l) => (l.left === null ? [] : [[idOf(l.left.key), l.left] as const]))))
-  for (const id of ids) {
-    const left = lefts.get(id)
-    if (left === undefined) throw new Error(`httpBook: row ${id} is not in the view`)
-    if (left.disabled !== null) throw new Error(`httpBook: row ${id} is disabled: ${left.disabled}`)
-  }
-  const groups = []
-  for (const g of view) {
-    const ticked = g.lines.filter((l) => l.left !== null && ids.includes(idOf(l.left.key)))
-    if (ticked.length === 0) continue
-    const keys: string[] = ticked.map((l) => l.left.key)
-    groups.push({
-      day: g.day, side: g.side, version: g.version, settle: null,
-      take: keys.map((key) => ({ key })), delete: ticked.filter((l) => l.kind === 'update').map((l) => l.right.key), keep: keys.filter((key) => keep.includes(idOf(key))),
-    })
-  }
+  const groups = pressGroupsOf(await viewOf(req, runId), ids, keep, 'httpBook')
   return req('POST', `/api/vr/runs/${runId}/pending/confirm-checked`, { groups, accept: null })
 }
 

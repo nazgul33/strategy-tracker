@@ -6,6 +6,11 @@ import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
 
 const DAY = '2026-12-08'
 
+// the press body that ticks every row of a pending view
+const takeAll = (view: { groups: { day: string; side: string; version: string; lines: { left: { key: string } }[] }[] }) => view.groups.map((g) => ({
+  day: g.day, side: g.side, version: g.version, take: g.lines.map((l) => ({ key: l.left.key })), delete: [], keep: [],
+}))
+
 // a TQQQ run on a calendar 4-for-1 of DAY, held from that day, with 100 shares bought on 2026-11-02
 async function seed() {
   const f = makeFakes()
@@ -118,9 +123,7 @@ describe('http: the VR split gates answer 409', () => {
     const held = await s.pend()
     const before = await s.pend({ filledOn: '2026-12-07', captureId: 8 })
     const view = (await s.req('GET', `${s.base}/pending/view`)).body
-    const groups = view.groups.map((g: { day: string; side: string; version: string; lines: { left: { key: string } }[] }) => ({
-      day: g.day, side: g.side, version: g.version, take: g.lines.map((l) => ({ key: l.left.key })), delete: [], keep: [],
-    }))
+    const groups = takeAll(view)
     expect(groups).toHaveLength(2)
     const res = await s.req('POST', `${s.base}/pending/confirm-checked`, { groups })
     expect(res.status).toBe(200)
@@ -136,9 +139,7 @@ describe('http: the VR split gates answer 409', () => {
     const old = await s.pend({ filledOn: '2026-12-04' })
     const post = await s.pend({ filledOn: '2026-12-09', captureId: 8 })
     const view = (await s.req('GET', `${s.base}/pending/view`)).body
-    const groups = view.groups.map((g: { day: string; side: string; version: string; lines: { left: { key: string } }[] }) => ({
-      day: g.day, side: g.side, version: g.version, take: g.lines.map((l) => ({ key: l.left.key })), delete: [], keep: [],
-    }))
+    const groups = takeAll(view)
     expect(groups).toHaveLength(2)
     const res = await s.req('POST', `${s.base}/pending/confirm-checked`, { groups })
     expect(res.status).toBe(200)
