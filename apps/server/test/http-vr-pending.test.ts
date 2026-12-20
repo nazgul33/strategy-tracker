@@ -63,6 +63,14 @@ describe('the view of a VR run, read as list-like rows', () => {
   })
 })
 
+describe('GET /api/vr/runs/:id/pending', () => {
+  test('is gone: 404 (the waiting rows are read through the view)', async () => {
+    const s = await withRun()
+    await s.seed()
+    expect((await s.app.request(s.base, { method: 'GET', headers: { ...json, ...s.auth } })).status).toBe(404)
+  })
+})
+
 describe('PUT /api/vr/runs/:id/pending/:pid', () => {
   test('204 and the row holds the typed values', async () => {
     const s = await withRun()

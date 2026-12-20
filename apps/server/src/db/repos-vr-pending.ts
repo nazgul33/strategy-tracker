@@ -79,36 +79,6 @@ export function getVrPendingRepos(db: DbOrTx) {
         .where(pendingWhere(runId, id))
       return res.affectedRows > 0
     },
-    async confirm(runId, id, fill, record: DecisionRecord) {
-      if (fill.runId !== runId) throw new Error(`confirm: fill.runId ${fill.runId} differs from runId ${runId}`)
-      checkDecision(runId, record.decision)
-      return db.transaction(async (tx) => {
-        const [res] = await tx.update(s.vrPendingFills).set({ status: 'confirmed' }).where(pendingWhere(runId, id))
-        if (res.affectedRows === 0) return null
-        const [ins] = await tx.insert(s.vrFills).values(fill)
-        await writeRecord(tx, record)
-        return ins.insertId
-      })
-    },
-    async confirmReplacing({ runId, rowIds, deleteFillIds, fills, records }) {
-      if (fills.some((f) => f.runId !== runId)) throw new Error(`confirmReplacing: a fill of another run than ${runId}`)
-      if (!Array.isArray(records) || records.length !== rowIds.length) throw new Error(`confirmReplacing: ${records?.length ?? 'no'} records for ${rowIds.length} rows`)
-      for (const r of records) checkDecision(runId, r.decision)
-      return db.transaction(async (tx) => {
-        for (const id of rowIds) {
-          const [res] = await tx.update(s.vrPendingFills).set({ status: 'confirmed' }).where(pendingWhere(runId, id))
-          if (res.affectedRows === 0) throw new VrPendingChangedError()
-        }
-        for (const id of deleteFillIds) {
-          const [res] = await tx.delete(s.vrFills).where(and(eq(s.vrFills.id, id), eq(s.vrFills.runId, runId)))
-          if (res.affectedRows === 0) throw new VrPendingChangedError()
-        }
-        const ids: number[] = []
-        for (const f of fills) ids.push((await tx.insert(s.vrFills).values(f))[0].insertId)
-        for (const r of records) await writeRecord(tx, r)
-        return ids
-      })
-    },
     async writeDay({ runId, confirm, deleteFillIds, clear, stamp }) {
       if (confirm.some((c) => c.fill.runId !== runId)) throw new Error(`writeDay: a fill of another run than ${runId}`)
       for (const r of [...confirm, ...clear]) checkDecision(runId, r.record.decision)

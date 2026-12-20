@@ -105,15 +105,13 @@ export type NewVrPending = Omit<VrPendingRow, 'id' | 'status' | 'createdAt' | 'o
 /** `orderPrice` absent keeps the stored one (null clears it); `dateRead` absent keeps the stored flag; the mark columns (`dupPrice` and the four others) are all kept when `dupPrice` is absent, else all replaced (an absent one is null). */
 export type VrPendingPatch = Pick<VrPendingRow, 'side' | 'shares' | 'price' | 'fee' | 'filledOn'>
   & { orderPrice?: bigint | null; dateRead?: boolean } & Partial<Pick<VrPendingRow, 'dupPrice' | 'dupKind' | 'dupOn' | 'dupShares' | 'dupOrderPrice'>>
-/** `confirmReplacing` found a row no longer pending or a fill gone: nothing was written. */
+/** `writeDay` found a row no longer pending or a fill gone: nothing was written. */
 export class VrPendingChangedError extends Error {
   constructor() {
     super('vr pending changed')
     this.name = 'VrPendingChangedError'
   }
 }
-/** `records`: the record of each row of `rowIds`, in that order (a row with no read has a null decision); written in the same transaction. One per row, else the replace is refused. */
-export interface VrConfirmReplacing { runId: number; rowIds: number[]; deleteFillIds: number[]; fills: NewVrFill[]; records: DecisionRecord[] }
 /**
  * What one press day writes (D-VR2). `confirm`: the rows to book with their fills and records, buys first (the fills get their ids in this order).
  * `clear`: the rows that equal a booked fill, flipped `confirmed` with their records and no fill. `stamp`: the order identity written onto a booked fill
@@ -140,13 +138,6 @@ export interface VrPendingRepo {
   insertCapture(rows: NewVrPending[], shown: VrCaptureShown[], reads?: IntakeReads): Promise<number[]>
   /** Only a row still pending; false otherwise. */
   update(runId: number, id: number, patch: VrPendingPatch): Promise<boolean>
-  /**
-   * One transaction: mark the row confirmed if still pending, then insert the fill and write `record` (the decision of the row's read and the keep flag of
-   * its image). The fill id, or null (nothing written) when the row was not pending; a record that cannot be written leaves the row pending.
-   */
-  confirm(runId: number, id: number, fill: NewVrFill, record: DecisionRecord): Promise<number | null>
-  /** One transaction: mark every row confirmed, delete the fills `deleteFillIds` names (of this run only), insert the fills; the ids of the inserted fills, in order. VrPendingChangedError (nothing written) when a row is not pending or a fill is gone. */
-  confirmReplacing(input: VrConfirmReplacing): Promise<number[]>
   /** One transaction: flip `confirm` rows and insert their fills, delete `deleteFillIds`, flip `clear` rows, write `stamp`, write every record. VrPendingChangedError (nothing written) when a row is not pending or a fill is gone. Answers the new fill ids in `confirm` order. */
   writeDay(input: VrDayWrite): Promise<number[]>
   /** Only a row still pending; the flip and `record` are one transaction. */
