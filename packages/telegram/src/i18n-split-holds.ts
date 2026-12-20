@@ -1,7 +1,7 @@
 import type { MsgEntry } from './i18n'
 
 /** The texts of the MR and VR split pause: the question and its buttons, the replies, the digest, status and notice lines, and what a Yes on a fill says when the run is held for a split or has answered one. */
-export const SPLIT_HOLD_CATALOG: Record<string, MsgEntry> = {
+export const SPLIT_HOLD_CATALOG = {
   'confirm-err-split-held': {
     en: 'This run is held for a stock split: answer the split question first (on Telegram or the run page), then confirm this fill.',
     ko: '이 런은 주식 분할 때문에 보류 중입니다. 먼저 분할 질문에 답한 뒤(텔레그램 또는 런 페이지) 이 체결을 확인하세요.',
@@ -100,4 +100,4 @@ export const SPLIT_HOLD_CATALOG: Record<string, MsgEntry> = {
     en: 'No run started before this split is held.',
     ko: '이 분할 이전에 시작한 런 중 보류되는 런은 없습니다.',
   },
-}
+} satisfies Record<string, MsgEntry>

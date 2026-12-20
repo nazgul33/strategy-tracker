@@ -1,4 +1,4 @@
-import { t, type Lang } from './i18n'
+import { t, type Lang, type MsgKey } from './i18n'
 import { assumedDayBlocks, assumedSplitLines, type IbAssumedDayLine, type IbAssumedSplitLine } from './ib-assumed'
 import { chunk } from './ib-format'
 import type { IbSplitHoldView } from './ib-views'
@@ -77,7 +77,7 @@ function skippedHead(v: IbSkippedView, lang: Lang): string {
     return t('ib-skipped-split-expected', lang, { name: v.name, ticker: v.ticker, date: effectiveOn, ratio })
   }
   if (v.reason === 'unsettled' && v.closeDay !== undefined) return t('ib-skipped-unsettled-close', lang, { name: v.name, ticker: v.ticker, date: v.date, day: v.closeDay })
-  const key = v.reason === undefined || v.reason === 'no-data' ? 'ib-skipped' : `ib-skipped-${v.reason}`
+  const key: MsgKey = v.reason === undefined || v.reason === 'no-data' ? 'ib-skipped' : `ib-skipped-${v.reason}`
   return t(key, lang, { name: v.name, ticker: v.ticker, date: v.date })
 }
 

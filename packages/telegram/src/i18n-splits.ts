@@ -1,7 +1,7 @@
 import type { MsgEntry } from './i18n'
 
 /** The split notice's heads for a record with nothing to refresh and for a corrected ratio, the line of the runs that assumed it, the line of the older splits and the line of the runs a split leaves out. */
-export const SPLITS_CATALOG: Record<string, MsgEntry> = {
+export const SPLITS_CATALOG = {
   'split-recorded-head-plain': {
     en: '{ticker}: the provider reports a {num}-for-{den} split on {date}. No stored price is dated before it, so none changed.',
     ko: '{ticker}: 가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 그 이전 날짜의 저장된 가격이 없어 바뀐 가격은 없습니다.',
@@ -30,4 +30,4 @@ export const SPLITS_CATALOG: Record<string, MsgEntry> = {
     en: 'No active or paused run is affected: the runs on it (for IB, their current cycles) began after the split.',
     ko: '영향을 받는 활성 또는 일시정지 런이 없습니다. 이 종목의 런(IB는 현재 사이클)은 분할 이후에 시작했습니다.',
   },
-}
+} satisfies Record<string, MsgEntry>

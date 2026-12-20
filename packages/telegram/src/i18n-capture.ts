@@ -1,7 +1,7 @@
 import type { MsgEntry } from './i18n'
 
 /** Screenshot capture: booking, conflicts, vision setup, strategy choice, VR capture lines and the confirm errors. */
-export const CAPTURE_CATALOG: Record<string, MsgEntry> = {
+export const CAPTURE_CATALOG = {
   'capture-booked': { en: 'Booked {ticker} {side} {shares} sh @ ${price} on {date} — confirm?', ko: '{ticker} {side} {shares}주 @ ${price} ({date}) 기록 — 확인하시겠습니까?' },
   'booked': { en: 'Booked {ticker} {side} {shares} sh @ ${price} on {date} into bucket {bucket}', ko: '{ticker} {side} {shares}주 @ ${price} ({date})을(를) 버킷 {bucket}에 기록했습니다' },
   'booked-no-bucket': { en: 'Booked {ticker} {side} {shares} sh @ ${price} on {date}', ko: '{ticker} {side} {shares}주 @ ${price} ({date})을(를) 기록했습니다' },
@@ -144,4 +144,4 @@ export const CAPTURE_CATALOG: Record<string, MsgEntry> = {
   'confirm-err-run-closed': { en: 'This run is closed: its fills can no longer be booked. Tap No to reject this fill.', ko: '이 런은 종료되어 체결을 더 이상 기록할 수 없습니다. \'No\'를 눌러 이 체결을 반려하세요.' },
   'confirm-err-unknown': { en: 'Could not confirm this fill ({code}).', ko: '이 체결을 확인할 수 없습니다 ({code}).' },
   'capture-run-closed': { en: 'Run #{id} {ticker} is closed: this screenshot was not read and nothing was added.', ko: '런 #{id} {ticker}은(는) 종료되어 이 스크린샷을 읽지 않았고 추가된 것은 없습니다.' },
-}
+} satisfies Record<string, MsgEntry>

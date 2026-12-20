@@ -1,4 +1,4 @@
-import { t, type Lang } from './i18n'
+import { t, type Lang, type MsgKey } from './i18n'
 import { px, word } from './ib-words'
 
 export interface IbAssumedSplitLine {
@@ -123,7 +123,7 @@ function olderDaysLine(older: readonly IbAssumedDayLine[], lang: Lang): string {
  */
 export function assumedDayBlocks(days: IbAssumedDayLine[], lang: Lang, waiting = false): (string | string[])[] {
   if (days.length === 0) return []
-  const how = `ib-assumed-days-how${waiting ? '-waiting' : ''}${ibAssumedThrough(days) === null ? '-nobutton' : ''}`
+  const how: MsgKey = `ib-assumed-days-how${waiting ? '-waiting' : ''}${ibAssumedThrough(days) === null ? '-nobutton' : ''}`
   const older = days.slice(0, Math.max(0, days.length - IB_ASSUMED_SHOWN))
   const shown = days.slice(older.length)
   return [...(older.length > 0 ? [olderDaysLine(older, lang)] : []), ...shown.map((d) => dayLines(d, lang)), t(how, lang)]

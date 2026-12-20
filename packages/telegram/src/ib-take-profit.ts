@@ -14,10 +14,12 @@ export type IbTakeProfitView = { name: string; ticker: string; price: bigint; sh
 /** The one line a run is told per day when a take-profit price is first seen reached in the stored prices. */
 export function renderIbTakeProfit(v: IbTakeProfitView, lang: Lang): string {
   const base = { name: v.name, ticker: v.ticker, price: px(v.price), shares: v.shares, date: v.date }
-  const key = `ib-take-profit-${v.kind}` as const
-  if (v.seen.by === 'day-high') return t(`${key}-high`, lang, { ...base, high: px(v.seen.high) })
-  return t(key, lang, { ...base, time: candleTime(v.seen.at), session: t(`ib-session-${v.seen.session}`, lang) })
+  if (v.kind === 'misfit') return t('ib-take-profit-misfit', lang, { ...base, ...inCandle(v.seen, lang) })
+  if (v.seen.by === 'day-high') return t(`ib-take-profit-${v.kind}-high`, lang, { ...base, high: px(v.seen.high) })
+  return t(`ib-take-profit-${v.kind}`, lang, { ...base, ...inCandle(v.seen, lang) })
 }
+
+const inCandle = (seen: Extract<IbTakeProfitSeen, { by: 'candle' }>, lang: Lang) => ({ time: candleTime(seen.at), session: t(`ib-session-${seen.session}`, lang) })
 
 /** The line that takes back a told take-profit: today's (`today`) or that of the past day `date`. */
 export function renderIbTakeProfitWithdrawn(v: { name: string; ticker: string; price: bigint; date: string; today: boolean }, lang: Lang): string {

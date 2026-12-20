@@ -1,7 +1,7 @@
 import type { MsgEntry } from './i18n'
 
 /** The reply to a screenshot taken in for an Infinite Buying run: what waits on its Pending tab and how it was checked against the day's orders. */
-export const IB_CAPTURE_CATALOG: Record<string, MsgEntry> = {
+export const IB_CAPTURE_CATALOG = {
   'ib-capture-waiting': {
     en: 'IB run #{id} {ticker}: fills waiting: {n}. Confirm on the run\'s Pending tab in the web app.',
     ko: 'IB 런 #{id} {ticker}: 체결 {n}건이 확인을 기다립니다. 웹 앱의 런 페이지 \'확인 대기\' 탭에서 확인하세요.',
@@ -31,4 +31,4 @@ export const IB_CAPTURE_CATALOG: Record<string, MsgEntry> = {
     en: 'IB run #{id} {ticker}: this screenshot was already taken in for this run. Nothing was added.',
     ko: 'IB 런 #{id} {ticker}: 이 스크린샷은 이 런에 이미 받아 두었습니다. 추가된 체결은 없습니다.',
   },
-}
+} satisfies Record<string, MsgEntry>

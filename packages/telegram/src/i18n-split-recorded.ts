@@ -1,7 +1,7 @@
 import type { MsgEntry } from './i18n'
 
 /** The split-recorded notice: head, the IB runs that assume it, and the notes after it. */
-export const SPLIT_RECORDED_CATALOG: Record<string, MsgEntry> = {
+export const SPLIT_RECORDED_CATALOG = {
   'split-recorded-head': {
     en: '{ticker}: the provider reports a {num}-for-{den} split on {date}. The stored prices were refreshed.',
     ko: '{ticker}: 가격 제공처가 {date}에 {num}대 {den} 분할을 보고했습니다. 저장된 가격을 새로 받았습니다.',
@@ -31,4 +31,4 @@ export const SPLIT_RECORDED_CATALOG: Record<string, MsgEntry> = {
     en: 'A split entered by hand is recorded for {date}. If it is the same split, take its answers back and remove it, or it counts twice.',
     ko: '직접 입력한 분할이 {date}에 기록되어 있습니다. 같은 분할이라면 그 답을 취소하고 삭제하세요. 그렇지 않으면 두 번 반영됩니다.',
   },
-}
+} satisfies Record<string, MsgEntry>

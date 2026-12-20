@@ -1,7 +1,7 @@
 import type { MsgEntry } from './i18n'
 
 /** The assumed days of an Infinite Buying run: their block in the orders message, the button under it with its answers, and the line in /status. */
-export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
+export const IB_ASSUMED_CATALOG = {
   'ib-assumed-day': { en: '{date}: the fills are not booked. Assumed from the close {close}:', ko: '{date}: 체결이 기록되지 않았습니다. 종가 {close} 기준으로 가정합니다:' },
   'ib-assumed-day-none': {
     en: '{date}: the fills are not booked. At the close {close} no order is assumed filled.',
@@ -167,4 +167,4 @@ export const IB_ASSUMED_CATALOG: Record<string, MsgEntry> = {
     en: "{date}: this take-profit sale would sell the last shares and end the cycle. It can be booked once {date}'s close is stored (after about 17:00 New York). Until then the take-profit already counts as assumed filled, when the price candles show its price reached.",
     ko: '{date}: 이 익절 매도는 남은 주식을 모두 팔아 사이클을 끝냅니다. {date}의 종가가 저장된 뒤(뉴욕 시간 약 17:00 이후)에 기록할 수 있습니다. 그때까지는 가격 캔들이 익절가 도달을 보여 주면 익절이 이미 체결된 것으로 가정되어 반영됩니다.',
   },
-}
+} satisfies Record<string, MsgEntry>

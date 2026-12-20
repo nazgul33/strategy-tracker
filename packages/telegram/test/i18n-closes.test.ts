@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { CATALOG, t } from '../src/i18n'
+import { t } from '../src/i18n'
 import { CLOSES_CATALOG } from '../src/i18n-closes'
+import { catalogEntry } from './catalog-entry'
 
 const placeholders = (text: string): string[] => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))].sort()
 
@@ -38,7 +39,7 @@ describe('the closes line texts', () => {
   test('the four keys exist in en and ko with the same placeholders', () => {
     expect(Object.keys(CLOSES_CATALOG).sort()).toEqual(['closes-gave-up', 'closes-gave-up-new', 'closes-missing-evening', 'closes-missing-morning'])
     for (const [key, entry] of Object.entries(CLOSES_CATALOG)) {
-      expect(CATALOG[key]).toBe(entry)
+      expect(catalogEntry(key)).toBe(entry)
       expect(placeholders(entry.ko)).toEqual(placeholders(entry.en))
     }
     expect(placeholders(CLOSES_CATALOG['closes-missing-evening']!.en)).toEqual(['date', 'tickers'])

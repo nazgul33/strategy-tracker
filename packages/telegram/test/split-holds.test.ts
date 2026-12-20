@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { CATALOG } from '../src/i18n'
+import { CATALOG, type MsgKey } from '../src/i18n'
 import {
   renderSplitHoldAnswer, renderSplitHoldAutoLine, renderSplitHoldDigestLine, renderSplitHoldNoRatioQuestion, renderSplitHoldQuestion, renderSplitHoldStatusLine,
 } from '../src/split-holds'
@@ -61,7 +61,7 @@ describe('the other split hold texts', () => {
   })
 
   test('the reply keys exist in both languages', () => {
-    for (const key of ['split-hold-already', 'split-hold-stale', 'split-hold-fills-after', 'split-hold-failed', 'split-hold-btn-confirm', 'split-hold-btn-none']) {
+    for (const key of ['split-hold-already', 'split-hold-stale', 'split-hold-fills-after', 'split-hold-failed', 'split-hold-btn-confirm', 'split-hold-btn-none'] satisfies MsgKey[]) {
       expect(CATALOG[key]?.en.length).toBeGreaterThan(0)
       expect(CATALOG[key]?.ko.length).toBeGreaterThan(0)
     }

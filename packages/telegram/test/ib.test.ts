@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test'
+import type { IbRemark, IbWarning } from '@st/strategies/infinite-buying'
 import { CATALOG } from '../src/i18n'
 import {
   renderIbOrders, renderIbOrdersBlock, renderIbStatus, type IbOrderLine, type IbOrdersView,
@@ -93,8 +94,8 @@ describe('renderIbOrders', () => {
   })
 
   test('every remark and every warning is worded', () => {
-    const remarks = ['above-range', 'below-range', 'forced-minimum', 'big-number']
-    const warnings = ['forced-minimum', 'no-cash', 'missing-close', 'short-closes', 'gap-closes']
+    const remarks: IbRemark[] = ['above-range', 'below-range', 'forced-minimum', 'big-number']
+    const warnings: IbWarning[] = ['forced-minimum', 'no-cash', 'missing-close', 'short-closes', 'gap-closes']
     const out = text({ ...FIRST_HALF, orders: [order('buy', 'loc', 'main', 718_000n, 3, remarks)], warnings })
     expect(out).toContain('above order price acceptance range')
     expect(out).toContain('below order price acceptance range')
@@ -102,7 +103,7 @@ describe('renderIbOrders', () => {
     expect(out).toContain('big number')
     for (const w of warnings) {
       expect(CATALOG[`ib-warn-${w}`]).toBeDefined()
-      expect(out).toContain(CATALOG[`ib-warn-${w}`]!.en)
+      expect(out).toContain(CATALOG[`ib-warn-${w}`].en)
     }
     for (const r of remarks) expect(CATALOG[`ib-remark-${r}`]).toBeDefined()
   })

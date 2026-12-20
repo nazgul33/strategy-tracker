@@ -4,7 +4,7 @@ import type { MsgEntry } from './i18n'
 //   no-bucket-available, shares-zero (params.price), unconfirmed (params.count, params.date).
 // Plus digest/bot chrome: header, trade-date, skip, age, age-forced, closed, reminder, start, help.
 // Plus the calendar and morning-pipeline warnings.
-export const DIGEST_CATALOG: Record<string, MsgEntry> = {
+export const DIGEST_CATALOG = {
   'no-bucket-available': { en: 'no bucket available', ko: '사용 가능한 버킷 없음' },
   'shares-zero': { en: 'shares zero', ko: '주식 수 0' },
   'unconfirmed': { en: '⚠️ Unconfirmed orders from {date}: {count}', ko: '⚠️ {date} 미확인 주문 {count}건' },
@@ -27,4 +27,4 @@ export const DIGEST_CATALOG: Record<string, MsgEntry> = {
   'warn-pipeline-error': { en: 'Morning pipeline error — the pipeline stopped before any run was planned. Check the server log, then run the morning pipeline again.', ko: '아침 파이프라인 오류 — 런을 하나도 계획하지 못하고 중단되었습니다. 서버 로그를 확인한 뒤 아침 파이프라인을 다시 실행하세요.' },
   'warn-run-error': { en: 'Morning pipeline error — run #{id} {ticker}: today\'s orders could not be planned. Check this run\'s Orders tab in the web app; if today\'s orders are missing, run the morning pipeline again.', ko: '아침 파이프라인 오류 — 런 #{id} {ticker}: 오늘 주문을 계획하지 못했습니다. 웹 앱에서 이 런의 주문 탭을 확인하고, 오늘 주문이 없으면 아침 파이프라인을 다시 실행하세요.' },
   'run-already-planned': { en: 'ℹ️ Run #{id} {ticker}: today\'s orders were already planned, so this run was not planned again.', ko: 'ℹ️ 런 #{id} {ticker}: 오늘 주문이 이미 계획되어 있어 다시 계획하지 않았습니다.' },
-}
+} satisfies Record<string, MsgEntry>

@@ -1,9 +1,9 @@
 import { describe, test, expect } from 'bun:test'
-import { t } from '../src/i18n'
+import { t, type MsgKey } from '../src/i18n'
 
 describe('the answers to the "Filled as assumed" button', () => {
   const run = { name: 'Tq', ticker: 'TQQQ' }
-  test.each([
+  test.each<[MsgKey, Record<string, string | number>, string, string]>([
     [
       'ib-settled', { ...run, list: '2026-12-07 (2 fills)' },
       'Tq  TQQQ — Booked as assumed: 2026-12-07 (2 fills).',
