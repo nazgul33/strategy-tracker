@@ -1,10 +1,14 @@
 import { describe, test, expect } from 'bun:test'
-import { editIbPending, listIbPending } from '../src/domain/ib/pending'
+import { editIbPending } from '../src/domain/ib/pending'
 import { A_DAY, DAY_ORDERS } from './ib-assumed-fixture'
-import { assumedHttp } from './ib-assumed-http-fixture'
+import { assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
 import { bookRow } from './ib-confirm-checked-fixture'
 import { press } from './ib-press-http-fixture'
 import { codeOf, shownOf, threeDays } from './ib-pending-confirm-fixture'
+import { shownRows, viewRows } from './ib-view-rows'
+
+/** The waiting rows of the run as the view's page shows them. */
+const rowsOf = async (s: AssumedHttp) => shownRows((await s.req('GET', `/api/ib/runs/${s.runId}/pending/view`)).body.groups)
 
 const MAIN_ROW = { shares: 12, price: 310_200n, orderPrice: 314_000n }
 /** The body of the main row's edit: its own values and a kind. */
@@ -17,13 +21,13 @@ describe('the order kind of a waiting row', () => {
     const stored = async () => (await t.f.repos.ibPendingRepo.get(t.runId, id))!.orderKind
     await editIbPending(t.run, id, mainBody('average'), t.deps)
     expect(await stored()).toBe('average')
-    expect((await listIbPending(t.run, t.deps))[0]).toMatchObject({ orderKind: 'average', bookKind: 'average', edited: false, label: 'as-expected', order: { kind: 'main' } })
+    expect((await viewRows(t))[0]).toMatchObject({ orderKind: 'average', bookKind: 'average', edited: false, label: 'as-expected', order: { kind: 'main' } })
     await editIbPending(t.run, id, mainBody(null), t.deps)
     expect(await stored()).toBeNull()
     await editIbPending(t.run, id, mainBody('quarter'), t.deps)
     await editIbPending(t.run, id, mainBody(), t.deps)
     expect(await stored()).toBeNull()
-    expect((await listIbPending(t.run, t.deps))[0]).toMatchObject({ orderKind: null, bookKind: 'main' })
+    expect((await viewRows(t))[0]).toMatchObject({ orderKind: null, bookKind: 'main' })
     for (const bad of ['bogus', '', 5, false]) {
       await editIbPending(t.run, id, mainBody('average'), t.deps)
       expect(await codeOf(editIbPending(t.run, id, mainBody(bad), t.deps))).toBe('invalid-order-kind')
@@ -37,17 +41,17 @@ describe('the order kind of a waiting row', () => {
     const url = `/api/ib/runs/${s.runId}/pending/${pid}`
     const body = { side: 'buy', shares: 12, price: '31.02', filledOn: A_DAY }
     expect(await s.req('PUT', url, { ...body, orderKind: 'ladder' })).toEqual({ status: 204, body: null })
-    expect((await s.req('GET', `/api/ib/runs/${s.runId}/pending`)).body[0]).toMatchObject({ orderKind: 'ladder', bookKind: 'ladder', edited: false })
+    expect((await rowsOf(s))[0]).toMatchObject({ orderKind: 'ladder', bookKind: 'ladder', edited: false })
     expect(await s.req('PUT', url, { ...body, orderKind: 'stop' })).toEqual({ status: 422, body: { error: 'invalid-order-kind' } })
     expect(await s.req('PUT', url, body)).toEqual({ status: 204, body: null })
-    expect((await s.req('GET', `/api/ib/runs/${s.runId}/pending`)).body[0]).toMatchObject({ orderKind: null, bookKind: null })
+    expect((await rowsOf(s))[0]).toMatchObject({ orderKind: null, bookKind: null })
   })
 
   test('a "not expected" row with a saved kind is booked with it and its day\'s other assumed fills still count', async () => {
     const t = await threeDays()
     // 12-07's close fills the main buy of 12 (assumed). Five shares are not the take-profit's 75, so no order explains the row.
     const id = await t.pending({ side: 'sell', shares: 5, price: 362_000n })
-    expect((await listIbPending(t.run, t.deps))[0]).toMatchObject({ label: 'not-expected', order: null, bookKind: null })
+    expect((await viewRows(t))[0]).toMatchObject({ label: 'not-expected', order: null, bookKind: null })
     await editIbPending(t.run, id, { side: 'sell', shares: 5, price: '36.20', filledOn: A_DAY, orderKind: 'take-profit' }, t.deps)
     expect(await shownOf(t, id)).toEqual({ label: 'not-expected', kind: 'take-profit', marked: false })
     const fillId = await bookRow(t, id)
@@ -64,10 +68,10 @@ describe('the order kind of a waiting row', () => {
     await s.close(A_DAY, 310_200n, 365_000n)
     const url = `/api/ib/runs/${s.runId}/pending`
     const plain = await s.pending({ side: 'sell', shares: 75, price: 362_000n, orderPrice: 362_000n })
-    expect((await s.req('GET', url)).body[0]).toMatchObject({ label: 'as-expected', orderKind: null, bookKind: 'take-profit', order: { kind: 'take-profit', outcome: 'filled' } })
+    expect((await rowsOf(s))[0]).toMatchObject({ label: 'as-expected', orderKind: null, bookKind: 'take-profit', order: { kind: 'take-profit', outcome: 'filled' } })
     const body = { side: 'sell', shares: 75, price: '36.20', filledOn: A_DAY }
     expect((await s.req('PUT', `${url}/${plain}`, { ...body, orderKind: 'quarter' })).status).toBe(204)
-    const row = (await s.req('GET', url)).body[0]
+    const row = (await rowsOf(s))[0]
     expect(row).toMatchObject({ label: 'as-expected', orderKind: 'quarter', bookKind: 'quarter', order: { kind: 'take-profit' } })
     expect((await press(s).bookRow(plain)).body.days[0]).toMatchObject({ status: 'done', booked: 1 })
     expect(s.f.ib.fills.slice(1).map((f) => [f.orderKind, f.dayPart])).toEqual([['quarter', 'close']])

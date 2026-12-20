@@ -1,11 +1,11 @@
 import { describe, test, expect } from 'bun:test'
-import { listIbPending } from '../src/domain/ib/pending'
 import { settleAsAssumed } from '../src/domain/ib/settle'
 import { A_DAY } from './ib-assumed-fixture'
 import { bookRow, pressTools } from './ib-confirm-checked-fixture'
 import { bothBuys, threeDays, books, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { viewRows } from './ib-view-rows'
 
-const labels = async (t: ConfirmSetup) => (await listIbPending(t.run, t.deps)).map((r) => [r.id, r.label])
+const labels = async (t: ConfirmSetup) => (await viewRows(t)).map((r) => [r.id, r.label])
 const captured = async (t: ConfirmSetup) => (await t.f.repos.ibFillRepo.listForRun(t.runId)).filter((f) => f.source === 'capture')
 
 describe('two rows for the buys of one day: each order is taken once', () => {
@@ -15,7 +15,7 @@ describe('two rows for the buys of one day: each order is taken once', () => {
     const second = await t.pending({ shares: 12, price: 299_500n }, false)
     await bookRow(t, first)
     // The main order has its fill: the second row is on the average order now, not on the main one again.
-    expect((await listIbPending(t.run, t.deps))[0]).toMatchObject({ id: second, label: 'as-expected', order: { kind: 'average' } })
+    expect((await viewRows(t))[0]).toMatchObject({ id: second, label: 'as-expected', order: { kind: 'average' } })
     await bookRow(t, second)
     expect((await captured(t)).map((f) => f.orderKind)).toEqual(['main', 'average'])
   })
@@ -48,7 +48,7 @@ describe('rows that wait while their day is booked', () => {
   test('the exact row is already booked, the bare one takes the free average order; the books stay as they were', async () => {
     const { t, exact, bare, before } = await waitingThenBooked()
     expect(await books(t)).toEqual(before)
-    const list = await listIbPending(t.run, t.deps)
+    const list = await viewRows(t)
     expect(list.map((r) => [r.id, r.label, r.order?.kind])).toEqual([[exact, 'already-booked', 'main'], [bare, 'differs', 'average']])
     expect((await t.f.repos.ibPendingRepo.listForRun(t.runId, 'pending')).map((r) => r.id)).toEqual([exact, bare])
   })

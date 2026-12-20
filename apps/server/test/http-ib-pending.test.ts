@@ -3,6 +3,7 @@ import { createRun, json } from './http-fakes'
 import { DAY_ORDERS } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
 import { foreignPending } from './ib-pending-confirm-fixture'
+import { shownRows } from './ib-view-rows'
 
 const NOT_FOUND = { status: 404, body: { error: 'not found' } }
 const NOT_PENDING = { status: 409, body: { error: 'ib-not-pending' } }
@@ -78,7 +79,7 @@ describe('POST /api/ib/runs/:id/pending/:pid/reject', () => {
     expect(await s.req('POST', `${s.base}/${pid}/reject`)).toEqual(NOT_PENDING)
     expect(await s.req('POST', `${s.base}/999/reject`)).toEqual(NOT_FOUND)
     expect(s.f.captureImages).toHaveLength(0)
-    expect(await s.req('GET', s.base)).toEqual({ status: 200, body: [] })
+    expect(shownRows((await s.req('GET', `${s.base}/view`)).body.groups)).toEqual([])
   })
 })
 
@@ -88,14 +89,14 @@ describe('run and row scoping, authentication', () => {
     const mr = await createRun(s.app, s.auth, { name: 'mr', ticker: 'AAPL', costPpm: 0, poolCents: 100 })
     for (const rid of [mr, 'abc', 999_999]) {
       const base = `/api/ib/runs/${rid}/pending`
-      expect(await s.req('GET', base)).toEqual(NOT_FOUND)
+      expect(await s.req('GET', `${base}/view`)).toEqual(NOT_FOUND)
       expect(await s.req('PUT', `${base}/1`, GOOD)).toEqual(NOT_FOUND)
       expect(await s.req('POST', `${base}/1/reject`)).toEqual(NOT_FOUND)
     }
     const created = await s.req('POST', '/api/vr/runs', { name: 'vr', ticker: 'TQQQ', cashCents: 1_000_000 })
     expect(created.status).toBe(201)
     const vrBase = `/api/ib/runs/${created.body.id}/pending`
-    expect(await s.req('GET', vrBase)).toEqual(NOT_FOUND)
+    expect(await s.req('GET', `${vrBase}/view`)).toEqual(NOT_FOUND)
     expect(await s.req('PUT', `${vrBase}/1`, GOOD)).toEqual(NOT_FOUND)
     expect(await s.req('POST', `${vrBase}/1/reject`)).toEqual(NOT_FOUND)
   })
@@ -111,7 +112,7 @@ describe('run and row scoping, authentication', () => {
 
   test('no token answers 401 on every route', async () => {
     const s = await withRun()
-    for (const [method, path] of [['GET', s.base], ['PUT', `${s.base}/1`], ['POST', `${s.base}/1/reject`]] as const) {
+    for (const [method, path] of [['GET', `${s.base}/view`], ['PUT', `${s.base}/1`], ['POST', `${s.base}/1/reject`]] as const) {
       const res = await s.app.request(path, { method, headers: json, body: method === 'PUT' ? JSON.stringify(GOOD) : undefined })
       expect(res.status).toBe(401)
     }

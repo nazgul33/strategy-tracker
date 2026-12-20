@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
-import { listIbPending } from '../src/domain/ib/pending'
 import { A_DAY } from './ib-assumed-fixture'
 import { threeDays } from './ib-pending-confirm-fixture'
+import { viewRows } from './ib-view-rows'
 import { grownHints } from '../src/domain/ib/pending-grown'
 
 const D1 = '2026-12-07' as const
@@ -44,7 +44,7 @@ describe('a re-read of a partly booked order', () => {
   test('a re-read with more shares of a booked order gets the grown hint', async () => {
     const t = await booked(4, 314_000n)
     const id = await t.pending({ shares: 10, price: 310_200n, orderPrice: 314_000n, dupPrice: 310_200n })
-    const row = (await listIbPending(t.run, t.deps)).find((r) => r.id === id)!
+    const row = (await viewRows(t)).find((r) => r.id === id)!
     expect(row.dupPrice).not.toBeNull()
     expect(row.grownFrom).toBe(4)
   })
@@ -53,13 +53,13 @@ describe('a re-read of a partly booked order', () => {
     const t = await booked(3, 314_000n)
     await t.f.repos.ibFillRepo.insert({ runId: t.runId, side: 'buy', shares: 4, price: 310_200n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: 'main', orderPrice: 314_000n })
     const id = await t.pending({ shares: 10, price: 310_200n, orderPrice: 314_000n, dupPrice: 310_200n })
-    expect((await listIbPending(t.run, t.deps)).find((r) => r.id === id)!.grownFrom).toBe(7)
+    expect((await viewRows(t)).find((r) => r.id === id)!.grownFrom).toBe(7)
   })
 
   test('equal shares do not', async () => {
     const t = await booked(10, 314_000n)
     const id = await t.pending({ shares: 10, price: 310_200n, orderPrice: 314_000n, dupPrice: 310_200n })
-    const row = (await listIbPending(t.run, t.deps)).find((r) => r.id === id)
+    const row = (await viewRows(t)).find((r) => r.id === id)
     expect(row?.grownFrom ?? null).toBeNull()
   })
 
@@ -67,7 +67,7 @@ describe('a re-read of a partly booked order', () => {
     const t = await booked(12, 314_000n)
     const fewer = await t.pending({ shares: 10, price: 310_200n, orderPrice: 314_000n, dupPrice: 310_200n })
     const other = await t.pending({ shares: 20, price: 310_200n, orderPrice: 305_500n }, false)
-    const rows = await listIbPending(t.run, t.deps)
+    const rows = await viewRows(t)
     expect(rows.filter((r) => [fewer, other].includes(r.id)).map((r) => r.grownFrom)).toEqual([null, null])
   })
 })

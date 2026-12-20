@@ -8,6 +8,7 @@ import { loadDashboard } from '../src/domain/dashboard'
 import * as load from '../src/domain/ib/load'
 import { loadIbDetail, loadIbSummaries } from '../src/domain/ib/runs'
 import { sliceOf } from '../src/domain/ib/slice'
+import { shownRows } from './ib-view-rows'
 import { A_DAY, A_NEXT, DAY_ORDERS, assumedSetup, latestCycle, order } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
 import { makeFakes } from './http-fakes'
@@ -127,7 +128,7 @@ describe('assumption is computed once per read', () => {
     expect(assumption(parts, cycle, parts.corrections)).toBe(first)
   })
 
-  it('GET /pending loads the parts once', async () => {
+  it('GET /pending/view loads the parts once', async () => {
     const s = await assumedHttp()
     await s.hold(100)
     await s.sent(A_DAY, [order('buy', 'loc', 'main', 314_000n, 12)])
@@ -135,9 +136,9 @@ describe('assumption is computed once per read', () => {
     await s.pending({ shares: 12, price: 310_200n })
     // `ibCycleRepo.listForRun` is what `loadIbParts` reads the cycles with: its calls count the loads.
     const listed = spyOn(s.f.repos.ibCycleRepo, 'listForRun')
-    const res = await s.req('GET', `/api/ib/runs/${s.runId}/pending`)
+    const res = await s.req('GET', `/api/ib/runs/${s.runId}/pending/view`)
     expect(res.status).toBe(200)
-    expect(res.body).toHaveLength(1)
+    expect(shownRows(res.body.groups)).toHaveLength(1)
     expect(listed).toHaveBeenCalledTimes(1)
   })
 })

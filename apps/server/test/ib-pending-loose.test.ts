@@ -1,8 +1,8 @@
 import { describe, test, expect } from 'bun:test'
-import { listIbPending } from '../src/domain/ib/pending'
 import { settleAsAssumed, settleByHand } from '../src/domain/ib/settle'
 import { A_DAY, A_NEXT, DAY_ORDERS } from './ib-assumed-fixture'
 import { bothBuys, type ConfirmSetup } from './ib-pending-confirm-fixture'
+import { viewRows } from './ib-view-rows'
 
 
 const twoRows = async (t: ConfirmSetup) => {
@@ -10,7 +10,7 @@ const twoRows = async (t: ConfirmSetup) => {
   const average = await t.pending({ shares: 12, price: 300_000n, orderPrice: 305_500n }, false)
   return { main, average }
 }
-const view = async (t: ConfirmSetup) => (await listIbPending(t.run, t.deps)).map((r) => [r.id, r.label, r.dupPrice] as const)
+const view = async (t: ConfirmSetup) => (await viewRows(t)).map((r) => [r.id, r.label, r.dupPrice] as const)
 
 describe('a booked fill the app cannot tie to one sent order marks the rows of its day and side', () => {
   test('a day booked as one total with no kind: both rows are possible duplicates', async () => {

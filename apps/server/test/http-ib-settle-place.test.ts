@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { A_DAY, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
 import { press } from './ib-press-http-fixture'
+import { shownRows } from './ib-view-rows'
 
 /** The stored fills after the first, which `hold` seeds: what a settle or a confirm booked. */
 const booked = (s: AssumedHttp) => s.f.ib.fills.slice(1).map((f) => [f.orderKind, f.dayPart])
@@ -88,7 +89,7 @@ describe('IB presses of screenshot rows store the place', () => {
       s.f.ib.runs.find((r) => r.id === s.runId)!.takeProfitType = type
       await s.sent(A_DAY, [order('sell', type === 'loc' ? 'loc' : 'limit', 'take-profit', 362_000n, 75)])
       const pid = await s.pending({ side: 'sell', shares: 75, price: 362_000n })
-      expect((await s.req('GET', `/api/ib/runs/${s.runId}/pending`)).body[0]).toMatchObject({ label: 'not-checked', order: { kind: 'take-profit' } })
+      expect(shownRows((await s.req('GET', `/api/ib/runs/${s.runId}/pending/view`)).body.groups)[0]).toMatchObject({ label: 'not-checked', order: { kind: 'take-profit' } })
       await bookOne(s, pid)
       expect(booked(s)).toEqual([['take-profit', part]])
     }
