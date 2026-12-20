@@ -38,8 +38,8 @@ describe('handOnlyText for a fill a screenshot booked', () => {
 describe('handOnlyText for a linked row with no line', () => {
   it('says where its fill is, in both languages', () => {
     const ko = (key: string) => lookup('ko', key);
-    expect(handOnlyText(t, 'linked-elsewhere')).toBe('it updates a booked fill that is on another line or not in this day: tick it by hand');
-    expect(handOnlyText(ko, 'linked-elsewhere')).toBe('다른 줄에 있거나 이 날에 없는 기록된 체결을 갱신하는 행: 직접 선택하세요');
+    expect(handOnlyText(t, 'linked-elsewhere')).toBe('the booked fill it updates is not on this line: a tick books it as a new fill and leaves that fill alone; Reject it if it is the same order');
+    expect(handOnlyText(ko, 'linked-elsewhere')).toBe('이 행이 갱신하는 기록된 체결이 이 줄에 없음: 선택하면 새 체결로 기록되고 그 체결은 그대로 남습니다. 같은 주문이면 반려하세요');
   });
 });
 

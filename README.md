@@ -178,8 +178,10 @@ per member):
   sell may ask for a bucket. `Yes` books it (lowest empty bucket for buys), `No` rejects. Nothing is booked without
   that tap. Re-sending the identical photo is deduped by content hash. A screenshot that cannot be
   read is answered with one of five messages (see "Reading a failed capture" below), and that reply
-  is also listed under System notices. Every reply about a screenshot, the failure lines included, is
-  sent as a reply to that photo.
+  is also listed under System notices. Every reply about the reading of a screenshot, the failure
+  lines included, and the question of which strategy it is for, is sent as a reply to that photo. The
+  short notices that come before the reading (a photo that could not be prepared or kept, a photo
+  queued behind others, an expired question) are plain messages.
 - An image sent as a file (a Telegram document) is not read: the bot answers "Send the screenshot as
   a photo, not as a file.", once for an album of such files. Other files get no reply.
 - A fill-capture reminder goes out at 16:05 ET on trading days (nothing on weekends/holidays).
@@ -328,8 +330,9 @@ closed run's close day is greyed too, with the reason: reject it.
 (all four) and "Clear"; each group has its own. The view opens with New and Updates ticked. The
 middle column says what each tick does, in amber when it may book something twice. Some boxes are
 ticked by hand only, with the reason under them: a row marked as a possible duplicate, a row with
-no date read, a row that updates a booked fill on another line or not in this day, a line that
-would cross another (a crossed mean-reversion correction says to dismiss it and take the screenshot
+no date read, a row that updates a booked fill on another line or not in this day (a tick books it as
+a new fill and leaves that fill alone; reject the row if it is the same order), a line that would
+cross another (a crossed mean-reversion correction says to dismiss it and take the screenshot
 again), an assumed order the close does not judge, a booked fill on an assumed day, and a fill
 booked from a screenshot. Some are greyed, with the reason: a date after today, an ended cycle,
 already booked, no price, a run closed before that day.

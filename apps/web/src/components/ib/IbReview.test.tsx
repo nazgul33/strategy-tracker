@@ -84,7 +84,7 @@ describe('the IB Pending tab on the two-sided view', () => {
     const detail = ibAssumedDetail([IB_DAY_FILLED], { plan: ibPlan({ date: '2026-12-10', assumedDays: [IB_DAY_FILLED], notCountedYet: D09, closePendingDay: DAY_PENDING }) });
     await mount(detail, [MAIN, { ...MAIN, id: 62, filledOn: D09 }], { notCountedYet: D09 });
     const note = query(`ibReviewNoClose-5-${D09}`)!;
-    expect(note.textContent).toBe('No close stored yet: booking a row settles this day now, and its other orders count as not filled');
+    expect(note.textContent).toBe('No close stored yet: booking a row other than a take-profit settles this day now, and its other orders count as not filled');
     expect(note.className).toContain('text-warning');
     // A day with rows whose close is stored says nothing of it.
     expect(query(`ibReviewNoClose-5-${MAIN.filledOn}`)).toBeNull();
