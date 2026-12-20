@@ -1,9 +1,10 @@
 /**
  * VR screenshot intake step of the operator e2e, through the real HTTP app and the shared capture core, on runs of their own:
  *   VRCA  a pinned upload leaves three fills waiting (books untouched) -> the same screenshot is a duplicate -> Confirm checked
- *         books one (pressing the booked row again finds the day stale), reject one, edit and book one (the screenshot goes with the last decision) -> the same screenshot is still a
- *         duplicate, a different one whose fills are all known drops them -> a second screenshot of the day: the next rung's fill
- *         waits unmarked and Confirm checked books it, deleting none of the three booked fills the screenshot showed; a fill with a booked
+ *         books one (pressing the booked row again, with the day's version from before, finds the day stale), reject one, edit
+ *         and book one (the screenshot goes with the last decision) -> the same screenshot is still a duplicate, a different
+ *         one whose fills are all known drops them -> a second screenshot of the day: the next rung's fill waits unmarked and
+ *         Confirm checked books it, deleting none of the three booked fills the screenshot showed; a fill with a booked
  *         fill's order price is marked (matched by order price). An upload whose fills are all dropped stores no image
  *   VRCB  a waiting fill holds the morning cycle step on a run with an opening buy and no cycle; the view holds the
  *         undated row back, hand-only, and the press leaves it waiting; rejecting it lets the next morning run open cycle 1
@@ -112,6 +113,9 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok((await pendingOf(a)).length === 3, 'the duplicate added no waiting row: still 3')
 
   // ---- 3. Confirm checked books the first-rung fill ---------------------------
+  // The version of today's buy group before the press: once the rung is booked, that group is gone (the undated row moves to the day before's group).
+  const todayBuyBefore = (await viewOf(a)).find((g) => g.day === today && g.side === 'buy')
+  if (todayBuyBefore === undefined) throw new Error('VRCA: no today:buy group before step 3')
   const confirm1 = await pressVrRows(call, a, [row('rung').id])
   const days1 = ((await jsonOf(confirm1)) as { days: { status: string; booked: number }[] }).days
   c.ok(confirm1.status === 200 && days1.length === 1 && days1[0]!.status === 'done' && days1[0]!.booked === 1, `Confirm checked books the rung fill -> 200, booked 1 (got ${confirm1.status})`)
@@ -127,9 +131,8 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
     'the first buy rung is used up; the other buy rungs and the sell side are unchanged')
   c.ok(d3.pendingCount === 2, 'pendingCount is 2 after Confirm checked')
   const fillsBooked = (await fillsOf(a)).length
-  const todayBuy = (await viewOf(a)).find((g) => g.day === today && g.side === 'buy')!
   const reConfirm = await call('POST', `/vr/runs/${a}/pending/confirm-checked`,
-    { groups: [{ day: today, side: 'buy', version: todayBuy.version, take: [{ key: `L${row('rung').id}` }], delete: [], keep: [] }] })
+    { groups: [{ day: today, side: 'buy', version: todayBuyBefore.version, take: [{ key: `L${row('rung').id}` }], delete: [], keep: [] }] })
   const reDays = ((await jsonOf(reConfirm)) as { days: { status: string }[] }).days
   c.ok(reConfirm.status === 200 && reDays.length === 1 && reDays[0]!.status === 'stale' && (await fillsOf(a)).length === fillsBooked,
     `pressing the booked row again finds the day stale and books nothing (got ${reConfirm.status} ${JSON.stringify(reDays)})`)
