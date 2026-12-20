@@ -304,7 +304,8 @@ that day:
 
 **What the tab shows.** Above the review: the "assumed from" line, the "not counted yet" line with
 its own **Edit and book**, the line for today's assumed take-profit, what the last settle did, and
-**Undo** of the latest settle. The review is one group per day, oldest first, buys then sells. Each
+**Undo** of the latest settle (undoing an "Edit and book" settle does not bring back the fills it
+deleted: its question says so). The review is one group per day, oldest first, buys then sells. Each
 group shows the day's close and high, a flag when the app cannot judge the day, **Edit and book**,
 and the screenshots by number. On the left are the waiting screenshot rows of that day, or, on an
 assumed day with no waiting row, the orders sent that day (marked "assumed") with a "Nothing filled"
@@ -327,8 +328,10 @@ closed run's close day is greyed too, with the reason: reject it.
 (all four) and "Clear"; each group has its own. The view opens with New and Updates ticked. The
 middle column says what each tick does, in amber when it may book something twice. Some boxes are
 ticked by hand only, with the reason under them: a row marked as a possible duplicate, a row with
-no date read, a line that would cross another, an assumed order the close does not judge, a booked
-fill on an assumed day, and a fill booked from a screenshot. Some are greyed, with the reason: a
+no date read, a row that updates a booked fill on another line or not in this day, a line that
+would cross another (a crossed mean-reversion correction says to dismiss it and take the screenshot
+again), an assumed order the close does not judge, a booked fill on an assumed day, and a fill
+booked from a screenshot. Some are greyed, with the reason: a
 date after today, an ended cycle, already booked, no price, a run closed before that day.
 
 **Possible duplicates.** When a screenshot comes in, a fill equal to one already booked, waiting or
@@ -343,9 +346,11 @@ tab (never one from a settle or "Edit and book", and never one that looks like t
 the mark's price and with the row's own shares explains the mark; "New" then ticks the row, and the
 middle column warns. Two equal rows with no order price, or two market-order rows, booked in two
 presses both book. Two equal rows of one order, with the same order price, can be booked in one press
-(tick the second, marked row by hand too) or one at a time: once the first is booked, the second still
-shows as *New*, ticked by hand only, with its mark. If you book only the marked row and leave the
-other unticked, the other then reads *Same* and is cleared: you have judged the two one fill.
+(tick the second, marked row by hand too) or one at a time. Booked one at a time, the marked twin is
+never paired with the fill a screenshot booked for its twin: it shows as *New*, ticked by hand only,
+even when a fill you typed explains its mark, and a press with nothing ticked books and clears
+nothing. If you book only the marked row, the other row still reads *Same* beside that fill and the
+next press clears it: you have judged the two one fill.
 
 **Rows.** Each row has Edit (side, shares, price, fee, the date and which order; a fee left empty is
 the automatic fee) and Reject. No row has a Confirm of its own, and there is no "Confirm all".
@@ -356,7 +361,9 @@ rows already booked that leave the list.
 
 - The press writes day by day, oldest first; each day is written whole or not at all. A refused day
   keeps your ticks, its failing line says why and the day's other lines say they were held; a day
-  that changed since you looked is read again; the run's later days are not written.
+  that changed since you looked is read again; the run's later days are not written. A day that would
+  end the cycle is also refused while some of the cycle's days cannot be booked as assumed yet: its
+  first refused line lists those days under its sentence; the other lines say they were held by it.
 - Before writing a day it may ask: a cycle end (the cycle-end warning, which also names any fills
   that move to the next cycle) or an early take-profit that would stop counting ("Save anyway").
   Accepting presses that run again; cancelling sends nothing and keeps your ticks.
@@ -366,7 +373,9 @@ rows already booked that leave the list.
   assumed buy can carry is refused until you settle that day), and it settles its day while it is
   there, so the day's other assumed fills stop counting, except a fill matched to the take-profit
   order, which stands in for that order only. On a day whose orders were sent and whose close is not
-  stored yet, a row still names the order it is for, so that a take-profit fill is booked as one.
+  stored yet, a row still names the order it is for, so that a take-profit fill is booked as one. On
+  such a day the group says "No close stored yet": booking a row settles the day now, and its other
+  orders count as not filled (a take-profit row does not settle the day).
 - The screenshot is deleted once its last row is decided, unless you asked to keep it (see "Keeping
   an Infinite Buying screenshot for review").
 
