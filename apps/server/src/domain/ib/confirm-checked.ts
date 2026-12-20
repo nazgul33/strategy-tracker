@@ -11,9 +11,9 @@ import { guardWrite, horizonOf } from './cycle-end'
 import { beginWrite, endWrite } from './entry'
 import { placeOfFill } from './fill-place'
 import { confirmBody, dropIbImageIfDone } from './pending'
-import { listIbPendingPlaced, type IbPendingDeps } from './pending-list'
+import type { IbPendingDeps } from './pending-list'
 import { recordOf } from './pending-review'
-import { ibViewGroups } from './pending-view'
+import { ibViewRead } from './pending-view'
 import { canRebook } from './rebook'
 import type { IbClosing, IbPendingRow, IbRunRow } from './repo-types'
 import { IbClosedAfterError, IbCycleEndBlockedError, IbFillAfterEndError, IbRebookEndsNextError } from './write-errors'
@@ -74,12 +74,12 @@ async function rebookDelete(c: Ctx, e: IbFillAfterEndError, built: IbDayThen, fi
 export async function ibScreenshotDay(
   run: IbRunRow, read: WriteRead, day: string, group: PressGroup, accept: PressAccept | null, deps: IbPendingDeps, later: readonly string[],
 ): Promise<DayCounts & { captures: number[] }> {
-  const rebuilt = await ibViewGroups(read.run, deps, read.parts, [day])
+  const { groups: rebuilt, placed } = await ibViewRead(read.run, deps, read.parts, [day])
   checkTicks(rebuilt, [group])
   const view = rebuilt.find((g) => g.key === groupKey(group.day, group.side))!
 
-  // A row put on this day from its screenshot has its own stored date: every row of the run is read, and a ticked one books on the group's day (D6).
-  const [placed, stored] = await Promise.all([listIbPendingPlaced(read.run, deps, undefined, read.parts), deps.repos.ibPendingRepo.listForRun(run.id, 'pending')])
+  // A row put on this day from its screenshot has its own stored date: the rebuild's read holds every waiting row of the run, and a ticked one books on the group's day (D6).
+  const stored = await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')
   const placedOf = new Map(placed.map((p) => [p.view.id, p])), storedOf = new Map(stored.map((r) => [r.id, r]))
   const keep = new Set(group.keep)
 
