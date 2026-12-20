@@ -74,7 +74,7 @@ export function SettingsPage() {
       if (Object.keys(changes).length > 0) {
         await api.saveSettings(changes);
         setVisionApiKey('');
-        reload();
+        await reload();
         setRefresh((n) => n + 1);
       }
       setNotice(t('settingsSaved'));
@@ -91,7 +91,7 @@ export function SettingsPage() {
     setSaveError(null);
     try {
       await api.saveSettings({ visionApiKey: null });
-      reload();
+      await reload();
       setNotice(t('settingsKeyRemoved'));
     } catch (err) {
       setSaveError(errorText(err, t, 'settingsErr'));
@@ -182,10 +182,11 @@ export function SettingsPage() {
       </form>
       <div className="mt-6">
         {board.error !== undefined && <ErrorNote message={board.error} />}
-        {board.data !== undefined && (
+        {/* A board whose last read failed is not shown: its buttons would act on a list that may be out of date. */}
+        {board.error === undefined && board.data !== undefined && (
           <>
             <SplitDecisionNote decided={decision.decided} error={decision.error} />
-            {board.data.refusal != null && <SplitCalendarRefusal refusal={board.data.refusal} onChanged={onDecided} />}
+            {board.data.refusal != null && <SplitCalendarRefusal key={board.data.refusal.token} refusal={board.data.refusal} onChanged={onDecided} />}
             <SplitDecisions decisions={board.data.decisions} busy={decision.busy} decide={decision.decide} onChanged={onDecided} />
             <SplitCalendarTable board={board.data} busy={decision.busy} decide={decision.decide} />
           </>
