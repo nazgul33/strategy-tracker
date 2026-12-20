@@ -18,6 +18,8 @@ import { useT } from '../i18n';
 // `none` has no name here: a field with nothing behind it reads settingsInUseNone
 const SOURCE_KEYS = { settings: 'upload.visionSourceSettings', env: 'upload.visionSourceEnv' } as const;
 
+const timeoutRange = { min: MIN_VISION_TIMEOUT_SEC, max: MAX_VISION_TIMEOUT_SEC };
+
 function InUseLine({ id, text }: { id: string; text: string }) {
   return <p data-testid={id} className="mt-1 text-xs text-muted">{text}</p>;
 }
@@ -79,7 +81,12 @@ export function SettingsPage() {
       }
       setNotice(t('settingsSaved'));
     } catch (err) {
-      setSaveError(err instanceof ApiError && err.code === 'invalid barTickers' ? t('settings.barTickersInvalid') : errorText(err, t, 'settingsErr'));
+      const code: string | null = err instanceof ApiError ? err.code : null;
+      setSaveError(
+        code === 'invalid barTickers' ? t('settings.barTickersInvalid')
+          : code === 'invalid visionTimeoutSec' ? t('settingsErr.invalid visionTimeoutSec', timeoutRange)
+            : errorText(err, t, 'settingsErr'),
+      );
     } finally {
       setBusy(false);
     }
@@ -146,7 +153,7 @@ export function SettingsPage() {
           )}
         </Field>
         <VisionTest input={typedVision} modelName={visionModel.trim() || inEffect?.visionModel.value || ''} disabled={busy} />
-        <Field label={t('settingsVisionTimeout')} hint={t('settingsVisionTimeoutHint')}>
+        <Field label={t('settingsVisionTimeout')} hint={t('settingsVisionTimeoutHint', timeoutRange)}>
           <Input
             type="number"
             data-testid="visionTimeoutSec"
