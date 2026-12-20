@@ -32,16 +32,16 @@ Decided with the owner:
 
 Proposed in the conversation and kept here. To confirm at review:
 
-6. **Fixed for the run's life.** The account, and the choice between manual and automated, never change after the run starts. Moving between hands-off and approve-first is allowed at any time, and so is the rehearsal switch (decision 9).
-7. **Shared accounts.** Several automated runs may share one account. Their fills are told apart by the order number Meritz returned when the app placed each order.
+6. **Fixed for the run's life.** The broker, and the choice between manual and automated, never change after the run starts. Moving between hands-off and approve-first is allowed at any time, and so is the rehearsal switch (decision 9).
+7. **Shared accounts.** Several runs, manual or automated, may share one account. The fills of an order the app placed go to the run that placed it, matched by the order number Meritz returned. Other fills are routed by decision 15.
 8. **Halts.** An unexpected event **halts the run's automation**, not the run.
    - The run keeps planning, and its orders still go out on Telegram as for a manual run.
    - Nothing more is sent to the broker until the owner presses **Resume automation**.
    - The run's status (`active`, `paused`, `closed`) is untouched.
 9. **Rehearsal.** Each automated run has a rehearsal switch.
    - The app does everything except the order calls: it reads the real account, runs the guards and asks for approvals.
-   - It records the orders it would have sent, and books nothing from the broker.
-   - Fills come in by hand, as for a manual run.
+   - It records the orders it would have sent, and auto-books nothing.
+   - The owner places the orders by hand at Meritz. Their fills arrive in Pending as for a manual run on the account (decision 17).
    - A new automated run starts in rehearsal.
 10. **Approve-first.** Every change to what is at the broker needs a tap: the first placement, a replacement or a cancellation.
     - An ask is reminded once, 60 minutes later.
@@ -53,13 +53,21 @@ Proposed in the conversation and kept here. To confirm at review:
     - VR's buy instruction is a market-on-close order.
 13. **Warnings.** A Meritz order warning (`warn_cls_code` `1` or `3`) is never confirmed by the app. The order is not placed, the run halts, and the message has a **Place anyway** button that resends it confirmed. A hold (`2`) is a refusal.
 14. **Encryption.** Credentials and tokens are encrypted at rest with AES-256-GCM, under a key from a new environment variable, `BROKER_SECRET_KEY`.
-15. **Owner-placed orders.** An order the owner places at the broker by hand has its fills sent to the Pending tab of the one automated run trading that ticker on that account. When there is none, or more than one, the fills are reported in a notice and the owner types them in.
+15. **Owner-placed orders.** The owner may also trade by hand in the account, for manual runs or for himself. An order the app did not place is routed by account and ticker to the runs that are not closed and name that account as their broker, in any mode:
+    - one such run trades the ticker: the fills go to its Pending tab;
+    - several do: Telegram asks which run, one button per run;
+    - none does: it is a personal trade, stored but ignored.
+
+Decided with the owner after the first review:
+
+16. **Every run names its broker.** When a run is created, a required **Broker** dropdown picks either **mPOP (screenshots)** or one of the stored accounts. Existing runs read mPOP. Automated modes are offered only when the broker is an account of a platform with an orders half.
+17. **Manual runs on an account.** A manual run whose broker is a Meritz account gets its Meritz fills in its Pending tab: the owner places its orders by hand at Meritz, and the fills arrive by themselves. They are never booked without the owner's press. Screenshots and typing still work on it. Rehearsal works the same way, so during rehearsal the owner trades by hand at Meritz.
 
 ## Terms
 
 - **Platform**: a broker or fill source the app knows: `meritz` and `mpop`.
 - **Account**: one stored set of credentials for an API platform, with a nickname.
-- **Automation**: a run's link to an account, with its mode, rehearsal switch and halt state. A manual run has none.
+- **Run broker**: a run's link to an account (`run_brokers`), with its mode, its rehearsal switch and, for an automated run, its halt state. A run without one is an mPOP run.
 - **Wanted orders**: the broker orders a run's current plan calls for today.
 - **Broker order**: one order the app placed, or found, at the broker. It is stored with the order number Meritz returned.
 - **Execution**: one fill event of a broker order, as Meritz's order-detail read lists it.
@@ -89,11 +97,13 @@ Without `BROKER_SECRET_KEY`, the section says accounts cannot be stored and offe
 
 ### Starting a run
 
-The MR, VR and IB create forms each get a **Mode** choice: Manual, Automated – hands-off, or Automated – approve first. For an automated run they also show:
-- the **Account** dropdown (`Main US · Meritz · ****1234`);
-- a **Rehearsal** box, ticked by default.
+The MR, VR and IB create forms each get two new fields:
+- **Broker**: a required dropdown listing **mPOP (screenshots)** and every stored account (`Main US · Meritz · ****1234`).
+- **Mode**: Manual, Automated – hands-off, or Automated – approve first. The automated choices are offered only for an account whose platform has an orders half; mPOP is always manual.
 
-On create, the server resolves the ticker's exchange through the account's platform. A ticker it cannot resolve refuses the create with an error the form shows.
+An automated run also shows a **Rehearsal** box, ticked by default.
+
+For a run on an account, the server resolves the ticker's exchange through the account's platform when the run is created. A ticker it cannot resolve refuses the create, with an error the form shows.
 
 An automated MR run with a cut-loss above 0 gets a warning, not a block, when the account's last check found delayed prices: app-side stops need real-time prices.
 
@@ -117,7 +127,11 @@ Place these 4 orders?
 
 The run page shows the same ask with the same two buttons.
 
-**Rehearsal.** The same messages read "Rehearsal: would place …". The run page lists the recorded orders, and nothing reaches Meritz.
+**Rehearsal.** The same messages read "Rehearsal: would place …". The run page lists the recorded orders, and nothing reaches Meritz. The owner places the orders himself at Meritz, and their fills wait in Pending.
+
+### A manual run on a Meritz account
+
+The plan messages are as today. The owner places the orders by hand at Meritz. When an order is final, its fills land in the run's Pending tab, routed by decision 15, with one line on Telegram such as "Run #7 SOXL: 1 Meritz fill waits in Pending". The owner presses Confirm checked as he does for screenshot fills.
 
 ### When something goes wrong
 
@@ -129,12 +143,15 @@ Each reason has its own text. The causes are listed under "Halts". Resume first 
 
 ### The run page
 
-The MR, VR and IB run pages share one **Automation** panel. It shows:
-- the mode, the account and the rehearsal switch;
+The MR, VR and IB run pages of a run on an account share one **Broker** panel. It shows:
+- the account and the mode, and whether the account's live connection is up;
+- today's broker orders of the run, each with its status (sending, open, partly filled, filled, cancelled, refused, expired, rehearsal) and who placed it (the app or the owner).
+
+For an automated run it also shows:
+- the rehearsal switch;
 - the halt banner and Resume;
 - any open ask;
-- today's broker orders, each with its status (sending, open, partly filled, filled, cancelled, refused, expired, rehearsal);
-- **Cancel open orders**, which cancels the run's open broker orders and halts its automation.
+- **Cancel open orders**, which cancels the orders the app placed for the run and halts its automation.
 
 ## Architecture
 
@@ -231,7 +248,7 @@ Changes to the stored rows:
   - IB's day settle from broker fills.
 - **`apps/server/src/wire/broker/`**:
   - the account sessions and the token store;
-  - one live connection per account;
+  - one live connection per account that a run which is not closed names, in any mode;
   - the stop watcher;
   - the Telegram asks, buttons and notices.
 - **`apps/server/src/pipeline/`**:
@@ -242,11 +259,11 @@ Changes to the stored rows:
   They are added to the cron table in `apps/server/src/pipeline/wire.ts`.
 - **Routes**:
   - the accounts under `/api/broker/accounts`;
-  - a run's automation under `/api/runs/:id/automation`, shared by MR, VR and IB since `strategy_runs.id` is shared.
+  - a run's broker under `/api/runs/:id/broker`, shared by MR, VR and IB since `strategy_runs.id` is shared.
 - **Web**:
   - the Accounts section in `apps/web/src/pages/Settings.tsx`;
-  - the mode, account and rehearsal fields in the three create forms;
-  - one shared `AutomationPanel` on the three run pages.
+  - the broker, mode and rehearsal fields in the three create forms;
+  - one shared `BrokerPanel` on the three run pages.
 - **Telegram**:
   - a new callback prefix `bk:`, routed in `createBot` (`packages/telegram/src/bot.ts`);
   - the texts in the en/ko catalogs.
@@ -258,9 +275,9 @@ Shared tables, without a strategy prefix:
 | Table | Columns (main) |
 | --- | --- |
 | `broker_accounts` | `id`; `nickname` (unique); `platform`; `account_last4`; `secrets_enc` (the credential fields, the full account number among them, as one encrypted JSON); `settings_json` (fields that are not secret); `token_enc`; `token_expires_at`; `last_check_json`; `last_check_at`; `created_at`; `updated_at` |
-| `run_automation` | `run_id` (PK, FK `strategy_runs`); `account_id`; `mode` (`auto` or `approve`); `rehearsal`; `halted_reason` (null while on); `halted_at`; `halt_detail_json` |
+| `run_brokers` | `run_id` (PK, FK `strategy_runs`); `account_id`; `mode` (`manual`, `auto` or `approve`); `rehearsal`; `halted_reason` (null while on; automated runs only); `halted_at`; `halt_detail_json` |
 | `broker_symbols` | `platform`; `ticker`; `order_exchange` (Meritz vendor code, such as `0537`); `price_exchange` (such as `OQ`); `resolved_at`. Unique: platform and ticker. |
-| `broker_orders` | `id`; `account_id`; `run_id` (null for an owner-placed order); `strategy`; `trade_date` (New York); `plan_ref` (the plan's own identity, below); `origin` (`app` or `owner`); `side`; `type`; `price` (null for a market type); `shares`; `status` (`asked`, `sending`, `open`, `partly`, `filled`, `cancelling`, `cancelled`, `refused`, `expired`, `unknown`, `rehearsal`); `filled_shares`; `broker_order_no`; `broker_order_date`; `refusal_code`; `refusal_text`; `created_at`; `updated_at`; `final_at` |
+| `broker_orders` | `id`; `account_id`; `run_id` (null for an owner order not routed to a run); `strategy`; `trade_date` (New York); `plan_ref` (the plan's own identity, below; null for an owner order); `origin` (`app`, `owner`, or `adopted` for an owner order that Resume took over); `side`; `type`; `price` (null for a market type); `shares`; `status` (`asked`, `sending`, `open`, `partly`, `filled`, `cancelling`, `cancelled`, `refused`, `expired`, `unknown`, `rehearsal`); `filled_shares`; `broker_order_no`; `broker_order_date`; `refusal_code`; `refusal_text`; `created_at`; `updated_at`; `final_at` |
 | `broker_fills` | `id`; `broker_order_id`; `exec_no` (Meritz `cntg_no`); `shares`; `price`; `fee`; `filled_at`. Unique: order and execution number. |
 | `broker_approvals` | `id`; `run_id`; `trade_date`; `changes_json` (the orders to place and to cancel); `status` (`asked`, `approved`, `skipped`, `expired`, `replaced`); `asked_at`; `reminded_at`; `answered_at` |
 
@@ -269,7 +286,7 @@ Shared tables, without a strategy prefix:
 - VR: cycle id, side and rung index; or `buy` for the buy instruction.
 - IB: the sent `ib_day_logs` row id and the order's index in it.
 
-A manual run has no `run_automation` row. `AGENTS.md`'s list of shared tables gains the six tables.
+An mPOP run has no `run_brokers` row, and every run that exists today reads as one. `AGENTS.md`'s list of shared tables gains the six tables.
 
 ## Orders: from plan to broker
 
@@ -318,7 +335,7 @@ Reconcile runs:
 
 After the close-order cutoff, it neither places nor cancels a close order.
 
-When a run is paused, its open broker orders stay, and the notice says so. Closing a run cancels its open broker orders, as closing already cancels MR's open orders (`cancelOpenOrders`).
+When a run is paused, its open broker orders stay, and the notice says so. Closing a run cancels the open orders the app placed for it, as closing already cancels MR's open orders (`cancelOpenOrders`). The owner's own orders are never cancelled by the app.
 
 ### When orders are placed
 
@@ -353,12 +370,13 @@ The callbacks:
 - `bk:k:<approvalId>`: Skip today;
 - `bk:r:<runId>`: Resume automation, which replies with its preview;
 - `bk:rc:<runId>:<token>`: Confirm the previewed Resume;
-- `bk:w:<brokerOrderId>`: Place anyway.
+- `bk:w:<brokerOrderId>`: Place anyway;
+- `bk:f:<brokerOrderId>:<runId>`: the run an owner order's fills belong to (decision 15).
 
 ### Resume
 
-While a run is halted, the owner may place its orders by hand at Meritz. Those orders are stored with `origin` `owner` and no run. Resume must not place them a second time, so it never acts blindly, in either mode:
-1. **Adopt.** The owner's live orders on the run's account and ticker that equal a wanted order (same side, type, price and unfilled shares) are adopted: they get the run's id, and from then on they count as orders the app placed.
+While a run is halted, the owner may place its orders by hand at Meritz. Those orders are stored with `origin` `owner` and routed by decision 15. Resume must not place them a second time, so it never acts blindly, in either mode:
+1. **Adopt.** The owner's live orders on the run's account and ticker that equal a wanted order (same side, type, price and unfilled shares) are adopted: they get the run's id and `origin` `adopted`, and from then on they count as orders the app placed.
 2. **Preview.** It lists what it would still place and cancel, and the owner's orders on the ticker it leaves alone. The web shows it as a dialog; Telegram as a reply with a Confirm button.
 3. **Confirm.** Confirming clears the halt and runs reconcile. A preview older than 10 minutes, or one whose wanted orders have changed since, is shown again instead.
 
@@ -396,7 +414,10 @@ The account's live connection subscribes to Meritz's order notices (`ohhts_cntg_
 
 The fee is the order's `oder_cfee` from today's orders. It goes on the order's first execution row.
 
-An order the app did not place but that appears in the account's notices or order list is stored with `origin` `owner` and no run.
+An order the app did not place but that appears in the account's notices or order list is stored with `origin` `owner`. It is routed by decision 15:
+- **One run** on the account trades the ticker: the order gets that run's id when it first appears, so the run's Broker panel shows it.
+- **Several runs** do: the ask is sent once the order is final with fills. Until the owner answers, the fills wait unrouted.
+- **None** does: the order keeps no run.
 
 An app-placed order cancelled by anything other than the gate (the owner, at Meritz) halts its run, because reconcile would otherwise place it again.
 
@@ -413,7 +434,7 @@ The intake runs at finality, so a market sell from the app-side stop is taken in
 
 At finality, the order's executions become pending rows of the run: one per order and price, with the shares summed and the order's fee on the first. Each row links to its first `broker_fills` row. An execution already linked is never written again.
 
-Owner-placed orders follow decision 15.
+An owner order's fills go to the run it is routed to. They are never auto-booked: they wait for the owner's press, as on a manual run.
 
 ### Auto-booking
 
@@ -424,7 +445,7 @@ Right after the intake, the run's day is pressed automatically, through the stra
 
 The press ticks the broker rows that pair `new` (it books them) and the rows that pair `same` (it clears them, as the owner's press would). It does this only when all of these hold:
 - the run's automation is on;
-- every ticked row comes from an app-placed order;
+- every ticked row comes from an order the app placed or Resume adopted;
 - no row of the day pairs `update` or `differs`, or carries a possible-duplicate mark.
 
 Otherwise nothing is pressed. The rows wait in Pending, and the owner is told why, for example "2 Meritz fills of Run #12 wait in Pending: one differs from a typed fill".
@@ -443,7 +464,7 @@ Until then, the assumption reads as today. If a day cannot be resolved (Meritz u
 
 ### Close sweeps
 
-Each sweep, per account with an automated run:
+Each sweep, per account that a run which is not closed names:
 1. reads `todayOrders`;
 2. marks final orders;
 3. reads executions;
@@ -549,8 +570,10 @@ From the meritz-dev MCP:
   4. fill at a given close;
   5. sweep;
   6. check the auto-booking and the settled IB day;
-  7. check that a typed fill with the same fee pairs `same` with the broker fill, and one with another fee pairs `differs` and waits.
-- **Rehearsal in real life.** The owner runs automated runs in rehearsal against his real account for a few days before turning one live.
+  7. check that a typed fill with the same fee pairs `same` with the broker fill, and one with another fee pairs `differs` and waits;
+  8. start a manual VR run on the account, place an owner order on the fake broker, and check that its fills wait in the run's Pending and are not booked;
+  9. place an owner order on a ticker two runs trade, and check the routing ask.
+- **Rehearsal in real life.** The owner runs automated runs in rehearsal against his real account for a few days, trading by hand at Meritz, before turning one live.
 
 ## Agent docs
 
@@ -582,8 +605,8 @@ Five PRs, each in its own worktree, built by subagents. Each lands only on the o
 | --- | --- | --- |
 | 1. Platforms and accounts | `packages/brokers` (types, registry, Meritz read side, fake platform); `broker_accounts`, `broker_symbols`, encryption, the token store; Settings Accounts with Test connection; the check script. Nothing places an order. | — |
 | 2. The fills half | Pending rows with a broker source: `broker_fill_id`, nullable `capture_id` on VR and IB, source `broker` on the fill tables; the evidence reader and its callers; the review and the three presses reading a broker row's evidence. Screenshot behavior unchanged, its tests untouched. | — |
-| 3. Automation and orders | `run_automation`, `broker_orders`, `broker_approvals`; the create form fields; the Automation panel; wanted orders, reconcile, guards, approvals, rehearsal, halts, crash recovery; Meritz place and cancel. **Rehearsal only**: the switch cannot be turned off yet. | 1 |
-| 4. Fills from the broker | Live connection and reconnects; `broker_fills`; finality, intake and auto-press; IB day settles; close sweeps; owner-placed orders. Turns the rehearsal switch on. | 2, 3 |
+| 3. Run brokers and orders | `run_brokers`, `broker_orders`, `broker_approvals`; the Broker and Mode fields on the three create forms; the Broker panel; wanted orders, reconcile, guards, approvals, Resume, rehearsal, halts, crash recovery; Meritz place and cancel. **Rehearsal only**: the switch cannot be turned off yet. | 1 |
+| 4. Fills from the broker | Live connection and reconnects; `broker_fills`; finality, intake and auto-press; IB day settles; close sweeps; owner orders and their routing, so manual runs on an account get their fills. Lets the rehearsal switch be turned off. | 2, 3 |
 | 5. The app-side stop | The price subscription, the delayed check and the stop watcher. | 4 |
 
 PRs 1 and 2 can be built in parallel.
@@ -594,7 +617,7 @@ PRs 1 and 2 can be built in parallel.
 - Platforms other than Meritz and mPOP.
 - Currency exchange.
 - Meritz reservation orders.
-- Changing a run's account, or switching between manual and automated.
+- Changing a run's broker, or switching between manual and automated.
 - Meritz screenshots as a fill source.
 - Using Meritz for closes or candles in place of Yahoo.
 - Simulator changes.
