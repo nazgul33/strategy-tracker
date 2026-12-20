@@ -19,7 +19,9 @@ The view is read again: after each press, reject, dismiss and saved edit; on a c
 With both boxes of an `update` or `differs` line ticked the row replaces the booked fill in place, so the picker gives way to "Bucket N, as booked" (the fill's bucket) and no pick is sent; with the fill's box unticked again the picker is back with its pick. A correction (key `C<id>`, "correction" where a row says its shot) has no picker: its boxes are linked, and ticked it says "Bucket N, as booked" too.
 
 The links: Edit and Reject on a row (`PendingRowActions`; no Edit on a closed run's row), Dismiss alone on a correction, each named by its fill for a screen reader. A group's head lists its screenshots still stored (`ReviewShots`).
-- Code: `apps/web/src/components/forms/mrReviewAdapter.tsx` (`mrReviewAdapter`, `MrReviewAdapterOptions`, `MrReviewRow`, `mrReviewRow`, `rowCells`, `BucketPicker`, `offered`, `DismissLink`), `apps/web/src/components/forms/BucketSelect.tsx` (`BucketSelect`)
+
+A crossed correction says "this correction would cross another line: dismiss it and take the screenshot again" (`pendingView.why.crossedCorrection`, `handOnlyText`); a crossed row keeps the order words.
+- Code: `apps/web/src/components/forms/mrReviewAdapter.tsx` (`mrReviewAdapter`, `MrReviewAdapterOptions`, `MrReviewRow`, `mrReviewRow`, `rowCells`, `BucketPicker`, `offered`, `DismissLink`), `apps/web/src/components/forms/BucketSelect.tsx` (`BucketSelect`), `apps/web/src/components/pending/pendingReviewText.ts` (`handOnlyText`)
 - Tests: `apps/web/src/components/forms/MrReview.test.tsx`, `apps/web/src/components/forms/MrReviewNarrow.test.tsx` (the narrow card, the labels, the picker by keyboard, a stale correction's greyed line with its Dismiss), `apps/web/src/components/forms/BucketSelect.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D15, D30, D33, D34; decisions 6 and 8; Known limits 1 and 3)
 
