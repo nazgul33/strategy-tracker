@@ -1,13 +1,13 @@
 import { DomainError, type ISODate } from '@st/core'
 import type { IbDayPlace } from '@st/strategies/infinite-buying'
-import { DayAsks, namedByPrefix, type PressAccept, type RefusedKey } from '../pending-press'
+import { DayAsks, DayRefused, heldBy, namedByPrefix, type PressAccept, type RefusedKey } from '../pending-press'
 import { dayRowsOf, parseIbFill, saleDayOf, type WriteRead } from './booking'
 import { checkWrite, landing, wouldBeFills } from './entry'
 import { cycleOfFill } from './entry-views'
 import type { IbParts } from './load'
 import type { IbCycleRow, IbRunRow, NewIbFill } from './repo-types'
 import type { IbReadDeps } from './runs'
-import { IbCycleEndsError, IbEarlyLostError, type IbWriteAccept } from './write-errors'
+import { IbCycleEndsError, IbEarlyLostError, type IbCycleEndBlockedError, type IbWriteAccept } from './write-errors'
 
 /** The accepts of the request that count on a day, as a typed write carries them. */
 export const acceptOf = (a: PressAccept | null): IbWriteAccept => ({
@@ -26,6 +26,11 @@ export function askOf(e: unknown, day: string, later: readonly string[]): DayAsk
     })
   }
   return e instanceof IbEarlyLostError ? new DayAsks({ day, kind: 'early-loss', dates: e.dates }) : null
+}
+
+/** A day whose cycle end cannot be booked: the first key carries the code and the days that block the end, every other key is held by it. */
+export function endBlocked(e: IbCycleEndBlockedError, keys: readonly string[]): DayRefused {
+  return new DayRefused(keys.length === 0 ? [] : heldBy(new Map([[keys[0]!, e.kind]]), keys).map((r): RefusedKey => (r.error === e.kind ? { ...r, days: e.days } : r)), e.kind)
 }
 
 /**

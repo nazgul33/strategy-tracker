@@ -6,7 +6,7 @@ import {
 import { groupKey } from '../pending-view'
 import { checkEarlyLoss, deleteIbFillLocked, waitingDaysOf, type WriteRead } from './booking'
 import { ibAssumedDay } from './confirm-checked-assumed'
-import { acceptOf, askOf, dayThen, namedRefusals, rankOf, type IbDayOp, type IbDayThen } from './confirm-checked-names'
+import { acceptOf, askOf, dayThen, endBlocked, namedRefusals, rankOf, type IbDayOp, type IbDayThen } from './confirm-checked-names'
 import { guardWrite, horizonOf } from './cycle-end'
 import { beginWrite, endWrite } from './entry'
 import { placeOfFill } from './fill-place'
@@ -23,13 +23,13 @@ interface Ctx { run: IbRunRow; read: WriteRead; day: string; ops: readonly IbDay
 
 /**
  * The answer to an error of the day's checks. An unaccepted cycle end and an early sale that stops counting stop the press with their ask; an end
- * that cannot be booked refuses every op of the day; any other refusal names the op it failed on (`namedRefusals`). An error that is no refusal is raised again.
+ * that cannot be booked refuses the day on its first op, with the days that block it; any other refusal names the op it failed on (`namedRefusals`). An error that is no refusal is raised again.
  */
 function answered(e: unknown, c: Ctx): never {
   const ask = askOf(e, c.day, c.later)
   if (ask !== null) throw ask
   if (!(e instanceof DomainError)) throw e
-  if (e instanceof IbCycleEndBlockedError) throw new DayRefused(c.ops.map((o): RefusedKey => ({ key: o.key, error: e.kind })), e.kind)
+  if (e instanceof IbCycleEndBlockedError) throw endBlocked(e, c.ops.map((o) => o.key))
   const named = namedRefusals(c.run, c.read, c.ops, e.kind, c.deps)
   throw new DayRefused(named.map((r) => (e instanceof IbClosedAfterError && r.error === e.kind ? { ...r, closedOn: e.closedOn } : r)))
 }

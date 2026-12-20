@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { IbAssumedDayDto, IbAssumedRowDto, IbLastSettleDto } from '../../api.ib.types';
 import en from '../../i18n/en.json';
 import { IB_CYCLE, IB_RUN, ibPlan } from '../../testing/ib';
+import { CYCLE_END_BLOCKED_BODY, CYCLE_END_BLOCKED_TEXT } from '../../testing/ibCycleEnd';
 import { IB_DAY_FILLED, IB_DAY_NO_CLOSE, IB_DAY_QUIET, IB_ROW_UNCERTAIN, ibAssumedDetail } from '../../testing/ibAssumed';
 import { ibEarly } from '../../testing/ibEarly';
 import { IB_PENDING_BY_LABEL, IB_PENDING_CLOSED, IB_PENDING_EDITED, IB_PENDING_FUTURE, IB_PENDING_MARKED, IB_PENDING_UNDATED, setIbTab } from '../../testing/ibPending';
@@ -172,6 +173,19 @@ describe('the IB Pending tab on the two-sided view', () => {
     expect(query('confirmCheckedAlert')).toBeNull();
     expect(query(`ibReviewError-${D09}#N`)!.textContent).toBe('Settle 2026-12-08 first: assumed days are settled oldest first.');
     expect(text(`confirmCheckedDay-5-${D09}`)).toBe('2026-12-09: Refused · Settle 2026-12-08 first: assumed days are settled oldest first.');
+  });
+
+  it('a blocked cycle end lists its days once, on the line it failed on, in the result and in the popup', async () => {
+    await mount(ibAssumedDetail([IB_DAY_NO_CLOSE, DAY_NOTHING]));
+    const refused = [{ key: 'N', error: 'ib-cycle-end-blocked', days: CYCLE_END_BLOCKED_BODY.days }];
+    tab.tab.press.answers = [{ days: [dayResult(D09, [D09], 'refused', { error: 'ib-cycle-end-blocked', refused })], ask: null }];
+    await confirmChecked();
+    expect(query(`confirmCheckedAlertDay-5-${D09}`)!.querySelector('p')!.textContent).toBe(`2026-12-09: Refused · ${CYCLE_END_BLOCKED_TEXT}`);
+    expect(query(`confirmCheckedAlertDay-5-${D09}`)!.querySelector('p')!.className).toContain('whitespace-pre-line');
+    await click(query('confirmCheckedAlertOk')!);
+    expect(text(`confirmCheckedDay-5-${D09}`)).toBe(`2026-12-09: Refused · ${CYCLE_END_BLOCKED_TEXT}`);
+    expect(query(`confirmCheckedDay-5-${D09}`)!.className).toContain('whitespace-pre-line');
+    expect(query(`ibReviewError-${D09}#N`)!.textContent).toBe(CYCLE_END_BLOCKED_TEXT);
   });
 
   it('Edit opens IbPendingRowDialog; Reject keeps the keep question', async () => {

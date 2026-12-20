@@ -30,7 +30,7 @@ export function ConfirmCheckedResult({ results, errorText, runName }: ConfirmChe
         return (
           <ul key={runId} className="tabular-nums">
             {answer.days.map((day) => (
-              <li key={day.day} data-testid={`confirmCheckedDay-${runId}-${day.day}`} data-status={day.status} className={DAY_STATUS[day.status].className}>
+              <li key={day.day} data-testid={`confirmCheckedDay-${runId}-${day.day}`} data-status={day.status} className={`whitespace-pre-line ${DAY_STATUS[day.status].className}`}>
                 {run === undefined ? day.day : `${run} · ${day.day}`}: {dayText(t, errorText, day)}
               </li>
             ))}

@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'bun:test';
 import en from '../../i18n/en.json';
 import { lookup } from '../../i18n/catalog';
+import { CYCLE_END_BLOCKED_BODY, CYCLE_END_BLOCKED_TEXT } from '../../testing/ibCycleEnd';
 import { IB_ASSUMED_DAY, groupWire, lineWire, myr, sideWire } from '../../testing/pendingView';
 import { ibPressErrorText, ibReviewAdapter, ibReviewRow } from './ibReviewAdapter';
 
@@ -13,7 +14,7 @@ describe('ibReviewAdapter words', () => {
     t, tickerOf: () => 'SOXL', assumedDay: () => null, flagText: () => '', settles: () => null, matchedOrder: () => null, busy: false,
     onEditAndBook: () => {}, onEdit: () => {}, onReject: () => {}, ask: async () => null, onPress: () => {}, onAnswer: () => {},
   });
-  const say = (code: string, refused: { on?: string; closedOn?: string; endsOn?: string } = {}) => adapter.errorText(code, { key: '', error: code, ...refused });
+  const say = (code: string, refused: { on?: string; closedOn?: string; endsOn?: string; days?: { date: string; why: string; flag?: string }[] } = {}) => adapter.errorText(code, { key: '', error: code, ...refused });
 
   it('is the IB adapter: its test ids, its ticker, and no links for an assumed order', () => {
     expect(adapter.strategy).toBe('ib');
@@ -38,6 +39,11 @@ describe('ibReviewAdapter words', () => {
     expect(say('ib-rebook-ends-next-cycle', { endsOn: '2026-12-11' })).toBe(t('ibErr.ib-rebook-ends-next-cycle', { date: '2026-12-11' }));
     expect(say('ib-rebook-ends-next-cycle', { endsOn: '2026-12-11' })).toContain('on 2026-12-11.');
     expect(ibPressErrorText(ko, 'ib-rebook-ends-next-cycle', { endsOn: '2026-12-11' })).toContain('2026-12-11');
+  });
+
+  it('the blocked cycle end lists its days under its sentence, and reads as before with none', () => {
+    expect(say('ib-cycle-end-blocked', { days: CYCLE_END_BLOCKED_BODY.days })).toBe(CYCLE_END_BLOCKED_TEXT);
+    expect(say('ib-cycle-end-blocked')).toBe(en['ibErr.ib-cycle-end-blocked']);
   });
 
   it("words IB's codes, the press codes, a run refused as a whole and a code it does not know", () => {

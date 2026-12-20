@@ -118,7 +118,7 @@ export interface PressGroupWire {
 export interface PressAcceptWire { day: string; acceptCycleEnd?: string; acceptEarlyLoss?: boolean; rebookLater?: boolean }
 export interface PressBodyWire { groups: PressGroupWire[]; accept?: PressAcceptWire | null }
 
-export interface RefusedKeyWire { key: string; error: string; by?: string; on?: string; closedOn?: string; endsOn?: string }
+export interface RefusedKeyWire { key: string; error: string; by?: string; on?: string; closedOn?: string; endsOn?: string; days?: { date: string; why: string; flag?: string }[] }
 export type DayStatusWire = 'done' | 'refused' | 'stale' | 'not-run';
 export interface DayResultWire {
   day: string;

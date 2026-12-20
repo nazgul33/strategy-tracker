@@ -20,6 +20,7 @@ import type { ReviewAdapter } from '../pending/reviewAdapter';
 import { NARROW_LINK } from '../pending/useNarrow';
 import type { KeepAskRow } from '../pending/useKeepAsk';
 import { Badge } from '../ui';
+import { cycleEndBlockedLines } from './cycleEndText';
 import { assumedOutcomeText } from './ibAssumedText';
 import { LABEL_TONE, labelHint, labelText, pendingFillText } from './ibPendingRowText';
 import { rowKindText } from './ibText';
@@ -79,15 +80,16 @@ export function ibReviewRow(side: ViewSideWire, g: ViewGroupWire): IbReviewRow {
 /**
  * A code of the press in words: IB's own (`ibErr.*`), then the press's (`pendingErr.*`), then the words every screen shares. The oldest-first
  * refusal names the day to settle first (`on`), a write after the run's close the day it closed (`closedOn`), a rebook that would end the next
- * cycle the morning it would end on (`endsOn`). A refusal with no day to name is worded with a dash.
+ * cycle the morning it would end on (`endsOn`), a blocked cycle end the days that block it (`days`). A refusal with no day to name is worded with a dash.
  */
-export function ibPressErrorText(t: Translate, code: string, refused: Pick<RefusedKeyWire, 'on' | 'closedOn' | 'endsOn'> = {}): string {
+export function ibPressErrorText(t: Translate, code: string, refused: Pick<RefusedKeyWire, 'on' | 'closedOn' | 'endsOn' | 'days'> = {}): string {
   const dated = refused.closedOn ?? refused.endsOn;
   const params = {
     ...(refused.on === undefined ? {} : { day: isoDate(refused.on) }),
     date: dated === undefined ? '—' : isoDate(dated),
   };
-  return codeText(t, code, ['ibErr', 'pendingErr'], params);
+  const text = codeText(t, code, ['ibErr', 'pendingErr'], params);
+  return code === 'ib-cycle-end-blocked' && refused.days !== undefined && refused.days.length > 0 ? [text, ...cycleEndBlockedLines(t, refused.days)].join('\n') : text;
 }
 
 const NOTE = 'text-muted-foreground';

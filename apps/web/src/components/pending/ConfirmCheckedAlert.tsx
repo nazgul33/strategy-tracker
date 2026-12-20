@@ -46,7 +46,7 @@ export function ConfirmCheckedAlert({ alert: { runs, done, lines }, errorText, r
                     const why = dayWhy(t, day, lines.get(alertLineKey(runId, day.day)) ?? null, run);
                     return (
                       <li key={day.day} data-testid={`confirmCheckedAlertDay-${runId}-${day.day}`} data-status={day.status}>
-                        <p className={DAY_STATUS[day.status].className}>
+                        <p className={`whitespace-pre-line ${DAY_STATUS[day.status].className}`}>
                           <b className="font-semibold">{day.day}</b>: {dayText(t, errorText, day)}
                         </p>
                         {why !== null && (
