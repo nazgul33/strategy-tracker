@@ -112,3 +112,9 @@ The result is the number of reviews 0055 loses for good: the outcome and final v
 - Code: `apps/server/db/migrations/0055_drop_old_vision_columns.sql`, `apps/server/db/migrations/meta/_journal.json`, `apps/server/src/db/schema.ts` (`mrPendingFills`), `apps/server/src/db/schema-ib.ts` (`ibPendingFills`)
 - Tests: `apps/server/test/migration-sql-drop-old-vision.test.ts`, `apps/server/test/db-migration-0052.test.ts`, `apps/server/test/db-mr-split.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-13-shared-vision-review-design.md` (section 1)
+
+## 0056: broker accounts and symbols
+`0056_broker_accounts.sql` (`drizzle-kit generate --name broker_accounts`, no hand edit) creates `broker_accounts` (with the unique index `broker_accounts_nickname_unique`) and `broker_symbols` (primary key `platform`, `ticker`); the columns are in [the tables](../platforms/tables.md). It touches no existing table and has no backfill. Pinned whole in `apps/server/test/migration-sql-broker-accounts.test.ts`, which also checks that the journal has one entry ending in `_broker_accounts` with a later `when` than the entry before it, and nothing about the last entry.
+- Code: `apps/server/db/migrations/0056_broker_accounts.sql`, `apps/server/db/migrations/meta/_journal.json`, `apps/server/src/db/schema-broker.ts` (`brokerAccounts`, `brokerSymbols`)
+- Tests: `apps/server/test/migration-sql-broker-accounts.test.ts`, `apps/server/test/db-broker-repos.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`

@@ -269,3 +269,4 @@ export * from './schema-run-splits'
 export * from './schema-vision'
 
 import { uniqueIndex } from 'drizzle-orm/mysql-core'
+export * from './schema-broker'

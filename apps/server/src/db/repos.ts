@@ -17,6 +17,7 @@ import { getIbRepos } from './repos-ib'
 import { getIbSimRepos } from './repos-ib-sim'
 import { getCaptureChoiceRepos } from './repos-capture-choice'
 import { getSettingsRepo } from './repos-settings'
+import { getBrokerRepos } from './repos-broker'
 import { linkReads } from '../domain/capture-reads'
 import { freezeDecision, writeRecord } from '../domain/vision-records'
 import type { CorrectionRepo, CorrectionRow } from '../domain/correction-types'
@@ -210,5 +211,5 @@ export function getRepos(db: DbOrTx, opts: { onDailyChanged?: DailyChanged } = {
   }
   const simRepo = getSimRepo(db)
   const { priceHistoryRepo, barCoverageRepo } = getBarRepos(db, { onDailyChanged: opts.onDailyChanged })
-  return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, ...getPriceSplitRepos(db), ...getPriceBarRepos(db), ...getSplitCalendarRepos(db), ...getRunSplitRepos(db), pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVisionRecordRepos(db), ...getVisionSampleRepos(db), ...getVisionSummaryRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getIbSimRepos(db), ...getCaptureChoiceRepos(db) }
+  return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, ...getPriceSplitRepos(db), ...getPriceBarRepos(db), ...getSplitCalendarRepos(db), ...getRunSplitRepos(db), pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVisionRecordRepos(db), ...getVisionSampleRepos(db), ...getVisionSummaryRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getIbSimRepos(db), ...getCaptureChoiceRepos(db), ...getBrokerRepos(db) }
 }

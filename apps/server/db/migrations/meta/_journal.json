@@ -393,6 +393,13 @@
       "when": 1797194197390,
       "tag": "0055_drop_old_vision_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "5",
+      "when": 1797810329328,
+      "tag": "0056_broker_accounts",
+      "breakpoints": true
     }
   ]
 }
