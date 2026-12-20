@@ -10,6 +10,7 @@ import { countGets, imageFile, pickFiles, stubUploads } from '../testing/upload'
 import type { UploadAnswer } from '../testing/upload';
 import { VR_DETAIL, VR_PENDING, VR_RUN, vrDetail } from '../testing/vr';
 import { vrViewOf } from '../testing/vrPending';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -29,14 +30,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const VR_WAITING: UploadAnswer = {
   json: { events: [{ type: 'vr-outcome', runId: 5, ticker: 'TQQQ', outcome: { waiting: 2, dropped: 0, possibleDuplicates: 0 } }] },

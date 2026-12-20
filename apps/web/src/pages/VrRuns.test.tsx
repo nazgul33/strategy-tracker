@@ -5,7 +5,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { SETTINGS_ROUTE, VR_SUMMARY, VR_SUMMARY_FRESH } from '../testing/vr';
-import { inputByTestId, setInputValue } from '../testing/dom';
+import { buttonByText, inputByTestId, setInputValue } from '../testing/dom';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -26,14 +27,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const SERVER_ERROR = 'The server had a problem (http-500). Try again; if it keeps failing, check the server log.';
 
@@ -56,11 +49,6 @@ describe('VrRunsPage', () => {
   const render = async () => {
     await act(async () => root.render(d(VrRunsPage)));
     await flush();
-  };
-  const buttonByText = (text: string) => {
-    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === text);
-    if (!btn) throw new Error(`button [${text}] not found`);
-    return btn;
   };
   const cells = (row: Element) => [...row.querySelectorAll('td')].map((td) => td.textContent ?? '');
 

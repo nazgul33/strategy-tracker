@@ -6,6 +6,8 @@ import { holdNext } from '../testing/holdFetch';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { splitRoute } from '../testing/runSplits';
 import { VR_CYCLE, VR_DETAIL, vrDetail } from '../testing/vr';
+import { byId, buttonByText } from '../testing/dom';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -25,14 +27,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const SERVER_ERROR = 'The server had a problem (http-500). Try again; if it keeps failing, check the server log.';
 const EMPTY = { buy: [], sell: [], buyTotal: 0, sellTotal: 0 };
@@ -74,7 +68,6 @@ const routes = () => [
   },
 ];
 
-const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 const summary = () => byId('vrSummary')!;
 const statValueEl = (label: string) =>
   [...summary().querySelectorAll('*')].find((e) => e.children.length === 0 && e.textContent === label)!
@@ -87,11 +80,6 @@ describe('VrRunPage', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
-  const buttonByText = (text: string) => {
-    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === text);
-    if (!btn) throw new Error(`button [${text}] not found`);
-    return btn;
-  };
   const render = async () => {
     await act(async () => root.render(d(VrRunPage, { id: 5 })));
     await flush();

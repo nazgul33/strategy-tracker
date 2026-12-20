@@ -6,6 +6,7 @@ import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
 import { setInputValue, textareaByTestId } from '../testing/dom';
 import { HELD_SINCE, notSeen, pricesChanged, splitBoard, splitEntryRow } from '../testing/splitCalendar';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -26,14 +27,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const SETTINGS = {
   visionBaseUrl: 'http://env-host/v1', visionModel: 'env-model', digestLang: 'en', visionTimeoutSec: 60, hasVisionApiKey: false,
