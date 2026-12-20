@@ -43,6 +43,7 @@ Proposed in the conversation and kept here. To confirm at review:
    - It records the orders it would have sent, and auto-books nothing.
    - The owner places the orders by hand at Meritz. Their fills arrive in Pending as for a manual run on the account (decision 17).
    - A new automated run starts in rehearsal.
+   - Rehearsal is not paper trading: it never makes up fills. The run's books are real, built from the owner's own trades, so the account checks stay meaningful. The owner chose this over paper trading and over dropping rehearsal.
 10. **Approve-first.** Every change to what is at the broker needs a tap: the first placement, a replacement or a cancellation.
     - An ask is reminded once, 60 minutes later.
     - An unanswered ask expires at the close-order cutoff. That day's orders then are not placed.
