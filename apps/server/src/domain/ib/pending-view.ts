@@ -138,13 +138,25 @@ export async function ibViewRead(
         const sideFills = fills.filter((f) => f.side === side)
         // Rule 4: a look-alike with an order price missing on either side is never paired, unless the owner typed the fill. X4: nor is a marked
         // row paired with a look-alike a screenshot booked, whatever the order prices: the second twin of an order is the owner's to tick.
+        // A row held apart only by X4 is hand only marked even when an owner-typed fill explains its mark.
         const marked = (item: ViewItem): boolean => item.view.tags.some((t) => t.t === 'mark')
+        const heldByX4 = new Set<string>()
         const apartOf = (item: ViewItem): string[] => sideFills
-          .filter((f) => looksAlike(item.view, f) && !ownerTyped(f, settled) && (item.orderKey === null || fillKey(f) === null || (marked(item) && f.source === 'capture')))
+          .filter((f) => {
+            if (!looksAlike(item.view, f) || ownerTyped(f, settled)) return false
+            if (item.orderKey === null || fillKey(f) === null) return true
+            if (!marked(item) || f.source !== 'capture') return false
+            heldByX4.add(item.view.key)
+            return true
+          })
           .map((f) => `R${f.id}`)
         const left = mine.filter((p) => p.view.side === side).map((p) => leftItem(p, ordinals.get(p.view.captureId)!, deps.now.today, closedOn, run.status === 'closed' ? run.closedOn : null))
           .map((item) => ({ ...item, apart: apartOf(item) }))
-        const paired = linesOf(side, left, right, undefined, explains)
+        const finish = (line: ViewLine): void => {
+          const l = line.left
+          if (l !== null && heldByX4.has(l.key) && (line.kind === 'new' || line.kind === 'differs') && l.handOnly === null && l.disabled === null) l.handOnly = 'marked'
+        }
+        const paired = linesOf(side, left, right, finish, explains)
         lines.push(...paired.lines)
         why.push(...paired.why)
       } else {

@@ -169,6 +169,27 @@ describe('a market order matches a market order (rule 4, owner)', () => {
     expect(lines((await p.groups())[0]!)).toEqual([['same', L(plain), R(fill.id)]])
   })
 
+  test('(k) a marked twin whose mark a typed fill explains is still hand only marked beside the fill its twin booked: an untouched press books and clears nothing', async () => {
+    const t = await bothBuys()
+    const typed = await t.fill('buy', 12, 290_000n, A_DAY)
+    const read = { side: 'buy', ticker: A_TICKER, shares: 12, price: '30.00', date: A_DAY, orderPrice: '31.40' } as const
+    expect(await intake(t, [read, read])).toMatchObject({ waiting: 2, possibleDuplicates: 2 })
+    const [first, second] = (await t.f.repos.ibPendingRepo.listForRun(t.runId, 'pending')).map((r) => r.id)
+    const p = pressTools(t)
+    expect((await p.press({ [A_DAY]: { take: [L(first!)] } })).days[0]).toMatchObject({ status: 'done', booked: 1, cleared: 0 })
+    const fill = t.f.ib.fills.find((f) => f.source === 'capture')!
+    const [g] = await p.groups()
+    expect(lines(g!)).toContainEqual(['differs', L(second!), R(typed)])
+    expect(lines(g!)).toContainEqual(['booked-only', null, R(fill.id)])
+    const left = g!.lines.find((l) => l.left?.key === L(second!))!.left!
+    expect(left.tags.some((x) => x.t === 'mark' && x.explained === true)).toBe(true)
+    expect(left.handOnly).toBe('marked')
+    expect((await p.press({ [A_DAY]: {} })).days[0]).toMatchObject({ booked: 0, cleared: 0 })
+    expect((await t.f.repos.ibPendingRepo.get(t.runId, second!))!.status).toBe('pending')
+    expect(t.f.ib.fills.filter((f) => f.source === 'capture')).toHaveLength(1)
+    expect(t.f.ib.fills.some((f) => f.id === typed)).toBe(true)
+  })
+
   test('a typed reverse-sell fill pairs same with a MOC row and with a LOC reverse-sell row alike', async () => {
     for (const read of ['0.0000', '30.10']) {
       const t = await mocSell()
