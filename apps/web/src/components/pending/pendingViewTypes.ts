@@ -15,7 +15,7 @@ export type ViewTagWire =
   | { t: 'matches-order' }
   | { t: 'merge-hint' }
   | { t: 'needs-bucket' }
-  | { t: 'mark'; price: string; kind: string | null; on: string | null; shares: number | null; /** The group's right side holds the fill the mark cites: the mark is a note, not a hand-only reason. */ explained?: true }
+  | { t: 'mark'; price: string; kind: string | null; on: string | null; shares: number | null; /** The cited entry's order price (VR); left out when it has none. */ orderPrice?: string; /** The group's right side holds the fill the mark cites: the mark is a note, not a hand-only reason. */ explained?: true }
   | { t: 'edited' }
   | { t: 'undated'; day: string; /** 0 for a row with no screenshot. */ shot: number; placed: boolean }
   | { t: 'assumed'; outcome: 'filled' | 'not-filled' | 'uncertain' | 'not-placed'; type: 'loc' | 'moc' | 'limit'; kind: string; closeSays: 'at-close' | 'close-le-limit' | 'high-lt-limit' | null };

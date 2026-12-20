@@ -14,7 +14,7 @@ export interface VrViewOptions {
 
 function tagsOf(r: VrPendingDto, day: string, shot: number): ViewTagWire[] {
   const tags: ViewTagWire[] = [];
-  if (r.dupPrice !== null) tags.push({ t: 'mark', price: r.dupOf?.price ?? r.dupPrice, kind: r.dupOf?.kind ?? null, on: r.dupOf?.on ?? null, shares: r.dupOf?.shares ?? null });
+  if (r.dupPrice !== null) tags.push({ t: 'mark', price: r.dupOf?.price ?? r.dupPrice, kind: r.dupOf?.kind ?? null, on: r.dupOf?.on ?? null, shares: r.dupOf?.shares ?? null, ...(r.dupOf?.orderPrice == null ? {} : { orderPrice: r.dupOf.orderPrice }) });
   if (r.edited) tags.push({ t: 'edited' });
   if (!r.dateRead) tags.push({ t: 'undated', day, shot, placed: false });
   return tags;

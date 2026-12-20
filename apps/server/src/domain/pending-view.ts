@@ -6,7 +6,7 @@ export type ViewStrategy = 'mr' | 'vr' | 'ib'
 export type Disabled = 'same' | 'after-today' | 'cycle-closed' | 'missing' | 'ticker-mismatch' | 'correction-stale' | 'correction-unpaired' | 'run-closed' | 'not-last' | 'no-fill-price'
 export type HandOnly = 'marked' | 'undated' | 'not-judged' | 'crossed' | 'assumed-day-fill' | 'from-screenshot' | 'linked-elsewhere'
 /** `explained`: the group's right side holds the fill the mark cites (decision 14), so the mark stays a note and does not make its row hand only. */
-export type MarkTag = { t: 'mark'; price: bigint; kind: string | null; on: string | null; shares: number | null; explained?: true }
+export type MarkTag = { t: 'mark'; price: bigint; kind: string | null; on: string | null; shares: number | null; orderPrice?: bigint; explained?: true }
 export type ViewTag =
   | { t: 'ib-label'; label: string; planShares: number | null }
   | { t: 'books-as'; kind: string | null }

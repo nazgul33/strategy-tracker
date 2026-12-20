@@ -95,6 +95,10 @@ describe('vrViewGroups', () => {
     expect(l.left).toMatchObject({ key: `L${lone}`, handOnly: 'marked' })
     expect(l.left!.tags).toContainEqual({ t: 'mark', price: 436_600n, kind: 'booked', on: DAY, shares: 2 })
 
+    const cited = await setup()
+    await cited.seed({ shares: 2, price: 436_600n, dupPrice: 436_600n, dupKind: 'booked', dupOn: DAY, dupShares: 2, dupOrderPrice: 440_000n })
+    expect((await groups(cited))[0]!.lines[0]!.left!.tags).toContainEqual({ t: 'mark', price: 436_600n, kind: 'booked', on: DAY, shares: 2, orderPrice: 440_000n })
+
     const u = await setup()
     const old = await fill(u, { shares: 4, source: 'capture', ...ID })
     await u.s.f.repos.vrCaptureShownRepo.insertMany([{ captureId: 8, runId: u.id, filledOn: DAY, side: 'buy', fillId: old, updates: true }])
