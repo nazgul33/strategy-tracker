@@ -1,9 +1,8 @@
+import { VISION_TIMEOUT_DETAIL } from '@st/core';
 import { ApiError, NetworkError } from './api';
 import type { CaptureConflictDto, CaptureEventDto, CaptureStrategyDto, CaptureOutcomeDto, CapturePendingRowDto, UploadTarget, VisionInUseDto, VrDroppedFillDto } from './api';
 import type { IbPendingLabel } from './api.ib.pending.types';
 import { errorText, type Translate } from './errortext';
-
-export const VISION_TIMEOUT_DETAIL = 'vision timed out'; // mirrors apps/server/src/wire/capture-route.ts
 
 export type UploadLineTone = 'ok' | 'info' | 'warn' | 'error';
 export interface UploadLine { tone: UploadLineTone; depth: 0 | 1 | 2; text: string; href?: string }

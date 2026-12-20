@@ -1,6 +1,7 @@
+import { CAPTURE_MIMES } from '@st/core';
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../../i18n';
-import { fileSizeText, UPLOAD_MIMES } from '../../uploadpick';
+import { fileSizeText } from '../../uploadpick';
 import type { UploadItem } from '../../uploadlines';
 
 export interface UploadRefusal {
@@ -72,7 +73,7 @@ export function UploadPicker({
           data-testid="uploadInput"
           type="file"
           multiple
-          accept={UPLOAD_MIMES.join(',')}
+          accept={CAPTURE_MIMES.join(',')}
           tabIndex={-1}
           className="hidden"
           onChange={(e) => {

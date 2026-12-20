@@ -95,6 +95,19 @@ describe('the IB press writes a screenshot day whole', () => {
     expect(day0(res)).toMatchObject({ day: A_DAY, status: 'done', booked: 1 })
     expect(t.f.ib.fills.filter((f) => f.source === 'capture').map((f) => f.filledOn)).toEqual([A_DAY])
   })
+
+  test('a screenshot day lists its waiting rows once, for the rebuilt groups and the bookings', async () => {
+    const t = await threeDays()
+    const p = pressTools(t)
+    const row = await t.pending(BUY_12)
+    const body = await p.bodyOf({ [A_DAY]: { take: [L(row)] } })
+    // Every listing of the waiting rows (`listIbPendingPlaced`) asks once which screenshots are kept.
+    let listings = 0
+    const keptIds = t.f.repos.captureImageRepo.keptIds.bind(t.f.repos.captureImageRepo)
+    t.f.repos.captureImageRepo.keptIds = (ids) => { listings++; return keptIds(ids) }
+    expect(day0(await p.pressBody(body))).toMatchObject({ day: A_DAY, status: 'done', booked: 1 })
+    expect(listings).toBe(1)
+  })
 })
 
 describe('a refused, stale or asking day stops the run', () => {

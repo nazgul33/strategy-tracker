@@ -4,7 +4,7 @@ import { elementByTestId, inputByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { button } from '../../testing/fillDialog';
 import { dropFiles, imageFile, pasteFiles, pickFiles } from '../../testing/upload';
-import { MAX_UPLOAD_BYTES } from '../../uploadpick';
+import { MAX_IMAGE_BYTES } from '@st/core';
 import type { UploadCloseOutcome as Outcome } from './UploadDialog';
 
 GlobalRegistrator.register();
@@ -71,7 +71,7 @@ describe('UploadDialog picking', () => {
       imageFile('notes.pdf', { type: 'application/pdf' }),
       imageFile('heic.heic', { type: 'image/heic' }),
       imageFile('blank', { type: '' }),
-      imageFile('big.png', { size: MAX_UPLOAD_BYTES + 1 }),
+      imageFile('big.png', { size: MAX_IMAGE_BYTES + 1 }),
     ]);
     const text = container.textContent ?? '';
     for (const name of ['notes.pdf', 'heic.heic', 'blank']) {

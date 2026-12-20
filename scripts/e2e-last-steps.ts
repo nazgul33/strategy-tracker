@@ -9,6 +9,6 @@ import { checkSplitHolds } from './e2e-split-holds'
 
 export async function checkLastSteps(c: E2eCtx, dayDeps: DayDeps, httpDeps: HttpDeps, sent: readonly { text: string }[], repos: Repos, pool: Pool): Promise<void> {
   await checkIbSafeCandles(c, dayDeps, httpDeps, repos, sent, pool) // IBSC: candles that disagree with the stored prices are dropped; a closed morning sends no IB orders
-  await checkCandleHealth(c, dayDeps, httpDeps, repos, sent, pool) // CHLT: a failing ticker and a recovered one; RFZ: the split calendar's refusal and the owner's answer
+  await checkCandleHealth(c, dayDeps, httpDeps, repos, pool) // CHLT: a failing ticker and a recovered one; RFZ: the split calendar's refusal and the owner's answer
   await checkSplitHolds(c, dayDeps, httpDeps, repos, pool) // SHMR and SHVR: an MR and a VR run held for a split, answered on Telegram and on the web, planned in the new terms
 }

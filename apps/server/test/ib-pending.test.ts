@@ -6,7 +6,7 @@ import { dropIbImageIfDone, editIbPending, listIbPending, rejectIbPending } from
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
 import { bookRow } from './ib-confirm-checked-fixture'
 import { confirmSetup, foreignPending } from './ib-pending-confirm-fixture'
-import { decide, decideReject } from './ib-review-fixture'
+import { decide, decideReject, writeOne } from './ib-review-fixture'
 import { nyNow } from './ny-now-fixture'
 
 const NOW = nyNow(A_NEXT, '10:00')
@@ -173,8 +173,10 @@ describe('editIbPending', () => {
     ['invalid-side', { side: 'hold' }], ['invalid-side', { side: undefined }],
     ['invalid-shares', { shares: 0 }], ['invalid-shares', { shares: 1.5 }], ['invalid-shares', { shares: '3' }], ['invalid-shares', { shares: 2_147_483_648 }],
     ['invalid-price', { price: '0' }], ['invalid-price', { price: 'abc' }], ['invalid-price', { price: '1.23456' }], ['invalid-price', { price: 36.2 }],
+    ['invalid-price', { price: '900719925474.0992' }],
     ['invalid-fee', { fee: '-1' }], ['invalid-fee', { fee: 'x' }], ['invalid-fee', { fee: 1 }], ['invalid-fee', { fee: '21474836.48' }],
     ['invalid-date', { filledOn: '2026/12/01' }], ['invalid-date', { filledOn: '2026-13-45' }], ['invalid-date', { filledOn: undefined }],
+    ['invalid-date', { filledOn: '1969-12-31' }],
   ]
   for (const [c, patch] of bad) {
     test(`${c} for ${JSON.stringify(patch)}`, async () => {
@@ -198,7 +200,7 @@ describe('a row that is not waiting', () => {
     const rejected = await t.pending()
     const confirmed = await t.pending({ shares: 3 }, false)
     await rejectIbPending(t.run, rejected, t.deps)
-    await t.f.repos.ibPendingRepo.confirm(t.runId, confirmed, { runId: t.runId, side: 'buy', shares: 3, price: 310_200n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: null, orderPrice: null }, decide(t.runId, confirmed))
+    await writeOne(t.f.repos.ibPendingRepo, t.runId, confirmed, { runId: t.runId, side: 'buy', shares: 3, price: 310_200n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: null, orderPrice: null }, decide(t.runId, confirmed))
     for (const id of [rejected, confirmed]) {
       expect(await code(editIbPending(t.run, id, GOOD, t.deps))).toBe('ib-not-pending')
       expect(await code(rejectIbPending(t.run, id, t.deps))).toBe('ib-not-pending')

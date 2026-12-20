@@ -1,7 +1,7 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import { createApp, type HttpDeps } from '../src/http/app'
 import { declaredTooLarge, MAX_UPLOAD_BODY_BYTES } from '../src/http/routes/captures'
-import { MAX_IMAGE_BYTES } from '../src/domain/capture-image'
+import { MAX_IMAGE_BYTES } from '@st/core'
 import { makeCaptureRouting, type CaptureEvent, type RouteCaptureRequest } from '../src/wire/capture-route'
 import type { PendingFillRow } from '../src/domain/booking'
 import { loginAs, makeDeps, makeFakes } from './http-fakes'

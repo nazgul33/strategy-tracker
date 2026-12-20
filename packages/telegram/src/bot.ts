@@ -1,11 +1,10 @@
+import { MAX_IMAGE_BYTES } from '@st/core'
 import { Bot } from 'grammy'
 
 import { langOf, t } from './i18n'
 import type { Lang, LangSource } from './i18n'
 
 export const PHOTO_DOWNLOAD_TIMEOUT_MS = 30_000
-/** Mirrors `MAX_IMAGE_BYTES` in `apps/server/src/domain/capture-image.ts` (the web upload cap); packages never import apps. */
-export const MAX_PHOTO_BYTES = 8 * 1024 * 1024
 
 async function readCapped(res: Response, cap: number): Promise<Buffer> {
   if (!res.body) {
@@ -91,7 +90,7 @@ export function createBot(deps: BotDeps): Bot {
     let base64: string
     let mime: string
     try {
-      if ((photo.file_size ?? 0) > MAX_PHOTO_BYTES) throw new Error('photo too large')
+      if ((photo.file_size ?? 0) > MAX_IMAGE_BYTES) throw new Error('photo too large')
       // One deadline for getFile and the download; grammY types the signal as its own shim.
       const signal = AbortSignal.timeout(deps.downloadTimeoutMs ?? PHOTO_DOWNLOAD_TIMEOUT_MS)
       const file = await ctx.api.getFile(photo.file_id, signal as never)
@@ -101,11 +100,11 @@ export function createBot(deps: BotDeps): Bot {
         await res.body?.cancel().catch(() => {})
         throw new Error(`HTTP ${res.status}`)
       }
-      if (Number(res.headers.get('content-length') ?? 0) > MAX_PHOTO_BYTES) {
+      if (Number(res.headers.get('content-length') ?? 0) > MAX_IMAGE_BYTES) {
         await res.body?.cancel().catch(() => {})
         throw new Error('photo too large')
       }
-      base64 = (await readCapped(res, MAX_PHOTO_BYTES)).toString('base64')
+      base64 = (await readCapped(res, MAX_IMAGE_BYTES)).toString('base64')
       // Bot API 9 dropped mime_type from File — photos always arrive as JPEG.
       mime = (file as { mime_type?: string }).mime_type ?? 'image/jpeg'
     } catch (e) {

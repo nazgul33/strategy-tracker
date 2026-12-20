@@ -3,7 +3,7 @@ import { nextTradingDay, type ISODate } from '@st/calendar'
 import type { CalendarFactor } from '../src/market/price-bar-terms'
 import { rangeStart } from '../src/market/price-bars'
 import { listedLate } from '../src/pipeline/price-bars-late'
-import { FOUR_33, NINE_03, at, setup } from './price-bars-job-fixture'
+import { DAY, FOUR_33, NINE_03, at, setup } from './price-bars-job-fixture'
 
 const SEEN = at('15:00').getTime() // 2026-12-16 10:00 New York
 const entry = (effectiveOn: string, firstSeenAtMs?: number): CalendarFactor => ({ effectiveOn: effectiveOn as ISODate, numerator: 5, denominator: 4, firstSeenAtMs })
@@ -76,6 +76,18 @@ describe('runPriceBars, a split the calendar listed late', () => {
     await t.run()
     expect(t.forTicker('AAA')).toEqual(['30m 5d'])
     expect(await t.markOf('AAA')).toBe(mark)
+  })
+
+  test('a stale mark with a fresh candle and the late-entry step read the newest 30-minute candle once', async () => {
+    const t = await marked([])
+    t.bars.tickerRows.get('AAA')!.backfilled30mAt = NINE_03.getTime() - 6 * DAY
+    const newest = t.bars.priceBarRepo.newestStart
+    const reads: string[] = []
+    t.bars.priceBarRepo.newestStart = async (ticker, size) => { reads.push(`${ticker} ${size}`); return newest(ticker, size) }
+    await t.run()
+    expect(reads).toEqual(['AAA 30m'])
+    expect(t.forTicker('AAA')).toEqual(['30m 5d'])
+    expect(await t.markOf('AAA')).toBe(NINE_03.getTime() - 6 * DAY)
   })
 
   test('before 08:00 the mark is cleared and the fetch is 5d', async () => {

@@ -8,13 +8,16 @@ import { loadStateOrNull, pendingPicks } from './pending-picks'
 import {
   groupKey, groupVersion, linesOf, shotOrdinals, undatedDayOf, type MrViewAnswer, type ViewGroup, type ViewItem,
 } from './pending-view'
-import type { FillRow, RunRow } from './repo-types'
+import type { FillRow, PendingRow, RunRow } from './repo-types'
 
 /** `defaultCostPpm` is the press's: the view reads no cost. */
 export interface MrViewDeps extends BookingDeps {
   defaultCostPpm: number
   repos: BookingDeps['repos'] & { captureImageRepo: { existingIds(ids: number[]): Promise<Set<number>>; keptIds(ids: number[]): Promise<Set<number>> } }
 }
+
+/** The page's one read of every waiting row and open correction; each run keeps its own. */
+export interface MrPageRead { pendings: readonly PendingRow[]; opens: readonly CorrectionRow[] }
 
 type Side = 'buy' | 'sell'
 
@@ -24,9 +27,11 @@ interface Bucketed { day: ISODate; side: Side; rows: Placed[]; corrections: { c:
  * The groups of one run, oldest day first, buys before sells (spec D1, D2, D-MR): the day's waiting rows and open corrections on the left, the run's fills
  * of that day and side on the right. `days` keeps only those days (the press rebuilds one day).
  */
-export async function mrRunGroups(run: RunRow, deps: MrViewDeps, days?: readonly string[]): Promise<ViewGroup[]> {
+export async function mrRunGroups(run: RunRow, deps: MrViewDeps, days?: readonly string[], read?: MrPageRead): Promise<ViewGroup[]> {
   const repos = deps.repos, today = deps.today
-  const [pendings, opens, fills] = await Promise.all([repos.pendingRepo.listPending(), repos.correctionRepo.listOpen(), repos.fillRepo.listForRun(run.id)])
+  const [pendings, opens, fills] = await Promise.all([
+    read?.pendings ?? repos.pendingRepo.listPending(), read?.opens ?? repos.correctionRepo.listOpen(), repos.fillRepo.listForRun(run.id),
+  ])
   const rows = pendings.filter((p) => p.runId === run.id)
   const corrections = opens.filter((c) => c.runId === run.id)
   if (rows.length === 0 && corrections.length === 0) return []
@@ -110,7 +115,7 @@ export async function mrPendingView(deps: MrViewDeps, runId?: number): Promise<M
   for (const id of ids) {
     const run = await deps.repos.runRepo.get(id)
     if (run === null) continue
-    runs.push({ runId: run.id, name: run.name, ticker: run.ticker, status: run.status, groups: await mrRunGroups(run, deps) })
+    runs.push({ runId: run.id, name: run.name, ticker: run.ticker, status: run.status, groups: await mrRunGroups(run, deps, undefined, { pendings, opens }) })
   }
   return { today: deps.today, runs }
 }

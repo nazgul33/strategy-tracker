@@ -59,9 +59,21 @@ describe('capture in flight', () => {
 describe('the longest limit among the reads in flight', () => {
   test('0 with nothing in flight and for reads that have no limit yet', () => {
     const inflight = makeCaptureInflight()
-    expect(inflight.maxLimitMs()).toBe(0)
+    expect(inflight.maxLimitMs(0)).toBe(0)
     inflight.begin()
-    expect(inflight.maxLimitMs()).toBe(0)
+    expect(inflight.maxLimitMs(0)).toBe(0)
+  })
+
+  test('maxLimitMs(current) answers the longer of the current limit and the limits the reads started with', () => {
+    const inflight = makeCaptureInflight()
+    expect(inflight.maxLimitMs(20_000)).toBe(20_000)
+    inflight.begin()
+    expect(inflight.maxLimitMs(20_000)).toBe(20_000)
+    const a = inflight.begin(30_000)
+    expect(inflight.maxLimitMs(20_000)).toBe(30_000)
+    expect(inflight.maxLimitMs(45_000)).toBe(45_000)
+    a()
+    expect(inflight.maxLimitMs(20_000)).toBe(20_000)
   })
 
   test('begin(limit) and setLimit record it; the longest counts; an ended read stops counting', () => {
@@ -69,13 +81,13 @@ describe('the longest limit among the reads in flight', () => {
     const a = inflight.begin(30_000)
     const b = inflight.begin()
     b.setLimit(90_000)
-    expect(inflight.maxLimitMs()).toBe(90_000)
+    expect(inflight.maxLimitMs(0)).toBe(90_000)
     b()
-    expect(inflight.maxLimitMs()).toBe(30_000)
+    expect(inflight.maxLimitMs(0)).toBe(30_000)
     b.setLimit(120_000)
-    expect(inflight.maxLimitMs()).toBe(30_000)
+    expect(inflight.maxLimitMs(0)).toBe(30_000)
     a()
-    expect(inflight.maxLimitMs()).toBe(0)
+    expect(inflight.maxLimitMs(0)).toBe(0)
     expect(inflight.count()).toBe(0)
   })
 
@@ -87,12 +99,12 @@ describe('the longest limit among the reads in flight', () => {
       repos: fakes.repos,
       getVision: staticVision({ timeoutMs: 90_000 }),
       today: () => '2026-11-10',
-      fetchImpl: (async (...args: Parameters<typeof fetch>) => { seen.push(inflight.maxLimitMs()); return visionFetch(...args) }) as unknown as typeof fetch,
+      fetchImpl: (async (...args: Parameters<typeof fetch>) => { seen.push(inflight.maxLimitMs(0)); return visionFetch(...args) }) as unknown as typeof fetch,
       inflight,
     })
     await route({ image: { base64: PNG_B64, mime: 'image/png' }, pinnedRunId: null, strategy: 'mr' }, async () => {})
     expect(seen).toEqual([90_000])
-    expect(inflight.maxLimitMs()).toBe(0)
+    expect(inflight.maxLimitMs(0)).toBe(0)
   })
 
   test('a read the queue counts (the route does not) records its limit through the request', async () => {
@@ -108,9 +120,9 @@ describe('the longest limit among the reads in flight', () => {
     const mark = inflight.begin()
     await route({ image: { base64: PNG_B64, mime: 'image/png' }, pinnedRunId: null, strategy: 'mr', onVision: (ms) => { seen.push(ms); mark.setLimit(ms) } }, async () => {})
     expect(seen).toEqual([45_000])
-    expect(inflight.maxLimitMs()).toBe(45_000)
+    expect(inflight.maxLimitMs(0)).toBe(45_000)
     mark()
-    expect(inflight.maxLimitMs()).toBe(0)
+    expect(inflight.maxLimitMs(0)).toBe(0)
   })
 })
 
@@ -170,6 +182,24 @@ describe('drainReads (shutdown)', () => {
     const shortLimit = clock()
     expect(await drainReads(inflight, 3000, shortLimit.sleep)).toBe(false)
     expect(shortLimit.elapsed()).toBe(3000)
+  })
+
+  test('a read that started under a longer limit than the current one is waited for, up to the 8 s cap', async () => {
+    const inflight = makeCaptureInflight()
+    const end = inflight.begin(6000)
+    const releasing = clock((elapsed) => { if (elapsed === 5000) end() })
+    expect(await drainReads(inflight, 3000, releasing.sleep)).toBe(true)
+    expect(releasing.slept).toEqual([1000, 1000, 1000, 1000, 1000])
+
+    inflight.begin(6000)
+    const stuck = clock()
+    expect(await drainReads(inflight, 3000, stuck.sleep)).toBe(false)
+    expect(stuck.elapsed()).toBe(6000)
+
+    inflight.begin(90_000)
+    const capped = clock()
+    expect(await drainReads(inflight, 3000, capped.sleep)).toBe(false)
+    expect(capped.elapsed()).toBe(SHUTDOWN_WAIT_CAP_MS)
   })
 
   test('nothing in flight returns at once without sleeping', async () => {

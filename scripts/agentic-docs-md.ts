@@ -10,14 +10,14 @@ const WEB_LINK_RE = /^(https?|mailto):/i
 const HEADING_RE = /^#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/
 const FORBIDDEN_RE = /[\u3400-\u4DBF\u4E00-\u9FFF\u0400-\u04FF]/g
 const NAME_RE = /^[^\s/]+\.(ts|tsx|sql|json|md|sh)$/
-const UNCHECKED_SECTION_RE = /^## +(Removed or legacy|Dropped tokens)[ \t]*$/
+const UNCHECKED_SECTION_RE = /^## +Removed or legacy[ \t]*$/
 
 /** Backticked spans that name a repo-root path, in order, fenced blocks included. */
 export function pathTokens(md: string): string[] {
   return [...md.matchAll(SPAN_RE)].map((m) => m[1]).filter((s) => PATH_RE.test(s))
 }
 
-/** Backticked bare file names (no `/`, a `.ts`, `.tsx`, `.sql`, `.json`, `.md` or `.sh` ending), in order, except inside a `## Removed or legacy` or `## Dropped tokens` section. */
+/** Backticked bare file names (no `/`, a `.ts`, `.tsx`, `.sql`, `.json`, `.md` or `.sh` ending), in order, except inside a `## Removed or legacy` section. */
 export function nameTokens(md: string): string[] {
   let unchecked = false
   const out: string[] = []

@@ -6,7 +6,7 @@ import { mrRunGroups, type MrViewDeps } from './mr-pending-view'
 import {
   runDaySteps, type ApplyOp, type BookOp, type ClearOp, type DayPlan, type DeleteOp, type ReplaceOp, type StepsDone,
 } from './mr-confirm-checked-steps'
-import { checkTicks, DayRefused, DayStale, heldBy, pressDays, type PressBody, type PressGroup, type PressResult, type TakeTick } from './pending-press'
+import { checkTicks, DayRefused, DayStale, dropImagesAfterDay, heldBy, idOf, pressDays, refuseAll, sideRank, tickedKeys, type PressBody, type PressGroup, type PressResult, type TakeTick } from './pending-press'
 import { groupKey, type ViewGroup } from './pending-view'
 import { requireOpenRun } from './require-run'
 import type { FillRow, InTransaction, PendingRow, RunRow } from './repo-types'
@@ -19,12 +19,6 @@ export interface MrPressDeps extends FillBookingDeps {
   repos: FillBookingDeps['repos'] & MrViewDeps['repos']
 }
 
-const idOf = (key: string): number => Number(key.slice(1))
-const sideRank = (row: PendingRow): number => (row.side === 'sell' ? 1 : 0)
-
-/** The ticked keys of a day in the order a refusal holds them: each group's takes, then its deletes (as `pressDays` lists them). */
-const tickedOf = (groups: readonly PressGroup[]): string[] => groups.flatMap((g) => [...g.take.map((t) => t.key), ...g.delete])
-
 interface DayData { rows: Map<number, PendingRow>; fills: Map<number, FillRow>; corrections: Map<number, CorrectionRow> }
 
 /**
@@ -33,7 +27,7 @@ interface DayData { rows: Map<number, PendingRow>; fills: Map<number, FillRow>; 
  * or a bucket pick sent with a replace's or an apply's left key, refuses that line `invalid-body`.
  */
 function planDay(rebuilt: readonly ViewGroup[], groups: readonly PressGroup[], data: DayData): DayPlan {
-  const ticked = tickedOf(groups)
+  const ticked = tickedKeys(groups)
   const takes = new Map<string, TakeTick>(groups.flatMap((g) => g.take.map((t): [string, TakeTick] => [t.key, t])))
   const deleted = new Set(groups.flatMap((g) => g.delete))
   const keep = new Set(groups.flatMap((g) => g.keep))
@@ -67,7 +61,7 @@ function planDay(rebuilt: readonly ViewGroup[], groups: readonly PressGroup[], d
   return {
     deletes: deletes.sort((a, b) => b.fill.id - a.fill.id),
     edits: edits.sort((a, b) => a.fill.id - b.fill.id),
-    books: books.sort((a, b) => sideRank(a.row) - sideRank(b.row) || a.row.id - b.row.id),
+    books: books.sort((a, b) => sideRank(a.row.side) - sideRank(b.row.side) || a.row.id - b.row.id),
     clears,
     ticked,
   }
@@ -80,7 +74,7 @@ async function pressDay(runId: number, day: string, groups: PressGroup[], repos:
   try {
     run = await requireOpenRun(repos, runId)
   } catch (e) {
-    if (e instanceof DomainError && e.kind === 'run-closed') throw new DayRefused(tickedOf(groups).map((key) => ({ key, error: 'run-closed' })), 'run-closed')
+    if (e instanceof DomainError && e.kind === 'run-closed') throw refuseAll(groups, 'run-closed')
     throw e
   }
   const rebuilt = await mrRunGroups(run, inTx, [day])
@@ -103,13 +97,7 @@ export function confirmCheckedMr(runId: number, body: PressBody, deps: MrPressDe
   return pressDays(body, async (day, groups) => {
     const done = await withRunLock(runId, () => deps.inTransaction((repos) => pressDay(runId, day, groups, repos as MrPressDeps['repos'], deps)))
     for (const outcome of done.outcomes) await notifyBookingOutcome(runId, outcome, deps)
-    for (const captureId of done.captureIds) {
-      try {
-        await dropImageIfDone(captureId, imageRuleDeps(deps.repos, deps.today as ISODate, (id) => deps.repos.pendingRepo.hasLiveForCapture(id)))
-      } catch (e) {
-        console.error('capture image drop failed after a press day:', day, captureId, String(e))
-      }
-    }
+    await dropImagesAfterDay(day, done.captureIds, (captureId) => dropImageIfDone(captureId, imageRuleDeps(deps.repos, deps.today as ISODate, (id) => deps.repos.pendingRepo.hasLiveForCapture(id))))
     return done.counts
   }, { stopAfterFailure: false })
 }

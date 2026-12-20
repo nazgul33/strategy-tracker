@@ -169,15 +169,34 @@ export function namedByPrefix<Op>(
 }
 
 const NO_COUNTS: DayCounts = { booked: 0, deleted: 0, cleared: 0, applied: 0, settled: 0 }
-const sideRank = (s: PressGroup['side']): number => (s === 'sell' ? 1 : 0)
+
+/** The id of an `L`, `R` or `C` key. */
+export const idOf = (key: string): number => Number(key.slice(1))
+
+/** Buys before sells. */
+export const sideRank = (s: PressGroup['side']): number => (s === 'sell' ? 1 : 0)
 
 /** The ticked keys of a day's groups in order: each group's takes, deletes, then its assumed orders (`A<i>`, or `N` for "Nothing filled"). */
-function tickedKeys(groups: readonly PressGroup[]): string[] {
+export function tickedKeys(groups: readonly PressGroup[]): string[] {
   return groups.flatMap((g) => [
     ...g.take.map((t) => t.key),
     ...g.delete,
     ...(g.settle === null ? [] : g.settle.filled.length === 0 ? ['N'] : g.settle.filled.map((i) => `A${i}`)),
   ])
+}
+
+/** A refusal that every ticked key of the day carries as its own code, `code` standing for the day. */
+export const refuseAll = (groups: readonly PressGroup[], code: string): DayRefused => new DayRefused(tickedKeys(groups).map((key): RefusedKey => ({ key, error: code })), code)
+
+/** After a day's lock: each capture's drop under its own `try`; a failure is logged and never refuses the written day. */
+export async function dropImagesAfterDay(day: string, captureIds: readonly number[], drop: (captureId: number) => Promise<void>): Promise<void> {
+  for (const captureId of captureIds) {
+    try {
+      await drop(captureId)
+    } catch (e) {
+      console.error('capture image drop failed after a press day:', day, captureId, String(e))
+    }
+  }
 }
 
 /**

@@ -1,24 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { makeCapture } from './wire-capture-fakes'
-import { decide, decideReject } from './ib-review-fixture'
-
-const MORNING = () => new Date('2026-11-10T15:00:00Z')
-
-type Harness = ReturnType<typeof makeCapture>
-
-// A run that holds 10 shares bought at $10.00 on 2026-11-03; today is 2026-11-10.
-async function seedIb(h: Harness, name = 'I', ticker = 'TQQQ'): Promise<number> {
-  const runId = await h.repos.ibRunRepo.create({ ...defaultIbSettings(ticker, 200_000), ticker, name, costPpm: 0, startDate: '2026-11-02' })
-  await h.repos.ibFillRepo.insert({ runId, side: 'buy', shares: 10, price: 100_000n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null, orderPrice: null })
-  return runId
-}
+import { decide, decideReject, writeOne } from './ib-review-fixture'
+import { IB_NO_LOG, MORNING, seedIb, type Harness } from './wire-ib-status-fixture'
 
 const waiting = (h: Harness, runId: number, n: number) => h.repos.ibPendingRepo.insertMany(
   Array.from({ length: n }, (_, i) => ({ runId, captureId: 7, side: 'buy' as const, shares: i + 1, price: 100_000n, fee: null, filledOn: '2026-11-04', dateRead: true, dupPrice: null, orderPrice: null })),
 )
-
-const IB_NO_LOG = 'IB run #200001 TQQQ\nShares: 10  Cash: $1900.00\nNo orders were logged today.'
 
 describe('/status and the waiting screenshot fills of an IB run', () => {
   test('names the number of waiting rows, in en and ko, and has no such line without one', async () => {
@@ -48,7 +35,7 @@ describe('/status and the waiting screenshot fills of an IB run', () => {
     const b = await seedIb(h, 'B', 'SOXL')
     await waiting(h, a, 2)
     const waitingId = (await waiting(h, b, 1))[0]!
-    await h.repos.ibPendingRepo.confirm(b, waitingId, { runId: b, side: 'buy', shares: 1, price: 100_000n, fee: 0, filledOn: '2026-11-04', source: 'capture', orderKind: null, orderPrice: null }, decide(b, waitingId))
+    await writeOne(h.repos.ibPendingRepo, b, waitingId, { runId: b, side: 'buy', shares: 1, price: 100_000n, fee: 0, filledOn: '2026-11-04', source: 'capture', orderKind: null, orderPrice: null }, decide(b, waitingId))
     await h.handlers.onStatus('777')
     const [first, second] = h.sent[0]!.text.split('\n\n')
     expect(first).toContain('2 screenshot fills wait on the run page.')

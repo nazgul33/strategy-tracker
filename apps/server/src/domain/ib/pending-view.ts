@@ -92,6 +92,13 @@ async function fillsClosedOf(run: IbRunRow, deps: IbPendingDeps, parts: IbParts)
  * its orders on the left, never paired with a booked fill: an assumed order is a plan, not a fill. `parts`: the caller's read (a write's `beginWrite`).
  */
 export async function ibViewGroups(run: IbRunRow, deps: IbPendingDeps, parts: IbParts, days?: readonly string[]): Promise<ViewGroup[]> {
+  return (await ibViewRead(run, deps, parts, days)).groups
+}
+
+/** `ibViewGroups`' build, answering the groups with the rows it read: `placed` is every waiting row of the run, whatever `days` keeps of the groups. */
+export async function ibViewRead(
+  run: IbRunRow, deps: IbPendingDeps, parts: IbParts, days?: readonly string[],
+): Promise<{ groups: ViewGroup[]; placed: Awaited<ReturnType<typeof listIbPendingPlaced>> }> {
   const rows = await listIbPendingPlaced(run, deps, undefined, parts)
   const undated = undatedDayOf(rows.map(({ view: v }) => ({ captureId: v.captureId, dated: v.dateRead, day: v.filledOn })))
   const byDay = new Map<ISODate, Placed[]>()
@@ -151,7 +158,7 @@ export async function ibViewGroups(run: IbRunRow, deps: IbPendingDeps, parts: Ib
     }
     groups.push({ ...body, version: await groupVersion(body, 'ib') })
   }
-  return groups
+  return { groups, placed: rows }
 }
 
 export async function ibPendingView(run: IbRunRow, deps: IbPendingDeps, parts: IbParts): Promise<ViewAnswer> {

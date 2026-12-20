@@ -69,6 +69,21 @@ describe('mrPendingView and mrRunGroups', () => {
     expect((await mrPendingView(t.deps)).runs).toEqual([])
   })
 
+  test('the page reads the waiting rows and the open corrections once for all its runs', async () => {
+    const t = await setup()
+    const second = await t.newRun('r2')
+    await t.pending()
+    await t.pending({}, {}, second)
+    const counts = { listPending: 0, listOpen: 0 }
+    const listPending = t.f.repos.pendingRepo.listPending.bind(t.f.repos.pendingRepo)
+    const listOpen = t.f.repos.correctionRepo.listOpen.bind(t.f.repos.correctionRepo)
+    t.f.repos.pendingRepo.listPending = () => { counts.listPending++; return listPending() }
+    t.f.repos.correctionRepo.listOpen = () => { counts.listOpen++; return listOpen() }
+    const answer = await mrPendingView(t.deps)
+    expect(answer.runs.map((r) => [r.runId, r.groups.length])).toEqual([[t.runId, 1], [second, 1]])
+    expect(counts).toEqual({ listPending: 1, listOpen: 1 })
+  })
+
   test('the right side holds the run\'s fills of the day and side, with their bucket and source', async () => {
     const t = await setup()
     await t.pending()

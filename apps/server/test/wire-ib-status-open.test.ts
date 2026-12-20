@@ -3,12 +3,7 @@ import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import type { DayBar } from '../src/domain/repo-types'
 import { nyAt } from './ib-candles-fixture'
 import { makeCapture } from './wire-capture-fakes'
-
-type Harness = ReturnType<typeof makeCapture>
-
-const TODAY = '2026-11-10'
-// 10:00 New York on 2026-11-10.
-const MORNING = () => new Date('2026-11-10T15:00:00Z')
+import { MORNING, TODAY, type Harness } from './wire-ib-status-fixture'
 
 /** 10 shares bought at $10.00 on 11-03 and all sold at $12.00 on 11-09, booked into the store and read by nobody since: cycle 2 opens on 11-10, today. */
 async function unreadSellOut(h: Harness): Promise<number> {

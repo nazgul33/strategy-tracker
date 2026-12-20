@@ -20,7 +20,7 @@ Scope: what every strategy uses.
 | [runs-and-locks.md](runs-and-locks.md) | `strategy_runs`, run status and its transitions, `runRepo` (MR only), `withRunLock`, `withRunLocks` | `apps/server/src/domain/run-lock.ts` |
 | [capture-and-bot.md](capture-and-bot.md) | The bot, the parked-photo queue, the start-up sweeps | `apps/server/src/wire/capture-queue.ts` |
 | [capture-routing.md](capture-routing.md) | Routing a screenshot, the vision read, its time limit, body caps and failures, the account answer, `maskTop`, stored screenshots | `apps/server/src/wire/capture-route.ts` |
-| [capture-lane.md](capture-lane.md) | The per-chat reader lane: reads off the Telegram loop, claim then queue, the typing signal, `laneIds`, `settled` | `apps/server/src/wire/capture-lane.ts` |
+| [capture-lane.md](capture-lane.md) | The per-chat reader lane: reads off the Telegram loop, claim then queue, typing, `laneIds`, `settled`, reads in flight | `apps/server/src/wire/capture-lane.ts` |
 | [capture-masking.md](capture-masking.md) | Masking before storing: the Telegram mask call, the web read's account answer, `not-checked`, the `maskScreenshots` switch, the `mask` call record | `apps/server/src/wire/capture-mask.ts` |
 | [capture-upload.md](capture-upload.md) | `POST /api/captures` and the upload popup. | `apps/server/src/http/routes/captures.ts` |
 | [vision-review.md](vision-review.md) | The Vision review page and entry card (MR, IB); the list, delete and screenshot routes; the entry shape | `apps/web/src/pages/VisionReview.tsx` |

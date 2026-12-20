@@ -1,27 +1,11 @@
 import { describe, expect, test } from 'bun:test'
-import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { activeRun, makeCapture } from './wire-capture-fakes'
-
-type Harness = ReturnType<typeof makeCapture>
-
-// 10:00 New York on the harness's today (2026-11-10): the /orders tests do not depend on the hour they run at.
-const MORNING = () => new Date('2026-11-10T15:00:00Z')
-
-// A run that holds 10 shares bought at $10.00 on 2026-11-03; today is 2026-11-10.
-async function seedIb(h: Harness, name = 'I', ticker = 'TQQQ'): Promise<number> {
-  const runId = await h.repos.ibRunRepo.create({ ...defaultIbSettings(ticker, 200_000), ticker, name, costPpm: 0, startDate: '2026-11-02' })
-  await h.repos.ibFillRepo.insert({ runId, side: 'buy', shares: 10, price: 100_000n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null, orderPrice: null })
-  return runId
-}
+import { IB_NO_LOG, MORNING, buy, seedIb, sellMarket, type Harness } from './wire-ib-status-fixture'
 
 const logRow = (h: Harness, runId: number, kind: 'morning' | 'resend' | 'provisional' | 'skipped', state: object, orders: object[], tradeDate = '2026-11-10') =>
   h.repos.ibDayLogRepo.insert({ runId, tradeDate, kind, stateJson: JSON.stringify(state), ordersJson: JSON.stringify(orders), explainJson: '[]', engineVersion: 1 })
 
-const buy = { side: 'buy', type: 'loc', kind: 'main', price: '111100', shares: 3, remarks: [] }
-const sellMarket = { side: 'sell', type: 'moc', kind: 'quarter', price: null, shares: 2, remarks: [] }
-
-const IB_NO_LOG = 'IB run #200001 TQQQ\nShares: 10  Cash: $1900.00\nNo orders were logged today.'
 const IB_TODAY = 'IB run #200001 TQQQ\nShares: 10  Cash: $1900.00\nToday: second half  T: 5.000'
 
 async function seedVr(h: Harness): Promise<void> {

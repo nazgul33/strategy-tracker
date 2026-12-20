@@ -63,6 +63,11 @@ Each day is one hold of the run lock: the run and the day's groups are read agai
 - Tests: `apps/server/test/pending-press.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D25)
 
+## The three presses share their small helpers
+`idOf(key)` reads the id of an `L`, `R` or `C` key; `tickedKeys(groups)` lists a day's ticked keys as `pressDays` does (takes, deletes, then an IB group's settle keys), the order MR and VR refuse and hold in; `sideRank` puts buys before sells; `refuseAll(groups, code)` gives every ticked key and the day `code` (MR and VR: a run closed since the press began; VR's split gate). `dropImagesAfterDay(day, captureIds, drop)` runs after a day's lock: each capture's drop under its own `try`, a failure logged and never refusing the written day.
+- Code: `apps/server/src/domain/pending-press.ts` (`idOf`, `tickedKeys`, `sideRank`, `refuseAll`, `dropImagesAfterDay`)
+- Tests: `apps/server/test/vr-confirm-checked.test.ts`, `apps/server/test/mr-confirm-checked-days.test.ts`, `apps/server/test/ib-confirm-checked.test.ts`
+
 ## Known limits
 - An undated row moves to its upload day once the dated rows of its screenshot are booked, because `undatedDayOf` reads only the waiting rows: [the followups file](../../superpowers/followups/2026-12-14-confirm-checked-followups.md).
 - Three limits of the first version (a later-day MR bucket made by an earlier buy of the same press, `rebookLater` on a day that also books or deletes, a replace in place keeping the fill's bucket) and the plan's undated-MR-row rule: [the followups file](../../superpowers/followups/2026-12-14-confirm-checked-followups.md).
