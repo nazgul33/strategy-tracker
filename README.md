@@ -331,8 +331,8 @@ ticked by hand only, with the reason under them: a row marked as a possible dupl
 no date read, a row that updates a booked fill on another line or not in this day, a line that
 would cross another (a crossed mean-reversion correction says to dismiss it and take the screenshot
 again), an assumed order the close does not judge, a booked fill on an assumed day, and a fill
-booked from a screenshot. Some are greyed, with the reason: a
-date after today, an ended cycle, already booked, no price, a run closed before that day.
+booked from a screenshot. Some are greyed, with the reason: a date after today, an ended cycle,
+already booked, no price, a run closed before that day.
 
 **Possible duplicates.** When a screenshot comes in, a fill equal to one already booked, waiting or
 rejected is dropped (the bot's reply counts it), and one that only looks like such an entry is
@@ -347,10 +347,11 @@ the mark's price and with the row's own shares explains the mark; "New" then tic
 middle column warns. Two equal rows with no order price, or two market-order rows, booked in two
 presses both book. Two equal rows of one order, with the same order price, can be booked in one press
 (tick the second, marked row by hand too) or one at a time. Booked one at a time, the marked twin is
-never paired with the fill a screenshot booked for its twin: it shows as *New*, ticked by hand only,
-even when a fill you typed explains its mark, and a press with nothing ticked books and clears
-nothing. If you book only the marked row, the other row still reads *Same* beside that fill and the
-next press clears it: you have judged the two one fill.
+never paired with the fill a screenshot booked for its twin. Beside that fill it shows as *New* (or
+*Differs*, beside a fill you typed), ticked by hand only, even when that typed fill explains its
+mark, and a press that does not tick it neither books nor clears it. If you book only the marked
+row, the other row still reads *Same* beside that fill and the next press clears it: you have judged
+the two one fill.
 
 **Rows.** Each row has Edit (side, shares, price, fee, the date and which order; a fee left empty is
 the automatic fee) and Reject. No row has a Confirm of its own, and there is no "Confirm all".
