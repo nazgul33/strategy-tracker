@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { inputByTestId, setInputValue } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
+import { flush } from '../../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -41,7 +42,7 @@ describe('EditRunModal on a closed run', () => {
   };
   const save = async () => {
     await act(async () => (document.querySelector('[data-testid="runSaveBtn"]') as HTMLButtonElement).click());
-    for (let i = 0; i < 4; i += 1) await act(async () => { await Promise.resolve(); });
+    await flush();
   };
 
   beforeEach(() => {

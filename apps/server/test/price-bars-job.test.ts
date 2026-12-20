@@ -4,6 +4,7 @@ import { candle } from './price-bar-fixture'
 import { lastPriceBarsResult, priceBarsRunning } from '../src/pipeline/price-bars'
 import { FOUR_33, NINE_03, at, names, setup } from './price-bars-job-fixture'
 import { quietly } from './split-recorder-fixture'
+import { deferred } from './deferred'
 
 describe('runPriceBars, when it runs', () => {
   test('without the dependency it answers off and does nothing', async () => {
@@ -28,8 +29,8 @@ describe('runPriceBars, when it runs', () => {
 
   test('a call while a run is awaiting a fetch answers busy at once, and the flag is cleared when the run ends', async () => {
     const t = await setup({ owner: ['AAA'] })
-    let release!: () => void
-    t.script.gate = new Promise<void>((r) => { release = r })
+    const { promise: gate, release } = deferred()
+    t.script.gate = gate
     const first = t.run()
     await Promise.resolve()
     expect(priceBarsRunning()).toBe(true)

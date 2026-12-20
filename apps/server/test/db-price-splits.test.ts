@@ -1,11 +1,10 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import type { Db } from '../src/db/db-type'
 import type { BarRow } from '../src/db/repos-bars'
 import { seedPriceHistory, recordSplit } from './price-seed'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('price split repository on the real repos', () => {
   let db: Db

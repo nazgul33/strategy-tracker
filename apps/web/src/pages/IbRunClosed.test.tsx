@@ -2,7 +2,9 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { byId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 import { IB_ASSUMED_SPLIT, IB_RUN, ibLog, ibPlan, ibRunDetail } from '../testing/ib';
 import { IB_RUN_CYCLES, IB_RUN_DAYS } from '../testing/ibCycles';
 import { IB_CHECK_SAME } from '../testing/ibEntries';
@@ -27,14 +29,6 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
 const MERGE = { kind: 'merge', ownerOn: '2026-12-08', providerOn: '2026-12-10', ratioNum: 2, ratioDen: 1 } as const;
 const OWNER_SPLIT = { ...IB_ASSUMED_SPLIT, source: 'owner' as const };
 const LATER = { effectiveOn: '2026-12-20', ratioNum: 2, ratioDen: 1, afterClose: true };
@@ -46,7 +40,6 @@ describe('IbRunPage: a closed run', () => {
   let detail: unknown;
   let cycles: unknown;
 
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const mount = async () => {
     await act(async () => root.render(d(IbRunPage, { id: 5 })));
     await flush();

@@ -1,9 +1,8 @@
-import { describe, beforeAll } from 'bun:test'
+import { beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { splitPendingCases, type SplitPendingHarness } from './price-split-pending-cases'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('price_split_pending on the real repos', () => {
   let repos: ReturnType<typeof getRepos>

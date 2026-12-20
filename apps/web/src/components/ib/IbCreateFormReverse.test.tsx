@@ -2,6 +2,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { inputByTestId, setInputValue } from '../../testing/dom';
+import { flush } from '../../testing/flush';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { SETTINGS_ROUTE } from '../../testing/vr';
@@ -25,14 +26,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 describe('IbCreateForm price trigger', () => {
   let container: HTMLDivElement;

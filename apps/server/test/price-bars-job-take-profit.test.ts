@@ -4,6 +4,7 @@ import { A_START, A_TICKER, assumedRun } from './ib-assumed-fixture'
 import { candlesKit, nyAt } from './ib-candles-fixture'
 import { ORDERS } from './ib-take-profit-fixture'
 import { WED, setup } from './price-bars-job-fixture'
+import { deferred } from './deferred'
 
 const REACHED = 523_000n
 const LINE = 'sh are assumed sold at $52.10'
@@ -71,8 +72,7 @@ describe('the take-profit line after a candle run', () => {
 
   test('a run that was taken over while it sent its notices does not call the step; the run that took over did', async () => {
     const t = await withIbRun()
-    let release!: () => void
-    const hold = new Promise<void>((r) => { release = r })
+    const { promise: hold, release } = deferred()
     const getAll = t.f.repos.settingsRepo.getAll.bind(t.f.repos.settingsRepo)
     let hanging = false
     t.f.repos.settingsRepo.getAll = async () => {
@@ -100,8 +100,8 @@ describe('the take-profit line after a candle run', () => {
     expect(c.sent).toEqual([])
 
     const t = await withIbRun()
-    let open!: () => void
-    t.script.gate = new Promise<void>((resolve) => { open = resolve })
+    const { promise: gate, release: open } = deferred()
+    t.script.gate = gate
     const first = t.run()
     expect(await t.run()).toBe('busy')
     expect(t.sent).toEqual([])

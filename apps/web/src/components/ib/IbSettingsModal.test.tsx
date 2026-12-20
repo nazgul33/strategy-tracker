@@ -4,7 +4,8 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbRunDto } from '../../api.ib.types';
 import { lookup } from '../../i18n/catalog';
-import { elementByTestId, inputByTestId, setInputValue } from '../../testing/dom';
+import { alertText, buttonByText, elementByTestId, inputByTestId, setInputValue } from '../../testing/dom';
+import { flush } from '../../testing/flush';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { goOffline } from '../../testing/offline';
@@ -29,14 +30,6 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
 const post = { method: 'POST' as const, url: '/api/ib/runs/5/settings', status: 200, json: { ok: true } as unknown };
 
 describe('IbSettingsModal', () => {
@@ -47,11 +40,6 @@ describe('IbSettingsModal', () => {
   let saved = 0;
   let mounts = 0;
 
-  const buttonByText = (text: string) => {
-    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === text);
-    if (!btn) throw new Error(`button [${text}] not found`);
-    return btn;
-  };
   const type = (id: string, value: string) => act(async () => setInputValue(inputByTestId(id), value));
   const choose = (id: string, value: string) =>
     act(async () => {
@@ -63,7 +51,6 @@ describe('IbSettingsModal', () => {
     await act(async () => buttonByText('Save').click());
     await flush();
   };
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent;
   const mount = async (run: IbRunDto) => {
     await act(async () => root.render(d(IbSettingsModal, { key: (mounts += 1), run, onClose: () => (closed += 1), onSaved: () => (saved += 1) })));
     await flush();

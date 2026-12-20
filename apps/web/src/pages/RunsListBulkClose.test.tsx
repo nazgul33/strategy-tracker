@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { RunDto } from '../api.types';
 import { lookup } from '../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -26,10 +27,6 @@ const RUN: RunDto = {
   id: 1, strategyKey: 'mean-reversion', ticker: 'QQQ', name: 'Test run', poolCents: 100_000, costPpm: 700,
   buyGapPpm: 25_000, sellGapPpm: 10_000, cutLossPpm: 35_000, status: 'active', stateJson: '{}', createdAt: '2026-11-01T00:00:00Z',
 };
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) await act(async () => { await Promise.resolve(); });
-}
 
 describe('RunsListPage bulk close', () => {
   let container: HTMLDivElement;

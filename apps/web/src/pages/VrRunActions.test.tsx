@@ -2,13 +2,14 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { inputByTestId } from '../testing/dom';
+import { buttonByText, inputByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { holdNext } from '../testing/holdFetch';
 import { splitRoute } from '../testing/runSplits';
 import { goOffline } from '../testing/offline';
 import { VR_DETAIL, VR_RUN } from '../testing/vr';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -29,14 +30,6 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
 let detail: unknown = VR_DETAIL;
 let detailGets = 0;
 const patch = { method: 'PATCH' as const, url: '/api/vr/runs/5', status: 200, json: { ok: true } as unknown };
@@ -49,11 +42,6 @@ describe('VrRunPage status actions', () => {
   let calls: FetchCalls;
 
   const findButton = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text);
-  const buttonByText = (text: string) => {
-    const btn = findButton(text);
-    if (!btn) throw new Error(`button [${text}] not found`);
-    return btn;
-  };
   const click = async (text: string) => {
     await act(async () => buttonByText(text).click());
     await flush();

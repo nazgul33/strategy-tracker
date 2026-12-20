@@ -3,7 +3,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbAssumedDayDto } from '../../api.ib.types';
-import { elementByTestId, inputByTestId } from '../../testing/dom';
+import { alertText, elementByTestId, inputByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
@@ -65,7 +65,6 @@ describe('IbAssumedDialog booking', () => {
   const fills = (call = 0) => (calls[call]!.body as { fills: Record<string, unknown>[] }).fills;
   // The fields of a line that are marked as failing: shares, price, fee.
   const marked = (i: number) => ['Shares', 'Price', 'Fee'].map((field) => inputByTestId(`ibAssumed${field}-${i}`).getAttribute('aria-invalid'));
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent;
   const submitButton = () => document.querySelector('[role="dialog"] button[type="submit"]') as HTMLButtonElement;
   // Two presses before the page has drawn the first one: the button is not disabled yet.
   const pressTwice = async (button: HTMLButtonElement) => {

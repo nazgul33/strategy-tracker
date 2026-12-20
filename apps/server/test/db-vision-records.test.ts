@@ -1,10 +1,9 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { sql } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getVisionRecordRepos } from '../src/db/repos-vision-records'
 import type { NewCaptureRead, NewVisionCall } from '../src/domain/vision-records-types'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('db integration: vision calls, reads and decisions', () => {
   let db: Awaited<ReturnType<typeof getDb>>

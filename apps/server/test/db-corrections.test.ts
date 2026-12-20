@@ -1,4 +1,5 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { sql, type SQL } from 'drizzle-orm'
 import { emptyState, parseUsd } from '@st/core'
 import type { ExtractResult } from '@st/ingest'
@@ -8,8 +9,6 @@ import { getRepos } from '../src/db/repos'
 import { ingestCapture, manualFill, type FillBookingDeps } from '../src/domain/booking'
 import { listOpenCorrections, applyCorrection } from '../src/domain/corrections'
 import { silentNotifier } from './booking-fakes'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('db integration', () => {
   let db: Db

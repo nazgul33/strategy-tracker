@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, afterAll, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
+import { flushTimers } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -83,11 +84,7 @@ describe('SimPage drafts', () => {
     await act(async () => {
       root.render(d(SimPage));
     });
-    for (let i = 0; i < 3; i += 1) {
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 0));
-      });
-    }
+    await flushTimers(3);
   }
 
   it('the sim list separates drafts from saved runs', async () => {
@@ -119,21 +116,13 @@ describe('SimPage drafts', () => {
     expect(rowsIn('simSaved')).toHaveLength(1);
   });
 
-  async function settle() {
-    for (let i = 0; i < 3; i += 1) {
-      await act(async () => {
-        await new Promise((r) => setTimeout(r, 0));
-      });
-    }
-  }
-
   async function press(testid: string) {
     const el = document.querySelector(`[data-testid="${testid}"]`) as HTMLButtonElement | null;
     if (!el) throw new Error(`[${testid}] not found`);
     await act(async () => {
       el.click();
     });
-    await settle();
+    await flushTimers(3);
   }
 
   it('links each draft to its detail page and shows a discard button only on drafts', async () => {

@@ -1,11 +1,10 @@
-import { describe, test, expect, beforeAll, afterAll, spyOn } from 'bun:test'
+import { test, expect, beforeAll, afterAll, spyOn } from 'bun:test'
+import { describeIf } from './db-gate'
 import { sql } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
 import { runBootSweeps } from '../src/wire/boot-sweeps'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 // sweepDrafts deletes every stale draft in the whole database, not just this suite's rows,
 // so it runs on its own scratch database (like db-vision-janitor) and never touches the

@@ -3,7 +3,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { elementByTestId } from '../../testing/dom';
+import { byId, elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
 import { IB_DAY_FILLED, IB_DAY_NO_CLOSE, ibAssumedDetail } from '../../testing/ibAssumed';
@@ -43,7 +43,6 @@ describe('IbPendingPanel with waiting screenshot fills', () => {
   let root: ReturnType<typeof createRoot>;
   let changed = 0;
 
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const btn = (id: string) => elementByTestId(id) as HTMLButtonElement;
   const groups = () => [...document.querySelectorAll('[data-testid^="ibReviewGroup-"]')].map((e) => e.getAttribute('data-testid'));
   /** The view rests a row's links through the fieldset around them. */

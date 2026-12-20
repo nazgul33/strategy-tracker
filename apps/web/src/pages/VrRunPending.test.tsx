@@ -7,6 +7,7 @@ import { splitRoute } from '../testing/runSplits';
 import { vrDialogHelpers } from '../testing/vrDialog';
 import { VR_DETAIL, VR_PENDING, vrDetail } from '../testing/vr';
 import { vrViewOf } from '../testing/vrPending';
+import { byId } from '../testing/dom';
 
 GlobalRegistrator.register();
 
@@ -55,7 +56,6 @@ const routes = () => [
   },
 ];
 
-const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 const tabLabels = () => [...document.querySelectorAll('[data-testid^="vrTab-"]')].map((b) => b.textContent);
 
 describe('VrRunPage Pending tab', () => {

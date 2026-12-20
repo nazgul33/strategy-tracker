@@ -4,6 +4,7 @@ import type { VisionReviewEntryDto, VisionReviewFillDto } from '../api.types';
 import { lookup } from '../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { EDITED, entry, FEELESS, READ, REJECTED, TYPED_FEE, UNEDITED, SUMMARY_ROUTE } from '../testing/visionReview';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -22,14 +23,6 @@ declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-
-async function flush() {
-  for (let i = 0; i < 5; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 describe('VisionReviewPage', () => {
   let container: HTMLDivElement;

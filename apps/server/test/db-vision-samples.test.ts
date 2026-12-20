@@ -1,11 +1,10 @@
-import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
+import { test, expect, beforeAll, afterEach } from 'bun:test'
+import { describeIf } from './db-gate'
 import { sql } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
 import type { NewCaptureRead } from '../src/domain/vision-records-types'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 // The test-sample repository over a real MariaDB: marking, unmarking, the list, the replaced image and the reads of one call.
 describeIf('db integration: test samples', () => {

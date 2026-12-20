@@ -5,6 +5,7 @@ import { makePriceBarFakes } from './price-bar-fakes'
 import { listed, setup as setupCalendar } from './split-calendar-fixture'
 import { quietly } from './split-recorder-fixture'
 import { setup } from './vr-day-fixture'
+import { deferred, tick } from './deferred'
 
 const EVENING = '0 17-19 * * 1-5'
 const IB_FIRST = '30 4 * * 1-5'
@@ -203,15 +204,14 @@ describe('startJobs', () => {
 
   test('a candle job that is due while another run is going logs busy', async () => {
     const { deps } = await setup({ today: () => '2026-12-16', now: () => new Date('2026-12-16T14:03:00Z') }, { vr: null })
-    let release!: () => void
-    const gate = new Promise<void>((r) => { release = r })
+    const { promise: gate, release } = deferred()
     deps.priceBars = { repo: makePriceBarFakes().priceBarRepo, settings: { getAll: async () => ({}), set: async () => {} }, ownerTickers: async () => ['AAA'], collect: async () => { await gate; return 'stored' } }
     const logs: string[] = []
     const jobs = startJobs(deps, (m) => logs.push(m))
     try {
       const job = jobs.find((j) => pat(j) === PRICE_BARS[1])!
       const first = job.trigger()
-      await new Promise((r) => setTimeout(r, 10))
+      await tick(10)
       await job.trigger()
       expect(logs).toEqual(['price bars: busy'])
       release()

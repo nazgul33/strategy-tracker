@@ -1,9 +1,8 @@
-import { describe, beforeAll } from 'bun:test'
+import { beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { logLightCases } from './ib-log-light-cases'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('db integration: the light rows and a day\'s rows of the daily log', () => {
   let repos: ReturnType<typeof getRepos>

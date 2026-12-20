@@ -1,4 +1,5 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { parseUsd } from '@st/core'
 import type { RawFill } from '@st/ingest'
 import { eq, inArray } from 'drizzle-orm'
@@ -11,8 +12,6 @@ import { ingestCapture } from '../src/domain/booking'
 import { readOfFill, type IntakeCall } from '../src/domain/capture-reads'
 import { ingestIbCapture } from '../src/domain/ib/capture'
 import type { NewCaptureRead } from '../src/domain/vision-records-types'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('db integration: the reads of an intake are written in its rows\' transaction', () => {
   let repos: ReturnType<typeof getRepos>

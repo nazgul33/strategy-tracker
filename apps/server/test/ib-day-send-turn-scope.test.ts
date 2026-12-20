@@ -2,11 +2,12 @@ import { expect, test } from 'bun:test'
 import { takeSendTurn } from '../src/domain/send-turns'
 import { skippedDay } from '../src/pipeline/ib-day-skip'
 import { IB_TODAY, ibDaySetup, seedCloses, silence } from './ib-day-fixture'
+import { deferred, tick } from './deferred'
 
 const settled = async (p: Promise<unknown>): Promise<boolean> => {
   let done = false
   void p.then(() => { done = true })
-  await new Promise((r) => setTimeout(r, 0))
+  await tick(0)
   return done
 }
 
@@ -15,10 +16,8 @@ test('the send turns of a run follow the day log, so a copy of the repositories 
   try {
     const s = await ibDaySetup({}, { close: 'throw' })
     await seedCloses(s.f, 'TQQQ', [['2026-12-03', 100_000n]])
-    let release!: () => void
-    const gate = new Promise<void>((resolve) => { release = resolve })
-    let inSend!: () => void
-    const reached = new Promise<void>((resolve) => { inSend = resolve })
+    const { promise: gate, release } = deferred()
+    const { promise: reached, release: inSend } = deferred()
     s.deps.send = async () => { inSend(); await gate }
     s.deps.repos = { ...s.f.repos }
     const skipping = skippedDay(s.deps, s.runId, IB_TODAY, 'no-data')

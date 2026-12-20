@@ -3,6 +3,8 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from './testing/fetchStub';
+import { buttonByText } from './testing/dom';
+import { flush } from './testing/flush';
 import { MR_BUYS, mrViewOf, run12 } from './testing/mrPending';
 import { installScrollShim, restoreScrollShim } from './testing/scrollShim';
 
@@ -64,20 +66,6 @@ function stubFetch() {
     { url: '/api/runs/1', json: runDto(1, 'First run') },
     { url: '/api/runs/2', json: runDto(2, 'Second run') },
   ]);
-}
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
-function buttonByText(text: string): HTMLButtonElement {
-  const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === text);
-  if (!btn) throw new Error(`button [${text}] not found`);
-  return btn;
 }
 
 describe('App run route', () => {

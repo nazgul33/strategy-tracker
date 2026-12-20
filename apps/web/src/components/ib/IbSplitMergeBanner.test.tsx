@@ -2,6 +2,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { alertTextOrNull } from '../../testing/dom';
 import type { IbSplitBlockDto } from '../../api.ib.types';
 import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
@@ -42,7 +43,6 @@ describe('IbSplitMergeBanner', () => {
   const post = { method: 'POST' as const, url: URL, status: 204, json: {} as unknown };
 
   const banner = () => document.querySelector('[data-testid="ibSplitMergeBanner"]');
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent ?? null;
   const mount = async (block: IbSplitBlockDto | null) => {
     await act(async () => root.render(d(IbSplitMergeBanner, { runId: 5, block, onChanged: async () => void (changed += 1) })));
     await h.flush();
@@ -106,13 +106,13 @@ describe('IbSplitMergeBanner', () => {
     await h.clickId('ibSplitMergeApart');
     await h.click('Confirm');
     expect(calls).toHaveLength(1);
-    expect(alertText()).toBe('This was decided already.');
+    expect(alertTextOrNull()).toBe('This was decided already.');
     expect(changed).toBe(3);
     await mount(null);
-    expect(alertText()).toBe('This was decided already.');
+    expect(alertTextOrNull()).toBe('This was decided already.');
     // A merge question that comes back, or a new send, starts without the old words.
     await mount(MERGE);
-    expect(alertText()).toBeNull();
+    expect(alertTextOrNull()).toBeNull();
   });
 
   it('the "decided already" words go when the owner sends again', async () => {
@@ -121,12 +121,12 @@ describe('IbSplitMergeBanner', () => {
     post.json = { error: 'ib-split-no-pair' };
     await h.clickId('ibSplitMergeApart');
     await h.click('Confirm');
-    expect(alertText()).toBe('This was decided already.');
+    expect(alertTextOrNull()).toBe('This was decided already.');
     post.status = 204;
     post.json = {};
     await h.clickId('ibSplitMergeApart');
     await h.click('Confirm');
-    expect(alertText()).toBeNull();
+    expect(alertTextOrNull()).toBeNull();
   });
 
   it('a refusal that names runs is worded with them and stays in the dialog', async () => {
@@ -135,7 +135,7 @@ describe('IbSplitMergeBanner', () => {
     post.json = { error: 'ib-split-merge-conflict', runs: [7] };
     await h.clickId('ibSplitMergeUse');
     await h.click('Confirm');
-    expect(alertText()).toBe('Run #7 answered both days. Take one of its answers back first.');
+    expect(alertTextOrNull()).toBe('Run #7 answered both days. Take one of its answers back first.');
     expect([changed, h.dialogOpen()]).toEqual([0, true]);
   });
 

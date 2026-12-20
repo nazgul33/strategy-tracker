@@ -1,6 +1,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { byId } from '../../testing/dom';
 import type { IbAssumedSplitDto, IbSplitBlockDto } from '../../api.ib.types';
 import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
@@ -38,7 +39,6 @@ describe('IbSplitBanner: a split that breaks the books, an emptied split', () =>
     await act(async () => root.render(React.createElement(IbSplitBanner, { runId: 5, splits, block, today: '2026-12-09', onChanged: async () => {} })));
     await h.flush();
   };
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 
   beforeEach(() => {
     installFetchStub([]);

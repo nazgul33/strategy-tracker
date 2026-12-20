@@ -1,13 +1,12 @@
 // What the tests of MR's pending review read and press: the view's boxes, a row's bucket picker and "Confirm checked". `act` comes from the
 // test's dynamic react import, because react-dom has to load after GlobalRegistrator.register().
 import type { act as ReactAct } from 'react';
-import { elementByTestId, pressAlertOkOver } from './dom';
+import { byId, elementByTestId, pressAlertOkOver } from './dom';
 import type { FetchCalls } from './fetchStub';
 import { vrDialogHelpers } from './vrDialog';
 
 export function mrReviewKit(act: typeof ReactAct) {
   const h = vrDialogHelpers(act);
-  const byId = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
   const btn = (id: string): HTMLButtonElement => elementByTestId(id) as HTMLButtonElement;
   const text = (id: string): string | null => elementByTestId(id).textContent;
   const ids = (pattern: RegExp): string[] =>

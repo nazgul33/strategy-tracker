@@ -2,9 +2,10 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { inputByTestId } from '../testing/dom';
+import { alertText, buttonByText, inputByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 import { holdNext } from '../testing/holdFetch';
 import { goOffline } from '../testing/offline';
 import { IB_ASSUMED_SPLIT, IB_DETAIL, IB_HELD_DETAIL, ibPlan, ibRunDetail } from '../testing/ib';
@@ -28,14 +29,6 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
 let detail: unknown = IB_DETAIL;
 let detailGets = 0;
 let correctionGets = 0;
@@ -50,11 +43,6 @@ describe('IbRunPage actions', () => {
   let calls: FetchCalls;
 
   const findButton = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text);
-  const buttonByText = (text: string) => {
-    const btn = findButton(text);
-    if (!btn) throw new Error(`button [${text}] not found`);
-    return btn;
-  };
   const click = async (text: string) => {
     await act(async () => buttonByText(text).click());
     await flush();
@@ -63,7 +51,6 @@ describe('IbRunPage actions', () => {
     await act(async () => root.render(d(IbRunPage, { id: 5 })));
     await flush();
   };
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent;
 
   beforeEach(() => {
     detail = IB_DETAIL;

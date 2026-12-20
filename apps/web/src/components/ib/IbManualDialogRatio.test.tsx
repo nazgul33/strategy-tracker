@@ -3,7 +3,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { lookup } from '../../i18n/catalog';
-import { inputByTestId } from '../../testing/dom';
+import { alertTextOrNull, inputByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { IB_ASSUMED_SPLIT, IB_RUN, IB_SPLIT_HOLD } from '../../testing/ib';
@@ -61,7 +61,6 @@ describe('IbManualDialog: the ratio', () => {
     await blur('ibManualRatioBefore');
   };
   const figures = () => [h.value('ibManualShares'), h.value('ibManualAvg'), h.value('ibManualCash')];
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent ?? null;
 
   beforeEach(() => {
     done = 0;
@@ -168,7 +167,7 @@ describe('IbManualDialog: the ratio', () => {
       await h.type('ibManualRatioBefore', before);
       await h.click('Save');
       expect(calls).toHaveLength(0);
-      expect(alertText()).toBe(lookup('en', 'splitErr.split-ratio-needed'));
+      expect(alertTextOrNull()).toBe(lookup('en', 'splitErr.split-ratio-needed'));
     }
     expect(done).toBe(0);
   });

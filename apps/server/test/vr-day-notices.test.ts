@@ -2,21 +2,19 @@ import { describe, test, expect, spyOn } from 'bun:test'
 import { runMorningPipeline } from '../src/pipeline/day'
 import { sendVrNoticeOnce } from '../src/pipeline/vr-day-notices'
 import { buy, cycle1, openCycle, setup, waitingFill } from './vr-day-fixture'
-
-const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
+import { deferred, tick } from './deferred'
 
 describe('VR day notices: claim, send outside the lock, drop when nothing was recorded', () => {
   test('two morning runs racing on a cycle message send it once, and the send is not under the run lock', async () => {
-    let release: () => void = () => {}
-    const gate = new Promise<void>((resolve) => { release = resolve })
+    const { promise: gate, release } = deferred()
     const sentTexts: string[] = []
     const { f, deps, vrId } = await setup({ send: async (_c, text) => { await gate; sentTexts.push(text) } })
     await openCycle(f, cycle1(vrId))
     await buy(f, vrId, 100, 500_000n, '2026-11-20')
     const first = runMorningPipeline(deps)
     const second = runMorningPipeline(deps)
-    await tick()
-    await tick()
+    await tick(0)
+    await tick(0)
     release()
     await Promise.all([first, second])
     expect(f.vr.cycles).toHaveLength(2)
@@ -25,11 +23,10 @@ describe('VR day notices: claim, send outside the lock, drop when nothing was re
   })
 
   test('a send that is blocked does not hold the run lock: another notice of the run goes through meanwhile', async () => {
-    let release: () => void = () => {}
-    const gate = new Promise<void>((resolve) => { release = resolve })
+    const { promise: gate, release } = deferred()
     const { deps, vrId } = await setup({ send: async (_c, text) => { if (text === 'slow') await gate } })
     const slow = sendVrNoticeOnce(deps, vrId, '2026-12-07', 'vr-held', 'slow')
-    await tick()
+    await tick(0)
     const other = await Promise.race([
       sendVrNoticeOnce(deps, vrId, '2026-12-07', 'vr-split-held', 'quick'),
       new Promise<string>((resolve) => setTimeout(() => resolve('blocked'), 50)),

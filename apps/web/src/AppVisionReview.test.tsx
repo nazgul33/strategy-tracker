@@ -2,6 +2,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from './testing/fetchStub';
+import { flush } from './testing/flush';
 import { EDITED, entry, summary } from './testing/visionReview';
 
 GlobalRegistrator.register();
@@ -23,10 +24,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) await act(async () => { await Promise.resolve(); });
-}
 
 describe('App: the Vision review page of VR', () => {
   let container: HTMLDivElement | undefined;

@@ -2,9 +2,10 @@
 // it sends the gaps only when one of the three fields changed, and only the gaps when its pool step already saved.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { inputByTestId, setInputValue } from '../../testing/dom';
+import { alertText, inputByTestId, setInputValue } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls, Route } from '../../testing/fetchStub';
+import { flush } from '../../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -44,11 +45,10 @@ describe('EditRunModal against another tab', () => {
   };
   const save = async () => {
     await act(async () => (document.querySelector('[data-testid="runSaveBtn"]') as HTMLButtonElement).click());
-    for (let i = 0; i < 6; i += 1) await act(async () => { await Promise.resolve(); });
+    await flush();
   };
   const type = (testid: string, value: string) => act(async () => setInputValue(inputByTestId(testid), value));
   const urls = () => calls.map((c) => c.url);
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent;
 
   beforeEach(() => {
     stale = 0;

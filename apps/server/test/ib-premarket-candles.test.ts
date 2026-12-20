@@ -6,6 +6,7 @@ import type { CollectOutcome } from '../src/market/price-bars'
 import { referenceAfterCandles } from '../src/wire/ib-premarket'
 import { IB_PREV, IB_TODAY, addIbRun, ibFill } from './ib-day-fixture'
 import { premarketSetup } from './ib-premarket-fixture'
+import { deferred } from './deferred'
 
 const STORED: Record<string, CollectOutcome> = { TQQQ: 'stored' }
 const yes = () => true
@@ -79,10 +80,8 @@ describe('the candle job stores the day\'s reference price from the 04:00 candle
 
   test('does not wait for a running pass: the price is stored at once, the replacement goes out after the pass\'s message', async () => {
     const s = await premarketSetup()
-    let release!: () => void
-    let reached!: () => void
-    const gate = new Promise<void>((r) => { release = r })
-    const gateReached = new Promise<void>((r) => { reached = r })
+    const { promise: gate, release } = deferred()
+    const { promise: gateReached, release: reached } = deferred()
     const inner = s.deps.send
     s.deps.send = async (...args) => { reached(); await gate; return inner(...args) }
     const pass = s.pass('04:30')
@@ -90,8 +89,7 @@ describe('the candle job stores the day\'s reference price from the 04:00 candle
     s.candle(101_000n)
     s.at('04:33')
     // The step stores the price without waiting for the pass; the gate is the insert itself, not a timer.
-    let stored!: () => void
-    const storedRef = new Promise<void>((r) => { stored = r })
+    const { promise: storedRef, release: stored } = deferred()
     const insertIfAbsent = s.f.repos.ibRefPriceRepo.insertIfAbsent.bind(s.f.repos.ibRefPriceRepo)
     s.f.repos.ibRefPriceRepo.insertIfAbsent = async (row) => { const inserted = await insertIfAbsent(row); stored(); return inserted }
     const step = referenceAfterCandles(s.deps, STORED, yes)

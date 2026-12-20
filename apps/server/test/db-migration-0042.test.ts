@@ -1,12 +1,11 @@
-import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
+import { test, expect, beforeAll, afterAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { fileURLToPath } from 'node:url'
 import { sql } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
 import type { NewIbCycle, NewIbRun } from '../src/domain/ib/repo-types'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 // The backfill is an unscoped UPDATE, so it runs on its own scratch database and never touches the tables other suites share in st_test.
 describeIf('db migration 0042: the close date backfill', () => {

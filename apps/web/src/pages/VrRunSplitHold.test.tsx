@@ -6,6 +6,8 @@ import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { SPLIT_DAY, SPLIT_HELD, SPLIT_NOTHING, splitAnswer, splitRoute } from '../testing/runSplits';
 import { VR_DETAIL } from '../testing/vr';
+import { byId } from '../testing/dom';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -25,14 +27,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 describe('VrRunPage split hold', () => {
   let container: HTMLDivElement;
@@ -56,7 +50,6 @@ describe('VrRunPage split hold', () => {
     await act(async () => root.render(d(VrRunPage, { id: 5 })));
     await flush();
   };
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
 
   beforeEach(() => {
     detailGets = 0;

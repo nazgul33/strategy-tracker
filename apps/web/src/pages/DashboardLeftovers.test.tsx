@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { DashboardDto, DashboardGroupDto, DashboardRowDto } from '../api.dashboard';
 import { DASH, HINT, IB, MALFORMED, MR, SOXL, TQQQ_VR, VR, dash, dashReads, ibGroup, mrGroup, vrGroup } from '../testing/dashboard';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 import { holdNext } from '../testing/holdFetch';
 
 GlobalRegistrator.register();
@@ -25,14 +26,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 describe('DashboardPage leftovers', () => {
   let container: HTMLDivElement;

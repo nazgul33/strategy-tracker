@@ -1,12 +1,11 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { afterEach, beforeAll, beforeEach, expect, spyOn, test } from 'bun:test'
+import { describeIf } from './db-gate'
 import { eq } from 'drizzle-orm'
 import { applyMigrations, getDb } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
 import * as s from '../src/db/schema'
 import { seedPriceHistory, recordSplit } from './price-seed'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 const TICKER = 'G7CHG'
 const D1 = '2026-11-02'

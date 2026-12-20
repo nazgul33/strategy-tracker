@@ -2,6 +2,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { byId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { IB_DETAIL, ibPlan } from '../testing/ib';
 import { IB_DAY_FILLED } from '../testing/ibAssumed';
@@ -28,8 +29,6 @@ afterAll(() => {
 });
 
 let detail: unknown = IB_DETAIL;
-
-const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 
 describe('IbRunPage notes around an assumed day', () => {
   let container: HTMLDivElement;

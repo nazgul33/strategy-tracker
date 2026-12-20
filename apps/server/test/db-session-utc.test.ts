@@ -1,9 +1,8 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import type { Pool, RowDataPacket } from 'mysql2/promise'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 const asEpoch = (plain: string) => Date.parse(plain.replace(' ', 'T') + 'Z') / 1000
 

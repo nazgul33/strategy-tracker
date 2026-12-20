@@ -1,4 +1,5 @@
-import { describe, beforeAll, afterEach } from 'bun:test'
+import { beforeAll, afterEach } from 'bun:test'
+import { describeIf } from './db-gate'
 import { inArray } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
@@ -6,8 +7,6 @@ import * as s from '../src/db/schema'
 import type { Db } from '../src/db/db-type'
 import { freshBarTicker } from './price-bar-ticker'
 import { simBarsCases } from './price-bar-sim-cases'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('price bar repository: simBars (real repos)', () => {
   let db: Db

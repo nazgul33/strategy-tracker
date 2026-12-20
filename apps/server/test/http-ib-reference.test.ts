@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { ibSetup, newIbRun, seedClose, type IbSetup } from './ib-http-fixture'
+import { deferred, tick } from './deferred'
 
 const DAY = '2026-12-08'
 const SIX = '2026-12-08T11:00:00Z' // 06:00 New York
@@ -119,15 +120,14 @@ describe('POST /api/ib/runs/:id/reference', () => {
   })
 
   test('waits for a running pass: askSplits is not called before morningIdle resolves; then final, nothing sent', async () => {
-    let release!: () => void
-    const idle = new Promise<void>((resolve) => { release = resolve })
+    const { promise: idle, release } = deferred()
     const order: string[] = []
     const { s, id } = await seeded({
       morningIdle: async () => { order.push('idle-start'); await idle; order.push('idle-end') },
       askSplits: async () => { order.push('splits'); return false },
     })
     const pending = press(s, id)
-    await new Promise((r) => setTimeout(r, 20))
+    await tick(20)
     expect(order).toEqual(['idle-start'])
     // The pass stores the day's reference meanwhile.
     await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: DAY, price: 101_000n, source: 'premarket' })

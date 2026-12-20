@@ -1,12 +1,11 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { sql, type SQL } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/mysql2'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { getMrRunRepos } from '../src/db/repos-mr-runs'
 import * as schema from '../src/db/schema'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('db integration: run scope', () => {
   let db: Awaited<ReturnType<typeof getDb>>

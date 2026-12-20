@@ -4,6 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { RunDetailDto } from '../api.types';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 import { splitRoute } from '../testing/runSplits';
 
 GlobalRegistrator.register();
@@ -41,14 +42,6 @@ const RUN: RunDetailDto = {
   progressView: { heldCount: 0, cashCents: 100_000, exposureCents: 0, realizedCents: 0, winRate: null },
   state: { buckets: [], cashCents: 100_000, closed: [], ages: {} },
 };
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 describe('RunDetailPage header cost', () => {
   let container: HTMLDivElement;

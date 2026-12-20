@@ -2,11 +2,11 @@ import { describe, expect, test } from 'bun:test'
 import { makeCaptureRouting, type CaptureEvent } from '../src/wire/capture-route'
 import { makeLiveSettings } from '../src/wire/live-settings'
 import { activeRun, fakeSettingsRepo as fakeSettings, makeCaptureFakes, PNG_B64, visionFetch } from './wire-capture-fakes'
+import { deferred } from './deferred'
 
 // Every request the fake vision service gets, with the URL, model and key it came with.
 function recordingFetch(inner: typeof fetch = visionFetch, gate?: Promise<void>) {
-  let reached!: () => void
-  const firstCall = new Promise<void>((resolve) => { reached = resolve })
+  const { promise: firstCall, release: reached } = deferred()
   const seen: { url: string; model: string; auth: string }[] = []
   const fetchImpl = (async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
     seen.push({ url: String(url), model: JSON.parse(String(init?.body)).model, auth: String((init?.headers as Record<string, string>).Authorization) })
@@ -57,8 +57,7 @@ describe('the vision values are read for each screenshot', () => {
   })
 
   test('a read in flight keeps the values it started with, and the next read gets the saved ones', async () => {
-    let open!: () => void
-    const gate = new Promise<void>((resolve) => { open = resolve })
+    const { promise: gate, release: open } = deferred()
     const f = recordingFetch(bad500, gate)
     const s = setup({ visionBaseUrl: 'http://old/v1', visionModel: 'old-model' }, {}, f.fetchImpl)
     const first = s.run()

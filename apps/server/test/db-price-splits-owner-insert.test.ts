@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { drizzle } from 'drizzle-orm/mysql2'
 import mysql from 'mysql2/promise'
 import { readFileSync } from 'node:fs'
@@ -7,8 +8,6 @@ import { applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { freshRunIds } from './fresh-run-ids'
 import type { NewIbCorrection } from '../src/domain/ib/repo-types'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describe('recordOwner source', () => {
   test('inserts plainly: no INSERT IGNORE in the split repositories', () => {

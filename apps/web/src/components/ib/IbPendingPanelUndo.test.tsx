@@ -2,6 +2,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { byId } from '../../testing/dom';
 import type { IbLastSettleDto } from '../../api.ib.settle.types';
 import { installFetchStub, restoreFetch, type FetchCalls } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
@@ -63,7 +64,6 @@ describe('IbPendingPanel Undo', () => {
     await act(async () => root.render(view(last)));
     await h.flush();
   };
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const button = (id: string) => byId(id) as HTMLButtonElement;
 
   beforeEach(() => {

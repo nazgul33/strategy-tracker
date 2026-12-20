@@ -2,6 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { acceptEnd } from './ib-accept-end'
 import { withRunLock } from '../src/domain/run-lock'
 import { ibSetup, newIbRun, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
+import { deferred, tick } from './deferred'
 
 const MON_AM = '2026-12-07T15:00:00Z'
 const SPLIT_DAY = '2026-12-04'
@@ -26,13 +27,12 @@ describe('GET /api/ib/runs/:id/corrections', () => {
     expect(s.f.ib.cycles).toHaveLength(1)
 
     let release!: () => void
-    let acquired!: () => void
-    const got = new Promise<void>((r) => { acquired = r })
+    const { promise: got, release: acquired } = deferred()
     const held = withRunLock(id, () => new Promise<void>((r) => { release = r; acquired() }))
     await got
     let done = false
     const req = list(s, id).then((r) => { done = true; return r })
-    await new Promise((r) => setTimeout(r, 30))
+    await tick(30)
     const waited = !done
     release()
     await held

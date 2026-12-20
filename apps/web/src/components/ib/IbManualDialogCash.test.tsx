@@ -2,6 +2,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { alertTextOrNull } from '../../testing/dom';
 import type { IbCorrectionDto } from '../../api.ib.types';
 import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
@@ -47,7 +48,6 @@ describe('IbManualDialog: the cash of a fraction', () => {
     await act(async () => root.render(node));
     await h.flush();
   };
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent ?? null;
   const mountDialog = () => mount(d(IbManualDialog, { runId: 5, hold: null, today: DAY, fixedDate: DAY, onClose: () => {}, onDone: () => void (done += 1) }));
   const fill = async (shares: string, avg: string, cash: string) => {
     await h.type('ibManualShares', shares);
@@ -87,7 +87,7 @@ describe('IbManualDialog: the cash of a fraction', () => {
 
     await fill('0', '', '');
     expect(calls).toHaveLength(0);
-    expect(alertText()).toBe('Enter at least 1 share.');
+    expect(alertTextOrNull()).toBe('Enter at least 1 share.');
 
     // Cash given: it is posted in cents beside the shares and the price.
     await fill('16', '30.43', '12.34');
@@ -103,12 +103,12 @@ describe('IbManualDialog: the cash of a fraction', () => {
     // Shares still need a price.
     await fill('2', '', '5');
     expect(calls).toHaveLength(0);
-    expect(alertText()).toBe('Enter a price like 226.81.');
+    expect(alertTextOrNull()).toBe('Enter a price like 226.81.');
 
     for (const bad of ['abc', '-5', '0', '0.001', '5.', '30000000']) {
       await fill('0', '', bad);
       expect(calls).toHaveLength(0);
-      expect(alertText()).toBe(bad === '30000000' ? lookup('en', 'ib.cashAmountTooLarge') : lookup('en', 'vr.invalidCash'));
+      expect(alertTextOrNull()).toBe(bad === '30000000' ? lookup('en', 'ib.cashAmountTooLarge') : lookup('en', 'vr.invalidCash'));
       expect(h.dialogOpen()).toBe(true);
     }
     expect(done).toBe(3);

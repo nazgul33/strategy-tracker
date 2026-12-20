@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { DomainError, emptyState } from '@st/core'
 import { eq } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
@@ -13,8 +14,6 @@ import { mrRunGroups } from '../src/domain/mr-pending-view'
 import type { PressBody } from '../src/domain/pending-press'
 import { deleteFillUnlocked, rebookFillUnlocked } from '../src/domain/recompute'
 import { silentNotifier } from './booking-fakes'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 const TODAY = '2026-11-15'
 

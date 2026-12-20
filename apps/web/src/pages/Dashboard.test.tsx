@@ -4,7 +4,9 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { DashboardDto, DashboardGroupDto, DashboardRowDto } from '../api.dashboard';
 import { BEHIND, DASH, HINT, IB, IDLE, MR, NVDA_IB, SOXL, TQQQ, TQQQ_VR, VR, dash, dashReads, ibFull, ibGroup, mrGroup, vrGroup } from '../testing/dashboard';
+import { buttonByText } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
 
@@ -25,14 +27,6 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
 describe('DashboardPage', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
@@ -40,11 +34,6 @@ describe('DashboardPage', () => {
   const render = async () => {
     await act(async () => root.render(d(DashboardPage)));
     await flush();
-  };
-  const buttonByText = (text: string) => {
-    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === text);
-    if (!btn) throw new Error(`button [${text}] not found`);
-    return btn;
   };
   const q = (id: string) => container.querySelector(`[data-testid="${id}"]`);
   const text = (id: string) => q(id)?.textContent;

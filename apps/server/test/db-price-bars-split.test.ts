@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
+import { describeIf } from './db-gate'
 import { and, eq, inArray } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
@@ -8,11 +9,9 @@ import type { Db } from '../src/db/db-type'
 import { candle } from './price-bar-fixture'
 import { freshBarTicker } from './price-bar-ticker'
 import { recordSplit } from './price-seed'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
+import { deferred, never } from './deferred'
 
 const SPLIT_DAY = '2026-12-15'
-const never = (ms: number) => new Promise<'pending'>((r) => setTimeout(() => r('pending'), ms))
 
 describeIf('a recorded split adjusts the stored price bars (real repos)', () => {
   let db: Db
@@ -133,10 +132,8 @@ describeIf('a recorded split adjusts the stored price bars (real repos)', () => 
 
     test('a store that waits on an uncommitted split answers splits-changed and writes nothing', async () => {
       const ticker = freshTicker()
-      let recorded!: () => void
-      const written = new Promise<void>((r) => { recorded = r })
-      let commit!: () => void
-      const gate = new Promise<void>((r) => { commit = r })
+      const { promise: written, release: recorded } = deferred()
+      const { promise: gate, release: commit } = deferred()
       const recording = db.transaction(async (tx) => {
         await tx.insert(s.priceSplits).values({ ...split(ticker, 2, 1), source: 'provider' })
         await adjustBarsBefore(tx, split(ticker, 2, 1))
@@ -157,10 +154,8 @@ describeIf('a recorded split adjusts the stored price bars (real repos)', () => 
 
     test('a split that waits on a store (no split row yet) is recorded after it, and adjusts the rows the store wrote', async () => {
       const ticker = freshTicker()
-      let read!: () => void
-      const locked = new Promise<void>((r) => { read = r })
-      let commit!: () => void
-      const gate = new Promise<void>((r) => { commit = r })
+      const { promise: locked, release: read } = deferred()
+      const { promise: gate, release: commit } = deferred()
       // what store does: read the ticker's split rows with a lock, then write its bars
       const storing = db.transaction(async (tx) => {
         await tx.select().from(s.priceSplits).where(eq(s.priceSplits.ticker, ticker)).for('update')

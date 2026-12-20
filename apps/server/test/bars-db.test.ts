@@ -1,11 +1,10 @@
-import { describe, test, expect, beforeAll, spyOn } from 'bun:test'
+import { test, expect, beforeAll, spyOn } from 'bun:test'
+import { describeIf } from './db-gate'
 import { MarketDataError, type OHLCBar } from '@st/market-data'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { makeCachedBarReader } from '../src/market/bars'
 import { seedPriceHistory } from './price-seed'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('cached bar reader on the real repos', () => {
   let repos: ReturnType<typeof getRepos>

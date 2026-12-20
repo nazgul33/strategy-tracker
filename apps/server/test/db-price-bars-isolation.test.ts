@@ -1,4 +1,5 @@
-import { describe, test, expect, beforeAll, afterAll, afterEach } from 'bun:test'
+import { test, expect, beforeAll, afterAll, afterEach } from 'bun:test'
+import { describeIf } from './db-gate'
 import { inArray, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/mysql2'
 import mysql from 'mysql2/promise'
@@ -8,10 +9,7 @@ import * as s from '../src/db/schema'
 import type { Db } from '../src/db/db-type'
 import { candle, startOf } from './price-bar-fixture'
 import { freshBarTicker } from './price-bar-ticker'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
-
-const never = (ms: number) => new Promise<'pending'>((r) => setTimeout(() => r('pending'), ms))
+import { deferred, never } from './deferred'
 
 describeIf('store keeps its split guard on a connection whose session level is READ COMMITTED', () => {
   let db: Db
@@ -45,10 +43,8 @@ describeIf('store keeps its split guard on a connection whose session level is R
     expect((await readCommitted.execute(sql`select @@transaction_isolation as level`))[0]).toMatchObject([{ level: 'READ-COMMITTED' }])
 
     // the store is held after its locking read by an uncommitted row with the key of the candle it writes
-    let release!: () => void
-    const gate = new Promise<void>((r) => { release = r })
-    let inserted!: () => void
-    const blockerReady = new Promise<void>((r) => { inserted = r })
+    const { promise: gate, release } = deferred()
+    const { promise: blockerReady, release: inserted } = deferred()
     const blocker = db.transaction(async (tx) => {
       await tx.insert(s.priceBars).values({
         ticker, barSize: '30m', startAt: startOf('2026-12-15', 0), tradeDate: '2026-12-15', session: 'regular',

@@ -3,6 +3,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { flushTimers } from '../testing/flush';
 import type { SimDayDto, SimRunDto } from '../api';
 
 GlobalRegistrator.register();
@@ -53,14 +54,6 @@ const day: SimDayDto = {
   eventsJson: [],
 };
 
-async function flush() {
-  for (let i = 0; i < 4; i += 1) {
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
-    });
-  }
-}
-
 describe('SimRunPage', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
@@ -92,7 +85,7 @@ describe('SimRunPage', () => {
     await act(async () => {
       root.render(d(SimRunPage, { id: 3 }));
     });
-    await flush();
+    await flushTimers(4);
 
     const panel = document.querySelector('[data-testid="simConfigTicker"]');
     const replay = Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes('Previous day'));
@@ -110,11 +103,11 @@ describe('SimRunPage', () => {
     await act(async () => {
       root.render(d(SimRunPage, { id: 3 }));
     });
-    await flush();
+    await flushTimers(4);
     await act(async () => {
       (document.querySelector('[data-testid="simApplyBtn"]') as HTMLButtonElement).click();
     });
-    await flush();
+    await flushTimers(4);
     expect(detailFetches).toBe(2);
   });
 
@@ -124,7 +117,7 @@ describe('SimRunPage', () => {
     await act(async () => {
       root.render(d(SimRunPage, { id: 3 }));
     });
-    await flush();
+    await flushTimers(4);
     expect(document.querySelector('[role="alert"]')!.textContent).toBe('This simulation no longer exists.');
   });
 });

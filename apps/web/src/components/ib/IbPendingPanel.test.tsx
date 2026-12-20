@@ -1,6 +1,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { byId } from '../../testing/dom';
 import type { IbAssumedDayDto, IbRunDetailDto } from '../../api.ib.types';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
@@ -50,7 +51,6 @@ describe('IbPendingPanel', () => {
     await h.flush();
   };
   const mountDays = (days: IbAssumedDayDto[], anew = true) => mount(ibAssumedDetail(days), anew);
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const day = (date: string) => byId(`ibReviewGroup-5-${date}`);
   const dayIds = () => [...document.querySelectorAll('[data-testid^="ibReviewGroup-"]')].map((e) => e.getAttribute('data-testid'));
   const dialogText = () => document.querySelector('[role="dialog"]')?.textContent;

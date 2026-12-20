@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
+import { describeIf } from './db-gate'
 import { and, eq, inArray } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
@@ -6,10 +7,7 @@ import * as s from '../src/db/schema'
 import type { Db } from '../src/db/db-type'
 import { candle, startOf } from './price-bar-fixture'
 import { freshBarTicker } from './price-bar-ticker'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
-
-const never = (ms: number) => new Promise<'pending'>((r) => setTimeout(() => r('pending'), ms))
+import { deferred, never } from './deferred'
 
 describeIf('price bar holds and restart on the real repos', () => {
   let db: Db
@@ -194,10 +192,8 @@ describeIf('price bar holds and restart on the real repos', () => {
       const ticker = freshTicker()
       await seedHeld(ticker)
       await repos.priceSplitRepo.recordOwner({ ticker, effectiveOn: '2026-12-10', numerator: 2, denominator: 1 })
-      let locked!: () => void
-      const held = new Promise<void>((r) => { locked = r })
-      let commit!: () => void
-      const gate = new Promise<void>((r) => { commit = r })
+      const { promise: held, release: locked } = deferred()
+      const { promise: gate, release: commit } = deferred()
       let candlesFree: string = 'pending'
       const other = db.transaction(async (tx) => {
         await tx.select().from(s.priceSplits).where(eq(s.priceSplits.ticker, ticker)).for('update')

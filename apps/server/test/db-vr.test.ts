@@ -1,11 +1,10 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { sql, type SQL } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { vrCycles } from '../src/db/schema'
 import { VrNameTakenError, type NewVrCycle, type NewVrRun } from '../src/domain/vr/repo-types'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('db integration: value rebalancing repositories', () => {
   let db: Awaited<ReturnType<typeof getDb>>

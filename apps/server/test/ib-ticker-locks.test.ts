@@ -4,9 +4,7 @@ import { withRunLock } from '../src/domain/run-lock'
 import { TICKER_LOCK_TRIES, withTickerLocks } from '../src/domain/ib/ticker-locks'
 import type { IbRunRow } from '../src/domain/ib/repo-types'
 import { makeIbFakes } from './ib-fakes'
-
-// The locks are promise chains: a macrotask turn lets every queued step that can run, run.
-const tick = () => new Promise<void>((r) => setImmediate(r))
+import { deferred, turn } from './deferred'
 
 const newRun = (ticker: string, name: string) => ({ ...defaultIbSettings(ticker, 2_000_000), ticker, name, costPpm: 0, startDate: '2026-11-01' })
 
@@ -33,8 +31,7 @@ describe('withTickerLocks', () => {
     const { f, repos } = counted()
     const a = await f.repos.ibRunRepo.create(newRun('TQQQ', 'A'))
     const events: string[] = []
-    let open!: () => void
-    const gate = new Promise<void>((r) => { open = r })
+    const { promise: gate, release: open } = deferred()
     const inside: Promise<void>[] = []
     const held = withTickerLocks('TQQQ', [900], repos, async () => {
       events.push('fn')
@@ -43,10 +40,10 @@ describe('withTickerLocks', () => {
       await gate
       events.push('done')
     })
-    await tick()
+    await turn()
     expect(events).toEqual(['fn'])
     const waiters = [withRunLock(a, async () => { events.push('a') }), withRunLock(900, async () => { events.push('extra') })]
-    await tick()
+    await turn()
     expect(events).toEqual(['fn'])
     open()
     await Promise.all([held, ...inside, ...waiters])
