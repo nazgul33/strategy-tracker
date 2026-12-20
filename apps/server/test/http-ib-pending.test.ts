@@ -79,7 +79,9 @@ describe('POST /api/ib/runs/:id/pending/:pid/reject', () => {
     expect(await s.req('POST', `${s.base}/${pid}/reject`)).toEqual(NOT_PENDING)
     expect(await s.req('POST', `${s.base}/999/reject`)).toEqual(NOT_FOUND)
     expect(s.f.captureImages).toHaveLength(0)
-    expect(shownRows((await s.req('GET', `${s.base}/view`)).body.groups)).toEqual([])
+    const res = await s.req('GET', `${s.base}/view`)
+    expect(res.status).toBe(200)
+    expect(shownRows(res.body.groups)).toEqual([])
   })
 })
 

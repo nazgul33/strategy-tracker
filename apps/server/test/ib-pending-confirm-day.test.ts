@@ -56,6 +56,7 @@ describe('a day read alone is the day as the full view shows it', () => {
     expect(full.map((r) => r.dupPrice)).toEqual([null, null, 299_000n, 111_000n, null])
     const parts = await t.partsAt(WED)
     const all = await ibViewGroups(t.run, t.deps, parts)
+    expect(all.map((g) => g.day)).toEqual(expect.arrayContaining([A_DAY, A_NEXT]))
     for (const day of [A_DAY, A_NEXT]) {
       expect(await ibViewGroups(t.run, t.deps, parts, [day])).toEqual(all.filter((g) => g.day === day))
     }
