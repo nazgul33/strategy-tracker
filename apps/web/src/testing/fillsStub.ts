@@ -1,5 +1,6 @@
 import type { act as ReactAct } from 'react';
 import { installFetchStub } from './fetchStub';
+import { flush as flushActs } from './flush';
 import type { FetchCalls } from './fetchStub';
 
 // FillsDto wire shape (price = myriadths string, fee = cents); the server lists
@@ -85,11 +86,7 @@ export function fillsStubKit(act: typeof ReactAct) {
 
 
   async function flush() {
-    for (let i = 0; i < 6; i += 1) {
-      await act(async () => {
-        await Promise.resolve();
-      });
-    }
+    await flushActs();
     // Mirror the helper's recorded non-GET calls into the local shape.
     st.calls = stub.map((c) => ({ method: c.method, url: c.url, body: c.body as Record<string, unknown> }));
   }

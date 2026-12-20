@@ -1,6 +1,7 @@
 import type { act as ReactAct } from 'react';
-import { inputByTestId, setInputValue } from './dom';
+import { buttonByText, inputByTestId, setInputValue } from './dom';
 import type { FetchCalls, Route } from './fetchStub';
+import { flush as flushActs } from './flush';
 import { splitRoute } from './runSplits';
 
 export interface Post {
@@ -76,11 +77,7 @@ export function runDetailRoutes(runBody: () => Record<string, unknown>): Route[]
   ];
 }
 
-export function buttonByText(text: string): HTMLButtonElement {
-  const btn = Array.from(document.querySelectorAll('button')).find((b) => b.textContent === text);
-  if (!btn) throw new Error(`button [${text}] not found`);
-  return btn;
-}
+export { buttonByText };
 
 export interface RunDetailHelperDeps {
   act: typeof ReactAct;
@@ -90,11 +87,7 @@ export interface RunDetailHelperDeps {
 
 export function runDetailHelpers({ act, calls, onPosts }: RunDetailHelperDeps) {
   async function flush() {
-    for (let i = 0; i < 6; i += 1) {
-      await act(async () => {
-        await Promise.resolve();
-      });
-    }
+    await flushActs();
     // Mirror recorded calls into `posts`; the helper only records non-GET calls.
     onPosts?.(calls().map((c) => ({ url: c.url, body: c.body as Record<string, unknown> })));
   }

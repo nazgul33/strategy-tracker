@@ -4,6 +4,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from './testing/fetchStub';
+import { flush } from './testing/flush';
 import { elementByTestId, setInputValue } from './testing/dom';
 import { VR_APP_ROUTES } from './testing/vr';
 import { imageFile, pickFiles, stubUploads } from './testing/upload';
@@ -27,14 +28,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const nav = (href: string) => document.querySelector(`[data-testid="topnav"] a[href="${href}"]`)!;
 

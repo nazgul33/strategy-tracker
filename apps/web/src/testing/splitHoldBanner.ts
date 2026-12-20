@@ -3,8 +3,9 @@
 // GlobalRegistrator.register(); call hooks() inside the suite's describe.
 import { afterEach, beforeEach } from 'bun:test';
 import type { RunSplitViewDto } from '../api.runsplits.types';
-import { inputByTestId, setInputValue } from './dom';
+import { byId, inputByTestId, setInputValue } from './dom';
 import { installFetchStub, restoreFetch } from './fetchStub';
+import { flush } from './flush';
 import type { FetchCalls, Route } from './fetchStub';
 import { SPLIT_HELD, splitAnswer } from './runSplits';
 
@@ -15,14 +16,6 @@ export async function splitHoldHarness() {
   const { SplitHoldBanner } = await import('../components/SplitHoldBanner');
   const { LangProvider } = await import('../i18n');
   const d = React.createElement;
-
-  async function flush() {
-    for (let i = 0; i < 6; i += 1) {
-      await act(async () => {
-        await Promise.resolve();
-      });
-    }
-  }
 
   const h = {
     container: undefined as unknown as HTMLDivElement,
@@ -56,7 +49,7 @@ export async function splitHoldHarness() {
       await act(async () => h.root.unmount());
       h.root = createRoot(h.container);
     },
-    byId: (id: string) => document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null,
+    byId,
     click: async (id: string) => {
       const el = h.byId(id);
       if (!el) throw new Error(`[${id}] not found`);

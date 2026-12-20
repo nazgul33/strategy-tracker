@@ -4,6 +4,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from './testing/fetchStub';
+import { flush } from './testing/flush';
 import { SUMMARY_ROUTE } from './testing/visionReview';
 import { VR_APP_ROUTES } from './testing/vr';
 import { IB_APP_ROUTES } from './testing/ib';
@@ -29,14 +30,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const EMPTY_GROUP = { totalCents: 0, incomplete: false, olderClose: false, runs: [] };
 const EMPTY_DASH = {

@@ -2,16 +2,9 @@
 // because react-dom has to load after GlobalRegistrator.register().
 import type { act as ReactAct } from 'react';
 import { elementByTestId, inputByTestId, pressAlertOkOver, setInputValue } from './dom';
+import { flush, flushTimers } from './flush';
 
 export function vrDialogHelpers(act: typeof ReactAct) {
-  async function flush() {
-    for (let i = 0; i < 6; i += 1) {
-      await act(async () => {
-        await Promise.resolve();
-      });
-    }
-  }
-
   const type = (id: string, value: string) => act(async () => setInputValue(inputByTestId(id), value));
 
   const choose = (id: string, value: string) =>
@@ -48,13 +41,7 @@ export function vrDialogHelpers(act: typeof ReactAct) {
   }
 
   /** Lets a press of the pending review, its re-read and what follows them run to the end. */
-  async function settle() {
-    for (let i = 0; i < 5; i += 1) {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 0));
-      });
-    }
-  }
+  const settle = (): Promise<void> => flushTimers(5);
 
   /** "Confirm checked" as the owner does it: press it, read the confirm step, press Confirm. */
   async function confirmChecked() {

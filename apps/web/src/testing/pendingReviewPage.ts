@@ -4,6 +4,7 @@
 import type { ReactNode } from 'react';
 import type { DayResultWire, DayStatusWire, PressBodyWire, PressResultWire, ViewGroupWire } from '../components/pending/pendingViewTypes';
 import type { ReviewAdapter } from '../components/pending/reviewAdapter';
+import { flushTimers } from './flush';
 import { pendingReviewKit } from './pendingReviewKit';
 
 export const dayResult = (day: string, groups: string[], status: DayStatusWire, over: Partial<DayResultWire> = {}): DayResultWire => ({
@@ -20,7 +21,7 @@ export interface PageProps {
 export async function pendingReviewPage() {
   const kit = await pendingReviewKit();
   const { PendingReview } = await import('../components/pending/PendingReview');
-  const { React, act, d } = kit;
+  const { React, d } = kit;
 
   const server = {
     /** What the next read answers. */
@@ -74,9 +75,7 @@ export async function pendingReviewPage() {
   }
 
   /** Lets a press, its re-read and what follows them run to the end. */
-  async function settle(): Promise<void> {
-    for (let i = 0; i < 5; i += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-  }
+  const settle = (): Promise<void> => flushTimers(5);
 
   return { ...kit, PendingReview, Page, server, press, open, settle };
 }

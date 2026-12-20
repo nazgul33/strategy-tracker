@@ -3,6 +3,7 @@
 // GlobalRegistrator.register(); call hooks() inside the suite's file.
 import { afterEach, beforeEach } from 'bun:test';
 import { installFetchStub, restoreFetch } from './fetchStub';
+import { flush } from './flush';
 
 export const PAGE1 = {
   nextBefore: 9,
@@ -29,14 +30,6 @@ export async function systemNoticesHarness() {
   const { SystemNotices } = await import('../components/SystemNotices');
   const { LangProvider } = await import('../i18n');
   const d = React.createElement;
-
-  async function flush() {
-    for (let i = 0; i < 6; i += 1) {
-      await act(async () => {
-        await Promise.resolve();
-      });
-    }
-  }
 
   const h = {
     older,
