@@ -9,13 +9,6 @@ const MAX_ERROR_BODY = 65_536;
 const MAX_ERROR_MESSAGE = 200;
 
 const hasText = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
-const isSentenceEnd = (c: number) => c === 46 || c === 63 || c === 33; // . ? !
-// A loop, not /[.?!]+$/: that regex backtracks quadratically on a long run of punctuation before other text.
-function stripTrailingPunctuation(s: string): string {
-  let end = s.length;
-  while (end > 0 && isSentenceEnd(s.charCodeAt(end - 1))) end--;
-  return s.slice(0, end).trim();
-}
 
 function pickStatedError(parsed: any): string | undefined {
   if (hasText(parsed?.error?.message)) return parsed.error.message;
@@ -33,11 +26,10 @@ function pickErrorMessage(body: string): string {
   }
 }
 
-// One line, key masked before the cap, no trailing sentence punctuation: the detail ends the
-// "Original error" line, and a web bundle older than that line still places it in "— {detail}.".
+// One line, key masked before the cap. The service's own punctuation stays: the detail ends the "Original error" line.
 export function normalizeErrorText(text: string, apiKey: string): string {
   const collapsed = text.replace(/\s+/g, ' ').trim();
-  const msg = stripTrailingPunctuation(maskKey(collapsed, apiKey));
+  const msg = maskKey(collapsed, apiKey);
   const cps = [...msg];
   return cps.length > MAX_ERROR_MESSAGE ? `${cps.slice(0, MAX_ERROR_MESSAGE - 1).join('')}…` : msg;
 }

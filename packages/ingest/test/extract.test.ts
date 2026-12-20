@@ -283,7 +283,7 @@ describe('extract', () => {
 
   test('a body read that fails for another reason is an http failure', async () => {
     expect(await extractFills(IMG, CFG, failedRead(new Error('socket connection was closed unexpectedly.'))))
-      .toEqual({ ok: false, reason: 'http', detail: 'socket connection was closed unexpectedly' });
+      .toEqual({ ok: false, reason: 'http', detail: 'socket connection was closed unexpectedly.' });
     expect(await extractFills(IMG, CFG, failedRead(new Error(''))))
       .toEqual({ ok: false, reason: 'http', detail: 'network error' });
     const leakCfg = { ...CFG, apiKey: 'sk-LEAKCHECK-7f3a9c2e' };

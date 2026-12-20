@@ -46,7 +46,7 @@ Bodies are read capped (`readCapped`): a 200 body over 1 MB, or one whose `conte
 - Tests: `packages/ingest/test/probe.test.ts`
 
 ## The API key is masked
-A key longer than 8 characters is never shown whole in an error detail. Wherever the detail holds 8 or more consecutive characters of the key, those of them in the key's middle (all but its first 4 and last 4 characters) become four dots, whatever their number, so a full key reads as its first 4 and last 4 characters around `....`. The mask runs before the 200-character cut; at the very end of the line the dots are trimmed with the sentence punctuation, and at the cut they are cut short. A key of 8 characters or fewer has no middle and is never masked.
+A key longer than 8 characters is never shown whole in an error detail. Wherever the detail holds 8 or more consecutive characters of the key, those of them in the key's middle (all but its first 4 and last 4 characters) become four dots, whatever their number, so a full key reads as its first 4 and last 4 characters around `....`. The mask runs before the 200-character cut, where the dots may be cut short; nothing else is trimmed, so the detail keeps the service's own punctuation. A key of 8 characters or fewer has no middle and is never masked.
 - Code: `packages/ingest/src/mask-key.ts` (`maskKey`)
 
 ## Stored screenshots

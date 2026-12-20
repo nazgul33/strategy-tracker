@@ -48,7 +48,7 @@ test('a refusal is http with the extractor detail, the key masked', async () => 
   const key = 'sk-LONGSECRETKEY-9c2e';
   const f = (async () => reply({ error: { message: `bad key ${key}.` } }, 401)) as unknown as typeof fetch;
   const r = await probeVision({ ...CFG, apiKey: key }, f, new AbortController().signal);
-  expect(r).toEqual({ ok: false, reason: 'http', detail: 'http 401: bad key sk-L....9c2e' });
+  expect(r).toEqual({ ok: false, reason: 'http', detail: 'http 401: bad key sk-L....9c2e.' });
 });
 
 test('an unreachable host is http with the error text', async () => {
