@@ -9,7 +9,7 @@
  *   day 12  a screenshot of both rows and a fill no order explains: Confirm checked with the two rows as expected ticked and no keep tick books the
  *           two rows and writes their decisions, keeps nothing; the third row is rejected, and with the last decision the image goes and the decisions stay.
  *   day 13  a screenshot of both rows: the main row is rejected with `keepImage: true`, so that the screenshot is kept and its entry lists the rejected
- *           fill, and the list of waiting rows shows `imageKept: true` on the average row that still waits; that row is booked by a press without keep and
+ *           fill, and the view of waiting rows shows `imageKept: true` on the average row that still waits; that row is booked by a press without keep and
  *           the screenshot stays kept, with both fills listed.
  */
 import { jsonOf } from './e2e-ctx'
@@ -167,7 +167,7 @@ async function rejectKeeps(k: IbKit, ledger: Ledger): Promise<void> {
   const rejected = await call(k, 'POST', `/pending/${mainRow.id}/reject`, { keepImage: true })
   c.ok(rejected.status === 204 && await keptOf(k, capture) && await imageStatus(k, capture) === 200, 'reject the main row with keepImage -> 204: the screenshot is kept and still served')
   const waiting = await pendingOf(k)
-  c.ok(waiting.length === 1 && waiting[0].id === averageRow.id && waiting[0].hasImage === true && waiting[0].imageKept === true, 'the list shows imageKept: true on the average row that still waits')
+  c.ok(waiting.length === 1 && waiting[0].id === averageRow.id && waiting[0].hasImage === true && waiting[0].imageKept === true, 'the view shows imageKept: true on the average row that still waits')
   const listed = await entriesOf(k)
   const first = listed[0]?.fills[0]
   c.ok(listed.length === 1 && listed[0].captureId === capture && listed[0].fills.length === 1 && first.outcome === 'rejected' && first.edited === false && first.final === null
