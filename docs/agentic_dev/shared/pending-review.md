@@ -40,8 +40,9 @@ A `ViewLine` is `{ kind, left, right, note }`; `left` is null for `booked-only`,
 - Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md` (The fills half)
 
 ## A broker row pairs with a typed fill by the identical and nearest steps
-A broker row pairs with a booked fill by the same two steps as any row: the identical step (price, shares and fee equal) and the nearest step (the closest price among the free fills). A broker row has no screenshot order text of its own, so its order identity comes from `BrokerEvidence`; a booked fill a broker made shows as `source: 'broker'` and is hand only (`from-broker`) on a `booked-only` or `differs` line, as a screenshot fill is.
-- Code: `packages/core/src/pending-pairing.ts` (`pairGroup`)
+On an account run a waiting broker row pairs by the same `pairGroup` steps as any row, with no change to them. Against a typed fill it is `same` when price, shares and fee agree and `differs` otherwise (a typed fill's cost-rate fee next to the broker's real fee); such a row waits for the owner. A waiting broker row is held apart from every booked broker fill (its `apart` lists their right keys), because a partly filled order's later rows share its identity: a later row shows as `new`. An IB assumed fill pairs with a broker row by order price, as today, so the press replaces it. A booked broker fill on a `booked-only` or `differs` line is hand only `from-broker` (`linesOf`), so no review button deletes or replaces it. Each strategy's view sets the `broker` source and the `apart` keys; `linesOf` and `pairGroup` only read them.
+- Code: `packages/core/src/pending-pairing.ts` (`pairGroup`), `apps/server/src/domain/pending-view.ts` (`linesOf`)
+- Tests: `apps/server/test/pending-view-broker.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md` (The fills half)
 
 ## The version proves the group as shown

@@ -35,12 +35,12 @@ describe('pendingEvidence', () => {
   })
 
   test('no forPending call when every row is a broker row, and no forFills call when none is', async () => {
-    const reads = stubReads()
-    const fake = fakeBrokerEvidenceRepo([broker(9001)])
-    await pendingEvidence('mr', [{ id: 3, brokerFillId: 9001 }], { captureReadRepo: reads.captureReadRepo, brokerEvidenceRepo: fake })
-    expect(reads.calls).toEqual([])
-    await pendingEvidence('mr', [{ id: 1 }], { captureReadRepo: reads.captureReadRepo, brokerEvidenceRepo: fake })
-    expect(fake.calls).toEqual([[9001]])
+    const onlyBroker = stubReads()
+    await pendingEvidence('mr', [{ id: 3, brokerFillId: 9001 }], { captureReadRepo: onlyBroker.captureReadRepo, brokerEvidenceRepo: fakeBrokerEvidenceRepo([broker(9001)]) })
+    expect(onlyBroker.calls).toEqual([])
+    const onlyShots = fakeBrokerEvidenceRepo([broker(9001)])
+    await pendingEvidence('mr', [{ id: 1 }], { captureReadRepo: stubReads().captureReadRepo, brokerEvidenceRepo: onlyShots })
+    expect(onlyShots.calls).toEqual([])
   })
 
   test('a broker row has no entry when the lookup is absent or finds nothing', async () => {
