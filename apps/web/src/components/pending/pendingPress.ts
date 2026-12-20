@@ -3,8 +3,8 @@
 import { NOTHING_KEY, tickId, type TickId } from './pendingTicks';
 import type { DayResultWire, IbAskWire, PressResultWire, RefusedKeyWire, ViewGroupWire } from './pendingViewTypes';
 
-/** A run's press: its answer, or the words of the request's failure (a refusal of the run as a whole, or a failure in doubt). */
-export type RunAnswer = PressResultWire | { error: string };
+/** A run's press: its answer (`failure`: the words of a later press of the same confirm step whose request failed), or the words of the request's failure. */
+export type RunAnswer = (PressResultWire & { failure?: string }) | { error: string };
 export const isFailure = (answer: RunAnswer): answer is { error: string } => 'error' in answer;
 
 const groupId = (g: ViewGroupWire): string => `${g.runId}:${g.key}`;
@@ -65,9 +65,10 @@ export function groupsAfterAsk(shown: readonly ViewGroupWire[], seen: ReadonlyMa
   return shown.filter((g) => g.runId === runId && g.day >= day && seen.get(groupId(g)) === g.version);
 }
 
-/** A run's two answers as one: the days of the later press replace the same days of the earlier one. A failure stands alone. */
+/** A run's two answers as one: the days of the later press replace the same days of the earlier one. A failure after an answer is kept under that answer's days; a failure with nothing before it stands alone. */
 export function mergeAnswers(before: RunAnswer | undefined, after: RunAnswer): RunAnswer {
-  if (before === undefined || isFailure(before) || isFailure(after)) return after;
+  if (before === undefined || isFailure(before)) return after;
+  if (isFailure(after)) return { ...before, failure: after.error };
   const days = new Map(before.days.map((d) => [d.day, d]));
   for (const d of after.days) days.set(d.day, d);
   return { ...before, ...after, days: [...days.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)) };
@@ -77,7 +78,7 @@ export function mergeAnswers(before: RunAnswer | undefined, after: RunAnswer): R
 export type AskEnd = { how: 'cancelled' } | { how: 'failed'; error: string } | { how: 'changed' };
 
 /**
- * A run a press did not write whole: the words of its failed request, or its days that are not done. `askDay`: the day its open question
+ * A run a press did not write whole: the words of its failed request, its days that are not done, or both. `askDay`: the day its open question
  * stopped on; `askEnd`: how that question ended, null when nothing says.
  */
 export interface UnwrittenRun { runId: number; failure: string | null; days: DayResultWire[]; askDay: string | null; askEnd: AskEnd | null }
@@ -99,7 +100,8 @@ export function unwritten(answers: ReadonlyMap<number, RunAnswer>, ends: Readonl
     const cancelled = (day: DayResultWire): boolean => askDay !== null && askEnd?.how === 'cancelled' && day.status === 'not-run' && day.day >= askDay;
     const days = answer.days.filter((day) => day.status !== 'done' && !cancelled(day));
     done += answer.days.filter((day) => day.status === 'done').length;
-    if (days.length > 0) runs.push({ runId, failure: null, days, askDay, askEnd });
+    const failure = answer.failure ?? null;
+    if (days.length > 0 || failure !== null) runs.push({ runId, failure, days, askDay, askEnd });
   }
   return { runs, done };
 }

@@ -66,11 +66,12 @@ describe('asksOf and mergeAnswers', () => {
     expect(asksOf(answers([7, first], [8, { days: [], ask: null }], [9, { error: 'closed' }]))).toEqual([{ runId: 7, ask: ASK }]);
   });
 
-  test('the days of a later press replace the same days of the earlier one; a failure stands alone', () => {
+  test('the days of a later press replace the same days of the earlier one; a failure after an answer is kept under its days', () => {
     const merged = mergeAnswers(first, { days: [day(IB_NOTHING_DAY, 'done', { settled: 1 })], ask: null, resent: true });
     expect(merged).toMatchObject({ ask: null, resent: true });
     expect('days' in merged && merged.days.map((d) => [d.day, d.status])).toEqual([[IB_FLAGGED_DAY.day, 'done'], [IB_NOTHING_DAY.day, 'done'], [IB_ASSUMED_DAY.day, 'not-run']]);
-    expect(mergeAnswers(first, { error: 'boom' })).toEqual({ error: 'boom' });
+    expect(mergeAnswers(first, { error: 'boom' })).toEqual({ ...first, failure: 'boom' });
+    expect(mergeAnswers({ error: 'closed' }, { error: 'boom' })).toEqual({ error: 'boom' });
     expect(mergeAnswers(undefined, first)).toBe(first);
   });
 });
@@ -103,6 +104,15 @@ describe('unwritten', () => {
   test('a run whose question is still open names the day it stopped on, and nothing says how it ended', () => {
     const left = unwritten(asking);
     expect(left.runs).toEqual([{ runId: 7, failure: null, days: [day(IB_NOTHING_DAY, 'not-run'), day(IB_ASSUMED_DAY, 'not-run')], askDay: IB_NOTHING_DAY.day, askEnd: null }]);
+  });
+
+  test('a run whose later press failed is listed with its days that are not done and the failure', () => {
+    const first: RunAnswer = { days: [day(IB_FLAGGED_DAY, 'done', { settled: 1 }), day(IB_NOTHING_DAY, 'not-run'), day(IB_ASSUMED_DAY, 'not-run')], ask: ASK, failure: 'boom' };
+    expect(unwritten(answers([7, first]))).toEqual({
+      runs: [{ runId: 7, failure: 'boom', days: [day(IB_NOTHING_DAY, 'not-run'), day(IB_ASSUMED_DAY, 'not-run')], askDay: IB_NOTHING_DAY.day, askEnd: null }], done: 1,
+    });
+    // Every day done and a failure after them: the run is still listed.
+    expect(unwritten(answers([7, { days: [day(IB_FLAGGED_DAY, 'done')], ask: null, failure: 'boom' }])).runs).toEqual([{ runId: 7, failure: 'boom', days: [], askDay: null, askEnd: null }]);
   });
 
   test('a question the owner cancelled leaves out its day and the days not run behind it', () => {
