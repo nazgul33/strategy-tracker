@@ -166,7 +166,12 @@ function settle(hash: string): PageRoute {
 export function useHashRoute(): PageRoute {
   const [route, setRoute] = useState(() => settle(window.location.hash));
   useEffect(() => {
-    const onChange = () => setRoute(settle(window.location.hash));
+    let shown = window.location.hash;
+    const onChange = () => {
+      if (window.location.hash === shown) return;
+      setRoute(settle(window.location.hash));
+      shown = window.location.hash;
+    };
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
