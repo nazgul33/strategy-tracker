@@ -46,12 +46,14 @@ export const pinnedRunOf = (caption?: string): number | null => {
   return m ? Number(m[1]) : null;
 };
 
+// A reply to the photo when its message id is known; a deleted photo still gets the message.
+export const replyTo = (messageId: number | null): Record<string, unknown> | undefined =>
+  messageId === null ? undefined : { reply_parameters: { message_id: messageId, allow_sending_without_reply: true } };
+
 // The strategy question's reply options: its buttons, and a reply to the photo when its message id is known.
 export const questionExtra = (front: Pick<ChoiceFront, 'id' | 'messageId'>, lang: Lang): Record<string, unknown> => {
   const labels = {
     mr: t(STRATEGY_LABEL_KEYS.mr, lang), vr: t(STRATEGY_LABEL_KEYS.vr, lang), ib: t(STRATEGY_LABEL_KEYS.ib, lang), cancel: t('capture-choice-cancel', lang),
   };
-  const extra: Record<string, unknown> = { reply_markup: buildChoiceKeyboard(String(front.id), labels) };
-  if (front.messageId !== null) extra.reply_parameters = { message_id: front.messageId, allow_sending_without_reply: true };
-  return extra;
+  return { reply_markup: buildChoiceKeyboard(String(front.id), labels), ...replyTo(front.messageId) };
 };

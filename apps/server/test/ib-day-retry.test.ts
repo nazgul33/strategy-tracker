@@ -172,7 +172,7 @@ describe('the IB 04:30 job: a run waiting to be settled', () => {
       expect(s.sent).toHaveLength(1)
       expect(s.sent[0]!.split('\n')).toEqual([
         `${UNSETTLED} The app keeps trying until 15:00 New York.`,
-        'The provider reports a 2-for-1 split on 2026-12-03. Assumed until you answer: 20 shares at $50.00, was 10 at $100.00.',
+        'The provider reports a 2-for-1 split on 2026-12-03. Assumed until you answer: 20 sh at $50.00, was 10 at $100.00.',
         'Answer with the button, or on the run page: split as assumed, fix shares and price, or no split.',
       ])
       expect(s.sentExtras).toEqual([{ reply_markup: { inline_keyboard: [[{ text: 'Split as assumed', callback_data: `ib:s:${s.runId}:2026-12-03` }]] } }])

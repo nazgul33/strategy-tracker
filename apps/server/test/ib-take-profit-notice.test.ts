@@ -134,7 +134,7 @@ describe('the line that tells that a take-profit price was reached', () => {
     t.at('17:03')
     expect(await t.step()).toBe(1)
     expect(t.sent).toEqual([
-      'Tq (TQQQ): the take-profit price $52.10 was reached in the regular session (the day\'s high was $52.30). 10 shares are assumed sold at $52.10. If it filled otherwise, type the fill on the run\'s page. If it did not fill, use "Edit and book" there once the day is over.',
+      'Tq (TQQQ): the take-profit price $52.10 was reached in the regular session (the day\'s high was $52.30). 10 sh are assumed sold at $52.10. If it filled otherwise, type the fill on the run\'s page. If it did not fill, use "Edit and book" there once the day is over.',
     ])
   })
 

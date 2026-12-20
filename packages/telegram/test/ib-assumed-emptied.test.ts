@@ -9,14 +9,14 @@ const HOW = 'Answer with the button, or on the run page: split as assumed, fix s
 describe('an assumed split that takes the last share', () => {
   test('the provider\'s split says the shares round down to none and how to answer with the cash', () => {
     expect(assumedSplitLines([EMPTIED], 'en')).toEqual([
-      'The provider reports a 1-for-10 split on 2026-12-08. Assumed until you answer: it rounds the run\'s 9 shares down to none. If your broker paid cash for them, answer with "fix shares and price" and the cash received.',
+      'The provider reports a 1-for-10 split on 2026-12-08. Assumed until you answer: it rounds the run\'s 9 sh down to none. If your broker paid cash for them, answer with "fix shares and price" and the cash received.',
       HOW,
     ])
   })
 
   test('an owner\'s split says so', () => {
     expect(assumedSplitLines([{ ...EMPTIED, source: 'owner' }], 'en')[0]).toBe(
-      'A 1-for-10 split on 2026-12-08 was entered by hand. Assumed until you answer: it rounds the run\'s 9 shares down to none. If your broker paid cash for them, answer with "fix shares and price" and the cash received.',
+      'A 1-for-10 split on 2026-12-08 was entered by hand. Assumed until you answer: it rounds the run\'s 9 sh down to none. If your broker paid cash for them, answer with "fix shares and price" and the cash received.',
     )
   })
 

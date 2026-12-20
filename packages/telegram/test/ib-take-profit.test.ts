@@ -15,7 +15,7 @@ const base: IbTakeProfitView = {
 describe('the take-profit notice', () => {
   test('the assumed line names the price, the half hour and the session', () => {
     expect(renderIbTakeProfit(base, 'en')).toBe(
-      'Run A (IBTQ): the take-profit price $52.10 was reached in the half hour from 10:00 New York (regular session). 10 shares are assumed sold at $52.10. If it filled otherwise, type the fill on the run\'s page. If it did not fill, use "Edit and book" there once the day is over.',
+      'Run A (IBTQ): the take-profit price $52.10 was reached in the half hour from 10:00 New York (regular session). 10 sh are assumed sold at $52.10. If it filled otherwise, type the fill on the run\'s page. If it did not fill, use "Edit and book" there once the day is over.',
     )
   })
 
@@ -47,7 +47,7 @@ describe('the take-profit notice', () => {
   test('the day\'s high alone says the regular session and the high', () => {
     const seen = { by: 'day-high', high: 523_000n } as const
     expect(renderIbTakeProfit({ ...base, seen }, 'en')).toBe(
-      'Run A (IBTQ): the take-profit price $52.10 was reached in the regular session (the day\'s high was $52.30). 10 shares are assumed sold at $52.10. If it filled otherwise, type the fill on the run\'s page. If it did not fill, use "Edit and book" there once the day is over.',
+      'Run A (IBTQ): the take-profit price $52.10 was reached in the regular session (the day\'s high was $52.30). 10 sh are assumed sold at $52.10. If it filled otherwise, type the fill on the run\'s page. If it did not fill, use "Edit and book" there once the day is over.',
     )
     expect(renderIbTakeProfit({ ...base, seen, kind: 'settled' }, 'en')).toBe(
       'Run A (IBTQ): the take-profit price $52.10 was reached in the regular session (the day\'s high was $52.30), but 2026-12-03 is already settled, so nothing is assumed. If the order filled, book it on the run\'s page.',

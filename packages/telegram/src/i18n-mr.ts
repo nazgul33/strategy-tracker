@@ -40,7 +40,7 @@ export const MR_CATALOG: Record<string, MsgEntry> = {
     ko: '체결된 주문으로 볼 수 있는 이 유형의 주문이 둘 이상입니다. 스크린샷의 주문수량({orderedShares}주)으로 낸 주문을 선택했습니다.',
   },
   'sell-attributed-why-shares': {
-    en: 'More than one order of this type could have filled; the bucket holding exactly {shares} shares was chosen.',
+    en: 'More than one order of this type could have filled; the bucket holding exactly {shares} sh was chosen.',
     ko: '체결된 주문으로 볼 수 있는 이 유형의 주문이 둘 이상입니다. 정확히 {shares}주를 보유한 버킷을 선택했습니다.',
   },
   'sell-attributed-why-price': {

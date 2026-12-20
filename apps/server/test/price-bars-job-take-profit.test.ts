@@ -6,7 +6,7 @@ import { ORDERS } from './ib-take-profit-fixture'
 import { WED, setup } from './price-bars-job-fixture'
 
 const REACHED = 523_000n
-const LINE = 'shares are assumed sold at $52.10'
+const LINE = 'sh are assumed sold at $52.10'
 
 // The job's clock is 09:03 on WED (2026-12-16); an IB run sent its orders at 04:30 and a candle of 08:30 reached the price.
 async function withIbRun(o: Parameters<typeof setup>[0] = {}) {
