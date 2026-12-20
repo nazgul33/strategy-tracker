@@ -100,11 +100,11 @@ describe('IB fills', () => {
     ['invalid-shares', { shares: 0 }], ['invalid-shares', { shares: -1 }], ['invalid-shares', { shares: 1.5 }], ['invalid-shares', { shares: '3' }],
     ['invalid-shares', { shares: 2_147_483_648 }], ['invalid-shares', { shares: undefined }],
     ['invalid-price', { price: '0' }], ['invalid-price', { price: '-1' }], ['invalid-price', { price: 110 }], ['invalid-price', { price: 'abc' }],
-    ['invalid-price', { price: '1.00001' }], ['invalid-price', { price: undefined }],
+    ['invalid-price', { price: '1.00001' }], ['invalid-price', { price: undefined }], ['invalid-price', { price: '900719925474.0992' }],
     ['invalid-fee', { fee: '-0.01' }], ['invalid-fee', { fee: 'abc' }], ['invalid-fee', { fee: 5 }], ['invalid-fee', { fee: '1.00001' }],
     ['invalid-fee', { fee: '30000000' }],
     ['invalid-date', { filledOn: '2026-02-30' }], ['invalid-date', { filledOn: '12/08/2026' }], ['invalid-date', { filledOn: undefined }],
-    ['invalid-date', { filledOn: 20261208 }],
+    ['invalid-date', { filledOn: 20261208 }], ['invalid-date', { filledOn: '1969-12-31' }],
     ['invalid-order-kind', { orderKind: 'bogus' }], ['invalid-order-kind', { orderKind: 5 }], ['invalid-order-kind', { orderKind: '' }],
     ['fill-date-in-future', { filledOn: '2026-12-09' }],
     ['ib-before-start', { filledOn: '2026-12-07' }],
@@ -169,8 +169,10 @@ describe('IB fills', () => {
     })
 
     test('a book too large for the safe integer range answers ib-too-large and changes nothing', async () => {
-      const { s, id, before } = await held()
-      const res = await s.req('POST', `/api/ib/runs/${id}/fills`, { side: 'sell', shares: 1, price: '99999999999999999999', fee: '0', filledOn: '2026-12-04' })
+      const { s, id } = await held()
+      await seedIbFill(s, id, 'buy', 200, 10_000n, '2026-12-03')
+      const before = structuredClone(s.f.ib.fills)
+      const res = await s.req('POST', `/api/ib/runs/${id}/fills`, { side: 'sell', shares: 200, price: '900719925474.0991', fee: '0', filledOn: '2026-12-04' })
       expect(res).toEqual({ status: 422, body: { error: 'ib-too-large' } })
       expect(s.f.ib.fills).toEqual(before)
     })

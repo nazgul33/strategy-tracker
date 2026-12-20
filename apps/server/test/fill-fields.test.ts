@@ -18,29 +18,33 @@ const SAME: [string, unknown][] = [
   ['invalid-side', at({ side: 'hold' })], ['invalid-side', at({ side: undefined })], ['invalid-side', null],
   ['invalid-shares', at({ shares: 0 })], ['invalid-shares', at({ shares: 1.5 })], ['invalid-shares', at({ shares: '3' })], ['invalid-shares', at({ shares: 2 ** 31 })], ['ok', at({ shares: 2 ** 31 - 1 })],
   ['invalid-price', at({ price: '0' })], ['invalid-price', at({ price: 12 })], ['invalid-price', at({ price: 'abc' })], ['invalid-price', at({ price: '1.23456' })], ['invalid-price', at({ price: undefined })],
-  ['ok', at({ price: '0.0001' })], ['ok', at({ price: '900719925474.0991' })],
+  ['ok', at({ price: '0.0001' })], ['ok', at({ price: '900719925474.0991' })], ['invalid-price', at({ price: '900719925474.0992' })],
   ['invalid-fee', at({ fee: '-0.01' })], ['invalid-fee', at({ fee: 'x' })], ['invalid-fee', at({ fee: 3 })], ['invalid-fee', at({ fee: '21474836.48' })], ['ok', at({ fee: '21474836.47' })],
-  ['invalid-date', at({ filledOn: '2026-02-30' })], ['invalid-date', at({ filledOn: 20261111 })], ['invalid-date', at({ filledOn: undefined })], ['ok', at({ filledOn: '1970-01-01' })],
+  ['invalid-date', at({ filledOn: '2026-02-30' })], ['invalid-date', at({ filledOn: 20261111 })], ['invalid-date', at({ filledOn: undefined })], ['ok', at({ filledOn: '1970-01-01' })], ['invalid-date', at({ filledOn: '1969-12-31' })],
   ['invalid-shares', at({ shares: 0, price: '0', fee: 'x', filledOn: 'x' })], ['invalid-price', at({ price: '0', fee: 'x', filledOn: 'x' })], ['invalid-fee', at({ fee: 'x', filledOn: 'x' })],
 ]
 
 describe('the three fill parsers', () => {
   for (const [name, parse] of Object.entries(parsers)) for (const [want, body] of SAME) test(`${name}: ${JSON.stringify(body)} -> ${want}`, () => expect(codeOf(parse, body)).toBe(want))
 
-  test('pending edit: a missing, null or empty fee is null; the cap; the earliest date', () => {
+  test('pending edit: a missing, null or empty fee is null', () => {
     for (const body of [NO_FEE, { ...NO_FEE, fee: null }, { ...NO_FEE, fee: '' }]) expect(parsePendingEdit(body).fee).toBeNull()
     expect(parsePendingEdit(at({ orderKind: 'bogus', orderPrice: '-1' }))).toEqual(GOOD)
-    expect([at({ fee: '', filledOn: 'x' }), at({ price: '900719925474.0992' }), at({ filledOn: '1969-12-31' })].map((b) => codeOf(parsers.pending, b))).toEqual(['invalid-date', 'invalid-price', 'invalid-date'])
+    expect(codeOf(parsers.pending, at({ fee: '', filledOn: 'x' }))).toBe('invalid-date')
   })
 
-  test("VR: a missing or null fee is the run's automatic fee, an empty one invalid-fee; the cap; the earliest date; the order price", () => {
+  test("VR: a missing or null fee is the run's automatic fee, an empty one invalid-fee; the order price", () => {
     for (const body of [NO_FEE, { ...NO_FEE, fee: null }]) expect(parseVrFillBody(body, 700).fee).toBe(9)
     expect(parseVrFillBody(BASE, 700)).toEqual(GOOD)
     expect('orderPrice' in parseVrFillBody(BASE, 700)).toBe(false)
     expect(parseVrFillBody(at({ orderPrice: null }), 700).orderPrice).toBeNull()
-    expect([{ ...NO_FEE, fee: '' }, at({ fee: '', filledOn: 'x' }), { ...NO_FEE, shares: 2_000_000_000, price: '1000' }, at({ price: '900719925474.0992' }),
-      { ...NO_FEE, price: '900719925474.0992' }, at({ filledOn: '1969-12-31' }), at({ orderPrice: '-1' }), at({ filledOn: 'x', orderPrice: '-1' })].map((b) => codeOf(parsers.vr, b)))
-      .toEqual(['invalid-fee', 'invalid-fee', 'invalid-fee', 'invalid-price', 'invalid-price', 'invalid-date', 'invalid-order-price', 'invalid-date'])
+    expect([{ ...NO_FEE, fee: '' }, at({ fee: '', filledOn: 'x' }), { ...NO_FEE, shares: 2_000_000_000, price: '1000' },
+      { ...NO_FEE, price: '900719925474.0992' }, at({ orderPrice: '-1' }), at({ filledOn: 'x', orderPrice: '-1' })].map((b) => codeOf(parsers.vr, b)))
+      .toEqual(['invalid-fee', 'invalid-fee', 'invalid-fee', 'invalid-price', 'invalid-order-price', 'invalid-date'])
+  })
+
+  test('IB: a date before 1970-01-01 is invalid-date, still before the order kind (call L-k)', () => {
+    expect(codeOf(parsers.ib, at({ filledOn: '1969-12-31', orderKind: 'bogus' }))).toBe('invalid-date')
   })
 
   test('IB: a missing or null fee is null, an empty one invalid-fee; the kind, the future date and the box', () => {

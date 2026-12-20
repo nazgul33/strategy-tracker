@@ -1,9 +1,9 @@
 import { nextTradingDay } from '@st/calendar'
-import { DomainError, isIsoDate, type ISODate } from '@st/core'
+import { DomainError, type ISODate } from '@st/core'
 import { feeCents } from '@st/core/money'
 import type { IbDayPlace, IbOrderKind } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
-import { parseFeeCents, usd } from '../fill-fields'
+import { parseFeeCents, parseFilledOn, parseSideSharesPrice } from '../fill-fields'
 import { isInt32 } from '../int32'
 import { earlyLostDates } from './early-loss'
 import { beginWrite, checkWrite, endWrite, IbNotFoundError, landing, WOULD_BE_FILL_ID, wouldBeFills } from './entry'
@@ -32,20 +32,15 @@ export const ORDER_KINDS: readonly IbOrderKind[] = ['main', 'average', 'ladder',
 export type ParsedFill = Omit<IbFillPatch, 'fee' | 'dayPart'> & { fee: number | null; afterClose: boolean | undefined }
 
 export function parseIbFill(body: any, today: ISODate): ParsedFill {
-  const side = body?.side
-  if (side !== 'buy' && side !== 'sell') throw new DomainError('invalid-side')
-  const shares = body?.shares
-  if (!isInt32(shares) || shares <= 0) throw new DomainError('invalid-shares')
-  const price = usd(body?.price, 'invalid-price')
-  if (price <= 0n) throw new DomainError('invalid-price')
+  const { side, shares, price } = parseSideSharesPrice(body)
   const fee = body?.fee === undefined || body.fee === null ? null : parseFeeCents(body.fee)
-  if (!isIsoDate(body?.filledOn)) throw new DomainError('invalid-date')
+  const filledOn = parseFilledOn(body)
   const kind = body?.orderKind
   if (kind !== undefined && kind !== null && !ORDER_KINDS.includes(kind)) throw new DomainError('invalid-order-kind')
-  if (body.filledOn > today) throw new DomainError('fill-date-in-future')
+  if (filledOn > today) throw new DomainError('fill-date-in-future')
   const afterClose = body.afterClose
   if (afterClose !== undefined && typeof afterClose !== 'boolean') throw new DomainError('invalid-body')
-  return { side, shares, price, fee, filledOn: body.filledOn, orderKind: kind ?? null, afterClose }
+  return { side, shares, price, fee, filledOn, orderKind: kind ?? null, afterClose }
 }
 
 /** An absent fee is filled in at the fee rate of the cycle the fill lands in. */
