@@ -20,15 +20,15 @@ export interface VrPendingDeps {
   today: ISODate
 }
 
-export interface VrPendingView extends Omit<VrPendingRow, 'runId' | 'status' | 'orderType' | 'orderedShares' | 'orderTime' | 'dupKind' | 'dupOn' | 'dupShares' | 'dupOrderPrice'> {
-  dateAfterToday: boolean; hasImage: boolean
+export interface VrPendingView extends Omit<VrPendingRow, 'runId' | 'status' | 'orderType' | 'orderedShares' | 'orderTime' | 'dupPrice' | 'dupKind' | 'dupOn' | 'dupShares' | 'dupOrderPrice'> {
+  hasImage: boolean
   /** The screenshot is kept for review (a kept screenshot stays kept whatever a decision answers). */
   imageKept: boolean
   /** The owner changed side, shares, price, date, fee or order price from what the screenshot read (the one rule `isEditedRead`); false for a row with no read. */
   edited: boolean
-  /** What the mark cites (its `price` is `dupPrice`); null without a mark. A row stored before kinds were kept has a null kind, day, shares and order price. */
+  /** What the mark cites its `price` is the shown mark's price; null without a mark. A row stored before kinds were kept has a null kind, day, shares and order price. */
   dupOf: VrShownMark | null
-  /** The booked fill this row updates (more of the same order executed): a single Confirm replaces it. */
+  /** The booked fill this row updates (more of the same order executed): the view pairs them as an `update` line. */
   updatesFill: VrUpdatedFill | null
 }
 
@@ -50,7 +50,7 @@ export function rowPatch(row: VrPendingRow, costPpm: number): Omit<NewVrFill, 'r
 export const dropVrImageIfDone = (captureId: number, deps: VrPendingDeps): Promise<void> =>
   dropImageIfDone(captureId, imageRuleDeps(deps.repos, deps.today, (id) => deps.repos.vrPendingRepo.hasPendingForCapture(id)))
 
-/** `dupPrice` and `dupOf` are the mark shown now: the stored one, else a match against the fills booked since. */
+/** `dupOf` is the mark shown now: the stored one, else a match against the fills booked since. */
 export async function pendingViews(runId: number, rows: readonly VrPendingRow[], deps: VrPendingDeps): Promise<VrPendingView[]> {
   const captureIds = [...new Set(rows.map((r) => r.captureId))]
   const [withImage, kept, reads, marks, updates] = await Promise.all([
@@ -62,7 +62,7 @@ export async function pendingViews(runId: number, rows: readonly VrPendingRow[],
   ])
   return rows.map((r) => ({
     id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
-    dateAfterToday: r.filledOn > deps.today, dupPrice: marks.get(r.id)?.price ?? null, dupOf: marks.get(r.id) ?? null, orderPrice: r.orderPrice,
+    dupOf: marks.get(r.id) ?? null, orderPrice: r.orderPrice,
     hasImage: withImage.has(r.captureId), imageKept: kept.has(r.captureId), edited: isVrEdited(reads.get(r.id), r), updatesFill: updates.get(r.id) ?? null, createdAt: r.createdAt,
   }))
 }

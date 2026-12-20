@@ -17,7 +17,7 @@ The mark a row shows is worked out at each read: its stored `dup_price` when set
 
 ## Confirming a row
 A waiting row is booked only by Confirm checked ([confirm-checked.md](confirm-checked.md)): its day's write books the ticked rows as fills under the rules of a typed fill, under the run lock. A row is never booked on its own: there is no route that confirms one row.
-- Code: `apps/server/src/domain/vr/confirm-checked.ts` (`confirmCheckedVr`), `apps/server/src/domain/vr/booking.ts` (`parseVrFillBody`, `checkNewVrFill`), `apps/server/src/db/repos-vr-pending.ts` (`vrPendingRepo`)
+- Code: `apps/server/src/domain/vr/confirm-checked.ts` (`confirmCheckedVr`), `apps/server/src/domain/vr/booking.ts` (`checkFillDate`, `checkVrFillTotals`, `vrFillSetSplits`), `apps/server/src/domain/vr/pending-support.ts` (`rowPatch`), `apps/server/src/db/repos-vr-pending.ts` (`vrPendingRepo`)
 - Tests: `apps/server/test/vr-confirm-checked.test.ts`, `apps/server/test/db-vr-pending.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-26-vr-capture-design.md` (Pending fills on the VR run page)
 

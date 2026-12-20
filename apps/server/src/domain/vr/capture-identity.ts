@@ -60,7 +60,7 @@ const nearIdentity = (f: RawFill, e: VrExisting): boolean => {
 const otherOrder = (f: RawFill, e: VrExisting): boolean => { const a = fillIdentity(f), b = entryIdentity(e); return a !== null && b !== null && a !== b }
 
 /**
- * A stored waiting or rejected row as a fill read again, the one conversion for the list's marks and an edit's: `fillIdentity(storedFill(r))` is
+ * A stored waiting or rejected row as a fill read again, the one conversion for the view's marks and an edit's: `fillIdentity(storedFill(r))` is
  * `entryIdentity` of the row. A stored null order price with an order type, ordered shares and order time is a market order, so it reads `0`
  * (`none`); a row whose date was not read has no date, so no identity.
  */
