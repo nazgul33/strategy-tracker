@@ -1,0 +1,50 @@
+import { idOf } from '../src/domain/pending-press'
+
+export type VrReq = (method: string, path: string, body?: unknown) => Promise<{ status: number; body: any }>
+
+type WireLine = { kind: string; left: any | null; right: any | null }
+type WireGroup = { day: string; side: 'buy' | 'sell'; version: string; lines: WireLine[] }
+
+const viewOf = async (req: VrReq, runId: number): Promise<WireGroup[]> => {
+  const res = await req('GET', `/api/vr/runs/${runId}/pending/view`)
+  if (res.status !== 200) throw new Error(`httpBook: the view answered ${res.status}: ${JSON.stringify(res.body)}`)
+  return res.body.groups
+}
+
+/** GET .../pending/view, then POST .../pending/confirm-checked with the groups `pressRows` would send; answers the press response. Throws for a row the view does not show or whose box is disabled. */
+export async function httpBook(req: VrReq, runId: number, ids: readonly number[], keep: readonly number[] = []): Promise<{ status: number; body: any }> {
+  const view = await viewOf(req, runId)
+  const lefts = new Map(view.flatMap((g) => g.lines.flatMap((l) => (l.left === null ? [] : [[idOf(l.left.key), l.left] as const]))))
+  for (const id of ids) {
+    const left = lefts.get(id)
+    if (left === undefined) throw new Error(`httpBook: row ${id} is not in the view`)
+    if (left.disabled !== null) throw new Error(`httpBook: row ${id} is disabled: ${left.disabled}`)
+  }
+  const groups = []
+  for (const g of view) {
+    const ticked = g.lines.filter((l) => l.left !== null && ids.includes(idOf(l.left.key)))
+    if (ticked.length === 0) continue
+    const keys: string[] = ticked.map((l) => l.left.key)
+    groups.push({
+      day: g.day, side: g.side, version: g.version, settle: null,
+      take: keys.map((key) => ({ key })), delete: ticked.filter((l) => l.kind === 'update').map((l) => l.right.key), keep: keys.filter((key) => keep.includes(idOf(key))),
+    })
+  }
+  return req('POST', `/api/vr/runs/${runId}/pending/confirm-checked`, { groups, accept: null })
+}
+
+/** The view's left sides as list-like rows in their wire form (prices and order prices as strings), the ShownRow fields less updatesFill; sorted by filledOn, then id. */
+export async function httpShown(req: VrReq, runId: number): Promise<Record<string, any>[]> {
+  const rows = (await viewOf(req, runId)).flatMap((g) => g.lines.flatMap((l): Record<string, any>[] => {
+    const v = l.left
+    if (v === null) return []
+    const mark = v.tags.find((t: { t: string }) => t.t === 'mark')
+    return [{
+      id: idOf(v.key), captureId: v.captureId, side: v.side, shares: v.shares, price: v.price, fee: v.fee, filledOn: v.filledOn, orderPrice: v.orderPrice,
+      dateRead: !v.tags.some((t: { t: string }) => t.t === 'undated'), dupPrice: mark?.price ?? null,
+      dupOf: mark === undefined ? null : { price: mark.price, kind: mark.kind, on: mark.on, shares: mark.shares, orderPrice: mark.orderPrice ?? null },
+      hasImage: v.hasImage, imageKept: v.imageKept, edited: v.edited,
+    }]
+  }))
+  return rows.sort((a, b) => (a.filledOn === b.filledOn ? a.id - b.id : a.filledOn < b.filledOn ? -1 : 1))
+}
