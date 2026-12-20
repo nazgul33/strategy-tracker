@@ -814,9 +814,10 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
   #3 My run. On 2026-12-15 #3 My run will be held until you answer the split question." (with no
   active or paused run on the ticker, the second sentence reads "No active or paused run trades it.";
   a ratio the app cannot read is shown as the list's own text: "Split calendar: X lists a split on
-  2026-12-15 whose ratio could not be read ("2 : 15.5x").", with the same last sentence). The last
-  sentence names the mean-reversion and Value Rebalancing runs on the ticker that were created before
-  the entry's day, the runs the split will hold; with no such run it is left out.
+  2026-12-15 whose ratio could not be read ("2 : 15.5x").", followed by the same runs sentence and
+  last sentence). The last sentence names the mean-reversion and Value Rebalancing runs on the ticker
+  that were created before the entry's day, the runs the split will hold; with no such run it is left
+  out.
   The ratio is new shares for old ones, as the provider writes it: `1 : 4` is "1-for-4", one new share
   for four old ones. Percent entries are read as a stock dividend (`5%` is 21-for-20). When an entry that
   was announced is no longer on the list, one message says so ("Split calendar: the split of X listed for
@@ -922,8 +923,9 @@ dated before `splitHoldFrom` holds no run: the first start after this update sto
 splits from before it are never asked about.
 
 A held mean-reversion run plans nothing, and a held Value Rebalancing run takes no cycle step. Each
-morning the run gets one line saying it is held. A fill dated on or after the split's day is refused
-(typed, confirmed from Pending or answered Yes on Telegram), and a pending row stays pending.
+morning an active held run gets one line saying it is held; a paused one is only asked. A fill dated
+on or after the split's day is refused (typed, confirmed from Pending or answered Yes on Telegram),
+and a pending row stays pending.
 
 The app answers by itself when the run held no shares before the split's day, has no fill dated on or
 after it and has nothing waiting to be booked. It tells you in one message and asks nothing.
@@ -934,12 +936,12 @@ recorded: the split and where it came from (Nasdaq calendar, provider or entered
 run's page." The buttons are **Confirm** (answers with those figures) and **No split**. When the ratio
 cannot be read, the question has **No split** only, and the figures are entered on the run's page.
 
-The run's page shows a banner, "Held for a stock split", with the same text and the same figures, and
-the buttons **Confirm**, **Edit figures** and **No split**. Edit figures opens the ratio (After :
-Before), the shares after and the cash in lieu; changing the ratio fills the other two again. Once
-answered, the banner is one line with the figures you answered and **Take back**. Only the newest
-answer can be taken back, and only while nothing has changed since: a fill, a pool edit, a new
-Value Rebalancing cycle or a mean-reversion order sent on the new terms stops it.
+The run's page shows a banner, "Held for a stock split", with the split, where it came from and the
+same figures, and the buttons **Confirm**, **Edit figures** and **No split**. Edit figures opens the
+ratio (After : Before), the shares after and the cash in lieu; changing the ratio fills the other two
+again. Once answered, the banner is one line with the figures you answered and **Take back**. Only the
+newest answer can be taken back, and only while nothing has changed since: a fill, a mean-reversion
+pool edit, a new Value Rebalancing cycle or a mean-reversion order sent on the new terms stops it.
 
 An answer changes the books once: a mean-reversion run's buckets are adjusted and the cash in lieu
 is added to its cash; a Value Rebalancing run reads its cycles and fills through the answers, and no
@@ -954,7 +956,8 @@ A held run is listed in `/status` and `/orders` ("MR run #7 "soxl-mr" (SOXL): he
 
 Every message that asks for a decision says where to make it: the Settings page, "Needs your
 decision" (or the run's page, for an Infinite Buying run); the app has no link to itself. In English
-(the Korean texts are in `packages/telegram/src/i18n-split-calendar.ts` and `i18n-price-bars.ts`):
+(the Korean texts are in `packages/telegram/src/i18n-split-calendar.ts`, `i18n-split-holds.ts`,
+`i18n-split-recorded.ts` and `i18n-price-bars.ts`):
 
 - A split appears on the calendar for a ticker you track: "Split calendar: X 5-for-4 on 2026-12-15.
   Runs on this ticker: #3 My run. On 2026-12-15 #3 My run will be held until you answer the split
@@ -1077,8 +1080,8 @@ stored prices of a ticker are therefore on one scale: adjusted for exactly the s
 the provider's. You get one notice per recorded split, naming the runs on the ticker. Infinite
 Buying runs assume the split until you answer it on the run page; mean-reversion and Value
 Rebalancing runs are held until you answer it (see "A mean-reversion or Value Rebalancing run on a
-split"). If the refresh fails, the split is not recorded, the close
-counts as missing and the next price request tries again.
+split"). If the refresh fails, the split is not recorded, the close counts as missing and the next
+price request tries again.
 
 A split you enter by hand on an Infinite Buying run (one the provider does not report) is recorded
 as yours and changes no stored price; the run reads the earlier closes through it. It is dated no
