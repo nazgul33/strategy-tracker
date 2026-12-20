@@ -9,6 +9,7 @@ import { VR_PENDING, VR_SUMMARY, VR_SUMMARY_FRESH } from './vr';
 export interface VrViewOptions {
   /** A closed run: every box is greyed `run-closed`. */
   closed?: boolean;
+  /** The view's today (default 2026-12-09): a row dated after it is greyed `after-today`. */
   today?: string;
 }
 

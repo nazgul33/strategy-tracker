@@ -26,7 +26,7 @@ export interface VrPendingView extends Omit<VrPendingRow, 'runId' | 'status' | '
   imageKept: boolean
   /** The owner changed side, shares, price, date, fee or order price from what the screenshot read (the one rule `isEditedRead`); false for a row with no read. */
   edited: boolean
-  /** What the mark cites its `price` is the shown mark's price; null without a mark. A row stored before kinds were kept has a null kind, day, shares and order price. */
+  /** What the mark cites (its `price` is the price the row may duplicate); null without a mark. A row stored before kinds were kept has a null kind, day, shares and order price. */
   dupOf: VrShownMark | null
   /** The booked fill this row updates (more of the same order executed): the view pairs them as an `update` line. */
   updatesFill: VrUpdatedFill | null
