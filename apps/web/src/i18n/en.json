@@ -700,6 +700,7 @@
   "ib.undo.blocked.endsCycle": "It cannot be undone: without its fills, the fills booked so far would sell every share and end the cycle.",
   "ib.undo.blocked.later": "It can no longer be undone: a fill or correction was entered after it.",
   "ib.undo.body": "The {n} fills it booked are deleted and {days} run on assumed fills again. If the orders of the order day change, they are sent again.",
+  "ib.undo.bodyManual": "Any fills this settle deleted do not come back with the Undo: book them again if they belong.",
   "ib.undo.button": "Undo",
   "ib.undo.confirm": "Undo the settle",
   "ib.undo.done": "The settle was undone.",
