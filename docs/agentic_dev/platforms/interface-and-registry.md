@@ -17,8 +17,8 @@ A `PlatformSession` is bound to one account and offers `check` (the login and ac
 - Code: `packages/brokers/src/errors.ts` (`BrokerError`, `BrokerErrorKind`)
 
 ## The registry lists the platforms
-`makeRegistry` takes the platforms and refuses two with one id (`duplicate platform <id>`); it gives `get` (null for an unknown id), `list` in the given order and `withOrders` (the platforms whose `orders` is not null). `defaultRegistry` holds Meritz (its info only, until its client is wired in) and mPOP, in that order. `isPlatformId` narrows a value to `meritz` or `mpop`.
-- Code: `packages/brokers/src/registry.ts` (`makeRegistry`, `defaultRegistry`, `isPlatformId`, `Registry`)
+`makeRegistry` takes the platforms and refuses two with one id (`duplicate platform <id>`); it gives `get` (null for an unknown id), `list` in the given order and `withOrders` (the platforms whose `orders` is not null). `defaultRegistry` holds `meritzPlatform` (the full Meritz platform: its info and `openMeritz`, see [meritz.md](meritz.md)) and mPOP, in that order. `isPlatformId` narrows a value to `meritz` or `mpop`.
+- Code: `packages/brokers/src/registry.ts` (`makeRegistry`, `defaultRegistry`, `isPlatformId`, `Registry`), `packages/brokers/src/meritz/session.ts` (`meritzPlatform`)
 - Tests: `packages/brokers/test/registry.test.ts`
 
 ## mPOP has no API

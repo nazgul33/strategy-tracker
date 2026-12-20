@@ -1,0 +1,29 @@
+{
+  "data": [
+    {
+      "crcd": "KRW",
+      "stnd_deps_camt": "1500000.0000",
+      "exrt": "1.0000",
+      "stnd_evdn_camt": "0.0000",
+      "othr_crnc_evdn_camt": "0.0000",
+      "pcur_oder_able_camt": "1234567.0000",
+      "oder_crnc_oder_able_camt": "1234567.0000",
+      "camt": "0.0000",
+      "frcr_amt": "1500000.000"
+    },
+    {
+      "crcd": "USD",
+      "stnd_deps_camt": "10000.0000",
+      "exrt": "1000.0000",
+      "stnd_evdn_camt": "0.0000",
+      "othr_crnc_evdn_camt": "0.0000",
+      "pcur_oder_able_camt": "10000000.0000",
+      "oder_crnc_oder_able_camt": "10000.0000",
+      "camt": "0.0000",
+      "frcr_amt": "10000.000"
+    }
+  ],
+  "rsp_cd": "5766",
+  "rsp_msg": "done",
+  "tr_cont": "0"
+}

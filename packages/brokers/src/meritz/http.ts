@@ -17,9 +17,17 @@ export function queryString(query: Record<string, string>): string {
   return Object.entries(query).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&')
 }
 
-/** The masker of one account: its app key, app secret, account number and the token held right now. */
+/**
+ * The masker of one account: its app key, app secret and the token held right now go through `maskSecrets`; the account
+ * number is replaced whole by `****` and its last 4 digits (as Settings shows it), so no text holds more of it.
+ */
 export function makeMasker(secrets: AccountSecrets, currentToken: () => string | null): (text: string) => string {
-  return (text) => maskSecrets(text, [secrets.credentials.appKey, secrets.credentials.appSecret, currentToken(), secrets.accountNumber])
+  const account = secrets.accountNumber
+  const shown = account.length > 4 ? `****${account.slice(-4)}` : '****'
+  return (text) => {
+    const masked = maskSecrets(text, [secrets.credentials.appKey, secrets.credentials.appSecret, currentToken()])
+    return account ? masked.split(account).join(shown) : masked
+  }
 }
 
 /** A masked message of at most 300 characters (masked first, so a cut never leaves half a secret). */
