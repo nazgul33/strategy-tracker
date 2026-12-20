@@ -1,5 +1,5 @@
 // Tiny data + routing hooks (no external router/data libraries).
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiError, getToken } from '../api';
 import { expireSession } from '../api.session';
@@ -155,24 +155,22 @@ export { parseHash } from '../routes';
 const DASHBOARD_HASH = '#/dashboard';
 const DASHBOARD: PageRoute = { page: 'dashboard' };
 
-/** An address that is not a page is replaced by the Dashboard's, adding no history entry. */
-function settle(hash: string): string {
-  if (parseHash(hash).page !== 'notFound') return hash;
+/** The page of an address; an address that is not a page is replaced by the Dashboard's, adding no history entry. */
+function settle(hash: string): PageRoute {
+  const route = parseHash(hash);
+  if (route.page !== 'notFound') return route;
   window.history.replaceState(null, '', DASHBOARD_HASH);
-  return DASHBOARD_HASH;
+  return DASHBOARD;
 }
 
 export function useHashRoute(): PageRoute {
-  const [hash, setHash] = useState(() => settle(window.location.hash));
+  const [route, setRoute] = useState(() => settle(window.location.hash));
   useEffect(() => {
-    const onChange = () => setHash(settle(window.location.hash));
+    const onChange = () => setRoute(settle(window.location.hash));
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
-  return useMemo(() => {
-    const route = parseHash(hash);
-    return route.page === 'notFound' ? DASHBOARD : route;
-  }, [hash]);
+  return route;
 }
 
 /** hash of the page we should send the user to when their token dies */
