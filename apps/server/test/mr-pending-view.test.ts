@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { mrPendingView, mrRunGroups } from '../src/domain/mr-pending-view'
 import type { ViewGroup, ViewLine } from '../src/domain/pending-view'
 import { groupVersion } from '../src/domain/pending-view'
@@ -69,7 +69,13 @@ describe('mrPendingView and mrRunGroups', () => {
     const t = await setup()
     await t.pending()
     t.f.repos.bucketRepo.loadState = async () => { throw new Error('down') }
-    expect((await mrPendingView(t.deps)).runs[0]!.held).toBeNull()
+    const error = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect((await mrPendingView(t.deps)).runs[0]!.held).toBeNull()
+      expect(error).toHaveBeenCalledWith('pending bucket state failed:', { runId: t.runId }, 'Error: down')
+    } finally {
+      error.mockRestore()
+    }
   })
 
   test('a run with no waiting row and no open correction is not listed', async () => {

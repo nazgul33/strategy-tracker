@@ -112,7 +112,7 @@ export function VrPendingReview({ runs, error, read, reading, reads, onChanged, 
           run.viewError === undefined ? null : (
             <div data-testid={`vrPendingRunError-${run.runId}`} className="mb-3 flex items-center gap-3">
               <ErrorNote message={errorText(run.viewError, t, 'vrErr')} />
-              <Button disabled={reading} onClick={() => void read()}>
+              <Button disabled={blocked} onClick={() => void read()}>
                 {t('retry')}
               </Button>
             </div>

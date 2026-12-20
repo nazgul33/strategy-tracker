@@ -71,6 +71,9 @@ describe('asksOf and mergeAnswers', () => {
     expect(merged).toMatchObject({ ask: null, resent: true });
     expect('days' in merged && merged.days.map((d) => [d.day, d.status])).toEqual([[IB_FLAGGED_DAY.day, 'done'], [IB_NOTHING_DAY.day, 'done'], [IB_ASSUMED_DAY.day, 'not-run']]);
     expect(mergeAnswers(first, { error: 'boom' })).toEqual({ ...first, failure: 'boom' });
+    const afterFailure = mergeAnswers(mergeAnswers(first, { error: 'boom' }), { days: [day(IB_NOTHING_DAY, 'done', { settled: 1 })], ask: null });
+    expect(afterFailure).toMatchObject({ ask: null });
+    expect('failure' in afterFailure).toBe(false);
     expect(mergeAnswers({ error: 'closed' }, { error: 'boom' })).toEqual({ error: 'boom' });
     expect(mergeAnswers(undefined, first)).toBe(first);
   });

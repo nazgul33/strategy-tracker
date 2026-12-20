@@ -79,6 +79,21 @@ describe('PendingReview: the result of a press', () => {
     expect(byId(`confirmCheckedDay-7-${D14.day}`).compareDocumentPosition(byId('confirmCheckedRunError-7')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it('the run head shows the failure of a failed second press, and Dismiss takes it away with the result', async () => {
+    await open([D10, D11, D14], { adapter: ib({ askAccept: async () => ({ day: D11.day, acceptEarlyLoss: true }) }) });
+    await click(byId(`xReviewBox-${id('N', D10)}`));
+    server.answers = [asking(), new ApiError(500, 'boom' as never)];
+    server.groups = [{ ...D11 }, { ...D14 }];
+    await confirm();
+    await settle();
+    await click(byId('confirmCheckedAlertOk'));
+    expect(text('xReviewRunError-7')).toBe(FAILED);
+    expect(byId('xReviewRunError-7').getAttribute('role')).toBe('alert');
+    await click(byId('confirmCheckedDismiss'));
+    expect(query('confirmCheckedResult')).toBeNull();
+    expect(query('xReviewRunError-7')).toBeNull();
+  });
+
   it('Dismiss clears the result, the line alerts stay, and focus goes to Confirm checked', async () => {
     await open([D11, D14], { adapter: ib() });
     server.answers = [oldestFirst()];

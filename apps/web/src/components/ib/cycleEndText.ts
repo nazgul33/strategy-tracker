@@ -6,7 +6,7 @@ import { isoDate, priceUsd } from '../../format';
 import { rowKindText } from './ibText';
 import { splitErrText } from './splitErrText';
 
-const WHY_KEY: Record<string, string> = {
+const WHY_KEY: Record<IbCycleEndBlockedDto['days'][number]['why'], string> = {
   flagged: 'ib.cycleEnd.why.flagged',
   'wait-close': 'ib.cycleEnd.why.waitClose',
   'sale-before-close': 'ib.cycleEnd.why.saleBeforeClose',
@@ -44,7 +44,8 @@ export function cycleEndDayText(t: Translate, day: IbCycleEndBookDto): string {
 
 /** One line per day that blocks a cycle end; a reason this version does not know is the date alone. */
 export function cycleEndBlockedLines(t: Translate, days: readonly { date: string; why: string }[]): string[] {
-  return days.map((d) => (Object.hasOwn(WHY_KEY, d.why) ? t(WHY_KEY[d.why]!, { date: isoDate(d.date) }) : isoDate(d.date)));
+  const keys: Record<string, string> = WHY_KEY;
+  return days.map((d) => (Object.hasOwn(keys, d.why) ? t(keys[d.why]!, { date: isoDate(d.date) }) : isoDate(d.date)));
 }
 
 /** For an ApiError 'ib-cycle-end-blocked': the refusal's own line, then one line per day that cannot be booked yet. Null for any other error. */

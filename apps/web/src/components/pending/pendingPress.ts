@@ -71,7 +71,8 @@ export function mergeAnswers(before: RunAnswer | undefined, after: RunAnswer): R
   if (isFailure(after)) return { ...before, failure: after.error };
   const days = new Map(before.days.map((d) => [d.day, d]));
   for (const d of after.days) days.set(d.day, d);
-  return { ...before, ...after, days: [...days.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)) };
+  const { failure: _earlier, ...kept } = before;
+  return { ...kept, ...after, days: [...days.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)) };
 }
 
 /** How a run's question ended with no second press: the owner cancelled it, it could not be asked (`error`: why), or its day read differently by then. */
