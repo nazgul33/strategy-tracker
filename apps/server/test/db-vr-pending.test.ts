@@ -196,6 +196,16 @@ describeIf('db integration: VR pending fills and capture choices', () => {
       expect(await repos.vrFillRepo.listForRun(other)).toEqual([])
     })
 
+    test('a decision of another run is refused and writes nothing', async () => {
+      const run = await newRun()
+      const other = await newRun()
+      const [id] = await repos.vrPendingRepo.insertMany([row(run, await newCapture(run))]) as [number]
+      const record = { decision: { readId: 1, captureId: null, runId: other, outcome: 'confirmed' as const, final: null, feeOverridden: false }, keepCaptureId: null }
+      await expect(repos.vrPendingRepo.writeDay({ runId: run, confirm: [{ rowId: id, fill: fill(run), record }], deleteFillIds: [], clear: [], stamp: [] })).rejects.toThrow('decision of run')
+      expect((await repos.vrPendingRepo.get(run, id))!.status).toBe('pending')
+      expect(await repos.vrFillRepo.listForRun(run)).toEqual([])
+    })
+
     test("another run's fill id is not deleted", async () => {
       const run = await newRun()
       const other = await newRun()

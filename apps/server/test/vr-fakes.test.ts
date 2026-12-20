@@ -19,6 +19,27 @@ describe('fake hasAnyForCapture', () => {
   })
 })
 
+const foreignDecision = (runId: number) =>
+  ({ decision: { readId: 1, captureId: 1, runId, outcome: 'rejected' as const, final: null, feeOverridden: false }, keepCaptureId: null })
+
+describe('fake writeDay refuses another run before it writes anything', () => {
+  test('a decision of another run is refused, and no fill or status changes', async () => {
+    const f = makeVrFakes()
+    const [a, b] = await f.repos.vrPendingRepo.insertMany([pendingRow(7), pendingRow(7)])
+    await expect(f.repos.vrPendingRepo.writeDay({ runId: 7, confirm: [{ rowId: a!, fill: fillFor(7), record: foreignDecision(8) }], deleteFillIds: [], clear: [{ rowId: b!, record: NO_RECORD }], stamp: [] })).rejects.toThrow('decision of run')
+    expect(f.fills).toEqual([])
+    expect(f.pending.map((r) => r.status)).toEqual(['pending', 'pending'])
+  })
+
+  test('a fill of another run is refused, and nothing is written', async () => {
+    const f = makeVrFakes()
+    const [a] = await f.repos.vrPendingRepo.insertMany([pendingRow(7)])
+    await expect(f.repos.vrPendingRepo.writeDay({ runId: 7, confirm: [{ rowId: a!, fill: fillFor(8), record: NO_RECORD }], deleteFillIds: [], clear: [], stamp: [] })).rejects.toThrow('another run')
+    expect(f.fills).toEqual([])
+    expect(f.pending.map((r) => r.status)).toEqual(['pending'])
+  })
+})
+
 describe('fake ids are never handed out again, as the database\'s auto-increment', () => {
   test('a deleted fill\'s or cash movement\'s id, and the last fill id after a delete of it, are not reused', async () => {
     const f = makeVrFakes()
