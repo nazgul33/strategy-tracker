@@ -5,14 +5,7 @@ import { fakeRepos, silentNotifier } from './booking-fakes'
 
 // The fakes of the pool-edit tests: a run with a pool of 1_000_000, one held bucket, and the pool-edit and ledger rows kept in memory.
 export const TODAY: ISODate = '2026-11-15'
-export const tick = () => new Promise<void>((r) => setTimeout(r, 5))
 export const bigintSafe = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === 'bigint' ? x.toString() : x))
-
-export function deferred() {
-  let release!: () => void
-  const promise = new Promise<void>((r) => { release = r })
-  return { promise, release }
-}
 
 export function setup() {
   const f = fakeRepos()
