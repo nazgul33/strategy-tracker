@@ -65,7 +65,7 @@ export async function waitForReads(deps: DayDeps, runs: VrRunRow[], today: ISODa
     }
     if (!due) return
     const limitMs = resolveVisionTimeoutMs((await deps.repos.settingsRepo.getAll()).visionTimeoutSec)
-    const capMs = Math.max(limitMs, inflight.maxLimitMs()) + WAIT_EXTRA_MS
+    const capMs = inflight.maxLimitMs(limitMs) + WAIT_EXTRA_MS
     if (!(await inflight.waitIdle(capMs, deps.sleep ?? realSleep))) {
       console.warn('morning VR run: a screenshot read was still in flight after the wait, going on:', { inflight: inflight.count(), waitedMs: capMs })
     }
