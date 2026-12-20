@@ -25,7 +25,6 @@ Every item was read against the code at `0a470661`, twice (once under the 2026-1
 
 - The other open issues: #281 (the owner's VR questions), #272 (MR run view), #295 (the Korean read; only new or changed Korean strings are added to it), #199 (its Korean box), #104 (samples), #98 and #182 (later directions), #40 (parked).
 - Test-coverage gaps, test names, smoke wording and design records (old specs, plans, followups): they are neither dead nor copied code, and a record is history.
-- A sweep of every copied test helper beyond the ones the items name (owner question Q1 below).
 - Typing the web catalogs; splitting docs no change pushes over their cap.
 
 ## Anti-goals
@@ -45,10 +44,13 @@ Every item was read against the code at `0a470661`, twice (once under the 2026-1
 1. (2026-12-19) #297.24, the iPhone zoom on focus: left as it is; he rarely uses the web app on an iPhone.
 2. (2026-12-19) He heard and did not object to #252 being accepted under P2 (what he still gets is in the decisions file).
 3. (2026-12-20) The seven rules above.
+4. (2026-12-20) The copied test helpers are swept in full, not only the ones the items name (U8, PR 3).
+5. (2026-12-20) The two read-only pending lists are removed too, with the tests and scripts that read rows through them (D4, U4, PR 3).
+6. (2026-12-20) Tasks run in parallel where safe, at most four at once.
 
 ## Calls made here
 
-- **L-a** Test-coverage gaps, test names, smoke wording and design records stay dropped. Copied test helpers are lifted only where the items name them (Q1).
+- **L-a** Test-coverage gaps, test names, smoke wording and design records stay dropped. Copied test helpers are dead weight of another kind and are swept in full (decision 4).
 - **L-b** A doc a change pushes over its cap is split in the same commit (`docs/agentic_dev/shared/capture-and-bot.md`, at 25,403 of 25,600 bytes, will be); docs near their caps otherwise need no action.
 - **L-c** The Korean of every new or changed string goes to #295; the builder writes a first version.
 - **L-d** The owner's `README.md` changes go into one draft commit in PR 2; he reads it before merge.
@@ -59,7 +61,7 @@ Every item was read against the code at `0a470661`, twice (once under the 2026-1
 - **L-i** GitHub writes (the PRs, the issue comments and closes, the #295 additions) are the controlling session's, not the builders'. A PR opens once its final review has passed and lands on the owner's word; its body says "Part of" each issue it touches. The issue comments and closes and the #295 additions follow the last merge.
 - **L-j** #301.c1 and #297.30 follow the owner's 2026-12-17 ruling "Keep them apart" (call C-g of that design): a row the app cannot place is ticked by hand with a reason, never cleared or ticked by New.
 - **L-k** Lifting the fill-field checks (U1) gives IB fills the price cap and the earliest date the other parsers already have; no real input is affected. The PR says so.
-- **L-l** Dead code is removed in full, with its tests and scripts moved to the real paths. A read-only route the e2e smoke and the server tests read rows through (`GET /api/vr/runs/:id/pending`, `GET /api/ib/runs/:id/pending`) is their reader, not dead code: it stays with its domain list (owner question Q2); the web client methods no screen calls go.
+- **L-l** Dead code is removed in full, with its tests and scripts moved to the real paths, including the read-only pending lists no screen calls (decision 5). A check that read a row through a removed list moves to the view where the view shows that fact, or to the stored row (the repo) where it is stored; a computed fact that neither shows nor stores had no user, and its check goes with it. The view gains no field only for a test.
 - **L-m** Cluster K falls back to a source-scan test if typed keys run past about a day or need casts.
 
 ## PR 1. Server: dead and copied code
@@ -108,13 +110,14 @@ Docs (rule 7):
 ## PR 3. Wide mechanical changes
 
 - **K Typed Telegram keys (#266).** Each area catalog (`packages/telegram/src/i18n-*.ts`) and `CATALOG` are declared with `satisfies Record<string, MsgEntry>` so their keys stay literal; `export type MsgKey = keyof typeof CATALOG`; `t(code: MsgKey, lang, params?)`. A key built from a template type-checks when its value is a literal union; a plain-`string` source is typed as the union or mapped through a table (`STRATEGY_LABEL_KEYS`, `CONFIRM_ERROR_KEYS` as `Record<string, MsgKey>`, the `'reason-' + order.cancelReason` concatenation in `apps/server/src/http/routes/order-cancel.ts`, and the `t(key` style sites). No casts, except one runtime guard `isMsgKey` where a code arrives as data (`n.code` in `packages/telegram/src/digest.ts`, `word()` in `packages/telegram/src/ib-words.ts`), keeping today's fallback. Tests that index `CATALOG` with computed or removed keys are rewritten without casts. The dead key `sell-capped` (`packages/telegram/src/i18n-digest.ts`) goes; the web's `digest.sell-capped` stays for stored simulations. Calls L-h and L-m. The doc home is "The Telegram catalog and the digest language" in `docs/agentic_dev/shared/web-shell.md`.
-- **D4 The VR single confirm (#297.6).** No screen and no Telegram path calls `POST /api/vr/runs/:id/pending/:pid/confirm`. Remove the route (`apps/server/src/http/routes/vr-pending.ts`), `confirmVrPending` and `confirmReplacing` (`apps/server/src/domain/vr/pending.ts`), the repo's `confirm` and `confirmReplacing` with their fakes, `VrConfirmReplacing`, and the web client's `confirmPending` and `listPending` (`apps/web/src/api.vr.ts`; no screen calls either). Its delete without a tick goes with it. `scripts/demo-pending-vr.ts`, `scripts/e2e-vr-capture.ts` and `scripts/e2e-vr-closed.ts` book through the press instead; the tests of the confirm's own behaviour go, and tests that used it to book move to the press or `writeDay`. `GET /api/vr/runs/:id/pending` and `listVrPending` stay (call L-l): `scripts/e2e-confirm-checked-vr.ts`, `scripts/e2e-ib-capture-more.ts` and the mark, duplicate and update tests read rows through them. The VR docs (`docs/agentic_dev/strategies/vr/`) follow.
-- **U4 The IB tab's one request (#297.18).** The view's tags carry the matched order and the saved kind; `IbPendingReview.tsx` drops `listPending` with its `editOff` and `pendingView.ib.listFailed` path, and the web client's `listPending` (`apps/web/src/api.ib.ts`) goes. `GET /api/ib/runs/:id/pending`, `listIbPending` and `listIbPendingDays` stay (call L-l): the e2e kit (`pendingOf` in `scripts/e2e-ib-capture-kit.ts`), the demo scripts and about fifteen server tests read rows through them.
+- **D4 The VR single confirm (#297.6).** No screen and no Telegram path calls `POST /api/vr/runs/:id/pending/:pid/confirm`. Remove the route (`apps/server/src/http/routes/vr-pending.ts`), `confirmVrPending` and `confirmReplacing` (`apps/server/src/domain/vr/pending.ts`), the repo's `confirm` and `confirmReplacing` with their fakes, `VrConfirmReplacing`, and the web client's `confirmPending` and `listPending` (`apps/web/src/api.vr.ts`; no screen calls either). Its delete without a tick goes with it. `scripts/demo-pending-vr.ts`, `scripts/e2e-vr-capture.ts` and `scripts/e2e-vr-closed.ts` book through the press instead; the tests of the confirm's own behaviour go, and tests that used it to book move to the press or `writeDay`. `GET /api/vr/runs/:id/pending` and `listVrPending` go too (decision 5, call L-l): `scripts/e2e-confirm-checked-vr.ts` (`pendingOf`), `scripts/e2e-ib-capture-more.ts` and the server tests that read rows through them (the mark, duplicate and update tests among them) move to the view or the repo. The VR docs (`docs/agentic_dev/strategies/vr/`) follow.
+- **U4 The IB tab's one request (#297.18).** The view's tags carry the matched order and the saved kind; `IbPendingReview.tsx` drops `listPending` with its `editOff` and `pendingView.ib.listFailed` path, and the web client's `listPending` (`apps/web/src/api.ib.ts`) goes. `GET /api/ib/runs/:id/pending`, `listIbPending` and `listIbPendingDays` (`apps/server/src/domain/ib/pending-list.ts`) go too (decision 5, call L-l), with the route in `apps/server/src/http/routes/ib-pending.ts`. The e2e kit (`pendingOf` in `scripts/e2e-ib-capture-kit.ts`, used by `scripts/e2e-ib-capture.ts`, its `-keep`, `-total` and `-more` siblings, `scripts/e2e-ib-fills-rows.ts` and `scripts/e2e-ib-candles-more.ts`), `scripts/demo-seed-verify.ts`, `scripts/demo-seed-capture.ts`, `scripts/demo-pending-ib-kit.ts`, `scripts/demo-pending-mask.test.ts` and about fifteen server tests move to the view or the repo.
+- **U8 Copied test helpers (decision 4).** Every copied small test helper becomes one import: the web tests' `flush()` variants (about 76 files) go into `apps/web/src/testing/`, one helper per distinct behaviour; the server tests' `deferred`-style gates (about 23 files) into the helper U5 creates. A variant that behaves differently stays as its own named helper; no test changes what it checks.
 
-## Owner questions
+## Owner questions (answered 2026-12-20)
 
-- **Q1** Copied test helpers beyond the named ones: about 76 web test files define their own `flush()` (several variants) and about 23 server test files their own `deferred`-style gate. Lifting them all is a mechanical sweep of medium size with no effect on the app. Options: only the named copies (the controller's pick); a full sweep as part of PR 3.
-- **Q2** The two read-only pending lists (call L-l): no screen calls them, but the e2e smoke, the demo scripts and about twenty server test files read rows through them. Options: keep them as that reader (the controller's pick: removing them means rewriting those tests and scripts against the view, which would then have to carry every field they check); remove them and do that rewrite in PR 3.
+- **Q1** Copied test helpers beyond the named ones: about 76 web test files define their own `flush()` (several variants) and about 23 server test files their own `deferred`-style gate. Lifting them all is a mechanical sweep of medium size with no effect on the app. Answer: a full sweep in PR 3 (decision 4, U8).
+- **Q2** The two read-only pending lists (call L-l): no screen calls them, but the e2e smoke, the demo scripts and about twenty server test files read rows through them. Answer: remove them in PR 3 (decision 5, D4 and U4).
 
 ## Testing
 
