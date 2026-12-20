@@ -75,8 +75,8 @@ Every message a screenshot read sends goes as a reply to the photo it read: the 
 - Tests: `apps/server/test/wire-capture-thread.test.ts`
 
 ## An image sent as a file
-A document whose `mime_type` starts with `image/` is answered "Send the screenshot as a photo, not as a file." (`photo-as-file`) and nothing is read or parked. While a photo is parked the blocking reply comes instead, and other files get no reply (the `message:document` handler).
-- Code: `packages/telegram/src/bot.ts` (`createBot`)
+A document whose `mime_type` starts with `image/` is answered "Send the screenshot as a photo, not as a file." (`photo-as-file`) and nothing is read or parked. The image files of one album (one `media_group_id`) get one line between them: the bot remembers the last 100 albums it answered (`ALBUMS_REMEMBERED`), in memory, so a restart may answer an album once more; a file that is not an image, or one sent while the chat is blocked, remembers nothing. While a photo is parked the blocking reply comes instead, and other files get no reply (the `message:document` handler).
+- Code: `packages/telegram/src/bot.ts` (`createBot`, `ALBUMS_REMEMBERED`)
 - Tests: `packages/telegram/test/bot-document.test.ts`
 
 ## The start-up sweeps
