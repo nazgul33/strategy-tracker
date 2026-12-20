@@ -46,6 +46,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const { data, error, loading, reload } = useAsync(() => ibApi.getRun(id), [id]);
   const [tab, setTab] = useState<Tab>(initialTab ?? 'fills');
   const [panelKey, setPanelKey] = useState(0);
+  const [pendingKey, setPendingKey] = useState(0);
   const [busyStatus, setBusyStatus] = useState<RunStatus | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   // Closing always asks; pausing asks only when today's unsettled orders would be assumed.
@@ -62,10 +63,10 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   };
 
   // The banner's button: an open Pending tab stays as it is, with what it shows. Either way the tab button comes to the
-  // middle of the view (clear of the sticky page header) and takes focus.
+  // top of the view, under the sticky page header (`scroll-mt-28`), and takes focus.
   const openPending = () => {
     if (tab !== 'pending') selectTab('pending');
-    pendingTabRef.current?.scrollIntoView({ block: 'center' });
+    pendingTabRef.current?.scrollIntoView({ block: 'start' });
     pendingTabRef.current?.focus({ preventScroll: true });
   };
 
@@ -78,12 +79,18 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   // A resend or a fetched price logs a row: the open tab (the cycle view) lists it.
   const ordersChanged = splitAnswered;
 
+  /** A read of the run for a reason of the page's own: the open Pending tab reads its view again, in place. */
+  const reloadOwn = (): Promise<void> => {
+    setPendingKey((k) => k + 1);
+    return reload();
+  };
+
   const setStatus = async (status: RunStatus) => {
     setBusyStatus(status);
     setActionError(null);
     try {
       await ibApi.setStatus(id, status);
-      await reload();
+      await reloadOwn();
     } catch (err) {
       setActionError(errorText(err, t, 'ibErr'));
     } finally {
@@ -163,7 +170,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       <IbPendingBanners pendingCount={data.pendingCount} waitingCount={data.waitingCount} onOpenPending={openPending} />
 
       <Card>
-        <IbSummary detail={data} onChanged={() => void reload()} />
+        <IbSummary detail={data} onChanged={() => void reloadOwn()} />
       </Card>
       <Card>
         <IbOrdersPanel detail={data} onChanged={ordersChanged} hideNotCountedYet={tab === 'pending'} />
@@ -177,7 +184,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
             ref={item.id === 'pending' ? pendingTabRef : undefined}
             data-testid={`ibTab-${item.id}`}
             onClick={() => selectTab(item.id)}
-            className={`rounded px-3 py-1.5 text-sm font-medium ${
+            className={`scroll-mt-28 rounded px-3 py-1.5 text-sm font-medium ${
               tab === item.id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-muted'
             }`}
           >
@@ -188,7 +195,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
 
       <Card>
         {tab === 'fills' && <IbFillsPanel key={`f${panelKey}`} {...fillsProps} />}
-        {tab === 'pending' && <IbPendingPanel key={`p${panelKey}`} runId={id} detail={data} onChanged={panelProps.onChanged} />}
+        {tab === 'pending' && <IbPendingPanel key={`p${panelKey}`} runId={id} detail={data} refreshKey={pendingKey} onChanged={panelProps.onChanged} />}
         {tab === 'corrections' && <IbCorrectionsPanel
             key={`c${panelKey}`}
             {...panelProps}
@@ -223,7 +230,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         />
       )}
 
-      {showSettings && <IbSettingsModal run={run} cycleSplits={data.cycle.splits} onClose={() => setShowSettings(false)} onSaved={() => void reload()} />}
+      {showSettings && <IbSettingsModal run={run} cycleSplits={data.cycle.splits} onClose={() => setShowSettings(false)} onSaved={() => void reloadOwn()} />}
     </>,
   );
 }

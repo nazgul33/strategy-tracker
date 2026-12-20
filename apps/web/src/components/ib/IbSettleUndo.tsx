@@ -79,6 +79,11 @@ export function IbSettleUndo({ runId, last, disabled, onBusyChange, onDone, onFa
         <Modal title={t('ib.undo.title')} onClose={() => setTarget(null)} closeOnEscape={false} dismissible={!busy}>
           <div className="space-y-3">
             <p className="text-sm">{t('ib.undo.body', { n: target.fills, days: daysOf(target) })}</p>
+            {target.how === 'manual' && (
+              <p data-testid="ibSettleUndoManual" className="text-sm">
+                {t('ib.undo.bodyManual')}
+              </p>
+            )}
             <div className="flex justify-end gap-2">
               <Button data-testid="ibSettleUndoCancel" disabled={busy} onClick={() => setTarget(null)}>
                 {t('cancel')}

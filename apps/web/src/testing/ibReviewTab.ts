@@ -38,9 +38,9 @@ export async function ibReviewTab() {
   }
 
   /** Draws the tab over `detail`; the view shows the detail's assumed days and `rows`, unless a test set the routes itself (`rows` null). */
-  async function mount(detail: IbRunDetailDto, rows: readonly IbPendingDto[] | null = [], opts: IbViewOptions = {}): Promise<void> {
+  async function mount(detail: IbRunDetailDto, rows: readonly IbPendingDto[] | null = [], opts: IbViewOptions = {}, refreshKey = 0): Promise<void> {
     if (rows !== null) setIbTab(detail.plan.assumedDays, rows, opts);
-    await act(async () => root!.render(React.createElement(IbPendingPanel, { runId: 5, detail, onChanged: () => { state.changed += 1; } })));
+    await act(async () => root!.render(React.createElement(IbPendingPanel, { runId: 5, detail, refreshKey, onChanged: () => { state.changed += 1; } })));
     await h.flush();
   }
 

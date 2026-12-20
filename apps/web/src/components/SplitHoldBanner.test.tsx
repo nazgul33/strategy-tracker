@@ -38,7 +38,7 @@ describe('SplitHoldBanner', () => {
     expect(byId('splitHoldText')!.textContent).toStartWith('The price provider reported a 1-for-10 split on 2026-12-08.');
   });
 
-  it('Confirm posts kind confirmed with the shares before of the pre-fill, then calls onChanged and reads the hold again', async () => {
+  it('Confirm posts kind confirmed with the shares before of the pre-fill, then calls onChanged, and the page\'s remount reads the hold again', async () => {
     await mount();
     setView(SPLIT_NOTHING);
     await click('splitHoldConfirm');
@@ -46,6 +46,16 @@ describe('SplitHoldBanner', () => {
       { method: 'POST', url: '/api/runs/7/split-answers', body: { effectiveOn: SPLIT_DAY, kind: 'confirmed', sharesBefore: 45, cashInLieuCents: 2500 } },
     ]);
     expect(h.changed).toBe(1);
+    expect(byId('splitHoldBanner')).toBeNull();
+  });
+
+  it('a request that works is followed by one read of the hold, the remount\'s', async () => {
+    await mount();
+    expect(h.viewGets).toBe(1);
+    setView(SPLIT_NOTHING);
+    await click('splitHoldConfirm');
+    expect(h.changed).toBe(1);
+    expect(h.viewGets).toBe(2);
     expect(byId('splitHoldBanner')).toBeNull();
   });
 
@@ -63,6 +73,7 @@ describe('SplitHoldBanner', () => {
     h.post.json = { error: 'split-stale' };
     setView({ ...SPLIT_HELD, prefill: { sharesBefore: 40, close: null, sharesAfter: 4, cashInLieuCents: 0 } });
     await click('splitHoldConfirm');
+    expect(h.viewGets).toBe(2);
     expect(byId('splitHoldBanner')!.textContent).toContain('The shares changed after these figures were worked out. They are read again: check them.');
     expect(byId('splitHoldPrefill')!.textContent).toBe('Shares after: 4 (from 40). Cash in lieu: $0.00, estimated from the last close.');
     expect(h.changed).toBe(0);
