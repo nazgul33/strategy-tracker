@@ -1,6 +1,6 @@
 import { DomainError } from '@st/core'
 import {
-  checkTicks, DayRefused, DayStale, heldBy, type DayCounts, type PressAccept, type PressGroup, type RefusedKey,
+  checkTicks, DayRefused, DayStale, heldBy, idOf, type DayCounts, type PressAccept, type PressGroup, type RefusedKey,
 } from '../pending-press'
 import type { IbAssumedDay } from './assumed'
 import type { ParsedFill, WriteRead } from './booking'
@@ -12,8 +12,6 @@ import { IbDayChangedError, type IbRunRow } from './repo-types'
 import type { IbParts } from './load'
 import { settleByHandLocked } from './settle'
 import { IbCycleEndBlockedError, IbClosedAfterError } from './write-errors'
-
-const idOf = (key: string): number => Number(key.slice(1))
 
 /**
  * The fills of the ticked book indexes of an assumed day, as the assumption stands now: each order's side, shares and kind; the price is the order's

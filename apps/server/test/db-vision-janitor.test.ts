@@ -2,7 +2,7 @@ import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { sql } from 'drizzle-orm'
-import { decide, decideReject } from './ib-review-fixture'
+import { decide, decideReject, writeOne } from './ib-review-fixture'
 import { freezeDecision } from '../src/domain/vision-records'
 import type { NewCaptureRead, PendingStrategy } from '../src/domain/vision-records-types'
 import { NO_RECORD } from './decision-fakes'
@@ -266,7 +266,7 @@ describeIf('vision janitor (db): the one image rule over every image, records ne
     const a = await newIbCapture()
     await image(a.captureId)
     const pid = await ibPending(a.runId, a.captureId)
-    await repos.ibPendingRepo.confirm(a.runId, pid, { runId: a.runId, side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture', orderKind: null, orderPrice: null }, decide(a.runId, pid, a.captureId))
+    await writeOne(repos.ibPendingRepo, a.runId, pid, { runId: a.runId, side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture', orderKind: null, orderPrice: null }, decide(a.runId, pid, a.captureId))
     const b = await newIbCapture()
     await image(b.captureId)
     const rejectedId = await ibPending(b.runId, b.captureId)
@@ -280,7 +280,7 @@ describeIf('vision janitor (db): the one image rule over every image, records ne
 
   const ibFill = (runId: number) => ({ runId, side: 'buy' as const, shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture' as const, orderKind: null, orderPrice: null })
 
-  test('sweepOrphans leaves a kept IB screenshot decided over time (confirm with keep, a later reject, a confirm that keeps nothing), and every decision stays', async () => {
+  test('sweepOrphans leaves a kept IB screenshot decided over time (a one-row writeDay with keep, a later reject, one that keeps nothing), and every decision stays', async () => {
     const { runId, captureId } = await newIbCapture()
     await image(captureId)
     const [a, b, c] = [await ibPending(runId, captureId), await ibPending(runId, captureId), await ibPending(runId, captureId)] as [number, number, number]
@@ -290,7 +290,7 @@ describeIf('vision janitor (db): the one image rule over every image, records ne
     })))
     // the decisions cite the rows' own reads
     const on = <T extends { record: { decision: { readId: number } | null } }>(d: T, n: number): T => ({ ...d, record: { ...d.record, decision: { ...d.record.decision!, readId: reads[n]! } } })
-    await repos.ibPendingRepo.confirm(runId, a, ibFill(runId), on(decide(runId, a, captureId, true), 0))
+    await writeOne(repos.ibPendingRepo, runId, a, ibFill(runId), on(decide(runId, a, captureId, true), 0))
     await repos.ibPendingRepo.reject(runId, b, on(decideReject(runId, b, captureId), 1))
     await repos.ibPendingRepo.writeDay(runId, { deleteIds: [], confirm: [{ id: c, fill: ibFill(runId), record: on(decide(runId, c, captureId), 2).record }], clear: [] })
     const swept: number[] = await repos.captureImageRepo.sweepOrphans(TODAY)

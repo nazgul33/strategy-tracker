@@ -6,7 +6,7 @@ import { dropIbImageIfDone, editIbPending, listIbPending, rejectIbPending } from
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
 import { bookRow } from './ib-confirm-checked-fixture'
 import { confirmSetup, foreignPending } from './ib-pending-confirm-fixture'
-import { decide, decideReject } from './ib-review-fixture'
+import { decide, decideReject, writeOne } from './ib-review-fixture'
 import { nyNow } from './ny-now-fixture'
 
 const NOW = nyNow(A_NEXT, '10:00')
@@ -200,7 +200,7 @@ describe('a row that is not waiting', () => {
     const rejected = await t.pending()
     const confirmed = await t.pending({ shares: 3 }, false)
     await rejectIbPending(t.run, rejected, t.deps)
-    await t.f.repos.ibPendingRepo.confirm(t.runId, confirmed, { runId: t.runId, side: 'buy', shares: 3, price: 310_200n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: null, orderPrice: null }, decide(t.runId, confirmed))
+    await writeOne(t.f.repos.ibPendingRepo, t.runId, confirmed, { runId: t.runId, side: 'buy', shares: 3, price: 310_200n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: null, orderPrice: null }, decide(t.runId, confirmed))
     for (const id of [rejected, confirmed]) {
       expect(await code(editIbPending(t.run, id, GOOD, t.deps))).toBe('ib-not-pending')
       expect(await code(rejectIbPending(t.run, id, t.deps))).toBe('ib-not-pending')

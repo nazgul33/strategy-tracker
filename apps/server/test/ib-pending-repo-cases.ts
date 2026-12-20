@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import type { IbRepos, NewIbFill, NewIbPending } from '../src/domain/ib/repo-types'
-import { decide, decideReject } from './ib-review-fixture'
+import { decide, decideReject, writeOne } from './ib-review-fixture'
 
 /** What a case needs of a repository pair: runs and captures it can hold rows for (a real database refuses a row of neither). */
 export interface PendingRepoWorld {
@@ -69,7 +69,7 @@ export function ibPendingRepoCases(name: string, make: () => Promise<PendingRepo
       expect(after).toMatchObject({ ...patch, dateRead: false, dupPrice: 400_000n, orderPrice: 400_000n, status: 'pending' })
       expect(await r.update(other, id, { ...patch, shares: 99 })).toBe(false)
       expect(await r.get(run, id)).toEqual(after)
-      await r.confirm(run, toConfirm, fill(run), decide(run, toConfirm, cap))
+      await writeOne(r, run, toConfirm, fill(run), decide(run, toConfirm, cap))
       await r.reject(run, toReject, decideReject(run, toReject, cap))
       for (const decided of [toConfirm, toReject]) {
         const before = (await r.get(run, decided))!
@@ -87,45 +87,45 @@ export function ibPendingRepoCases(name: string, make: () => Promise<PendingRepo
       expect(await r.get(run, id)).toMatchObject({ side: 'sell', shares: 5, price: 462_500n, fee: null, filledOn: '2026-11-04' })
     })
 
-    test('confirm flips the row and stores the fill in one transaction, and answers null for a row that is not pending', async () => {
+    test('a one-row writeDay flips the row and stores the fill in one transaction, and answers null for a row that is not pending', async () => {
       const { r, fills, run, cap, newRun } = await begin()
       const other = await newRun()
       const [id, id2, id3] = await r.insertMany([row(run, cap), row(run, cap), row(run, cap)]) as [number, number, number]
-      const fid = await r.confirm(run, id, fill(run, { orderKind: 'main', orderPrice: 443_900n }), decide(run, id, cap))
+      const fid = await writeOne(r, run, id, fill(run, { orderKind: 'main', orderPrice: 443_900n }), decide(run, id, cap))
       expect(typeof fid).toBe('number')
       expect(await fills.get(run, fid!)).toMatchObject({ source: 'capture', shares: 3, price: 451_500n, fee: 3, orderKind: 'main', orderPrice: 443_900n })
       expect((await r.get(run, id))!.status).toBe('confirmed')
-      expect(await r.confirm(run, id, fill(run), decide(run, id, cap))).toBeNull()
+      expect(await writeOne(r, run, id, fill(run), decide(run, id, cap))).toBeNull()
       expect(await r.reject(run, id3, decideReject(run, id3, cap))).toBe(true)
-      expect(await r.confirm(run, id3, fill(run), decide(run, id3, cap))).toBeNull()
-      expect(await r.confirm(other, id2, fill(other), decide(other, id2, cap))).toBeNull()
+      expect(await writeOne(r, run, id3, fill(run), decide(run, id3, cap))).toBeNull()
+      expect(await writeOne(r, other, id2, fill(other), decide(other, id2, cap))).toBeNull()
       expect(await fills.listForRun(run)).toHaveLength(1)
       expect(await fills.listForRun(other)).toEqual([])
       expect((await r.get(run, id2))!.status).toBe('pending')
     })
 
-    test('two confirms started together on one pending row give one fill id and one null', async () => {
+    test('two one-row writeDays started together on one pending row give one fill id and one null', async () => {
       const { r, fills, run, cap } = await begin()
       const [id] = await r.insertMany([row(run, cap)]) as [number]
-      const results = await Promise.all([r.confirm(run, id, fill(run), decide(run, id, cap)), r.confirm(run, id, fill(run), decide(run, id, cap))])
+      const results = await Promise.all([writeOne(r, run, id, fill(run), decide(run, id, cap)), writeOne(r, run, id, fill(run), decide(run, id, cap))])
       expect(results.filter((x) => x === null)).toHaveLength(1)
       expect(results.filter((x) => typeof x === 'number')).toHaveLength(1)
       expect(await fills.listForRun(run)).toHaveLength(1)
     })
 
-    test('confirm rolls back when the fill cannot be stored', async () => {
+    test('a one-row writeDay rolls back when the fill cannot be stored', async () => {
       const { r, fills, run, cap } = await begin()
       const [id] = await r.insertMany([row(run, cap)]) as [number]
-      await expect(r.confirm(run, id, unstorable(run), decide(run, id, cap))).rejects.toThrow()
+      await expect(writeOne(r, run, id, unstorable(run), decide(run, id, cap))).rejects.toThrow()
       expect((await r.get(run, id))!.status).toBe('pending')
       expect(await fills.listForRun(run)).toEqual([])
     })
 
-    test('confirm throws before writing for a fill of another run', async () => {
+    test('a one-row writeDay throws before writing for a fill of another run', async () => {
       const { r, fills, run, cap, newRun } = await begin()
       const other = await newRun()
       const [id] = await r.insertMany([row(run, cap)]) as [number]
-      await expect(r.confirm(run, id, fill(other), decide(run, id, cap))).rejects.toThrow('fill.runId')
+      await expect(writeOne(r, run, id, fill(other), decide(run, id, cap))).rejects.toThrow('fill.runId')
       expect((await r.get(run, id))!.status).toBe('pending')
       expect(await fills.listForRun(run)).toEqual([])
       expect(await fills.listForRun(other)).toEqual([])
@@ -138,7 +138,7 @@ export function ibPendingRepoCases(name: string, make: () => Promise<PendingRepo
       expect(await r.reject(other, a, decideReject(other, a, cap))).toBe(false)
       expect(await r.reject(run, a, decideReject(run, a, cap))).toBe(true)
       expect(await r.reject(run, a, decideReject(run, a, cap))).toBe(false)
-      expect(await r.confirm(run, b, fill(run), decide(run, b, cap))).not.toBeNull()
+      expect(await writeOne(r, run, b, fill(run), decide(run, b, cap))).not.toBeNull()
       expect(await r.reject(run, b, decideReject(run, b, cap))).toBe(false)
       expect([(await r.get(run, a))!.status, (await r.get(run, b))!.status, (await r.get(run, c))!.status]).toEqual(['rejected', 'confirmed', 'pending'])
     })
@@ -151,7 +151,7 @@ export function ibPendingRepoCases(name: string, make: () => Promise<PendingRepo
       await r.insertMany([row(other, await newCapture(other))])
       expect(await r.countPending(run)).toBe(3)
       await r.reject(run, a, decideReject(run, a, cap))
-      await r.confirm(run, b, fill(run), decide(run, b, cap))
+      await writeOne(r, run, b, fill(run), decide(run, b, cap))
       expect(await r.countPending(run)).toBe(1)
       expect(await r.countPending(other)).toBe(1)
     })

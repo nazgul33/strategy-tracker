@@ -75,3 +75,4 @@ The question's state and guards (`keepAsk`, `asking`, `ask`, `closeAsk`, `choose
 ## Removed or legacy
 - `ib_pending_fills.detected_side`, `detected_shares`, `detected_price`, `detected_fee`, `detected_filled_on`, `detected_at` and the table `ib_vision_reviews` were dropped by migration 0055; their values live in `capture_reads` and `vision_reviews`.
 - `ibPendingRepo.confirmMany` (its decisions through `freezeDecision`) was "Confirm all"'s store; it is removed, and the press writes through `writeDay`.
+- `ibPendingRepo.confirm` (one row's flip, fill, decision and closing in one transaction) had no caller once the press wrote through `writeDay`; it is removed.

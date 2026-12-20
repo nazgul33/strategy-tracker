@@ -1,24 +1,14 @@
 import { describe, expect, test } from 'bun:test'
-import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import type { DayBar } from '../src/domain/repo-types'
 import { nyAt } from './ib-candles-fixture'
 import { makeCapture } from './wire-capture-fakes'
+import { MORNING, TODAY, buy, seedIb, sellMarket, type Harness } from './wire-ib-status-fixture'
 
-type Harness = ReturnType<typeof makeCapture>
 type Kind = 'morning' | 'resend' | 'provisional'
 
-const TODAY = '2026-11-10'
 const TOMORROW = '2026-11-11'
 // 10:00 and 17:00 New York on 2026-11-10 (winter time).
-const MORNING = () => new Date('2026-11-10T15:00:00Z')
 const EVENING = () => new Date('2026-11-10T22:00:00Z')
-
-// A run that holds 10 shares bought at $10.00 on 2026-11-03.
-async function seedIb(h: Harness, name = 'I', ticker = 'TQQQ'): Promise<number> {
-  const runId = await h.repos.ibRunRepo.create({ ...defaultIbSettings(ticker, 200_000), ticker, name, costPpm: 0, startDate: '2026-11-02' })
-  await h.repos.ibFillRepo.insert({ runId, side: 'buy', shares: 10, price: 100_000n, fee: 0, filledOn: '2026-11-03', source: 'manual', orderKind: null, orderPrice: null })
-  return runId
-}
 
 const logRow = (h: Harness, runId: number, kind: Kind, orders: object[], tradeDate: string, at?: number) =>
   h.repos.ibDayLogRepo.insert({
@@ -26,8 +16,6 @@ const logRow = (h: Harness, runId: number, kind: Kind, orders: object[], tradeDa
     ...(at === undefined ? {} : { at }),
   })
 
-const buy = { side: 'buy', type: 'loc', kind: 'main', price: '111100', shares: 3, remarks: [] }
-const sellMarket = { side: 'sell', type: 'moc', kind: 'quarter', price: null, shares: 2, remarks: [] }
 const takeProfit = { side: 'sell', type: 'limit', kind: 'take-profit', price: '110000', shares: 5, remarks: [] }
 
 const BUY_LINE = 'Buy 3 sh @ $11.11 (LOC, main row)'

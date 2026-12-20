@@ -56,18 +56,6 @@ export function getIbPendingRepo(db: DbOrTx): IbPendingRepo {
         .where(pendingWhere(runId, id))
       return res.affectedRows > 0
     },
-    async confirm(runId, id, fill, { record, closing }) {
-      if (fill.runId !== runId) throw new Error(`confirm: fill.runId ${fill.runId} differs from runId ${runId}`)
-      checkDecision(runId, record.decision)
-      return db.transaction(async (tx) => {
-        const [res] = await tx.update(s.ibPendingFills).set({ status: 'confirmed' }).where(pendingWhere(runId, id))
-        if (res.affectedRows === 0) return null
-        const [ins] = await tx.insert(s.ibFills).values(fill)
-        await writeRecord(tx, record)
-        if (closing !== undefined) await writeClosing(tx, runId, closing)
-        return ins.insertId
-      })
-    },
     async writeDay(runId, { deleteIds, confirm, clear }, closing) {
       const foreign = confirm.find((c) => c.fill.runId !== runId)
       if (foreign !== undefined) throw new Error(`writeDay: fill.runId ${foreign.fill.runId} differs from runId ${runId}`)
