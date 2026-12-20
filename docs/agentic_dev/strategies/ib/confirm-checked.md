@@ -33,7 +33,7 @@ When a day with waiting rows is also an assumed day, `replaced` lists every orde
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D7)
 
 ## The route answers the view
-`GET /api/ib/runs/:id/pending/view` reads the parts first (`openedParts`, which may open the next cycle, as the list does) and answers 200 `{ today, groups }` through `jsonBig` (prices as decimal strings); 404 `not found` for an unknown or malformed id or a run of another strategy. It takes no lock for the answer.
+`GET /api/ib/runs/:id/pending/view` reads the parts first (`openedParts`, which may open the next cycle) and answers 200 `{ today, groups }` through `jsonBig` (prices as decimal strings); 404 `not found` for an unknown or malformed id or a run of another strategy. It takes no lock for the answer.
 - Code: `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`)
 - Tests: `apps/server/test/ib-pending-view.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D18)

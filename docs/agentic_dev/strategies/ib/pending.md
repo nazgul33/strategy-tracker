@@ -1,5 +1,5 @@
 # IB: Waiting screenshot rows and confirm
-Scope: the routes of an IB run's waiting screenshot rows (list, view, edit, press, reject), what a booked row stores and the counts of waiting rows; the press that books a day of rows is in [confirm-checked.md](confirm-checked.md).
+Scope: the routes of an IB run's waiting screenshot rows (view, edit, press, reject), what a booked row stores and the counts of waiting rows; the press that books a day of rows is in [confirm-checked.md](confirm-checked.md).
 Read with: [confirm-checked.md](confirm-checked.md), [capture.md](capture.md), [vision-review.md](vision-review.md), [web-entries.md](web-entries.md), [States](states-more.md#waiting-screenshot-row).
 Main code: `apps/server/src/http/routes/ib-pending.ts`, `apps/server/src/domain/ib/pending.ts`, `apps/server/src/domain/ib/pending-list.ts`, `apps/server/src/domain/ib/booking.ts`, `apps/server/src/db/repos-ib-pending.ts`, `apps/web/src/components/ib/IbPendingReview.tsx`
 
@@ -8,7 +8,6 @@ How rows arrive, their labels and their marks: [capture.md](capture.md). What a 
 ## The routes under `/api/ib/runs/:id/pending`
 | Route | Answer |
 | --- | --- |
-| `GET /api/ib/runs/:id/pending` | 200, the waiting rows by day, then id ([the waiting rows](#the-waiting-rows-the-view-and-the-press-read)) |
 | `GET /api/ib/runs/:id/pending/view` | 200 `{ today, groups }`, the view the Pending tab presses, one group per day with waiting rows or an assumed day; takes no lock ([the view](confirm-checked.md#a-group-is-one-day-both-sides)) |
 | `PUT /:pid` | 204, the row edited ([edit](#editing-a-waiting-row)) |
 | `POST /confirm-checked` | 200 `{ days, ask, resent, delivered }`, the press ([the route](confirm-checked.md#the-route-and-the-resend)) |
@@ -31,7 +30,7 @@ Every route answers 404 `{ error: 'not found' }` for an unknown run, a run of an
 The tags are part of the group's version (`groupVersion`). A stored close or candle that changes a row's matched order or its outcome makes a press from the page read before it stale, as a changed label does. A press made from a page loaded before the tags were deployed is refused once as stale; the owner reads the view again.
 
 `imageKept`: the row's capture has an image whose `keep` flag is raised, read with the images by `captureImageRepo.keptIds` in `listIbPendingPlaced`. A decision on such a row records as before, and the screenshot stays kept whatever `keepImage` says.
-- Code: `apps/server/src/domain/ib/pending-list.ts` (`listIbPendingDays`, `listIbPendingPlaced`, `inEndedCycleOf`, `IbPendingView`), `apps/server/src/domain/ib/pending-view.ts` (`leftItem`), `apps/server/src/domain/pending-view.ts` (`ViewTag`, `groupVersion`), `apps/server/src/domain/ib/pending-grown.ts` (`grownHints`), `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`), `apps/server/src/domain/ib/read-open.ts` (`openedParts`), `apps/server/src/db/repos-vision.ts` (`keptIds`)
+- Code: `apps/server/src/domain/ib/pending-list.ts` (`listIbPendingPlaced`, `inEndedCycleOf`, `IbPendingView`), `apps/server/src/domain/ib/pending-view.ts` (`leftItem`), `apps/server/src/domain/pending-view.ts` (`ViewTag`, `groupVersion`), `apps/server/src/domain/ib/pending-grown.ts` (`grownHints`), `apps/server/src/http/routes/ib-pending.ts` (`ibPendingRouter`), `apps/server/src/domain/ib/read-open.ts` (`openedParts`), `apps/server/src/db/repos-vision.ts` (`keptIds`)
 - Tests: `apps/server/test/ib-pending-grown.test.ts`, `apps/server/test/ib-pending-view-tags.test.ts`
 - Tests: `apps/server/test/ib-pending.test.ts`, `apps/server/test/ib-assumption-once.test.ts`, `apps/server/test/ib-pending-list-open.test.ts`, `apps/server/test/ib-pending-settled-by-hand.test.ts`, `apps/server/test/http-ib-pending.test.ts`
 
@@ -88,3 +87,4 @@ The rows are shown on the run's Pending tab in [the pending review](../../shared
 
 ## Removed or legacy
 - `POST /api/ib/runs/:id/pending/:pid/confirm` (`confirmIbPending`, `parseSeen`, `IbSeen`, body `{ seen, keepImage, acceptCycleEnd, acceptEarlyLoss }`, 409 `ib-pending-changed`) and the list's `settledByHand` are gone: the press books a row ([confirm-checked.md](confirm-checked.md#a-screenshot-day-is-one-write)); that address answers 404. The web client's `confirmPending` and the catalog key `ibErr.ib-pending-changed` went with them.
+- `GET /api/ib/runs/:id/pending` (`listIbPending`, `listIbPendingDays`, and the `dates` of `listIbPendingPlaced`) is gone (owner decision 5 of `docs/superpowers/specs/2026-12-19-leftovers-cleanup-design.md`). The view's `ib-order` and `saved-kind` tags carry what the tab read it for, and that address answers 404. The web client's `listPending` went with it ([web-pending.md](web-pending.md#removed-or-legacy)).

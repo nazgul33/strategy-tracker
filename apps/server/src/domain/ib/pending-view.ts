@@ -102,7 +102,7 @@ export async function ibViewGroups(run: IbRunRow, deps: IbPendingDeps, parts: Ib
 export async function ibViewRead(
   run: IbRunRow, deps: IbPendingDeps, parts: IbParts, days?: readonly string[],
 ): Promise<{ groups: ViewGroup[]; placed: Awaited<ReturnType<typeof listIbPendingPlaced>> }> {
-  const rows = await listIbPendingPlaced(run, deps, undefined, parts)
+  const rows = await listIbPendingPlaced(run, deps, parts)
   const undated = undatedDayOf(rows.map(({ view: v }) => ({ captureId: v.captureId, dated: v.dateRead, day: v.filledOn })))
   const byDay = new Map<ISODate, Placed[]>()
   for (const { view, market } of rows) {

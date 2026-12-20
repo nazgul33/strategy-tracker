@@ -70,7 +70,7 @@ async function firstTwoDays(k: IbKit): Promise<Ledger> {
   const events = await upload(k, [readFill(first!, P(1), '40.00')], 'ibcp-day-1')
   c.ok(events.length === 1 && JSON.stringify(events) === outcomeOf(k, { waiting: 0, dropped: 1, possibleDuplicates: 0, labels: NO_LABELS }),
     `a screenshot of day 1, booked by "Filled as assumed" -> every fill dropped, nothing waits: ${JSON.stringify(events)}`)
-  c.ok((await pendingOf(k)).length === 0 && (await fillsOf(k)).length === 1, 'the pending list is empty and no fill was added')
+  c.ok((await pendingOf(k)).length === 0 && (await fillsOf(k)).length === 1, 'no row waits in the view and no fill was added')
   await followsRows(k, 'after the dropped screenshot', 0)
   await evening(k, P(2))
   return ledger
@@ -108,7 +108,7 @@ async function fiveRows(k: IbKit, ledger: Ledger): Promise<void> {
   const [rMain, rAverage, rLadder, rOther, rNone] = [rowOf(main.price), rowOf(average.price), rowOf(ladder.price), rowOf(usd('31.07').toString()), rowOf(null, noOrdersDay)]
   const capture = rows[0]?.captureId as number
   c.ok(rows.length === 5 && rows.every((r) => r.captureId === capture && r.dupPrice === null && r.hasImage === true && r.dateRead === true && r.disabled !== 'after-today'),
-    `GET /pending lists 5 rows of one screenshot, none marked as a duplicate: ${JSON.stringify(rows.map((r) => [r.id, r.label]))}`)
+    `GET /pending/view shows 5 rows of one screenshot, none marked as a duplicate: ${JSON.stringify(rows.map((r) => [r.id, r.label]))}`)
   c.ok(rMain.label === 'as-expected' && rMain.order.kind === 'main' && rMain.order.outcome === 'filled' && rAverage.label === 'as-expected' && rAverage.order.kind === 'average' && rAverage.order.outcome === 'filled',
     'the fills of the main row and the average row are as expected, each naming its order')
   c.ok(rLadder.label === 'differs' && rLadder.order.kind === 'ladder' && rLadder.order.outcome === 'not-filled' && rOther.label === 'not-expected' && rOther.order === null

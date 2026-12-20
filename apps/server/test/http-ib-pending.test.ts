@@ -15,32 +15,14 @@ async function withRun() {
 }
 
 describe('GET /api/ib/runs/:id/pending', () => {
-  test('waiting rows only, ascending day then id, in the exact wire shape', async () => {
+  test('is gone: the address answers 404 while a row waits, and the view still answers', async () => {
     const s = await withRun()
     await s.sent('2026-12-07', DAY_ORDERS)
-    await s.close('2026-12-07', 310_200n, 318_000n)
-    const late = await s.pending({ filledOn: '2026-12-10', dupPrice: 310_300n, captureId: 9 }, false)
-    const first = await s.pending({ orderPrice: 314_000n, fee: 32 })
-    const rejected = await s.pending({ filledOn: '2026-12-01', captureId: 8 }, false)
-    await s.req('POST', `${s.base}/${rejected}/reject`)
-    const res = await s.req('GET', s.base)
-    expect(res.status).toBe(200)
-    expect(res.body.map((r: { id: number }) => r.id)).toEqual([first, late])
-    expect(Object.keys(res.body[0]).sort()).toEqual([
-      'bookKind', 'captureId', 'createdAt', 'cycleClosed', 'dateAfterToday', 'dateRead', 'dupPrice', 'edited', 'fee', 'filledOn', 'grownFrom', 'hasImage', 'id', 'imageKept', 'label', 'order', 'orderKind', 'orderPrice', 'price', 'shares', 'side',
-    ])
-    expect(res.body[0]).toEqual({
-      id: first, captureId: 7, side: 'buy', shares: 12, price: '310200', fee: 32, filledOn: '2026-12-07', dateRead: true, dateAfterToday: false,
-      dupPrice: null, orderPrice: '314000', hasImage: true, imageKept: false, createdAt: expect.any(String), label: 'as-expected', edited: false, cycleClosed: false,
-      orderKind: null, bookKind: 'main', grownFrom: null,
-      order: { side: 'buy', type: 'loc', kind: 'main', price: '314000', shares: 12, outcome: 'filled', fillPrice: '310200' },
-    })
-    expect(res.body[1]).toMatchObject({ id: late, dateAfterToday: true, hasImage: false, imageKept: false, dupPrice: '310300', fee: null, label: 'no-orders', order: null })
-  })
-
-  test('an empty run answers an empty list', async () => {
-    const s = await withRun()
-    expect(await s.req('GET', s.base)).toEqual({ status: 200, body: [] })
+    await s.pending({ orderPrice: 314_000n })
+    expect((await s.app.request(s.base, { headers: s.auth })).status).toBe(404)
+    const view = await s.req('GET', `${s.base}/view`)
+    expect(view.status).toBe(200)
+    expect(shownRows(view.body.groups)).toHaveLength(1)
   })
 })
 

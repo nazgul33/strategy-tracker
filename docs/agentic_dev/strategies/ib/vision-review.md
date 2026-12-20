@@ -6,13 +6,13 @@ Main code: `apps/server/src/domain/ib/pending-review.ts`, `apps/server/src/domai
 The Vision review page and its entry are shared with mean reversion: see [vision-review.md](../../shared/vision-review.md#one-page-given-a-strategys-source). This file holds IB's own rules and IB's use of the page.
 
 ## A waiting row remembers what was read
-What the model read for a waiting row is its `capture_reads` row (`pending_strategy` `ib`, `pending_id` the row's; [what the intake writes](../../shared/vision-records.md#what-the-intake-writes)), never changed by an edit: side, shares, price, fee and, for a fill with no date read, a null date (`date_read` on the row says the date was not on the screenshot; the row's own `filled_on` is then the day the intake gave it). A row from before reads were recorded has no read. The row itself keeps no copy of the read. The list of waiting rows does not return the values read.
+What the model read for a waiting row is its `capture_reads` row (`pending_strategy` `ib`, `pending_id` the row's; [what the intake writes](../../shared/vision-records.md#what-the-intake-writes)), never changed by an edit: side, shares, price, fee and, for a fill with no date read, a null date (`date_read` on the row says the date was not on the screenshot; the row's own `filled_on` is then the day the intake gave it). A row from before reads were recorded has no read. The row itself keeps no copy of the read. The view of the waiting rows does not return the values read.
 - Code: `apps/server/src/db/repos-ib-pending.ts` (`insertMany`), `apps/server/src/db/schema-ib.ts` (`ibPendingFills`)
 - Tests: `apps/server/test/db-ib-pending.test.ts`, `apps/server/test/ib-capture-reads.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-ib-vision-review-design.md` ("How it works"), `docs/superpowers/specs/2026-12-13-shared-vision-review-design.md` (1)
 
 ## An edited row
-A row is *edited* (`isIbEdited`; the list's `edited`) when it has a read and its side, shares, price, date or fee differs from what was read, by [the one rule](../../shared/vision-records.md#the-one-edited-rule) with the fee flag "the row's fee differs from the read's":
+A row is *edited* (`isIbEdited`; the view's `edited` tag) when it has a read and its side, shares, price, date or fee differs from what was read, by [the one rule](../../shared/vision-records.md#the-one-edited-rule) with the fee flag "the row's fee differs from the read's":
 - a row with no read is never edited;
 - a row that arrived without a date (the read's date null) does not count its date, so a booking that keeps the day the intake gave it is not an edit (and neither is a date typed over it);
 - a fee that was read and is cleared, or was not read and is typed, is an edit (both empty is no difference).
