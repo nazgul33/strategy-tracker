@@ -75,6 +75,8 @@ describe('the MR Pending page and the run page tab on the two-sided view', () =>
     expect(ids(/^mrReviewRun-/)).toEqual(['mrReviewRun-12', 'mrReviewRun-14']);
     expect(text('mrReviewRunTitle-12')).toBe('MR run #12 · SOXL');
     expect(text('mrReviewRunCount-12')).toBe('2 groups waiting');
+    expect(text('mrPendingHeld-12')).toBe('2/5 buckets held · 20 sh');
+    expect(byId('mrPendingHeld-14')).toBeNull();
     expect(byId('mrReviewRun-12')!.querySelector('a[href="#/mr/12"]')!.textContent).toBe('Semis');
     expect(text('mrReviewRunTitle-14')).toBe('MR run #14 · TQQQ');
     expect(text(`mrReviewGroupHead-14-${BUYS}`)).toBe('Buy TQQQ · Tue 2026-12-08');
@@ -88,7 +90,7 @@ describe('the MR Pending page and the run page tab on the two-sided view', () =>
     root = createRoot(container);
     await openTab();
     expect([pageView.gets, tabView.gets]).toEqual([1, 1]);
-    expect(runsList.gets).toBe(1);
+    expect(runsList.gets).toBe(0);
     expect(ids(/^mrReviewRun-/)).toEqual([]);
     expect(ids(/^mrReviewGroup-/)).toEqual([`mrReviewGroup-12-${BUYS}`, `mrReviewGroup-12-${SELLS}`]);
     // A run's tab leaves the ticker out of its group heads: the page is the run's.
@@ -192,8 +194,8 @@ describe('the MR Pending page and the run page tab on the two-sided view', () =>
     await act(async () => void window.dispatchEvent(new Event('focus')));
     await h.flush();
     expect(pageView.gets).toBe(2);
-    // The runs' costs are for the edit dialog alone: they are read once, with the page, not with every read of the view.
-    expect(runsList.gets).toBe(1);
+    // The view carries each run's cost: the runs are never read.
+    expect(runsList.gets).toBe(0);
     expect(ids(/^mrReviewRun-/)).toEqual(['mrReviewRun-12']);
     expect(box(BUYS, 'C7').checked).toBe(false);
     expect(picker('L41').value).toBe('4');

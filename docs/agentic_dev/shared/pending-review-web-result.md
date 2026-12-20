@@ -6,9 +6,9 @@ Main code: `apps/web/src/components/pending/ConfirmCheckedResult.tsx`, `apps/web
 The spec (D numbers and decision 18 below) is `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`. Every file named here by its bare name is in `apps/web/src/components/pending/`. The catalog keys named `alert.*` and `result.*` are under `pendingView.` ([the catalog keys](pending-review-web.md#catalog-keys)).
 
 ## The result
-`ConfirmCheckedResult` (`role="status"`, above the toolbar until the next press) lists per run each day as "Done", "Refused", "Changed: read again" or "Not run", with the counts that are not 0 (booked, deleted, cleared, applied, "day settled"). A refused day adds the reason of the line it failed on, or, when no line is named, the day's own `error` code in `adapter.errorText`'s words. A run whose request failed shows its words instead of days. On a page with run heads each entry names its run. `dayText` builds a day's words; the popup says the same ones.
-- Code: `apps/web/src/components/pending/ConfirmCheckedResult.tsx` (`ConfirmCheckedResult`), `apps/web/src/components/pending/pendingResultText.ts` (`dayText`, `DAY_STATUS`)
-- Tests: `apps/web/src/components/pending/PendingReview.test.tsx`
+`ConfirmCheckedResult` (`role="status"`, above the toolbar until the next press) lists per run each day as "Done", "Refused", "Changed: read again" or "Not run", with the counts that are not 0 (booked, deleted, cleared, applied, "day settled"). A refused day adds the reason of the line it failed on, or, when no line is named, the day's own `error` code in `adapter.errorText`'s words. A run whose request failed shows its words instead of days. A second press of the same confirm step whose request fails keeps the run's days and adds the failure under them (`mergeAnswers`; `RunAnswer.failure`); the popup lists the run's days that are not done, then the failure. "Dismiss" (`confirmCheckedDismiss`, the key `dismiss`; off while a press runs) forgets the result (`clear` in `useConfirmChecked`); the line alerts of refused boxes stay. On a page with run heads each entry names its run. `dayText` builds a day's words; the popup says the same ones. A refused day's reason may have several lines (IB's blocked cycle end lists its days through `cycleEndBlockedLines`): the result and the popup keep the line breaks.
+- Code: `apps/web/src/components/pending/ConfirmCheckedResult.tsx` (`ConfirmCheckedResult`), `apps/web/src/components/pending/pendingPress.ts` (`mergeAnswers`, `RunAnswer`), `apps/web/src/components/pending/useConfirmChecked.ts` (`useConfirmChecked`), `apps/web/src/components/pending/pendingResultText.ts` (`dayText`, `DAY_STATUS`), `apps/web/src/components/ib/cycleEndText.ts` (`cycleEndBlockedLines`)
+- Tests: `apps/web/src/components/pending/PendingReview.test.tsx`, `apps/web/src/components/pending/PendingReviewResult.test.tsx`, `apps/web/src/components/pending/pendingPress.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D21, D29)
 
 ## A press that did not write everything opens a popup
@@ -18,7 +18,7 @@ When a press is over (after its last re-read and question: an IB ask is asked fi
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (decision 18)
 
 ## What the popup lists
-Per run, under the run's name on a page with run heads: the failed request's words, or each day that is not done in the result's words (`dayText`), with one line under it (`dayWhy`):
+Per run, under the run's name on a page with run heads: each day that is not done in the result's words (`dayText`), with one line under it (`dayWhy`), then the failed request's words when there are any:
 - a refused day: `alert.line` ("Failed on: {line}"), the line named as `pendingView.held` names it (`heldByName`), when that line's alert showed under it as the press ended; nothing for a day that names no line;
 - a stale day: `alert.stale` ("The page was out of date and has been read again.");
 - a day not run: `alert.notRun` ("An earlier day of this run stopped."). On the day of the run's question it says how the question ended instead: `alert.askFailed` with the failure's words when the adapter's question failed; `alert.stale` when the asking day read differently (after the re-read, so nothing was asked, or by the time the owner accepted, so nothing was sent); nothing when nothing says how it ended.
@@ -40,17 +40,13 @@ A question the owner cancels (an IB cycle end, early loss or rebook later) is hi
 - Tests: `apps/web/src/components/pending/PendingReviewAlert.test.tsx`, `apps/web/src/components/vr/VrReview.test.tsx`, `apps/web/src/components/forms/MrReviewPages.test.tsx`, `apps/web/src/components/ib/IbReviewRead.test.tsx`
 
 ## The popup as a dialog
-It is `Modal` as [an alert](web-shell.md#dialogs): `role="alertdialog"`, named by its title (`alert.title`, "Not everything was written"), described by its list, with no close mark and no close on the backdrop. It has one button, "OK" (`alert.ok`), where focus starts; OK and Escape close it, and focus goes to "Confirm checked" (the footer's `confirmRef`). A long list scrolls inside the popup, so OK stays in view; the panel is the dialog's narrow one, which fits a phone.
+It is `Modal` as [an alert](web-shell.md#dialogs): `role="alertdialog"`, named by its title (`alert.title`, "Not everything was written"), described by its list, with no close mark and no close on the backdrop. It has one button, "OK" (`alert.ok`), where focus starts; OK and Escape close it, and, when it closes, focus returns to "Confirm checked" (the footer's `confirmRef`); when that button is disabled or gone, to the result box (`tabIndex` -1). After Dismiss focus goes to "Confirm checked", else to the view's root. A long list scrolls inside the popup, so OK stays in view; the panel is the dialog's narrow one, which fits a phone.
 - Code: `apps/web/src/components/pending/ConfirmCheckedAlert.tsx` (`ConfirmCheckedAlert`), `apps/web/src/components/pending/PendingReviewFooter.tsx` (`confirmRef`), `apps/web/src/components/Modal.tsx` (`Modal`)
 - Tests: `apps/web/src/components/pending/PendingReviewAlert.test.tsx`, `apps/web/src/components/ModalAlert.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (decision 18)
 
 ## Test ids
-- The result: `confirmCheckedResult`, `confirmCheckedDay-<runId>-<day>` (with `data-status`), `confirmCheckedRunError-<runId>`.
+- The result: `confirmCheckedResult`, `confirmCheckedDismiss`, `confirmCheckedDay-<runId>-<day>` (with `data-status`), `confirmCheckedRunError-<runId>`.
 - The popup: `confirmCheckedAlert`, `confirmCheckedAlertRun-<runId>`, `confirmCheckedAlertRunName-`, `confirmCheckedAlertRunError-` (all `<runId>`), `confirmCheckedAlertDay-<runId>-<day>` (with `data-status`), `confirmCheckedAlertWhy-<runId>-<day>`, `confirmCheckedAlertDone`, `confirmCheckedAlertOk`.
 - In tests, a click helper answers an open popup with OK before it clicks anything behind it, as the owner has to (`pressAlertOkOver`).
 - Code: `apps/web/src/components/pending/ConfirmCheckedAlert.tsx` (`ConfirmCheckedAlert`), `apps/web/src/components/pending/ConfirmCheckedResult.tsx` (`ConfirmCheckedResult`), `apps/web/src/testing/dom.ts` (`pressAlertOkOver`)
-
-## Known limits
-- The result stays above the toolbar until the next press; it has no dismiss: [the followups file](../../superpowers/followups/2026-12-14-confirm-checked-followups.md).
-- When "Confirm checked" is disabled or gone as the popup closes, focus falls to `<body>`: [the followups file](../../superpowers/followups/2026-12-14-confirm-checked-followups.md).

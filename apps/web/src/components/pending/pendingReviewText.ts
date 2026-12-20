@@ -63,6 +63,7 @@ export function boxLabel(t: Translate, s: ViewSideWire, place: Place, g: ViewGro
 
 /** Why no button ticks a box (D13). An undated row says the day it was put on when its screenshot gave one. */
 export function handOnlyText(t: Translate, why: HandOnlyWire, s?: ViewSideWire): string {
+  if (why === 'crossed' && s !== undefined && isCorrectionKey(s.key)) return t('pendingView.why.crossedCorrection');
   if (why !== 'undated') return t(`pendingView.why.${camel(why)}`);
   const put = s === undefined ? undefined : tagOf(s, 'undated');
   return put === undefined || !put.placed ? t('pendingView.why.undatedAlone') : t('pendingView.why.undated', { day: put.day, n: put.shot });

@@ -1,12 +1,13 @@
-import type { ISODate } from '@st/core'
+import type { ISODate, RunState } from '@st/core'
 import type { BookingDeps } from './booking'
 import type { CorrectionRow } from './correction-types'
 import {
   correctionItem, correctionPlace, fillItem, isUndatedRow, markNotLast, newestOfBuckets, rowItem, type ImageFlags, type Placed,
 } from './mr-pending-view-items'
+import { heldShares } from './mr-split'
 import { loadStateOrNull, pendingPicks } from './pending-picks'
 import {
-  groupKey, groupVersion, linesOf, shotOrdinals, undatedDayOf, type MrViewAnswer, type ViewGroup, type ViewItem,
+  groupKey, groupVersion, linesOf, shotOrdinals, undatedDayOf, type MrViewAnswer, type MrViewRun, type ViewGroup, type ViewItem,
 } from './pending-view'
 import type { FillRow, PendingRow, RunRow } from './repo-types'
 
@@ -16,8 +17,8 @@ export interface MrViewDeps extends BookingDeps {
   repos: BookingDeps['repos'] & { captureImageRepo: { existingIds(ids: number[]): Promise<Set<number>>; keptIds(ids: number[]): Promise<Set<number>> } }
 }
 
-/** The page's one read of every waiting row and open correction; each run keeps its own. */
-export interface MrPageRead { pendings: readonly PendingRow[]; opens: readonly CorrectionRow[] }
+/** The page's one read of every waiting row and open correction; each run keeps its own. `state`: the run's state when the page read it (null: unreadable); absent, the function reads it when it needs it. */
+export interface MrPageRead { pendings: readonly PendingRow[]; opens: readonly CorrectionRow[]; state?: RunState | null }
 
 type Side = 'buy' | 'sell'
 
@@ -38,7 +39,7 @@ export async function mrRunGroups(run: RunRow, deps: MrViewDeps, days?: readonly
   const captureIds = [...new Set([...rows.map((r) => r.captureId), ...corrections.map((c) => c.captureId)].filter((id): id is number => id !== null))]
   const [reads, withImage, kept, state] = await Promise.all([
     repos.captureReadRepo.forPending('mr', rows.map((r) => r.id)), repos.captureImageRepo.existingIds(captureIds), repos.captureImageRepo.keptIds(captureIds),
-    rows.length === 0 ? Promise.resolve(null) : loadStateOrNull(repos, run.id),
+    read?.state !== undefined ? Promise.resolve(read.state) : rows.length === 0 ? Promise.resolve(null) : loadStateOrNull(repos, run.id),
   ])
   const flagsOf = (captureId: number | null): ImageFlags => ({ hasImage: captureId !== null && withImage.has(captureId), imageKept: captureId !== null && kept.has(captureId) })
   const fillOf = new Map(fills.map((f) => [f.id, f]))
@@ -98,7 +99,9 @@ export async function mrRunGroups(run: RunRow, deps: MrViewDeps, days?: readonly
     const fillKeyOf = new Map(cors.map(({ c }) => [`C${c.id}`, `R${c.fillId}`]))
     for (const line of lines) {
       if (line.left === null || line.right !== null || line.left.disabled !== null || !line.left.key.startsWith('C')) continue
-      if (taken.has(fillKeyOf.get(line.left.key) ?? '')) line.left.disabled = 'correction-unpaired'
+      if (!taken.has(fillKeyOf.get(line.left.key) ?? '')) continue
+      line.left.disabled = 'correction-unpaired'
+      line.left.handOnly = null
     }
     const shots = [...ordinals].map(([captureId, ordinal]) => ({ ordinal, captureId, rows: shotIds.filter((id) => id === captureId).length }))
     const body: Omit<ViewGroup, 'version'> = { key, runId: run.id, day, side, shots, lines, why, beforeCycle: false, assumed: null, replaced: [], unmatched: [] }
@@ -111,11 +114,16 @@ export async function mrRunGroups(run: RunRow, deps: MrViewDeps, days?: readonly
 export async function mrPendingView(deps: MrViewDeps, runId?: number): Promise<MrViewAnswer> {
   const [pendings, opens] = await Promise.all([deps.repos.pendingRepo.listPending(), deps.repos.correctionRepo.listOpen()])
   const ids = [...new Set([...pendings.map((p) => p.runId), ...opens.map((c) => c.runId)])].filter((id) => runId === undefined || id === runId).sort((a, b) => a - b)
-  const runs: MrViewAnswer['runs'] = []
+  const runs: MrViewRun[] = []
   for (const id of ids) {
     const run = await deps.repos.runRepo.get(id)
     if (run === null) continue
-    runs.push({ runId: run.id, name: run.name, ticker: run.ticker, status: run.status, groups: await mrRunGroups(run, deps, undefined, { pendings, opens }) })
+    const state = await loadStateOrNull(deps.repos, run.id)
+    runs.push({
+      runId: run.id, name: run.name, ticker: run.ticker, status: run.status, costPpm: run.costPpm,
+      held: state === null ? null : { buckets: state.buckets.filter((b) => b.state !== 'empty').length, total: state.buckets.length, shares: heldShares(state) },
+      groups: await mrRunGroups(run, deps, undefined, { pendings, opens, state }),
+    })
   }
   return { today: deps.today, runs }
 }

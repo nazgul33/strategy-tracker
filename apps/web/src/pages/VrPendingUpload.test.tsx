@@ -1,23 +1,19 @@
 // react-dom/client must stay a dynamic import: it has to load *after*
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
 import { elementByTestId } from '../testing/dom';
-import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { imageFile, pickFiles, stubUploads } from '../testing/upload';
 import type { UploadAnswer } from '../testing/upload';
 import { VR_PENDING } from '../testing/vr';
 import { dayResult } from '../testing/pendingReviewPage';
-import { list, press5, resetVrPendingRoutes, run5, run6, view5, view6, vrPendingRoutes, vrViewOf } from '../testing/vrPending';
+import { list, press5, run5, run6, view5, view6, vrViewOf } from '../testing/vrPending';
+import { vrPendingPage } from '../testing/vrPendingPage';
 
 GlobalRegistrator.register();
 
-const React = await import('react');
-const { createRoot } = await import('react-dom/client');
-const { act } = await import('react');
-const { VrPendingPage } = await import('./VrPending');
-
-const d = React.createElement;
+const page = await vrPendingPage();
+const { act, flush, render, section, sectionIds, settle } = page;
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -29,47 +25,8 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
-
-/** Lets a press of the view, its re-read and what follows them run to the end. */
-async function settle() {
-  for (let i = 0; i < 5; i += 1) {
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-  }
-}
-
 describe('VrPendingPage', () => {
-  let container: HTMLDivElement;
-  let root: ReturnType<typeof createRoot>;
-
-  const render = async () => {
-    await act(async () => root.render(d(VrPendingPage)));
-    await flush();
-  };
-  const section = (id: number) => container.querySelector(`section[data-testid="vrPendingRun-${id}"]`);
-  const sectionIds = () => [...container.querySelectorAll('section[data-testid^="vrPendingRun-"]')].map((s) => s.getAttribute('data-testid'));
-
-  beforeEach(() => {
-    resetVrPendingRoutes();
-    installFetchStub(vrPendingRoutes);
-    container = document.createElement('div');
-    document.body.appendChild(container);
-    root = createRoot(container);
-  });
-
-  afterEach(() => {
-    act(() => root.unmount());
-    container.remove();
-    restoreFetch();
-  });
+  page.hooks();
 
   describe('upload button', () => {
     const WAITING: UploadAnswer = {
@@ -100,7 +57,7 @@ describe('VrPendingPage', () => {
 
       await upload();
       expect(sent).toEqual([{ name: 'vr-1.png', runId: null, strategy: 'vr' }]);
-      expect(container.querySelector('[data-upload-result] a')?.getAttribute('href')).toBe('#/vr/6?tab=pending');
+      expect(page.container.querySelector('[data-upload-result] a')?.getAttribute('href')).toBe('#/vr/6?tab=pending');
 
       list.body = [{ ...run5, pendingCount: 0 }, { ...run6, pendingCount: 2 }];
       await click('uploadGoToPending');
@@ -128,7 +85,7 @@ describe('VrPendingPage', () => {
       };
       // A close button (not Go to pending) shows when the answers leave nothing to look at on the page.
       const DUPLICATE_5: UploadAnswer = { json: { events: [{ type: 'vr-outcome', runId: 5, ticker: 'TQQQ', outcome: 'duplicate' }] } };
-      const rowCount = () => container.querySelectorAll('[data-testid^="vrReviewLine-"]').length;
+      const rowCount = () => page.container.querySelectorAll('[data-testid^="vrReviewLine-"]').length;
 
       beforeEach(() => {
         list.body = [run5, run6];

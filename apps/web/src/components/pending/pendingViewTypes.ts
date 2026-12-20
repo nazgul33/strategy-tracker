@@ -6,7 +6,7 @@ import type { LineKind } from '@st/core/pending-pairing';
 export type { LineKind };
 export type SideWire = 'buy' | 'sell';
 export type DisabledWire = 'same' | 'after-today' | 'cycle-closed' | 'missing' | 'ticker-mismatch' | 'correction-stale' | 'correction-unpaired' | 'run-closed' | 'not-last' | 'no-fill-price';
-export type HandOnlyWire = 'marked' | 'undated' | 'not-judged' | 'crossed' | 'assumed-day-fill' | 'from-screenshot';
+export type HandOnlyWire = 'marked' | 'undated' | 'not-judged' | 'crossed' | 'assumed-day-fill' | 'from-screenshot' | 'linked-elsewhere';
 
 export type ViewTagWire =
   | { t: 'ib-label'; label: string; planShares: number | null }
@@ -15,7 +15,7 @@ export type ViewTagWire =
   | { t: 'matches-order' }
   | { t: 'merge-hint' }
   | { t: 'needs-bucket' }
-  | { t: 'mark'; price: string; kind: string | null; on: string | null; shares: number | null; /** The group's right side holds the fill the mark cites: the mark is a note, not a hand-only reason. */ explained?: true }
+  | { t: 'mark'; price: string; kind: string | null; on: string | null; shares: number | null; /** The cited entry's order price (VR); left out when it has none. */ orderPrice?: string; /** The group's right side holds the fill the mark cites: the mark is a note, not a hand-only reason. */ explained?: true }
   | { t: 'edited' }
   | { t: 'undated'; day: string; /** 0 for a row with no screenshot. */ shot: number; placed: boolean }
   | { t: 'assumed'; outcome: 'filled' | 'not-filled' | 'uncertain' | 'not-placed'; type: 'loc' | 'moc' | 'limit'; kind: string; closeSays: 'at-close' | 'close-le-limit' | 'high-lt-limit' | null };
@@ -102,7 +102,10 @@ export interface ViewGroupWire {
 /** `GET /api/vr/runs/:id/pending/view`, `GET /api/ib/runs/:id/pending/view`. */
 export interface ViewAnswerWire { today: string; groups: ViewGroupWire[] }
 /** `GET /api/pending/view`. */
-export interface MrViewAnswerWire { today: string; runs: { runId: number; name: string; ticker: string; status: string; groups: ViewGroupWire[] }[] }
+export interface MrViewAnswerWire {
+  today: string;
+  runs: { runId: number; name: string; ticker: string; status: string; costPpm: number; held: { buckets: number; total: number; shares: number } | null; groups: ViewGroupWire[] }[];
+}
 
 export interface TakeTickWire { key: string; bucketIdx?: number | null; bucketIntent?: 'start' | 'add' | null }
 export interface PressGroupWire {
@@ -118,7 +121,7 @@ export interface PressGroupWire {
 export interface PressAcceptWire { day: string; acceptCycleEnd?: string; acceptEarlyLoss?: boolean; rebookLater?: boolean }
 export interface PressBodyWire { groups: PressGroupWire[]; accept?: PressAcceptWire | null }
 
-export interface RefusedKeyWire { key: string; error: string; by?: string; on?: string; closedOn?: string; endsOn?: string }
+export interface RefusedKeyWire { key: string; error: string; by?: string; on?: string; closedOn?: string; endsOn?: string; days?: { date: string; why: string; flag?: string }[] }
 export type DayStatusWire = 'done' | 'refused' | 'stale' | 'not-run';
 export interface DayResultWire {
   day: string;

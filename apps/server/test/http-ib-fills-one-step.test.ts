@@ -74,7 +74,7 @@ describe('the one-step sell-out on every path that books a fill', () => {
     const res = await s.post({ [A_NEXT]: { take: [`L${sell}`] } }, { day: A_NEXT, acceptCycleEnd: true })
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({
-      ask: null, days: [{ day: A_NEXT, status: 'refused', error: 'ib-cycle-end-blocked', refused: [{ key: `L${sell}`, error: 'ib-cycle-end-blocked' }] }],
+      ask: null, days: [{ day: A_NEXT, status: 'refused', error: 'ib-cycle-end-blocked', refused: [{ key: `L${sell}`, error: 'ib-cycle-end-blocked', days: [{ date: FRI, why: 'rows-waiting' }] }] }],
     })
     expect(s.stored()).toEqual(before)
     expect((await s.f.repos.ibPendingRepo.get(s.runId, sell))!.status).toBe('pending')

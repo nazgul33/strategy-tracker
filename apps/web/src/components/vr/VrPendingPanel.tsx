@@ -1,6 +1,7 @@
 // The VR waiting rows on the pending review (spec D28, D30, D31): each run's rows against its booked fills, ticked and booked by "Confirm
 // checked", with Edit and Reject on every row; under the view, each run's collapsible Rejected and Set aside lists. `VrPendingReview` is the
 // view of one run or of several (the VR Pending page); `VrPendingPanel` is the Pending tab of a run, which reads its own view.
+// A first read of a run's view that fails keeps the lists: the run's block says so with Retry over them.
 // A reject asks first whether to keep the screenshot (`useKeepAsk`). A re-read of the view, whatever started it, rests every box and button,
 // and a press of "Confirm checked" rests the lists too until it is over.
 import { useState, type ReactNode } from 'react';
@@ -29,6 +30,8 @@ export interface VrPendingReviewRun {
   /** A closed run's lists offer no way back to waiting; its boxes are greyed by the server. */
   closed: boolean;
   groups: ViewGroupWire[];
+  /** What the read of this run's view threw: the run has no groups, and its block says so with Retry over its lists. */
+  viewError?: unknown;
   /** A page of several runs: what it says of the run in the run's head of the view. Absent on a run's own tab. */
   head?: ReactNode;
   /** With `head`: the run's name over its lists. */
@@ -37,7 +40,6 @@ export interface VrPendingReviewRun {
 
 export interface VrPendingReviewProps {
   runs: VrPendingReviewRun[];
-  today: string;
   /** What the last read of the view threw; the groups on screen are then the last ones read, and nothing can be ticked or pressed. */
   error: unknown;
   read: () => Promise<void>;
@@ -50,7 +52,7 @@ export interface VrPendingReviewProps {
   onBusyChange?: (busy: boolean) => void;
 }
 
-export function VrPendingReview({ runs, today, error, read, reading, reads, onChanged, onBusyChange }: VrPendingReviewProps) {
+export function VrPendingReview({ runs, error, read, reading, reads, onChanged, onBusyChange }: VrPendingReviewProps) {
   const t = useT();
   const [editing, setEditing] = useState<VrReviewRow | null>(null);
   // A press of the view runs, its re-reads included: the lists rest, as the view rests while one of their rows is acted on.
@@ -88,33 +90,51 @@ export function VrPendingReview({ runs, today, error, read, reading, reads, onCh
           <ErrorNote message={panelError} />
         </div>
       )}
-      <PendingReview
-        // A run with nothing waiting has no head in the view; its lists stay below.
-        runs={runs.filter((run) => run.groups.length > 0).map(({ runId, head, groups }) => (head === undefined ? { runId, groups } : { runId, head, groups }))}
-        today={today}
-        adapter={adapter}
-        reread={read}
-        reading={acted || failed}
-        onPressed={() => {
-          clearNotes();
-          onChanged();
-        }}
-        onBusyChange={(on) => {
-          setPressing(on);
-          onBusyChange?.(on);
-        }}
-      />
+      {runs.some((run) => run.viewError === undefined) && (
+        <PendingReview
+          // A run with nothing waiting has no head in the view; its lists stay below.
+          runs={runs.filter((run) => run.groups.length > 0).map(({ runId, head, groups }) => (head === undefined ? { runId, groups } : { runId, head, groups }))}
+          adapter={adapter}
+          reread={read}
+          reading={acted || failed}
+          onPressed={() => {
+            clearNotes();
+            onChanged();
+          }}
+          onBusyChange={(on) => {
+            setPressing(on);
+            onBusyChange?.(on);
+          }}
+        />
+      )}
       {runs.map((run) => {
+        const failedRead =
+          run.viewError === undefined ? null : (
+            <div data-testid={`vrPendingRunError-${run.runId}`} className="mb-3 flex items-center gap-3">
+              <ErrorNote message={errorText(run.viewError, t, 'vrErr')} />
+              <Button disabled={reading} onClick={() => void read()}>
+                {t('retry')}
+              </Button>
+            </div>
+          );
         const lists = (
           <>
             <VrRejectedList runId={run.runId} refreshKey={reads} closed={run.closed} busy={blocked} busyRow={busyRow} onRestore={(row) => void restore(run.runId, row)} />
             <VrSetAsideList runId={run.runId} refreshKey={reads} closed={run.closed} busy={blocked} busyRead={busyRead} onBringBack={(row) => void bringBack(run.runId, row)} />
           </>
         );
-        if (run.head === undefined) return <div key={run.runId}>{lists}</div>;
+        if (run.head === undefined) {
+          return (
+            <div key={run.runId}>
+              {failedRead}
+              {lists}
+            </div>
+          );
+        }
         return (
           <section key={run.runId} data-testid={`vrPendingRun-${run.runId}`} className="mt-4 border-t border-border pt-3">
             <div className="text-sm">{run.name}</div>
+            {failedRead}
             {lists}
           </section>
         );
@@ -148,19 +168,10 @@ export function VrPendingPanel({
 
   const body = () => {
     if (loading) return <Spinner />;
-    if (data === undefined) {
-      return (
-        <div className="flex items-center gap-3">
-          <ErrorNote message={errorText(error, t, 'vrErr')} />
-          <Button onClick={() => void read()}>{t('retry')}</Button>
-        </div>
-      );
-    }
     return (
       <VrPendingReview
-        runs={[{ runId, ticker, costPpm, closed, groups: data.groups }]}
-        today={data.today}
-        error={error}
+        runs={[{ runId, ticker, costPpm, closed, groups: data?.groups ?? [], ...(data === undefined ? { viewError: error } : {}) }]}
+        error={data === undefined ? undefined : error}
         read={read}
         reading={reading}
         reads={reads}

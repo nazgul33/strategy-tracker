@@ -1,14 +1,14 @@
 // The mean-reversion waiting rows and open corrections on the pending review (spec D18, D30, D-MR3 to D-MR5): each run's rows and
 // corrections against its booked fills, ticked and written by "Confirm checked", with a bucket picker, Edit and Reject on every row and
 // Dismiss on a correction. With `runId` it is a run's own Pending tab; without, the view of every MR run (the MR Pending page), a head per
-// run. It reads its own view, again after each of its actions, on a changed `refreshKey` and when the window is looked at again; the page of
-// every run reads the runs' costs once beside it.
+// run. It reads its own view, again after each of its actions, on a changed `refreshKey` and when the window is looked at again; the view
+// carries each run's cost and holdings.
 // A reject asks first whether to keep the screenshot (`useKeepAsk`). A re-read of the view, whatever started it, rests every box and link.
 import { useState } from 'react';
 import { ApiError, api } from '../../api';
 import { errorText, isSplitRefusal } from '../../errortext';
 import { useT } from '../../i18n';
-import { useAsync, useRefreshOnFocus } from '../hooks';
+import { useRefreshOnFocus } from '../hooks';
 import { PendingReview } from '../pending/PendingReview';
 import { useKeepAsk } from '../pending/useKeepAsk';
 import { usePendingActions } from '../pending/usePendingActions';
@@ -21,7 +21,7 @@ import { mrReviewAdapter, type MrReviewRow } from './mrReviewAdapter';
 export interface MrPendingReviewProps {
   /** A run's own tab: only that run, with no run head. Absent: every MR run with something waiting, a head each. */
   runId?: number;
-  /** With `runId`: the run's cost, for the automatic fee the edit dialog shows. Without, the costs are read with the view. */
+  /** With `runId`: the run's cost, for the automatic fee the edit dialog shows; the view's cost wins when it has the run. */
   costPpm?: number;
   /** A changed key reads the view again, in place: the ticks, the picks and an open dialog stay. */
   refreshKey?: number;
@@ -34,9 +34,6 @@ export interface MrPendingReviewProps {
 export function MrPendingReview({ runId, costPpm, refreshKey, onChanged = () => {}, onBusyChange }: MrPendingReviewProps) {
   const t = useT();
   const { data, error, loading, reading, read } = usePendingView(() => api.pendingView(runId), [runId], refreshKey);
-  // The page of every run has no run of its own to take the cost from: the runs are read once, as the page opens, for the automatic fee the
-  // edit dialog shows. A list that fails only costs the dialog that amount.
-  const { data: runList } = useAsync(() => (runId === undefined ? api.listRuns() : Promise.resolve([])), [runId]);
   const [editing, setEditing] = useState<MrReviewRow | null>(null);
   // A press of the view runs, its re-reads included.
   const [pressing, setPressing] = useState(false);
@@ -93,6 +90,11 @@ export function MrPendingReview({ runId, costPpm, refreshKey, onChanged = () => 
       <a href={`#/mr/${run.runId}`} className="font-medium text-primary hover:underline">
         {run.name}
       </a>
+      {run.held !== null && (
+        <span data-testid={`mrPendingHeld-${run.runId}`} className="ml-2">
+          {t('pendingView.mr.held', { held: run.held.buckets, total: run.held.total, shares: run.held.shares })}
+        </span>
+      )}
       {run.status === 'closed' && <span className="ml-2">{t('pendingRunClosed')}</span>}
     </>
   );
@@ -108,7 +110,6 @@ export function MrPendingReview({ runId, costPpm, refreshKey, onChanged = () => 
       )}
       <PendingReview
         runs={data.runs.map((run) => (runId === undefined ? { runId: run.runId, head: head(run), groups: run.groups } : { runId: run.runId, groups: run.groups }))}
-        today={data.today}
         adapter={adapter}
         reread={read}
         reading={acted || failure !== null}
@@ -126,7 +127,7 @@ export function MrPendingReview({ runId, costPpm, refreshKey, onChanged = () => 
         <PendingReviewDialog
           row={editing}
           ticker={runOf(editing.runId)?.ticker ?? ''}
-          costPpm={runId === undefined ? runList?.find((run) => run.id === editing.runId)?.costPpm : costPpm}
+          costPpm={runOf(editing.runId)?.costPpm ?? costPpm}
           onClose={() => setEditing(null)}
           onSaved={() => void settle()}
           onStale={(message) => void settle(message)}

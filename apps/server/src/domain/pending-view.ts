@@ -4,9 +4,9 @@ import type { BucketChoice } from './pending-buckets'
 
 export type ViewStrategy = 'mr' | 'vr' | 'ib'
 export type Disabled = 'same' | 'after-today' | 'cycle-closed' | 'missing' | 'ticker-mismatch' | 'correction-stale' | 'correction-unpaired' | 'run-closed' | 'not-last' | 'no-fill-price'
-export type HandOnly = 'marked' | 'undated' | 'not-judged' | 'crossed' | 'assumed-day-fill' | 'from-screenshot'
+export type HandOnly = 'marked' | 'undated' | 'not-judged' | 'crossed' | 'assumed-day-fill' | 'from-screenshot' | 'linked-elsewhere'
 /** `explained`: the group's right side holds the fill the mark cites (decision 14), so the mark stays a note and does not make its row hand only. */
-export type MarkTag = { t: 'mark'; price: bigint; kind: string | null; on: string | null; shares: number | null; explained?: true }
+export type MarkTag = { t: 'mark'; price: bigint; kind: string | null; on: string | null; shares: number | null; orderPrice?: bigint; explained?: true }
 export type ViewTag =
   | { t: 'ib-label'; label: string; planShares: number | null }
   | { t: 'books-as'; kind: string | null }
@@ -72,7 +72,11 @@ export interface ViewGroup {
 }
 
 export interface ViewAnswer { today: string; groups: ViewGroup[] }
-export interface MrViewAnswer { today: string; runs: { runId: number; name: string; ticker: string; status: string; groups: ViewGroup[] }[] }
+/** `held`: the buckets that hold shares, of how many, and their shares; null when the run's state cannot be read. */
+export interface MrViewRun {
+  runId: number; name: string; ticker: string; status: string; costPpm: number; held: { buckets: number; total: number; shares: number } | null; groups: ViewGroup[]
+}
+export interface MrViewAnswer { today: string; runs: MrViewRun[] }
 /** `apart`: right keys this left item never pairs with (the IB view's rule 4; MR and VR leave it out). */
 export interface ViewItem { view: ViewSide; orderKey: string | null; link: string | null; apart?: readonly string[] }
 
@@ -125,8 +129,9 @@ export async function groupVersion(g: Omit<ViewGroup, 'version'>, strategy: View
 /**
  * Pairs one side's items and applies the shared greying and hand-only rules (D5, D13) in order: a `same` line greys both boxes; a left row with a
  * mark on a `new` or `differs` line is hand only, unless every mark of the row is explained (`explains`, decision 14: the right side holds the
- * fill the mark cites; the tag then carries `explained` and stays a note); a left row whose same-order pair crossed is hand only; a fill a
- * screenshot booked is hand only on a `booked only` or `differs` line (decision 16); then `finish` runs on each line.
+ * fill the mark cites; the tag then carries `explained` and stays a note); a left row whose same-order pair crossed is hand only; a left row
+ * whose link found no line is hand only; a fill a screenshot booked is hand only on a `booked only` or `differs` line (decision 16); then
+ * `finish` runs on each line.
  * An item with no price cannot be paired (an assumed order nothing prices): it stays a `new` line after the side's priced lines.
  */
 export function linesOf(
@@ -150,12 +155,14 @@ export function linesOf(
   for (const i of right) if (i.view.price === null) lines.push({ kind: 'booked-only', left: null, right: { ...i.view }, note: null })
 
   const crossed = new Set(result.crossed)
+  const elsewhere = new Set(result.elsewhere)
   const rightViews = right.map((i) => i.view)
   for (const line of lines) {
     if (line.kind === 'same') {
       for (const s of [line.left, line.right]) if (s !== null && s.disabled === null) s.disabled = 'same'
     }
     if (line.left !== null) {
+      if (elsewhere.has(line.left.key) && line.left.handOnly === null && line.left.disabled === null) line.left.handOnly = 'linked-elsewhere'
       if (line.kind === 'new' || line.kind === 'differs') {
         if (explains !== undefined) {
           line.left.tags = line.left.tags.map((t) => (t.t === 'mark' && explains(t, rightViews, line.left!) ? { ...t, explained: true as const } : t))

@@ -52,6 +52,8 @@ describe('mrPendingView and mrRunGroups', () => {
     const answer = await mrPendingView(t.deps)
     expect(answer.today).toBe(D)
     expect(answer.runs.map((r) => [r.runId, r.name, r.ticker, r.status])).toEqual([[t.runId, 'r1', 'AAPL', 'active'], [second, 'r2', 'AAPL', 'active']])
+    const total = (await t.f.repos.bucketRepo.loadState(t.runId)).buckets.length
+    expect(answer.runs.map((r) => [r.costPpm, r.held])).toEqual([[0, { buckets: 2, total, shares: 20 }], [0, { buckets: 0, total, shares: 0 }]])
     expect(answer.runs[0]!.groups.map((g) => [g.key, g.day, g.side, g.runId])).toEqual([
       ['2026-11-06:buy', '2026-11-06', 'buy', t.runId], ['2026-11-09:buy', '2026-11-09', 'buy', t.runId], ['2026-11-09:sell', '2026-11-09', 'sell', t.runId],
     ])
@@ -61,6 +63,13 @@ describe('mrPendingView and mrRunGroups', () => {
     expect((await mrPendingView(t.deps, second)).runs.map((r) => r.runId)).toEqual([second])
     expect((await mrPendingView(t.deps, 99)).runs).toEqual([])
     expect((await t.groups(t.runId, ['2026-11-09'])).map((g) => g.key)).toEqual(['2026-11-09:buy', '2026-11-09:sell'])
+  })
+
+  test('a run whose state cannot be read has no holdings in its head', async () => {
+    const t = await setup()
+    await t.pending()
+    t.f.repos.bucketRepo.loadState = async () => { throw new Error('down') }
+    expect((await mrPendingView(t.deps)).runs[0]!.held).toBeNull()
   })
 
   test('a run with no waiting row and no open correction is not listed', async () => {
@@ -357,6 +366,7 @@ describe('open corrections', () => {
     expect(g.lines.map(pair).sort()).toEqual([['new', `C${second}`, null], ['update', `C${first}`, `R${booked}`]].sort())
     expect(lineOf(g, `C${first}`).left!.disabled).toBeNull()
     expect(lineOf(g, `C${second}`).left).toMatchObject({ disabled: 'correction-unpaired' })
+    expect(lineOf(g, `C${second}`).left!.handOnly).toBeNull()
   })
 
   test('a correction whose link would cross another link keeps its free fill on a line of its own and is hand only crossed, not greyed correction-unpaired', async () => {
@@ -461,6 +471,7 @@ describe('GET /api/pending/view', () => {
     expect(body.today).toBe(D)
     expect(body.runs.map((r: any) => r.runId)).toEqual([t.runId, second])
     expect(body.runs[0].groups[0].lines[0].left.key).toBe(`L${row}`)
+    expect(body.runs[0]).toMatchObject({ costPpm: 0, held: { buckets: 2, shares: 20 } })
     const filtered = await (await t.get(`/api/pending/view?runId=${second}`)).json()
     expect(filtered.runs.map((r: any) => r.runId)).toEqual([second])
     expect((await (await t.get('/api/pending/view?runId=99')).json()).runs).toEqual([])

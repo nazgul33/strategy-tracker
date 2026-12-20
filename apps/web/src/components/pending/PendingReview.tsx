@@ -12,6 +12,7 @@ import { footerTotals } from './pendingOutcome';
 import { asksOf, groupsAfterAsk, heldBy, isFailure, NOTHING_HELD, refusedShown, versionsOf, type AskEnd, type Held, type RunAnswer } from './pendingPress';
 import { PendingReviewFooter } from './PendingReviewFooter';
 import { PendingReviewGroup } from './PendingReviewGroup';
+import { PendingReviewRunHead } from './PendingReviewRunHead';
 import { pressAlert, type PressAlert } from './pendingResultText';
 import { groupName, runName } from './pendingReviewText';
 import { PendingReviewToolbar, type ReviewAction } from './PendingReviewToolbar';
@@ -36,8 +37,6 @@ export interface PendingReviewRun {
 
 export interface PendingReviewProps {
   runs: PendingReviewRun[];
-  /** The view's day, as its answer gives it. */
-  today: string;
   /** One adapter for every run shown. */
   adapter: ReviewAdapter;
   /** Reads the view again. It resolves once the page holds the answer and does not reject: a failed read is the page's to show. */
@@ -87,6 +86,8 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed, onBus
   // How each run's question of this press ended when nothing more was sent for it.
   const askEnds = useRef(new Map<number, AskEnd>());
   const confirmButton = useRef<HTMLButtonElement>(null);
+  const resultBox = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const inPress = useRef(false);
   const refused = refusedShown(held, shown);
   const latest = useRef({ shown, on, picks, results: confirm.results, refused });
@@ -190,14 +191,24 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed, onBus
 
   const failureOf = (runId: number): string | null => {
     const result = confirm.results.get(runId);
-    return result !== undefined && isFailure(result) ? result.error : null;
+    return result !== undefined && isFailure(result) ? result.error : (result?.failure ?? null);
   };
+  const confirmFocus = () => (confirmButton.current !== null && !confirmButton.current.disabled ? confirmButton.current : null);
   const saidText = said.group === undefined ? t(said.key, said.params) : `${nameOf(said.group)}: ${t(said.key, said.params)}`;
-  const dim = 'text-[11px] text-muted-foreground';
 
   return (
-    <div data-testid={p}>
-      <ConfirmCheckedResult results={confirm.results} errorText={adapter.errorText} runName={resultNamed ? nameOfRun : undefined} />
+    <div ref={rootRef} tabIndex={-1} data-testid={p} className="outline-none">
+      <ConfirmCheckedResult
+        results={confirm.results}
+        errorText={adapter.errorText}
+        runName={resultNamed ? nameOfRun : undefined}
+        boxRef={resultBox}
+        busy={pressing}
+        onDismiss={() => {
+          confirm.clear();
+          (confirmFocus() ?? rootRef.current)?.focus();
+        }}
+      />
       {shown.length === 0 ? (
         <div data-testid={`${p}Empty`}>
           <EmptyNote>{t('pendingView.empty')}</EmptyNote>
@@ -211,20 +222,14 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed, onBus
             return (
               <Fragment key={run.runId}>
                 {(run.head !== undefined || failure !== null) && (
-                  <div data-testid={`${p}Run-${run.runId}`} className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 border-t border-border bg-muted/40 px-3 py-2">
-                    <h3 data-testid={`${p}RunTitle-${run.runId}`} className="text-[13px] font-semibold">
-                      {ticker === null ? nameOfRun(run.runId) : t('pendingView.run.head', { strategy: adapter.strategy.toUpperCase(), id: run.runId, ticker })}
-                    </h3>
-                    {run.head !== undefined && run.head !== null && <span className={dim}>{run.head}</span>}
-                    <span data-testid={`${p}RunCount-${run.runId}`} className={dim}>
-                      {run.groups.length === 1 ? t('pendingView.run.groupsOne') : t('pendingView.run.groups', { n: run.groups.length })}
-                    </span>
-                    {failure !== null && (
-                      <p role="alert" data-testid={`${p}RunError-${run.runId}`} className="w-full whitespace-pre-line text-xs text-destructive">
-                        {failure}
-                      </p>
-                    )}
-                  </div>
+                  <PendingReviewRunHead
+                    testIdPrefix={p}
+                    runId={run.runId}
+                    title={ticker === null ? nameOfRun(run.runId) : t('pendingView.run.head', { strategy: adapter.strategy.toUpperCase(), id: run.runId, ticker })}
+                    head={run.head}
+                    groups={run.groups.length}
+                    failure={failure}
+                  />
                 )}
                 {run.groups.map((group) => (
                   <PendingReviewGroup
@@ -285,7 +290,7 @@ export function PendingReview({ runs, adapter, reread, reading, onPressed, onBus
           errorText={adapter.errorText}
           runName={resultNamed ? nameOfRun : undefined}
           onClose={() => setAlerted(null)}
-          returnFocus={() => confirmButton.current}
+          returnFocus={() => confirmFocus() ?? resultBox.current}
         />
       )}
     </div>

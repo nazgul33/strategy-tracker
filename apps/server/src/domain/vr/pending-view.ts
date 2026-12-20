@@ -13,7 +13,7 @@ interface Placed { view: VrPendingView; row: VrPendingRow; day: string; side: Si
 const leftItem = (p: Placed, ordinal: number, run: VrRunRow, today: string): ViewItem => {
   const v = p.view, row = p.row
   const tags: ViewTag[] = []
-  if (v.dupOf !== null) tags.push({ t: 'mark', price: v.dupOf.price, kind: v.dupOf.kind, on: v.dupOf.on, shares: v.dupOf.shares })
+  if (v.dupOf !== null) tags.push({ t: 'mark', price: v.dupOf.price, kind: v.dupOf.kind, on: v.dupOf.on, shares: v.dupOf.shares, ...(v.dupOf.orderPrice === null ? {} : { orderPrice: v.dupOf.orderPrice }) })
   if (v.edited) tags.push({ t: 'edited' })
   if (!v.dateRead) tags.push({ t: 'undated', day: p.day, shot: ordinal, placed: p.placed })
   return {

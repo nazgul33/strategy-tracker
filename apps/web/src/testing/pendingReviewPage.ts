@@ -61,7 +61,7 @@ export async function pendingReviewPage() {
       groups: groups.filter((g) => g.runId === runId),
     }));
     return d(PendingReview, {
-      runs, today: '2026-12-15', adapter, reread, reading: reading || busy,
+      runs, adapter, reread, reading: reading || busy,
       onPressed: () => { server.pressed += 1; },
       onBusyChange: (on) => { server.busy.push(on); },
     });

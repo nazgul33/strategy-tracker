@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { PressResult } from '../src/domain/pending-press'
+import { endBlocked } from '../src/domain/ib/confirm-checked-names'
+import { IbCycleEndBlockedError } from '../src/domain/ib/write-errors'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS, A_TICKER, order } from './ib-assumed-fixture'
 import { candlesKit } from './ib-candles-fixture'
 import { laterGroup, L, pressTools, R } from './ib-confirm-checked-fixture'
@@ -90,9 +92,21 @@ describe('the cycle-end ask', () => {
     for (const accept of [null, { day: A_DAY, acceptCycleEnd: true as const }]) {
       const res = await p.press({ [A_DAY]: { take: [L(sell)] } }, accept)
       expect(res.ask).toBeNull()
-      expect(day0(res)).toMatchObject({ status: 'refused', error: 'ib-cycle-end-blocked', refused: [{ key: L(sell), error: 'ib-cycle-end-blocked' }] })
+      expect(day0(res)).toMatchObject({ status: 'refused', error: 'ib-cycle-end-blocked', refused: [{ key: L(sell), error: 'ib-cycle-end-blocked', days: [{ date: FRI, why: 'flagged', flag: 'no-close' }] }] })
     }
     expect(await t.snapshot()).toEqual(before)
+  })
+
+  test('endBlocked: the first key carries the code and the days, every other key is held by it', async () => {
+    const days = [{ date: FRI, why: 'flagged' as const, flag: 'no-close' as const }]
+    const refusal = endBlocked(new IbCycleEndBlockedError(A_NEXT, 1, days), ['A0', 'A1', 'R7'])
+    expect(refusal.error).toBe('ib-cycle-end-blocked')
+    expect(refusal.refused).toEqual([
+      { key: 'A0', error: 'ib-cycle-end-blocked', days },
+      { key: 'A1', error: 'pending-day-held', by: 'A0' },
+      { key: 'R7', error: 'pending-day-held', by: 'A0' },
+    ])
+    expect(endBlocked(new IbCycleEndBlockedError(A_NEXT, 1, days), []).refused).toEqual([])
   })
 
   test('a tick on a row greyed cycle-closed makes the day stale', async () => {
