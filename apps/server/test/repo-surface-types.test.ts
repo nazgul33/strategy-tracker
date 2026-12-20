@@ -130,8 +130,8 @@ export async function _ibPendingPins(r: HttpRepoSurface) {
   await r.ibPendingRepo.update(1, 2, { side: 'buy', shares: 1, price: 1, fee: null, filledOn: '2026-01-01' })
   // @ts-expect-error 'held' is not a waiting fill status
   await r.ibPendingRepo.listForRun(1, 'held')
-  // @ts-expect-error confirm takes the fill to store
-  await r.ibPendingRepo.confirm(1, 2)
+  // @ts-expect-error writeDay takes the day's deletes, bookings and clears
+  await r.ibPendingRepo.writeDay(1, { deleteIds: [] })
 }
 
 export async function _capturePins(r: HttpRepoSurface) {

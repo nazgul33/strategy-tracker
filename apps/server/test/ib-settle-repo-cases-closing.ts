@@ -119,7 +119,7 @@ export function closingRepoCases(make: () => Promise<SettleRepos>): void {
       expect((await r.ibPendingRepo.listForRun(runId)).map((p) => p.status)).toEqual(['pending', 'pending'])
       expect(await r.ibFillRepo.listForRun(runId)).toEqual([])
       await nothingWritten(r, runId, cycleId)
-      // The rows are still waiting, so a confirm without a closing goes through.
+      // The rows are still waiting, so a day write without a closing goes through.
       expect(await writeOne(r.ibPendingRepo, runId, a, typed(runId, '2027-01-04', { source: 'capture' }), decide(runId, a))).not.toBeNull()
     })
 

@@ -59,24 +59,6 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
       Object.assign(r, { side: p.side, shares: p.shares, price: p.price, fee: p.fee, filledOn: p.filledOn, orderKind: p.orderKind })
       return true
     },
-    async confirm(runId: number, id: number, fill: NewIbFill, { record: rec, closing }: { record: DecisionRecord; closing?: IbClosing }) {
-      if (fill.runId !== runId) throw new Error(`confirm: fill.runId ${fill.runId} differs from runId ${runId}`)
-      checkDecision(runId, rec.decision)
-      const r = findPending(runId, id)
-      if (!r) return null
-      r.status = 'confirmed' // before the first await, so a second confirm started now finds the row decided
-      const kept = images.map((i) => i.keep)
-      const restoreReviews = savedDecisions()
-      try {
-        await record(rec)
-        return await ibFillRepo.insert(fill, closing) // atomic with its closing, when there is one
-      } catch (e) {
-        r.status = 'pending'
-        restoreReviews()
-        images.forEach((i, n) => { i.keep = kept[n]! })
-        throw e
-      }
-    },
     async writeDay(
       runId: number,
       w: { deleteIds: number[]; confirm: { id: number; fill: NewIbFill; record: DecisionRecord }[]; clear: { id: number; record: DecisionRecord }[] },
@@ -89,7 +71,7 @@ export function makeIbPendingFake(ibFillRepo: Pick<IbFillRepo, 'insert' | 'delet
       const rows = all.map((r) => findPending(runId, r.id))
       if (rows.some((r) => r === undefined) || new Set(rows).size !== rows.length) return null
       for (const id of w.deleteIds) if ((await ibFillRepo.get(runId, id)) === null) return null
-      rows.forEach((r) => { r!.status = 'confirmed' }) // before the first await, as in `confirm`
+      rows.forEach((r) => { r!.status = 'confirmed' }) // before the first await, so a second write started now finds the rows decided
       const ids: number[] = []
       const kept = images.map((i) => i.keep)
       const restoreReviews = savedDecisions()

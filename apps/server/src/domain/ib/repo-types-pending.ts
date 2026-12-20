@@ -33,13 +33,6 @@ export interface IbPendingRepo {
   /** Only a row of this run that is still pending; false (nothing written) otherwise. */
   update(runId: number, id: number, patch: IbPendingPatch): Promise<boolean>
   /**
-   * One transaction: the row goes from pending to confirmed, the fill is stored, the decision of its read is written (`record.decision`, none for a row
-   * with no read), for `record.keepCaptureId` the capture's image is flagged kept and, for `closing`, the closing record of an accepted cycle end is
-   * written. The fill id; null, with nothing written, when the row is not a pending row of this run. A fill or a decision that carries another
-   * run's id throws before anything is written. Nothing is written when any step fails.
-   */
-  confirm(runId: number, id: number, fill: NewIbFill, extra: { record: DecisionRecord; closing?: IbClosing }): Promise<number | null>
-  /**
    * One transaction: delete `deleteIds`, insert the `confirm` fills in the order given, flip the `confirm` and `clear` rows from pending to confirmed with
    * their records (a `clear` row stores no fill), write `closing`. The new fill ids in the order given; null, with nothing written, when a row is not a
    * pending row of this run or a fill to delete is gone. A fill or a decision that carries another run's id throws before anything is written.

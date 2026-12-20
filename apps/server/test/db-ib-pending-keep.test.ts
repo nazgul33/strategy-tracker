@@ -109,7 +109,7 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     const run = await newRun()
     const cap = await newCapture(run)
     const [id] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
-    // `writeClosing` refuses a fill of another run, after the confirm's own writes.
+    // `writeClosing` refuses a fill of another run, after the day write's own writes.
     const foreign = { cycleId: 1, days: [], fills: [fill(run + 1)] }
     await expect(writeOne(repos.ibPendingRepo, run, id, fill(run), { ...decide(run, id, cap, true), closing: foreign })).rejects.toThrow('was given a fill of run')
     expect((await repos.ibPendingRepo.get(run, id))!.status).toBe('pending')
