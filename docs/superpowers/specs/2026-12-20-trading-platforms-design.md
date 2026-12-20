@@ -241,12 +241,15 @@ The fills half is the one way into the books: every source's fills become pendin
 - **The broker** (account runs) writes one pending row per order and price (see "The intake"). Its only duplicate check is the execution's identity: the unique `broker_fill_id`. It does not run the screenshot rules, because they would drop or mark real fills.
 - **Typed fills** keep booking directly, as today, since typing is the owner's own decision.
 
-On an account run, a broker fill can overlap only a typed fill. The review pairs the two:
-- `same` when price, shares and fee agree;
-- `differs` otherwise, for example a typed fill's cost-rate fee next to Meritz's real fee. Such a row waits for the owner.
+On an account run, a broker row can overlap three kinds of booked fill:
+- **A typed fill.** The review pairs the two: `same` when price, shares and fee agree; `differs` otherwise, for example a typed fill's cost-rate fee next to Meritz's real fee. Such a row waits for the owner.
+- **A booked broker fill of the same order.** A partly filled order's later rows share its identity, so a waiting broker row is held apart from every booked broker fill and shows as `new`.
+- **An IB assumed fill.** It pairs by order price, as today, so the press replaces it (see "IB days").
+
+The review keeps broker rows out of the screenshot rules too, not only the intake: no possible-duplicate mark (VR, IB) and no VR cleared-`same` stamp, since a marked row would be hand only and never auto-pressed. A booked broker fill on a `booked-only` or `differs` line is hand only (`from-broker`), so no review button deletes or replaces it.
 
 Changes to the stored rows:
-- **Pending rows.** `mr_pending_fills`, `vr_pending_fills` and `ib_pending_fills` gain `broker_fill_id`, nullable and unique. `capture_id` becomes nullable on VR and IB; MR's already is. A row has exactly one of the two.
+- **Pending rows.** `mr_pending_fills`, `vr_pending_fills` and `ib_pending_fills` gain `broker_fill_id`, nullable and unique. `capture_id` becomes nullable on VR and IB; MR's already is. A VR or IB row has exactly one of the two. An MR row has at most one, since MR rows with neither already exist.
 - **Evidence.** A pending row's evidence is its `capture_reads` row or its broker order, read through one function. Today's callers of `captureReadRepo.forPending` move to it:
   - the MR matcher (`apps/server/src/domain/capture-dedup.ts`);
   - the MR press and single confirm (`apps/server/src/domain/confirm-pending.ts`);
@@ -260,7 +263,9 @@ Changes to the stored rows:
   - order price;
   - ordered shares;
   - order time.
-- **Booked fills.** `mr_fills.source`, `vr_fills.source` and `ib_fills.source` gain `broker`. A booked broker fill keeps its `broker_fill_id`, and its order columns are filled from the broker order.
+
+  VR and IB rows keep their order columns on the row itself, and their presses book from the row, so the intake (PR 3) writes those columns. The evidence changes only MR's booked order columns and IB's market flag.
+- **Booked fills.** `mr_fills.source`, `vr_fills.source` and `ib_fills.source` gain `broker`, and the three fill tables gain `broker_fill_id`, nullable and unique. A booked broker fill keeps its `broker_fill_id` on every write path (the press, MR's single confirm and replace in place, VR's replace, IB's rebook move), and its order columns are filled from the broker order.
 - **Screenshot routing.** `makeCaptureRouting` (`apps/server/src/wire/capture-route.ts`) leaves account runs out of its candidates.
   - A photo pinned to an account run gets a reply: "Run #12 gets its fills from Meritz."
   - The web's capture route refuses an account run.
