@@ -51,6 +51,16 @@ describe('the shared waits', () => {
     chain.stop();
   });
 
+  test('flush() waits through a chain of resolved promises: 20 hops are done when it returns', async () => {
+    let done = false;
+    void (async () => {
+      for (let i = 0; i < 20; i += 1) await Promise.resolve();
+      done = true;
+    })();
+    await flush();
+    expect(done).toBe(true);
+  });
+
   test('imported before happy-dom is registered, flush leaves react-dom working: a typed value reaches onChange', async () => {
     function Echo() {
       const [value, setValue] = React.useState('');
