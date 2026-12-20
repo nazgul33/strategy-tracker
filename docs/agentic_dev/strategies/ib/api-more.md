@@ -6,7 +6,7 @@ Main code: `apps/server/src/http/routes/ib-pending.ts`, `apps/server/src/http/ro
 ## Waiting screenshot rows
 | Method and path | Route file | Domain function | Success | Errors, in order |
 | --- | --- | --- | --- | --- |
-| `GET /api/ib/runs/:id/pending` ([the list](pending.md#the-list)) | `apps/server/src/http/routes/ib-pending.ts` | `listIbPending` | 200: the waiting rows by day, then id | 404 `not found` |
+| `GET /api/ib/runs/:id/pending` ([the list](pending.md#the-waiting-rows-the-view-and-the-press-read)) | `apps/server/src/http/routes/ib-pending.ts` | `listIbPending` | 200: the waiting rows by day, then id | 404 `not found` |
 | `GET /api/ib/runs/:id/pending/view` ([the view](confirm-checked.md#the-route-answers-the-view)) | `apps/server/src/http/routes/ib-pending.ts` | `ibPendingView` | 200 `{ today, groups }`; the parts are read first (`openedParts`) | 404 `not found` |
 | `PUT /api/ib/runs/:id/pending/:pid` ([editing](pending.md#editing-a-waiting-row)) | `apps/server/src/http/routes/ib-pending.ts` | `editIbPending` | 204 | 404 (run or id); under the run lock 404 `not found`, 409 `ib-not-pending`; 422 `invalid-side`, `invalid-shares`, `invalid-price`, `invalid-fee`, `invalid-date`, `invalid-order-kind` (any date from 1970-01-01, `afterClose` not read); 409 `ib-not-pending` (decided meanwhile) |
 | `POST /api/ib/runs/:id/pending/confirm-checked` ([the route](confirm-checked.md#the-route-and-the-resend)) | `apps/server/src/http/routes/ib-pending.ts` | `readPressBody`, `confirmCheckedIb`, `sendChangedOrders` | 200 `{ days, ask, resent, delivered }`; a day's refusals are listed per key in `days[].refused`, not answered | 404 `not found`; 422 `invalid-body`; 500 on an error that is no refusal, after the orders the written days changed are sent |
