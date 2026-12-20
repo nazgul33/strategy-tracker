@@ -1,7 +1,7 @@
 import { DomainError } from '@st/core'
 import type { VrSplit } from '@st/strategies/value-rebalancing'
 import { withRunLock } from '../run-lock'
-import { checkTicks, clearedSameLines, DayRefused, DayStale, namedByPrefix, pressDays, type DayCounts, type PressBody, type PressGroup, type PressResult, type RefusedKey } from '../pending-press'
+import { checkTicks, clearedSameLines, DayRefused, DayStale, dropImagesAfterDay, idOf, namedByPrefix, pressDays, refuseAll, sideRank, type DayCounts, type PressBody, type PressGroup, type PressResult } from '../pending-press'
 import { groupKey, type ViewGroup } from '../pending-view'
 import type { DecisionRecord } from '../vision-records-types'
 import { checkFillDate, checkVrFillTotals, vrFillSetSplits } from './booking'
@@ -17,15 +17,6 @@ type Patch = Omit<NewVrFill, 'runId'>
 type DeleteOp = { kind: 'delete'; key: string; fill: VrFillRow }
 type BookOp = { kind: 'book'; key: string; row: VrPendingRow; day: string; keep: boolean; patch: Patch | null }
 type Op = DeleteOp | BookOp
-
-const idOf = (key: string): number => Number(key.slice(1))
-const sideRank = (side: 'buy' | 'sell'): number => (side === 'sell' ? 1 : 0)
-
-/** The ticked keys of a day in the order the press names them: each group's takes, then its deletes. */
-const tickedOf = (groups: readonly PressGroup[]): string[] => groups.flatMap((g) => [...g.take.map((t) => t.key), ...g.delete])
-
-/** A refusal that every ticked key of the day carries as its own code. */
-const refuseAll = (groups: readonly PressGroup[], code: string): DayRefused => new DayRefused(tickedOf(groups).map((key): RefusedKey => ({ key, error: code })), code)
 
 /**
  * One press day of a VR run, under the run's lock: the ticked rows are booked, the ticked fills deleted, and the `same` rows cleared in one write.
@@ -141,13 +132,7 @@ async function pressDay(run: VrRunRow, day: string, groups: PressGroup[], deps: 
 export function confirmCheckedVr(run: VrRunRow, body: PressBody, deps: VrViewDeps): Promise<PressResult> {
   return pressDays(body, async (day, groups) => {
     const { counts, captureIds } = await withRunLock(run.id, () => pressDay(run, day, groups, deps))
-    for (const captureId of captureIds) {
-      try {
-        await dropVrImageIfDone(captureId, deps)
-      } catch (e) {
-        console.error('capture image drop failed after a press day:', day, captureId, String(e))
-      }
-    }
+    await dropImagesAfterDay(day, captureIds, (captureId) => dropVrImageIfDone(captureId, deps))
     return counts
   }, { stopAfterFailure: false })
 }

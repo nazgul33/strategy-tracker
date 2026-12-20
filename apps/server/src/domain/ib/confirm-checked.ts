@@ -1,7 +1,7 @@
 import { DomainError } from '@st/core'
 import { withRunLock } from '../run-lock'
 import {
-  checkTicks, clearedSameLines, DayAsks, DayRefused, DayStale, pressDays, type DayCounts, type PressAccept, type PressBody, type PressGroup, type PressResult, type RefusedKey,
+  checkTicks, clearedSameLines, DayAsks, DayRefused, DayStale, dropImagesAfterDay, idOf, pressDays, type DayCounts, type PressAccept, type PressBody, type PressGroup, type PressResult, type RefusedKey,
 } from '../pending-press'
 import { groupKey } from '../pending-view'
 import { checkEarlyLoss, deleteIbFillLocked, waitingDaysOf, type WriteRead } from './booking'
@@ -17,8 +17,6 @@ import { ibViewGroups } from './pending-view'
 import { canRebook } from './rebook'
 import type { IbClosing, IbPendingRow, IbRunRow } from './repo-types'
 import { IbClosedAfterError, IbCycleEndBlockedError, IbFillAfterEndError, IbRebookEndsNextError } from './write-errors'
-
-const idOf = (key: string): number => Number(key.slice(1))
 
 /** What the day's own write and its checks need of the request: what the owner accepted on this day, and the days a press that stops here still has to run. */
 interface Ctx { run: IbRunRow; read: WriteRead; day: string; ops: readonly IbDayOp[]; accepted: PressAccept | null; later: readonly string[]; deps: IbPendingDeps }
@@ -159,13 +157,7 @@ export function confirmCheckedIb(run: IbRunRow, body: PressBody, deps: IbPending
       if (group.settle !== null) return { ...(await ibAssumedDay(run, read, day, group, body.accept, deps, { settledInPress, later })), captures: [] }
       return ibScreenshotDay(run, read, day, group, body.accept, deps, later)
     })
-    for (const captureId of captures) {
-      try {
-        await dropIbImageIfDone(captureId, deps)
-      } catch (e) {
-        console.error('capture image drop failed after a press day:', day, captureId, String(e))
-      }
-    }
+    await dropImagesAfterDay(day, captures, (captureId) => dropIbImageIfDone(captureId, deps))
     return counts
   }, { stopAfterFailure: true })
 }
