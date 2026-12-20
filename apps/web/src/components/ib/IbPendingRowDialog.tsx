@@ -8,7 +8,7 @@ import { PendingRowDialog } from '../pending/PendingRowDialog';
 import { Field, Select } from '../ui';
 import { IB_ORDER_KINDS } from './ibEntryText';
 import { ibFillChecks } from './ibFillChecks';
-import type { IbReviewRow } from './ibReviewAdapter';
+import type { IbReviewRow } from './ibReviewRow';
 import { rowKindText } from './ibText';
 
 export interface IbPendingRowDialogProps {

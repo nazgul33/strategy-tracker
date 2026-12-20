@@ -67,7 +67,8 @@ export async function checkVrClosedRun(c: E2eCtx, today: string): Promise<void> 
   const [row] = await pendingOf()
   const closing = await call('PATCH', `/vr/runs/${id}`, { status: 'closed' })
   c.ok(closing.status === 200, 'PATCH the VRCR run closed -> 200')
-  const closedGroup = ((await jsonOf(await call('GET', `/vr/runs/${id}/pending/view`))) as { groups: { day: string; side: string; version: string }[] }).groups.find((g) => g.day === today && g.side === 'buy')!
+  const closedGroup = ((await jsonOf(await call('GET', `/vr/runs/${id}/pending/view`))) as { groups: { day: string; side: string; version: string }[] }).groups.find((g) => g.day === today && g.side === 'buy')
+  if (closedGroup === undefined) throw new Error('VRCR: no today:buy group in the view of the closed run')
   const tickRow = { groups: [{ day: closedGroup.day, side: closedGroup.side, version: closedGroup.version, take: [{ key: `L${row.id}` }], delete: [], keep: [] }] }
   const snapshot = async () => JSON.stringify([await jsonOf(await call('GET', `/vr/runs/${id}`)), await fillsOf(), await jsonOf(await call('GET', `/vr/runs/${id}/cash`))])
   const state = await snapshot()

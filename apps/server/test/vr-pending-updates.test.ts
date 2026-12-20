@@ -1,5 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import type { NewVrFill, NewVrPending } from '../src/domain/vr/repo-types'
+import { pendingViews } from '../src/domain/vr/pending-support'
 import { seedFill } from './vr-http-fixture'
 import { pressTools } from './vr-confirm-checked-fixture'
 import { setup } from './vr-pending-fixture'
@@ -12,6 +13,7 @@ const ID = { orderType: '매수', orderedShares: 10, orderPrice: 452_000n, order
 const pressOf = (t: T) => pressTools({ run: t.run, runId: t.id, repos: t.s.f.repos, deps: t.deps })
 const bookedFill = (t: T, over: Partial<NewVrFill> = {}) =>
   t.s.f.repos.vrFillRepo.insert({ runId: t.id, side: 'buy', shares: 4, price: 451_500n, fee: 0, filledOn: DAY, source: 'capture', ...ID, ...over })
+const viewsOf = async (t: T) => pendingViews(t.id, await t.s.f.repos.vrPendingRepo.listForRun(t.id, 'pending'), t.deps)
 const updatesRecord = (t: T, fillId: number, over: { captureId?: number; side?: 'buy' | 'sell'; filledOn?: string } = {}) =>
   t.s.f.repos.vrCaptureShownRepo.insertMany([{ captureId: 8, runId: t.id, filledOn: DAY, side: 'buy', fillId, updates: true, ...over }])
 const updatingRow = (t: T, over: Partial<NewVrPending> = {}) => t.seed({ captureId: 8, shares: 10, price: 451_500n, dupPrice: 451_500n, ...ID, ...over })
@@ -25,7 +27,7 @@ describe('a row that updates a booked fill', () => {
     await pressOf(t).pressRows([pid])
     expect(t.s.f.vr.fills).toHaveLength(1)
     const fillId = t.s.f.vr.fills[0]!.id
-    expect(t.s.f.vr.fills[0]).toMatchObject({ id: fillId, shares: 10, price: 451_500n, filledOn: DAY, source: 'capture', ...ID })
+    expect(t.s.f.vr.fills[0]).toMatchObject({ shares: 10, price: 451_500n, filledOn: DAY, source: 'capture', ...ID })
     expect(fillId).not.toBe(old)
     expect(await t.status(pid)).toBe('confirmed')
   })
@@ -71,8 +73,20 @@ describe('a row that updates a booked fill', () => {
     const otherSide = await updatingRow(t, { side: 'sell' })
     const rows = await pressOf(t).shownRows()
     expect(rows.filter((r) => [otherIdentity, otherSide].includes(r.id)).map((r) => r.updatesFill)).toEqual([null, null])
+    const views = await viewsOf(t)
+    expect(views.filter((v) => [otherIdentity, otherCapture, otherSide].includes(v.id)).map((v) => v.updatesFill)).toEqual([null, null, null])
     await pressOf(t).pressRows([otherIdentity])
     expect(t.s.f.vr.fills.map((f) => f.shares)).toEqual([4, 10])
+  })
+
+  test('two captures that update one fill: each capture\'s row is the updating row of its own record', async () => {
+    const t = await setup()
+    const old = await bookedFill(t)
+    await updatesRecord(t, old, { captureId: 8 })
+    await updatesRecord(t, old, { captureId: 9 })
+    const r8 = await updatingRow(t, { shares: 6 })
+    const r9 = await updatingRow(t, { captureId: 9, shares: 8 })
+    expect((await viewsOf(t)).map((v) => [v.id, v.updatesFill])).toEqual([[r8, { id: old, shares: 4 }], [r9, { id: old, shares: 4 }]])
   })
 
   test('a record of an edited fill (another identity now) is not an update', async () => {

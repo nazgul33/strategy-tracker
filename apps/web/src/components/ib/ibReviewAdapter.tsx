@@ -25,8 +25,6 @@ import { LABEL_TONE, labelHint, labelText, pendingFillText } from './ibPendingRo
 import { ibReviewRow, matchedOrderOf, tagOf, type IbReviewRow } from './ibReviewRow';
 import { rowKindText } from './ibText';
 
-export { ibReviewRow, matchedOrderOf, type IbReviewRow };
-
 export interface IbReviewAdapterOptions {
   t: Translate;
   /** The run's ticker, for the group heads; null leaves it out. */
@@ -172,7 +170,7 @@ function rowNotes(t: Translate, side: ViewSideWire, line: ViewLineWire, g: ViewG
 /**
  * Under a group's head: the day's close and high (of an assumed day as the view has it, of a day with rows as the run detail lists it), its
  * flag in words, "Edit and book" for a day the run detail lists as assumed, and each screenshot still stored. The day not counted yet has its
- * "Edit and book" in the line above the view; a day with rows that is that day says that booking a row settles it now.
+ * "Edit and book" in the line above the view; a day with rows that is that day says that booking a row other than a take-profit settles it now.
  */
 function dayHead(g: ViewGroupWire, opts: IbReviewAdapterOptions): ReactNode {
   const { t } = opts;

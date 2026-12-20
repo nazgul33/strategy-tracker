@@ -43,15 +43,33 @@ export async function httpBook(req: VrReq, runId: number, ids: readonly number[]
   return req('POST', `/api/vr/runs/${runId}/pending/confirm-checked`, { groups, accept: null })
 }
 
-/** The wire groups of a pending view as list-like rows: their left sides in wire form (prices and order prices as strings), the ShownRow fields less updatesFill; sorted by filledOn, then id. The one mapping the HTTP tests and the e2e scripts share. */
-export function shownRowsOf(groups: readonly WireGroup[]): Record<string, any>[] {
-  const rows = groups.flatMap((g) => g.lines.flatMap((l): Record<string, any>[] => {
+type RowMark<P> = { t: 'mark'; price: P; kind: string | null; on: string | null; shares: number | null; orderPrice?: P | null }
+
+/** The left side of a view line as `shownRowsOf` reads it; `P` is the price type (`bigint` in process, `string` on the wire). */
+export interface RowLeft<P> {
+  key: string; captureId: number | null; side: 'buy' | 'sell'; shares: number; price: P | null; fee: number | null; filledOn: string; orderPrice: P | null
+  hasImage: boolean; imageKept: boolean; edited: boolean
+  tags: readonly ({ t: string } | RowMark<P>)[]
+}
+
+/** One waiting row as the view's left side shows it (`updatesFill` is the in-process fixture's). */
+export interface ShownRow<P> {
+  id: number; captureId: number | null; side: 'buy' | 'sell'; shares: number; price: P | null; fee: number | null; filledOn: string; orderPrice: P | null
+  dateRead: boolean
+  dupPrice: P | null
+  dupOf: { price: P; kind: string | null; on: string | null; shares: number | null; orderPrice: P | null } | null
+  hasImage: boolean; imageKept: boolean; edited: boolean
+}
+
+/** The groups of a pending view as list-like rows: their left sides (`P` is `bigint` in process, `string` on the wire), sorted by filledOn, then id. The one mapping the HTTP tests, the in-process fixture and the e2e scripts share. */
+export function shownRowsOf<P>(groups: readonly { lines: readonly { left: RowLeft<P> | null }[] }[]): ShownRow<P>[] {
+  const rows = groups.flatMap((g) => g.lines.flatMap((l): ShownRow<P>[] => {
     const v = l.left
     if (v === null) return []
-    const mark = v.tags.find((t: { t: string }) => t.t === 'mark')
+    const mark = v.tags.find((t): t is RowMark<P> => t.t === 'mark')
     return [{
       id: idOf(v.key), captureId: v.captureId, side: v.side, shares: v.shares, price: v.price, fee: v.fee, filledOn: v.filledOn, orderPrice: v.orderPrice,
-      dateRead: !v.tags.some((t: { t: string }) => t.t === 'undated'), dupPrice: mark?.price ?? null,
+      dateRead: !v.tags.some((t) => t.t === 'undated'), dupPrice: mark?.price ?? null,
       dupOf: mark === undefined ? null : { price: mark.price, kind: mark.kind, on: mark.on, shares: mark.shares, orderPrice: mark.orderPrice ?? null },
       hasImage: v.hasImage, imageKept: v.imageKept, edited: v.edited,
     }]
@@ -60,6 +78,6 @@ export function shownRowsOf(groups: readonly WireGroup[]): Record<string, any>[]
 }
 
 /** GET .../pending/view, as `shownRowsOf` maps it. */
-export async function httpShown(req: VrReq, runId: number): Promise<Record<string, any>[]> {
-  return shownRowsOf(await viewOf(req, runId))
+export async function httpShown(req: VrReq, runId: number): Promise<ShownRow<string>[]> {
+  return shownRowsOf<string>(await viewOf(req, runId))
 }

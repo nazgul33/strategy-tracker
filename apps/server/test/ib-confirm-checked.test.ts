@@ -102,7 +102,7 @@ describe('the IB press writes a screenshot day whole', () => {
     const p = pressTools(t)
     const row = await t.pending(BUY_12)
     const body = await p.bodyOf({ [A_DAY]: { take: [L(row)] } })
-    // Every listing of the waiting rows (`listIbPendingPlaced`) asks once which screenshots are kept.
+    // Every read of the waiting rows (`listIbPendingPlaced`, which the view `ibViewRead` and so the press call) asks once which screenshots are kept.
     let listings = 0
     const keptIds = t.f.repos.captureImageRepo.keptIds.bind(t.f.repos.captureImageRepo)
     t.f.repos.captureImageRepo.keptIds = (ids) => { listings++; return keptIds(ids) }

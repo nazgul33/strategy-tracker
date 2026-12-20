@@ -156,6 +156,7 @@ export interface VrDupOfDto {
   orderPrice: string | null;
 }
 
+/** Not an API shape: no server answer has it any more. It stays for the test fixtures and the component picks. */
 export interface VrPendingDto {
   id: number;
   captureId: number;

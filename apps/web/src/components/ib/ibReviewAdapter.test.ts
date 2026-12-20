@@ -4,7 +4,8 @@ import en from '../../i18n/en.json';
 import { lookup } from '../../i18n/catalog';
 import { CYCLE_END_BLOCKED_BODY, CYCLE_END_BLOCKED_TEXT } from '../../testing/ibCycleEnd';
 import { IB_ASSUMED_DAY, groupWire, lineWire, myr, sideWire } from '../../testing/pendingView';
-import { ibPressErrorText, ibReviewAdapter, ibReviewRow, matchedOrderOf } from './ibReviewAdapter';
+import { ibPressErrorText, ibReviewAdapter } from './ibReviewAdapter';
+import { ibReviewRow, matchedOrderOf } from './ibReviewRow';
 
 const t = (key: string, params?: Record<string, string | number>) => lookup('en', key, params);
 const ko = (key: string, params?: Record<string, string | number>) => lookup('ko', key, params);

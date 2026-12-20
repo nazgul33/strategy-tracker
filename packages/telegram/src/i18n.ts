@@ -44,7 +44,7 @@ export type MsgKey = keyof typeof CATALOG
 export const isMsgKey = (code: string): code is MsgKey => Object.hasOwn(CATALOG, code)
 
 export function t(code: MsgKey, lang: Lang, params?: Record<string, string | number>): string {
-  const entry = CATALOG[code]
+  const entry = isMsgKey(code) ? CATALOG[code] : undefined
   const base = entry ? entry[lang] : code
   if (!params) return base
   return base.replace(/\{(\w+)\}/g, (_, k) => String(params[k] ?? ''))

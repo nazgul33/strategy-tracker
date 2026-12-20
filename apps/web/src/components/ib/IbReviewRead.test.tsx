@@ -120,7 +120,9 @@ describe('the IB Pending tab: an empty view, a failed read and a failed request'
     await mount(ibAssumedDetail([IB_DAY_FILLED]), null, {}, 1);
     expect(pendingGets()).toBe(2);
     expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
-    expect(query('ibPendingListFailed')).toBeNull();
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe('The server had a problem (boom). Try again; if it keeps failing, check the server log.');
+    // The view drawn before stays drawn under the error.
+    expect(ids(/^ibReviewGroup-/)).toEqual([`ibReviewGroup-5-${D07}`]);
   });
 
   it('a failed reject is worded in the panel and the view is read again', async () => {

@@ -14,6 +14,13 @@ describe('telegram catalog', () => {
     expect(t('sell-capped', 'en')).toBe('sell-capped')
   })
 
+  test('t answers a name the catalog object inherits with itself too', () => {
+    // @ts-expect-error 'toString' is an inherited name, not a catalog key
+    expect(t('toString', 'ko')).toBe('toString')
+    // @ts-expect-error 'constructor' is an inherited name, not a catalog key
+    expect(t('constructor', 'en', { n: 1 })).toBe('constructor')
+  })
+
   test('isMsgKey answers true only for an own key of the catalog', () => {
     expect(isMsgKey('header')).toBe(true)
     expect(isMsgKey('reason-split')).toBe(true)

@@ -52,4 +52,3 @@ export function ibReviewRow(side: ViewSideWire, g: ViewGroupWire): IbReviewRow {
     edited: side.edited,
   };
 }
-

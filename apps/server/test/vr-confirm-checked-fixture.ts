@@ -1,10 +1,9 @@
 import { idOf, type PressBody, type PressGroup, type PressResult } from '../src/domain/pending-press'
-import type { MarkTag } from '../src/domain/pending-view'
 import { confirmCheckedVr } from '../src/domain/vr/confirm-checked'
 import { vrViewGroups } from '../src/domain/vr/pending-view'
 import type { NewVrPending } from '../src/domain/vr/repo-types'
 import { setup } from './vr-reads-fixture'
-import { pressGroupsOf } from './vr-http-press'
+import { pressGroupsOf, shownRowsOf, type ShownRow as ShownRowOf } from './vr-http-press'
 
 export { fill, ID, idf, img } from './vr-reads-fixture'
 
@@ -12,13 +11,8 @@ export const DAY = '2026-11-09'
 /** The ticks of a group by group key: left keys to take, right keys to delete, left keys whose screenshot to keep. */
 export type Ticks = Record<string, { take?: string[]; delete?: string[]; keep?: string[] }>
 
-/** One waiting row as the old list showed it, read from the view's left sides. */
-export interface ShownRow {
-  id: number; captureId: number | null; side: 'buy' | 'sell'; shares: number; price: bigint | null; fee: number | null; filledOn: string; orderPrice: bigint | null
-  dateRead: boolean
-  dupPrice: bigint | null
-  dupOf: { price: bigint; kind: string | null; on: string | null; shares: number | null; orderPrice: bigint | null } | null
-  hasImage: boolean; imageKept: boolean; edited: boolean
+/** One waiting row read from the view's left sides: `ShownRow` plus `updatesFill`, the fill the row's line is an `update` of (its right side), not the removed list's field. */
+export interface ShownRow extends ShownRowOf<bigint> {
   updatesFill: { id: number; shares: number } | null
 }
 
@@ -49,7 +43,7 @@ export function pressTools(s: PressBase) {
     }
     return press(ticks)
   }
-  /** Ticks the named waiting rows in the view (an update line also deletes the fill it replaces; `keep` ids also keep their screenshot) and presses every group with a tick. */
+  /** Ticks the named waiting rows in the view (an update line also deletes the fill it replaces; `keep` ids also keep their screenshot) and presses every group with a tick; a group with no ticked row, such as one whose only lines are `same` lines, is not sent (unlike `press`, which sends a group with a `same` line). */
   const pressRows = async (ids: readonly number[], keep: readonly number[] = []): Promise<PressResult> => {
     const sent = pressGroupsOf(await groups(), ids, keep, 'pressRows')
     const res = await confirmCheckedVr(s.run, { groups: sent, accept: null }, s.deps)
@@ -58,18 +52,10 @@ export function pressTools(s: PressBase) {
   }
   /** The waiting rows as the view shows them (its left sides, oldest day first, then id): what the removed list read. */
   const shownRows = async (): Promise<ShownRow[]> => {
-    const rows = (await groups()).flatMap((g) => g.lines.flatMap((l): ShownRow[] => {
-      const v = l.left
-      if (v === null) return []
-      const mark = v.tags.find((t): t is MarkTag => t.t === 'mark')
-      return [{
-        id: idOf(v.key), captureId: v.captureId, side: v.side, shares: v.shares, price: v.price, fee: v.fee, filledOn: v.filledOn, orderPrice: v.orderPrice,
-        dateRead: !v.tags.some((t) => t.t === 'undated'), dupPrice: mark?.price ?? null,
-        dupOf: mark === undefined ? null : { price: mark.price, kind: mark.kind, on: mark.on, shares: mark.shares, orderPrice: mark.orderPrice ?? null },
-        hasImage: v.hasImage, imageKept: v.imageKept, edited: v.edited, updatesFill: l.kind === 'update' && l.right !== null ? { id: idOf(l.right.key), shares: l.right.shares } : null,
-      }]
-    }))
-    return rows.sort((a, b) => (a.filledOn === b.filledOn ? a.id - b.id : a.filledOn < b.filledOn ? -1 : 1))
+    const gs = await groups()
+    const updates = new Map<number, { id: number; shares: number }>()
+    for (const l of gs.flatMap((g) => g.lines)) if (l.kind === 'update' && l.left !== null && l.right !== null) updates.set(idOf(l.left.key), { id: idOf(l.right.key), shares: l.right.shares })
+    return shownRowsOf(gs).map((r) => ({ ...r, updatesFill: updates.get(r.id) ?? null }))
   }
   const row = async (over: Partial<NewVrPending> = {}): Promise<number> => {
     const [id] = await s.repos.vrPendingRepo.insertMany([{
