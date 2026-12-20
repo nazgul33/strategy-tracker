@@ -1,11 +1,10 @@
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { eq, sql } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import * as s from '../src/db/schema'
 import { calendarSplit, splitCalendarCases } from './split-calendar-cases'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 // the table is read as a whole (`isEmpty`), so this suite runs on its own scratch database, as the vision janitor's does
 describeIf('split calendar repository (db)', () => {

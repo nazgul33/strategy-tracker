@@ -1,12 +1,11 @@
 import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { eq } from 'drizzle-orm'
 import { emptyState, type RunState } from '@st/core'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import * as s from '../src/db/schema'
 import type { NewRunSplitAnswer } from '../src/domain/repo-types'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('run split answers and asks (db)', () => {
   let db: Awaited<ReturnType<typeof getDb>>

@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
+import { describeIf } from './db-gate'
 import { and, eq, inArray } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
@@ -7,8 +8,6 @@ import type { Db } from '../src/db/db-type'
 import { candle, startOf } from './price-bar-fixture'
 import { freshBarTicker } from './price-bar-ticker'
 import { deferred, never } from './deferred'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('price bar holds and restart on the real repos', () => {
   let db: Db

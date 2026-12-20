@@ -1,10 +1,9 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { sql, type SQL } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { IbNameTakenError, type NewIbCycle, type NewIbRun } from '../src/domain/ib/repo-types'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('db integration: infinite buying repositories', () => {
   let db: Awaited<ReturnType<typeof getDb>>

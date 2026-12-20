@@ -1,4 +1,5 @@
-import { describe, test, expect, beforeAll, afterAll, afterEach } from 'bun:test'
+import { test, expect, beforeAll, afterAll, afterEach } from 'bun:test'
+import { describeIf } from './db-gate'
 import { inArray, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/mysql2'
 import mysql from 'mysql2/promise'
@@ -9,8 +10,6 @@ import type { Db } from '../src/db/db-type'
 import { candle, startOf } from './price-bar-fixture'
 import { freshBarTicker } from './price-bar-ticker'
 import { deferred, never } from './deferred'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('store keeps its split guard on a connection whose session level is READ COMMITTED', () => {
   let db: Db

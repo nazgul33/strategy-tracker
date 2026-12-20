@@ -1,7 +1,6 @@
-import { describe, test, expect } from 'bun:test'
+import { test, expect } from 'bun:test'
+import { describeIf } from './db-gate'
 import { getDb } from '../src/db/client'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('the DB test session', () => {
   test('the DB suite runs in a scratch database of its own', async () => {

@@ -1,12 +1,11 @@
-import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
+import { test, expect, beforeAll, afterEach } from 'bun:test'
+import { describeIf } from './db-gate'
 import { sql } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
 import { freezeDecision } from '../src/domain/vision-records'
 import type { PendingStrategy } from '../src/domain/vision-records-types'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 // One Vision review page per strategy: each lists the kept captures of its own strategy only, and the limit counts those only.
 describeIf('db integration: the Vision review listing of each strategy', () => {

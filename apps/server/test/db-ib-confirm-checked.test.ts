@@ -1,11 +1,10 @@
-import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
+import { test, expect, beforeAll, afterEach } from 'bun:test'
+import { describeIf } from './db-gate'
 import { sql } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import type { IbClosing, NewIbFill, NewIbPending } from '../src/domain/ib/repo-types'
 import { decisionFor } from './ib-review-fixture'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('db integration: the IB press day write', () => {
   let repos: ReturnType<typeof getRepos>

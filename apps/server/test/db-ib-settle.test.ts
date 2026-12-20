@@ -1,10 +1,9 @@
-import { describe, beforeAll } from 'bun:test'
+import { beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { recordSplit } from './price-seed'
 import { settleRepoCases, type SettleRepos } from './ib-settle-repo-cases'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('ib settle records (real repos)', () => {
   let repos: SettleRepos

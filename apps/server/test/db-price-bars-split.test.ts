@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeAll, afterEach } from 'bun:test'
+import { describeIf } from './db-gate'
 import { and, eq, inArray } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
@@ -9,8 +10,6 @@ import { candle } from './price-bar-fixture'
 import { freshBarTicker } from './price-bar-ticker'
 import { recordSplit } from './price-seed'
 import { deferred, never } from './deferred'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 const SPLIT_DAY = '2026-12-15'
 
