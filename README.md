@@ -829,8 +829,9 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
   a ratio the app cannot read is shown as the list's own text: "Split calendar: X lists a split on
   2026-12-15 whose ratio could not be read ("2 : 15.5x").", followed by the same runs sentence and
   last sentence). The last sentence names the mean-reversion and Value Rebalancing runs on the ticker
-  that were created before the entry's day, the runs the split will hold; with no such run it is left
-  out.
+  that were created before the day the split holds them from (the entry's day, or the next trading
+  day when that is a weekend or a holiday), the runs the split will hold; with no such run it is left
+  out. Its date is that day.
   The ratio is new shares for old ones, as the provider writes it: `1 : 4` is "1-for-4", one new share
   for four old ones. Percent entries are read as a stock dividend (`5%` is 21-for-20). When an entry that
   was announced is no longer on the list, one message says so ("Split calendar: the split of X listed for
