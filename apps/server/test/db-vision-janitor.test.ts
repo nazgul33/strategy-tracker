@@ -228,7 +228,9 @@ describeIf('vision janitor (db): the one image rule over every image, records ne
     const a = await newVrCapture()
     await image(a.captureId)
     const pid = await vrPending(a.runId, a.captureId)
-    await repos.vrPendingRepo.confirm(a.runId, pid, { runId: a.runId, side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture' }, NO_RECORD)
+    await repos.vrPendingRepo.writeDay({
+      runId: a.runId, confirm: [{ rowId: pid, fill: { runId: a.runId, side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture' }, record: NO_RECORD }], deleteFillIds: [], clear: [], stamp: [],
+    })
     const b = await newVrCapture()
     await image(b.captureId)
     await repos.vrPendingRepo.reject(b.runId, await vrPending(b.runId, b.captureId), NO_RECORD)

@@ -254,7 +254,7 @@ describe('VR morning job: waiting fills hold the cycle', () => {
     expect(sent[0]).not.toContain(BUY_HEAD)
     expect(f.vr.cycles).toEqual([])
     const fill = { runId: vrId, side: 'buy' as const, shares: 1, price: 500_000n, fee: 0, filledOn: '2026-12-04', source: 'capture' as const }
-    await f.repos.vrPendingRepo.confirm(vrId, id!, fill, NO_RECORD)
+    await f.repos.vrPendingRepo.writeDay({ runId: vrId, confirm: [{ rowId: id!, fill, record: NO_RECORD }], deleteFillIds: [], clear: [], stamp: [] })
     expect(await runMorningPipeline(deps)).toBe('sent')
     expect(f.vr.cycles[0]).toMatchObject({ seq: 1, openShares: 1 })
   })

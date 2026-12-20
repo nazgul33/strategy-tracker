@@ -5,7 +5,7 @@ import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { CHOICE_TTL_MS } from '../src/domain/capture-choice'
 import { VrPendingChangedError, type NewVrFill, type NewVrPending, type NewVrRun } from '../src/domain/vr/repo-types'
-import { NO_RECORD, noRecords } from './decision-fakes'
+import { NO_RECORD } from './decision-fakes'
 
 const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
@@ -39,6 +39,8 @@ describeIf('db integration: VR pending fills and capture choices', () => {
     ({ runId, captureId, side: 'buy', shares: 3, price: 451_500n, fee: null, filledOn: '2026-11-03', dateRead: true, dupPrice: null, orderPrice: null, ...over })
   const fill = (runId: number, over: Partial<NewVrFill> = {}): NewVrFill =>
     ({ runId, side: 'buy', shares: 3, price: 451_500n, fee: 3, filledOn: '2026-11-03', source: 'capture', ...over })
+
+  const book = (runId: number, rowId: number, f: NewVrFill) => repos.vrPendingRepo.writeDay({ runId, confirm: [{ rowId, fill: f, record: NO_RECORD }], deleteFillIds: [], clear: [], stamp: [] })
 
   test('a mark round-trips with what it cites; an update replaces or clears all of it; a row with no mark reads null', async () => {
     const run = await newRun()
@@ -133,7 +135,7 @@ describeIf('db integration: VR pending fills and capture choices', () => {
     expect(await repos.vrPendingRepo.get(run, id)).toMatchObject({ status: 'pending', dupPrice: 444_000n })
     expect(await repos.vrPendingRepo.restore(run, id)).toBe(false)
     expect(await repos.vrPendingRepo.restore(run, waiting)).toBe(false)
-    expect(await repos.vrPendingRepo.confirm(run, done, fill(run), NO_RECORD)).not.toBeNull()
+    expect(await book(run, done, fill(run))).toHaveLength(1)
     expect(await repos.vrPendingRepo.restore(run, done)).toBe(false)
     expect((await repos.vrPendingRepo.get(run, done))!.status).toBe('confirmed')
   })
@@ -162,110 +164,44 @@ describeIf('db integration: VR pending fills and capture choices', () => {
     expect((await repos.vrPendingRepo.listRejected(other, null)).length).toBe(50)
   })
 
-  test('confirm marks the row and inserts the fill together', async () => {
-    const run = await newRun()
-    const other = await newRun()
-    const cap = await newCapture(run)
-    const [id, id2, id3] = await repos.vrPendingRepo.insertMany([row(run, cap), row(run, cap), row(run, cap)]) as [number, number, number]
-
-    const fid = await repos.vrPendingRepo.confirm(run, id, fill(run, { orderPrice: 443_900n }), NO_RECORD)
-    expect(typeof fid).toBe('number')
-    expect(await repos.vrFillRepo.get(run, fid!)).toMatchObject({ source: 'capture', shares: 3, price: 451_500n, fee: 3, orderPrice: 443_900n })
-    await repos.vrFillRepo.update(run, fid!, { side: 'buy', shares: 4, price: 451_500n, fee: 3, filledOn: '2026-11-03' })
-    expect(await repos.vrFillRepo.get(run, fid!)).toMatchObject({ shares: 4, orderPrice: 443_900n })
-    expect((await repos.vrPendingRepo.get(run, id))!.status).toBe('confirmed')
-
-    const fillsBefore = await repos.vrFillRepo.listForRun(run)
-    expect(fillsBefore).toHaveLength(1)
-    expect(await repos.vrPendingRepo.confirm(run, id, fill(run), NO_RECORD)).toBeNull()
-    expect(await repos.vrFillRepo.listForRun(run)).toHaveLength(1)
-
-    expect(await repos.vrPendingRepo.confirm(other, id2, fill(other), NO_RECORD)).toBeNull()
-    expect(await repos.vrFillRepo.listForRun(other)).toEqual([])
-    expect((await repos.vrPendingRepo.get(run, id2))!.status).toBe('pending')
-
-    await expect(repos.vrPendingRepo.confirm(run, id3, fill(run, { shares: 2 ** 31 }), NO_RECORD)).rejects.toThrow()
-    expect((await repos.vrPendingRepo.get(run, id3))!.status).toBe('pending')
-    expect(await repos.vrFillRepo.listForRun(run)).toEqual(fillsBefore)
-    expect((await repos.vrFillRepo.get(run, await repos.vrFillRepo.insert({ ...fill(run), source: 'manual' })))!.orderPrice).toBeNull()
-  })
-
-  test('confirm refuses a fill for another run and writes nothing', async () => {
-    const run = await newRun()
-    const other = await newRun()
-    const [id] = await repos.vrPendingRepo.insertMany([row(run, await newCapture(run))]) as [number]
-    await expect(repos.vrPendingRepo.confirm(run, id, fill(other), NO_RECORD)).rejects.toThrow('fill.runId')
-    expect((await repos.vrPendingRepo.get(run, id))!.status).toBe('pending')
-    expect(await repos.vrFillRepo.listForRun(run)).toEqual([])
-    expect(await repos.vrFillRepo.listForRun(other)).toEqual([])
-  })
-
-  describe('confirmReplacing', () => {
-    const setupReplace = async () => {
+  describe('writeDay', () => {
+    test('a booked fill keeps its orderPrice through an update, and a manual insert has none', async () => {
       const run = await newRun()
-      const cap = await newCapture(run)
-      const [a, b] = await repos.vrPendingRepo.insertMany([row(run, cap), row(run, cap)]) as [number, number]
-      const typed = await repos.vrFillRepo.insert({ ...fill(run), shares: 24, source: 'manual' })
-      const untouched = await repos.vrFillRepo.insert({ ...fill(run), filledOn: '2026-11-02', source: 'manual' })
-      return { run, a, b, typed, untouched }
-    }
-    const state = async (run: number) => ({
-      fills: await repos.vrFillRepo.listForRun(run),
-      rows: (await repos.vrPendingRepo.listForRun(run)).map((r) => [r.id, r.status]),
+      const [id] = await repos.vrPendingRepo.insertMany([row(run, await newCapture(run))]) as [number]
+      const [fid] = await book(run, id, fill(run, { orderPrice: 443_900n }))
+      expect(typeof fid).toBe('number')
+      expect(await repos.vrFillRepo.get(run, fid!)).toMatchObject({ source: 'capture', shares: 3, price: 451_500n, fee: 3, orderPrice: 443_900n })
+      await repos.vrFillRepo.update(run, fid!, { side: 'buy', shares: 4, price: 451_500n, fee: 3, filledOn: '2026-11-03' })
+      expect(await repos.vrFillRepo.get(run, fid!)).toMatchObject({ shares: 4, orderPrice: 443_900n })
+      expect((await repos.vrPendingRepo.get(run, id))!.status).toBe('confirmed')
+      expect((await repos.vrFillRepo.get(run, await repos.vrFillRepo.insert({ ...fill(run), source: 'manual' })))!.orderPrice).toBeNull()
     })
 
-    test('marks the rows, deletes the fills and inserts the new ones together', async () => {
-      const { run, a, b, typed, untouched } = await setupReplace()
-      const ids = await repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a, b], deleteFillIds: [typed], fills: [fill(run, { shares: 12 }), fill(run, { shares: 12, orderPrice: 443_900n })], records: noRecords([a, b]) })
-      const after = await state(run)
-      expect(ids).toHaveLength(2)
-      expect(after.fills.filter((f) => ids.includes(f.id)).map((f) => f.shares)).toEqual([12, 12])
-      expect(after.rows).toEqual([[a, 'confirmed'], [b, 'confirmed']])
-      expect(after.fills.map((f) => f.id)).toContain(untouched)
-      expect(after.fills.map((f) => f.id)).not.toContain(typed)
-      expect(after.fills.filter((f) => f.filledOn === '2026-11-03').map((f) => f.shares).sort()).toEqual([12, 12])
-    })
-
-    test('one row replacing one fill: the returned id is the inserted fill, the old fill is gone, and a refusal leaves both', async () => {
-      const { run, a, typed, untouched } = await setupReplace()
-      const before = await state(run)
-      await expect(repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a], deleteFillIds: [typed], fills: [fill(run, { shares: 2 ** 31 })], records: noRecords([a]) })).rejects.toThrow()
-      expect(await state(run)).toEqual(before)
-      const [id] = await repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a], deleteFillIds: [typed], fills: [fill(run, { shares: 30 })], records: noRecords([a]) })
-      const after = await state(run)
-      expect(after.fills.map((f) => f.id).sort()).toEqual([untouched, id!].sort())
-      expect(await repos.vrFillRepo.get(run, id!)).toMatchObject({ shares: 30 })
-      expect(after.rows.find(([rid]) => rid === a)).toEqual([a, 'confirmed'])
-    })
-
-    test('confirmReplacing is one transaction: a failing insert leaves every fill and row as it was', async () => {
-      const { run, a, b, typed } = await setupReplace()
-      const before = await state(run)
-      await expect(repos.vrPendingRepo.confirmReplacing({
-        runId: run, rowIds: [a, b], deleteFillIds: [typed], fills: [fill(run, { shares: 12 }), fill(run, { shares: 2 ** 31 })],
-        records: noRecords([a, b]),
-      })).rejects.toThrow()
-      expect(await state(run)).toEqual(before)
-    })
-
-    test('a row that is not pending, or a fill that is gone, throws VrPendingChangedError and writes nothing', async () => {
-      const { run, a, b, typed } = await setupReplace()
-      await repos.vrPendingRepo.reject(run, b, NO_RECORD)
-      const before = await state(run)
-      await expect(repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a, b], deleteFillIds: [typed], fills: [fill(run)], records: noRecords([a, b]) })).rejects.toBeInstanceOf(VrPendingChangedError)
-      expect(await state(run)).toEqual(before)
-      await expect(repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a], deleteFillIds: [typed, typed + 9_999], fills: [fill(run)], records: noRecords([a]) })).rejects.toBeInstanceOf(VrPendingChangedError)
-      expect(await state(run)).toEqual(before)
+    test('a row of another run is refused and writes nothing', async () => {
+      const run = await newRun()
       const other = await newRun()
-      await expect(repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a], deleteFillIds: [], fills: [fill(other)], records: noRecords([a]) })).rejects.toThrow('another run')
-      expect(await state(run)).toEqual(before)
+      const [id] = await repos.vrPendingRepo.insertMany([row(run, await newCapture(run))]) as [number]
+      await expect(book(other, id, fill(other))).rejects.toBeInstanceOf(VrPendingChangedError)
+      expect(await repos.vrFillRepo.listForRun(other)).toEqual([])
+      expect((await repos.vrPendingRepo.get(run, id))!.status).toBe('pending')
+    })
+
+    test('a fill for another run is refused and writes nothing', async () => {
+      const run = await newRun()
+      const other = await newRun()
+      const [id] = await repos.vrPendingRepo.insertMany([row(run, await newCapture(run))]) as [number]
+      await expect(book(run, id, fill(other))).rejects.toThrow('another run')
+      expect((await repos.vrPendingRepo.get(run, id))!.status).toBe('pending')
+      expect(await repos.vrFillRepo.listForRun(run)).toEqual([])
+      expect(await repos.vrFillRepo.listForRun(other)).toEqual([])
     })
 
     test("another run's fill id is not deleted", async () => {
-      const { run, a } = await setupReplace()
+      const run = await newRun()
       const other = await newRun()
+      const [a] = await repos.vrPendingRepo.insertMany([row(run, await newCapture(run))]) as [number]
       const foreign = await repos.vrFillRepo.insert({ ...fill(other), source: 'manual' })
-      await expect(repos.vrPendingRepo.confirmReplacing({ runId: run, rowIds: [a], deleteFillIds: [foreign], fills: [], records: noRecords([a]) })).rejects.toBeInstanceOf(VrPendingChangedError)
+      await expect(repos.vrPendingRepo.writeDay({ runId: run, confirm: [], deleteFillIds: [foreign], clear: [{ rowId: a, record: NO_RECORD }], stamp: [] })).rejects.toBeInstanceOf(VrPendingChangedError)
       expect(await repos.vrFillRepo.get(other, foreign)).not.toBeNull()
     })
   })
@@ -276,7 +212,7 @@ describeIf('db integration: VR pending fills and capture choices', () => {
     const [, c, r] = await repos.vrPendingRepo.insertMany([row(run, pend), row(run, conf), row(run, rej)]) as [number, number, number]
     expect(await repos.vrPendingRepo.hasAnyForCapture(none)).toBe(false)
     expect(await repos.vrPendingRepo.hasAnyForCapture(pend)).toBe(true)
-    await repos.vrPendingRepo.confirm(run, c, fill(run), NO_RECORD)
+    await book(run, c, fill(run))
     await repos.vrPendingRepo.reject(run, r, NO_RECORD)
     expect(await repos.vrPendingRepo.hasAnyForCapture(conf)).toBe(true)
     expect(await repos.vrPendingRepo.hasAnyForCapture(rej)).toBe(true)
@@ -289,7 +225,7 @@ describeIf('db integration: VR pending fills and capture choices', () => {
     const [a, b] = await repos.vrPendingRepo.insertMany([row(run, cap), row(run, cap)]) as [number, number]
     expect(await repos.vrPendingRepo.hasPendingForCapture(cap)).toBe(true)
 
-    expect(await repos.vrPendingRepo.confirm(run, a, fill(run), NO_RECORD)).not.toBeNull()
+    expect(await book(run, a, fill(run))).toHaveLength(1)
     expect(await repos.vrPendingRepo.reject(run, b, NO_RECORD)).toBe(true)
     expect(await repos.vrPendingRepo.hasPendingForCapture(cap)).toBe(false)
     expect((await repos.vrPendingRepo.get(run, a))!.status).toBe('confirmed')

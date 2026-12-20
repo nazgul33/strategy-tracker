@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { VrPendingChangedError, type NewVrFill, type NewVrPending } from '../src/domain/vr/repo-types'
 import { makeVrFakes } from './vr-fakes'
-import { noRecords } from './decision-fakes'
+import { NO_RECORD } from './decision-fakes'
 
 const pendingRow = (runId: number, over: Partial<NewVrPending> = {}): NewVrPending =>
   ({ runId, captureId: 1, side: 'buy', shares: 3, price: 451_500n, fee: null, filledOn: '2026-11-03', dateRead: true, dupPrice: null, orderPrice: null, ...over })
@@ -30,7 +30,7 @@ describe('fake insertCapture refuses what the database repo refuses', () => {
   })
 })
 
-describe('fake confirmReplacing refuses duplicate ids as the database does', () => {
+describe('fake writeDay refuses duplicate ids as the database does', () => {
   async function world() {
     const f = makeVrFakes()
     const [a, b] = await f.repos.vrPendingRepo.insertMany([pendingRow(7), pendingRow(7)]) as [number, number]
@@ -40,22 +40,22 @@ describe('fake confirmReplacing refuses duplicate ids as the database does', () 
 
   test('a row id twice throws VrPendingChangedError and writes nothing', async () => {
     const { f, a, typed } = await world()
-    await expect(f.repos.vrPendingRepo.confirmReplacing({ runId: 7, rowIds: [a, a], deleteFillIds: [typed], fills: [fillFor(7)], records: noRecords([a, a]) })).rejects.toBeInstanceOf(VrPendingChangedError)
+    await expect(f.repos.vrPendingRepo.writeDay({ runId: 7, confirm: [{ rowId: a, fill: fillFor(7), record: NO_RECORD }, { rowId: a, fill: fillFor(7), record: NO_RECORD }], deleteFillIds: [typed], clear: [], stamp: [] })).rejects.toBeInstanceOf(VrPendingChangedError)
     expect(f.fills.map((x) => x.id)).toEqual([typed])
     expect(f.pending.map((p) => p.status)).toEqual(['pending', 'pending'])
   })
 
   test('a fill id twice throws VrPendingChangedError and writes nothing', async () => {
     const { f, a, typed } = await world()
-    await expect(f.repos.vrPendingRepo.confirmReplacing({ runId: 7, rowIds: [a], deleteFillIds: [typed, typed], fills: [fillFor(7)], records: noRecords([a]) })).rejects.toBeInstanceOf(VrPendingChangedError)
+    await expect(f.repos.vrPendingRepo.writeDay({ runId: 7, confirm: [{ rowId: a, fill: fillFor(7), record: NO_RECORD }], deleteFillIds: [typed, typed], clear: [], stamp: [] })).rejects.toBeInstanceOf(VrPendingChangedError)
     expect(f.fills.map((x) => x.id)).toEqual([typed])
     expect(f.pending.map((p) => p.status)).toEqual(['pending', 'pending'])
   })
 
   test('distinct ids still work', async () => {
     const { f, a, b, typed } = await world()
-    await f.repos.vrPendingRepo.confirmReplacing({ runId: 7, rowIds: [a, b], deleteFillIds: [typed], fills: [fillFor(7)], records: noRecords([a, b]) })
+    await f.repos.vrPendingRepo.writeDay({ runId: 7, confirm: [{ rowId: a, fill: fillFor(7), record: NO_RECORD }, { rowId: b, fill: fillFor(7), record: NO_RECORD }], deleteFillIds: [typed], clear: [], stamp: [] })
     expect(f.pending.map((p) => p.status)).toEqual(['confirmed', 'confirmed'])
-    expect(f.fills).toHaveLength(1)
+    expect(f.fills).toHaveLength(2)
   })
 })
