@@ -136,9 +136,11 @@ export async function ibViewRead(
       const right = fills.filter((f) => f.side === side).map((f) => rightItem(f, closedOf(f), fillKey(f)))
       if (mine.length > 0) {
         const sideFills = fills.filter((f) => f.side === side)
-        // Rule 4: a look-alike with an order price missing on either side is never paired, unless the owner typed the fill.
+        // Rule 4: a look-alike with an order price missing on either side is never paired, unless the owner typed the fill. X4: nor is a marked
+        // row paired with a look-alike a screenshot booked, whatever the order prices: the second twin of an order is the owner's to tick.
+        const marked = (item: ViewItem): boolean => item.view.tags.some((t) => t.t === 'mark')
         const apartOf = (item: ViewItem): string[] => sideFills
-          .filter((f) => looksAlike(item.view, f) && (item.orderKey === null || fillKey(f) === null) && !ownerTyped(f, settled))
+          .filter((f) => looksAlike(item.view, f) && !ownerTyped(f, settled) && (item.orderKey === null || fillKey(f) === null || (marked(item) && f.source === 'capture')))
           .map((f) => `R${f.id}`)
         const left = mine.filter((p) => p.view.side === side).map((p) => leftItem(p, ordinals.get(p.view.captureId)!, deps.now.today, closedOn, run.status === 'closed' ? run.closedOn : null))
           .map((item) => ({ ...item, apart: apartOf(item) }))

@@ -137,6 +137,38 @@ describe('a market order matches a market order (rule 4, owner)', () => {
     expect(g!.lines[0]!.left!.handOnly).toBe('marked')
   })
 
+  test('(i) twins with the same known order price, booked one at a time: the marked twin stays new and hand only beside the fill its twin booked, an untouched press clears nothing, a hand tick books it', async () => {
+    const t = await bothBuys()
+    const read = { side: 'buy', ticker: A_TICKER, shares: 12, price: '30.00', date: A_DAY, orderPrice: '31.40' } as const
+    expect(await intake(t, [read, read])).toMatchObject({ waiting: 2, possibleDuplicates: 1 })
+    const rows = await t.f.repos.ibPendingRepo.listForRun(t.runId, 'pending')
+    const plain = rows.find((r) => r.dupPrice === null)!.id
+    const marked = rows.find((r) => r.dupPrice !== null)!.id
+    const p = pressTools(t)
+    expect((await p.press({ [A_DAY]: { take: [L(plain)] } })).days[0]).toMatchObject({ status: 'done', booked: 1, cleared: 0 })
+    const fill = t.f.ib.fills.find((f) => f.source === 'capture')!
+    const [g] = await p.groups()
+    expect(lines(g!)).toEqual([['new', L(marked), null], ['booked-only', null, R(fill.id)]])
+    expect(g!.lines[0]!.left!.handOnly).toBe('marked')
+    expect((await p.press({ [A_DAY]: {} })).days[0]).toMatchObject({ booked: 0, cleared: 0 })
+    expect((await t.f.repos.ibPendingRepo.get(t.runId, marked))!.status).toBe('pending')
+    expect((await p.press({ [A_DAY]: { take: [L(marked)] } })).days[0]).toMatchObject({ status: 'done', booked: 1, cleared: 0 })
+    expect(t.f.ib.fills.filter((f) => f.source === 'capture').map((f) => [f.shares, f.price])).toEqual([[12, 300_000n], [12, 300_000n]])
+  })
+
+  test('(j) the marked twin booked alone: the other row pairs same with that fill and is cleared (the owner judged the two one fill)', async () => {
+    const t = await bothBuys()
+    const read = { side: 'buy', ticker: A_TICKER, shares: 12, price: '30.00', date: A_DAY, orderPrice: '31.40' } as const
+    await intake(t, [read, read])
+    const rows = await t.f.repos.ibPendingRepo.listForRun(t.runId, 'pending')
+    const plain = rows.find((r) => r.dupPrice === null)!.id
+    const marked = rows.find((r) => r.dupPrice !== null)!.id
+    const p = pressTools(t)
+    expect((await p.press({ [A_DAY]: { take: [L(marked)] } })).days[0]).toMatchObject({ status: 'done', booked: 1 })
+    const fill = t.f.ib.fills.find((f) => f.source === 'capture')!
+    expect(lines((await p.groups())[0]!)).toEqual([['same', L(plain), R(fill.id)]])
+  })
+
   test('a typed reverse-sell fill pairs same with a MOC row and with a LOC reverse-sell row alike', async () => {
     for (const read of ['0.0000', '30.10']) {
       const t = await mocSell()
