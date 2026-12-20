@@ -83,13 +83,13 @@ describe('the limit a read in flight started with', () => {
     const a = await asker({ visionTimeoutMs: 90_000 });
     const seen: number[] = [];
     const inner = visionOf(THREE);
-    a.vision.impl = (async (...args: Parameters<typeof fetch>) => { seen.push(a.inflight.maxLimitMs()); return inner(...args); }) as typeof fetch;
+    a.vision.impl = (async (...args: Parameters<typeof fetch>) => { seen.push(a.inflight.maxLimitMs(0)); return inner(...args); }) as typeof fetch;
     await a.photo(10);
     await a.press('cs:1:v');
     await a.handlers.settled();
     expect(seen).toEqual([90_000]);
     expect(a.inflight.count()).toBe(0);
-    expect(a.inflight.maxLimitMs()).toBe(0);
+    expect(a.inflight.maxLimitMs(0)).toBe(0);
   });
 });
 

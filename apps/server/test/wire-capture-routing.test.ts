@@ -5,7 +5,7 @@ import { makeCaptureHandlers } from '../src/wire/capture';
 import { makeInlineLane } from '../src/wire/capture-lane';
 import { DATE_NOTICE_EN, NOTICE_EN, PNG_B64, activeRun, makeCapture, makeCaptureFakes, multiVisionFetch, photoAs, staticVision } from './wire-capture-fakes';
 
-const ADVICE_EN = 'This is a vision setup problem, not the screenshot.';
+const ADVICE_EN = t('capture-vision-setup-advice', 'en');
 
 describe('capture onPhoto — dedup and failures', () => {
   test('same image for the same run is recorded as duplicate, one pending row only', async () => {

@@ -1,7 +1,7 @@
+import { isCaptureMime, MAX_IMAGE_BYTES } from '@st/core'
 import { Hono } from 'hono'
 import { jsonBig, type HttpDeps } from '../app'
 import { parseId } from '../params'
-import { ALLOWED_MIMES, MAX_IMAGE_BYTES } from '../../domain/capture-image'
 import type { CaptureEvent, CaptureStrategy } from '../../wire/capture-route'
 
 // Room for the multipart framing and the form fields (runId or strategy) around a full-size image.
@@ -52,7 +52,7 @@ export function capturesRouter(deps: HttpDeps): Hono {
     const upload = await parseUpload(c.req)
     if (!upload) return c.json({ error: 'invalid-body' }, 400)
     const { file } = upload
-    if (!ALLOWED_MIMES.has(file.type)) return c.json({ error: 'unsupported-image' }, 415)
+    if (!isCaptureMime(file.type)) return c.json({ error: 'unsupported-image' }, 415)
     if (file.size > MAX_IMAGE_BYTES) return c.json({ error: 'image-too-large' }, 413)
 
     const image = { base64: Buffer.from(await file.arrayBuffer()).toString('base64'), mime: file.type }

@@ -1,3 +1,4 @@
+import { VISION_TIMEOUT_DETAIL } from '@st/core'
 import type { ExtractResult, RawFill } from '@st/ingest'
 import { promptVersion } from '@st/ingest'
 
@@ -6,9 +7,6 @@ import type { CallOutcome, NewCaptureRead, NewVisionCall, PendingStrategy } from
 
 const DETAIL_MAX = 200
 const MODEL_MAX = 128
-
-/** The detail the routing core gives a read that ran past the vision time limit. */
-export const VISION_TIMEOUT_DETAIL = 'vision timed out'
 
 /** How a read ended, for its record: a timeout is the `http` failure whose detail is the time limit's. */
 export function callOutcome(extract: ExtractResult): CallOutcome {

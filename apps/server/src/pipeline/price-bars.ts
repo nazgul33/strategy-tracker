@@ -126,15 +126,16 @@ async function serveTicker(ticker: string, source: BarSource, run: RunState): Pr
   await repo.tickers.ensure(ticker, source)
   const state = await repo.tickers.get(ticker)
   let backfilled30m = state?.backfilled30m === true
+  // one read serves the stale step and the late-entry step
+  const newest = backfilled30m && state?.backfilled30mAt != null ? await repo.newestStart(ticker, '30m') : null
   if (backfilled30m && state?.backfilled30mAt != null && run.at.getTime() - state.backfilled30mAt > STALE_AFTER_MS) {
-    const newest = await repo.newestStart(ticker, '30m')
     if (newest === null || newest * 1000 < run.at.getTime() - STALE_AFTER_MS) {
       await repo.tickers.unmark(ticker, '30m')
       backfilled30m = false
     }
   }
   // a split the calendar listed after the mark was written (and dated beyond what a 5d answer compares) asks for one 60d
-  if (backfilled30m && state?.backfilled30mAt != null && run.priceBars.calendarFactors && (await repo.newestStart(ticker, '30m')) !== null) {
+  if (backfilled30m && state?.backfilled30mAt != null && run.priceBars.calendarFactors && newest !== null) {
     if (await unmarkForLateEntry(ticker, state.backfilled30mAt, run.today, run.priceBars.calendarFactors, () => unmarkQuietly(repo, ticker, '30m'))) backfilled30m = false
   }
 

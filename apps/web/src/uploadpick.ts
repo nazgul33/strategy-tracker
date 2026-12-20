@@ -1,10 +1,8 @@
-// Mirrors the server's checks (apps/server/src/domain/capture-image.ts) so a bad pick is refused before upload.
-export const UPLOAD_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const;
-export const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+import { isCaptureMime, MAX_IMAGE_BYTES } from '@st/core';
 
 export function pickRefusal(file: { type: string; size: number }): 'unsupported-image' | 'image-too-large' | null {
-  if (!(UPLOAD_MIMES as readonly string[]).includes(file.type)) return 'unsupported-image';
-  if (file.size > MAX_UPLOAD_BYTES) return 'image-too-large';
+  if (!isCaptureMime(file.type)) return 'unsupported-image';
+  if (file.size > MAX_IMAGE_BYTES) return 'image-too-large';
   return null;
 }
 
