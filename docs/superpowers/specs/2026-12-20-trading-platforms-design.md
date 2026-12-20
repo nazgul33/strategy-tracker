@@ -47,7 +47,7 @@ Proposed in the conversation and kept here. To confirm at review:
     - An ask is reminded once, 60 minutes later.
     - An unanswered ask expires at the close-order cutoff. That day's orders then are not placed.
     - The app-side stop is approved together with the morning's orders, and fires without another tap.
-11. **Real fees.** A broker fill is booked with the fee Meritz reports, not the run's cost rate.
+11. **Real fees.** A broker fill is booked with the fee Meritz reports, not the run's cost rate. Fill and pending tables store fees in whole cents, so the fee is rounded to the cent, half up.
 12. **Order types.** How each strategy's orders map onto Meritz's are in the table in "Orders: from plan to broker". Two of them are choices:
     - MR's forced exit is a market-on-open order, as the simulator assumes;
     - VR's buy instruction is a market-on-close order.
@@ -125,7 +125,7 @@ A halt sends one message and shows a banner on the run page:
 
 > ⛔ Run #12 TQQQ: automation stopped: {reason}. Orders already at Meritz stay. Today's plan goes out as for a manual run. [Resume automation]
 
-Each reason has its own text. The causes are listed under "Halts". Resume re-runs today's placement, which asks first in approve-first mode.
+Each reason has its own text. The causes are listed under "Halts". Resume first shows what it would place and cancel, and acts only after the owner confirms ("Resume" under "Orders: from plan to broker").
 
 ### The run page
 
@@ -173,11 +173,11 @@ interface PlatformSession {
 }
 ```
 
-- **Money.** Every price, cash figure and fee is in bigint myriadths (`@st/core/money`). Meritz takes prices to 4 decimals, which a myriadth matches exactly.
+- **Money.** In the package, every price, cash figure and fee is in bigint myriadths (`@st/core/money`). Meritz takes prices to 4 decimals, which a myriadth matches exactly. The server stores prices in myriadths and fees in whole cents (decision 11).
 - **Place results.**
   - `unknown` means the request went out and no answer came back, so the order may or may not exist. Recovery is under "Crash and timeout safety".
   - `warning` carries Meritz's warning code and text.
-- **mPOP** is a registry entry with no orders half and `fills: ['screenshot']`. The text-to-type mapping of its screenshot order types (today's `classifyOrderType` for MR, and the VR and IB readers) moves behind it. #98 is where other screenshot layouts would go.
+- **mPOP** is a registry entry with no orders half and `fills: ['screenshot']`. Its screenshot readers stay as they are: MR's `classifyOrderType`, VR's raw order-type text and IB's order price. #98 is where other screenshot layouts would go.
 - **The fake platform** (`packages/brokers/src/fake/`) is an in-memory broker for tests and the e2e smoke:
   - it accepts orders and keeps their states;
   - it fills limit-on-close and market-on-close orders at a close the test gives, and limit orders at prices the test gives;
@@ -187,23 +187,36 @@ interface PlatformSession {
 
 ### The fills half
 
-Each strategy's screenshot intake splits in two:
-- **A source-neutral half** takes `IncomingFill`s: side, ticker, shares, price, fee or none, date, and evidence. The evidence is the order type as an `OrderType`, the order price, the ordered shares and the order time. This half matches them against the run's booked, waiting and rejected entries, marks possible duplicates and writes pending rows.
-- **The screenshot half** claims the capture, stores the image and keeps the reads, then calls the neutral half.
+The fills half is the one way into the books: every source's fills become pending rows of the run, and the strategy's pending review and press book them. The sources differ only in how they write those rows.
 
-The functions:
-- MR: `ingestCapture`, in `apps/server/src/domain/capture-ingest.ts`;
-- VR: `ingestVrCapture`, in `apps/server/src/domain/vr/capture.ts`;
-- IB: `ingestIbCapture`, in `apps/server/src/domain/ib/capture.ts`.
+- **Screenshots** keep their intake unchanged:
+  - MR: `ingestCapture`, in `apps/server/src/domain/capture-ingest.ts`;
+  - VR: `ingestVrCapture`, in `apps/server/src/domain/vr/capture.ts`;
+  - IB: `ingestIbCapture`, in `apps/server/src/domain/ib/capture.ts`.
 
-The broker intake calls the same neutral half. Its evidence comes from the broker order, and each fill carries its broker execution link.
+  Their duplicate rules are there because a picture can be sent twice or read differently: drops, correction proposals and possible-duplicate marks.
+- **The broker** writes one pending row per order and price (see "The intake"). Its only duplicate check is the execution's identity: the unique `broker_fill_id`. It does not run the screenshot rules, because they would drop or mark real fills. They drop a fill against a rejected row or a typed fill, and mark two prices of one order as twins.
+
+  Where a broker fill overlaps a typed or screenshot entry, the review pairs the two:
+  - `same` when price, shares and fee agree;
+  - `differs` otherwise, for example a typed fill's cost-rate fee next to Meritz's real fee. Such a row waits for the owner.
+- **Typed fills** keep booking directly, as today, since typing is the owner's own decision.
 
 Changes to the stored rows:
 - **Pending rows.** `mr_pending_fills`, `vr_pending_fills` and `ib_pending_fills` gain `broker_fill_id`, nullable and unique. `capture_id` becomes nullable on VR and IB; MR's already is. A row has exactly one of the two.
-- **Evidence.** A pending row's evidence is read through one function: its `capture_reads` row, or its broker order. The press and the review read it from there instead of calling `captureReadRepo.forPending` directly.
-- **Booked fills.** `mr_fills.source`, `vr_fills.source` and `ib_fills.source` gain `broker`. A booked broker fill keeps its `broker_fill_id`, and its order columns are filled from the broker order.
+- **Evidence.** A pending row's evidence is its `capture_reads` row or its broker order, read through one function. Today's callers of `captureReadRepo.forPending` move to it:
+  - the MR matcher (`apps/server/src/domain/capture-dedup.ts`);
+  - the MR press and single confirm (`apps/server/src/domain/confirm-pending.ts`);
+  - `apps/server/src/domain/mr-replace.ts`;
+  - the VR and IB row edits (`apps/server/src/domain/vr/pending.ts`, `apps/server/src/domain/ib/pending.ts`);
+  - `GET /api/pending` (`apps/server/src/http/routes/pending.ts`).
 
-Typed fills keep booking directly, as today. Typing is the owner's own decision. A later broker fill for the same trade pairs `same` against it in the review.
+  A broker row's evidence fills the same fields from the broker order:
+  - order type: the text VR keeps in `order_type`, and the class MR's `classifyOrderType` would give, such as `target` for a limit-on-close sell;
+  - order price;
+  - ordered shares;
+  - order time.
+- **Booked fills.** `mr_fills.source`, `vr_fills.source` and `ib_fills.source` gain `broker`. A booked broker fill keeps its `broker_fill_id`, and its order columns are filled from the broker order.
 
 ### The server
 
@@ -265,7 +278,7 @@ A manual run has no `run_automation` row. `AGENTS.md`'s list of shared tables ga
 | Strategy | Plan order | Meritz order |
 | --- | --- | --- |
 | MR | `buy_loc`, `sell_loc` | limit on close (`32`) |
-| MR | `market_sell` (forced exit) | market on open (`33`), placed in the morning; the simulator fills it at the open (`apps/server/src/sim/sim.ts`) |
+| MR | `market_sell` (forced exit) | market on open (`33`), placed in the morning, since the simulator fills it at the open (`apps/server/src/sim/sim.ts`); placed after 09:30 (a late approval, Resume or Place anyway), a market order (`05`) |
 | MR | `stop_sell` | not placed; watched by the app-side stop |
 | VR | each rung the ladder has left (`remainingRungs`) | day limit (`01`) at the rung price, for the rung's unfilled shares |
 | VR | the buy instruction (run with no share) | market on close (`34`) for `floor(target ÷ last close)` shares |
@@ -276,8 +289,15 @@ A manual run has no `run_automation` row. `AGENTS.md`'s list of shared tables ga
 - `oder_cond_cls_code` is always sent: `0` for `01` and `05`, `2` for `31` and `33`, `7` for `32` and `34`.
 - The exchange comes from `broker_symbols`.
 - MR wants today's `open` `mr_orders`.
-- VR wants the remaining ladder of the current cycle (`ladderOf`, `apps/server/src/domain/vr/view.ts`), or the buy instruction.
-- IB wants the orders of the day's newest sent `ib_day_logs` row. That covers resends, replacements of provisional orders and the sends after a settle. A blocked IB plan wants nothing new and cancels nothing.
+- VR wants the remaining ladder of the current cycle (`ladderOf`, `apps/server/src/domain/vr/view.ts`), or the buy instruction. It wants nothing when:
+  - the run is held for a split, since the ladder would be in the old share basis;
+  - the morning step held the books;
+  - no close is stored.
+
+  Its orders are day orders, so on such a day the run has none at the broker, and the owner is told why.
+- IB wants the orders of the day's newest sent `ib_day_logs` row. That covers resends, replacements of provisional orders and the sends after a settle. Two exceptions:
+  - Orders the row marks out of range (`above-range`, `below-range`) are never wanted, since the method does not place them (`ibAssumeDay` reads them as `not-placed`).
+  - A blocked IB plan wants nothing new and cancels nothing.
 
 ### The reconcile rule
 
@@ -311,7 +331,9 @@ Meritz's window for US orders at those hours has to be confirmed in the read-onl
 
 Before any place call, these are checked in order. The first that fails halts the run and names the check:
 1. **Automation is on.** The run is active, its automation is not halted, and the account's session logs in.
-2. **The previous trading day is resolved.** Every broker order of the run's previous trading day is final, and its fills have been taken in.
+2. **Nothing waits.** Every broker order of the run's past days is final, and no fill of the run, from any source, waits in Pending.
+
+   A waiting fill means the books lag the broker. The plan could then buy into a bucket that is already bought, or place a VR rung that has already filled.
 3. **Shares are there.** For sells, the account's holdings of the ticker are at least the sum of the shares that the automated runs on that account and ticker hold in their books. Each sell is also at most the run's own shares.
 4. **Cash is there.** The cost of all buy orders the account will have open, across every automated run on it, is at most the USD Meritz reports as orderable. Open buy orders hold cash. A market order is costed at the last close plus 10%.
 5. **Within the run's means.** No order exceeds the size its plan computed, and the run's buys of the day do not exceed its cash as its books compute it.
@@ -329,8 +351,16 @@ Where hands-off would place or cancel, approve-first writes a `broker_approvals`
 The callbacks:
 - `bk:p:<approvalId>`: Place;
 - `bk:k:<approvalId>`: Skip today;
-- `bk:r:<runId>`: Resume automation;
+- `bk:r:<runId>`: Resume automation, which replies with its preview;
+- `bk:rc:<runId>:<token>`: Confirm the previewed Resume;
 - `bk:w:<brokerOrderId>`: Place anyway.
+
+### Resume
+
+While a run is halted, the owner may place its orders by hand at Meritz. Those orders are stored with `origin` `owner` and no run. Resume must not place them a second time, so it never acts blindly, in either mode:
+1. **Adopt.** The owner's live orders on the run's account and ticker that equal a wanted order (same side, type, price and unfilled shares) are adopted: they get the run's id, and from then on they count as orders the app placed.
+2. **Preview.** It lists what it would still place and cancel, and the owner's orders on the ticker it leaves alone. The web shows it as a dialog; Telegram as a reply with a Confirm button.
+3. **Confirm.** Confirming clears the halt and runs reconcile. A preview older than 10 minutes, or one whose wanted orders have changed since, is shown again instead.
 
 ### Rehearsal
 
@@ -381,7 +411,7 @@ The intake runs at finality, so a market sell from the app-side stop is taken in
 
 ### The intake
 
-At finality, the order's executions become `IncomingFill`s: one per order and price, with the shares summed and the order's fee on the first. They go through the run's neutral intake. The pending rows link to their `broker_fills`.
+At finality, the order's executions become pending rows of the run: one per order and price, with the shares summed and the order's fee on the first. Each row links to its first `broker_fills` row. An execution already linked is never written again.
 
 Owner-placed orders follow decision 15.
 
@@ -403,9 +433,13 @@ A broker row names its MR order directly through `plan_ref`, so the sell attribu
 
 ### IB days
 
-An automated IB run's day settles from the broker. When every app-placed order of the day is final, the auto-press of that day books its broker rows, and the press settles the assumed day, counting every unticked order as not filled. A day whose orders all expired unfilled settles with no fills.
+An automated IB run's day settles from the broker once every app-placed order of the day is final. It takes up to two steps, both the owner's own paths:
+1. **Book the day's broker rows.** The auto-press books them. A booked fill that is not a take-profit settles the day by itself (`isSettled`, `apps/server/src/domain/ib/assumed.ts`).
+2. **Settle the rest.** When nothing settled the day (no fills, or take-profit fills only), the day is settled as an assumed day with nothing more filled. This uses the press's assumed-day path, with no order ticked.
 
-Until then, the assumption reads as today. If the day cannot be resolved (Meritz unreachable through every sweep), the next morning's guard 2 halts the run, and its plan goes out as for a manual run.
+IB settles the oldest day first: "nothing filled" is refused while an earlier assumed day is open (`earlierUnsettled`, `apps/server/src/domain/ib/confirm-checked-assumed.ts`). A day behind an unsettled older one therefore waits, and guard 2 has already halted the run.
+
+Until then, the assumption reads as today. If a day cannot be resolved (Meritz unreachable through every sweep), the next morning's guard 2 halts the run, and its plan goes out as for a manual run.
 
 ### Close sweeps
 
@@ -443,7 +477,7 @@ Each cause has a message key and a line on the run page:
 - an order refused, held (`warn_cls_code` `2`) or warned (`1`, `3`; the message has **Place anyway**);
 - login failed, or the token cannot be renewed;
 - Meritz unreachable at a placement, after three tries a minute apart;
-- the previous trading day unresolved (guard 2);
+- a past day's broker orders not final, or a fill waiting in Pending (guard 2);
 - shares short at the account (guard 3);
 - cash short (guard 4);
 - an order beyond the run's means (guard 5);
@@ -515,7 +549,7 @@ From the meritz-dev MCP:
   4. fill at a given close;
   5. sweep;
   6. check the auto-booking and the settled IB day;
-  7. check a typed fill pairs `same` with the broker fill.
+  7. check that a typed fill with the same fee pairs `same` with the broker fill, and one with another fee pairs `differs` and waits.
 - **Rehearsal in real life.** The owner runs automated runs in rehearsal against his real account for a few days before turning one live.
 
 ## Agent docs
@@ -547,7 +581,7 @@ Five PRs, each in its own worktree, built by subagents. Each lands only on the o
 | PR | Scope | Needs |
 | --- | --- | --- |
 | 1. Platforms and accounts | `packages/brokers` (types, registry, Meritz read side, fake platform); `broker_accounts`, `broker_symbols`, encryption, the token store; Settings Accounts with Test connection; the check script. Nothing places an order. | — |
-| 2. The fills half | The neutral intake per strategy; the screenshot half calling it; mPOP's type mapping behind the registry; the evidence reader; `broker_fill_id`, nullable `capture_id`, source `broker`. Screenshot behavior unchanged, its tests untouched. | — |
+| 2. The fills half | Pending rows with a broker source: `broker_fill_id`, nullable `capture_id` on VR and IB, source `broker` on the fill tables; the evidence reader and its callers; the review and the three presses reading a broker row's evidence. Screenshot behavior unchanged, its tests untouched. | — |
 | 3. Automation and orders | `run_automation`, `broker_orders`, `broker_approvals`; the create form fields; the Automation panel; wanted orders, reconcile, guards, approvals, rehearsal, halts, crash recovery; Meritz place and cancel. **Rehearsal only**: the switch cannot be turned off yet. | 1 |
 | 4. Fills from the broker | Live connection and reconnects; `broker_fills`; finality, intake and auto-press; IB day settles; close sweeps; owner-placed orders. Turns the rehearsal switch on. | 2, 3 |
 | 5. The app-side stop | The price subscription, the delayed check and the stop watcher. | 4 |
