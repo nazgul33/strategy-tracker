@@ -2,6 +2,8 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { byId } from '../../testing/dom';
+import { flush } from '../../testing/flush';
 import type { IbReverseDto } from '../../api.ib.types';
 import { holdNext } from '../../testing/holdFetch';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
@@ -26,14 +28,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const DEFAULT: IbReverseDto = { aboveTenths: 190, isDefault: true, onPrice: false, pending: null };
 const SET: IbReverseDto = {
@@ -63,7 +57,6 @@ describe('IbReverseLine', () => {
     );
     await flush();
   };
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const takeBack = () => byId('ibReverseTakeBack') as HTMLButtonElement | null;
   const press = async () => {
     await act(async () => takeBack()!.click());

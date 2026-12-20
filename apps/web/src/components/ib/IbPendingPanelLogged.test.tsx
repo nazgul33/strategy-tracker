@@ -3,6 +3,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { byId } from '../../testing/dom';
 import type { IbLastSettleDto } from '../../api.ib.settle.types';
 import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
@@ -51,7 +52,6 @@ describe('IbPendingPanel when the orders were logged but not delivered', () => {
     await act(async () => root.render(d(LangProvider, null, d(IbPendingPanel, { runId: 5, detail, onChanged: () => {} }))));
     await h.flush();
   };
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const lines = (id: string) => [...(byId(id)?.querySelectorAll('p') ?? [])].map((p) => p.textContent);
   const confirmChecked = async () => {
     await h.clickId('ibReviewConfirm');

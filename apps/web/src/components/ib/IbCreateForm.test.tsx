@@ -2,7 +2,8 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { inputByTestId, setInputValue } from '../../testing/dom';
+import { alertTextOrNull, inputByTestId, setInputValue } from '../../testing/dom';
+import { flush } from '../../testing/flush';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { goOffline } from '../../testing/offline';
@@ -28,14 +29,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const VALID = { ibNameInput: 'TQQQ infinite', ibTickerInput: 'tqqq', ibPoolInput: '10000' };
 const DEFAULT_BODY = {
@@ -80,7 +73,6 @@ describe('IbCreateForm', () => {
     await act(async () => btn.click());
     await flush();
   };
-  const alertText = () => document.querySelector('[role="alert"]')?.textContent ?? null;
   const body = () => stub[0]!.body as Record<string, unknown>;
   const value = (testid: string) => inputByTestId(testid).value;
 
@@ -134,7 +126,7 @@ describe('IbCreateForm', () => {
     await fillValid({ ibReverseAboveInput: '40' });
     await submit();
     expect(stub).toHaveLength(0);
-    expect(alertText()).toBe(lookup('en', 'ib.invalidReverseAbove'));
+    expect(alertTextOrNull()).toBe(lookup('en', 'ib.invalidReverseAbove'));
   });
 
   it('shows the placeholder splits − 1 and an empty field', () => {
@@ -243,7 +235,7 @@ describe('IbCreateForm', () => {
     await fillValid({ [field]: text });
     await submit();
     expect(stub).toHaveLength(0);
-    expect(alertText()).toBe(lookup('en', key));
+    expect(alertTextOrNull()).toBe(lookup('en', key));
   });
 
   it('accepts big numbers equal to the acceptance range and no ladder rows', async () => {
@@ -258,7 +250,7 @@ describe('IbCreateForm', () => {
     post.json = { error: 'ib-name-taken' };
     await fillValid();
     await submit();
-    expect(alertText()).toBe('Another run already uses this name. Choose a different name.');
+    expect(alertTextOrNull()).toBe('Another run already uses this name. Choose a different name.');
     expect([...document.querySelectorAll('button')].some((b) => b.textContent === 'Create')).toBe(true);
     expect(created).toEqual([]);
     expect(ran).toEqual([]);
@@ -270,14 +262,14 @@ describe('IbCreateForm', () => {
     post.json = { error: 'invalid ladderMaxRows' };
     await fillValid();
     await submit();
-    expect(alertText()).toBe(lookup('en', 'errRequest', { code: 'invalid ladderMaxRows' }));
+    expect(alertTextOrNull()).toBe(lookup('en', 'errRequest', { code: 'invalid ladderMaxRows' }));
   });
 
   it('words a network failure', async () => {
     goOffline('POST', '/api/ib/runs');
     await fillValid();
     await submit();
-    expect(alertText()).toBe('Could not reach the server. Check the connection and try again.');
+    expect(alertTextOrNull()).toBe('Could not reach the server. Check the connection and try again.');
     expect(created).toEqual([]);
   });
 

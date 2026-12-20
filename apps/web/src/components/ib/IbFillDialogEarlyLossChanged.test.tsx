@@ -3,6 +3,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { byId } from '../../testing/dom';
 import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
@@ -37,7 +38,6 @@ describe('IbFillDialog changed cycle end', () => {
   let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;
 
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const flags = (n: number) => calls[n]!.body as Record<string, unknown>;
 
   beforeEach(() => {

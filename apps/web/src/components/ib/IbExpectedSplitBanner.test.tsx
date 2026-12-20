@@ -3,7 +3,8 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbExpectedSplitDto } from '../../api.ib.types';
-import { inputByTestId, setInputValue } from '../../testing/dom';
+import { byId, inputByTestId, setInputValue } from '../../testing/dom';
+import { flush } from '../../testing/flush';
 import { holdNext } from '../../testing/holdFetch';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls, Route } from '../../testing/fetchStub';
@@ -27,14 +28,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const EXPECTED: IbExpectedSplitDto = { entryId: 7, effectiveOn: '2026-12-07', numerator: 2, denominator: 1, ratioText: '2 : 1' };
 const TEXT =
@@ -64,7 +57,6 @@ describe('IbExpectedSplitBanner', () => {
     await flush();
   };
   const type = (id: string, value: string) => act(async () => setInputValue(inputByTestId(id), value));
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
   const dialog = () => document.querySelector('[role="dialog"]');
 
   beforeEach(() => {
