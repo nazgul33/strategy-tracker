@@ -69,6 +69,11 @@ A take-in that throws is answered `capture-choice-failed` ("Could not take in th
 - Code: `apps/server/src/wire/capture-queue-read.ts` (`carryOut`), `apps/server/src/wire/capture-queue-parts.ts` (`storedRows`), `apps/server/src/wire/capture.ts` (`sendOutcome`), `apps/server/src/wire/capture-queue.ts` (`safeSend`), `packages/telegram/src/i18n-capture.ts` (`capture-choice-reply-failed-none`)
 - Tests: `apps/server/test/wire-capture-queue-failures.test.ts`
 
+## A read's replies are threaded to its photo
+Every message a screenshot read sends goes as a reply to the photo it read: the outcome messages (the fill messages keep their Yes / No buttons beside it), the take-in and reply-failed lines of `carryOut` and the failure notice, which is still recorded once, for the asking chat only. The extra is `reply_parameters` with the parked row's `messageId` and `allow_sending_without_reply`, so a photo deleted meanwhile still gets the message (`replyTo`, which the strategy question uses too). A row with no message id is answered exactly as before, with no extra.
+- Code: `apps/server/src/wire/capture-queue-parts.ts` (`replyTo`, `questionExtra`), `apps/server/src/wire/capture-queue-read.ts` (`Arrived`, `arrivedOf`, `carryOut`), `apps/server/src/wire/capture.ts` (`reply`, `sendOutcome`, `tellBadExtract`)
+- Tests: `apps/server/test/wire-capture-thread.test.ts`
+
 ## An image sent as a file
 A document whose `mime_type` starts with `image/` is answered "Send the screenshot as a photo, not as a file." (`photo-as-file`) and nothing is read or parked. While a photo is parked the blocking reply comes instead, and other files get no reply (the `message:document` handler).
 - Code: `packages/telegram/src/bot.ts` (`createBot`)

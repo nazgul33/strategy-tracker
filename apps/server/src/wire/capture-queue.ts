@@ -15,7 +15,7 @@ import type { CaptureEvent, RouteCapture } from './capture-route';
 import { CHOICES, brief, isOlder, questionExtra } from './capture-queue-parts';
 import { makePhotoIntake } from './capture-queue-photo';
 import { makeMorning } from './capture-queue-morning';
-import { makeReader } from './capture-queue-read';
+import { arrivedOf, makeReader } from './capture-queue-read';
 import type { ReadDeps } from './capture-queue-read';
 import { makeSweeper } from './capture-queue-sweep';
 import type { Requeued } from './capture-queue-morning';
@@ -31,7 +31,7 @@ export interface QueueDeps {
   now(): Date;
   send(chatId: string, text: string, extra?: Record<string, unknown>): Promise<void>;
   route: RouteCapture;
-  reply(chatId: string, event: CaptureEvent): Promise<void>;
+  reply(chatId: string, event: CaptureEvent, extra?: Record<string, unknown>): Promise<void>;
   /** The reader lane the claimed rows are read on; the default is a real one (tests pass an inline lane, which the handler waits for). */
   lane?: Lane;
   /** The reads in flight: counted from their claim, so `route` must not count them again. */
@@ -112,7 +112,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
     try {
       const choice = await repo.get(front.id);
       if (!choice || !(await repo.answer(front.id, 'pinned', cut))) return false;
-      await read(chatId, front.id, { pinnedRunId: front.pinnedRunId }, choice.image, choice.receivedOn, { masked: choice.masked ?? null, imageHash: choice.imageHash ?? null });
+      await read(chatId, front.id, { pinnedRunId: front.pinnedRunId }, choice.image, choice.receivedOn, arrivedOf(choice));
       return true;
     } finally {
       release();
@@ -248,7 +248,7 @@ export function makeQueueHandlers(deps: QueueDeps): {
         return;
       }
       // The read is queued right after the claim, so reads run in claim order; the expiry line is only a message.
-      if (choice && pick && claimed && pick.strategy !== null) await read(chatId, id, { strategy: pick.strategy }, choice.image, choice.receivedOn, { masked: choice.masked ?? null, imageHash: choice.imageHash ?? null });
+      if (choice && pick && claimed && pick.strategy !== null) await read(chatId, id, { strategy: pick.strategy }, choice.image, choice.receivedOn, arrivedOf(choice));
     } finally {
       release();
     }
