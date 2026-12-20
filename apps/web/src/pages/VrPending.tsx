@@ -1,4 +1,5 @@
 // VR Pending page: the waiting screenshot fills of every VR run in one pending review, a head per run, and each run's lists under it.
+// One run's view that fails shows in that run's block over its lists; the other runs draw.
 import { useRef, useState } from 'react';
 
 import { vrApi } from '../api.vr';
@@ -13,7 +14,7 @@ import { errorText } from '../errortext';
 import { useT } from '../i18n';
 
 interface Shown {
-  runs: (VrRunSummaryDto & { groups: ViewGroupWire[] })[];
+  runs: (VrRunSummaryDto & { groups: ViewGroupWire[]; viewError?: unknown })[];
 }
 
 export function VrPendingPage() {
@@ -28,8 +29,13 @@ export function VrPendingPage() {
       for (const r of all) if (r.pendingCount > 0) seen.current.add(r.id);
       // Runs by id: the order the view shows them in and the press writes them in.
       const runs = all.filter((r) => seen.current.has(r.id)).sort((a, b) => a.id - b.id);
-      const views = await Promise.all(runs.map((r) => vrApi.pendingView(r.id)));
-      return { runs: runs.map((r, i) => ({ ...r, groups: views[i]!.groups })) };
+      const views = await Promise.allSettled(runs.map((r) => vrApi.pendingView(r.id)));
+      return {
+        runs: runs.map((r, i) => {
+          const v = views[i]!;
+          return v.status === 'fulfilled' ? { ...r, groups: v.value.groups } : { ...r, groups: [], viewError: v.reason };
+        }),
+      };
     },
     [],
     refresh,
@@ -73,7 +79,7 @@ export function VrPendingPage() {
             <EmptyNote>{t('vr.pendingEmpty')}</EmptyNote>
           ) : (
             <VrPendingReview
-              runs={data.runs.map((r) => ({ runId: r.id, ticker: r.ticker, costPpm: r.costPpm, closed: r.status === 'closed', groups: r.groups, head: head(r), name: name(r) }))}
+              runs={data.runs.map((r) => ({ runId: r.id, ticker: r.ticker, costPpm: r.costPpm, closed: r.status === 'closed', groups: r.groups, ...(r.viewError === undefined ? {} : { viewError: r.viewError }), head: head(r), name: name(r) }))}
               error={error}
               read={read}
               reading={reading}

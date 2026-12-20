@@ -120,12 +120,35 @@ describe('VrPendingPage', () => {
     expect(sectionIds()).toEqual(['vrPendingRun-5']);
   });
 
-  it("a run's view that cannot be read fails the read as a whole", async () => {
+  it("a run's view that cannot be read shows its error with Retry in its own block, keeps its lists, and the other runs draw", async () => {
+    list.body = [run5, run6, run7];
     view5.status = 500;
     view5.body = {};
     await render();
-    expect(page.container.querySelector('[role="alert"]')?.textContent).toBe(SERVER_ERROR);
-    expect(byId('vrReview')).toBeNull();
+    expect(headIds()).toEqual(['vrReviewRun-7']);
+    expect(lines()).toEqual(['L33']);
+    const failed = section(5)!;
+    expect(failed.querySelector('[data-testid="vrPendingRunError-5"] [role="alert"]')!.textContent).toBe(SERVER_ERROR);
+    expect(failed.querySelector('[data-testid="vrRejectedToggle"]')).not.toBeNull();
+    expect(failed.querySelector('[data-testid="vrSetAsideToggle"]')).not.toBeNull();
+    expect(byId('vrPendingRunError-7')).toBeNull();
     expect(page.container.textContent).not.toContain('No screenshot fills are waiting.');
+
+    view5.status = 200;
+    view5.body = vrViewOf(VR_PENDING.slice(0, 2), 5);
+    const retry = [...failed.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!;
+    await act(async () => retry.click());
+    await flush();
+    expect(byId('vrPendingRunError-5')).toBeNull();
+    expect(headIds()).toEqual(['vrReviewRun-5', 'vrReviewRun-7']);
+  });
+
+  it('when the view of every shown run fails, each block says so and no empty view is drawn', async () => {
+    view5.status = 500;
+    view5.body = {};
+    await render();
+    expect(byId('vrReview')).toBeNull();
+    expect(byId('vrPendingRunError-5')).not.toBeNull();
+    expect(section(5)!.querySelector('[data-testid="vrRejectedToggle"]')).not.toBeNull();
   });
 });

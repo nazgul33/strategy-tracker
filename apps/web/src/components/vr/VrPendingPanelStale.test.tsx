@@ -164,6 +164,21 @@ describe('VrPendingPanel after a request that was not simply refused', () => {
     expect(btn('vrReviewConfirm').disabled).toBe(false);
   });
 
+  it('a first read that fails shows the error with Retry over the Rejected and Set aside lists; Retry brings the view', async () => {
+    act(() => root.unmount());
+    root = createRoot(container);
+    view.status = 500;
+    await mount();
+    expect(byId('vrPendingRunError-5')!.querySelector('[role="alert"]')).not.toBeNull();
+    expect(byId('vrRejectedToggle')).not.toBeNull();
+    expect(byId('vrSetAsideToggle')).not.toBeNull();
+    expect(byId('vrReview')).toBeNull();
+    view.status = 200;
+    await h.click('Retry');
+    expect(byId('vrPendingRunError-5')).toBeNull();
+    expect(lines().length).toBeGreaterThan(0);
+  });
+
   it('a press answered 500 says some of it may have been booked, reads the view again and reports the change', async () => {
     press.status = 500;
     press.json = { error: 'boom' };
