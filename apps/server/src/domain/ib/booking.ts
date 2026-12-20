@@ -1,11 +1,12 @@
 import { nextTradingDay } from '@st/calendar'
 import { DomainError, isIsoDate, type ISODate } from '@st/core'
-import { centsFromUsd, feeCents } from '@st/core/money'
+import { feeCents } from '@st/core/money'
 import type { IbDayPlace, IbOrderKind } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
+import { parseFeeCents, usd } from '../fill-fields'
 import { isInt32 } from '../int32'
 import { earlyLostDates } from './early-loss'
-import { beginWrite, checkWrite, endWrite, IbNotFoundError, landing, usd, WOULD_BE_FILL_ID, wouldBeFills } from './entry'
+import { beginWrite, checkWrite, endWrite, IbNotFoundError, landing, WOULD_BE_FILL_ID, wouldBeFills } from './entry'
 import { guardCycleEnd, guardWrite, horizonOf } from './cycle-end'
 import { cycleOfFill } from './entry-views'
 import { placeOfFill } from './fill-place'
@@ -37,13 +38,7 @@ export function parseIbFill(body: any, today: ISODate): ParsedFill {
   if (!isInt32(shares) || shares <= 0) throw new DomainError('invalid-shares')
   const price = usd(body?.price, 'invalid-price')
   if (price <= 0n) throw new DomainError('invalid-price')
-  let fee: number | null = null
-  if (body?.fee !== undefined && body.fee !== null) {
-    const v = usd(body.fee, 'invalid-fee')
-    if (v < 0n) throw new DomainError('invalid-fee')
-    fee = centsFromUsd(v)
-    if (!isInt32(fee)) throw new DomainError('invalid-fee')
-  }
+  const fee = body?.fee === undefined || body.fee === null ? null : parseFeeCents(body.fee)
   if (!isIsoDate(body?.filledOn)) throw new DomainError('invalid-date')
   const kind = body?.orderKind
   if (kind !== undefined && kind !== null && !ORDER_KINDS.includes(kind)) throw new DomainError('invalid-order-kind')
@@ -122,7 +117,7 @@ async function rebookOrThrow(e: unknown, accept: IbWriteAccept, deps: IbBookDeps
 }
 
 /**
- * A fill booked under the write rule: every check of a typed fill, then the store. The caller holds the run lock (it is not re-entrant).
+ * A fill booked under the write rule: every check of a typed fill, then the insert. The caller holds the run lock (it is not re-entrant).
  * The fill lands in the latest cycle or is refused (`landing`).
  */
 export async function bookIbFillLocked(run: IbRunRow, body: unknown, origin: FillOrigin, deps: IbBookDeps): Promise<number | null> {
