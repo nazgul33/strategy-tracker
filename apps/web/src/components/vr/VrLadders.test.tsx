@@ -3,6 +3,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { VrRunDetailDto } from '../../api.vr.types';
+import { byId } from '../../testing/dom';
 import { VR_DETAIL, vrDetail } from '../../testing/vr';
 
 GlobalRegistrator.register();
@@ -25,7 +26,6 @@ afterAll(() => {
 });
 
 const EMPTY = { buy: [], sell: [], buyTotal: 0, sellTotal: 0 };
-const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 const rows = (id: string) =>
   [...document.querySelectorAll(`[data-testid="${id}"] tbody tr`)].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
 

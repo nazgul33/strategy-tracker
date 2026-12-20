@@ -31,7 +31,6 @@ afterAll(() => {
 
 import { withPlan, resend, reference } from '../../testing/ibOrdersPanel';
 
-
 describe('IbOrdersPanel', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
@@ -68,7 +67,6 @@ describe('IbOrdersPanel', () => {
     container.remove();
     restoreFetch();
   });
-
 
   it('Resend posts an empty body and shows the note', async () => {
     await render(IB_DETAIL);

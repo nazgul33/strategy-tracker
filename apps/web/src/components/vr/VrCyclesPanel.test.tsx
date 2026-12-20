@@ -3,6 +3,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
+import { flush } from '../../testing/flush';
 import { VR_CYCLE } from '../../testing/vr';
 
 GlobalRegistrator.register();
@@ -23,14 +24,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const C2 = { ...VR_CYCLE, id: 2, seq: 2, startDate: '2026-11-23', scheduledStart: '2026-11-23', endDate: '2026-12-06', nextStart: '2026-12-07', vCents: 900_000, vKept: true, depositCents: -25_000 };
 const C1 = { ...VR_CYCLE, id: 1, seq: 1, startDate: '2026-11-09', scheduledStart: '2026-11-09', endDate: '2026-11-22', nextStart: '2026-11-23', prevClose: null, evalCents: null, poolBeforeCents: null };

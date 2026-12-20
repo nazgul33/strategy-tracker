@@ -3,7 +3,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { elementByTestId } from '../../testing/dom';
+import { byId, elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { dayResult } from '../../testing/pendingReviewPage';
@@ -35,7 +35,6 @@ afterAll(() => {
 });
 
 const BUY = '2026-12-08:buy';
-const byId = (id: string) => document.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const btn = (id: string) => elementByTestId(id) as HTMLButtonElement;
 const box = (group: string, key: string) => elementByTestId(`vrReviewBox-${group}#${key}`) as HTMLInputElement;
 const text = (id: string) => elementByTestId(id).textContent;

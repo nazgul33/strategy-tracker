@@ -1,4 +1,6 @@
 import { describe, test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
+import { deferred } from './deferred'
 import { randomBytes } from 'node:crypto'
 import { sql, type SQL } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
@@ -6,8 +8,6 @@ import { getRepos } from '../src/db/repos'
 import { CHOICE_TTL_MS } from '../src/domain/capture-choice'
 import { VrPendingChangedError, type NewVrFill, type NewVrPending, type NewVrRun } from '../src/domain/vr/repo-types'
 import { NO_RECORD } from './decision-fakes'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('db integration: VR pending fills and capture choices', () => {
   let db: Awaited<ReturnType<typeof getDb>>
@@ -442,10 +442,8 @@ describeIf('db integration: VR pending fills and capture choices', () => {
       const answeredMeanwhile = await park(a)
       const stillOpen = await park(b)
       await age(answeredMeanwhile, stillOpen)
-      let release!: () => void
-      const held = new Promise<void>((resolve) => { release = resolve })
-      let locked!: () => void
-      const hasLock = new Promise<void>((resolve) => { locked = resolve })
+      const { promise: held, release } = deferred()
+      const { promise: hasLock, release: locked } = deferred()
       // the answer is written inside a transaction that stays open while the sweep runs
       const answering = db.transaction(async (tx) => {
         await tx.execute(sql`UPDATE capture_choices SET answer = 'mr', image_base64 = '' WHERE id = ${answeredMeanwhile}`)

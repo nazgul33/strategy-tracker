@@ -1,4 +1,5 @@
-import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
+import { test, expect, beforeAll, afterAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { sql } from 'drizzle-orm'
@@ -6,8 +7,6 @@ import { decide, decideReject, writeOne } from './ib-review-fixture'
 import { freezeDecision } from '../src/domain/vision-records'
 import type { NewCaptureRead, PendingStrategy } from '../src/domain/vision-records-types'
 import { NO_RECORD } from './decision-fakes'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 // sweepOrphans deletes globally, so this suite runs on its own scratch database
 // (like scripts/e2e.ts) and never touches the tables other suites share in st_test.

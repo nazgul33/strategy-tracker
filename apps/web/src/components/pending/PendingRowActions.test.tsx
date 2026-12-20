@@ -2,7 +2,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { elementByTestId } from '../../testing/dom';
+import { byId, elementByTestId } from '../../testing/dom';
 
 GlobalRegistrator.register();
 
@@ -42,7 +42,6 @@ describe('PendingRowActions', () => {
       ),
     );
   const btn = (id: string) => elementByTestId(id) as HTMLButtonElement;
-  const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 
   beforeEach(() => {
     pressed = [];

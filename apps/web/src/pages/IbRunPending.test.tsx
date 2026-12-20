@@ -3,6 +3,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { byId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { IB_ASSUMED_SPLIT, IB_DETAIL, ibPlan } from '../testing/ib';
@@ -59,7 +60,6 @@ const routes = () => [
   },
 ];
 
-const byId = (id: string) => document.querySelector(`[data-testid="${id}"]`);
 const tabLabels = () => [...document.querySelectorAll('[data-testid^="ibTab-"]')].map((b) => b.textContent);
 const dayIds = () => [...document.querySelectorAll('[data-testid^="ibReviewGroup-"]')].map((e) => e.getAttribute('data-testid'));
 

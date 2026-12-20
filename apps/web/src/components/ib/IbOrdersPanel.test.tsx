@@ -30,7 +30,6 @@ afterAll(() => {
 
 import { withPlan, resend, reference } from '../../testing/ibOrdersPanel';
 
-
 describe('IbOrdersPanel', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
@@ -67,7 +66,6 @@ describe('IbOrdersPanel', () => {
     container.remove();
     restoreFetch();
   });
-
 
   it('lists the orders of the day with their type, price, row kind and remarks', async () => {
     await render(IB_DETAIL);

@@ -1,10 +1,9 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import type { NewVrPending, NewVrRun } from '../src/domain/vr/repo-types'
 import { NO_RECORD } from './decision-fakes'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 describeIf('db integration: value rebalancing identity and shown records', () => {
   let db: Awaited<ReturnType<typeof getDb>>

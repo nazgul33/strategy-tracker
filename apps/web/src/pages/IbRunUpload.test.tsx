@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import type { RunStatus } from '../api';
 import { elementByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
+import { flush } from '../testing/flush';
 import { IB_DETAIL, IB_RUN, ibDetail } from '../testing/ib';
 import { IB_LABEL_COUNTS, NO_LABELS, ibViewOf } from '../testing/ibPending';
 import { countGets, imageFile, pickFiles, stubUploads } from '../testing/upload';
@@ -28,14 +29,6 @@ afterAll(() => {
   GlobalRegistrator.unregister();
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
-
-async function flush() {
-  for (let i = 0; i < 6; i += 1) {
-    await act(async () => {
-      await Promise.resolve();
-    });
-  }
-}
 
 const waiting = (runId: number, labels = NO_LABELS): UploadAnswer => ({
   json: { events: [{ type: 'ib-outcome', runId, ticker: 'SOXL', outcome: { waiting: 2, dropped: 0, possibleDuplicates: 0, labels } }] },

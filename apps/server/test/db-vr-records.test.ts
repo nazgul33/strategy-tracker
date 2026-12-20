@@ -1,4 +1,5 @@
-import { describe, test, expect, beforeAll } from 'bun:test'
+import { test, expect, beforeAll } from 'bun:test'
+import { describeIf } from './db-gate'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import type { RawFill } from '@st/ingest'
 import { eq } from 'drizzle-orm'
@@ -12,8 +13,6 @@ import { ingestVrCapture } from '../src/domain/vr/capture'
 import { bringBackSetAside, editVrPending, listSetAside, rejectVrPending, restoreVrPending } from '../src/domain/vr/pending'
 import type { NewVrPending } from '../src/domain/vr/repo-types'
 import { pressTools } from './vr-confirm-checked-fixture'
-
-const describeIf = process.env.TEST_DATABASE_URL ? describe : describe.skip
 
 const TODAY = '2026-11-10'
 
