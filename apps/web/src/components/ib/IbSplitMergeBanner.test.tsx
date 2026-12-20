@@ -159,9 +159,12 @@ describe('IbSplitMergeBanner', () => {
   it('is in the Korean catalog too', () => {
     expect(lookup('ko', 'ib.splitMerge.title')).toBe('같은 분할이 두 번 반영되었나요?');
     expect(lookup('ko', 'ib.splitMerge.text', { num: 2, den: 1, ownerOn: '2026-12-08', providerOn: '2026-12-10' })).toBe(
-      '2026-12-08로 2대 1 분할을 직접 입력했고, 가격 제공처는 2026-12-10에 2대 1 분할을 보고했습니다. 지금은 둘 다 반영되므로 정할 때까지 주문이 나가지 않습니다.',
+      '2026-12-08자로 2대 1 분할을 직접 입력했고, 가격 제공처는 2026-12-10에 2대 1 분할을 보고했습니다. 지금은 둘 다 반영되므로 정할 때까지 주문이 나가지 않습니다.',
     );
     expect(lookup('ko', 'ib.splitMerge.merge', { providerOn: '2026-12-10' })).toBe('같은 분할: 2026-12-10 사용');
+    expect(lookup('ko', 'ib.splitMerge.mergeConfirm', { ownerOn: '2026-12-08', providerOn: '2026-12-10' })).toBe(
+      '모든 런의 답을 2026-12-10자로 옮기고 2026-12-08자로 입력한 분할을 삭제할까요? 두 날짜 사이에 기록한 체결은 2026-12-10의 분할 기준으로 다시 읽습니다.',
+    );
     expect(lookup('ko', 'ib.splitMerge.apart')).toBe('서로 다른 분할');
     expect(lookup('ko', 'ib.splitMerge.apartConfirm')).toBe('두 분할을 모두 유지할까요? 이 종목의 모든 런의 장부와 가격에 둘 다 반영됩니다.');
     expect(lookup('ko', 'ibErr.ib-split-no-pair')).toBe('이미 결정되었습니다.');
