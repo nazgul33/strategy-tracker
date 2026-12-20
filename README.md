@@ -180,8 +180,9 @@ per member):
   read is answered with one of five messages (see "Reading a failed capture" below), and that reply
   is also listed under System notices. Every reply about the reading of a screenshot, the failure
   lines included, and the question of which strategy it is for, is sent as a reply to that photo. The
-  short notices that come before the reading (a photo that could not be prepared or kept, a photo
-  queued behind others, an expired question) are plain messages.
+  short notices that come before the reading (vision not set up, a photo that could not be prepared
+  or kept, a photo queued behind others, an expired question) are plain messages, and so is "Could
+  not read the question" after a strategy button when another screenshot is first in the queue.
 - An image sent as a file (a Telegram document) is not read: the bot answers "Send the screenshot as
   a photo, not as a file.", once for an album of such files. Other files get no reply.
 - A fill-capture reminder goes out at 16:05 ET on trading days (nothing on weekends/holidays).
