@@ -178,9 +178,10 @@ per member):
   sell may ask for a bucket. `Yes` books it (lowest empty bucket for buys), `No` rejects. Nothing is booked without
   that tap. Re-sending the identical photo is deduped by content hash. A screenshot that cannot be
   read is answered with one of five messages (see "Reading a failed capture" below), and that reply
-  is also listed under System notices.
+  is also listed under System notices. Every reply about a screenshot, the failure lines included, is
+  sent as a reply to that photo.
 - An image sent as a file (a Telegram document) is not read: the bot answers "Send the screenshot as
-  a photo, not as a file." Other files get no reply.
+  a photo, not as a file.", once for an album of such files. Other files get no reply.
 - A fill-capture reminder goes out at 16:05 ET on trading days (nothing on weekends/holidays).
 
 ### The bot asks first
@@ -341,9 +342,10 @@ marked row is booked only when you tick it by hand. The one exception: a fill yo
 tab (never one from a settle or "Edit and book", and never one that looks like the row itself) at
 the mark's price and with the row's own shares explains the mark; "New" then ticks the row, and the
 middle column warns. Two equal rows with no order price, or two market-order rows, booked in two
-presses both book. Two equal rows of one order, with the same order price, are booked in one press:
-tick the second (marked) row by hand too. Booked one at a time, the second would read *Same* and be
-cleared.
+presses both book. Two equal rows of one order, with the same order price, can be booked in one press
+(tick the second, marked row by hand too) or one at a time: once the first is booked, the second still
+shows as *New*, ticked by hand only, with its mark. If you book only the marked row and leave the
+other unticked, the other then reads *Same* and is cleared: you have judged the two one fill.
 
 **Rows.** Each row has Edit (side, shares, price, fee, the date and which order; a fee left empty is
 the automatic fee) and Reject. No row has a Confirm of its own, and there is no "Confirm all".
@@ -415,7 +417,7 @@ Pending tab. Telegram's "Filled as assumed" waits for the close. You get one Tel
 and day, the first time the app sees it:
 
 > Main (XYZ): the take-profit price $11.50 was reached in the half hour from 10:00 New
-> York (regular session). 74 shares are assumed sold at $11.50. If it filled otherwise, type the
+> York (regular session). 74 sh are assumed sold at $11.50. If it filled otherwise, type the
 > fill on the run's page. If it did not fill, use "Edit and book" there once the day is over.
 
 (The session reads "pre-market", "regular session" or "after hours"; when only the day's stored high
@@ -590,17 +592,18 @@ The same fill screenshots can be uploaded from the web UI, with or without the b
 
 ### Reading a failed capture
 
-Telegram and the web word a failed capture the same way. Every message except "No fills were found"
-and the time-out line is followed by an "In use" line naming the model, URL and key source that
-read used, each marked `Settings` or `env` (`not set` for a missing key). The two
-setup-related messages (the first two below) then add an advice line and end with an "Original
-error" line. That line carries the vision service's own answer after its HTTP status
-(`http 401: …`), or the connection error, or, for a reply that is not OpenAI-style and states no
-error, the tracker's own short reason. It is always one line, the service's text is cut at 200
+Telegram and the web word a failed capture the same way, except for the end of the time-out line.
+Every message except "No fills were found" and the time-out line is followed by an "In use"
+line naming the model, URL and key source that read used, each marked `Settings` or `env` (`not set`
+for a missing key). The two setup-related messages (the first two below) then add an advice line and
+end with an "Original error" line. That line carries the vision service's own answer after its HTTP
+status (`http 401: …`), or the connection error, or, for a reply that is not OpenAI-style and states
+no error, the tracker's own short reason. It is always one line, the service's text is cut at 200
 characters, and it is never translated. A change saved in Settings applies to the next screenshot,
-without a restart. A read that ran out of the
-vision time limit is the fifth message: one line, "Vision took too long to answer", with no "In
-use" line or advice, on the web and on Telegram.
+without a restart. A read that ran out of the vision time limit is the fifth message: one line with
+no "In use" line or advice. On Telegram it reads "Vision took too long to answer — nothing was
+taken in. Send the screenshot again."; on the web, "Vision took too long to answer — nothing was
+booked. Upload the file again."
 
 - **"The vision service did not accept the request."** The service refused the request, could not
   be reached, dropped the connection while answering, or answered with status 200 but stated an
@@ -621,11 +624,10 @@ An API key longer than 8 characters is never shown in full. Where the original e
 appears as its first 4 and last 4 characters around four dots — `sk-LEAKCHECK-7f3a9c2e` reads
 `sk-L....9c2e`. The dots are four whatever the key's length, so the length is not shown. A partial
 echo of 8 or more consecutive characters of the key is masked the same way: the characters from the
-key's middle become four dots. The dots can come out shorter in two places: at the very end of the
-line they are trimmed with the sentence punctuation, and where the 200-character limit cuts the line
-they are cut short with it. A key of 8 characters or fewer has no middle and is never masked, so
-placeholder keys such as `test`, `local` or `ollama` change nothing. With a longer word-like
-placeholder key, an ordinary word that is 8 characters of it is partly dotted: under the key
+key's middle become four dots. The dots can come out shorter only where the 200-character limit
+cuts the line: they are cut short with it. A key of 8 characters or fewer has no middle and is never
+masked, so placeholder keys such as `test`, `local` or `ollama` change nothing. With a longer
+word-like placeholder key, an ordinary word that is 8 characters of it is partly dotted: under the key
 `sk-no-key-required` the word `required` reads `....ired`. For a vision server that needs no key,
 leave the key unset.
 
@@ -819,8 +821,9 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
   (an entry that turns gone on a morning it blocked a run unblocks the run, and nothing sends the orders by
   themselves then). An entry that comes back on the list after it was gone is announced again, and told
   gone again if it goes again. A split the calendar lists for a ticker that has no run and is
-  not on your list is stored and never told. Mean-reversion and Value Rebalancing books are not adjusted
-  for a split (GitHub issue #158): the message names their runs, as the split announcement does.
+  not on your list is stored and never told. Mean-reversion and Value Rebalancing runs on the ticker
+  are held for the split from its day until you answer it (see "A mean-reversion or Value Rebalancing
+  run on a split" below): the message names their runs, as the split announcement does.
 - **Needs your decision.** The Settings page has a list of what only you can decide, above the table of
   price candles (not shown while it is empty). Nothing is stored for the list itself: it is worked out
   every time the page asks, and every item has a Telegram message that tells you to come here (the text
@@ -901,6 +904,45 @@ orders are provisional and stand on the last close until a pass of the job, the 
 after "fix shares and price" that last close is on the old basis for that day (GitHub issue #141).
 When the provider reports the split and no price is stored, the orders that follow the record go out
 provisional on the last close, and a price stored later replaces them before 09:30.
+
+### A mean-reversion or Value Rebalancing run on a split
+
+Unlike an Infinite Buying run, which assumes the split, a mean-reversion or Value Rebalancing run is
+*held* for a split until you answer it. A run is held from the split's day (the next trading day when
+that day is a weekend or a holiday) when the ticker has a recorded split, the provider's or one you
+entered by hand, or an open entry on the split calendar. A gone or dismissed entry holds nothing, and a
+run created on or after the split's day is not held. A paused run is held like an active one. A split
+dated before `splitHoldFrom` holds no run: the first start after this update stores that day, so the
+splits from before it are never asked about.
+
+A held mean-reversion run plans nothing, and a held Value Rebalancing run takes no cycle step. Each
+morning the run gets one line saying it is held. A fill dated on or after the split's day is refused
+(typed, confirmed from Pending or answered Yes on Telegram), and a pending row stays pending.
+
+The app answers by itself when the run held no shares before the split's day, has no fill dated on or
+after it and has nothing waiting to be booked. It tells you in one message and asks nothing.
+
+Otherwise the app asks once for each run and split, on Telegram, at 07:30 or when the split is
+recorded: the split and where it came from (Nasdaq calendar, provider or entered by hand), the run,
+"Shares after: 100 (from 50)   Cash in lieu: $12.40   (estimated)" and "To edit the figures, open the
+run's page." The buttons are **Confirm** (answers with those figures) and **No split**. When the ratio
+cannot be read, the question has **No split** only, and the figures are entered on the run's page.
+
+The run's page shows a banner, "Held for a stock split", with the same text and the same figures, and
+the buttons **Confirm**, **Edit figures** and **No split**. Edit figures opens the ratio (After :
+Before), the shares after and the cash in lieu; changing the ratio fills the other two again. Once
+answered, the banner is one line with the figures you answered and **Take back**. Only the newest
+answer can be taken back, and only while nothing has changed since: a fill, a pool edit, a new
+Value Rebalancing cycle or a mean-reversion order sent on the new terms stops it.
+
+An answer changes the books once: a mean-reversion run's buckets are adjusted and the cash in lieu
+is added to its cash; a Value Rebalancing run reads its cycles and fills through the answers, and no
+cycle is rewritten. Then the day is planned again (a mean-reversion run's open orders of the day are
+cancelled and new ones sent, on a trading day between 07:30 and the close; otherwise the next morning
+plans) or the ladder is sent again (Value Rebalancing).
+
+A held run is listed in `/status` and `/orders` ("MR run #7 "soxl-mr" (SOXL): held for the split of
+2027-03-14.") and has a "Split hold" badge on the run lists.
 
 ### What the Telegram messages say
 
@@ -1027,7 +1069,8 @@ stored candles of the ticker from before the split day are adjusted in the same 
 stored prices of a ticker are therefore on one scale: adjusted for exactly the splits recorded as
 the provider's. You get one notice per recorded split, naming the runs on the ticker. Infinite
 Buying runs assume the split until you answer it on the run page; mean-reversion and Value
-Rebalancing books are not adjusted. If the refresh fails, the split is not recorded, the close
+Rebalancing runs are held until you answer it (see "A mean-reversion or Value Rebalancing run on a
+split"). If the refresh fails, the split is not recorded, the close
 counts as missing and the next price request tries again.
 
 A split you enter by hand on an Infinite Buying run (one the provider does not report) is recorded
