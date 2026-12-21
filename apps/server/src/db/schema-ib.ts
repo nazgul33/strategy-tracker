@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
-import { mysqlTable, int, bigint, boolean, varchar, text, mediumtext, date, timestamp, mysqlEnum, index, uniqueIndex, primaryKey, check } from 'drizzle-orm/mysql-core'
+import { mysqlTable, int, bigint, boolean, varchar, text, mediumtext, date, timestamp, mysqlEnum, index, uniqueIndex, primaryKey, check, foreignKey } from 'drizzle-orm/mysql-core'
+import { brokerFills } from './schema-broker-orders'
 import type { IbSplits } from '@st/strategies/infinite-buying'
 
 export const ibRuns = mysqlTable('ib_runs', {
@@ -92,6 +93,7 @@ export const ibFills = mysqlTable('ib_fills', {
 }, (t) => ({
   runIdx: index('ib_fills_run_idx').on(t.runId),
   brokerFillUnique: uniqueIndex('ib_fills_broker_fill_unique').on(t.brokerFillId),
+  brokerFillFk: foreignKey({ name: 'ib_fills_broker_fill_fk', columns: [t.brokerFillId], foreignColumns: [brokerFills.id] }),
 }))
 
 export const ibCorrections = mysqlTable('ib_corrections', {
@@ -156,6 +158,7 @@ export const ibPendingFills = mysqlTable('ib_pending_fills', {
   runStatusIdx: index('ib_pending_fills_run_status_idx').on(t.runId, t.status),
   captureIdx: index('ib_pending_fills_capture_idx').on(t.captureId),
   brokerFillUnique: uniqueIndex('ib_pending_fills_broker_fill_unique').on(t.brokerFillId),
+  brokerFillFk: foreignKey({ name: 'ib_pending_fills_broker_fill_fk', columns: [t.brokerFillId], foreignColumns: [brokerFills.id] }),
   oneSource: check('ib_pending_fills_one_source', sql`(capture_id IS NULL) <> (broker_fill_id IS NULL)`),
 }))
 

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
-import { mysqlTable, int, bigint, boolean, varchar, char, date, timestamp, mysqlEnum, index, uniqueIndex, primaryKey, check } from 'drizzle-orm/mysql-core'
+import { mysqlTable, int, bigint, boolean, varchar, char, date, timestamp, mysqlEnum, index, uniqueIndex, primaryKey, check, foreignKey } from 'drizzle-orm/mysql-core'
+import { brokerFills } from './schema-broker-orders'
 
 export const vrRuns = mysqlTable('vr_runs', {
   runId: int('run_id').primaryKey(),
@@ -56,6 +57,7 @@ export const vrFills = mysqlTable('vr_fills', {
 }, (t) => ({
   runIdx: index('vr_fills_run_idx').on(t.runId),
   brokerFillUnique: uniqueIndex('vr_fills_broker_fill_unique').on(t.brokerFillId),
+  brokerFillFk: foreignKey({ name: 'vr_fills_broker_fill_fk', columns: [t.brokerFillId], foreignColumns: [brokerFills.id] }),
 }))
 
 export const vrCashMoves = mysqlTable('vr_cash_moves', {
@@ -97,6 +99,7 @@ export const vrPendingFills = mysqlTable('vr_pending_fills', {
   runStatusIdx: index('vr_pending_fills_run_status_idx').on(t.runId, t.status),
   captureIdx: index('vr_pending_fills_capture_idx').on(t.captureId),
   brokerFillUnique: uniqueIndex('vr_pending_fills_broker_fill_unique').on(t.brokerFillId),
+  brokerFillFk: foreignKey({ name: 'vr_pending_fills_broker_fill_fk', columns: [t.brokerFillId], foreignColumns: [brokerFills.id] }),
   oneSource: check('vr_pending_fills_one_source', sql`(capture_id IS NULL) <> (broker_fill_id IS NULL)`),
 }))
 

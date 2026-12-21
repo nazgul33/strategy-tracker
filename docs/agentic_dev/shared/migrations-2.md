@@ -124,3 +124,9 @@ The result is the number of reviews 0055 loses for good: the outcome and final v
 - Code: `apps/server/db/migrations/*_broker_fill_source.sql`, `apps/server/db/migrations/meta/_journal.json`, `apps/server/src/db/schema.ts` (`mrPendingFills`, `mrFills`), `apps/server/src/db/schema-vr.ts` (`vrPendingFills`, `vrFills`), `apps/server/src/db/schema-ib.ts` (`ibPendingFills`, `ibFills`)
 - Tests: `apps/server/test/migration-sql-broker-fill-source.test.ts`, `apps/server/test/db-broker-fill-source.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md` (The fills half)
+
+## 0058: broker orders, fills and run links
+`0058_broker_orders.sql` (`drizzle-kit generate --name broker_orders`, no hand edit) creates `broker_fills`, `broker_orders` (with its unique key and the CHECK `broker_orders_price_known`) and `run_brokers`, adds the six foreign keys `<table>_broker_fill_fk` from the pending and fill tables of MR, VR and IB to `broker_fills` (after it is created; the schema import cycle did not trouble drizzle-kit), and gives `broker_accounts` the nullable `retired_at` and the stored generated column `live_nickname` (`IF(retired_at IS NULL, nickname, NULL)`), which takes over the unique index (`broker_accounts_nickname_unique` is dropped, `broker_accounts_live_nickname_unique` is created after the column). No row is altered. The foreign key makes the made-up ids of older DB tests real `broker_fills` rows (`insertBrokerFill`). Pinned whole, with the order of the keys and the generated column, in `apps/server/test/migration-sql-broker-orders.test.ts`.
+- Code: `apps/server/db/migrations/0058_broker_orders.sql`, `apps/server/src/db/schema-broker-orders.ts` (`runBrokers`, `brokerOrders`, `brokerFills`)
+- Tests: `apps/server/test/migration-sql-broker-orders.test.ts`, `apps/server/test/db-broker-orders.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md` (Data model)

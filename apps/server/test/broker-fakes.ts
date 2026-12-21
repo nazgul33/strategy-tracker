@@ -11,16 +11,17 @@ export interface BrokerRepoFake extends BrokerAccountRepo {
 /** An in-memory `BrokerAccountRepo`; a taken nickname throws the driver's duplicate-key error. */
 export function makeBrokerRepoFake(now: () => number = Date.now): BrokerRepoFake {
   const rows = new Map<number, BrokerAccountRow>()
+  const retired = new Set<number>()
   const tokens = new Map<number, { tokenEnc: string; expiresAt: number }>()
   let nextId = 1
   const taken = (nickname: string, except: number | null): boolean =>
-    [...rows.values()].some((r) => r.nickname === nickname && r.id !== except)
+    [...rows.values()].some((r) => r.nickname === nickname && r.id !== except && !retired.has(r.id))
   const dup = (): Error => Object.assign(new Error('dup ' + NICKNAME_UNIQUE), { code: 'ER_DUP_ENTRY' })
 
   return {
     rows,
-    async list() { return [...rows.values()].sort((a, b) => a.id - b.id) },
-    async get(id) { return rows.get(id) ?? null },
+    async list() { return [...rows.values()].filter((r) => !retired.has(r.id)).sort((a, b) => a.id - b.id) },
+    async get(id) { return retired.has(id) ? null : rows.get(id) ?? null },
     async insert(row: NewBrokerAccount) {
       if (taken(row.nickname, null)) throw dup()
       const id = nextId++
@@ -46,6 +47,18 @@ export function makeBrokerRepoFake(now: () => number = Date.now): BrokerRepoFake
     async getToken(id) { return tokens.get(id) ?? null },
     async putToken(id, tokenEnc, expiresAt) { tokens.set(id, { tokenEnc, expiresAt }) },
     async clearToken(id) { tokens.delete(id) },
+    async retire(id) {
+      const row = rows.get(id)
+      if (!row || retired.has(id)) return false
+      retired.add(id)
+      tokens.delete(id)
+      rows.set(id, { ...row, secretsEnc: '', settings: { fields: {}, secretKeys: [] }, lastCheck: null, lastCheckAt: null, updatedAt: now() })
+      return true
+    },
+    async labelOf(id) {
+      const row = rows.get(id)
+      return row ? { nickname: row.nickname, platform: row.platform, accountLast4: row.accountLast4, retired: retired.has(id) } : null
+    },
     async putCheck(id, check) {
       const row = rows.get(id)
       if (!row) return null

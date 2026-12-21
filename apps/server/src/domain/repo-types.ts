@@ -152,6 +152,8 @@ export interface RunRow {
 export interface NewRun {
   strategyKey: string; ticker: string; name: string; poolCents: number; costPpm: number
   buyGapPpm?: number; sellGapPpm?: number; cutLossPpm?: number; initialRunState?: RunState
+  /** The broker account the run trades at; absent is an mPOP run. */
+  brokerAccountId?: number
 }
 
 export class MrNameTakenError extends Error {
@@ -198,8 +200,8 @@ export interface RepoSurface {
   }
   /** What a decision reads and writes of the shared records: a waiting row's read, the reads that cite a correction, and whether a set-aside read keeps an image. */
   captureReadRepo: Pick<CaptureReadRepo, 'forPending' | 'forCorrection' | 'hasListedSetAside'>
-  /** A broker row's order, by its broker fill id (`pendingEvidence`); absent: no broker row has evidence. */
-  brokerEvidenceRepo?: BrokerEvidenceRepo
+  /** A broker row's order, by its broker fill id (`pendingEvidence`). */
+  brokerEvidenceRepo: BrokerEvidenceRepo
   ledgerRepo: LedgerRepo
   notificationRepo: Pick<NotificationRepo, 'insert'>
   /** The split gate of a booking path reads the run's answers, the splits and the calendar of its ticker and the hold day (`SplitHoldRepos`). */

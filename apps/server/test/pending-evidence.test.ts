@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { ISODate } from '@st/core'
 import { brokerEvidenceOf, brokerOrderTypeText, isBrokerEvidence, isBrokerRow, pendingEvidence, readOf, type BrokerEvidence, type BrokerOrderKind } from '../src/domain/pending-evidence'
-import { noBrokerEvidenceRepo } from '../src/db/repos-broker-evidence'
 import { classifyOrderType, evidenceOf } from '../src/domain/order-type'
 import type { CaptureReadRow, PendingStrategy } from '../src/domain/vision-records-types'
 import { fakeBrokerEvidenceRepo } from './broker-evidence-fake'
@@ -46,7 +45,7 @@ describe('pendingEvidence', () => {
   test('a broker row has no entry when the lookup is absent or finds nothing', async () => {
     const rows = [{ id: 3, brokerFillId: 9001 }]
     expect((await pendingEvidence('ib', rows, { captureReadRepo: stubReads().captureReadRepo })).has(3)).toBe(false)
-    expect((await pendingEvidence('ib', rows, { captureReadRepo: stubReads().captureReadRepo, brokerEvidenceRepo: noBrokerEvidenceRepo })).has(3)).toBe(false)
+    expect((await pendingEvidence('ib', rows, { captureReadRepo: stubReads().captureReadRepo, brokerEvidenceRepo: fakeBrokerEvidenceRepo([]) })).has(3)).toBe(false)
   })
 })
 
@@ -99,6 +98,8 @@ test('evidenceOf over a broker evidence gives its class, order price, ordered sh
   expect(evidenceOf(broker(1))).toEqual({ type: 'target', orderPrice: 1_530_000n, orderedShares: 10, orderTime: '09:31:05' })
 })
 
-test('noBrokerEvidenceRepo finds nothing', async () => {
-  expect((await noBrokerEvidenceRepo.forFills([9001])).size).toBe(0)
+test('brokerEvidenceOf throws on a priced type without a price', () => {
+  const base = { brokerFillId: 1, side: 'sell' as const, filledOn: day, shares: 3, orderTime: null, price: null }
+  for (const type of ['limit', 'loc', 'loo'] as const) expect(() => brokerEvidenceOf({ ...base, type })).toThrow('priced broker order without a price')
+  expect(brokerEvidenceOf({ ...base, type: 'moc' }).orderPrice).toBe(0n)
 })

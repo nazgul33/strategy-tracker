@@ -1,4 +1,5 @@
 import { test, expect, beforeAll, beforeEach } from 'bun:test'
+import { eq, sql } from 'drizzle-orm'
 import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
@@ -22,7 +23,8 @@ describeIf('db broker repos', () => {
     symbols = repos.brokerSymbolRepo
   })
   beforeEach(async () => {
-    await db.delete(s.brokerAccounts)
+    // An account that an order or a run points to stays (a retired account is left out of `list`).
+    await db.execute(sql`delete from broker_accounts where id not in (select account_id from broker_orders) and id not in (select account_id from run_brokers)`)
     await db.delete(s.brokerSymbols)
   })
 
@@ -78,7 +80,7 @@ describeIf('db broker repos', () => {
     expect(after.lastCheck).toBeNull()
     expect(after.lastCheckAt).toBeNull()
     expect(Math.abs(after.updatedAt - Date.now())).toBeLessThan(5000)
-    const [raw] = await db.select().from(s.brokerAccounts)
+    const [raw] = await db.select().from(s.brokerAccounts).where(eq(s.brokerAccounts.id, id))
     expect(raw!.tokenEnc).toBeNull()
     expect(raw!.tokenExpiresAt).toBeNull()
     expect(raw!.lastCheckJson).toBeNull()
