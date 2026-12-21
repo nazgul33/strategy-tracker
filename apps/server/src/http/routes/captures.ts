@@ -69,6 +69,7 @@ export function capturesRouter(deps: HttpDeps): Hono {
       return c.json({ error: 'capture-failed' }, 500)
     }
     if (events[0]?.type === 'unknown-run') return c.json({ error: 'no-run' }, 404)
+    if (events[0]?.type === 'account-run') return c.json({ error: 'account-run' }, 409)
     if (events[0]?.type === 'vision-not-configured') return c.json({ error: 'vision-not-configured' }, 503)
     return c.json(jsonBig({ events }))
   })

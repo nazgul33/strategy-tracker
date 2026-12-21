@@ -9,6 +9,7 @@ import type { VrRepos } from '../domain/vr/repo-types';
 import { ingestIbCapture } from '../domain/ib/capture';
 import type { IbCaptureOutcome, IbCaptureRepos } from '../domain/ib/capture';
 import type { IbRepos } from '../domain/ib/repo-types';
+import type { RunBrokerRepo } from '../domain/broker/repo-types';
 import { sha256 } from '../domain/hash';
 import type { IntakeCall } from '../domain/capture-reads';
 import type { CallRecordRepos, NewVisionCall } from '../domain/vision-records-types';
@@ -16,7 +17,7 @@ import type { CaptureInflight } from './capture-inflight';
 import { checkedImage } from './capture-mask';
 import { extractWithin } from './capture-route-extract';
 import { otherTickerReads, readCall } from './capture-route-record';
-import { activeCandidates, candidateId, candidateTicker, pinnedCandidate, unreachable } from './capture-route-candidates';
+import { accountRunEvent, activeCandidates, candidateId, candidateTicker, pinnedCandidate, unreachable } from './capture-route-candidates';
 import type { Candidate } from './capture-route-candidates';
 import type { VisionNow } from './live-settings';
 
@@ -39,7 +40,7 @@ export type BadExtractEvent =
   | { type: 'bad-extract'; reason: 'http' | 'unparseable' | 'incompatible'; detail: string; vision: VisionInUse }
   | { type: 'bad-extract'; reason: 'empty'; detail: string };
 
-export type CaptureRouteRepos = RepoSurface & VrCaptureRepos & Pick<VrRepos, 'vrRunRepo'> & IbCaptureRepos & Pick<IbRepos, 'ibRunRepo'> & CallRecordRepos;
+export type CaptureRouteRepos = RepoSurface & VrCaptureRepos & Pick<VrRepos, 'vrRunRepo'> & IbCaptureRepos & Pick<IbRepos, 'ibRunRepo'> & CallRecordRepos & { runBrokerRepo?: Pick<RunBrokerRepo, 'accountRuns'> };
 
 export interface CaptureRouteDeps {
   repos: CaptureRouteRepos;
@@ -58,6 +59,7 @@ export interface CaptureRouteDeps {
 export type CaptureEvent =
   | { type: 'unknown-run'; id: number }
   | { type: 'run-closed'; runId: number; ticker: string }
+  | { type: 'account-run'; runId: number; ticker: string; platform: string }
   | { type: 'vision-not-configured' }
   | BadExtractEvent
   | { type: 'not-checked' }
@@ -116,6 +118,9 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
         await emit({ type: 'run-closed', runId: candidateId(run), ticker: candidateTicker(run) });
         return;
       }
+      // An account run gets its fills from its broker: no screenshot is read for it.
+      const refused = await accountRunEvent(deps.repos, run);
+      if (refused) return emit(refused);
       target = { kind: 'pin', run };
     }
 
@@ -258,7 +263,7 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
       return;
     }
     const { strategy } = target;
-    const active = await activeCandidates(deps.repos, strategy);
+    const active = await activeCandidates(deps.repos, strategy, await deps.repos.runBrokerRepo?.accountRuns());
     // The groups no run took are recorded once the others were taken in, unless every group that was taken in was a resend (a screenshot
     // whose groups have no run at all has no claim to tell: it is recorded again).
     const untaken: RawFill[] = [];

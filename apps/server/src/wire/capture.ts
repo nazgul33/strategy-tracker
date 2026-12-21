@@ -1,4 +1,5 @@
 import { buildPendingKeyboard } from '@st/telegram';
+import { platformName } from '@st/telegram/broker';
 import { langOf, t } from '@st/telegram/i18n';
 import type { Lang } from '@st/telegram/i18n';
 
@@ -69,6 +70,9 @@ export function makeCaptureHandlers(deps: CaptureDeps) {
         return;
       case 'run-closed':
         await sendTo(chatId, t('capture-run-closed', lang, { id: event.runId, ticker: event.ticker }), extra);
+        return;
+      case 'account-run':
+        await sendTo(chatId, t('broker-photo-refused', lang, { id: event.runId, platform: platformName(event.platform, lang) }), extra);
         return;
       case 'vision-not-configured':
         await sendTo(chatId, t('vision-not-configured', lang), extra);
