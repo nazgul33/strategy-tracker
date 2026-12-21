@@ -5,7 +5,7 @@ import type { IbCorrectionRow, IbCycleRow, IbFillRow } from './repo-types'
 import { splitAnsweredBy, type IbSplitState } from './splits'
 
 export interface IbFillDto {
-  id: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; source: 'manual' | 'capture' | 'assumed'
+  id: number; side: 'buy' | 'sell'; shares: number; price: bigint; fee: number; filledOn: ISODate; source: 'manual' | 'capture' | 'assumed' | 'broker'
   orderKind: string | null; orderPrice: bigint | null; dayPart: IbDayPlace; createdAt: string; cycleSeq: number
 }
 export interface IbCorrectionDto {

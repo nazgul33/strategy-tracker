@@ -126,7 +126,7 @@ describe('ingestIbCapture', () => {
     expect(s.f.captureImages).toHaveLength(0)
     await s.take(img(2), [fill({ shares: 5 })])
     expect(s.f.captureImages).toHaveLength(1)
-    expect(s.f.captureImages[0]!.captureId).toBe((await s.rows('pending'))[0]!.captureId)
+    expect(s.f.captureImages[0]!.captureId).toBe((await s.rows('pending'))[0]!.captureId!)
   })
 
   test('the outcome counts the new rows by label', async () => {

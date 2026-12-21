@@ -4,7 +4,7 @@ import type { BucketChoice } from './pending-buckets'
 
 export type ViewStrategy = 'mr' | 'vr' | 'ib'
 export type Disabled = 'same' | 'after-today' | 'cycle-closed' | 'missing' | 'ticker-mismatch' | 'correction-stale' | 'correction-unpaired' | 'run-closed' | 'not-last' | 'no-fill-price'
-export type HandOnly = 'marked' | 'undated' | 'not-judged' | 'crossed' | 'assumed-day-fill' | 'from-screenshot' | 'linked-elsewhere'
+export type HandOnly = 'marked' | 'undated' | 'not-judged' | 'crossed' | 'assumed-day-fill' | 'from-screenshot' | 'from-broker' | 'linked-elsewhere'
 /** `explained`: the group's right side holds the fill the mark cites (decision 14), so the mark stays a note and does not make its row hand only. */
 export type MarkTag = { t: 'mark'; price: bigint; kind: string | null; on: string | null; shares: number | null; orderPrice?: bigint; explained?: true }
 export type ViewTag =
@@ -37,7 +37,7 @@ export interface ViewSide {
   fee: number | null
   shot: number | null
   badge: 'assumed' | null
-  source: 'screenshot' | 'typed' | 'assumed' | null
+  source: 'screenshot' | 'typed' | 'assumed' | 'broker' | null
   bucket: number | null
   captureId: number | null
   hasImage: boolean
@@ -174,6 +174,7 @@ export function linesOf(
       if (crossed.has(line.left.key)) line.left.handOnly = 'crossed'
     }
     if ((line.kind === 'booked-only' || line.kind === 'differs') && line.right !== null && line.right.source === 'screenshot' && line.right.handOnly === null) line.right.handOnly = 'from-screenshot'
+    if ((line.kind === 'booked-only' || line.kind === 'differs') && line.right !== null && line.right.source === 'broker' && line.right.handOnly === null) line.right.handOnly = 'from-broker'
     finish?.(line)
   }
   return { lines, why: result.why }

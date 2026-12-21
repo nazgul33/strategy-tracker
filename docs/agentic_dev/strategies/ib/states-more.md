@@ -108,6 +108,8 @@ The owner's resume of a run held for a split is refused ([run status](states.md#
 ## Waiting screenshot row
 `ib_pending_fills.status` is `pending`, `confirmed` or `rejected`; only a `pending` row moves. Nothing from a screenshot is booked by itself.
 
+`ib_pending_fills.capture_id` is nullable: a row read from a broker row has no screenshot and carries `broker_fill_id` instead (unique), and the check `ib_pending_fills_one_source` makes exactly one of the two set. A broker row reads back with `brokerFillId` and a null `captureId` (no ordinal, no image, no place in a capture list: `captureIdsOf` skips a null `captureId`); a screenshot row, and a fill that is no broker fill, reads back with no `brokerFillId` key (`withoutNullBrokerFillId`, on every read of `ib_pending_fills` and `ib_fills`). `ib_fills.source` also takes `broker` (with the fill's own unique `broker_fill_id`).
+
 ```mermaid
 stateDiagram-v2
   [*] --> pending: the intake writes the row
@@ -136,7 +138,7 @@ The label is worked out at every read from the day's sent orders as judged, its 
 | `differs` | matched to an order whatever its outcome ([the passes](capture.md#how-a-checked-days-rows-take-its-orders)) | as for `as-expected` |
 | `already-booked` | an order a booked fill answers would have matched it and, for a row with no order price, no unused order of its side and shares is left | that fill is deleted or no longer answers the order, or an order of its side and shares becomes free |
 | `not-expected` | none of the above | a change of the day's orders, close or booked fills that leaves it an order |
-- Code: `apps/server/src/db/schema-ib.ts` (`ibPendingFills`), `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`), `apps/server/src/domain/ib/pending.ts` (`editIbPending`, `rejectIbPending`), `apps/server/src/domain/ib/confirm-checked.ts` (`ibScreenshotDay`), `apps/server/src/db/repos-ib-pending.ts` (`writeDay`, `reject`), `apps/server/src/domain/ib/pending-labels.ts` (`labelRows`, `IB_PENDING_LABELS`)
+- Code: `apps/server/src/db/schema-ib.ts` (`ibPendingFills`), `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`), `apps/server/src/domain/ib/pending.ts` (`editIbPending`, `rejectIbPending`), `apps/server/src/domain/ib/confirm-checked.ts` (`ibScreenshotDay`), `apps/server/src/db/repos-ib-pending.ts` (`writeDay`, `reject`), `apps/server/src/domain/ib/pending-labels.ts` (`labelRows`, `IB_PENDING_LABELS`), `apps/server/src/db/pending-broker-key.ts` (`withoutNullBrokerFillId`), `apps/server/src/domain/capture-ids.ts` (`captureIdsOf`)
 
 ## Settle record
 An `ib_settles` row: `how` `assumed` ("Filled as assumed"), `manual` ("Edit and book") or `close` (any other write that ends a cycle), `ended_cycle`, `fill_high_id` and `correction_high_id`; its fills and marks carry its id ([the settle record](settles.md#the-settle-record)). The run detail's `lastSettle` shows the latest cycle's newest one, with `blockedBy` `ended-cycle`, `later-entry`, `ends-cycle` or `books` ([the run detail](settles.md#what-the-run-detail-says-about-settles)).

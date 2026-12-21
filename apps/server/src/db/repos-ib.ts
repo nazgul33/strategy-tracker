@@ -8,6 +8,7 @@ import { normTicker } from './repos-bars'
 import { isDuplicateKey } from './duplicate-key'
 import { getIbPendingRepo } from './repos-ib-pending'
 import { rebookFills } from './repos-ib-rebook'
+import { withoutNullBrokerFillId } from './pending-broker-key'
 import { getIbSettleRepos, writeClosing } from './repos-ib-settle'
 import { getIbReverseRepo, rewriteReverseChanges } from './repos-ib-reverse'
 import {
@@ -117,10 +118,10 @@ export function getIbRepos(db: DbOrTx): IbRepos {
   // `settle_id` is the settle record's link, not a part of a fill.
   const { settleId: _settleId, ...fillColumns } = getTableColumns(s.ibFills)
   const ibFillRepo = {
-    async listForRun(runId) { return db.select(fillColumns).from(s.ibFills).where(eq(s.ibFills.runId, runId)).orderBy(s.ibFills.filledOn, s.ibFills.id) },
+    async listForRun(runId) { return (await db.select(fillColumns).from(s.ibFills).where(eq(s.ibFills.runId, runId)).orderBy(s.ibFills.filledOn, s.ibFills.id)).map(withoutNullBrokerFillId) },
     async get(runId, id) {
       const rows = await db.select(fillColumns).from(s.ibFills).where(and(eq(s.ibFills.id, id), eq(s.ibFills.runId, runId)))
-      return rows[0] ?? null
+      return rows[0] === undefined ? null : withoutNullBrokerFillId(rows[0])
     },
     async insert(f, closing) {
       return inTransaction(db, closing, f.runId, async (q) => (await q.insert(s.ibFills).values(f))[0].insertId)

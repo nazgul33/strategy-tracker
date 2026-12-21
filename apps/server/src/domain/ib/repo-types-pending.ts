@@ -4,7 +4,7 @@ import type { IbClosing, NewIbFill } from './repo-types-fills'
 
 export type IbPendingStatus = 'pending' | 'confirmed' | 'rejected'
 export interface IbPendingRow {
-  id: number; runId: number; captureId: number; side: 'buy' | 'sell'; shares: number; price: bigint
+  id: number; runId: number; captureId: number | null; side: 'buy' | 'sell'; shares: number; price: bigint
   /** Cents; null: worked out at confirm from the cycle's fee rate. */
   fee: number | null
   filledOn: ISODate
@@ -16,6 +16,8 @@ export interface IbPendingRow {
   orderPrice: bigint | null
   /** The kind of the order the row was labelled against when it was stored; null for none (and for every row that predates the column). */
   orderKind: string | null
+  /** The broker row the pending fill was read from; absent for a screenshot row (exactly one of captureId and brokerFillId is set). */
+  brokerFillId?: number
   status: IbPendingStatus; createdAt: string
 }
 export type NewIbPending = Omit<IbPendingRow, 'id' | 'status' | 'createdAt' | 'orderKind'>

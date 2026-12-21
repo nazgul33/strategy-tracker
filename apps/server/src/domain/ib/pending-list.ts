@@ -13,6 +13,8 @@ import type { CaptureReadRepo } from '../vision-records-types'
 import type { IbFillRow, IbPendingRow, IbRepos, IbRunRow } from './repo-types'
 import type { IbReadDeps } from './runs'
 import { sliceOf } from './slice'
+import { captureIdsOf } from '../capture-ids'
+import { isBrokerRow, pendingEvidence, readOf, type BrokerEvidenceRepo } from '../pending-evidence'
 
 export interface IbPendingDeps extends IbReadDeps {
   repos: IbReadDeps['repos'] & Pick<IbRepos, 'ibPendingRepo'> & {
@@ -21,6 +23,7 @@ export interface IbPendingDeps extends IbReadDeps {
       isKept(captureId: number): Promise<boolean>; isSample(captureId: number): Promise<boolean>
     }
     captureReadRepo: Pick<CaptureReadRepo, 'forPending' | 'hasListedSetAside'>
+    brokerEvidenceRepo?: BrokerEvidenceRepo
   }
 }
 
@@ -90,7 +93,7 @@ export async function inEndedCycleOf(run: IbRunRow, deps: IbPendingDeps, given?:
  * Each row comes with `judged`: the place the assumption gives the order the row is labelled against, when that order was assumed filled
  * (on a day not checked yet: the place a candle showed for the judged take-profit), otherwise null. What a booking stores as the fill's place; the view itself does not show it.
  * `parts`: the parts the caller read for the order day (`openedParts`, or a write's `beginWrite`, which has opened the next cycle), so they are not loaded again.
- * `market`: the row's read read an order price of exactly 0 (a market order).
+ * `market`: the row's read, or a broker row's evidence, has an order price of exactly 0 (a market order).
  */
 export async function listIbPendingPlaced(
   run: IbRunRow, deps: IbPendingDeps, parts?: IbParts,
@@ -98,23 +101,24 @@ export async function listIbPendingPlaced(
   const rows = await deps.repos.ibPendingRepo.listForRun(run.id, 'pending')
   const days = new Set(rows.map((r) => r.filledOn))
   const booked = (await deps.repos.ibFillRepo.listForRun(run.id)).filter((f) => days.has(f.filledOn))
-  const captureIds = [...new Set(rows.map((r) => r.captureId))]
+  const captureIds = captureIdsOf(rows)
   const [reads, withImage, keptImage, labels, inEndedCycle] = await Promise.all([
-    deps.repos.captureReadRepo.forPending('ib', rows.map((r) => r.id)),
+    pendingEvidence('ib', rows, deps.repos),
     deps.repos.captureImageRepo.existingIds(captureIds),
     deps.repos.captureImageRepo.keptIds(captureIds),
     labelWaiting(run, rows, booked, deps),
     inEndedCycleOf(run, deps, parts),
   ])
   const { labelled, days: expected } = labels
-  const dups = shownMarks(run.ticker, rows, expected, booked, deps.now.today)
+  // A broker row is no screenshot read: it joins no mark run and carries no mark.
+  const dups = shownMarks(run.ticker, rows.filter((r) => !isBrokerRow(r)), expected, booked, deps.now.today)
   const grown = grownHints(rows, dups, booked)
   return rows.map((r) => {
     const { label, row } = labelled.get(r.id)!
     const view: IbPendingView = {
-      id: r.id, captureId: r.captureId, side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
-      dateAfterToday: r.filledOn > deps.now.today, dupPrice: dups.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: withImage.has(r.captureId), imageKept: keptImage.has(r.captureId), createdAt: r.createdAt,
-      label, edited: isIbEdited(reads.get(r.id), r), cycleClosed: inEndedCycle(r.filledOn),
+      id: r.id, captureId: r.captureId, ...(r.brokerFillId !== undefined ? { brokerFillId: r.brokerFillId } : {}), side: r.side, shares: r.shares, price: r.price, fee: r.fee, filledOn: r.filledOn, dateRead: r.dateRead,
+      dateAfterToday: r.filledOn > deps.now.today, dupPrice: dups.get(r.id) ?? null, orderPrice: r.orderPrice, hasImage: r.captureId !== null && withImage.has(r.captureId), imageKept: r.captureId !== null && keptImage.has(r.captureId), createdAt: r.createdAt,
+      label, edited: isIbEdited(readOf(reads.get(r.id)), r), cycleClosed: inEndedCycle(r.filledOn),
       orderKind: r.orderKind, bookKind: r.orderKind ?? row?.order.kind ?? null,
       grownFrom: grown.get(r.id) ?? null,
       order: row === null ? null : {
@@ -124,7 +128,7 @@ export async function listIbPendingPlaced(
     // A row of a day not counted yet has no outcome: its judged order carries the place of the candles' judgement, when it has one.
     const judged = row !== null && (row.outcome === 'filled' || row.order.kind === 'take-profit') ? row.place ?? null : null
     // A market order shows an order price of 0, which the row stores as none: its read keeps the 0.
-    const read = reads.get(r.id)
-    return { view, judged, market: read !== undefined && read.orderPriceRead && read.orderPrice === 0n }
+    const ev = reads.get(r.id)
+    return { view, judged, market: ev !== undefined && ev.orderPriceRead && ev.orderPrice === 0n }
   })
 }

@@ -11,7 +11,7 @@ export interface IbFillDto {
   fee: number;
   filledOn: string;
   /** `assumed` for a fill booked from the assumption ("Filled as assumed"). */
-  source: 'manual' | 'capture' | 'assumed';
+  source: 'manual' | 'capture' | 'assumed' | 'broker';
   /** The price of the order the fill is for, when it is known. */
   orderPrice: string | null;
   orderKind: string | null;

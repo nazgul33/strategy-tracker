@@ -5,6 +5,7 @@ import { confirmPendingUnlocked } from './confirm-pending'
 import type { CorrectionRow } from './correction-types'
 import { applyCorrectionUnlocked, dismissCorrectionUnlocked } from './corrections'
 import { replaceInPlace } from './mr-replace'
+import { pendingEvidence, readOf } from './pending-evidence'
 import { DayRefused, DayStale, heldBy, type DayCounts, type TakeTick } from './pending-press'
 import { deleteFillUnlocked } from './recompute'
 import type { FillRow, PendingRow, RunRow } from './repo-types'
@@ -98,9 +99,9 @@ export async function runDaySteps(plan: DayPlan, run: RunRow, deps: BookingDeps)
     })
   }
   if (plan.clears.length > 0) {
-    const reads = await deps.repos.captureReadRepo.forPending('mr', plan.clears.map((c) => c.row.id))
+    const evidence = await pendingEvidence('mr', plan.clears.map((c) => c.row), deps.repos)
     for (const op of plan.clears) {
-      if ((await deps.repos.pendingRepo.decide(op.row.id, 'confirmed', undefined, clearRecord(op, reads.get(op.row.id)))) === false) throw new DayStale()
+      if ((await deps.repos.pendingRepo.decide(op.row.id, 'confirmed', undefined, clearRecord(op, readOf(evidence.get(op.row.id))))) === false) throw new DayStale()
       seen(op.row)
     }
   }

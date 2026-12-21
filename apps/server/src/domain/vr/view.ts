@@ -33,7 +33,7 @@ export interface VrRunDetail {
   pendingCount: number
 }
 export interface VrFillView {
-  id: number; side: 'buy' | 'sell'; shares: number; price: bigint; orderPrice: bigint | null; fee: number; filledOn: ISODate; source: 'manual' | 'capture'; createdAt: string; beforeCycle: boolean
+  id: number; side: 'buy' | 'sell'; shares: number; price: bigint; orderPrice: bigint | null; fee: number; filledOn: ISODate; source: 'manual' | 'capture' | 'broker'; createdAt: string; beforeCycle: boolean
   /** Dated in the current cycle but booked before it opened: its shares are in the cycle's opening count, not counted against the ladder. */
   inOpen: boolean
 }

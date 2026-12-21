@@ -17,6 +17,8 @@ import { ibViewRead } from './pending-view'
 import { canRebook } from './rebook'
 import type { IbClosing, IbPendingRow, IbRunRow } from './repo-types'
 import { IbClosedAfterError, IbCycleEndBlockedError, IbFillAfterEndError, IbRebookEndsNextError } from './write-errors'
+import { captureIdsOf } from '../capture-ids'
+import { pendingEvidence, readOf } from '../pending-evidence'
 
 /** What the day's own write and its checks need of the request: what the owner accepted on this day, and the days a press that stops here still has to run. */
 interface Ctx { run: IbRunRow; read: WriteRead; day: string; ops: readonly IbDayOp[]; accepted: PressAccept | null; later: readonly string[]; deps: IbPendingDeps }
@@ -89,7 +91,10 @@ export async function ibScreenshotDay(
     const v = p.view
     // The place belongs to the matched order: a saved kind of another order gets the typed rule's place.
     const place = placeOfFill({ orderKind: v.bookKind, takeProfitType: read.run.takeProfitType, afterClose: false, judged: v.bookKind === (v.order?.kind ?? null) ? p.judged : undefined })
-    const op: IbDayOp = { kind: 'book', key: t.key, body: confirmBody({ ...v, filledOn: day }, v.bookKind ?? undefined), orderPrice: v.orderPrice, judged: place }
+    const op: IbDayOp = {
+      kind: 'book', key: t.key, body: confirmBody({ ...v, filledOn: day }, v.bookKind ?? undefined), orderPrice: v.orderPrice, judged: place,
+      ...(v.brokerFillId !== undefined ? { brokerFillId: v.brokerFillId } : {}),
+    }
     return { op, row, rank: rankOf(v.side, place) }
   }).sort((a, b) => a.rank - b.rank || a.row.id - b.row.id)
   const deleteIds = group.delete.map(idOf).sort((a, b) => a - b)
@@ -123,14 +128,14 @@ export async function ibScreenshotDay(
   }
   if (ops.length === 0 && cleared.length === 0) return { booked: 0, deleted: 0, cleared: 0, applied: 0, settled: 0, captures: [] }
 
-  const reads = await deps.repos.captureReadRepo.forPending('ib', [...bookings.map((b) => b.row.id), ...cleared.map((x) => x.row.id)])
+  const reads = await pendingEvidence('ib', [...bookings.map((b) => b.row), ...cleared.map((x) => x.row)], deps.repos)
   const rows = built?.rows ?? []
   const write = {
     deleteIds,
-    confirm: bookings.map((b, n) => ({ id: b.row.id, fill: rows[n]!, record: recordOf(reads.get(b.row.id), b.row, 'confirmed', rows[n]!, keep.has(b.op.key)) })),
+    confirm: bookings.map((b, n) => ({ id: b.row.id, fill: rows[n]!, record: recordOf(readOf(reads.get(b.row.id)), b.row, 'confirmed', rows[n]!, keep.has(b.op.key)) })),
     clear: cleared.map(({ row, fill }) => ({
       id: row.id,
-      record: recordOf(reads.get(row.id), row, 'confirmed', { side: row.side, shares: row.shares, price: row.price, fee: row.fee ?? fill.fee, filledOn: day }, false),
+      record: recordOf(readOf(reads.get(row.id)), row, 'confirmed', { side: row.side, shares: row.shares, price: row.price, fee: row.fee ?? fill.fee, filledOn: day }, false),
     })),
   }
   if ((await deps.repos.ibPendingRepo.writeDay(run.id, write, closing)) === null) throw new DayStale()
@@ -138,7 +143,7 @@ export async function ibScreenshotDay(
   const decided: IbPendingRow[] = [...bookings.map((b) => b.row), ...cleared.map((x) => x.row)]
   return {
     booked: write.confirm.length, deleted: write.deleteIds.length, cleared: write.clear.length, applied: 0, settled: 0,
-    captures: [...new Set(decided.map((r) => r.captureId))],
+    captures: captureIdsOf(decided),
   }
 }
 

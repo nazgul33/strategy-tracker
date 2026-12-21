@@ -1,4 +1,5 @@
 import { DomainError } from '@st/core'
+import { isBrokerRow, pendingEvidence, readOf } from '../pending-evidence'
 import { withRunLock } from '../run-lock'
 import { parseVrFillBody, VrNotFoundError } from './booking'
 import { requireOpenVrRunNow } from './closed'
@@ -31,10 +32,11 @@ export function editVrPending(run: VrRunRow, id: number, body: any, deps: VrPend
     // The marks are worked out again for the edited values: an edit that fixes the misread clears the mark, one that does not stores the mark it has
     // now (the kind may change), and the rows of the capture it pairs with as twins or copies get theirs under the same lock.
     const edited: VrPendingRow = { ...row, ...patch, orderPrice: patch.orderPrice === undefined ? row.orderPrice : patch.orderPrice }
-    const marks = await remarkVrRows(run.id, edited, row, deps.repos, deps.today)
-    Object.assign(patch, markColumns(marks.get(id) ?? null))
+    // A broker row has no screenshot: it is in none of those rules, so nothing is worked out, and its mark columns stay null.
+    const marks = isBrokerRow(row) ? null : await remarkVrRows(run.id, edited, row, deps.repos, deps.today)
+    if (marks !== null) Object.assign(patch, markColumns(marks.get(id) ?? null))
     if (!(await deps.repos.vrPendingRepo.update(run.id, id, patch))) throw new DomainError('vr-not-pending')
-    await storeSiblingMarks(run.id, id, marks, deps.repos)
+    if (marks !== null) await storeSiblingMarks(run.id, id, marks, deps.repos)
   })
 }
 
@@ -42,8 +44,8 @@ export function editVrPending(run: VrRunRow, id: number, body: any, deps: VrPend
 export function rejectVrPending(run: VrRunRow, id: number, deps: VrPendingDeps, keepImage = false): Promise<void> {
   return withRunLock(run.id, async () => {
     const row = await loadPending(run, id, deps)
-    const read = (await deps.repos.captureReadRepo.forPending('vr', [id])).get(id)
+    const read = readOf((await pendingEvidence('vr', [row], deps.repos)).get(id))
     if (!(await deps.repos.vrPendingRepo.reject(run.id, id, vrRecordOf(read, row, 'rejected', null, keepImage)))) throw new DomainError('vr-not-pending')
-    await dropVrImageIfDone(row.captureId, deps)
+    if (row.captureId !== null) await dropVrImageIfDone(row.captureId, deps)
   })
 }

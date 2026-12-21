@@ -47,6 +47,7 @@ export function sourceWord(t: Translate, s: ViewSideWire, place: Place): string 
   if (place === 'left') {
     if (s.badge === 'assumed') return t('pendingView.ib.assumedBadge');
     if (isCorrectionKey(s.key)) return t('pendingView.source.correction');
+    if (s.source === 'broker') return t('pendingView.source.broker');
     return s.shot === null ? t('pendingView.source.screenshot') : t('pendingView.shot', { n: s.shot });
   }
   if (s.bucket !== null) return t('bucketLabel', { n: bucketNo(s) });

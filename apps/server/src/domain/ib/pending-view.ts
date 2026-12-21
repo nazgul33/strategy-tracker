@@ -11,6 +11,8 @@ import {
   assumedDayOf, assumedDaysOf, assumedHead, assumedItems, replacedOrders, unmatchedFilled, unpairedLines,
 } from './pending-view-assumed'
 import type { IbFillRow, IbRunRow } from './repo-types'
+import { captureIdsOf } from '../capture-ids'
+import { isBrokerRow } from '../pending-evidence'
 
 export { assumedDayOf }
 
@@ -29,8 +31,9 @@ const MARKET_KINDS: readonly string[] = IB_MARKET_KINDS
  * `runClosedOn`: the close date of a closed run; a row whose group's day is after it is greyed `run-closed`.
  * `ib-order` and `saved-kind` carry the matched order and the saved kind, which the edit dialog and the row's notes show.
  */
-function leftItem(p: Placed, ordinal: number, today: ISODate, cycleClosedOn: (day: ISODate) => boolean, runClosedOn: ISODate | null): ViewItem {
+function leftItem(p: Placed, ordinal: number | null, today: ISODate, cycleClosedOn: (day: ISODate) => boolean, runClosedOn: ISODate | null): ViewItem {
   const v = p.view
+  const broker = isBrokerRow(v)
   const afterToday = p.placed ? p.day > today : v.dateAfterToday
   const cycleClosed = p.placed ? cycleClosedOn(p.day) : v.cycleClosed
   const planShares = v.label === 'differs' && v.order !== null && v.order.shares !== v.shares ? v.order.shares : null
@@ -38,13 +41,13 @@ function leftItem(p: Placed, ordinal: number, today: ISODate, cycleClosedOn: (da
   if (v.grownFrom !== null) tags.push({ t: 'grown', from: v.grownFrom })
   if (v.dupPrice !== null) tags.push({ t: 'mark', price: v.dupPrice, kind: null, on: null, shares: null })
   if (v.edited) tags.push({ t: 'edited' })
-  if (!v.dateRead) tags.push({ t: 'undated', day: p.day, shot: ordinal, placed: p.placed })
+  if (!v.dateRead) tags.push({ t: 'undated', day: p.day, shot: ordinal ?? 0, placed: p.placed })
   if (v.order !== null) tags.push({ t: 'ib-order', ...v.order })
   if (v.orderKind !== null) tags.push({ t: 'saved-kind', kind: v.orderKind })
   return {
     view: {
       key: `L${v.id}`, side: v.side, filledOn: v.filledOn, orderPrice: v.orderPrice, orderType: null, shares: v.shares, orderedShares: null, price: v.price,
-      fee: v.fee, shot: ordinal, badge: null, source: 'screenshot', bucket: null, captureId: v.captureId, hasImage: v.hasImage, imageKept: v.imageKept,
+      fee: v.fee, shot: broker ? null : ordinal, badge: null, source: broker ? 'broker' : 'screenshot', bucket: null, captureId: v.captureId, hasImage: v.hasImage, imageKept: v.imageKept,
       edited: v.edited, tags, handOnly: v.dateRead ? null : 'undated', notAlone: null,
       disabled: afterToday ? 'after-today' : runClosedOn !== null && p.day > runClosedOn ? 'run-closed' : cycleClosed ? 'cycle-closed' : null,
     },
@@ -56,7 +59,7 @@ function leftItem(p: Placed, ordinal: number, today: ISODate, cycleClosedOn: (da
 const rightItem = (f: IbFillRow, closed: boolean, key: string | null): ViewItem => ({
   view: {
     key: `R${f.id}`, side: f.side, filledOn: f.filledOn, orderPrice: f.orderPrice, orderType: null, shares: f.shares, orderedShares: null, price: f.price,
-    fee: f.fee, shot: null, badge: null, source: f.source === 'manual' ? 'typed' : f.source === 'capture' ? 'screenshot' : 'assumed', bucket: null,
+    fee: f.fee, shot: null, badge: null, source: f.source === 'manual' ? 'typed' : f.source === 'capture' ? 'screenshot' : f.source === 'broker' ? 'broker' : 'assumed', bucket: null,
     captureId: null, hasImage: false, imageKept: false, edited: false, tags: [], handOnly: null, disabled: closed ? 'cycle-closed' : null, notAlone: null,
   },
   orderKey: key,
@@ -103,10 +106,10 @@ export async function ibViewRead(
   run: IbRunRow, deps: IbPendingDeps, parts: IbParts, days?: readonly string[],
 ): Promise<{ groups: ViewGroup[]; placed: Awaited<ReturnType<typeof listIbPendingPlaced>> }> {
   const rows = await listIbPendingPlaced(run, deps, parts)
-  const undated = undatedDayOf(rows.map(({ view: v }) => ({ captureId: v.captureId, dated: v.dateRead, day: v.filledOn })))
+  const undated = undatedDayOf(rows.flatMap(({ view: v }) => (v.captureId === null ? [] : [{ captureId: v.captureId, dated: v.dateRead, day: v.filledOn }])))
   const byDay = new Map<ISODate, Placed[]>()
   for (const { view, market } of rows) {
-    const shotDay = view.dateRead ? null : undated(view.captureId)
+    const shotDay = view.dateRead || view.captureId === null ? null : undated(view.captureId)
     const day = shotDay ?? view.filledOn
     byDay.set(day, [...(byDay.get(day) ?? []), { view, day, placed: shotDay !== null, market }])
   }
@@ -132,7 +135,7 @@ export async function ibViewRead(
     const assumedDay = assumed.get(day) ?? null
     const fills = parts.fills.filter((f) => f.filledOn === day)
     const explains = explainsIbMark(new Set(fills.filter((f) => ownerTyped(f, settled)).map((f) => `R${f.id}`)))
-    const ordinals = shotOrdinals(mine.map((p) => p.view.captureId))
+    const ordinals = shotOrdinals(captureIdsOf(mine.map((p) => p.view)))
     const lines: ViewLine[] = []
     const why: ViewGroup['why'] = []
     for (const side of SIDES) {
@@ -146,6 +149,8 @@ export async function ibViewRead(
         const heldByX4 = new Set<string>()
         const apartOf = (item: ViewItem): string[] => sideFills
           .filter((f) => {
+            // A broker row is never paired with a booked broker fill: the owner ticks each broker row by hand.
+            if (item.view.source === 'broker' && f.source === 'broker') return true
             if (!looksAlike(item.view, f) || ownerTyped(f, settled)) return false
             if (item.orderKey === null || fillKey(f) === null) return true
             if (!marked(item) || f.source !== 'capture') return false
@@ -153,7 +158,7 @@ export async function ibViewRead(
             return true
           })
           .map((f) => `R${f.id}`)
-        const left = mine.filter((p) => p.view.side === side).map((p) => leftItem(p, ordinals.get(p.view.captureId)!, deps.now.today, closedOn, run.status === 'closed' ? run.closedOn : null))
+        const left = mine.filter((p) => p.view.side === side).map((p) => leftItem(p, p.view.captureId === null ? null : ordinals.get(p.view.captureId)!, deps.now.today, closedOn, run.status === 'closed' ? run.closedOn : null))
           .map((item) => ({ ...item, apart: apartOf(item) }))
         const finish = (line: ViewLine): void => {
           const l = line.left

@@ -32,6 +32,7 @@ export interface RebookInput {
 
 const newFillOf = (f: IbFillRow, source: NewIbFill['source']): NewIbFill => ({
   runId: f.runId, side: f.side, shares: f.shares, price: f.price, fee: f.fee, filledOn: f.filledOn, source, orderKind: f.orderKind, orderPrice: f.orderPrice, dayPart: f.dayPart,
+  ...(f.brokerFillId != null ? { brokerFillId: f.brokerFillId } : {}),
 })
 
 /**

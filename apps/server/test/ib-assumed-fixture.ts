@@ -59,7 +59,7 @@ export function assumedKit(f: Fakes, runId: number, ticker = A_TICKER) {
       orderType: null, orderPrice: row.orderPrice, orderPriceRead: row.orderPrice !== null, orderedShares: null, orderTime: null, disposition: 'row', correctionId: null, cites: null, setAsideUntil: null,
     }
     const [id] = await f.repos.ibPendingRepo.insertMany([row], { ofRows: [read], others: [] })
-    if (image) await f.repos.captureImageRepo.insertIgnore({ captureId: row.captureId, mime: 'image/png', bytes: Buffer.from('x'), byteLen: 1 })
+    if (image) await f.repos.captureImageRepo.insertIgnore({ captureId: row.captureId!, mime: 'image/png', bytes: Buffer.from('x'), byteLen: 1 })
     return id!
   }
   return { sent, close, fill, mark, partsAt, pending }

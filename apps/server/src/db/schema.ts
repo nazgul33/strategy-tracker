@@ -1,4 +1,5 @@
-import { mysqlTable, bigint, char, boolean, int, varchar, text, longtext, date, timestamp, json, mysqlEnum, primaryKey, index, customType } from 'drizzle-orm/mysql-core'
+import { sql } from 'drizzle-orm'
+import { mysqlTable, bigint, char, boolean, int, varchar, text, longtext, date, timestamp, json, mysqlEnum, primaryKey, index, check, customType } from 'drizzle-orm/mysql-core'
 
 // drizzle-orm/mysql-core has no blob helper; LONGBLOB needs a custom type.
 const longblob = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'longblob' })
@@ -76,6 +77,8 @@ export const mrPendingFills = mysqlTable('mr_pending_fills', {
   id: int('id').primaryKey().autoincrement(),
   runId: int('run_id').notNull(),
   captureId: int('capture_id'),
+  // The broker row this pending fill was read from; null for a screenshot or a plain row (a row never holds both).
+  brokerFillId: int('broker_fill_id'),
   bucketIdx: int('bucket_idx'),
   side: varchar('side', { length: 8 }).$type<'buy' | 'sell'>().notNull(),
   ticker: varchar('ticker', { length: 16 }).notNull(),
@@ -85,7 +88,10 @@ export const mrPendingFills = mysqlTable('mr_pending_fills', {
   filledOn: date('filled_on', { mode: 'string' }).notNull(),
   status: mysqlEnum('status', ['pending', 'confirmed', 'rejected']).notNull().default('pending'),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
-})
+}, (t) => ({
+  brokerFillUnique: uniqueIndex('mr_pending_fills_broker_fill_unique').on(t.brokerFillId),
+  oneSource: check('mr_pending_fills_one_source', sql`capture_id IS NULL OR broker_fill_id IS NULL`),
+}))
 
 // Screenshot bytes, 1:1 with captures; presence means the bytes exist.
 export const captureImages = mysqlTable('capture_images', {
@@ -128,14 +134,18 @@ export const mrFills = mysqlTable('mr_fills', {
   price: bigint('price', { mode: 'bigint' }).notNull(),
   fee: int('fee').notNull(),
   filledOn: date('filled_on', { mode: 'string' }).notNull(),
-  source: mysqlEnum('source', ['capture', 'manual', 'seed']).notNull(),
+  source: mysqlEnum('source', ['capture', 'manual', 'seed', 'broker']).notNull(),
+  // The broker row a source 'broker' fill was booked from; null for every other fill.
+  brokerFillId: int('broker_fill_id'),
   // What the screenshot said about the order this fill was booked with; null for a manual fill and a seed.
   orderType: varchar('order_type', { length: 16 }).$type<'target' | 'stop' | 'market' | 'unknown'>(),
   orderPrice: bigint('order_price', { mode: 'bigint' }),
   orderedShares: int('ordered_shares'),
   orderTime: char('order_time', { length: 8 }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
-})
+}, (t) => ({
+  brokerFillUnique: uniqueIndex('mr_fills_broker_fill_unique').on(t.brokerFillId),
+}))
 
 export const mrLedger = mysqlTable('mr_ledger', {
   id: int('id').primaryKey().autoincrement(),

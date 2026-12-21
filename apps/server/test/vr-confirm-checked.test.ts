@@ -326,7 +326,7 @@ describe('the VR press: stale, refused and later days', () => {
     const [row] = await s.waiting()
     const res = await s.press({ [G]: { take: [L(row!.id)], keep: [L(row!.id)] } })
     expect(day0(res)).toMatchObject({ status: 'done', booked: 1 })
-    expect(s.images.map((i) => [i.captureId, i.keep])).toEqual([[row!.captureId, true]])
+    expect(s.images.map((i) => [i.captureId, i.keep])).toEqual([[row!.captureId!, true]])
     expect(s.h.records.decisions).toMatchObject([{ outcome: 'confirmed', captureId: row!.captureId }])
   })
 
@@ -352,7 +352,7 @@ describe('the VR press: images and the run', () => {
     const [a, b, c] = await s.waiting()
     expect(s.images).toHaveLength(2)
     await s.press({ [G]: { take: [L(a!.id), L(b!.id)] } })
-    expect(s.images.map((i) => i.captureId)).toEqual([c!.captureId])
+    expect(s.images.map((i) => i.captureId)).toEqual([c!.captureId!])
   })
 
   test('a failing image drop after the commit still reports the day done', async () => {
@@ -375,7 +375,7 @@ describe('the VR press: images and the run', () => {
     s.repos.captureImageRepo.deleteFor = async (id) => { if (id === a!.captureId) throw new Error('disk gone'); return real(id) }
     const { out: res, logged } = await quiet(() => s.press({ [G]: { take: [L(a!.id), L(b!.id)] } }))
     expect(day0(res)).toMatchObject({ status: 'done', booked: 2 })
-    expect(s.images.map((i) => i.captureId)).toEqual([a!.captureId])
+    expect(s.images.map((i) => i.captureId)).toEqual([a!.captureId!])
     expect(logged.length).toBeGreaterThan(0)
   })
 

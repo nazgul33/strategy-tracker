@@ -43,7 +43,7 @@ export const rankOf = (side: 'buy' | 'sell', place: IbDayPlace): number =>
 /** One line of a press day's write: a ticked fill to delete, or a ticked row to book (read as a typed fill, with the place its fill is stored with). */
 export type IbDayOp =
   | { kind: 'delete'; key: string; fillId: number }
-  | { kind: 'book'; key: string; body: unknown; orderPrice: bigint | null; judged: IbDayPlace | null }
+  | { kind: 'book'; key: string; body: unknown; orderPrice: bigint | null; judged: IbDayPlace | null; brokerFillId?: number }
 
 /** What a day's ops write, checked on: the run's fills less the deletes plus the would-be fills of the bookings. */
 export interface IbDayThen { day: ISODate; cycle: IbCycleRow; rows: NewIbFill[]; then: IbParts; saleDay: ISODate | null }
@@ -62,7 +62,7 @@ export function dayThen(run: IbRunRow, read: WriteRead, ops: readonly IbDayOp[],
   const cycle = landing(read.parts, books.length > 0 ? day : null, null, read.ended)
   for (const id of gone) landing(read.parts, null, cycleOfFill(read.parts.cycles, id), read.ended)
   const rows = dayRowsOf(
-    { id: run.id, takeProfitType: read.run.takeProfitType }, cycle, parsed, books.map((b) => ({ body: b.body, orderPrice: b.orderPrice, judged: b.judged })), 'capture',
+    { id: run.id, takeProfitType: read.run.takeProfitType }, cycle, parsed, books.map((b) => ({ body: b.body, orderPrice: b.orderPrice, judged: b.judged, ...(b.brokerFillId !== undefined ? { brokerFillId: b.brokerFillId } : {}) })), 'capture',
   )
   const then: IbParts = { ...read.parts, fills: [...read.parts.fills.filter((f) => !gone.has(f.id)), ...wouldBeFills(rows)] }
   return { day, cycle, rows, then, saleDay: rows.length > 0 && rows.every((r) => saleDayOf(r) !== null) ? day : null }

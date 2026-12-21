@@ -2,6 +2,8 @@ import type { ISODate } from '@st/core'
 import { matchVrCapture, orderPriceKey, storedFill, vrEntryOf } from './capture-identity'
 import { markOf, type VrExisting, type VrMark, type VrMarkKind } from './capture-match'
 import type { VrFillRow, VrPendingRow, VrRepos } from './repo-types'
+import { captureIdsOf } from '../capture-ids'
+import { isBrokerRow } from '../pending-evidence'
 
 type Valued = Pick<VrFillRow, 'side' | 'shares' | 'price' | 'filledOn' | 'orderPrice'>
 
@@ -72,6 +74,7 @@ export function vrShownMarks(
   }
   const marks = new Map<number, VrShownMark | null>()
   for (const r of rows) {
+    if (isBrokerRow(r) || r.captureId === null) { marks.set(r.id, null); continue }
     if (r.dupPrice !== null) { marks.set(r.id, storedMark(r)); continue }
     const { rows: kept, drops } = matchVrCapture(existingFor(r.captureId), [storedFill(r)], today)
     marks.set(r.id, drops.length > 0 ? markOf(drops[0]!.entry) : kept[0]?.mark ?? null)
@@ -79,12 +82,12 @@ export function vrShownMarks(
   return marks
 }
 
-/** Reads what vrShownMarks needs: nothing when every row carries a stored mark. */
+/** Reads what vrShownMarks needs: nothing when every row carries a stored mark or is a broker row (which shows none). */
 export async function loadShownMarks(
   runId: number, rows: readonly VrPendingRow[], repos: Pick<VrRepos, 'vrFillRepo' | 'vrPendingRepo'>, today: ISODate,
 ): Promise<Map<number, VrShownMark | null>> {
-  if (rows.every((r) => r.dupPrice !== null)) return vrShownMarks(rows, [], [], today)
-  const captures = new Set(rows.map((r) => r.captureId))
+  if (rows.every((r) => r.dupPrice !== null || isBrokerRow(r))) return vrShownMarks(rows, [], [], today)
+  const captures = new Set(captureIdsOf(rows))
   const [booked, confirmed] = await Promise.all([repos.vrFillRepo.listForRun(runId), repos.vrPendingRepo.listForRun(runId, 'confirmed')])
-  return vrShownMarks(rows, booked, confirmed.filter((c) => captures.has(c.captureId)), today)
+  return vrShownMarks(rows, booked, confirmed.filter((c) => c.captureId !== null && captures.has(c.captureId)), today)
 }
