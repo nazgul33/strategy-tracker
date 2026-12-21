@@ -30,7 +30,7 @@ import { makeCaptureRouting } from './wire/capture-route'
 import { parseEnv, todayEt } from './wire/deps'
 import { installMarketFake } from './wire/market-fake'
 import { makeIbActions } from './wire/ib-actions'
-import { makeBrokerWiring } from './wire/broker/wiring'
+import { makeBrokerWiring, runtimeWebSocket } from './wire/broker/wiring'
 import { makeLiveSettings } from './wire/live-settings'
 import { makeDailyChangedHook } from './wire/ib-after-closes'
 import { inOrder, makeIbAfterSplit } from './wire/ib-after-split'
@@ -77,7 +77,7 @@ async function main(): Promise<void> {
   // bot is optional: without a token every send just logs (dev + first boot before setup)
   let bot: ReturnType<typeof createBot> | null = null
   const send: CaptureDeps['send'] = makeSend(() => bot?.api ?? null)
-  const broker = makeBrokerWiring({ repos, env, send, lang: live.lang })
+  const broker = makeBrokerWiring({ repos, env, send, lang: live.lang, WebSocket: runtimeWebSocket() })
 
   // one routing core for the Telegram handlers and the web upload route; the one in-flight counter is the morning job's too
   const captureInflight = makeCaptureInflight()

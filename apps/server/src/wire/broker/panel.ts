@@ -30,6 +30,8 @@ export interface BrokerPanel {
 
 export function makeBrokerPanel(deps: {
   repos: PanelRepos; intake: IntakeDeps; notices: BrokerNotices; liveState: (accountId: number) => 'up' | 'down' | 'off'; today: () => ISODate
+  /** Asked for the run's account before its live state is read, so a panel opened first sees the connection; it never rejects. */
+  ensureLive?: (accountId: number) => Promise<void>
 }): BrokerPanel {
   const { repos } = deps
 
@@ -43,6 +45,7 @@ export function makeBrokerPanel(deps: {
       const run = (await repos.runBrokerRepo.runsOnAccount(link.accountId)).find((r) => r.runId === runId)
       const account = await repos.brokerAccountRepo.labelOf(link.accountId)
       if (run === undefined || account === null) return null
+      await deps.ensureLive?.(link.accountId)
       const rows = await repos.brokerOrderRepo.forRun(runId, deps.today())
       const asks: RunBrokerWire['asks'] = []
       if (run.status !== 'closed') {
