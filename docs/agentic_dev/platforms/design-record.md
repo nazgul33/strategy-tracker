@@ -1,0 +1,7 @@
+# Platforms: Design record
+Scope: the specs and plans behind the platforms folder. The rules as built are in the topic files; where a spec and the code disagree, the topic files say what the code does.
+Read with: [README.md](README.md), [interface-and-registry.md](interface-and-registry.md).
+Main code: none: this file is the design record; each topic file names its code.
+
+## Specs, plans and followups
+- Trading platforms (the `@st/brokers` package, accounts, the Meritz client, orders): `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`, `docs/superpowers/plans/2026-12-20-trading-platforms-pr1-accounts.md`, `docs/superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md`

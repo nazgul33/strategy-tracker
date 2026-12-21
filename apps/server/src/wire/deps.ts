@@ -1,4 +1,5 @@
 import { DEFAULT_VISION_TIMEOUT_SEC, MAX_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC } from '@st/core';
+import { parseBrokerKey } from './broker/secret-box';
 
 export interface TelegramEnv {
   token: string;
@@ -21,6 +22,8 @@ export interface EnvConfig {
   visionApiKey: string;
   /** staging rehearsals only: the fake market's base URL, no trailing slash; null when unset */
   marketFakeUrl: string | null;
+  /** the 32-byte key that seals broker credentials and tokens; null when BROKER_SECRET_KEY is unset */
+  brokerSecretKey: Uint8Array | null;
 }
 
 const DEFAULT_COST_PPM = 700;
@@ -103,6 +106,13 @@ export function parseEnv(raw: Record<string, string | undefined> = process.env):
     }
   }
 
+  let brokerSecretKey: Uint8Array | null = null;
+  const brokerKeyRaw = get('BROKER_SECRET_KEY');
+  if (brokerKeyRaw !== undefined) {
+    brokerSecretKey = parseBrokerKey(brokerKeyRaw);
+    if (brokerSecretKey === null) missing.push('BROKER_SECRET_KEY');
+  }
+
   if (missing.length > 0) {
     throw new Error(`invalid environment: ${missing.join(', ')}`);
   }
@@ -119,6 +129,7 @@ export function parseEnv(raw: Record<string, string | undefined> = process.env):
     visionModel: get('VISION_MODEL') ?? '',
     visionApiKey: get('VISION_API_KEY') ?? '',
     marketFakeUrl,
+    brokerSecretKey,
   };
 }
 

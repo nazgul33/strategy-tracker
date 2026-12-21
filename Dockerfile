@@ -7,6 +7,7 @@ COPY packages/market-data/package.json packages/market-data/
 COPY packages/strategies/package.json packages/strategies/
 COPY packages/ingest/package.json packages/ingest/
 COPY packages/telegram/package.json packages/telegram/
+COPY packages/brokers/package.json packages/brokers/
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 RUN bun install --frozen-lockfile --linker=hoisted
@@ -30,6 +31,7 @@ COPY packages/market-data/package.json packages/market-data/
 COPY packages/strategies/package.json packages/strategies/
 COPY packages/ingest/package.json packages/ingest/
 COPY packages/telegram/package.json packages/telegram/
+COPY packages/brokers/package.json packages/brokers/
 COPY apps/server/package.json apps/server/
 RUN bun install --frozen-lockfile --production --linker=hoisted
 COPY packages ./packages

@@ -1,0 +1,140 @@
+import { expect, test } from 'bun:test'
+import { MERITZ_BASE_URL } from '../src/meritz/info'
+import { makeMeritzClient } from '../src/meritz/client'
+import { makeTokenKeeper, TOKEN_RENEW_BEFORE_MS } from '../src/meritz/token'
+import { ACCOUNT, fakeDeps, fixture, meritzFetch, T0 } from './meritz-fetch'
+
+const TOKEN = { match: '/oauth2/token', body: fixture('token') }
+const OK = { match: '/ping', body: { rsp_cd: '0000', data: { x: 1 } } }
+
+test('the renewal margin is 24 hours', () => {
+  expect(TOKEN_RENEW_BEFORE_MS).toBe(86_400_000)
+})
+
+test('issues a token with a form body and mac_address', async () => {
+  const mf = meritzFetch([TOKEN])
+  const deps = fakeDeps({ fetch: mf.fetch })
+  const keeper = makeTokenKeeper(ACCOUNT, deps, MERITZ_BASE_URL)
+  expect(await keeper.token()).toBe('TOKEN-AAAAAAAA-0001')
+  expect(mf.calls).toHaveLength(1)
+  const call = mf.calls[0]!
+  expect(call.method).toBe('POST')
+  expect(call.url.href).toBe(`${MERITZ_BASE_URL}/oauth2/token`)
+  expect(call.headers.get('content-type')).toBe('application/x-www-form-urlencoded')
+  expect(call.headers.get('mac_address')).toBe('00-11-22-33-44-55')
+  expect(call.body).toBe('grant_type=client_credentials&client_id=APPKEY-1234567890&client_secret=SECRET-abcdefghijk&scope=login')
+  expect(call.signal).not.toBeNull()
+  expect(keeper.current()).toBe('TOKEN-AAAAAAAA-0001')
+  expect(deps.stored.token).toEqual({ token: 'TOKEN-AAAAAAAA-0001', expiresAt: T0 + 604_800_000 })
+  expect(deps.lines).toContain('token issued')
+})
+
+test('each form value goes through encodeURIComponent', async () => {
+  const mf = meritzFetch([TOKEN])
+  const keeper = makeTokenKeeper({ accountNumber: '1', credentials: { appKey: 'a b&c', appSecret: 'x=y/z', macAddress: 'm' } }, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL)
+  await keeper.token()
+  expect(mf.calls[0]!.body).toBe('grant_type=client_credentials&client_id=a%20b%26c&client_secret=x%3Dy%2Fz&scope=login')
+})
+
+test('reuses a stored token with more than 24 h left', async () => {
+  const mf = meritzFetch([TOKEN, OK])
+  const deps = fakeDeps({ fetch: mf.fetch })
+  deps.stored.token = { token: 'OLD-TOKEN-XXXXXXXX', expiresAt: T0 + 86_400_001 }
+  await makeMeritzClient(ACCOUNT, deps).get('/ping', {})
+  expect(mf.calls.map((c) => c.method)).toEqual(['GET'])
+  expect(mf.calls[0]!.headers.get('authorization')).toBe('Bearer OLD-TOKEN-XXXXXXXX')
+  expect(deps.lines).toContain('token reused')
+  expect(deps.lines.join('\n')).not.toContain('OLD-TOKEN-XXXXXXXX')
+})
+
+test('renews a token with 24 h or less left', async () => {
+  const mf = meritzFetch([TOKEN, OK])
+  const deps = fakeDeps({ fetch: mf.fetch })
+  deps.stored.token = { token: 'OLD-TOKEN-XXXXXXXX', expiresAt: T0 + 86_400_000 }
+  await makeMeritzClient(ACCOUNT, deps).get('/ping', {})
+  expect(mf.calls.map((c) => c.method)).toEqual(['POST', 'GET'])
+  expect(mf.calls[1]!.headers.get('authorization')).toBe('Bearer TOKEN-AAAAAAAA-0001')
+  expect(deps.stored.token!.expiresAt).toBe(T0 + 604_800_000)
+})
+
+test('the in-memory token is reused while it is fresh, and re-issued when it is not', async () => {
+  const mf = meritzFetch([TOKEN])
+  const deps = fakeDeps({ fetch: mf.fetch })
+  const keeper = makeTokenKeeper(ACCOUNT, deps, MERITZ_BASE_URL)
+  await keeper.token()
+  await keeper.token()
+  expect(mf.calls).toHaveLength(1)
+  deps.clock.at = T0 + 604_800_000 - 86_400_000
+  await keeper.token()
+  expect(mf.calls).toHaveLength(2)
+})
+
+test('expires_in as a number', async () => {
+  const mf = meritzFetch([{ match: '/oauth2/token', body: { ...fixture('token'), expires_in: 604800 } }])
+  const deps = fakeDeps({ fetch: mf.fetch })
+  await makeTokenKeeper(ACCOUNT, deps, MERITZ_BASE_URL).token()
+  expect(deps.stored.token!.expiresAt).toBe(T0 + 604_800_000)
+})
+
+test('concurrent calls share one token request', async () => {
+  const mf = meritzFetch([TOKEN])
+  const keeper = makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL)
+  const tokens = await Promise.all([keeper.token(), keeper.token(), keeper.token()])
+  expect(tokens).toEqual(['TOKEN-AAAAAAAA-0001', 'TOKEN-AAAAAAAA-0001', 'TOKEN-AAAAAAAA-0001'])
+  expect(mf.calls).toHaveLength(1)
+})
+
+test('renew drops the stored and in-memory token and issues a new one', async () => {
+  const mf = meritzFetch([TOKEN, { match: '/oauth2/token', body: { ...fixture('token'), access_token: 'TOKEN-BBBBBBBB-0002' } }])
+  const deps = fakeDeps({ fetch: mf.fetch })
+  const keeper = makeTokenKeeper(ACCOUNT, deps, MERITZ_BASE_URL)
+  expect(await keeper.token()).toBe('TOKEN-AAAAAAAA-0001')
+  const renewed = await Promise.all([keeper.renew(), keeper.renew()])
+  expect(renewed).toEqual(['TOKEN-BBBBBBBB-0002', 'TOKEN-BBBBBBBB-0002'])
+  expect(mf.calls).toHaveLength(2)
+  expect(deps.stored.token!.token).toBe('TOKEN-BBBBBBBB-0002')
+})
+
+test('a refused token request is a login error', async () => {
+  const mf = meritzFetch([{ match: '/oauth2/token', status: 500, body: { rsp_cd: 'EGW00116', rsp_msg: 'bad APPKEY-1234567890' } }])
+  const err = await makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL).token().catch((e: unknown) => e)
+  expect(err).toMatchObject({ kind: 'login', code: 'EGW00116' })
+  expect((err as Error).message).not.toContain('APPKEY-1234567890')
+  expect((err as Error).message).toContain('EGW00116')
+})
+
+test('a failed issue is not remembered: the next call asks again', async () => {
+  const mf = meritzFetch([{ match: '/oauth2/token', status: 500, body: { rsp_cd: 'EGW00116' } }, TOKEN])
+  const keeper = makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL)
+  await expect(keeper.token()).rejects.toMatchObject({ kind: 'login' })
+  expect(await keeper.token()).toBe('TOKEN-AAAAAAAA-0001')
+})
+
+test('a refused token request keeps at most 32 characters of the code', async () => {
+  const mf = meritzFetch([{ match: '/oauth2/token', status: 403, body: { rsp_cd: 'L'.repeat(90), rsp_msg: 'no' } }])
+  const err = await makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL).token().catch((e: unknown) => e)
+  expect(err).toMatchObject({ kind: 'login', code: 'L'.repeat(32) })
+})
+
+test('an answer without a token, or with a bad expires_in, is a login error', async () => {
+  const cases: [unknown, string][] = [
+    [{ expires_in: '604800' }, 'bad-token-answer'],
+    [{ access_token: 'T-1234567890', expires_in: 'soon' }, 'bad-token-answer'],
+    [{ access_token: 'T-1234567890', expires_in: '0' }, 'bad-token-answer'],
+    [{ access_token: 'T-1234567890' }, 'bad-token-answer'],
+  ]
+  for (const [body, code] of cases) {
+    const mf = meritzFetch([{ match: '/oauth2/token', body }])
+    await expect(makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL).token()).rejects.toMatchObject({ kind: 'login', code })
+  }
+})
+
+test('a non-2xx token answer without a code is http-<status>', async () => {
+  const mf = meritzFetch([{ match: '/oauth2/token', status: 503, body: null, text: '<html>down</html>' }])
+  await expect(makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL).token()).rejects.toMatchObject({ kind: 'login', code: 'http-503' })
+})
+
+test('a thrown token request is unreachable', async () => {
+  const mf = meritzFetch([{ match: '/oauth2/token', body: null, throws: new TypeError('fetch failed') }])
+  await expect(makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL).token()).rejects.toMatchObject({ kind: 'unreachable', code: 'network' })
+})

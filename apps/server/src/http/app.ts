@@ -20,6 +20,7 @@ import type { RouteCapture } from '../wire/capture-route'
 import type { SettingsRepo } from '../db/repos-settings'
 import type { LiveSettings } from '../wire/live-settings'
 import type { RefusalAnswer } from '../pipeline/split-calendar-refusal'
+import type { BrokerAccounts } from '../wire/broker/accounts'
 
 export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
   sharedRunRepo: SharedRunRepo
@@ -97,6 +98,8 @@ export interface HttpDeps {
   answerRefusal?: (token: string, kind: 'accept' | 'keep') => Promise<RefusalAnswer>
   /** optional: what follows an answer to a run's split (`afterSplitAnswer` of the wiring: the run's orders or ladder sent again); a throw is logged and the answer stands */
   afterSplitAnswer?: (runId: number) => Promise<void>
+  /** optional: the broker accounts service; without it every `/api/broker/accounts` route answers 503 off */
+  brokerAccounts?: BrokerAccounts
 }
 
 import { runsRouter } from './routes/runs'
@@ -118,6 +121,7 @@ import { ibRouter } from './routes/ib'
 import { priceBarsRouter } from './routes/price-bars'
 import { priceBarsCollectRouter } from './routes/price-bars-collect'
 import { splitCalendarRouter } from './routes/split-calendar'
+import { brokerAccountsRouter } from './routes/broker-accounts'
 
 export function jsonBig(x: unknown): unknown {
   return JSON.parse(JSON.stringify(x, (_k, v) => typeof v === 'bigint' ? v.toString() : v))
@@ -157,6 +161,7 @@ export function createApp(deps: HttpDeps): Hono {
   app.route('/api', priceBarsRouter(deps))
   app.route('/api', priceBarsCollectRouter(deps))
   app.route('/api', splitCalendarRouter(deps))
+  app.route('/api', brokerAccountsRouter(deps))
   app.route('/api/sim', simRouter(deps))
   app.route('/api/vr', vrRouter(deps))
   app.route('/api/ib', ibRouter(deps))

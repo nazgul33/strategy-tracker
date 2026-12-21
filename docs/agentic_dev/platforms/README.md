@@ -1,0 +1,17 @@
+# Platforms: agent index
+
+Scope: the trading platforms (the brokers an account can sit at), all of it: the platform layer and registry in `packages/brokers/`, the Meritz client and its reads, accounts and secrets (the secret box, the accounts service), the `broker_*` tables, the `/api/broker/accounts` routes, the Settings Accounts section and the owner's check script.
+
+A platform is a broker the owner trades at. Meritz has an Open API that the app reads (and, in later stages, orders through); mPOP has no API, so its fills come in as screenshots. Each platform states what it can do in a `PlatformInfo`, and the registry is the one place that lists them. The package `packages/brokers/` never imports `apps/`.
+
+## Topics
+
+| File | Covers | Main code |
+| --- | --- | --- |
+| [interface-and-registry.md](interface-and-registry.md) | The platform types, the error type, the registry with mPOP and Meritz's settings, the number readers and the secret masking. | `packages/brokers/src/` |
+| [meritz.md](meritz.md) | The Meritz client (token, requests, pacing, errors, paging, masking) and its reads, code maps, ticker resolution and account check. | `packages/brokers/src/meritz/` |
+| [accounts-and-secrets.md](accounts-and-secrets.md) | The `BROKER_SECRET_KEY` variable, the secret box, what a lost or changed key does, and the accounts service: input rules, token and session of each account, add, edit, remove, Test connection. | `apps/server/src/wire/broker/` |
+| [tables.md](tables.md) | The `broker_accounts` and `broker_symbols` tables, what `settings_json` holds, how instants are stored, the two repositories and the symbol cache. | `apps/server/src/db/schema-broker.ts`, `apps/server/src/db/repos-broker.ts`, `apps/server/src/domain/broker/repo-types.ts` |
+| [routes.md](routes.md) | The five `/api/broker/accounts` routes: answers, errors, the body check, no echo of a secret, and the wiring in `main.ts`. | `apps/server/src/http/routes/broker-accounts.ts` |
+| [web.md](web.md) | The web side of broker accounts: the client, the Accounts section of the Settings page, the add, edit and remove dialogs, Test connection, what is shown and sent, the catalog keys. | `apps/web/src/components/broker/`, `apps/web/src/api.broker.ts` |
+| [design-record.md](design-record.md) | The specs and plans behind this folder. | none |
