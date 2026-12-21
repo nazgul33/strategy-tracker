@@ -205,6 +205,7 @@ async function main(): Promise<void> {
     routeCapture: makeCaptureRouting(captureRouteDeps),
     brokerAccounts: broker.accounts,
     runBroker: broker.runCreate,
+    brokerPanel: broker.panel,
     collectBars: dayDeps.priceBars!.collect,
     askSplits: (ticker, today) => askTickerSplits(dayDeps, ticker, today),
     fetchPreMarketPrice: dayDeps.fetchPreMarketPrice,
