@@ -4,6 +4,7 @@ export type Lang = 'en' | 'ko'
 export type LangSource = Lang | (() => Lang)
 export const langOf = (s: LangSource): Lang => (typeof s === 'function' ? s() : s)
 
+import { BROKER_CATALOG } from './i18n-broker'
 import { CAPTURE_CATALOG } from './i18n-capture'
 import { CLOSES_CATALOG } from './i18n-closes'
 import { DIGEST_CATALOG } from './i18n-digest'
@@ -36,6 +37,7 @@ export const CATALOG = {
   ...SPLIT_CALENDAR_CATALOG,
   ...SPLITS_CATALOG,
   ...SPLIT_HOLD_CATALOG,
+  ...BROKER_CATALOG,
 } satisfies Record<string, MsgEntry>
 
 export type MsgKey = keyof typeof CATALOG
