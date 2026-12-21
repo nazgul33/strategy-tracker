@@ -65,7 +65,7 @@ Rules for the tree:
   - `apps/server/src/sim/`: the mean-reversion and Infinite Buying simulators.
   - `apps/server/db/migrations/`: the SQL migrations and their snapshots (`apps/server/db/migrations/meta/`); `apps/server/test/`: the server tests.
 - `apps/web/`: the web app (React, Vite, Tailwind).
-  - `apps/web/src/`: `apps/web/src/App.tsx`, `apps/web/src/routes.ts` (hash addresses), the clients and wire types (`apps/web/src/api*.ts`), `apps/web/src/pages/`, `apps/web/src/components/` (shared ones, then a folder each for forms, VR and IB), `apps/web/src/i18n/` (the en/ko catalogs) and `apps/web/src/testing/` (test fixtures); tests sit next to their files.
+  - `apps/web/src/`: `apps/web/src/App.tsx`, `apps/web/src/routes.ts` (hash addresses), the clients and wire types (`apps/web/src/api*.ts`), `apps/web/src/pages/`, `apps/web/src/components/` (shared ones, then a folder each for forms, VR, IB and broker accounts: `apps/web/src/components/broker`), `apps/web/src/i18n/` (the en/ko catalogs) and `apps/web/src/testing/` (test fixtures); tests sit next to their files.
 - `scripts/`: the operator e2e smoke, the demo seed, the measuring scripts, the staging rehearsal's fake market and seed, and the agent docs checker.
 
 ## Commands
