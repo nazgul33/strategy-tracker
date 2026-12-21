@@ -26,6 +26,7 @@ export function accountsList(over: Partial<BrokerAccountsDto> = {}): BrokerAccou
   };
 }
 
-export function accountsRoute(list: BrokerAccountsDto = accountsList()): Route {
-  return { url: '/api/broker/accounts', json: list };
+/** The list route: a whole answer, or only its accounts (`accountsRoute([])` is a server with no stored account). */
+export function accountsRoute(list: BrokerAccountsDto | BrokerAccountDto[] = accountsList()): Route {
+  return { url: '/api/broker/accounts', json: Array.isArray(list) ? accountsList({ accounts: list }) : list };
 }

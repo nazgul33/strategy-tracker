@@ -1,4 +1,4 @@
-import { and, asc, eq, getTableColumns, sql } from 'drizzle-orm'
+import { and, asc, eq, getTableColumns, isNull, sql } from 'drizzle-orm'
 import type { MySqlColumn } from 'drizzle-orm/mysql-core'
 import * as s from './schema'
 import type { DbOrTx } from './db-type'
@@ -13,8 +13,10 @@ const ms = (col: MySqlColumn) => sql<string | number | null>`unix_timestamp(${co
 const orNull = (v: string | number | null): number | null => (v === null ? null : Number(v))
 const fromMs = (at: number) => sql`from_unixtime(${Math.floor(at / 1000)})`
 
+// The token is read only through `getToken`, and `live_nickname` is the database's own copy of the nickname.
+const { tokenEnc: _token, liveNickname: _live, retiredAt: _retired, ...PLAIN } = getTableColumns(a)
 const COLUMNS = {
-  ...getTableColumns(a),
+  ...PLAIN,
   tokenExpiresAt: ms(a.tokenExpiresAt), lastCheckAt: ms(a.lastCheckAt), createdAt: ms(a.createdAt), updatedAt: ms(a.updatedAt),
 }
 
@@ -29,10 +31,10 @@ export function getBrokerRepos(db: DbOrTx) {
 
   const brokerAccountRepo = {
     async list() {
-      return (await query().orderBy(asc(a.id))).map(toRow)
+      return (await query().where(isNull(a.retiredAt)).orderBy(asc(a.id))).map(toRow)
     },
     async get(id) {
-      const [row] = await query().where(eq(a.id, id))
+      const [row] = await query().where(and(eq(a.id, id), isNull(a.retiredAt)))
       return row ? toRow(row) : null
     },
     async insert(row) {
@@ -73,6 +75,17 @@ export function getBrokerRepos(db: DbOrTx) {
       if (res.affectedRows === 0) return null
       const [row] = await db.select({ at: ms(a.lastCheckAt) }).from(a).where(eq(a.id, id))
       return row === undefined ? null : orNull(row.at)
+    },
+    async retire(id) {
+      const [res] = await db.update(a).set({
+        retiredAt: sql`now()` as unknown as string, secretsEnc: '', settingsJson: JSON.stringify({ fields: {}, secretKeys: [] } satisfies AccountSettings),
+        tokenEnc: null, tokenExpiresAt: null, lastCheckJson: null, lastCheckAt: null, updatedAt: sql`now()` as unknown as string,
+      }).where(and(eq(a.id, id), isNull(a.retiredAt)))
+      return res.affectedRows > 0
+    },
+    async labelOf(id) {
+      const [row] = await db.select({ nickname: a.nickname, platform: a.platform, accountLast4: a.accountLast4, retiredAt: a.retiredAt }).from(a).where(eq(a.id, id))
+      return row ? { nickname: row.nickname, platform: row.platform, accountLast4: row.accountLast4, retired: row.retiredAt !== null } : null
     },
   } satisfies BrokerAccountRepo
 

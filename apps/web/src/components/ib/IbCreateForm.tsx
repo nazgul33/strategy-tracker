@@ -1,10 +1,13 @@
 // "New IB run" dialog: the pool, the split count and the shaping settings of an Infinite Buying run.
 import { useState } from 'react';
 
+import { ApiError } from '../../api';
 import { ibApi } from '../../api.ib';
 import { errorText } from '../../errortext';
 import { isPercentText, percentTextToPpm } from '../../gaps';
 import { useT } from '../../i18n';
+import { BrokerField, useBrokerChoices } from '../forms/BrokerField';
+import { brokerAccountIdOf } from '../forms/brokerChoice';
 import { useDefaultCostText } from '../hooks';
 import { Button, Field, Input } from '../ui';
 import { IB_SETTINGS_FORM_START, IbSettingsFields, settingsTextOf } from './IbSettingsFields';
@@ -21,6 +24,7 @@ export function IbCreateForm({
   onRunCreated?: (id: number) => void;
 }) {
   const t = useT();
+  const broker = useBrokerChoices();
   const [name, setName] = useState('');
   const [ticker, setTicker] = useState('');
   const [settings, setSettings] = useState(IB_SETTINGS_FORM_START);
@@ -36,6 +40,8 @@ export function IbCreateForm({
   const submit = async () => {
     if (busy) return;
     setError(null);
+    const brokerAccountId = brokerAccountIdOf(broker.choice);
+    if (brokerAccountId === 'missing') return fail('broker.field.required');
     if (name.trim().length > IB_MAX_NAME) return fail('ib.invalidName');
     if (!IB_TICKER_RE.test(ticker.trim())) return fail('runInvalidTicker');
     const parsed = parseIbSettingsText(settingsTextOf(settings, ticker));
@@ -49,10 +55,12 @@ export function IbCreateForm({
         ticker: ticker.trim().toUpperCase(),
         ...parsed.settings,
         costPpm: percentTextToPpm(cost.trim(), 3),
+        brokerAccountId,
       });
       setCreatedId(res.id);
       onRunCreated?.(res.id);
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'broker-account-unknown') broker.forget();
       setError(errorText(err, t, 'ibErr'));
     } finally {
       setBusy(false);
@@ -86,6 +94,7 @@ export function IbCreateForm({
         </div>
       )}
       <div className="grid grid-cols-2 gap-3">
+        <BrokerField accounts={broker.accounts} choice={broker.choice} onChange={broker.setChoice} loading={broker.loading} />
         <Field label={t('runName')}>
           <Input data-testid="ibNameInput" value={name} onChange={(e) => setName(e.target.value)} autoFocus data-autofocus />
         </Field>

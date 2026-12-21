@@ -133,6 +133,8 @@ export interface VrCreateInput {
   spendLimitPpm?: number;
   cycleDepositCents?: number;
   costPpm?: number;
+  /** The stored broker account the run trades on; left out for mPOP (screenshots). */
+  brokerAccountId?: number;
 }
 
 /** Prices and fees are USD strings ("45.15"); a blank or missing fee is left to the server (cost percent). */

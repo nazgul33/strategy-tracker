@@ -20,3 +20,16 @@ const ET_TIME_FMT = new Intl.DateTimeFormat('en-GB', {
 export function etTime(date: Date = new Date()): string {
   return ET_TIME_FMT.format(date);
 }
+
+const ET_CLOCK_FMT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'America/New_York',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** 'HH:MM:SS' (24 h) in New York. */
+export function etClock(date: Date = new Date()): string {
+  return ET_CLOCK_FMT.format(date);
+}

@@ -8,7 +8,7 @@ import type { IbRepos } from '../domain/ib/repo-types';
 import type { VrRepos } from '../domain/vr/repo-types';
 import type { CallRecordRepos } from '../domain/vision-records-types';
 import type { QueueDeps } from './capture-queue';
-import type { CaptureRouteDeps } from './capture-route';
+import type { CaptureRouteDeps, CaptureRouteRepos } from './capture-route';
 
 export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos, CallRecordRepos {
   captureReadRepo: CallRecordRepos['captureReadRepo'];
@@ -20,6 +20,8 @@ export interface CaptureRepos extends RepoSurface, VrRepos, IbRepos, CallRecordR
   /** Part of what an IB run is read through (`IbLoadRepos`); `/status` only loads its parts and reads no plan. */
   splitCalendarRepo: IbLoadRepos['splitCalendarRepo'];
   priceBarRepo: IbLoadRepos['priceBarRepo'];
+  /** The routing reads it to leave account runs out of screenshots (`CaptureRouteRepos`). */
+  runBrokerRepo?: CaptureRouteRepos['runBrokerRepo'];
 }
 
 export interface CaptureDeps extends CaptureRouteDeps {

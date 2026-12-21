@@ -18,6 +18,7 @@ import { makeRunSplitFake, runWriteOver } from './run-split-fakes';
 import { fakeInsertMany } from './intake-reads-fake';
 import { makeVisionRecordsFake } from './vision-records-fakes';
 import type { Expect, IsNever, ArityMismatches } from './type-assert';
+import { fakeBrokerEvidenceRepo } from './broker-evidence-fake'
 
 // ---------- capture handlers ----------
 
@@ -140,7 +141,7 @@ export function makeCaptureFakes(opts: FakeOpts = {}) {
   const { priceSplitRepo } = makePriceSplitFake([], undefined, ibFakes.closeIn);
   // No close is stored in these tests; `/status` reads the list with an IB run's parts.
   const priceHistoryRepo = { async listForTicker(_ticker: string, _from?: string) { return [] as { tradeDate: string; close: bigint; high: bigint | null }[] } };
-  const repos = { runSplitRepo: makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, ledger)).runSplitRepo, settingsRepo: { async getAll() { return {} as Record<string, string> } }, ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, ledgerRepo, notificationRepo, visionCallRepo: records.visionCallRepo, captureReadRepo: records.captureReadRepo } satisfies CaptureRepos;
+  const repos = { runSplitRepo: makeRunSplitFake(undefined, runWriteOver(bucketRepo, ledgerRepo, ledger)).runSplitRepo, settingsRepo: { async getAll() { return {} as Record<string, string> } }, brokerEvidenceRepo: fakeBrokerEvidenceRepo([]), ...vrFakes.repos, ...ibFakes.repos, priceHistoryRepo, priceSplitRepo, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, ledgerRepo, notificationRepo, visionCallRepo: records.visionCallRepo, captureReadRepo: records.captureReadRepo } satisfies CaptureRepos;
   const vr = { runs: vrFakes.runs, cycles: vrFakes.cycles, fills: vrFakes.fills, cash: vrFakes.cash, pending: vrFakes.pending };
   const ib = { runs: ibFakes.runs, cycles: ibFakes.cycles, fills: ibFakes.fills, corrections: ibFakes.corrections, holds: ibFakes.holds, refs: ibFakes.refs, logs: ibFakes.logs, pending: ibFakes.pending };
   return { repos, records, vr, ib, choices: choiceFakes.choices, pending, fills, ledger, notifications, captures, corrections: correctionFake.store, stateFor };

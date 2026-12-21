@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
-import { mysqlTable, bigint, char, boolean, int, varchar, text, longtext, date, timestamp, json, mysqlEnum, primaryKey, index, check, customType } from 'drizzle-orm/mysql-core'
+import { mysqlTable, bigint, char, boolean, int, varchar, text, longtext, date, timestamp, json, mysqlEnum, primaryKey, index, check, foreignKey, customType } from 'drizzle-orm/mysql-core'
+import { brokerFills } from './schema-broker-orders'
 
 // drizzle-orm/mysql-core has no blob helper; LONGBLOB needs a custom type.
 const longblob = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => 'longblob' })
@@ -90,6 +91,7 @@ export const mrPendingFills = mysqlTable('mr_pending_fills', {
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   brokerFillUnique: uniqueIndex('mr_pending_fills_broker_fill_unique').on(t.brokerFillId),
+  brokerFillFk: foreignKey({ name: 'mr_pending_fills_broker_fill_fk', columns: [t.brokerFillId], foreignColumns: [brokerFills.id] }),
   oneSource: check('mr_pending_fills_one_source', sql`capture_id IS NULL OR broker_fill_id IS NULL`),
 }))
 
@@ -145,6 +147,7 @@ export const mrFills = mysqlTable('mr_fills', {
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   brokerFillUnique: uniqueIndex('mr_fills_broker_fill_unique').on(t.brokerFillId),
+  brokerFillFk: foreignKey({ name: 'mr_fills_broker_fill_fk', columns: [t.brokerFillId], foreignColumns: [brokerFills.id] }),
 }))
 
 export const mrLedger = mysqlTable('mr_ledger', {
@@ -280,3 +283,4 @@ export * from './schema-vision'
 
 import { uniqueIndex } from 'drizzle-orm/mysql-core'
 export * from './schema-broker'
+export * from './schema-broker-orders'

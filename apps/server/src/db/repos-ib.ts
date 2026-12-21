@@ -65,6 +65,7 @@ export function getIbRepos(db: DbOrTx): IbRepos {
             volatilityPpm: input.volatilityPpm, costPpm: input.costPpm, openFillId: 0, reverseAboveTenths: input.reverseAboveTenths ?? null,
             reverseOnPrice: input.reverseOnPrice ?? false,
           })
+          if (input.brokerAccountId !== undefined) await tx.insert(s.runBrokers).values({ runId, accountId: input.brokerAccountId })
           return runId
         })
       } catch (e) {

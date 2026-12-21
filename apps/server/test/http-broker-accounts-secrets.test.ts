@@ -25,7 +25,7 @@ test('a Meritz answer echoing the secrets leaves no trace', async () => {
     }) as unknown as typeof fetch
     const brokerAccounts = makeBrokerAccounts({
       repo, registry: makeRegistry([meritzPlatform, mpopPlatform]), box: BOX,
-      fetch: fetchFake, now: Date.now, sleep: async () => {}, log: (l) => console.log(l), runsUsing: async () => [],
+      fetch: fetchFake, now: Date.now, sleep: async () => {}, log: (l) => console.log(l), runsUsing: async () => [], hasRecords: async () => false,
     })
     const app = createApp({ ...makeDeps(makeFakes()), brokerAccounts })
     const headers = { ...json, ...(await loginAs(app)) }

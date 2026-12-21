@@ -62,6 +62,7 @@ export function getVrRepos(db: DbOrTx) {
             cycleDepositCents: input.cycleDepositCents, initialVCents: input.initialVCents,
           })
           await tx.insert(s.vrCashMoves).values({ runId, kind: 'open', amountCents: input.openingCashCents, movedOn: input.openedOn, note: null, cycleId: null })
+          if (input.brokerAccountId !== undefined) await tx.insert(s.runBrokers).values({ runId, accountId: input.brokerAccountId })
           return runId
         })
       } catch (e) {

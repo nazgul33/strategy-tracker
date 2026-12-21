@@ -9,6 +9,7 @@ import { getRepos } from '../src/db/repos'
 import { confirmCheckedVr } from '../src/domain/vr/confirm-checked'
 import { vrViewGroups } from '../src/domain/vr/pending-view'
 import { fakeBrokerEvidenceRepo } from './broker-evidence-fake'
+import { insertBrokerFill } from './broker-fill-rows'
 
 const TODAY = '2026-11-10'
 const DAY = '2026-11-09'
@@ -23,8 +24,7 @@ describeIf('db integration: the VR press books a broker row', () => {
   })
 
   test('the VR press books a broker row through writeDay with source broker and broker_fill_id', async () => {
-    // db-broker-fill-source.test.ts keeps a VR row with broker fill id 9101 in the same scratch database, and the id is unique per table.
-    const brokerFillId = 9_200_000 + (Date.now() % 100_000)
+    const brokerFillId = await insertBrokerFill(db)
     const ticker = 'V' + `${Date.now()}`.slice(-10)
     const runId = await repos.vrRunRepo.create({ ticker, name: 'vrb-' + Date.now(), costPpm: 700, initialVCents: 500_000, openingCashCents: 1_000_000, openedOn: '2026-11-01', ...DEFAULT_VR_SETTINGS })
     const run = (await repos.vrRunRepo.get(runId))!

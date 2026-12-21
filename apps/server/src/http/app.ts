@@ -21,6 +21,8 @@ import type { SettingsRepo } from '../db/repos-settings'
 import type { LiveSettings } from '../wire/live-settings'
 import type { RefusalAnswer } from '../pipeline/split-calendar-refusal'
 import type { BrokerAccounts } from '../wire/broker/accounts'
+import type { RunBrokerCreate } from '../domain/broker/run-broker'
+import type { BrokerPanel } from '../wire/broker/panel'
 
 export interface HttpRepoSurface extends RepoSurface, VrRepos, IbRepos {
   sharedRunRepo: SharedRunRepo
@@ -100,6 +102,10 @@ export interface HttpDeps {
   afterSplitAnswer?: (runId: number) => Promise<void>
   /** optional: the broker accounts service; without it every `/api/broker/accounts` route answers 503 off */
   brokerAccounts?: BrokerAccounts
+  /** optional: the check of a run create that names a broker account; without it such a create answers 503 broker-off */
+  runBroker?: RunBrokerCreate
+  /** optional: the Broker panel of an account run; without it GET /api/runs/:id/broker answers `{ broker: null }` and an answer 404 */
+  brokerPanel?: BrokerPanel
 }
 
 import { runsRouter } from './routes/runs'
@@ -122,6 +128,7 @@ import { priceBarsRouter } from './routes/price-bars'
 import { priceBarsCollectRouter } from './routes/price-bars-collect'
 import { splitCalendarRouter } from './routes/split-calendar'
 import { brokerAccountsRouter } from './routes/broker-accounts'
+import { runBrokerRouter } from './routes/run-broker'
 
 export function jsonBig(x: unknown): unknown {
   return JSON.parse(JSON.stringify(x, (_k, v) => typeof v === 'bigint' ? v.toString() : v))
@@ -162,6 +169,7 @@ export function createApp(deps: HttpDeps): Hono {
   app.route('/api', priceBarsCollectRouter(deps))
   app.route('/api', splitCalendarRouter(deps))
   app.route('/api', brokerAccountsRouter(deps))
+  app.route('/api', runBrokerRouter(deps))
   app.route('/api/sim', simRouter(deps))
   app.route('/api/vr', vrRouter(deps))
   app.route('/api/ib', ibRouter(deps))

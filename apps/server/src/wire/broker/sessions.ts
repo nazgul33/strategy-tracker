@@ -1,4 +1,4 @@
-import type { PlatformSession, Registry } from '@st/brokers'
+import type { PlatformSession, Registry, WebSocketCtor } from '@st/brokers'
 import type { BrokerAccountRepo, BrokerAccountRow } from '../../domain/broker/repo-types'
 import { openAccount } from './accounts-seal'
 import type { SecretBox } from './secret-box'
@@ -11,12 +11,18 @@ export class SecretsUnreadable extends Error {
   }
 }
 
-export interface BrokerSessions { session(account: BrokerAccountRow): Promise<PlatformSession>; drop(accountId: number): void }
+export interface BrokerSessions {
+  session(account: BrokerAccountRow): Promise<PlatformSession>
+  /** Forgets the account's session and closes it; a session that never opened, or one that fails to close, is only logged. */
+  drop(accountId: number): Promise<void>
+  /** `drop` for every account that has a session. */
+  closeAll(): Promise<void>
+}
 
-/** One platform session for each account, cached until `drop`. A failed open is not cached. */
+/** One platform session for each account, cached until `drop`. A failed open is not cached. `WebSocket` reaches every platform's deps when given. */
 export function makeBrokerSessions(deps: {
   repo: BrokerAccountRepo; registry: Registry; box: SecretBox
-  fetch: typeof fetch; now: () => number; sleep: (ms: number) => Promise<void>; log: (line: string) => void
+  fetch: typeof fetch; now: () => number; sleep: (ms: number) => Promise<void>; log: (line: string) => void; WebSocket?: WebSocketCtor
 }): BrokerSessions {
   const cache = new Map<number, Promise<PlatformSession>>()
 
@@ -33,7 +39,25 @@ export function makeBrokerSessions(deps: {
       fetch: deps.fetch, now: deps.now, sleep: deps.sleep,
       tokenStore: makeTokenStore({ repo: deps.repo, box: deps.box, accountId: account.id, log: (l) => deps.log(`account ${account.id}: ${l}`) }),
       log: (l) => deps.log(`account ${account.id}: ${l}`),
+      ...(deps.WebSocket ? { WebSocket: deps.WebSocket } : {}),
     })
+  }
+
+  const drop = async (accountId: number): Promise<void> => {
+    const held = cache.get(accountId)
+    cache.delete(accountId)
+    if (!held) return
+    let session: PlatformSession
+    try {
+      session = await held
+    } catch {
+      return
+    }
+    try {
+      await session.close()
+    } catch (e) {
+      deps.log(`account ${accountId}: close failed: ${e instanceof Error ? e.name : 'error'}`)
+    }
   }
 
   return {
@@ -45,8 +69,7 @@ export function makeBrokerSessions(deps: {
       opening.catch(() => { if (cache.get(account.id) === opening) cache.delete(account.id) })
       return opening
     },
-    drop(accountId) {
-      cache.delete(accountId)
-    },
+    drop,
+    closeAll: async () => { await Promise.all([...cache.keys()].map(drop)) },
   }
 }

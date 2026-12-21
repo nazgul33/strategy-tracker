@@ -1,5 +1,6 @@
 import { Cron } from 'croner'
 import { runBarRemoval } from './bar-removal'
+import { runBrokerSweep } from './broker-sweep'
 import type { DayDeps } from './day'
 import { runEveningCloses } from './evening-closes'
 import { runDecemberNudge, runMorningPipeline, runReminder } from './day'
@@ -120,6 +121,16 @@ export function startJobs(deps: DayDeps, log?: (msg: string) => void, refreshSet
     }
   })
   jobs.push(nudge)
+
+  // weekdays at 16:20 (the close sweep) and 20:10 (the evening one): clear of the candle runs (minutes 3 and 33), the reminder (16:05) and the calendar reads (:15)
+  const brokerSweep = (pattern: string, slot: 'close' | 'evening') => cron(pattern, async () => {
+    try {
+      log?.(`broker sweep ${slot}: ${await runBrokerSweep(deps, slot)}`)
+    } catch (e) {
+      log?.(`broker sweep ${slot} error: ${String(e)}`)
+    }
+  })
+  jobs.push(brokerSweep('20 16 * * 1-5', 'close'), brokerSweep('10 20 * * 1-5', 'evening'))
 
   return jobs
 }

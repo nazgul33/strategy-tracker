@@ -118,6 +118,7 @@ function createBody(input: IbCreateInput): Record<string, unknown> {
     poolCents: input.poolCents,
   };
   for (const key of SETTING_KEYS) if (input[key] !== undefined) body[key] = input[key];
+  if (input.brokerAccountId !== undefined) body.brokerAccountId = input.brokerAccountId;
   return body;
 }
 

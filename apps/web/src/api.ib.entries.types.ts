@@ -41,7 +41,8 @@ export interface IbCorrectionDto {
   recordedRatio: { ratioNum: number; ratioDen: number } | null;
 }
 
-export type IbCreateInput = { name: string; ticker: string; poolCents: number } & Partial<IbSettingsDto> & { costPpm?: number };
+/** `brokerAccountId` is the stored broker account the run trades on; left out for mPOP (screenshots). */
+export type IbCreateInput = { name: string; ticker: string; poolCents: number } & Partial<IbSettingsDto> & { costPpm?: number; brokerAccountId?: number };
 
 /** Prices and fees are USD strings ("71.80"); a blank or missing fee is left to the server (the cycle's cost rate). */
 export interface IbFillInput {

@@ -14,6 +14,7 @@ import { makeRunSplitFake, runWriteOver } from './run-split-fakes'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
 import { fakeInsertMany } from './intake-reads-fake'
 import type { IntakeCall } from '../src/domain/capture-reads'
+import { fakeBrokerEvidenceRepo } from './broker-evidence-fake'
 
 // The call an intake of a test is given when the test is not about calls: its reads are written (the order evidence and the identity of a waiting row are read from them).
 export const FAKE_CALL: IntakeCall = { id: 1, positionOf: () => 0 }
@@ -239,6 +240,7 @@ export function fakeRepos(records?: ReturnType<typeof makeVisionRecordsFake>) {
   const repos = {
     runSplitRepo: runSplits.runSplitRepo, priceSplitRepo, splitCalendarRepo: cal.splitCalendarRepo, settingsRepo,
     runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: corrections.repo, captureRepo, ledgerRepo, captureImageRepo, captureReadRepo: recs.captureReadRepo,
+    brokerEvidenceRepo: fakeBrokerEvidenceRepo([]),
     notificationRepo: { async insert(_n: unknown) {} },
   } satisfies RepoSurface
   // The real one is a database transaction: a copy of every table before `fn`, put back in place when `fn` throws. Ids already handed out stay used, as auto-increments do.

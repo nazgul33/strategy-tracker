@@ -160,6 +160,7 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
       if (input.cutLossPpm !== undefined) body.cutLossPpm = input.cutLossPpm;
       if (input.bucketCount !== undefined) body.params = { bucketCount: input.bucketCount };
       if (input.seed !== undefined) body.seed = input.seed;
+      if (input.brokerAccountId !== undefined) body.brokerAccountId = input.brokerAccountId;
       return send<{ id: number; poolCents: number }>('POST', '/api/runs', body);
     },
     getRun: (id) => get<RunDetailDto>(`/api/runs/${id}`),

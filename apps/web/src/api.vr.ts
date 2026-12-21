@@ -52,7 +52,7 @@ export interface VrApi {
   confirmChecked(id: number, body: PressBodyWire): Promise<PressResultWire>;
 }
 
-const CREATE_KEYS = ['initialStockCents', 'g', 'formula', 'bandPpm', 'spendLimitPpm', 'cycleDepositCents', 'costPpm'] as const;
+const CREATE_KEYS = ['initialStockCents', 'g', 'formula', 'bandPpm', 'spendLimitPpm', 'cycleDepositCents', 'costPpm', 'brokerAccountId'] as const;
 
 function createBody(input: VrCreateInput): Record<string, unknown> {
   const body: Record<string, unknown> = {

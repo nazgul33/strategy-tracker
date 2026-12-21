@@ -12,6 +12,7 @@ import { IbCycleEndsError } from '../src/domain/ib/write-errors'
 import { brokerEvidenceOf } from '../src/domain/pending-evidence'
 import { fakeBrokerEvidenceRepo } from './broker-evidence-fake'
 import { nyNow } from './ny-now-fixture'
+import { insertBrokerFill } from './broker-fill-rows'
 
 describeIf('db integration: IB broker rows', () => {
   let repos: ReturnType<typeof getRepos>
@@ -31,8 +32,7 @@ describeIf('db integration: IB broker rows', () => {
       acceptancePpm: 300_000, firstBigPpm: 100_000, midBigPpm: 150_000, ladderCoverPpm: 300_000, ladderMaxRows: 30,
     })
   }
-  /** A broker id no other test run reuses: the key is unique across every run. */
-  const brokerId = () => 900_000_000 + Math.floor(Math.random() * 90_000_000)
+  const brokerId = () => insertBrokerFill(db)
   const storedOf = async (id: number) => {
     const [rows] = await db.execute(sql`select source, broker_fill_id as brokerFillId from ib_fills where id = ${id}`) as unknown as [{ source: string; brokerFillId: number | null }[], unknown]
     return [rows[0]!.source, rows[0]!.brokerFillId]
@@ -41,7 +41,7 @@ describeIf('db integration: IB broker rows', () => {
   test('the IB press books a broker row through writeDay with source broker and broker_fill_id', async () => {
     const runId = await newRun('2026-12-01')
     const day = '2026-12-03'
-    const id = brokerId()
+    const id = await brokerId()
     const [rowId] = await repos.ibPendingRepo.insertMany([{
       runId, captureId: null, brokerFillId: id, side: 'buy', shares: 3, price: 451_500n, fee: 7, filledOn: day, dateRead: true, dupPrice: null, orderPrice: 451_600n,
     }])
@@ -69,7 +69,7 @@ describeIf('db integration: IB broker rows', () => {
     await repos.ibFillRepo.insert(fill('buy', 4, 100_000n, d1!))
     const extra = await repos.ibFillRepo.insert(fill('buy', 1, 100_000n, d1!))
     await repos.ibFillRepo.insert(fill('sell', 4, 120_000n, d3!))
-    const id = brokerId()
+    const id = await brokerId()
     const later = await repos.ibFillRepo.insert(fill('buy', 2, 100_000n, d4!, { source: 'broker', brokerFillId: id }))
     expect(await storedOf(later)).toEqual(['broker', id])
     const run = (await repos.ibRunRepo.get(runId))!

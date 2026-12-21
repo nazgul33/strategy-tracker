@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import { buildCreateRun, type CreateRunFields } from './createRunInput';
 
 const GOOD: CreateRunFields = {
+  broker: { kind: 'mpop' },
   name: '',
   ticker: 'tqqq',
   pool: '1000',
@@ -19,6 +20,11 @@ const run = (patch: Partial<CreateRunFields>) => buildCreateRun({ ...GOOD, ...pa
 const key = (patch: Partial<CreateRunFields>) => run(patch).errorKey;
 
 describe('buildCreateRun errors, in the order of the checks', () => {
+  it('names the broker before anything else when none is chosen', () => {
+    expect(key({ broker: { kind: 'unset' } })).toBe('broker.field.required');
+    expect(key({ broker: { kind: 'unset' }, ticker: '', pool: '0' })).toBe('broker.field.required');
+  });
+
   it('names the ticker first, even when every later field is bad too', () => {
     const bad = { ticker: '', pool: '0', cost: 'x', bucketCount: '1', seedRows: [{ shares: '0', buyPrice: '', filledOn: '' }] };
     expect(key(bad)).toBe('runInvalidTicker');
@@ -73,6 +79,11 @@ describe('buildCreateRun errors, in the order of the checks', () => {
 });
 
 describe('buildCreateRun input', () => {
+  it("a chosen account's id goes into the input; mPOP gives none", () => {
+    expect((run({ broker: { kind: 'account', id: 3 } }) as { input: { brokerAccountId?: number } }).input.brokerAccountId).toBe(3);
+    expect((run({}) as { input: { brokerAccountId?: number } }).input.brokerAccountId).toBeUndefined();
+  });
+
   it('an empty name becomes the upper-cased ticker, a typed one is trimmed and kept', () => {
     expect((run({ name: '   ' }) as { input: { name: string; ticker: string } }).input).toMatchObject({ name: 'TQQQ', ticker: 'TQQQ' });
     expect((run({ name: '  My run ', ticker: ' soxl ' }) as { input: { name: string; ticker: string } }).input).toMatchObject({

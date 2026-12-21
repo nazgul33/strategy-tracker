@@ -10,6 +10,7 @@ export interface CreateRunInput {
   poolCents: number; // integer cents > 0
   bucketCount?: number; // omitted → server default (10)
   seed?: { cashCents?: number; buckets?: { shares: number; buyPrice: string; filledOn: string }[] };
+  brokerAccountId?: number; // the stored broker account the run trades on; omitted → mPOP (screenshots)
 }
 
 /** What a buy's bucket choice was when it was made: 'start' (an empty bucket) or 'add' (to a held one). A changed bucket is refused 409 `bucket-changed`. */

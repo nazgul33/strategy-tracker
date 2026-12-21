@@ -1,26 +1,34 @@
+import { BrokerError } from '../errors'
 import { toMyriadths, toMyriadthsOrNull, toShares } from '../numbers'
 import type { Execution, Holding, OrderRef, OrderState, OrderType, ReservationState } from '../types'
 import type { ISODate } from '@st/core'
 import type { MeritzBody, MeritzClient } from './client'
+import { foldAmendments } from './amend'
 import { compactOf, isoOf, orderKindOf, orderStatusOf, orderTypeOf, reservationKindOf, reservationTypeOf, sideOf, submitAtOf } from './codes'
+import { meritzInstant } from './times'
 
-type Row = Record<string, unknown>
+export type Row = Record<string, unknown>
 
 const HOLDING_KINDS: Record<string, Holding['kind']> = { '1': 'normal', '2': 'fractional', '3': 'loan' }
 const MARKET_TYPES: readonly (OrderType | 'other')[] = ['market', 'moo', 'moc']
 
-function rowsOf(bodies: MeritzBody[]): Row[] {
-  return bodies.flatMap((b) => (Array.isArray(b.data) ? (b.data as Row[]) : []))
+/** The rows of the pages: an absent `data` is no rows (5820 and 5822 carry none); a `data` that is not an array is a parse error. */
+export function rowsOf(bodies: MeritzBody[]): Row[] {
+  return bodies.flatMap((b) => {
+    if (b.data === undefined || b.data === null) return []
+    if (!Array.isArray(b.data)) throw new BrokerError('parse', 'bad-data', `Meritz answered with data that is not a list (rsp_cd ${b.rsp_cd})`)
+    return b.data as Row[]
+  })
 }
 
 /** A field as text; a missing one is the empty text. */
-const text = (row: Row, key: string): string => {
+export const text = (row: Row, key: string): string => {
   const v = row[key]
   return typeof v === 'string' || typeof v === 'number' ? String(v).trim() : ''
 }
 
-const quantity = (row: Row, key: string, whenMissing = '') => toShares(text(row, key) || whenMissing)
-const money = (row: Row, key: string) => toMyriadths(text(row, key))
+export const quantity = (row: Row, key: string, whenMissing = '') => toShares(text(row, key) || whenMissing)
+export const money = (row: Row, key: string) => toMyriadths(text(row, key))
 
 export async function readCash(c: MeritzClient): Promise<{ usdOrderable: bigint }> {
   const body = await c.get('/trading/v1/overseas/orders/estimate', { intg_marg_iqry_yn: 'N' })
@@ -56,7 +64,15 @@ export async function readHoldings(c: MeritzClient): Promise<Holding[]> {
 }
 
 export async function readTodayOrders(c: MeritzClient): Promise<OrderState[]> {
-  return rowsOf(await c.pages('/trading/v1/overseas/orders/today', {})).map(orderOf)
+  return foldAmendments(rowsOf(await c.pages('/trading/v1/overseas/orders/today', {})).map(orderOf), 'today')
+}
+
+/** Commission (`oder_cfee`) plus local costs (`acpl_oder_cexpn`); the total is null when the row has neither. */
+function feeOf(row: Row): Pick<OrderState, 'fee' | 'feeParts'> {
+  const commission = toMyriadthsOrNull(text(row, 'oder_cfee'))
+  const local = toMyriadthsOrNull(text(row, 'acpl_oder_cexpn'))
+  if (commission === null && local === null) return { fee: null, feeParts: null }
+  return { fee: (commission ?? 0n) + (local ?? 0n), feeParts: { commission, local } }
 }
 
 function orderOf(row: Row): OrderState {
@@ -80,7 +96,7 @@ function orderOf(row: Row): OrderState {
     price: MARKET_TYPES.includes(type) ? null : money(row, 'ovrs_stck_oder_prc'),
     avgFillPrice: Number(text(row, 'cntg_qty')) > 0 ? money(row, 'cntg_crnc_prc') : null,
     filledAmount: toMyriadthsOrNull(text(row, 'cntg_camt')) ?? 0n,
-    fee: toMyriadthsOrNull(text(row, 'oder_cfee')) ?? 0n,
+    ...feeOf(row),
     // The status reads the quantities with their fractions, so a part of a share left open keeps the order open.
     status: orderStatusOf({
       stat: text(row, 'ovrs_stck_oder_stat_cls_code'),
@@ -90,6 +106,7 @@ function orderOf(row: Row): OrderState {
     }),
     refusal: refusal === '' ? null : refusal,
     placedAt: text(row, 'oder_exec_ymdh'),
+    placedAtMs: meritzInstant(text(row, 'oder_exec_ymdh')),
     fraction: ordered.fraction || filled.fraction || cancelled.fraction,
   }
 }
@@ -107,6 +124,7 @@ export async function readExecutions(c: MeritzClient, ref: OrderRef): Promise<Ex
         price: money(r, 'cntg_crnc_prc'),
         amount: money(r, 'cntg_camt'),
         filledAt: text(r, 'cntg_ymdh'),
+        filledAtMs: meritzInstant(text(r, 'cntg_ymdh')),
         fraction: qty.fraction,
       }
     })

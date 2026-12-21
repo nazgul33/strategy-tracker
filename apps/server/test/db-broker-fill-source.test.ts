@@ -6,6 +6,7 @@ import { getRepos } from '../src/db/repos'
 import type { NewPending, NewFill } from '../src/domain/repo-types'
 import type { NewVrFill, NewVrPending } from '../src/domain/vr/repo-types'
 import type { NewIbFill, NewIbPending } from '../src/domain/ib/repo-types'
+import { insertBrokerFill } from './broker-fill-rows'
 
 describeIf('db integration: broker fill ids on pending rows and fills', () => {
   let db: Awaited<ReturnType<typeof getDb>>
@@ -23,9 +24,8 @@ describeIf('db integration: broker fill ids on pending rows and fills', () => {
 
   let seq = 0
   const uniq = () => `${Date.now()}${seq++}`
-  // A broker fill id is unique per table, so each test takes ids from a counter that no other test shares.
-  let nextId = 700_000
-  const bid = () => nextId++
+  // A broker fill id is unique per table, and a real `broker_fills` row each time.
+  const bid = () => insertBrokerFill(db)
 
   const newMr = async () => {
     const u = uniq()
@@ -64,21 +64,23 @@ describeIf('db integration: broker fill ids on pending rows and fills', () => {
 
   test('a VR and an IB pending row may hold a broker fill id and no capture', async () => {
     const vr = await newVr()
-    const [vid] = await repos.vrPendingRepo.insertMany([vrPending(vr, { brokerFillId: 9101 })])
-    expect(await repos.vrPendingRepo.get(vr, vid!)).toMatchObject({ captureId: null, brokerFillId: 9101 })
+    const v = await bid()
+    const [vid] = await repos.vrPendingRepo.insertMany([vrPending(vr, { brokerFillId: v })])
+    expect(await repos.vrPendingRepo.get(vr, vid!)).toMatchObject({ captureId: null, brokerFillId: v })
     const ib = await newIb()
-    const [iid] = await repos.ibPendingRepo.insertMany([ibPending(ib, { brokerFillId: 9201 })])
-    expect(await repos.ibPendingRepo.get(ib, iid!)).toMatchObject({ captureId: null, brokerFillId: 9201 })
+    const i = await bid()
+    const [iid] = await repos.ibPendingRepo.insertMany([ibPending(ib, { brokerFillId: i })])
+    expect(await repos.ibPendingRepo.get(ib, iid!)).toMatchObject({ captureId: null, brokerFillId: i })
   })
 
   test('a VR or IB pending row with both a capture and a broker fill id, or with neither, is refused', async () => {
     const vr = await newVr()
     const vc = await newCapture(vr)
-    await expect(repos.vrPendingRepo.insertMany([vrPending(vr, { captureId: vc, brokerFillId: bid() })])).rejects.toThrow()
+    await expect(repos.vrPendingRepo.insertMany([vrPending(vr, { captureId: vc, brokerFillId: await bid() })])).rejects.toThrow()
     await expect(repos.vrPendingRepo.insertMany([vrPending(vr)])).rejects.toThrow()
     const ib = await newIb()
     const ic = await newCapture(ib)
-    await expect(repos.ibPendingRepo.insertMany([ibPending(ib, { captureId: ic, brokerFillId: bid() })])).rejects.toThrow()
+    await expect(repos.ibPendingRepo.insertMany([ibPending(ib, { captureId: ic, brokerFillId: await bid() })])).rejects.toThrow()
     await expect(repos.ibPendingRepo.insertMany([ibPending(ib)])).rejects.toThrow()
   })
 
@@ -87,14 +89,14 @@ describeIf('db integration: broker fill ids on pending rows and fills', () => {
     const cap = await newCapture(id)
     await expect(repos.pendingRepo.insert(mrPending(id, ticker, { captureId: null }))).resolves.toBeGreaterThan(0)
     await expect(repos.pendingRepo.insert(mrPending(id, ticker, { captureId: cap }))).resolves.toBeGreaterThan(0)
-    await expect(repos.pendingRepo.insert(mrPending(id, ticker, { captureId: null, brokerFillId: bid() }))).resolves.toBeGreaterThan(0)
-    await expect(repos.pendingRepo.insert(mrPending(id, ticker, { captureId: cap, brokerFillId: bid() }))).rejects.toThrow()
+    await expect(repos.pendingRepo.insert(mrPending(id, ticker, { captureId: null, brokerFillId: await bid() }))).resolves.toBeGreaterThan(0)
+    await expect(repos.pendingRepo.insert(mrPending(id, ticker, { captureId: cap, brokerFillId: await bid() }))).rejects.toThrow()
   })
 
   test('a broker fill id is unique within each pending table and each fill table; many rows have none', async () => {
     const mr = await newMr()
     const mrCap = await newCapture(mr.id)
-    const m = bid()
+    const m = await bid()
     await repos.pendingRepo.insert(mrPending(mr.id, mr.ticker, { brokerFillId: m }))
     await expect(repos.pendingRepo.insert(mrPending(mr.id, mr.ticker, { brokerFillId: m }))).rejects.toThrow()
     await repos.pendingRepo.insert(mrPending(mr.id, mr.ticker, { captureId: mrCap }))
@@ -102,29 +104,29 @@ describeIf('db integration: broker fill ids on pending rows and fills', () => {
 
     const vr = await newVr()
     const vrCap = await newCapture(vr)
-    const v = bid()
+    const v = await bid()
     await repos.vrPendingRepo.insertMany([vrPending(vr, { brokerFillId: v })])
     await expect(repos.vrPendingRepo.insertMany([vrPending(vr, { brokerFillId: v })])).rejects.toThrow()
     await expect(repos.vrPendingRepo.insertMany([vrPending(vr, { captureId: vrCap }), vrPending(vr, { captureId: vrCap })])).resolves.toHaveLength(2)
 
     const ib = await newIb()
     const ibCap = await newCapture(ib)
-    const i = bid()
+    const i = await bid()
     await repos.ibPendingRepo.insertMany([ibPending(ib, { brokerFillId: i })])
     await expect(repos.ibPendingRepo.insertMany([ibPending(ib, { brokerFillId: i })])).rejects.toThrow()
     await expect(repos.ibPendingRepo.insertMany([ibPending(ib, { captureId: ibCap }), ibPending(ib, { captureId: ibCap })])).resolves.toHaveLength(2)
 
-    const mf = bid()
+    const mf = await bid()
     await repos.fillRepo.insert(mrFill(mr.id, mr.ticker, { brokerFillId: mf }))
     await expect(repos.fillRepo.insert(mrFill(mr.id, mr.ticker, { brokerFillId: mf }))).rejects.toThrow()
     await repos.fillRepo.insert(mrFill(mr.id, mr.ticker, { source: 'manual' }))
     await repos.fillRepo.insert(mrFill(mr.id, mr.ticker, { source: 'manual' }))
-    const vf = bid()
+    const vf = await bid()
     await repos.vrFillRepo.insert(vrFill(vr, { brokerFillId: vf }))
     await expect(repos.vrFillRepo.insert(vrFill(vr, { brokerFillId: vf }))).rejects.toThrow()
     await repos.vrFillRepo.insert(vrFill(vr, { source: 'manual' }))
     await repos.vrFillRepo.insert(vrFill(vr, { source: 'manual' }))
-    const jf = bid()
+    const jf = await bid()
     await repos.ibFillRepo.insert(ibFill(ib, { brokerFillId: jf }))
     await expect(repos.ibFillRepo.insert(ibFill(ib, { brokerFillId: jf }))).rejects.toThrow()
     await repos.ibFillRepo.insert(ibFill(ib, { source: 'manual' }))
@@ -135,7 +137,7 @@ describeIf('db integration: broker fill ids on pending rows and fills', () => {
     const mr = await newMr()
     const vr = await newVr()
     const ib = await newIb()
-    const [m, v, i] = [bid(), bid(), bid()]
+    const [m, v, i] = [await bid(), await bid(), await bid()]
     await repos.fillRepo.insert(mrFill(mr.id, mr.ticker, { brokerFillId: m }))
     await repos.vrFillRepo.insert(vrFill(vr, { brokerFillId: v }))
     await repos.ibFillRepo.insert(ibFill(ib, { brokerFillId: i }))
@@ -148,18 +150,20 @@ describeIf('db integration: broker fill ids on pending rows and fills', () => {
   test('a screenshot pending row reads back with no brokerFillId key; a broker row reads back with it', async () => {
     const vr = await newVr()
     const vrCap = await newCapture(vr)
-    const [vShot, vBroker] = await repos.vrPendingRepo.insertMany([vrPending(vr, { captureId: vrCap }), vrPending(vr, { brokerFillId: 9101 + bid() })])
+    const vId = await bid()
+    const [vShot, vBroker] = await repos.vrPendingRepo.insertMany([vrPending(vr, { captureId: vrCap }), vrPending(vr, { brokerFillId: vId })])
     const vShotRow = (await repos.vrPendingRepo.get(vr, vShot!))!
     expect('brokerFillId' in vShotRow).toBe(false)
-    expect((await repos.vrPendingRepo.get(vr, vBroker!))!.brokerFillId).toBeGreaterThanOrEqual(9101)
+    expect((await repos.vrPendingRepo.get(vr, vBroker!))!.brokerFillId).toBe(vId)
     expect((await repos.vrPendingRepo.listForRun(vr)).map((r) => 'brokerFillId' in r)).toEqual([false, true])
 
     const ib = await newIb()
     const ibCap = await newCapture(ib)
-    const [iShot, iBroker] = await repos.ibPendingRepo.insertMany([ibPending(ib, { captureId: ibCap }), ibPending(ib, { brokerFillId: 9201 + bid() })])
+    const iId = await bid()
+    const [iShot, iBroker] = await repos.ibPendingRepo.insertMany([ibPending(ib, { captureId: ibCap }), ibPending(ib, { brokerFillId: iId })])
     const iShotRow = (await repos.ibPendingRepo.get(ib, iShot!))!
     expect('brokerFillId' in iShotRow).toBe(false)
-    expect((await repos.ibPendingRepo.get(ib, iBroker!))!.brokerFillId).toBeGreaterThanOrEqual(9201)
+    expect((await repos.ibPendingRepo.get(ib, iBroker!))!.brokerFillId).toBe(iId)
     expect((await repos.ibPendingRepo.listForRun(ib)).map((r) => 'brokerFillId' in r)).toEqual([false, true])
   })
 })

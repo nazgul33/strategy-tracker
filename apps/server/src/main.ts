@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { defaultRegistry } from '@st/brokers'
 import { calendarCrossCheck } from '@st/calendar'
 import { createBot } from '@st/telegram'
 import { DEFAULT_MR_PARAMS } from '@st/strategies'
@@ -31,8 +30,7 @@ import { makeCaptureRouting } from './wire/capture-route'
 import { parseEnv, todayEt } from './wire/deps'
 import { installMarketFake } from './wire/market-fake'
 import { makeIbActions } from './wire/ib-actions'
-import { makeBrokerAccounts } from './wire/broker/accounts'
-import { makeSecretBox } from './wire/broker/secret-box'
+import { makeBrokerWiring, runtimeWebSocket } from './wire/broker/wiring'
 import { makeLiveSettings } from './wire/live-settings'
 import { makeDailyChangedHook } from './wire/ib-after-closes'
 import { inOrder, makeIbAfterSplit } from './wire/ib-after-split'
@@ -79,6 +77,7 @@ async function main(): Promise<void> {
   // bot is optional: without a token every send just logs (dev + first boot before setup)
   let bot: ReturnType<typeof createBot> | null = null
   const send: CaptureDeps['send'] = makeSend(() => bot?.api ?? null)
+  const broker = makeBrokerWiring({ repos, env, send, lang: live.lang, WebSocket: runtimeWebSocket() })
 
   // one routing core for the Telegram handlers and the web upload route; the one in-flight counter is the morning job's too
   const captureInflight = makeCaptureInflight()
@@ -106,6 +105,7 @@ async function main(): Promise<void> {
       onConfirm: handlers.onConfirm,
       onChoice: handlers.onChoice,
       onIbAction: ibActions.onIbAction,
+      onBrokerAction: broker.onBrokerAction,
       onSplitHold: splitHoldActions.onSplitHold,
       onSplitCalendarAnswer: makeSplitCalendarActions({
         answer: splitCalendarAnswer.answer,
@@ -170,6 +170,7 @@ async function main(): Promise<void> {
     askUnasked: handlers.askUnasked,
     requeueStranded: handlers.requeueStranded,
     takeInPinned: handlers.takeInPinnedFronts,
+    broker: broker.jobs,
   }
   dailyChanged = makeDailyChangedHook(dayDeps)
   splitCalendarAnswer.ready((tk, k) => answerRefusal(dayDeps, tk, k))
@@ -185,6 +186,7 @@ async function main(): Promise<void> {
       await runIbStartupResend(dayDeps, logJob)
     }
   })().catch((e) => console.error('[main] IB start-up failed:', e))
+  broker.start()
 
   const app = createApp({
     repos,
@@ -201,14 +203,9 @@ async function main(): Promise<void> {
     allowedChatIds: tg?.allowedChatIds ?? [],
     send,
     routeCapture: makeCaptureRouting(captureRouteDeps),
-    // PR 3 replaces `runsUsing` with the join of the runs that sit on an account
-    brokerAccounts: makeBrokerAccounts({
-      repo: repos.brokerAccountRepo, registry: defaultRegistry(),
-      box: env.brokerSecretKey ? makeSecretBox(env.brokerSecretKey) : null,
-      fetch, now: Date.now, sleep: Bun.sleep,
-      log: (l) => console.log(`[broker] ${l}`),
-      runsUsing: async () => [],
-    }),
+    brokerAccounts: broker.accounts,
+    runBroker: broker.runCreate,
+    brokerPanel: broker.panel,
     collectBars: dayDeps.priceBars!.collect,
     askSplits: (ticker, today) => askTickerSplits(dayDeps, ticker, today),
     fetchPreMarketPrice: dayDeps.fetchPreMarketPrice,
@@ -265,6 +262,7 @@ async function main(): Promise<void> {
     } catch (e) {
       console.error('[main] waiting for screenshot reads failed:', e)
     }
+    await broker.stop()
     try {
       await closeDb()
     } catch (e) {

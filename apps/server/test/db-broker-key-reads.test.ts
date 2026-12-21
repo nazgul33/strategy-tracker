@@ -5,20 +5,20 @@ import { getRepos } from '../src/db/repos'
 import type { NewFill, NewPending } from '../src/domain/repo-types'
 import type { NewVrFill } from '../src/domain/vr/repo-types'
 import type { NewIbFill } from '../src/domain/ib/repo-types'
+import { insertBrokerFill } from './broker-fill-rows'
 
 describeIf('db integration: a row or fill with no broker fill id reads back with no brokerFillId key', () => {
+  let db: Awaited<ReturnType<typeof getDb>>
   let repos: ReturnType<typeof getRepos>
   beforeAll(async () => {
-    const db = await getDb(process.env.TEST_DATABASE_URL!)
+    db = await getDb(process.env.TEST_DATABASE_URL!)
     await applyMigrations(db)
     repos = getRepos(db)
   })
 
   let seq = 0
   const uniq = () => `${Date.now()}${seq++}`
-  // Ids of this file only; the unique index is per table.
-  let nextId = 800_000
-  const bid = () => nextId++
+  const bid = () => insertBrokerFill(db)
   const hasKey = (rows: readonly object[]) => rows.map((r) => 'brokerFillId' in r)
 
   test('MR fills: listForRun', async () => {
@@ -27,7 +27,7 @@ describeIf('db integration: a row or fill with no broker fill id reads back with
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'key-mr-' + u, poolCents: 1_000_000, costPpm: 10 })
     const f = (over: Partial<NewFill>): NewFill =>
       ({ runId, ticker, bucketIdx: 0, side: 'buy', shares: 3, price: 451_500n, fee: 3, filledOn: '2026-11-03', source: 'manual', ...over })
-    const id = bid()
+    const id = await bid()
     await repos.fillRepo.insert(f({ source: 'manual' }))
     await repos.fillRepo.insert(f({ source: 'capture' }))
     await repos.fillRepo.insert(f({ source: 'broker', brokerFillId: id }))
@@ -43,7 +43,7 @@ describeIf('db integration: a row or fill with no broker fill id reads back with
     const cap = (await repos.captureRepo.insert({ runId, chatId: 'c', imageHash: 'h' + u, status: 'parsed' })).id!
     const p = (over: Partial<NewPending>): NewPending =>
       ({ runId, ticker, captureId: null, bucketIdx: null, side: 'buy', shares: 3, price: 451_500n, fee: null, filledOn: '2026-11-03', status: 'pending', ...over })
-    const id = bid()
+    const id = await bid()
     const shot = await repos.pendingRepo.insert(p({ captureId: cap }))
     const plain = await repos.pendingRepo.insert(p({}))
     const broker = await repos.pendingRepo.insert(p({ brokerFillId: id }))
@@ -61,7 +61,7 @@ describeIf('db integration: a row or fill with no broker fill id reads back with
       cycleDepositCents: 12_300, initialVCents: 1_000_000, openingCashCents: 250_000, openedOn: '2026-11-02',
     })
     const f = (over: Partial<NewVrFill>): NewVrFill => ({ runId, side: 'buy', shares: 3, price: 451_500n, fee: 3, filledOn: '2026-11-03', source: 'manual', ...over })
-    const id = bid()
+    const id = await bid()
     const typed = await repos.vrFillRepo.insert(f({ source: 'manual' }))
     const shot = await repos.vrFillRepo.insert(f({ source: 'capture' }))
     const broker = await repos.vrFillRepo.insert(f({ source: 'broker', brokerFillId: id }))
@@ -79,7 +79,7 @@ describeIf('db integration: a row or fill with no broker fill id reads back with
     })
     const f = (over: Partial<NewIbFill>): NewIbFill =>
       ({ runId, side: 'buy', shares: 3, price: 451_500n, fee: 3, filledOn: '2026-11-03', source: 'manual', orderKind: null, orderPrice: null, ...over })
-    const id = bid()
+    const id = await bid()
     const typed = await repos.ibFillRepo.insert(f({ source: 'manual' }))
     const shot = await repos.ibFillRepo.insert(f({ source: 'capture' }))
     const broker = await repos.ibFillRepo.insert(f({ source: 'broker', brokerFillId: id }))

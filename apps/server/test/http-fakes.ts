@@ -26,6 +26,7 @@ import { makeVisionSummaryFake } from './vision-summary-fakes'
 import type { FakeImage } from './vision-fakes'
 import { makePriceFakes } from './http-fakes-prices'
 import { PASSWORD, SECRET } from './http-fakes-requests'
+import { fakeBrokerEvidenceRepo } from './broker-evidence-fake'
 
 export { PASSWORD, SECRET, json, loginAs, createRun, postFill } from './http-fakes-requests'
 
@@ -93,6 +94,7 @@ export function makeFakes() {
   const { priceBarRepo } = bars
   const { priceSplits, priceSplitRepo, priceSplitPendingRepo, pendingSplits } = makePriceSplitFake(priceHistory, undefined, ibFakes.closeIn, ibFakes.answers)
   const repos = {
+    brokerEvidenceRepo: fakeBrokerEvidenceRepo([]),
     ...vrFakes.repos, ...ibFakes.repos, ...{ visionCallRepo: records.visionCallRepo, captureReadRepo: records.captureReadRepo, visionDecisionRepo: records.visionDecisionRepo, visionSummaryRepo: makeVisionSummaryFake(records), visionSampleRepo }, captureChoiceRepo: choiceFakes.captureChoiceRepo, runRepo, bucketRepo, orderRepo, fillRepo, pendingRepo, correctionRepo: correctionFake.repo, captureRepo, captureImageRepo, ledgerRepo, notificationRepo,
     settingsRepo, poolEditRepo, simRepo, ibSimRepo: ibSim.repo, priceHistoryRepo, barCoverageRepo, priceSplitRepo, priceSplitPendingRepo, priceBarRepo, splitCalendarRepo: cal.splitCalendarRepo, runSplitRepo: runSplits.runSplitRepo,
   } satisfies HttpRepoSurface

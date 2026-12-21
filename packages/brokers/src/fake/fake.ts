@@ -2,23 +2,27 @@ import type { ISODate } from '@st/core'
 import { BrokerError } from '../errors'
 import { MERITZ_INFO } from '../meritz/info'
 import type {
-  AccountCheck, AccountSecrets, Execution, Holding, OrderRef, OrderState, Platform, PlatformDeps,
+  AccountCheck, AccountSecrets, Execution, Holding, NoticeHandlers, OrderRef, OrderState, Platform, PlatformDeps,
   PlatformInfo, PlatformSession, ReservationState, SymbolRef,
 } from '../types'
+import { openFakeStream, type FakeStream } from './fake-stream'
 
 export interface FakeSeed {
-  usdOrderable?: bigint; holdings?: Holding[]; orders?: OrderState[]
+  usdOrderable?: bigint; holdings?: Holding[]; orders?: OrderState[]; history?: OrderState[]
   executions?: Record<string, Execution[]>
   reservations?: ReservationState[]; symbols?: Record<string, SymbolRef>
   prices?: 'realtime' | 'delayed' | 'unknown'; accountNumber?: 'match' | 'mismatch' | 'unchecked'
   fail?: 'login' | 'unreachable' | null
 }
-export interface FakeBroker { seed: FakeSeed; calls: string[]; opened: AccountSecrets[] }
+export interface FakeBroker { seed: FakeSeed; calls: string[]; opened: AccountSecrets[]; streams: FakeStream[] }
+
+export * from './fake-cues'
+export * from './fake-stream'
 
 const TOKEN_LIFE_MS = 604_800_000
 
 export function makeFakeBroker(seed: FakeSeed = {}): FakeBroker {
-  return { seed, calls: [], opened: [] }
+  return { seed, calls: [], opened: [], streams: [] }
 }
 
 function openSession(broker: FakeBroker, deps: PlatformDeps): PlatformSession {
@@ -52,11 +56,20 @@ function openSession(broker: FakeBroker, deps: PlatformDeps): PlatformSession {
     async holdings() { return [...((await guard('holdings')).holdings ?? [])] },
     async resolve(ticker: string) { return (await guard('resolve:' + ticker)).symbols?.[ticker] ?? null },
     async todayOrders() { return [...((await guard('todayOrders')).orders ?? [])] },
+    async ordersBetween(from: ISODate, to: ISODate) {
+      const s = await guard(`ordersBetween:${from}:${to}`)
+      return (s.history ?? []).filter((o) => o.ref.orderDate >= from && o.ref.orderDate <= to)
+    },
     async executions(ref: OrderRef) { return [...((await guard('executions:' + ref.orderNo)).executions?.[ref.orderNo] ?? [])] },
     async reservations(from: ISODate, to: ISODate) {
       const s = await guard(`reservations:${from}:${to}`)
       return (s.reservations ?? []).filter((r) => r.firstDay <= to && r.lastDay >= from)
     },
+    async close() {
+      broker.calls.push('close')
+      for (const s of broker.streams) s.closed = true
+    },
+    ...(deps.WebSocket ? { notices: (h: NoticeHandlers) => openFakeStream(broker, h) } : {}),
   }
 }
 

@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import { mysqlTable, int, varchar, char, text, timestamp, uniqueIndex, primaryKey } from 'drizzle-orm/mysql-core'
 
 // One row per broker account the owner has registered. The secrets are sealed (`secrets_enc`); `settings_json` holds the
@@ -13,10 +14,14 @@ export const brokerAccounts = mysqlTable('broker_accounts', {
   tokenExpiresAt: timestamp('token_expires_at', { mode: 'string' }),
   lastCheckJson: text('last_check_json'),
   lastCheckAt: timestamp('last_check_at', { mode: 'string' }),
+  // Set when an account with history is removed: its secrets are wiped and it leaves every list, but its rows stay.
+  retiredAt: timestamp('retired_at', { mode: 'string' }),
+  // The nickname while the account is live, null once it is retired, so that a retired nickname can be used again.
+  liveNickname: varchar('live_nickname', { length: 64 }).generatedAlwaysAs(sql`IF(retired_at IS NULL, nickname, NULL)`, { mode: 'stored' }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
-  nicknameUnique: uniqueIndex('broker_accounts_nickname_unique').on(t.nickname),
+  liveNicknameUnique: uniqueIndex('broker_accounts_live_nickname_unique').on(t.liveNickname),
 }))
 
 // A ticker's order and price exchanges at a platform, resolved once and kept.

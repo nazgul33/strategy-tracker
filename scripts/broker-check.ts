@@ -1,6 +1,7 @@
-import { defaultRegistry, type AccountCheck, type Execution, type Holding, type OrderState, type PlatformSession, type ReservationState, type SymbolRef } from '../packages/brokers/src/index'
+import { defaultRegistry, MERITZ_TIME_ZONE, type AccountCheck, type Execution, type Holding, type OrderState, type PlatformSession, type ReservationState, type SymbolRef } from '../packages/brokers/src/index'
 import { addDays } from '../packages/calendar/src/index'
 import type { ISODate } from '../packages/core/src/index'
+import { formatUsd } from '../packages/core/src/index'
 import { closeDb, getDb } from '../apps/server/src/db/client'
 import { getBrokerRepos } from '../apps/server/src/db/repos-broker'
 import { todayEt } from '../apps/server/src/domain/ny-time'
@@ -39,11 +40,39 @@ export async function runBrokerCheck(
   const todayOrders = await session.todayOrders()
   const reservations = await session.reservations(addDays(opts.today, -7), addDays(opts.today, 30))
   const resolve = await session.resolve(opts.ticker)
+  for (const o of todayOrders) {
+    const line = feeLine(o)
+    if (line) opts.log(line)
+  }
   const executions: Record<string, Execution[]> = {}
   for (const o of todayOrders) {
+    opts.log(`order ${o.ref.orderNo} placed ${timeColumns(o.placedAt, o.placedAtMs)}`)
     if (o.filledShares > 0) executions[o.ref.orderNo] = await session.executions(o.ref)
+    for (const e of executions[o.ref.orderNo] ?? []) opts.log(`order ${o.ref.orderNo} execution ${e.execNo} ${timeColumns(e.filledAt, e.filledAtMs)}`)
   }
   return { check, holdings, todayOrders, reservations, resolve, executions }
+}
+
+/** One line per order with a fee: the commission, the local costs and their total, in USD. */
+export function feeLine(o: OrderState): string | null {
+  if (o.fee === null || o.feeParts === null) return null
+  const part = (v: bigint | null) => (v === null ? 'none' : formatUsd(v))
+  return `order ${o.ref.orderNo} fee commission ${part(o.feeParts.commission)} local ${part(o.feeParts.local)} total ${formatUsd(o.fee)}`
+}
+
+const clock = (zone: string) => new Intl.DateTimeFormat('en-CA', {
+  timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+})
+
+function wall(zone: string, ms: number): string {
+  const p = Object.fromEntries(clock(zone).formatToParts(new Date(ms)).map((x) => [x.type, x.value]))
+  return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}:${p.second}`
+}
+
+/** A Meritz time as the platform wrote it, the instant it parses to (UTC), and the same instant in New York and in Korea. */
+export function timeColumns(raw: string, ms: number | null): string {
+  if (ms === null) return `${raw} (not a time)`
+  return `${raw} = ${new Date(ms).toISOString().slice(0, 19)}Z = ${wall('America/New_York', ms)} NY = ${wall(MERITZ_TIME_ZONE, ms)} KST`
 }
 
 export function reportJson(report: CheckReport): string {
