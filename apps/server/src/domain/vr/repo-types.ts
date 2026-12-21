@@ -9,7 +9,10 @@ export interface SharedRunRow { id: number; strategyKey: string; ticker: string;
 export interface SharedRunRepo { getMany(ids: number[]): Promise<SharedRunRow[]> }
 
 export interface VrRunRow extends SharedRunRow, VrSettings { initialVCents: number }
-export interface NewVrRun extends VrSettings { ticker: string; name: string; costPpm: number; initialVCents: number; openingCashCents: number; openedOn: ISODate }
+export interface NewVrRun extends VrSettings { ticker: string; name: string; costPpm: number; initialVCents: number; openingCashCents: number; openedOn: ISODate
+  /** The broker account the run trades at (a `run_brokers` row at level manual); absent is an mPOP run. */
+  brokerAccountId?: number
+}
 export class VrNameTakenError extends Error {
   constructor(name?: string) {
     super(name === undefined ? 'run name taken' : `run name taken: ${name}`)

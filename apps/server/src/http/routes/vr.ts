@@ -6,6 +6,7 @@ import { vrEntriesRouter, vrRunParam } from './vr-entries'
 import { vrPendingRouter } from './vr-pending'
 import { VrNameTakenError } from '../../domain/vr/repo-types'
 import { createVrRun, loadVrDetail, loadVrSummaries, parseVrCreate, patchVrSettings, setVrStatus, VrBadInput } from '../../domain/vr/runs'
+import { prepareBroker, RunBrokerRefusal } from '../../domain/broker/run-broker'
 import { cycleView } from '../../domain/vr/view'
 import { DomainError } from '@st/core'
 import { refusalStatus } from '../split-conflict'
@@ -20,8 +21,10 @@ export function vrRouter(deps: HttpDeps): Hono {
     const body = await c.req.json().catch(() => ({}))
     try {
       const input = parseVrCreate(body, deps.defaultSettings.defaultCostPpm, deps.today())
-      return c.json({ id: await createVrRun(deps.repos.vrRunRepo, input) }, 201)
+      const brokerAccountId = await prepareBroker(deps.runBroker, body, input.ticker)
+      return c.json({ id: await createVrRun(deps.repos.vrRunRepo, brokerAccountId === undefined ? input : { ...input, brokerAccountId }) }, 201)
     } catch (e) {
+      if (e instanceof RunBrokerRefusal) return c.json({ error: e.code }, e.status)
       if (e instanceof VrBadInput) return c.json({ error: e.message }, 400)
       if (e instanceof VrNameTakenError) return c.json({ error: 'vr-name-taken' }, 409)
       throw e

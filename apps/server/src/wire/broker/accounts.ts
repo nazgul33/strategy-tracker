@@ -1,4 +1,4 @@
-import { maskSecrets, type PlatformInfo, type Registry } from '@st/brokers'
+import { maskSecrets, type PlatformInfo, type Registry, type WebSocketCtor } from '@st/brokers'
 import { isDuplicateKey } from '../../db/duplicate-key'
 import { parseAccountInput, type InputRefusal } from '../../domain/broker/account-input'
 import { toCheckWire, type CheckWire } from '../../domain/broker/check-wire'
@@ -8,7 +8,7 @@ import {
 } from './accounts-wire'
 import { openAccount, openSealed, sealAccount, type SealedSecrets } from './accounts-seal'
 import type { SecretBox } from './secret-box'
-import { makeBrokerSessions, SecretsUnreadable } from './sessions'
+import { makeBrokerSessions, SecretsUnreadable, type BrokerSessions } from './sessions'
 
 export { BrokerAccountError } from './accounts-wire'
 export type { AccountsListWire, AccountWire, PlatformWire } from './accounts-wire'
@@ -16,11 +16,17 @@ export type { AccountsListWire, AccountWire, PlatformWire } from './accounts-wir
 export interface BrokerAccountsDeps {
   repo: BrokerAccountRepo; registry: Registry; box: SecretBox | null
   fetch: typeof fetch; now: () => number; sleep: (ms: number) => Promise<void>; log: (line: string) => void
+  /** The runs that are not closed and name the account. */
   runsUsing: (accountId: number) => Promise<{ id: number; name: string }[]>
+  /** Any run or order row names the account: it is then retired instead of deleted. */
+  hasRecords: (accountId: number) => Promise<boolean>
+  WebSocket?: WebSocketCtor
 }
 
 export interface BrokerAccounts {
   readonly storable: boolean
+  /** The account sessions; null without a key. */
+  readonly sessions: BrokerSessions | null
   list(): Promise<AccountsListWire>
   add(body: unknown): Promise<AccountWire>
   edit(id: number, body: unknown): Promise<AccountWire>
@@ -142,7 +148,7 @@ export function makeBrokerAccounts(deps: BrokerAccountsDeps): BrokerAccounts {
       if (isDuplicateKey(e, NICKNAME_UNIQUE)) throw new BrokerAccountError(409, 'nickname-taken')
       throw e
     }
-    sessions?.drop(id)
+    await sessions?.drop(id)
     log(`account ${id} edited`)
     return wireOf(id)
   }
@@ -151,9 +157,11 @@ export function makeBrokerAccounts(deps: BrokerAccountsDeps): BrokerAccounts {
     await need(id)
     const runs = await deps.runsUsing(id)
     if (runs.length > 0) throw new BrokerAccountError(409, 'account-in-use', { runs })
-    if (!(await repo.remove(id))) throw notFound()
-    sessions?.drop(id)
-    log(`account ${id} removed`)
+    // An account with history is kept, retired (its secrets wiped); one without is deleted.
+    const retire = await deps.hasRecords(id)
+    if (!(await (retire ? repo.retire(id) : repo.remove(id)))) throw notFound()
+    await sessions?.drop(id)
+    log(`account ${id} ${retire ? 'retired' : 'removed'}`)
   }
 
   /** What a message of this account must never carry: the number (shown only as `****<last4>`), the credentials and the token. */
@@ -204,5 +212,5 @@ export function makeBrokerAccounts(deps: BrokerAccountsDeps): BrokerAccounts {
     accounts: (await repo.list()).map(toAccountWire),
   })
 
-  return { storable: box !== null, list, add, edit, remove, test }
+  return { storable: box !== null, sessions, list, add, edit, remove, test }
 }

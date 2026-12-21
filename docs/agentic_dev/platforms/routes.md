@@ -11,7 +11,7 @@ All five sit behind the session login (the app's auth middleware, 401 without it
 | `GET /api/broker/accounts` | 200 `AccountsListWire`: `storable`, `platforms` (id and credential fields of each platform with an orders half) and `accounts`. |
 | `POST /api/broker/accounts` | 201 `AccountWire`. |
 | `PATCH /api/broker/accounts/:id` | 200 `AccountWire`. |
-| `DELETE /api/broker/accounts/:id` | 200 `{ ok: true }`. |
+| `DELETE /api/broker/accounts/:id` | 200 `{ ok: true }`: the account is deleted, or retired when it has runs or orders on record ([account-runs.md](account-runs.md#removing-an-account-retires-it-when-it-has-history)); 409 `account-in-use` while a run that is not closed names it. |
 | `POST /api/broker/accounts/:id/test` | 200 `{ check, checkedAt }`, also when the check failed (`check.ok` false). |
 
 - Code: `apps/server/src/http/routes/broker-accounts.ts` (`brokerAccountsRouter`), `apps/server/src/http/app.ts` (`createApp`)
@@ -32,9 +32,6 @@ A Meritz answer that echoes the app key, the app secret, the token and the accou
 - Tests: `apps/server/test/http-broker-accounts-secrets.test.ts`
 
 ## Wiring
-`main.ts` builds the one service with the repository, `defaultRegistry()`, the secret box (null without `BROKER_SECRET_KEY`), the global `fetch`, `Date.now`, `Bun.sleep` and a `[broker]`-prefixed log, and hands it to `createApp` as `brokerAccounts`. `runsUsing` answers no run until a strategy run can sit on an account, so a removal is never refused as in use yet.
-- Code: `apps/server/src/main.ts` (`main`), `apps/server/src/http/app.ts` (`HttpDeps`)
-- Tests: `apps/server/test/main-boot-order.test.ts`
-
-## Known limits
-- `runsUsing` is a stub (`[]`), so `account-in-use` cannot happen in production until runs reference an account ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
+`main.ts` calls `makeBrokerWiring` once and hands its `accounts` to `createApp` as `brokerAccounts` (and its `runCreate` as `runBroker`). The wiring builds the one service with the repository, `defaultRegistry()`, the secret box (null without `BROKER_SECRET_KEY`), the global `fetch`, `Date.now`, `Bun.sleep` and a `[broker]`-prefixed log; `runsUsing` is the account's runs that are not closed, and `hasRecords` is `accountHasRecords`. Neither the env nor the key is logged.
+- Code: `apps/server/src/main.ts` (`main`), `apps/server/src/http/app.ts` (`HttpDeps`), `apps/server/src/wire/broker/wiring.ts` (`makeBrokerWiring`, `BrokerWiringDeps`)
+- Tests: `apps/server/test/main-boot-order.test.ts`, `apps/server/test/broker-wiring.test.ts`
