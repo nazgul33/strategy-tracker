@@ -25,5 +25,5 @@ An account whose session cannot open or whose sync throws is logged `account <id
 - Tests: `apps/server/test/broker-sweeps.test.ts`
 
 ## Known limits
-- The sync's own per-order failure line (`broker order ...: sync failed:`) carries the error's masked message, not only its kind ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr2-followups.md)).
-- A fills-waiting line that a crash prevents is not sent again: the rows are in Pending and the web panel shows them ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr2-followups.md)).
+- The sync's own per-order failure line (`broker order ...: sync failed:`) carries the error's message, not only its kind; for an error other than `BrokerError` the message is not masked ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
+- A fills-waiting line that a crash prevents is not sent again: the rows are in Pending and the web panel shows them ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).

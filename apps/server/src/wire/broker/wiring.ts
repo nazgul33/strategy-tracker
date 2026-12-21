@@ -86,7 +86,7 @@ export function makeBrokerWiring(deps: BrokerWiringDeps): BrokerWiring {
     })
     : null
   const panel = makeBrokerPanel({
-    repos, intake: { repos, log }, notices, liveState: (id) => live?.state(id) ?? 'off', today: () => todayEt(),
+    repos, intake: { repos, log }, notices, liveState: (id) => live?.state(id) ?? 'off', today: () => todayEt(new Date((deps.now ?? Date.now)())),
     ...(live ? { ensureLive: (id: number) => live.ensure(id) } : {}),
   })
   /** A sweep ends by opening the streams of the accounts that runs name and closing the others. */

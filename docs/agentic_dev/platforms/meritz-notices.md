@@ -42,7 +42,7 @@ No REST read returns the account number; only a notice's `acno` and `asno` do. `
 - Tests: `packages/brokers/test/meritz-account-match.test.ts`, `packages/brokers/test/meritz-check.test.ts`
 
 ## Known limits
-- No ping or idle watch: a connection that stays open but silent is not noticed; the REST sweeps catch what it misses.
-- A notice has no cumulative filled shares, no execution number and no fee, and a refused or cancelled notice has no recorded sample, so `refused` follows the two reason fields as the documentation describes them.
-- The number of sessions per app key, where `WSC00110` arrives (top level or in an ack header; both are read), and whether the server sends its own heartbeat are not documented.
-- The account check compares only the first notice of a session; a notice of another account later in the same session is not compared.
+- No ping, idle watch or connect timeout: a connection that stays open but silent is not noticed; the REST sweeps catch what it misses ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
+- A notice has no cumulative filled shares, no execution number and no fee, and a refused or cancelled notice has no recorded sample, so `refused` follows the two reason fields as the documentation describes them ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
+- The number of sessions per app key, where `WSC00110` arrives (top level or in an ack header; both are read), and whether the server sends its own heartbeat are not documented ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
+- The account check compares only the first notice of a session; a notice of another account later in the same session is not compared ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).

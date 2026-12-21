@@ -48,4 +48,8 @@ It skips, with one log line and the order marked taken, an order of type `other`
 - Tests: `apps/server/test/broker-sync.test.ts`
 
 ## Known limits
-- A final order whose stored executions never add up to its filled shares is read again on every sync, with one log line each, until the broker's executions match: [the followups file](../../superpowers/followups/2026-12-20-trading-platforms-pr2-followups.md).
+- A final order whose stored executions fall short of its filled shares stays untaken and is read again on every sync, with one log line each, until they match ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
+- The trade date is the New York day of the order's placed time, so an order placed for a later session than its placed day reads as expired with no fills ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
+- An order placed after 20:00 New York gets that day as its trade date ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
+- Orders of type `other`, fractional orders and orders of a closed run are not taken in ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
+- When the fee is unknown (a history-only order, or a fee seen before the last fill) every row falls back to the run's cost rate ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).

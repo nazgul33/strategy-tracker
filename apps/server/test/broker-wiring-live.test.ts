@@ -103,25 +103,15 @@ test('a notice reads the account through the sweeps and stop closes the stream',
   expect(broker.streams[0]!.closed).toBe(true)
 })
 
-test('the runtime WebSocket carries what the notice stream uses', async () => {
-  const server = Bun.serve({
-    port: 0, hostname: '127.0.0.1',
-    fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response('no', { status: 400 })),
-    websocket: { message: (ws, m) => { ws.send(`echo ${String(m)}`) } },
-  })
-  try {
-    const Ctor = runtimeWebSocket()
-    const ws = new Ctor(`ws://127.0.0.1:${server.port}/`)
-    const seen: string[] = []
-    const done = new Promise<void>((resolve) => {
-      ws.onopen = () => { seen.push(`open ${ws.readyState}`); ws.send('hi') }
-      ws.onmessage = (ev) => { seen.push(String(ev.data)); ws.close() }
-      ws.onclose = (ev) => { seen.push(`close ${typeof ev.code}`); resolve() }
-      ws.onerror = () => { seen.push('error'); resolve() }
-    })
-    await done
-    expect(seen).toEqual(['open 1', 'echo hi', 'close number'])
-  } finally {
-    await server.stop(true)
-  }
+test('the runtime WebSocket is the global one, which the notice stream uses (its handshake is checked in scripts/e2e-broker.ts)', () => {
+  expect(runtimeWebSocket() as unknown).toBe(globalThis.WebSocket)
+})
+
+test('the panel lists a final order of the injected clock\'s day, not of the wall clock', async () => {
+  const { wiring, broker } = await setup({ webSocket: false })
+  fakeOwnerOrder(broker, soxl)
+  fakeFill(broker, '1741315', SOXL_FILL, 300n)
+  await wiring.jobs!.sweep('close')
+  const orders = (await wiring.panel.panel(1))!.broker!.orders
+  expect(orders.map((o) => [o.tradeDate, o.status])).toEqual([['2026-12-18', 'filled']])
 })
