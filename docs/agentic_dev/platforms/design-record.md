@@ -5,3 +5,4 @@ Main code: none: this file is the design record; each topic file names its code.
 
 ## Specs, plans and followups
 - Trading platforms (the `@st/brokers` package, accounts, the Meritz client, orders): `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`, `docs/superpowers/plans/2026-12-20-trading-platforms-pr1-accounts.md`, `docs/superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md`
+- Trading platforms, PR 3 account runs at Manual (run links, broker orders and fills, finality, intake and routing, close sweeps, screenshots off, the Broker panel, the live connection): spec `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`, plan `docs/superpowers/plans/2026-12-21-trading-platforms-pr3-account-runs.md`, `docs/superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md`
