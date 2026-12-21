@@ -2,6 +2,7 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, afterAll, beforeEach, describe, expect, it } from 'bun:test';
+import { accountsRoute } from '../../testing/brokerAccounts';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { alertText } from '../../testing/dom';
@@ -64,6 +65,7 @@ describe('CreateRunForm: the seeded pool confirm', () => {
     createRoute = { method: 'POST', url: '/api/runs', status: 201, json: { id: 7, poolCents: 55000 } };
     stub = installFetchStub([
       { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', digestLang: 'en', hasVisionApiKey: false, defaultCostPpm: 700 } },
+      accountsRoute([]),
       createRoute,
     ]);
     container = document.createElement('div');

@@ -66,6 +66,21 @@ describe('createRun gaps', () => {
   });
 });
 
+describe('createRun broker', () => {
+  test('createRun sends brokerAccountId only when given', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const http: Http = async (_url, init) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return Response.json({ id: 1 });
+    };
+    const api = createApi(http, { getToken: () => null });
+    await api.createRun({ name: 'R', ticker: 'abc', costPpm: 200, poolCents: 1000, brokerAccountId: 3 });
+    await api.createRun({ name: 'R', ticker: 'abc', costPpm: 200, poolCents: 1000 });
+    expect(bodies[0]!.brokerAccountId).toBe(3);
+    expect('brokerAccountId' in bodies[1]!).toBe(false);
+  });
+});
+
 // runSim mirrors createRun: gaps ride along only when set.
 describe('runSim gaps', () => {
   const base = { ticker: 'abc', from: '2026-01-02', to: '2026-06-30', poolCents: 1000, costPpm: 200 };

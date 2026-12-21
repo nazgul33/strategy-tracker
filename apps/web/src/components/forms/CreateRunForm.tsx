@@ -1,14 +1,16 @@
 // "New run" dialog: mean-reversion params + optional opening positions (seed).
 import { useRef, useState } from 'react';
 
-import { api } from '../../api';
+import { ApiError, api } from '../../api';
 import type { CreateRunInput } from '../../api.types';
-import { isCutLossText, isGapText, isPercentText } from '../../gaps';
+import { cutLossToPpm, isCutLossText, isGapText, isPercentText } from '../../gaps';
 import { errorText } from '../../errortext';
 import { useT } from '../../i18n';
 import { limitDecimals } from '../../usd';
 import { useDefaultCostText } from '../hooks';
 import { Button, Field, Input } from '../ui';
+import { BrokerField, useBrokerChoices } from './BrokerField';
+import { delayedWarningFor } from './brokerChoice';
 import { buildCreateRun } from './createRunInput';
 import { CreateRunSeedFields, type SeedRow } from './CreateRunSeedFields';
 import { SeedPoolConfirm, type SeedPoolFigures } from './SeedPoolConfirm';
@@ -21,6 +23,7 @@ export function CreateRunForm({
   onCancel: () => void;
 }) {
   const t = useT();
+  const broker = useBrokerChoices();
   const [name, setName] = useState('');
   const [ticker, setTicker] = useState('');
   const [pool, setPool] = useState('');
@@ -41,6 +44,7 @@ export function CreateRunForm({
     (buyGap === '' || isGapText(buyGap)) &&
     (sellGap === '' || isGapText(sellGap)) &&
     (cutLoss === '' || isCutLossText(cutLoss));
+  const delayedPrices = delayedWarningFor(broker.choice, broker.accounts, isCutLossText(cutLoss) ? cutLossToPpm(cutLoss) : 0);
 
   const submit = async () => {
     if (inFlight.current) return;
@@ -48,7 +52,7 @@ export function CreateRunForm({
     // future native form submit would bypass it.
     if (!gapsValid) return;
     setError(null);
-    const request = buildCreateRun({ name, ticker, pool, cost, bucketCount, buyGap, sellGap, cutLoss, seedCash, seedRows });
+    const request = buildCreateRun({ broker: broker.choice, name, ticker, pool, cost, bucketCount, buyGap, sellGap, cutLoss, seedCash, seedRows });
     if (request.errorKey !== undefined) {
       setError(t(request.errorKey));
       return;
@@ -65,6 +69,7 @@ export function CreateRunForm({
       const res = await api.createRun(input);
       setCreatedId(res.id);
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'broker-account-unknown') broker.forget();
       setError(errorText(err, t, 'fillErr'));
     } finally {
       inFlight.current = false;
@@ -100,6 +105,7 @@ export function CreateRunForm({
         </div>
       )}
       <div className="grid grid-cols-2 gap-3">
+        <BrokerField accounts={broker.accounts} choice={broker.choice} onChange={broker.setChoice} loading={broker.loading} />
         <Field label={t('runName')}>
           <Input value={name} onChange={(e) => setName(e.target.value)} autoFocus data-autofocus />
         </Field>
@@ -144,16 +150,21 @@ export function CreateRunForm({
             invalid={sellGap !== '' && !isGapText(sellGap)}
           />
         </Field>
-        <Field label={t('runForm.cutLossLabel')} hint={t('runForm.cutLossHint')}>
-          <Input
-            data-testid="cutLossInput"
-            value={cutLoss}
-            onChange={(e) => setCutLoss(e.target.value)}
-            inputMode="decimal"
-            placeholder="0"
-            invalid={cutLoss !== '' && !isCutLossText(cutLoss)}
-          />
-        </Field>
+        <div>
+          <Field label={t('runForm.cutLossLabel')} hint={t('runForm.cutLossHint')}>
+            <Input
+              data-testid="cutLossInput"
+              value={cutLoss}
+              onChange={(e) => setCutLoss(e.target.value)}
+              inputMode="decimal"
+              placeholder="0"
+              invalid={cutLoss !== '' && !isCutLossText(cutLoss)}
+            />
+          </Field>
+          <span data-testid="brokerDelayedWarning" role="status" className="mt-1 block text-[11px] leading-snug text-warning">
+            {delayedPrices ? t('broker.field.delayedWarning') : ''}
+          </span>
+        </div>
       </div>
       <details>
         <summary className="cursor-pointer text-xs text-muted-foreground">

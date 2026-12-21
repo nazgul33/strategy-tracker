@@ -2,6 +2,7 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { accountsRoute } from '../../testing/brokerAccounts';
 import { alertTextOrNull, inputByTestId, setInputValue } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
@@ -69,7 +70,7 @@ describe('VrCreateForm', () => {
     post.status = 201;
     post.json = { id: 7 };
     created = [];
-    stub = installFetchStub([SETTINGS_ROUTE, post]);
+    stub = installFetchStub([SETTINGS_ROUTE, accountsRoute([]), post]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);

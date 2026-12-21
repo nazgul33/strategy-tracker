@@ -151,6 +151,11 @@ export type ApiErrorCode =
   | 'broker-key-missing'
   | 'account-in-use'
   | 'secrets-unreadable'
+  // the Broker choice of a run's create (`brokerAccountId` of /api/runs, /api/vr/runs, /api/ib/runs)
+  | 'broker-account-unknown'
+  | 'broker-ticker-unknown'
+  | 'broker-unreachable'
+  | 'broker-off'
   | `market-data:${string}`
   | `http-${number}`;
 

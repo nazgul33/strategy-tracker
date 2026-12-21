@@ -197,6 +197,14 @@ describe('IbApi createRun', () => {
     const { api } = recorder(201, { id: 9 });
     await expect(api.createRun({ name: 'R', ticker: 'T', poolCents: 1000 })).resolves.toEqual({ id: 9 });
   });
+
+  test('createRun sends brokerAccountId only when given', async () => {
+    const { calls, api } = recorder();
+    await api.createRun({ name: 'R', ticker: 'T', poolCents: 1000, brokerAccountId: 3 });
+    await api.createRun({ name: 'R', ticker: 'T', poolCents: 1000 });
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ name: 'R', ticker: 'T', poolCents: 1000, brokerAccountId: 3 });
+    expect(JSON.parse(String(calls[1]!.init?.body))).toEqual({ name: 'R', ticker: 'T', poolCents: 1000 });
+  });
 });
 
 describe('IbApi fill bodies', () => {

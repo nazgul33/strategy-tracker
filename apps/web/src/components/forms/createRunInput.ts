@@ -3,10 +3,12 @@ import { usdOrNull, usdToCents } from '../../api';
 import type { CreateRunInput } from '../../api.types';
 import { cutLossToPpm, gapToPpm, isPercentText, percentTextToPpm } from '../../gaps';
 import { seedCashErrorKey } from '../../viewmodels';
+import { brokerAccountIdOf, type BrokerChoice } from './brokerChoice';
 import { seedPoolFigures, type SeedPoolFigures } from './SeedPoolConfirm';
 import type { SeedRow } from './CreateRunSeedFields';
 
 export interface CreateRunFields {
+  broker: BrokerChoice;
   name: string;
   ticker: string;
   pool: string;
@@ -55,6 +57,8 @@ function seedOf(seedRows: readonly SeedRow[], seedCash: string): { errorKey?: un
 }
 
 export function buildCreateRun(f: CreateRunFields): CreateRunRequest {
+  const brokerAccountId = brokerAccountIdOf(f.broker);
+  if (brokerAccountId === 'missing') return { errorKey: 'broker.field.required' };
   const ticker = f.ticker.trim();
   if (!TICKER_RE.test(ticker)) return { errorKey: 'runInvalidTicker' };
   const poolCents = usdToCents(f.pool);
@@ -78,6 +82,7 @@ export function buildCreateRun(f: CreateRunFields): CreateRunRequest {
     sellGapPpm: gapToPpm(f.sellGap),
     cutLossPpm: cutLossToPpm(f.cutLoss),
     seed,
+    brokerAccountId,
   };
   const figures = seed ? seedPoolFigures(seed, poolCents) : null;
   if (figures && figures.poolCents <= 0) return { errorKey: 'seedPoolInvalid' };

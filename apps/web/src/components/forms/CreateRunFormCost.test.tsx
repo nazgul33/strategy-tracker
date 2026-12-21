@@ -2,6 +2,7 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, afterAll, beforeEach, describe, expect, it } from 'bun:test';
+import { accountsRoute } from '../../testing/brokerAccounts';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 
@@ -78,7 +79,7 @@ describe('CreateRunForm cost field', () => {
       status: 200,
       json: { visionBaseUrl: '', visionModel: '', digestLang: 'en', hasVisionApiKey: false, defaultCostPpm: 700 },
     };
-    stub = installFetchStub([settingsRoute, { method: 'POST', url: '/api/runs', status: 201, json: { id: 7 } }]);
+    stub = installFetchStub([settingsRoute, accountsRoute([]), { method: 'POST', url: '/api/runs', status: 201, json: { id: 7 } }]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);

@@ -2,6 +2,7 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { accountsRoute } from '../testing/brokerAccounts';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
@@ -58,7 +59,7 @@ describe('IbRunsPage', () => {
     listGets = 0;
     list.status = 200;
     list.body = [IB_SUMMARY, IB_SUMMARY_REVERSE];
-    stub = installFetchStub([{ method: 'POST', url: '/api/ib/runs', status: 201, json: { id: 7 } }, SETTINGS_ROUTE, list]);
+    stub = installFetchStub([{ method: 'POST', url: '/api/ib/runs', status: 201, json: { id: 7 } }, SETTINGS_ROUTE, accountsRoute([]), list]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
