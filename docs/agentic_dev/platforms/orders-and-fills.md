@@ -1,0 +1,21 @@
+# Platforms: Orders and fills of an account
+Scope: the stored orders, reservations and executions of a broker account, their repositories, the route column, and the lookup that gives a broker row its order.
+Read with: [README.md](README.md), [tables.md](tables.md), [account-runs.md](account-runs.md), [the pending review](../shared/pending-review.md#a-waiting-rows-evidence-is-its-read-or-its-broker-fill).
+Main code: `apps/server/src/db/repos-broker-orders.ts`, `apps/server/src/db/repos-broker-evidence.ts`, `apps/server/src/domain/pending-evidence.ts`
+
+## Orders, reservations and executions are stored per account
+`brokerOrderRepo` and `brokerFillRepo` (from `getRepos`) store what the broker shows of an account, whoever placed it. An order or reservation is unique per account, kind, broker order date and number (`byNumber` finds it). `insert` answers the id; `update` takes a patch of the fields that change, sets `updated_at`, and with `final: true` sets `final_at` once (a row that is final keeps its instant). `notFinal(account)` lists rows with no `final_at`; `finalUntaken(account)` the orders with `final_at` and no `taken_at`; `markTaken` is guarded on `taken_at IS NULL` and is true once. `forRun(run, day)` lists the run's orders of that trade date and any of its orders that are not final; `liveReservations(account, day)` the reservations with no `final_at` whose `starts_on` and `ends_on` (each may be null) include the day. `putMany(order, rows)` inserts the executions that are new (a repeated order and execution number is kept as stored) and answers every execution of the order ordered by the length of `exec_no`, then its text, so numbers follow in sequence. The fee of a fill is in cents; the fee of an order is in myriadths with the filled shares it was seen at.
+- Code: `apps/server/src/db/repos-broker-orders.ts` (`getBrokerOrderRepos`), `apps/server/src/domain/broker/repo-types.ts` (`BrokerOrderRepo`, `BrokerFillRepo`, `NewBrokerOrder`, `BrokerOrderPatch`)
+- Tests: `apps/server/test/db-broker-orders.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md` (Data model)
+
+## The route column
+`route` says who a broker order belongs to: `run` (a run owns it; `run_id` is set), `wait` (two or more runs could own it and the order is not final), `asked` (the owner is asked which run it is, or personal), `personal` (the owner's own trade, no run) and `none` (no run could own it). `setRoute(id, route, runId)` writes the route and the run id (route `asked` also sets `asked_at` once). `answer(id, to)` is one update guarded on route `asked`: it writes the route, the run id (null for `personal`) and `answered_at`, and answers true only for the call that changed the row, so the first answer wins. `asksFor(account, ticker)` lists the rows with route `asked`.
+- Code: `apps/server/src/db/repos-broker-orders.ts` (`getBrokerOrderRepos`), `apps/server/src/domain/broker/repo-types.ts` (`BrokerRoute`)
+- Tests: `apps/server/test/db-broker-orders.test.ts`
+
+## The evidence of a broker row
+`brokerEvidenceRepo.forFills(ids)` is one query over `broker_fills` joined to `broker_orders` for any number of fill ids (no query for none), and gives the map of `brokerEvidenceOf` of each: the order's side, type, price and shares, the New York day of `filled_at` as `filledOn` (`todayEt`), and the New York `HH:MM:SS` of `placed_at` as `orderTime` (`etClock`), null when the order has no time. An id with no row and an order of type `other` have no entry. `brokerEvidenceOf` throws `priced broker order without a price` for a `limit`, `loc` or `loo` with a null price; the CHECK keeps such a row from being stored, so the throw guards the mapping only. `RepoSurface.brokerEvidenceRepo` is required.
+- Code: `apps/server/src/db/repos-broker-evidence.ts` (`getBrokerEvidenceRepos`), `apps/server/src/domain/pending-evidence.ts` (`brokerEvidenceOf`), `apps/server/src/domain/ny-time.ts` (`etClock`, `todayEt`), `apps/server/src/domain/repo-types.ts` (`RepoSurface`)
+- Tests: `apps/server/test/db-broker-evidence.test.ts`, `apps/server/test/pending-evidence.test.ts`, `apps/server/test/ny-clock.test.ts`
+- Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md` (The fills half)

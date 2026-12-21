@@ -111,7 +111,7 @@ The NYSE calendar is committed static data (`NYSE_YEARS` in `packages/calendar/s
 - No source file > ~300 lines; split by responsibility; no flat god-modules.
 - `packages/*` never import `apps/*`.
 - Money via `@st/core/money` bigint myriadths — never float; cost in integer ppm.
-- Strategy-specific tables carry a prefix (`mr_` mean reversion; `vr_` value rebalancing; `ib_` infinite buying). Shared tables: `strategy_runs`, `captures`, `capture_images`, `capture_choices`, `notifications`, `settings`, `price_history`, `price_splits`, `price_split_pending`, `price_bars`, `price_bar_tickers`, `split_calendar`, `run_split_answers`, `run_split_asks`, `bar_coverage`, `broker_accounts`, `broker_symbols`.
+- Strategy-specific tables carry a prefix (`mr_` mean reversion; `vr_` value rebalancing; `ib_` infinite buying). Shared tables: `strategy_runs`, `captures`, `capture_images`, `capture_choices`, `notifications`, `settings`, `price_history`, `price_splits`, `price_split_pending`, `price_bars`, `price_bar_tickers`, `split_calendar`, `run_split_answers`, `run_split_asks`, `bar_coverage`, `broker_accounts`, `broker_symbols`, `run_brokers`, `broker_orders`, `broker_fills`.
 - All user-facing copy via en/ko catalogs.
 - Stored timestamps are UTC: every DB session runs in UTC, and a plain `YYYY-MM-DD HH:MM:SS` on the wire is UTC ([`docs/agentic_dev/shared/timestamps.md`](docs/agentic_dev/shared/timestamps.md)).
 - Schedules in `America/New_York`.

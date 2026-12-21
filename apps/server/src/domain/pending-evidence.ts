@@ -48,6 +48,7 @@ export function brokerOrderTypeText(side: 'buy' | 'sell', type: BrokerOrderKind)
 const UNPRICED = new Set<BrokerOrderKind>(['market', 'moc', 'moo'])
 
 export function brokerEvidenceOf(o: { brokerFillId: number; side: 'buy' | 'sell'; filledOn: ISODate; type: BrokerOrderKind; price: bigint | null; shares: number; orderTime: string | null }): BrokerEvidence {
+  if (!UNPRICED.has(o.type) && o.price === null) throw new Error('priced broker order without a price')
   return {
     brokerFillId: o.brokerFillId, side: o.side, filledOn: o.filledOn, orderType: brokerOrderTypeText(o.side, o.type),
     orderPrice: UNPRICED.has(o.type) ? 0n : o.price ?? 0n, orderPriceRead: true, orderedShares: o.shares, orderTime: o.orderTime,
