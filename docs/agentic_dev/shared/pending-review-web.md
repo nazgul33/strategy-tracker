@@ -25,7 +25,7 @@ A `ReviewAdapter` holds no run: it reads `g.runId` from the group, and `press(ru
 ## A tick is a box of a group
 A `TickId` is `<group key>#<side key>`; the "Nothing filled" box of an IB assumed day is `<group key>#N`. The side keys `L`, `C` and `R` (row, correction and fill ids) are unique over a page, so a tick id needs no run; `A<i>` and `N` are unique only because an IB view shows one run. `PendingReview` owns the set of ticked ids; the components report a click and never change it themselves.
 - Code: `apps/web/src/components/pending/pendingTicks.ts` (`TickId`, `tickId`, `NOTHING_KEY`, `setBox`)
-- Tests: `apps/web/src/components/pending/pendingTicks.test.ts`
+- Tests: `apps/web/src/components/pending/pendingTicks.test.ts`, `apps/web/src/components/pending/pendingReviewBroker.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D13)
 
 ## The four categories
@@ -33,7 +33,7 @@ A `TickId` is `<group key>#<side key>`; the "Nothing filled" box of an IB assume
 - "Updates" and "Differs": both boxes of every `update` or `differs` line. A line belongs to its category only when both of its boxes can be ticked by a button; otherwise neither box is, because the right box alone would delete a booked fill with nothing booked in its place.
 - "Booked only": the right box of every `booked-only` line.
 
-A box that is greyed or hand only ([pending-review.md](pending-review.md#greyed-and-hand-only-boxes)) belongs to no category and no count; a hand-only box is ticked by a click on it alone (a `booked-only` or `differs` line's right box with `from-screenshot` too: "Booked only", "Differs" and "Match screenshots" leave a fill a screenshot booked unticked, a hand tick deletes or replaces it; the reason under it is `pendingView.why.fromScreenshot`, "booked from a screenshot: tick it by hand to delete or replace it", and the Korean words say it with 기록). A toggle's count is the lines of its category ("Nothing filled" counts for one).
+A box that is greyed or hand only ([pending-review.md](pending-review.md#greyed-and-hand-only-boxes)) belongs to no category and no count; a hand-only box is ticked by a click on it alone (a `booked-only` or `differs` line's right box with `from-screenshot` too: "Booked only", "Differs" and "Match screenshots" leave a fill a screenshot booked unticked, a hand tick deletes or replaces it; the reason under it is `pendingView.why.fromScreenshot`, "booked from a screenshot: tick it by hand to delete or replace it", and the Korean words say it with 기록; a fill a broker booked is the same with `from-broker`, `pendingView.why.fromBroker`, "booked from the broker: tick it by hand to delete or replace it"). A broker row is worded `pendingView.source.broker` ("broker", Korean 증권사) in `sourceWord`, on the left before the shot fallback and on the right from the booked fill's source. A toggle's count is the lines of its category ("Nothing filled" counts for one).
 - Code: `apps/web/src/components/pending/pendingTicks.ts` (`Category`, `categoryBoxes`, `counts`)
 - Tests: `apps/web/src/components/pending/pendingTicks.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D13)
