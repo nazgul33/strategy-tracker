@@ -71,6 +71,11 @@ The URL, model, key and language fields hold the stored override (empty when non
 - Code: `apps/web/src/pages/Settings.tsx` (`SettingsPage`), `apps/web/src/api.ts` (`saveSettings`), `apps/web/src/errortext.ts` (`errorText`)
 - Tests: `apps/web/src/pages/Settings.test.tsx`, `apps/web/src/pages/SettingsInEffect.test.tsx`
 
+## The Accounts section
+The Settings page ends with the broker accounts: each account with its last check and the buttons Test connection, Edit and Remove, and Add account ([the web side of the accounts](../platforms/web.md)).
+- Code: `apps/web/src/pages/Settings.tsx` (`SettingsPage`), `apps/web/src/components/broker/AccountsSection.tsx` (`AccountsSection`)
+- Tests: `apps/web/src/components/broker/AccountsSection.test.tsx`, `apps/web/src/pages/SettingsDecisions.test.tsx`
+
 ## Known limits
 - A hand edit of the `settings` table (a row changed in the database, not saved on the Settings page) reaches the language at the next save, job start or Settings page load; the vision values see it at the next screenshot ([the group 3 followups](../../superpowers/followups/2026-12-13-group3-settings-live-followups.md)). No code watches the table.
 

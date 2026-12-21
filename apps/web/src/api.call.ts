@@ -141,6 +141,16 @@ export type ApiErrorCode =
   | 'off'
   | 'bars-not-ready'
   | 'not-enough-bars'
+  // broker account routes (/api/broker/accounts)
+  | 'invalid-nickname'
+  | 'invalid-platform'
+  | 'invalid-account-number'
+  | 'invalid-credential'
+  | 'nickname-taken'
+  | 'credential-taken'
+  | 'broker-key-missing'
+  | 'account-in-use'
+  | 'secrets-unreadable'
   | `market-data:${string}`
   | `http-${number}`;
 

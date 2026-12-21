@@ -7,6 +7,7 @@ import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
 import { elementByTestId, inputByTestId, setInputValue } from '../testing/dom';
 import { splitBoard } from '../testing/splitCalendar';
+import { accountsRoute } from '../testing/brokerAccounts';
 import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
@@ -54,7 +55,7 @@ describe('SettingsPage: what is in effect', () => {
   beforeEach(() => {
     put = { method: 'PUT', url: '/api/settings', json: { ok: true } };
     getRoute = { url: '/api/settings', json: base };
-    stub = installFetchStub([put, getRoute, { url: '/api/price-bars/status', json: { tickers: [] } }, { url: '/api/split-calendar', json: splitBoard() }]);
+    stub = installFetchStub([put, getRoute, { url: '/api/price-bars/status', json: { tickers: [] } }, { url: '/api/split-calendar', json: splitBoard() }, accountsRoute()]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
