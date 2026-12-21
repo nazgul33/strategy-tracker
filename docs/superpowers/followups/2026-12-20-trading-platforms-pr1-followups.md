@@ -6,9 +6,21 @@ Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`. Plan: `do
 - The account number is `unchecked` until PR 3: no read returns it (`packages/brokers/src/meritz/session.ts`).
 - No 03:30 token renewal yet: a token is renewed on use within a day of its end.
 - A refused exchange probe is always a miss, so a rate limit or a passing gateway code can make `resolve` answer null, or the live price kind `unknown`, for a real ticker (`packages/brokers/src/meritz/prices.ts`).
-- A reply whose `data` is not an array reads as no rows (`rowsOf` in `packages/brokers/src/meritz/reads.ts`), so a changed holdings shape reads as an empty account and the check says ok; consider failing with `parse` before these reads drive orders.
+- A reply whose `data` is not an array reads as no rows (`rowsOf` in `packages/brokers/src/meritz/reads.ts`), so a changed holdings shape reads as an empty account and the check says ok. Make the reads fail with `parse` on a non-array `data` before they drive intake in PR 3.
 - `runsUsing` is a stub (`[]`) until runs reference an account (`apps/server/src/main.ts`).
-- PR 3 must reuse the sessions instance that `makeBrokerAccounts` creates inside itself (`makeBrokerSessions` in `apps/server/src/wire/broker/accounts.ts`), or `edit` and `remove` cannot drop its sessions.
+- PR 3 must reuse the one `BrokerSessions` instance, or `edit` and `remove` cannot drop its sessions. `makeBrokerSessions` is defined in `apps/server/src/wire/broker/sessions.ts`; the one instance is made inside `makeBrokerAccounts` in `apps/server/src/wire/broker/accounts.ts`, so expose it from there.
 - A narrow race: a Test connection in flight during an edit can re-cache a session with the old secrets and re-store a token made with them after the edit cleared it.
 - The `credential-taken` check and the insert are not atomic: there is no database constraint.
 - `BROKER_SECRET_KEY` is read once at start-up; there is no rotation.
+- Meritz time strings (`placedAt`, `filledAt`) are kept as given, not parsed: their zone and format are not confirmed (`packages/brokers/src/meritz/reads.ts`).
+
+## For PR 3
+- Never log `EnvConfig`: it holds the key bytes.
+- The broker accounts repository's `COLUMNS` reads `token_enc` on list and get, which nothing needs there: drop it (`apps/server/src/db/repos-broker.ts`).
+- `update` and `putCheck` rely on mysql2's `FOUND_ROWS` (on by default); without it a same-second no-op edit would read as not found.
+- A 0/0 order (for example a cancel row with `odqt` 0) reads as `filled`.
+- Account-number masking of a very short or a dashed number: `makeMasker` and the service's fallback match the stored digits only, so a dashed echo is not replaced whole.
+- A 2xx answer whose `rsp_cd` is an error code reads as success (`accept` in `packages/brokers/src/meritz/client.ts`).
+- Add a `close()` to `PlatformSession` that `drop()` calls, before the WebSocket arrives.
+- Never extend `get()`'s `EGW00121` retry to POST orders without an idempotency check.
+- Session tests to add: concurrent `session()` calls, `remove` drops the session, `unexpected` masks the token.

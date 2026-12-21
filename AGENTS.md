@@ -26,7 +26,7 @@ The detail of every strategy and subsystem lives in the indexed tree under `docs
 | [`docs/agentic_dev/strategies/vr/README.md`](docs/agentic_dev/strategies/vr/README.md) | Value Rebalancing: runs, cycles and the ladder, books, screenshot fills, web, Telegram, routes. |
 | [`docs/agentic_dev/strategies/ib/README.md`](docs/agentic_dev/strategies/ib/README.md) | Infinite Buying: states, the engine, T and replay, reverse mode, the 04:30 job, assumed fills, writes and cycle ends, settles, splits, screenshot intake, the cycle view, the simulator, web, Telegram, routes, the feature history. |
 | [`docs/agentic_dev/shared/README.md`](docs/agentic_dev/shared/README.md) | What every strategy uses: run status and locks, the bot and capture queue, vision review, notices, prices and closes, recorded splits, intraday candles, the split calendar, the dashboard, the job schedule, settings, the web shell, stored timestamps, the migrations. |
-| [`docs/agentic_dev/platforms/README.md`](docs/agentic_dev/platforms/README.md) | The trading platforms: the platform types and the registry, mPOP and Meritz's settings, the number readers and the secret masking. |
+| [`docs/agentic_dev/platforms/README.md`](docs/agentic_dev/platforms/README.md) | The trading platforms: the platform layer and registry, the Meritz client and reads, accounts and secrets, the broker tables, the accounts routes, the web Settings section and the check script. |
 | [`docs/agentic_dev/testing/README.md`](docs/agentic_dev/testing/README.md) | The test detail: DB-gated suites and scratch databases, fixtures and fakes, the e2e smoke stories, the demo seed, the measuring scripts. |
 
 Rules for the tree:

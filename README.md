@@ -72,7 +72,7 @@ unset.
 | `VISION_BASE_URL` | no | — | OpenAI-compatible vision endpoint base URL; read with or without a token; needed for any screenshot reading (Telegram or web upload), from here or from the web Settings page |
 | `VISION_MODEL` | no | — | model name for fill extraction; read with or without a token; needed for any screenshot reading (Telegram or web upload), from here or from the web Settings page |
 | `VISION_API_KEY` | no | empty | can also be set later in the web Settings page |
-| `BROKER_SECRET_KEY` | no | unset | 32 bytes in base64 (`openssl rand -base64 32`); encrypts broker credentials and tokens. Without it, Settings cannot store accounts. Losing or changing it makes stored credentials unreadable: enter them again. |
+| `BROKER_SECRET_KEY` | no | unset | 32 bytes in base64 (`openssl rand -base64 32`); encrypts broker credentials and tokens. Without it, Settings cannot store accounts. Losing or changing it makes stored credentials unreadable: edit each account and enter its account number and every secret field again. |
 | `MARKET_FAKE_URL` | no | unset | staging rehearsals only: sends the Yahoo and Nasdaq requests to the fake market at this URL (see "Rehearsing a split in staging"); never set it in production |
 
 Settings stored in the DB `settings` table **override the env values** for vision base URL, model,

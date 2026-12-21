@@ -21,12 +21,12 @@ Before each request, the token request included, the client sleeps what is left 
 - Tests: `packages/brokers/test/meritz-client.test.ts`
 
 ## A failure is a BrokerError
-A thrown fetch is `unreachable`, code `timeout` for a `TimeoutError` and `network` otherwise. A body that is not a JSON object is `unreachable` with `http-<status>`. A non-2xx JSON answer is `refused`, with its `rsp_cd` (NULs stripped, trimmed) as the code, or `http-<status>` when it has none. The one exception is `EGW00121` (the token is not valid): the client renews the token and retries the read once; a second `EGW00121` is `login` with that code, after exactly two token requests and two reads.
-- Code: `packages/brokers/src/meritz/client.ts` (`makeMeritzClient`), `packages/brokers/src/meritz/http.ts` (`request`)
-- Tests: `packages/brokers/test/meritz-client.test.ts`
+A thrown fetch is `unreachable`, code `timeout` for a `TimeoutError` and `network` otherwise. A body that is not a JSON object is `unreachable` with `http-<status>`. A non-2xx JSON answer is `refused`, with its `rsp_cd` as the code (NULs stripped, trimmed, a number read as its digits, cut at 32 characters; the same for a refused token request), or `http-<status>` when it has none. The one exception is `EGW00121` (the token is not valid): the client renews the token and retries the read once; a second `EGW00121` is `login` with that code, after exactly two token requests and two reads.
+- Code: `packages/brokers/src/meritz/client.ts` (`makeMeritzClient`), `packages/brokers/src/meritz/http.ts` (`request`, `clean`, `codeOf`)
+- Tests: `packages/brokers/test/meritz-client.test.ts`, `packages/brokers/test/meritz-token.test.ts`
 
 ## Pages are followed by their exact key
-`pages(path, query)` calls `get` and stops on `rsp_cd` `5766`, `5820` or `5822`. There is more when `rsp_cd` is `5762` or `tr_cont` is `1`; the next request adds `tr_cont=1&tr_cont_key=<the key>` to the query, with the key exactly as sent, trailing spaces kept (a changed key makes Meritz send the first page again without an error). A signal of more without a key (missing or only spaces) ends the read and logs `paging stopped: more signalled without a key`. The 51st page is `parse` `paging-cap` and a key seen before is `parse` `paging-repeat`. Each page logs `GET <path> page <n> rsp_cd <code>` and ` rows <count>` when `data` is an array.
+`pages(path, query)` calls `get` and stops on `rsp_cd` `5766`, `5820` or `5822`. There is more when `rsp_cd` is `5762` (as text or as a number) or `tr_cont` is `1`; the next request adds `tr_cont=1&tr_cont_key=<the key>` to the query, with the key exactly as sent, trailing spaces kept (a changed key makes Meritz send the first page again without an error). A signal of more without a key (missing or only spaces) ends the read and logs `paging stopped: more signalled without a key`. The 51st page is `parse` `paging-cap` and a key seen before is `parse` `paging-repeat`. Each page logs `GET <path> page <n> rsp_cd <code>` and ` rows <count>` when `data` is an array.
 - Code: `packages/brokers/src/meritz/client.ts` (`makeMeritzClient`)
 - Tests: `packages/brokers/test/meritz-paging.test.ts`
 

@@ -1,6 +1,6 @@
 # Platforms: agent index
 
-Scope: the trading platforms (the brokers an account can sit at): the platform types and the registry in `packages/brokers/`, what each platform can do, and the numbers and masking helpers every adapter uses.
+Scope: the trading platforms (the brokers an account can sit at), all of it: the platform layer and registry in `packages/brokers/`, the Meritz client and its reads, accounts and secrets (the secret box, the accounts service), the `broker_*` tables, the `/api/broker/accounts` routes, the Settings Accounts section and the owner's check script.
 
 A platform is a broker the owner trades at. Meritz has an Open API that the app reads (and, in later stages, orders through); mPOP has no API, so its fills come in as screenshots. Each platform states what it can do in a `PlatformInfo`, and the registry is the one place that lists them. The package `packages/brokers/` never imports `apps/`.
 

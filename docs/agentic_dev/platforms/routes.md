@@ -27,8 +27,8 @@ All five sit behind the session login (the app's auth middleware, 401 without it
 - Tests: `apps/server/test/http-broker-accounts.test.ts`
 
 ## No trace of a secret
-A Meritz answer that echoes the app key, the app secret, the token and the account number leaves none of them in a response, in the stored check or in a log line; the number appears only as its last four digits. The masking is the service's: it passes every detail it stores or returns through `maskSecrets`. The router adds one guard: it never echoes an unexpected error's message.
-- Code: `apps/server/src/wire/broker/accounts.ts` (`makeBrokerAccounts`), `packages/brokers/src/mask.ts` (`maskSecrets`), `apps/server/src/http/routes/broker-accounts.ts` (`brokerAccountsRouter`)
+A Meritz answer that echoes the app key, the app secret, the token and the account number leaves none of them in a response, in the stored check or in a log line; the number appears only as `****` and its last four digits. Three layers share the work. The Meritz client masks every detail and log line it builds (`makeMasker`: the account number whole as `****<last4>`, then the key, the secret and the current token through `maskSecrets`). The service masks only an error that is thrown (`maskSecrets` in the fallback of `run`, after the number is replaced whole by `****<last4>`). The router never echoes an unexpected error's message.
+- Code: `packages/brokers/src/meritz/http.ts` (`makeMasker`), `apps/server/src/wire/broker/accounts.ts` (`makeBrokerAccounts`), `packages/brokers/src/mask.ts` (`maskSecrets`), `apps/server/src/http/routes/broker-accounts.ts` (`brokerAccountsRouter`)
 - Tests: `apps/server/test/http-broker-accounts-secrets.test.ts`
 
 ## Wiring

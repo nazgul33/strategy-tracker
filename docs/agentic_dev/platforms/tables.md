@@ -29,6 +29,6 @@ One row per platform and ticker (the primary key): the `order_exchange` and the 
 - Tests: `apps/server/test/db-broker-repos.test.ts`
 
 ## The symbol cache
-`resolveCached` answers a ticker's exchanges from `broker_symbols` when a row exists, without calling the platform. Otherwise it asks the session's `resolve`, stores a hit with `brokerSymbolRepo.put` and answers it; a miss (null) is never stored, so the next call asks the platform again. Rows never expire in this stage.
+`resolveCached` trims and upper-cases the ticker (as a session stores it) and answers its exchanges from `broker_symbols` when a row exists, without calling the platform. Otherwise it asks the session's `resolve`, stores a hit with `brokerSymbolRepo.put` and answers it; a miss (null) is never stored, so the next call asks the platform again. Rows never expire in this stage.
 - Code: `apps/server/src/domain/broker/symbols.ts` (`resolveCached`)
 - Tests: `apps/server/test/broker-symbols.test.ts`
