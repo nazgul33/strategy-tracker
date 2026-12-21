@@ -9,6 +9,11 @@ export interface MeritzClient {
   get(path: string, query: Record<string, string>): Promise<MeritzBody>
   pages(path: string, query: Record<string, string>): Promise<MeritzBody[]>
   log(line: string): void
+  /** The token held now (or a fresh one), and a renewed one, for the live stream. */
+  token(): Promise<string>
+  renew(): Promise<string>
+  /** Masks the app key, the app secret, the token held and the account number. */
+  mask(text: string): string
 }
 
 const PAGE_CAP = 50
@@ -85,5 +90,5 @@ export function makeMeritzClient(secrets: AccountSecrets, deps: PlatformDeps, ba
     }
   }
 
-  return { get, pages, log }
+  return { get, pages, log, token: () => keeper.token(), renew: () => keeper.renew(), mask }
 }
