@@ -7,6 +7,8 @@ import type { ReactNode } from 'react';
 
 import type { RunStatus } from '../api';
 import { ibApi } from '../api.ib';
+import { BrokerPanel } from '../components/broker/BrokerPanel';
+import { useRunBroker } from '../components/broker/useRunBroker';
 import { IbCorrectionsPanel } from '../components/ib/IbCorrectionsPanel';
 import { IbExpectedSplitBanner } from '../components/ib/IbExpectedSplitBanner';
 import { IbFillsPanel } from '../components/ib/IbFillsPanel';
@@ -44,6 +46,8 @@ const TABS: { id: Tab; labelKey: string }[] = [
 export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pending' }) {
   const t = useT();
   const { data, error, loading, reload } = useAsync(() => ibApi.getRun(id), [id]);
+  // An account run (its fills come from a broker account) has the Broker card and no screenshot upload.
+  const { broker, reload: reloadBroker } = useRunBroker(id);
   const [tab, setTab] = useState<Tab>(initialTab ?? 'fills');
   const [panelKey, setPanelKey] = useState(0);
   const [pendingKey, setPendingKey] = useState(0);
@@ -156,7 +160,7 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
         busyStatus={busyStatus}
         onAskClose={() => setConfirming('close')}
         onPressStatus={pressStatus}
-        onUpload={() => setUploadOpen(true)}
+        onUpload={broker === null ? () => setUploadOpen(true) : undefined}
         onSettings={() => setShowSettings(true)}
       />
 
@@ -168,6 +172,9 @@ export function IbRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       {!closed && <IbSplitMergeBanner runId={id} block={data.plan.splitBlock} onChanged={splitAnswered} />}
       <IbSplitMismatchLine mismatches={data.plan.splitMismatches} />
       <IbPendingBanners pendingCount={data.pendingCount} waitingCount={data.waitingCount} onOpenPending={openPending} />
+
+      {/* An answered ask leaves its fills in Pending: the open tab reads its view again, in place, and the tab's count with the run. */}
+      {broker !== null && <BrokerPanel runId={id} broker={broker} onChanged={() => Promise.all([reloadOwn(), reloadBroker()])} />}
 
       <Card>
         <IbSummary detail={data} onChanged={() => void reloadOwn()} />

@@ -85,6 +85,6 @@ export interface FillDto {
   price: string; // myriadths as string
   fee: number; // cents
   filledOn: string;
-  source: 'capture' | 'manual' | 'seed';
+  source: 'capture' | 'manual' | 'seed' | 'broker';
   createdAt: string;
 }

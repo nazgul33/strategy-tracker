@@ -156,6 +156,9 @@ export type ApiErrorCode =
   | 'broker-ticker-unknown'
   | 'broker-unreachable'
   | 'broker-off'
+  // an account run: a screenshot upload (/api/captures) and a routing ask (/api/runs/:id/broker/asks/:orderId)
+  | 'account-run'
+  | 'route-stale'
   | `market-data:${string}`
   | `http-${number}`;
 

@@ -4,6 +4,7 @@ import { vrApi } from '../../api.vr';
 import type { VrFillDto } from '../../api.vr.types';
 import { centsUsd, isoDate, priceUsd } from '../../format';
 import { useT } from '../../i18n';
+import { fillSourceTone } from '../../viewmodels';
 import { useAsync } from '../hooks';
 import { Badge, Button, EmptyNote, Spinner, TableWrap, Td, Th } from '../ui';
 import { VrFillDialog } from './VrFillDialog';
@@ -82,11 +83,11 @@ export function VrFillsPanel({ runId, costPpm, today, onChanged, closed = false 
                     <Badge tone={f.side === 'buy' ? 'info' : 'primary'}>
                       {t(f.side === 'buy' ? 'orderSideBuy' : 'orderSideSell')}
                     </Badge>
-                    {f.source === 'capture' && (
+                    {f.source !== 'manual' && (
                       <>
                         {' '}
                         <span data-testid={`vrFillSource-${f.id}`}>
-                          <Badge tone="success">{t('fillSourceCapture')}</Badge>
+                          <Badge tone={fillSourceTone(f.source)}>{t(f.source === 'broker' ? 'fillSourceBroker' : 'fillSourceCapture')}</Badge>
                         </span>
                       </>
                     )}

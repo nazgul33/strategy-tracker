@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 
 import type { RunStatus } from '../api';
 import { vrApi } from '../api.vr';
+import { BrokerPanel } from '../components/broker/BrokerPanel';
+import { useRunBroker } from '../components/broker/useRunBroker';
 import { useAsync, useMounted } from '../components/hooks';
 import { UploadDialog } from '../components/forms/UploadDialog';
 import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
@@ -38,6 +40,8 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
   const t = useT();
   const stamp = useStamp();
   const { data, error, loading, reload } = useAsync(() => vrApi.getRun(id), [id]);
+  // An account run (its fills come from a broker account) has the Broker card and no screenshot upload.
+  const { broker, reload: reloadBroker } = useRunBroker(id);
   const [tab, setTab] = useState<Tab>(initialTab ?? 'fills');
   const [panelKey, setPanelKey] = useState(0);
   const [busyStatus, setBusyStatus] = useState<RunStatus | null>(null);
@@ -123,9 +127,11 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
           )}
           {!closed && (
             <>
-              <Button data-testid="uploadScreenshot" variant="secondary" onClick={() => setUploadOpen(true)}>
-                {t('upload.title')}
-              </Button>
+              {broker === null && (
+                <Button data-testid="uploadScreenshot" variant="secondary" onClick={() => setUploadOpen(true)}>
+                  {t('upload.title')}
+                </Button>
+              )}
               <Button onClick={() => setShowSettings(true)}>{t('vr.settings')}</Button>
             </>
           )}
@@ -137,6 +143,11 @@ export function VrRunPage({ id, initialTab }: { id: number; initialTab?: 'pendin
       <SplitHoldBanner key={panelKey} runId={id} closed={closed} onChanged={() => { setPanelKey((k) => k + 1); return reload(); }} />
 
       {!closed && data.cycleDrift !== null && <VrCycleDriftNote drift={data.cycleDrift} />}
+
+      {broker !== null && (
+        // An answered ask leaves its fills in Pending: the open tab and the tab's count are read again.
+        <BrokerPanel runId={id} broker={broker} onChanged={() => { setPanelKey((k) => k + 1); return Promise.all([reload(), reloadBroker()]); }} />
+      )}
 
       <Card>
         <VrSummary detail={data} />
