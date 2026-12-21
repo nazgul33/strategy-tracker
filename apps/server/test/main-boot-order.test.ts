@@ -109,6 +109,14 @@ test('shutdown stops the bot and the server, waits for the reads in flight, then
   expect(at('bot?.stop()')).toBeLessThan(at('drainReads(captureInflight'))
   expect(at('server.stop()')).toBeLessThan(at('drainReads(captureInflight'))
   expect(at('drainReads(captureInflight')).toBeLessThan(at('closeDb()'))
+  expect(at('await broker.stop()')).toBeLessThan(at('closeDb()'))
+})
+
+test('main starts the broker start-up sweep after the IB start-up chain and hands the bot and the jobs the broker hooks', async () => {
+  const src = await Bun.file(new URL('../src/main.ts', import.meta.url)).text()
+  expect(src.indexOf('broker.start()')).toBeGreaterThan(src.indexOf('IB start-up failed'))
+  expect(src).toContain('onBrokerAction: broker.onBrokerAction')
+  expect(src).toContain('broker: broker.jobs')
 })
 
 test('main hands the morning job the ask-only retry of the unasked strategy questions', async () => {

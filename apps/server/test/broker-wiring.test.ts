@@ -3,6 +3,7 @@ import { makeRegistry, mpopPlatform } from '@st/brokers'
 import { fakePlatform, makeFakeBroker } from '@st/brokers/fake'
 import { makeBrokerWiring, type BrokerWiringRepos } from '../src/wire/broker/wiring'
 import { addBody } from './broker-accounts-harness'
+import { fakeBrokerFillRepo, fakeBrokerOrderRepo, fakePendingRepos } from './broker-domain-fakes'
 import { makeBrokerRepoFake, makeSymbolRepoFake } from './broker-fakes'
 
 const KEY = new Uint8Array(32).fill(9)
@@ -14,6 +15,8 @@ function setup(key: Uint8Array | null, log?: (l: string) => void) {
     runBrokerRepo: {
       get: async () => null, runsOnAccount: async () => [], accountRuns: async () => new Map(), liveAccountIds: async () => [], accountHasRecords: async () => false,
     },
+    brokerOrderRepo: fakeBrokerOrderRepo(), brokerFillRepo: fakeBrokerFillRepo(), ...fakePendingRepos(),
+    notificationRepo: { insert: async () => {} }, runRepo: { get: async () => null }, vrRunRepo: { get: async () => null }, ibRunRepo: { get: async () => null },
   }
   const broker = makeFakeBroker({ usdOrderable: 1n })
   const wiring = makeBrokerWiring({
