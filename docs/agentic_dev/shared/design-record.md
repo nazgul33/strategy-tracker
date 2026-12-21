@@ -4,6 +4,7 @@ Read with: [README.md](README.md), [the IB feature history](../strategies/ib/his
 Main code: none: this file is the design record; each topic file names its code.
 
 ## Specs, plans and followups
+- Trading platforms, PR 2 the fills half (broker rows in the three pending tables, the evidence reader, source `broker` on the fills): spec `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`, plan `docs/superpowers/plans/2026-12-20-trading-platforms-pr2-fills-half.md`, `docs/superpowers/followups/2026-12-20-trading-platforms-pr2-followups.md`
 - Split recorder and notices (G3): `docs/superpowers/specs/2026-12-06-ib-split-recorder-design.md`, `docs/superpowers/plans/2026-12-06-ib-split-recorder.md`, `docs/superpowers/followups/2026-12-06-ib-split-recorder-followups.md`
 - Intraday candles (30-minute candles of every session, 34 runs a trading day, the owner's list, split adjustment, the daily notice, the Settings table): `docs/superpowers/specs/2026-12-01-intraday-candles-design.md`, `docs/superpowers/plans/2026-12-01-intraday-candles.md`, `docs/superpowers/followups/2026-12-01-intraday-candles-followups.md`
 - Candle holds (when a hold starts and ends, what it remembers, "Start again", the reasons under Behind and Nothing fetched; the daily prices no longer end a hold, see the split calendar): `docs/superpowers/specs/2026-12-01-candle-holds-design.md`, `docs/superpowers/plans/2026-12-01-candle-holds.md` (no followups file)

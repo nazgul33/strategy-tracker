@@ -109,7 +109,7 @@ stateDiagram-v2
 | `pending` | `rejected` | a reject ([rejecting a pending fill](capture-confirm.md#rejecting-a-pending-fill)) | `rejectPendingFill` |
 
 Flags, not states: `needsBucket`, `dateAfterToday`, `mergeHint` and a substituted date ([flags on a pending row](capture.md#flags-on-a-pending-row)). A `pending` row counts against a re-read of the same trades; a `rejected` one does not ([duplicates and conflicts](capture.md#duplicates-and-conflicts)).
-- Code: `apps/server/src/db/schema.ts` (`mrPendingFills`), `apps/server/src/domain/repo-types.ts` (`PendingStatus`), `apps/server/src/db/repos.ts` (`decide`), `apps/server/src/domain/confirm-pending.ts` (`confirmPendingFill`, `rejectPendingFill`), `apps/server/src/domain/repo-types.ts` (`PendingRow`), `apps/server/src/db/pending-broker-key.ts` (`withoutNullBrokerFillId`)
+- Code: `apps/server/src/db/schema.ts` (`mrPendingFills`), `apps/server/src/domain/repo-types.ts` (`PendingStatus`, `PendingRow`), `apps/server/src/db/repos.ts` (`decide`), `apps/server/src/domain/confirm-pending.ts` (`confirmPendingFill`, `rejectPendingFill`), `apps/server/src/db/pending-broker-key.ts` (`withoutNullBrokerFillId`)
 - Tests: `apps/server/test/booking-confirm-overrides.test.ts`, `apps/server/test/mr-decisions.test.ts`, `apps/server/test/db-broker-key-reads.test.ts`
 
 ## A screenshot's capture row
