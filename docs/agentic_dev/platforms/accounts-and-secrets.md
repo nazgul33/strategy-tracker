@@ -69,4 +69,4 @@ An unknown id is 404 `not-found`. A blank field keeps its stored value. An edit 
 - Tests: `apps/server/test/broker-accounts.test.ts`
 
 ## Known limits
-- The key is read once at start-up; there is no key rotation and no second key.
+- The key is read once at start-up; there is no key rotation and no second key ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).

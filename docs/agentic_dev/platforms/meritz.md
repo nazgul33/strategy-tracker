@@ -82,9 +82,11 @@ Every error message and every log line is masked: the app key, the app secret an
 - Meritz's US order window at 04:30 and 07:30 New York, and its close-order cutoff (read from the app, not the script).
 
 ## Known limits
-- The account number is `unchecked` until PR 3: no read returns it, so `check` cannot say `match` or `mismatch`.
-- No 03:30 token renewal yet: the token is renewed when a read finds it within a day of its end or revoked.
-- Time strings (`placedAt`, `filledAt`) are Meritz's text as given, not parsed.
+- The account number is `unchecked` until PR 3: no read returns it, so `check` cannot say `match` or `mismatch` ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
+- No 03:30 token renewal yet: the token is renewed when a read finds it within a day of its end or revoked ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
+- Time strings (`placedAt`, `filledAt`) are Meritz's text as given, not parsed ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
+- A refused exchange probe is always a miss, so a rate limit or a passing gateway code can make `resolve` answer null or the live price kind `unknown` for a real ticker ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
+- A reply whose `data` is not an array reads as no rows (`rowsOf`), so a changed holdings shape reads as an empty account and the check says ok ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
 
 ## The tests use recorded answers
 The tests call the client through an injected fetch that answers from recorded bodies (`packages/brokers/test/fixtures/meritz/`), with a fake clock whose `sleep` moves it; none reaches Meritz. `meritzFetch` takes the first unused route that matches a path, then repeats the last match; a request with no route throws. `fakeDeps` gives the clock (`T0`), the recorded sleeps and log lines and an in-memory token store.

@@ -27,8 +27,8 @@ All five sit behind the session login (the app's auth middleware, 401 without it
 - Tests: `apps/server/test/http-broker-accounts.test.ts`
 
 ## No trace of a secret
-A Meritz answer that echoes the app key, the app secret, the token and the account number leaves none of them in a response, in the stored check or in a log line; the number appears only as its last four digits.
-- Code: `apps/server/src/http/routes/broker-accounts.ts` (`brokerAccountsRouter`), `apps/server/src/wire/broker/accounts.ts` (`makeBrokerAccounts`)
+A Meritz answer that echoes the app key, the app secret, the token and the account number leaves none of them in a response, in the stored check or in a log line; the number appears only as its last four digits. The masking is the service's: it passes every detail it stores or returns through `maskSecrets`. The router adds one guard: it never echoes an unexpected error's message.
+- Code: `apps/server/src/wire/broker/accounts.ts` (`makeBrokerAccounts`), `packages/brokers/src/mask.ts` (`maskSecrets`), `apps/server/src/http/routes/broker-accounts.ts` (`brokerAccountsRouter`)
 - Tests: `apps/server/test/http-broker-accounts-secrets.test.ts`
 
 ## Wiring
@@ -37,4 +37,4 @@ A Meritz answer that echoes the app key, the app secret, the token and the accou
 - Tests: `apps/server/test/main-boot-order.test.ts`
 
 ## Known limits
-- `runsUsing` is a stub (`[]`), so `account-in-use` cannot happen in production until runs reference an account.
+- `runsUsing` is a stub (`[]`), so `account-in-use` cannot happen in production until runs reference an account ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
