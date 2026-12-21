@@ -5,6 +5,7 @@ import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls, Route } from '../../testing/fetchStub';
 import { accountsList, accountsRoute, brokerAccount } from '../../testing/brokerAccounts';
 import { byId } from '../../testing/dom';
+import { holdNext } from '../../testing/holdFetch';
 import { flush } from '../../testing/flush';
 
 GlobalRegistrator.register();
@@ -147,5 +148,31 @@ describe('AccountsSection', () => {
     await click('account-remove-confirm');
     expect(document.querySelector('[role="alertdialog"] [role="alert"]')?.textContent).toBe('Runs that are not closed use this account: TQQQ IB, SOXL MR');
     expect(text('account-3')).toBe('Main US · Meritz · ****5678');
+  });
+
+  it('Remove in flight ignores Escape', async () => {
+    await render();
+    await click('account-remove-3');
+    const held = holdNext('DELETE', '/api/broker/accounts/3');
+    await click('account-remove-confirm');
+    const ev = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    await act(async () => {
+      document.activeElement!.dispatchEvent(ev);
+    });
+    expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+    held.release();
+    await flush();
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it('Remove not in flight closes on Escape', async () => {
+    await render();
+    await click('account-remove-3');
+    const ev = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    await act(async () => {
+      document.activeElement!.dispatchEvent(ev);
+    });
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(calls).toHaveLength(0);
   });
 });

@@ -20,6 +20,14 @@ test('follows 5762 with the exact key', async () => {
   expect(deps.lines.some((l) => l.includes(`GET ${PATH} page 2 rsp_cd 5766 rows 1`))).toBe(true)
 })
 
+test('follows a continuation code that arrives as a number', async () => {
+  const mf = meritzFetch([TOKEN, route({ rsp_cd: 5762, tr_cont_key: 'K1', data: [{ a: 1 }] }), route({ rsp_cd: 5766, data: [{ a: 2 }] })])
+  const pages = await makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).pages(PATH, {})
+  expect(pages).toHaveLength(2)
+  expect(pages[0]!.rsp_cd).toBe('5762')
+  expect(gets(mf.calls)).toHaveLength(2)
+})
+
 test('the next request keeps the original query before tr_cont', async () => {
   const mf = meritzFetch([TOKEN, route(fixture('holdings-page1')), route(fixture('holdings-page2'))])
   await makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).pages(PATH, { crcy: 'USD' })

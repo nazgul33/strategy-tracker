@@ -156,18 +156,26 @@ export function makeBrokerAccounts(deps: BrokerAccountsDeps): BrokerAccounts {
     log(`account ${id} removed`)
   }
 
-  /** The values a message of this account must never carry: the number, the credentials and the token. */
-  const secretsOf = async (b: SecretBox, row: BrokerAccountRow): Promise<string[]> => {
-    const out: string[] = []
+  /** What a message of this account must never carry: the number (shown only as `****<last4>`), the credentials and the token. */
+  const secretsOf = async (b: SecretBox, row: BrokerAccountRow): Promise<{ accountNumber: string | null; others: string[] }> => {
+    let accountNumber: string | null = null
+    const others: string[] = []
     try {
       const a = await openAccount(b, row)
-      out.push(a.accountNumber, ...Object.values(a.credentials))
+      accountNumber = a.accountNumber
+      others.push(...Object.values(a.credentials))
     } catch { /* nothing to mask */ }
     try {
       const t = await repo.getToken(row.id)
-      if (t) out.push(await b.open(t.tokenEnc, 'broker-token'))
+      if (t) others.push(await b.open(t.tokenEnc, 'broker-token'))
     } catch { /* nothing to mask */ }
-    return out
+    return { accountNumber, others }
+  }
+
+  const maskMessage = async (b: SecretBox, row: BrokerAccountRow, message: string): Promise<string> => {
+    const { accountNumber, others } = await secretsOf(b, row)
+    const shown = accountNumber && accountNumber.length > 4 ? `****${last4(accountNumber)}` : '****'
+    return maskSecrets(accountNumber ? message.split(accountNumber).join(shown) : message, others)
   }
 
   const run = async (b: SecretBox, row: BrokerAccountRow): Promise<CheckWire> => {
@@ -176,7 +184,7 @@ export function makeBrokerAccounts(deps: BrokerAccountsDeps): BrokerAccounts {
     } catch (e) {
       if (e instanceof SecretsUnreadable) return { ok: false, reason: 'secrets-unreadable', code: 'secrets', detail: '' }
       const message = e instanceof Error ? e.message : 'check failed'
-      return { ok: false, reason: 'unexpected', code: 'error', detail: maskSecrets(message, await secretsOf(b, row)).slice(0, DETAIL_MAX) }
+      return { ok: false, reason: 'unexpected', code: 'error', detail: (await maskMessage(b, row, message)).slice(0, DETAIL_MAX) }
     }
   }
 

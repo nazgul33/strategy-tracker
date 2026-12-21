@@ -26,7 +26,10 @@ describe('accountLine', () => {
 
   test('secrets-unreadable is one line', () => {
     expect(checkLines({ ok: false, reason: 'secrets-unreadable', code: 'secrets-unreadable', detail: '' }, en)).toEqual([
-      'The stored credentials cannot be read with this BROKER_SECRET_KEY: enter them again',
+      'The stored credentials cannot be read with this BROKER_SECRET_KEY: edit the account and enter the account number and every secret field again',
+    ]);
+    expect(checkLines({ ok: false, reason: 'secrets-unreadable', code: 'secrets-unreadable', detail: '' }, ko)).toEqual([
+      '저장된 인증 정보를 이 BROKER_SECRET_KEY로 읽을 수 없습니다. 계좌를 수정해 계좌번호와 모든 비밀 항목을 다시 입력하세요',
     ]);
   });
 });

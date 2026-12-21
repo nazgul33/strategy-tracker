@@ -27,6 +27,8 @@ export function AccountDialog({ platforms, account, onClose, onSaved }: Props) {
   const shown = (key: string, secret: boolean) => (account === undefined || secret ? '' : (account.fields[key] ?? ''));
   const [values, setValues] = useState<Record<string, string>>({});
   const value = (key: string, secret: boolean) => values[key] ?? shown(key, secret);
+  // After a key change the stored secrets cannot be opened: nothing is kept, so no placeholder promises it.
+  const unreadable = account?.lastCheck?.ok === false && account.lastCheck.reason === 'secrets-unreadable';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -80,7 +82,7 @@ export function AccountDialog({ platforms, account, onClose, onSaved }: Props) {
             data-testid="account-number"
             value={accountNumber}
             onChange={(e) => setAccountNumber(e.target.value)}
-            placeholder={account === undefined ? '' : t('settings.accounts.dialog.accountNumberKeep', { last4: account.accountLast4 })}
+            placeholder={account === undefined || unreadable ? '' : t('settings.accounts.dialog.accountNumberKeep', { last4: account.accountLast4 })}
             autoComplete="off"
           />
         </Field>
@@ -92,8 +94,9 @@ export function AccountDialog({ platforms, account, onClose, onSaved }: Props) {
               value={value(f.key, f.secret)}
               onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
               maxLength={f.maxLength}
-              placeholder={f.secret && account !== undefined ? t('settings.accounts.dialog.secretKeep') : ''}
-              autoComplete="off"
+              placeholder={f.secret && account !== undefined && !unreadable ? t('settings.accounts.dialog.secretKeep') : ''}
+              autoComplete={f.secret ? 'new-password' : 'off'}
+              {...(f.secret ? { 'data-1p-ignore': true, 'data-lpignore': 'true' } : {})}
             />
           </Field>
         ))}

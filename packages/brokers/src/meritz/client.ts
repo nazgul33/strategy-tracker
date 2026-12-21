@@ -1,6 +1,6 @@
 import { BrokerError } from '../errors'
 import type { AccountSecrets, PlatformDeps } from '../types'
-import { clean, describeBody, makeMasker, maskedMessage, queryString, request, type Answer } from './http'
+import { codeOf, describeBody, makeMasker, maskedMessage, queryString, request, type Answer } from './http'
 import { MERITZ_BASE_URL, MERITZ_PACE_MS } from './info'
 import { makeTokenKeeper } from './token'
 
@@ -38,11 +38,11 @@ export function makeMeritzClient(secrets: AccountSecrets, deps: PlatformDeps, ba
     return answer
   }
 
-  const revoked = (a: Answer) => !a.ok && clean(a.body?.rsp_cd) === REVOKED
+  const revoked = (a: Answer) => !a.ok && codeOf(a.body?.rsp_cd) === REVOKED
 
   function accept(path: string, answer: Answer): MeritzBody {
     const body = answer.body as Record<string, unknown>
-    const code = clean(body.rsp_cd)
+    const code = codeOf(body.rsp_cd)
     if (!answer.ok) {
       throw new BrokerError('refused', code || `http-${answer.status}`, maskedMessage(mask, `Meritz refused GET ${path}: ${describeBody(body) || `HTTP ${answer.status}`}`))
     }

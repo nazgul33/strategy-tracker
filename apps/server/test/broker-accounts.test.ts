@@ -175,6 +175,22 @@ describe('broker accounts: test connection', () => {
     expect((await h.service.list()).accounts[0]!.lastCheck).toEqual(t.check)
   })
 
+  test('a thrown message holds a long account number only as ****<last4>', async () => {
+    const h = makeHarness({
+      platform: (): Platform => ({
+        info: MERITZ_INFO,
+        open: () => ({
+          check: async (): Promise<AccountCheck> => { throw new Error('boom 9988776655 and 9988776655 key ' + APP_KEY) },
+        }) as never,
+      }),
+    })
+    const out = await h.service.add(addBody({ accountNumber: '9988776655' }))
+    const t = await h.service.test(out.id)
+    if (t.check.ok) throw new Error('expected a failed check')
+    expect(t.check.detail).toBe('boom ****6655 and ****6655 key APPK....7890')
+    expect(JSON.stringify(h.repo.rows.get(out.id)!.lastCheck)).not.toContain('9988')
+  })
+
   test('test of an unknown id is 404', async () => {
     const h = makeHarness()
     const e = await refused(() => h.service.test(99))

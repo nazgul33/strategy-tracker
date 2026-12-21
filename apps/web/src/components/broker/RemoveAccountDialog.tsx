@@ -36,7 +36,7 @@ export function RemoveAccountDialog({ account, onClose, onRemoved }: { account: 
   };
 
   return (
-    <Modal alert title={t('settings.accounts.removeTitle', { nickname: account.nickname })} onClose={onClose}>
+    <Modal alert title={t('settings.accounts.removeTitle', { nickname: account.nickname })} onClose={onClose} dismissible={!busy}>
       <div className="space-y-3">
         {error !== null && <ErrorNote message={error} />}
         <p className="text-sm text-muted-foreground">{t('settings.accounts.removeBody')}</p>

@@ -110,6 +110,12 @@ test('a failed issue is not remembered: the next call asks again', async () => {
   expect(await keeper.token()).toBe('TOKEN-AAAAAAAA-0001')
 })
 
+test('a refused token request keeps at most 32 characters of the code', async () => {
+  const mf = meritzFetch([{ match: '/oauth2/token', status: 403, body: { rsp_cd: 'L'.repeat(90), rsp_msg: 'no' } }])
+  const err = await makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL).token().catch((e: unknown) => e)
+  expect(err).toMatchObject({ kind: 'login', code: 'L'.repeat(32) })
+})
+
 test('an answer without a token, or with a bad expires_in, is a login error', async () => {
   const cases: [unknown, string][] = [
     [{ expires_in: '604800' }, 'bad-token-answer'],

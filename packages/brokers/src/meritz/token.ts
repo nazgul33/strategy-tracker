@@ -1,6 +1,6 @@
 import { BrokerError } from '../errors'
 import type { AccountSecrets, PlatformDeps, StoredToken } from '../types'
-import { clean, describeBody, makeMasker, maskedMessage, request } from './http'
+import { codeOf, describeBody, makeMasker, maskedMessage, request } from './http'
 
 export const TOKEN_RENEW_BEFORE_MS = 86_400_000
 
@@ -24,7 +24,7 @@ export function makeTokenKeeper(secrets: AccountSecrets, deps: PlatformDeps, bas
     })
     const body = answer.body
     if (!answer.ok) {
-      const code = clean(body?.rsp_cd) || `http-${answer.status}`
+      const code = codeOf(body?.rsp_cd) || `http-${answer.status}`
       throw new BrokerError('login', code, maskedMessage(mask, `Meritz refused the token request: ${describeBody(body) || code}`))
     }
     const token = body?.access_token

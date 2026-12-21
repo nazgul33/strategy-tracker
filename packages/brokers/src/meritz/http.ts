@@ -4,12 +4,19 @@ import type { AccountSecrets } from '../types'
 import { MERITZ_TIMEOUT_MS } from './info'
 
 const MESSAGE_MAX = 300
+const CODE_MAX = 32
 
 export interface Answer { status: number; ok: boolean; body: Record<string, unknown> | null }
 
-/** A code or text from the answer: the NUL bytes Meritz mixes into `rsp_cd` stripped, then trimmed. */
+/** A code or text from the answer: the NUL bytes Meritz mixes into `rsp_cd` stripped, then trimmed; a number is its digits. */
 export function clean(value: unknown): string {
+  if (typeof value === 'number') return String(value)
   return typeof value === 'string' ? value.replaceAll('\u0000', '').trim() : ''
+}
+
+/** The `rsp_cd` of an answer as a `BrokerError` code: cleaned and cut to 32 characters. */
+export function codeOf(value: unknown): string {
+  return clean(value).slice(0, CODE_MAX)
 }
 
 /** `encodeURIComponent` on each key and value: a space is `%20`, which `URLSearchParams` would write as `+`. */

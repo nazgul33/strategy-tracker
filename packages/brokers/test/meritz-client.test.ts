@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 import { makeMeritzClient } from '../src/meritz/client'
-import { makeMasker } from '../src/meritz/http'
+import { clean, makeMasker } from '../src/meritz/http'
 import { ACCOUNT, fakeDeps, fixture, meritzFetch, type MeritzRoute } from './meritz-fetch'
 
 const TOKEN: MeritzRoute = { match: '/oauth2/token', body: fixture('token') }
@@ -91,6 +91,18 @@ test('NUL bytes in the rsp_cd of an error are stripped from its code', async () 
   const mf = meritzFetch([TOKEN, { match: '/ping', status: 500, body: { rsp_cd: ' IGW\u000050024 ' } }])
   const err = await rejection(makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).get('/ping', {}))
   expect(err).toMatchObject({ kind: 'refused', code: 'IGW50024' })
+})
+
+test('a number is a code too, and a long code is cut to 32 characters', async () => {
+  expect(clean(5762)).toBe('5762')
+  expect(clean(null)).toBe('')
+  expect(clean({})).toBe('')
+  const long = 'E'.repeat(80)
+  const mf = meritzFetch([TOKEN, { match: '/ping', status: 500, body: { rsp_cd: long, rsp_msg: 'no' } }])
+  const err = await rejection(makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).get('/ping', {}))
+  expect(err).toMatchObject({ kind: 'refused', code: 'E'.repeat(32) })
+  const num = meritzFetch([TOKEN, { match: '/ping', status: 500, body: { rsp_cd: 50024 } }])
+  expect(await rejection(makeMeritzClient(ACCOUNT, fakeDeps({ fetch: num.fetch })).get('/ping', {}))).toMatchObject({ kind: 'refused', code: '50024' })
 })
 
 test('error details and log lines are masked', async () => {
