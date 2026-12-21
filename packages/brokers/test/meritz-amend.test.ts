@@ -1,0 +1,69 @@
+import { expect, test } from 'bun:test'
+import { foldAmendments } from '../src/meritz/amend'
+import type { OrderState } from '../src/types'
+
+const order = (orderNo: string, over: Partial<OrderState> = {}): OrderState => ({
+  ref: { orderNo, orderDate: '2026-12-21' }, originalOrderNo: null, ticker: 'AAPL', orderExchange: '0537', side: 'buy',
+  type: 'limit', kind: 'new', shares: 10, filledShares: 0, cancelledShares: 0, price: 1_000_000n, avgFillPrice: null,
+  filledAmount: 0n, fee: null, feeParts: null, status: 'open', refusal: null, placedAt: '2026-12-21 09:30:00',
+  placedAtMs: Date.parse('2026-12-21T00:30:00Z'), fraction: false, ...over,
+})
+
+test('a confirmed cancel row cancels its order and keeps its filled shares', () => {
+  const a = order('1', { filledShares: 4, status: 'partly' })
+  const cancel = order('2', { kind: 'cancel', originalOrderNo: '1', cancelledShares: 6, status: 'cancelled' })
+  const out = foldAmendments([a, cancel], 'today')
+  expect(out).toHaveLength(1)
+  expect(out[0]).toMatchObject({ ref: { orderNo: '1' }, status: 'cancelled', filledShares: 4, cancelledShares: 6 })
+})
+
+test('a cancel of a modified order reaches the first order through the modify chain', () => {
+  const a = order('1')
+  const b = order('2', { kind: 'modify', originalOrderNo: '1' })
+  const c = order('3', { kind: 'cancel', originalOrderNo: '2', cancelledShares: 10, status: 'cancelled' })
+  const out = foldAmendments([a, b, c], 'today')
+  expect(out.map((o) => [o.ref.orderNo, o.status])).toEqual([['1', 'cancelled'], ['2', 'cancelled']])
+})
+
+test('a confirmed modify row is its own order and ends its target', () => {
+  const a = order('1')
+  const b = order('2', { kind: 'modify', originalOrderNo: '1', price: 1_010_000n })
+  const out = foldAmendments([a, b], 'today')
+  expect(out).toHaveLength(2)
+  expect(out[0]).toMatchObject({ ref: { orderNo: '1' }, status: 'cancelled' })
+  expect(out[1]).toMatchObject({ ref: { orderNo: '2' }, kind: 'modify', originalOrderNo: '1', status: 'open' })
+})
+
+test('an unconfirmed cancel changes nothing', () => {
+  const rows = [order('1'), order('2', { kind: 'cancel', originalOrderNo: '1', cancelledShares: 0 })]
+  expect(foldAmendments(rows, 'today')).toEqual(rows)
+})
+
+test('a refused modify changes nothing', () => {
+  const rows = [order('1'), order('2', { kind: 'modify', originalOrderNo: '1', status: 'refused' })]
+  expect(foldAmendments(rows, 'today')).toEqual(rows)
+})
+
+test('in the history a cancel row in state 0 cancels the rest of its target', () => {
+  const a = order('1', { filledShares: 4, status: 'partly' })
+  const cancel = order('2', { kind: 'cancel', originalOrderNo: '1', shares: 10, status: 'open' })
+  const out = foldAmendments([a, cancel], 'history')
+  expect(out).toHaveLength(1)
+  expect(out[0]).toMatchObject({ status: 'cancelled', filledShares: 4, cancelledShares: 6 })
+})
+
+test('in the history a refused or cancelled cancel row changes nothing, and today a cancel row of state 0 is not enough', () => {
+  const a = order('1')
+  const refused = order('2', { kind: 'cancel', originalOrderNo: '1', status: 'refused' })
+  expect(foldAmendments([a, refused], 'history')).toEqual([a, refused])
+  const open = order('2', { kind: 'cancel', originalOrderNo: '1', status: 'open' })
+  expect(foldAmendments([a, open], 'today')).toEqual([a, open])
+})
+
+test('a cancel row with no target in the rows is dropped, and the rows do not mutate', () => {
+  const a = order('1')
+  const stray = order('9', { kind: 'cancel', originalOrderNo: '8', cancelledShares: 3, status: 'cancelled' })
+  const before = JSON.stringify([a, stray], (_k, v) => (typeof v === 'bigint' ? String(v) : v))
+  expect(foldAmendments([a, stray], 'today')).toEqual([a])
+  expect(JSON.stringify([a, stray], (_k, v) => (typeof v === 'bigint' ? String(v) : v))).toBe(before)
+})

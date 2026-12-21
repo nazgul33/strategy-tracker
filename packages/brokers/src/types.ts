@@ -26,6 +26,8 @@ export interface PlatformDeps {
   sleep: (ms: number) => Promise<void>
   tokenStore: TokenStore
   log: (line: string) => void
+  /** Absent: no live stream. */
+  WebSocket?: WebSocketCtor
 }
 
 export type CheckFailure = 'login' | 'unreachable' | 'refused' | 'unexpected'
@@ -41,10 +43,20 @@ export interface OrderState {
   ref: OrderRef; originalOrderNo: string | null; ticker: string; orderExchange: string; side: Side
   type: OrderType | 'other'; kind: 'new' | 'modify' | 'cancel'
   shares: number; filledShares: number; cancelledShares: number
-  price: bigint | null; avgFillPrice: bigint | null; filledAmount: bigint; fee: bigint
-  status: OrderStatus; refusal: string | null; placedAt: string; fraction: boolean
+  price: bigint | null; avgFillPrice: bigint | null; filledAmount: bigint
+  /** Commission plus local costs, myriadths; null when the read has neither (every history row). */
+  fee: bigint | null
+  /** The two parts of `fee`, for the check script. */
+  feeParts: { commission: bigint | null; local: bigint | null } | null
+  status: OrderStatus; refusal: string | null
+  /** The platform's text, and the same instant as epoch ms (null when the text does not parse). */
+  placedAt: string; placedAtMs: number | null
+  fraction: boolean
 }
-export interface Execution { execNo: string; orderNo: string; shares: number; price: bigint; amount: bigint; filledAt: string; fraction: boolean }
+export interface Execution {
+  execNo: string; orderNo: string; shares: number; price: bigint; amount: bigint
+  filledAt: string; filledAtMs: number | null; fraction: boolean
+}
 export interface ReservationRef { reservationNo: string; date: ISODate }
 export interface ReservationState {
   ref: ReservationRef; ticker: string; orderExchange: string; side: Side; type: OrderType | 'other'
@@ -54,14 +66,48 @@ export interface ReservationState {
   cancelled: boolean; cancellable: boolean; fraction: boolean
 }
 
+/** One order event from a live stream. */
+export interface OrderNotice {
+  orderNo: string; originalOrderNo: string | null; orderDate: ISODate | null
+  kind: 'new' | 'modify' | 'cancel'; ticker: string; side: Side | null
+  shares: number; price: bigint | null
+  /** This event only. */
+  filledShares: number; fillPrice: bigint | null
+  refused: boolean
+  /** Never logged. */
+  account: { acno: string; asno: string }
+}
+export interface NoticeHandlers {
+  notice(n: OrderNotice): void
+  state(s: 'up' | 'down'): void
+  trouble(t: { code: string; detail: string }): void
+}
+export interface NoticeStream { close(): Promise<void> }
+export interface WebSocketLike {
+  readonly readyState: number
+  send(data: string): void
+  close(code?: number, reason?: string): void
+  onopen: ((ev: unknown) => void) | null
+  onmessage: ((ev: { data: unknown }) => void) | null
+  onclose: ((ev: { code: number; reason: string }) => void) | null
+  onerror: ((ev: unknown) => void) | null
+}
+export type WebSocketCtor = new (url: string) => WebSocketLike
+
 export interface PlatformSession {
   check(): Promise<AccountCheck>
   cash(): Promise<{ usdOrderable: bigint }>
   holdings(): Promise<Holding[]>
   resolve(ticker: string): Promise<SymbolRef | null>
   todayOrders(): Promise<OrderState[]>
+  /** Meritz order dates, both ends included. */
+  ordersBetween(from: ISODate, to: ISODate): Promise<OrderState[]>
   executions(ref: OrderRef): Promise<Execution[]>
   reservations(from: ISODate, to: ISODate): Promise<ReservationState[]>
+  /** Absent: the platform or the deps give no stream. */
+  notices?(h: NoticeHandlers): NoticeStream
+  /** Closes any stream; idempotent. */
+  close(): Promise<void>
 }
 
 export interface Platform { info: PlatformInfo; open?: (account: AccountSecrets, deps: PlatformDeps) => PlatformSession }

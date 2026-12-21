@@ -12,10 +12,17 @@ test('decimal text and numbers become myriadths, rounded half away from zero', (
 })
 
 test('a malformed number is a parse error', () => {
-  for (const bad of ['', '1,234.00', 'abc', '1e3', '.5', '5.', Number.NaN, Number.POSITIVE_INFINITY, 1e21])
+  for (const bad of ['', '1,234.00', 'abc', '1e3', '.', '5.', '-.', Number.NaN, Number.POSITIVE_INFINITY, 1e21])
     expect(() => toMyriadths(bad)).toThrow(expect.objectContaining({ kind: 'parse', code: 'bad-number' }))
   expect(toMyriadthsOrNull('')).toBeNull()
   expect(toMyriadthsOrNull(undefined)).toBeNull()
+})
+
+test('toMyriadths reads a leading dot', () => {
+  expect(toMyriadths('.688')).toBe(6_880n)
+  expect(toMyriadths('-.5')).toBe(-5_000n)
+  expect(() => toMyriadths('.')).toThrow(expect.objectContaining({ kind: 'parse', code: 'bad-number' }))
+  expect(() => toMyriadths('')).toThrow(expect.objectContaining({ kind: 'parse', code: 'bad-number' }))
 })
 
 test('shares keep the whole part and flag a fraction', () => {

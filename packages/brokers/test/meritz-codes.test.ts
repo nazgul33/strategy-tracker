@@ -54,6 +54,13 @@ test('orderStatusOf: one case per rule, in order', () => {
   expect(orderStatusOf(base)).toBe('open')
 })
 
+test('orderStatusOf: a 0/0 row is open', () => {
+  expect(orderStatusOf({ stat: '0', shares: 0, filled: 0, cancelled: 0 })).toBe('open')
+  expect(orderStatusOf({ stat: '1', shares: 0, filled: 0, cancelled: 0 })).toBe('refused')
+  expect(orderStatusOf({ stat: '3', shares: 0, filled: 0, cancelled: 0 })).toBe('cancelled')
+  expect(orderStatusOf({ stat: '0', shares: 0, filled: 0, cancelled: 5 })).toBe('cancelled')
+})
+
 test('isoOf and compactOf', () => {
   expect(isoOf('20261221')).toBe('2026-12-21')
   expect(compactOf('2026-12-21')).toBe('20261221')
