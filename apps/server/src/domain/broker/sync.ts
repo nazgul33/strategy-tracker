@@ -69,8 +69,12 @@ export async function syncAccount(
   const fractions = new Map(read.orders.map((o) => [`${o.ref.orderDate}|${o.ref.orderNo}`, o.fraction]))
 
   for (const order of await repo.finalUntaken(account.id)) {
-    if (order.route === 'asked') continue
     try {
+      if (order.route === 'asked') {
+        // An ask is never sent twice; its executions are read again only while they fall short of the (possibly higher) filled shares.
+        if (fillsShortOf(order, await deps.repos.brokerFillRepo.forOrder(order.id))) await storeFills(deps, session, order, nowMs)
+        continue
+      }
       const stored = await storeFills(deps, session, order, nowMs)
       if (stored === 'short') continue
       if (stored === 'fractional') {

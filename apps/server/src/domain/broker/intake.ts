@@ -52,12 +52,14 @@ export async function takeIn(deps: IntakeDeps, order: BrokerOrderRow, runId: num
     await brokerOrderRepo.markTaken(order.id)
     return 0
   }
-  const fills = await brokerFillRepo.forOrder(order.id)
-  if (fillsShortOf(order, fills)) {
-    deps.log(`${tag}: stored fills ${fills.reduce((n, f) => n + f.shares, 0)} of ${order.filledShares} shares, left for the next sync`)
-    return 0
+  const short = (o: BrokerOrderRow, fills: readonly BrokerFillRow[]): boolean => {
+    if (!fillsShortOf(o, fills)) return false
+    deps.log(`${tag}: stored fills ${fills.reduce((n, f) => n + f.shares, 0)} of ${o.filledShares} shares, left for the next sync`)
+    return true
   }
-  if (fills.length === 0) {
+  const early = await brokerFillRepo.forOrder(order.id)
+  if (short(order, early)) return 0
+  if (early.length === 0) {
     await brokerOrderRepo.markTaken(order.id)
     return 0
   }
@@ -67,6 +69,9 @@ export async function takeIn(deps: IntakeDeps, order: BrokerOrderRow, runId: num
   return withRunLock(runId, async () => {
     const fresh = await brokerOrderRepo.get(order.id)
     if (fresh === null || fresh.takenAt !== null) return 0
+    // The count may have risen, with more executions stored, since the snapshot: the fills are read again under the lock and checked against the fresh row.
+    const fills = await brokerFillRepo.forOrder(order.id)
+    if (short(fresh, fills)) return 0
     const groups = groupFills(fresh, fills)
     if (!feeKnown(fresh)) deps.log(`${tag}: fee not known, the rows carry the run's cost rate`)
     const { pendingRepo, vrPendingRepo, ibPendingRepo } = deps.repos
