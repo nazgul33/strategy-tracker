@@ -25,7 +25,8 @@ export function RunHeader({
   /** The run is being read again before the Add fill dialog opens. */
   addingFill?: boolean;
   onAddFill: () => void;
-  onUpload: () => void;
+  /** Absent on an account run: its fills come from its broker account, and the server refuses a screenshot. */
+  onUpload?: () => void;
   /** A closed run is a record: the server refuses a manual fill and a pinned screenshot, so Add fill and Upload screenshot are not offered. */
   runClosed?: boolean;
 }) {
@@ -67,7 +68,7 @@ export function RunHeader({
             {t('tabManual')}
           </Button>
         )}
-        {!runClosed && (
+        {!runClosed && onUpload !== undefined && (
           <Button data-testid="uploadScreenshot" variant="secondary" onClick={onUpload}>
             {t('upload.title')}
           </Button>

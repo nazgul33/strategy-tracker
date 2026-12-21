@@ -97,6 +97,7 @@ export function orderStatusTone(status: string): BadgeTone {
   return 'warning';
 }
 
+/** A typed fill is a warning and a seed is information; a screenshot's fill and a broker account's (`capture`, `broker`) were read by a machine. */
 export function fillSourceTone(source: string): BadgeTone {
   if (source === 'manual') return 'warning';
   if (source === 'seed') return 'info';

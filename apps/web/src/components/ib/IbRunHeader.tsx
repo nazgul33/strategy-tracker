@@ -22,7 +22,8 @@ export function IbRunHeader({
   busyStatus: RunStatus | null;
   onAskClose: () => void;
   onPressStatus: (action: 'pause' | 'resume') => void;
-  onUpload: () => void;
+  /** Absent on an account run: its fills come from its broker account, and the server refuses a screenshot. */
+  onUpload?: () => void;
   onSettings: () => void;
 }) {
   const t = useT();
@@ -58,9 +59,11 @@ export function IbRunHeader({
             </Button>
           ),
         )}
-        <Button data-testid="uploadScreenshot" variant="secondary" onClick={() => onUpload()}>
-          {t('upload.title')}
-        </Button>
+        {onUpload !== undefined && (
+          <Button data-testid="uploadScreenshot" variant="secondary" onClick={() => onUpload()}>
+            {t('upload.title')}
+          </Button>
+        )}
         {run.status !== 'closed' && <Button onClick={() => onSettings()}>{t('ib.settings')}</Button>}
       </div>
     </div>

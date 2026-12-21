@@ -5,6 +5,8 @@ import { useState } from 'react';
 
 import { api } from '../api';
 import type { RunStatus } from '../api';
+import { BrokerPanel } from '../components/broker/BrokerPanel';
+import { useRunBroker } from '../components/broker/useRunBroker';
 import { BucketBoard } from '../components/BucketBoard';
 import { useAsync, useMounted, useRefreshOnFocus } from '../components/hooks';
 import { PriceChart } from '../components/PriceChart';
@@ -37,6 +39,8 @@ export function RunDetailPage({
   const { data, error, loading, reload } = useAsync(() => api.getRun(id), [id]);
   // A pool, gap or fill changed in another tab shows when this one is looked at again.
   useRefreshOnFocus(() => void reload());
+  // An account run (its fills come from a broker account) has the Broker card and no screenshot upload.
+  const { broker, reload: reloadBroker } = useRunBroker(id);
 
   const [tab, setTab] = useState<RunTab>(initialTab ?? 'orders');
   // Only the deep-linked visit highlights; the first tab switch drops it for good.
@@ -114,13 +118,18 @@ export function RunDetailPage({
         onSetStatus={(status) => void setStatus(status)}
         addingFill={addFill.opening}
         onAddFill={() => void addFill.openFill()}
-        onUpload={() => setUploadOpen(true)}
+        onUpload={broker === null ? () => setUploadOpen(true) : undefined}
         runClosed={runClosed}
       />
 
       {actionError !== null && <ErrorNote message={actionError} />}
 
       <SplitHoldBanner key={panelKey} runId={id} closed={runClosed} onChanged={() => { setPanelKey((k) => k + 1); setPendingKey((k) => k + 1); return reload(); }} />
+
+      {broker !== null && (
+        // An answered ask leaves its fills in Pending: the open tab reads its view again, in place.
+        <BrokerPanel runId={id} broker={broker} onChanged={() => { setPendingKey((k) => k + 1); return Promise.all([reload(), reloadBroker()]); }} />
+      )}
 
       <RunStats run={run} />
 
