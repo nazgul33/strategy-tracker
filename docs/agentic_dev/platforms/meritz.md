@@ -1,0 +1,94 @@
+# Platforms: The Meritz client
+Scope: how the Meritz client in `@st/brokers` gets and keeps an access token, builds a request, paces itself, turns a failure into a `BrokerError`, follows paged answers and keeps secrets out of every message and log line; and the reads built on it (cash, holdings, today's orders, executions, reservations), the code maps, ticker resolution, the account check and `meritzPlatform`.
+Read with: [README.md](README.md), [interface-and-registry.md](interface-and-registry.md) (the types, `BrokerError` and `maskSecrets` this client uses).
+Main code: `packages/brokers/src/meritz/token.ts`, `packages/brokers/src/meritz/client.ts`, `packages/brokers/src/meritz/http.ts`, `packages/brokers/src/meritz/codes.ts`, `packages/brokers/src/meritz/reads.ts`, `packages/brokers/src/meritz/prices.ts`, `packages/brokers/src/meritz/session.ts`
+
+The client is built from one account's secrets, the injected `PlatformDeps` and a base URL (`MERITZ_BASE_URL` by default). It reads time only through `deps.now()`, waits only through `deps.sleep()`, calls only `deps.fetch` (never `globalThis.fetch`) and never calls Meritz's token revoke. Nothing in it places, cancels or reserves an order.
+
+## The token is reused until a day is left
+`token()` returns the token held in memory, then the one in the account's token store, while more than 24 hours (`TOKEN_RENEW_BEFORE_MS`) of its life is left. Otherwise it sends `POST <base>/oauth2/token` with the headers `content-type: application/x-www-form-urlencoded` and `mac_address`, and the body `grant_type=client_credentials&client_id=<appKey>&client_secret=<appSecret>&scope=login`, each value through `encodeURIComponent`. The expiry is `now() + expires_in * 1000` (`expires_in` is a number or a numeric string); the token goes to `tokenStore.put`. Calls that arrive while a request is running share it, so one burst makes one request. `renew()` forgets the token in memory and in the store and issues a new one, also shared. The log lines are `token reused` and `token issued`; the token is never logged. A non-2xx answer, an answer without `access_token` or with an `expires_in` that is not a positive number is `login`, with the answer's `rsp_cd`, `http-<status>` or `bad-token-answer` as the code; a thrown fetch is `unreachable`.
+- Code: `packages/brokers/src/meritz/token.ts` (`makeTokenKeeper`, `TokenKeeper`, `TOKEN_RENEW_BEFORE_MS`)
+- Tests: `packages/brokers/test/meritz-token.test.ts`
+
+## A request is a GET with two headers and a time limit
+`get(path, query)` sends `GET <base><path>?<query>` with `authorization: Bearer <token>` and `mac_address`. The query is built with `encodeURIComponent` on each key and value (a space is `%20`, never `+`). Each request, the token request too, carries `AbortSignal.timeout(MERITZ_TIMEOUT_MS)`. A 2xx JSON answer is a success whatever its `rsp_cd`, because Meritz sometimes puts NUL bytes in a good answer's `rsp_cd`; the returned body has the NULs stripped and the code trimmed.
+- Code: `packages/brokers/src/meritz/client.ts` (`makeMeritzClient`, `MeritzClient`, `MeritzBody`), `packages/brokers/src/meritz/http.ts` (`request`, `queryString`, `clean`)
+- Tests: `packages/brokers/test/meritz-client.test.ts`
+
+## Requests keep a pace of 120 ms
+Before each request, the token request included, the client sleeps what is left of `MERITZ_PACE_MS` since the previous one, when that is positive; the first request of a client never waits. The slot is taken before the sleep, so two callers cannot send inside one pace.
+- Code: `packages/brokers/src/meritz/client.ts` (`makeMeritzClient`)
+- Tests: `packages/brokers/test/meritz-client.test.ts`
+
+## A failure is a BrokerError
+A thrown fetch is `unreachable`, code `timeout` for a `TimeoutError` and `network` otherwise. A body that is not a JSON object is `unreachable` with `http-<status>`. A non-2xx JSON answer is `refused`, with its `rsp_cd` as the code (NULs stripped, trimmed, a number read as its digits, cut at 32 characters; the same for a refused token request), or `http-<status>` when it has none. The one exception is `EGW00121` (the token is not valid): the client renews the token and retries the read once; a second `EGW00121` is `login` with that code, after exactly two token requests and two reads.
+- Code: `packages/brokers/src/meritz/client.ts` (`makeMeritzClient`), `packages/brokers/src/meritz/http.ts` (`request`, `clean`, `codeOf`)
+- Tests: `packages/brokers/test/meritz-client.test.ts`, `packages/brokers/test/meritz-token.test.ts`
+
+## Pages are followed by their exact key
+`pages(path, query)` calls `get` and stops on `rsp_cd` `5766`, `5820` or `5822`. There is more when `rsp_cd` is `5762` (as text or as a number) or `tr_cont` is `1`; the next request adds `tr_cont=1&tr_cont_key=<the key>` to the query, with the key exactly as sent, trailing spaces kept (a changed key makes Meritz send the first page again without an error). A signal of more without a key (missing or only spaces) ends the read and logs `paging stopped: more signalled without a key`. The 51st page is `parse` `paging-cap` and a key seen before is `parse` `paging-repeat`. Each page logs `GET <path> page <n> rsp_cd <code>` and ` rows <count>` when `data` is an array.
+- Code: `packages/brokers/src/meritz/client.ts` (`makeMeritzClient`)
+- Tests: `packages/brokers/test/meritz-paging.test.ts`
+
+## Secrets never leave unmasked
+Every error message and every log line is masked: the app key, the app secret and the token held now go through `maskSecrets`, and the account number is replaced whole by `****` and its last 4 digits (the form Settings shows; `****` alone when it has 4 characters or fewer), so no text holds more of it. A message is cut to 300 characters after the masking. `client.log` is `deps.log` behind that masking, and later reads log through it. The answer's `rsp_msg` and `rsp_sub_msg` are part of a message, so they are masked too.
+- Code: `packages/brokers/src/meritz/http.ts` (`makeMasker`, `maskedMessage`, `describeBody`), `packages/brokers/src/meritz/client.ts` (`MeritzClient`)
+- Tests: `packages/brokers/test/meritz-client.test.ts`
+
+## The code maps turn Meritz's codes into the app's words
+`orderTypeOf` reads `aspr_type_code` (1 market, 2 limit, 4 LOO, 5 LOC, 6 MOO, 7 MOC) and `reservationTypeOf` reads `rsev_aspr_tpcd` (1 limit, 2 market, the rest as for orders); any other code is `other`. `sideOf` reads `seln_byov_clcd` (1 sell, 2 buy; else `parse` `bad-side`). `orderKindOf` reads `oder_rctf_cncl_cls_code` (0 new, 1 modify, 2 cancel; else `parse` `bad-kind`). `reservationKindOf` reads `oder_rsev_cls_code` (1 normal, 2 period-remaining, 3 period, 4 day) and `submitAtOf` reads `oder_rsev_hour_clcd` (0 open, 1 close-10, 2 close-30, 3 open+30); others are `other`. `orderStatusOf` takes the first rule that holds: stat 1, 2 or 4 is `refused`; stat 3 is `cancelled` (even with fills); confirmed cancelled shares above 0 are `cancelled`; filled equal to ordered is `filled`; filled above 0 is `partly`; otherwise `open`. `isoOf` turns `YYYYMMDD` into an `ISODate` (`parse` `bad-date` unless it is a real date) and `compactOf` goes back.
+- Code: `packages/brokers/src/meritz/codes.ts` (`orderTypeOf`, `reservationTypeOf`, `sideOf`, `orderKindOf`, `reservationKindOf`, `submitAtOf`, `orderStatusOf`, `isoOf`, `compactOf`)
+- Tests: `packages/brokers/test/meritz-codes.test.ts`
+
+## Cash and holdings
+`readCash` sends `GET /trading/v1/overseas/orders/estimate` with `intg_marg_iqry_yn=N` and takes `oder_crnc_oder_able_camt` of the row whose `crcd` is `USD`, in myriadths; with no USD row it answers `0n` and logs `cash: no USD row`. `readHoldings` pages `GET /accounts/v1/me/overseas/holdings` and groups the rows by ticker (`ovrs_stck_symb_iscd`) and `rmnd_clcd` (1 normal, 2 fractional, 3 loan; a row with another code is skipped and logged). `shares` and `sellable` are the sums of the whole parts of `rmnd_dqty` and `seln_able_dqty`, `fraction` is true when any quantity had a remainder, and `orderExchange` is `ovrs_exch_vndr_idno`. So a fractional row of 0.25 share is its own holding with `shares: 0` and `fraction: true`, and a loan row stays apart from the normal one.
+- Code: `packages/brokers/src/meritz/reads.ts` (`readCash`, `readHoldings`)
+- Tests: `packages/brokers/test/meritz-reads.test.ts`
+
+## Today's orders and executions
+`readTodayOrders` pages `GET /trading/v1/overseas/orders/today`. `ref` is `oder_no` as text and `isoOf(oder_date)`; `originalOrderNo` is null when `orgl_oder_no` is 0, empty or absent. `price` is null for market, MOO and MOC, otherwise `ovrs_stck_oder_prc`; `avgFillPrice` is `cntg_crnc_prc` when `cntg_qty` is above 0, else null; `filledAmount` is `cntg_camt` and `fee` is `oder_cfee` (0 when empty); `refusal` is `ovrs_stck_rfus_reas` or null; `placedAt` is `oder_exec_ymdh` as given. The shares are the whole parts of `odqt`, `cntg_qty` and `cncl_cnfr_qty`, with `fraction` true when any had a remainder; the status reads them with their fractions, so 10.55 ordered and 10 filled is `partly`. `readExecutions` pages `GET /trading/v1/overseas/orders/detail` with `oder_sta_date` (compact) and `oder_no`, keeps the rows whose `cntg_no` is above 0 and maps `cntg_no`, `cntg_dqty`, `cntg_crnc_prc`, `cntg_camt` and `cntg_ymdh` (as given); each execution is for one fill, not a running total.
+- Code: `packages/brokers/src/meritz/reads.ts` (`readTodayOrders`, `readExecutions`)
+- Tests: `packages/brokers/test/meritz-reads.test.ts`
+
+## Reservations
+`readReservations(from, to)` pages `GET /trading/v1/overseas/reserved-orders` with `iqry_sta_date` and `iqry_fin_date` (compact), `seln_byov_clcd=0` (both sides), `iqry_cls_code=1` (by order day), `iqry_idnt_clcd=0` (cancelled ones too) and `oder_rsev_cls_code=0` (every kind). `ref` is `rsev_acpt_srno` and `isoOf(rsev_acpt_date)`; `price` is null for the market types; `shares` is `odqt`, `filledShares` is `acml_cntg_qty`; `firstDay` and `lastDay` are `oder_sta_date` and `oder_fin_date`; `cancelled` is `rsev_cncl_yn` `Y` and `cancellable` is `cncl_able_yn` `Y`.
+- Code: `packages/brokers/src/meritz/reads.ts` (`readReservations`)
+- Tests: `packages/brokers/test/meritz-reads.test.ts`
+
+## A ticker is resolved across the US exchanges
+`probePrice` sends `GET /market/v1/overseas/prices` (`mrkt_div_code=OV`, `mrkt_cls_code`, `iscd`, `dely_rltm_cls_code` 1 for delayed and 0 for real-time) and is true when `data.iscd` is a non-empty text; an empty `iscd` or a `refused` answer is false, and any other failure is thrown. `resolveSymbol` upper-cases and trims the ticker and probes `OQ`, `NY` and `AX` (`US_EXCHANGES`, with the order-side codes 0537, 0321 and 0066), always delayed, and answers the first hit as `{ ticker, orderExchange, priceExchange }`, or null; an empty ticker is null with no request.
+- Code: `packages/brokers/src/meritz/prices.ts` (`US_EXCHANGES`, `probePrice`, `resolveSymbol`)
+- Tests: `packages/brokers/test/meritz-check.test.ts`
+
+## The check reads cash, holdings and the live prices
+`check()` (the session's, from `openMeritz`) runs `readCash`, `readHoldings` and `livePricesKind` in that order; the first read fetches the token, so a refused login surfaces before any read is sent. `livePricesKind` probes AAPL on `OQ` with real-time quotes (`realtime`), then delayed ones (`delayed`), else `unknown`. The answer is `ok` with `accountNumber: 'unchecked'`, the orderable USD, the count of distinct tickers held with shares or a fraction, and the prices kind. A `BrokerError` becomes `ok: false` with its kind as the reason (`login`, `unreachable`, `refused`; `parse` is `unexpected`), its code and its message masked and cut to 300 characters; any other throw is `unexpected` with code `error`. `openMeritz` builds one client for each session; `meritzPlatform` (`MERITZ_INFO` and `openMeritz`) is in the default registry.
+- Code: `packages/brokers/src/meritz/session.ts` (`openMeritz`, `meritzPlatform`), `packages/brokers/src/meritz/prices.ts` (`livePricesKind`)
+- Tests: `packages/brokers/test/meritz-check.test.ts`
+
+## The check script
+`scripts/broker-check.ts "<nickname>" [--ticker T]` is run only by the owner against his own account, never in tests. It needs `DATABASE_URL` and a valid `BROKER_SECRET_KEY` (otherwise it prints the reason and exits 2; so does an unknown nickname), runs no migration, opens the account's session through `makeBrokerSessions` with the global `fetch`, `Date.now` and `Bun.sleep` and a log to stderr, reuses the stored token (a renewed one is written back through the token store), and prints `reportJson` to stdout; the exit code is 0, or 1 when the check failed. `runBrokerCheck` calls `check()` and stops there when it fails; otherwise it reads `holdings()`, `todayOrders()`, `reservations(today - 7 days, today + 30 days)`, `resolve(ticker)` (default `AAPL`) and `executions(ref)` for each order with `filledShares > 0`. It places, cancels and reserves nothing and never revokes the token. The module reads no environment at import.
+- Code: `scripts/broker-check.ts` (`parseCheckArgs`, `runBrokerCheck`, `reportJson`, `CheckReport`)
+- Tests: `scripts/broker-check.test.ts`
+
+## To confirm with the check script
+- `mac_address`: what it must hold.
+- Whether asking for a token again returns the same token.
+- Which orderable USD figure is right (`intg_marg_iqry_yn` `N` or `Y`), and whether it already holds back open orders.
+- Whether `ovs_orders_today` pages.
+- How a reservation's daily order shows in `todayOrders` (the owner places one reservation by hand; the script lists both).
+- Which `iqry_cls_code` lists the reservations the owner expects.
+- The zone of `oder_exec_ymdh` and `cntg_ymdh`.
+- Whether `resolve` works with `dely_rltm_cls_code=1` on an account with real-time prices.
+- Meritz's US order window at 04:30 and 07:30 New York, and its close-order cutoff (read from the app, not the script).
+
+## Known limits
+- The account number is `unchecked` until PR 3: no read returns it, so `check` cannot say `match` or `mismatch` ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
+- No 03:30 token renewal yet: the token is renewed when a read finds it within a day of its end or revoked ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
+- Time strings (`placedAt`, `filledAt`) are Meritz's text as given, not parsed ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
+- A refused exchange probe is always a miss, so a rate limit or a passing gateway code can make `resolve` answer null or the live price kind `unknown` for a real ticker ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
+- A reply whose `data` is not an array reads as no rows (`rowsOf`), so a changed holdings shape reads as an empty account and the check says ok ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
+
+## The tests use recorded answers
+The tests call the client through an injected fetch that answers from recorded bodies (`packages/brokers/test/fixtures/meritz/`), with a fake clock whose `sleep` moves it; none reaches Meritz. `meritzFetch` takes the first unused route that matches a path, then repeats the last match; a request with no route throws. `fakeDeps` gives the clock (`T0`), the recorded sleeps and log lines and an in-memory token store.
+- Code: `packages/brokers/test/meritz-fetch.ts` (`meritzFetch`, `fakeDeps`, `T0`, `ACCOUNT`, `fixture`)
+- Tests: `packages/brokers/test/meritz-client.test.ts`, `packages/brokers/test/meritz-token.test.ts`, `packages/brokers/test/meritz-paging.test.ts`, `packages/brokers/test/meritz-reads.test.ts`, `packages/brokers/test/meritz-check.test.ts`

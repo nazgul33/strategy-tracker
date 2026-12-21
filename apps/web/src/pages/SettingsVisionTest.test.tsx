@@ -6,6 +6,7 @@ import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
 import { elementByTestId, inputByTestId, setInputValue } from '../testing/dom';
 import { splitBoard } from '../testing/splitCalendar';
+import { accountsRoute } from '../testing/brokerAccounts';
 import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
@@ -56,6 +57,7 @@ describe('SettingsPage: Test connection', () => {
       { url: '/api/settings', json: loaded },
       { url: '/api/price-bars/status', json: { tickers: [] } },
       { url: '/api/split-calendar', json: splitBoard() },
+      accountsRoute(),
     ]);
     container = document.createElement('div');
     document.body.appendChild(container);

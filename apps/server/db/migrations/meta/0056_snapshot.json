@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "c42ab770-0333-4899-87d5-facf4cb035ee",
+  "id": "796709c4-f6de-4352-aedd-6a9aaea5fb4b",
   "prevId": "d69132e1-be24-43ae-8e31-dd27b1d72713",
   "tables": {
     "bar_coverage": {
@@ -603,16 +603,9 @@
         },
         "source": {
           "name": "source",
-          "type": "enum('capture','manual','seed','broker')",
+          "type": "enum('capture','manual','seed')",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "broker_fill_id": {
-          "name": "broker_fill_id",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "order_type": {
@@ -652,15 +645,7 @@
           "default": "(now())"
         }
       },
-      "indexes": {
-        "mr_fills_broker_fill_unique": {
-          "name": "mr_fills_broker_fill_unique",
-          "columns": [
-            "broker_fill_id"
-          ],
-          "isUnique": true
-        }
-      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "mr_fills_id": {
@@ -868,13 +853,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "broker_fill_id": {
-          "name": "broker_fill_id",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "bucket_idx": {
           "name": "bucket_idx",
           "type": "int",
@@ -941,15 +919,7 @@
           "default": "(now())"
         }
       },
-      "indexes": {
-        "mr_pending_fills_broker_fill_unique": {
-          "name": "mr_pending_fills_broker_fill_unique",
-          "columns": [
-            "broker_fill_id"
-          ],
-          "isUnique": true
-        }
-      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {
         "mr_pending_fills_id": {
@@ -960,12 +930,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraint": {
-        "mr_pending_fills_one_source": {
-          "name": "mr_pending_fills_one_source",
-          "value": "capture_id IS NULL OR broker_fill_id IS NULL"
-        }
-      }
+      "checkConstraint": {}
     },
     "mr_pool_edits": {
       "name": "mr_pool_edits",
@@ -2082,16 +2047,9 @@
         },
         "source": {
           "name": "source",
-          "type": "enum('manual','capture','broker')",
+          "type": "enum('manual','capture')",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "broker_fill_id": {
-          "name": "broker_fill_id",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "order_price": {
@@ -2138,13 +2096,6 @@
             "run_id"
           ],
           "isUnique": false
-        },
-        "vr_fills_broker_fill_unique": {
-          "name": "vr_fills_broker_fill_unique",
-          "columns": [
-            "broker_fill_id"
-          ],
-          "isUnique": true
         }
       },
       "foreignKeys": {},
@@ -2249,14 +2200,7 @@
           "name": "capture_id",
           "type": "int",
           "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "broker_fill_id": {
-          "name": "broker_fill_id",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": false,
+          "notNull": true,
           "autoincrement": false
         },
         "side": {
@@ -2396,13 +2340,6 @@
             "capture_id"
           ],
           "isUnique": false
-        },
-        "vr_pending_fills_broker_fill_unique": {
-          "name": "vr_pending_fills_broker_fill_unique",
-          "columns": [
-            "broker_fill_id"
-          ],
-          "isUnique": true
         }
       },
       "foreignKeys": {},
@@ -2415,12 +2352,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraint": {
-        "vr_pending_fills_one_source": {
-          "name": "vr_pending_fills_one_source",
-          "value": "(capture_id IS NULL) <> (broker_fill_id IS NULL)"
-        }
-      }
+      "checkConstraint": {}
     },
     "vr_runs": {
       "name": "vr_runs",
@@ -2911,16 +2843,9 @@
         },
         "source": {
           "name": "source",
-          "type": "enum('manual','capture','assumed','broker')",
+          "type": "enum('manual','capture','assumed')",
           "primaryKey": false,
           "notNull": true,
-          "autoincrement": false
-        },
-        "broker_fill_id": {
-          "name": "broker_fill_id",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": false,
           "autoincrement": false
         },
         "order_kind": {
@@ -2968,13 +2893,6 @@
             "run_id"
           ],
           "isUnique": false
-        },
-        "ib_fills_broker_fill_unique": {
-          "name": "ib_fills_broker_fill_unique",
-          "columns": [
-            "broker_fill_id"
-          ],
-          "isUnique": true
         }
       },
       "foreignKeys": {},
@@ -3091,14 +3009,7 @@
           "name": "capture_id",
           "type": "int",
           "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "broker_fill_id": {
-          "name": "broker_fill_id",
-          "type": "int",
-          "primaryKey": false,
-          "notNull": false,
+          "notNull": true,
           "autoincrement": false
         },
         "side": {
@@ -3196,13 +3107,6 @@
             "capture_id"
           ],
           "isUnique": false
-        },
-        "ib_pending_fills_broker_fill_unique": {
-          "name": "ib_pending_fills_broker_fill_unique",
-          "columns": [
-            "broker_fill_id"
-          ],
-          "isUnique": true
         }
       },
       "foreignKeys": {},
@@ -3215,12 +3119,7 @@
         }
       },
       "uniqueConstraints": {},
-      "checkConstraint": {
-        "ib_pending_fills_one_source": {
-          "name": "ib_pending_fills_one_source",
-          "value": "(capture_id IS NULL) <> (broker_fill_id IS NULL)"
-        }
-      }
+      "checkConstraint": {}
     },
     "ib_reference_prices": {
       "name": "ib_reference_prices",
@@ -5153,6 +5052,171 @@
           "name": "vision_reviews_id",
           "columns": [
             "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "broker_accounts": {
+      "name": "broker_accounts",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "int",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": true
+        },
+        "nickname": {
+          "name": "nickname",
+          "type": "varchar(64)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "platform": {
+          "name": "platform",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "account_last4": {
+          "name": "account_last4",
+          "type": "char(4)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "secrets_enc": {
+          "name": "secrets_enc",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "settings_json": {
+          "name": "settings_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "token_enc": {
+          "name": "token_enc",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "token_expires_at": {
+          "name": "token_expires_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_check_json": {
+          "name": "last_check_json",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_check_at": {
+          "name": "last_check_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(now())"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(now())"
+        }
+      },
+      "indexes": {
+        "broker_accounts_nickname_unique": {
+          "name": "broker_accounts_nickname_unique",
+          "columns": [
+            "nickname"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "broker_accounts_id": {
+          "name": "broker_accounts_id",
+          "columns": [
+            "id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraint": {}
+    },
+    "broker_symbols": {
+      "name": "broker_symbols",
+      "columns": {
+        "platform": {
+          "name": "platform",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "ticker": {
+          "name": "ticker",
+          "type": "varchar(16)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "order_exchange": {
+          "name": "order_exchange",
+          "type": "varchar(8)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "price_exchange": {
+          "name": "price_exchange",
+          "type": "varchar(8)",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(now())"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {
+        "broker_symbols_platform_ticker_pk": {
+          "name": "broker_symbols_platform_ticker_pk",
+          "columns": [
+            "platform",
+            "ticker"
           ]
         }
       },

@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/extract.ts",
     "./prompt": "./src/prompt.ts",
-    "./probe": "./src/probe.ts"
+    "./probe": "./src/probe.ts",
+    "./mask-key": "./src/mask-key.ts"
   }
 }

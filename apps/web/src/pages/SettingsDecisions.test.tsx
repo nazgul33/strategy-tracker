@@ -6,6 +6,7 @@ import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
 import { setInputValue, textareaByTestId } from '../testing/dom';
 import { HELD_SINCE, notSeen, pricesChanged, splitBoard, splitEntryRow } from '../testing/splitCalendar';
+import { accountsRoute } from '../testing/brokerAccounts';
 import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
@@ -57,7 +58,7 @@ describe('SettingsPage: decisions and the split calendar', () => {
     const restart = { method: 'POST' as const, url: '/api/price-bars/QID/restart', json: { ok: true } };
     const put = { method: 'PUT' as const, url: '/api/settings', json: { ok: true } };
     const refusalAnswer = { method: 'POST' as const, url: '/api/split-calendar/refusal', json: { result: 'accepted-later' } };
-    calls = installFetchStub([refusalAnswer, decide, restart, put, { url: '/api/settings', json: SETTINGS }, board, status]);
+    calls = installFetchStub([refusalAnswer, decide, restart, put, { url: '/api/settings', json: SETTINGS }, board, status, accountsRoute()]);
     gets = [];
     const inner = globalThis.fetch;
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
@@ -92,7 +93,7 @@ describe('SettingsPage: decisions and the split calendar', () => {
 
   it('shows "Needs your decision", then "Split calendar", above the candle table', async () => {
     await render();
-    expect(titles()).toEqual(['Settings', 'Needs your decision', 'Split calendar', 'Price candles']);
+    expect(titles()).toEqual(['Settings', 'Needs your decision', 'Split calendar', 'Price candles', 'Accounts']);
     expect(container.querySelector('[data-testid="decision-not-seen-8"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="split-entry-8"]')).not.toBeNull();
   });
@@ -100,7 +101,7 @@ describe('SettingsPage: decisions and the split calendar', () => {
   it('shows no "Needs your decision" when there is none, and still the calendar', async () => {
     board.json = splitBoard({ entries: [splitEntryRow('upcoming')] });
     await render();
-    expect(titles()).toEqual(['Settings', 'Split calendar', 'Price candles']);
+    expect(titles()).toEqual(['Settings', 'Split calendar', 'Price candles', 'Accounts']);
   });
 
   it('a decision posts once and reads both the decisions and the candle table again', async () => {
@@ -286,6 +287,6 @@ describe('SettingsPage: decisions and the split calendar', () => {
 
   it('is worded in Korean', async () => {
     await render('ko');
-    expect(titles()).toEqual(['설정', '결정이 필요한 항목', '분할 일정', '가격 캔들']);
+    expect(titles()).toEqual(['설정', '결정이 필요한 항목', '분할 일정', '가격 캔들', '계좌']);
   });
 });

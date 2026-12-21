@@ -20,6 +20,9 @@
       "path": "./packages/telegram"
     },
     {
+      "path": "./packages/brokers"
+    },
+    {
       "path": "./apps/server"
     }
   ]

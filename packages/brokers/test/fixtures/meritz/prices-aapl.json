@@ -1,0 +1,18 @@
+{
+  "data": {
+    "iscd": "AAPL",
+    "prpr": "326.5700",
+    "acml_vol": 0,
+    "prdy_vrss_sign": "3",
+    "prdy_clpr": "326.5700",
+    "prdy_vol": 70011913,
+    "oprc": "326.5700",
+    "hprc": "326.5700",
+    "lprc": "326.5700",
+    "crnc_code": "USD",
+    "eng_isnm": "APPLE INC",
+    "sdpr": "326.5700"
+  },
+  "rsp_cd": "0000",
+  "rsp_msg": "done"
+}

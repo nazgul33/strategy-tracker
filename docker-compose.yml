@@ -34,6 +34,7 @@ services:
       VISION_BASE_URL: ${VISION_BASE_URL:-}
       VISION_MODEL: ${VISION_MODEL:-}
       VISION_API_KEY: ${VISION_API_KEY:-}
+      BROKER_SECRET_KEY: ${BROKER_SECRET_KEY:-}
     ports:
       # default: localhost-only; set APP_BIND_HOST=0.0.0.0 in .env to expose in production
       - "${APP_BIND_HOST:-127.0.0.1}:8080:8080"

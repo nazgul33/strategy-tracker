@@ -3,6 +3,7 @@ import { MAX_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC } from '@st/core';
 import { ApiError, api } from '../api';
 import type { SettingSource, SettingsDto, VisionTestInput } from '../api.types';
 import { splitCalendarApi } from '../api.splitcalendar';
+import { AccountsSection } from '../components/broker/AccountsSection';
 import { useAsync, useRefreshOnFocus } from '../components/hooks';
 import { VisionTest } from '../components/VisionTest';
 import { PriceBarsStatus } from '../components/PriceBarsStatus';
@@ -199,6 +200,9 @@ export function SettingsPage() {
           </>
         )}
         <PriceBarsStatus refresh={refresh} />
+      </div>
+      <div className="mt-6">
+        <AccountsSection />
       </div>
     </div>
   );

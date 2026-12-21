@@ -1,0 +1,18 @@
+{
+  "data": {
+    "iscd": "",
+    "prpr": "0",
+    "acml_vol": 0,
+    "prdy_vrss_sign": "3",
+    "prdy_clpr": "0.0000",
+    "prdy_vol": 0,
+    "oprc": "0.0000",
+    "hprc": "0.0000",
+    "lprc": "0.0000",
+    "crnc_code": "",
+    "eng_isnm": "",
+    "sdpr": "0.0000"
+  },
+  "rsp_cd": "0000",
+  "rsp_msg": "done"
+}
