@@ -75,6 +75,12 @@ export function getBrokerOrderRepos(db: DbOrTx) {
     async forRun(runId, tradeDate) {
       return rows(and(eq(o.runId, runId), or(eq(o.tradeDate, tradeDate), isNull(o.finalAt))))
     },
+    async unroutedFor(accountId, ticker, tradeDate) {
+      return rows(and(
+        eq(o.accountId, accountId), eq(o.ticker, ticker), isNull(o.runId), or(eq(o.route, 'wait'), eq(o.route, 'none')),
+        or(eq(o.tradeDate, tradeDate), isNull(o.finalAt)),
+      ))
+    },
     async asksFor(accountId, ticker) {
       return rows(and(eq(o.accountId, accountId), eq(o.ticker, ticker), eq(o.route, 'asked')))
     },

@@ -15,6 +15,8 @@ export interface BrokerOrderDto {
   status: BrokerOrderStatusDto;
   origin: 'app' | 'owner' | 'adopted';
   placedAt: string | null;
+  /** No run owns the order yet; this run is one that could. */
+  unrouted: boolean;
 }
 
 export interface BrokerReservationDto {
@@ -28,6 +30,8 @@ export interface BrokerReservationDto {
   startsOn: string | null;
   endsOn: string | null;
   status: BrokerOrderStatusDto;
+  /** No run owns the reservation yet; this run is one that could. */
+  unrouted: boolean;
 }
 
 /** A filled order of the owner's that several runs could own: `avgPrice` is the average price of its fills. */

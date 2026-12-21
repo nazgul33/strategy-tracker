@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test'
 import { fakeOwnerOrder, fakePlatform, fakeRollDay, fakeFill, makeFakeBroker } from '@st/brokers/fake'
 import type { PlatformDeps } from '@st/brokers'
-import { readAccount, readFrom, sessionDayOf } from '../src/domain/broker/account-read'
+import { readAccount, readFrom, sessionDayOf, panelDayOf } from '../src/domain/broker/account-read'
 
 function deps(): PlatformDeps {
   let token: { token: string; expiresAt: number } | null = null
@@ -46,4 +46,17 @@ test('sessionDayOf is the latest New York trading day on or before the instant',
   expect(sessionDayOf(Date.parse('2026-12-19T17:00:00Z'))).toBe('2026-12-18')
   expect(sessionDayOf(Date.parse('2026-12-20T17:00:00Z'))).toBe('2026-12-18')
   expect(sessionDayOf(Date.parse('2026-12-25T15:00:00Z'))).toBe('2026-12-24')
+})
+
+test('panelDayOf is the latest trading day whose session began at 04:00 New York', () => {
+  const day = (iso: string) => panelDayOf(Date.parse(iso))
+  expect(day('2026-12-19T17:00:00Z')).toBe('2026-12-18') // Saturday
+  expect(day('2026-12-20T14:00:00Z')).toBe('2026-12-18') // Sunday
+  expect(day('2026-12-21T08:59:00Z')).toBe('2026-12-18') // Monday 03:59
+  expect(day('2026-12-21T09:00:00Z')).toBe('2026-12-21') // Monday 04:00
+  expect(day('2026-12-21T23:30:00Z')).toBe('2026-12-21')
+  expect(day('2026-12-22T04:59:00Z')).toBe('2026-12-21') // Monday 23:59 New York
+  expect(day('2026-12-25T15:00:00Z')).toBe('2026-12-24') // Christmas, closed
+  expect(day('2026-12-24T08:59:00Z')).toBe('2026-12-23')
+  expect(day('2026-12-24T09:00:00Z')).toBe('2026-12-24')
 })

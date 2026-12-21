@@ -10,7 +10,11 @@ import type { AccountRun, BrokerOrderRow, BrokerRoute, RunBrokerRepo } from './r
 export async function candidatesFor(
   repos: { runBrokerRepo: Pick<RunBrokerRepo, 'runsOnAccount'> }, accountId: number, ticker: string, tradeDate: ISODate,
 ): Promise<AccountRun[]> {
-  const runs = await repos.runBrokerRepo.runsOnAccount(accountId)
+  return candidatesIn(await repos.runBrokerRepo.runsOnAccount(accountId), ticker, tradeDate)
+}
+
+/** `candidatesFor` over runs already read. */
+export function candidatesIn(runs: readonly AccountRun[], ticker: string, tradeDate: ISODate): AccountRun[] {
   return runs.filter((r) => r.status !== 'closed' && r.ticker === ticker && todayEt(new Date(r.createdAt)) <= tradeDate)
 }
 

@@ -119,6 +119,8 @@ export interface BrokerOrderRepo {
   get(id: number): Promise<BrokerOrderRow | null>
   /** That day's orders of the run, plus any of its orders that are not final. */
   forRun(runId: number, tradeDate: string): Promise<BrokerOrderRow[]>
+  /** The account's rows on the ticker that no run owns yet (`run_id` null, route `wait` or `none`; never `personal` or `asked`), dated that day or not final. */
+  unroutedFor(accountId: number, ticker: string, tradeDate: string): Promise<BrokerOrderRow[]>
   /** Route 'asked'. */
   asksFor(accountId: number, ticker: string): Promise<BrokerOrderRow[]>
   liveReservations(accountId: number, day: string): Promise<BrokerOrderRow[]>

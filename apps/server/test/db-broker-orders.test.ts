@@ -102,6 +102,23 @@ describeIf('db broker orders, fills and run links', () => {
     expect((await repos.brokerOrderRepo.liveReservations(a, DAY)).map((r) => r.id)).toEqual([res])
   })
 
+  test('unroutedFor lists the rows of the ticker that no run owns yet, of the day or not final', async () => {
+    const a = await account()
+    const run = await mrRun()
+    const wait = await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '1', route: 'wait' }))
+    const none = await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '2', route: 'none', status: 'filled', filledShares: 3 }))
+    await repos.brokerOrderRepo.update(none, { final: true })
+    const oldOpen = await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '3', route: 'none', tradeDate: '2026-12-10' }))
+    const oldDone = await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '4', route: 'none', tradeDate: '2026-12-10' }))
+    await repos.brokerOrderRepo.update(oldDone, { final: true })
+    const res = await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '5', kind: 'reservation', route: 'wait', startsOn: '2026-12-01', endsOn: '2026-12-31' }))
+    await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '6', route: 'personal' }))
+    await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '7', route: 'asked' }))
+    await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '8', route: 'run', runId: run }))
+    await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '9', ticker: 'TQQQ', route: 'wait' }))
+    expect((await repos.brokerOrderRepo.unroutedFor(a, 'SOXL', DAY)).map((r) => r.id)).toEqual([wait, none, oldOpen, res])
+  })
+
   test('putMany inserts each execution once and answers every row in exec order', async () => {
     const a = await account()
     const id = await repos.brokerOrderRepo.insert(order(a))

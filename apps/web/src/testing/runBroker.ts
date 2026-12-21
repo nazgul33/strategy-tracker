@@ -6,7 +6,7 @@ import type { Route } from './fetchStub';
 export function brokerOrder(over: Partial<BrokerOrderDto> = {}): BrokerOrderDto {
   return {
     id: 41, brokerOrderNo: '1741315', tradeDate: '2026-12-18', side: 'buy', type: 'loc', price: '200000', shares: 3, filledShares: 3,
-    status: 'filled', origin: 'owner', placedAt: '2026-12-18 14:40:05', ...over,
+    status: 'filled', origin: 'owner', placedAt: '2026-12-18 14:40:05', unrouted: false, ...over,
   };
 }
 
@@ -14,7 +14,7 @@ export function brokerOrder(over: Partial<BrokerOrderDto> = {}): BrokerOrderDto 
 export function brokerReservation(over: Partial<BrokerReservationDto> = {}): BrokerReservationDto {
   return {
     id: 51, brokerOrderNo: '7001', side: 'buy', type: 'loc', price: '195000', shares: 5, filledShares: 2,
-    startsOn: '2026-12-14', endsOn: '2026-12-24', status: 'open', ...over,
+    startsOn: '2026-12-14', endsOn: '2026-12-24', status: 'open', unrouted: false, ...over,
   };
 }
 

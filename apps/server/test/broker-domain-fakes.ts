@@ -61,6 +61,10 @@ export function fakeBrokerOrderRepo(clock: () => number = () => Date.now()): Bro
     },
     async get(id) { const r = byId(id); return r ? { ...r } : null },
     async forRun(runId, tradeDate) { return rows.filter((r) => r.runId === runId && (r.tradeDate === tradeDate || r.finalAt === null)).map((r) => ({ ...r })) },
+    async unroutedFor(accountId, ticker, tradeDate) {
+      return rows.filter((r) => r.accountId === accountId && r.ticker === ticker && r.runId === null && (r.route === 'wait' || r.route === 'none')
+        && (r.tradeDate === tradeDate || r.finalAt === null)).map((r) => ({ ...r }))
+    },
     async asksFor(accountId, ticker) { return rows.filter((r) => r.accountId === accountId && r.ticker === ticker && r.route === 'asked').map((r) => ({ ...r })) },
     async liveReservations(accountId, day) {
       return rows.filter((r) => r.accountId === accountId && r.kind === 'reservation' && r.finalAt === null

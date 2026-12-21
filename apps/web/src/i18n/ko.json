@@ -36,6 +36,7 @@
   "broker.panel.reservationLine": "{side} {shares}주 {type} {price} · {first} ~ {last} · 체결 {filled}주",
   "broker.panel.reservations": "예약 주문",
   "broker.panel.title": "증권사",
+  "broker.panel.unrouted": "아직 런에 배정되지 않음",
   "broker.side.buy": "매수",
   "broker.side.sell": "매도",
   "broker.status.asked": "승인 대기",

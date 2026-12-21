@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { fakeFill, fakeOwnerOrder, fakeOwnerReservation } from '@st/brokers/fake'
-import { newOrder } from './broker-domain-fakes'
+import { newOrder, T } from './broker-domain-fakes'
 import { CHAT, run, soxl, SOXL_FILL, tqqq, TQQQ_FILLS, sweepSetup } from './broker-sweep-fixture'
 
 test('an mPOP run answers { broker: null } and an unknown run null', async () => {
@@ -36,7 +36,7 @@ test('a run with a routed order lists it as a wire row', async () => {
   const { orders } = (await s.panel.panel(1))!.broker!
   expect(orders).toEqual([{
     id: 1, brokerOrderNo: '1741315', tradeDate: '2026-12-18', side: 'buy', type: 'loc', price: 200_000n, shares: 3, filledShares: 3, status: 'filled',
-    origin: 'owner', placedAt: '2026-12-18 14:40:05',
+    origin: 'owner', placedAt: '2026-12-18 14:40:05', unrouted: false,
   }])
 })
 
@@ -131,4 +131,40 @@ test('an order answered already is told its stored route to any panel run, close
   await s.panel.answer(2, 1, { route: 'run', runId: 2 })
   s.runBrokerRepo.close(1)
   expect(await s.panel.answer(1, 1, { route: 'personal' })).toEqual({ kind: 'before', route: 'run', runId: 2 })
+})
+
+test('an order and a reservation that no run owns yet are listed on every candidate run, marked unrouted', async () => {
+  const s = await sweepSetup([run(1, 'TQQQ', 'mean-reversion'), run(2, 'TQQQ', 'mean-reversion'), run(3, 'SOXL', 'value-rebalancing')])
+  fakeOwnerOrder(s.broker(), tqqq)
+  fakeOwnerOrder(s.broker(), soxl)
+  fakeOwnerReservation(s.broker(), { reservationNo: '77', date: '2026-12-18', ticker: 'TQQQ', side: 'buy', type: 'limit', price: 550_000n, shares: 2, firstDay: '2026-12-18', lastDay: '2026-12-31' })
+  await s.sweeps.sweep('close')
+  await s.brokerOrderRepo.insert(newOrder({ brokerOrderNo: '1741888', route: 'personal', status: 'open', filledShares: 0 }))
+  for (const id of [1, 2]) {
+    const { orders, reservations } = (await s.panel.panel(id))!.broker!
+    expect(orders.map((o) => [o.brokerOrderNo, o.unrouted])).toEqual([['1741400', true]])
+    expect(reservations.map((r) => [r.brokerOrderNo, r.unrouted])).toEqual([['77', true]])
+  }
+  // the SOXL run owns its order: listed, not unrouted
+  expect((await s.panel.panel(3))!.broker!.orders.map((o) => [o.brokerOrderNo, o.unrouted])).toEqual([['1741315', false]])
+  // a closed run lists none
+  s.runBrokerRepo.close(2)
+  const closed = (await s.panel.panel(2))!.broker!
+  expect(closed.orders).toEqual([])
+  expect(closed.reservations).toEqual([])
+})
+
+test('an unrouted order is listed only on the runs that are candidates by the link day, and only for the panel day or while open', async () => {
+  const s = await sweepSetup([run(1, 'TQQQ', 'mean-reversion'), run(2, 'TQQQ', 'mean-reversion'), run(3, 'TQQQ', 'mean-reversion', { createdAt: T('2026-12-19T15:00:00Z') })])
+  fakeOwnerOrder(s.broker(), tqqq)
+  await s.sweeps.sweep('close')
+  expect((await s.panel.panel(1))!.broker!.orders.map((o) => o.unrouted)).toEqual([true])
+  // run 3 was linked the day after the order's trade date: not a candidate
+  expect((await s.panel.panel(3))!.broker!.orders).toEqual([])
+  // an older day: listed while it is open, gone once it is final
+  const old = await s.brokerOrderRepo.insert(newOrder({ brokerOrderNo: '1741700', tradeDate: '2026-12-10', brokerOrderDate: '2026-12-10', route: 'none', status: 'open', filledShares: 0 }))
+  expect((await s.panel.panel(1))!.broker!.orders.map((o) => o.brokerOrderNo)).toEqual(['1741400', '1741700'])
+  expect((await s.panel.panel(3))!.broker!.orders).toEqual([])
+  await s.brokerOrderRepo.update(old, { final: true })
+  expect((await s.panel.panel(1))!.broker!.orders.map((o) => o.brokerOrderNo)).toEqual(['1741400'])
 })
