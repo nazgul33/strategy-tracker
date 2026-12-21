@@ -1,4 +1,5 @@
 import type { OrderState, ReservationState } from '@st/brokers'
+import { addDays } from '@st/calendar'
 import { todayEt } from '../ny-time'
 import type { AccountRead } from './account-read'
 import type { IntakeDeps } from './intake'
@@ -79,16 +80,28 @@ async function lateFillOf(deps: StoreDeps, known: BrokerOrderRow, o: OrderState)
   return { orderId: known.id, extra }
 }
 
+/**
+ * Meritz has no order id that is unique across days: an order is its order date and number. A new read of an order that is not stored under its own
+ * date is still one order when the account has an order of the same number, ticker, side, shares, type and price on the day before or after; that row
+ * is answered (with one log line) and updated like a known order. Anything less exact is a new order.
+ */
+async function sameOnAdjacentDate(deps: StoreDeps, accountId: number, o: OrderState, type: BrokerOrderType): Promise<BrokerOrderRow | null> {
+  const near = await deps.repos.brokerOrderRepo.byNumberOnDates(accountId, o.ref.orderNo, [addDays(o.ref.orderDate, -1), addDays(o.ref.orderDate, 1)])
+  const same = near.find((r) => r.ticker === o.ticker && r.side === o.side && r.shares === o.shares && r.type === type && r.price === o.price)
+  if (same) deps.log(`broker order ${o.ticker} ${o.ref.orderDate} #${o.ref.orderNo}: same order as the one stored under ${same.brokerOrderDate}`)
+  return same ?? null
+}
+
 async function storeOrder(deps: StoreDeps, accountId: number, o: OrderState): Promise<LateFill | null> {
   const repo = deps.repos.brokerOrderRepo
-  const known = await repo.byNumber(accountId, 'order', o.ref.orderDate, o.ref.orderNo)
+  const type = storable(o.type, o.price)
+  const known = (await repo.byNumber(accountId, 'order', o.ref.orderDate, o.ref.orderNo)) ?? (await sameOnAdjacentDate(deps, accountId, o, type))
   if (known !== null) {
     if (known.finalAt !== null) return lateFillOf(deps, known, o)
     const patch = patchOf(known, o)
     if (Object.keys(patch).length > 0) await repo.update(known.id, patch)
     return null
   }
-  const type = storable(o.type, o.price)
   const tradeDate = o.placedAtMs !== null ? todayEt(new Date(o.placedAtMs)) : o.ref.orderDate
   const tag = `broker order ${o.ticker} ${o.ref.orderDate} #${o.ref.orderNo}`
   let routed: { route: BrokerRoute; runId: number | null }

@@ -105,6 +105,8 @@ export type BrokerOrderPatch = Partial<Pick<BrokerOrderRow, 'status' | 'filledSh
 
 export interface BrokerOrderRepo {
   byNumber(accountId: number, kind: 'order' | 'reservation', date: string, no: string): Promise<BrokerOrderRow | null>
+  /** The account's orders (kind order) with this broker number on one of these order dates. */
+  byNumberOnDates(accountId: number, no: string, dates: readonly string[]): Promise<BrokerOrderRow[]>
   insert(o: NewBrokerOrder): Promise<number>
   /** `final: true` sets `final_at` once (an already final row keeps its instant). */
   update(id: number, patch: BrokerOrderPatch): Promise<void>

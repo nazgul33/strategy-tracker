@@ -16,6 +16,8 @@ Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`. Plan: `do
 - `rsev_acpt_srno` against `oder_rsev_mst_no`, and `rsev_qty` against `odqt`.
 - Modify handling (decision 10): a confirmed modify makes its target final as `cancelled` and is stored as a new order with `original_order_no`.
 - The trade date is the New York day of the placed time, so an order placed for a later session than its placed day would read as expired with no fills; confirm on the account whether Meritz accepts such orders outside reservations.
+- Meritz identifies an order by order date and number; whether a number is unique across days is undocumented. The guard treats an exact match on an adjacent date as one order.
+- Whether a Meritz fee of exactly 0 at fill time is real (a zero-commission account) or not yet computed.
 - The WebSocket session limit per app key, and whether the server sends heartbeats.
 
 ## Known limits
@@ -26,6 +28,7 @@ Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`. Plan: `do
 - A stream replaced after a dropped session (an account edit or removal) appears only at the next sweep's end.
 - A final order whose stored executions fall short of its filled shares stays untaken and retries on every sync, with one log line each, until they match.
 - A per-order failure in `syncAccount` logs the error's message, which for an error other than `BrokerError` is not masked.
+- An order routed at first sight to a run that closes before finality is skipped (logged) even if another candidate run is still open.
 - A fills-waiting line that a crash prevents is not sent again; the rows are in Pending and the panel shows them.
 - An order the app closed is not reopened when Meritz later shows fills; the owner gets a warning and books by hand. Automatic reopening of an app-expired order with nothing taken in should come before PR 4.
 - Every unfinished order expires at 20:00 New York (the owner's "slack plus warning" ruling, final review Important 1), so the fills of a partly filled at-the-close order reach Pending at the 20:10 sweep, not at 16:20; a filled order is final at once.

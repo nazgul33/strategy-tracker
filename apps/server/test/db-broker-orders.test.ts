@@ -119,6 +119,19 @@ describeIf('db broker orders, fills and run links', () => {
     expect((await repos.brokerOrderRepo.unroutedFor(a, 'SOXL', DAY)).map((r) => r.id)).toEqual([wait, none, oldOpen, res])
   })
 
+  test('byNumberOnDates finds the orders of one number on the given order dates only', async () => {
+    const a = await account()
+    const other = await account()
+    const d17 = await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '9', brokerOrderDate: '2026-12-17' }))
+    const d19 = await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '9', brokerOrderDate: '2026-12-19' }))
+    await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '9', brokerOrderDate: '2026-12-20' }))
+    await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '8', brokerOrderDate: '2026-12-19' }))
+    await repos.brokerOrderRepo.insert(order(a, { brokerOrderNo: '9', brokerOrderDate: '2026-12-19', kind: 'reservation' }))
+    await repos.brokerOrderRepo.insert(order(other, { brokerOrderNo: '9', brokerOrderDate: '2026-12-19' }))
+    expect((await repos.brokerOrderRepo.byNumberOnDates(a, '9', ['2026-12-17', '2026-12-19'])).map((r) => r.id)).toEqual([d17, d19])
+    expect(await repos.brokerOrderRepo.byNumberOnDates(a, '9', [])).toEqual([])
+  })
+
   test('putMany inserts each execution once and answers every row in exec order', async () => {
     const a = await account()
     const id = await repos.brokerOrderRepo.insert(order(a))
