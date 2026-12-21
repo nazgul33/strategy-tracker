@@ -1,5 +1,5 @@
 import { fakePlatform, makeFakeBroker, type FakeBroker } from '@st/brokers/fake'
-import type { PlatformDeps, PlatformSession } from '@st/brokers'
+import type { PlatformDeps, PlatformSession, WebSocketCtor } from '@st/brokers'
 import type { BrokerAccountRow, AccountRun } from '../src/domain/broker/repo-types'
 import type { IntakeDeps } from '../src/domain/broker/intake'
 import { makeBrokerNotices } from '../src/wire/broker/notices'
@@ -34,13 +34,15 @@ export const TQQQ_FILLS = [
 export interface Sent { chatId: string; text: string; extra?: Record<string, unknown> }
 
 /** In-memory wiring of the sweeps, notices, panel and route actions over the fake platform, one fake broker per account. */
-export async function sweepSetup(runs: (AccountRun & { accountId: number })[], opts: { accounts?: number; allowed?: string[] } = {}) {
+export async function sweepSetup(runs: (AccountRun & { accountId: number })[], opts: { accounts?: number; allowed?: string[]; webSocket?: boolean } = {}) {
   const brokers = new Map<number, FakeBroker>()
   const sessions = new Map<number, PlatformSession>()
   const accountRepo = makeBrokerRepoFake()
   const pdeps: PlatformDeps = {
     fetch: (() => { throw new Error('no network') }) as unknown as typeof fetch, now: () => 1_000, sleep: async () => {}, log: () => {},
     tokenStore: { get: async () => ({ token: 'tok-secret', expiresAt: 9e12 }), put: async () => {}, clear: async () => {} },
+    // The fake platform opens a stream whenever a constructor is given; it never calls the constructor.
+    ...(opts.webSocket ? { WebSocket: class {} as unknown as WebSocketCtor } : {}),
   }
   const opened: number[] = []
   const rows = new Map<number, BrokerAccountRow>()
@@ -93,7 +95,7 @@ export async function sweepSetup(runs: (AccountRun & { accountId: number })[], o
   const actions = makeBrokerRouteActions({ panel, allowedChatIds: allowed, send, lang: () => 'en', log: (l) => logs.push(l) })
   const calls = (name: string, id = 1) => brokers.get(id)!.calls.filter((c) => c === name || c.startsWith(name + ':')).length
   return {
-    brokers, sessions, accountRepo, runBrokerRepo, brokerOrderRepo, brokerFillRepo, pending, logs, sent, notes, notices, sweeps, panel, actions, calls, opened, rows,
+    brokers, sessions, accountRepo, runBrokerRepo, brokerOrderRepo, brokerFillRepo, pending, logs, sent, notes, notices, sweeps, panel, actions, calls, opened, rows, brokerSessions,
     broker: (id = 1) => brokers.get(id)!, at: (ms: number) => { now = ms },
   }
 }

@@ -3,10 +3,11 @@ import type { LangSource } from '@st/telegram/i18n'
 import type { IntakeDeps } from '../../domain/broker/intake'
 import { makeRunBrokerCreate, type RunBrokerCreate } from '../../domain/broker/run-broker'
 import type { BrokerAccountRepo, BrokerSymbolRepo, RunBrokerRepo } from '../../domain/broker/repo-types'
-import type { DayDeps } from '../../pipeline/day'
+import type { BrokerSweepReason, DayDeps } from '../../pipeline/day'
 import { todayEt } from '../../domain/ny-time'
 import type { EnvConfig } from '../deps'
 import { makeBrokerAccounts, type BrokerAccounts } from './accounts'
+import { makeLiveConnections } from './live'
 import { makeBrokerNotices } from './notices'
 import { makeBrokerPanel, type BrokerPanel, type PanelRepos } from './panel'
 import { makeBrokerRouteActions } from './route-actions'
@@ -44,15 +45,18 @@ export interface BrokerWiring {
   /** The Telegram `bk:` answers. */
   onBrokerAction(chatId: string, data: string): Promise<void>
   panel: BrokerPanel
-  /** Runs the start-up sweep without waiting for it; it never rejects. */
+  /** Runs the start-up sweep and opens the live connections without waiting for either; it never rejects. */
   start(): void
-  /** Waits for a sweep that is running, then closes every account session; never rejects. */
+  /** Closes the live connections, waits for a sweep that is running, then closes every account session; never rejects. */
   stop(): Promise<void>
 }
 
 /** The runs on an account that are not closed, as the removal's refusal names them. */
 export const runsUsingOf = (repo: Pick<RunBrokerRepo, 'runsOnAccount'>) => async (accountId: number): Promise<{ id: number; name: string }[]> =>
   (await repo.runsOnAccount(accountId)).filter((r) => r.status !== 'closed').map((r) => ({ id: r.runId, name: r.name }))
+
+/** The runtime's `WebSocket`, for production. Bun's constructor has the shape of `WebSocketLike`; only its handler types are stricter (`Event`, not `unknown`). */
+export const runtimeWebSocket = (): WebSocketCtor => globalThis.WebSocket as unknown as WebSocketCtor
 
 export function makeBrokerWiring(deps: BrokerWiringDeps): BrokerWiring {
   const { repos } = deps
@@ -72,24 +76,41 @@ export function makeBrokerWiring(deps: BrokerWiringDeps): BrokerWiring {
     : undefined
 
   const notices = makeBrokerNotices({ repos, allowedChatIds, send: deps.send, lang: deps.lang })
-  // The live connection comes with a later task: until then the panel shows it as off.
-  const panel = makeBrokerPanel({
-    repos, intake: { repos, log }, notices, liveState: () => 'off', today: () => todayEt(),
-  })
   const sweeps: BrokerSweeps | null = accounts.sessions
     ? makeBrokerSweeps({ repos, sessions: accounts.sessions, notices, now: deps.now ?? Date.now, log })
     : null
+  const live = accounts.sessions && sweeps
+    ? makeLiveConnections({
+      accounts: async () => (await Promise.all((await repos.runBrokerRepo.liveAccountIds()).map((id) => repos.brokerAccountRepo.get(id)))).filter((a) => a !== null),
+      sessions: accounts.sessions, refresh: (id) => sweeps.refresh(id), sleep: deps.sleep ?? Bun.sleep, log,
+    })
+    : null
+  const panel = makeBrokerPanel({
+    repos, intake: { repos, log }, notices, liveState: (id) => live?.state(id) ?? 'off', today: () => todayEt(),
+    ...(live ? { ensureLive: (id: number) => live.ensure(id) } : {}),
+  })
+  /** A sweep ends by opening the streams of the accounts that runs name and closing the others. */
+  const sweep = async (reason: BrokerSweepReason): Promise<string> => {
+    try {
+      return await sweeps!.sweep(reason)
+    } finally {
+      await live?.refreshAccounts()
+    }
+  }
 
   return {
     accounts, runCreate, panel,
-    jobs: sweeps ? { sweep: (reason) => sweeps.sweep(reason) } : undefined,
+    jobs: sweeps ? { sweep } : undefined,
     onBrokerAction: makeBrokerRouteActions({ panel, allowedChatIds, send: deps.send, lang: deps.lang, log }).onBrokerAction,
     start() {
       if (!sweeps) return
-      void sweeps.sweep('startup').then((summary) => log(`start-up sweep: ${summary}`), (e) => log(`start-up sweep failed: ${e instanceof Error ? e.name : 'error'}`))
+      const swept = sweep('startup')
+      void live?.refreshAccounts()
+      void swept.then((summary) => log(`start-up sweep: ${summary}`), (e) => log(`start-up sweep failed: ${e instanceof Error ? e.name : 'error'}`))
     },
     async stop() {
       try {
+        await live?.stop()
         await sweeps?.idle()
         await accounts.sessions?.closeAll()
       } catch (e) {
