@@ -26,6 +26,14 @@ All five sit behind the session login (the app's auth middleware, 401 without it
 - Code: `apps/server/src/http/routes/broker-accounts.ts` (`brokerAccountsRouter`)
 - Tests: `apps/server/test/http-broker-accounts.test.ts`
 
+## The run broker routes
+Two session-guarded routes serve the web's Broker panel of an account run, over `HttpDeps.brokerPanel` (`broker.panel` of the wiring, undefined without `BROKER_SECRET_KEY`).
+- `GET /api/runs/:id/broker` answers 200 `{ broker }` (the run's account, level, live state, orders, reservations and asks; prices and average prices are myriadths strings through `jsonBig`), `{ broker: null }` for an mPOP run, 404 `{ error: 'not found' }` for no such run and 400 `{ error: 'invalid id' }` for an id `parseId` refuses. Without a panel it answers `{ broker: null }` for any id.
+- `POST /api/runs/:id/broker/asks/:orderId` with `{ to: 'run' | 'personal' }` answers the ask. A run answer names the URL's run (`{ route: 'run', runId }`). 200 `{ answered: 'now' | 'before', route, runId }` (`runId` null for Personal); 400 `invalid to` for any other body (before the panel is called) and `invalid id` for a bad id; 409 `route-stale` when the run is no longer a candidate; 404 `not found` for no such ask, an ask of another account or ticker, and for any answer without a panel.
+- Ruling: the panel's outcome `no-ask` is 404 `not found`, `stale` is 409 `route-stale`, `before` is 200 (an answer given earlier is told, not refused).
+- Code: `apps/server/src/http/routes/run-broker.ts` (`runBrokerRouter`), `apps/server/src/http/app.ts` (`HttpDeps`), `apps/server/src/wire/broker/panel.ts` (`BrokerPanel`)
+- Tests: `apps/server/test/http-run-broker.test.ts`
+
 ## No trace of a secret
 A Meritz answer that echoes the app key, the app secret, the token and the account number leaves none of them in a response, in the stored check or in a log line; the number appears only as `****` and its last four digits. Three layers share the work. The Meritz client masks every detail and log line it builds (`makeMasker`: the account number whole as `****<last4>`, then the key, the secret and the current token through `maskSecrets`). The service masks only an error that is thrown (`maskSecrets` in the fallback of `run`, after the number is replaced whole by `****<last4>`). The router never echoes an unexpected error's message.
 - Code: `packages/brokers/src/meritz/http.ts` (`makeMasker`), `apps/server/src/wire/broker/accounts.ts` (`makeBrokerAccounts`), `packages/brokers/src/mask.ts` (`maskSecrets`), `apps/server/src/http/routes/broker-accounts.ts` (`brokerAccountsRouter`)
