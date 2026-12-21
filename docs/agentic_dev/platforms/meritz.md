@@ -65,6 +65,22 @@ Every error message and every log line is masked: the app key, the app secret an
 - Code: `packages/brokers/src/meritz/session.ts` (`openMeritz`, `meritzPlatform`), `packages/brokers/src/meritz/prices.ts` (`livePricesKind`)
 - Tests: `packages/brokers/test/meritz-check.test.ts`
 
+## The check script
+`scripts/broker-check.ts "<nickname>" [--ticker T]` is run only by the owner against his own account, never in tests. It needs `DATABASE_URL` and a valid `BROKER_SECRET_KEY` (otherwise it prints the reason and exits 2; so does an unknown nickname), runs no migration, opens the account's session through `makeBrokerSessions` with the global `fetch`, `Date.now` and `Bun.sleep` and a log to stderr, reuses the stored token (a renewed one is written back through the token store), and prints `reportJson` to stdout; the exit code is 0, or 1 when the check failed. `runBrokerCheck` calls `check()` and stops there when it fails; otherwise it reads `holdings()`, `todayOrders()`, `reservations(today - 7 days, today + 30 days)`, `resolve(ticker)` (default `AAPL`) and `executions(ref)` for each order with `filledShares > 0`. It places, cancels and reserves nothing and never revokes the token. The module reads no environment at import.
+- Code: `scripts/broker-check.ts` (`parseCheckArgs`, `runBrokerCheck`, `reportJson`, `CheckReport`)
+- Tests: `scripts/broker-check.test.ts`
+
+## To confirm with the check script
+- `mac_address`: what it must hold.
+- Whether asking for a token again returns the same token.
+- Which orderable USD figure is right (`intg_marg_iqry_yn` `N` or `Y`), and whether it already holds back open orders.
+- Whether `ovs_orders_today` pages.
+- How a reservation's daily order shows in `todayOrders` (the owner places one reservation by hand; the script lists both).
+- Which `iqry_cls_code` lists the reservations the owner expects.
+- The zone of `oder_exec_ymdh` and `cntg_ymdh`.
+- Whether `resolve` works with `dely_rltm_cls_code=1` on an account with real-time prices.
+- Meritz's US order window at 04:30 and 07:30 New York, and its close-order cutoff (read from the app, not the script).
+
 ## Known limits
 - The account number is `unchecked` until PR 3: no read returns it, so `check` cannot say `match` or `mismatch`.
 - No 03:30 token renewal yet: the token is renewed when a read finds it within a day of its end or revoked.
