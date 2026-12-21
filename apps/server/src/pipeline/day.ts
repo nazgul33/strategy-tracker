@@ -21,6 +21,9 @@ import { closeThrough, holdStep, holdStepOfPaused, sendHeldLine } from './split-
 import type { SplitSweepDeps } from './split-sweep'
 import { processVrRuns } from './vr-day'
 
+/** Why a broker sweep runs: the 16:20 close job, the 20:10 evening job, the start-up, or a live stream notice. */
+export type BrokerSweepReason = 'close' | 'evening' | 'startup' | 'notice'
+
 export interface DayDeps {
   today: () => ISODate
   /** `splits`: the split events the provider reported with the close; `fetchClose` hands them to `recordSplits`. `high`: the high of the close's day, absent or null when the provider gave none. `bars`: every day of the answer, ascending, one per date; the days before the expected one go to `persistMissingCloses` */
@@ -63,6 +66,8 @@ export interface DayDeps {
   takeInPinned?: () => Promise<void>
   /** optional: the wait between two checks of the reads in flight; real time by default (tests pass a fake) */
   sleep?: (ms: number) => Promise<void>
+  /** optional: the account runs' broker sweep; absent, `runBrokerSweep` answers 'off' */
+  broker?: { sweep(reason: BrokerSweepReason): Promise<string> }
 }
 
 export type MorningResult = 'weekend' | 'closed' | 'conflict' | 'data-error' | 'sent'

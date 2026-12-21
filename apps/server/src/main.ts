@@ -105,6 +105,7 @@ async function main(): Promise<void> {
       onConfirm: handlers.onConfirm,
       onChoice: handlers.onChoice,
       onIbAction: ibActions.onIbAction,
+      onBrokerAction: broker.onBrokerAction,
       onSplitHold: splitHoldActions.onSplitHold,
       onSplitCalendarAnswer: makeSplitCalendarActions({
         answer: splitCalendarAnswer.answer,
@@ -169,6 +170,7 @@ async function main(): Promise<void> {
     askUnasked: handlers.askUnasked,
     requeueStranded: handlers.requeueStranded,
     takeInPinned: handlers.takeInPinnedFronts,
+    broker: broker.jobs,
   }
   dailyChanged = makeDailyChangedHook(dayDeps)
   splitCalendarAnswer.ready((tk, k) => answerRefusal(dayDeps, tk, k))
@@ -184,6 +186,7 @@ async function main(): Promise<void> {
       await runIbStartupResend(dayDeps, logJob)
     }
   })().catch((e) => console.error('[main] IB start-up failed:', e))
+  broker.start()
 
   const app = createApp({
     repos,
@@ -258,6 +261,7 @@ async function main(): Promise<void> {
     } catch (e) {
       console.error('[main] waiting for screenshot reads failed:', e)
     }
+    await broker.stop()
     try {
       await closeDb()
     } catch (e) {

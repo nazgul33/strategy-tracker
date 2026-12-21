@@ -17,16 +17,18 @@ const PRICE_BARS = ['33 4 * * 1-5', '3,33 5-19 * * 1-5', '3,33 20 * * 1-5', '3 2
 const SPLIT_CALENDAR = '15 4,12,20 * * *'
 const BAR_REMOVAL = '45 9 * * *'
 const SPLIT_SWEEP = '45 10 * * *'
+const BROKER_CLOSE = '20 16 * * 1-5'
+const BROKER_EVENING = '10 20 * * 1-5'
 
 describe('startJobs', () => {
-  test('registers the morning, reminder, December, evening, the four IB jobs, the four candle jobs, the split calendar job, the candle removal check and the split sweep', async () => {
+  test('registers the morning, reminder, December, evening, the four IB jobs, the four candle jobs, the split calendar job, the candle removal check, the split sweep and the two broker sweeps', async () => {
     const { deps } = await setup({ today: () => '2026-11-26' }, { vr: null })
     const logs: string[] = []
     const jobs = startJobs(deps, (m) => logs.push(m))
     try {
       const patterns = jobs.map((j) => j.getPattern())
-      for (const p of ['30 7 * * 1-5', '5 16 * * 1-5', '0 8 1 12 *', EVENING, IB_FIRST, IB_RETRIES, IB_SLOTS, IB_FINAL, ...PRICE_BARS, SPLIT_CALENDAR, BAR_REMOVAL, SPLIT_SWEEP]) expect(patterns).toContain(p)
-      expect(jobs).toHaveLength(15)
+      for (const p of ['30 7 * * 1-5', '5 16 * * 1-5', '0 8 1 12 *', EVENING, IB_FIRST, IB_RETRIES, IB_SLOTS, IB_FINAL, ...PRICE_BARS, SPLIT_CALENDAR, BAR_REMOVAL, SPLIT_SWEEP, BROKER_CLOSE, BROKER_EVENING]) expect(patterns).toContain(p)
+      expect(jobs).toHaveLength(17)
       for (const j of jobs) expect(j.options.timezone).toBe('America/New_York')
 
       const ib = (p: string) => jobs.find((j) => j.getPattern() === p)!
@@ -53,6 +55,34 @@ describe('startJobs', () => {
 
       await evening.trigger()
       expect(logs).toContain('evening closes: closed')
+    } finally {
+      for (const j of jobs) j.stop()
+    }
+  })
+
+  test('the broker sweep jobs fire at 16:20 and 20:10 New York on a weekday and log one line: off, closed or the summary', async () => {
+    const { deps } = await setup({ today: () => '2026-12-25' }, { vr: null })
+    const logs: string[] = []
+    const jobs = startJobs(deps, (m) => logs.push(m))
+    try {
+      const ny = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d)
+      const close = jobs.find((j) => pat(j) === BROKER_CLOSE)!
+      const evening = jobs.find((j) => pat(j) === BROKER_EVENING)!
+      expect(close.nextRuns(2, new Date('2026-12-04T12:00:00Z')).map(ny)).toEqual(['2026-12-04, 16:20', '2026-12-07, 16:20'])
+      expect(evening.nextRuns(2, new Date('2026-12-04T12:00:00Z')).map(ny)).toEqual(['2026-12-04, 20:10', '2026-12-07, 20:10'])
+      await close.trigger()
+      expect(logs).toEqual(['broker sweep close: off'])
+      const reasons: string[] = []
+      deps.broker = { sweep: async (r) => { reasons.push(r); return 'swept' } }
+      logs.length = 0
+      await close.trigger()
+      expect(logs).toEqual(['broker sweep close: closed'])
+      deps.today = () => '2026-12-21'
+      logs.length = 0
+      await close.trigger()
+      await evening.trigger()
+      expect(logs).toEqual(['broker sweep close: swept', 'broker sweep evening: swept'])
+      expect(reasons).toEqual(['close', 'evening'])
     } finally {
       for (const j of jobs) j.stop()
     }

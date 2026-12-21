@@ -1,7 +1,7 @@
 # Platforms: Telegram
-Scope: the Telegram texts and buttons of account runs: the `bk:` callback branch, the routing ask, the fills-waiting line and the photo refusal. The renderers are pure; the server calls them.
+Scope: the Telegram texts and buttons of account runs: the `bk:` callback branch, the routing ask, the fills-waiting line and the photo refusal, and where the server sends them and how it answers a `bk:` press. The renderers are pure; the server calls them.
 Read with: [README.md](README.md), [orders-and-fills.md](orders-and-fills.md), [account-runs.md](account-runs.md).
-Main code: `packages/telegram/src/broker.ts`, `packages/telegram/src/i18n-broker.ts`, `packages/telegram/src/bot.ts`
+Main code: `packages/telegram/src/broker.ts`, `packages/telegram/src/i18n-broker.ts`, `packages/telegram/src/bot.ts`, `apps/server/src/wire/broker/notices.ts`, `apps/server/src/wire/broker/route-actions.ts`
 
 ## The bk: branch
 Every callback whose data starts with `bk:` is handled in `createBot` after `sc:` and before the `blocked` check, so a parked screenshot does not swallow it. The keyboard comes off first (a failed removal is logged); then `BotDeps.onBrokerAction(chatId, data)` runs when set, and the handler replies with a new message. Without a handler the press does nothing else; `onConfirm` is never called for it.
@@ -22,3 +22,13 @@ After a sync stored new rows for a run: `Run #7 SOXL: 1 Meritz fill waits in Pen
 A photo for an account run is answered `Run #7 gets its fills from Meritz.` (catalog key `broker-photo-refused`; the server picks the moment).
 - Code: `packages/telegram/src/i18n-broker.ts` (`BROKER_CATALOG`)
 - Tests: `packages/telegram/test/i18n-broker.test.ts`
+
+## Where the ask and the line are sent
+`BrokerNotices` (`makeBrokerNotices`) sends both through `broadcastNotice` to every allowed chat (with none allowed, one row with chat id `web`). `fillsWaiting` sends the fills-waiting line and records it with the run's id; a sweep sends one per run with new rows, and a web answer that wrote rows sends it too, as does a Telegram answer. `askRoute(orderId)` reads the order (nothing is sent unless its route is `asked`), the candidate runs (`candidatesFor`) and its stored executions: the question names the account as `<nickname> · <platform> · ****<last4>` (`accountLabel`), the filled shares and the average price (`$60.02`), with the keyboard of one button per candidate run and Personal on the message, and is recorded with run id null.
+- Code: `apps/server/src/wire/broker/notices.ts` (`makeBrokerNotices`, `BrokerNotices`, `accountLabel`), `apps/server/src/wire/broadcast.ts` (`broadcastNotice`)
+- Tests: `apps/server/test/broker-notices.test.ts`, `apps/server/test/broker-sweeps.test.ts`
+
+## The answer rules
+`makeBrokerRouteActions` handles `BotDeps.onBrokerAction`. It ignores a press from a chat that is not in `allowedChatIds` (nothing sent). It parses `bk:f:<orderId>:<runId>` (positive integers; run id `0` is Personal); any other shape is logged `bk press ignored: malformed` and sends nothing. It calls `BrokerPanel.answer(null, orderId, to)` and replies with `renderRouteAnswer`: `run` and `personal` for the first answer, `already-run` and `already-personal` for a second press (the first answer wins, whatever the second press names), `stale` when the run is no longer a candidate (closed, or another ticker), and `failed` for an order that was never asked, a thrown error (logged by its name) or an unknown order. A run answer that wrote rows sends the fills-waiting line before the reply. The reply is a new message; the keyboard was already taken off by the bot.
+- Code: `apps/server/src/wire/broker/route-actions.ts` (`makeBrokerRouteActions`), `apps/server/src/wire/broker/panel.ts` (`BrokerPanel`)
+- Tests: `apps/server/test/broker-route-actions.test.ts`
