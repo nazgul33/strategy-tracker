@@ -69,13 +69,25 @@ function patchOf(row: BrokerOrderRow, o: OrderState): BrokerOrderPatch {
 }
 
 /**
- * A final order that was taken in and now reads back with more filled shares than stored: one log line, the broker's filled shares and status
- * on the row (so the same count is not reported again) and nothing else; the fills are not booked. A final order that is not taken in yet is left alone.
+ * A final order that reads back with more filled shares than stored. Taken in already: one log line, the broker's filled shares and status on the
+ * row (so the same count is not reported again) and nothing else; the fills are not booked, so the owner is warned (`LateFill`). Not taken in yet:
+ * nothing was booked, so the broker's count, status and fee (by the rule of `patchOf`: only from a read that carries one) go onto the row with one
+ * log line and no warning; the sync reads the executions up to the new count and the normal intake books them. Never `final_at`, `taken_at` or the route.
  */
 async function lateFillOf(deps: StoreDeps, known: BrokerOrderRow, o: OrderState): Promise<LateFill | null> {
-  if (known.takenAt === null || o.filledShares <= known.filledShares) return null
+  if (o.filledShares <= known.filledShares) return null
   const extra = o.filledShares - known.filledShares
-  deps.log(`broker order ${o.ticker} ${o.ref.orderDate} #${o.ref.orderNo}: ${extra} more shares filled after it was final`)
+  const tag = `broker order ${o.ticker} ${o.ref.orderDate} #${o.ref.orderNo}`
+  if (known.takenAt === null) {
+    const { status, filledShares, fee, feeShares } = patchOf(known, o)
+    deps.log(`${tag}: ${extra} more shares filled before it was taken in`)
+    await deps.repos.brokerOrderRepo.update(known.id, {
+      ...(status === undefined ? {} : { status }), ...(filledShares === undefined ? {} : { filledShares }),
+      ...(fee === undefined ? {} : { fee }), ...(feeShares === undefined ? {} : { feeShares }),
+    })
+    return null
+  }
+  deps.log(`${tag}: ${extra} more shares filled after it was final`)
   await deps.repos.brokerOrderRepo.update(known.id, { filledShares: o.filledShares, ...(known.status === o.status ? {} : { status: o.status }) })
   return { orderId: known.id, extra }
 }

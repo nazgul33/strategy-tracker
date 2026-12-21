@@ -304,3 +304,27 @@ test('a per-order failure logs the error kind, never its message', async () => {
   expect(s.logs).toEqual(['broker order TQQQ 2026-12-18 #1741400: sync failed: TypeError'])
   expect(s.brokerOrderRepo.rows[0]!.takenAt).toBeNull()
 })
+
+test('a short final order whose broker count grows takes the new count: stored at 5, executions read to 5, taken with 5 shares', async () => {
+  const s = setup([run(2, 'TQQQ', 'mean-reversion')])
+  fakeOwnerOrder(s.broker, tqqq)
+  fakeFill(s.broker, '1741400', [
+    { execNo: '1', shares: 2, price: 600_000n, filledAt: '2026-12-19 06:00:00' }, { execNo: '2', shares: 1, price: 600_000n, filledAt: '2026-12-19 06:00:01' },
+  ])
+  const list = s.broker.seed.executions!['1741400']!
+  const hidden = list.pop()!
+  expect(await s.sync(EVENING)).toEqual({ final: 1, waiting: [], asks: [], late: [] })
+  expect(s.brokerOrderRepo.rows[0]).toMatchObject({ status: 'expired', filledShares: 3, takenAt: null })
+  expect(s.pending.mr).toEqual([])
+
+  list.push(hidden)
+  fakeFill(s.broker, '1741400', [{ execNo: '3', shares: 2, price: 600_500n, filledAt: '2026-12-19 06:00:02' }])
+  const closed = { ...s.brokerOrderRepo.rows[0]! }
+  expect(await s.sync(EVENING + 60_000)).toEqual({ final: 0, waiting: [{ runId: 2, ticker: 'TQQQ', n: 2 }], asks: [], late: [] })
+  expect(s.brokerOrderRepo.rows[0]).toMatchObject({ filledShares: 5, finalAt: closed.finalAt, route: 'run', runId: 2 })
+  expect(s.brokerOrderRepo.rows[0]!.takenAt).not.toBeNull()
+  expect(s.pending.mr.reduce((n, r) => n + r.shares, 0)).toBe(5)
+  expect(s.logs.filter((l) => l.includes('more shares filled before it was taken in'))).toEqual(['broker order TQQQ 2026-12-18 #1741400: 2 more shares filled before it was taken in'])
+  await s.sync(EVENING + 120_000)
+  expect(s.pending.mr.reduce((n, r) => n + r.shares, 0)).toBe(5)
+})

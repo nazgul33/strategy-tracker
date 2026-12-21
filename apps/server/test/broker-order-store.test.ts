@@ -68,3 +68,24 @@ test('two order dates apart is a new order', async () => {
   await s.store(onDate('2026-12-20'))
   expect(s.brokerOrderRepo.rows.map((r) => r.brokerOrderDate)).toEqual(['2026-12-18', '2026-12-20'])
 })
+
+test('a final untaken order takes the new count with the fee rule of a live row, no warning, and keeps final_at, taken_at and the route', async () => {
+  const s = setup()
+  await s.store(onDate('2026-12-18', { status: 'partly', filledShares: 3, fee: 100n }))
+  await s.brokerOrderRepo.update(1, { final: true, status: 'expired' })
+  const before = { ...s.brokerOrderRepo.rows[0]! }
+  expect(before).toMatchObject({ fee: 100n, feeShares: 3, takenAt: null, route: 'run' })
+
+  expect(await s.store(onDate('2026-12-18', { status: 'partly', filledShares: 5 }))).toEqual([])
+  expect(s.brokerOrderRepo.rows[0]).toMatchObject({ status: 'partly', filledShares: 5, fee: 100n, feeShares: 3, finalAt: before.finalAt, takenAt: null, route: 'run', runId: before.runId })
+  expect(s.logs).toEqual(['broker order TQQQ 2026-12-18 #1741400: 2 more shares filled before it was taken in'])
+
+  expect(await s.store(onDate('2026-12-18', { status: 'partly', filledShares: 6, fee: 250n }))).toEqual([])
+  expect(s.brokerOrderRepo.rows[0]).toMatchObject({ filledShares: 6, fee: 250n, feeShares: 6, takenAt: null })
+
+  // the same count again, or a lower one, changes nothing and logs nothing more
+  expect(await s.store(onDate('2026-12-18', { status: 'partly', filledShares: 6, fee: 250n }), onDate('2026-12-19', { status: 'partly', filledShares: 4 }))).toEqual([])
+  expect(s.brokerOrderRepo.rows).toHaveLength(1)
+  expect(s.brokerOrderRepo.rows[0]).toMatchObject({ filledShares: 6, fee: 250n, feeShares: 6 })
+  expect(s.logs.filter((l) => l.includes('before it was taken in'))).toHaveLength(2)
+})

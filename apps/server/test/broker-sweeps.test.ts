@@ -131,3 +131,32 @@ test('idle waits for a refresh whose account read has not come back yet', async 
   expect(s.calls('todayOrders')).toBe(1)
   await refresh
 })
+
+test('an asked order that gains shares is stored at the new count, sends no late warning, and books them once after the answer', async () => {
+  const s = await sweepSetup([run(1, 'TQQQ', 'mean-reversion'), run(2, 'TQQQ', 'mean-reversion')])
+  fakeOwnerOrder(s.broker(), tqqq)
+  fakeFill(s.broker(), '1741400', [{ execNo: '1', shares: 3, price: 600_000n, filledAt: '2026-12-19 06:00:00' }])
+  s.at(T('2026-12-19T01:10:00Z')) // 20:10 New York: the order expires 3 of 10 filled and is asked
+  await s.sweeps.sweep('evening')
+  expect(s.brokerOrderRepo.rows[0]).toMatchObject({ route: 'asked', status: 'expired', filledShares: 3, takenAt: null })
+  expect(s.sent.map((m) => m.text)).toHaveLength(1)
+  expect(s.calls('executions')).toBe(1)
+
+  fakeFill(s.broker(), '1741400', [{ execNo: '2', shares: 2, price: 600_000n, filledAt: '2026-12-19 06:00:05' }])
+  await s.sweeps.sweep('evening')
+  expect(s.brokerOrderRepo.rows[0]).toMatchObject({ route: 'asked', status: 'partly', filledShares: 5, takenAt: null })
+  expect(s.sent).toHaveLength(1)
+  expect(s.calls('executions')).toBe(2)
+  expect(s.brokerFillRepo.rows.map((f) => f.shares)).toEqual([3, 2])
+
+  await s.sweeps.sweep('evening')
+  expect(s.calls('executions')).toBe(2)
+  expect(s.sent).toHaveLength(1)
+
+  const outcome = await s.panel.answer(null, 1, { route: 'run', runId: 2 })
+  expect(outcome).toEqual({ kind: 'now', route: 'run', runId: 2, written: 1 })
+  expect(s.pending.mr.map((r) => r.shares)).toEqual([5])
+  await s.sweeps.sweep('evening')
+  expect(s.pending.mr).toHaveLength(1)
+  expect(s.sent.map((m) => m.text).filter((t) => t.includes('more shares filled'))).toEqual([])
+})
