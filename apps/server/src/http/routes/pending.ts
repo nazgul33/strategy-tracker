@@ -6,6 +6,7 @@ import { editPendingFill } from '../../domain/pending-edit'
 import { confirmCheckedMr } from '../../domain/mr-confirm-checked'
 import { mrPendingView } from '../../domain/mr-pending-view'
 import { PressAborted, readPressBody } from '../../domain/pending-press'
+import { pendingEvidence, readOf } from '../../domain/pending-evidence'
 import { loadStateOrNull, pendingPicks } from '../../domain/pending-picks'
 import { isEditedRead } from '../../domain/vision-records'
 import type { CaptureReadRow } from '../../domain/vision-records-types'
@@ -34,7 +35,7 @@ export function pendingRouter(deps: HttpDeps): Hono {
   r.get('/pending', async (c) => {
     const rows = await deps.repos.pendingRepo.listPending()
     const withImage = await deps.repos.captureImageRepo.existingIds(rows.map((p) => p.captureId).filter((id) => id != null) as number[])
-    const reads = await deps.repos.captureReadRepo.forPending('mr', rows.map((p) => p.id))
+    const reads = await pendingEvidence('mr', rows, deps.repos)
     const today = deps.today()
     const perRun = new Map(await Promise.all(
       [...new Set<number>(rows.map((p) => p.runId))].map(async (runId) => {
@@ -45,7 +46,7 @@ export function pendingRouter(deps: HttpDeps): Hono {
       }),
     ))
     return c.json(jsonBig(rows.map((p) => {
-      const read = reads.get(p.id)
+      const read = readOf(reads.get(p.id))
       const { costPpm, runClosed, picks } = perRun.get(p.runId)!
       const pick = picks.get(p.id)!
       return {

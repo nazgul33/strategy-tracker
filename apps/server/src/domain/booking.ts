@@ -52,6 +52,7 @@ export interface BookInput {
   filledOn: ISODate
   pendingId?: number | null
   source: FillSource
+  brokerFillId?: number  // present only with source 'broker': the broker row the fill is booked from
   bucketIdx?: number | null  // the operator's bucket (a buy adds to that held bucket or starts that empty one); null/undefined = automatic
   bucketIntent?: BucketIntent | null  // a buy's reading of bucketIdx on the page: 'start' an empty bucket or 'add' to a mergeable held one; checked under the lock, absent = no check
   order?: OrderEvidence  // what the screenshot said about the order; absent = no evidence
@@ -144,7 +145,7 @@ export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise
     if (flipped === false) throw new Error('pending-not-pending')
   }
   await repos.bucketRepo.saveState(input.runId, next)
-  await repos.fillRepo.insert({ runId: input.runId, bucketIdx, side: input.side, ticker: run.ticker, shares: input.shares, price: priceBigInt, fee: finalFee, filledOn: input.filledOn, source: input.source, ...fillEvidence(input.order) })
+  await repos.fillRepo.insert({ runId: input.runId, bucketIdx, side: input.side, ticker: run.ticker, shares: input.shares, price: priceBigInt, fee: finalFee, filledOn: input.filledOn, source: input.source, ...(input.brokerFillId !== undefined ? { brokerFillId: input.brokerFillId } : {}), ...fillEvidence(input.order) })
   await repos.ledgerRepo.insert({ runId: input.runId, kind: input.side === 'buy' ? 'buy' : 'sell', amountCents: delta, ref: JSON.stringify({ bookedOn: deps.today, filledOn: input.filledOn }) })
   // A sell that empties its bucket retires that bucket's sell legs and flips its matched
   // order (retireLegs). A partial fill cancels nothing and leaves the matched order as it

@@ -2,13 +2,12 @@ import type { ISODate, RunState } from '@st/core'
 import { ageState } from '@st/strategies'
 import { emptyChoices, heldChoices, mergeableChoices } from './pending-buckets'
 import { readPendingBuckets } from './pending-flags'
-import { evidenceOf } from './order-type'
+import { evidenceOf, type ReadOrder } from './order-type'
 import type { MrPick } from './pending-view'
 import type { RepoSurface } from './repo-types'
-import type { CaptureReadRow } from './vision-records-types'
 
-/** A waiting row with its read (undefined for a row with no read), as the bucket choices need it. */
-export interface PickRow { id: number; side: 'buy' | 'sell'; shares: number; price: bigint; filledOn: ISODate; read: CaptureReadRow | undefined }
+/** A waiting row with its order evidence (a screenshot read or a broker's order; undefined for a row with none), as the bucket choices need it. */
+export interface PickRow { id: number; side: 'buy' | 'sell'; shares: number; price: bigint; filledOn: ISODate; read: ReadOrder | undefined }
 
 /** A run whose state cannot be read gets no bucket choices, like a run that is gone. */
 export async function loadStateOrNull(repos: Pick<RepoSurface, 'bucketRepo'>, runId: number): Promise<RunState | null> {

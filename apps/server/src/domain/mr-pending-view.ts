@@ -5,6 +5,7 @@ import {
   correctionItem, correctionPlace, fillItem, isUndatedRow, markNotLast, newestOfBuckets, rowItem, type ImageFlags, type Placed,
 } from './mr-pending-view-items'
 import { heldShares } from './mr-split'
+import { isBrokerRow, pendingEvidence } from './pending-evidence'
 import { loadStateOrNull, pendingPicks } from './pending-picks'
 import {
   groupKey, groupVersion, linesOf, shotOrdinals, undatedDayOf, type MrViewAnswer, type MrViewRun, type ViewGroup, type ViewItem,
@@ -38,7 +39,7 @@ export async function mrRunGroups(run: RunRow, deps: MrViewDeps, days?: readonly
   if (rows.length === 0 && corrections.length === 0) return []
   const captureIds = [...new Set([...rows.map((r) => r.captureId), ...corrections.map((c) => c.captureId)].filter((id): id is number => id !== null))]
   const [reads, withImage, kept, state] = await Promise.all([
-    repos.captureReadRepo.forPending('mr', rows.map((r) => r.id)), repos.captureImageRepo.existingIds(captureIds), repos.captureImageRepo.keptIds(captureIds),
+    pendingEvidence('mr', rows, repos), repos.captureImageRepo.existingIds(captureIds), repos.captureImageRepo.keptIds(captureIds),
     read?.state !== undefined ? Promise.resolve(read.state) : rows.length === 0 ? Promise.resolve(null) : loadStateOrNull(repos, run.id),
   ])
   const flagsOf = (captureId: number | null): ImageFlags => ({ hasImage: captureId !== null && withImage.has(captureId), imageKept: captureId !== null && kept.has(captureId) })
@@ -84,11 +85,15 @@ export async function mrRunGroups(run: RunRow, deps: MrViewDeps, days?: readonly
     const { day, side, rows: mine, corrections: cors } = buckets.get(key)!
     const shotIds = [...mine.map((p) => p.row.captureId), ...cors.map(({ c }) => c.captureId)].filter((id): id is number => id !== null)
     const ordinals = shotOrdinals(shotIds)
+    const brokerFills = fills.filter((f) => f.filledOn === day && f.side === side && f.source === 'broker')
     const left: ViewItem[] = [
-      ...mine.map((p) => rowItem(
-        { ...p, ordinal: p.row.captureId === null ? null : ordinals.get(p.row.captureId)! }, run, today, flagsOf(p.row.captureId), picks.get(p.row.id)!,
-        p.row.side === 'buy' && p.row.captureId !== null && buysOfCapture.get(p.row.captureId)! >= 2,
-      )),
+      ...mine.map((p) => ({
+        ...rowItem(
+          { ...p, ordinal: p.row.captureId === null ? null : ordinals.get(p.row.captureId)! }, run, today, flagsOf(p.row.captureId), picks.get(p.row.id)!,
+          p.row.side === 'buy' && p.row.captureId !== null && buysOfCapture.get(p.row.captureId)! >= 2,
+        ),
+        ...(isBrokerRow(p.row) ? { apart: brokerFills.map((f) => `R${f.id}`) } : {}),
+      })),
       ...cors.map(({ c, fill }) => correctionItem(c, fill, run, c.captureId === null ? null : ordinals.get(c.captureId)!, flagsOf(c.captureId))),
     ]
     const right = fills.filter((f) => f.filledOn === day && f.side === side).map((f) => fillItem(f, run))

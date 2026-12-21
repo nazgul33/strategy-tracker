@@ -6,6 +6,7 @@ import { withRunLock } from './run-lock'
 import { requireOpenRun } from './require-run'
 import { notifyBookingOutcome, type BookedOutcome } from './booking-notify'
 import { evidenceOf } from './order-type'
+import { isBrokerRow, pendingEvidence, readOf } from './pending-evidence'
 import { decisionOf, dropImageIfDone, imageRuleDeps } from './vision-records'
 import type { DecisionRecord } from './vision-records-types'
 
@@ -72,7 +73,8 @@ export async function confirmPendingUnlocked(pending: PendingRow, run: RunRow, o
   const side = overrides?.side ?? pending.side
   const feeCents: number | null = typedFee !== undefined ? typedFee : pending.fee
   const price = parseUsd(priceStr)
-  const read = (await repos.captureReadRepo.forPending('mr', [pending.id])).get(pending.id)
+  const ev = (await pendingEvidence('mr', [pending], repos)).get(pending.id)
+  const read = readOf(ev)
   // The fee booked with differs from the one read: typed or cleared in the overrides, or stored by an edit of the row (`typedFee` undefined: the row's own fee stands).
   const feeOverridden = feeCents !== (read?.fee ?? null)
   const keepCaptureId = opts?.keepImage === true && pending.captureId != null ? pending.captureId : null
@@ -88,12 +90,13 @@ export async function confirmPendingUnlocked(pending: PendingRow, run: RunRow, o
     feeCents,
     filledOn,
     pendingId: pending.id,
-    source: 'capture',
+    // A broker row books as source 'broker' with its broker fill id; its evidence is the broker's order, and it writes no decision (no read).
+    ...(isBrokerRow(pending) ? { source: 'broker' as const, brokerFillId: pending.brokerFillId } : { source: 'capture' as const }),
     record,
     bucketIdx: overrides?.bucketIdx ?? null,
     bucketIntent: overrides?.bucketIntent ?? null,
     // A sell keeps its evidence; a buy keeps it for the identity match only while it is the side vision read (the row's own side may be an edit's): a sell edited to a buy keeps none.
-    order: side === 'sell' || side === (read?.side ?? pending.side) ? evidenceOf(read) : undefined,
+    order: side === 'sell' || side === (ev?.side ?? pending.side) ? evidenceOf(ev) : undefined,
   }, deps)
 }
 
@@ -112,7 +115,7 @@ export async function rejectPendingFill(pendingId: number, deps: Pick<BookingDep
   const decided = await withRunLock(known.runId, async () => {
     const pending = (await repos.pendingRepo.listPending()).find((p) => p.id === pendingId)
     if (!pending) return null
-    const read = (await repos.captureReadRepo.forPending('mr', [pendingId])).get(pendingId)
+    const read = readOf((await pendingEvidence('mr', [pending], repos)).get(pendingId))
     const record: DecisionRecord = {
       decision: read === undefined ? null : decisionOf(read, pending.runId, 'rejected', null, false),
       keepCaptureId: opts?.keepImage === true && pending.captureId != null ? pending.captureId : null,

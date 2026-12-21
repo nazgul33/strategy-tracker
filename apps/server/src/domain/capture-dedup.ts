@@ -1,7 +1,8 @@
 import { parseUsd, type ISODate } from '@st/core'
 import { formatUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
-import type { PendingStrategy, ReadCites } from './vision-records-types'
+import { pendingEvidence, readOf, type EvidenceRepos } from './pending-evidence'
+import type { ReadCites } from './vision-records-types'
 import {
   fillEntryKey, incomingIdentity, pendingEntryKey, type FillIdentity, type IdentityFill, type IdentityRead,
 } from './capture-identity'
@@ -78,6 +79,7 @@ interface ExistingPending {
   shares: number
   price: bigint | string
   filledOn: ISODate
+  brokerFillId?: number | null
 }
 
 /** The read side the matcher needs from the repository surface: the run's
@@ -86,7 +88,8 @@ interface ExistingPending {
 export interface CaptureTradeReader {
   fillRepo: { listForRun(runId: number): Promise<ExistingFill[]> }
   pendingRepo: { listPending(): Promise<ExistingPending[]> }
-  captureReadRepo: { forPending(strategy: PendingStrategy, ids: number[]): Promise<Map<number, IdentityRead>> }
+  captureReadRepo: EvidenceRepos['captureReadRepo']
+  brokerEvidenceRepo?: EvidenceRepos['brokerEvidenceRepo']
 }
 
 // Prices arrive as bigint myriadths from the DB and as strings from extraction;
@@ -173,8 +176,9 @@ export async function matchCapturedFillsDetailed(
   const entries: Entry[] = []
   for (const b of await repos.fillRepo.listForRun(runId)) entries.push(fillEntry(b))
   const waiting = (await repos.pendingRepo.listPending()).filter((p) => p.runId === runId)
-  const reads = await repos.captureReadRepo.forPending('mr', waiting.map((p) => p.id))
-  for (const p of waiting) entries.push(pendingEntry(p, reads.get(p.id)))
+  // A broker row has no screenshot identity (`readOf`): it joins the exact and loose rules only.
+  const evidence = await pendingEvidence('mr', waiting, repos)
+  for (const p of waiting) entries.push(pendingEntry(p, readOf(evidence.get(p.id))))
 
   const ids = extracted.map(incomingIdentity)
   const seen = new Map<string, number>()
