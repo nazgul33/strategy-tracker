@@ -2,6 +2,7 @@ import { DomainError } from '@st/core'
 import { formatUsd } from '@st/core/money'
 import type { BookingDeps, FillRow } from './booking'
 import { evidenceOf } from './order-type'
+import { isBrokerRow, pendingEvidence, readOf } from './pending-evidence'
 import { rebookFillUnlocked } from './recompute'
 import type { PendingDecisionPatch, PendingRow } from './repo-types'
 import { decisionOf } from './vision-records'
@@ -21,10 +22,11 @@ export async function replaceInPlace(row: PendingRow, fill: FillRow, deps: Booki
   if (row.status !== 'pending') throw new Error('pending-not-pending')
   if (row.ticker !== fill.ticker) throw new DomainError('ticker-mismatch', 'ticker-mismatch')
   if (row.side !== fill.side) throw new DomainError('invalid-fill')
-  const read = (await repos.captureReadRepo.forPending('mr', [row.id])).get(row.id)
+  const ev = (await pendingEvidence('mr', [row], repos)).get(row.id)
+  const read = readOf(ev)
   // A row with no read stores order type `unknown`, as a booking of it does; one edited to the other side than vision read carries no order identity:
   // the read's order is of the other side.
-  const order = read === undefined || read.side === row.side ? evidenceOf(read) : null
+  const order = ev === undefined || ev.side === row.side ? evidenceOf(ev) : null
 
   const { fill: replaced, cancelledIds } = await rebookFillUnlocked(row.runId, {
     fillId: fill.id,
@@ -35,6 +37,7 @@ export async function replaceInPlace(row: PendingRow, fill: FillRow, deps: Booki
     orderPrice: order === null ? null : order.orderPrice,
     orderedShares: order === null ? null : order.orderedShares,
     orderTime: order === null ? null : order.orderTime ?? null,
+    ...(isBrokerRow(row) ? { brokerFillId: row.brokerFillId } : {}),
   }, deps, { reason: 'capture-replace' })
 
   const final = { side: row.side, shares: row.shares, price: row.price, filledOn: replaced.filledOn, fee: replaced.fee }

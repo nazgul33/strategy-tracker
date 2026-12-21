@@ -58,6 +58,8 @@ export function rebuildState(
 export interface RebookEdit {
   fillId: number; shares: number; priceStr: string; feeCents: number | null; filledOn?: ISODate
   orderType?: SellOrderType | null; orderPrice?: bigint | null; orderedShares?: number | null; orderTime?: string | null
+  /** Present: the fill becomes source 'broker' with this broker fill id. */
+  brokerFillId?: number
 }
 
 // Fix the shares/price/fee of a fill (buy or sell), then re-derive the whole run state
@@ -131,6 +133,7 @@ export async function rebookFillUnlocked(
     ...(edit.orderPrice !== undefined ? { orderPrice: edit.orderPrice } : {}),
     ...(edit.orderedShares !== undefined ? { orderedShares: edit.orderedShares } : {}),
     ...(edit.orderTime !== undefined ? { orderTime: edit.orderTime } : {}),
+    ...(edit.brokerFillId !== undefined ? { source: 'broker' as const, brokerFillId: edit.brokerFillId } : {}),
   }
   const patched = history.map((f) => (f.id === edit.fillId ? { ...f, ...patch } : f))
   const rebuilt = rebuildState(patched, run.poolCents, deps.today, state.buckets.length, await repos.runSplitRepo.listForRun(runId))

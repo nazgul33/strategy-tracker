@@ -3,14 +3,14 @@ import { utcStampDate } from '../db/utc-stamp'
 import { fillEntryKey, pendingEntryKey } from './capture-identity'
 import { isCorrectionStale, type CorrectionRow } from './correction-types'
 import { classifyOrderType } from './order-type'
+import { isBrokerEvidence, isBrokerRow, readOf, type PendingEvidence } from './pending-evidence'
 import { todayEt } from './ny-time'
 import type { MrPick, ViewItem, ViewLine, ViewTag } from './pending-view'
 import type { FillRow, PendingRow, RunRow } from './repo-types'
 import { isEditedRead } from './vision-records'
-import type { CaptureReadRow } from './vision-records-types'
 
 /** A waiting row, or an open correction, as placed in a group. `ordinal` is the row's screenshot number in the group; null for a row with no capture. */
-export interface Placed { row: PendingRow; read: CaptureReadRow | undefined; day: string; ordinal: number | null; placed: boolean; undated: boolean }
+export interface Placed { row: PendingRow; read: PendingEvidence | undefined; day: string; ordinal: number | null; placed: boolean; undated: boolean }
 
 export interface ImageFlags { hasImage: boolean; imageKept: boolean }
 
@@ -24,8 +24,8 @@ function createdOn(createdAt: string): ISODate | null {
  * A waiting row stores no `date_read` (plan call P1): it is undated when its read has no date and its stored date is still the New York day of its
  * `createdAt`, the day the intake gave it. An edit to another date makes it dated; a row with no read is dated.
  */
-export function isUndatedRow(row: PendingRow, read: CaptureReadRow | undefined): boolean {
-  return read !== undefined && read.filledOn === null && row.filledOn === createdOn(row.createdAt)
+export function isUndatedRow(row: PendingRow, read: PendingEvidence | undefined): boolean {
+  return read !== undefined && !isBrokerEvidence(read) && read.filledOn === null && row.filledOn === createdOn(row.createdAt)
 }
 
 /** A field vision did not read and nobody filled: no ticker, a side that is not buy or sell, no shares or no price. */
@@ -33,11 +33,16 @@ const missingField = (row: PendingRow): boolean =>
   row.ticker.trim() === '' || (row.side !== 'buy' && row.side !== 'sell') || !(row.shares > 0) || !(row.price > 0n)
 
 /** The row as it stands against what was read: an edit (`PUT /api/pending/:id`) changes the row, never the read. */
-const editedRow = (row: PendingRow, read: CaptureReadRow | undefined): boolean =>
-  read !== undefined && isEditedRead(read, { side: row.side, shares: row.shares, price: row.price, filledOn: row.filledOn, fee: row.fee, orderPrice: read.orderPrice }, row.fee !== read.fee)
+const editedRow = (row: PendingRow, ev: PendingEvidence | undefined): boolean => {
+  const read = readOf(ev)
+  return read !== undefined && isEditedRead(read, { side: row.side, shares: row.shares, price: row.price, filledOn: row.filledOn, fee: row.fee, orderPrice: read.orderPrice }, row.fee !== read.fee)
+}
 
 export function rowItem(p: Placed, run: RunRow, today: ISODate, flags: ImageFlags, pick: MrPick, mergeHint: boolean): ViewItem {
   const { row, read } = p
+  const broker = isBrokerRow(row)
+  // A broker row has no order identity of a screenshot read: it pairs by price, shares and fee, and is held apart from booked broker fills (`apart`).
+  const ident = readOf(read)
   const tags: ViewTag[] = []
   if (pick.held.some((b) => b.matchesOrder)) tags.push({ t: 'matches-order' })
   if (mergeHint) tags.push({ t: 'merge-hint' })
@@ -50,10 +55,10 @@ export function rowItem(p: Placed, run: RunRow, today: ISODate, flags: ImageFlag
     view: {
       key: `L${row.id}`, side: row.side, filledOn: row.filledOn, orderPrice: read === undefined || read.orderPriceRead === false ? null : read.orderPrice,
       orderType: read?.orderType ?? null, shares: row.shares, orderedShares: read?.orderedShares ?? null, price: row.price, fee: row.fee,
-      shot: p.ordinal, badge: null, source: 'screenshot', bucket: null, captureId: row.captureId, ...flags, edited, tags,
+      shot: broker ? null : p.ordinal, badge: null, source: broker ? 'broker' : 'screenshot', bucket: null, captureId: broker ? null : row.captureId, ...flags, edited, tags,
       handOnly: p.undated ? 'undated' : null, disabled, notAlone: null, pick,
     },
-    orderKey: pendingEntryKey(row, read && { ...read, orderType: read.orderType === null ? null : classifyOrderType(read.orderType) }),
+    orderKey: pendingEntryKey(row, ident && { ...ident, orderType: ident.orderType === null ? null : classifyOrderType(ident.orderType) }),
     link: null,
   }
 }
@@ -82,7 +87,7 @@ export function fillItem(f: FillRow, run: RunRow): ViewItem {
     view: {
       key: `R${f.id}`, side: f.side, filledOn: f.filledOn, orderPrice: f.orderPrice ?? null, orderType: f.orderType ?? null, shares: f.shares,
       orderedShares: f.orderedShares ?? null, price: f.price, fee: f.fee, shot: null, badge: null,
-      source: f.source === 'capture' ? 'screenshot' : f.source === 'manual' ? 'typed' : null, bucket: f.bucketIdx, captureId: null,
+      source: f.source === 'capture' ? 'screenshot' : f.source === 'manual' ? 'typed' : f.source === 'broker' ? 'broker' : null, bucket: f.bucketIdx, captureId: null,
       hasImage: false, imageKept: false, edited: false, tags: [], handOnly: null, disabled: run.status === 'closed' ? 'run-closed' : null, notAlone: null,
     },
     orderKey: fillEntryKey(f),
