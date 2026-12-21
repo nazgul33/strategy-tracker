@@ -28,7 +28,7 @@ async function setup(withService = true) {
     secretsEnc: await sealAccount(BOX, { accountNumber: '1234567801', credentials: { appKey: 'K', appSecret: 'S' } }),
     settings: { fields: { macAddress: 'M' }, secretKeys: ['appKey', 'appSecret'] },
   })
-  const runBroker: RunBrokerCreate = makeRunBrokerCreate({ accountRepo, symbolRepo: makeSymbolRepoFake(), sessions, registry })
+  const runBroker: RunBrokerCreate = makeRunBrokerCreate({ accountRepo, symbolRepo: makeSymbolRepoFake(), sessions, registry, log: () => {} })
   const f = makeFakes()
   const seen: { route: string; brokerAccountId: number | undefined }[] = []
   for (const [route, repo] of [['mr', f.repos.runRepo], ['vr', f.repos.vrRunRepo], ['ib', f.repos.ibRunRepo]] as const) {

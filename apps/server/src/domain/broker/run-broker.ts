@@ -1,4 +1,4 @@
-import type { Registry } from '@st/brokers'
+import { BrokerError, type Registry } from '@st/brokers'
 import type { BrokerSessions } from '../../wire/broker/sessions'
 import type { BrokerAccountRepo, BrokerSymbolRepo } from './repo-types'
 import { resolveCached } from './symbols'
@@ -27,7 +27,7 @@ export interface RunBrokerCreate {
 }
 
 export function makeRunBrokerCreate(deps: {
-  accountRepo: Pick<BrokerAccountRepo, 'list'>; symbolRepo: BrokerSymbolRepo; sessions: BrokerSessions; registry: Registry
+  accountRepo: Pick<BrokerAccountRepo, 'list'>; symbolRepo: BrokerSymbolRepo; sessions: BrokerSessions; registry: Registry; log: (line: string) => void
 }): RunBrokerCreate {
   return {
     async check(accountId, ticker) {
@@ -38,8 +38,11 @@ export function makeRunBrokerCreate(deps: {
       try {
         const session = await deps.sessions.session(account)
         ref = await resolveCached({ symbolRepo: deps.symbolRepo, platform: account.platform, session }, ticker)
-      } catch {
-        // unreadable secrets, a login or a network failure and a throwing resolve all read as an account that cannot be reached
+      } catch (e) {
+        // unreadable secrets and a broker failure (login, network, refusal, parse) read as an account that cannot be reached; any other error is a bug
+        const kind = e instanceof BrokerError ? e.kind : e instanceof Error && e.name === 'SecretsUnreadable' ? 'secrets-unreadable' : null
+        if (kind === null) throw e
+        deps.log(`run create: broker check failed: ${kind}`)
         throw new RunBrokerRefusal(502, 'broker-unreachable')
       }
       if (!ref) throw new RunBrokerRefusal(422, 'broker-ticker-unknown')

@@ -164,6 +164,19 @@ test('the account is compared once per session and never logged', async () => {
   await t.s.close()
 })
 
+test('a notice with an empty acno does not decide the match: the next one with an acno does', async () => {
+  const t = await live('1234567801', '12345678', '01')
+  t.sockets[0]!.message(NOTICE('', ''))
+  expect(t.seen).toHaveLength(1)
+  expect(await t.s.check()).toMatchObject({ accountNumber: 'unchecked' })
+  expect(t.deps.lines.filter((l) => l.includes('account number'))).toHaveLength(0)
+  t.send()
+  expect(t.seen).toHaveLength(2)
+  expect(await t.s.check()).toMatchObject({ accountNumber: 'match' })
+  expect(t.deps.lines.filter((l) => l.includes('account number'))).toHaveLength(1)
+  await t.s.close()
+})
+
 test('a session without a WebSocket has no notices; close closes the stream and may repeat', async () => {
   expect(session([TOKEN]).s.notices).toBeUndefined()
   const t = await live('1234567801', '12345678', '01')

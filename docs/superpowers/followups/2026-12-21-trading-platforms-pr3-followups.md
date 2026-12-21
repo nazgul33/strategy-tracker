@@ -27,7 +27,6 @@ Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`. Plan: `do
 - The notice stream has no ping, idle watch or connect timeout, so a silent connection still shows `up`; the REST sweeps stay the source of truth.
 - A stream replaced after a dropped session (an account edit or removal) appears only at the next sweep's end.
 - A final order whose stored executions fall short of its filled shares stays untaken and retries on every sync, with one log line each, until they match.
-- A per-order failure in `syncAccount` logs the error's message, which for an error other than `BrokerError` is not masked.
 - An order routed at first sight to a run that closes before finality is skipped (logged) even if another candidate run is still open.
 - A fills-waiting line that a crash prevents is not sent again; the rows are in Pending and the panel shows them.
 - An order the app closed is not reopened when Meritz later shows fills; the owner gets a warning and books by hand. Automatic reopening of an app-expired order with nothing taken in should come before PR 4.

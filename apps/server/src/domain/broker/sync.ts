@@ -4,6 +4,7 @@ import type { BrokerAccountRow, BrokerFillRow, BrokerOrderRow } from './repo-typ
 import { readAccount, readFrom, sessionDayOf } from './account-read'
 import { finalityOf, reservationFinality } from './finality'
 import { feeKnown } from './pending-rows'
+import { kindOf } from './error-kind'
 import { fillsShortOf, takeIn, type IntakeDeps } from './intake'
 import { storeRead, type LateFill } from './order-store'
 import { rerouteAtFinality } from './routing'
@@ -90,7 +91,7 @@ export async function syncAccount(
         await repo.markTaken(order.id)
       }
     } catch (e) {
-      deps.log(`broker order ${order.ticker} ${order.brokerOrderDate} #${order.brokerOrderNo}: sync failed: ${e instanceof Error ? e.message : String(e)}`)
+      deps.log(`broker order ${order.ticker} ${order.brokerOrderDate} #${order.brokerOrderNo}: sync failed: ${kindOf(e)}`)
     }
   }
   return result

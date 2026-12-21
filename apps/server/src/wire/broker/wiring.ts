@@ -72,7 +72,7 @@ export function makeBrokerWiring(deps: BrokerWiringDeps): BrokerWiring {
     ...(deps.WebSocket ? { WebSocket: deps.WebSocket } : {}),
   })
   const runCreate = accounts.sessions
-    ? makeRunBrokerCreate({ accountRepo: repos.brokerAccountRepo, symbolRepo: repos.brokerSymbolRepo, sessions: accounts.sessions, registry })
+    ? makeRunBrokerCreate({ accountRepo: repos.brokerAccountRepo, symbolRepo: repos.brokerSymbolRepo, sessions: accounts.sessions, registry, log })
     : undefined
 
   const notices = makeBrokerNotices({ repos, allowedChatIds, send: deps.send, lang: deps.lang })

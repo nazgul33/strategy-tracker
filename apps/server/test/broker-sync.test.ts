@@ -38,7 +38,7 @@ function setup(runs: (AccountRun & { accountId: number })[]) {
   }
   const sync = (at: number, reason: 'sweep' | 'startup' = 'sweep') => { now = at; return syncAccount(deps, ACCOUNT, session, reason) }
   const executionReads = () => broker.calls.filter((c) => c.startsWith('executions:')).length
-  return { broker, brokerOrderRepo, brokerFillRepo, pending, logs, sync, executionReads, runBrokerRepo }
+  return { broker, session, brokerOrderRepo, brokerFillRepo, pending, logs, sync, executionReads, runBrokerRepo }
 }
 
 const soxl = { orderNo: '1741315', orderDate: '2026-12-18', ticker: 'SOXL', side: 'buy' as const, type: 'loc' as const, price: 200_000n, shares: 3, placedAt: '2026-12-18 23:40:05' }
@@ -293,4 +293,14 @@ test('an order that still has no run at finality, with fills, is taken with one 
   expect(s.brokerOrderRepo.rows[0]).toMatchObject({ route: 'none', takenAt: expect.any(Number) })
   await s.sync(SWEEP + 60_000)
   expect(s.logs.filter((l) => l.includes('no run'))).toHaveLength(1)
+})
+
+test('a per-order failure logs the error kind, never its message', async () => {
+  const s = setup([run(2, 'TQQQ', 'mean-reversion')])
+  fakeOwnerOrder(s.broker, tqqq)
+  fakeFill(s.broker, '1741400', TQQQ_FILLS, 512n)
+  s.session.executions = async () => { throw new TypeError('rsp_msg: account 1234567801 refused') }
+  expect(await s.sync(SWEEP)).toEqual({ final: 1, waiting: [], asks: [], late: [] })
+  expect(s.logs).toEqual(['broker order TQQQ 2026-12-18 #1741400: sync failed: TypeError'])
+  expect(s.brokerOrderRepo.rows[0]!.takenAt).toBeNull()
 })

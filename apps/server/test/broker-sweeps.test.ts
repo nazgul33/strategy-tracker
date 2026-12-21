@@ -114,3 +114,20 @@ test('a fill shown after the app closed an order sends one warning and nothing i
   await s.sweeps.sweep('evening')
   expect(s.sent).toHaveLength(1)
 })
+
+test('idle waits for a refresh whose account read has not come back yet', async () => {
+  const s = await sweepSetup([run(1, 'SOXL', 'value-rebalancing')])
+  const gate = deferred()
+  const real = s.accountRepo.get.bind(s.accountRepo)
+  s.accountRepo.get = async (id) => { await gate.promise; return real(id) }
+  const refresh = s.sweeps.refresh(1)
+  let idle = false
+  const waiting = s.sweeps.idle().then(() => { idle = true })
+  await tick(20)
+  expect(idle).toBe(false)
+  gate.release()
+  await waiting
+  expect(idle).toBe(true)
+  expect(s.calls('todayOrders')).toBe(1)
+  await refresh
+})
