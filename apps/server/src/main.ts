@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { defaultRegistry } from '@st/brokers'
 import { calendarCrossCheck } from '@st/calendar'
 import { createBot } from '@st/telegram'
 import { DEFAULT_MR_PARAMS } from '@st/strategies'
@@ -30,6 +31,8 @@ import { makeCaptureRouting } from './wire/capture-route'
 import { parseEnv, todayEt } from './wire/deps'
 import { installMarketFake } from './wire/market-fake'
 import { makeIbActions } from './wire/ib-actions'
+import { makeBrokerAccounts } from './wire/broker/accounts'
+import { makeSecretBox } from './wire/broker/secret-box'
 import { makeLiveSettings } from './wire/live-settings'
 import { makeDailyChangedHook } from './wire/ib-after-closes'
 import { inOrder, makeIbAfterSplit } from './wire/ib-after-split'
@@ -198,6 +201,14 @@ async function main(): Promise<void> {
     allowedChatIds: tg?.allowedChatIds ?? [],
     send,
     routeCapture: makeCaptureRouting(captureRouteDeps),
+    // PR 3 replaces `runsUsing` with the join of the runs that sit on an account
+    brokerAccounts: makeBrokerAccounts({
+      repo: repos.brokerAccountRepo, registry: defaultRegistry(),
+      box: env.brokerSecretKey ? makeSecretBox(env.brokerSecretKey) : null,
+      fetch, now: Date.now, sleep: Bun.sleep,
+      log: (l) => console.log(`[broker] ${l}`),
+      runsUsing: async () => [],
+    }),
     collectBars: dayDeps.priceBars!.collect,
     askSplits: (ticker, today) => askTickerSplits(dayDeps, ticker, today),
     fetchPreMarketPrice: dayDeps.fetchPreMarketPrice,

@@ -1,0 +1,40 @@
+# Platforms: Routes
+Scope: the five session-guarded routes under `/api/broker/accounts` (list, add, edit, remove, Test connection), their answers and errors, and how they are wired.
+Read with: [README.md](README.md), [accounts-and-secrets.md](accounts-and-secrets.md) (the service the routes call and its rules).
+Main code: `apps/server/src/http/routes/broker-accounts.ts`, `apps/server/src/http/app.ts`, `apps/server/src/main.ts`
+
+## The routes
+All five sit behind the session login (the app's auth middleware, 401 without it). An account is the `AccountWire` of the service and never carries a secret value or the full number.
+
+| Route | Answer |
+| --- | --- |
+| `GET /api/broker/accounts` | 200 `AccountsListWire`: `storable`, `platforms` (id and credential fields of each platform with an orders half) and `accounts`. |
+| `POST /api/broker/accounts` | 201 `AccountWire`. |
+| `PATCH /api/broker/accounts/:id` | 200 `AccountWire`. |
+| `DELETE /api/broker/accounts/:id` | 200 `{ ok: true }`. |
+| `POST /api/broker/accounts/:id/test` | 200 `{ check, checkedAt }`, also when the check failed (`check.ok` false). |
+
+- Code: `apps/server/src/http/routes/broker-accounts.ts` (`brokerAccountsRouter`), `apps/server/src/http/app.ts` (`createApp`)
+- Tests: `apps/server/test/http-broker-accounts.test.ts`
+
+## Errors
+- Without `HttpDeps.brokerAccounts` every route answers 503 `{ error: 'off' }`.
+- A `BrokerAccountError` of the service answers its status with `{ error: code, ...extra }`: 400 for a refused input (`invalid-platform`, `invalid-nickname`, `invalid-account-number`, `invalid-credential` with `field`, `immutable-field`), 404 `not-found`, 409 for `nickname-taken`, `credential-taken` (with `field`), `broker-key-missing`, `secrets-unreadable` and `account-in-use` (with `runs`).
+- An `:id` that is not a canonical positive decimal (`parseId`) is 404 `{ error: 'not-found' }`, as is an id the service does not know.
+- The body of an add or an edit must be a JSON object: `null`, an array, a string, a number, an empty body or unparseable JSON is 400 `{ error: 'invalid-body' }` before the service is called (the service alone would read it as `{}`, and an edit would then change only `updated_at`).
+- Any other throw (a driver error can carry the sealed value in its message) is 500 `{ error: 'internal' }`; the log line names the method, the path and the error's class name, never its message.
+- Code: `apps/server/src/http/routes/broker-accounts.ts` (`brokerAccountsRouter`)
+- Tests: `apps/server/test/http-broker-accounts.test.ts`
+
+## No trace of a secret
+A Meritz answer that echoes the app key, the app secret, the token and the account number leaves none of them in a response, in the stored check or in a log line; the number appears only as its last four digits.
+- Code: `apps/server/src/http/routes/broker-accounts.ts` (`brokerAccountsRouter`), `apps/server/src/wire/broker/accounts.ts` (`makeBrokerAccounts`)
+- Tests: `apps/server/test/http-broker-accounts-secrets.test.ts`
+
+## Wiring
+`main.ts` builds the one service with the repository, `defaultRegistry()`, the secret box (null without `BROKER_SECRET_KEY`), the global `fetch`, `Date.now`, `Bun.sleep` and a `[broker]`-prefixed log, and hands it to `createApp` as `brokerAccounts`. `runsUsing` answers no run until a strategy run can sit on an account, so a removal is never refused as in use yet.
+- Code: `apps/server/src/main.ts` (`main`), `apps/server/src/http/app.ts` (`HttpDeps`)
+- Tests: `apps/server/test/main-boot-order.test.ts`
+
+## Known limits
+- `runsUsing` is a stub (`[]`), so `account-in-use` cannot happen in production until runs reference an account.
