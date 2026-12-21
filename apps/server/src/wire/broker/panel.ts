@@ -69,6 +69,12 @@ export function makeBrokerPanel(deps: {
         const link = await repos.runBrokerRepo.get(runId)
         const own = link === null ? undefined : (await repos.runBrokerRepo.runsOnAccount(link.accountId)).find((r) => r.runId === runId)
         if (link === null || link.accountId !== order.accountId || own?.ticker !== order.ticker) return { kind: 'no-ask' }
+        // A panel answers for its own run only: the run must still be a candidate and a run answer must name it. An order that was answered
+        // already is left to `answerRoute`, which tells the stored route.
+        if (order.route === 'asked') {
+          const candidates = await candidatesFor(repos, order.accountId, order.ticker, order.tradeDate)
+          if (!candidates.some((c) => c.runId === runId) || (to.route === 'run' && to.runId !== runId)) return { kind: 'stale' }
+        }
       }
       const outcome = await answerRoute(deps.intake, orderId, to)
       if (outcome.kind === 'now' && outcome.route === 'run' && outcome.written > 0) {

@@ -92,3 +92,43 @@ test('a Personal answer sends no line, and a run that is not on the order\'s acc
   expect(await s.panel.answer(1, 1, { route: 'personal' })).toEqual({ kind: 'now', route: 'personal' })
   expect(s.sent).toEqual([])
 })
+
+async function askedTqqq(runs: Parameters<typeof sweepSetup>[0]) {
+  const s = await sweepSetup(runs)
+  fakeOwnerOrder(s.broker(), tqqq)
+  fakeFill(s.broker(), '1741400', TQQQ_FILLS, 512n)
+  await s.sweeps.sweep('close')
+  s.sent.length = 0
+  return s
+}
+
+test("a run answer from a panel must name the panel's own run: a mismatched run is stale and the order stays asked", async () => {
+  const s = await askedTqqq([run(1, 'TQQQ', 'mean-reversion'), run(2, 'TQQQ', 'mean-reversion')])
+  expect(await s.panel.answer(1, 1, { route: 'run', runId: 2 })).toEqual({ kind: 'stale' })
+  expect(s.brokerOrderRepo.rows[0]).toMatchObject({ route: 'asked', runId: null, takenAt: null })
+  expect(s.pending.mr).toEqual([])
+  expect(s.sent).toEqual([])
+  expect(await s.panel.answer(1, 1, { route: 'run', runId: 1 })).toMatchObject({ kind: 'now', route: 'run', runId: 1 })
+})
+
+test('a closed panel run cannot answer, Personal included, and the order stays asked', async () => {
+  const s = await askedTqqq([run(1, 'TQQQ', 'mean-reversion'), run(2, 'TQQQ', 'mean-reversion')])
+  s.runBrokerRepo.close(1)
+  expect(await s.panel.answer(1, 1, { route: 'personal' })).toEqual({ kind: 'stale' })
+  expect(await s.panel.answer(1, 1, { route: 'run', runId: 1 })).toEqual({ kind: 'stale' })
+  expect(s.brokerOrderRepo.rows[0]).toMatchObject({ route: 'asked', takenAt: null })
+})
+
+test('a run that is not a candidate of the order cannot answer it', async () => {
+  const s = await askedTqqq([run(1, 'TQQQ', 'mean-reversion'), run(2, 'TQQQ', 'mean-reversion'), run(3, 'TQQQ', 'mean-reversion', { createdAt: Date.parse('2026-12-19T15:00:00Z') })])
+  expect(await s.panel.answer(3, 1, { route: 'personal' })).toEqual({ kind: 'stale' })
+  expect(await s.panel.answer(3, 1, { route: 'run', runId: 3 })).toEqual({ kind: 'stale' })
+  expect(s.brokerOrderRepo.rows[0]!.route).toBe('asked')
+})
+
+test('an order answered already is told its stored route to any panel run, closed ones included', async () => {
+  const s = await askedTqqq([run(1, 'TQQQ', 'mean-reversion'), run(2, 'TQQQ', 'mean-reversion')])
+  await s.panel.answer(2, 1, { route: 'run', runId: 2 })
+  s.runBrokerRepo.close(1)
+  expect(await s.panel.answer(1, 1, { route: 'personal' })).toEqual({ kind: 'before', route: 'run', runId: 2 })
+})
