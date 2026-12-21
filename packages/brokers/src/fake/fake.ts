@@ -7,7 +7,7 @@ import type {
 } from '../types'
 
 export interface FakeSeed {
-  usdOrderable?: bigint; holdings?: Holding[]; orders?: OrderState[]
+  usdOrderable?: bigint; holdings?: Holding[]; orders?: OrderState[]; history?: OrderState[]
   executions?: Record<string, Execution[]>
   reservations?: ReservationState[]; symbols?: Record<string, SymbolRef>
   prices?: 'realtime' | 'delayed' | 'unknown'; accountNumber?: 'match' | 'mismatch' | 'unchecked'
@@ -52,11 +52,16 @@ function openSession(broker: FakeBroker, deps: PlatformDeps): PlatformSession {
     async holdings() { return [...((await guard('holdings')).holdings ?? [])] },
     async resolve(ticker: string) { return (await guard('resolve:' + ticker)).symbols?.[ticker] ?? null },
     async todayOrders() { return [...((await guard('todayOrders')).orders ?? [])] },
+    async ordersBetween(from: ISODate, to: ISODate) {
+      const s = await guard(`ordersBetween:${from}:${to}`)
+      return (s.history ?? []).filter((o) => o.ref.orderDate >= from && o.ref.orderDate <= to)
+    },
     async executions(ref: OrderRef) { return [...((await guard('executions:' + ref.orderNo)).executions?.[ref.orderNo] ?? [])] },
     async reservations(from: ISODate, to: ISODate) {
       const s = await guard(`reservations:${from}:${to}`)
       return (s.reservations ?? []).filter((r) => r.firstDay <= to && r.lastDay >= from)
     },
+    async close() { broker.calls.push('close') },
   }
 }
 

@@ -12,6 +12,8 @@ export interface MeritzClient {
 }
 
 const PAGE_CAP = 50
+/** The codes of a good answer: none, `0000`, more (`5762`), done (`5766`) and nothing found (`5820`, `5822`). */
+export const MERITZ_OK_CODES: ReadonlySet<string> = new Set(['', '0000', '5762', '5766', '5820', '5822'])
 const LAST_PAGE_CODES = new Set(['5766', '5820', '5822'])
 const REVOKED = 'EGW00121'
 
@@ -45,6 +47,10 @@ export function makeMeritzClient(secrets: AccountSecrets, deps: PlatformDeps, ba
     const code = codeOf(body.rsp_cd)
     if (!answer.ok) {
       throw new BrokerError('refused', code || `http-${answer.status}`, maskedMessage(mask, `Meritz refused GET ${path}: ${describeBody(body) || `HTTP ${answer.status}`}`))
+    }
+    // A 2xx answer with rows stays a success whatever its code (Meritz mixes NUL bytes into a good one); one without rows must carry a good code.
+    if (!Array.isArray(body.data) && !MERITZ_OK_CODES.has(code)) {
+      throw new BrokerError('refused', code, maskedMessage(mask, `Meritz refused GET ${path}: ${describeBody(body)}`))
     }
     return { ...body, rsp_cd: code } as unknown as MeritzBody
   }

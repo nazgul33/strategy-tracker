@@ -3,6 +3,7 @@ import type { AccountCheck, AccountSecrets, Platform, PlatformDeps, PlatformSess
 import { makeMeritzClient } from './client'
 import { makeMasker, maskedMessage } from './http'
 import { MERITZ_INFO } from './info'
+import { readOrderHistory } from './history'
 import { livePricesKind, resolveSymbol } from './prices'
 import { readCash, readExecutions, readHoldings, readReservations, readTodayOrders } from './reads'
 
@@ -35,8 +36,10 @@ export function openMeritz(account: AccountSecrets, deps: PlatformDeps): Platfor
     holdings: () => readHoldings(c),
     resolve: (ticker) => resolveSymbol(c, ticker),
     todayOrders: () => readTodayOrders(c),
+    ordersBetween: (from, to) => readOrderHistory(c, from, to),
     executions: (ref) => readExecutions(c, ref),
     reservations: (from, to) => readReservations(c, from, to),
+    close: async () => {},
   }
 }
 

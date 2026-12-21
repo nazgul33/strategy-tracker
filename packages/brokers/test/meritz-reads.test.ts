@@ -61,6 +61,45 @@ test("today's orders map type, status, money and refs", async () => {
   expect(o[3]).toMatchObject({ type: 'market', status: 'open', shares: 10, fraction: true, price: null, avgFillPrice: null })
 })
 
+test('the fee is commission plus local costs', async () => {
+  const rows = fixture('orders-today').data as Record<string, unknown>[]
+  const sell = { ...rows[1]!, oder_cfee: '0.0512', acpl_oder_cexpn: '0.0040' }
+  const bare = { ...rows[1]!, oder_cfee: undefined, acpl_oder_cexpn: undefined }
+  const half = { ...rows[1]!, oder_cfee: '0.0512', acpl_oder_cexpn: undefined }
+  const { client } = open([{ match: '/trading/v1/overseas/orders/today', body: { data: [sell, bare, half], rsp_cd: '5766', tr_cont: '0' } }])
+  const o = await readTodayOrders(client)
+  expect(o[0]).toMatchObject({ fee: 552n, feeParts: { commission: 512n, local: 40n } })
+  expect(o[1]!.fee).toBeNull()
+  expect(o[1]!.feeParts).toBeNull()
+  expect(o[2]).toMatchObject({ fee: 512n, feeParts: { commission: 512n, local: null } })
+})
+
+test("today's rows carry their order and fill times as instants", async () => {
+  const { client } = open([
+    { match: '/trading/v1/overseas/orders/today', body: fixture('orders-today') },
+    { match: '/trading/v1/overseas/orders/detail', body: fixture('orders-detail') },
+  ])
+  const [first] = await readTodayOrders(client)
+  expect(first!.placedAtMs).toBe(Date.parse('2026-12-21T00:30:05Z'))
+  const e = await readExecutions(client, { orderNo: '1234', orderDate: '2026-12-21' })
+  expect(e[0]!.filledAtMs).toBe(Date.parse('2026-12-21T06:59:58Z'))
+})
+
+test('a data that is not an array is a parse error', async () => {
+  const { client } = open([{ match: '/accounts/v1/me/overseas/holdings', body: { rsp_cd: '5766', tr_cont: '0', data: { rmnd_clcd: '1' } } }])
+  await expect(readHoldings(client)).rejects.toMatchObject({ kind: 'parse' })
+})
+
+test('a 2xx answer with an error code and no data is refused with that code', async () => {
+  const { client } = open([{ match: '/trading/v1/overseas/orders/today', body: { rsp_cd: 'IGW50004', rsp_msg: 'bad' } }])
+  await expect(readTodayOrders(client)).rejects.toMatchObject({ kind: 'refused', code: 'IGW50004' })
+})
+
+test('a 5820 answer with no data is no rows', async () => {
+  const { client } = open([{ match: '/trading/v1/overseas/orders/today', body: { rsp_cd: '5820', rsp_msg: 'none', tr_cont: '0' } }])
+  expect(await readTodayOrders(client)).toEqual([])
+})
+
 test('a modify row keeps its original order number', async () => {
   const rows = fixture('orders-today').data as Record<string, unknown>[]
   const row = { ...rows[1]!, oder_no: 1300, orgl_oder_no: 1235, oder_rctf_cncl_cls_code: '1' }
@@ -73,8 +112,8 @@ test('executions skip cntg_no 0 and send the compact date', async () => {
   const e = await readExecutions(client, { orderNo: '1234', orderDate: '2026-12-21' })
   expect(mf.calls[1]!.url.search).toBe('?oder_sta_date=20261221&oder_no=1234')
   expect(e).toEqual([
-    { execNo: '1', orderNo: '1234', shares: 4, price: 501_000n, amount: 2_004_000n, filledAt: '2026-12-21 15:59:58', fraction: false },
-    { execNo: '2', orderNo: '1234', shares: 6, price: 501_000n, amount: 3_006_000n, filledAt: '2026-12-21 15:59:59', fraction: false },
+    { execNo: '1', orderNo: '1234', shares: 4, price: 501_000n, amount: 2_004_000n, filledAt: '2026-12-21 15:59:58', filledAtMs: Date.parse('2026-12-21T06:59:58Z'), fraction: false },
+    { execNo: '2', orderNo: '1234', shares: 6, price: 501_000n, amount: 3_006_000n, filledAt: '2026-12-21 15:59:59', filledAtMs: Date.parse('2026-12-21T06:59:59Z'), fraction: false },
   ])
 })
 

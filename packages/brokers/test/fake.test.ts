@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { fakePlatform, makeFakeBroker } from '../src/fake/fake'
 import { MERITZ_INFO } from '../src/meritz/info'
-import type { Holding, PlatformDeps, StoredToken } from '../src/types'
+import type { Holding, OrderState, PlatformDeps, StoredToken } from '../src/types'
 
 const ACCOUNT = { accountNumber: '1234', credentials: {} }
 
@@ -71,4 +71,18 @@ test('calls are recorded in order', async () => {
   const r = await s.reservations('2026-12-14', '2027-01-20')
   expect(r.map((x) => x.ref.reservationNo)).toEqual(['1'])
   expect(broker.calls).toEqual(['check', 'resolve:AAPL', 'resolve:ZZZ', 'reservations:2026-12-14:2027-01-20'])
+})
+
+test('ordersBetween gives the seeded history by order date, and close is recorded', async () => {
+  const row = (orderNo: string, orderDate: OrderState['ref']['orderDate']): OrderState => ({
+    ref: { orderNo, orderDate }, originalOrderNo: null, ticker: 'AAPL', orderExchange: '0537', side: 'buy', type: 'limit', kind: 'new',
+    shares: 1, filledShares: 0, cancelledShares: 0, price: null, avgFillPrice: null, filledAmount: 0n, fee: null, feeParts: null,
+    status: 'open', refusal: null, placedAt: '', placedAtMs: null, fraction: false,
+  })
+  const broker = makeFakeBroker({ history: [row('1', '2026-12-16'), row('2', '2026-12-17'), row('3', '2026-12-19'), row('4', '2026-12-20')] })
+  const s = fakePlatform(broker).open!(ACCOUNT, deps().deps)
+  expect((await s.ordersBetween('2026-12-17', '2026-12-19')).map((o) => o.ref.orderNo)).toEqual(['2', '3'])
+  await s.close()
+  await s.close()
+  expect(broker.calls).toEqual(['ordersBetween:2026-12-17:2026-12-19', 'close', 'close'])
 })
