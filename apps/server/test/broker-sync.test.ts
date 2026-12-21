@@ -188,3 +188,51 @@ test("an owner reservation is stored, and its daily order links to it only when 
   // a reservation is never taken in
   expect(s.brokerOrderRepo.rows.filter((r) => r.kind === 'reservation').every((r) => r.takenAt === null)).toBe(true)
 })
+
+test('a final order whose executions come back empty is left untaken and its fills are read again on the next sync', async () => {
+  const s = setup([run(2, 'TQQQ', 'mean-reversion')])
+  fakeOwnerOrder(s.broker, tqqq)
+  fakeFill(s.broker, '1741400', TQQQ_FILLS, 512n)
+  const full = s.broker.seed.executions!['1741400']!
+  s.broker.seed.executions!['1741400'] = []
+  expect(await s.sync(SWEEP)).toEqual({ final: 1, waiting: [], asks: [] })
+  expect(s.brokerOrderRepo.rows[0]).toMatchObject({ status: 'filled', takenAt: null })
+  expect(s.brokerOrderRepo.rows[0]!.finalAt).not.toBeNull()
+  expect(s.pending.mr).toEqual([])
+  expect(s.logs.filter((l) => l.includes('1741400'))).toHaveLength(1)
+  expect(s.executionReads()).toBe(1)
+
+  s.broker.seed.executions!['1741400'] = full
+  expect(await s.sync(SWEEP + 60_000)).toEqual({ final: 0, waiting: [{ runId: 2, ticker: 'TQQQ', n: 2 }], asks: [] })
+  expect(s.executionReads()).toBe(2)
+  expect(s.pending.mr.map((r) => [r.shares, r.price, r.fee])).toEqual([[6, 600_000n, 5], [4, 600_500n, 0]])
+  expect(s.brokerOrderRepo.rows[0]!.takenAt).not.toBeNull()
+  expect(s.logs.filter((l) => l.includes('1741400'))).toHaveLength(1)
+})
+
+test('executions that add up to less than the filled shares leave the order untaken, and an ask waits for the full set', async () => {
+  const s = setup([run(1, 'TQQQ', 'mean-reversion'), run(2, 'TQQQ', 'mean-reversion')])
+  fakeOwnerOrder(s.broker, tqqq)
+  await s.sync(MIDDAY)
+  fakeFill(s.broker, '1741400', TQQQ_FILLS, 512n)
+  const full = s.broker.seed.executions!['1741400']!
+  s.broker.seed.executions!['1741400'] = full.slice(0, 1)
+  expect(await s.sync(SWEEP)).toEqual({ final: 1, waiting: [], asks: [] })
+  expect(s.brokerOrderRepo.rows[0]).toMatchObject({ route: 'wait', takenAt: null })
+  expect(s.brokerFillRepo.rows).toHaveLength(1)
+  s.broker.seed.executions!['1741400'] = full
+  expect(await s.sync(SWEEP + 60_000)).toEqual({ final: 0, waiting: [], asks: [{ orderId: 1 }] })
+  expect(s.brokerFillRepo.rows).toHaveLength(3)
+  expect(s.brokerOrderRepo.rows[0]).toMatchObject({ route: 'asked', takenAt: null })
+})
+
+test('a final order with no filled shares and no executions is still taken with no rows', async () => {
+  const s = setup([run(2, 'TQQQ', 'mean-reversion')])
+  fakeOwnerOrder(s.broker, tqqq)
+  await s.sync(MIDDAY)
+  fakeRefuse(s.broker, '1741400', 'no funds')
+  await s.sync(SWEEP)
+  expect(s.brokerOrderRepo.rows[0]!.takenAt).not.toBeNull()
+  expect(s.pending.mr).toEqual([])
+  expect(s.logs).toEqual([])
+})

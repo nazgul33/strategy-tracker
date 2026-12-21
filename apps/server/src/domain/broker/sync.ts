@@ -4,7 +4,7 @@ import type { BrokerAccountRow, BrokerFillRow, BrokerOrderRow } from './repo-typ
 import { readAccount, readFrom, sessionDayOf } from './account-read'
 import { finalityOf, reservationFinality } from './finality'
 import { feeKnown } from './pending-rows'
-import { takeIn, type IntakeDeps } from './intake'
+import { fillsShortOf, takeIn, type IntakeDeps } from './intake'
 import { storeRead } from './order-store'
 
 export interface SyncResult { final: number; waiting: { runId: number; ticker: string; n: number }[]; asks: { orderId: number }[] }
@@ -31,22 +31,28 @@ async function settleFinality(deps: IntakeDeps, accountId: number, day: string, 
   return count
 }
 
-/** Reads the executions of a final order once and stores them; false when the order has a fractional execution (it is then left out and taken). */
-async function storeFills(deps: IntakeDeps, session: Session, order: BrokerOrderRow, nowMs: number): Promise<boolean> {
-  if (order.filledShares <= 0 || order.brokerOrderNo === null || order.brokerOrderDate === null) return true
+/**
+ * Reads the executions of a final order and stores them. `fractional`: a fractional execution (the order is left out and taken); `short`: the stored
+ * executions do not add up to the order's filled shares (logged; the order stays untaken, so the next sync reads them again).
+ */
+async function storeFills(deps: IntakeDeps, session: Session, order: BrokerOrderRow, nowMs: number): Promise<'ok' | 'fractional' | 'short'> {
+  if (order.filledShares <= 0 || order.brokerOrderNo === null || order.brokerOrderDate === null) return 'ok'
+  const tag = `broker order ${order.ticker} ${order.brokerOrderDate} #${order.brokerOrderNo}`
   const executions = await session.executions({ orderNo: order.brokerOrderNo, orderDate: order.brokerOrderDate })
   if (executions.some((e) => e.fraction)) {
-    deps.log(`broker order ${order.ticker} ${order.brokerOrderDate} #${order.brokerOrderNo} not taken in: fractional execution`)
-    return false
+    deps.log(`${tag} not taken in: fractional execution`)
+    return 'fractional'
   }
-  await deps.repos.brokerFillRepo.putMany(order.id, fillRowsOf(order, executions, nowMs))
-  return true
+  const stored = await deps.repos.brokerFillRepo.putMany(order.id, fillRowsOf(order, executions, nowMs))
+  if (!fillsShortOf(order, stored)) return 'ok'
+  deps.log(`${tag}: stored fills ${stored.reduce((n, f) => n + f.shares, 0)} of ${order.filledShares} shares, left for the next sync`)
+  return 'short'
 }
 
 /**
  * One read of an account: store what the broker shows, mark what became final, then take each final untaken order in by its route.
  * `run` takes the order into its run; `wait` with fills becomes an ask (left untaken for the answer), `wait` without fills becomes `none`;
- * `none` and `personal` are taken. An order that fails is logged and left for the next sync.
+ * `none` and `personal` are taken. An order whose stored executions fall short of its filled shares stays untaken and is read again. An order that fails is logged and left for the next sync.
  */
 export async function syncAccount(
   deps: IntakeDeps & { now: () => number }, account: Pick<BrokerAccountRow, 'id' | 'platform'>, session: Session, reason: 'sweep' | 'startup',
@@ -62,7 +68,9 @@ export async function syncAccount(
   for (const order of await repo.finalUntaken(account.id)) {
     if (order.route === 'asked') continue
     try {
-      if (!(await storeFills(deps, session, order, nowMs))) {
+      const stored = await storeFills(deps, session, order, nowMs)
+      if (stored === 'short') continue
+      if (stored === 'fractional') {
         await repo.markTaken(order.id)
         continue
       }

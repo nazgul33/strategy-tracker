@@ -1,12 +1,14 @@
-import { test, expect, beforeAll, afterAll } from 'bun:test'
+import { test, expect, describe, beforeAll, afterAll } from 'bun:test'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
 import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
+import { eq } from 'drizzle-orm'
 import { getRepos } from '../src/db/repos'
 import * as s from '../src/db/schema'
 import { takeIn, type IntakeDeps } from '../src/domain/broker/intake'
 import { pendingEvidence } from '../src/domain/pending-evidence'
 import type { NewBrokerOrder } from '../src/domain/broker/repo-types'
+import { groupFills, ibRowsOf, mrRowsOf, vrRowsOf } from '../src/domain/broker/pending-rows'
 import { mrFills } from './broker-domain-fakes'
 
 const DAY = '2026-12-18'
@@ -105,5 +107,94 @@ describeIf('db integration: the broker intake', () => {
     const written = await Promise.all([takeIn(deps, order, mr.runId), takeIn(deps, order, mr.runId)])
     expect(written.sort()).toEqual([0, 2])
     expect((await repos.pendingRepo.listPending()).filter((r) => r.runId === mr.runId)).toHaveLength(2)
+  })
+
+  describe('a retry after a crash between the rows and markTaken', () => {
+    type Kind = 'mr' | 'vr' | 'ib'
+    const kinds: Kind[] = ['mr', 'vr', 'ib']
+    const runOf = { mr: mrRun, vr: vrRun, ib: ibRun }
+    const record = { decision: null, keepCaptureId: null }
+    const NO_REPLY = { fee: null as number | null }
+
+    const scenario = async (kind: Kind) => {
+      const run = await runOf[kind]()
+      const id = await finalOrder(run.runId, { ticker: run.ticker })
+      const fills = await repos.brokerFillRepo.putMany(id, mrFills().map((f) => ({ ...f, filledAt: Date.parse('2026-12-18T21:00:00Z') })))
+      const order = (await repos.brokerOrderRepo.get(id))!
+      const groups = groupFills(order, fills)
+      const preInsert = async (n: number) => {
+        const g = groups.slice(0, n)
+        if (kind === 'mr') await repos.pendingRepo.insertMany(mrRowsOf(run.runId, order, g), undefined)
+        else if (kind === 'vr') await repos.vrPendingRepo.insertMany(vrRowsOf(run.runId, order, g))
+        else await repos.ibPendingRepo.insertMany(ibRowsOf(run.runId, order, g))
+      }
+      const rows = async () => {
+        const raw = kind === 'mr'
+          ? await db.select().from(s.mrPendingFills).where(eq(s.mrPendingFills.runId, run.runId))
+          : kind === 'vr' ? await repos.vrPendingRepo.listForRun(run.runId) : await repos.ibPendingRepo.listForRun(run.runId)
+        return raw.map((r) => ({ id: r.id, brokerFillId: r.brokerFillId, shares: r.shares, price: r.price, fee: r.fee ?? NO_REPLY.fee, status: r.status }))
+          .sort((a, b) => a.id - b.id)
+      }
+      const flip = async (rowId: number, how: 'confirmed' | 'rejected') => {
+        if (kind === 'mr') await repos.pendingRepo.decide(rowId, how)
+        else if (kind === 'vr') {
+          if (how === 'rejected') await repos.vrPendingRepo.reject(run.runId, rowId, record)
+          else await db.update(s.vrPendingFills).set({ status: 'confirmed' }).where(eq(s.vrPendingFills.id, rowId))
+        } else if (how === 'rejected') await repos.ibPendingRepo.reject(run.runId, rowId, { record })
+        else await db.update(s.ibPendingFills).set({ status: 'confirmed' }).where(eq(s.ibPendingFills.id, rowId))
+      }
+      const take = async () => takeIn(deps, (await repos.brokerOrderRepo.get(id))!, run.runId)
+      const taken = async () => (await repos.brokerOrderRepo.get(id))!.takenAt !== null
+      return { id, groups, preInsert, rows, flip, take, taken }
+    }
+
+    for (const kind of kinds) {
+      test(`${kind}: every row already written is counted as written, the order is taken and the rows stay`, async () => {
+        const sc = await scenario(kind)
+        await sc.preInsert(2)
+        const before = await sc.rows()
+        expect(before).toHaveLength(2)
+        expect(await sc.take()).toBe(0)
+        expect(await sc.taken()).toBe(true)
+        expect(await sc.rows()).toEqual(before)
+      })
+
+      test(`${kind}: only the group that is missing is written when the first is already there`, async () => {
+        const sc = await scenario(kind)
+        await sc.preInsert(1)
+        const [first] = await sc.rows()
+        expect(await sc.take()).toBe(1)
+        expect(await sc.taken()).toBe(true)
+        const after = await sc.rows()
+        expect(after).toHaveLength(2)
+        expect(after[0]).toEqual(first!)
+        expect(after.map((r) => [r.shares, r.price, r.fee, r.status])).toEqual([[6, 600_000n, 5, 'pending'], [4, 600_500n, 0, 'pending']])
+      })
+
+      for (const how of ['confirmed', 'rejected'] as const) {
+        test(`${kind}: a row that was ${how} before the retry is not written again`, async () => {
+          const sc = await scenario(kind)
+          await sc.preInsert(2)
+          const [first] = await sc.rows()
+          await sc.flip(first!.id, how)
+          const before = await sc.rows()
+          expect(before.map((r) => r.status)).toEqual([how, 'pending'])
+          expect(await sc.take()).toBe(0)
+          expect(await sc.taken()).toBe(true)
+          expect(await sc.rows()).toEqual(before)
+        })
+      }
+    }
+
+    test('an order whose stored executions fall short of its filled shares is not taken', async () => {
+      const mr = await mrRun()
+      const id = await finalOrder(mr.runId, { ticker: mr.ticker })
+      await repos.brokerFillRepo.putMany(id, mrFills().slice(0, 2).map((f) => ({ ...f, filledAt: Date.parse('2026-12-18T21:00:00Z') })))
+      const short: string[] = []
+      expect(await takeIn({ ...deps, log: (l) => short.push(l) }, (await repos.brokerOrderRepo.get(id))!, mr.runId)).toBe(0)
+      expect((await repos.brokerOrderRepo.get(id))!.takenAt).toBeNull()
+      expect(short).toHaveLength(1)
+      expect((await repos.pendingRepo.listPending()).filter((r) => r.runId === mr.runId)).toEqual([])
+    })
   })
 })

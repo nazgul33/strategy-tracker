@@ -4,7 +4,7 @@ import type { PendingRepo } from '../repo-types'
 import type { IbPendingRepo } from '../ib/repo-types-pending'
 import type { VrPendingRepo } from '../vr/repo-types'
 import { feeKnown, groupFills, ibRowsOf, mrRowsOf, vrRowsOf } from './pending-rows'
-import type { BrokerFillRepo, BrokerOrderRepo, BrokerOrderRow, RunBrokerRepo } from './repo-types'
+import type { BrokerFillRepo, BrokerFillRow, BrokerOrderRepo, BrokerOrderRow, RunBrokerRepo } from './repo-types'
 
 export interface IntakeDeps {
   repos: {
@@ -12,6 +12,11 @@ export interface IntakeDeps {
     pendingRepo: Pick<PendingRepo, 'insertMany'>; vrPendingRepo: Pick<VrPendingRepo, 'insertMany'>; ibPendingRepo: Pick<IbPendingRepo, 'insertMany'>
   }
   log: (line: string) => void
+}
+
+/** True when the stored executions do not add up to the order's final filled shares: the order is not taken, so the next sync reads them again. */
+export function fillsShortOf(order: Pick<BrokerOrderRow, 'filledShares'>, fills: readonly Pick<BrokerFillRow, 'shares'>[]): boolean {
+  return fills.reduce((n, f) => n + f.shares, 0) !== order.filledShares
 }
 
 const FILL_UNIQUE = '_broker_fill_unique'
@@ -35,7 +40,7 @@ async function insertRows<T>(rows: T[], insert: (rows: T[]) => Promise<number[]>
 }
 
 /**
- * Takes a final order of a run into the run's Pending as broker rows: one row per price and New York day. Skips (one log line, and the order is
+ * Takes a final order of a run into the run's Pending as broker rows: one row per price and New York day. Leaves an order untaken (one log line) whose stored executions do not add up to its filled shares. Skips (one log line, and the order is
  * taken so it is not read again) an order of type other and one whose run is closed. The rows are written under the run's lock and the order is
  * marked taken after them, so a failed write is tried again and the unique broker fill key stops a second write. Answers the rows written.
  */
@@ -48,6 +53,10 @@ export async function takeIn(deps: IntakeDeps, order: BrokerOrderRow, runId: num
     return 0
   }
   const fills = await brokerFillRepo.forOrder(order.id)
+  if (fillsShortOf(order, fills)) {
+    deps.log(`${tag}: stored fills ${fills.reduce((n, f) => n + f.shares, 0)} of ${order.filledShares} shares, left for the next sync`)
+    return 0
+  }
   if (fills.length === 0) {
     await brokerOrderRepo.markTaken(order.id)
     return 0
