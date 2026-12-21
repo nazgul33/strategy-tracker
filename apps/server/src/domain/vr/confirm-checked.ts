@@ -2,6 +2,7 @@ import { DomainError } from '@st/core'
 import type { VrSplit } from '@st/strategies/value-rebalancing'
 import { withRunLock } from '../run-lock'
 import { checkTicks, clearedSameLines, DayRefused, DayStale, dropImagesAfterDay, idOf, namedByPrefix, pressDays, refuseAll, sideRank, type DayCounts, type PressBody, type PressGroup, type PressResult } from '../pending-press'
+import { isBrokerRow, pendingEvidence, readOf } from '../pending-evidence'
 import { groupKey, type ViewGroup } from '../pending-view'
 import type { DecisionRecord } from '../vision-records-types'
 import { checkFillDate, checkVrFillTotals, vrFillSetSplits } from './booking'
@@ -91,17 +92,17 @@ async function pressDay(run: VrRunRow, day: string, groups: PressGroup[], deps: 
     if (row === undefined || fill === undefined) throw new DayStale()
     return { row, fill }
   })
-  const reads = await deps.repos.captureReadRepo.forPending('vr', [...bookings.map((b) => b.row.id), ...cleared.map((c) => c.row.id)])
+  const reads = await pendingEvidence('vr', [...bookings.map((b) => b.row), ...cleared.map((c) => c.row)], deps.repos)
   const write: VrDayWrite = {
     runId: fresh.id,
-    confirm: bookings.map((b) => ({ rowId: b.row.id, fill: { runId: fresh.id, ...b.patch! }, record: vrRecordOf(reads.get(b.row.id), b.row, 'confirmed', b.patch!, b.keep) })),
+    confirm: bookings.map((b) => ({ rowId: b.row.id, fill: { runId: fresh.id, ...b.patch! }, record: vrRecordOf(readOf(reads.get(b.row.id)), b.row, 'confirmed', b.patch!, b.keep) })),
     deleteFillIds: deletes.map((d) => d.fill.id),
     clear: cleared.map(({ row, fill }): { rowId: number; record: DecisionRecord } => ({
       rowId: row.id,
-      record: vrRecordOf(reads.get(row.id), row, 'confirmed', { side: row.side, shares: row.shares, price: row.price, fee: row.fee ?? fill.fee, filledOn: day }, false),
+      record: vrRecordOf(readOf(reads.get(row.id)), row, 'confirmed', { side: row.side, shares: row.shares, price: row.price, fee: row.fee ?? fill.fee, filledOn: day }, false),
     })),
     stamp: cleared.flatMap(({ row, fill }) => (
-      entryIdentity(vrEntryOf('booked')(fill)) === null && entryIdentity(vrEntryOf('waiting')({ ...row, filledOn: day })) !== null
+      !isBrokerRow(row) && entryIdentity(vrEntryOf('booked')(fill)) === null && entryIdentity(vrEntryOf('waiting')({ ...row, filledOn: day })) !== null
         ? [{ fillId: fill.id, orderPrice: row.orderPrice, orderType: row.orderType, orderedShares: row.orderedShares, orderTime: row.orderTime }] : []
     )),
   }
