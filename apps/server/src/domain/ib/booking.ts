@@ -139,14 +139,17 @@ export async function bookIbFillLocked(run: IbRunRow, body: unknown, origin: Fil
   return id
 }
 
-export type DayFill = { body: unknown; orderPrice: bigint | null; judged?: IbDayPlace | null }
+export type DayFill = { body: unknown; orderPrice: bigint | null; judged?: IbDayPlace | null; brokerFillId?: number }
 /** What `beginWrite` read: the run, the parts with the next cycle opened, and what a write is checked against. */
 export type WriteRead = Awaited<ReturnType<typeof beginWrite>>
 
-/** The rows a day's fills are stored as: the fee of the cycle they land in, and the place the kind, the box and the judged place give each. */
+/**
+ * The rows a day's fills are stored as: the fee of the cycle they land in, and the place the kind, the box and the judged place give each.
+ * A fill with a `brokerFillId` is stored with source `broker` and that id, whatever `source` says.
+ */
 export const dayRowsOf = (run: Pick<IbRunRow, 'id' | 'takeProfitType'>, cycle: IbCycleRow, parsed: readonly ParsedFill[], fills: readonly DayFill[], source: 'manual' | 'capture'): NewIbFill[] =>
   parsed.map((p, n) => ({
-    runId: run.id, ...withFee(p, cycle.costPpm), source, orderPrice: fills[n]!.orderPrice,
+    runId: run.id, ...withFee(p, cycle.costPpm), ...(fills[n]!.brokerFillId !== undefined ? { source: 'broker' as const, brokerFillId: fills[n]!.brokerFillId } : { source }), orderPrice: fills[n]!.orderPrice,
     dayPart: placeOfFill({ orderKind: p.orderKind, takeProfitType: run.takeProfitType, afterClose: p.afterClose ?? false, judged: fills[n]!.judged }),
   }))
 
