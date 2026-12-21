@@ -4,6 +4,7 @@ import { withRunLock } from '../run-lock'
 import { IbNotFoundError, parseIbFill } from './booking'
 import type { IbPendingDeps } from './pending-list'
 import { recordOf } from './pending-review'
+import { pendingEvidence, readOf } from '../pending-evidence'
 import { dropImageIfDone, imageRuleDeps } from '../vision-records'
 import type { IbPendingRow, IbRunRow } from './repo-types'
 
@@ -55,7 +56,7 @@ export const parseKeepImage = (body: unknown): boolean =>
 export function rejectIbPending(run: IbRunRow, id: number, deps: IbPendingDeps, keepImage = false): Promise<void> {
   return withRunLock(run.id, async () => {
     const row = await loadIbPending(run, id, deps)
-    const read = (await deps.repos.captureReadRepo.forPending('ib', [id])).get(id)
+    const read = readOf((await pendingEvidence('ib', [row], deps.repos)).get(id))
     if (!(await deps.repos.ibPendingRepo.reject(run.id, id, { record: recordOf(read, row, 'rejected', null, keepImage) }))) throw new DomainError('ib-not-pending')
     if (row.captureId !== null) await dropIbImageIfDone(row.captureId, deps)
   })

@@ -12,6 +12,7 @@ import {
 } from './pending-view-assumed'
 import type { IbFillRow, IbRunRow } from './repo-types'
 import { captureIdsOf } from '../capture-ids'
+import { isBrokerRow } from '../pending-evidence'
 
 export { assumedDayOf }
 
@@ -32,6 +33,7 @@ const MARKET_KINDS: readonly string[] = IB_MARKET_KINDS
  */
 function leftItem(p: Placed, ordinal: number | null, today: ISODate, cycleClosedOn: (day: ISODate) => boolean, runClosedOn: ISODate | null): ViewItem {
   const v = p.view
+  const broker = isBrokerRow(v)
   const afterToday = p.placed ? p.day > today : v.dateAfterToday
   const cycleClosed = p.placed ? cycleClosedOn(p.day) : v.cycleClosed
   const planShares = v.label === 'differs' && v.order !== null && v.order.shares !== v.shares ? v.order.shares : null
@@ -45,7 +47,7 @@ function leftItem(p: Placed, ordinal: number | null, today: ISODate, cycleClosed
   return {
     view: {
       key: `L${v.id}`, side: v.side, filledOn: v.filledOn, orderPrice: v.orderPrice, orderType: null, shares: v.shares, orderedShares: null, price: v.price,
-      fee: v.fee, shot: ordinal, badge: null, source: 'screenshot', bucket: null, captureId: v.captureId, hasImage: v.hasImage, imageKept: v.imageKept,
+      fee: v.fee, shot: broker ? null : ordinal, badge: null, source: broker ? 'broker' : 'screenshot', bucket: null, captureId: v.captureId, hasImage: v.hasImage, imageKept: v.imageKept,
       edited: v.edited, tags, handOnly: v.dateRead ? null : 'undated', notAlone: null,
       disabled: afterToday ? 'after-today' : runClosedOn !== null && p.day > runClosedOn ? 'run-closed' : cycleClosed ? 'cycle-closed' : null,
     },
@@ -57,7 +59,7 @@ function leftItem(p: Placed, ordinal: number | null, today: ISODate, cycleClosed
 const rightItem = (f: IbFillRow, closed: boolean, key: string | null): ViewItem => ({
   view: {
     key: `R${f.id}`, side: f.side, filledOn: f.filledOn, orderPrice: f.orderPrice, orderType: null, shares: f.shares, orderedShares: null, price: f.price,
-    fee: f.fee, shot: null, badge: null, source: f.source === 'manual' ? 'typed' : f.source === 'capture' ? 'screenshot' : 'assumed', bucket: null,
+    fee: f.fee, shot: null, badge: null, source: f.source === 'manual' ? 'typed' : f.source === 'capture' ? 'screenshot' : f.source === 'broker' ? 'broker' : 'assumed', bucket: null,
     captureId: null, hasImage: false, imageKept: false, edited: false, tags: [], handOnly: null, disabled: closed ? 'cycle-closed' : null, notAlone: null,
   },
   orderKey: key,
@@ -147,6 +149,8 @@ export async function ibViewRead(
         const heldByX4 = new Set<string>()
         const apartOf = (item: ViewItem): string[] => sideFills
           .filter((f) => {
+            // A broker row is never paired with a booked broker fill: the owner ticks each broker row by hand.
+            if (item.view.source === 'broker' && f.source === 'broker') return true
             if (!looksAlike(item.view, f) || ownerTyped(f, settled)) return false
             if (item.orderKey === null || fillKey(f) === null) return true
             if (!marked(item) || f.source !== 'capture') return false
