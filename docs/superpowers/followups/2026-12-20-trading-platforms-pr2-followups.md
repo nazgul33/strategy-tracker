@@ -15,7 +15,7 @@ Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`. Plan: `do
 - The intake: nothing yet writes a broker row.
 - The web Fills tabs' `broker` badge.
 - Routing of broker fills to runs.
-- Production's lookup returns a null price for a priced order type (`limit`, `loc`, `loo`): `brokerEvidenceOf` turns it into `0n` with `orderPriceRead: true`, so IB treats the row as a market order and MR stores order price 0. PR 3 caller rule: the intake never hands a null price for a priced type, or `brokerEvidenceOf` throws.
+- Production's lookup returns a null price for a priced order type (`limit`, `loc`, `loo`): `brokerEvidenceOf` turns it into `0n` with `orderPriceRead: true`, so IB treats the row as a market order and MR stores order price 0. PR 3 caller rule: the intake never hands a null price for a priced type; alternatively, PR 3 makes `brokerEvidenceOf` throw on one (today it does not).
 - A rejected broker row cannot come back: the unique key on `broker_fill_id` of the pending tables keeps its execution from being taken in again. VR has `restoreVrPending`; MR and IB have no restore of a rejected row, so a mistaken reject forces the owner to type the fill, which then has no broker identity. PR 3: an MR and IB restore, or let the intake re-link after a reject.
 - On a partly filled IB order the second row is labelled `already-booked` (for example 5 of 12 shares booked, and a 7-share row still says `already-booked`); the press still books it. This predates PR 2: screenshot partials do the same (`apps/server/src/domain/ib/pending-labels.ts`).
 
