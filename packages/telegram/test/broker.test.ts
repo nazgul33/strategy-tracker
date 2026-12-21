@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { buildBrokerRouteKeyboard, platformName, renderFillsWaiting, renderRouteAnswer, renderRouteQuestion } from '../src/broker'
+import { buildBrokerRouteKeyboard, platformName, renderFillsWaiting, renderLateFill, renderRouteAnswer, renderRouteQuestion } from '../src/broker'
 
 describe('the broker renderers', () => {
   test('renderFillsWaiting words one fill and several', () => {
@@ -7,6 +7,14 @@ describe('the broker renderers', () => {
     expect(renderFillsWaiting(v, 'en')).toBe('Run #7 SOXL: 1 Meritz fill waits in Pending')
     expect(renderFillsWaiting({ ...v, n: 3 }, 'en')).toBe('Run #7 SOXL: 3 Meritz fills wait in Pending')
     expect(renderFillsWaiting({ ...v, n: 3 }, 'ko')).toBe('런 #7 SOXL: 메리츠증권 체결 3건이 확인 대기 탭에서 기다립니다')
+  })
+
+  test('renderLateFill names the order, the platform, the extra shares and the day', () => {
+    const v = { orderNo: '1741400', ticker: 'TQQQ', platform: 'meritz', extra: 3, date: '2026-12-18' }
+    expect(renderLateFill(v, 'en')).toBe(
+      'Order 1741400 TQQQ: Meritz now shows 3 more shares filled after the app closed it on 2026-12-18. They were not booked; book them by hand.',
+    )
+    expect(renderLateFill(v, 'ko')).toBe('주문 1741400 TQQQ: 앱이 2026-12-18에 마감한 뒤 메리츠증권에 3주가 더 체결된 것으로 표시됩니다. 기록되지 않았으니 직접 기록해 주세요.')
   })
 
   test('platformName names Meritz and passes any other id through', () => {

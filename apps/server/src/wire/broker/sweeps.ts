@@ -55,6 +55,7 @@ export function makeBrokerSweeps(deps: {
       total.asks = result.asks.length
       for (const w of result.waiting) await notices.fillsWaiting({ ...w, platform: account.platform })
       for (const a of result.asks) await notices.askRoute(a.orderId)
+      for (const l of result.late) await notices.lateFill({ ...l, platform: account.platform })
     } catch (e) {
       deps.log(`account ${accountId}: sweep failed: ${kindOf(e)}`)
     }

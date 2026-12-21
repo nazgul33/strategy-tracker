@@ -7,6 +7,9 @@ import type { BrokerOrderPatch, BrokerOrderRow, BrokerOrderStatus, BrokerOrderTy
 
 export interface StoreDeps { repos: Pick<IntakeDeps['repos'], 'brokerOrderRepo' | 'runBrokerRepo'>; log: (line: string) => void }
 
+/** A final order that Meritz later shows with `extra` more filled shares than the app stored. */
+export interface LateFill { orderId: number; extra: number }
+
 const PRICED = new Set<BrokerOrderType>(['limit', 'loc', 'loo'])
 
 /** A priced type with no price cannot be stored (the table refuses it), so it is kept as type other. */
@@ -64,14 +67,26 @@ function patchOf(row: BrokerOrderRow, o: OrderState): BrokerOrderPatch {
   return patch
 }
 
-async function storeOrder(deps: StoreDeps, accountId: number, o: OrderState): Promise<void> {
+/**
+ * A final order that was taken in and now reads back with more filled shares than stored: one log line, the broker's filled shares and status
+ * on the row (so the same count is not reported again) and nothing else; the fills are not booked. A final order that is not taken in yet is left alone.
+ */
+async function lateFillOf(deps: StoreDeps, known: BrokerOrderRow, o: OrderState): Promise<LateFill | null> {
+  if (known.takenAt === null || o.filledShares <= known.filledShares) return null
+  const extra = o.filledShares - known.filledShares
+  deps.log(`broker order ${o.ticker} ${o.ref.orderDate} #${o.ref.orderNo}: ${extra} more shares filled after it was final`)
+  await deps.repos.brokerOrderRepo.update(known.id, { filledShares: o.filledShares, ...(known.status === o.status ? {} : { status: o.status }) })
+  return { orderId: known.id, extra }
+}
+
+async function storeOrder(deps: StoreDeps, accountId: number, o: OrderState): Promise<LateFill | null> {
   const repo = deps.repos.brokerOrderRepo
   const known = await repo.byNumber(accountId, 'order', o.ref.orderDate, o.ref.orderNo)
   if (known !== null) {
-    if (known.finalAt !== null) return
+    if (known.finalAt !== null) return lateFillOf(deps, known, o)
     const patch = patchOf(known, o)
     if (Object.keys(patch).length > 0) await repo.update(known.id, patch)
-    return
+    return null
   }
   const type = storable(o.type, o.price)
   const tradeDate = o.placedAtMs !== null ? todayEt(new Date(o.placedAtMs)) : o.ref.orderDate
@@ -94,14 +109,22 @@ async function storeOrder(deps: StoreDeps, accountId: number, o: OrderState): Pr
   }
   row.parentId = await parentOf(deps, accountId, row)
   await repo.insert(row)
+  return null
 }
 
 /**
  * Writes a read into the account's rows. A new order is the owner's, routed at first sight by its candidate runs (one: that run; two or more:
  * wait; none, a fractional order or a type other: none) and linked to its reservation when exactly one matches. A known order that is not final
  * gets its status, filled shares, exchange, refusal and fee (with the filled shares the fee was seen at). A cancel row is not stored.
+ * Answers the final orders that were taken in and now show more filled shares (`LateFill`).
  */
-export async function storeRead(deps: StoreDeps, accountId: number, read: AccountRead): Promise<void> {
+export async function storeRead(deps: StoreDeps, accountId: number, read: AccountRead): Promise<LateFill[]> {
+  const late: LateFill[] = []
   for (const r of read.reservations) await storeReservation(deps, accountId, r)
-  for (const o of read.orders) if (o.kind !== 'cancel') await storeOrder(deps, accountId, o)
+  for (const o of read.orders) {
+    if (o.kind === 'cancel') continue
+    const l = await storeOrder(deps, accountId, o)
+    if (l !== null) late.push(l)
+  }
+  return late
 }

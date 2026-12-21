@@ -20,6 +20,11 @@ export function renderFillsWaiting(v: { runId: number; ticker: string; n: number
   })
 }
 
+/** The warning for an order that Meritz shows filled further after the app closed it; `date` is the day the app closed it. */
+export function renderLateFill(v: { orderNo: string; ticker: string; platform: string; extra: number; date: string }, lang: Lang): string {
+  return t('broker-late-fill', lang, { orderNo: v.orderNo, ticker: v.ticker, platform: platformName(v.platform, lang), extra: v.extra, date: v.date })
+}
+
 /** The ask for an owner order that several runs could own. */
 export function renderRouteQuestion(q: RouteQuestion, lang: Lang): string {
   return t('broker-route-question', lang, {

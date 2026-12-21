@@ -5,9 +5,10 @@ import { readAccount, readFrom, sessionDayOf } from './account-read'
 import { finalityOf, reservationFinality } from './finality'
 import { feeKnown } from './pending-rows'
 import { fillsShortOf, takeIn, type IntakeDeps } from './intake'
-import { storeRead } from './order-store'
+import { storeRead, type LateFill } from './order-store'
+import { rerouteAtFinality } from './routing'
 
-export interface SyncResult { final: number; waiting: { runId: number; ticker: string; n: number }[]; asks: { orderId: number }[] }
+export interface SyncResult { final: number; waiting: { runId: number; ticker: string; n: number }[]; asks: { orderId: number }[]; late: LateFill[] }
 
 type Session = Pick<PlatformSession, 'todayOrders' | 'ordersBetween' | 'reservations' | 'executions'>
 
@@ -62,8 +63,9 @@ export async function syncAccount(
   const day = sessionDayOf(nowMs)
   const open = (await repo.notFinal(account.id)).filter((r) => r.kind === 'order').map((r) => r.brokerOrderDate ?? r.tradeDate).sort()
   const read = await readAccount(session, day, readFrom(day, open[0] ?? null, reason))
-  await storeRead(deps, account.id, read)
-  const result: SyncResult = { final: await settleFinality(deps, account.id, day, nowMs), waiting: [], asks: [] }
+  const late = await storeRead(deps, account.id, read)
+  const result: SyncResult = { final: await settleFinality(deps, account.id, day, nowMs), waiting: [], asks: [], late }
+  const fractions = new Map(read.orders.map((o) => [`${o.ref.orderDate}|${o.ref.orderNo}`, o.fraction]))
 
   for (const order of await repo.finalUntaken(account.id)) {
     if (order.route === 'asked') continue
@@ -74,16 +76,17 @@ export async function syncAccount(
         await repo.markTaken(order.id)
         continue
       }
-      if (order.route === 'run' && order.runId !== null) {
-        const n = await takeIn(deps, (await repo.get(order.id))!, order.runId)
-        const w = result.waiting.find((x) => x.runId === order.runId)
+      const { route, runId } = await rerouteAtFinality(deps, order, fractions.get(`${order.brokerOrderDate}|${order.brokerOrderNo}`) ?? null)
+      if (route === 'run' && runId !== null) {
+        const n = await takeIn(deps, (await repo.get(order.id))!, runId)
+        const w = result.waiting.find((x) => x.runId === runId)
         if (n > 0 && w) w.n += n
-        else if (n > 0) result.waiting.push({ runId: order.runId, ticker: order.ticker, n })
-      } else if (order.route === 'wait' && order.filledShares > 0) {
+        else if (n > 0) result.waiting.push({ runId, ticker: order.ticker, n })
+      } else if (route === 'wait' && order.filledShares > 0) {
         await repo.setRoute(order.id, 'asked', null)
         result.asks.push({ orderId: order.id })
       } else {
-        if (order.route === 'wait') await repo.setRoute(order.id, 'none', null)
+        if (route === 'wait') await repo.setRoute(order.id, 'none', null)
         await repo.markTaken(order.id)
       }
     } catch (e) {

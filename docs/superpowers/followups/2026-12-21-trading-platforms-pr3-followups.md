@@ -27,6 +27,9 @@ Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`. Plan: `do
 - A final order whose stored executions fall short of its filled shares stays untaken and retries on every sync, with one log line each, until they match.
 - A per-order failure in `syncAccount` logs the error's message, which for an error other than `BrokerError` is not masked.
 - A fills-waiting line that a crash prevents is not sent again; the rows are in Pending and the panel shows them.
+- An order the app closed is not reopened when Meritz later shows fills; the owner gets a warning and books by hand. Automatic reopening of an app-expired order with nothing taken in should come before PR 4.
+- Every unfinished order expires at 20:00 New York (the owner's "slack plus warning" ruling, final review Important 1), so the fills of a partly filled at-the-close order reach Pending at the 20:10 sweep, not at 16:20; a filled order is final at once.
+- A final order that is not taken in yet (an ask waiting, short executions) is left as stored when Meritz shows more filled shares: no warning is sent for it.
 
 ## Found by the e2e story
 - `makeBrokerWiring` gave the panel the wall clock's New York day, so `forRun` hid a final order of the injected clock's day; the wiring now derives it from its `now` (the same in production).
