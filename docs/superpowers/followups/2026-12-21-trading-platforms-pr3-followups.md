@@ -30,6 +30,9 @@ Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`. Plan: `do
 - An order routed at first sight to a run that closes before finality is skipped (logged) even if another candidate run is still open.
 - A fills-waiting line that a crash prevents is not sent again; the rows are in Pending and the panel shows them.
 - An order the app closed is not reopened when Meritz later shows fills; the owner gets a warning and books by hand. Automatic reopening of an app-expired order with nothing taken in should come before PR 4.
+- A sync does not take the run lock, so a count that rises in the moment between `takeIn`'s check under the lock and `markTaken` is taken at the old count with no warning; conditioning `markTaken` on the count read under the lock would close it.
+- The ask already sent keeps the share count it was sent with when an untaken order's count later rises; the answer books the new count.
+- The late-fill warning ("book them by hand") also goes out for Personal, no-run and closed-run orders, where it does not fit.
 - Every unfinished order expires at 20:00 New York (the owner's "slack plus warning" ruling, final review Important 1), so the fills of a partly filled at-the-close order reach Pending at the 20:10 sweep, not at 16:20; a filled order is final at once.
 
 ## Found by the e2e story
