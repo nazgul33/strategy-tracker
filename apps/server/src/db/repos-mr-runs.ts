@@ -59,6 +59,7 @@ export function getMrRunRepos(db: DbOrTx) {
           if (input.initialRunState) {
             await saveStateWith(tx, runId, input.initialRunState)
           }
+          if (input.brokerAccountId !== undefined) await tx.insert(s.runBrokers).values({ runId, accountId: input.brokerAccountId })
           return runId
         })
       } catch (e) {

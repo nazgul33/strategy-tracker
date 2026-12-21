@@ -9,6 +9,7 @@ import { ibSettingsRouter } from './ib-settings'
 import { ibSimRouter } from './ib-sim'
 import { RUN_STATUSES_SERVER } from './runs-status'
 import { IbNameTakenError } from '../../domain/ib/repo-types'
+import { prepareBroker, RunBrokerRefusal } from '../../domain/broker/run-broker'
 import { ibNowOf, orderDay } from '../../domain/ib/order-day'
 import { IbBadInput, loadIbDetail, loadIbSummaries, parseIbCreate, setIbStatus } from '../../domain/ib/runs'
 import { holdSplitJumps } from '../../wire/ib-split-jump'
@@ -26,8 +27,10 @@ export function ibRouter(deps: HttpDeps): Hono {
     const body = await c.req.json().catch(() => ({}))
     try {
       const input = parseIbCreate(body, deps.defaultSettings.defaultCostPpm, deps.today())
-      return c.json({ id: await deps.repos.ibRunRepo.create(input) }, 201)
+      const brokerAccountId = await prepareBroker(deps.runBroker, body, input.ticker)
+      return c.json({ id: await deps.repos.ibRunRepo.create(brokerAccountId === undefined ? input : { ...input, brokerAccountId }) }, 201)
     } catch (e) {
+      if (e instanceof RunBrokerRefusal) return c.json({ error: e.code }, e.status)
       if (e instanceof IbBadInput) return c.json({ error: e.message }, 400)
       if (e instanceof IbNameTakenError) return c.json({ error: 'ib-name-taken' }, 409)
       throw e

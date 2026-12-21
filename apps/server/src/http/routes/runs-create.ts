@@ -4,6 +4,7 @@ import { parseUsd } from '@st/core/money'
 import { seedRun } from '../../domain/booking'
 import type { HttpDeps } from '../app'
 import { MrNameTakenError } from '../../domain/repo-types'
+import { prepareBroker, RunBrokerRefusal } from '../../domain/broker/run-broker'
 import { isValidPpm, isValidCutLossPpm, isValidCostPpm } from '../../domain/ppm'
 
 // booking.seedRun overwrites state.cashCents unconditionally, so a seed
@@ -69,10 +70,13 @@ export function runsCreateRouter(deps: HttpDeps): Hono {
     state.cashCents = runPoolCents
     let id: number
     try {
+      const brokerAccountId = await prepareBroker(deps.runBroker, body, ticker)
       id = await deps.repos.runRepo.create({
         strategyKey: 'mean-reversion', ticker, name, poolCents: runPoolCents, costPpm, buyGapPpm, sellGapPpm, cutLossPpm, initialRunState: state,
+        ...(brokerAccountId === undefined ? {} : { brokerAccountId }),
       })
     } catch (e) {
+      if (e instanceof RunBrokerRefusal) return c.json({ error: e.code }, e.status)
       if (e instanceof MrNameTakenError) return c.json({ error: 'name-taken' }, 409)
       throw e
     }

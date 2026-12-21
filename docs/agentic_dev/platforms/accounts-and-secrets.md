@@ -39,9 +39,9 @@ Nothing re-encrypts stored values: a sealed value opens only with the key that s
 - Tests: `apps/server/test/broker-token-store.test.ts`
 
 ## One session for each account
-`makeBrokerSessions` opens a platform session once for each account id and keeps it until `drop(id)` (an edit and a removal drop it). A session opens with the account's secrets, the account's token store and a `log` that prefixes `account <id>: `. Secrets that cannot be opened throw `SecretsUnreadable`; a platform with no `open` throws `Error('platform <id> has no orders half')`. A failed open is not kept.
+`makeBrokerSessions` opens a platform session once for each account id and keeps it until `drop(id)` (an edit and a removal drop it). `drop` forgets the cache entry at once, waits for a session that is still opening, and calls its `close()`; a session that never opened is skipped and a `close` that throws is logged (`account <id>: close failed: <error name>`), never rethrown. `closeAll` drops every cached session. A `WebSocket` constructor given to the sessions reaches each platform's deps. A session opens with the account's secrets, the account's token store and a `log` that prefixes `account <id>: `. Secrets that cannot be opened throw `SecretsUnreadable`; a platform with no `open` throws `Error('platform <id> has no orders half')`. A failed open is not kept.
 - Code: `apps/server/src/wire/broker/sessions.ts` (`makeBrokerSessions`, `BrokerSessions`, `SecretsUnreadable`)
-- Tests: `apps/server/test/broker-sessions.test.ts`
+- Tests: `apps/server/test/broker-sessions.test.ts`, `apps/server/test/broker-sessions-close.test.ts`
 
 ## Add, list and the key
 `makeBrokerAccounts` is the service the routes call. Every write except remove, and Test connection, needs the box; without it they throw `BrokerAccountError(409, 'broker-key-missing')`. `list` and `remove` work without it, and `list` never opens `secrets_enc`: it answers `storable`, the platforms with an orders half (`id` and their credential fields) and the accounts as `AccountWire`. A refused input on add is a 400 with the refusal's code (and its `field`).
@@ -59,9 +59,9 @@ An unknown id is 404 `not-found`. A blank field keeps its stored value. An edit 
 - Tests: `apps/server/test/broker-accounts-edit.test.ts`, `apps/server/test/broker-accounts.test.ts`
 
 ## The removal check
-`remove` answers 404 for an unknown id and 409 `account-in-use` with `{ runs }` when `runsUsing(id)` lists any run; otherwise it deletes the row and drops the session. It does not call the platform and never revokes a token.
-- Code: `apps/server/src/wire/broker/accounts.ts` (`makeBrokerAccounts`)
-- Tests: `apps/server/test/broker-accounts.test.ts`
+`remove` answers 404 for an unknown id and 409 `account-in-use` with `{ runs }` when `runsUsing(id)` lists any run (the runs that are not closed). Otherwise it deletes the row, or retires it when `hasRecords(id)` is true (the secrets and the token are wiped, see [account-runs.md](account-runs.md#removing-an-account-retires-it-when-it-has-history)), and drops the session, which closes it. It does not call the platform and never revokes a token. `BrokerAccounts.sessions` is the one `BrokerSessions` (null without a key) that the run create check shares.
+- Code: `apps/server/src/wire/broker/accounts.ts` (`makeBrokerAccounts`, `BrokerAccountsDeps`)
+- Tests: `apps/server/test/broker-accounts.test.ts`, `apps/server/test/broker-accounts-remove.test.ts`
 
 ## Test connection stores its result
 `test(id)` runs the session's `check()` and stores whatever it gets through `putCheck`, answering `{ check, checkedAt }` where `checkedAt` is the stored `last_check_at` as an ISO instant. The stored shape is `CheckWire` (`toCheckWire`: the cash as a decimal string); `readCheckWire` reads a stored value back and answers null for any other shape. Unreadable secrets store `{ ok: false, reason: 'secrets-unreadable', code: 'secrets', detail: '' }` and make no platform call. A `check` that throws is stored as `unexpected` with code `error` and a detail masked and cut at 300 characters: the account's number is replaced whole by `****<last4>`, then `maskSecrets` hides its credentials and token. A platform that answers a failure (login, unreachable) is stored as it is; `test` still resolves.

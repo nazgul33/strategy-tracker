@@ -21,7 +21,10 @@ export interface IbRunRow extends SharedRunRow, IbSettings {
   /** The New York date the run was closed, set once with the status; null otherwise. */
   closedOn: ISODate | null
 }
-export interface NewIbRun extends IbSettings { ticker: string; name: string; costPpm: number; startDate: ISODate }
+export interface NewIbRun extends IbSettings { ticker: string; name: string; costPpm: number; startDate: ISODate
+  /** The broker account the run trades at (a `run_brokers` row at level manual); absent is an mPOP run. */
+  brokerAccountId?: number
+}
 export class IbNameTakenError extends Error {
   constructor(name?: string) {
     super(name === undefined ? 'run name taken' : `run name taken: ${name}`)
