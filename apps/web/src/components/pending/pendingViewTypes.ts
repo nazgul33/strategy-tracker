@@ -6,7 +6,7 @@ import type { LineKind } from '@st/core/pending-pairing';
 export type { LineKind };
 export type SideWire = 'buy' | 'sell';
 export type DisabledWire = 'same' | 'after-today' | 'cycle-closed' | 'missing' | 'ticker-mismatch' | 'correction-stale' | 'correction-unpaired' | 'run-closed' | 'not-last' | 'no-fill-price';
-export type HandOnlyWire = 'marked' | 'undated' | 'not-judged' | 'crossed' | 'assumed-day-fill' | 'from-screenshot' | 'linked-elsewhere';
+export type HandOnlyWire = 'marked' | 'undated' | 'not-judged' | 'crossed' | 'assumed-day-fill' | 'from-screenshot' | 'from-broker' | 'linked-elsewhere';
 
 export type ViewTagWire =
   | { t: 'ib-label'; label: string; planShares: number | null }
@@ -51,7 +51,7 @@ export interface ViewSideWire {
   fee: number | null;
   shot: number | null;
   badge: 'assumed' | null;
-  source: 'screenshot' | 'typed' | 'assumed' | null;
+  source: 'screenshot' | 'typed' | 'assumed' | 'broker' | null;
   /** An MR booked fill's bucket, 0-based as stored; the web shows it plus one. */
   bucket: number | null;
   captureId: number | null;
