@@ -1,7 +1,7 @@
 // "New VR run" dialog: the opening cash, the first buy target and the V-formula settings.
 import { useState } from 'react';
 
-import { usdToCents } from '../../api';
+import { ApiError, usdToCents } from '../../api';
 import { vrApi } from '../../api.vr';
 import type { VrFormula } from '../../api.vr.types';
 import { errorText } from '../../errortext';
@@ -9,6 +9,8 @@ import { centsToUsdText } from '../../format';
 import { isPercentText, percentTextToPpm } from '../../gaps';
 import { useT } from '../../i18n';
 import { limitDecimals } from '../../usd';
+import { BrokerField, useBrokerChoices } from '../forms/BrokerField';
+import { brokerAccountIdOf } from '../forms/brokerChoice';
 import { useDefaultCostText } from '../hooks';
 import { Button, Field, Input, Select } from '../ui';
 import {
@@ -34,6 +36,7 @@ export function VrCreateForm({
   onRunCreated?: (id: number) => void;
 }) {
   const t = useT();
+  const broker = useBrokerChoices();
   const [name, setName] = useState('');
   const [ticker, setTicker] = useState('');
   const [cash, setCash] = useState('');
@@ -59,6 +62,8 @@ export function VrCreateForm({
   const submit = async () => {
     if (busy) return;
     setError(null);
+    const brokerAccountId = brokerAccountIdOf(broker.choice);
+    if (brokerAccountId === 'missing') return fail('broker.field.required');
     if (name.trim().length > VR_MAX_NAME) return fail('vr.invalidName');
     if (!VR_TICKER_RE.test(ticker.trim())) return fail('runInvalidTicker');
     if (cashCents === null || cashCents <= 0) return fail('vr.invalidCash');
@@ -78,10 +83,12 @@ export function VrCreateForm({
         initialStockCents: stockCents,
         ...parsed.settings,
         costPpm: percentTextToPpm(cost.trim(), 3),
+        brokerAccountId,
       });
       setCreatedId(res.id);
       onRunCreated?.(res.id);
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'broker-account-unknown') broker.forget();
       setError(errorText(err, t, 'vrErr'));
     } finally {
       setBusy(false);
@@ -115,6 +122,7 @@ export function VrCreateForm({
         </div>
       )}
       <div className="grid grid-cols-2 gap-3">
+        <BrokerField accounts={broker.accounts} choice={broker.choice} onChange={broker.setChoice} loading={broker.loading} />
         <Field label={t('runName')}>
           <Input data-testid="vrNameInput" value={name} onChange={(e) => setName(e.target.value)} autoFocus data-autofocus />
         </Field>

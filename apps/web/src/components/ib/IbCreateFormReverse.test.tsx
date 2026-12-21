@@ -1,6 +1,7 @@
 // The price-trigger box of the create form. react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { accountsRoute } from '../../testing/brokerAccounts';
 import { inputByTestId, setInputValue } from '../../testing/dom';
 import { flush } from '../../testing/flush';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
@@ -46,7 +47,7 @@ describe('IbCreateForm price trigger', () => {
 
   beforeEach(async () => {
     resetDefaultCostMemo();
-    stub = installFetchStub([SETTINGS_ROUTE, { method: 'POST', url: '/api/ib/runs', status: 201, json: { id: 7 } }]);
+    stub = installFetchStub([SETTINGS_ROUTE, accountsRoute([]), { method: 'POST', url: '/api/ib/runs', status: 201, json: { id: 7 } }]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
