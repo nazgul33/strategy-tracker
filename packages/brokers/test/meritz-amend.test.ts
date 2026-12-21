@@ -67,3 +67,28 @@ test('a cancel row with no target in the rows is dropped, and the rows do not mu
   expect(foldAmendments([a, stray], 'today')).toEqual([a])
   expect(JSON.stringify([a, stray], (_k, v) => (typeof v === 'bigint' ? String(v) : v))).toBe(before)
 })
+
+test('a cancel dated the day after its target still finds it, and the nearest earlier date wins', () => {
+  const dated = (date: string, no: string, over: Partial<OrderState> = {}) => order(no, { ref: { orderNo: no, orderDate: date as never }, ...over })
+  const d19 = dated('2026-12-19', '1')
+  const d21 = dated('2026-12-21', '1', { filledShares: 4, status: 'partly' })
+  const cancel = (date: string) => dated(date, '2', { kind: 'cancel', originalOrderNo: '1', cancelledShares: 6, status: 'cancelled' })
+  const next = foldAmendments([d19, d21, cancel('2026-12-22')], 'today')
+  expect(next.map((o) => [o.ref.orderDate, o.status])).toEqual([['2026-12-19', 'open'], ['2026-12-21', 'cancelled']])
+  expect(next[1]).toMatchObject({ filledShares: 4, cancelledShares: 6 })
+  const between = foldAmendments([d19, d21, cancel('2026-12-20')], 'today')
+  expect(between.map((o) => [o.ref.orderDate, o.status])).toEqual([['2026-12-19', 'cancelled'], ['2026-12-21', 'partly']])
+})
+
+test('a modify dated the day after its target ends it and stays as its own order', () => {
+  const a = order('1')
+  const b = order('2', { ref: { orderNo: '2', orderDate: '2026-12-22' }, kind: 'modify', originalOrderNo: '1' })
+  const out = foldAmendments([a, b], 'history')
+  expect(out.map((o) => [o.ref.orderNo, o.status])).toEqual([['1', 'cancelled'], ['2', 'open']])
+})
+
+test('a cancel finds nothing on a later date than its own', () => {
+  const a = order('1', { ref: { orderNo: '1', orderDate: '2026-12-22' } })
+  const cancel = order('2', { kind: 'cancel', originalOrderNo: '1', cancelledShares: 10, status: 'cancelled' })
+  expect(foldAmendments([a, cancel], 'today').map((o) => o.status)).toEqual(['open'])
+})

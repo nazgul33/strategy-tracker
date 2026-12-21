@@ -15,7 +15,18 @@ export function foldAmendments(rows: readonly OrderState[], source: 'today' | 'h
     byKey.set(keyOf(r.ref.orderDate, r.ref.orderNo), copy)
     return copy
   })
-  const target = (r: OrderState) => (r.originalOrderNo === null ? undefined : byKey.get(keyOf(r.ref.orderDate, r.originalOrderNo)))
+  // A US session spans two Korean dates, so an amendment placed after Korea midnight may name a target of the date before:
+  // the target is the order of that number on the amending row's date, else on the nearest earlier date.
+  const dates = new Map<string, string[]>()
+  for (const r of out) dates.set(r.ref.orderNo, [...(dates.get(r.ref.orderNo) ?? []), r.ref.orderDate])
+  const target = (r: OrderState) => {
+    if (r.originalOrderNo === null) return undefined
+    const date = r.ref.orderDate
+    const same = byKey.get(keyOf(date, r.originalOrderNo))
+    if (same) return same
+    const earlier = (dates.get(r.originalOrderNo) ?? []).filter((d) => d < date).sort().at(-1)
+    return earlier === undefined ? undefined : byKey.get(keyOf(earlier, r.originalOrderNo))
+  }
   const live = (r: OrderState) => r.status !== 'refused' && r.status !== 'cancelled'
   const open = (o: OrderState) => o.status !== 'refused' && o.status !== 'cancelled' && o.status !== 'filled'
   const end = (o: OrderState, cancelledShares: number) => {
