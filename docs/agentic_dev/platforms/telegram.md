@@ -1,5 +1,5 @@
 # Platforms: Telegram
-Scope: the Telegram texts and buttons of account runs: the `bk:` callback branch, the routing ask, the fills-waiting line and the photo refusal, and where the server sends them and how it answers a `bk:` press. The renderers are pure; the server calls them.
+Scope: the Telegram texts and buttons of account runs: the `bk:` callback branch, the routing ask, the fills-waiting line, the late-fill warning and the photo refusal, and where the server sends them and how it answers a `bk:` press. The renderers are pure; the server calls them.
 Read with: [README.md](README.md), [orders-and-fills.md](orders-and-fills.md), [account-runs.md](account-runs.md).
 Main code: `packages/telegram/src/broker.ts`, `packages/telegram/src/i18n-broker.ts`, `packages/telegram/src/bot.ts`, `apps/server/src/wire/broker/notices.ts`, `apps/server/src/wire/broker/route-actions.ts`
 
@@ -18,13 +18,18 @@ After a sync stored new rows for a run: `Run #7 SOXL: 1 Meritz fill waits in Pen
 - Code: `packages/telegram/src/broker.ts` (`renderFillsWaiting`, `platformName`)
 - Tests: `packages/telegram/test/broker.test.ts`
 
+## The late-fill warning
+A final order that Meritz later shows with more filled shares is announced as: `Order 1741400 TQQQ: Meritz now shows 3 more shares filled after the app closed it on 2026-12-18. They were not booked; book them by hand.` (catalog key `broker-late-fill`; the date is the order's trade date, the day the app closed it).
+- Code: `packages/telegram/src/broker.ts` (`renderLateFill`), `packages/telegram/src/i18n-broker.ts` (`BROKER_CATALOG`)
+- Tests: `packages/telegram/test/broker.test.ts`, `packages/telegram/test/i18n-broker.test.ts`
+
 ## The photo refusal
 A photo for an account run is answered `Run #7 gets its fills from Meritz.` (catalog key `broker-photo-refused`; the server picks the moment).
 - Code: `packages/telegram/src/i18n-broker.ts` (`BROKER_CATALOG`)
 - Tests: `packages/telegram/test/i18n-broker.test.ts`
 
 ## Where the ask and the line are sent
-`BrokerNotices` (`makeBrokerNotices`) sends both through `broadcastNotice` to every allowed chat (with none allowed, one row with chat id `web`). `fillsWaiting` sends the fills-waiting line and records it with the run's id; a sweep sends one per run with new rows, and a web answer that wrote rows sends it too, as does a Telegram answer. `askRoute(orderId)` reads the order (nothing is sent unless its route is `asked`), the candidate runs (`candidatesFor`) and its stored executions: the question names the account as `<nickname> · <platform> · ****<last4>` (`accountLabel`), the filled shares and the average price (`$60.02`), with the keyboard of one button per candidate run and Personal on the message, and is recorded with run id null.
+`BrokerNotices` (`makeBrokerNotices`) sends them through `broadcastNotice` to every allowed chat (with none allowed, one row with chat id `web`). `fillsWaiting` sends the fills-waiting line and records it with the run's id; a sweep sends one per run with new rows, and a web answer that wrote rows sends it too, as does a Telegram answer. `lateFill({ orderId, extra, platform })` reads the order (nothing is sent for one that is gone) and sends the late-fill warning, recorded with the order's run id (null with none); a sweep sends one per `SyncResult.late` entry. `askRoute(orderId)` reads the order (nothing is sent unless its route is `asked`), the candidate runs (`candidatesFor`) and its stored executions: the question names the account as `<nickname> · <platform> · ****<last4>` (`accountLabel`), the filled shares and the average price (`$60.02`), with the keyboard of one button per candidate run and Personal on the message, and is recorded with run id null.
 - Code: `apps/server/src/wire/broker/notices.ts` (`makeBrokerNotices`, `BrokerNotices`, `accountLabel`), `apps/server/src/wire/broadcast.ts` (`broadcastNotice`)
 - Tests: `apps/server/test/broker-notices.test.ts`, `apps/server/test/broker-sweeps.test.ts`
 

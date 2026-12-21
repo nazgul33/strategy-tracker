@@ -36,6 +36,7 @@
   "broker.panel.reservationLine": "{side} {shares} sh {type} {price} · {first} to {last} · filled {filled}",
   "broker.panel.reservations": "Reservations",
   "broker.panel.title": "Broker",
+  "broker.panel.unrouted": "not assigned to a run yet",
   "broker.side.buy": "Buy",
   "broker.side.sell": "Sell",
   "broker.status.asked": "asked",

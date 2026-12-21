@@ -1,14 +1,14 @@
 import type { ISODate } from '@st/core'
 import type { IntakeDeps } from '../../domain/broker/intake'
 import type { BrokerAccountRepo, BrokerFillRepo, BrokerOrderRepo, RunBrokerRepo } from '../../domain/broker/repo-types'
-import { answerRoute, candidatesFor, type AnswerOutcome } from '../../domain/broker/routing'
+import { answerRoute, candidatesFor, candidatesIn, type AnswerOutcome } from '../../domain/broker/routing'
 import { toAskWire, toOrderWire, toReservationWire, type RunBrokerWire } from '../../domain/broker/run-broker-wire'
 import type { BrokerNotices } from './notices'
 
 export interface PanelRepos {
   runBrokerRepo: Pick<RunBrokerRepo, 'get' | 'runsOnAccount'>
   brokerAccountRepo: Pick<BrokerAccountRepo, 'labelOf'>
-  brokerOrderRepo: Pick<BrokerOrderRepo, 'forRun' | 'asksFor' | 'get'>
+  brokerOrderRepo: Pick<BrokerOrderRepo, 'forRun' | 'unroutedFor' | 'asksFor' | 'get'>
   brokerFillRepo: Pick<BrokerFillRepo, 'forOrder'>
   /** A run with no broker row is an mPOP run when one of these has it. */
   runRepo: { get(id: number): Promise<unknown | null> }
@@ -29,7 +29,7 @@ export interface BrokerPanel {
 }
 
 export function makeBrokerPanel(deps: {
-  repos: PanelRepos; intake: IntakeDeps; notices: BrokerNotices; liveState: (accountId: number) => 'up' | 'down' | 'off'; today: () => ISODate
+  repos: PanelRepos; intake: IntakeDeps; notices: BrokerNotices; liveState: (accountId: number) => 'up' | 'down' | 'off'; panelDay: () => ISODate
   /** Asked for the run's account before its live state is read, so a panel opened first sees the connection; it never rejects. */
   ensureLive?: (accountId: number) => Promise<void>
 }): BrokerPanel {
@@ -42,11 +42,17 @@ export function makeBrokerPanel(deps: {
     async panel(runId) {
       const link = await repos.runBrokerRepo.get(runId)
       if (link === null) return (await exists(runId)) ? { broker: null } : null
-      const run = (await repos.runBrokerRepo.runsOnAccount(link.accountId)).find((r) => r.runId === runId)
+      const runs = await repos.runBrokerRepo.runsOnAccount(link.accountId)
+      const run = runs.find((r) => r.runId === runId)
       const account = await repos.brokerAccountRepo.labelOf(link.accountId)
       if (run === undefined || account === null) return null
       await deps.ensureLive?.(link.accountId)
-      const rows = await repos.brokerOrderRepo.forRun(runId, deps.today())
+      const day = deps.panelDay()
+      const own = (await repos.brokerOrderRepo.forRun(runId, day)).map((row) => ({ row, unrouted: false }))
+      // Rows that no run owns yet are listed on every run that could own them (a closed run lists none).
+      const loose = run.status === 'closed' ? [] : (await repos.brokerOrderRepo.unroutedFor(link.accountId, run.ticker, day))
+        .filter((row) => candidatesIn(runs, row.ticker, row.tradeDate).some((c) => c.runId === runId)).map((row) => ({ row, unrouted: true }))
+      const rows = [...own, ...loose].sort((a, b) => a.row.id - b.row.id)
       const asks: RunBrokerWire['asks'] = []
       if (run.status !== 'closed') {
         for (const ask of await repos.brokerOrderRepo.asksFor(link.accountId, run.ticker)) {
@@ -58,8 +64,8 @@ export function makeBrokerPanel(deps: {
         broker: {
           account: { id: link.accountId, nickname: account.nickname, platform: account.platform, accountLast4: account.accountLast4 },
           level: link.level, live: deps.liveState(link.accountId),
-          orders: rows.filter((r) => r.kind === 'order').map(toOrderWire),
-          reservations: rows.filter((r) => r.kind === 'reservation').map(toReservationWire),
+          orders: rows.filter((r) => r.row.kind === 'order').map((r) => toOrderWire(r.row, r.unrouted)),
+          reservations: rows.filter((r) => r.row.kind === 'reservation').map((r) => toReservationWire(r.row, r.unrouted)),
           asks,
         },
       }

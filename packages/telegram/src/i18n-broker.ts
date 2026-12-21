@@ -1,4 +1,4 @@
-/** The texts of account runs: the fills-waiting line, the routing question and its answers, the photo refusal. */
+/** The texts of account runs: the fills-waiting line, the late-fill warning, the routing question and its answers, the photo refusal. */
 export const BROKER_CATALOG = {
   'broker-fills-waiting-one': {
     en: 'Run #{id} {ticker}: 1 {platform} fill waits in Pending',
@@ -7,6 +7,10 @@ export const BROKER_CATALOG = {
   'broker-fills-waiting': {
     en: 'Run #{id} {ticker}: {n} {platform} fills wait in Pending',
     ko: '런 #{id} {ticker}: {platform} 체결 {n}건이 확인 대기 탭에서 기다립니다',
+  },
+  'broker-late-fill': {
+    en: 'Order {orderNo} {ticker}: {platform} now shows {extra} more shares filled after the app closed it on {date}. They were not booked; book them by hand.',
+    ko: '주문 {orderNo} {ticker}: 앱이 {date}에 마감한 뒤 {platform}에 {extra}주가 더 체결된 것으로 표시됩니다. 기록되지 않았으니 직접 기록해 주세요.',
   },
   'broker-route-question': {
     en: '{account}: {side} {shares} sh {ticker} @ {price}, order {orderNo}. Several runs trade {ticker}: which run are these fills for? Personal books them to no run.',

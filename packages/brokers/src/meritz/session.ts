@@ -50,7 +50,7 @@ export function openMeritz(account: AccountSecrets, deps: PlatformDeps): Platfor
       log: c.log,
     }, {
       notice(n) {
-        if (seen === null) {
+        if (seen === null && n.account.acno !== '') {
           seen = accountNumberMatches(account.accountNumber, n.account.acno, n.account.asno) ? 'match' : 'mismatch'
           c.log(`notice account number: ${seen}`)
         }

@@ -20,6 +20,9 @@ export function fakeBrokerOrderRepo(clock: () => number = () => Date.now()): Bro
     async byNumber(accountId, kind, date, no) {
       return rows.find((r) => r.accountId === accountId && r.kind === kind && r.brokerOrderDate === date && r.brokerOrderNo === no) ?? null
     },
+    async byNumberOnDates(accountId, no, dates) {
+      return rows.filter((r) => r.accountId === accountId && r.kind === 'order' && r.brokerOrderNo === no && r.brokerOrderDate !== null && dates.includes(r.brokerOrderDate)).map((r) => ({ ...r }))
+    },
     async insert(o: NewBrokerOrder) {
       const dup = rows.find((r) => r.accountId === o.accountId && r.kind === o.kind && r.brokerOrderDate === o.brokerOrderDate && r.brokerOrderNo === o.brokerOrderNo)
       if (dup) throw Object.assign(new Error('broker_orders_number_unique'), { code: 'ER_DUP_ENTRY', errno: 1062 })
@@ -61,6 +64,10 @@ export function fakeBrokerOrderRepo(clock: () => number = () => Date.now()): Bro
     },
     async get(id) { const r = byId(id); return r ? { ...r } : null },
     async forRun(runId, tradeDate) { return rows.filter((r) => r.runId === runId && (r.tradeDate === tradeDate || r.finalAt === null)).map((r) => ({ ...r })) },
+    async unroutedFor(accountId, ticker, tradeDate) {
+      return rows.filter((r) => r.accountId === accountId && r.ticker === ticker && r.runId === null && (r.route === 'wait' || r.route === 'none')
+        && (r.tradeDate === tradeDate || r.finalAt === null)).map((r) => ({ ...r }))
+    },
     async asksFor(accountId, ticker) { return rows.filter((r) => r.accountId === accountId && r.ticker === ticker && r.route === 'asked').map((r) => ({ ...r })) },
     async liveReservations(accountId, day) {
       return rows.filter((r) => r.accountId === accountId && r.kind === 'reservation' && r.finalAt === null

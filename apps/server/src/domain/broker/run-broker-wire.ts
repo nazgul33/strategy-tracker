@@ -7,10 +7,14 @@ export interface BrokerOrderWire {
   shares: number; filledShares: number; status: BrokerOrderStatus; origin: 'app' | 'owner' | 'adopted'
   /** `YYYY-MM-DD HH:MM:SS`, UTC. */
   placedAt: string | null
+  /** No run owns the order yet (route `wait` or `none`); this run is one that could. */
+  unrouted: boolean
 }
 export interface BrokerReservationWire {
   id: number; brokerOrderNo: string | null; side: 'buy' | 'sell'; type: BrokerOrderType; price: bigint | null; shares: number; filledShares: number
   startsOn: string | null; endsOn: string | null; status: BrokerOrderStatus
+  /** No run owns the reservation yet; this run is one that could. */
+  unrouted: boolean
 }
 export interface BrokerAskWire { orderId: number; brokerOrderNo: string | null; ticker: string; side: 'buy' | 'sell'; filledShares: number; avgPrice: bigint }
 export interface RunBrokerWire {
@@ -24,14 +28,14 @@ export interface RunBrokerWire {
 
 const stamp = (ms: number): string => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
 
-export const toOrderWire = (o: BrokerOrderRow): BrokerOrderWire => ({
+export const toOrderWire = (o: BrokerOrderRow, unrouted = false): BrokerOrderWire => ({
   id: o.id, brokerOrderNo: o.brokerOrderNo, tradeDate: o.tradeDate, side: o.side, type: o.type, price: o.price, shares: o.shares,
-  filledShares: o.filledShares, status: o.status, origin: o.origin, placedAt: o.placedAt === null ? null : stamp(o.placedAt),
+  filledShares: o.filledShares, status: o.status, origin: o.origin, placedAt: o.placedAt === null ? null : stamp(o.placedAt), unrouted,
 })
 
-export const toReservationWire = (o: BrokerOrderRow): BrokerReservationWire => ({
+export const toReservationWire = (o: BrokerOrderRow, unrouted = false): BrokerReservationWire => ({
   id: o.id, brokerOrderNo: o.brokerOrderNo, side: o.side, type: o.type, price: o.price, shares: o.shares, filledShares: o.filledShares,
-  startsOn: o.startsOn, endsOn: o.endsOn, status: o.status,
+  startsOn: o.startsOn, endsOn: o.endsOn, status: o.status, unrouted,
 })
 
 /** The average fill price, in myriadths, of the stored executions (0 with none). */

@@ -1,7 +1,7 @@
 import type { ISODate } from '@st/core'
 import { addDays, isTradingDay, prevTradingDay } from '@st/calendar'
 import type { OrderState, PlatformSession, ReservationState } from '@st/brokers'
-import { todayEt } from '../ny-time'
+import { etTime, todayEt } from '../ny-time'
 
 export interface AccountRead { orders: OrderState[]; reservations: ReservationState[]; day: ISODate }
 
@@ -45,4 +45,14 @@ export function readFrom(day: ISODate, oldestOpen: ISODate | null, reason: 'swee
 export function sessionDayOf(nowMs: number): ISODate {
   const today = todayEt(new Date(nowMs))
   return isTradingDay(today) ? today : prevTradingDay(today)
+}
+
+/** A trading day's session counts as begun from this New York time (pre-market). */
+const SESSION_BEGINS = '04:00'
+
+/** The day whose orders the panel lists: the latest New York trading day whose session has begun; before 04:00 and on a non-trading day, the trading day before. */
+export function panelDayOf(nowMs: number): ISODate {
+  const at = new Date(nowMs)
+  const today = todayEt(at)
+  return isTradingDay(today) && etTime(at) >= SESSION_BEGINS ? today : prevTradingDay(today)
 }

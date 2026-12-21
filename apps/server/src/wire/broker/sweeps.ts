@@ -1,5 +1,5 @@
-import { BrokerError } from '@st/brokers'
 import type { IntakeDeps } from '../../domain/broker/intake'
+import { kindOf } from '../../domain/broker/error-kind'
 import { syncAccount, type SyncResult } from '../../domain/broker/sync'
 import type { BrokerAccountRepo, BrokerAccountRow } from '../../domain/broker/repo-types'
 import type { BrokerSweepReason } from '../../pipeline/day'
@@ -17,9 +17,6 @@ export interface BrokerSweeps {
   idle(): Promise<void>
 }
 
-/** The failure's kind, never its message: a `BrokerError` kind, else the error's class name. */
-const kindOf = (e: unknown): string => (e instanceof BrokerError ? e.kind : e instanceof Error ? e.name : 'error')
-
 const noop = (): void => {}
 
 export function makeBrokerSweeps(deps: {
@@ -28,6 +25,8 @@ export function makeBrokerSweeps(deps: {
   const { repos, notices } = deps
   const tails = new Map<number, Promise<void>>()
   let inflight: Promise<string> | null = null
+  /** The refreshes that are running, from their first line: `idle` waits for them even before they join their account's chain. */
+  const refreshing = new Set<Promise<void>>()
 
   /** Runs `fn` after every earlier call for the account has settled: no two syncs of one account overlap, whoever asks. */
   function chained<T>(accountId: number, fn: () => Promise<T>): Promise<T> {
@@ -55,6 +54,7 @@ export function makeBrokerSweeps(deps: {
       total.asks = result.asks.length
       for (const w of result.waiting) await notices.fillsWaiting({ ...w, platform: account.platform })
       for (const a of result.asks) await notices.askRoute(a.orderId)
+      for (const l of result.late) await notices.lateFill({ ...l, platform: account.platform })
     } catch (e) {
       deps.log(`account ${accountId}: sweep failed: ${kindOf(e)}`)
     }
@@ -87,11 +87,20 @@ export function makeBrokerSweeps(deps: {
       return mine
     },
     async refresh(accountId) {
-      await work(accountId, 'notice')
+      const mine = work(accountId, 'notice').then(noop)
+      refreshing.add(mine)
+      try {
+        await mine
+      } finally {
+        refreshing.delete(mine)
+      }
     },
     async idle() {
-      await inflight?.catch(noop)
-      await Promise.all([...tails.values()])
+      for (;;) {
+        const busy = [...(inflight === null ? [] : [inflight.catch(noop)]), ...refreshing, ...tails.values()]
+        if (busy.length === 0) return
+        await Promise.all(busy)
+      }
     },
   }
 }

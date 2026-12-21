@@ -28,22 +28,33 @@ function priceOf({ type, price }: Priced): string {
 const lineOf = (t: Translate, key: string, o: Priced & { side: 'buy' | 'sell'; shares: number }, rest: Record<string, string | number>): string =>
   t(key, { side: t(`broker.side.${o.side}`), shares: o.shares, type: t(`broker.type.${o.type}`), price: priceOf(o), ...rest }).replace(/ {2,}/g, ' ');
 
+/** The line with the marker of a row that no run owns yet: `... · not assigned to a run yet`. */
+const marked = (line: string, unrouted: boolean, t: Translate): string => (unrouted ? `${line} · ${t('broker.panel.unrouted')}` : line);
+
 /** `Buy 3 sh LOC $20.00 · filled 3 · filled · by you` */
 export function orderLine(order: BrokerOrderDto, t: Translate): string {
-  return lineOf(t, 'broker.panel.orderLine', order, {
-    filled: order.filledShares,
-    status: t(`broker.status.${order.status}`),
-    origin: t(`broker.origin.${order.origin}`),
-  });
+  return marked(
+    lineOf(t, 'broker.panel.orderLine', order, {
+      filled: order.filledShares,
+      status: t(`broker.status.${order.status}`),
+      origin: t(`broker.origin.${order.origin}`),
+    }),
+    order.unrouted,
+    t,
+  );
 }
 
 /** `Buy 5 sh LOC $19.50 · 2026-12-14 to 2026-12-24 · filled 2`; a day the broker did not give is a dash. */
 export function reservationLine(reservation: BrokerReservationDto, t: Translate): string {
-  return lineOf(t, 'broker.panel.reservationLine', reservation, {
-    first: isoDate(reservation.startsOn),
-    last: isoDate(reservation.endsOn),
-    filled: reservation.filledShares,
-  });
+  return marked(
+    lineOf(t, 'broker.panel.reservationLine', reservation, {
+      first: isoDate(reservation.startsOn),
+      last: isoDate(reservation.endsOn),
+      filled: reservation.filledShares,
+    }),
+    reservation.unrouted,
+    t,
+  );
 }
 
 /** `Order 1741400: Sell 10 sh TQQQ @ $60.02`: what filled, at the average price of its fills. An order with no broker number goes by its own id. */

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { fakeFill, fakeOwnerOrder } from '@st/brokers/fake'
-import { CHAT, run, tqqq, TQQQ_FILLS, sweepSetup } from './broker-sweep-fixture'
+import { CHAT, run, soxl, tqqq, TQQQ_FILLS, sweepSetup } from './broker-sweep-fixture'
 
 test('fillsWaiting says one fill or several and records the run id', async () => {
   const s = await sweepSetup([run(1, 'SOXL', 'value-rebalancing')])
@@ -35,4 +35,15 @@ test('with no chat allowed a notice still gets one web row', async () => {
   await s.notices.fillsWaiting({ runId: 1, ticker: 'SOXL', n: 1, platform: 'meritz' })
   expect(s.sent).toEqual([])
   expect(s.notes).toEqual([{ runId: 1, chatId: 'web', text: 'Run #1 SOXL: 1 Meritz fill waits in Pending' }])
+})
+
+test('lateFill sends nothing for an order that is gone, and with no chat allowed it still gets one web row', async () => {
+  const s = await sweepSetup([run(1, 'SOXL', 'value-rebalancing')], { allowed: [] })
+  await s.notices.lateFill({ orderId: 99, extra: 2, platform: 'meritz' })
+  expect(s.notes).toEqual([])
+  fakeOwnerOrder(s.broker(), soxl)
+  await s.sweeps.sweep('close')
+  await s.notices.lateFill({ orderId: 1, extra: 2, platform: 'meritz' })
+  expect(s.sent).toEqual([])
+  expect(s.notes).toEqual([{ runId: 1, chatId: 'web', text: expect.stringContaining('Order 1741315 SOXL: Meritz now shows 2 more shares filled') }])
 })

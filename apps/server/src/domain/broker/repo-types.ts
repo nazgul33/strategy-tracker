@@ -105,6 +105,8 @@ export type BrokerOrderPatch = Partial<Pick<BrokerOrderRow, 'status' | 'filledSh
 
 export interface BrokerOrderRepo {
   byNumber(accountId: number, kind: 'order' | 'reservation', date: string, no: string): Promise<BrokerOrderRow | null>
+  /** The account's orders (kind order) with this broker number on one of these order dates. */
+  byNumberOnDates(accountId: number, no: string, dates: readonly string[]): Promise<BrokerOrderRow[]>
   insert(o: NewBrokerOrder): Promise<number>
   /** `final: true` sets `final_at` once (an already final row keeps its instant). */
   update(id: number, patch: BrokerOrderPatch): Promise<void>
@@ -119,6 +121,8 @@ export interface BrokerOrderRepo {
   get(id: number): Promise<BrokerOrderRow | null>
   /** That day's orders of the run, plus any of its orders that are not final. */
   forRun(runId: number, tradeDate: string): Promise<BrokerOrderRow[]>
+  /** The account's rows on the ticker that no run owns yet (`run_id` null, route `wait` or `none`; never `personal` or `asked`), dated that day or not final. */
+  unroutedFor(accountId: number, ticker: string, tradeDate: string): Promise<BrokerOrderRow[]>
   /** Route 'asked'. */
   asksFor(accountId: number, ticker: string): Promise<BrokerOrderRow[]>
   liveReservations(accountId: number, day: string): Promise<BrokerOrderRow[]>

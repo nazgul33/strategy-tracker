@@ -104,6 +104,19 @@ describe('BrokerPanel', () => {
     expect(byId('brokerOrder-43')!.hasAttribute('data-over')).toBe(true);
   });
 
+  it('marks an order and a reservation that no run owns yet', async () => {
+    await render(runBroker({ orders: [brokerOrder({ unrouted: true })], reservations: [brokerReservation({ unrouted: true })] }));
+    expect(lines('brokerOrders')).toEqual(['Buy 3 sh LOC $20.00 · filled 3 · filled · by you · not assigned to a run yet']);
+    expect(lines('brokerReservations')).toEqual(['Buy 5 sh LOC $19.50 · 2026-12-14 to 2026-12-24 · filled 2 · not assigned to a run yet']);
+  });
+
+  it('marks an unrouted order and reservation in Korean', async () => {
+    localStorage.setItem('st-lang', 'ko');
+    await render(runBroker({ orders: [brokerOrder({ unrouted: true })], reservations: [brokerReservation({ unrouted: true })] }));
+    expect(lines('brokerOrders')[0]).toEndWith(' · 아직 런에 배정되지 않음');
+    expect(lines('brokerReservations')[0]).toEndWith(' · 아직 런에 배정되지 않음');
+  });
+
   it('says so when there is no order today', async () => {
     await render(runBroker());
     expect(byId('brokerOrders')!.textContent).toBe("Today's ordersNo broker orders today.");

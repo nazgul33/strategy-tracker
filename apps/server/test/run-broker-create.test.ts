@@ -3,7 +3,7 @@ import { makeRegistry, mpopPlatform } from '@st/brokers'
 import { fakePlatform, makeFakeBroker, type FakeSeed } from '@st/brokers/fake'
 import { brokerAccountIdOf, makeRunBrokerCreate, prepareBroker, RunBrokerRefusal } from '../src/domain/broker/run-broker'
 import { sealAccount } from '../src/wire/broker/accounts-seal'
-import { makeBrokerSessions } from '../src/wire/broker/sessions'
+import { makeBrokerSessions, SecretsUnreadable, type BrokerSessions } from '../src/wire/broker/sessions'
 import { BOX } from './broker-accounts-harness'
 import { makeBrokerRepoFake, makeSymbolRepoFake } from './broker-fakes'
 
@@ -26,8 +26,12 @@ async function setup(seed: FakeSeed = {}) {
     secretsEnc: await sealAccount(BOX, { accountNumber: '1234567801', credentials: { appKey: 'K', appSecret: 'S' } }),
     settings: { fields: { macAddress: 'M' }, secretKeys: ['appKey', 'appSecret'] },
   })
-  const check = makeRunBrokerCreate({ accountRepo, symbolRepo, sessions, registry })
-  return { broker, accountRepo, symbolRepo, id, service: check }
+  const logs: string[] = []
+  const check = makeRunBrokerCreate({ accountRepo, symbolRepo, sessions, registry, log: (l) => logs.push(l) })
+  const throwing = (e: unknown) => makeRunBrokerCreate({
+    accountRepo, symbolRepo, registry, log: (l) => logs.push(l), sessions: { session: async () => { throw e } } as unknown as BrokerSessions,
+  })
+  return { broker, accountRepo, symbolRepo, id, service: check, logs, throwing }
 }
 
 async function refusal(run: () => Promise<unknown>): Promise<RunBrokerRefusal> {
@@ -81,6 +85,22 @@ describe('run broker create', () => {
     expect([e.status, e.code]).toEqual([502, 'broker-unreachable'])
     broker.seed.fail = null
     await service.check(id, 'SOXL')
+  })
+
+  test('a failed check logs the failure kind, never the message, before the 502', async () => {
+    const { id, service, logs } = await setup({ fail: 'unreachable' })
+    await refusal(() => service.check(id, 'SOXL'))
+    expect(logs).toEqual(['run create: broker check failed: unreachable'])
+  })
+
+  test('unreadable secrets are 502 and logged as secrets-unreadable; any other error is rethrown', async () => {
+    const { id, throwing, logs } = await setup()
+    const e = await refusal(() => throwing(new SecretsUnreadable()).check(id, 'SOXL'))
+    expect([e.status, e.code]).toEqual([502, 'broker-unreachable'])
+    expect(logs).toEqual(['run create: broker check failed: secrets-unreadable'])
+    const boom = new TypeError('database exploded')
+    await expect(throwing(boom).check(id, 'SOXL')).rejects.toBe(boom)
+    expect(logs).toHaveLength(1)
   })
 
   test('a platform with no orders half is 503 broker-off', async () => {

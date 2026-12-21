@@ -4,7 +4,7 @@ import type { IntakeDeps } from '../../domain/broker/intake'
 import { makeRunBrokerCreate, type RunBrokerCreate } from '../../domain/broker/run-broker'
 import type { BrokerAccountRepo, BrokerSymbolRepo, RunBrokerRepo } from '../../domain/broker/repo-types'
 import type { BrokerSweepReason, DayDeps } from '../../pipeline/day'
-import { todayEt } from '../../domain/ny-time'
+import { panelDayOf } from '../../domain/broker/account-read'
 import type { EnvConfig } from '../deps'
 import { makeBrokerAccounts, type BrokerAccounts } from './accounts'
 import { makeLiveConnections } from './live'
@@ -72,7 +72,7 @@ export function makeBrokerWiring(deps: BrokerWiringDeps): BrokerWiring {
     ...(deps.WebSocket ? { WebSocket: deps.WebSocket } : {}),
   })
   const runCreate = accounts.sessions
-    ? makeRunBrokerCreate({ accountRepo: repos.brokerAccountRepo, symbolRepo: repos.brokerSymbolRepo, sessions: accounts.sessions, registry })
+    ? makeRunBrokerCreate({ accountRepo: repos.brokerAccountRepo, symbolRepo: repos.brokerSymbolRepo, sessions: accounts.sessions, registry, log })
     : undefined
 
   const notices = makeBrokerNotices({ repos, allowedChatIds, send: deps.send, lang: deps.lang })
@@ -86,7 +86,7 @@ export function makeBrokerWiring(deps: BrokerWiringDeps): BrokerWiring {
     })
     : null
   const panel = makeBrokerPanel({
-    repos, intake: { repos, log }, notices, liveState: (id) => live?.state(id) ?? 'off', today: () => todayEt(new Date((deps.now ?? Date.now)())),
+    repos, intake: { repos, log }, notices, liveState: (id) => live?.state(id) ?? 'off', panelDay: () => panelDayOf((deps.now ?? Date.now)()),
     ...(live ? { ensureLive: (id: number) => live.ensure(id) } : {}),
   })
   /** A sweep ends by opening the streams of the accounts that runs name and closing the others. */

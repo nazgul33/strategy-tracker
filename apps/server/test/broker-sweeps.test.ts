@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { fakeFill, fakeOwnerOrder } from '@st/brokers/fake'
 import type { PlatformSession } from '@st/brokers'
 import { deferred, tick } from './deferred'
+import { T } from './broker-domain-fakes'
 import { CHAT, run, soxl, SOXL_FILL, sweepSetup, tqqq, TQQQ_FILLS } from './broker-sweep-fixture'
 
 test('a sweep takes a filled owner order into Pending and sends one line', async () => {
@@ -96,4 +97,37 @@ test('a refresh of an unknown account does nothing and a refresh sends the same 
   fakeFill(s.broker(), '1741315', SOXL_FILL, 300n)
   await s.sweeps.refresh(1)
   expect(s.sent.map((m) => m.text)).toEqual(['Run #1 SOXL: 1 Meritz fill waits in Pending'])
+})
+
+test('a fill shown after the app closed an order sends one warning and nothing is booked', async () => {
+  const s = await sweepSetup([run(1, 'SOXL', 'value-rebalancing')])
+  fakeOwnerOrder(s.broker(), soxl)
+  s.at(T('2026-12-19T01:10:00Z')) // 20:10 New York
+  expect(await s.sweeps.sweep('evening')).toBe('1 accounts, 1 orders final, 0 fills waiting, 0 asks')
+  expect(s.sent).toEqual([])
+  fakeFill(s.broker(), '1741315', SOXL_FILL, 300n)
+  expect(await s.sweeps.sweep('evening')).toBe('1 accounts, 0 orders final, 0 fills waiting, 0 asks')
+  const text = 'Order 1741315 SOXL: Meritz now shows 3 more shares filled after the app closed it on 2026-12-18. They were not booked; book them by hand.'
+  expect(s.sent.map((m) => [m.chatId, m.text])).toEqual([[CHAT, text]])
+  expect(s.notes).toEqual([{ runId: 1, chatId: CHAT, text }])
+  expect(s.pending.vr).toEqual([])
+  await s.sweeps.sweep('evening')
+  expect(s.sent).toHaveLength(1)
+})
+
+test('idle waits for a refresh whose account read has not come back yet', async () => {
+  const s = await sweepSetup([run(1, 'SOXL', 'value-rebalancing')])
+  const gate = deferred()
+  const real = s.accountRepo.get.bind(s.accountRepo)
+  s.accountRepo.get = async (id) => { await gate.promise; return real(id) }
+  const refresh = s.sweeps.refresh(1)
+  let idle = false
+  const waiting = s.sweeps.idle().then(() => { idle = true })
+  await tick(20)
+  expect(idle).toBe(false)
+  gate.release()
+  await waiting
+  expect(idle).toBe(true)
+  expect(s.calls('todayOrders')).toBe(1)
+  await refresh
 })

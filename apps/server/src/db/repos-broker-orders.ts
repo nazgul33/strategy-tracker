@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, or, lte, gte, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, or, lte, gte, sql, type SQL } from 'drizzle-orm'
 import type { MySqlColumn } from 'drizzle-orm/mysql-core'
 import * as s from './schema'
 import type { DbOrTx } from './db-type'
@@ -35,6 +35,10 @@ export function getBrokerOrderRepos(db: DbOrTx) {
     async byNumber(accountId, kind, date, no) {
       const [row] = await rows(and(eq(o.accountId, accountId), eq(o.kind, kind), eq(o.brokerOrderDate, date), eq(o.brokerOrderNo, no)))
       return row ?? null
+    },
+    async byNumberOnDates(accountId, no, dates) {
+      if (dates.length === 0) return []
+      return rows(and(eq(o.accountId, accountId), eq(o.kind, 'order'), eq(o.brokerOrderNo, no), inArray(o.brokerOrderDate, [...dates])))
     },
     async insert(n: NewBrokerOrder) {
       const { placedAt, ...rest } = n
@@ -74,6 +78,12 @@ export function getBrokerOrderRepos(db: DbOrTx) {
     },
     async forRun(runId, tradeDate) {
       return rows(and(eq(o.runId, runId), or(eq(o.tradeDate, tradeDate), isNull(o.finalAt))))
+    },
+    async unroutedFor(accountId, ticker, tradeDate) {
+      return rows(and(
+        eq(o.accountId, accountId), eq(o.ticker, ticker), isNull(o.runId), or(eq(o.route, 'wait'), eq(o.route, 'none')),
+        or(eq(o.tradeDate, tradeDate), isNull(o.finalAt)),
+      ))
     },
     async asksFor(accountId, ticker) {
       return rows(and(eq(o.accountId, accountId), eq(o.ticker, ticker), eq(o.route, 'asked')))

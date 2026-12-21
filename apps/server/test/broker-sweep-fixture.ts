@@ -90,7 +90,7 @@ export async function sweepSetup(runs: (AccountRun & { accountId: number })[], o
       runBrokerRepo, brokerAccountRepo: accountRepo, brokerOrderRepo, brokerFillRepo,
       runRepo: { get: async (id: number) => (mpopRuns.has(id) ? { id } : null) }, vrRunRepo: { get: async () => null }, ibRunRepo: { get: async () => null },
     },
-    intake, notices, liveState: () => 'off', today: () => '2026-12-18',
+    intake, notices, liveState: () => 'off', panelDay: () => '2026-12-18',
   })
   const actions = makeBrokerRouteActions({ panel, allowedChatIds: allowed, send, lang: () => 'en', log: (l) => logs.push(l) })
   const calls = (name: string, id = 1) => brokers.get(id)!.calls.filter((c) => c === name || c.startsWith(name + ':')).length

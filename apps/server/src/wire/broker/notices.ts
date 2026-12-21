@@ -1,5 +1,5 @@
 import { formatUsd } from '@st/core'
-import { buildBrokerRouteKeyboard, platformName, renderFillsWaiting, renderRouteQuestion } from '@st/telegram/broker'
+import { buildBrokerRouteKeyboard, platformName, renderFillsWaiting, renderLateFill, renderRouteQuestion } from '@st/telegram/broker'
 import { langOf, type Lang, type LangSource } from '@st/telegram/i18n'
 import { avgPriceOf } from '../../domain/broker/run-broker-wire'
 import { candidatesFor } from '../../domain/broker/routing'
@@ -17,6 +17,8 @@ export interface NoticeRepos {
 export interface BrokerNotices {
   /** The line after a sync stored new rows for a run; goes to every allowed chat and is recorded with the run id. */
   fillsWaiting(w: { runId: number; ticker: string; n: number; platform: string }): Promise<void>
+  /** The warning for a final order that Meritz later shows with more filled shares; goes to every allowed chat and is recorded with the order's run id (null with none). Nothing for an order that is gone. */
+  lateFill(w: { orderId: number; extra: number; platform: string }): Promise<void>
   /** The routing question for an asked order, with one button per candidate run and Personal; recorded with run id null. Nothing for an order that is not asked. */
   askRoute(orderId: number): Promise<void>
 }
@@ -32,6 +34,12 @@ export function makeBrokerNotices(deps: { repos: NoticeRepos; allowedChatIds: st
   return {
     async fillsWaiting(w) {
       await broadcastNotice(out, w.runId, renderFillsWaiting(w, langOf(deps.lang)), { kind: 'broker-fills-waiting' })
+    },
+    async lateFill(w) {
+      const order = await repos.brokerOrderRepo.get(w.orderId)
+      if (order === null) return
+      const text = renderLateFill({ orderNo: order.brokerOrderNo ?? String(order.id), ticker: order.ticker, platform: w.platform, extra: w.extra, date: order.tradeDate }, langOf(deps.lang))
+      await broadcastNotice(out, order.runId, text, { kind: 'broker-late-fill', extra: { orderId: order.id } })
     },
     async askRoute(orderId) {
       const order = await repos.brokerOrderRepo.get(orderId)
