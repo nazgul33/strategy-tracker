@@ -43,15 +43,15 @@ export function VisionSection({ form }: { form: SettingsForm }) {
         }}
       >
         <Field label={t('settingsVisionBaseUrl')}>
-          <Input data-testid="visionBaseUrl" value={values.visionBaseUrl} onChange={(e) => form.set('visionBaseUrl', e.target.value)} placeholder={envPlaceholder(inEffect?.visionBaseUrl, 'http://host:8000')} />
+          <Input className="w-full" data-testid="visionBaseUrl" value={values.visionBaseUrl} onChange={(e) => form.set('visionBaseUrl', e.target.value)} placeholder={envPlaceholder(inEffect?.visionBaseUrl, 'http://host:8000')} />
           <InUseSetting id="inUse-visionBaseUrl" now={inEffect?.visionBaseUrl} />
         </Field>
         <Field label={t('settingsVisionModel')}>
-          <Input data-testid="visionModel" value={values.visionModel} onChange={(e) => form.set('visionModel', e.target.value)} placeholder={envPlaceholder(inEffect?.visionModel, 'Qwen3.8-Flash-Next UD-Q3_K_XL(rtx4090)')} />
+          <Input className="w-full" data-testid="visionModel" value={values.visionModel} onChange={(e) => form.set('visionModel', e.target.value)} placeholder={envPlaceholder(inEffect?.visionModel, 'Qwen3.8-Flash-Next UD-Q3_K_XL(rtx4090)')} />
           <InUseSetting id="inUse-visionModel" now={inEffect?.visionModel} />
         </Field>
         <Field label={t('settingsVisionApiKey')}>
-          <Input type="password" data-testid="visionApiKey" value={values.visionApiKey} onChange={(e) => form.set('visionApiKey', e.target.value)} placeholder={form.data?.hasVisionApiKey ? t('settingsVisionApiKeySet') : ''} autoComplete="off" />
+          <Input className="w-full" type="password" data-testid="visionApiKey" value={values.visionApiKey} onChange={(e) => form.set('visionApiKey', e.target.value)} placeholder={form.data?.hasVisionApiKey ? t('settingsVisionApiKeySet') : ''} autoComplete="off" />
           {keySource && <InUseLine id="inUse-visionApiKey" text={keySource === 'none' ? t('settingsInUseNone') : t('settingsInUseKey', { source: sourceName(keySource) })} />}
           {keySource === 'settings' && (
             <div className="mt-2 flex items-center gap-2">

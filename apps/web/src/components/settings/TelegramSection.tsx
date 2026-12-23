@@ -32,7 +32,7 @@ export function TelegramSection({ form }: { form: SettingsForm }) {
             />
           )}
         </Field>
-        <p className="text-xs text-muted">{t('settings.applies.telegram')}</p>
+        <p className="text-xs text-muted-foreground">{t('settings.applies.telegram')}</p>
         <SettingsSaveBar form={form} group="telegram" />
       </form>
     </section>

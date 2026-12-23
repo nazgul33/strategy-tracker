@@ -12,7 +12,7 @@ export function useSourceName() {
 }
 
 export function InUseLine({ id, text }: { id: string; text: string }) {
-  return <p data-testid={id} className="mt-1 text-xs text-muted">{text}</p>;
+  return <p data-testid={id} className="mt-1 text-xs text-muted-foreground">{text}</p>;
 }
 
 /** The "In use" line of a field that has a value and a source. */

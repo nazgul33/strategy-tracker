@@ -22,7 +22,7 @@ export function PriceBarStateCell({ row }: { row: PriceBarTickerDto }) {
     : null;
   const state = row.state === 'terms-changed' && row.explanation ? `terms-changed-${row.explanation}` : row.state;
   return (
-    <Td>
+    <Td className="min-w-[14rem]">
       {t(`settings.bars.state.${state}`)}
       {why !== null && <p data-bars-why className={LINE}>{t(`settings.bars.why.${why}`)}</p>}
       {hold !== null && (

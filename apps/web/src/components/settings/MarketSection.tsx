@@ -43,7 +43,7 @@ export function MarketSection({ form, board, decision, refresh, onDecided }: Pro
         }}
       >
         <Field label={t('settings.barTickers')} hint={t('settings.barTickersHint')}>
-          <Textarea data-testid="barTickers" rows={2} value={form.values.barTickers} onChange={(e) => form.set('barTickers', e.target.value)} placeholder="TQQQ, SOXL" autoComplete="off" />
+          <Textarea className="w-full" data-testid="barTickers" rows={2} value={form.values.barTickers} onChange={(e) => form.set('barTickers', e.target.value)} placeholder="TQQQ, SOXL" autoComplete="off" />
         </Field>
         <SettingsSaveBar form={form} group="tickers" />
       </form>
