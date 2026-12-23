@@ -84,8 +84,8 @@ next Telegram message** (`apps/server/src/main.ts`).
 The list of extra tickers for price candles (`barTickers`, see "Price candles") is also read from the
 DB, on every candle run, so a change applies without a restart.
 
-The Settings page saves only the fields you changed. A field left as it was loaded is not written
-to the `settings` table, so a value that comes from the environment keeps coming from there.
+Each section of the Settings page has its own Save and saves only the fields you changed. A field left
+as it was loaded is not written to the `settings` table, so a value that comes from the environment keeps coming from there.
 
 The vision time limit (`visionTimeoutSec`, set on the web Settings page) is how long one vision read
 may take before it is cut off. It is a whole number of seconds from 5 to 240, 60 by default, and it
@@ -1017,6 +1017,8 @@ decision" (or the run's page, for an Infinite Buying run); the app has no link t
 
 The web app's addresses start with the strategy: `#/dashboard` (also the empty address, and where
 the app opens), `#/mr`, `#/vr` and `#/ib` (each strategy's runs), then `#/settings` and `#/login`.
+The Settings page has four sections: `#/settings/vision` (Screenshot AI; the same as `#/settings`),
+`#/settings/telegram`, `#/settings/market` (Market data) and `#/settings/accounts`.
 Every strategy has the same four addresses below its own, `/:id` (a run's page), `/pending`,
 `/vision-review` and `/sim`. A screen a strategy does not have yet shows a "not available yet" page
 (today `#/vr/vision-review`, `#/vr/sim` and `#/ib/sim`), so none of those is
@@ -1275,7 +1277,7 @@ needs:
   provider" (its day is today or past), "Recorded", "Dismissed" (with "Take back"), and "Needs your
   decision" (with "Dismiss" for `STGG`).
 - Korean: switch the web app to Korean (the `한국어` button beside the theme button at the top of the page),
-  set the digest language to `한국어` on the Settings page ("Digest language") for Telegram, and look at the
+  set the digest language to `한국어` on the Settings page, Telegram section ("Message language"), for Telegram, and look at the
   same screens and messages again.
 
 ### After the rehearsal
