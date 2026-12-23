@@ -58,7 +58,7 @@ export function VisionSection({ form }: { form: SettingsForm }) {
               {askRemoveKey ? (
                 <>
                   <span className="text-sm">{t('settingsRemoveKeyAsk')}</span>
-                  <Button type="button" variant="danger" data-testid="confirmRemoveVisionApiKey" busy={anyBusy} onClick={onRemoveKey}>{t('settingsRemoveKeyConfirm')}</Button>
+                  <Button type="button" variant="danger" data-testid="confirmRemoveVisionApiKey" busy={form.busy === 'vision'} disabled={anyBusy} onClick={onRemoveKey}>{t('settingsRemoveKeyConfirm')}</Button>
                   <Button type="button" data-testid="cancelRemoveVisionApiKey" disabled={anyBusy} onClick={() => setAskRemoveKey(false)}>{t('cancel')}</Button>
                 </>
               ) : (

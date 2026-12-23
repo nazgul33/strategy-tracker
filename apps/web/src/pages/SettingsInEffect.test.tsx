@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { holdNext } from '../testing/holdFetch';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
-import { elementByTestId, inputByTestId, setInputValue } from '../testing/dom';
+import { elementByTestId, inputByTestId, setInputValue, textareaByTestId } from '../testing/dom';
 import { splitBoard } from '../testing/splitCalendar';
 import { accountsRoute } from '../testing/brokerAccounts';
 import { flush } from '../testing/flush';
@@ -67,7 +67,7 @@ describe('SettingsPage: what is in effect', () => {
     restoreFetch();
   });
 
-  const render = async (section: 'vision' | 'telegram' = 'vision') => {
+  const render = async (section: 'vision' | 'telegram' | 'market' = 'vision') => {
     await act(async () => root.render(d(SettingsPage, { section })));
     await flush();
   };
@@ -207,7 +207,9 @@ describe('SettingsPage: what is in effect', () => {
     await click('removeVisionApiKey');
     const held = holdNext('GET', '/api/settings');
     await click('confirmRemoveVisionApiKey');
-    expect((elementByTestId('confirmRemoveVisionApiKey') as HTMLButtonElement).disabled).toBe(true);
+    const confirm = elementByTestId('confirmRemoveVisionApiKey') as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    expect(confirm.textContent).toBe('…');
     expect(container.textContent).not.toContain('Saved key removed.');
     getRoute.json = base;
     await act(async () => held.release());
@@ -225,6 +227,20 @@ describe('SettingsPage: what is in effect', () => {
     await click('confirmRemoveVisionApiKey');
     expect(container.querySelector('[role="alert"]')).toBeTruthy();
     expect(container.textContent).not.toContain('Saved key removed.');
+  });
+
+  it('Remove saved key stays enabled while another group has unsaved changes', async () => {
+    getRoute.json = stored;
+    await render('telegram');
+    const select = elementByTestId('digestLang') as HTMLSelectElement;
+    select.value = 'ko';
+    await act(async () => {
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await render('market');
+    await act(async () => setInputValue(textareaByTestId('barTickers'), 'TQQQ'));
+    await render('vision');
+    expect((removeKeyButton() as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('Remove saved key is disabled while the form has unsaved changes', async () => {
