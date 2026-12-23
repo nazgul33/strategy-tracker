@@ -4,6 +4,7 @@ import { AccountsSection } from '../components/broker/AccountsSection';
 import { useAsync, useRefreshOnFocus } from '../components/hooks';
 import { MarketSection } from '../components/settings/MarketSection';
 import { SettingsMenu } from '../components/settings/SettingsMenu';
+import { WaitingBanner, waitingCount } from '../components/settings/WaitingBanner';
 import { TelegramSection } from '../components/settings/TelegramSection';
 import { useSettingsForm } from '../components/settings/useSettingsForm';
 import { VisionSection } from '../components/settings/VisionSection';
@@ -36,13 +37,15 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
   useEffect(() => form.clearNotices(), [section]);
 
   const unsaved = GROUPS.filter((g) => form.dirty(g)).map((g) => SECTION_OF[g]);
+  const waiting = board.error || !board.data ? 0 : waitingCount(board.data);
   const needsSettings = section !== 'accounts';
   return (
     <div>
       <SectionTitle>{t('settingsTitle')}</SectionTitle>
       <div className="md:grid md:grid-cols-[11rem_minmax(0,1fr)] md:gap-8">
-        <SettingsMenu current={section} unsaved={unsaved} waiting={0} />
+        <SettingsMenu current={section} unsaved={unsaved} waiting={waiting} />
         <div className="min-w-0">
+          {section !== 'market' && <WaitingBanner count={waiting} />}
           {needsSettings && form.loading && !form.data ? <Spinner />
             : needsSettings && form.error ? <ErrorNote message={form.error} />
               : section === 'vision' ? <VisionSection form={form} />

@@ -121,11 +121,11 @@ describe('Settings sections', () => {
     await open('#/settings');
     expect(window.location.hash).toBe('#/settings');
     expect(menu().map((a) => a.getAttribute('href'))).toEqual(['#/settings/vision', '#/settings/telegram', '#/settings/market', '#/settings/accounts']);
-    expect(menu().map((a) => a.textContent)).toEqual(['Screenshot AI', 'Telegram', 'Market data', 'Accounts']);
-    expect(menu().filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent)).toEqual(['Screenshot AI']);
+    expect(menu().map((a) => a.firstChild!.textContent)).toEqual(['Screenshot AI', 'Telegram', 'Market data', 'Accounts']);
+    expect(menu().filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.firstChild!.textContent)).toEqual(['Screenshot AI']);
     expect(has('visionBaseUrl')).toBe(true);
     await go('#/settings/market');
-    expect(menu().filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent)).toEqual(['Market data']);
+    expect(menu().filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.firstChild!.textContent)).toEqual(['Market data']);
   });
 
   it('typed values survive a trip to another section, and the menu marks the section with unsaved changes', async () => {

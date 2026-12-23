@@ -1,5 +1,7 @@
 import type { SettingsSection } from '../../routes';
 import { useT } from '../../i18n';
+import { Badge } from '../ui';
+import { useWaitingText } from './WaitingBanner';
 
 const ITEMS = [
   { section: 'vision', key: 'settings.menu.vision' },
@@ -8,8 +10,9 @@ const ITEMS = [
   { section: 'accounts', key: 'settings.menu.accounts' },
 ] as const;
 
-export function SettingsMenu({ current, unsaved }: { current: SettingsSection; unsaved: readonly SettingsSection[]; waiting: number }) {
+export function SettingsMenu({ current, unsaved, waiting }: { current: SettingsSection; unsaved: readonly SettingsSection[]; waiting: number }) {
   const t = useT();
+  const waitingText = useWaitingText(waiting);
   return (
     <nav data-testid="settings-menu" aria-label={t('settings.menu.label')} className="mb-4 flex flex-wrap items-center gap-1 text-sm md:mb-0 md:flex-col md:items-stretch">
       {ITEMS.map((item) => (
@@ -27,6 +30,12 @@ export function SettingsMenu({ current, unsaved }: { current: SettingsSection; u
               <span aria-hidden className="inline-block h-2 w-2 rounded-full bg-warning" />
               <span className="sr-only">{t('settings.unsaved')}</span>
             </span>
+          )}
+          {item.section === 'market' && waiting > 0 && (
+            <>
+              <span data-testid="settings-waiting"><Badge tone="warning">{waiting}</Badge></span>
+              <span className="sr-only">{waitingText}</span>
+            </>
           )}
         </a>
       ))}
