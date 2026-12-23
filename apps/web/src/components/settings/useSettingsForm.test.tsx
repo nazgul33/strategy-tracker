@@ -184,6 +184,20 @@ describe('useSettingsForm', () => {
     expect(form.status('vision').notice).not.toBeNull();
   });
 
+  it('typing clears the error of the field\'s group and leaves the other group\'s error', async () => {
+    put.status = 500;
+    put.json = { error: 'boom' };
+    await type('visionModel', 'b');
+    await type('digestLang', 'ko');
+    await run(() => form.save('vision'));
+    await run(() => form.save('telegram'));
+    expect(form.status('vision').error).toBeTruthy();
+    expect(form.status('telegram').error).toBeTruthy();
+    await type('digestLang', 'en');
+    expect(form.status('telegram').error).toBeNull();
+    expect(form.status('vision').error).toBeTruthy();
+  });
+
   it('clearNotices drops the notices and keeps the errors', async () => {
     await type('visionModel', 'b');
     await run(() => form.save('vision'));

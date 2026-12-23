@@ -192,6 +192,21 @@ describe('Settings sections', () => {
     expect(container.textContent).not.toContain('Settings saved.');
   });
 
+  it('the saved notice sits in a status region that is on the page before the save and takes no room while empty', async () => {
+    await open('#/settings/telegram');
+    const region = byId('settings-status-telegram')!;
+    expect(region.getAttribute('role')).toBe('status');
+    expect([region.textContent, region.className]).toEqual(['', '']);
+    await setLang('ko');
+    await press('Save settings');
+    expect(byId('settings-status-telegram')).toBe(region);
+    expect(region.textContent).toBe('Settings saved.');
+    await go('#/settings/market');
+    await go('#/settings/telegram');
+    const again = byId('settings-status-telegram')!;
+    expect([again.textContent, again.className]).toEqual(['', '']);
+  });
+
   it('a value typed while the save runs shows "Unsaved changes" and not "Settings saved."', async () => {
     await open('#/settings/telegram');
     await setLang('ko');

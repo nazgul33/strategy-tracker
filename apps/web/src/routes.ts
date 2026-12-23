@@ -1,8 +1,7 @@
 // Hash addresses, strategy first: #/mr..., #/vr..., #/ib.... Anything that is not a page parses
 // to `notFound`; `useHashRoute` sends that to the Dashboard.
-export type SettingsSection = 'vision' | 'telegram' | 'market' | 'accounts';
-
-const SETTINGS_SECTIONS: readonly string[] = ['vision', 'telegram', 'market', 'accounts'];
+export const SETTINGS_SECTIONS = ['vision', 'telegram', 'market', 'accounts'] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 export type Route =
   | { page: 'dashboard' }
@@ -95,10 +94,8 @@ function sectionRoute(strategy: 'vr' | 'ib', parts: string[], query: URLSearchPa
 
 function settingsRoute(parts: string[], hash: string): Route {
   if (parts.length === 1) return { page: 'settings', section: 'vision' };
-  const section = parts[1]!;
-  return parts.length === 2 && SETTINGS_SECTIONS.includes(section)
-    ? { page: 'settings', section: section as SettingsSection }
-    : { page: 'notFound', hash };
+  const section = SETTINGS_SECTIONS.find((s) => s === parts[1]);
+  return parts.length === 2 && section !== undefined ? { page: 'settings', section } : { page: 'notFound', hash };
 }
 
 export function parseHash(hash: string): Route {

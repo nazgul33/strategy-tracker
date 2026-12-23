@@ -1,5 +1,9 @@
+import { MAX_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC } from '@st/core';
 import type { api } from './api';
 import type { SettingsDto } from './api.types';
+
+/** The seconds a vision request may take, as the hint and the refusal word them. */
+export const timeoutRange = { min: MIN_VISION_TIMEOUT_SEC, max: MAX_VISION_TIMEOUT_SEC };
 
 export type SettingsGroup = 'vision' | 'telegram' | 'tickers';
 

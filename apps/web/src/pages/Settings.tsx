@@ -5,11 +5,12 @@ import { useAsync, useRefreshOnFocus } from '../components/hooks';
 import { MarketSection } from '../components/settings/MarketSection';
 import { SettingsMenu } from '../components/settings/SettingsMenu';
 import { WaitingBanner, waitingCount } from '../components/settings/WaitingBanner';
+import { SettingsRead } from '../components/settings/SettingsRead';
 import { TelegramSection } from '../components/settings/TelegramSection';
 import { useSettingsForm } from '../components/settings/useSettingsForm';
 import { VisionSection } from '../components/settings/VisionSection';
 import { useSplitDecision } from '../components/useSplitDecision';
-import { ErrorNote, SectionTitle, Spinner } from '../components/ui';
+import { SectionTitle } from '../components/ui';
 import { useT } from '../i18n';
 import type { SettingsSection } from '../routes';
 import type { SettingsGroup } from '../settingsdraft';
@@ -35,10 +36,14 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
 
   // a "saved" line belongs to the visit it was said in
   useEffect(() => form.clearNotices(), [section]);
+  // a failed read is a dead end without this: leaving the section reads the settings again, once, and the drafts stay
+  useEffect(() => {
+    if (form.error) void form.reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section]);
 
   const unsaved = GROUPS.filter((g) => form.dirty(g)).map((g) => SECTION_OF[g]);
   const waiting = board.error || !board.data ? 0 : waitingCount(board.data);
-  const needsSettings = section !== 'accounts';
   return (
     <div>
       <SectionTitle>{t('settingsTitle')}</SectionTitle>
@@ -46,12 +51,10 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
         <SettingsMenu current={section} unsaved={unsaved} waiting={waiting} />
         <div className="min-w-0">
           {section !== 'market' && <WaitingBanner count={waiting} />}
-          {needsSettings && form.loading && !form.data ? <Spinner />
-            : needsSettings && form.error ? <ErrorNote message={form.error} />
-              : section === 'vision' ? <VisionSection form={form} />
-                : section === 'telegram' ? <TelegramSection form={form} />
-                  : section === 'market' ? <MarketSection form={form} board={board} decision={decision} refresh={refresh} onDecided={onDecided} />
-                    : <AccountsSection />}
+          {section === 'vision' ? <SettingsRead form={form}><VisionSection form={form} /></SettingsRead>
+            : section === 'telegram' ? <SettingsRead form={form}><TelegramSection form={form} /></SettingsRead>
+              : section === 'market' ? <MarketSection form={form} board={board} decision={decision} refresh={refresh} onDecided={onDecided} />
+                : <AccountsSection />}
         </div>
       </div>
     </div>

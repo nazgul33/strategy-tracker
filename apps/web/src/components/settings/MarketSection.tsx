@@ -8,6 +8,7 @@ import { SplitDecisionNote } from '../SplitDecisionNote';
 import { SplitDecisions } from '../SplitDecisions';
 import type { useSplitDecision } from '../useSplitDecision';
 import { ErrorNote, Field, Textarea } from '../ui';
+import { SettingsRead } from './SettingsRead';
 import { SettingsSaveBar } from './SettingsSaveBar';
 import type { SettingsForm } from './useSettingsForm';
 
@@ -34,19 +35,22 @@ export function MarketSection({ form, board, decision, refresh, onDecided }: Pro
           <SplitCalendarTable board={board.data} busy={decision.busy} decide={decision.decide} />
         </>
       )}
-      <form
-        noValidate
-        className="mb-6 max-w-lg space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void form.save('tickers');
-        }}
-      >
-        <Field label={t('settings.barTickers')} hint={t('settings.barTickersHint')}>
-          <Textarea className="w-full" data-testid="barTickers" rows={2} value={form.values.barTickers} onChange={(e) => form.set('barTickers', e.target.value)} placeholder="TQQQ, SOXL" autoComplete="off" />
-        </Field>
-        <SettingsSaveBar form={form} group="tickers" />
-      </form>
+      {/* only the extra tickers need the saved settings: the rest of the section does not wait for them */}
+      <SettingsRead form={form}>
+        <form
+          noValidate
+          className="mb-6 max-w-lg space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void form.save('tickers');
+          }}
+        >
+          <Field label={t('settings.barTickers')} hint={t('settings.barTickersHint')}>
+            <Textarea className="w-full" data-testid="barTickers" rows={2} value={form.values.barTickers} onChange={(e) => form.set('barTickers', e.target.value)} placeholder="TQQQ, SOXL" autoComplete="off" />
+          </Field>
+          <SettingsSaveBar form={form} group="tickers" />
+        </form>
+      </SettingsRead>
       <PriceBarsStatus refresh={refresh} />
     </div>
   );

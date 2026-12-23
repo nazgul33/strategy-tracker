@@ -2,13 +2,12 @@ import { useState } from 'react';
 import { MAX_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC } from '@st/core';
 import type { VisionTestInput } from '../../api.types';
 import { useT } from '../../i18n';
+import { timeoutRange } from '../../settingsdraft';
 import { VisionTest } from '../VisionTest';
 import { Button, Field, Input, SectionTitle } from '../ui';
 import { InUseLine, InUseSetting, envPlaceholder, useSourceName } from './InUseLine';
 import { SettingsSaveBar } from './SettingsSaveBar';
 import type { SettingsForm } from './useSettingsForm';
-
-const timeoutRange = { min: MIN_VISION_TIMEOUT_SEC, max: MAX_VISION_TIMEOUT_SEC };
 
 export function VisionSection({ form }: { form: SettingsForm }) {
   const t = useT();

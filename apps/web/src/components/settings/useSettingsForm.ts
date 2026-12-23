@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { MAX_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC } from '@st/core';
 import { ApiError, api } from '../../api';
 import type { SettingsDto } from '../../api.types';
 import { errorText } from '../../errortext';
@@ -9,6 +8,7 @@ import {
   dropSent,
   groupChanges,
   savedFields,
+  timeoutRange,
   type SettingsChanges,
   type SettingsDraft,
   type SettingsFields,
@@ -25,6 +25,8 @@ export interface SettingsForm {
   data: SettingsDto | undefined;
   loading: boolean;
   error: string | undefined;
+  /** reads the settings again; the draft stays */
+  reload(): Promise<void>;
   /** the draft over the saved fields */
   values: SettingsFields;
   set(field: keyof SettingsFields, value: string): void;
@@ -40,7 +42,6 @@ export interface SettingsForm {
   clearNotices(): void;
 }
 
-const timeoutRange = { min: MIN_VISION_TIMEOUT_SEC, max: MAX_VISION_TIMEOUT_SEC };
 const GROUPS = Object.keys(GROUP_FIELDS) as SettingsGroup[];
 const NO_STATUS: GroupStatus = { notice: null, error: null };
 const EMPTY_FIELDS: SettingsFields = { visionBaseUrl: '', visionModel: '', visionApiKey: '', visionTimeoutSec: '', digestLang: '', barTickers: '' };
@@ -94,6 +95,7 @@ export function useSettingsForm(onSaved: () => void): SettingsForm {
     data,
     loading,
     error,
+    reload,
     values,
     set(field, value) {
       setDraft((prev) => ({ ...prev, [field]: value }));

@@ -4,7 +4,7 @@ import { useT } from '../../i18n';
 // `none` has no name here: a field with nothing behind it reads settingsInUseNone
 const SOURCE_KEYS = { settings: 'upload.visionSourceSettings', env: 'upload.visionSourceEnv' } as const;
 
-export type SettingNow = { value: string | null; source: SettingSource } | undefined;
+type SettingNow = { value: string | null; source: SettingSource } | undefined;
 
 export function useSourceName() {
   const t = useT();
