@@ -1,6 +1,6 @@
 # Settings sections: design
 
-Status: waiting for the owner's approval.
+Status: approved by the owner on 2026-12-23.
 
 ## Intent
 The Settings page is one flat page: a form that mixes three topics under one Save, then split decisions, the split calendar, the candle table and the broker accounts. The owner asked for a better structure and chose sections with their own addresses.
@@ -48,7 +48,7 @@ Settings
 
 - Wide screens: the menu is a column on the left. Narrow screens: the same links wrap in a row above the section, like the strategy menu. There is no separate list screen on phones: one menu, no extra tap.
 - The current link carries `aria-current="page"`.
-- Market data shows the number of open decisions, plus one while the split calendar is refused. The banner says the same number on every section except Market data. While the board cannot be read, neither shows a number and Market data shows the error.
+- Market data shows the number of open decisions, plus one while the split calendar's refusal is unanswered (once the owner chose "Keep refusing" or accepted, it no longer counts). The banner says the same number on every section except Market data. While the board cannot be read, neither shows a number and Market data shows the error.
 - Telegram's notices name "the Settings page" and "Needs your decision". The banner keeps those words true, so no Telegram text changes.
 
 ## Saving
