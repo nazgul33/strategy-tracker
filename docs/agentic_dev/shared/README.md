@@ -16,12 +16,12 @@ Scope: what every strategy uses.
 | [split-calendar-notice.md](split-calendar-notice.md) | The advance notice after every read: announcement, held-runs line, gone message. | `apps/server/src/wire/split-calendar-notice.ts` |
 | [split-calendar-refusal.md](split-calendar-refusal.md) | Refusing an answer that lacks most listed entries: state, question, read queue. | `apps/server/src/pipeline/split-calendar.ts` |
 | [split-decisions.md](split-decisions.md) | A hold's explanation (`calendar`, `lagging`), the board's decisions, `GET /api/split-calendar`, the decision route, messages. | `apps/server/src/domain/split-decisions.ts` |
-| [split-decisions-web.md](split-decisions-web.md) | The Settings page's "Needs your decision", restart dialog and split table. | `apps/web/src/components/SplitDecisions.tsx` |
+| [split-decisions-web.md](split-decisions-web.md) | The Settings frame's board read, the waiting count and banner, "Needs your decision", restart dialog, split table. | `apps/web/src/components/SplitDecisions.tsx` |
 | [runs-and-locks.md](runs-and-locks.md) | `strategy_runs`, run status and its transitions, `runRepo` (MR only), `withRunLock`, `withRunLocks` | `apps/server/src/domain/run-lock.ts` |
 | [capture-and-bot.md](capture-and-bot.md) | The bot, the parked-photo queue, the start-up sweeps | `apps/server/src/wire/capture-queue.ts` |
 | [capture-routing.md](capture-routing.md) | Routing a screenshot, the vision read, its time limit, body caps and failures, the account answer, `maskTop`, stored screenshots | `apps/server/src/wire/capture-route.ts` |
-| [capture-lane.md](capture-lane.md) | The per-chat reader lane: reads off the Telegram loop, claim then queue, typing, `laneIds`, `settled`, reads in flight | `apps/server/src/wire/capture-lane.ts` |
-| [capture-masking.md](capture-masking.md) | Masking before storing: the Telegram mask call, the web read's account answer, `not-checked`, the `maskScreenshots` switch, the `mask` call record | `apps/server/src/wire/capture-mask.ts` |
+| [capture-lane.md](capture-lane.md) | The per-chat reader lane: reads off the Telegram loop, claim then queue, typing, `laneIds`, `settled` | `apps/server/src/wire/capture-lane.ts` |
+| [capture-masking.md](capture-masking.md) | Masking before storing: the Telegram mask call, the web read's account answer, `not-checked`, `maskScreenshots`, the `mask` record | `apps/server/src/wire/capture-mask.ts` |
 | [capture-upload.md](capture-upload.md) | `POST /api/captures` and the upload popup. | `apps/server/src/http/routes/captures.ts` |
 | [vision-review.md](vision-review.md) | The Vision review page and entry card (MR, IB); the list, delete and screenshot routes; the entry shape | `apps/web/src/pages/VisionReview.tsx` |
 | [vision-samples.md](vision-samples.md) | Test samples: the popup (warning, drawing tool), marking, masking by hand, the pull's list, a sample's way into the repo | `apps/server/src/http/routes/vision-samples.ts` |

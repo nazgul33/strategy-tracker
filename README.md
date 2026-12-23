@@ -84,7 +84,8 @@ next Telegram message** (`apps/server/src/main.ts`).
 The list of extra tickers for price candles (`barTickers`, see "Price candles") is also read from the
 DB, on every candle run, so a change applies without a restart.
 
-Each section of the Settings page has its own Save and saves only the fields you changed. A field left
+Screenshot AI, Telegram and the extra tickers on Market data each have their own Save, which saves
+only the fields you changed in that part; Accounts has no Save (its buttons act at once). A field left
 as it was loaded is not written to the `settings` table, so a value that comes from the environment keeps coming from there.
 
 The vision time limit (`visionTimeoutSec`, set on the web Settings page) is how long one vision read
@@ -690,11 +691,11 @@ trading day.
   caveat"), the stored candles of that ticker from before the split day are adjusted with it: prices
   divided and volumes multiplied by the ratio, rounded to 0.0001. A split you enter by hand changes
   no candle.
-- **The table on the Settings page** (under the field, **Price candles**) has a row per collected
+- **The table on Settings > Market data** (under the extra tickers field, **Price candles**) has a row per collected
   ticker: its source (*Run* for a ticker of a run, *Listed* for one from your list), the number of
   stored 30-minute and 1-hour candles, the oldest and newest stored 30-minute candle (both in New
   York time, as `YYYY-MM-DD HH:MM`) and its state. A ticker you save, or whose run you create,
-  appears in the table after the next run. The table is read when the page opens, after a save,
+  appears in the table after the next run. The table is read when the Market data section opens, after a save,
   after a *Start again* is made and after any decision on the split calendar (one refresh reads both
   lists); it does not reload by itself otherwise. The states, in the order
   they are judged, and what to do:
@@ -847,7 +848,7 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
   Mean-reversion and Value Rebalancing runs on the ticker are held for the split from its day until
   you answer it (see "A mean-reversion or Value Rebalancing run on a split" below): the message names
   their runs, as the split announcement does.
-- **Needs your decision.** The Settings page has a list of what only you can decide, above the table of
+- **Needs your decision.** The Market data section of the Settings page has a list of what only you can decide, above the table of
   price candles (not shown while it is empty). Nothing is stored for the list itself: it is worked out
   every time the page asks, and every item has a Telegram message that tells you to come here (the text
   ends with: Decide on the Settings page ("Needs your decision").), sent once per item. The items:
