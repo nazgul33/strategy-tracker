@@ -119,6 +119,11 @@ describe('Settings: waiting decisions', () => {
     expect(link.textContent).toContain('2 items need your decision.');
   });
 
+  it('the count badge is hidden from a screen reader, the sentence says the number', async () => {
+    await open('#/settings/vision');
+    expect(byId('settings-waiting')!.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('one decision says "1 item needs your decision."', async () => {
     board.json = splitBoard({ decisions: [notSeen()] });
     await open('#/settings/vision');

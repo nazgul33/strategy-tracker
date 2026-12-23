@@ -33,7 +33,7 @@ export function SettingsMenu({ current, unsaved, waiting }: { current: SettingsS
           )}
           {item.section === 'market' && waiting > 0 && (
             <>
-              <span data-testid="settings-waiting"><Badge tone="warning">{waiting}</Badge></span>
+              <span data-testid="settings-waiting" aria-hidden><Badge tone="warning">{waiting}</Badge></span>
               <span className="sr-only">{waitingText}</span>
             </>
           )}
