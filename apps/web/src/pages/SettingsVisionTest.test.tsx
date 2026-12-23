@@ -71,7 +71,7 @@ describe('SettingsPage: Test connection', () => {
   });
 
   const render = async () => {
-    await act(async () => root.render(d(SettingsPage)));
+    await act(async () => root.render(d(SettingsPage, { section: 'vision' })));
     await flush();
   };
   const button = () => elementByTestId('testVision') as HTMLButtonElement;

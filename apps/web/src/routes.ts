@@ -1,5 +1,9 @@
 // Hash addresses, strategy first: #/mr..., #/vr..., #/ib.... Anything that is not a page parses
 // to `notFound`; `useHashRoute` sends that to the Dashboard.
+export type SettingsSection = 'vision' | 'telegram' | 'market' | 'accounts';
+
+const SETTINGS_SECTIONS: readonly string[] = ['vision', 'telegram', 'market', 'accounts'];
+
 export type Route =
   | { page: 'dashboard' }
   | { page: 'runs' }
@@ -17,7 +21,7 @@ export type Route =
   | { page: 'ibSim'; again?: number }
   | { page: 'ibSimRun'; id: number }
   | { page: 'unavailable'; strategy: 'vr' | 'ib'; section: 'sim' }
-  | { page: 'settings' }
+  | { page: 'settings'; section: SettingsSection }
   | { page: 'login' }
   | { page: 'notFound'; hash: string };
 
@@ -89,6 +93,14 @@ function sectionRoute(strategy: 'vr' | 'ib', parts: string[], query: URLSearchPa
   return query.get('tab') === 'pending' ? { page, id, tab: 'pending' } : { page, id };
 }
 
+function settingsRoute(parts: string[], hash: string): Route {
+  if (parts.length === 1) return { page: 'settings', section: 'vision' };
+  const section = parts[1]!;
+  return parts.length === 2 && SETTINGS_SECTIONS.includes(section)
+    ? { page: 'settings', section: section as SettingsSection }
+    : { page: 'notFound', hash };
+}
+
 export function parseHash(hash: string): Route {
   const { path, query: queryText } = splitHash(hash);
   const query = new URLSearchParams(queryText.replace(/^\?/, ''));
@@ -104,7 +116,7 @@ export function parseHash(hash: string): Route {
     case 'ib':
       return sectionRoute('ib', parts, query, hash);
     case 'settings':
-      return parts.length === 1 ? { page: 'settings' } : { page: 'notFound', hash };
+      return settingsRoute(parts, hash);
     case 'login':
       return parts.length === 1 ? { page: 'login' } : { page: 'notFound', hash };
     default:

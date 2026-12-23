@@ -80,7 +80,7 @@ describe('SettingsPage: decisions and the split calendar', () => {
 
   const render = async (lang?: 'ko') => {
     if (lang) localStorage.setItem('st-lang', lang);
-    await act(async () => root.render(d(LangProvider, null, d(SettingsPage))));
+    await act(async () => root.render(d(LangProvider, null, d(SettingsPage, { section: 'market' }))));
     await flush();
   };
   const count = (part: string) => gets.filter((u) => u.includes(part)).length;
@@ -93,7 +93,7 @@ describe('SettingsPage: decisions and the split calendar', () => {
 
   it('shows "Needs your decision", then "Split calendar", above the candle table', async () => {
     await render();
-    expect(titles()).toEqual(['Settings', 'Needs your decision', 'Split calendar', 'Price candles', 'Accounts']);
+    expect(titles()).toEqual(['Settings', 'Needs your decision', 'Split calendar', 'Price candles']);
     expect(container.querySelector('[data-testid="decision-not-seen-8"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="split-entry-8"]')).not.toBeNull();
   });
@@ -101,7 +101,7 @@ describe('SettingsPage: decisions and the split calendar', () => {
   it('shows no "Needs your decision" when there is none, and still the calendar', async () => {
     board.json = splitBoard({ entries: [splitEntryRow('upcoming')] });
     await render();
-    expect(titles()).toEqual(['Settings', 'Split calendar', 'Price candles', 'Accounts']);
+    expect(titles()).toEqual(['Settings', 'Split calendar', 'Price candles']);
   });
 
   it('a decision posts once and reads both the decisions and the candle table again', async () => {
@@ -287,6 +287,6 @@ describe('SettingsPage: decisions and the split calendar', () => {
 
   it('is worded in Korean', async () => {
     await render('ko');
-    expect(titles()).toEqual(['설정', '결정이 필요한 항목', '분할 일정', '가격 캔들', '계좌']);
+    expect(titles()).toEqual(['설정', '결정이 필요한 항목', '분할 일정', '가격 캔들']);
   });
 });

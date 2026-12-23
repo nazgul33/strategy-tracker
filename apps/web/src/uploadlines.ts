@@ -47,7 +47,7 @@ function badExtractLines(event: Extract<CaptureEventDto, { type: 'bad-extract' }
   return [
     line('error', 0, t(keys.main)),
     visionInUseLine(event.vision, t),
-    line('info', 1, t(keys.advice), '#/settings'),
+    line('info', 1, t(keys.advice), '#/settings/vision'),
     originalErrorLine(event.detail, t),
   ];
 }
@@ -178,7 +178,7 @@ export function captureEventLines(event: CaptureEventDto, t: Translate): UploadL
 
 export function uploadErrorLines(err: unknown, t: Translate): UploadLine[] {
   if (err instanceof NetworkError) return [line('error', 0, t('upload.networkLost'))];
-  if (err instanceof ApiError && err.code === 'vision-not-configured') return [line('error', 0, errorText(err, t, 'captureErr'), '#/settings')];
+  if (err instanceof ApiError && err.code === 'vision-not-configured') return [line('error', 0, errorText(err, t, 'captureErr'), '#/settings/vision')];
   return [line('error', 0, errorText(err, t, 'captureErr'))];
 }
 

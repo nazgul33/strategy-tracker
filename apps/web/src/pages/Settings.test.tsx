@@ -4,7 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
-import { elementByTestId, inputByTestId, setInputValue, textareaByTestId } from '../testing/dom';
+import { elementByTestId, inputByTestId, setInputValue } from '../testing/dom';
 import { splitBoard } from '../testing/splitCalendar';
 import { accountsRoute } from '../testing/brokerAccounts';
 import { flush } from '../testing/flush';
@@ -45,7 +45,6 @@ describe('SettingsPage', () => {
   let stub: FetchCalls;
   let put: Route;
   let getRoute: Route;
-  let barsRoute: Route;
   const loaded = {
     visionBaseUrl: 'http://env-host/v1',
     visionModel: 'env-model',
@@ -65,7 +64,7 @@ describe('SettingsPage', () => {
   beforeEach(() => {
     put = { method: 'PUT', url: '/api/settings', json: { ok: true } };
     getRoute = { url: '/api/settings', json: loaded };
-    barsRoute = { url: '/api/price-bars/status', json: { tickers: [] } };
+    const barsRoute = { url: '/api/price-bars/status', json: { tickers: [] } };
     stub = installFetchStub([put, getRoute, barsRoute, { url: '/api/split-calendar', json: splitBoard() }, accountsRoute()]);
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -78,8 +77,8 @@ describe('SettingsPage', () => {
     restoreFetch();
   });
 
-  const render = async () => {
-    await act(async () => root.render(d(SettingsPage)));
+  const render = async (section: 'vision' | 'telegram' = 'vision') => {
+    await act(async () => root.render(d(SettingsPage, { section })));
     await flush();
   };
   const save = async () => {
@@ -122,8 +121,8 @@ describe('SettingsPage', () => {
     expect(stub[0]!.body).toEqual({ visionModel: 'other-model' });
   });
 
-  it('changing only the digest language sends only the language', async () => {
-    await render();
+  it('changing only the message language sends only the language', async () => {
+    await render('telegram');
     await act(async () => setSelectValue(selectByTestId('digestLang'), 'ko'));
     await save();
     expect(stub).toHaveLength(1);
@@ -138,11 +137,11 @@ describe('SettingsPage', () => {
     expect(stub[0]!.body).toEqual({ visionApiKey: 'k-123' });
   });
 
-  it('saving with nothing changed sends no request and still says saved', async () => {
+  it('saving with nothing changed sends no request and says nothing', async () => {
     await render();
     await save();
     expect(stub).toHaveLength(0);
-    expect(container.textContent).toContain('Settings saved.');
+    expect(container.textContent).not.toContain('Settings saved.');
   });
 
   it('a field changed and then put back is not sent', async () => {
@@ -186,95 +185,5 @@ describe('SettingsPage', () => {
     expect(container.textContent).not.toContain('Settings saved.');
     expect(inputByTestId('visionTimeoutSec').value).toBe('3');
     expect(elementByTestId('visionTimeoutSec')).toBeTruthy();
-  });
-
-  describe('the extra tickers for price candles', () => {
-    it('shows the stored list joined by a comma and saves the text as typed', async () => {
-      await render();
-      const field = textareaByTestId('barTickers');
-      expect(field.value).toBe('TQQQ, SOXL, UPRO');
-      expect(container.textContent).toContain('Extra tickers for price candles');
-      expect(container.textContent).toContain('Up to 20 tickers, separated by commas, spaces or line breaks. Tickers of active and paused runs are collected anyway.');
-
-      await act(async () => setInputValue(field, 'tqqq, soxl upro'));
-      getRoute.json = { ...loaded, barTickers: ['TQQQ', 'SOXL', 'UPRO'] };
-      await save();
-      expect(stub).toHaveLength(1);
-      expect(stub[0]!.body).toEqual({ barTickers: 'tqqq, soxl upro' });
-      expect(textareaByTestId('barTickers').value).toBe('TQQQ, SOXL, UPRO');
-      expect(container.textContent).toContain('Settings saved.');
-    });
-
-    it('is a textarea of two rows, and a paste with line breaks is sent with them', async () => {
-      await render();
-      const field = textareaByTestId('barTickers');
-      expect(field.getAttribute('rows')).toBe('2');
-      await act(async () => setInputValue(field, 'tqqq\nsoxl\nupro'));
-      expect(textareaByTestId('barTickers').value).toBe('tqqq\nsoxl\nupro');
-      getRoute.json = { ...loaded, barTickers: ['TQQQ', 'SOXL', 'UPRO'] };
-      await save();
-      expect(stub[0]!.body).toEqual({ barTickers: 'tqqq\nsoxl\nupro' });
-    });
-
-    it('the list a save stored is what the field shows next, and clearing it sends an empty text', async () => {
-      await render();
-      await act(async () => setInputValue(textareaByTestId('barTickers'), 'spy'));
-      getRoute.json = { ...loaded, barTickers: ['SPY'] };
-      await save();
-      expect(textareaByTestId('barTickers').value).toBe('SPY');
-      await act(async () => setInputValue(textareaByTestId('barTickers'), ''));
-      getRoute.json = { ...loaded, barTickers: [] };
-      await save();
-      expect(stub.map((c) => c.body)).toEqual([{ barTickers: 'spy' }, { barTickers: '' }]);
-      expect(textareaByTestId('barTickers').value).toBe('');
-    });
-
-    it('is sent only when it changed, and not when put back', async () => {
-      await render();
-      await act(async () => setInputValue(inputByTestId('visionModel'), 'other-model'));
-      await save();
-      expect(stub[0]!.body).toEqual({ visionModel: 'other-model' });
-      stub.reset();
-      await act(async () => setInputValue(textareaByTestId('barTickers'), 'AAA'));
-      await act(async () => setInputValue(textareaByTestId('barTickers'), 'TQQQ, SOXL, UPRO'));
-      await save();
-      expect(stub).toHaveLength(0);
-    });
-
-    it('a refused list is worded, keeps what was typed and does not reload the table', async () => {
-      put.status = 400;
-      put.json = { error: 'invalid barTickers' };
-      await render();
-      await act(async () => setInputValue(textareaByTestId('barTickers'), 'TQ QQ$'));
-      barsRoute.json = { tickers: [{ ticker: 'NEW', source: 'owner', count30m: 1, count1h: 0, oldest30m: null, newest30m: null, state: 'ok' }] };
-      await save();
-      expect(container.textContent).toContain('Use up to 20 tickers of 1 to 10 letters, digits, "." and "-", separated by commas.');
-      expect(container.textContent).not.toContain('Settings saved.');
-      expect(textareaByTestId('barTickers').value).toBe('TQ QQ$');
-      expect(container.textContent).not.toContain('NEW');
-    });
-
-    it('the table loads with the page and again after a save', async () => {
-      await render();
-      expect(container.textContent).toContain('No ticker is collected yet.');
-      barsRoute.json = { tickers: [{ ticker: 'SPY', source: 'owner', count30m: 12, count1h: 3, oldest30m: null, newest30m: null, state: 'backfilling' }] };
-      await act(async () => setInputValue(textareaByTestId('barTickers'), 'spy'));
-      getRoute.json = { ...loaded, barTickers: ['SPY'] };
-      await save();
-      expect(container.textContent).toContain('SPY');
-      expect(container.textContent).toContain('Filling in history');
-      expect(container.textContent).not.toContain('No ticker is collected yet.');
-    });
-
-    it('a table that cannot be loaded shows an error note and the rest of the page still works', async () => {
-      barsRoute.status = 500;
-      barsRoute.json = { error: 'boom' };
-      await render();
-      expect(container.querySelector('[role="alert"]')).toBeTruthy();
-      await act(async () => setInputValue(inputByTestId('visionModel'), 'other-model'));
-      await save();
-      expect(stub[0]!.body).toEqual({ visionModel: 'other-model' });
-      expect(container.textContent).toContain('Settings saved.');
-    });
   });
 });

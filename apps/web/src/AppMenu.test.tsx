@@ -176,6 +176,15 @@ describe('App menu', () => {
     expect(current(TOP)).toEqual(['Dashboard']);
   });
 
+  it('every Settings section keeps Settings on top and has no second row of the app menu', async () => {
+    for (const section of ['vision', 'telegram', 'market', 'accounts']) {
+      await open(`#/settings/${section}`);
+      expect({ section, top: current(TOP), sub: document.querySelector(SUB) }).toEqual({ section, top: ['Settings'], sub: null });
+      act(() => root?.unmount());
+      container?.remove();
+    }
+  });
+
   it('#/vr/pending opens the VR pending page with VR and Pending highlighted', async () => {
     await open('#/vr/pending');
     expect(document.querySelector('h1')?.textContent).toBe('Pending');

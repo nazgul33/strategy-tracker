@@ -103,4 +103,12 @@ describe('parseHash', () => {
   it('old first segments are not pages any more', () => {
     for (const h of ['#/runs', '#/runs/4', '#/pending', '#/vision-review', '#/sim', '#/sim/7']) expect(parseHash(h).page).toBe('notFound');
   });
+
+  it('settings addresses: the bare one is Screenshot AI, the others name their section', () => {
+    expect(parseHash('#/settings')).toStrictEqual({ page: 'settings', section: 'vision' });
+    for (const section of ['vision', 'telegram', 'market', 'accounts'] as const) {
+      expect(parseHash(`#/settings/${section}`)).toStrictEqual({ page: 'settings', section });
+    }
+    for (const h of ['#/settings/x', '#/settings/vision/x']) expect(parseHash(h).page).toBe('notFound');
+  });
 });

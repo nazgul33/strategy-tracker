@@ -20,7 +20,7 @@ describe('uploadErrorLines', () => {
         tone: 'error',
         depth: 0,
         text: 'Vision is not set up: set the vision base URL and model in Settings, then upload the screenshot again.',
-        href: '#/settings',
+        href: '#/settings/vision',
       },
     ]);
     expect(view(uploadErrorLines(new ApiError(409, 'split-held'), t))).toEqual([

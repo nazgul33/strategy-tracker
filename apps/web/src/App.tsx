@@ -1,5 +1,5 @@
 // Tiny hash router, strategy first: #/dashboard (also the empty hash), #/mr, #/mr/:id, #/mr/pending, #/mr/vision-review, #/mr/sim, #/mr/sim/:id,
-// #/vr, #/vr/:id[?tab=pending], #/vr/pending, #/vr/vision-review, #/ib, #/ib/:id[?tab=pending], #/ib/pending, #/ib/vision-review, #/ib/sim, #/ib/sim?again=:id, #/ib/sim/:id, #/settings, #/login. An address that
+// #/vr, #/vr/:id[?tab=pending], #/vr/pending, #/vr/vision-review, #/ib, #/ib/:id[?tab=pending], #/ib/pending, #/ib/vision-review, #/ib/sim, #/ib/sim?again=:id, #/ib/sim/:id, #/settings (also #/settings/vision, /telegram, /market, /accounts), #/login. An address that
 // is not a page, the old flat ones (#/runs, ...) included, is replaced by #/dashboard (see
 // useHashRoute). Auth = a token in sessionStorage; without one every page (except login) redirects
 // to #/login. A render error in a page is caught under the menu (PageErrorBoundary), which stays; the next address clears it.
@@ -95,7 +95,7 @@ function pageFor(route: Exclude<PageRoute, { page: 'login' }>): Placed {
         section: route.section,
       };
     case 'settings':
-      return { node: <SettingsPage />, nav: 'settings' };
+      return { node: <SettingsPage section={route.section} />, nav: 'settings' };
     case 'vrPending':
       return { node: <VrPendingPage />, nav: 'vr', section: 'pending' };
     case 'ibPending':

@@ -63,7 +63,7 @@ Every setting is read on every use, so a change applies without a restart (`main
 
 ## The page shows what is in effect and removes overrides
 The URL, model, key and language fields hold the stored override (empty when none); under each, `GET`'s `inEffect` shows "In use: {value} ({source})" (`settingsInUse`; the source reads "Settings" or "env"), the key by its source alone ("In use: env"), and "In use: not set" (`settingsInUseNone`) when nothing supplies it. While no value is stored for the URL or the model, the environment value is the field's placeholder (else an example). Clearing a field and saving sends `''`, which deletes the stored value. "Remove saved key" (`settingsRemoveKey`) is shown only while the key's source is `settings` and is disabled while the form has unsaved changes (the re-read would drop them). The first click asks "Remove the saved key?" (`settingsRemoveKeyAsk`) with Remove and Cancel; only Remove saves, at once, with `visionApiKey: null` (an empty key field still means keep), says "Saved key removed." (`settingsKeyRemoved`) and reads the settings again.
-- Code: `apps/web/src/pages/Settings.tsx` (`SettingsPage`, `InUseLine`), `apps/web/src/api.types.ts` (`SettingsInEffectDto`, `SettingSource`), `apps/web/src/api.ts` (`saveSettings`)
+- Code: `apps/web/src/pages/Settings.tsx` (`SettingsPage`), `apps/web/src/components/settings/InUseLine.tsx` (`InUseLine`), `apps/web/src/api.types.ts` (`SettingsInEffectDto`, `SettingSource`), `apps/web/src/api.ts` (`saveSettings`)
 - Tests: `apps/web/src/pages/SettingsInEffect.test.tsx`, `apps/web/src/api.test.ts`
 
 ## The save rule: only changed fields are sent

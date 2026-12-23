@@ -67,8 +67,8 @@ describe('SettingsPage: what is in effect', () => {
     restoreFetch();
   });
 
-  const render = async () => {
-    await act(async () => root.render(d(SettingsPage)));
+  const render = async (section: 'vision' | 'telegram' = 'vision') => {
+    await act(async () => root.render(d(SettingsPage, { section })));
     await flush();
   };
   const save = async () => {
@@ -86,6 +86,7 @@ describe('SettingsPage: what is in effect', () => {
     expect(text('inUse-visionBaseUrl')).toBe('In use: http://env-host/v1 (env)');
     expect(text('inUse-visionModel')).toBe('In use: my-model (Settings)');
     expect(text('inUse-visionApiKey')).toBe('In use: not set');
+    await render('telegram');
     expect(text('inUse-digestLang')).toBe('In use: English (env)');
   });
 
@@ -124,7 +125,7 @@ describe('SettingsPage: what is in effect', () => {
 
   it('the language field has a not set choice that sends an empty text', async () => {
     getRoute.json = { ...base, digestLang: 'ko', inEffect: { ...base.inEffect, digestLang: { value: 'ko', source: 'settings' } } };
-    await render();
+    await render('telegram');
     const select = elementByTestId('digestLang') as HTMLSelectElement;
     expect(select.value).toBe('ko');
     expect([...select.options].map((o) => o.value)).toEqual(['', 'en', 'ko']);
@@ -190,10 +191,13 @@ describe('SettingsPage: what is in effect', () => {
     const submit = container.querySelector('button[type="submit"]') as HTMLButtonElement;
     expect(stub).toHaveLength(1);
     expect(submit.disabled).toBe(true);
+    expect(submit.textContent).toBe('…');
     expect(container.textContent).not.toContain('Settings saved.');
     await act(async () => held.release());
     await flush();
-    expect(submit.disabled).toBe(false);
+    // nothing is left to save, so Save is off again, and no longer busy
+    expect(submit.disabled).toBe(true);
+    expect(submit.textContent).toBe('Save settings');
     expect(container.textContent).toContain('Settings saved.');
   });
 
@@ -236,8 +240,8 @@ describe('SettingsPage: what is in effect', () => {
   });
 
   it('says what applies when and never mentions a restart', async () => {
-    await render();
-    expect(container.textContent).toContain('Applies to the next screenshot and the next Telegram message.');
+    await render('telegram');
+    expect(container.textContent).toContain('Applies to the next Telegram message.');
     expect(container.textContent).not.toContain('restart');
   });
 });

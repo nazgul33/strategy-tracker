@@ -34,7 +34,7 @@ describe('captureEventLines', () => {
         tone: 'info',
         depth: 1,
         text: 'This is a vision setup problem, not the screenshot.',
-        href: '#/settings',
+        href: '#/settings/vision',
       },
       { tone: 'info', depth: 1, text: "Original error: http 404: The model 'x' is not loaded", href: undefined },
     ]);
@@ -48,7 +48,7 @@ describe('captureEventLines', () => {
         tone: 'info',
         depth: 1,
         text: 'Make sure the configured vision API is OpenAI-compatible.',
-        href: '#/settings',
+        href: '#/settings/vision',
       },
       { tone: 'info', depth: 1, text: 'Original error: response body not json', href: undefined },
     ]);
