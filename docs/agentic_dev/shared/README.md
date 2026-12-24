@@ -44,7 +44,7 @@ Scope: what every strategy uses.
 | [pending-web.md](pending-web.md) | The Pending tabs' shared parts: list read, one action at a time, keep question, row links, edit dialog. | `apps/web/src/components/pending/usePendingActions.ts` |
 | [dashboard.md](dashboard.md) | The Dashboard page and `GET /api/dashboard` | `apps/server/src/domain/dashboard.ts` |
 | [jobs.md](jobs.md) | Every cron job (time, function, owning topic); start-up; reminder, December nudge, calendar cross-check, manual trigger | `apps/server/src/pipeline/wire.ts` |
-| [settings.md](settings.md) | `GET` and `PUT /api/settings` (each field's check, when it takes effect), the vision test, default cost, Settings form and save rule | `apps/server/src/http/routes/settings.ts` |
+| [settings.md](settings.md) | `GET` and `PUT /api/settings` (each field's check, when it takes effect), vision test and list, default cost, Settings form and save rule | `apps/server/src/http/routes/settings.ts` |
 | [web-shell.md](web-shell.md) | Addresses, menu, sign-in, catalogs, theme, worded errors, dialogs, display time zone, ET on event times | `apps/web/src/routes.ts` |
 | [timestamps.md](timestamps.md) | Stored timestamps are UTC: the session, a plain stamp on the wire, its writers and readers. | `apps/server/src/db/client.ts` |
 | [migrations.md](migrations.md) | Making and applying a migration; the notes up to 0039 (hand edits, their tests) | `apps/server/db/migrations/` |

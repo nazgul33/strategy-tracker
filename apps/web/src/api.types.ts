@@ -147,6 +147,12 @@ export type VisionTestDto =
   | { ok: false; reason: 'http' | 'incompatible' | 'timeout'; detail: string }
   | { ok: false; reason: 'not-configured' };
 
+/** The answer of `POST /api/settings/vision-models`: the server's model names, else why there are none. */
+export type VisionModelsDto =
+  | { ok: true; models: string[] }
+  | { ok: false; reason: 'http' | 'incompatible' | 'timeout' | 'no-list'; detail: string }
+  | { ok: false; reason: 'not-configured' };
+
 /** The values typed on the Settings page and not saved; a missing one is the value in effect. */
 export interface VisionTestInput {
   visionBaseUrl?: string;

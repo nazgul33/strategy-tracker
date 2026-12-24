@@ -81,6 +81,11 @@ API key and time limit are **re-read from the DB for every screenshot**, on the 
 read already running keeps the values it started with), and a saved **digest language applies to the
 next Telegram message** (`apps/server/src/main.ts`).
 
+**Find models**, beside the vision model field on Settings, asks the server for its model names
+(`GET {base URL}/models`) with the URL and key typed on the page, saved or not. A click on a name
+fills the field; nothing is saved until Save, and a name can still be typed. A model name that holds
+the API key (by the masking rule under "Reading a failed capture") is left out of the list.
+
 The list of extra tickers for price candles (`barTickers`, see "Price candles") is also read from the
 DB, on every candle run, so a change applies without a restart.
 
