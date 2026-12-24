@@ -228,6 +228,27 @@ describe('SettingsPage: Test connection', () => {
     expect(result()).toBe('Connected: new answered in 5 ms.');
   });
 
+  it('an old request that fails after a newer press shows nothing', async () => {
+    await render();
+    const rejects: Array<(e: Error) => void> = [];
+    const inner = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes('/vision-test')
+        ? new Promise<Response>((_, reject) => { rejects.push(reject); })
+        : inner(input, init)) as typeof fetch;
+    await act(async () => button().click());
+    await act(async () => setInputValue(inputByTestId('visionModel'), 'edited'));
+    await act(async () => button().click());
+    await act(async () => rejects[0]!(new TypeError('gone')));
+    await flush();
+    expect(result()).toBeNull();
+    expect(button().disabled).toBe(true);
+    await act(async () => rejects[1]!(new TypeError('gone')));
+    await flush();
+    expect(result()).not.toBeNull();
+    expect(button().disabled).toBe(false);
+  });
+
   it('removing the saved key clears the result', async () => {
     await render();
     await run();
