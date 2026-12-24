@@ -7,9 +7,8 @@
 - Never write any file or run destructive commands outside of git protected directories without asking.
 
 ### Model preferences
-- If Anthropic/Claude is available, Opus 5.5 high for overall design and plan, Sonnet 5.5 
- medium or high for implementation depending on size of the task. When UX building is the main theme of a task, plan and design using Fable 5.2.
-- In case Anthropic/Claude is not available, and Qwen4, Qwen3.8 models should be used.
+- If Anthropic/Claude is available, Opus 5.6 medium for overall design and plan, Sonnet 5.6 medium or high for implementation depending on size of the task. When UX building is the main theme of a task, plan and design using Fable 5.2 medium
+- In case Anthropic/Claude is not available, and Qwen4, Qwen3.8, Glimmer 1.5 models can be used.
 
 ## Project overview
 
