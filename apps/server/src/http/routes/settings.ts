@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { listModels } from '@st/ingest/models'
 import { probeVision } from '@st/ingest/probe'
 import type { HttpDeps } from '../app'
 import { parseBarTickers } from '../../domain/bar-tickers'
@@ -7,6 +8,27 @@ import { parseVisionTimeoutSec } from '../../wire/deps'
 const has = (body: unknown, k: string): boolean => Object.prototype.hasOwnProperty.call(body ?? {}, k)
 /** A text field as typed: trimmed, null and absent as ''. */
 const text = (v: unknown): string => (v == null ? '' : String(v).trim())
+const typed = (body: unknown, k: string): string => (has(body, k) ? text((body as Record<string, unknown>)[k]) : '')
+
+/** The URL and key a vision call uses for the values typed on the page. */
+async function typedConnection(deps: HttpDeps, body: unknown) {
+  const now = await deps.live.vision()
+  // as on a save: a field present and empty clears the override (the environment applies, else none); an absent one keeps the value in effect
+  const env = deps.live.envVision()
+  const baseUrl = has(body, 'visionBaseUrl') ? typed(body, 'visionBaseUrl').replace(/\/+$/, '') || env.baseUrl : now.baseUrl
+  const apiKey = typed(body, 'visionApiKey') || now.apiKey || ''
+  return { now, env, baseUrl, apiKey }
+}
+
+async function underLimit<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), ms)
+  try {
+    return await run(controller.signal)
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 export function settingsRouter(deps: HttpDeps): Hono {
   const r = new Hono()
@@ -51,21 +73,17 @@ export function settingsRouter(deps: HttpDeps): Hono {
   // A test of the vision API with the values typed on the page, saved or not: reads nothing but the live settings and writes nothing.
   r.post('/settings/vision-test', async (c) => {
     const body = await c.req.json().catch(() => ({}))
-    const now = await deps.live.vision()
-    const typed = (k: string): string => (has(body, k) ? text(body[k]) : '')
-    // as on a save: a field present and empty clears the override (the environment applies, else none); an absent one keeps the value in effect
-    const env = deps.live.envVision()
-    const baseUrl = has(body, 'visionBaseUrl') ? typed('visionBaseUrl').replace(/\/+$/, '') || env.baseUrl : now.baseUrl
-    const model = has(body, 'visionModel') ? typed('visionModel') || env.model : now.model
-    const apiKey = typed('visionApiKey') || now.apiKey || ''
+    const { now, env, baseUrl, apiKey } = await typedConnection(deps, body)
+    const model = has(body, 'visionModel') ? typed(body, 'visionModel') || env.model : now.model
     if (!baseUrl || !model) return c.json({ ok: false, reason: 'not-configured' })
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), now.timeoutMs)
-    try {
-      return c.json(await probeVision({ baseUrl, model, apiKey }, deps.visionFetch ?? globalThis.fetch, controller.signal))
-    } finally {
-      clearTimeout(timer)
-    }
+    return c.json(await underLimit(now.timeoutMs, (signal) => probeVision({ baseUrl, model, apiKey }, deps.visionFetch ?? globalThis.fetch, signal)))
+  })
+  // The server's model names, by the same rules for the typed values; writes nothing.
+  r.post('/settings/vision-models', async (c) => {
+    const body = await c.req.json().catch(() => ({}))
+    const { now, baseUrl, apiKey } = await typedConnection(deps, body)
+    if (!baseUrl) return c.json({ ok: false, reason: 'not-configured' })
+    return c.json(await underLimit(now.timeoutMs, (signal) => listModels({ baseUrl, apiKey }, deps.visionFetch ?? globalThis.fetch, signal)))
   })
   return r
 }

@@ -44,21 +44,25 @@ export function transportFailure(e: unknown, apiKey: string): ChatFailure {
   return { ok: false, reason: 'http', detail: normalizeErrorText(text, apiKey) || 'network error' };
 }
 
-/** One POST to `{baseUrl}/chat/completions`, answered as the parsed JSON body or the failure word and its detail; the one request and failure path of the extractor and the probe. */
-export async function postChat(
+export type JsonReply = { ok: true; json: any } | (ChatFailure & { status?: number });
+
+/** One request to `{baseUrl}{path}` with the key as a bearer, answered as the parsed JSON body or the failure word and its detail; a refusal also reports its HTTP status. A body makes it a POST. */
+export async function requestJson(
   cfg: { baseUrl: string; apiKey: string },
+  path: string,
   body: unknown,
   fetchImpl: typeof fetch,
   signal?: AbortSignal,
-): Promise<ChatReply> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+): Promise<JsonReply> {
+  const post = body !== undefined;
+  const headers: Record<string, string> = post ? { 'Content-Type': 'application/json' } : {};
   if (cfg.apiKey !== '') headers.Authorization = `Bearer ${cfg.apiKey}`;
   let res: Response;
   try {
-    res = await fetchImpl(`${cfg.baseUrl}/chat/completions`, {
-      method: 'POST',
+    res = await fetchImpl(`${cfg.baseUrl}${path}`, {
+      method: post ? 'POST' : 'GET',
       headers,
-      body: JSON.stringify(body),
+      ...(post ? { body: JSON.stringify(body) } : {}),
       ...(signal ? { signal } : {}),
     });
   } catch (e) {
@@ -69,7 +73,7 @@ export async function postChat(
     try {
       errBody = (await readCapped(res, MAX_ERROR_BODY, { refuseOnLength: false })).text;
     } catch {}
-    return { ok: false, reason: 'http', detail: visionErrorDetail(res.status, errBody, cfg.apiKey) };
+    return { ok: false, reason: 'http', detail: visionErrorDetail(res.status, errBody, cfg.apiKey), status: res.status };
   }
   try {
     if (res.body && typeof res.body.getReader === 'function') {
@@ -85,12 +89,44 @@ export async function postChat(
   }
 }
 
-/** The reply's first message, or the failure: a gateway that reports its failure with status 200 refused the request, so say what it said. */
+/** One POST to `{baseUrl}/chat/completions`; the one request and failure path of the extractor and the probe. */
+export async function postChat(
+  cfg: { baseUrl: string; apiKey: string },
+  body: unknown,
+  fetchImpl: typeof fetch,
+  signal?: AbortSignal,
+): Promise<ChatReply> {
+  const reply = await requestJson(cfg, '/chat/completions', body, fetchImpl, signal);
+  return reply.ok ? reply : { ok: false, reason: reply.reason, detail: reply.detail };
+}
+
+/** `call`'s answer, or `'aborted'` when the signal aborts first or has aborted; an aborted signal makes no call. */
+export async function untilAbort<T>(signal: AbortSignal, call: () => Promise<T>): Promise<T | 'aborted'> {
+  if (signal.aborted) return 'aborted';
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<'aborted'>((resolve) => {
+    onAbort = () => resolve('aborted');
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    const answer = await Promise.race([call(), aborted]);
+    // a fetch that threw because of the abort reads as a transport failure; the abort is what happened
+    return signal.aborted ? 'aborted' : answer;
+  } finally {
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+  }
+}
+
+/** The failure a 200 body states, or null: a gateway that reports its failure with status 200 refused the request, so say what it said. */
+export function statedFailure(json: any, apiKey: string): ChatFailure | null {
+  const stated = pickStatedError(json);
+  const msg = stated === undefined ? '' : normalizeErrorText(stated, apiKey);
+  return msg === '' ? null : { ok: false, reason: 'http', detail: `http 200: ${msg}` };
+}
+
+/** The reply's first message, or the failure. */
 export function replyMessage(json: any, apiKey: string): { ok: true; message: any } | ChatFailure {
   const message = json?.choices?.[0]?.message;
   if (typeof message === 'object' && message !== null) return { ok: true, message };
-  const stated = pickStatedError(json);
-  const msg = stated === undefined ? '' : normalizeErrorText(stated, apiKey);
-  if (msg !== '') return { ok: false, reason: 'http', detail: `http 200: ${msg}` };
-  return { ok: false, reason: 'incompatible', detail: 'no content' };
+  return statedFailure(json, apiKey) ?? { ok: false, reason: 'incompatible', detail: 'no content' };
 }

@@ -6,6 +6,7 @@
     ".": "./src/extract.ts",
     "./prompt": "./src/prompt.ts",
     "./probe": "./src/probe.ts",
+    "./models": "./src/models.ts",
     "./mask-key": "./src/mask-key.ts"
   }
 }
