@@ -26,6 +26,17 @@ test('the ids are trimmed, shown once each and sorted; what is not a name is lef
   expect(await list(async () => reply({ data }))).toEqual({ ok: true, models: ['a', 'b'] });
 });
 
+test('an id the key masking would change is left out, listed as the key or holding it', async () => {
+  const key = 'sk-LONGSECRETKEY-9c2e';
+  const data = [{ id: 'a' }, { id: key }, { id: `org/${key}:latest` }, { id: 'b' }];
+  expect(await list(async () => reply({ data }), { ...CFG, apiKey: key })).toEqual({ ok: true, models: ['a', 'b'] });
+});
+
+test('a key too short to be masked hides no name', async () => {
+  const data = [{ id: 'sk-12345' }, { id: 'org/sk-12345' }];
+  expect(await list(async () => reply({ data }), { ...CFG, apiKey: 'sk-12345' })).toEqual({ ok: true, models: ['org/sk-12345', 'sk-12345'] });
+});
+
 test('an empty list is a success', async () => {
   expect(await list(async () => reply({ data: [] }))).toEqual({ ok: true, models: [] });
 });
@@ -85,4 +96,11 @@ test('an already aborted signal is a timeout with no call', async () => {
   c.abort();
   expect(await list(async () => { calls++; return reply({ data: [] }); }, CFG, c.signal)).toEqual({ ok: false, reason: 'timeout', detail: 'vision timed out' });
   expect(calls).toBe(0);
+});
+
+test('the time limit covers the body: a 200 whose stream never closes is a timeout', async () => {
+  const c = new AbortController();
+  const stream = new ReadableStream<Uint8Array>({ start: (s) => s.enqueue(new TextEncoder().encode('{"data":[')) });
+  setTimeout(() => c.abort(), 20);
+  expect(await list(async () => new Response(stream, { status: 200 }), CFG, c.signal)).toEqual({ ok: false, reason: 'timeout', detail: 'vision timed out' });
 });

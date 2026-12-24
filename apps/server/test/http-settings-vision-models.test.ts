@@ -84,6 +84,14 @@ describe('POST /api/settings/vision-models', () => {
     }
   })
 
+  test('a typed key the server lists as a model is not in the answer', async () => {
+    const reply = () => new Response(JSON.stringify({ data: [{ id: KEY }, { id: 'm1' }] }), { status: 200 })
+    const { post } = await setup({ env: { visionBaseUrl: 'http://env/v1' }, reply })
+    const text = await (await post({ visionApiKey: KEY })).text()
+    expect(JSON.parse(text)).toEqual({ ok: true, models: ['m1'] })
+    expect(text).not.toContain(KEY)
+  })
+
   test('a fetch that never answers is a timeout within the limit in effect', async () => {
     const { post } = await setup({ env: { visionBaseUrl: 'http://env/v1' }, timeoutMs: 60, reply: () => new Promise<Response>(() => {}) })
     const t0 = Date.now()
