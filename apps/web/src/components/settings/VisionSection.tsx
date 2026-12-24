@@ -64,7 +64,7 @@ export function VisionSection({ form }: { form: SettingsForm }) {
             </div>
           )}
         </Field>
-        <VisionTest input={typedVision} modelName={values.visionModel.trim() || inEffect?.visionModel.value || ''} disabled={anyBusy} />
+        <VisionTest input={typedVision} modelName={values.visionModel.trim() || inEffect?.visionModel.value || ''} keySource={keySource} disabled={anyBusy} />
         <Field label={t('settingsVisionTimeout')} hint={t('settingsVisionTimeoutHint', timeoutRange)}>
           <Input
             type="number"

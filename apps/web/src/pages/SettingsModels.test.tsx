@@ -33,6 +33,7 @@ describe('SettingsPage: Find models', () => {
   let root: ReturnType<typeof createRoot>;
   let stub: FetchCalls;
   let models: Route;
+  let settings: Route;
   const loaded = {
     visionBaseUrl: 'http://stored/v1',
     visionModel: 'stored-model',
@@ -51,10 +52,11 @@ describe('SettingsPage: Find models', () => {
 
   beforeEach(() => {
     models = { method: 'POST', url: '/api/settings/vision-models', json: { ok: true, models: ['alpha', 'stored-model'] } };
+    settings = { url: '/api/settings', json: loaded };
     stub = installFetchStub([
       models,
       { method: 'PUT', url: '/api/settings', json: { ok: true } },
-      { url: '/api/settings', json: loaded },
+      settings,
       { url: '/api/price-bars/status', json: { tickers: [] } },
       { url: '/api/split-calendar', json: splitBoard() },
       accountsRoute(),
@@ -228,6 +230,36 @@ describe('SettingsPage: Find models', () => {
     await act(async () => releases[1]!({ ok: true, models: ['new'] }));
     await flush();
     expect(names().map((b) => b.textContent)).toEqual(['new']);
+  });
+
+  it('an edited URL can be asked at once, and the old request ending does not touch the new one', async () => {
+    await render();
+    const releases = holdModels();
+    await act(async () => button().click());
+    await type('visionBaseUrl', 'http://typed/v1');
+    expect(button().disabled).toBe(false);
+    await act(async () => button().click());
+    expect(releases).toHaveLength(2);
+    await act(async () => releases[0]!({ ok: true, models: ['old'] }));
+    await flush();
+    expect(list()).toBeNull();
+    expect(button().disabled).toBe(true);
+    await act(async () => releases[1]!({ ok: true, models: ['new'] }));
+    await flush();
+    expect(names().map((b) => b.textContent)).toEqual(['new']);
+    expect(button().disabled).toBe(false);
+  });
+
+  it('removing the saved key clears the list', async () => {
+    await render();
+    await find();
+    expect(list()).not.toBeNull();
+    settings.json = { ...loaded, hasVisionApiKey: false, inEffect: { ...loaded.inEffect, visionApiKey: { source: 'none' } } };
+    await act(async () => (elementByTestId('removeVisionApiKey') as HTMLButtonElement).click());
+    await act(async () => (elementByTestId('confirmRemoveVisionApiKey') as HTMLButtonElement).click());
+    await flush();
+    expect(puts().map((c) => c.body)).toEqual([{ visionApiKey: null }]);
+    expect(list() === null).toBe(true);
   });
 
   it('is busy and off while the request runs', async () => {

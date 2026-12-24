@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId } from 'react';
 import { api } from '../../api';
-import type { VisionModelsDto, VisionTestInput } from '../../api.types';
-import { errorText } from '../../errortext';
+import type { VisionTestInput } from '../../api.types';
 import { useT } from '../../i18n';
 import { Button, ErrorNote, Input } from '../ui';
 import { InUseSetting, envPlaceholder } from './InUseLine';
 import type { SettingsForm } from './useSettingsForm';
+import { useTypedRequest } from './useTypedRequest';
 
 const FAILURE_KEYS = {
   http: 'upload.badExtractHttp',
@@ -19,39 +19,14 @@ const FAILURE_KEYS = {
 export function ModelField({ form, input }: { form: SettingsForm; input: Pick<VisionTestInput, 'visionBaseUrl' | 'visionApiKey'> }) {
   const t = useT();
   const id = useId();
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<VisionModelsDto | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
   const model = form.values.visionModel;
   const now = form.data?.inEffect?.visionModel;
 
-  // an answer is about the values it was asked with
-  const seq = useRef(0);
-  const typed = JSON.stringify(input);
-  useEffect(() => {
-    seq.current += 1;
-    setResult(null);
-    setFailure(null);
-  }, [typed]);
-
-  async function find() {
-    const mine = ++seq.current;
-    setBusy(true);
-    setResult(null);
-    setFailure(null);
-    try {
-      const answer = await api.listVisionModels(input);
-      if (seq.current === mine) setResult(answer);
-    } catch (err) {
-      if (seq.current === mine) setFailure(errorText(err, t, 'settingsErr'));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { busy, result, failure, run, reset } = useTypedRequest([input, form.data?.inEffect?.visionApiKey.source], () => api.listVisionModels(input));
 
   function pick(name: string) {
     form.set('visionModel', name);
-    setResult(null);
+    reset();
     document.getElementById(id)?.focus();
   }
 
@@ -71,7 +46,7 @@ export function ModelField({ form, input }: { form: SettingsForm; input: Pick<Vi
       <label htmlFor={id} className="mb-1 block text-xs text-muted-foreground">{t('settingsVisionModel')}</label>
       <div className="flex gap-2">
         <Input id={id} className="min-w-0 flex-1" data-testid="visionModel" value={model} onChange={(e) => form.set('visionModel', e.target.value)} placeholder={envPlaceholder(now, 'Qwen3.8-Flash-Next UD-Q3_K_XL(rtx4090)')} />
-        <Button type="button" className="min-w-28 shrink-0" data-testid="findModels" busy={busy} disabled={form.busy !== null} onClick={find}>{t('settings.models.find')}</Button>
+        <Button type="button" className="min-w-28 shrink-0" data-testid="findModels" busy={busy} disabled={form.busy !== null} onClick={run}>{t('settings.models.find')}</Button>
       </div>
       <InUseSetting id="inUse-visionModel" now={now} />
       {result?.ok === true && result.models.length > 0 && (
