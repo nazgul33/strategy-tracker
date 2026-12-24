@@ -60,18 +60,18 @@ export function ModelField({ form, input }: { form: SettingsForm; input: Pick<Vi
     const lines = [t(FAILURE_KEYS[result.reason])];
     if (result.reason !== 'timeout' && result.reason !== 'not-configured') lines.push(t('upload.visionOriginalError', { detail: result.detail }));
     note = <ErrorNote message={lines.join('\n')} />;
-  } else if (result?.ok === true && result.models.length === 0) {
-    note = <p className="text-muted-foreground">{t('settings.models.empty')}</p>;
   } else if (failure !== null) {
     note = <ErrorNote message={failure} />;
   }
+
+  const empty = result?.ok === true && result.models.length === 0;
 
   return (
     <div>
       <label htmlFor={id} className="mb-1 block text-xs text-muted-foreground">{t('settingsVisionModel')}</label>
       <div className="flex gap-2">
         <Input id={id} className="min-w-0 flex-1" data-testid="visionModel" value={model} onChange={(e) => form.set('visionModel', e.target.value)} placeholder={envPlaceholder(now, 'Qwen3.8-Flash-Next UD-Q3_K_XL(rtx4090)')} />
-        <Button type="button" className="shrink-0" data-testid="findModels" busy={busy} disabled={form.busy !== null} onClick={find}>{t('settings.models.find')}</Button>
+        <Button type="button" className="min-w-28 shrink-0" data-testid="findModels" busy={busy} disabled={form.busy !== null} onClick={find}>{t('settings.models.find')}</Button>
       </div>
       <InUseSetting id="inUse-visionModel" now={now} />
       {result?.ok === true && result.models.length > 0 && (
@@ -89,6 +89,10 @@ export function ModelField({ form, input }: { form: SettingsForm; input: Pick<Vi
           })}
         </ul>
       )}
+      {/* mounted at all times, so a screen reader announces the text when it appears */}
+      <div role="status">
+        {empty && <p data-testid="modelsResult" className="mt-2 text-sm text-muted-foreground">{t('settings.models.empty')}</p>}
+      </div>
       {note && <div data-testid="modelsResult" className="mt-2 text-sm">{note}</div>}
     </div>
   );

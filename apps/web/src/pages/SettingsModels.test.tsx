@@ -181,12 +181,21 @@ describe('SettingsPage: Find models', () => {
     });
   }
 
+  it('an empty list is announced from a status region that was there before', async () => {
+    await render();
+    const region = byId('findModels')!.parentElement!.parentElement!.querySelector('[role="status"]');
+    expect(region?.textContent).toBe('');
+    models.json = { ok: true, models: [] };
+    await find();
+    expect(region?.textContent).toBe('The server lists no models. Type the model name.');
+  });
+
   it('a failed request to the app is worded and shows no list', async () => {
     models.status = 500;
     models.json = { error: 'internal' };
     await render();
     await find();
-    expect(result()).toBeTruthy();
+    expect(result()).toBe('The server had a problem (internal). Try again; if it keeps failing, check the server log.');
     expect(list()).toBeNull();
   });
 
