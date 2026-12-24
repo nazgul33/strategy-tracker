@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import type { VisionTestDto, VisionTestInput } from '../api.types';
-import { errorText } from '../errortext';
+import type { SettingSource, VisionTestInput } from '../api.types';
 import { useT } from '../i18n';
+import { useTypedRequest } from './settings/useTypedRequest';
 import { Button, ErrorNote } from './ui';
 
 const FAILURE_KEYS = {
@@ -12,36 +11,10 @@ const FAILURE_KEYS = {
   'not-configured': 'settingsTestNotConfigured',
 } as const;
 
-/** "Test connection": one probe call with the values typed on the page, saved or not. `input` holds only the fields that differ from the saved ones; `modelName` names the model tried when the server echoes none. */
-export function VisionTest({ input, modelName, disabled }: { input: VisionTestInput; modelName: string; disabled?: boolean }) {
+/** "Test connection": one probe call with the values typed on the page, saved or not. `input` holds only the fields that differ from the saved ones; `modelName` names the model tried when the server echoes none; a change of `keySource` (the saved key removed) clears the answer. */
+export function VisionTest({ input, modelName, keySource, disabled }: { input: VisionTestInput; modelName: string; keySource?: SettingSource; disabled?: boolean }) {
   const t = useT();
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<VisionTestDto | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
-
-  // an answer is about the values it was asked with
-  const seq = useRef(0);
-  const typed = JSON.stringify(input);
-  useEffect(() => {
-    seq.current += 1;
-    setResult(null);
-    setFailure(null);
-  }, [typed]);
-
-  async function run() {
-    const mine = ++seq.current;
-    setBusy(true);
-    setResult(null);
-    setFailure(null);
-    try {
-      const answer = await api.testVision(input);
-      if (seq.current === mine) setResult(answer);
-    } catch (err) {
-      if (seq.current === mine) setFailure(errorText(err, t, 'settingsErr'));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { busy, result, failure, run } = useTypedRequest([input, keySource], () => api.testVision(input));
 
   let shown: React.ReactNode = null;
   if (result?.ok === true) {

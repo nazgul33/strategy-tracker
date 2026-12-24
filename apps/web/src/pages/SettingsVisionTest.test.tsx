@@ -33,6 +33,7 @@ describe('SettingsPage: Test connection', () => {
   let root: ReturnType<typeof createRoot>;
   let stub: FetchCalls;
   let probe: Route;
+  let settings: Route;
   const loaded = {
     visionBaseUrl: 'http://stored/v1',
     visionModel: 'stored-model',
@@ -51,10 +52,11 @@ describe('SettingsPage: Test connection', () => {
 
   beforeEach(() => {
     probe = { method: 'POST', url: '/api/settings/vision-test', json: { ok: true, ms: 412, model: 'served-model' } };
+    settings = { url: '/api/settings', json: loaded };
     stub = installFetchStub([
       probe,
       { method: 'PUT', url: '/api/settings', json: { ok: true } },
-      { url: '/api/settings', json: loaded },
+      settings,
       { url: '/api/price-bars/status', json: { tickers: [] } },
       { url: '/api/split-calendar', json: splitBoard() },
       accountsRoute(),
@@ -213,15 +215,48 @@ describe('SettingsPage: Test connection', () => {
       button().click();
     });
     await act(async () => setInputValue(inputByTestId('visionModel'), 'edited'));
-    await answer(0, 'old');
-    await flush();
-    expect(result()).toBeNull();
     expect(button().disabled).toBe(false);
     await act(async () => {
       button().click();
     });
+    await answer(0, 'old');
+    await flush();
+    expect(result()).toBeNull();
+    expect(button().disabled).toBe(true);
     await answer(1, 'new');
     await flush();
     expect(result()).toBe('Connected: new answered in 5 ms.');
+  });
+
+  it('an old request that fails after a newer press shows nothing', async () => {
+    await render();
+    const rejects: Array<(e: Error) => void> = [];
+    const inner = globalThis.fetch;
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes('/vision-test')
+        ? new Promise<Response>((_, reject) => { rejects.push(reject); })
+        : inner(input, init)) as typeof fetch;
+    await act(async () => button().click());
+    await act(async () => setInputValue(inputByTestId('visionModel'), 'edited'));
+    await act(async () => button().click());
+    await act(async () => rejects[0]!(new TypeError('gone')));
+    await flush();
+    expect(result()).toBeNull();
+    expect(button().disabled).toBe(true);
+    await act(async () => rejects[1]!(new TypeError('gone')));
+    await flush();
+    expect(result()).not.toBeNull();
+    expect(button().disabled).toBe(false);
+  });
+
+  it('removing the saved key clears the result', async () => {
+    await render();
+    await run();
+    expect(result()).toContain('Connected');
+    settings.json = { ...loaded, hasVisionApiKey: false, inEffect: { ...loaded.inEffect, visionApiKey: { source: 'none' } } };
+    await act(async () => (elementByTestId('removeVisionApiKey') as HTMLButtonElement).click());
+    await act(async () => (elementByTestId('confirmRemoveVisionApiKey') as HTMLButtonElement).click());
+    await flush();
+    expect(result()).toBeNull();
   });
 });

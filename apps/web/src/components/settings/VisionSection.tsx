@@ -5,6 +5,7 @@ import { useT } from '../../i18n';
 import { timeoutRange } from '../../settingsdraft';
 import { VisionTest } from '../VisionTest';
 import { Button, Field, Input, SectionTitle } from '../ui';
+import { ModelField } from './ModelField';
 import { InUseLine, InUseSetting, envPlaceholder, useSourceName } from './InUseLine';
 import { SettingsSaveBar } from './SettingsSaveBar';
 import type { SettingsForm } from './useSettingsForm';
@@ -45,10 +46,7 @@ export function VisionSection({ form }: { form: SettingsForm }) {
           <Input className="w-full" data-testid="visionBaseUrl" value={values.visionBaseUrl} onChange={(e) => form.set('visionBaseUrl', e.target.value)} placeholder={envPlaceholder(inEffect?.visionBaseUrl, 'http://host:8000')} />
           <InUseSetting id="inUse-visionBaseUrl" now={inEffect?.visionBaseUrl} />
         </Field>
-        <Field label={t('settingsVisionModel')}>
-          <Input className="w-full" data-testid="visionModel" value={values.visionModel} onChange={(e) => form.set('visionModel', e.target.value)} placeholder={envPlaceholder(inEffect?.visionModel, 'Qwen3.8-Flash-Next UD-Q3_K_XL(rtx4090)')} />
-          <InUseSetting id="inUse-visionModel" now={inEffect?.visionModel} />
-        </Field>
+        <ModelField form={form} input={{ visionBaseUrl: typedVision.visionBaseUrl, visionApiKey: typedVision.visionApiKey }} />
         <Field label={t('settingsVisionApiKey')}>
           <Input className="w-full" type="password" data-testid="visionApiKey" value={values.visionApiKey} onChange={(e) => form.set('visionApiKey', e.target.value)} placeholder={form.data?.hasVisionApiKey ? t('settingsVisionApiKeySet') : ''} autoComplete="off" />
           {keySource && <InUseLine id="inUse-visionApiKey" text={keySource === 'none' ? t('settingsInUseNone') : t('settingsInUseKey', { source: sourceName(keySource) })} />}
@@ -66,7 +64,7 @@ export function VisionSection({ form }: { form: SettingsForm }) {
             </div>
           )}
         </Field>
-        <VisionTest input={typedVision} modelName={values.visionModel.trim() || inEffect?.visionModel.value || ''} disabled={anyBusy} />
+        <VisionTest input={typedVision} modelName={values.visionModel.trim() || inEffect?.visionModel.value || ''} keySource={keySource} disabled={anyBusy} />
         <Field label={t('settingsVisionTimeout')} hint={t('settingsVisionTimeoutHint', timeoutRange)}>
           <Input
             type="number"
