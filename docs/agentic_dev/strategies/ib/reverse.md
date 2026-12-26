@@ -17,7 +17,7 @@ The price trigger (`reverseOnPrice`) is a boolean, off by default: when on, a mo
 Each store holds a tenths integer or null and a box:
 - `ib_runs.reverse_above_tenths`: the run's current value, which the next cycle opens with (`nextCycle` copies it and the box).
 - `ib_cycles.reverse_above_tenths`: what the cycle opened with, frozen with it.
-- `ib_reverse_changes` (`run_id`, `cycle_id`, `effective_on`, `reverse_above_tenths`, `reverse_on_price`; unique by cycle and day): a change made inside a cycle, from that day on, null being N − 1 again, each row a snapshot of both values from its day. The table holds an IB run's changes of the reverse threshold. It is read with the run by `loadIbParts` as `parts.reverseChanges`.
+- `ib_reverse_changes` (`run_id`, `cycle_id`, `effective_on`, `reverse_above_tenths`, `reverse_on_price`; unique by cycle and day): a change made inside a cycle, from that day on, null being N − 1 again, each row a snapshot of both values from its day. The table holds an IB run's changes of the reverse threshold and the price trigger. It is read with the run by `loadIbParts` as `parts.reverseChanges`.
 
 No cycle is reopened (an ended cycle is locked, see [writes.md](writes.md#the-lock-beginwrite-and-landing)), so no change row ever moves from one cycle to another: the rows of a cycle stay with it.
 - Code: `apps/server/src/db/schema-ib.ts` (`ibReverseChanges`, `ibCycles`, `ibRuns`), `apps/server/src/db/repos-ib-reverse.ts` (`listForRun`), `apps/server/src/domain/ib/load.ts` (`loadIbParts`), `apps/server/src/domain/ib/cycles.ts` (`nextCycle`)
@@ -27,13 +27,13 @@ No cycle is reopened (an ended cycle is locked, see [writes.md](writes.md#the-lo
 ## The cycle's schedule
 The threshold above which a morning enters reverse mode, and whether the price trigger applies to it, are the cycle's schedule: the values the cycle opened with and the cycle's rows of `ib_reverse_changes`. `reverseAboveOn` and `reverseOnPriceOn` give, for a morning, the last change dated on or before the morning, else the opening value, null meaning N − 1 and an absent box meaning off. So a change never rewrites the mode of an earlier morning.
 
-`reverseScheduleOf` turns the cycle row and its change rows into the schedule; it answers none for a cycle that opened with no value and no box and has no row of its own, so a default cycle's params carry no schedule. On the server `rawReverseOn` and `rawOnPriceOn` read the raw values of a day, and `resolveTenths` is the one place that turns a null into N − 1.
+`reverseScheduleOf` turns the cycle row and its change rows into the schedule; it answers none for a cycle that opened with no value and no box and has no row of its own, so a default cycle's params carry no schedule. On the server `rawReverseOn` and `rawOnPriceOn` read the raw values of a day, and `resolveTenths` turns a raw null into N − 1.
 - Code: `packages/strategies/src/ib/reverse.ts` (`reverseAboveOn`, `reverseOnPriceOn`, `IbReverseSchedule`), `apps/server/src/domain/ib/reverse-change.ts` (`reverseScheduleOf`, `rawReverseOn`, `rawOnPriceOn`, `resolveTenths`), `apps/server/src/domain/ib/load.ts` (`paramsOf`)
 - Tests: `packages/strategies/test/ib-reverse.test.ts`, `packages/strategies/test/ib-replay-reverse.test.ts`, `packages/strategies/test/ib-explain-reverse.test.ts`, `packages/strategies/test/ib-replay-price.test.ts`, `apps/server/test/ib-reverse-load.test.ts`
 
 ## A value must fit both splits
-A value is checked against the current cycle's N, where it applies now, and against the splits the save sets, which the next cycle will open with (`checkReverseFits`). A value that does not fit both is refused, not deferred: 400 `invalid reverseAboveTenths`. N 20 → 40 with 30.0 is refused while the current cycle has N = 20: leave it empty, or set it after the new cycle opens. A save that does not carry the threshold is checked with the run's stored value. `parseIbSettings` also refuses a threshold that is not a number or null, and one that does not fit the body's splits.
-- Code: `apps/server/src/domain/ib/runs.ts` (`checkReverseFits`, `parseIbSettings`, `updateIbSettings`)
+A value is checked against the latest cycle's N (ended or not) and against the splits the save sets, which the next cycle will open with (`checkReverseFits`). A value that does not fit both is refused, not deferred: 400 `invalid reverseAboveTenths`. N 20 → 40 with 30.0 is refused while the current cycle has N = 20: leave it empty, or set it after the new cycle opens. A save that does not carry the threshold is checked with the run's stored value. `parseIbSettings` also refuses a threshold that is not a number or null, and one that does not fit the body's splits.
+- Code: `apps/server/src/domain/ib/runs.ts` (`checkReverseFits`, `parseIbSettings`, `writeLocked`)
 - Tests: `apps/server/test/ib-reverse-save.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-03-ib-reverse-threshold-design.md` (Calls made after the builder check, 2)
 
@@ -48,12 +48,12 @@ The row of the change day is a snapshot: the carried key's value and, for the ke
 - Tests: `apps/server/test/ib-reverse-save-price.test.ts`, `apps/server/test/ib-reverse-save.test.ts`
 
 ## The run's values follow the cycle's rows
-The run's stored values are those of the cycle's last row, so the run's values and what the replay uses never drift apart. A save while the latest cycle has ended (with no funds for the next, or by an accepted write before its end morning) writes no row, only the carried values on the run, which the next cycle opens with, so a closed cycle never changes. A cycle that waits to be settled (`ensureCycle`'s `waiting`) gets the row dated the order day, so that if the wait is settled as not filled the cycle goes on with the new values.
-- Code: `apps/server/src/domain/ib/runs.ts` (`updateIbSettings`)
-- Tests: `apps/server/test/ib-reverse-save.test.ts`, `apps/server/test/ib-reverse-save-price.test.ts`
+A save that writes rows stores on the run the values of the last one, the cycle's last row, so the run's values and what the replay uses never drift apart; a save that carries a reverse key and writes no row stores the carried values. A save while the latest cycle has ended (with no funds for the next, or by an accepted write before its end morning) writes no row, only the carried values on the run, which the next cycle opens with, so a closed cycle never changes. A cycle that waits to be settled (`ensureCycle`'s `waiting`) gets the row dated the order day, so that if the wait is settled as not filled the cycle goes on with the new values.
+- Code: `apps/server/src/domain/ib/runs.ts` (`writeLocked`), `apps/server/src/domain/ib/entry.ts` (`endedNow`)
+- Tests: `apps/server/test/ib-reverse-save.test.ts`, `apps/server/test/ib-reverse-save-price.test.ts`, `apps/server/test/http-ib-settings-ended-cycle.test.ts`
 
 ## What the plan, the log and the message carry
-The plan, the log state and the orders message carry the value the plan's morning used: `reverseAboveTenths`, resolved, never null in the plan. The explanation's `reverse-entered` line (day, reason) is left out when the morning has no `reverseEnteredOn` or no `reverseReason`, instead of a blank one. The logged state always holds it (N − 1 included); the orders message names it only when it is not N − 1 (`ib-why-t-above`), and then the plan's morning's value, not that of the morning reverse mode was entered on; a value of N − 1 is worded `ib-why-t`. `reverseOnPrice` is a boolean in the plan and the logged state holds it, false included. A day that entered or stayed in reverse mode on the price says `ib-why-price`. The words of the three lines: [the mode line](telegram.md#the-orders-message). The explanation step `reverse-entered` carries the value as `above` only when the reason is `t` and the value is not N − 1; `reverse-stay-test` prints it as `tMax`. A log row's engine version: [the engine version](engine.md#the-engine-version).
+The plan, the log state and the orders message carry the value the plan's morning used: `reverseAboveTenths`, resolved, never null in the plan. The explanation's `reverse-entered` line (day, reason) is left out when the morning has no `reverseEnteredOn` or no `reverseReason`, instead of a blank one. The logged state always holds it (N − 1 included); the orders message names it only when it is not N − 1 (`ib-why-t-above`), and then the plan's morning's value, not that of the morning reverse mode was entered on; a value of N − 1 is worded `ib-why-t`. `reverseOnPrice` is a boolean in the plan and the logged state holds it, false included. A day of a reverse mode that was entered on the price says `ib-why-price`, for as long as the mode stays. The words of the three lines: [the mode line](telegram.md#the-orders-message). The explanation step `reverse-entered` carries the value as `above` only when the reason is `t` and the value is not N − 1; `reverse-stay-test` prints it as `tMax`. A log row's engine version: [the engine version](engine.md#the-engine-version).
 - Code: `apps/server/src/domain/ib/view-plan.ts` (`planView`), `apps/server/src/domain/ib/view-types.ts` (`IbPlanView`), `apps/server/src/domain/ib/day-log.ts` (`logRow`, `ordersViewOf`), `packages/telegram/src/ib.ts` (`modeLine`), `packages/telegram/src/i18n-ib.ts` (`ib-why-t-above`, `ib-why-price`), `packages/strategies/src/ib/explain.ts` (`ibExplain`)
 - Tests: `apps/server/test/ib-reverse-load.test.ts`, `packages/strategies/test/ib-explain-reverse.test.ts`, `apps/web/src/components/ib/explainReverse.test.ts`
 
@@ -65,8 +65,8 @@ The simulator takes both values as settings: `apps/server/src/sim/ib-sim-parts.t
 ## Taking back a pending change
 `DELETE /api/ib/runs/:id/reverse-changes/:date` (`takeBackReverseChange`, `ibReverseChangeRepo.takeBack`) answers in this order:
 1. 404 `not found`: an unknown run, a run of another strategy or a date that is not a real day, before any lock;
-2. 409 `ib-run-closed`: the run as read under the run lock;
-3. then, under the same lock and `readLocked`, 409 `ib-cycle-closed`: the latest cycle ended with no funds for the next (one that waits to be settled is not ended);
+2. 409 `ib-run-closed`: the run under the run lock, as `readLocked` answers it (that read may freeze the next cycle first);
+3. 409 `ib-cycle-closed`: the latest cycle ended with no funds for the next (one that waits to be settled is not ended; a cycle that an accepted write ended before its end morning is not refused here);
 4. 404 `not found`: no row of the latest cycle is dated `date` (a row of an earlier cycle counts as none);
 5. 409 `ib-reverse-change-applies`: the row is dated on or before the order day;
 6. 204.
