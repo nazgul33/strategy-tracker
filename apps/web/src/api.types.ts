@@ -4,8 +4,6 @@
 // DTOs, the simulator types and the request bodies live in api.run.types.ts,
 // api.sim.types.ts and api.inputs.types.ts and are re-exported from here.
 
-import type { DetectedDto } from './api.pending.types';
-
 export type * from './api.run.types';
 export type * from './api.sim.types';
 export type * from './api.inputs.types';
@@ -18,10 +16,25 @@ export interface NotificationDto {
   sentAt: string;
 }
 
-export type { DetectedDto, HeldBucketDto, PendingEditInput } from './api.pending.types';
+export type { HeldBucketDto, PendingEditInput } from './api.pending.types';
 
 /** The strategies the Vision review page lists (`GET /api/vision-reviews?strategy=`). */
 export type VisionStrategy = 'mr' | 'ib' | 'vr';
+
+/**
+ * A frozen snapshot of the fields vision read; `price` is myriadths as string, `fee` cents.
+ * The order fields are what the broker screen said about the order (a stop-market reads `'0'`).
+ */
+export interface DetectedDto {
+  side: string | null;
+  shares: number | null;
+  price: string | null;
+  filledOn: string | null;
+  fee: number | null;
+  orderType?: string | null;
+  orderPrice?: string | null;
+  orderedShares?: number | null;
+}
 
 /** One resolved fill of a kept screenshot. `final` is null for a reject. */
 export interface VisionReviewFillDto {

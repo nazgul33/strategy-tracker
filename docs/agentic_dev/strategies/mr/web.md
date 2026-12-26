@@ -51,7 +51,7 @@ A run on a broker account shows [the Broker panel](../../platforms/web.md#the-br
 
 ## The Alerts tab
 `NotificationsPanel` lists the run's notices newest first (by time, then id): Date, Message (the whole text) and Chat ("web only" for `web`), 5 to a page (5, 10 or 20; the pager shows only past 5). A highlighted notice opens on its page, scrolled into view. What the rows are: [a run's own notices](../../shared/notices.md#a-runs-own-notices).
-- Code: `apps/web/src/components/RunPanels.tsx` (`NotificationsPanel`), `apps/web/src/components/NoticeList.tsx` (`NoticeList`), `apps/web/src/paging.ts` (`PAGE_SIZES`)
+- Code: `apps/web/src/components/NotificationsPanel.tsx` (`NotificationsPanel`), `apps/web/src/components/NoticeList.tsx` (`NoticeList`), `apps/web/src/paging.ts` (`PAGE_SIZES`)
 - Tests: `apps/web/src/components/NoticeList.test.tsx`, `apps/web/src/components/NoticeListPaging.test.tsx`
 
 ## Error wording

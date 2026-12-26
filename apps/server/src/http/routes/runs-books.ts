@@ -22,12 +22,6 @@ export function runsBooksRouter(deps: HttpDeps): Hono {
     const rows = await deps.repos.fillRepo.listForRun(id)
     return c.json(jsonBig(rows))
   })
-  r.get('/runs/:id/notifications', async (c) => {
-    const id = parseId(c.req.param('id'))
-    if (id === null) return c.json([])
-    const rows = await deps.repos.notificationRepo.listForRun(id)
-    return c.json(rows)
-  })
   r.post('/runs/:id/fills', async (c) => {
     const id = parseId(c.req.param('id'))
     const body = await c.req.json().catch(() => ({}))

@@ -9,7 +9,7 @@ import { useRunBroker } from '../components/broker/useRunBroker';
 import { useAsync, useMounted } from '../components/hooks';
 import { UploadDialog } from '../components/forms/UploadDialog';
 import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
-import { NotificationsPanel } from '../components/RunPanels';
+import { NotificationsPanel } from '../components/NotificationsPanel';
 import { SplitHoldBanner } from '../components/SplitHoldBanner';
 import { Badge, Button, Card, ErrorNote, Modal, Spinner } from '../components/ui';
 import { VrCashPanel } from '../components/vr/VrCashPanel';

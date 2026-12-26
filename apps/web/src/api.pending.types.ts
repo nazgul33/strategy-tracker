@@ -1,4 +1,4 @@
-// The body of a waiting row's edit and the shapes of a read and of a held bucket; api.types.ts re-exports them.
+// The body of a waiting row's edit and the shape of a held bucket; api.types.ts re-exports them.
 
 /** The body of `PUT /api/pending/:id`: `price` and `fee` are dollar strings ("12.34"); a null fee is the automatic fee at booking. */
 export interface PendingEditInput {
@@ -23,19 +23,4 @@ export interface HeldBucketDto {
   stop?: string | null;
   /** The order the screenshot showed is this bucket's (a sell row only). */
   matchesOrder?: boolean;
-}
-
-/**
- * A frozen snapshot of the fields vision read; `price` is myriadths as string, `fee` cents.
- * The order fields are what the broker screen said about the order (a stop-market reads `'0'`).
- */
-export interface DetectedDto {
-  side: string | null;
-  shares: number | null;
-  price: string | null;
-  filledOn: string | null;
-  fee: number | null;
-  orderType?: string | null;
-  orderPrice?: string | null;
-  orderedShares?: number | null;
 }

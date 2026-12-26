@@ -24,5 +24,11 @@ export function notificationsRouter(deps: HttpDeps): Hono {
       nextBefore: page.nextBefore,
     })
   })
+  r.get('/runs/:id/notifications', async (c) => {
+    const id = parseId(c.req.param('id'))
+    if (id === null) return c.json([])
+    const rows = await deps.repos.notificationRepo.listForRun(id)
+    return c.json(rows)
+  })
   return r
 }

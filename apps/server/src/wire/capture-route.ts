@@ -2,7 +2,8 @@ import { DomainError } from '@st/core';
 import type { RawFill } from '@st/ingest';
 
 import { ingestCapture } from '../domain/booking';
-import type { CaptureOutcome, RepoSurface } from '../domain/booking';
+import type { CaptureOutcome } from '../domain/booking';
+import type { RepoSurface } from '../domain/repo-types';
 import { ingestVrCapture } from '../domain/vr/capture';
 import type { VrCaptureOutcome, VrCaptureRepos } from '../domain/vr/capture';
 import type { VrRepos } from '../domain/vr/repo-types';

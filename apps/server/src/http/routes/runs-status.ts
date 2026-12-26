@@ -1,5 +1,5 @@
 import { Hono } from 'hono'
-import { RUN_TRANSITIONS } from '../../domain/run-transitions'
+import { RUN_STATUSES_SERVER, RUN_TRANSITIONS } from '../../domain/run-transitions'
 import { cancelOpenOrders } from '../../domain/order-ops'
 import { withRunLock, withRunLocks } from '../../domain/run-lock'
 import type { HttpDeps } from '../app'
@@ -7,7 +7,6 @@ import { announceClosedRun } from '../close-notice'
 import type { RunStatus } from '../../domain/repo-types'
 import { parseId } from '../params'
 
-export const RUN_STATUSES_SERVER = ['active', 'paused', 'closed'] as const satisfies readonly RunStatus[]
 const isRunStatus = (x: unknown): x is RunStatus => (RUN_STATUSES_SERVER as readonly unknown[]).includes(x)
 
 export function runsStatusRouter(deps: HttpDeps): Hono {
