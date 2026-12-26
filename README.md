@@ -199,12 +199,15 @@ per member):
 
 ### The bot asks first
 
-Every photo without a run in its caption is parked unread, and the bot replies to it with "Which
-strategy is this screenshot for?" and four buttons in two rows: Mean reversion, VR, IB; then
-Cancel. A strategy's button reads the screenshot and matches it against that strategy's runs;
+A photo without a run in its caption is first checked for personal data (one call to the vision
+service; see "Reading a failed capture"), then parked with its fills unread, and the bot replies to
+it with "Which strategy is this screenshot for?" and four buttons in two rows: Mean reversion, VR,
+IB; then Cancel. A photo that cannot be checked, or that arrives while vision is not set up, is not
+kept. While the check runs, anything else you send is answered "Checking the screenshot for personal
+data. Try again in a moment." A strategy's button reads the screenshot and matches it against that strategy's runs;
 Cancel discards it. The buttons go away from the question as soon as you press one, whatever the
-press turns out to mean; if the press could not be read, the bot's reply brings them back while
-that question is still the one open in the chat.
+press turns out to mean; if the press could not be read, the bot's reply carries the buttons
+again.
 
 For Infinite Buying the bot answers with one message: how many fills wait on the run's Pending tab
 and how they compare with the orders sent that day ("Of those: 2 as expected, 1 not expected."),
@@ -219,18 +222,21 @@ fills").
   turn otherwise.
 - While a photo is parked, everything else sent to the bot there (commands, plain messages,
   stickers, files, an image sent as a file included, and the buttons on waiting fills) is answered
-  "Choose a strategy for the screenshot first." with the open question's buttons repeated. Messages
-  the bot sends on its own (morning orders, alerts, booking notices) are never held.
+  "Choose a strategy for the screenshot first." with the open question's buttons repeated. (The
+  buttons of a split calendar question and of a broker routing question still work.) Messages the
+  bot sends on its own (morning orders, alerts, booking notices) are never held.
 - A parked photo expires 24 hours after it arrived, and the bot says how many screenshots expired
-  and asks you to send them again. There is no timer: the line comes at server start or the next
-  time you write to the bot.
-- Any parked photo holds the next cycle step of every active Value Rebalancing run, because it may
-  carry fills for any of them. Infinite Buying runs are never held, by a parked photo or by
+  and asks you to send them again. There is no timer: the line comes at server start, the next
+  time you write to the bot or press one of its buttons, or when the morning job repeats the open
+  question (which it does while that question holds a Value Rebalancing run).
+- A parked photo with no run in its caption holds the next cycle step of every active Value
+  Rebalancing run, because it may carry fills for any of them; one whose caption names a run holds
+  that run only. Infinite Buying runs are never held, by a parked photo or by
   screenshot fills that wait.
 - A photo the bot cannot download from Telegram, or cannot take in, is answered with a line asking
   for it again; one it cannot save is answered with a line saying to send it from the web app
   instead; a take-in that worked but whose reply could not be sent says to check the pending fills
-  in the web app.
+  in the web app, or, when it added nothing, that it added no new pending fills.
 
 ## Infinite Buying: unbooked days run on assumed fills
 
@@ -248,7 +254,8 @@ You settle a day in one of three ways:
 
 - **Filled as assumed**: the button under the morning message, on Telegram only (the web has no such
   button). One press books exactly what was assumed, for every assumed day up to that one, and
-  changes no figure. (One exception: when it ends a cycle, orders that were sent after that end no
+  changes no figure. A day the app could not judge is left for you to book on the run page (the
+  reply says which), and a press that would change a figure is refused. (One exception: when it ends a cycle, orders that were sent after that end no
   longer count; the reply names those days.)
 - **Edit and book** (Pending tab): change the fills to what your broker shows, add or remove
   lines, then book. No lines records that nothing filled that day. The dialog lists every order
@@ -263,12 +270,14 @@ You settle a day in one of three ways:
   settled oldest first. A screenshot settles a day the same way, by its rows: see "The Pending tab"
   below.
 
-Typing a fill on the Fills tab also settles its day while that fill is there. The dialog warns you
+Typing a fill on the Fills tab also settles its day while that fill is there (a take-profit fill
+does not). The dialog warns you
 when that makes assumed fills stop counting (a day whose take-profit is assumed during the day too),
 and when it makes an assumed take-profit stop counting. It also warns when a sell you type as a
 take-profit lands on a day whose take-profit order is not assumed filled with those shares while
 another sell order of the same shares is (the warning names that order), and, on the order day and
-on the day not counted yet, when the take-profit that was sent has other shares or was not sent.
+on the day not counted yet, when the take-profit that was sent has other shares or was not sent and
+another sell order has the shares you type.
 **Edit and book** and the Pending tab's **Confirm checked** ask the same early-sale question ("Save
 anyway"); there is no single confirm any more. The fill dialog's date starts as today when today's
 take-profit is assumed filled; otherwise as the last trading day whose close has passed; but never
@@ -280,7 +289,9 @@ reason (the day's high reached it, but not while the order was live; the close i
 The Orders tab and the day tables still say "uncertain".
 
 A day the app cannot judge (no close stored, the day's orders unreadable or sent for an earlier
-cycle, or fills the books cannot carry) counts as nothing filled until you book it by hand. Booked
+cycle, or fills the books cannot carry) counts as nothing filled until you book it by hand (except
+that on a day with no close stored, a take-profit the candles show as reached is still assumed
+filled). Booked
 fills must stand on their own: a fill that only fits together with an earlier assumed fill is
 refused until you settle the earlier day. The exception is a sell-out (typed, edited, **Edit and
 book** or a screenshot day you press) that needs the still-assumed buys of earlier days: it asks
@@ -332,7 +343,8 @@ closed run's close day is greyed too, with the reason: reject it.
 - *Update*: the same order, other figures.
 - *Differs*: paired with the booked fill nearest in price, other figures.
 - *Same*: already booked. Its box is greyed, and **Confirm checked** clears the row from waiting. A
-  row that looks like a booked fill (same side, shares and price) while an order price is missing on
+  row that looks like a booked fill (same side, shares and price, and the same fee where one was
+  read) while an order price is missing on
   either side is *Same* only when you typed that fill on the Fills tab (never one from a settle or
   "Edit and book"), or when both are market orders; otherwise it is not paired with that fill.
 - *Booked only*: a booked fill that no row matches. Ticking it deletes that fill.
@@ -345,7 +357,7 @@ no date read, a row that updates a booked fill on another line or not in this da
 a new fill and leaves that fill alone; reject the row if it is the same order), a line that would
 cross another (a crossed mean-reversion correction says to dismiss it and take the screenshot
 again), an assumed order the close does not judge, a booked fill on an assumed day, and a fill
-booked from a screenshot. Some are greyed, with the reason: a date after today, an ended cycle,
+booked from a screenshot or from the broker. Some are greyed, with the reason: a date after today, an ended cycle,
 already booked, no price, a run closed before that day.
 
 **Possible duplicates.** When a screenshot comes in, a fill equal to one already booked, waiting or
@@ -381,7 +393,8 @@ rows already booked that leave the list.
   first refused line lists those days under its sentence; the other lines say they were held by it.
 - Before writing a day it may ask: a cycle end (the cycle-end warning, which also names any fills
   that move to the next cycle) or an early take-profit that would stop counting ("Save anyway").
-  Accepting presses that run again; cancelling sends nothing and keeps your ticks.
+  Accepting presses that run again; cancelling sends nothing more (days already written stay
+  written) and keeps your ticks.
 - After a press that wrote, the changed orders are sent to you once, and a line says whether they
   reached Telegram.
 - A confirmed fill is a fill like a typed one: it must stand on its own (a sell that only an earlier
@@ -579,17 +592,17 @@ reject, or the press of **Confirm checked**, is refused or accepted exactly as w
 decision that is refused keeps nothing.
 
 Every booking or reject of a screenshot row also leaves a small record of what vision read and what
-you booked (nothing, for a reject). When a screenshot is deleted at its last decision, its records
-go with it; a kept screenshot keeps all its records, including the ones of rows decided later (by
-**Confirm checked**), and a kept screenshot is never deleted by a later decision or by the server's
-clean-up at start. The **Vision review** page (`#/ib/vision-review`) lists the kept screenshots,
-newest first: the picture, the run, and for each fill decided from it what vision read next to what
+you booked (nothing, for a reject). The records stay in the database when a screenshot is deleted,
+at its last decision or later; a kept screenshot also gathers the records of rows decided later (by
+**Confirm checked**), and it is never deleted by a later decision or by the server's clean-up at
+start. The **Vision review** page (`#/ib/vision-review`) lists the kept screenshots, newest first:
+the picture, the run, and for each fill decided from it what vision read next to what
 was booked, with the fields you changed marked, or "rejected". A field vision read nothing for is
 marked only for a fill you edited, and the "auto" tag on a fee (the app worked it out) is left off
-when nothing at all was read. **Delete** removes the entry and the
-picture for good; the page refuses to delete a screenshot whose rows still wait. The page lists
-Infinite Buying screenshots only, and mean reversion's page lists
-only its own. A row that was already waiting before the upgrade has no read values: it never counts
+when nothing at all was read. **Delete** removes the picture for
+good and takes the entry off the page (the records stay); the page refuses to delete a screenshot
+whose rows still wait, or one marked as a test sample. The page lists Infinite Buying screenshots
+only; mean reversion (`#/mr/vision-review`) and VR (`#/vr/vision-review`) have their own. A row that was already waiting before the upgrade has no read values: it never counts
 as edited, so booking it offers no box, and its record shows no read values.
 
 ## Screenshot upload (web)
@@ -618,7 +631,10 @@ is refused and a ticker is not matched against it.
 
 ### Reading a failed capture
 
-Telegram and the web word a failed capture the same way, except for the end of the time-out line.
+Telegram and the web word a failed read the same way, except for the end of the time-out line. On
+Telegram a photo is first checked for personal data by a call of its own (below), and the messages
+here are about the read that follows: when that first call fails, for whatever reason, the only
+answer is the "could not be checked" line, and nothing is listed under System notices.
 Every message except "No fills were found" and the time-out line is followed by an "In use"
 line naming the model, URL and key source that read used, each marked `Settings` or `env` (`not set`
 for a missing key). The two setup-related messages (the first two below) then add an advice line and
@@ -646,10 +662,13 @@ booked. Upload the file again."
 - **"No fills were found in this image."**: the screenshot does not show the fills list; book the
   fill manually.
 
-Before a screenshot is stored, the top 18% of the picture is blacked out when the read says an
-account is shown. When the read gives no answer on that, or the picture cannot be decoded, nothing is
-kept and the message is the one line "The screenshot could not be checked for personal data, so it
-was not kept. Send it again."
+Before a screenshot is stored, the top 18% of the picture is blacked out when the vision model says
+an account is shown. On Telegram a separate call asks this as soon as the photo arrives, before it is
+parked or read; on the web the read itself answers it. When the answer is missing, or a picture that
+needs the band cannot be decoded, nothing is kept. On Telegram the message is the one line "The
+screenshot could not be checked for personal data, so it was not kept. Send it again."; on the web it
+is "The screenshot could not be checked for personal data, so it was not kept and nothing was added.
+Upload it again."
 
 An API key longer than 8 characters is never shown in full. Where the original error echoes it, it
 appears as its first 4 and last 4 characters around four dots — `sk-LEAKCHECK-7f3a9c2e` reads
@@ -838,9 +857,10 @@ reverse, announced up to about two weeks ahead; its address is not an official o
 times a day, at 04:15, 12:15 and 20:15 New York time, every day of the week (the 04:15 read is why the
 04:30 job has the day's entries); each read asks for the splits from 14 days back (further back, to 14
 days before the last complete read, after an outage; 180 days back the
-first time, while the table is empty) and nothing is read when the server starts, so after you deploy
-this version the first read is the next of those times, and the Settings page says "The calendar has
-not been read yet." until then. A read that cannot be understood (a page that is not the list, a list
+first time, while the table is empty). A server started on a trading day between 04:15 and the last
+Infinite Buying morning pass also reads it at once when the last read is older than the latest of
+04:15 and 12:15 that has passed (or there was none); until the first read the Settings page says
+"The calendar has not been read yet." A read that cannot be understood (a page that is not the list, a list
 with no row from the asked day on) changes nothing: the entries already stored keep counting, and if the
 calendar was not read for more than two days the app says so (below). So does an answer that lacks more
 than half of ten or more upcoming entries the last reads listed: a list that drops most of its rows at
@@ -857,8 +877,8 @@ stopped ticker waits for, and decides what you are asked. An entry whose row the
 twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is ignored.
 
 - **Entries and the advance message.** Every row of the list is stored, tracked ticker or not. For a
-  ticker you track (a ticker of an active or paused run, or on your list of extra tickers) you get one
-  message when its entry appears: "Split calendar: TQQQ 2-for-1 on 2026-12-15. Runs on this ticker:
+  ticker you track (a ticker of an active or paused run, on your list of extra tickers, or used by a
+  simulation in the last 60 days) you get one message when its entry appears: "Split calendar: TQQQ 2-for-1 on 2026-12-15. Runs on this ticker:
   #3 My run. On 2026-12-15 #3 My run will be held until you answer the split question." (with no
   active or paused run on the ticker, the second sentence reads "No active or paused run trades it.";
   a ratio the app cannot read is shown as the list's own text: "Split calendar: X lists a split on
@@ -876,7 +896,7 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
   My run that had not gone out yet today were sent." (only the first gone entry of a ticker in one read
   carries it, and the 20:15 read, after the close, sends no orders). An entry that comes back on the
   list after it was gone is announced again, and told gone again if it goes again. A split the
-  calendar lists for a ticker that has no run and is not on your list is stored and never told.
+  calendar lists for a ticker you do not track is stored and never told.
   Mean-reversion and Value Rebalancing runs on the ticker are held for the split from its day until
   you answer it (see "A mean-reversion or Value Rebalancing run on a split" below): the message names
   their runs, as the split announcement does.
@@ -890,7 +910,7 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
     recorded. Button: **Start again** (what it does is under "Price candles"), or leave it as it is.
   - *Calendar split not seen*: the calendar listed a split of a ticker the app held prices of before
     its day, two trading days have passed since its day, no split of the ticker was recorded or entered
-    near it, the ticker is not stopped, and the provider shows neither a report nor a price change
+    near it, no correction on an Infinite Buying run answers it (below), the ticker is not stopped, and the provider shows neither a report nor a price change
     (when the ticker was stopped and started again, no earlier than five trading days before the
     entry's day, the item says that instead: the provider has not reported the split, its prices
     changed and the ticker's candles were started again on that day).
@@ -907,15 +927,15 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
 - **Split calendar table.** Under the list, the entries of the tickers the app collects, from 30 days
   back (and every entry that has an open item), newest day first, with their state: *Upcoming*,
   *Waiting for the provider* (its day is today or past), *Recorded* (the provider's split is
-  recorded), *Entered by you* (you entered the split on a run, no provider's report), *Needs your
-  decision*, *Dismissed* and *Gone from the calendar*. Above it: "Last read 2026-12-02 04:15 (New York)"
+  recorded), *Entered by you* (you entered the split on a run, no provider's report), *Answered on a
+  run* (see below), *Needs your decision*, *Dismissed* and *Gone from the calendar*. Above it: "Last read 2026-12-02 04:15 (New York)"
   and, when the last read is more than two days old, "The calendar could not be read for more than two
-  days; this list may be out of date.". **Dismiss** is on an entry that is upcoming or waiting, or whose state is *Needs your decision* with an open *not seen* item (you can
-  dismiss an entry at any time before the provider's split records it, not only from an item: the 07:00
-  message of an Infinite Buying run sends you here on the first morning), **Take back** on a dismissed
-  one. A correction you make on one Infinite Buying run (a split or "fix shares and price") covers that
-  run only: it does not answer the entry, so the list still asks about it two trading days after its
-  day.
+  days; this list may be out of date.". **Dismiss** is on an entry that is upcoming, waiting or answered on a run, or whose state is *Needs your decision* with an open *not seen* item (you can
+  dismiss an entry at any time before the provider's split records it, not only from an item: the
+  message of an Infinite Buying run offers it on the first morning), **Take back** on a dismissed
+  one. A split or "fix shares and price" correction on one Infinite Buying run unblocks that
+  run only. When that run is active or paused and the correction is dated on the entry's day or up to
+  three trading days after it, the list also takes the entry as answered and does not ask about it.
 - **What it does to the candles.** The collector looks for the factor of every open entry whose ratio
   is at least 3% from 1 (a 2% stock dividend is not looked for), dated up to three trading days ahead
   and not yet recorded: when more than half of the stored candles dated before the entry's day come back
@@ -936,26 +956,28 @@ within three trading days) answers, and that the run has no correction of its ow
 a "fix shares and price" correction dated on or after the entry's day). An entry whose ratio cannot be
 read blocks too, and there is no time limit. While a run is blocked nothing sends orders for it: not the
 04:30 job, not "Resend to Telegram" (it answers that there is nothing to send), not the orders that go out after
-"Filled as assumed", "Edit and book", **Confirm checked** or a typed fill. At 04:30, 05:00 and 06:00 the job asks the
-provider again, which records a split the provider reports, and retries. At 07:00 the run gets a skipped
-day (one log row, no hold) and one message: "X (TICKER): the split calendar lists 2-for-1 for 2026-12-15
-and the price provider has not reported it. No orders were sent. They go out by themselves once the
-provider reports the split. Meanwhile, on the run's page you can enter the split, fix shares and price,
-or dismiss the calendar entry if it is wrong, and then send the orders again." The same happens every
-later morning while the run is blocked. The day's pre-market price (or, from the 05:00 pass on, the close
+"Filled as assumed", "Edit and book", **Confirm checked** or a typed fill. The first pass of the job that
+finds it blocked (normally 04:30) records a skipped, held day for the run (it does not count toward reverse mode; the run is not paused)
+and sends one
+message: "X (TICKER): the split calendar lists 2-for-1 for 2026-12-15
+and the price provider has not reported it, so no orders were sent yet. They go out by themselves once
+the provider reports the split, and at once when you dismiss the calendar entry on the run's page (if
+it is wrong), enter the split or fix shares and price there." The later passes (05:00, 06:00, then
+every half hour) ask the price provider again, which records a split it reports, and say nothing
+while the run stays blocked; the last pass of the day says once that the orders never went out. The
+same happens every later morning while the run is blocked. The day's pre-market price (or, from the 05:00 pass on, the close
 of the day's 04:00 candle) is stored as the day's reference price when one is available, so that the
 orders that follow are final.
 
-The run's page shows a banner with the same text and three ways out: **Enter the split** (the dialog
+The run's page shows a banner saying the same and three ways out: **Enter the split** (the dialog
 opens with the calendar's day and ratio filled in), **Fix shares and price**, and **The calendar is
 wrong: dismiss**. After any of them the day's orders go out at once, by themselves, to every
-allowed chat. When the provider reports the split before the close of that day, the split is recorded and
+allowed chat (until the close). When the provider reports the split before the close of that day, the split is recorded and
 announced, and then the orders go out by themselves, once, to every allowed chat, with the split shown
 as assumed as on any morning after a recorded split (a run that has been sent since is left alone, so a
-second record sends nothing). When the split is recorded after the close, or recorded with no stored
-daily price before it (then it is not announced), nothing goes out by itself: the next morning's 04:30
-job plans the run. If no reference price was stored that morning and a web answer unblocks the run, the
-orders are provisional and stand on the last close until a pass of the job, the candle run or the
+second record sends nothing). When the split is recorded after the close, nothing goes out by itself:
+the next morning's 04:30 job plans the run. If no reference price is stored and none can be fetched
+when a web answer unblocks the run, the orders are provisional and stand on the last close until a pass of the job, the candle run or the
 "Try fetching the current price" button stores the day's price (the run page marks them provisional);
 after "fix shares and price" that last close is on the old basis for that day (GitHub issue #141).
 When the provider reports the split and no price is stored, the orders that follow the record go out
@@ -988,25 +1010,26 @@ cannot be read, the question has **No split** only, and the figures are entered 
 The run's page shows a banner, "Held for a stock split", with the split, where it came from and the
 same figures, and the buttons **Confirm**, **Edit figures** and **No split**. Edit figures opens the
 ratio (After : Before), the shares after and the cash in lieu; changing the ratio fills the other two
-again. Once answered, the banner is one line with the figures you answered and **Take back**. Only the
-newest answer can be taken back, and only while nothing has changed since: a fill, a mean-reversion
+again. Once answered, the banner is one line with the figures you answered and **Take back**, for 30
+days. Only the newest answer can be taken back, and only while nothing has changed since: a fill, a mean-reversion
 pool edit, a new Value Rebalancing cycle or a mean-reversion order sent on the new terms stops it.
 
 An answer changes the books once: a mean-reversion run's buckets are adjusted and the cash in lieu
 is added to its cash; a Value Rebalancing run reads its cycles and fills through the answers, and no
 cycle is rewritten. Then the day is planned again (a mean-reversion run's open orders of the day are
 cancelled and new ones sent, on a trading day between 07:30 and the close; otherwise the next morning
-plans) or the ladder is sent again (Value Rebalancing).
+plans) or the ladder is sent again (Value Rebalancing). After **No split**, orders already sent for
+the day stand.
 
 A held run is listed in `/status` and `/orders` ("MR run #7 "soxl-mr" (SOXL): held for the split of
-2027-03-14.") and has a "Split hold" badge on the run lists.
+2027-03-15.") and has a "Split hold" badge on the run lists.
 
 ### What the Telegram messages say
 
 Every message that asks for a decision says where to make it: the Settings page, "Needs your
 decision" (or the run's page, for an Infinite Buying run); the app has no link to itself. In English
 (the Korean texts are in `packages/telegram/src/i18n-split-calendar.ts`, `i18n-split-holds.ts`,
-`i18n-split-recorded.ts` and `i18n-price-bars.ts`):
+`i18n-split-recorded.ts`, `i18n-price-bars.ts` and `i18n-ib.ts`):
 
 - A split appears on the calendar for a ticker you track: "Split calendar: X 5-for-4 on 2026-12-15.
   Runs on this ticker: #3 My run. On 2026-12-15 #3 My run will be held until you answer the split
@@ -1027,7 +1050,7 @@ decision" (or the run's page, for an Infinite Buying run); the app has no link t
 - A stop that is explained is told in the daily message only: "Price candles for X wait for a split to be
   recorded or for the provider's candles to follow it. Nothing to do." When its explanation runs out it
   becomes the decision above and is told once.
-- The Infinite Buying split morning (07:00): the message above, naming the run's page.
+- The Infinite Buying split morning (normally 04:30): the message above, naming the run's page.
 
 ### What the calendar cannot do
 
@@ -1038,8 +1061,11 @@ decision" (or the run's page, for an Infinite Buying run); the app has no link t
   depend on the list.
 - The list reaches back about six months, and a symbol it spells differently from the provider (a class
   suffix) is never matched. It lists no Korean split yet (GitHub issue #182).
-- A split you enter by hand a day off from the provider's later report counts twice in that run's books
-  (the split announcement names such a pair).
+- A split you enter by hand a day or two off from the provider's later report is merged into it by
+  itself when the ratio is the same and nothing stands in the way; otherwise you are asked to decide on
+  a run's page, and until then both count and the Infinite Buying runs on the ticker get no orders.
+  With another ratio the two are not paired and both count (the split announcement names such a
+  pair).
 - A stop with no explanation whose days leave the provider's 60 trading days ends only by **Start
   again**. When the provider adjusts a ticker's prices on the evening before a split under 1.4 and the
   calendar lists the split only the next morning, the evening's candles are stored in the new terms and
@@ -1132,11 +1158,13 @@ bars again from its oldest stored day through the last finished day and, in one 
 the stored bars and records the split in `price_splits` (`apps/server/src/market/splits.ts`), and the
 stored candles of the ticker from before the split day are adjusted in the same step. The
 stored prices of a ticker are therefore on one scale: adjusted for exactly the splits recorded as
-the provider's. You get one notice per recorded split, naming the runs on the ticker. Infinite
+the provider's. A recorded split is announced, naming the runs on the ticker, when it is recent or
+falls inside a current Infinite Buying cycle; an old one is recorded quietly, and one with no stored
+price before it is announced only when such a cycle assumes it. Infinite
 Buying runs assume the split until you answer it on the run page; mean-reversion and Value
 Rebalancing runs are held until you answer it (see "A mean-reversion or Value Rebalancing run on a
-split"). If the refresh fails, the split is not recorded, the close counts as missing and the next
-price request tries again.
+split"). If the refresh fails, the split is not recorded, the close counts as missing and a price
+request at least an hour later tries again.
 
 A split you enter by hand on an Infinite Buying run (one the provider does not report) is recorded
 as yours and changes no stored price; the run reads the earlier closes through it. It is dated no
