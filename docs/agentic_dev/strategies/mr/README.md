@@ -50,7 +50,8 @@ Mean reversion splits a run's pool into buckets. Each trading morning at 07:30 N
 | [web-pending.md](web-pending.md) | The Pending tab and page on the pending review: a row's bucket picker and links, the edit dialog, Reject and Dismiss, upload result lines | `apps/web/src/components/mr/PendingReview.tsx`, `apps/web/src/components/mr/reviewAdapter.tsx` |
 | [web-sim.md](web-sim.md) | The simulator pages: the form, drafts and saved simulations, a simulation's replay | `apps/web/src/pages/MrSim.tsx`, `apps/web/src/pages/MrSimRun.tsx` |
 | [telegram.md](telegram.md) | The digest and its notices, morning warnings, order and booking notices, the screenshot reply, Yes / No, `/status`, `/orders` | `packages/telegram/src/digest.ts`, `apps/server/src/wire/capture.ts` |
-| [api.md](api.md) | Every route an MR page calls, with its success answer and its errors in order | `apps/server/src/http/routes/mr-runs.ts`, `apps/server/src/http/routes/mr-fills.ts` |
+| [api.md](api.md) | The common rules of MR's routes; the run, fill, vision review, simulator and shared routes an MR page calls, with their success answers and errors in order | `apps/server/src/http/routes/mr-runs.ts`, `apps/server/src/http/routes/mr-fills.ts` |
+| [api-pending.md](api-pending.md) | The pending, Confirm checked and correction routes, with their success answers and errors in order | `apps/server/src/http/routes/mr-pending.ts`, `apps/server/src/http/routes/mr-corrections.ts` |
 | [design-record.md](design-record.md) | The specs, plans, followups and rulings behind mean reversion, by area | none |
 
 Shared parts (status and locks, capture, photo queue, jobs, Vision review, notices, web shell): `docs/agentic_dev/shared/`.
