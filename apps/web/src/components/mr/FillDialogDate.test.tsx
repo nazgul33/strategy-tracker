@@ -28,7 +28,7 @@ const TODAY = serverToday();
 let stub: FetchCalls;
 let postFailure: { status: number; error: string } | null = null;
 
-describe('FillDialog date and refusals', () => {
+describe('MrFillDialog date and refusals', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let closed = 0;

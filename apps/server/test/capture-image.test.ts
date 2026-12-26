@@ -17,7 +17,7 @@ async function setup() {
 }
 
 describe('capture image storage at ingest', () => {
-  test('ingestCapture stores the image bytes for a capture that produced pending fills', async () => {
+  test('ingestMrCapture stores the image bytes for a capture that produced pending fills', async () => {
     const { f, deps, runId } = await setup()
     const ext: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker: 'AAPL', shares: 1, price: '10.00' }] }
     await ingestMrCapture(runId, PNG, ext, deps)
@@ -48,7 +48,7 @@ describe('capture image storage at ingest', () => {
     expect(f._stores.captureImages.length).toBe(0)
   })
 
-  test('ingestCapture says which dates were read and gives the rest the booking day', async () => {
+  test('ingestMrCapture says which dates were read and gives the rest the booking day', async () => {
     const { f, deps, runId } = await setup()
     const ext: ExtractResult = { ok: true, fills: [
       { side: 'buy', ticker: 'AAPL', shares: 5, price: '10.00', date: '2026-11-04' },
@@ -59,7 +59,7 @@ describe('capture image storage at ingest', () => {
     expect(f._stores.pending.map((p) => [p.shares, p.price, p.filledOn])).toEqual([[5, parseUsd('10.00'), '2026-11-04'], [2, parseUsd('9.00'), TODAY]])
   })
 
-  test('ingestCapture stores a missing fee as null and a present fee as cents', async () => {
+  test('ingestMrCapture stores a missing fee as null and a present fee as cents', async () => {
     const { f, deps, runId } = await setup()
     const ext: ExtractResult = { ok: true, fills: [
       { side: 'buy', ticker: 'AAPL', shares: 5, price: '10.00', fee: '0.21' },

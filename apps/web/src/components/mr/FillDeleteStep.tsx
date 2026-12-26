@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useT } from '../../i18n';
 import { Button, Modal } from '../ui';
 
-// The in-dialog confirm step of FillDialog's Delete. The closed-bucket note and
+// The in-dialog confirm step of MrFillDialog's Delete. The closed-bucket note and
 // the error line come in as children so they stay shared with the form step.
 export function MrFillDeleteStep({
   shares,

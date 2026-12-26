@@ -32,7 +32,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-describe('RunDetailPage broker', () => {
+describe('MrRunPage broker', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;

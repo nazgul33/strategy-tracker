@@ -47,7 +47,7 @@ const day: SimDayDto = {
   eventsJson: [],
 };
 
-describe('SimReplay', () => {
+describe('MrSimReplay', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

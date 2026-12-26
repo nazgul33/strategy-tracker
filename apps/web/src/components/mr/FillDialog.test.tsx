@@ -26,7 +26,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 let stub: FetchCalls;
 let calls: FillDialogCall[] = [];
 
-describe('FillDialog', () => {
+describe('MrFillDialog', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let saved = 0;

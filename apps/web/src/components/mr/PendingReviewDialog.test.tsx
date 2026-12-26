@@ -32,7 +32,7 @@ const ROW: MrReviewRow = { runId: 7, id: 9, captureId: 3, side: 'buy', shares: 1
 const t = (key: string) => (en as Record<string, string>)[key] ?? key;
 const text = (over: Partial<Parameters<typeof pendingEditChecks>[1]> = {}) => ({ side: 'buy' as const, shares: '10', price: '12,345.00', fee: '', filledOn: '2026-11-10', ...over });
 
-describe('PendingReviewDialog', () => {
+describe('MrPendingReviewDialog', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;

@@ -56,7 +56,7 @@ function warned(): boolean[] {
   return [...container.querySelectorAll('tbody tr')].map((tr) => tr.className.includes('bg-warning'));
 }
 
-describe('BucketBoard', () => {
+describe('MrBucketBoard', () => {
   it('has headers of their own, with no placeholders left in', async () => {
     await render(d(MrBucketBoard, { buckets: [held(0)], ages: { '0': 1 } }));
     const headers = [...container.querySelectorAll('thead th')].map((th) => th.textContent);

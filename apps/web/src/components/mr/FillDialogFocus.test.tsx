@@ -1,4 +1,4 @@
-// Where focus goes as FillDialog moves between its steps, opened — as in the
+// Where focus goes as MrFillDialog moves between its steps, opened — as in the
 // app — from a focused page button (the fills table's Edit).
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -86,7 +86,7 @@ function Host() {
   );
 }
 
-describe('FillDialog focus', () => {
+describe('MrFillDialog focus', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

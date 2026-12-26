@@ -129,7 +129,7 @@ describe('could not read fills replies', () => {
   })
 
   // The empty strategy group and the 'rejected' outcome cannot be reached through the handlers
-  // (see extractFills and ingestCapture), so their wiring is pinned on the source of both
+  // (see extractFills and ingestMrCapture), so their wiring is pinned on the source of both
   // wire/capture-route.ts (which emits bad-extract) and the other wire/capture*.ts and wire/mr-capture*.ts files (which reply to it), scanned together.
   test('every "could not read fills" reply goes through the one recording helper', async () => {
     const wireDir = new URL('../src/wire/', import.meta.url)

@@ -79,7 +79,7 @@ async function submitForm() {
   calls = stub.map((c) => ({ url: c.url, body: c.body as Record<string, unknown> }));
 }
 
-describe('CreateRunForm gap fields', () => {
+describe('MrCreateRunForm gap fields', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

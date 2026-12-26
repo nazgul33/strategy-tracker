@@ -54,7 +54,7 @@ const day: SimDayDto = {
   eventsJson: [],
 };
 
-describe('SimRunPage', () => {
+describe('MrSimRunPage', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let detailFetches = 0;

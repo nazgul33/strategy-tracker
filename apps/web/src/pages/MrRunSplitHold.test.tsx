@@ -28,7 +28,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-describe('RunDetailPage split hold', () => {
+describe('MrRunPage split hold', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;

@@ -26,7 +26,7 @@ let stub: FetchCalls;
 let calls: FillDialogCall[] = [];
 let deltaCents = 0; // booked cash adjustment returned by the PUT/DELETE stubs
 
-describe('FillDialog', () => {
+describe('MrFillDialog', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let saved = 0;

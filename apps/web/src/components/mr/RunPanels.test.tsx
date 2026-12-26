@@ -23,7 +23,7 @@ declare global {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { st, stubFetch, flush, button, click } = fillsStubKit(act);
 
-describe('FillsPanel', () => {
+describe('MrFillsPanel', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let mutated = 0;

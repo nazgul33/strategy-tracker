@@ -28,7 +28,7 @@ afterAll(() => {
 
 const { st, inputByLabel, runButton, type, fillBaseFields, submitForm } = simFormKit(act);
 
-describe('SimPage gap fields', () => {
+describe('MrSimPage gap fields', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let settingsRoute: { url: string; status: number; json: unknown };

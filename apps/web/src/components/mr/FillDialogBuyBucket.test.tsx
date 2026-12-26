@@ -79,7 +79,7 @@ function postedBody(): Record<string, unknown> {
   return stub[0]!.body as Record<string, unknown>;
 }
 
-describe('FillDialog bucket select for a buy', () => {
+describe('MrFillDialog bucket select for a buy', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

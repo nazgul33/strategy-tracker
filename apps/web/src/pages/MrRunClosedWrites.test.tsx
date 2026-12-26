@@ -33,7 +33,7 @@ const CLOSED_MESSAGE = 'This run is closed: its books can no longer be changed.'
 let calls: FetchCalls;
 const { flush, openEditModal } = runDetailHelpers({ act, calls: () => calls });
 
-describe('RunDetailPage write controls by run status', () => {
+describe('MrRunPage write controls by run status', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

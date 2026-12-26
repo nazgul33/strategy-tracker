@@ -63,7 +63,7 @@ async function clickTick(id: number) {
   });
 }
 
-describe('MoveFillsDialog', () => {
+describe('MrMoveFillsDialog', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let closed = 0;

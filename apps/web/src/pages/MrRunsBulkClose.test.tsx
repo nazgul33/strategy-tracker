@@ -28,7 +28,7 @@ const RUN: RunDto = {
   buyGapPpm: 25_000, sellGapPpm: 10_000, cutLossPpm: 35_000, status: 'active', stateJson: '{}', createdAt: '2026-11-01T00:00:00Z',
 };
 
-describe('RunsListPage bulk close', () => {
+describe('MrRunsPage bulk close', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

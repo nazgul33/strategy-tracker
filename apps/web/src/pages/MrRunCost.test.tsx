@@ -43,7 +43,7 @@ const RUN: RunDetailDto = {
   state: { buckets: [], cashCents: 100_000, closed: [], ages: {} },
 };
 
-describe('RunDetailPage header cost', () => {
+describe('MrRunPage header cost', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

@@ -45,7 +45,7 @@ function simRow(id: number, ticker: string, draft: boolean): Record<string, unkn
   };
 }
 
-describe('SimPage drafts', () => {
+describe('MrSimPage drafts', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let listRoute: { url: string; json: unknown };

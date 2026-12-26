@@ -1,5 +1,5 @@
-// The FillDialog bucket-selector suites' shared harness: the DOM helpers, the POST stub and the render function.
-// React and FillDialog load inside the function because they have to load after GlobalRegistrator.register();
+// The MrFillDialog bucket-selector suites' shared harness: the DOM helpers, the POST stub and the render function.
+// React and MrFillDialog load inside the function because they have to load after GlobalRegistrator.register();
 // call hooks() inside the suite's describe.
 import { afterEach, beforeEach, expect } from 'bun:test';
 import { installFetchStub, restoreFetch } from './fetchStub';

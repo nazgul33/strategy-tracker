@@ -9,7 +9,7 @@ import { makeCaptureHandlers, type CaptureRepos } from '../src/wire/capture';
 import { makeInlineLane } from '../src/wire/capture-lane';
 import type { VisionNow } from '../src/wire/live-settings';
 import type { SettingsRepo } from '../src/db/repos-settings';
-import { fakeCorrectionRepo } from './fake-corrections';
+import { fakeCorrectionRepo } from './mr-fake-corrections';
 import { makeVrFakes } from './vr-fakes';
 import { makeIbFakes } from './ib-fakes';
 import { makeChoiceFakes } from './capture-choice-fakes';

@@ -67,7 +67,7 @@ async function click(el: Element) {
   });
 }
 
-describe('FillTable', () => {
+describe('MrFillTable', () => {
   it('renders the data columns without an actions column when onEdit is omitted', async () => {
     await render(d(MrFillTable, { fills: [fillDto()] }));
     const headers = texts('thead th');

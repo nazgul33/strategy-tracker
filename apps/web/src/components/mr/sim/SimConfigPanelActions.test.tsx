@@ -28,7 +28,7 @@ afterAll(() => {
 
 const { input, button, type, flush, click } = simConfigKit(act);
 
-describe('SimConfigPanel', () => {
+describe('MrSimConfigPanel', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;

@@ -41,7 +41,7 @@ async function choose(id: string, value: string) {
   });
 }
 
-describe('FillsPanel: move fills', () => {
+describe('MrFillsPanel: move fills', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let mutated = 0;

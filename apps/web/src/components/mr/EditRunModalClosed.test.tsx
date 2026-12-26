@@ -25,7 +25,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-describe('EditRunModal on a closed run', () => {
+describe('MrEditRunModal on a closed run', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;

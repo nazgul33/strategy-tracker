@@ -48,7 +48,7 @@ const ORDERS = [
   },
 ] as OrderDto[];
 
-describe('OrderTable stop_sell', () => {
+describe('MrOrderTable stop_sell', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

@@ -1,4 +1,4 @@
-// The in-dialog confirm step of a VR fill or cash delete. The message comes in, because FillDeleteStep's wording is MR-only.
+// The in-dialog confirm step of a VR fill or cash delete. The message comes in, because MrFillDeleteStep's wording is MR-only.
 import type { ReactNode } from 'react';
 import { useT } from '../../i18n';
 import { Button, Modal } from '../ui';

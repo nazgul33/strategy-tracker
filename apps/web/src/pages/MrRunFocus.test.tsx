@@ -23,7 +23,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-describe('RunDetailPage focus refresh', () => {
+describe('MrRunPage focus refresh', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let runBody: Record<string, unknown> = RUN;

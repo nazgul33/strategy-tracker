@@ -29,7 +29,7 @@ afterAll(() => {
 let calls: FetchCalls;
 const { flush } = runDetailHelpers({ act, calls: () => calls });
 
-describe('RunDetailPage fills tab on a closed run', () => {
+describe('MrRunPage fills tab on a closed run', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

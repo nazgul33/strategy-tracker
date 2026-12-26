@@ -37,7 +37,7 @@ function stubFetch() {
 
 const { flush } = runDetailHelpers({ act, calls: () => calls });
 
-describe('RunDetailPage add-fill button', () => {
+describe('MrRunPage add-fill button', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

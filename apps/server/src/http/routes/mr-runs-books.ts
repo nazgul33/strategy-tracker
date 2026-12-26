@@ -27,7 +27,7 @@ export function mrRunsBooksRouter(deps: HttpDeps): Hono {
     const body = await c.req.json().catch(() => ({}))
     if (id === null || !(await deps.repos.runRepo.get(id))) return c.json({ error: 'not found' }, 404)
     // Type-level cast only: a legacy client's `ticker` key survives at runtime on purpose so old web bundles keep working;
-    // manualMrFill ignores it and stamps the run's ticker (pinned by booking.test.ts and http.test.ts).
+    // manualMrFill ignores it and stamps the run's ticker (pinned by mr-booking.test.ts and http.test.ts).
     const fill = body as Omit<RawFill, 'ticker'> & { filledOn: string }
     try {
       await manualMrFill(id, fill, fillBookingDeps(deps))

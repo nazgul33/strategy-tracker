@@ -31,7 +31,7 @@ export const FIELD_IDS = [
   'maxAgeInput',
 ];
 
-/** The SimConfigPanel field and button helpers. `act` comes from the test's dynamic react import. */
+/** The MrSimConfigPanel field and button helpers. `act` comes from the test's dynamic react import. */
 export function simConfigKit(act: typeof ReactAct) {
   function input(id: string): HTMLInputElement {
     const el = document.querySelector(`[data-testid="${id}"]`);

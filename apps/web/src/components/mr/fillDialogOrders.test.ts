@@ -48,7 +48,7 @@ describe('withDayOrders', () => {
     expect(withDayOrders(HELD, orders.filter((o) => o.id !== 3))[0]!.target).toBe('4');
   });
 
-  it('shows the lowest-id target of two for one bucket on one day, in any list order (the order the server shows a typed row; see pending-buckets.test.ts)', () => {
+  it('shows the lowest-id target of two for one bucket on one day, in any list order (the order the server shows a typed row; see mr-pending-buckets.test.ts)', () => {
     const orders = [order({ id: 8, limitPrice: '990000' }), order({ id: 6, limitPrice: '985000' })];
     expect(withDayOrders(HELD, orders)[0]!.target).toBe('985000');
     expect(withDayOrders(HELD, [...orders].reverse())[0]!.target).toBe('985000');

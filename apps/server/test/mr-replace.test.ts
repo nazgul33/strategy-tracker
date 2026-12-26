@@ -8,8 +8,8 @@ import { replaceInPlace } from '../src/domain/mr/replace'
 import { deleteMrFill, rebookMrFillUnlocked } from '../src/domain/mr/recompute'
 import { withRunLock } from '../src/domain/run-lock'
 import { FAKE_CALL, fakeRepos, recordingNotifier } from './booking-fakes'
-import { D, heldRun, lastFillId, orderOf, sellTyped, type Fakes, type Ord } from './sell-fixture'
-import { ev } from './sell-attribute-fixture'
+import { D, heldRun, lastFillId, orderOf, sellTyped, type Fakes, type Ord } from './mr-sell-fixture'
+import { ev } from './mr-sell-attribute-fixture'
 
 const STOP_TYPE = '매도/STOP(시장가)'
 const LEGS: Ord[] = [{ idx: 0, kind: 'sell_loc', price: '103.00' }, { idx: 0, kind: 'stop_sell', price: '97.00' }]
@@ -186,7 +186,7 @@ describe('replaceInPlace in a transaction', () => {
   })
 })
 
-describe('applyCorrectionUnlocked', () => {
+describe('applyMrCorrectionUnlocked', () => {
   test('applies a correction on a fill that is not the newest of its bucket', async () => {
     const { f, deps, runId } = await heldRun([], [])
     await manualMrFill(runId, { side: 'buy', shares: 5, price: '100.00', fee: '0.00', filledOn: '2026-11-10' }, deps)
@@ -220,7 +220,7 @@ describe('applyCorrectionUnlocked', () => {
   })
 })
 
-describe('rebookFillUnlocked identity fields', () => {
+describe('rebookMrFillUnlocked identity fields', () => {
   test('are written only when given', async () => {
     const { f, deps, runId } = await heldRun([BUY], LEGS)
     await sellTyped(runId, 6, '97.10', deps, { ...ev('stop', '0.00', 6), orderTime: '22:00:25' })

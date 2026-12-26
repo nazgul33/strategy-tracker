@@ -24,7 +24,7 @@ describeIf('db integration', () => {
     return rows
   }
 
-  test('ingestCapture dedups against real booked fills and pending rows', async () => {
+  test('ingestMrCapture dedups against real booked fills and pending rows', async () => {
     const ticker = 'DD' + Date.now()
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'dedup-' + Date.now(), poolCents: 1_000_000, costPpm: 10 })
     // one booked buy (bigint myriadths price) + one pending sell, as the real repos store them
@@ -80,7 +80,7 @@ describeIf('db integration', () => {
     expect(mine[0].filledOn).toBe('2026-11-12')
   })
 
-  test('ingestCapture reports a conflict when a re-detected fill matches a booked fill except for price', async () => {
+  test('ingestMrCapture reports a conflict when a re-detected fill matches a booked fill except for price', async () => {
     const ticker = 'CF' + Date.now()
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'conflict-' + Date.now(), poolCents: 1_000_000, costPpm: 10 })
     // booked sell carrying a price typo, stored as bigint myriadths like every real fill
@@ -106,7 +106,7 @@ describeIf('db integration', () => {
     expect(capRows[0].status).toBe('parsed')
   })
 
-  test('ingestCapture re-reads a seen image after its fill was rejected', async () => {
+  test('ingestMrCapture re-reads a seen image after its fill was rejected', async () => {
     const ticker = 'RU' + Date.now()
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'reupload-' + Date.now(), poolCents: 1_000_000, costPpm: 10 })
     const deps: BookingDeps = { repos, today: '2026-11-15' }
@@ -160,7 +160,7 @@ describeIf('db integration', () => {
     expect(await repos.pendingRepo.hasConfirmedForCapture(capB)).toBe(false)
   })
 
-  test('ingestCapture flags a re-read of a capture that already has a confirmed row', async () => {
+  test('ingestMrCapture flags a re-read of a capture that already has a confirmed row', async () => {
     const ticker = 'BE' + Date.now()
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'booked-earlier-' + Date.now(), poolCents: 1_000_000, costPpm: 10 })
     const deps: BookingDeps = { repos, today: '2026-11-15' }

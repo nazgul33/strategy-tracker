@@ -40,7 +40,7 @@ const DRAFT: SimRunDto = {
 };
 const PARAMS = { bucketCount: 8, maxAgeDays: 30 };
 
-describe('SimConfigPanel cost note', () => {
+describe('MrSimConfigPanel cost note', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

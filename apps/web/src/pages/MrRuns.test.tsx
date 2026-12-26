@@ -62,7 +62,7 @@ const trigger = {
 
 const bulk = { method: 'POST' as const, url: '/api/runs/bulk-status', status: 200, json: { updated: 1 } as unknown };
 
-describe('RunsListPage', () => {
+describe('MrRunsPage', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

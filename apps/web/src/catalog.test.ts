@@ -44,7 +44,7 @@ describe('i18n catalogs', () => {
   // codes come from running the planner itself, so a non-literal code is seen
   // when a scenario reaches it; the push-site counts below flag a notice that
   // no scenario covers. The guard covers both `mean-reversion.ts` and the
-  // morning pipeline's `day-plan.ts`, whose codes are read as literals from source.
+  // morning pipeline's `mr-day-plan.ts`, whose codes are read as literals from source.
   test('every notice code the planner or the morning pipeline emits resolves in both catalogs', async () => {
     const run: Run = {
       id: 0,
@@ -74,8 +74,8 @@ describe('i18n catalogs', () => {
     const daySource = await Bun.file(new URL('../../../apps/server/src/pipeline/mr-day-plan.ts', import.meta.url)).text();
     const dayPushes = daySource.match(/notices\.push\(/g)?.length ?? 0;
     const dayCodes = [...new Set([...daySource.matchAll(/notices\.push\(\{\s*code:\s*'([\w-]+)'/g)].map((m) => m[1]!))].sort();
-    expect({ 'day-plan.ts pushes': dayPushes }).toEqual({
-      'day-plan.ts pushes': [...daySource.matchAll(/notices\.push\(\{\s*code:\s*'([\w-]+)'/g)].length,
+    expect({ 'mr-day-plan.ts pushes': dayPushes }).toEqual({
+      'mr-day-plan.ts pushes': [...daySource.matchAll(/notices\.push\(\{\s*code:\s*'([\w-]+)'/g)].length,
     });
     expect(dayCodes).toEqual(['unconfirmed']);
 

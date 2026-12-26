@@ -64,7 +64,7 @@ async function click(el: Element) {
   });
 }
 
-describe('RunHistory', () => {
+describe('MrRunHistory', () => {
   it('renders repeated same-date rows', async () => {
     // Partial sells close the same bucket index twice on one date: the row key
     // must stay unique so React does not warn about duplicate keys.

@@ -23,7 +23,7 @@ async function setup() {
 
 const edit = { side: 'sell', shares: 4, price: '12.3456', fee: '0.25', filledOn: '2026-11-11' }
 
-describe('editPendingFill', () => {
+describe('editMrPendingFill', () => {
   test('stores side, shares, price, fee and date on a waiting row', async () => {
     const { deps, pid, row } = await setup()
     await editMrPendingFill(pid, edit, deps)

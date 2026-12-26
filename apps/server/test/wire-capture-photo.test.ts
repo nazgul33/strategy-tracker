@@ -25,7 +25,7 @@ describe('capture onPhoto — happy path books via the real booking module', () 
     expect(h.sent[0]!.text).toBe('Booked NVDA buy 10 sh @ $180.50 on 2026-11-10 — confirm?');
     expect(h.sent[0]!.extra).toEqual({ reply_markup: buildPendingKeyboard(String(p.id)) });
 
-    // confirm through the real confirmPendingFill: bucket 0, fill row, ledger row
+    // confirm through the real confirmMrPendingFill: bucket 0, fill row, ledger row
     await h.handlers.onConfirm('777', `yes:${p.id}`, true);
     expect(p.status).toBe('confirmed');
     expect(p.bucketIdx).toBe(0);

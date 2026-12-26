@@ -52,7 +52,7 @@ function stubFetch(bars: { tradeDate: string; close: string }[], fills: unknown[
   }) as unknown as typeof fetch;
 }
 
-describe('PriceChart', () => {
+describe('MrPriceChart', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

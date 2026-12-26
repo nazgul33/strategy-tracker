@@ -22,7 +22,7 @@ declare global {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const { st, stubFetch, flush, button, click } = fillsStubKit(act);
 
-describe('FillsPanel', () => {
+describe('MrFillsPanel', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let mutated = 0;
@@ -71,7 +71,7 @@ describe('FillsPanel', () => {
     await click(document.getElementById('fillEdit-3')!);
     await click(document.querySelector('[data-testid="fillDeleteBtn"]')!);
     await click(button('Delete for real'));
-    // FillDialog's own success step holds onSaved, so onMutated waits for OK.
+    // MrFillDialog's own success step holds onSaved, so onMutated waits for OK.
     expect(document.body.textContent ?? '').toContain('-$1.20');
     expect(document.querySelector('[data-testid="recalc-result-modal"]')).not.toBeNull();
     expect(mutated).toBe(0);

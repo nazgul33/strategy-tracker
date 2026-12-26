@@ -28,7 +28,7 @@ afterAll(() => {
 
 const ROW: MrReviewRow = { runId: 7, id: 9, captureId: 3, side: 'buy', shares: 10, price: '420312', fee: 100, filledOn: '2026-11-10', hasImage: false, imageKept: false, edited: false };
 
-describe('PendingReviewDialog dollar boxes', () => {
+describe('MrPendingReviewDialog dollar boxes', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

@@ -73,7 +73,7 @@ function stubFetchWithRecalc(): { recalcFails: boolean; recalcCode: string; delt
 
 const recalcPosts = () => posts.filter((p) => p.url.endsWith('/recalc'));
 
-describe('RunDetailPage history recalc error handling', () => {
+describe('MrRunPage history recalc error handling', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let recalcFlag: { recalcFails: boolean; recalcCode: string };
@@ -134,7 +134,7 @@ describe('RunDetailPage history recalc error handling', () => {
   });
 });
 
-describe('RunDetailPage recalc result popup', () => {
+describe('MrRunPage recalc result popup', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let recalcFlag: { recalcFails: boolean; recalcCode: string; deltaCents: number; fillCount: number };

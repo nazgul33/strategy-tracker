@@ -24,7 +24,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-describe('FillDialog fee box', () => {
+describe('MrFillDialog fee box', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

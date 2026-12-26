@@ -69,7 +69,7 @@ async function save() {
   await flush();
 }
 
-describe('EditRunModal cut-loss', () => {
+describe('MrEditRunModal cut-loss', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

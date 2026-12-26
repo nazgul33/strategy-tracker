@@ -31,7 +31,7 @@ const click = async (testId: string) => {
   await act(async () => (elementByTestId(testId) as HTMLButtonElement).click());
 };
 
-describe('PendingPage upload button', () => {
+describe('MrPendingPage upload button', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

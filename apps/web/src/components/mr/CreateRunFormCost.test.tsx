@@ -67,7 +67,7 @@ async function submitForm() {
   calls = stub.map((c) => ({ url: c.url, body: c.body as Record<string, unknown> }));
 }
 
-describe('CreateRunForm cost field', () => {
+describe('MrCreateRunForm cost field', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

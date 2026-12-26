@@ -57,7 +57,7 @@ const click = async (testId: string) => {
   await act(async () => (elementByTestId(testId) as HTMLButtonElement).click());
 };
 
-describe('RunDetailPage upload button', () => {
+describe('MrRunPage upload button', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let sent: { name: string; runId: string | null; strategy: string | null }[];

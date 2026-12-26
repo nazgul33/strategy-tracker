@@ -17,7 +17,7 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-describe('BucketSelect', () => {
+describe('MrBucketSelect', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

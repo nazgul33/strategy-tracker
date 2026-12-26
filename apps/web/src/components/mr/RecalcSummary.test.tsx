@@ -43,7 +43,7 @@ const click = (el: Element) => {
   });
 };
 
-describe('RecalcSummary', () => {
+describe('MrRecalcSummary', () => {
   it('nonzero delta books the adjustment line with the signed amount', () => {
     act(() => root.render(d(MrRecalcSummary, { result: { deltaCents: 250, fillCount: 4 } })));
     expect(container.textContent).toContain('Rebuilt run state from 4 fills.');
@@ -58,7 +58,7 @@ describe('RecalcSummary', () => {
   });
 });
 
-describe('RecalcResultModal', () => {
+describe('MrRecalcResultModal', () => {
   it('wraps the summary behind the title with a single OK button', () => {
     let closed = 0;
     act(() =>

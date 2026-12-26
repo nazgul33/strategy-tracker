@@ -290,7 +290,7 @@ describe('the decision does not hold up the booking\'s notifications', () => {
   })
 })
 
-describe('confirmPendingFill validation order', () => {
+describe('confirmMrPendingFill validation order', () => {
   test('a malformed override on an already handled row answers not-pending first', async () => {
     const { deps, ids } = await setup(1)
     await rejectMrPendingFill(ids[0]!, deps)

@@ -32,7 +32,7 @@ const RUN: RunDto = {
 };
 const HOLD = { effectiveOn: '2026-12-08', numerator: 1, denominator: 10 };
 
-describe('RunsListPage split hold badge', () => {
+describe('MrRunsPage split hold badge', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

@@ -61,7 +61,7 @@ async function press(label: string) {
   });
 }
 
-describe('FillDialog grouped prices', () => {
+describe('MrFillDialog grouped prices', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

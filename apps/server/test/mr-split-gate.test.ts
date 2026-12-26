@@ -7,7 +7,7 @@ import type { HeldSplit } from '../src/domain/run-split-hold'
 import { SPLIT_HOLD_FROM, type RunSplitAnswerRow } from '../src/domain/run-split-types'
 import { mrSplitGate, splitGateCheck } from '../src/domain/split-gate'
 import { fakeRepos, silentNotifier } from './booking-fakes'
-import { createRun, expectKind } from './rebooking-fixture'
+import { createRun, expectKind } from './mr-rebooking-fixture'
 
 const TODAY: ISODate = '2026-12-10'
 const DAY: ISODate = '2026-12-08'

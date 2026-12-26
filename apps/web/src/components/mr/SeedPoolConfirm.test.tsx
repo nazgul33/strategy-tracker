@@ -55,7 +55,7 @@ async function click(btn: HTMLButtonElement) {
   });
 }
 
-describe('CreateRunForm: the seeded pool confirm', () => {
+describe('MrCreateRunForm: the seeded pool confirm', () => {
   let createRoute: { method: 'POST'; url: string; status: number; json: unknown };
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;

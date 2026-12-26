@@ -1,4 +1,4 @@
-// FillDialog's Escape rules: the form and the delete-confirm step both ignore it,
+// MrFillDialog's Escape rules: the form and the delete-confirm step both ignore it,
 // since their buttons carry the meaning (a stray Escape must not discard typed
 // values or abandon a confirm).
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -86,7 +86,7 @@ function fillDto() {
   };
 }
 
-describe('FillDialog Escape', () => {
+describe('MrFillDialog Escape', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let closed = 0;

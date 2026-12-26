@@ -42,7 +42,7 @@ const { flush, type, openEditModal } = runDetailHelpers({
   onPosts: (mirrored) => (posts = mirrored),
 });
 
-describe('RunDetailPage edit-run modal', () => {
+describe('MrRunPage edit-run modal', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 
@@ -116,7 +116,7 @@ describe('RunDetailPage edit-run modal', () => {
   });
 });
 
-describe('RunDetailPage cut-loss', () => {
+describe('MrRunPage cut-loss', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

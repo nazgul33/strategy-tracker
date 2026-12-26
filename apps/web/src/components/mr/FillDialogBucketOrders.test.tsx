@@ -14,7 +14,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const h = await fillDialogBucketHarness();
 
-describe('FillDialog bucket selector', () => {
+describe('MrFillDialog bucket selector', () => {
   h.hooks();
   const { element, bucketSelect, optionTexts, choose, type, fillAndAdd, postedBody, render } = h;
 

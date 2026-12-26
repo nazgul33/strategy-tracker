@@ -20,7 +20,7 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-describe('CloseRunModal', () => {
+describe('MrCloseRunModal', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
 

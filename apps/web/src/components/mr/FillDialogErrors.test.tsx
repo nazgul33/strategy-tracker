@@ -27,7 +27,7 @@ let putFailure: { status: number; error: string } | null = null;
 let postFailure: { status: number; error: string } | null = null;
 let deleteFailure: { status: number; error: string } | null = null;
 
-describe('FillDialog', () => {
+describe('MrFillDialog', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let saved = 0;
