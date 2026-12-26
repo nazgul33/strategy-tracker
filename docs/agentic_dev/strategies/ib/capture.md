@@ -27,8 +27,8 @@ Nothing from a screenshot is booked by itself: a fill appears in `ib_fills` only
 - shares above 1,000,000,000;
 - a fee with more than 7 digits before the point (a fee of 0 stays allowed).
 
-A screenshot with no valid row is `empty`. Nothing counts the rows left out, and the intake does not throw on these figures.
-- Code: `packages/ingest/src/extract.ts` (`validateFill`, `MAX_ORDERED_SHARES`, `PRICE_RE`, `FEE_RE`, `ZERO_RE`)
+A screenshot with no valid row is `empty`. The rows left out are counted on the vision call's record (`vision_calls.invalid`, from the extraction's `refused`), not in the reply, and the intake does not throw on these figures.
+- Code: `packages/ingest/src/extract.ts` (`validateFill`, `MAX_ORDERED_SHARES`, `PRICE_RE`, `FEE_RE`, `ZERO_RE`), `apps/server/src/wire/capture-route-record.ts` (`readCall`)
 - Tests: `packages/ingest/test/extract.test.ts`
 
 ## The reply to a screenshot
@@ -42,8 +42,8 @@ Telegram words the outcome with `ibCaptureMessage` ([the screenshot reply](teleg
 - Tests: `apps/server/test/ib-capture.test.ts`, `apps/server/test/wire-ib-capture-message.test.ts`, `apps/web/src/uploadlines.ib.test.ts`
 
 ## Waiting rows hold nothing
-No job, no order computation and no cycle step reads `ib_pending_fills`. The run detail, the runs list, the dashboard and `/status` only count them (see [the counts](pending.md#the-counts)). A parked Telegram photo, unlike a waiting row, still holds the next cycle step of every active VR run.
-- Code: `apps/server/src/db/repos-ib-pending.ts` (`countPending`)
+No job, no order computation and no cycle step reads `ib_pending_fills`. The run detail, the runs list, the dashboard and `/status` only count them (see [the counts](pending.md#the-counts)). A write that would end a cycle by also booking earlier assumed days reads the waiting rows' dates: a row on one of those days blocks that end (`rows-waiting`). A parked Telegram photo, unlike a waiting row, still holds the next cycle step of every active VR run.
+- Code: `apps/server/src/db/repos-ib-pending.ts` (`countPending`), `apps/server/src/domain/ib/booking.ts` (`waitingDaysOf`), `apps/server/src/domain/ib/cycle-end.ts` (`settleFirstEnd`)
 
 ## Matching against what the run has
 `matchIbFills` is IB's own, frozen matcher; it shares no code with VR's `matchVrFills`, and a change to VR's rules does not reach it. The fills are matched against the run's booked, waiting and rejected entries by side, date, shares, price and the order price read from the screenshot. An order price counts as known only when it is present and above 0 (a market order shows 0); a typed fill has none. An undated fill is matched on the day the screenshot arrived. In IB every LOC order of a side fills at the same close and every ladder row is one share, so an incoming fill and an entry of the same side, day, shares and price whose order prices are both known and differ is the normal case: it is kept unmarked (there is no mark for it).
