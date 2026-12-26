@@ -2,15 +2,15 @@ import { describe, test, expect } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
 
-// POST /api/runs/:id/pool is a compare-and-set: { amountCents, fromPoolCents } and a pool that is no longer fromPoolCents is 409 pool-changed.
-describe('POST /api/runs/:id/pool, fromPoolCents', () => {
+// POST /api/mr/runs/:id/pool is a compare-and-set: { amountCents, fromPoolCents } and a pool that is no longer fromPoolCents is 409 pool-changed.
+describe('POST /api/mr/runs/:id/pool, fromPoolCents', () => {
   async function setup() {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
     const auth = await loginAs(app)
     const id = await createRun(app, auth, { name: 'r', ticker: 'SPY', costPpm: 0, poolCents: 1_000_000 })
     const call = async (body: unknown) => {
-      const res = await app.request(`/api/runs/${id}/pool`, { method: 'POST', headers: { ...json, ...auth }, body: JSON.stringify(body) })
+      const res = await app.request(`/api/mr/runs/${id}/pool`, { method: 'POST', headers: { ...json, ...auth }, body: JSON.stringify(body) })
       return { status: res.status, body: await res.json() }
     }
     const books = () => JSON.stringify({ pool: f.runs.find((r) => r.id === id)!.poolCents, state: f.states.get(id), ledger: f.ledger, poolEdits: f.poolEdits }, (_k, v) => (typeof v === 'bigint' ? String(v) : v))

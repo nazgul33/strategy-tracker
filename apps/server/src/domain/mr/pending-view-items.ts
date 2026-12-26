@@ -32,7 +32,7 @@ export function isUndatedRow(row: PendingRow, read: PendingEvidence | undefined)
 const missingField = (row: PendingRow): boolean =>
   row.ticker.trim() === '' || (row.side !== 'buy' && row.side !== 'sell') || !(row.shares > 0) || !(row.price > 0n)
 
-/** The row as it stands against what was read: an edit (`PUT /api/pending/:id`) changes the row, never the read. */
+/** The row as it stands against what was read: an edit (`PUT /api/mr/pending/:id`) changes the row, never the read. */
 const editedRow = (row: PendingRow, ev: PendingEvidence | undefined): boolean => {
   const read = readOf(ev)
   return read !== undefined && isEditedRead(read, { side: row.side, shares: row.shares, price: row.price, filledOn: row.filledOn, fee: row.fee, orderPrice: read.orderPrice }, row.fee !== read.fee)

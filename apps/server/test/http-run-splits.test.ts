@@ -140,7 +140,7 @@ describe('POST /api/runs/:id/split-answers', () => {
 })
 
 describe('a rebuild after an answer', () => {
-  test('POST /api/runs/:id/recalc answers 409 split-stale when the history before the day no longer holds the answered shares, and writes nothing', async () => {
+  test('POST /api/mr/runs/:id/recalc answers 409 split-stale when the history before the day no longer holds the answered shares, and writes nothing', async () => {
     const m = await mrWorld()
     await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
     const stored = () => JSON.stringify(m.f.states.get(m.runId), (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
@@ -148,7 +148,7 @@ describe('a rebuild after an answer', () => {
     const ledgerRows = m.f.ledger.length
     // a fill dated before the day that the answer never saw: the replay holds 46 shares where the answer says 45
     await m.f.repos.fillRepo.insert({ runId: m.runId, bucketIdx: 3, side: 'buy', ticker: 'SOXL', shares: 1, price: 1_000_000n, fee: 0, filledOn: '2026-11-05', source: 'manual' })
-    expect(await m.call('POST', `/runs/${m.runId}/recalc`)).toEqual({ status: 409, body: { error: 'split-stale' } })
+    expect(await m.call('POST', `/mr/runs/${m.runId}/recalc`)).toEqual({ status: 409, body: { error: 'split-stale' } })
     expect(stored()).toBe(answered)
     expect(m.f.ledger).toHaveLength(ledgerRows)
   })
@@ -199,7 +199,7 @@ describe('DELETE /api/runs/:id/split-answers/:answerId', () => {
   test('409 split-answer-used after a pool edit or a change of the books since the answer', async () => {
     const m = await mrWorld()
     const { body } = await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
-    await m.call('POST', `/runs/${m.runId}/pool`, { amountCents: 1_005_000, fromPoolCents: 1_000_000 })
+    await m.call('POST', `/mr/runs/${m.runId}/pool`, { amountCents: 1_005_000, fromPoolCents: 1_000_000 })
     expect(await m.call('DELETE', `/runs/${m.runId}/split-answers/${body.answer.id}`)).toEqual({ status: 409, body: { error: 'split-answer-used' } })
     const n = await mrWorld()
     const posted = await n.call('POST', `/runs/${n.runId}/split-answers`, confirm)

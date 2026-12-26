@@ -13,7 +13,7 @@ describe('fill edit + delete endpoints', () => {
       name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 100000,
       seed: { cashCents: 85547, buckets: [{ shares: 100, buyPrice: '10.0000', filledOn: '2026-11-01' }] },
     })
-    const res = await app.request(`/api/runs/${id}/fills/1`, {
+    const res = await app.request(`/api/mr/runs/${id}/fills/1`, {
       method: 'PUT', body: JSON.stringify({ qty: 300, priceCents: 1005, feeCents: 2855 }), headers: { ...json, ...auth },
     })
     expect(res.status).toBe(200)
@@ -35,9 +35,9 @@ describe('fill edit + delete endpoints', () => {
     expect(f.ledger[1].amountCents).toBe(-204355) // -118808 - 85547
     expect(JSON.parse(f.ledger[1].ref!)).toEqual({ fillId: 1, bookedOn: '2026-11-10', reason: 'fill-edit' })
     // read paths see the new numbers
-    const run = await (await app.request(`/api/runs/${id}`, { headers: auth })).json()
+    const run = await (await app.request(`/api/mr/runs/${id}`, { headers: auth })).json()
     expect(run.progressView.cashCents).toBe(-118808)
-    const rows = await (await app.request(`/api/runs/${id}/fills`, { headers: auth })).json()
+    const rows = await (await app.request(`/api/mr/runs/${id}/fills`, { headers: auth })).json()
     expect(rows.length).toBe(1)
     expect(rows[0].price).toBe('100500')
     expect(rows[0].shares).toBe(300)
@@ -53,7 +53,7 @@ describe('fill edit + delete endpoints', () => {
       seed: { cashCents: 85547, buckets: [{ shares: 100, buyPrice: '10.0000', filledOn: '2026-11-01' }] },
     })
     f.fills.push({ ...f.fills[0], id: 2, side: 'sell', source: 'capture', orderType: 'stop', orderPrice: 970000n, orderedShares: 6 })
-    const rows = await (await app.request(`/api/runs/${id}/fills`, { headers: auth })).json()
+    const rows = await (await app.request(`/api/mr/runs/${id}/fills`, { headers: auth })).json()
     expect(rows[0]).toMatchObject({ source: 'seed', orderType: null, orderPrice: null, orderedShares: null })
     expect(rows[1]).toMatchObject({ source: 'capture', orderType: 'stop', orderPrice: '970000', orderedShares: 6 })
   })
@@ -64,7 +64,7 @@ describe('fill edit + delete endpoints', () => {
     const auth = await loginAs(app)
     const id = await createRun(app, auth, { name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 100000 })
     await postFill(app, auth, id, { side: 'buy', shares: 100, price: '10.0000', filledOn: '2026-11-10' })
-    const res = await app.request(`/api/runs/${id}/fills/1`, {
+    const res = await app.request(`/api/mr/runs/${id}/fills/1`, {
       method: 'PUT', body: JSON.stringify({ qty: 100, priceCents: 5, feeCents: 0 }), headers: { ...json, ...auth },
     })
     expect(res.status).toBe(200)
@@ -80,7 +80,7 @@ describe('fill edit + delete endpoints', () => {
     const id = await createRun(app, auth, { name: 'r1', ticker: 'AAPL', costPpm: 1000, poolCents: 200000 })
     await postFill(app, auth, id, { side: 'buy', shares: 100, price: '10.0000', filledOn: '2026-11-10' })
     expect(f.fills[0].fee).toBe(100) // auto-fee on the original booking
-    const res = await app.request(`/api/runs/${id}/fills/1`, {
+    const res = await app.request(`/api/mr/runs/${id}/fills/1`, {
       method: 'PUT', body: JSON.stringify({ qty: 100, priceCents: 1234, feeCents: null }), headers: { ...json, ...auth },
     })
     expect(res.status).toBe(200)
@@ -96,7 +96,7 @@ describe('fill edit + delete endpoints', () => {
     const id = await createRun(app, auth, { name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 100000 })
     await postFill(app, auth, id, { side: 'buy', shares: 2, price: '10.0000', filledOn: '2026-11-10' })
     await postFill(app, auth, id, { side: 'sell', shares: 2, price: '12.0000', filledOn: '2026-11-10' })
-    const res = await app.request(`/api/runs/${id}/fills/2`, {
+    const res = await app.request(`/api/mr/runs/${id}/fills/2`, {
       method: 'PUT', body: JSON.stringify({ qty: 2, priceCents: 1100, feeCents: 0 }), headers: { ...json, ...auth },
     })
     expect(res.status).toBe(200)
@@ -129,12 +129,12 @@ describe('fill edit + delete endpoints', () => {
       { qty: 100, priceCents: 100, feeCents: '0' },
     ]
     for (const body of badBodies) {
-      const res = await app.request(`/api/runs/${id}/fills/1`, { method: 'PUT', body: JSON.stringify(body), headers: { ...json, ...auth } })
+      const res = await app.request(`/api/mr/runs/${id}/fills/1`, { method: 'PUT', body: JSON.stringify(body), headers: { ...json, ...auth } })
       expect(res.status).toBe(400)
       expect(await res.json()).toEqual({ error: 'invalid-body' })
     }
     // body validation runs before the run lookup
-    const ghost = await app.request('/api/runs/999/fills/1', { method: 'PUT', body: JSON.stringify({}), headers: { ...json, ...auth } })
+    const ghost = await app.request('/api/mr/runs/999/fills/1', { method: 'PUT', body: JSON.stringify({}), headers: { ...json, ...auth } })
     expect(ghost.status).toBe(400)
     // nothing changed
     expect(f.fills[0].shares).toBe(1)
@@ -145,7 +145,7 @@ describe('fill edit + delete endpoints', () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
     const auth = await loginAs(app)
-    const res = await app.request('/api/runs/999/fills/1', {
+    const res = await app.request('/api/mr/runs/999/fills/1', {
       method: 'PUT', body: JSON.stringify({ qty: 1, priceCents: 100, feeCents: 0 }), headers: { ...json, ...auth },
     })
     expect(res.status).toBe(404)
@@ -159,7 +159,7 @@ describe('fill edit + delete endpoints', () => {
     const id = await createRun(app, auth, { name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 100000 })
     await postFill(app, auth, id, { side: 'buy', shares: 1, price: '10.0000', filledOn: '2026-11-10' })
     for (const bad of ['42', 'abc']) {
-      const res = await app.request(`/api/runs/${id}/fills/${bad}`, {
+      const res = await app.request(`/api/mr/runs/${id}/fills/${bad}`, {
         method: 'PUT', body: JSON.stringify({ qty: 1, priceCents: 100, feeCents: 0 }), headers: { ...json, ...auth },
       })
       expect(res.status).toBe(422)
@@ -173,23 +173,23 @@ describe('fill edit + delete endpoints', () => {
     const auth = await loginAs(app)
     const id = await createRun(app, auth, { name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 100000 })
     await postFill(app, auth, id, { side: 'buy', shares: 1, price: '10.0000', filledOn: '2026-11-10' })
-    const res = await app.request(`/api/runs/${id}/fills/1`, {
+    const res = await app.request(`/api/mr/runs/${id}/fills/1`, {
       method: 'PUT', body: JSON.stringify({ qty: 100000, priceCents: 100000, feeCents: 0 }), headers: { ...json, ...auth },
     })
     expect(res.status).toBe(200)
     // 100000 - roundDiv(10000000 * 100000, 100) = 100000 - 1e10
     expect(f.states.get(id)!.cashCents).toBe(-9999900000)
     expect(f.ledger[f.ledger.length - 1].amountCents).toBe(-9999999000) // -9999900000 - 99000
-    const run = await (await app.request(`/api/runs/${id}`, { headers: auth })).json()
+    const run = await (await app.request(`/api/mr/runs/${id}`, { headers: auth })).json()
     expect(run.progressView.cashCents).toBe(-9999900000)
   })
 
   test('PUT and DELETE without auth -> 401', async () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
-    const put = await app.request('/api/runs/1/fills/1', { method: 'PUT', body: JSON.stringify({ qty: 1, priceCents: 100, feeCents: 0 }), headers: json })
+    const put = await app.request('/api/mr/runs/1/fills/1', { method: 'PUT', body: JSON.stringify({ qty: 1, priceCents: 100, feeCents: 0 }), headers: json })
     expect(put.status).toBe(401)
-    const del = await app.request('/api/runs/1/fills/1', { method: 'DELETE' })
+    const del = await app.request('/api/mr/runs/1/fills/1', { method: 'DELETE' })
     expect(del.status).toBe(401)
   })
 })
@@ -199,23 +199,23 @@ describe('http fill edit date', () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
     const auth = { Authorization: `Bearer ${(await (await app.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })).json()).token}` }
-    const id = (await (await app.request('/api/runs', { method: 'POST', body: JSON.stringify({ name: 'r', ticker: 'A', costPpm: 100, poolCents: 100000 }), headers: { 'content-type': 'application/json', ...auth } })).json()).id
-    await app.request(`/api/runs/${id}/fills`, { method: 'POST', body: JSON.stringify({ side: 'buy', shares: 10, price: '10.00', filledOn: '2026-11-09' }), headers: { 'content-type': 'application/json', ...auth } })
+    const id = (await (await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify({ name: 'r', ticker: 'A', costPpm: 100, poolCents: 100000 }), headers: { 'content-type': 'application/json', ...auth } })).json()).id
+    await app.request(`/api/mr/runs/${id}/fills`, { method: 'POST', body: JSON.stringify({ side: 'buy', shares: 10, price: '10.00', filledOn: '2026-11-09' }), headers: { 'content-type': 'application/json', ...auth } })
     const fillId = f.fills[0]!.id
 
-    const ok = await app.request(`/api/runs/${id}/fills/${fillId}`, { method: 'PUT', body: JSON.stringify({ qty: 10, priceCents: 1000, feeCents: 500, filledOn: '2026-11-03' }), headers: { 'content-type': 'application/json', ...auth } })
+    const ok = await app.request(`/api/mr/runs/${id}/fills/${fillId}`, { method: 'PUT', body: JSON.stringify({ qty: 10, priceCents: 1000, feeCents: 500, filledOn: '2026-11-03' }), headers: { 'content-type': 'application/json', ...auth } })
     expect(ok.status).toBe(200)
     expect(f.fills[0]!.filledOn).toBe('2026-11-03')
 
     for (const bad of ['11/03', '2026-11-3', 'yesterday', '']) {
-      const res = await app.request(`/api/runs/${id}/fills/${fillId}`, { method: 'PUT', body: JSON.stringify({ qty: 10, priceCents: 1000, feeCents: 500, filledOn: bad }), headers: { 'content-type': 'application/json', ...auth } })
+      const res = await app.request(`/api/mr/runs/${id}/fills/${fillId}`, { method: 'PUT', body: JSON.stringify({ qty: 10, priceCents: 1000, feeCents: 500, filledOn: bad }), headers: { 'content-type': 'application/json', ...auth } })
       expect(res.status).toBe(400)
       expect((await res.json()).error).toBe('invalid-body')
     }
     expect(f.fills[0]!.filledOn).toBe('2026-11-03') // rejected bodies never touched the row
 
     // omitted filledOn keeps the stored date (regression guard for Task 1's optional patch)
-    const keep = await app.request(`/api/runs/${id}/fills/${fillId}`, { method: 'PUT', body: JSON.stringify({ qty: 12, priceCents: 1000, feeCents: 500 }), headers: { 'content-type': 'application/json', ...auth } })
+    const keep = await app.request(`/api/mr/runs/${id}/fills/${fillId}`, { method: 'PUT', body: JSON.stringify({ qty: 12, priceCents: 1000, feeCents: 500 }), headers: { 'content-type': 'application/json', ...auth } })
     expect(keep.status).toBe(200)
     expect(f.fills[0]!.filledOn).toBe('2026-11-03')
   })

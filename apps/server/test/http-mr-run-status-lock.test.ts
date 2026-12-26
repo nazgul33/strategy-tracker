@@ -24,7 +24,7 @@ describe('run status writes take the run lock', () => {
   test('PATCH waits for a writer holding the run lock, then applies', async () => {
     const { app, auth, a, status, hold } = await setup()
     const release = hold(a)
-    const patch = app.request(`/api/runs/${a}`, { method: 'PATCH', body: JSON.stringify({ status: 'closed' }), headers: { ...json, ...auth } })
+    const patch = app.request(`/api/mr/runs/${a}`, { method: 'PATCH', body: JSON.stringify({ status: 'closed' }), headers: { ...json, ...auth } })
     await turn()
     expect(status(a)).toBe('active')
     release()
@@ -35,7 +35,7 @@ describe('run status writes take the run lock', () => {
   test('bulk-status waits for every run it touches', async () => {
     const { app, auth, a, b, status, hold } = await setup()
     const release = hold(b)
-    const bulk = app.request('/api/runs/bulk-status', { method: 'POST', body: JSON.stringify({ ids: [b, a], status: 'closed' }), headers: { ...json, ...auth } })
+    const bulk = app.request('/api/mr/runs/bulk-status', { method: 'POST', body: JSON.stringify({ ids: [b, a], status: 'closed' }), headers: { ...json, ...auth } })
     await turn()
     expect([status(a), status(b)]).toEqual(['active', 'active'])
     release()

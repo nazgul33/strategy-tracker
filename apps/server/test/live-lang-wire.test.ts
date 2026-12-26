@@ -135,7 +135,7 @@ describe('the jobs and the routes read the language on every use', () => {
     const close = async (ticker: string): Promise<void> => {
       const id = await createRun(app, auth, { name: ticker, ticker, costPpm: 0, poolCents: 1_000_000 })
       await f.repos.orderRepo.insertMany([{ runId: id, tradeDate: '2026-11-10', kind: 'sell_loc', bucketIdx: 0, limitPrice: 110000n, shares: 10, status: 'open' }])
-      await app.request(`/api/runs/${id}`, { method: 'PATCH', headers: { ...json, ...auth }, body: JSON.stringify({ status: 'closed' }) })
+      await app.request(`/api/mr/runs/${id}`, { method: 'PATCH', headers: { ...json, ...auth }, body: JSON.stringify({ status: 'closed' }) })
     }
     await close('AAPL')
     lang.set('ko')

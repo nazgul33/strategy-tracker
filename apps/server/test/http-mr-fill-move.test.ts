@@ -3,7 +3,7 @@ import { createApp } from '../src/http/app'
 import { SPLIT_HOLD_FROM } from '../src/domain/run-split-types'
 import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
 
-describe('POST /api/runs/:id/fills/move', () => {
+describe('POST /api/mr/runs/:id/fills/move', () => {
   async function setup() {
     const f = makeFakes()
     const app = createApp({ ...makeDeps(f), today: () => '2026-12-10' })
@@ -12,10 +12,10 @@ describe('POST /api/runs/:id/fills/move', () => {
     const call = (method: string, path: string, body?: unknown) =>
       app.request(`/api${path}`, { method, headers: { ...json, ...auth }, ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }) })
     const buy = async (filledOn: string, bucketIdx?: number) => {
-      const res = await call('POST', `/runs/${runId}/fills`, { side: 'buy', shares: 10, price: '10.0000', fee: '0.00', filledOn, ...(bucketIdx === undefined ? {} : { bucketIdx }) })
+      const res = await call('POST', `/mr/runs/${runId}/fills`, { side: 'buy', shares: 10, price: '10.0000', fee: '0.00', filledOn, ...(bucketIdx === undefined ? {} : { bucketIdx }) })
       expect(res.status).toBe(200)
     }
-    const move = (body: unknown, id: number | string = runId) => call('POST', `/runs/${id}/fills/move`, body)
+    const move = (body: unknown, id: number | string = runId) => call('POST', `/mr/runs/${id}/fills/move`, body)
     return { f, call, runId, buy, move }
   }
 

@@ -20,15 +20,15 @@ async function setup() {
     { runId: id, tradeDate: D, kind: 'stop_sell', bucketIdx: 1, limitPrice: 854000n, shares: 10, status: 'open' },
   ])
   const postFill = (body: Record<string, unknown>) =>
-    app.request(`/api/runs/${id}/fills`, { method: 'POST', body: JSON.stringify(body), headers: { ...json, ...auth } })
+    app.request(`/api/mr/runs/${id}/fills`, { method: 'POST', body: JSON.stringify(body), headers: { ...json, ...auth } })
   const addPending = (extra: Record<string, unknown> = {}) =>
     f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: 965000n, fee: null, filledOn: D, status: 'pending', ...extra })
   const confirm = (pid: number, body: unknown) =>
-    app.request(`/api/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify(body), headers: { ...json, ...auth } })
+    app.request(`/api/mr/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify(body), headers: { ...json, ...auth } })
   return { f, app, auth, id, postFill, addPending, confirm }
 }
 
-describe('bucket override on POST /runs/:id/fills', () => {
+describe('bucket override on POST /mr/runs/:id/fills', () => {
   test('with bucketIdx books the sell to that bucket', async () => {
     const { f, id, postFill } = await setup()
     const res = await postFill({ side: 'sell', shares: 10, price: '96.50', filledOn: D, bucketIdx: 1 })
@@ -73,7 +73,7 @@ describe('bucket override on POST /runs/:id/fills', () => {
   })
 })
 
-describe('bucket override on POST /pending/:id/confirm', () => {
+describe('bucket override on POST /mr/pending/:id/confirm', () => {
   test('overrides.bucketIdx books the sell there', async () => {
     const { f, id, addPending, confirm } = await setup()
     const pid = await addPending()
@@ -108,7 +108,7 @@ describe('bucket override on POST /pending/:id/confirm', () => {
 // The buy price, buy date and order data have their own tests (http-mr-pending-bucket-choices.test.ts).
 const indexAndShares = (buckets: Array<{ index: number; shares: number }>) => buckets.map(({ index, shares }) => ({ index, shares }))
 
-describe('GET /api/pending heldBuckets', () => {
+describe('GET /api/mr/pending heldBuckets', () => {
   test("lists each row's own run's held buckets", async () => {
     const { f, app, auth, addPending } = await setup()
     const runB = await createRun(app, auth, {
@@ -117,7 +117,7 @@ describe('GET /api/pending heldBuckets', () => {
     })
     await addPending()
     await f.repos.pendingRepo.insert({ runId: runB, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 5, price: 965000n, fee: null, filledOn: D, status: 'pending' })
-    const rows = await (await app.request('/api/pending', { headers: auth })).json()
+    const rows = await (await app.request('/api/mr/pending', { headers: auth })).json()
     expect(rows.map((r: any) => indexAndShares(r.heldBuckets))).toEqual([
       [{ index: 0, shares: 10 }, { index: 1, shares: 10 }],
       [{ index: 0, shares: 5 }],
@@ -128,29 +128,29 @@ describe('GET /api/pending heldBuckets', () => {
     const { f, app, auth, id, addPending } = await setup()
     f.states.get(id)!.buckets[1]!.state = 'force_sell'
     await addPending()
-    const rows = await (await app.request('/api/pending', { headers: auth })).json()
+    const rows = await (await app.request('/api/mr/pending', { headers: auth })).json()
     expect(indexAndShares(rows[0].heldBuckets)).toEqual([{ index: 0, shares: 10 }, { index: 1, shares: 10 }])
   })
 
   test('mergeableBuckets leaves out a force_sell bucket and a partly sold bucket', async () => {
     const { f, app, auth, id, addPending } = await setup()
     await addPending({ side: 'buy' })
-    let rows = await (await app.request('/api/pending', { headers: auth })).json()
+    let rows = await (await app.request('/api/mr/pending', { headers: auth })).json()
     expect(indexAndShares(rows[0].mergeableBuckets)).toEqual([{ index: 0, shares: 10 }, { index: 1, shares: 10 }])
     f.states.get(id)!.buckets[1]!.state = 'force_sell'
-    rows = await (await app.request('/api/pending', { headers: auth })).json()
+    rows = await (await app.request('/api/mr/pending', { headers: auth })).json()
     expect(indexAndShares(rows[0].heldBuckets)).toEqual([{ index: 0, shares: 10 }, { index: 1, shares: 10 }])
     expect(indexAndShares(rows[0].mergeableBuckets)).toEqual([{ index: 0, shares: 10 }])
     const b0 = f.states.get(id)!.buckets[0]!
     f.states.get(id)!.closed.push({ index: 0, openedOn: b0.filledOn, closedOn: D } as any)
-    rows = await (await app.request('/api/pending', { headers: auth })).json()
+    rows = await (await app.request('/api/mr/pending', { headers: auth })).json()
     expect(rows[0].mergeableBuckets).toEqual([])
   })
 
   test('gives a row whose run is gone no buckets', async () => {
     const { f, app, auth } = await setup()
     await f.repos.pendingRepo.insert({ runId: 999, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 5, price: 965000n, fee: null, filledOn: D, status: 'pending' })
-    const res = await app.request('/api/pending', { headers: auth })
+    const res = await app.request('/api/mr/pending', { headers: auth })
     expect(res.status).toBe(200)
     const rows = await res.json()
     expect(rows).toHaveLength(1)

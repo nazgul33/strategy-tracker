@@ -53,7 +53,7 @@ export function mrPendingRouter(deps: HttpDeps): Hono {
         ...p,
         hasImage: p.captureId != null && withImage.has(p.captureId),
         detected: detectedDto(read),
-        // The row as it stands against what was read: an edit (`PUT /pending/:id`) changes the row, never the read.
+        // The row as it stands against what was read: an edit (`PUT /api/mr/pending/:id`) changes the row, never the read.
         edited: read !== undefined && isEditedRead(read, { side: p.side, shares: p.shares, price: p.price, filledOn: p.filledOn, fee: p.fee, orderPrice: read.orderPrice }, p.fee !== read.fee),
         costPpm,
         // a closed run's rows can be rejected, not confirmed

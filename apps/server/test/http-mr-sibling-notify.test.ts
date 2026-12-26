@@ -24,7 +24,7 @@ async function setup(chatIds?: string[]) {
 }
 
 const postSell = (app: ReturnType<typeof createApp>, auth: Record<string, string>, id: number, shares: number, price: string) =>
-  app.request(`/api/runs/${id}/fills`, { method: 'POST', body: JSON.stringify({ side: 'sell', shares, price, filledOn: D }), headers: { ...json, ...auth } })
+  app.request(`/api/mr/runs/${id}/fills`, { method: 'POST', body: JSON.stringify({ side: 'sell', shares, price, filledOn: D }), headers: { ...json, ...auth } })
 
 describe('sibling-cancel notification over HTTP', () => {
   test('a manual stop fill that empties the bucket tells every allowed chat to pull the other leg', async () => {
@@ -95,7 +95,7 @@ describe('sibling-cancel notification over HTTP', () => {
     ])
     const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: 965000n, fee: null, filledOn: D, status: 'pending' })
     await seedRead(f.records.captureReadRepo, 'mr', pid, { side: 'sell', orderType: '매도/STOP(시장가)' })
-    const res = await app.request(`/api/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({}), headers: { ...json, ...auth } })
+    const res = await app.request(`/api/mr/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({}), headers: { ...json, ...auth } })
     expect(res.status).toBe(200)
     const attributed = `ℹ️ Run #${id} AAPL: sell 10 sh @ $96.50 was booked to bucket 1 stop ($97.00, $0.50 away). Also possible: bucket 2 stop ($99.00, $2.50 away). ${WHY_PRICE}`
     const cancel = `⚠️ Run #${id} AAPL: cancel bucket 1 target ($103.00) at your broker — the other leg already filled, so this order is no longer needed.`
@@ -108,7 +108,7 @@ describe('sibling-cancel notification over HTTP', () => {
   test('confirming a pending sell over HTTP notifies as well', async () => {
     const { f, app, auth, id } = await setup()
     const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: 965000n, fee: null, filledOn: D, status: 'pending' })
-    const res = await app.request(`/api/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({}), headers: { ...json, ...auth } })
+    const res = await app.request(`/api/mr/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({}), headers: { ...json, ...auth } })
     expect(res.status).toBe(200)
     expect(f.sent).toHaveLength(1)
     expect(f.sent[0]).toMatchObject({ chatId: '42' })
@@ -122,7 +122,7 @@ describe('sibling-cancel notification over HTTP', () => {
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
       const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: 965000n, fee: null, filledOn: D, status: 'pending' })
-      const res = await app.request(`/api/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({}), headers: { ...json, ...auth } })
+      const res = await app.request(`/api/mr/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({}), headers: { ...json, ...auth } })
       expect(res.status).toBe(200)
       expect(f.pending.find((p) => p.id === pid)!.status).toBe('confirmed')
       expect(f.fills.filter((x) => x.side === 'sell')).toHaveLength(1)

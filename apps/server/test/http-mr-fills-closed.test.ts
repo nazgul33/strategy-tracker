@@ -11,7 +11,7 @@ describe('fill edits on a closed run', () => {
     const id = await createRun(app, auth, { name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 1_000_000 })
     await postFill(app, auth, id, { side: 'buy', shares: 10, price: '10.0000', filledOn: '2026-11-10' })
     const call = (method: string, path: string, body?: unknown) =>
-      app.request(`/api/runs/${id}${path}`, { method, headers: { ...json, ...auth }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+      app.request(`/api/mr/runs/${id}${path}`, { method, headers: { ...json, ...auth }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
     const snapshot = () => JSON.stringify({ fills: f.fills, state: f.states.get(id), ledger: f.ledger, orders: f.orders }, (_k, v) => (typeof v === 'bigint' ? String(v) : v))
     return { f, id, call, snapshot, close: () => { f.runs.find((r: any) => r.id === id)!.status = 'closed' } }
   }

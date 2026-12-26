@@ -8,15 +8,15 @@ async function setup() {
   const auth = await loginAs(app)
   const runId = await createRun(app, auth, { name: 'r', ticker: 'AAPL', costPpm: 100, poolCents: 1_000_000 })
   const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: '2026-11-10', status: 'pending' })
-  const put = (id: number | string, body?: unknown) => app.request(`/api/pending/${id}`, { method: 'PUT', body: body === undefined ? undefined : JSON.stringify(body), headers: { ...json, ...auth } })
+  const put = (id: number | string, body?: unknown) => app.request(`/api/mr/pending/${id}`, { method: 'PUT', body: body === undefined ? undefined : JSON.stringify(body), headers: { ...json, ...auth } })
   const stored = () => f.repos.pendingRepo.get(pid)
   return { f, app, auth, runId, pid, put, stored }
 }
 
 const edit = { side: 'sell', shares: 2, price: '12.50', fee: '0.10', filledOn: '2026-11-09' }
 
-describe('PUT /api/pending/:id', () => {
-  test('PUT /api/pending/:id answers 204 and stores the edit', async () => {
+describe('PUT /api/mr/pending/:id', () => {
+  test('PUT /api/mr/pending/:id answers 204 and stores the edit', async () => {
     const { pid, put, stored } = await setup()
     const res = await put(pid, edit)
     expect(res.status).toBe(204)
@@ -30,7 +30,7 @@ describe('PUT /api/pending/:id', () => {
       visionCallId: 1, captureId: null, position: pid, side: 'buy', ticker: 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: '2026-11-10', orderType: null, orderPrice: null, orderPriceRead: false,
       orderedShares: null, orderTime: null, disposition: 'row', pendingStrategy: 'mr', pendingId: pid, correctionId: null, cites: null, setAsideUntil: null,
     }])
-    const list = async () => (await (await app.request('/api/pending', { headers: auth })).json())[0]
+    const list = async () => (await (await app.request('/api/mr/pending', { headers: auth })).json())[0]
     expect(await list()).toMatchObject({ edited: false, shares: 3 })
     await put(pid, edit)
     expect(await list()).toMatchObject({ edited: true, shares: 2, side: 'sell', detected: { shares: 3, side: 'buy' } })
@@ -53,7 +53,7 @@ describe('PUT /api/pending/:id', () => {
     expect(await closed.json()).toEqual({ error: 'run-closed' })
     expect(await stored()).toMatchObject({ side: 'buy', shares: 3 })
     f.runs.find((r: any) => r.id === runId)!.status = 'active'
-    expect((await app.request(`/api/pending/${pid}/reject`, { method: 'POST', headers: auth })).status).toBe(200)
+    expect((await app.request(`/api/mr/pending/${pid}/reject`, { method: 'POST', headers: auth })).status).toBe(200)
     const gone = await put(pid, edit)
     expect(gone.status).toBe(409)
     expect(await gone.json()).toEqual({ error: 'not-pending' })
@@ -78,6 +78,6 @@ describe('PUT /api/pending/:id', () => {
 
   test('needs the session', async () => {
     const { app, pid } = await setup()
-    expect((await app.request(`/api/pending/${pid}`, { method: 'PUT', body: JSON.stringify(edit), headers: json })).status).toBe(401)
+    expect((await app.request(`/api/mr/pending/${pid}`, { method: 'PUT', body: JSON.stringify(edit), headers: json })).status).toBe(401)
   })
 })

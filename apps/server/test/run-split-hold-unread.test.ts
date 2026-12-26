@@ -49,7 +49,7 @@ describe('a listed split whose ratio cannot be read holds the run', () => {
     const res = await m.call('GET', `/runs/${m.runId}/split`)
     expect(res.status).toBe(200)
     expect(res.body).toEqual({ hold: { effectiveOn: DAY, ...NO_RATIO, recorded: false, source: 'calendar' }, prefill: PREFILL_UNREAD, answers: [] })
-    expect((await m.call('GET', '/runs')).body[0].splitHold).toEqual({ effectiveOn: DAY, ...NO_RATIO })
+    expect((await m.call('GET', '/mr/runs')).body[0].splitHold).toEqual({ effectiveOn: DAY, ...NO_RATIO })
   })
 
   test('a VR run whose splitHoldFrom covers it is held', async () => {

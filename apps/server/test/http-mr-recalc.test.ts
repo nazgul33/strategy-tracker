@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { makeFakes, makeDeps, loginAs, createRun, postFill } from './http-fakes'
 
-describe('POST /runs/:id/recalc endpoint', () => {
+describe('POST /mr/runs/:id/recalc endpoint', () => {
   const adjustRows = (f: ReturnType<typeof makeFakes>) => f.ledger.filter((l: any) => l.kind === 'adjust')
   // buy 300 @ 10.00 then partial sell 120 @ 11.00 -> one closed tranche, 180 held
   const seedPartialSell = async (app: ReturnType<typeof createApp>, auth: Record<string, string>, id: number) => {
@@ -18,7 +18,7 @@ describe('POST /runs/:id/recalc endpoint', () => {
     await seedPartialSell(app, auth, id)
     const cash = f.states.get(id)!.cashCents
 
-    const res = await app.request(`/api/runs/${id}/recalc`, { method: 'POST', headers: auth })
+    const res = await app.request(`/api/mr/runs/${id}/recalc`, { method: 'POST', headers: auth })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true, deltaCents: 0, fillCount: 2 })
     const st = f.states.get(id)!
@@ -40,7 +40,7 @@ describe('POST /runs/:id/recalc endpoint', () => {
     stale.closed = []
     stale.buckets[0].shares = 300
 
-    const res = await app.request(`/api/runs/${id}/recalc`, { method: 'POST', headers: auth })
+    const res = await app.request(`/api/mr/runs/${id}/recalc`, { method: 'POST', headers: auth })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true, deltaCents: 0, fillCount: 2 })
     const st = f.states.get(id)!
@@ -60,7 +60,7 @@ describe('POST /runs/:id/recalc endpoint', () => {
     // corrupt out-of-band: stored cash overshoots the cash derived from history
     f.states.get(id)!.cashCents = trueCash + 777
 
-    const res = await app.request(`/api/runs/${id}/recalc`, { method: 'POST', headers: auth })
+    const res = await app.request(`/api/mr/runs/${id}/recalc`, { method: 'POST', headers: auth })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true, deltaCents: -777, fillCount: 2 })
     expect(f.states.get(id)!.cashCents).toBe(trueCash)
@@ -74,7 +74,7 @@ describe('POST /runs/:id/recalc endpoint', () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
     const auth = await loginAs(app)
-    const res = await app.request('/api/runs/999/recalc', { method: 'POST', headers: auth })
+    const res = await app.request('/api/mr/runs/999/recalc', { method: 'POST', headers: auth })
     expect(res.status).toBe(404)
     expect(await res.json()).toEqual({ error: 'no-run' })
   })
@@ -89,7 +89,7 @@ describe('POST /runs/:id/recalc endpoint', () => {
     f.fills[1].shares = 900
     const cash = f.states.get(id)!.cashCents
 
-    const res = await app.request(`/api/runs/${id}/recalc`, { method: 'POST', headers: auth })
+    const res = await app.request(`/api/mr/runs/${id}/recalc`, { method: 'POST', headers: auth })
     expect(res.status).toBe(422)
     expect(await res.json()).toEqual({ error: 'too-many-shares' })
     expect(f.states.get(id)!.cashCents).toBe(cash)

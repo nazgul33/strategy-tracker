@@ -3,13 +3,13 @@ import { seededPoolCents } from '@st/core'
 import { createApp } from '../src/http/app'
 import { makeFakes, makeDeps, json, loginAs } from './http-fakes'
 
-describe('POST /api/runs with a seed: the pool is cash + holdings at cost', () => {
+describe('POST /api/mr/runs with a seed: the pool is cash + holdings at cost', () => {
   const setup = async () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
     const auth = await loginAs(app)
     const create = (body: Record<string, unknown>) =>
-      app.request('/api/runs', { method: 'POST', body: JSON.stringify(body), headers: { ...json, ...auth } })
+      app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify(body), headers: { ...json, ...auth } })
     return { f, app, auth, create }
   }
   const adjustRows = (f: ReturnType<typeof makeFakes>) => f.ledger.filter((l: any) => l.kind === 'adjust')
@@ -21,7 +21,7 @@ describe('POST /api/runs with a seed: the pool is cash + holdings at cost', () =
     expect(res.status).toBe(201)
     const body = await res.json()
     expect(body).toEqual({ id: expect.any(Number), poolCents: 55000 })
-    const run = await (await app.request(`/api/runs/${body.id}`, { headers: auth })).json()
+    const run = await (await app.request(`/api/mr/runs/${body.id}`, { headers: auth })).json()
     expect(run.poolCents).toBe(55000)
     expect(f.states.get(body.id)!.cashCents).toBe(50000)
   })
@@ -45,7 +45,7 @@ describe('POST /api/runs with a seed: the pool is cash + holdings at cost', () =
     const { f, app, auth, create } = await setup()
     const { id } = await (await create({ name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 1000, seed })).json()
     const ledgerBefore = f.ledger.length
-    const res = await app.request(`/api/runs/${id}/recalc`, { method: 'POST', headers: auth })
+    const res = await app.request(`/api/mr/runs/${id}/recalc`, { method: 'POST', headers: auth })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true, deltaCents: 0, fillCount: 1 })
     expect(f.ledger.length).toBe(ledgerBefore)
@@ -56,7 +56,7 @@ describe('POST /api/runs with a seed: the pool is cash + holdings at cost', () =
     const { f, app, auth, create } = await setup()
     const { id } = await (await create({ name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 1000, seed })).json()
     // 5 sh @ 10.00 -> 4 sh @ 10.00 gives back exactly one share's cost
-    const res = await app.request(`/api/runs/${id}/fills/1`, {
+    const res = await app.request(`/api/mr/runs/${id}/fills/1`, {
       method: 'PUT', body: JSON.stringify({ qty: 4, priceCents: 1000, feeCents: 0 }), headers: { ...json, ...auth },
     })
     expect(res.status).toBe(200)
@@ -88,7 +88,7 @@ describe('POST /api/runs with a seed: the pool is cash + holdings at cost', () =
       expect(await res.json()).toEqual({ error: 'invalid seed' })
     }
     expect(f.runs).toHaveLength(0)
-    expect(await (await app.request('/api/runs', { headers: auth })).json()).toEqual([])
+    expect(await (await app.request('/api/mr/runs', { headers: auth })).json()).toEqual([])
     const one = await create({ name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 1000, seed: { cashCents: 1, buckets: [] } })
     expect(one.status).toBe(201)
   })

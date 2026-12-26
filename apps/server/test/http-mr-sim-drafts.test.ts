@@ -38,7 +38,7 @@ describe('http sim drafts', () => {
     const app = createApp(deps)
     const auth = await loginAs(app)
     const call = (method: string, path: string, body?: unknown) =>
-      app.request(`/api/sim${path}`, { method, headers: { ...json, ...auth }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+      app.request(`/api/mr/sim${path}`, { method, headers: { ...json, ...auth }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
     const create = async (over: Record<string, unknown> = {}) => {
       const res = await call('POST', '', { ...base, ...over })
       expect(res.status).toBe(200)
@@ -49,7 +49,7 @@ describe('http sim drafts', () => {
     return { f, upstream, call, create, detail, edit }
   }
 
-  test('POST /api/sim creates a draft', async () => {
+  test('POST /api/mr/sim creates a draft', async () => {
     const { call, create } = await setup()
     const { id } = await create()
     const rows = await (await call('GET', '')).json()
@@ -70,7 +70,7 @@ describe('http sim drafts', () => {
     expect(f.simRuns).toHaveLength(1)
   })
 
-  test('PUT /api/sim/:id recomputes in place, same id, new config', async () => {
+  test('PUT /api/mr/sim/:id recomputes in place, same id, new config', async () => {
     const { f, call, create, detail, edit } = await setup()
     const { id, dayCount } = await create()
     expect(dayCount).toBe(4)
@@ -192,7 +192,7 @@ describe('http sim drafts', () => {
     expect(f.simDays.filter((x) => x.simRunId === id)).toHaveLength(4)
   })
 
-  test('POST /api/sim/:id/save finalizes once', async () => {
+  test('POST /api/mr/sim/:id/save finalizes once', async () => {
     const { call, create, detail } = await setup()
     const { id } = await create()
     const first = await call('POST', `/${id}/save`)
@@ -273,7 +273,7 @@ describe('http sim drafts', () => {
     expect((await res.json()).error).toBe('not-found')
   })
 
-  test('GET /api/sim marks drafts and saved runs, newest first', async () => {
+  test('GET /api/mr/sim marks drafts and saved runs, newest first', async () => {
     const { call, create } = await setup()
     const a = await create()
     const b = await create()

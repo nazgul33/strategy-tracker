@@ -41,7 +41,7 @@ describe('http trigger', () => {
     const lr = await app.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })
     const token = (await lr.json()).token
     const auth = { Authorization: `Bearer ${token}` }
-    const cr = await app.request('/api/runs', { method: 'POST', body: JSON.stringify({ name: 'r', ticker: 'A', costPpm: 0, poolCents: 100 }), headers: { 'content-type': 'application/json', ...auth } })
+    const cr = await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify({ name: 'r', ticker: 'A', costPpm: 0, poolCents: 100 }), headers: { 'content-type': 'application/json', ...auth } })
     const { id: runId } = await cr.json()
     return { f, app, auth, runId }
   }
@@ -50,7 +50,7 @@ describe('http trigger', () => {
     const { f, app, auth, runId } = await setup()
     await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-10', kind: 'sell_loc', bucketIdx: 2, limitPrice: 3500000n, shares: 1, status: 'open' }])
     const id = f.orders[f.orders.length - 1].id
-    const res = await app.request(`/api/runs/${runId}/orders/${id}/cancel`, {
+    const res = await app.request(`/api/mr/runs/${runId}/orders/${id}/cancel`, {
       method: 'POST', headers: auth, body: JSON.stringify({ reason: 'stale-price' }),
     })
     expect(res.status).toBe(200)
@@ -68,7 +68,7 @@ describe('http trigger', () => {
     for (const reason of CANCEL_REASONS) {
       await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-10', kind: 'sell_loc', bucketIdx: 2, limitPrice: 3500000n, shares: 1, status: 'open' }])
       const id = f.orders[f.orders.length - 1].id
-      const res = await app.request(`/api/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason }) })
+      const res = await app.request(`/api/mr/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason }) })
       expect(res.status).toBe(200)
       expect(f.notifications.filter((n) => n.runId === runId).at(-1)?.text).toBe(`🚫 Cancelled: sell_loc bucket 3 — ${words[reason]} (350.00)`)
     }
@@ -77,18 +77,18 @@ describe('http trigger', () => {
     const { f, app, auth, runId } = await setup()
     await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-10', kind: 'buy_loc', bucketIdx: 0, limitPrice: 1000000n, shares: 1, status: 'open' }])
     const id = f.orders[f.orders.length - 1].id
-    const bad = await app.request(`/api/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'nope' }) })
+    const bad = await app.request(`/api/mr/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'nope' }) })
     expect(bad.status).toBe(400)
     expect(await bad.json()).toEqual({ error: 'invalid-reason' })
     expect(f.orders[0].status).toBe('open')
     expect(f.notifications).toHaveLength(0)
     expect(f.sent).toHaveLength(0)
-    const missing = await app.request(`/api/runs/${runId}/orders/9999/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'other' }) })
+    const missing = await app.request(`/api/mr/runs/${runId}/orders/9999/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'other' }) })
     expect(missing.status).toBe(404)
     expect(await missing.json()).toEqual({ error: 'order-not-found' })
     await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-10', kind: 'buy_loc', bucketIdx: 1, limitPrice: 1000000n, shares: 1, status: 'filled' }])
     const filledId = f.orders[f.orders.length - 1].id
-    const notOpen = await app.request(`/api/runs/${runId}/orders/${filledId}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'other' }) })
+    const notOpen = await app.request(`/api/mr/runs/${runId}/orders/${filledId}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'other' }) })
     expect(notOpen.status).toBe(409)
     expect(await notOpen.json()).toEqual({ error: 'order-not-open' })
     expect(f.orders[1].status).toBe('filled')
@@ -103,11 +103,11 @@ describe('http trigger', () => {
     const lr = await app.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })
     const token = (await lr.json()).token
     const auth = { Authorization: `Bearer ${token}` }
-    const cr = await app.request('/api/runs', { method: 'POST', body: JSON.stringify({ name: 'r', ticker: 'A', costPpm: 0, poolCents: 100 }), headers: { 'content-type': 'application/json', ...auth } })
+    const cr = await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify({ name: 'r', ticker: 'A', costPpm: 0, poolCents: 100 }), headers: { 'content-type': 'application/json', ...auth } })
     const { id: runId } = await cr.json()
     await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-10', kind: 'sell_loc', bucketIdx: 0, limitPrice: 2000000n, shares: 1, status: 'open' }])
     const id = f.orders[f.orders.length - 1].id
-    const res = await app.request(`/api/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'strategy-change' }) })
+    const res = await app.request(`/api/mr/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'strategy-change' }) })
     expect(res.status).toBe(200)
     expect(f.orders[0].status).toBe('cancelled')
     expect(f.notifications.filter((n) => n.runId === runId).map((n) => n.chatId)).toEqual(['web'])
@@ -120,7 +120,7 @@ describe('http trigger', () => {
     const id = f.orders[f.orders.length - 1].id
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const res = await app.request(`/api/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'other' }) })
+      const res = await app.request(`/api/mr/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'other' }) })
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual({ ok: true })
       expect(f.orders.find((o) => o.id === id)!.status).toBe('cancelled')
@@ -137,7 +137,7 @@ describe('http trigger', () => {
     const id = f.orders[f.orders.length - 1].id
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const res = await app.request(`/api/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'other' }) })
+      const res = await app.request(`/api/mr/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'other' }) })
       expect(res.status).toBe(200)
       expect(await res.json()).toEqual({ ok: true })
       expect(f.sent).toHaveLength(1)
@@ -156,7 +156,7 @@ describe('http trigger', () => {
     const id = f.orders[f.orders.length - 1].id
     const orig = f.repos.orderRepo.setStatus
     f.repos.orderRepo.setStatus = async () => { throw new Error('db-exploded') }
-    const res = await app.request(`/api/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'other' }) })
+    const res = await app.request(`/api/mr/runs/${runId}/orders/${id}/cancel`, { method: 'POST', headers: auth, body: JSON.stringify({ reason: 'other' }) })
     f.repos.orderRepo.setStatus = orig
     expect(res.status).toBe(422)
     expect(await res.json()).toEqual({ error: 'db-exploded' })

@@ -30,7 +30,7 @@ describe('closing an MR run cancels its open orders', () => {
 
   test('PATCH closed cancels all open orders of the run on every date, with strategy-change, and leaves the rest', async () => {
     const s = await setup()
-    const res = await s.call('PATCH', `/runs/${s.a}`, { status: 'closed' })
+    const res = await s.call('PATCH', `/mr/runs/${s.a}`, { status: 'closed' })
     expect([res.status, await res.json()]).toEqual([200, { ok: true, cancelledOrders: 3 }])
     expect(s.ordersOf(s.a)).toEqual([
       [0, 'cancelled', 'strategy-change'], [1, 'cancelled', 'strategy-change'], [2, 'cancelled', 'strategy-change'],
@@ -41,12 +41,12 @@ describe('closing an MR run cancels its open orders', () => {
 
   test('one summary notice, not one per order, and none when nothing was open', async () => {
     const s = await setup()
-    await s.call('PATCH', `/runs/${s.a}`, { status: 'closed' })
+    await s.call('PATCH', `/mr/runs/${s.a}`, { status: 'closed' })
     expect(s.f.notifications).toHaveLength(1)
     expect(s.f.sent).toHaveLength(1)
     expect(s.f.sent[0]!.text).toBe(`🚫 Run #${s.a} AAPL closed. Open orders cancelled here: 3. Cancel any still live at your broker.`)
     const empty = await createRun(s.app, s.auth, { name: 'e', ticker: 'IBM', costPpm: 0, poolCents: 1000 })
-    const res = await s.call('PATCH', `/runs/${empty}`, { status: 'closed' })
+    const res = await s.call('PATCH', `/mr/runs/${empty}`, { status: 'closed' })
     expect(await res.json()).toEqual({ ok: true, cancelledOrders: 0 })
     expect(s.f.sent).toHaveLength(1)
   })
@@ -56,7 +56,7 @@ describe('closing an MR run cancels its open orders', () => {
     const c = await createRun(s.app, s.auth, { name: 'c', ticker: 'IBM', costPpm: 0, poolCents: 1000 })
     await s.f.repos.orderRepo.insertMany([{ runId: c, tradeDate: '2026-11-10', kind: 'buy_loc', bucketIdx: 0, limitPrice: 1n, shares: 1, status: 'open' }])
     s.setStatus(c, 'closed')
-    const res = await s.call('POST', '/runs/bulk-status', { ids: [s.a, s.b, c], status: 'closed' })
+    const res = await s.call('POST', '/mr/runs/bulk-status', { ids: [s.a, s.b, c], status: 'closed' })
     expect([res.status, await res.json()]).toEqual([200, { updated: 2, cancelledOrders: 4 }])
     expect(s.ordersOf(s.b)).toEqual([[0, 'cancelled', 'strategy-change']])
     expect(s.ordersOf(c)).toEqual([[0, 'open', null]])
@@ -68,7 +68,7 @@ describe('closing an MR run cancels its open orders', () => {
     const mr = await createRun(v.app, v.auth, { name: 'm', ticker: 'AAPL', costPpm: 0, poolCents: 1000 })
     await v.f.repos.orderRepo.insertMany([{ runId: mr, tradeDate: '2026-11-10', kind: 'buy_loc', bucketIdx: 0, limitPrice: 1n, shares: 1, status: 'open' }])
     const vr = await newVrRun(v)
-    const res = await v.req('POST', '/api/runs/bulk-status', { ids: [vr, mr], status: 'closed' })
+    const res = await v.req('POST', '/api/mr/runs/bulk-status', { ids: [vr, mr], status: 'closed' })
     expect(res).toEqual({ status: 200, body: { updated: 1, cancelledOrders: 1 } })
     expect(v.f.orders.map((o) => o.status)).toEqual(['cancelled'])
     expect(v.f.vr.runs[0]!.status).toBe('active')
@@ -78,9 +78,9 @@ describe('closing an MR run cancels its open orders', () => {
   test('a pause, in either route, cancels nothing and adds no count', async () => {
     const s = await setup()
     const before = JSON.stringify(s.f.orders, (_k, v) => (typeof v === 'bigint' ? String(v) : v))
-    const one = await s.call('PATCH', `/runs/${s.a}`, { status: 'paused' })
+    const one = await s.call('PATCH', `/mr/runs/${s.a}`, { status: 'paused' })
     expect([one.status, await one.json()]).toEqual([200, { ok: true }])
-    const many = await s.call('POST', '/runs/bulk-status', { ids: [s.b], status: 'paused' })
+    const many = await s.call('POST', '/mr/runs/bulk-status', { ids: [s.b], status: 'paused' })
     expect(await many.json()).toEqual({ updated: 1 })
     expect(JSON.stringify(s.f.orders, (_k, v) => (typeof v === 'bigint' ? String(v) : v))).toBe(before)
     expect(s.f.sent).toHaveLength(0)
@@ -89,16 +89,16 @@ describe('closing an MR run cancels its open orders', () => {
   test('a paused run closes and cancels like an active one', async () => {
     const s = await setup()
     s.setStatus(s.b, 'paused')
-    await s.call('PATCH', `/runs/${s.b}`, { status: 'closed' })
+    await s.call('PATCH', `/mr/runs/${s.b}`, { status: 'closed' })
     expect(s.ordersOf(s.b)).toEqual([[0, 'cancelled', 'strategy-change']])
   })
 
   test('a refused transition cancels nothing', async () => {
     const s = await setup()
     s.setStatus(s.a, 'closed')
-    const res = await s.call('PATCH', `/runs/${s.a}`, { status: 'closed' })
+    const res = await s.call('PATCH', `/mr/runs/${s.a}`, { status: 'closed' })
     expect([res.status, await res.json()]).toEqual([409, { error: 'invalid transition' }])
-    expect((await s.call('PATCH', `/runs/${s.a}`, { status: 'active' })).status).toBe(409)
+    expect((await s.call('PATCH', `/mr/runs/${s.a}`, { status: 'active' })).status).toBe(409)
     expect(s.ordersOf(s.a).filter(([, status]) => status === 'open')).toHaveLength(3)
     expect(s.f.sent).toHaveLength(0)
   })

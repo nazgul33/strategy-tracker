@@ -70,13 +70,13 @@ describe('a manual buy into a chosen bucket', () => {
   })
 })
 
-describe('POST /api/runs/:id/fills with a buy bucketIdx', () => {
+describe('POST /api/mr/runs/:id/fills with a buy bucketIdx', () => {
   test('side buy and bucketIdx 2 books into bucket 2', async () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
     const auth = await loginAs(app)
     const id = await createRun(app, auth, { name: 'r', ticker: 'AAPL', costPpm: 0, poolCents: 1_000_000 })
-    const res = await app.request(`/api/runs/${id}/fills`, { method: 'POST', body: JSON.stringify({ side: 'buy', shares: 5, price: '50.00', filledOn: '2026-11-10', bucketIdx: 2 }), headers: { ...json, ...auth } })
+    const res = await app.request(`/api/mr/runs/${id}/fills`, { method: 'POST', body: JSON.stringify({ side: 'buy', shares: 5, price: '50.00', filledOn: '2026-11-10', bucketIdx: 2 }), headers: { ...json, ...auth } })
     expect(res.status).toBe(200)
     expect(f.fills.filter((x: any) => x.side === 'buy')).toMatchObject([{ bucketIdx: 2, shares: 5 }])
     expect(f.states.get(id)!.buckets[2]).toMatchObject({ state: 'held', shares: 5 })

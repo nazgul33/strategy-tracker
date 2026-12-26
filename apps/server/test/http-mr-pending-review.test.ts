@@ -26,13 +26,13 @@ describe('http pending: vision review surface', () => {
     return { f, app, auth, runId, addPending, addImage, post }
   }
 
-  test('GET /api/pending exposes hasImage and what was read (the row\'s read)', async () => {
+  test('GET /api/mr/pending exposes hasImage and what was read (the row\'s read)', async () => {
     const { app, auth, addPending, addImage } = await setup()
     await addImage(7)
     await addPending({ captureId: 7 }, {})
     await addPending({ captureId: 8 }, {})
     await addPending({ captureId: null }, {})
-    const rows = await (await app.request('/api/pending', { headers: auth })).json()
+    const rows = await (await app.request('/api/mr/pending', { headers: auth })).json()
     expect(rows.map((r: any) => r.hasImage)).toEqual([true, false, false])
     expect(rows[0].detected).toEqual({ side: 'buy', shares: 3, price: '100000', filledOn: '2026-11-10', fee: 12, orderType: null, orderPrice: null, orderedShares: null })
     expect(rows[0].edited).toBe(false)
@@ -40,35 +40,35 @@ describe('http pending: vision review surface', () => {
     expect(rows[0].shares).toBe(3)
   })
 
-  test('GET /api/pending never carries image bytes', async () => {
+  test('GET /api/mr/pending never carries image bytes', async () => {
     const { app, auth, addPending, addImage } = await setup()
     await addImage(7)
     await addPending({ captureId: 7 }, {})
-    const text = await (await app.request('/api/pending', { headers: auth })).text()
+    const text = await (await app.request('/api/mr/pending', { headers: auth })).text()
     expect(text).not.toContain('bytes')
     expect(text).not.toContain('png-bytes')
   })
 
-  test('GET /api/pending reports detected null and edited false for a row with no read (from before reads were recorded)', async () => {
+  test('GET /api/mr/pending reports detected null and edited false for a row with no read (from before reads were recorded)', async () => {
     const { app, auth, addPending } = await setup()
     await addPending({ captureId: 7 })
-    const rows = await (await app.request('/api/pending', { headers: auth })).json()
+    const rows = await (await app.request('/api/mr/pending', { headers: auth })).json()
     expect(rows[0].detected).toBeNull()
     expect(rows[0].edited).toBe(false)
   })
 
-  test('GET /api/pending keeps detected\'s date and fee null when vision did not read them', async () => {
+  test('GET /api/mr/pending keeps detected\'s date and fee null when vision did not read them', async () => {
     const { app, auth, addPending } = await setup()
     await addPending({ captureId: 7 }, { filledOn: null, fee: null })
-    const rows = await (await app.request('/api/pending', { headers: auth })).json()
+    const rows = await (await app.request('/api/mr/pending', { headers: auth })).json()
     expect(rows[0].detected).toEqual({ side: 'buy', shares: 3, price: '100000', filledOn: null, fee: null, orderType: null, orderPrice: null, orderedShares: null })
     expect(rows[0].edited).toBe(false)
   })
 
-  test('GET /api/pending exposes the run cost ppm so the client can derive a fee as qty and price change', async () => {
+  test('GET /api/mr/pending exposes the run cost ppm so the client can derive a fee as qty and price change', async () => {
     const { app, auth, addPending } = await setup(5000)
     await addPending({ captureId: 7 }, {})
-    const rows = await (await app.request('/api/pending', { headers: auth })).json()
+    const rows = await (await app.request('/api/mr/pending', { headers: auth })).json()
     expect(rows[0].costPpm).toBe(5000)
     expect(rows[0]).not.toHaveProperty('autoFeeCents')
   })
@@ -76,7 +76,7 @@ describe('http pending: vision review surface', () => {
   test('POST confirm forwards side and feeCents overrides', async () => {
     const { f, addPending, post } = await setup()
     const pid = await addPending({ side: 'sell' })
-    const res = await post(`/api/pending/${pid}/confirm`, { overrides: { side: 'buy', feeCents: 42 } })
+    const res = await post(`/api/mr/pending/${pid}/confirm`, { overrides: { side: 'buy', feeCents: 42 } })
     expect(res.status).toBe(200)
     expect(f.fills).toHaveLength(1)
     expect(f.fills[0].side).toBe('buy')
@@ -86,7 +86,7 @@ describe('http pending: vision review surface', () => {
   test('POST confirm with feeCents null recomputes the fee from the run cost ppm', async () => {
     const { f, addPending, post } = await setup(5000)
     const pid = await addPending({ fee: 99 })
-    expect((await post(`/api/pending/${pid}/confirm`, { overrides: { feeCents: null } })).status).toBe(200)
+    expect((await post(`/api/mr/pending/${pid}/confirm`, { overrides: { feeCents: null } })).status).toBe(200)
     expect(f.fills[0].fee).toBe(feeCents(100000n, 3, 5000))
   })
 
@@ -94,7 +94,7 @@ describe('http pending: vision review surface', () => {
     const { f, addPending, addImage, post } = await setup()
     await addImage(7)
     const pid = await addPending({ captureId: 7 }, {})
-    expect((await post(`/api/pending/${pid}/confirm`, { keepImage: true })).status).toBe(200)
+    expect((await post(`/api/mr/pending/${pid}/confirm`, { keepImage: true })).status).toBe(200)
     expect(f.captureImages).toHaveLength(1)
     expect(f.captureImages[0].keep).toBe(true)
     expect(f.records.decisions).toHaveLength(1)
@@ -104,7 +104,7 @@ describe('http pending: vision review surface', () => {
     const { f, addPending, addImage, post } = await setup()
     await addImage(7)
     const pid = await addPending({ captureId: 7 }, {})
-    expect((await post(`/api/pending/${pid}/confirm`, { overrides: { shares: 2 } })).status).toBe(200)
+    expect((await post(`/api/mr/pending/${pid}/confirm`, { overrides: { shares: 2 } })).status).toBe(200)
     expect(f.captureImages).toHaveLength(0)
     expect(f.records.decisions).toHaveLength(1)
     expect(f.records.decisions[0]!.final).toMatchObject({ shares: 2 })
@@ -114,7 +114,7 @@ describe('http pending: vision review surface', () => {
     const { f, addPending, addImage, post } = await setup()
     await addImage(7)
     const pid = await addPending({ captureId: 7 }, {})
-    expect((await post(`/api/pending/${pid}/reject`, { keepImage: true })).status).toBe(200)
+    expect((await post(`/api/mr/pending/${pid}/reject`, { keepImage: true })).status).toBe(200)
     expect(f.captureImages).toHaveLength(1)
     expect(f.captureImages[0].keep).toBe(true)
     expect(f.records.decisions).toHaveLength(1)
@@ -125,7 +125,7 @@ describe('http pending: vision review surface', () => {
     const { f, addPending, addImage, post } = await setup()
     await addImage(7)
     const pid = await addPending({ captureId: 7 })
-    expect((await post(`/api/pending/${pid}/reject`)).status).toBe(200)
+    expect((await post(`/api/mr/pending/${pid}/reject`)).status).toBe(200)
     expect(f.captureImages).toHaveLength(0)
   })
 })

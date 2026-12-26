@@ -31,10 +31,10 @@ describe('http pending answers', () => {
     await addImage(8)
     const confirmId = await addPending({ captureId: 7 })
     const rejectId = await addPending({ captureId: 8 })
-    const confirmed = await post(`/api/pending/${confirmId}/confirm`, { keepImage: true })
+    const confirmed = await post(`/api/mr/pending/${confirmId}/confirm`, { keepImage: true })
     expect(confirmed.status).toBe(200)
     expect(await confirmed.json()).toEqual({ ok: true })
-    const rejected = await post(`/api/pending/${rejectId}/reject`, { keepImage: true })
+    const rejected = await post(`/api/mr/pending/${rejectId}/reject`, { keepImage: true })
     expect(rejected.status).toBe(200)
     expect(await rejected.json()).toEqual({ ok: true })
   })
@@ -48,10 +48,10 @@ describe('http pending reject refusal', () => {
     const confirmId = await addPending({ captureId: 7 }, {})
     const rejectId = await addPending({ captureId: 8 }, {})
     f.records.visionDecisionRepo.insert = async () => { throw new Error('decision-down') }
-    const confirmed = await post(`/api/pending/${confirmId}/confirm`, { keepImage: true })
+    const confirmed = await post(`/api/mr/pending/${confirmId}/confirm`, { keepImage: true })
     expect(confirmed.status).toBe(422)
     expect(await confirmed.json()).toEqual({ error: 'decision-down' })
-    const rejected = await post(`/api/pending/${rejectId}/reject`, { keepImage: true })
+    const rejected = await post(`/api/mr/pending/${rejectId}/reject`, { keepImage: true })
     expect(rejected.status).toBe(422)
     expect(await rejected.json()).toEqual({ error: 'decision-down' })
     expect((await f.repos.pendingRepo.get(rejectId))!.status).toBe('pending')
@@ -64,9 +64,9 @@ describe('http pending validation order', () => {
   test('a malformed override on an already handled row is 409 not-pending, not 422', async () => {
     const { f, addPending, post } = await setup()
     const pid = await addPending()
-    expect((await post(`/api/pending/${pid}/reject`)).status).toBe(200)
+    expect((await post(`/api/mr/pending/${pid}/reject`)).status).toBe(200)
     for (const overrides of [{ side: 'hold' }, { feeCents: -1 }]) {
-      const res = await post(`/api/pending/${pid}/confirm`, { overrides })
+      const res = await post(`/api/mr/pending/${pid}/confirm`, { overrides })
       expect(res.status).toBe(409)
       expect(await res.json()).toEqual({ error: 'not-pending' })
     }
@@ -74,23 +74,23 @@ describe('http pending validation order', () => {
   })
 })
 
-describe('GET /api/pending order columns', () => {
+describe('GET /api/mr/pending order columns', () => {
   test('the detected object carries the order columns', async () => {
     const { app, auth, addPending } = await setup()
     await addPending({},
       { side: 'sell', orderType: '매도/보통(지정가)', orderPrice: 640700n, orderPriceRead: true, orderedShares: 44, orderTime: '22:00:25' })
     await addPending()
-    const rows = await (await app.request('/api/pending', { headers: auth })).json()
+    const rows = await (await app.request('/api/mr/pending', { headers: auth })).json()
     expect(rows[0].detected).toMatchObject({ orderType: '매도/보통(지정가)', orderPrice: '640700', orderedShares: 44 })
     expect(Object.keys(rows[0]).filter((k) => k.startsWith('detected') && k !== 'detected')).toEqual([])
     expect(rows[1].detected).toBeNull()
   })
 })
 
-describe('GET /api/pending needsBucket and today', () => {
+describe('GET /api/mr/pending needsBucket and today', () => {
   const SELL = { side: 'sell', shares: 10, price: 965000n, filledOn: '2026-11-10' }
   const STOP = { orderType: '매도/STOP(시장가)', orderPrice: 0n, orderPriceRead: true, orderedShares: 10 }
-  const list = async (app: any, auth: Record<string, string>) => (await app.request('/api/pending', { headers: auth })).json()
+  const list = async (app: any, auth: Record<string, string>) => (await app.request('/api/mr/pending', { headers: auth })).json()
 
   test('an untyped sell among two possible buckets needs one; the typed sell and a buy do not', async () => {
     const { f, app, auth, runId, addPending } = await setup()
@@ -117,7 +117,7 @@ describe('GET /api/pending needsBucket and today', () => {
     f.repos.orderRepo.listForRunFrom = async () => { throw new Error('db down') }
     const logged = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const res = await app.request('/api/pending', { headers: auth })
+      const res = await app.request('/api/mr/pending', { headers: auth })
       expect(res.status).toBe(200)
       expect((await res.json()).map((r: any) => r.needsBucket)).toEqual([false])
       expect(logged).toHaveBeenCalledTimes(1)
@@ -157,11 +157,11 @@ describe('GET /api/pending needsBucket and today', () => {
     const rows = await list(app, auth)
     expect(rows[0].detected).toBeNull()
     expect(typeof rows[0].needsBucket).toBe('boolean')
-    expect((await post(`/api/pending/${pid}/confirm`)).status).toBe(200)
+    expect((await post(`/api/mr/pending/${pid}/confirm`)).status).toBe(200)
   })
 })
 
-describe('GET /api/pending run lookup', () => {
+describe('GET /api/mr/pending run lookup', () => {
   test('looks each distinct run up once, concurrently', async () => {
     const { f, app, auth, runId, addPending } = await setup(5000)
     const otherRun = await createRun(app, auth, { name: 'r2', ticker: 'AAPL', costPpm: 250, poolCents: 1000000 })
@@ -190,7 +190,7 @@ describe('GET /api/pending run lookup', () => {
       return loadState(id)
     }
 
-    const rows = await (await app.request('/api/pending', { headers: auth })).json()
+    const rows = await (await app.request('/api/mr/pending', { headers: auth })).json()
     expect(calls.sort()).toEqual([runId, otherRun].sort())
     expect(stateCalls.sort()).toEqual([runId, otherRun].sort())
     expect(maxInFlight).toBe(2)

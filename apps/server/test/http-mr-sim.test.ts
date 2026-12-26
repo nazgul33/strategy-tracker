@@ -11,11 +11,11 @@ describe('http sim gaps', () => {
     const auth = { Authorization: `Bearer ${token}` }
     const base = { name: 's', ticker: 'A', from: '2026-11-01', to: '2026-11-03', poolCents: 1000, costPpm: 30 }
     for (const bad of [{ buyGapPpm: -1 }, { sellGapPpm: 1.5 }, { buyGapPpm: 1000001 }, { sellGapPpm: 'x' }]) {
-      const br = await app.request('/api/sim', { method: 'POST', body: JSON.stringify({ ...base, ...bad }), headers: { 'content-type': 'application/json', ...auth } })
+      const br = await app.request('/api/mr/sim', { method: 'POST', body: JSON.stringify({ ...base, ...bad }), headers: { 'content-type': 'application/json', ...auth } })
       expect(br.status).toBe(400)
     }
     // valid gaps pass validation and reach the simulator (bars fake → not-enough-bars 422)
-    const ok = await app.request('/api/sim', { method: 'POST', body: JSON.stringify({ ...base, buyGapPpm: 10000, sellGapPpm: 20000 }), headers: { 'content-type': 'application/json', ...auth } })
+    const ok = await app.request('/api/mr/sim', { method: 'POST', body: JSON.stringify({ ...base, buyGapPpm: 10000, sellGapPpm: 20000 }), headers: { 'content-type': 'application/json', ...auth } })
     expect(ok.status).toBe(422)
     expect((await ok.json()).error).toBe('not-enough-bars')
   })
@@ -37,15 +37,15 @@ describe('http sim gaps', () => {
     const lr2 = await app2.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })
     const auth2 = { Authorization: `Bearer ${(await lr2.json()).token}` }
     const base = { name: 's', ticker: 'A', from: '2026-11-01', to: '2026-11-02', poolCents: 1000000, costPpm: 30 }
-    const r1 = await app2.request('/api/sim', { method: 'POST', body: JSON.stringify(base), headers: { 'content-type': 'application/json', ...auth2 } })
+    const r1 = await app2.request('/api/mr/sim', { method: 'POST', body: JSON.stringify(base), headers: { 'content-type': 'application/json', ...auth2 } })
     expect(r1.status).toBe(200)
     expect(f2.simRuns[0].buyGapPpm).toBe(0)
     expect(f2.simRuns[0].sellGapPpm).toBe(0)
-    const r2 = await app2.request('/api/sim', { method: 'POST', body: JSON.stringify({ ...base, buyGapPpm: 10000, sellGapPpm: 20000 }), headers: { 'content-type': 'application/json', ...auth2 } })
+    const r2 = await app2.request('/api/mr/sim', { method: 'POST', body: JSON.stringify({ ...base, buyGapPpm: 10000, sellGapPpm: 20000 }), headers: { 'content-type': 'application/json', ...auth2 } })
     expect(r2.status).toBe(200)
     expect(f2.simRuns[1].buyGapPpm).toBe(10000)
     expect(f2.simRuns[1].sellGapPpm).toBe(20000)
-    const rows = await (await app2.request('/api/sim', { headers: auth2 })).json()
+    const rows = await (await app2.request('/api/mr/sim', { headers: auth2 })).json()
     expect(rows[0].sellGapPpm).toBe(20000) // newest first
     expect(rows[1].buyGapPpm).toBe(0)
   })
@@ -65,11 +65,11 @@ describe('http sim costPpm default', () => {
     const app = createApp(deps)
     const auth = await loginAs(app)
     const post = (body: Record<string, unknown>) =>
-      app.request('/api/sim', { method: 'POST', body: JSON.stringify(body), headers: { ...json, ...auth } })
+      app.request('/api/mr/sim', { method: 'POST', body: JSON.stringify(body), headers: { ...json, ...auth } })
     return { f, post }
   }
 
-  test('POST /api/sim without costPpm uses the env default', async () => {
+  test('POST /api/mr/sim without costPpm uses the env default', async () => {
     const { f, post } = await setup()
     expect((await post(base)).status).toBe(200)
     expect(f.simRuns[0].costPpm).toBe(1250)

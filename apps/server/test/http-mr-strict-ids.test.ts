@@ -33,13 +33,13 @@ describe('runs routes: canonical path ids only', () => {
   test('a non-canonical id never reads a run', async () => {
     const { call } = await seeded()
     for (const raw of RAW) {
-      expect(await call('GET', `/runs/${raw}`)).toEqual({ status: 404, body: { error: 'not found' } })
-      expect(await call('GET', `/runs/${raw}/price-history`)).toEqual({ status: 404, body: { error: 'not found' } })
-      for (const sub of ['orders', 'fills', 'notifications']) {
-        expect(await call('GET', `/runs/${raw}/${sub}`)).toEqual({ status: 200, body: [] })
+      expect(await call('GET', `/mr/runs/${raw}`)).toEqual({ status: 404, body: { error: 'not found' } })
+      expect(await call('GET', `/mr/runs/${raw}/price-history`)).toEqual({ status: 404, body: { error: 'not found' } })
+      for (const path of [`/mr/runs/${raw}/orders`, `/mr/runs/${raw}/fills`, `/runs/${raw}/notifications`]) {
+        expect(await call('GET', path)).toEqual({ status: 200, body: [] })
       }
     }
-    const own = await call('GET', '/runs/1/fills')
+    const own = await call('GET', '/mr/runs/1/fills')
     expect(own.status).toBe(200)
     expect(own.body.length).toBe(1)
   })
@@ -48,10 +48,10 @@ describe('runs routes: canonical path ids only', () => {
     const { f, call } = await seeded()
     for (const raw of RAW) {
       const notFound = { status: 404, body: { error: 'not found' } }
-      expect(await call('PATCH', `/runs/${raw}`, { status: 'paused' })).toEqual(notFound)
-      expect(await call('POST', `/runs/${raw}/pool`, { amountCents: 5, fromPoolCents: 100000 })).toEqual(notFound)
-      expect(await call('POST', `/runs/${raw}/gaps`, { buyGapPpm: 1, sellGapPpm: 2 })).toEqual(notFound)
-      expect(await call('POST', `/runs/${raw}/fills`, { side: 'buy', shares: 1, price: '10.00', filledOn: '2026-11-10' })).toEqual(notFound)
+      expect(await call('PATCH', `/mr/runs/${raw}`, { status: 'paused' })).toEqual(notFound)
+      expect(await call('POST', `/mr/runs/${raw}/pool`, { amountCents: 5, fromPoolCents: 100000 })).toEqual(notFound)
+      expect(await call('POST', `/mr/runs/${raw}/gaps`, { buyGapPpm: 1, sellGapPpm: 2 })).toEqual(notFound)
+      expect(await call('POST', `/mr/runs/${raw}/fills`, { side: 'buy', shares: 1, price: '10.00', filledOn: '2026-11-10' })).toEqual(notFound)
     }
     expect(f.runs[0]).toMatchObject({ status: 'active', poolCents: 100000, buyGapPpm: 0 })
     expect(f.poolEdits).toEqual([])
@@ -60,8 +60,8 @@ describe('runs routes: canonical path ids only', () => {
 
   test('an unknown run id is 404 on pool and manual fill, and writes nothing', async () => {
     const { f, call } = await seeded()
-    expect(await call('POST', '/runs/999/pool', { amountCents: 5, fromPoolCents: 100000 })).toEqual({ status: 404, body: { error: 'not found' } })
-    expect(await call('POST', '/runs/999/fills', { side: 'buy', shares: 1, price: '10.00', filledOn: '2026-11-10' })).toEqual({ status: 404, body: { error: 'not found' } })
+    expect(await call('POST', '/mr/runs/999/pool', { amountCents: 5, fromPoolCents: 100000 })).toEqual({ status: 404, body: { error: 'not found' } })
+    expect(await call('POST', '/mr/runs/999/fills', { side: 'buy', shares: 1, price: '10.00', filledOn: '2026-11-10' })).toEqual({ status: 404, body: { error: 'not found' } })
     expect(f.poolEdits).toEqual([])
     expect(f.fills.length).toBe(1)
   })
@@ -69,9 +69,9 @@ describe('runs routes: canonical path ids only', () => {
   test('cancel answers order-not-found for a non-canonical id even with a bad reason', async () => {
     const { f, call } = await seeded()
     const notFound = { status: 404, body: { error: 'order-not-found' } }
-    expect(await call('POST', '/runs/0x1/orders/1/cancel', { reason: 'other' })).toEqual(notFound)
-    expect(await call('POST', '/runs/1/orders/01/cancel', { reason: 'other' })).toEqual(notFound)
-    expect(await call('POST', '/runs/1/orders/1e0/cancel', { reason: 'nope' })).toEqual(notFound)
+    expect(await call('POST', '/mr/runs/0x1/orders/1/cancel', { reason: 'other' })).toEqual(notFound)
+    expect(await call('POST', '/mr/runs/1/orders/01/cancel', { reason: 'other' })).toEqual(notFound)
+    expect(await call('POST', '/mr/runs/1/orders/1e0/cancel', { reason: 'nope' })).toEqual(notFound)
     expect(f.orders[0].status).toBe('open')
     expect(f.sent).toEqual([])
   })
@@ -89,9 +89,9 @@ describe('fills routes: canonical path ids only', () => {
     const { f, call } = await seeded()
     const noRun = { status: 404, body: { error: 'no-run' } }
     for (const raw of RAW) {
-      expect(await call('PUT', `/runs/${raw}/fills/1`, edit)).toEqual(noRun)
-      expect(await call('DELETE', `/runs/${raw}/fills/1`)).toEqual(noRun)
-      expect(await call('POST', `/runs/${raw}/recalc`)).toEqual(noRun)
+      expect(await call('PUT', `/mr/runs/${raw}/fills/1`, edit)).toEqual(noRun)
+      expect(await call('DELETE', `/mr/runs/${raw}/fills/1`)).toEqual(noRun)
+      expect(await call('POST', `/mr/runs/${raw}/recalc`)).toEqual(noRun)
     }
     expect(f.fills.map((x) => x.shares)).toEqual([2])
   })
@@ -102,8 +102,8 @@ describe('fills routes: canonical path ids only', () => {
     const cash = f.states.get(1)!.cashCents
     for (const raw of RAW) {
       const noFill = { status: 422, body: { error: 'no-fill' } }
-      expect(await call('PUT', `/runs/1/fills/${raw}`, edit)).toEqual(noFill)
-      expect(await call('DELETE', `/runs/1/fills/${raw}`)).toEqual(noFill)
+      expect(await call('PUT', `/mr/runs/1/fills/${raw}`, edit)).toEqual(noFill)
+      expect(await call('DELETE', `/mr/runs/1/fills/${raw}`)).toEqual(noFill)
     }
     expect(f.fills.length).toBe(1)
     expect(f.fills[0]).toMatchObject({ id: 1, shares: 2 })
@@ -118,8 +118,8 @@ describe('pending routes: canonical path ids only', () => {
     await f.repos.pendingRepo.insert({ runId: 1, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: '2026-11-10', status: 'pending' } as any)
     for (const raw of RAW) {
       const notPending = { status: 409, body: { error: 'not-pending' } }
-      expect(await call('POST', `/pending/${raw}/confirm`, {})).toEqual(notPending)
-      expect(await call('POST', `/pending/${raw}/reject`, {})).toEqual(notPending)
+      expect(await call('POST', `/mr/pending/${raw}/confirm`, {})).toEqual(notPending)
+      expect(await call('POST', `/mr/pending/${raw}/reject`, {})).toEqual(notPending)
     }
     expect(f.pending[0].status).toBe('pending')
     expect(f.fills).toEqual([])
