@@ -1,6 +1,6 @@
 # Mean-reversion naming: design
 
-Status: waiting for the owner's approval.
+Status: approved by the owner on 2026-12-26.
 
 ## Intent
 VR and IB code says which strategy it belongs to, by a folder or a prefix. Mean reversion came first, so most of its code has plain names (`booking.ts`, `RunDetail.tsx`, `/api/runs`) that read as shared. The owner asked for MR code to be named like the other two, and for the documents to match the code.
