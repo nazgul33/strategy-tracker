@@ -51,7 +51,7 @@ The web route is `POST /api/split-calendar/refusal` with `{ action: 'accept' | '
 - Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decisions 5, 14)
 
 ## The daily lines
-While a state exists, `notifyPriceBars` ([the daily notice](candles-health.md#the-daily-candle-notice)) reads it from `deps.splitCalendar.settings`: a state is a reason to send, and its line replaces the stale and never-read lines: `bars-calendar-kept` when the answer is `keep`, else `bars-calendar-refused` (also for an acceptance not yet applied), with {date} = New York's day of `since`, {missing} and {listed}.
+While a state exists, `notifyPriceBars` ([the daily notice](candles-health.md#the-daily-candle-notice)) reads it from `deps.splitCalendar.settings`: a state is a reason to send, and its line replaces the stale and never-read lines: `bars-calendar-kept` when the answer is `keep`, else `bars-calendar-refused` (also for an acceptance not yet applied), with {date} = New York's day of `since` and {missing}; the refused line also has {listed}.
 - Code: `apps/server/src/wire/price-bars-notice.ts` (`notifyPriceBars`), `packages/telegram/src/i18n-price-bars.ts` (`PRICE_BARS_CATALOG`)
 - Tests: `apps/server/test/price-bars-notice-refusal.test.ts`, `packages/telegram/test/i18n-price-bars.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 12)
