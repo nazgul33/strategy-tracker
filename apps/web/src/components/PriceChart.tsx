@@ -1,8 +1,9 @@
 // Line chart of the run ticker's settled daily closes, drawn as a hand-built
 // SVG polyline (no chart library). The svg stretches its viewBox to the card
 // (preserveAspectRatio="none") so the hover dot and tooltip sit under the
-// cursor at any width. Dotted horizontal lines mark nice price levels across
-// the closes (priceGridLevels), each carrying its price at the right edge.
+// cursor at any width; the dots are HTML over the svg, which keeps them round.
+// Dotted horizontal lines mark nice price levels across the closes
+// (priceGridLevels), each with its price in a gutter right of the plot.
 // Hovering anywhere shows the close of the nearest bar; the latest close is
 // repeated below as the "last close", and the Edit run dialog's cut-loss check
 // reads it too: there is no live quote on the page, so this is the previous
@@ -15,13 +16,14 @@ import { api } from '../api';
 import { priceUsd, todayIso } from '../format';
 import { useT } from '../i18n';
 import { computeHistoryWindow } from '../priceHistory';
-import { priceGridLevels } from '../priceGrid';
+import { indexForViewBoxX, priceGridLevels } from '../priceGrid';
 import { useAsync } from './hooks';
 import { ErrorNote, Spinner } from './ui';
 
 const W = 640;
 const H = 180;
 const PAD = 10;
+const DOT = 'pointer-events-none absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary';
 
 /** Myriadths (API decimal string) → dollars as a float, for pixel math only. */
 function closeDollars(close: string): number {
@@ -78,6 +80,8 @@ export function PriceChart({
   const y = (i: number) => PAD + (1 - (closes[i] - min) / span) * (H - 2 * PAD);
   const points = bars.map((_, i) => `${x(i).toFixed(1)},${y(i).toFixed(1)}`).join(' ');
   const last = bars.length - 1;
+  const leftPct = (vx: number) => `${((vx / W) * 100).toFixed(2)}%`;
+  const topPct = (vy: number) => `${((vy / H) * 100).toFixed(2)}%`;
 
   // Dotted price-level lines: multiples of a nice step within the closes' range.
   const closeM = bars.map((b) => BigInt(b.close));
@@ -89,7 +93,8 @@ export function PriceChart({
 
   return (
     <div>
-      <div className="relative">
+      {/* The plot box: every left/top percentage is of it, and its right margin is the label gutter. */}
+      <div className="relative mr-14">
         <svg
           viewBox={`0 0 ${W} ${H}`}
           preserveAspectRatio="none"
@@ -99,10 +104,8 @@ export function PriceChart({
             const rect = e.currentTarget.getBoundingClientRect();
             const ratio = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 1;
             // The svg stretches its viewBox to the box (preserveAspectRatio="none"), so the
-            // cursor's viewBox x is ratio * W; measure across the plot area between the
-            // pads, not the whole viewBox.
-            const t = (ratio * W - PAD) / (W - 2 * PAD);
-            const idx = Math.round(Math.min(1, Math.max(0, t)) * last);
+            // cursor's viewBox x is ratio * W.
+            const idx = indexForViewBoxX(ratio * W, { count: bars.length, width: W, pad: PAD });
             setHover(Number.isFinite(idx) ? idx : null);
           }}
           onMouseLeave={() => setHover(null)}
@@ -130,17 +133,19 @@ export function PriceChart({
             strokeWidth={1.5}
             vectorEffect="non-scaling-stroke"
           />
-          {bars.length === 1 && (
-            <circle data-testid="priceChartDot" cx={x(0)} cy={y(0)} r={3} fill="currentColor" />
-          )}
-          {hover !== null && <circle cx={x(hover)} cy={y(hover)} r={3} fill="currentColor" />}
         </svg>
+        {bars.length === 1 && (
+          <span data-testid="priceChartDot" className={DOT} style={{ left: leftPct(x(0)), top: topPct(y(0)) }} />
+        )}
+        {hover !== null && (
+          <span data-testid="priceChartHoverDot" className={DOT} style={{ left: leftPct(x(hover)), top: topPct(y(hover)) }} />
+        )}
         {gridLevels.map((level) => (
           <span
             key={level.toString()}
             data-testid="priceChartGridLabel"
-            className="absolute right-1 -translate-y-1/2 rounded-sm bg-card px-0.5 text-[10px] leading-tight whitespace-nowrap text-muted-foreground"
-            style={{ top: `${((yLevel(Number(level) / 10_000) / H) * 100).toFixed(2)}%` }}
+            className="pointer-events-none absolute left-full -translate-y-1/2 pl-1 text-[10px] leading-tight whitespace-nowrap text-muted-foreground"
+            style={{ top: topPct(yLevel(Number(level) / 10_000)) }}
           >
             {priceUsd(level.toString())}
           </span>

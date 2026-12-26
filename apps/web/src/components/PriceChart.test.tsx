@@ -102,8 +102,13 @@ describe('PriceChart', () => {
 
     const dot = byId('priceChartDot');
     expect(dot).not.toBeNull();
-    expect(dot!.tagName.toLowerCase()).toBe('circle');
-    expect(Number(dot!.getAttribute('r'))).toBeGreaterThan(0);
+    expect(dot!.tagName.toLowerCase()).toBe('span');
+    for (const cls of ['h-1.5', 'w-1.5', 'rounded-full', 'bg-primary', '-translate-x-1/2', '-translate-y-1/2']) {
+      expect(dot!.classList.contains(cls)).toBe(true);
+    }
+    expect(dot!.style.left).toBe('50.00%');
+    expect(dot!.style.top).toBe('94.44%');
+    expect(dot!.classList.contains('pointer-events-none')).toBe(true);
   });
 
   it('several bars draw the line and no dot', async () => {
@@ -167,7 +172,7 @@ describe('PriceChart', () => {
   it('hovering the pixel of a bar highlights that bar, edges included', async () => {
     // 40 closes $46.00..$48.92 — enough bars that an unmapped pad offset picks the wrong bar at the edges.
     const many = Array.from({ length: 40 }, (_, i) => ({
-      tradeDate: `2026-11-${String(i + 1).padStart(2, '0')}`,
+      tradeDate: new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10),
       close: String(460000 + i * 77),
     }));
     stubFetch(many);
@@ -219,6 +224,56 @@ describe('PriceChart', () => {
     // each label sits on its line: the top is the line's viewBox y as a percent of the chart height
     expect(labels[0].style.top).toBe('94.44%');
     expect(labels[3].style.top).toBe('18.25%');
+  });
+
+  it('puts the price labels in a gutter right of the plot, off the line', async () => {
+    stubFetch(BARS);
+    await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
+    await flush();
+
+    const svg = byId('priceChartSvg')!;
+    const plot = svg.parentElement!;
+    expect(plot.classList.contains('relative')).toBe(true);
+    expect(plot.classList.contains('mr-14')).toBe(true);
+    const labels = [...document.querySelectorAll<HTMLElement>('[data-testid="priceChartGridLabel"]')];
+    expect(labels.length).toBeGreaterThan(0);
+    for (const label of labels) {
+      expect(label.parentElement).toBe(plot);
+      for (const cls of ['absolute', 'left-full', '-translate-y-1/2', 'whitespace-nowrap']) {
+        expect(label.classList.contains(cls)).toBe(true);
+      }
+      expect(label.classList.contains('bg-card')).toBe(false);
+      expect(label.classList.contains('pointer-events-none')).toBe(true);
+    }
+  });
+
+  it('draws the hover dot on the hovered bar as a round HTML dot', async () => {
+    stubFetch(BARS);
+    await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
+    await flush();
+
+    const svg = byId('priceChartSvg')!;
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 640, height: 180, right: 640, bottom: 180, x: 0, y: 0, toJSON: () => [] });
+    expect(byId('priceChartHoverDot')).toBeNull();
+
+    await act(async () => {
+      svg.dispatchEvent(new window.MouseEvent('mousemove', { bubbles: true, clientX: 320 }));
+    });
+    const dot = byId('priceChartHoverDot')!;
+    expect(dot.tagName.toLowerCase()).toBe('span');
+    expect(dot.parentElement).toBe(svg.parentElement);
+    expect(dot.classList.contains('rounded-full')).toBe(true);
+    expect(dot.classList.contains('pointer-events-none')).toBe(true);
+    // bar 1 of 3 is the highest close: mid plot, at the top pad
+    expect(dot.style.left).toBe('50.00%');
+    expect(dot.style.top).toBe('5.56%');
+    expect(svg.querySelector('circle')).toBeNull();
+
+    await act(async () => {
+      svg.dispatchEvent(new window.MouseEvent('mousemove', { bubbles: true, clientX: 10 }));
+    });
+    expect(byId('priceChartHoverDot')!.style.left).toBe('1.56%');
+    expect(byId('priceChartHoverDot')!.style.top).toBe('66.51%');
   });
 
   it('a flat range draws no price-level lines', async () => {
