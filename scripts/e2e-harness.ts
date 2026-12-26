@@ -7,7 +7,7 @@ import { makeLiveSettings } from '../apps/server/src/wire/live-settings'
 import { makeCachedBarReader } from '../apps/server/src/market/bars'
 import { prevTradingDay, type ISODate } from '../packages/calendar/src/index'
 import type { VisionFill } from './e2e-ctx'
-import { countingUpstream } from './e2e-sim-drafts'
+import { countingUpstream } from './e2e-mr-sim-drafts'
 
 export const PASSWORD = 'e2e-password'
 export const SECRET = 'e2e-session-secret'

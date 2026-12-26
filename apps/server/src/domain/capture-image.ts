@@ -1,6 +1,6 @@
 import { isCaptureMime, MAX_IMAGE_BYTES } from '@st/core'
 
-import type { RepoSurface } from './booking'
+import type { RepoSurface } from './repo-types'
 
 // A type outside CAPTURE_MIMES is stored as the default Telegram applies when it
 // sends no mime_type, so the stored value always fits the column and the serving

@@ -4,9 +4,9 @@ import { sql } from 'drizzle-orm'
 import { describeIf } from './db-gate'
 import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
-import { manualFill } from '../src/domain/booking'
-import { confirmCheckedMr, type MrPressDeps } from '../src/domain/mr-confirm-checked'
-import { mrRunGroups } from '../src/domain/mr-pending-view'
+import { manualMrFill } from '../src/domain/mr/booking'
+import { confirmCheckedMr, type MrPressDeps } from '../src/domain/mr/confirm-checked'
+import { mrRunGroups } from '../src/domain/mr/pending-view'
 import { brokerEvidenceOf } from '../src/domain/pending-evidence'
 import type { InTransaction } from '../src/domain/repo-types'
 import { fakeBrokerEvidenceRepo } from './broker-evidence-fake'
@@ -35,7 +35,7 @@ describeIf('db integration: MR broker rows', () => {
       strategyKey: 'mean-reversion', ticker: 'B' + u.slice(-10), name: 'mrbroker-' + u, poolCents: 10_000_000, costPpm: 0,
       initialRunState: { buckets: emptyState(10).buckets, cashCents: 10_000_000, closed: [], ages: {} },
     })
-    await manualFill(runId, { side: 'buy', shares: 10, price: '100.00', fee: '0.00', filledOn: DAY, bucketIdx: 0 }, deps)
+    await manualMrFill(runId, { side: 'buy', shares: 10, price: '100.00', fee: '0.00', filledOn: DAY, bucketIdx: 0 }, deps)
     const rowId = await repos.pendingRepo.insert({
       runId, ticker: (await repos.runRepo.get(runId))!.ticker, captureId: null, brokerFillId, bucketIdx: null, side: 'sell', shares: 10, price: 1_530_000n, fee: 123, filledOn: DAY, status: 'pending',
     })

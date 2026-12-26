@@ -8,11 +8,11 @@ import { mrPendingFills as pendingTable, visionReviews } from '../src/db/schema'
 import type { RawFill } from '@st/ingest'
 import { getRepos } from '../src/db/repos'
 import { makeInTransaction } from '../src/db/transaction'
-import { ingestCapture, manualFill, type FillBookingDeps, type PendingFillRow } from '../src/domain/booking'
-import { confirmCheckedMr, type MrPressDeps } from '../src/domain/mr-confirm-checked'
-import { mrRunGroups } from '../src/domain/mr-pending-view'
+import { ingestMrCapture, manualMrFill, type FillBookingDeps, type PendingFillRow } from '../src/domain/mr/booking'
+import { confirmCheckedMr, type MrPressDeps } from '../src/domain/mr/confirm-checked'
+import { mrRunGroups } from '../src/domain/mr/pending-view'
 import type { PressBody } from '../src/domain/pending-press'
-import { deleteFillUnlocked, rebookFillUnlocked } from '../src/domain/recompute'
+import { deleteMrFillUnlocked, rebookMrFillUnlocked } from '../src/domain/mr/recompute'
 import { silentNotifier } from './booking-fakes'
 
 const TODAY = '2026-11-15'
@@ -40,8 +40,8 @@ describeIf('db integration: MR writes in one transaction (inTransaction)', () =>
       initialRunState: { buckets: emptyState(10).buckets, cashCents: 1_000_000, closed: [], ages: {} },
     })
     const deps: FillBookingDeps = { repos, today: TODAY, notify: silentNotifier }
-    await manualFill(runId, { side: 'buy', shares: 10, price: '56.06', filledOn: '2026-11-09', bucketIdx: 0 }, deps)
-    await manualFill(runId, { side: 'buy', shares: 20, price: '50.00', filledOn: '2026-11-10', bucketIdx: 1 }, deps)
+    await manualMrFill(runId, { side: 'buy', shares: 10, price: '56.06', filledOn: '2026-11-09', bucketIdx: 0 }, deps)
+    await manualMrFill(runId, { side: 'buy', shares: 20, price: '50.00', filledOn: '2026-11-10', bucketIdx: 1 }, deps)
     const booked = await repos.fillRepo.listForRun(runId)
     const a = booked[0]!
     const b = booked[1]!
@@ -64,8 +64,8 @@ describeIf('db integration: MR writes in one transaction (inTransaction)', () =>
     const before = await s.state()
     await inTransaction(async (r) => {
       const deps = { repos: r, today: TODAY }
-      await deleteFillUnlocked(s.runId, s.b.id, deps)
-      await rebookFillUnlocked(s.runId, { fillId: s.a.id, shares: 10, priceStr: '55.00', feeCents: null }, deps)
+      await deleteMrFillUnlocked(s.runId, s.b.id, deps)
+      await rebookMrFillUnlocked(s.runId, { fillId: s.a.id, shares: 10, priceStr: '55.00', feeCents: null }, deps)
       expect(await r.pendingRepo.decide(s.pendingId, 'rejected')).toBe(true)
     })
     const after = await s.state()
@@ -83,8 +83,8 @@ describeIf('db integration: MR writes in one transaction (inTransaction)', () =>
     let inside: Awaited<ReturnType<typeof s.state>> | undefined
     const refused = inTransaction(async (r) => {
       const deps = { repos: r, today: TODAY }
-      await deleteFillUnlocked(s.runId, s.b.id, deps)
-      await rebookFillUnlocked(s.runId, { fillId: s.a.id, shares: 12, priceStr: '55.00', feeCents: null }, deps)
+      await deleteMrFillUnlocked(s.runId, s.b.id, deps)
+      await rebookMrFillUnlocked(s.runId, { fillId: s.a.id, shares: 12, priceStr: '55.00', feeCents: null }, deps)
       await r.pendingRepo.decide(s.pendingId, 'confirmed')
       // the steps wrote, and only inside the transaction: a read on another connection still sees the day as it was
       inside = { ...(await s.state()) }
@@ -135,11 +135,11 @@ describeIf('db integration: MR writes in one transaction (inTransaction)', () =>
       })
       const deps: MrPressDeps = { repos, today: PRESS_TODAY, notify: silentNotifier, inTransaction, defaultCostPpm: 700 }
       const book = async (side: 'buy' | 'sell', shares: number, price: string, filledOn: string, bucketIdx?: number) => {
-        await manualFill(runId, { side, shares, price, fee: '0.00', filledOn, ...(bucketIdx !== undefined ? { bucketIdx } : {}) }, deps)
+        await manualMrFill(runId, { side, shares, price, fee: '0.00', filledOn, ...(bucketIdx !== undefined ? { bucketIdx } : {}) }, deps)
         return (await repos.fillRepo.listForRun(runId)).at(-1)!.id
       }
       const shot = async (fills: RawFill[]) => {
-        const out = await ingestCapture(runId, png('press'), { ok: true, fills }, { ...deps, call: await call(fills) }) as { pending: PendingFillRow[] }
+        const out = await ingestMrCapture(runId, png('press'), { ok: true, fills }, { ...deps, call: await call(fills) }) as { pending: PendingFillRow[] }
         return out.pending.map((p) => p.id)
       }
       const run = async () => (await repos.runRepo.get(runId))!

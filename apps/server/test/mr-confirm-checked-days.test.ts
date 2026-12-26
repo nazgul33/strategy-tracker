@@ -108,7 +108,7 @@ describe('confirmCheckedMr: stale days, closed runs and what follows a day', () 
     const sell = await t.row({ side: 'sell', shares: 10, price: 1_030_000n }, { side: 'sell', shares: 10, price: 1_030_000n, orderType: '매도/LOC', orderPrice: 1_030_000n, orderPriceRead: true, orderedShares: 10 })
     const body = await t.bodyOf({ [SELL]: { take: [`L${sell}`] } })
 
-    const res = await (await import('../src/domain/mr-confirm-checked')).confirmCheckedMr(t.runId, body, deps)
+    const res = await (await import('../src/domain/mr/confirm-checked')).confirmCheckedMr(t.runId, body, deps)
 
     expect(res.days[0]).toMatchObject({ status: 'done', booked: 1 })
     expect(events).toEqual(['begin', 'commit', 'lock-free', 'notice'])

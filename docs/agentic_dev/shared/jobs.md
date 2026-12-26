@@ -56,4 +56,4 @@ The Infinite Buying passes ask the same check ([the outside calendar](../strateg
 ## The manual morning trigger
 `POST /api/trigger/morning` (signed in) runs the 07:30 morning pipeline, not the Infinite Buying passes and not the evening job, and answers 200 `{ result }`; when the pipeline stops before any run is planned it answers 500 `{ error: 'pipeline-error' }` (the global warning is in the notices feed). Repeating it is safe; see `docs/agentic_dev/strategies/mr/engine.md`.
 - Code: `apps/server/src/http/app.ts` (`createApp`), `apps/server/src/main.ts` (`main`)
-- Tests: `apps/server/test/http-orders.test.ts`
+- Tests: `apps/server/test/http-mr-orders.test.ts`

@@ -6,7 +6,7 @@ import type { ExtractResult } from '@st/ingest'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
-import { ingestCapture, type BookingDeps } from '../src/domain/booking'
+import { ingestMrCapture, type BookingDeps } from '../src/domain/mr/booking'
 import type { NewPending } from '../src/domain/repo-types'
 
 describeIf('db integration', () => {
@@ -24,7 +24,7 @@ describeIf('db integration', () => {
     return rows
   }
 
-  test('ingestCapture dedups against real booked fills and pending rows', async () => {
+  test('ingestMrCapture dedups against real booked fills and pending rows', async () => {
     const ticker = 'DD' + Date.now()
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'dedup-' + Date.now(), poolCents: 1_000_000, costPpm: 10 })
     // one booked buy (bigint myriadths price) + one pending sell, as the real repos store them
@@ -41,7 +41,7 @@ describeIf('db integration', () => {
         { side: 'sell', ticker, shares: 270, price: '65.53', date: '2026-11-12' },
       ],
     }
-    const out = await ingestCapture(runId, { base64: 'DEDUP-REAL-' + Date.now(), mime: 'image/png' }, ext, deps)
+    const out = await ingestMrCapture(runId, { base64: 'DEDUP-REAL-' + Date.now(), mime: 'image/png' }, ext, deps)
     expect(out).toBe('duplicate')
 
     const rows = await repos.pendingRepo.listPending()
@@ -65,7 +65,7 @@ describeIf('db integration', () => {
         { side: 'sell', ticker, shares: 270, price: '65.53', date: '2026-11-12' }, // fresh → stored
       ],
     }
-    const out: any = await ingestCapture(runId, { base64: 'DEDUP-MIXED-' + Date.now(), mime: 'image/png' }, ext, deps)
+    const out: any = await ingestMrCapture(runId, { base64: 'DEDUP-MIXED-' + Date.now(), mime: 'image/png' }, ext, deps)
     expect(Array.isArray(out.pending)).toBe(true)
     expect(out.pending.length).toBe(1)
     expect(out.pending[0].side).toBe('sell')
@@ -80,7 +80,7 @@ describeIf('db integration', () => {
     expect(mine[0].filledOn).toBe('2026-11-12')
   })
 
-  test('ingestCapture reports a conflict when a re-detected fill matches a booked fill except for price', async () => {
+  test('ingestMrCapture reports a conflict when a re-detected fill matches a booked fill except for price', async () => {
     const ticker = 'CF' + Date.now()
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'conflict-' + Date.now(), poolCents: 1_000_000, costPpm: 10 })
     // booked sell carrying a price typo, stored as bigint myriadths like every real fill
@@ -88,7 +88,7 @@ describeIf('db integration', () => {
 
     const deps: BookingDeps = { repos, today: '2026-11-15' }
     const ext: ExtractResult = { ok: true, fills: [{ side: 'sell', ticker, shares: 44, price: '64.07', date: '2026-11-11' }] }
-    const out: any = await ingestCapture(runId, { base64: 'CONFLICT-REAL-' + Date.now(), mime: 'image/png' }, ext, deps)
+    const out: any = await ingestMrCapture(runId, { base64: 'CONFLICT-REAL-' + Date.now(), mime: 'image/png' }, ext, deps)
 
     const conflicts: Array<Record<string, unknown>> = out.conflicts
     expect(conflicts.length).toBe(1)
@@ -106,18 +106,18 @@ describeIf('db integration', () => {
     expect(capRows[0].status).toBe('parsed')
   })
 
-  test('ingestCapture re-reads a seen image after its fill was rejected', async () => {
+  test('ingestMrCapture re-reads a seen image after its fill was rejected', async () => {
     const ticker = 'RU' + Date.now()
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'reupload-' + Date.now(), poolCents: 1_000_000, costPpm: 10 })
     const deps: BookingDeps = { repos, today: '2026-11-15' }
     const ext: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker, shares: 11, price: '218.55', date: '2026-11-12' }] }
     const image = { base64: 'REUP-REAL-' + Date.now(), mime: 'image/png' }
 
-    const first: any = await ingestCapture(runId, image, ext, deps)
+    const first: any = await ingestMrCapture(runId, image, ext, deps)
     expect(first.pending.length).toBe(1)
     expect(await repos.pendingRepo.decide(first.pending[0].id, 'rejected')).toBe(true)
 
-    const second: any = await ingestCapture(runId, image, ext, deps)
+    const second: any = await ingestMrCapture(runId, image, ext, deps)
     expect(second.pending.length).toBe(1)
 
     const capRows = await selectRows<{ id: number; status: string }>(sql`SELECT id, status FROM captures WHERE run_id = ${runId}`)
@@ -160,7 +160,7 @@ describeIf('db integration', () => {
     expect(await repos.pendingRepo.hasConfirmedForCapture(capB)).toBe(false)
   })
 
-  test('ingestCapture flags a re-read of a capture that already has a confirmed row', async () => {
+  test('ingestMrCapture flags a re-read of a capture that already has a confirmed row', async () => {
     const ticker = 'BE' + Date.now()
     const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker, name: 'booked-earlier-' + Date.now(), poolCents: 1_000_000, costPpm: 10 })
     const deps: BookingDeps = { repos, today: '2026-11-15' }
@@ -168,12 +168,12 @@ describeIf('db integration', () => {
     const dated: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker, shares: 11, price: '218.55', date: '2026-11-12' }] }
     const undated: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker, shares: 11, price: '218.55' }] }
 
-    const first: any = await ingestCapture(runId, image, dated, deps)
+    const first: any = await ingestMrCapture(runId, image, dated, deps)
     expect(first.bookedEarlier).toBeUndefined()
     expect(await repos.pendingRepo.decide(first.pending[0].id, 'confirmed')).toBe(true)
 
     // the date went missing on the re-read, so the matcher cannot recognise the trade
-    const second: any = await ingestCapture(runId, image, undated, deps)
+    const second: any = await ingestMrCapture(runId, image, undated, deps)
     expect(second.pending.length).toBe(1)
     expect(second.bookedEarlier).toBe(true)
   })

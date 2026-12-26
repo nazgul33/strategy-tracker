@@ -1,6 +1,6 @@
 import type { ISODate, RunState } from '@st/core'
 import { vrBooks } from '@st/strategies/value-rebalancing'
-import { heldShares } from './mr-split'
+import { heldShares } from './mr/split'
 import type { CaptureChoiceRepo } from './capture-choice'
 import type { FillRepo, LedgerRepo, OrderRepo, PendingRepo, PriceSplitRow, RunRepo } from './repo-types'
 import { loadSplitHold, type HeldSplit, type SplitHoldRepos, type SplitHoldRun } from './run-split-hold'

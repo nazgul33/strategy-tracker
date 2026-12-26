@@ -7,17 +7,17 @@ Main code: `scripts/e2e.ts`, `scripts/e2e-last-steps.ts`, `scripts/e2e-confirm-c
 | # | What | Script | Doc |
 | --- | --- | --- | --- |
 | 1 | Login, a seeded mean-reversion run, a photo capture and its duplicate, the confirm, the morning digest | `scripts/e2e-mr-opening.ts` (`checkMrOpening`) | [e2e-mr-vr.md](e2e-mr-vr.md#the-mean-reversion-opening) |
-| 2 | The planned cut-loss stops | `scripts/e2e-cutloss.ts` (`checkPlannedStops`) | [e2e-mr-vr.md](e2e-mr-vr.md#cut-loss) |
-| 3 | The web view model and an operator cancel | `scripts/e2e-mr-opening.ts`, `scripts/e2e-order-cancel.ts` (`checkOrderCancel`) | [e2e-mr-vr.md](e2e-mr-vr.md#the-mean-reversion-opening) |
-| 4 | A sell booked at a stop trigger | `scripts/e2e-cutloss.ts` (`checkStopBooking`) | [e2e-mr-vr.md](e2e-mr-vr.md#cut-loss) |
-| 5 | Order-type attribution and a future-dated fill | `scripts/e2e-order-type.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#order-types-and-a-future-dated-fill) |
-| 5a | Moving a sell to another bucket (orders untouched) and a manual buy into a chosen empty bucket | `scripts/e2e-move-fills.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#moving-fills-and-a-buy-into-a-chosen-bucket) |
-| 5b | A closed run's refusals | `scripts/e2e-closed-run.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#a-closed-run-is-a-record) |
-| 6 | Sim drafts | `scripts/e2e-sim-drafts.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#sim-drafts) |
+| 2 | The planned cut-loss stops | `scripts/e2e-mr-cutloss.ts` (`checkPlannedStops`) | [e2e-mr-vr.md](e2e-mr-vr.md#cut-loss) |
+| 3 | The web view model and an operator cancel | `scripts/e2e-mr-opening.ts`, `scripts/e2e-mr-order-cancel.ts` (`checkOrderCancel`) | [e2e-mr-vr.md](e2e-mr-vr.md#the-mean-reversion-opening) |
+| 4 | A sell booked at a stop trigger | `scripts/e2e-mr-cutloss.ts` (`checkStopBooking`) | [e2e-mr-vr.md](e2e-mr-vr.md#cut-loss) |
+| 5 | Order-type attribution and a future-dated fill | `scripts/e2e-mr-order-type.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#order-types-and-a-future-dated-fill) |
+| 5a | Moving a sell to another bucket (orders untouched) and a manual buy into a chosen empty bucket | `scripts/e2e-mr-move-fills.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#moving-fills-and-a-buy-into-a-chosen-bucket) |
+| 5b | A closed run's refusals | `scripts/e2e-mr-closed-run.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#a-closed-run-is-a-record) |
+| 6 | Sim drafts | `scripts/e2e-mr-sim-drafts.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#sim-drafts) |
 | 7 | Screenshot retention and the Vision review list | `scripts/e2e-vision-review.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#screenshot-retention) |
 | 8 | Web screenshot upload | `scripts/e2e-web-upload.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#web-screenshot-upload) |
 | 8a | Screenshot masking: a web upload and a Telegram photo stored masked, a read with no privacy answer refused | `scripts/e2e-masking.ts` (`checkMasking`) | [e2e-mr-vr.md](e2e-mr-vr.md#screenshot-masking) |
-| 9 | The deterministic sim | `scripts/e2e-sim.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#the-deterministic-sim) |
+| 9 | The deterministic sim | `scripts/e2e-mr-sim.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#the-deterministic-sim) |
 | 10 | Value Rebalancing | `scripts/e2e-vr.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#value-rebalancing) |
 | 11 | VR screenshots | `scripts/e2e-vr-capture.ts` | [e2e-mr-vr.md](e2e-mr-vr.md#vr-screenshots) |
 | 11a | VR: Confirm checked on the view, a closed run is a record | `scripts/e2e-vr-closed.ts` (`checkVrClosedRun`) | [e2e-mr-vr.md](e2e-mr-vr.md#vr-confirm-checked-and-a-closed-run) |

@@ -7,7 +7,7 @@ import { bucketCells } from '../apps/web/src/viewmodels'
 import { DEFAULT_MR_PARAMS } from '../packages/strategies/src/mean-reversion'
 import { parseUsd } from '../packages/core/src/money'
 import { jsonOf, ok, type E2eCtx } from './e2e-ctx'
-import { CUT_LOSS_PPM, checkPlannedStops } from './e2e-cutloss'
+import { CUT_LOSS_PPM, checkPlannedStops } from './e2e-mr-cutloss'
 import { PASSWORD, PREV, TODAY, IMG, VISION_FILLS, type FakeVision, type Harness, type Repos } from './e2e-harness'
 import { makePhoto } from './e2e-photo'
 

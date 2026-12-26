@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test'
 import type { ISODate } from '@st/core'
-import { runBooking, type BookInput, type FillBookingDeps } from '../src/domain/booking'
-import { applyMrSplit } from '../src/domain/mr-split'
-import { deleteFill, rebookFill, recalcRunState } from '../src/domain/recompute'
+import { runMrBooking, type BookInput, type FillBookingDeps } from '../src/domain/mr/booking'
+import { applyMrSplit } from '../src/domain/mr/split'
+import { deleteMrFill, rebookMrFill, recalcMrRunState } from '../src/domain/mr/recompute'
 import type { HeldSplit } from '../src/domain/run-split-hold'
 import { SPLIT_HOLD_FROM, type RunSplitAnswerRow } from '../src/domain/run-split-types'
 import { mrSplitGate, splitGateCheck } from '../src/domain/split-gate'
 import { fakeRepos, silentNotifier } from './booking-fakes'
-import { createRun, expectKind } from './rebooking-fixture'
+import { createRun, expectKind } from './mr-rebooking-fixture'
 
 const TODAY: ISODate = '2026-12-10'
 const DAY: ISODate = '2026-12-08'
@@ -59,11 +59,11 @@ describe('splitGateCheck', () => {
 describe('the MR booking gates', () => {
   test('a held run refuses a fill dated the split day, books one dated before it', async () => {
     const { f, runId, deps } = await heldRun()
-    expect((await expectKind(() => runBooking(buy(runId, DAY), deps))).kind).toBe('split-held')
-    expect((await expectKind(() => runBooking(buy(runId, '2026-12-09'), deps))).kind).toBe('split-held')
+    expect((await expectKind(() => runMrBooking(buy(runId, DAY), deps))).kind).toBe('split-held')
+    expect((await expectKind(() => runMrBooking(buy(runId, '2026-12-09'), deps))).kind).toBe('split-held')
     expect(f._stores.fills).toHaveLength(0)
     expect((await f.repos.bucketRepo.loadState(runId)).cashCents).toBe(1_000_000)
-    await runBooking(buy(runId, '2026-12-07'), deps)
+    await runMrBooking(buy(runId, '2026-12-07'), deps)
     expect(f._stores.fills.map((x) => x.filledOn)).toEqual(['2026-12-07'])
   })
 
@@ -72,66 +72,66 @@ describe('the MR booking gates', () => {
     const pendingId = await f.repos.pendingRepo.insert({
       runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'SPY', shares: 5, price: 1_000_000n, fee: null, filledOn: DAY, status: 'pending',
     })
-    expect((await expectKind(() => runBooking(buy(runId, DAY, { pendingId }), deps))).kind).toBe('split-held')
+    expect((await expectKind(() => runMrBooking(buy(runId, DAY, { pendingId }), deps))).kind).toBe('split-held')
     expect(f._stores.pending[0]!.status).toBe('pending')
   })
 
   test('after an answer a new fill dated before its day is split-answered, and one dated on or after books', async () => {
     const { f, runId, deps } = await heldRun()
-    await runBooking(buy(runId, '2026-12-07'), deps)
+    await runMrBooking(buy(runId, '2026-12-07'), deps)
     await answerRun(f, runId)
-    expect((await expectKind(() => runBooking(buy(runId, '2026-12-04', { shares: 3 }), deps))).kind).toBe('split-answered')
+    expect((await expectKind(() => runMrBooking(buy(runId, '2026-12-04', { shares: 3 }), deps))).kind).toBe('split-answered')
     expect(f._stores.fills).toHaveLength(1)
-    await runBooking(buy(runId, '2026-12-09', { shares: 2 }), deps)
+    await runMrBooking(buy(runId, '2026-12-09', { shares: 2 }), deps)
     expect(f._stores.fills).toHaveLength(2)
   })
 
   test('a none answer ends the hold and gates nothing', async () => {
     const { f, runId, deps } = await heldRun()
     await answerRun(f, runId, { kind: 'none', sharesAfter: null, cashInLieuCents: 0 })
-    await runBooking(buy(runId, '2026-12-04'), deps)
-    await runBooking(buy(runId, DAY, { shares: 4 }), deps)
+    await runMrBooking(buy(runId, '2026-12-04'), deps)
+    await runMrBooking(buy(runId, DAY, { shares: 4 }), deps)
     expect(f._stores.fills).toHaveLength(2)
   })
 
   test('a rebook, a delete and an edit across the day are refused after an answer', async () => {
     const { f, runId, deps } = await heldRun()
-    await runBooking(buy(runId, '2026-12-07'), deps)
+    await runMrBooking(buy(runId, '2026-12-07'), deps)
     await answerRun(f, runId)
-    await runBooking(buy(runId, '2026-12-09', { shares: 2 }), deps)
+    await runMrBooking(buy(runId, '2026-12-09', { shares: 2 }), deps)
     const edit = { fillId: 1, shares: 9, priceStr: '100.00', feeCents: 0 }
-    expect((await expectKind(() => rebookFill(runId, edit, deps))).kind).toBe('split-answered')
-    expect((await expectKind(() => rebookFill(runId, { fillId: 2, shares: 2, priceStr: '100.00', feeCents: 0, filledOn: '2026-12-07' }, deps))).kind).toBe('split-answered')
-    expect((await expectKind(() => deleteFill(runId, 1, deps))).kind).toBe('split-answered')
+    expect((await expectKind(() => rebookMrFill(runId, edit, deps))).kind).toBe('split-answered')
+    expect((await expectKind(() => rebookMrFill(runId, { fillId: 2, shares: 2, priceStr: '100.00', feeCents: 0, filledOn: '2026-12-07' }, deps))).kind).toBe('split-answered')
+    expect((await expectKind(() => deleteMrFill(runId, 1, deps))).kind).toBe('split-answered')
     expect(f._stores.fills.map((x) => [x.id, x.shares, x.filledOn])).toEqual([[1, 10, '2026-12-07'], [2, 2, '2026-12-09']])
     // a post-split fill may change, and keep its date on the right side
-    await rebookFill(runId, { fillId: 2, shares: 3, priceStr: '100.00', feeCents: 0, filledOn: '2026-12-10' }, deps)
+    await rebookMrFill(runId, { fillId: 2, shares: 3, priceStr: '100.00', feeCents: 0, filledOn: '2026-12-10' }, deps)
     expect(f._stores.fills[1]).toMatchObject({ shares: 3, filledOn: '2026-12-10' })
   })
 
   test('a held run refuses an edit into the range but lets a delete through, so the owner can clear the fills before answering', async () => {
     const { f, runId, deps } = await heldRun()
-    await runBooking(buy(runId, '2026-12-07'), deps)
+    await runMrBooking(buy(runId, '2026-12-07'), deps)
     // a fill the hold did not stop: booked before the hold began, dated on the split day
     await f.repos.fillRepo.insert({ runId, bucketIdx: 1, side: 'buy', ticker: 'SPY', shares: 2, price: 1_000_000n, fee: 0, filledOn: DAY, source: 'manual' })
     const edit = { fillId: 1, shares: 10, priceStr: '100.00', feeCents: 0, filledOn: DAY }
-    expect((await expectKind(() => rebookFill(runId, edit, deps))).kind).toBe('split-held')
-    await deleteFill(runId, 2, deps)
+    expect((await expectKind(() => rebookMrFill(runId, edit, deps))).kind).toBe('split-held')
+    await deleteMrFill(runId, 2, deps)
     expect(f._stores.fills.map((x) => x.id)).toEqual([1])
   })
 
   test('recalc and a rebook after an answer rebuild through it', async () => {
     const { f, runId, deps } = await heldRun()
-    await runBooking(buy(runId, '2026-12-07'), deps)
+    await runMrBooking(buy(runId, '2026-12-07'), deps)
     const before = await f.repos.bucketRepo.loadState(runId)
     await answerRun(f, runId, { sharesBefore: 10, sharesAfter: 2, cashInLieuCents: 300 })
     const split = applyMrSplit(before, { effectiveOn: DAY, sharesBefore: 10, sharesAfter: 2, cashInLieuCents: 300 })
     await f.repos.bucketRepo.saveState(runId, split)
-    const out = await recalcRunState(runId, { repos: f.repos, today: TODAY })
+    const out = await recalcMrRunState(runId, { repos: f.repos, today: TODAY })
     expect(out.deltaCents).toBe(0)
     expect(out.state.buckets[0]).toMatchObject({ shares: 2, buyPrice: 5_000_000n })
-    await runBooking(buy(runId, '2026-12-09', { shares: 3, priceStr: '90.00' }), deps)
-    await rebookFill(runId, { fillId: 2, shares: 4, priceStr: '90.00', feeCents: 0 }, deps)
+    await runMrBooking(buy(runId, '2026-12-09', { shares: 3, priceStr: '90.00' }), deps)
+    await rebookMrFill(runId, { fillId: 2, shares: 4, priceStr: '90.00', feeCents: 0 }, deps)
     const state = await f.repos.bucketRepo.loadState(runId)
     expect(state.buckets.slice(0, 2).map((b) => b.shares)).toEqual([2, 4])
     expect(state.cashCents).toBe(1_000_000 - 100_000 + 300 - 36_000)

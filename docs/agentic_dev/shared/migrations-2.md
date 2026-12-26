@@ -63,7 +63,7 @@ Main code: `apps/server/src/db/schema.ts`, `apps/server/db/migrations/`
 ## 0050: MR order identity and a grown order's shares
 `0050_mr_identity.sql` (generated, then renamed with its journal tag; no hand edit) adds the nullable `detected_order_time` CHAR 8 to `mr_pending_fills`, `order_time` CHAR 8 to `mr_fills` and `proposed_shares` INT to `mr_fill_corrections`, and the index `capture_choices_chat_created_idx` on `capture_choices` (`chat_id`, `created_at`). No backfill: stored rows read null. What the columns hold: [what a booked fill remembers](../strategies/mr/booking-orders.md#what-a-booked-fill-remembers).
 - Code: `apps/server/db/migrations/0050_mr_identity.sql`, `apps/server/db/migrations/meta/_journal.json`, `apps/server/src/db/schema.ts` (`mrPendingFills`, `mrFills`, `mrFillCorrections`, `captureChoices`)
-- Tests: `apps/server/test/db-price-orders-fills.test.ts`, `apps/server/test/db-capture.test.ts`, `apps/server/test/db-corrections.test.ts`
+- Tests: `apps/server/test/db-price-orders-fills.test.ts`, `apps/server/test/db-capture.test.ts`, `apps/server/test/db-mr-corrections.test.ts`
 - Spec: `docs/superpowers/decisions/2026-12-12-capture-bot-fixes.md` (rulings 11 and 12, R4)
 
 ## 0051: what a VR possible-duplicate mark cites

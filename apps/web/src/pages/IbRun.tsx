@@ -27,7 +27,7 @@ import { IbSummary } from '../components/ib/IbSummary';
 import { UploadDialog } from '../components/forms/UploadDialog';
 import type { UploadCloseOutcome } from '../components/forms/UploadDialog';
 import { useAsync, useMounted } from '../components/hooks';
-import { NotificationsPanel } from '../components/RunPanels';
+import { NotificationsPanel } from '../components/NotificationsPanel';
 import { Button, Card, ErrorNote, Spinner } from '../components/ui';
 import { errorText } from '../errortext';
 import { useT } from '../i18n';

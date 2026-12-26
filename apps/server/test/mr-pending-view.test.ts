@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { mrPendingView, mrRunGroups } from '../src/domain/mr-pending-view'
+import { mrPendingView, mrRunGroups } from '../src/domain/mr/pending-view'
 import type { ViewGroup, ViewLine } from '../src/domain/pending-view'
 import { groupVersion } from '../src/domain/pending-view'
 import type { NewCaptureRead } from '../src/domain/vision-records-types'

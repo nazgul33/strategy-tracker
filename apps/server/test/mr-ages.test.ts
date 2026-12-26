@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 import { emptyState, type ISODate } from '@st/core'
 import { DEFAULT_MR_PARAMS, bucketAge } from '@st/strategies'
-import { manualFill, type FillRow } from '../src/domain/booking'
-import { deleteFill, rebookFill, rebuildState, recalcRunState } from '../src/domain/recompute'
+import { manualMrFill, type FillRow } from '../src/domain/mr/booking'
+import { deleteMrFill, rebookMrFill, rebuildState, recalcMrRunState } from '../src/domain/mr/recompute'
 import { runMorningPipeline, type DayDeps } from '../src/pipeline/day'
 import { fakeRepos } from './booking-fakes'
-import { TODAY, bookBuy, createRun, deps, getState } from './rebooking-fixture'
+import { TODAY, bookBuy, createRun, deps, getState } from './mr-rebooking-fixture'
 import { makeFakes } from './http-fakes'
 import { TODAY as HTTP_TODAY, mrWorld } from './run-split-answer-fixture'
-import { serializeState } from '../src/domain/state-json'
+import { serializeState } from '../src/domain/mr/state-json'
 
 // The one age rule: the trading days after the buy date up to the day asked about; 2025-12-01 to 2026-01-15 is past 20.
 const OLD: ISODate = '2025-12-01'
@@ -43,11 +43,11 @@ describe('a rebuild keeps force_sell', () => {
     await bookBuy(f, runId, { idx: 1, shares: 5, price: '20.00', filledOn: '2026-01-14' })
     await bookBuy(f, runId, { idx: 2, shares: 1, price: '30.00', filledOn: '2026-01-14' })
     const [aged, other, third] = f._stores.fills
-    await rebookFill(runId, { fillId: other!.id, shares: 6, priceStr: '20.00', feeCents: 0 }, deps(f))
+    await rebookMrFill(runId, { fillId: other!.id, shares: 6, priceStr: '20.00', feeCents: 0 }, deps(f))
     expect((await getState(f, runId)).buckets[0]!.state).toBe('force_sell')
-    await deleteFill(runId, third!.id, deps(f))
+    await deleteMrFill(runId, third!.id, deps(f))
     expect((await getState(f, runId)).buckets[0]!.state).toBe('force_sell')
-    const recalced = (await recalcRunState(runId, deps(f))).state
+    const recalced = (await recalcMrRunState(runId, deps(f))).state
     expect(recalced.buckets[0]!.state).toBe('force_sell')
     expect(recalced.ages[0]).toBe(bucketAge(OLD, TODAY))
     expect(aged!.bucketIdx).toBe(0)
@@ -59,7 +59,7 @@ describe('a booking before 07:30 does not age a bucket one day early', () => {
     const f = fakeRepos()
     const runId = await createRun(f, 1_000_000, 3)
     const today: ISODate = '2026-11-06'
-    await manualFill(runId, { side: 'buy', shares: 10, price: '10.00', filledOn: '2026-11-05' }, { ...deps(f), today })
+    await manualMrFill(runId, { side: 'buy', shares: 10, price: '10.00', filledOn: '2026-11-05' }, { ...deps(f), today })
     expect((await getState(f, runId)).ages[0]).toBe(1)
   })
 })

@@ -1,4 +1,4 @@
-// Add, edit and delete dialog of one VR fill. Unlike MR's FillDialog the side stays editable, the fee is left to the
+// Add, edit and delete dialog of one VR fill. Unlike MR's MrFillDialog the side stays editable, the fee is left to the
 // server until the operator types one, and a save dated before the current cycle ends on a note.
 import { useState, type FormEvent } from 'react';
 import { vrApi } from '../../api.vr';

@@ -3,13 +3,13 @@ import { platformName } from '@st/telegram/broker';
 import { langOf, t } from '@st/telegram/i18n';
 import type { Lang } from '@st/telegram/i18n';
 
-import type { CaptureConflict, CaptureOutcome } from '../domain/booking';
+import type { CaptureConflict, CaptureOutcome } from '../domain/mr/booking';
 import { broadcastNotice } from './broadcast';
 import { badExtractMessage } from './capture-bad-extract-message';
-import { makeConfirmHandler } from './capture-confirm';
+import { makeConfirmHandler } from './mr-capture-confirm';
 import { makeQueueHandlers } from './capture-queue';
 import { brief } from './capture-queue-parts';
-import { pendingMessage } from './capture-pending-message';
+import { pendingMessage } from './mr-capture-pending-message';
 import { sha256 } from '../domain/hash';
 import { makePhotoMasker } from './capture-mask-call';
 import { makeCaptureRouting, visionIsSet } from './capture-route';

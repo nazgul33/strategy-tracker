@@ -1,6 +1,6 @@
 import { dayInfo, isCoveredYear, type ISODate } from '@st/calendar'
 import type { MrParams } from '@st/strategies'
-import { rollStale, type BookingDeps } from '../domain/booking'
+import { rollStaleMr, type BookingDeps } from '../domain/mr/booking'
 import type { DayRepoSurface, RunRow } from '../domain/repo-types'
 import { withRunLock } from '../domain/run-lock'
 import type { SplitRunRef } from '../domain/run-split-answer'
@@ -12,7 +12,7 @@ import type { CloseBar, SplitEvent } from '@st/market-data'
 import type { RecordSplits } from '../market/splits'
 import { fetchCheckedClose } from './close'
 import { anyLiveRun, catchUpCloses } from './close-catchup'
-import { computeAndSave, sendDigest } from './day-plan'
+import { computeAndSave, sendDigest } from './mr-day-plan'
 import { notifyDay } from './notify'
 import type { CaptureInflight } from '../wire/capture-inflight'
 import type { PriceBarsDeps } from './price-bars'
@@ -123,7 +123,7 @@ async function morningPipeline(deps: DayDeps): Promise<MorningResult> {
   // logged and the morning carries on: orders the roll could not flip stay open and are
   // named on the morning a later roll flips them.
   try {
-    await rollStale(today, { repos: deps.repos, today } as BookingDeps)
+    await rollStaleMr(today, { repos: deps.repos, today } as BookingDeps)
   } catch (e) {
     console.error('stale roll failed:', String(e))
   }

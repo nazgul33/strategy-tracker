@@ -1,8 +1,9 @@
 import { DomainError } from '@st/core';
 import type { RawFill } from '@st/ingest';
 
-import { ingestCapture } from '../domain/booking';
-import type { CaptureOutcome, RepoSurface } from '../domain/booking';
+import { ingestMrCapture } from '../domain/mr/booking';
+import type { CaptureOutcome } from '../domain/mr/booking';
+import type { RepoSurface } from '../domain/repo-types';
 import { ingestVrCapture } from '../domain/vr/capture';
 import type { VrCaptureOutcome, VrCaptureRepos } from '../domain/vr/capture';
 import type { VrRepos } from '../domain/vr/repo-types';
@@ -213,7 +214,7 @@ export function makeCaptureRouting(deps: CaptureRouteDeps): RouteCapture {
     const takeInEvent = async (c: Candidate, fills: typeof extract.fills, call: IntakeCall, runId: number, ticker: string): Promise<CaptureEvent> => {
       switch (c.kind) {
         case 'mr':
-          return { type: 'outcome', runId, ticker, outcome: await ingestCapture(runId, stored, { ...extract, fills }, { repos, today, call, imageHash: arrivedHash }) };
+          return { type: 'outcome', runId, ticker, outcome: await ingestMrCapture(runId, stored, { ...extract, fills }, { repos, today, call, imageHash: arrivedHash }) };
         case 'vr':
           try {
             return { type: 'vr-outcome', runId, ticker, outcome: await ingestVrCapture(c.run, stored, fills, { repos, today, call, imageHash: arrivedHash }) };

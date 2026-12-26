@@ -12,7 +12,7 @@ import { flush } from '../../testing/flush';
 GlobalRegistrator.register();
 
 // react-dom/client must load AFTER GlobalRegistrator.register() — see
-// MrReview.test.tsx.
+// components/mr/PendingReview.test.tsx.
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');

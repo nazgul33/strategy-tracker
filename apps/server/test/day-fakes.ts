@@ -1,6 +1,6 @@
 import type { RunState } from '@st/core'
 import type { DayRepoSurface, NewNotification, NewOrder, NewRun, NotificationRow, OrderRecord, OrderStatus, RunRow, RunStatus } from '../src/domain/repo-types'
-import { fakeCorrectionRepo } from './fake-corrections'
+import { fakeCorrectionRepo } from './mr-fake-corrections'
 import { fakeRunRow, rehydrate, serializeState, FAKE_CREATED_AT } from './booking-fakes'
 import { makeChoiceFakes } from './capture-choice-fakes'
 import { makeVrFakes } from './vr-fakes'

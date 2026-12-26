@@ -1,5 +1,5 @@
 import type { RunState } from '@st/core'
-import type { BookingNotifier, OrderRow, PendingDecisionPatch, RepoSurface, SellAttribution } from '../src/domain/booking'
+import type { BookingNotifier, OrderRow, PendingDecisionPatch, RepoSurface, SellAttribution } from '../src/domain/mr/booking'
 import type { PendingEdit } from '../src/domain/repo-types'
 import type {
   FillPatch, FillRow, InTransaction, LedgerRow, NewCapture, NewFill, NewLedgerEntry, NewOrder, NewPending, NewRun, OrderRecord, OrderStatus, PendingRow, PriceSplitRow, RunRow, RunStatus,
@@ -9,7 +9,7 @@ import type { PendingStrategy } from '../src/domain/vision-records-types'
 import type { DecisionRecord } from '../src/domain/vision-records-types'
 import { flipWithRecord } from './decision-fakes'
 import { makeVisionRecordsFake } from './vision-records-fakes'
-import { fakeCorrectionRepo } from './fake-corrections'
+import { fakeCorrectionRepo } from './mr-fake-corrections'
 import { makeRunSplitFake, runWriteOver } from './run-split-fakes'
 import { makeSplitCalendarFake } from './split-calendar-fakes'
 import { fakeInsertMany } from './intake-reads-fake'

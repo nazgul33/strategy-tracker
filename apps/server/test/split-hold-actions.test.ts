@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { buildSplitHoldKeyboard } from '@st/telegram'
 import { t } from '@st/telegram/i18n'
-import { serializeState } from '../src/domain/state-json'
+import { serializeState } from '../src/domain/mr/state-json'
 import { splitView } from '../src/domain/run-split-answer'
 import { lateAfterSplitAnswer, makeSplitHoldActions } from '../src/wire/split-hold-actions'
 import { DAY, TODAY, mrWorld, vrWorld } from './run-split-answer-fixture'

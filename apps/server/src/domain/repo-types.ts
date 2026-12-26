@@ -2,9 +2,9 @@ import type { ISODate, RunState } from '@st/core'
 import type { CaptureImageInsert, CaptureImageListing } from '../db/repos-vision'
 import type { PendingStrategy } from './vision-records-types'
 import type { CaptureChoiceRepo } from './capture-choice'
-import type { CorrectionRepo } from './correction-types'
-import type { SellOrderType } from './order-type'
-import type { OrderRow } from './sell-match'
+import type { CorrectionRepo } from './mr/correction-types'
+import type { SellOrderType } from './mr/order-type'
+import type { OrderRow } from './mr/sell-match'
 import type { IbRepos } from './ib/repo-types'
 import type { PriceSplitPendingRepo, PriceSplitRepo } from './repo-types-splits'
 import type { RunSplitRepo } from './run-split-types'
@@ -26,7 +26,7 @@ export interface PendingDecisionPatch { side: 'buy' | 'sell'; shares: number; pr
 
 export type FillSource = 'capture' | 'manual' | 'seed' | 'broker'
 
-// orderType, orderPrice, orderedShares and orderTime are what the screenshot said about the order a fill was booked with (order-type.ts);
+// orderType, orderPrice, orderedShares and orderTime are what the screenshot said about the order a fill was booked with (mr/order-type.ts);
 // null or absent for a manual fill and a seed: nothing is known. A buy's orderType is always 'unknown' (the classifier reads sells only).
 export interface FillRow {
   id: number; runId: number; bucketIdx: number; side: 'buy' | 'sell'; ticker: string; shares: number; price: bigint; fee: number; filledOn: ISODate; source: FillSource

@@ -3,7 +3,7 @@ import { emptyState, type RunState } from '@st/core'
 import { DEFAULT_MR_PARAMS } from '@st/strategies'
 import type { DayDeps } from '../src/pipeline/day'
 import { runMorningPipeline } from '../src/pipeline/day'
-import { recalcRunState } from '../src/domain/recompute'
+import { recalcMrRunState } from '../src/domain/mr/recompute'
 import { withRunLock } from '../src/domain/run-lock'
 import type { NewOrder } from '../src/domain/repo-types'
 import { makeRepos } from './day-fakes'
@@ -109,7 +109,7 @@ describe('day pipeline run lock', () => {
     let recalc: Promise<unknown> | undefined
     try {
       await entered.promise
-      recalc = recalcRunState(runId, { repos: f.repos, today: '2026-11-06' })
+      recalc = recalcMrRunState(runId, { repos: f.repos, today: '2026-11-06' })
       await turn()
       // the morning span holds the lock between its load and its save
       expect(log).toEqual(['load'])

@@ -1,6 +1,6 @@
 import type { Lang, LangSource } from '@st/telegram/i18n';
 
-import type { RepoSurface } from '../domain/booking';
+import type { RepoSurface } from '../domain/repo-types';
 import type { CaptureChoiceRepo } from '../domain/capture-choice';
 import type { PendingRepo } from '../domain/repo-types';
 import type { IbLoadRepos } from '../domain/ib/load';

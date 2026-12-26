@@ -35,22 +35,22 @@ Mean reversion splits a run's pool into buckets. Each trading morning at 07:30 N
 | File | Covers | Main code |
 | --- | --- | --- |
 | [states.md](states.md) | Every state machine and enum, with diagrams and transition tables | `apps/server/src/db/schema.ts`, `packages/core/src/domain.ts` |
-| [engine.md](engine.md) | Run data and settings, the bucket budget, pool edits, the planned orders (buy, target, stop, forced exit), ages, partial fills | `packages/strategies/src/mean-reversion.ts`, `packages/core/src/fills.ts` |
-| [engine-morning.md](engine-morning.md) | The morning pipeline and its unconfirmed-orders line, stale and cancelled orders | `apps/server/src/pipeline/day.ts`, `apps/server/src/domain/order-ops.ts` |
-| [booking.md](booking.md) | Booking a fill: state and ledger, buys, retiring an emptied bucket's legs, manual fills, seeding, future-dated fills, booking notices | `apps/server/src/domain/booking.ts`, `apps/server/src/domain/retire-legs.ts` |
-| [booking-sells.md](booking-sells.md) | Sell attribution: the order type, which bucket a sell belongs to, narrowing the candidates, a partial sell | `apps/server/src/domain/sell-attribute.ts` |
-| [booking-orders.md](booking-orders.md) | The order a sell fills: what a booked fill remembers, the order that flips, the attribution notice | `apps/server/src/domain/sell-match.ts`, `apps/server/src/domain/order-type.ts` |
-| [edits.md](edits.md) | Changing the fill history: edit, delete, move fills, recalculate, apply or dismiss a correction, orders never reopened | `apps/server/src/domain/recompute.ts`, `apps/server/src/domain/corrections.ts` |
-| [capture.md](capture.md) | Screenshot fills: the split by ticker, re-sent screenshots, duplicates and conflicts, correction proposals, the pending row and its flags | `apps/server/src/domain/capture-dedup.ts`, `apps/server/src/domain/pending-flags.ts` |
-| [capture-confirm.md](capture-confirm.md) | Confirm and reject a pending fill, Telegram Yes / No, the MR side of vision review | `apps/server/src/domain/confirm-pending.ts`, `apps/server/src/domain/vision-records.ts` |
-| [confirm-checked.md](confirm-checked.md) | The Confirm checked view: the groups of every run's waiting rows and open corrections, the lines they make, greyed and hand-only boxes | `apps/server/src/domain/mr-pending-view.ts`, `apps/server/src/domain/pending-picks.ts` |
-| [sim.md](sim.md) | The simulator: inputs, replay, fill model, forced exit at the end, drafts and their sweep, tables | `apps/server/src/sim/sim.ts`, `apps/server/src/http/routes/sim.ts` |
-| [web.md](web.md) | Addresses, the runs list, the New run and Edit run dialogs, the run page and its tabs but Pending and Fills, error wording | `apps/web/src/pages/RunDetail.tsx`, `apps/web/src/components/` |
-| [web-fills.md](web-fills.md) | The Fills tab, the add and edit fill dialog with its bucket select, the Move fills dialog and its result | `apps/web/src/components/forms/FillDialog.tsx`, `apps/web/src/components/forms/MoveFillsDialog.tsx` |
-| [web-pending.md](web-pending.md) | The Pending tab and page on the pending review: a row's bucket picker and links, the edit dialog, Reject and Dismiss, upload result lines | `apps/web/src/components/forms/MrPendingReview.tsx`, `apps/web/src/components/forms/mrReviewAdapter.tsx` |
-| [web-sim.md](web-sim.md) | The simulator pages: the form, drafts and saved simulations, a simulation's replay | `apps/web/src/pages/Sim.tsx`, `apps/web/src/pages/SimRun.tsx` |
+| [engine.md](engine.md) | Run data and settings, the bucket budget, pool edits, the planned orders (buy, target, stop, forced exit), ages, partial fills | `packages/strategies/src/mean-reversion.ts`, `packages/core/src/mr-fills.ts` |
+| [engine-morning.md](engine-morning.md) | The morning pipeline and its unconfirmed-orders line, stale and cancelled orders | `apps/server/src/pipeline/day.ts`, `apps/server/src/domain/mr/order-ops.ts` |
+| [booking.md](booking.md) | Booking a fill: state and ledger, buys, retiring an emptied bucket's legs, manual fills, seeding, future-dated fills, booking notices | `apps/server/src/domain/mr/booking.ts`, `apps/server/src/domain/mr/retire-legs.ts` |
+| [booking-sells.md](booking-sells.md) | Sell attribution: the order type, which bucket a sell belongs to, narrowing the candidates, a partial sell | `apps/server/src/domain/mr/sell-attribute.ts` |
+| [booking-orders.md](booking-orders.md) | The order a sell fills: what a booked fill remembers, the order that flips, the attribution notice | `apps/server/src/domain/mr/sell-match.ts`, `apps/server/src/domain/mr/order-type.ts` |
+| [edits.md](edits.md) | Changing the fill history: edit, delete, move fills, recalculate, apply or dismiss a correction, orders never reopened | `apps/server/src/domain/mr/recompute.ts`, `apps/server/src/domain/mr/corrections.ts` |
+| [capture.md](capture.md) | Screenshot fills: the split by ticker, re-sent screenshots, duplicates and conflicts, correction proposals, the pending row and its flags | `apps/server/src/domain/mr/capture-dedup.ts`, `apps/server/src/domain/mr/pending-flags.ts` |
+| [capture-confirm.md](capture-confirm.md) | Confirm and reject a pending fill, Telegram Yes / No, the MR side of vision review | `apps/server/src/domain/mr/confirm-pending.ts`, `apps/server/src/domain/vision-records.ts` |
+| [confirm-checked.md](confirm-checked.md) | The Confirm checked view: the groups of every run's waiting rows and open corrections, the lines they make, greyed and hand-only boxes | `apps/server/src/domain/mr/pending-view.ts`, `apps/server/src/domain/mr/pending-picks.ts` |
+| [sim.md](sim.md) | The simulator: inputs, replay, fill model, forced exit at the end, drafts and their sweep, tables | `apps/server/src/sim/mr-sim.ts`, `apps/server/src/http/routes/mr-sim.ts` |
+| [web.md](web.md) | Addresses, the runs list, the New run and Edit run dialogs, the run page and its tabs but Pending and Fills, error wording | `apps/web/src/pages/MrRun.tsx`, `apps/web/src/components/mr/` |
+| [web-fills.md](web-fills.md) | The Fills tab, the add and edit fill dialog with its bucket select, the Move fills dialog and its result | `apps/web/src/components/mr/FillDialog.tsx`, `apps/web/src/components/mr/MoveFillsDialog.tsx` |
+| [web-pending.md](web-pending.md) | The Pending tab and page on the pending review: a row's bucket picker and links, the edit dialog, Reject and Dismiss, upload result lines | `apps/web/src/components/mr/PendingReview.tsx`, `apps/web/src/components/mr/reviewAdapter.tsx` |
+| [web-sim.md](web-sim.md) | The simulator pages: the form, drafts and saved simulations, a simulation's replay | `apps/web/src/pages/MrSim.tsx`, `apps/web/src/pages/MrSimRun.tsx` |
 | [telegram.md](telegram.md) | The digest and its notices, morning warnings, order and booking notices, the screenshot reply, Yes / No, `/status`, `/orders` | `packages/telegram/src/digest.ts`, `apps/server/src/wire/capture.ts` |
-| [api.md](api.md) | Every route an MR page calls, with its success answer and its errors in order | `apps/server/src/http/routes/runs.ts`, `apps/server/src/http/routes/fills.ts` |
+| [api.md](api.md) | Every route an MR page calls, with its success answer and its errors in order | `apps/server/src/http/routes/mr-runs.ts`, `apps/server/src/http/routes/mr-fills.ts` |
 | [design-record.md](design-record.md) | The specs, plans, followups and rulings behind mean reversion, by area | none |
 
 Shared parts (status and locks, capture, photo queue, jobs, Vision review, notices, web shell): `docs/agentic_dev/shared/`.

@@ -5,12 +5,12 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 export type Route =
   | { page: 'dashboard' }
-  | { page: 'runs' }
-  | { page: 'run'; id: number; tab?: 'notifications' | 'pending'; notice?: number }
-  | { page: 'pending' }
+  | { page: 'mrRuns' }
+  | { page: 'mrRun'; id: number; tab?: 'notifications' | 'pending'; notice?: number }
+  | { page: 'mrPending' }
   | { page: 'visionReview'; strategy: 'mr' | 'vr' | 'ib' }
-  | { page: 'sim' }
-  | { page: 'simRun'; id: number }
+  | { page: 'mrSim' }
+  | { page: 'mrSimRun'; id: number }
   | { page: 'vrRuns' }
   | { page: 'vrRun'; id: number; tab?: 'pending' }
   | { page: 'vrPending' }
@@ -48,22 +48,22 @@ function positiveId(part: string | undefined): number | null {
 
 function mrRoute(parts: string[], query: URLSearchParams, hash: string): Route {
   const notFound: Route = { page: 'notFound', hash };
-  if (parts.length === 1) return { page: 'runs' };
-  if (parts[1] === 'pending') return parts.length === 2 ? { page: 'pending' } : notFound;
+  if (parts.length === 1) return { page: 'mrRuns' };
+  if (parts[1] === 'pending') return parts.length === 2 ? { page: 'mrPending' } : notFound;
   if (parts[1] === 'vision-review') return parts.length === 2 ? { page: 'visionReview', strategy: 'mr' } : notFound;
   if (parts[1] === 'sim') {
-    if (parts.length === 2) return { page: 'sim' };
+    if (parts.length === 2) return { page: 'mrSim' };
     const simId = parts.length === 3 ? positiveId(parts[2]) : null;
-    return simId === null ? notFound : { page: 'simRun', id: simId };
+    return simId === null ? notFound : { page: 'mrSimRun', id: simId };
   }
   const id = parts.length === 2 ? positiveId(parts[1]) : null;
   if (id === null) return notFound;
-  if (query.get('tab') === 'pending') return { page: 'run', id, tab: 'pending' };
-  if (query.get('tab') !== 'notifications') return { page: 'run', id };
+  if (query.get('tab') === 'pending') return { page: 'mrRun', id, tab: 'pending' };
+  if (query.get('tab') !== 'notifications') return { page: 'mrRun', id };
   const notice = query.get('notice') ?? '';
   return /^[1-9]\d*$/.test(notice)
-    ? { page: 'run', id, tab: 'notifications', notice: Number(notice) }
-    : { page: 'run', id, tab: 'notifications' };
+    ? { page: 'mrRun', id, tab: 'notifications', notice: Number(notice) }
+    : { page: 'mrRun', id, tab: 'notifications' };
 }
 
 function ibSimRoute(parts: string[], query: URLSearchParams, hash: string): Route {

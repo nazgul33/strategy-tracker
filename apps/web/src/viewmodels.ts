@@ -23,7 +23,7 @@ export function reasonKey(prefix: string, reason: string): string {
 }
 
 // The four operator-chosen cancel reasons, in display order. Mirror of
-// `CANCEL_REASONS` in apps/server/src/domain/booking.ts — the server validates
+// `CANCEL_REASONS` in apps/server/src/domain/mr/booking.ts — the server validates
 // against its copy and answers 400 `invalid-reason` for anything else.
 export const CANCEL_REASONS = ['broker-filled', 'strategy-change', 'stale-price', 'other'] as const;
 

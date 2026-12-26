@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { applyBuyFill, applySellFill, DomainError, emptyState, type Bucket, type ISODate, type RunState } from '@st/core'
-import { applyMrSplit, heldShares } from '../src/domain/mr-split'
-import { rebuildState } from '../src/domain/recompute'
+import { applyMrSplit, heldShares } from '../src/domain/mr/split'
+import { rebuildState } from '../src/domain/mr/recompute'
 import type { FillRow } from '../src/domain/repo-types'
 import type { RunSplitAnswerRow } from '../src/domain/run-split-types'
 

@@ -1,9 +1,9 @@
 import { emptyState, type ISODate } from '@st/core'
 import type { ExtractResult, RawFill } from '@st/ingest'
-import { ingestCapture, manualFill, type PendingFillRow } from '../src/domain/booking'
-import type { CorrectionRow } from '../src/domain/correction-types'
-import { confirmCheckedMr, type MrPressDeps } from '../src/domain/mr-confirm-checked'
-import { mrRunGroups } from '../src/domain/mr-pending-view'
+import { ingestMrCapture, manualMrFill, type PendingFillRow } from '../src/domain/mr/booking'
+import type { CorrectionRow } from '../src/domain/mr/correction-types'
+import { confirmCheckedMr, type MrPressDeps } from '../src/domain/mr/confirm-checked'
+import { mrRunGroups } from '../src/domain/mr/pending-view'
 import type { PressBody, PressGroup, PressResult, TakeTick } from '../src/domain/pending-press'
 import type { NewCaptureRead } from '../src/domain/vision-records-types'
 import { fakeRepos, recordingNotifier } from './booking-fakes'
@@ -28,7 +28,7 @@ export async function pressSetup(name = 'press') {
 
   /** A booked fill through the booking path (so the books and the ledger follow); the id of the new fill. */
   const book = async (side: 'buy' | 'sell', shares: number, price: string, over: { bucketIdx?: number; filledOn?: ISODate; fee?: string } = {}): Promise<number> => {
-    await manualFill(runId, { side, shares, price, fee: over.fee ?? '0.00', filledOn: over.filledOn ?? D, ...(over.bucketIdx !== undefined ? { bucketIdx: over.bucketIdx } : {}) }, deps)
+    await manualMrFill(runId, { side, shares, price, fee: over.fee ?? '0.00', filledOn: over.filledOn ?? D, ...(over.bucketIdx !== undefined ? { bucketIdx: over.bucketIdx } : {}) }, deps)
     return f._stores.fills.at(-1)!.id
   }
   /** A waiting row with the read vision gave it (no screenshot); `read` overrides the read's own fields. */
@@ -48,7 +48,7 @@ export async function pressSetup(name = 'press') {
     const id = ++call
     const png = { base64: Buffer.from(`shot-${tag}`).toString('base64'), mime: 'image/png' }
     const ext: ExtractResult = { ok: true, fills }
-    const out = await ingestCapture(runId, png, ext, { ...deps, call: { id, positionOf: (x) => fills.indexOf(x) } }) as { pending?: PendingFillRow[] }
+    const out = await ingestMrCapture(runId, png, ext, { ...deps, call: { id, positionOf: (x) => fills.indexOf(x) } }) as { pending?: PendingFillRow[] }
     return { ids: (out.pending ?? []).map((p) => p.id), captureId: f._stores.captures.at(-1)!.id }
   }
   const correction = (fillId: number, over: Partial<CorrectionRow> = {}) => {
