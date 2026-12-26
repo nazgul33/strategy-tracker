@@ -7,7 +7,7 @@ Value Rebalancing (Laoer's VR 5.0) keeps a target stock value V for one ticker. 
 ## Glossary
 - **V**: the cycle's target stock value, in cents, fixed when the cycle opens.
 - **E**: the stock value, shares × the last close.
-- **Pool**: the run's cash: cash movements − buy cost − fees + sell proceeds (may go below 0).
+- **Pool**: the run's cash: cash movements − buy cost − fees + sell proceeds + cash in lieu booked by a split answer (may go below 0).
 - **G**, **formula**: the gradient (1 to 1000) and the next-V formula, `basic` or `skill`.
 - **Band**: V ± the band percent (15% by default); its min and max are stored on the cycle.
 - **Buy budget**: the opening Pool × the spend limit (50% by default): what the buy ladder may spend in a cycle.
