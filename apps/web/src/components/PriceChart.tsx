@@ -4,7 +4,8 @@
 // cursor at any width; the dots are HTML over the svg, which keeps them round.
 // Dotted horizontal lines mark nice price levels across the closes
 // (priceGridLevels), each with its price in a gutter right of the plot.
-// Hovering anywhere shows the close of the nearest bar; the latest close is
+// Hovering anywhere shows the close of the nearest bar, in a tooltip right below
+// a point in the upper half and right above any other; the latest close is
 // repeated below as the "last close", and the Edit run dialog's cut-loss check
 // reads it too: there is no live quote on the page, so this is the previous
 // trading day's close. The window starts one trading day before the first buy
@@ -153,8 +154,10 @@ export function PriceChart({
         {hover !== null && (
           <div
             data-testid="priceChartTooltip"
-            className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 rounded border bg-card px-2 py-1 text-xs whitespace-nowrap"
-            style={{ left: `${((x(hover) / W) * 100).toFixed(1)}%` }}
+            className={`pointer-events-none absolute z-10 -translate-x-1/2 rounded border bg-card px-2 py-1 text-xs whitespace-nowrap ${
+              y(hover) < H / 2 ? 'translate-y-2' : '-translate-y-[calc(100%+8px)]'
+            }`}
+            style={{ left: leftPct(x(hover)), top: topPct(y(hover)) }}
           >
             {bars[hover].tradeDate}: {priceUsd(bars[hover].close)}
           </div>

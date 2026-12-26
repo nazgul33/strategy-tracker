@@ -276,6 +276,43 @@ describe('PriceChart', () => {
     expect(byId('priceChartHoverDot')!.style.top).toBe('66.51%');
   });
 
+  it('puts the tooltip below a high point and above a low one, right next to the dot', async () => {
+    stubFetch(BARS);
+    await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
+    await flush();
+
+    const svg = byId('priceChartSvg')!;
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 640, height: 180, right: 640, bottom: 180, x: 0, y: 0, toJSON: () => [] });
+    const hoverAt = async (clientX: number) => {
+      await act(async () => {
+        svg.dispatchEvent(new window.MouseEvent('mousemove', { bubbles: true, clientX }));
+      });
+      const tip = byId('priceChartTooltip')!;
+      const dot = byId('priceChartHoverDot')!;
+      expect(tip.parentElement).toBe(svg.parentElement);
+      expect(dot.parentElement).toBe(svg.parentElement);
+      expect(tip.style.left).toBe(dot.style.left);
+      expect(tip.style.top).toBe(dot.style.top);
+      expect(tip.classList.contains('top-0')).toBe(false);
+      for (const cls of ['pointer-events-none', 'absolute', 'z-10', '-translate-x-1/2']) {
+        expect(tip.classList.contains(cls)).toBe(true);
+      }
+      return tip;
+    };
+
+    // bar 1 is the highest close: upper half, so the tooltip goes below
+    const high = await hoverAt(320);
+    expect(high.style.top).toBe('5.56%');
+    expect(high.classList.contains('translate-y-2')).toBe(true);
+    expect(high.classList.contains('-translate-y-[calc(100%+8px)]')).toBe(false);
+
+    // bar 2 is the lowest close: lower half, so the tooltip goes above
+    const low = await hoverAt(630);
+    expect(low.style.top).toBe('94.44%');
+    expect(low.classList.contains('-translate-y-[calc(100%+8px)]')).toBe(true);
+    expect(low.classList.contains('translate-y-2')).toBe(false);
+  });
+
   it('a flat range draws no price-level lines', async () => {
     stubFetch(BARS.slice(0, 1));
     await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
