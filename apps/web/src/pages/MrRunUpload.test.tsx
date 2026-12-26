@@ -64,7 +64,7 @@ describe('MrRunPage upload button', () => {
 
   async function mount(answers: UploadAnswer[], view: unknown = mrViewOf()) {
     runBody = RUN;
-    calls = installFetchStub([{ url: '/api/pending/view?runId=1', json: view }, ...runDetailRoutes(() => runBody)]);
+    calls = installFetchStub([{ url: '/api/mr/pending/view?runId=1', json: view }, ...runDetailRoutes(() => runBody)]);
     sent = stubUploads(answers).sent;
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -123,7 +123,7 @@ describe('MrRunPage upload button', () => {
 
   it('closing without an upload does not reload', async () => {
     await mount([]);
-    const gets = countGets('/api/runs/1');
+    const gets = countGets('/api/mr/runs/1');
     await click('uploadScreenshot');
     await act(async () => buttonByText('Cancel').click());
     await flush();
@@ -164,7 +164,7 @@ describe('MrRunPage upload button', () => {
       picker().value = '4';
       picker().dispatchEvent(new Event('change', { bubbles: true }));
     });
-    const viewGets = countGets('/api/pending/view');
+    const viewGets = countGets('/api/mr/pending/view');
     await upload();
     await click('uploadGoToPending');
     await flush();
@@ -175,7 +175,7 @@ describe('MrRunPage upload button', () => {
   it('closing after an upload re-reads the view while the Pending tab is open', async () => {
     await mount([DUPLICATE]);
     await openPendingTab();
-    const viewGets = countGets('/api/pending/view');
+    const viewGets = countGets('/api/mr/pending/view');
     await upload();
     await click('uploadClose');
     await flush();

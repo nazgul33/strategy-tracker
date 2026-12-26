@@ -54,10 +54,10 @@ describe('MrSimPage drafts', () => {
   beforeEach(() => {
     resetDefaultCostMemo();
     listRoute = {
-      url: '/api/sim',
+      url: '/api/mr/sim',
       json: [simRow(7, 'NVDA', true), simRow(6, 'QQQ', false), simRow(5, 'TSLA', true), simRow(4, 'AAPL', false)],
     };
-    deleteRoute = { method: 'DELETE', url: '/api/sim/7', status: 204, json: undefined };
+    deleteRoute = { method: 'DELETE', url: '/api/mr/sim/7', status: 204, json: undefined };
     stub = installFetchStub([
       { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', digestLang: 'en', hasVisionApiKey: false, defaultCostPpm: 700 } },
       deleteRoute,
@@ -145,7 +145,7 @@ describe('MrSimPage drafts', () => {
     await press('simDiscardConfirmBtn');
     expect(stub.length).toBe(1);
     expect(stub[0]!.method).toBe('DELETE');
-    expect(stub[0]!.url).toBe('/api/sim/7');
+    expect(stub[0]!.url).toBe('/api/mr/sim/7');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(rowsIn('simDrafts')).toHaveLength(1);
     expect(rowsIn('simDrafts')[0]).toContain('TSLA');

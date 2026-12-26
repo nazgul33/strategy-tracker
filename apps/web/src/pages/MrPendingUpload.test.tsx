@@ -54,8 +54,8 @@ describe('MrPendingPage upload button', () => {
 
   async function render(answers: UploadAnswer[]) {
     installFetchStub([
-      { url: '/api/pending/view', json: { today: '2026-12-10', runs: [] } },
-      { url: '/api/runs', json: [] },
+      { url: '/api/mr/pending/view', json: { today: '2026-12-10', runs: [] } },
+      { url: '/api/mr/runs', json: [] },
     ]);
     const stub = stubUploads(answers);
     await act(async () => {
@@ -83,8 +83,8 @@ describe('MrPendingPage upload button', () => {
   it('closing after an upload reads the pending view again, once', async () => {
     await render([DUPLICATE]);
     await upload();
-    const view = countGets('/api/pending/view');
-    const corrections = countGets('/api/corrections');
+    const view = countGets('/api/mr/pending/view');
+    const corrections = countGets('/api/mr/corrections');
     await click('uploadClose');
     await flush();
     expect(view()).toBe(1);
@@ -93,7 +93,7 @@ describe('MrPendingPage upload button', () => {
 
   it('closing without an upload re-reads nothing', async () => {
     await render([]);
-    const view = countGets('/api/pending/view');
+    const view = countGets('/api/mr/pending/view');
     await click('uploadScreenshot');
     await act(async () => buttonByText('Cancel').click());
     await flush();

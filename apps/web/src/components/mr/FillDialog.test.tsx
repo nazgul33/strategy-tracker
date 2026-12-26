@@ -80,7 +80,7 @@ describe('MrFillDialog', () => {
 
     expect(calls.length).toBe(1);
     expect(calls[0]!.method).toBe('POST');
-    expect(calls[0]!.url.endsWith('/api/runs/7/fills')).toBe(true);
+    expect(calls[0]!.url.endsWith('/api/mr/runs/7/fills')).toBe(true);
     const body = calls[0]!.body;
     expect(body.side).toBe('buy');
     expect(body.shares).toBe(3);
@@ -122,7 +122,7 @@ describe('MrFillDialog', () => {
 
     const put = calls.find((c) => c.method === 'PUT');
     expect(put).toBeDefined();
-    expect(put!.url.endsWith('/api/runs/7/fills/3')).toBe(true);
+    expect(put!.url.endsWith('/api/mr/runs/7/fills/3')).toBe(true);
     expect(Object.keys(put!.body).sort()).toEqual(['feeCents', 'filledOn', 'priceCents', 'qty']);
     expect(put!.body.qty).toBe(20);
     expect(put!.body.priceCents).toBe(68046);

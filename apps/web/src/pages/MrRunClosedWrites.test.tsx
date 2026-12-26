@@ -53,11 +53,11 @@ describe('MrRunPage write controls by run status', () => {
     const body = { ...RUN_WITH_HISTORY, status };
     calls = installFetchStub([
       ...extra,
-      { url: '/api/pending/view?runId=1', json: mrViewOf({ ...run14, runId: 1, status, groups: [{ ...MR_OTHER, runId: 1, lines: [{ ...line, left: { ...line.left!, disabled: status === 'closed' ? 'run-closed' : null } }] }] }) },
+      { url: '/api/mr/pending/view?runId=1', json: mrViewOf({ ...run14, runId: 1, status, groups: [{ ...MR_OTHER, runId: 1, lines: [{ ...line, left: { ...line.left!, disabled: status === 'closed' ? 'run-closed' : null } }] }] }) },
       { url: '/orders', json: [ORDER] },
       { method: 'POST', url: '', json: { ok: true } },
       ...SUB_ROUTES.filter((r) => r.url !== '/orders'),
-      { url: '/api/runs/1', json: body },
+      { url: '/api/mr/runs/1', json: body },
     ]);
     await act(async () => root.render(d(MrRunPage, { id: 1 })));
     await flush();

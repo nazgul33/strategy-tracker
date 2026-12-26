@@ -23,7 +23,7 @@ export const RUN = {
   status: 'active',
   stateJson: '{}',
   createdAt: '2026-11-01T00:00:00Z',
-  today: '2026-11-13', // the server's New York date, as GET /api/runs/:id sends it
+  today: '2026-11-13', // the server's New York date, as GET /api/mr/runs/:id sends it
   progressView: { heldCount: 0, cashCents: 100_000, exposureCents: 0, realizedCents: 0, winRate: null },
   state: { buckets: [], cashCents: 100_000, closed: [], ages: {} },
 };
@@ -36,7 +36,7 @@ export const BARS = {
   ],
 };
 
-// Sub-resource GETs must come before the bare /api/runs/1 route: the helper
+// Sub-resource GETs must come before the bare /api/mr/runs/1 route: the helper
 // matches by substring, so the run route would otherwise swallow them.
 export const SUB_ROUTES: Route[] = [
   splitRoute(1),
@@ -71,7 +71,7 @@ export function runDetailRoutes(runBody: () => Record<string, unknown>): Route[]
     { method: 'POST', url: '', json: { ok: true } },
     ...SUB_ROUTES,
     {
-      url: '/api/runs/1',
+      url: '/api/mr/runs/1',
       get json() {
         return runBody();
       },

@@ -1,6 +1,6 @@
 // The body of a waiting row's edit and the shape of a held bucket; api.types.ts re-exports them.
 
-/** The body of `PUT /api/pending/:id`: `price` and `fee` are dollar strings ("12.34"); a null fee is the automatic fee at booking. */
+/** The body of `PUT /api/mr/pending/:id`: `price` and `fee` are dollar strings ("12.34"); a null fee is the automatic fee at booking. */
 export interface PendingEditInput {
   side: 'buy' | 'sell';
   shares: number;

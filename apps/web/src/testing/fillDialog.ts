@@ -63,7 +63,7 @@ export function installFillDialogStub({
   return installFetchStub([
     {
       method: 'DELETE',
-      url: '/api/runs/',
+      url: '/api/mr/runs/',
       get status() {
         return deleteFailure() ? deleteFailure()!.status : 200;
       },
@@ -73,7 +73,7 @@ export function installFillDialogStub({
     },
     {
       method: 'PUT',
-      url: '/api/runs/',
+      url: '/api/mr/runs/',
       get status() {
         return putFailure() ? putFailure()!.status : 200;
       },

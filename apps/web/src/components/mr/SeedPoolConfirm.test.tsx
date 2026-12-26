@@ -62,7 +62,7 @@ describe('MrCreateRunForm: the seeded pool confirm', () => {
 
   beforeEach(() => {
     resetDefaultCostMemo();
-    createRoute = { method: 'POST', url: '/api/runs', status: 201, json: { id: 7, poolCents: 55000 } };
+    createRoute = { method: 'POST', url: '/api/mr/runs', status: 201, json: { id: 7, poolCents: 55000 } };
     stub = installFetchStub([
       { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', digestLang: 'en', hasVisionApiKey: false, defaultCostPpm: 700 } },
       accountsRoute([]),
@@ -113,7 +113,7 @@ describe('MrCreateRunForm: the seeded pool confirm', () => {
     );
     await click(buttonIn(dlg, 'Create'));
     expect(stub.length).toBe(1);
-    expect(stub[0]!.url).toBe('/api/runs');
+    expect(stub[0]!.url).toBe('/api/mr/runs');
     expect((stub[0]!.body as Record<string, unknown>).poolCents).toBe(1_000_000);
     expect(confirmDialog()).toBeNull();
     expect(document.body.textContent).toContain('Run #7 started');

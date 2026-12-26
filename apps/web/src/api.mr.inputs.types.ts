@@ -16,7 +16,7 @@ export interface CreateRunInput {
 /** What a buy's bucket choice was when it was made: 'start' (an empty bucket) or 'add' (to a held one). A changed bucket is refused 409 `bucket-changed`. */
 export type BucketIntent = 'start' | 'add';
 
-/** Body of POST /runs/:id/fills — USD strings; the ticker is the run's own, server-stamped. */
+/** Body of POST /mr/runs/:id/fills — USD strings; the ticker is the run's own, server-stamped. */
 export interface ManualFillInput {
   side: 'buy' | 'sell';
   shares: number;
@@ -27,13 +27,13 @@ export interface ManualFillInput {
   bucketIntent?: BucketIntent; // a buy's choice only; omitted = no check
 }
 
-/** Body of POST /runs/:id/fills/move: the ticked fills of one bucket and the 0-based bucket they go to. */
+/** Body of POST /mr/runs/:id/fills/move: the ticked fills of one bucket and the 0-based bucket they go to. */
 export interface MoveFillsInput {
   fillIds: number[];
   toBucket: number;
 }
 
-/** Answer of POST /runs/:id/fills/move; `deltaCents` is the cash adjustment the move booked (0 for none). */
+/** Answer of POST /mr/runs/:id/fills/move; `deltaCents` is the cash adjustment the move booked (0 for none). */
 export interface MoveFillsResult {
   ok: true;
   moved: number;

@@ -69,10 +69,10 @@ export function fillsStubKit(act: typeof ReactAct) {
     // The DELETE route reads the flags through getters, which the helper
     // re-evaluates on every request — same semantics as the old closures.
     stub = installFetchStub([
-      { url: '/api/runs/7/fills', json: FILLS },
+      { url: '/api/mr/runs/7/fills', json: FILLS },
       {
         method: 'DELETE',
-        url: '/api/runs/',
+        url: '/api/mr/runs/',
         get status() {
           return st.failDelete ? 422 : 200;
         },
