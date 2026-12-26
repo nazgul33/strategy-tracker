@@ -37,7 +37,7 @@ A declared fee is booked as given. With none, the fee is `feeCents(price, shares
 
 ## Adding a buy to a held bucket
 `addBuyFill` sums the shares and the buy fees, sets the buy price to the share-weighted average `roundDiv(oldPrice × oldShares + price × shares, oldShares + shares)` and takes the cost plus fee off the cash as a new buy does; the bucket keeps its buy date and so its age. A bucket is mergeable (`isMergeableBucket`) when it is `held` as of today (`ageState`, so a bucket past 20 trading days is `force_sell` already: [Ages and the forced exit](engine.md#ages-and-the-forced-exit)) and no closed tranche of its index was opened on its current buy date, that is, it was not partly sold. Automatic never starts a bucket on the day it closed, but a chosen empty bucket, or a buy moved into one, can be started that day, so the test reads a restarted bucket by its tranches ([known limits](#known-limits)). The pending list offers a buy row the mergeable buckets (`mergeableBuckets`).
-- Code: `packages/core/src/mr-fills.ts` (`addBuyFill`, `isMergeableBucket`), `apps/server/src/domain/mr/pending-picks.ts` (`mergeableChoices`), `apps/server/src/http/routes/mr-pending.ts` (`mrPendingRouter`)
+- Code: `packages/core/src/mr-fills.ts` (`addBuyFill`, `isMergeableBucket`), `apps/server/src/domain/mr/pending-buckets.ts` (`mergeableChoices`), `apps/server/src/domain/mr/pending-picks.ts` (`pendingPicks`), `apps/server/src/http/routes/mr-pending.ts` (`mrPendingRouter`)
 - Tests: `packages/core/test/mr-fills-buckets.test.ts`, `apps/server/test/mr-rebooking-buy-merge.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-buy-add-to-bucket-design.md`
 
@@ -54,7 +54,7 @@ The edit and delete paths read the orders before their first write, so a failing
 ## A manual fill
 `POST /api/mr/runs/:id/fills` (404 for an unknown run) books through `manualMrFill` with source `manual`: the side, shares, price and an optional fee (USD text, rounded half up to the cent; none computes it), the trade date and an optional `bucketIdx` with its `bucketIntent`. A `ticker` in the body is ignored: the fill takes the run's ticker. A closed run refuses it first, under the run lock and before the books are read: 409 `run-closed`, nothing written ([a closed run is a record](edits.md#a-closed-run-is-a-record)). Every other refusal answers 422 with its code (the split gate's and `bucket-changed` 409); a sell with no bucket chosen may answer `choose-bucket`.
 - Code: `apps/server/src/domain/mr/booking.ts` (`manualMrFill`), `apps/server/src/http/routes/mr-runs-books.ts` (`mrRunsBooksRouter`)
-- Tests: `apps/server/test/http-mr-fills.test.ts`, `apps/server/test/mr-booking.test.ts`, `apps/server/test/http-mr-closed-writes.test.ts`
+- Tests: `apps/server/test/http-mr-runs-fills-gaps.test.ts`, `apps/server/test/mr-booking.test.ts`, `apps/server/test/http-mr-closed-writes.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-12-manual-fill-ticker-design.md`
 
 ## Seeding a run

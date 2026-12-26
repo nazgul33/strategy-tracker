@@ -29,7 +29,7 @@ A run whose status is `closed` refuses every owner write on its books with 409 `
 ## Orders are never reopened
 No write reopens an order, and a move of fills to another bucket changes none (it is refused when the buckets have orders planned since). When an edit or a delete makes a bucket held again (a sell edited down, a sell deleted), its filled and cancelled legs stay so, and the bucket has no live legs until the next morning plans them. A fill does not store its order id.
 - Code: `apps/server/src/domain/mr/recompute.ts` (`rebookMrFill`, `deleteMrFill`)
-- Tests: `apps/server/test/mr-rebooking-legs.test.ts`
+- Tests: `apps/server/test/mr-rebooking-legs.test.ts`, `apps/server/test/mr-rebooking-delete.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-16-cut-loss-and-sim-drafts-design.md` (Sibling cancel)
 
 ## Recalculating a run
@@ -45,7 +45,7 @@ A correction is a price and fee, and for a grown order the shares, proposed for 
 - Spec: `docs/superpowers/specs/2026-11-15-fill-corrections-design.md` (Apply / Dismiss)
 
 ## Steps that run under a caller's lock
-The run lock is not re-entrant, so each in-place step exists twice: the public function takes the lock, and the `...Unlocked` core runs inside a lock the caller holds (the "Confirm checked" press holds one for a whole day). None of the cores notifies: each returns the cancelled leg ids for the caller to pass to `notifyBookingOutcome` once its lock is released.
+The run lock is not re-entrant, so a step with a locking function of its own exists twice: the public function takes the lock, and the `...Unlocked` core runs inside a lock the caller holds (the "Confirm checked" press holds one for a whole day). None of the cores notifies: one that retires sell legs returns their ids (`cancelledIds`, for a delete `orphanedIds`) for the caller to pass to `notifyBookingOutcome` once its lock is released.
 - `deleteMrFillUnlocked` is the core of `deleteMrFill` (it returns the orphaned leg ids as `orphanedIds`), and `confirmMrPendingUnlocked` that of `confirmMrPendingFill` ([confirming a pending fill](capture-confirm.md#confirming-a-pending-fill)).
 - `applyMrCorrectionUnlocked(row, deps)` is `applyMrCorrection` after the row is read under the lock: `correction-not-open`, a closed run `run-closed`, `correction-stale`, then the edit above. `dismissMrCorrectionUnlocked(row, deps)` is `dismissMrCorrection` after its read. `applyMrCorrection` and `dismissMrCorrection` are the lock plus them.
 - `rebookMrFillUnlocked` takes the order identity (`orderType`, `orderPrice`, `orderedShares`, `orderTime`) of a `RebookEdit` and writes it through `fillRepo.update` only for the fields given (`null` clears one); an edit without them keeps what the fill stores. Because the replay and the retirement read the patched fill, a bucket-emptying edit then flips the order its new type picks ([retiring the legs](booking.md#retiring-the-legs-of-an-emptied-bucket)).
@@ -56,6 +56,6 @@ The run lock is not re-entrant, so each in-place step exists twice: the public f
 
 ## Removed or legacy
 - `deleteLastFill`, `fillRepo.deleteLast` and `fillRepo.lastId`: replaced by `deleteMrFill` and its per-bucket rule.
-- `immutable-field`: no server path throws it any more (sells are editable); the web catalog still has `fillErr.immutable-field`.
-- A run seeded before the seeded pool (#234) was cash + holdings at cost has a pool that is the typed one, so its stored cash differs from the derived one by the holdings' cost until its first rebuild books the difference.
+- `immutable-field`: no mean-reversion path throws it any more (sells are editable; the broker accounts service answers it for a platform change, `apps/server/src/domain/broker/account-input.ts`); the web catalog still has `fillErr.immutable-field`.
+- A run seeded before the seeded pool (#234) was cash + holdings at cost kept the typed pool, entered apart from the seed cash, so its stored cash (the typed cash) can differ from the derived one (pool minus the holdings' cost) until its first rebuild books the difference.
 - A run whose pool was edited before a pool edit moved the stored cash still carries the difference of those edits (the pool moved, the cash did not) until its first rebuild of any kind (an edit, a delete, an applied correction or a recalculation) books it, once, in that rebuild's `adjust` row.
