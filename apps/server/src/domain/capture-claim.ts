@@ -1,7 +1,7 @@
 import type { NewCapture } from './repo-types'
 
 // Only the repo methods the claim needs, declared here so this module stays
-// independent of booking.ts (which imports claimCapture, never the other way
+// independent of mr/booking.ts (which imports claimCapture, never the other way
 // round). RepoSurface satisfies it structurally.
 export interface CaptureClaimRepos {
   captureRepo: {

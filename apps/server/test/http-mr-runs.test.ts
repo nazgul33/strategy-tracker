@@ -37,7 +37,7 @@ describe('http runs', () => {
     expect(ledger.length).toBe(1)
   })
   // A seed without cashCents would leave state.cashCents undefined in
-  // booking.seedRun and permanently brick the run — reject before creating.
+  // booking.seedMrRun and permanently brick the run — reject before creating.
   test('seed without cashCents -> 400, no run created', async () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))

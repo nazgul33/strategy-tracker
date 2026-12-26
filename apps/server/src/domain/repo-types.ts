@@ -26,7 +26,7 @@ export interface PendingDecisionPatch { side: 'buy' | 'sell'; shares: number; pr
 
 export type FillSource = 'capture' | 'manual' | 'seed' | 'broker'
 
-// orderType, orderPrice, orderedShares and orderTime are what the screenshot said about the order a fill was booked with (order-type.ts);
+// orderType, orderPrice, orderedShares and orderTime are what the screenshot said about the order a fill was booked with (mr/order-type.ts);
 // null or absent for a manual fill and a seed: nothing is known. A buy's orderType is always 'unknown' (the classifier reads sells only).
 export interface FillRow {
   id: number; runId: number; bucketIdx: number; side: 'buy' | 'sell'; ticker: string; shares: number; price: bigint; fee: number; filledOn: ISODate; source: FillSource
