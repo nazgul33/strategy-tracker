@@ -21,7 +21,7 @@ Every answer that carries `resent` carries `delivered` beside it (`resendAnswer`
 
 The detail's `lastClose` is the newest stored close (up to `closedOn` for a closed run) read through the recorded splits as of the plan's morning (`ibCloseAt`), the basis `books.evalCents` values the holding at. The detail's `plan` (`IbPlanDto`) carries, beside `assumedDays` and `notCountedYet`: `closePendingDay` (the not-counted-yet day shaped as an assumed day, with its `book`; null when none) and `takeProfitBooked` (a take-profit fill is booked dated the plan's day); each assumed day carries `book` (every order of the day with its outcome) and each row `highReached` ([the assumed day](assumed.md#an-assumed-day)). The log's entries (`state`) have none of `closePendingDay` and `book` ([the log](day-log.md#what-the-log-records-and-what-reads-it-back)).
 - Code: `apps/server/src/domain/ib/runs.ts` (`loadIbSummaries`, `parseIbCreate`, `parseIbSettings`, `loadIbDetail`, `setIbStatus`), `apps/server/src/domain/broker/run-broker.ts` (`prepareBroker`), `apps/server/src/domain/ib/order-day.ts` (`pauseFrom`), `packages/strategies/src/ib/types.ts` (`defaultIbSettings`), `apps/server/src/domain/ib/view.ts` (`buildIbDetail`), `apps/server/src/domain/ib/view-types.ts` (`IbRunDetail`, `IbRunSummary`, `IbPlanView`), `apps/server/src/domain/ib/day-log.ts` (`IbPlanDto`)
-- Tests: `apps/server/test/http-ib-runs-read.test.ts`, `apps/server/test/http-ib-runs-update.test.ts`, `apps/server/test/http-ib-runs-pause.test.ts`, `apps/server/test/http-ib-runs-assumed.test.ts`, `apps/server/test/ib-detail-last-close.test.ts`
+- Tests: `apps/server/test/http-ib-runs-create.test.ts`, `apps/server/test/http-ib-runs-read.test.ts`, `apps/server/test/http-ib-runs-update.test.ts`, `apps/server/test/http-ib-runs-pause.test.ts`, `apps/server/test/http-ib-runs-assumed.test.ts`, `apps/server/test/ib-detail-last-close.test.ts`
 
 ## Settings and the reverse threshold
 | Method and path | Route file | Domain function | Success | Errors, in order |
@@ -31,7 +31,7 @@ The detail's `lastClose` is the newest stored close (up to `closedOn` for a clos
 | `DELETE /api/ib/runs/:id/reverse-changes/:date` ([taking back](reverse.md#taking-back-a-pending-change)) | `apps/server/src/http/routes/ib-settings.ts` | `takeBackReverseChange` | 204; nothing sent, no log row | 404 `not found` (run, or a date that is no real day); under the run lock 409 `ib-run-closed`, 409 `ib-cycle-closed`, 404 `not found` (no row of the latest cycle that day), 409 `ib-reverse-change-applies`; 404 `not found` (`takeBack` deleted nothing) |
 
 - Code: `apps/server/src/http/routes/ib-settings.ts` (`ibSettingsRouter`), `apps/server/src/domain/ib/settings-check.ts` (`checkIbSettings`), `apps/server/src/domain/ib/runs.ts` (`updateIbSettings`, `patchIbSettings`, `parseIbSettingsPatch`, `checkReverseFits`), `apps/server/src/domain/ib/reverse-take-back.ts` (`takeBackReverseChange`)
-- Tests: `apps/server/test/http-ib-settings-reverse.test.ts`, `apps/server/test/http-ib-reverse-take-back.test.ts`
+- Tests: `apps/server/test/http-ib-runs-update.test.ts`, `apps/server/test/http-ib-settings-reverse.test.ts`, `apps/server/test/http-ib-reverse-take-back.test.ts`
 
 ## Cycles and the log
 | Method and path | Route file | Domain function | Success | Errors, in order |
@@ -58,7 +58,7 @@ The detail's `lastClose` is the newest stored close (up to `closedOn` for a clos
 | `DELETE /api/ib/runs/:id/corrections/:corrId` ([taking an answer back](splits.md#taking-an-answer-back)) | `apps/server/src/http/routes/ib-entries.ts` | `removeIbSplitAnswer` | 204 | 404 (run or id); under the run lock 404 `not found`; 422 `ib-cycle-closed` (a non-cash correction dated before the latest cycle), `ib-correction-not-removable` (a cash correction gets it here), `ib-cycle-closed` (an ended cycle stands on it), `ib-cycle-closed` (the lock's refusal remapped: the latest cycle has ended; `ib-run-closed-after` is not remapped); `checkWrite` codes |
 
 - Code: `apps/server/src/http/routes/ib-entries.ts` (`ibEntriesRouter`), `apps/server/src/domain/ib/booking.ts` (`addIbFill`, `editIbFill`, `deleteIbFill`, `parseIbFill`), `apps/server/src/domain/ib/booking-also.ts` (`addIbFillWithOthers`, `alsoFillsOf`), `apps/server/src/domain/ib/corrections.ts` (`addIbCorrection`, `removeIbSplitAnswer`)
-- Tests: `apps/server/test/http-ib-fills.test.ts`, `apps/server/test/http-ib-fills-also.test.ts`, `apps/server/test/http-ib-corrections.test.ts`, `apps/server/test/http-ib-corrections-rules.test.ts`
+- Tests: `apps/server/test/http-ib-fills.test.ts`, `apps/server/test/http-ib-fills-also.test.ts`, `apps/server/test/http-ib-corrections.test.ts`, `apps/server/test/http-ib-corrections-rules.test.ts`, `apps/server/test/http-ib-split-answers.test.ts`
 
 ## Settles
 | Method and path | Route file | Domain function | Success | Errors, in order |
