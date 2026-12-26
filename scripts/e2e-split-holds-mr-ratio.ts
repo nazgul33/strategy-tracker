@@ -30,14 +30,14 @@ export async function mrSplitHoldRatio(k: HoldKit): Promise<void> {
 
   // ---- the run: two buckets of 25 shares seeded as buy fills, the stored close of the day before
   k.at(MON, '04:00:00')
-  const created = await post('/runs', {
+  const created = await post('/mr/runs', {
     name: NAME, ticker: 'SHRT', poolCents: 1_000_000, costPpm: 1_000,
     seed: { cashCents: 400_000, buckets: [{ shares: 25, buyPrice: '40.00', filledOn: '2027-12-01' }, { shares: 25, buyPrice: '40.00', filledOn: '2027-12-02' }] },
   })
-  c.ok(created.status === 201, 'POST /api/runs SHRT (two seeded buckets of 25 shares at 40.00) -> 201')
+  c.ok(created.status === 201, 'POST /api/mr/runs SHRT (two seeded buckets of 25 shares at 40.00) -> 201')
   const id = ((await jsonOf(created)) as { id: number }).id
   await repos.priceHistoryRepo.upsertMany([{ ticker: 'SHRT', tradeDate: MON, close: k.closes.SHRT }])
-  const shares = async () => ((await get(`/runs/${id}`)).state.buckets as any[]).reduce((n, b) => n + (b.state === 'empty' ? 0 : b.shares), 0)
+  const shares = async () => ((await get(`/mr/runs/${id}`)).state.buckets as any[]).reduce((n, b) => n + (b.state === 'empty' ? 0 : b.shares), 0)
 
   // ---- Monday: the calendar lists a split whose ratio cannot be read
   list.rows = [{ symbol: 'SHRT', effectiveOn: TUE, ratio: 'n/a' }]
@@ -54,7 +54,7 @@ export async function mrSplitHoldRatio(k: HoldKit): Promise<void> {
   c.ok(split.hold?.effectiveOn === TUE && split.hold.numerator === null && split.hold.denominator === null && split.hold.source === 'calendar'
     && split.prefill.sharesBefore === 50 && split.prefill.sharesAfter === null && split.prefill.cashInLieuCents === null && split.answers.length === 0,
   `GET /api/runs/:id/split: held for ${TUE} with a null ratio and the pre-fill of 50 shares before: ${JSON.stringify(split)}`)
-  c.ok(same(await get(`/runs/${id}/orders?date=${TUE}`), []), 'no order is planned for the held run')
+  c.ok(same(await get(`/mr/runs/${id}/orders?date=${TUE}`), []), 'no order is planned for the held run')
   const lines = (await splitHoldStatusLines(repos, TUE, 'en')).filter((l) => l.includes('SHRT'))
   c.ok(same(lines, [`MR run #${id} "${NAME}" (SHRT): held for the split of ${TUE}.`]), `/status says the run is held: ${JSON.stringify(lines)}`)
 
@@ -73,7 +73,7 @@ export async function mrSplitHoldRatio(k: HoldKit): Promise<void> {
     `the run holds 35 shares, the hold is released and /status no longer names it: ${await shares()}`)
 
   // ---- the control: the answer's hook planned the day's orders (before any rerun), and the morning job leaves them as they are
-  const orders = async () => (await get(`/runs/${id}/orders?date=${TUE}`)) as { kind: string; shares: number }[]
+  const orders = async () => (await get(`/mr/runs/${id}/orders?date=${TUE}`)) as { kind: string; shares: number }[]
   const planned = await orders()
   const sold = planned.filter((o) => o.kind.startsWith('sell')).reduce((n, o) => n + o.shares, 0)
   c.ok(planned.length > 0 && sold === 35, `after the answer the run has orders for ${TUE}, its sells cover the 35 shares: ${JSON.stringify(planned)}`)

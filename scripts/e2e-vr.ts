@@ -30,14 +30,14 @@ export async function checkVr(c: E2eCtx, today: string, runMorning: () => Promis
     return ((await jsonOf(res)) as { id: number }).id
   }
 
-  // ---- 1. create: listed under /vr/runs, never under /runs ------------------
+  // ---- 1. create: listed under /vr/runs, never under /mr/runs ---------------
   const id = await create('E2E VR', 'VRTQ', 10_000_000)
   const detail = async () => jsonOf(await c.req('GET', `/vr/runs/${id}`, undefined, c.token))
   const listed = (await list()).find((r) => r.id === id)
   c.ok(listed?.ticker === 'VRTQ' && listed.status === 'active' && listed.initialVCents === 5_000_000 && listed.shares === 0 && listed.poolCents === 10_000_000 && listed.vCents === null,
     `GET /api/vr/runs lists the new run: V 50000.00 from half the cash, Pool 100000.00, no cycle: ${JSON.stringify(listed)}`)
-  const mrRuns = (await jsonOf(await c.req('GET', '/runs', undefined, c.token))) as any[]
-  c.ok(!mrRuns.some((r) => r.id === id), 'GET /api/runs (mean reversion) does not list the VR run')
+  const mrRuns = (await jsonOf(await c.req('GET', '/mr/runs', undefined, c.token))) as any[]
+  c.ok(!mrRuns.some((r) => r.id === id), 'GET /api/mr/runs (mean reversion) does not list the VR run')
 
   // ---- 2. morning: one buy instruction, no cycle yet -------------------------
   const quietBefore = msgsOf('VRTQ').length

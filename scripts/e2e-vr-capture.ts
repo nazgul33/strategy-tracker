@@ -238,8 +238,8 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok(msgsOf('VRCA').length === quietA, 'VRCA is still silent')
 
   // ---- 7. a ticker traded by one MR run and one VR run -----------------------
-  const mr = await call('POST', '/runs', { name: 'E2E MR shared', ticker: 'VRCM', poolCents: 1_000_000, costPpm: 1_000 })
-  c.ok(mr.status === 201, 'POST /api/runs mean-reversion VRCM -> 201')
+  const mr = await call('POST', '/mr/runs', { name: 'E2E MR shared', ticker: 'VRCM', poolCents: 1_000_000, costPpm: 1_000 })
+  c.ok(mr.status === 201, 'POST /api/mr/runs mean-reversion VRCM -> 201')
   const mrId = ((await jsonOf(mr)) as { id: number }).id
   const vrId = await createVr('E2E VR shared', 'VRCM', 1_000_000)
   const sharedFill: VisionFill = { side: 'buy', ticker: 'VRCM', shares: 3, price: '20.00', date: today }
@@ -250,16 +250,16 @@ export async function checkVrCapture(c: E2eCtx, today: string, runMorning: () =>
   c.ok(asMr.status === 200 && asMrEvents.length === 1 && asMrEvents[0].type === 'outcome' && asMrEvents[0].runId === mrId && asMrEvents[0].outcome.pending?.length === 1,
     `strategy mr for a ticker with one MR and one VR run -> a single outcome on the MR run: ${asMrText}`)
   c.ok(!asMrText.includes('"fills"'), 'the browser answer carries no fills')
-  const mrPending = ((await jsonOf(await call('GET', '/pending'))) as any[]).filter((r) => r.runId === mrId)
+  const mrPending = ((await jsonOf(await call('GET', '/mr/pending'))) as any[]).filter((r) => r.runId === mrId)
   c.ok(mrPending.length === 1 && (await pendingOf(vrId)).length === 0, 'one row waits on the MR run and none on the VR run')
 
   const asVr = await c.upload([sharedFill], formOf(pngOf('e2e-vr-capture-m-vr', 'vr-m-vr.png'), { strategy: 'vr' }))
   const asVrEvents = ((await jsonOf(asVr)) as { events: any[] }).events
   c.ok(asVr.status === 200 && JSON.stringify(asVrEvents) === outcomeOf(vrId, 'VRCM', { waiting: 1, dropped: 0, possibleDuplicates: 0 }),
     `strategy vr for the same ticker -> a single vr-outcome on the VR run: ${JSON.stringify(asVrEvents)}`)
-  c.ok((await pendingOf(vrId)).length === 1 && ((await jsonOf(await call('GET', '/pending'))) as any[]).filter((r) => r.runId === mrId).length === 1, 'one row waits on each run')
+  c.ok((await pendingOf(vrId)).length === 1 && ((await jsonOf(await call('GET', '/mr/pending'))) as any[]).filter((r) => r.runId === mrId).length === 1, 'one row waits on each run')
   c.ok(sent.length === sentBefore, `the two uploads sent no Telegram message (${sentBefore} sent before and after)`)
-  for (const row of mrPending) c.ok((await call('POST', `/pending/${row.id}/reject`, {})).status === 200, `reject the MR row ${row.id} -> 200`)
+  for (const row of mrPending) c.ok((await call('POST', `/mr/pending/${row.id}/reject`, {})).status === 200, `reject the MR row ${row.id} -> 200`)
   for (const row of await pendingOf(vrId)) c.ok((await call('POST', `/vr/runs/${vrId}/pending/${row.id}/reject`, {})).status === 204, `reject the VR row ${row.id} -> 204`)
   c.ok((await detail(vrId)).pendingCount === 0, 'nothing waits on either run')
 
