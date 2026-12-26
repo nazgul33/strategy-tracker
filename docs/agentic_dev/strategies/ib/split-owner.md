@@ -7,7 +7,7 @@ Main code: `apps/server/src/domain/ib/owner-split.ts`, `apps/server/src/domain/i
 The owner can enter a split by hand (`enterIbSplit`, `POST /api/ib/runs/:id/splits`): it is recorded with source `owner` and answered for that run with a split correction; no stored price changes, and the replay divides the closes before it for the mornings from it on. The route answers 201 `{ id, applied: true, replaced }` (`applied` is always true, kept for the web and the tests; `replaced` is the id of the answer it replaced, or null).
 
 The checks run in the order of decision 14 of `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md`:
-1. The run (404).
+1. The run (404), then a closed run: 409 `ib-run-closed`.
 2. The body, parsed before the split rules: its date (`invalid-date`, `correction-date-in-future`, `ib-split-not-trading-day` for a day the market is closed), then its ratio (`invalid-ratio`; each part 1 to `MAX_SPLIT_PART`, reduced to lowest terms).
 3. The lock (`landing`: `ib-before-start`, `ib-cycle-closed`), `ib-end-morning-closed` ([the end morning](splits.md#a-correction-dated-the-end-morning)), then [the bound](#a-split-is-dated-no-earlier-than-the-first-fill): 422 `ib-split-before-fills`.
 4. A day with a split row: `ib-split-recorded`. An entry of the same ratio in lowest terms within three trading days (`near`) of a recorded provider's split: 422 `ib-split-near-recorded` (it would only pair with it: the owner answers that split instead).
@@ -56,7 +56,7 @@ A date on the first fill day itself is allowed (the split counts before that day
 
 ## Removing an owner's split
 An owner's split no IB run has answered can be removed (`removeIbOwnerSplit`, `DELETE /api/ib/runs/:id/splits/:date`, 204). It is a write like the others and takes the same ticker locks. In order:
-1. 404 `not found` for a day with no split row.
+1. A closed run: 409 `ib-run-closed`; then 404 `not found` for a day with no split row.
 2. The lock (`landing`): `ib-before-start` for a split dated before the first cycle, `ib-cycle-closed` for one in an ended cycle or before the latest cycle's start.
 3. A provider's row: `ib-split-not-removable`.
 4. A split any IB run on the ticker has answered, whatever that run's status: `ib-split-answered`.
