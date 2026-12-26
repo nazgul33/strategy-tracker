@@ -25,7 +25,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | File | Covers | Main code |
 | --- | --- | --- |
 | [glossary.md](glossary.md) | The terms | `apps/server/src/domain/ib/view.ts` |
-| [states.md](states.md) | Run, cycle, mode | `apps/server/src/domain/ib/view.ts` |
+| [states.md](states.md) | Run, cycle, mode, day | `apps/server/src/domain/ib/view.ts` |
 | [states-plan.md](states-plan.md) | Plan blocked | `apps/server/src/domain/ib/view-plan.ts` |
 | [states-more.md](states-more.md) | Split, pair, hold, row, settle | `apps/server/src/db/schema-ib.ts` |
 | [closed-run.md](closed-run.md) | A closed run | `apps/server/src/domain/ib/closed.ts` |
