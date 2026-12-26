@@ -1,7 +1,7 @@
 # Testing: E2E smoke, plumbing, mean reversion, VR and the dashboard
 Scope: the shared plumbing of the operator smoke (`E2eCtx`, the bot handlers, the photo helper, the fake vision endpoint) and its steps before the Infinite Buying ones: the mean-reversion opening in `scripts/e2e-mr-opening.ts`, cut-loss, order types, moving fills, sim drafts, screenshot retention, web upload, the deterministic sim, Value Rebalancing, VR screenshots, the dashboard, the closes story and the split hold stories.
 Read with: [e2e-order.md](e2e-order.md) (the step order), [README.md](README.md), [e2e-ib.md](e2e-ib.md), [unit-and-db.md](unit-and-db.md).
-Main code: `scripts/e2e.ts`, `scripts/e2e-harness.ts`, `scripts/e2e-mr-opening.ts`, `scripts/e2e-ctx.ts`, `scripts/e2e-photo.ts`, `scripts/e2e-order-cancel.ts`, `scripts/e2e-move-fills.ts`, `scripts/e2e-vr.ts`, `scripts/e2e-vr-capture.ts`, `scripts/e2e-vr-closed.ts`, `scripts/e2e-dashboard.ts`, `scripts/e2e-closes.ts`, `scripts/e2e-closes-kit.ts`, `scripts/e2e-split-holds.ts`, `scripts/e2e-split-holds-mr.ts`, `scripts/e2e-split-holds-mr-ratio.ts`, `scripts/e2e-split-holds-vr.ts`, `scripts/e2e-last-steps.ts`
+Main code: `scripts/e2e.ts`, `scripts/e2e-harness.ts`, `scripts/e2e-mr-opening.ts`, `scripts/e2e-ctx.ts`, `scripts/e2e-photo.ts`, `scripts/e2e-mr-order-cancel.ts`, `scripts/e2e-mr-move-fills.ts`, `scripts/e2e-vr.ts`, `scripts/e2e-vr-capture.ts`, `scripts/e2e-vr-closed.ts`, `scripts/e2e-dashboard.ts`, `scripts/e2e-closes.ts`, `scripts/e2e-closes-kit.ts`, `scripts/e2e-split-holds.ts`, `scripts/e2e-split-holds-mr.ts`, `scripts/e2e-split-holds-mr-ratio.ts`, `scripts/e2e-split-holds-vr.ts`, `scripts/e2e-last-steps.ts`
 
 ## The shared context and the bot handlers
 - Files: `scripts/e2e-ctx.ts`, `scripts/e2e-photo.ts`
@@ -10,40 +10,40 @@ Main code: `scripts/e2e.ts`, `scripts/e2e-harness.ts`, `scripts/e2e-mr-opening.t
 - Code: `scripts/e2e-ctx.ts` (`E2eCtx`, `E2eBot`, `ok`, `checksPassed`, `jsonOf`), `scripts/e2e-photo.ts` (`makePhoto`, `pngOf`, `formOf`)
 
 ## The mean-reversion opening
-- Files: `scripts/e2e-mr-opening.ts`, `scripts/e2e-order-cancel.ts`
+- Files: `scripts/e2e-mr-opening.ts`, `scripts/e2e-mr-order-cancel.ts`
 
 Inside `scripts/e2e-mr-opening.ts` (called by `scripts/e2e.ts`), on the script's fixed day 2026-11-09 (previous trading day 2026-11-06) and ticker NVDA, before any step module: `POST /api/login` with a wrong password answers 401 `invalid password`, a request with no token 401 `unauthorized`, the right password 200 with the `st_session` cookie (which authenticates too); a run created with a negative seed cash answers 400 `invalid seed`, the seeded run (32 shares at 178.50 in bucket 0) 201 with 10 buckets by default; a photo through the capture handlers (answered for mean reversion) gives the booked prompt with the capture-date notice and one pending row, the same photo again the duplicate-capture message and no second row (both photos reach the fake vision: the hash guard runs after extraction); `GET /api/pending` writes the price as a string, the confirm answers 200 and a second confirm 409 `not-pending`, and the fill lands in bucket 1; the morning pipeline (`runMorningPipeline` with an injected last close and calendar cross-check) sends exactly one digest to the allowed chat with its lines verbatim; the web view model `bucketCells` renders the live payload; an operator cancel of an open `sell_loc` answers 200 with `cancelReason`, an unknown reason 400 `invalid-reason`, a second cancel 409 `order-not-open`, a cancel through another run 404 `order-not-found`, with one Telegram push and one notification row.
-- Code: `scripts/e2e-mr-opening.ts` (`checkMrOpening`), `scripts/e2e-order-cancel.ts` (`checkOrderCancel`)
+- Code: `scripts/e2e-mr-opening.ts` (`checkMrOpening`), `scripts/e2e-mr-order-cancel.ts` (`checkOrderCancel`)
 
 ## Cut-loss
-- Files: `scripts/e2e-cutloss.ts`
+- Files: `scripts/e2e-mr-cutloss.ts`
 
 The run stores `cutLossPpm` 35000 (3.5 %); the morning plan holds one open `stop_sell` per held bucket at the trigger, worked out by hand as floor-to-cent of `buyPrice × (1 000 000 − cutLossPpm) / 1 000 000` (172.25 and 173.21); a manual sell at a bucket's trigger empties that bucket, flips its `stop_sell` to filled and cancels its sibling `sell_loc` with the reason `broker-filled` (one push and one notification row), while the other bucket's orders stay as they were.
-- Code: `scripts/e2e-cutloss.ts` (`checkPlannedStops`, `checkStopBooking`, `CUT_LOSS_PPM`)
+- Code: `scripts/e2e-mr-cutloss.ts` (`checkPlannedStops`, `checkStopBooking`, `CUT_LOSS_PPM`)
 
 ## Order types and a future-dated fill
-- Files: `scripts/e2e-order-type.ts`
+- Files: `scripts/e2e-mr-order-type.ts`
 
 Order-type attribution and a future-dated fill, each on a run of its own: OTWO holds two buckets where a sell at 160.00 fits bucket 0's stop and bucket 1's target, so an untyped sell is the owner's choice (a confirm without a bucket answers 422 `choose-bucket`, the same confirm with `overrides.bucketIdx` 200); OTYP holds one bucket, for a captured stop-market sell that needs no bucket choice. A manual fill dated the day after today answers 422 `fill-date-in-future` and books nothing. Last, a grown order on OTYP: a sell of one share of a 3-share LOC order (order time 22:00:25) is confirmed, and the same order read again with 2 shares filled adds no pending row and no fill, only one open correction on that fill with `proposedShares` 2.
-- Code: `scripts/e2e-order-type.ts` (`checkOrderType`)
+- Code: `scripts/e2e-mr-order-type.ts` (`checkOrderType`)
 
 ## Moving fills and a buy into a chosen bucket
-- Files: `scripts/e2e-move-fills.ts`
+- Files: `scripts/e2e-mr-move-fills.ts`
 
 On a run of its own (MVFL, no cut-loss, seeded, so its pool is the cash plus both buckets' cost and a move books no `adjust`) with two held buckets (10 sh at 178.50 in bucket 0, 10 sh at 150.00 in bucket 1) and the morning plan run: a manual sell of 5 sh at 160.00 fits only bucket 1's target, so attribution books it there (bucket 1 holds 5 sh). `POST /api/runs/:id/fills/move` of that fill to bucket 0 answers `{ ok: true, moved: 1, deltaCents: 0 }`; bucket 0 then holds 5 sh and bucket 1 10 sh, the cash is as it was, the fill carries bucket 0, and the day's order rows are byte-for-byte as before the move; a second move to the bucket it is in answers 422 `same-bucket`. A manual buy of 2 sh with `bucketIdx` 5 (empty) answers 200 and starts bucket 5 (held, 2 sh at 100.00, today's date) while the lowest empty bucket stays empty. Rules: [Moving fills to another bucket](../strategies/mr/edits.md#moving-fills-to-another-bucket), [A buy](../strategies/mr/booking.md#a-buy).
-- Code: `scripts/e2e-move-fills.ts` (`checkMoveFills`)
+- Code: `scripts/e2e-mr-move-fills.ts` (`checkMoveFills`)
 
 ## A closed run is a record
-- Files: `scripts/e2e-closed-run.ts`
+- Files: `scripts/e2e-mr-closed-run.ts`
 
 On a run of its own (CLRC, seeded with one held bucket, its orders planned by the morning) that is then closed (`PATCH /api/runs/:id`, which answers `cancelledOrders` equal to the planned open orders and leaves none open, the cancelled ones with `strategy-change`): a manual fill, a recalculation and a pool edit each answer 409 `run-closed`, a screenshot pinned to it answers one `run-closed` event (the fake vision endpoint's call count is unchanged: `E2eCtx.visionCalls`), the run's state and fills are as they were, and the gaps edit still answers 204 ([a closed run is a record](../strategies/mr/edits.md#a-closed-run-is-a-record)).
-- Code: `scripts/e2e-closed-run.ts` (`checkClosedRun`)
+- Code: `scripts/e2e-mr-closed-run.ts` (`checkClosedRun`)
 
 ## Sim drafts
-- Files: `scripts/e2e-sim-drafts.ts`
+- Files: `scripts/e2e-mr-sim-drafts.ts`
 
 `POST /api/sim` creates a draft over the read-through bar cache, wired over a counting upstream (AAPL, 2026-11-02 to 2026-11-06), so that "Apply did not refetch" is an assertion on the call count; `PUT /api/sim/:id` applies a changed cut-loss in place (same id, still a draft), `POST /api/sim/:id/save` finalizes (204), a `PUT` on a saved sim answers 409 `sim-finalized` and a `DELETE` 409, and `DELETE` discards a draft (204, then 404).
-- Code: `scripts/e2e-sim-drafts.ts` (`checkSimDrafts`, `countingUpstream`)
+- Code: `scripts/e2e-mr-sim-drafts.ts` (`checkSimDrafts`, `countingUpstream`)
 
 ## Screenshot retention
 - Files: `scripts/e2e-vision-review.ts`
@@ -64,10 +64,10 @@ Masking on, over a real PNG and a fetch of its own that answers one MSKA fill an
 - Code: `scripts/e2e-masking.ts` (`checkMasking`)
 
 ## The deterministic sim
-- Files: `scripts/e2e-sim.ts`
+- Files: `scripts/e2e-mr-sim.ts`
 
-Deterministic sim fixtures and step: four NVDA bars give three sim days through the pure simulator (`simulateDays`), the run ends flat with cash 1000982, and `runSim` stores the sim run with its three day rows.
-- Code: `scripts/e2e-sim.ts` (`checkDeterministicSim`)
+Deterministic sim fixtures and step: four NVDA bars give three sim days through the pure simulator (`simulateDays`), the run ends flat with cash 1000982, and `runMrSim` stores the sim run with its three day rows.
+- Code: `scripts/e2e-mr-sim.ts` (`checkDeterministicSim`)
 
 ## Value Rebalancing
 - Files: `scripts/e2e-vr.ts`

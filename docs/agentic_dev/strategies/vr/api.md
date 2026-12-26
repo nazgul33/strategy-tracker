@@ -53,7 +53,7 @@ Main code: `apps/server/src/http/routes/vr.ts`, `apps/server/src/http/routes/vr-
 
 ## Shared routes the VR pages use
 These are not VR routes: `POST /api/captures` takes a VR run id as `runId` or the strategy `vr` (`docs/agentic_dev/shared/capture-upload.md`), `GET /api/captures/:id/image` serves a waiting row's screenshot, `GET /api/runs/:id/notifications` feeds the Alerts tab for a run of any strategy (`docs/agentic_dev/shared/notices.md`), `GET /api/dashboard` values VR runs (`docs/agentic_dev/shared/dashboard.md`), `GET /api/runs/:id/split`, `POST /api/runs/:id/split-answers` and `DELETE /api/runs/:id/split-answers/:answerId` answer a VR run's id too ([the split routes](../../shared/run-split-holds-answer.md#the-split-routes)) and `POST /api/trigger/morning` runs the morning pipeline with its VR step (`docs/agentic_dev/shared/jobs.md`).
-- Code: `apps/server/src/http/app.ts` (`createApp`), `apps/server/src/http/routes/runs.ts` (`runsRouter`), `apps/server/src/http/routes/vision-review.ts` (`visionReviewRouter`), `apps/server/src/http/routes/run-splits.ts` (`runSplitsRouter`)
+- Code: `apps/server/src/http/app.ts` (`createApp`), `apps/server/src/http/routes/mr-runs.ts` (`mrRunsRouter`), `apps/server/src/http/routes/vision-review.ts` (`visionReviewRouter`), `apps/server/src/http/routes/run-splits.ts` (`runSplitsRouter`)
 
 ## Removed or legacy
 - `GET /api/vr/runs/:id/pending/confirm-all` (`previewVrConfirmAll`) and `POST /api/vr/runs/:id/pending/confirm-all` (`confirmAllVrPending`, body `{ seen: { rowIds, replaceFillIds } }`) are gone; they answer 404 now. [The view](confirm-checked.md#the-route-answers-the-view) and [the press](confirm-checked.md#the-press-route) replace them.

@@ -56,7 +56,7 @@ Rules for the tree:
   - `packages/brokers/`: the platform types, the registry, the Meritz adapter (read side in PR 1) and the fake platform.
 - `apps/server/`: the server (Hono over MariaDB with Drizzle); `apps/server/src/main.ts` wires and starts everything.
   - `apps/server/src/db/`: the Drizzle schema files and the repositories.
-  - `apps/server/src/domain/`: the rules over stored data (`apps/server/src/domain/vr/` and `apps/server/src/domain/ib/` per strategy).
+  - `apps/server/src/domain/`: the rules over stored data (`apps/server/src/domain/mr/`, `apps/server/src/domain/vr/` and `apps/server/src/domain/ib/` per strategy).
   - `apps/server/src/http/`: the app, the session auth and the routes (`apps/server/src/http/routes/`).
   - `apps/server/src/pipeline/`: the scheduled jobs and their cron table (`apps/server/src/pipeline/wire.ts`).
   - `apps/server/src/wire/`: dependency wiring, Telegram messages and buttons, notices, the capture route and queue, start-up sweeps.
@@ -64,7 +64,7 @@ Rules for the tree:
   - `apps/server/src/sim/`: the mean-reversion and Infinite Buying simulators.
   - `apps/server/db/migrations/`: the SQL migrations and their snapshots (`apps/server/db/migrations/meta/`); `apps/server/test/`: the server tests.
 - `apps/web/`: the web app (React, Vite, Tailwind).
-  - `apps/web/src/`: `apps/web/src/App.tsx`, `apps/web/src/routes.ts` (hash addresses), the clients and wire types (`apps/web/src/api*.ts`), `apps/web/src/pages/`, `apps/web/src/components/` (shared ones, then a folder each for forms, VR, IB and broker accounts: `apps/web/src/components/broker`), `apps/web/src/i18n/` (the en/ko catalogs) and `apps/web/src/testing/` (test fixtures); tests sit next to their files.
+  - `apps/web/src/`: `apps/web/src/App.tsx`, `apps/web/src/routes.ts` (hash addresses), the clients and wire types (`apps/web/src/api*.ts`), `apps/web/src/pages/`, `apps/web/src/components/` (shared ones, then a folder each for forms, MR, VR, IB and broker accounts: `apps/web/src/components/mr/`, `apps/web/src/components/broker`), `apps/web/src/i18n/` (the en/ko catalogs) and `apps/web/src/testing/` (test fixtures); tests sit next to their files.
 - `scripts/`: the operator e2e smoke, the demo seed, the measuring scripts, the staging rehearsal's fake market and seed, and the agent docs checker.
 
 ## Commands
@@ -97,7 +97,7 @@ Rules for the tree:
 
 With `TEST_DATABASE_URL` set, `bun test` first runs the preload `scripts/test-db-session.ts` (`bunfig.toml`): the whole DB suite runs in a fresh `st_t_*` database that the session creates, migrates and drops, so no test relies on rows a database already holds and `st_test` itself is not written.
 
-`scripts/e2e.ts` never touches the `st_test` tables: it creates a fresh `st_e2e_*` scratch DB, runs migrations on it, drives the real HTTP app + capture pipeline against it (fake vision endpoint on 127.0.0.1), and always drops the scratch DB — including on failure. (The DB suite likewise creates and drops its own scratch databases: `st_janitor_*` in `apps/server/test/db-vision-janitor.test.ts`, `st_simlist_*` in `apps/server/test/db-sim-list.test.ts`, `st_mrsplit_*` in `apps/server/test/db-mr-split.test.ts`, `st_mig42_*` in `apps/server/test/db-migration-0042.test.ts` and `st_mig46_*` in `apps/server/test/db-migration-0046.test.ts`.) Bars, closes, split events and the calendar cross-check are injected, so it works offline.
+`scripts/e2e.ts` never touches the `st_test` tables: it creates a fresh `st_e2e_*` scratch DB, runs migrations on it, drives the real HTTP app + capture pipeline against it (fake vision endpoint on 127.0.0.1), and always drops the scratch DB — including on failure. (The DB suite likewise creates and drops its own scratch databases: `st_janitor_*` in `apps/server/test/db-vision-janitor.test.ts`, `st_simlist_*` in `apps/server/test/db-mr-sim-list.test.ts`, `st_mrsplit_*` in `apps/server/test/db-mr-split.test.ts`, `st_mig42_*` in `apps/server/test/db-migration-0042.test.ts` and `st_mig46_*` in `apps/server/test/db-migration-0046.test.ts`.) Bars, closes, split events and the calendar cross-check are injected, so it works offline.
 
 - Test DB: `docker run -d --name st-mariadb-test -e MARIADB_ROOT_PASSWORD=test -e MARIADB_DATABASE=st_test -p 127.0.0.1:3307:3306 mariadb:11`
 

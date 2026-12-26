@@ -29,7 +29,7 @@ The screenshot is known by the SHA-256 of its base64 text, per run (a `captures`
 - Spec: `docs/superpowers/specs/2026-11-26-vr-capture-design.md` (VR intake, rule 1)
 
 ## Matching against what the run already has
-VR screenshot fills are matched against the run's booked, waiting and rejected entries by side, date, shares, price and the order price read from the screenshot (the price of the broker's order, the rung price for a ladder order). An order price counts as known only when it is present and above 0 (a market order shows 0); a typed fill has one only when the owner typed it. A booked fill is *typed* when its `source` is not `capture` (a fill a confirmed screenshot row made keeps `capture`). An undated fill is matched on the day the screenshot arrived. Mean reversion's matcher (`apps/server/src/domain/capture-dedup.ts`) is not used by VR. For an incoming fill and an entry with the same side and date:
+VR screenshot fills are matched against the run's booked, waiting and rejected entries by side, date, shares, price and the order price read from the screenshot (the price of the broker's order, the rung price for a ladder order). An order price counts as known only when it is present and above 0 (a market order shows 0); a typed fill has one only when the owner typed it. A booked fill is *typed* when its `source` is not `capture` (a fill a confirmed screenshot row made keeps `capture`). An undated fill is matched on the day the screenshot arrived. Mean reversion's matcher (`apps/server/src/domain/mr/capture-dedup.ts`) is not used by VR. For an incoming fill and an entry with the same side and date:
 
 | | order prices both known and equal, or either unknown | both known and different |
 | --- | --- | --- |

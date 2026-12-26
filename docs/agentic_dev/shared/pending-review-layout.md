@@ -26,7 +26,7 @@ A line is a grid of three columns (`LINE_GRID`): the left side tinted with its b
 ## Narrow: a card per line
 A line is a card (`CARD`): the middle as a strip on top (`{p}Strip-`: kind, note, outcome), then the left row above the right row. Both rows use one set of columns (box, where it comes from, order, shares, fill, fee) under one row of column heads, so what differs on an `update` or `differs` line reads straight down; VR and MR show "filled / ordered" in the left row's shares cell as wide. Each row has its box at the left edge and, over where it comes from, a small verb: "TAKE" (left) or "DELETE" (right) (`ReviewVerb`, `{p}Verb-`). A missing side takes no space. A `same` line is folded to its strip, a button that names the fill and opens and closes the card (`aria-expanded`). The band is two small tinted labels. The adapter's cells and links wrap under the left row's figures.
 - Code: `apps/web/src/components/pending/PendingReviewLine.tsx` (`PendingReviewLine`, `CARD`, `STRIP`), `apps/web/src/components/pending/PendingReviewSide.tsx` (`ReviewSide`, `ReviewVerb`, `sideGrid`)
-- Tests: `apps/web/src/components/pending/PendingReviewNarrow.test.tsx`, `apps/web/src/components/vr/VrReviewNarrow.test.tsx`, `apps/web/src/components/ib/IbReviewNarrow.test.tsx`, `apps/web/src/components/forms/MrReviewNarrow.test.tsx`
+- Tests: `apps/web/src/components/pending/PendingReviewNarrow.test.tsx`, `apps/web/src/components/vr/VrReviewNarrow.test.tsx`, `apps/web/src/components/ib/IbReviewNarrow.test.tsx`, `apps/web/src/components/mr/PendingReviewNarrow.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D33)
 
 ## IB's rows in both layouts
@@ -40,14 +40,14 @@ Under 960 px, by class names alone:
 - the toolbar does not wrap: it scrolls sideways, no button shrinks, and the toggles keep their counts and states;
 - the footer is one column (the groups, then the totals and "Confirm checked", then the rest) and its list of groups scrolls inside a fifth of the screen's height (30% from 960 px), so it stays at the bottom of the view without covering it;
 - a group's own buttons, the row links (Edit, Reject, MR's Dismiss) and IB's "Edit and book" are larger (`NARROW_LINK`), and MR's bucket picker is taller, for a finger.
-- Code: `apps/web/src/components/pending/PendingReviewToolbar.tsx` (`PendingReviewToolbar`, `ReviewToggle`), `apps/web/src/components/pending/PendingReviewFooter.tsx` (`PendingReviewFooter`), `apps/web/src/components/pending/PendingRowActions.tsx` (`PendingRowActions`), `apps/web/src/components/pending/useNarrow.ts` (`NARROW_LINK`), `apps/web/src/components/forms/BucketSelect.tsx` (`BucketSelect`)
-- Tests: `apps/web/src/components/vr/VrReviewNarrow.test.tsx`, `apps/web/src/components/ib/IbReviewNarrow.test.tsx`, `apps/web/src/components/forms/MrReviewNarrow.test.tsx`, `apps/web/src/components/pending/PendingRowActions.test.tsx`
+- Code: `apps/web/src/components/pending/PendingReviewToolbar.tsx` (`PendingReviewToolbar`, `ReviewToggle`), `apps/web/src/components/pending/PendingReviewFooter.tsx` (`PendingReviewFooter`), `apps/web/src/components/pending/PendingRowActions.tsx` (`PendingRowActions`), `apps/web/src/components/pending/useNarrow.ts` (`NARROW_LINK`), `apps/web/src/components/mr/BucketSelect.tsx` (`MrBucketSelect`)
+- Tests: `apps/web/src/components/vr/VrReviewNarrow.test.tsx`, `apps/web/src/components/ib/IbReviewNarrow.test.tsx`, `apps/web/src/components/mr/PendingReviewNarrow.test.tsx`, `apps/web/src/components/pending/PendingRowActions.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D33)
 
 ## Every box is named and described
 Each box has its own label naming the action and the fill: "Take: Buy 3 @ $44.39 on 2026-12-08 (shot 2)" (`pendingView.aria.take`; a correction says "(correction)"), "Delete booked fill: Buy 3 @ $44.39 on 2026-12-08 (typed)" (`pendingView.aria.delete`; the source is "screenshot", "typed" or "assumed", or MR's "Bucket 3"), "Book as filled: Buy 4 MOC on 2026-12-14" (`pendingView.aria.assumed`), "Nothing filled on 2026-12-14" (`pendingView.aria.nothingFilled`). No two boxes of a page share a label. A box is described (`aria-describedby`) by its line's outcome and, when greyed or hand only, by the reason shown under it; a `same` line's "already booked" is the box's tooltip, as the middle says it.
 - Code: `apps/web/src/components/pending/pendingReviewText.ts` (`boxLabel`, `sideReason`, `sourceWord`, `fillWords`), `apps/web/src/components/pending/PendingReviewSide.tsx` (`ReviewSide`), `apps/web/src/components/pending/pendingTicks.ts` (`isCorrectionKey`, `isAssumedKey`)
-- Tests: `apps/web/src/components/pending/PendingReviewA11y.test.tsx`, `apps/web/src/components/vr/VrReviewNarrow.test.tsx`, `apps/web/src/components/ib/IbReviewNarrow.test.tsx`, `apps/web/src/components/forms/MrReviewNarrow.test.tsx`
+- Tests: `apps/web/src/components/pending/PendingReviewA11y.test.tsx`, `apps/web/src/components/vr/VrReviewNarrow.test.tsx`, `apps/web/src/components/ib/IbReviewNarrow.test.tsx`, `apps/web/src/components/mr/PendingReviewNarrow.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D34)
 
 ## Regions, buttons and the order of the Tab key
@@ -57,7 +57,7 @@ Each box has its own label naming the action and the fill: "Take: Buy 3 @ $44.39
 - Nothing has a `tabindex`: the Tab key walks the document order, line by line, the left box, the adapter's controls of that row (a bucket picker, then Edit and Reject), then the right box. Choosing in a picker, or a click on its label, ticks nothing.
 - The toolbar's line and the footer's totals are `aria-live="polite"`; a refused line's reason and a run's failure are `role="alert"`; the reason that keeps "Confirm checked" disabled describes the button.
 - Code: `apps/web/src/components/pending/PendingReviewGroup.tsx` (`PendingReviewGroup`), `apps/web/src/components/pending/PendingReviewLine.tsx` (`PendingReviewLine`), `apps/web/src/components/pending/PendingReviewToolbar.tsx` (`ReviewToggle`), `apps/web/src/components/pending/PendingReviewFooter.tsx` (`PendingReviewFooter`)
-- Tests: `apps/web/src/components/pending/PendingReviewA11y.test.tsx`, `apps/web/src/components/forms/MrReviewNarrow.test.tsx`, `apps/web/src/components/ib/IbReviewNarrow.test.tsx`, `apps/web/src/components/vr/VrReviewNarrow.test.tsx`
+- Tests: `apps/web/src/components/pending/PendingReviewA11y.test.tsx`, `apps/web/src/components/mr/PendingReviewNarrow.test.tsx`, `apps/web/src/components/ib/IbReviewNarrow.test.tsx`, `apps/web/src/components/vr/VrReviewNarrow.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D34)
 
 ## Known limits
