@@ -56,7 +56,7 @@ Two routes of `apps/server/src/http/routes/price-bars-collect.ts` (mounted by `a
 7. 404 `unknown-symbol` for `no-data`, deleting the row again (`dropIfEmpty`) when this call made it and it has no candle;
 8. 502 `try-again` for any other outcome (`failed`, `split-pending`, `splits-changed`, `gap`) and for a throw, which is logged.
 
-A row this call made that ends `failed` or `terms-changed` stays as a `sim` row with no candle (only `no-data` removes it). The route is not held to 08:00 as the job's backfills are, and it never throws. The collector's guards, hold and split recording apply as for the job (a split it records is announced as always).
+A row this call made that ends in `terms-changed` or in a 502 `try-again` is not deleted (only `no-data` and a `30m` `no-candles` delete it). The route is not held to 08:00 as the job's backfills are, and it never throws. The collector's guards, hold and split recording apply as for the job (a split it records is announced as always).
 - Code: `apps/server/src/http/routes/price-bars-collect.ts` (`priceBarsCollectRouter`), `apps/server/src/db/repos-price-bars.ts` (`useForSim`, `dropIfEmpty`, `markBackfilled`), `apps/server/src/pipeline/ib-morning-state.ts` (`ibMorningIdle`)
 - Tests: `apps/server/test/http-price-bars-collect.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-02-ib-sim-design.md` (Stage 1: candles for sims)
@@ -65,5 +65,5 @@ A row this call made that ends `failed` or `terms-changed` stays as a `sim` row 
 - The "Looks like a split" hint of a held row (`holdHint`) no longer exists.
 
 ## Known limits
-- The ready route's "marked today" reads the mark's time from the database clock, and a collect on a held ticker answers 409 `ticker-held` until the owner starts it again: `docs/superpowers/followups/2026-12-02-ib-sim-candles-followups.md`.
+- The ready route's "marked today" reads the mark's time from the database clock, and a collect on a held ticker answers 409 `ticker-held` while its answer does not release the hold: `docs/superpowers/followups/2026-12-02-ib-sim-candles-followups.md`.
 - A symbol with no US session windows reads "Nothing fetched yet": `docs/superpowers/followups/2026-12-01-intraday-candles-followups.md`.
