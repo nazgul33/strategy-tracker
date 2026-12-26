@@ -85,7 +85,7 @@ describe('MrFillDialog', () => {
 
     const del = calls.find((c) => c.method === 'DELETE');
     expect(del).toBeDefined();
-    expect(del!.url.endsWith('/api/runs/7/fills/3')).toBe(true);
+    expect(del!.url.endsWith('/api/mr/runs/7/fills/3')).toBe(true);
     expect(saved).toBe(1);
     expect(closed).toBe(1);
   });

@@ -22,7 +22,7 @@ const fail = (errorKey: string): { ok: false; errorKey: string } => ({ ok: false
 
 const wholeShares = (shares: string) => Number.isInteger(Number(shares)) && Number(shares) > 0;
 
-/** Client guards mirroring PUT /runs/:id/fills/:fillId (cents payloads). */
+/** Client guards mirroring PUT /mr/runs/:id/fills/:fillId (cents payloads). */
 export function buildUpdatePayload({ shares, price, fee, filledOn }: FillDialogFields): Built<FillUpdatePayload> {
   const priceCents = usdTextToCents(ungroupUsd(price));
   if (priceCents === null) return fail('manualInvalidPrice');

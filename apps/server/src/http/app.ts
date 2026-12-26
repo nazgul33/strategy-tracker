@@ -107,15 +107,10 @@ export interface HttpDeps {
   brokerPanel?: BrokerPanel
 }
 
-import { mrRunsRouter } from './routes/mr-runs'
+import { mrRouter } from './routes/mr'
 import { runSplitsRouter } from './routes/run-splits'
-import { mrFillsRouter } from './routes/mr-fills'
-import { mrOrderCancelRouter } from './routes/mr-order-cancel'
-import { mrPendingRouter } from './routes/mr-pending'
-import { mrCorrectionsRouter } from './routes/mr-corrections'
 import { settingsRouter } from './routes/settings'
 import { notificationsRouter } from './routes/notifications'
-import { mrSimRouter } from './routes/mr-sim'
 import { visionReviewRouter } from './routes/vision-review'
 import { visionReviewsRouter } from './routes/vision-reviews'
 import { visionSamplesRouter } from './routes/vision-samples'
@@ -151,15 +146,10 @@ export function createApp(deps: HttpDeps): Hono {
     return c.json({ token })
   })
   app.get('/api/health', (c) => c.json({ ok: true }))
-  app.route('/api', mrRunsRouter(deps))
   app.route('/api', runSplitsRouter(deps))
-  app.route('/api', mrFillsRouter(deps))
-  app.route('/api', mrOrderCancelRouter(deps))
-  app.route('/api', mrPendingRouter(deps))
   app.route('/api', visionReviewRouter(deps))
   app.route('/api', visionReviewsRouter(deps))
   app.route('/api', visionSamplesRouter(deps))
-  app.route('/api', mrCorrectionsRouter(deps))
   app.route('/api', settingsRouter(deps))
   app.route('/api', notificationsRouter(deps))
   app.route('/api', capturesRouter(deps))
@@ -169,7 +159,7 @@ export function createApp(deps: HttpDeps): Hono {
   app.route('/api', splitCalendarRouter(deps))
   app.route('/api', brokerAccountsRouter(deps))
   app.route('/api', runBrokerRouter(deps))
-  app.route('/api/sim', mrSimRouter(deps))
+  app.route('/api/mr', mrRouter(deps))
   app.route('/api/vr', vrRouter(deps))
   app.route('/api/ib', ibRouter(deps))
   app.post('/api/trigger/morning', async (c) => {

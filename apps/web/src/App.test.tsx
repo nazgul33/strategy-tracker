@@ -55,16 +55,16 @@ const EMPTY_DASH = {
 
 function stubFetch() {
   installFetchStub([
-    { method: 'POST', url: '/api/corrections/7/dismiss', status: 500, json: { error: 'dismiss-exploded' } },
-    { url: '/api/pending/view?runId=1', json: mrViewOf({ ...run12, runId: 1, groups: [{ ...MR_BUYS, runId: 1 }] }) },
-    { url: '/api/pending/view', json: mrViewOf() },
+    { method: 'POST', url: '/api/mr/corrections/7/dismiss', status: 500, json: { error: 'dismiss-exploded' } },
+    { url: '/api/mr/pending/view?runId=1', json: mrViewOf({ ...run12, runId: 1, groups: [{ ...MR_BUYS, runId: 1 }] }) },
+    { url: '/api/mr/pending/view', json: mrViewOf() },
     { url: '/api/dashboard', json: EMPTY_DASH },
     // Sub-resources before the bare run routes: matching is by substring.
     { url: '/price-history', json: { start: '2026-11-04', bars: [] } },
     { url: '/orders', json: [] },
     { url: '/fills', json: [] },
-    { url: '/api/runs/1', json: runDto(1, 'First run') },
-    { url: '/api/runs/2', json: runDto(2, 'Second run') },
+    { url: '/api/mr/runs/1', json: runDto(1, 'First run') },
+    { url: '/api/mr/runs/2', json: runDto(2, 'Second run') },
   ]);
 }
 
@@ -177,7 +177,7 @@ describe('App notice deep link', () => {
       { url: '/orders', json: [] },
       { url: '/fills', json: [] },
       { url: '/notifications', json: NOTES },
-      { url: '/api/runs/1', json: runDto(1, 'First run') },
+      { url: '/api/mr/runs/1', json: runDto(1, 'First run') },
     ]);
   });
 

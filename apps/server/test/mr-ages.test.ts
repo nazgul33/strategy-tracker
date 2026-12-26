@@ -112,7 +112,7 @@ describe('the run detail derives the age on read', () => {
     const m = await mrWorld()
     m.f.runs[0]!.status = 'paused'
     const stored = serializeState(m.f.states.get(m.runId)!)
-    const { status, body } = await m.call('GET', `/runs/${m.runId}`)
+    const { status, body } = await m.call('GET', `/mr/runs/${m.runId}`)
     expect(status).toBe(200)
     expect(body.state.ages['0']).toBe(bucketAge('2026-11-02', HTTP_TODAY))
     expect(body.state.ages['2']).toBe(bucketAge('2026-11-04', HTTP_TODAY))

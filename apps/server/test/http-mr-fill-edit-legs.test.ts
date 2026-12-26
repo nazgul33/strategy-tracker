@@ -18,10 +18,10 @@ async function setup(chatIds?: string[]) {
     { runId: id, tradeDate: D, kind: 'sell_loc', bucketIdx: 0, limitPrice: 1030000n, shares: 10, status: 'open' },
     { runId: id, tradeDate: D, kind: 'stop_sell', bucketIdx: 0, limitPrice: 970000n, shares: 10, status: 'open' },
   ])
-  const sell = await app.request(`/api/runs/${id}/fills`, { method: 'POST', body: JSON.stringify({ side: 'sell', shares: 6, price: '96.50', filledOn: D }), headers: { ...json, ...auth } })
+  const sell = await app.request(`/api/mr/runs/${id}/fills`, { method: 'POST', body: JSON.stringify({ side: 'sell', shares: 6, price: '96.50', filledOn: D }), headers: { ...json, ...auth } })
   expect(sell.status).toBe(200)
   const sellId = f.fills.find((x) => x.side === 'sell')!.id
-  const edit = () => app.request(`/api/runs/${id}/fills/${sellId}`, { method: 'PUT', body: JSON.stringify({ qty: 10, priceCents: 9650, feeCents: 0 }), headers: { ...json, ...auth } })
+  const edit = () => app.request(`/api/mr/runs/${id}/fills/${sellId}`, { method: 'PUT', body: JSON.stringify({ qty: 10, priceCents: 9650, feeCents: 0 }), headers: { ...json, ...auth } })
   return { f, edit, id }
 }
 

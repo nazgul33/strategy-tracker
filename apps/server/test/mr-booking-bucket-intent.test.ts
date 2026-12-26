@@ -121,14 +121,14 @@ async function httpSetup() {
   const auth = await loginAs(app)
   const id = await createRun(app, auth, { name: 'r', ticker: 'AAPL', costPpm: 0, poolCents: 100000, seed: SEED })
   const postFill = (body: Record<string, unknown>) =>
-    app.request(`/api/runs/${id}/fills`, { method: 'POST', body: JSON.stringify({ side: 'buy', shares: 5, price: '50.00', filledOn: D, ...body }), headers: { ...json, ...auth } })
+    app.request(`/api/mr/runs/${id}/fills`, { method: 'POST', body: JSON.stringify({ side: 'buy', shares: 5, price: '50.00', filledOn: D, ...body }), headers: { ...json, ...auth } })
   const addPending = () => f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 5, price: 500000n, fee: null, filledOn: D, status: 'pending' })
   const confirm = (pid: number, overrides: unknown) =>
-    app.request(`/api/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({ overrides }), headers: { ...json, ...auth } })
+    app.request(`/api/mr/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({ overrides }), headers: { ...json, ...auth } })
   return { f, id, postFill, addPending, confirm }
 }
 
-describe('POST /api/runs/:id/fills with a bucketIntent', () => {
+describe('POST /api/mr/runs/:id/fills with a bucketIntent', () => {
   test('start on a held bucket is 409 bucket-changed and books nothing', async () => {
     const { f, id, postFill } = await httpSetup()
     const fills = f.fills.length
@@ -172,7 +172,7 @@ describe('POST /api/runs/:id/fills with a bucketIntent', () => {
   })
 })
 
-describe('POST /api/pending/:id/confirm with a bucketIntent', () => {
+describe('POST /api/mr/pending/:id/confirm with a bucketIntent', () => {
   test('start on a held bucket is 409 bucket-changed, the row stays pending, nothing is written', async () => {
     const { f, id, addPending, confirm } = await httpSetup()
     const pid = await addPending()

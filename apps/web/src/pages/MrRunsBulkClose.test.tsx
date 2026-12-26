@@ -34,9 +34,9 @@ describe('MrRunsPage bulk close', () => {
 
   beforeEach(async () => {
     installFetchStub([
-      { method: 'POST', url: '/api/runs/bulk-status', json: { updated: 1, cancelledOrders: 2 } },
+      { method: 'POST', url: '/api/mr/runs/bulk-status', json: { updated: 1, cancelledOrders: 2 } },
       { url: '/api/notifications', json: { entries: [], nextBefore: null } },
-      { url: '/api/runs', json: [RUN] },
+      { url: '/api/mr/runs', json: [RUN] },
     ]);
     container = document.createElement('div');
     document.body.appendChild(container);

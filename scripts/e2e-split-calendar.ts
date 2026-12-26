@@ -39,8 +39,8 @@ export async function checkSplitCalendar(s: Story): Promise<void> {
   k.deps.repos = { ...k.deps.repos, runRepo: only(repos.runRepo) }
 
   s.at(tradingDay(74), '04:05:00')
-  const created = await c.req('POST', '/runs', { name: RUN_NAME, ticker: 'SPA', poolCents: 100_000, costPpm: 1_000 }, c.token)
-  c.ok(created.status === 201, "POST /api/runs SPA -> 201: the candles of a run's ticker are collected")
+  const created = await c.req('POST', '/mr/runs', { name: RUN_NAME, ticker: 'SPA', poolCents: 100_000, costPpm: 1_000 }, c.token)
+  c.ok(created.status === 201, "POST /api/mr/runs SPA -> 201: the candles of a run's ticker are collected")
   const w = makeCal(s, list, ((await jsonOf(created)) as { id: number }).id)
   c.ok((await s.setTickers('spb spc spd spe')) === 200, "barTickers is 'spb spc spd spe' -> 200: SPB to SPE are the owner's, SPA is the run's")
   // daily prices before the splits, so that a recorded split refreshes them and is announced

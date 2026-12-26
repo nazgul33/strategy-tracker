@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { makeFakes, makeDeps, PASSWORD } from './http-fakes'
 
-// Replay-failure path of PUT /api/runs/:id/fills/:fillId, end to end through the
+// Replay-failure path of PUT /api/mr/runs/:id/fills/:fillId, end to end through the
 // HTTP layer. The domain-level pin lives in mr-rebooking.test.ts.
 describe('PUT fill edit that breaks the replay', () => {
   const json = { 'content-type': 'application/json' }
@@ -11,17 +11,17 @@ describe('PUT fill edit that breaks the replay', () => {
     return { Authorization: `Bearer ${(await res.json()).token}` }
   }
   const postFill = async (app: ReturnType<typeof createApp>, auth: Record<string, string>, id: number, body: Record<string, unknown>) => {
-    const res = await app.request(`/api/runs/${id}/fills`, { method: 'POST', body: JSON.stringify(body), headers: { ...json, ...auth } })
+    const res = await app.request(`/api/mr/runs/${id}/fills`, { method: 'POST', body: JSON.stringify(body), headers: { ...json, ...auth } })
     expect(res.status).toBe(200)
   }
   const put = (app: ReturnType<typeof createApp>, auth: Record<string, string>, id: number, fillId: number, body: Record<string, unknown>) =>
-    app.request(`/api/runs/${id}/fills/${fillId}`, { method: 'PUT', body: JSON.stringify(body), headers: { ...json, ...auth } })
+    app.request(`/api/mr/runs/${id}/fills/${fillId}`, { method: 'PUT', body: JSON.stringify(body), headers: { ...json, ...auth } })
 
   async function setup() {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
     const auth = await loginAs(app)
-    const res = await app.request('/api/runs', {
+    const res = await app.request('/api/mr/runs', {
       method: 'POST', body: JSON.stringify({ name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 1000000 }), headers: { ...json, ...auth },
     })
     expect(res.status).toBe(201)

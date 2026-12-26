@@ -158,7 +158,7 @@ describe("a mean-reversion run's Pending tab on the two-sided view", () => {
     expect(picker('L42').value).toBe('');
   });
 
-  it("a correction line's boxes are linked and Dismiss posts /api/corrections/:id/dismiss", async () => {
+  it("a correction line's boxes are linked and Dismiss posts /api/mr/corrections/:id/dismiss", async () => {
     await mount();
     expect(text(`mrReviewSide-${BUYS}#C7`)).toContain('correction');
     expect(box(BUYS, 'C7').checked).toBe(true);
@@ -175,7 +175,7 @@ describe("a mean-reversion run's Pending tab on the two-sided view", () => {
     expect(btn('mrPendingDismiss-7').getAttribute('aria-label')).toBe('Dismiss: Buy 40 @ $27.10');
     tabView.body = mrViewOf({ ...run12, groups: [{ ...MR_BUYS, version: '1111111111111111', lines: MR_BUYS.lines.filter((l) => l.left?.key !== 'C7') }, MR_SELLS] });
     await h.clickId('mrPendingDismiss-7');
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/corrections/7/dismiss', body: {} }]);
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/mr/corrections/7/dismiss', body: {} }]);
     expect(tabView.gets).toBe(2);
     expect(changed).toBe(1);
     expect(byId('mrPendingDismiss-7')).toBeNull();
@@ -190,7 +190,7 @@ describe("a mean-reversion run's Pending tab on the two-sided view", () => {
     expect(tabView.gets).toBe(4);
   });
 
-  it('Edit opens the dialog with the screenshot beside the fields; Save PUTs /api/pending/:id and the view is read again', async () => {
+  it('Edit opens the dialog with the screenshot beside the fields; Save PUTs /api/mr/pending/:id and the view is read again', async () => {
     await mount();
     await h.clickId('mrPendingEdit-42');
     const dialog = document.querySelector('[role="dialog"]')!;
@@ -207,7 +207,7 @@ describe("a mean-reversion run's Pending tab on the two-sided view", () => {
     await h.type('mrPendingDateInput', '2026-12-09');
     await h.choose('mrPendingSideSelect', 'sell');
     await h.submit();
-    expect([...calls]).toEqual([{ method: 'PUT', url: '/api/pending/42', body: { side: 'sell', shares: 31, price: '27.1234', fee: '0.33', filledOn: '2026-12-09' } }]);
+    expect([...calls]).toEqual([{ method: 'PUT', url: '/api/mr/pending/42', body: { side: 'sell', shares: 31, price: '27.1234', fee: '0.33', filledOn: '2026-12-09' } }]);
     expect(h.dialogOpen()).toBe(false);
     expect(tabView.gets).toBe(2);
     expect(changed).toBe(1);
@@ -232,7 +232,7 @@ describe("a mean-reversion run's Pending tab on the two-sided view", () => {
     expect((elementByTestId('mrPendingFeeInput') as HTMLInputElement).placeholder).toBe('auto $0.57');
     await h.submit();
     expect(document.body.textContent).not.toContain('Use the auto fee?');
-    expect([...calls]).toEqual([{ method: 'PUT', url: '/api/pending/42', body: { side: 'buy', shares: 30, price: '27.1000', fee: null, filledOn: '2026-12-08' } }]);
+    expect([...calls]).toEqual([{ method: 'PUT', url: '/api/mr/pending/42', body: { side: 'buy', shares: 30, price: '27.1000', fee: null, filledOn: '2026-12-08' } }]);
     expect(h.dialogOpen()).toBe(false);
     // A value the server would refuse stays in the dialog and sends nothing.
     calls.reset();
@@ -249,13 +249,13 @@ describe("a mean-reversion run's Pending tab on the two-sided view", () => {
     expect(document.querySelector('[role="dialog"] h3')?.textContent).toBe('Rejecting this fill');
     expect(calls).toHaveLength(0);
     await h.click('Keep for review');
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/pending/41/reject', body: { keepImage: true } }]);
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/mr/pending/41/reject', body: { keepImage: true } }]);
     expect(tabView.gets).toBe(2);
     expect(changed).toBe(1);
     calls.reset();
     await h.clickId('mrPendingReject-42');
     await h.click("Don't keep");
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/pending/42/reject', body: {} }]);
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/mr/pending/42/reject', body: {} }]);
     // Closing the question sends nothing; a row decided elsewhere says so.
     calls.reset();
     await h.clickId('mrPendingReject-44');

@@ -68,7 +68,7 @@ describe('GET /api/dashboard', () => {
   test('reading the dashboard changes neither list nor run page', async () => {
     const { s, mrId, vrId } = await seeded()
     const read = async () => [
-      await s.req('GET', '/api/runs'), await s.req('GET', `/api/runs/${mrId}`),
+      await s.req('GET', '/api/mr/runs'), await s.req('GET', `/api/mr/runs/${mrId}`),
       await s.req('GET', '/api/vr/runs'), await s.req('GET', `/api/vr/runs/${vrId}`),
     ]
     const before = await read()

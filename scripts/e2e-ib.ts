@@ -50,7 +50,7 @@ async function openAndFirstBuy(k: IbKit): Promise<void> {
   const listed = ((await k.get('/ib/runs')) as any[]).find((r) => r.id === id)
   c.ok(listed?.ticker === TICKER && listed.status === 'active' && listed.cycleSeq === 1 && listed.kind === 'first-buy' && listed.shares === 0 && listed.cashCents === POOL_CENTS
     && listed.costPpm === 0 && listed.settings.splits === 20 && listed.settings.compounding === false, `GET /api/ib/runs lists the run: cycle 1, first buy, 2000.00 cash, no shares: ${JSON.stringify(listed)}`)
-  c.ok(!((await k.get('/runs')) as any[]).some((r) => r.id === id) && !((await k.get('/vr/runs')) as any[]).some((r) => r.id === id), 'GET /api/runs and GET /api/vr/runs do not list the IB run')
+  c.ok(!((await k.get('/mr/runs')) as any[]).some((r) => r.id === id) && !((await k.get('/vr/runs')) as any[]).some((r) => r.id === id), 'GET /api/mr/runs and GET /api/vr/runs do not list the IB run')
   const cycles = (await k.get(`/ib/runs/${id}/cycles`)) as any[]
   c.ok(cycles.length === 1 && cycles[0].seq === 1 && cycles[0].startDate === D(1) && cycles[0].poolCents === POOL_CENTS && cycles[0].surplusCents === 0
     && cycles[0].splits === 20 && cycles[0].costPpm === 0 && cycles[0].ended === false, `GET /cycles: cycle 1 from ${D(1)}, pool 2000.00, no surplus, fee rate 0, not ended`)

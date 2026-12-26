@@ -46,9 +46,9 @@ export async function checkCloses(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps, r
     await k.seed()
     const post = async (path: string, body: unknown): Promise<number> => { const res = await c.req('POST', path, body, c.token); const json = await jsonOf(res); c.ok(res.status === 201, `POST /api${path} ${JSON.stringify(body).slice(0, 60)} -> 201`); return json.id }
     const patch = async (path: string, status: string): Promise<void> => { const res = await c.req('PATCH', path, { status }, c.token); c.ok(res.status === 200, `PATCH /api${path} ${status} -> 200`) }
-    await post('/runs', { name: 'E2E closes GA', ticker: GA, poolCents: 100_000, costPpm: 1_000 })
-    const ht = await post('/runs', { name: 'E2E closes HT', ticker: HT, poolCents: 100_000, costPpm: 1_000 })
-    await patch(`/runs/${ht}`, 'paused')
+    await post('/mr/runs', { name: 'E2E closes GA', ticker: GA, poolCents: 100_000, costPpm: 1_000 })
+    const ht = await post('/mr/runs', { name: 'E2E closes HT', ticker: HT, poolCents: 100_000, costPpm: 1_000 })
+    await patch(`/mr/runs/${ht}`, 'paused')
     const pa = await post('/vr/runs', { name: 'E2E closes PA', ticker: PA, cashCents: 1_000_000 })
     await patch(`/vr/runs/${pa}`, 'paused')
     const cl = await post('/ib/runs', { name: 'E2E closes CL', ticker: CL, poolCents: 200_000, splits: 20, compounding: false, costPpm: 0 })

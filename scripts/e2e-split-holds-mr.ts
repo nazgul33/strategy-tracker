@@ -29,15 +29,15 @@ export async function mrSplitHold(k: HoldKit): Promise<void> {
 
   // ---- the run: three buckets of 15 shares seeded as buy fills, the stored close of the day before
   k.at(FRI, '04:00:00')
-  const created = await c.req('POST', '/runs', {
+  const created = await c.req('POST', '/mr/runs', {
     name: NAME, ticker: 'SHMR', poolCents: 1_000_000, costPpm: 1_000,
     seed: { cashCents: 400_000, buckets: [{ shares: 15, buyPrice: '40.00', filledOn: '2027-11-29' }, { shares: 15, buyPrice: '40.00', filledOn: '2027-11-30' }, { shares: 15, buyPrice: '40.00', filledOn: '2027-12-01' }] },
   }, c.token)
-  c.ok(created.status === 201, 'POST /api/runs SHMR (three seeded buckets of 15 shares at 40.00, cash 4000.00) -> 201')
+  c.ok(created.status === 201, 'POST /api/mr/runs SHMR (three seeded buckets of 15 shares at 40.00, cash 4000.00) -> 201')
   const id = ((await jsonOf(created)) as { id: number }).id
   await repos.priceHistoryRepo.upsertMany([{ ticker: 'SHMR', tradeDate: FRI, close: k.closes.SHMR }])
   const view = (extra: Partial<SplitHoldRunView> = {}): SplitHoldRunView => ({ strategy: 'MR', runId: id, name: NAME, ticker: 'SHMR', effectiveOn: MON, numerator: 1, denominator: 10, ...extra })
-  const state = async () => (await get(`/runs/${id}`)).state
+  const state = async () => (await get(`/mr/runs/${id}`)).state
   const held = (s: any) => s.buckets.filter((b: any) => b.state !== 'empty').map((b: any) => [b.index, b.shares, b.buyPrice])
 
   // ---- Friday: the calendar lists the split, the run is not held before its day
@@ -58,18 +58,18 @@ export async function mrSplitHold(k: HoldKit): Promise<void> {
   const buttons = JSON.stringify((said[0]?.extra as any)?.reply_markup?.inline_keyboard)
   c.ok(said.length === 2 && said[0]!.text === question && buttons.includes(`sp:c:${id}:${MON}:20000`) && buttons.includes(`sp:n:${id}:${MON}`) && said[1]!.text === renderSplitHoldDigestLine(view(), 'en'),
     `one question (4 shares from 45, $200.00 in lieu, Confirm and No split) and one held line, no digest: ${JSON.stringify(said.map((s) => s.text.slice(0, 70)))}`)
-  c.ok(same(await get(`/runs/${id}/orders?date=${MON}`), []), 'no order is planned for the held run')
+  c.ok(same(await get(`/mr/runs/${id}/orders?date=${MON}`), []), 'no order is planned for the held run')
   const split = await get(`/runs/${id}/split`)
   c.ok(split.hold?.effectiveOn === MON && split.hold.numerator === 1 && split.hold.denominator === 10 && split.hold.source === 'calendar' && same(split.prefill, { sharesBefore: 45, close: { price: '400000', terms: 'old' }, sharesAfter: 4, cashInLieuCents: 20_000 }) && split.answers.length === 0,
     `GET /api/runs/:id/split: held for ${MON}, the pre-fill 45 -> 4 shares and 20000c: ${JSON.stringify(split.prefill)}`)
 
   // ---- a screenshot sell of the split day is parked, its confirm and a typed fill are refused
   await c.photo([{ side: 'sell', ticker: 'SHMR', shares: 2, price: '330.00', fee: '0.10', date: MON }], SELL, 'mr')
-  const parked = ((await get('/pending')) as any[]).filter((p) => p.runId === id)
+  const parked = ((await get('/mr/pending')) as any[]).filter((p) => p.runId === id)
   c.ok(parked.length === 1 && parked[0].side === 'sell' && parked[0].shares === 2 && parked[0].filledOn === MON, `the screenshot sell is taken in and parked in Pending: ${JSON.stringify(parked.map((p) => [p.side, p.shares, p.filledOn]))}`)
-  const refused = await c.req('POST', `/pending/${parked[0].id}/confirm`, {}, c.token)
+  const refused = await c.req('POST', `/mr/pending/${parked[0].id}/confirm`, {}, c.token)
   c.ok(refused.status === 409 && (await jsonOf(refused)).error === 'split-held', 'its confirm -> 409 split-held')
-  const typed = await c.req('POST', `/runs/${id}/fills`, { side: 'sell', shares: 2, price: '330.00', filledOn: MON }, c.token)
+  const typed = await c.req('POST', `/mr/runs/${id}/fills`, { side: 'sell', shares: 2, price: '330.00', filledOn: MON }, c.token)
   c.ok(typed.status === 409 && (await jsonOf(typed)).error === 'split-held' && same(held(await state()), [[0, 15, '400000'], [1, 15, '400000'], [2, 15, '400000']]),
     'a typed fill of the day -> 409 split-held; the buckets are still 15, 15, 15 at 40.00')
 
@@ -89,7 +89,7 @@ export async function mrSplitHold(k: HoldKit): Promise<void> {
   c.ok(after.cashCents === cashBefore + 20_000 && ledger.length === 1 && ledger[0]!.amountCents === 20_000, `the cash in lieu is added once, with one split ledger row: ${after.cashCents} (was ${cashBefore})`)
 
   // ---- the day's orders in the new terms, sent as the morning sends them
-  const orders = ((await get(`/runs/${id}/orders?date=${MON}`)) as any[]).filter((o) => o.status === 'open')
+  const orders = ((await get(`/mr/runs/${id}/orders?date=${MON}`)) as any[]).filter((o) => o.status === 'open')
   const sells = orders.filter((o) => o.kind === 'sell_loc').sort((a, b) => a.bucketIdx - b.bucketIdx)
   c.ok(same(sells.map((o) => [o.bucketIdx, o.shares]), [[0, 2], [1, 1], [2, 1]]) && BigInt(sells[0].limitPrice) > 3_000_000n && BigInt(sells[1].limitPrice) > 6_000_000n && orders.some((o) => o.kind === 'buy_loc'),
     `the orders of ${MON} are planned from the adjusted buckets (sells of 2, 1, 1 shares above 300.00 and 600.00) and a buy: ${JSON.stringify(orders.map((o) => [o.kind, o.bucketIdx, o.shares, o.limitPrice]))}`)
@@ -98,10 +98,10 @@ export async function mrSplitHold(k: HoldKit): Promise<void> {
     `the digest is sent: the close of ${FRI} read through the answer is 400.00: ${JSON.stringify(digest.map((s) => s.text.split('\n').slice(0, 3)))}`)
 
   // ---- the parked sell confirms; the route shows the answer
-  const confirmed = await c.req('POST', `/pending/${parked[0].id}/confirm`, {}, c.token)
+  const confirmed = await c.req('POST', `/mr/pending/${parked[0].id}/confirm`, {}, c.token)
   c.ok(confirmed.status === 200, `the parked sell now confirms -> 200: ${confirmed.status}`)
   const sold = await state()
-  const fills = ((await get(`/runs/${id}/fills`)) as any[]).filter((f) => f.side === 'sell')
+  const fills = ((await get(`/mr/runs/${id}/fills`)) as any[]).filter((f) => f.side === 'sell')
   c.ok(fills.length === 1 && fills[0].shares === 2 && fills[0].filledOn === MON && same(held(sold), [[1, 1, '6000000'], [2, 1, '6000000']]) && sold.cashCents === after.cashCents + 66_000 - 10,
     `the sell of 2 shares @ 330.00 booked into bucket 0: cash ${sold.cashCents}`)
   const answers = (await get(`/runs/${id}/split`)).answers

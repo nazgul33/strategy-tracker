@@ -26,11 +26,11 @@ describe('the other owner writes on a closed run', () => {
 
   type Ctx = Awaited<ReturnType<typeof setup>>
   const attempts: Array<[string, (c: Ctx) => [string, string, unknown?]]> = [
-    ['a manual fill', (c) => ['POST', `/runs/${c.id}/fills`, { side: 'buy', shares: 1, price: '10.0000', filledOn: '2026-11-10' }]],
-    ['a pending confirm', (c) => ['POST', `/pending/${c.pendingId}/confirm`, {}]],
-    ['a recalculation', (c) => ['POST', `/runs/${c.id}/recalc`]],
-    ['a pool edit', (c) => ['POST', `/runs/${c.id}/pool`, { amountCents: 2_000_000, fromPoolCents: 1_000_000 }]],
-    ['an order cancel', (c) => ['POST', `/runs/${c.id}/orders/${c.orderId}/cancel`, { reason: 'other' }]],
+    ['a manual fill', (c) => ['POST', `/mr/runs/${c.id}/fills`, { side: 'buy', shares: 1, price: '10.0000', filledOn: '2026-11-10' }]],
+    ['a pending confirm', (c) => ['POST', `/mr/pending/${c.pendingId}/confirm`, {}]],
+    ['a recalculation', (c) => ['POST', `/mr/runs/${c.id}/recalc`]],
+    ['a pool edit', (c) => ['POST', `/mr/runs/${c.id}/pool`, { amountCents: 2_000_000, fromPoolCents: 1_000_000 }]],
+    ['an order cancel', (c) => ['POST', `/mr/runs/${c.id}/orders/${c.orderId}/cancel`, { reason: 'other' }]],
   ]
 
   for (const [name, request] of attempts) {
@@ -61,18 +61,18 @@ describe('the other owner writes on a closed run', () => {
   test('a closed run still rejects a pending row, and the gaps edit stays allowed', async () => {
     const c = await setup()
     c.setStatus('closed')
-    const rej = await c.call('POST', `/pending/${c.pendingId}/reject`, {})
+    const rej = await c.call('POST', `/mr/pending/${c.pendingId}/reject`, {})
     expect([rej.status, (await rej.json()).ok]).toEqual([200, true])
     expect(c.f.pending.find((p: any) => p.id === c.pendingId)!.status).toBe('rejected')
-    const gaps = await c.call('POST', `/runs/${c.id}/gaps`, { buyGapPpm: 1000, sellGapPpm: 1000 })
+    const gaps = await c.call('POST', `/mr/runs/${c.id}/gaps`, { buyGapPpm: 1000, sellGapPpm: 1000 })
     expect(gaps.status).toBe(204)
   })
 
   test('the refusal follows the stored status', async () => {
     const c = await setup()
     c.setStatus('closed')
-    expect((await c.call('POST', `/runs/${c.id}/recalc`)).status).toBe(409)
+    expect((await c.call('POST', `/mr/runs/${c.id}/recalc`)).status).toBe(409)
     c.setStatus('active')
-    expect((await c.call('POST', `/runs/${c.id}/recalc`)).status).toBe(200)
+    expect((await c.call('POST', `/mr/runs/${c.id}/recalc`)).status).toBe(200)
   })
 })

@@ -44,7 +44,7 @@ describe('MrSimPage gap fields', () => {
     };
     st.stub = installFetchStub([
       settingsRoute,
-      { method: 'POST', url: '/api/sim', status: 201, json: { id: 3, dayCount: 5 } },
+      { method: 'POST', url: '/api/mr/sim', status: 201, json: { id: 3, dayCount: 5 } },
     ]);
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -59,7 +59,7 @@ describe('MrSimPage gap fields', () => {
 
   it('a failed list load reads in the sim wording, with its code', async () => {
     restoreFetch();
-    st.stub = installFetchStub([settingsRoute, { url: '/api/sim', status: 500, json: {} }]);
+    st.stub = installFetchStub([settingsRoute, { url: '/api/mr/sim', status: 500, json: {} }]);
     await act(async () => {
       root.render(d(MrSimPage));
     });
@@ -91,7 +91,7 @@ describe('MrSimPage gap fields', () => {
     restoreFetch();
     st.stub = installFetchStub([
       settingsRoute,
-      { method: 'POST', url: '/api/sim', status: 502, json: { error: 'market-data:http' } },
+      { method: 'POST', url: '/api/mr/sim', status: 502, json: { error: 'market-data:http' } },
     ]);
     await act(async () => {
       root.render(d(MrSimPage));

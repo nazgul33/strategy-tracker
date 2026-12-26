@@ -15,7 +15,7 @@ async function withRun() {
     return { status: res.status, body: res.status === 204 ? null : await res.json() }
   }
   const id = await createRun(app, auth, { name: 'mr', ticker: 'AAPL', costPpm: 0, poolCents: 1_000_000 })
-  const url = `/api/runs/${id}/pending/confirm-checked`
+  const url = `/api/mr/runs/${id}/pending/confirm-checked`
   const row = async (over: Record<string, unknown> = {}) => {
     const rid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 3, price: 500_000n, fee: null, filledOn: D, status: 'pending', ...over } as any)
     const stored = (await f.repos.pendingRepo.get(rid))!
@@ -24,7 +24,7 @@ async function withRun() {
   }
   /** The body the web would send: each group of the view with the given left keys taken and right keys deleted. */
   const bodyFor = async (take: Record<string, string[]>, del: Record<string, string[]> = {}) => {
-    const view = (await req('GET', `/api/pending/view?runId=${id}`)).body.runs[0]
+    const view = (await req('GET', `/api/mr/pending/view?runId=${id}`)).body.runs[0]
     return { groups: view.groups.filter((g: { key: string }) => take[g.key] !== undefined || del[g.key] !== undefined).map((g: { day: string; side: string; version: string; key: string }) => ({
       day: g.day, side: g.side, version: g.version, take: (take[g.key] ?? []).map((key) => ({ key })), delete: del[g.key] ?? [], keep: [],
     })) }
@@ -32,12 +32,12 @@ async function withRun() {
   return { f, app, req, id, url, row, bodyFor }
 }
 
-describe('POST /api/runs/:id/pending/confirm-checked', () => {
+describe('POST /api/mr/runs/:id/pending/confirm-checked', () => {
   test('404 for an unknown run, a VR run or a malformed id', async () => {
     const s = await withRun()
     const vr = (await s.req('POST', '/api/vr/runs', { name: 'vr', ticker: 'TQQQ', cashCents: 1_000_000 })).body.id as number
     const ib = (await s.req('POST', '/api/ib/runs', { name: 'ib', ticker: 'SOXL', poolCents: 200_000 })).body.id as number
-    for (const id of ['999', vr, ib, 'abc', '0', '01']) expect(await s.req('POST', `/api/runs/${id}/pending/confirm-checked`, { groups: [] })).toEqual(NOT_FOUND)
+    for (const id of ['999', vr, ib, 'abc', '0', '01']) expect(await s.req('POST', `/api/mr/runs/${id}/pending/confirm-checked`, { groups: [] })).toEqual(NOT_FOUND)
   })
 
   test('422 invalid-body, including a settle or an A key in an MR body', async () => {
@@ -111,6 +111,6 @@ describe('POST /api/runs/:id/pending/confirm-checked', () => {
   test('the single confirm route still answers ok', async () => {
     const s = await withRun()
     const row = await s.row()
-    expect(await s.req('POST', `/api/pending/${row}/confirm`, {})).toEqual({ status: 200, body: { ok: true } })
+    expect(await s.req('POST', `/api/mr/pending/${row}/confirm`, {})).toEqual({ status: 200, body: { ok: true } })
   })
 })

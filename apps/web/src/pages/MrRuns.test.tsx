@@ -60,7 +60,7 @@ const trigger = {
   json: { result: '"conflict"' } as unknown,
 };
 
-const bulk = { method: 'POST' as const, url: '/api/runs/bulk-status', status: 200, json: { updated: 1 } as unknown };
+const bulk = { method: 'POST' as const, url: '/api/mr/runs/bulk-status', status: 200, json: { updated: 1 } as unknown };
 
 describe('MrRunsPage', () => {
   let container: HTMLDivElement;
@@ -83,7 +83,7 @@ describe('MrRunsPage', () => {
           return page;
         },
       },
-      { url: '/api/runs', json: [RUN] },
+      { url: '/api/mr/runs', json: [RUN] },
     ]);
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -158,7 +158,7 @@ describe('MrRunsPage', () => {
   });
 
   it('a failed list reload is worded and can be retried', async () => {
-    goOffline('GET', '/api/runs');
+    goOffline('GET', '/api/mr/runs');
     await clickTrigger();
     expect(alertText()).toBe(NETWORK);
     expect([...container.querySelectorAll('button')].some((b) => b.textContent === 'Retry')).toBe(true);

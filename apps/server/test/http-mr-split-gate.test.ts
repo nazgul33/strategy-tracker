@@ -15,7 +15,7 @@ async function seed() {
   f.cal.seed([{ ticker: 'SOXL', effectiveOn: DAY, numerator: 1, denominator: 10 }])
   const call = (method: string, path: string, body?: Record<string, unknown>) =>
     app.request(`/api${path}`, { method, headers: { ...json, ...auth }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
-  const fill = (filledOn: string, shares = 10) => call('POST', `/runs/${runId}/fills`, { side: 'buy', shares, price: '60.00', fee: '0.00', filledOn })
+  const fill = (filledOn: string, shares = 10) => call('POST', `/mr/runs/${runId}/fills`, { side: 'buy', shares, price: '60.00', fee: '0.00', filledOn })
   const answer = () => f.runSplits.runSplitRepo.insert({
     runId, ticker: 'SOXL', effectiveOn: DAY, numerator: 1, denominator: 10, kind: 'confirmed', sharesAfter: 1, cashInLieuCents: 0, sharesBefore: 10, stateBefore: null,
   })
@@ -23,7 +23,7 @@ async function seed() {
 }
 
 describe('http: the MR split gates answer 409', () => {
-  test('POST /runs/:id/fills: held refuses the split day and the day after, books the day before', async () => {
+  test('POST /mr/runs/:id/fills: held refuses the split day and the day after, books the day before', async () => {
     const { f, fill } = await seed()
     for (const day of [DAY, '2026-12-09']) {
       const res = await fill(day)
@@ -34,7 +34,7 @@ describe('http: the MR split gates answer 409', () => {
     expect((await fill('2026-12-07')).status).toBe(200)
   })
 
-  test('POST /runs/:id/fills after an answer: a pre-split date is split-answered, a later one books', async () => {
+  test('POST /mr/runs/:id/fills after an answer: a pre-split date is split-answered, a later one books', async () => {
     const { f, fill, answer } = await seed()
     expect((await fill('2026-12-07')).status).toBe(200)
     await answer()
@@ -45,14 +45,14 @@ describe('http: the MR split gates answer 409', () => {
     expect(f.fills).toHaveLength(2)
   })
 
-  test('PUT and DELETE /runs/:id/fills/:fillId after an answer: 409 split-answered', async () => {
+  test('PUT and DELETE /mr/runs/:id/fills/:fillId after an answer: 409 split-answered', async () => {
     const { f, call, runId, fill, answer } = await seed()
     await fill('2026-12-07')
     await answer()
-    const put = await call('PUT', `/runs/${runId}/fills/1`, { qty: 9, priceCents: 6000, feeCents: 0 })
+    const put = await call('PUT', `/mr/runs/${runId}/fills/1`, { qty: 9, priceCents: 6000, feeCents: 0 })
     expect(put.status).toBe(409)
     expect(await put.json()).toEqual({ error: 'split-answered' })
-    const del = await call('DELETE', `/runs/${runId}/fills/1`)
+    const del = await call('DELETE', `/mr/runs/${runId}/fills/1`)
     expect(del.status).toBe(409)
     expect(await del.json()).toEqual({ error: 'split-answered' })
     expect(f.fills).toHaveLength(1)
@@ -63,23 +63,23 @@ describe('http: the MR split gates answer 409', () => {
     await fill('2026-12-07')
     await answer()
     await fill('2026-12-09', 1)
-    const res = await call('PUT', `/runs/${runId}/fills/2`, { qty: 1, priceCents: 6000, feeCents: 0, filledOn: '2026-12-07' })
+    const res = await call('PUT', `/mr/runs/${runId}/fills/2`, { qty: 1, priceCents: 6000, feeCents: 0, filledOn: '2026-12-07' })
     expect(res.status).toBe(409)
     expect((await res.json()).error).toBe('split-answered')
   })
 
-  test('POST /pending/:id/confirm on a held run: 409 split-held, the row stays pending', async () => {
+  test('POST /mr/pending/:id/confirm on a held run: 409 split-held, the row stays pending', async () => {
     const { f, call, runId } = await seed()
     const id = await f.repos.pendingRepo.insert({
       runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'SOXL', shares: 5, price: 600_000n, fee: null, filledOn: DAY, status: 'pending',
     })
-    const res = await call('POST', `/pending/${id}/confirm`, {})
+    const res = await call('POST', `/mr/pending/${id}/confirm`, {})
     expect(res.status).toBe(409)
     expect(await res.json()).toEqual({ error: 'split-held' })
     expect(f.pending[0]!.status).toBe('pending')
   })
 
-  test('POST /corrections/:id/apply after an answer: 409 split-answered', async () => {
+  test('POST /mr/corrections/:id/apply after an answer: 409 split-answered', async () => {
     const { f, call, runId, fill, answer } = await seed()
     await fill('2026-12-07')
     await answer()
@@ -88,7 +88,7 @@ describe('http: the MR split gates answer 409', () => {
       runId, fillId: row.id, captureId: null, side: 'buy', ticker: 'SOXL', bookedShares: row.shares, bookedFilledOn: row.filledOn,
       bookedPrice: row.price, bookedFee: row.fee, proposedPrice: 590_000n, proposedFee: 0,
     })
-    const res = await call('POST', `/corrections/${id}/apply`)
+    const res = await call('POST', `/mr/corrections/${id}/apply`)
     expect(res.status).toBe(409)
     expect(await res.json()).toEqual({ error: 'split-answered' })
     expect(f.fills[0]!.price).toBe(row.price)

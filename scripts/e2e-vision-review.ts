@@ -26,7 +26,7 @@ const entriesOf = async (c: E2eCtx): Promise<any[]> =>
 // Runs the capture and returns the one pending row it created (none exist beforehand).
 async function capturePending(c: E2eCtx, shares: number, price: string, image: { base64: string; mime: string }): Promise<any> {
   await c.photo([buy(shares, price)], image)
-  const rows = (await jsonOf(await c.req('GET', '/pending', undefined, c.token))) as any[]
+  const rows = (await jsonOf(await c.req('GET', '/mr/pending', undefined, c.token))) as any[]
   c.ok(rows.length === 1 && rows[0].shares === shares && rows[0].captureId != null,
     `capture of ${shares} sh @ ${price} left exactly one pending row with a capture id: ${JSON.stringify(rows.map((r) => [r.id, r.shares, r.captureId]))}`)
   return rows[0]
@@ -51,7 +51,7 @@ export async function runVisionReview(c: E2eCtx, db: VisionReviewDb): Promise<vo
   c.ok(Buffer.from(await imgA.arrayBuffer()).equals(Buffer.from(photoA.base64, 'base64')), 'served bytes equal the uploaded screenshot')
   c.ok((await imageOf(c, captureA + 1000)).status === 404, 'image of an unknown capture -> 404')
 
-  const confirmA = await c.req('POST', `/pending/${rowA.id}/confirm`, { overrides: { price: '175.25' }, keepImage: true }, c.token)
+  const confirmA = await c.req('POST', `/mr/pending/${rowA.id}/confirm`, { overrides: { price: '175.25' }, keepImage: true }, c.token)
   c.ok(confirmA.status === 200, 'confirm with an edited price and keepImage -> 200')
   c.ok(JSON.stringify(await jsonOf(confirmA)) === JSON.stringify({ ok: true }), 'the confirm answers ok and nothing else: the decision is written in the booking transaction')
   const keptA = await entriesOf(c)
@@ -78,7 +78,7 @@ export async function runVisionReview(c: E2eCtx, db: VisionReviewDb): Promise<vo
   const captureB = rowB.captureId as number
   const imgB = await imageOf(c, captureB)
   c.ok(imgB.status === 200 && imgB.headers.get('content-type') === 'image/jpeg', 'a pending capture serves its image (so the sweep below has something to remove)')
-  const confirmB = await c.req('POST', `/pending/${rowB.id}/confirm`, { keepImage: false }, c.token)
+  const confirmB = await c.req('POST', `/mr/pending/${rowB.id}/confirm`, { keepImage: false }, c.token)
   c.ok(confirmB.status === 200, 'untouched confirm -> 200')
   c.ok((await imageOf(c, captureB)).status === 404, 'untouched confirm swept the screenshot bytes')
   c.ok((await db.decidedCount(captureB)) === 1, 'untouched confirm swept the image but kept the decision')
@@ -88,7 +88,7 @@ export async function runVisionReview(c: E2eCtx, db: VisionReviewDb): Promise<vo
   const rowC = await capturePending(c, 2, '173.00', photoOf('e2e-retention-C-png', 'image/png'))
   const captureC = rowC.captureId as number
   c.ok((await imageOf(c, captureC)).status === 200, 'second pending capture serves its image before the confirm')
-  const confirmC = await c.req('POST', `/pending/${rowC.id}/confirm`, { overrides: { price: '173.10' }, keepImage: false }, c.token)
+  const confirmC = await c.req('POST', `/mr/pending/${rowC.id}/confirm`, { overrides: { price: '173.10' }, keepImage: false }, c.token)
   c.ok(confirmC.status === 200, 'corrected confirm without keep -> 200')
   c.ok((await imageOf(c, captureC)).status === 404, 'a correction alone does not keep the screenshot')
   c.ok((await db.decidedCount(captureC)) === 1, 'a correction alone swept the image but kept the decision')
@@ -98,7 +98,7 @@ export async function runVisionReview(c: E2eCtx, db: VisionReviewDb): Promise<vo
   // Ingest substitutes the capture date for a missing one and the booking path derives a missing
   // fee, so the booked row alone cannot say either was never read. The frozen record must.
   await c.photo([{ ...buy(7, '171.00'), date: '2026-11-09' }, feelessBuy(5, '170.00')], photoOf('e2e-retention-D-png', 'image/png'))
-  const rowsD = ((await jsonOf(await c.req('GET', '/pending', undefined, c.token))) as any[]).sort((a, b) => a.id - b.id)
+  const rowsD = ((await jsonOf(await c.req('GET', '/mr/pending', undefined, c.token))) as any[]).sort((a, b) => a.id - b.id)
   c.ok(rowsD.length === 2 && rowsD[0].captureId === rowsD[1].captureId && rowsD[0].captureId != null,
     `capture D left two pending rows under one capture: ${JSON.stringify(rowsD.map((r) => [r.id, r.shares, r.captureId]))}`)
   const [siblingD, bareD] = rowsD as [any, any]
@@ -110,9 +110,9 @@ export async function runVisionReview(c: E2eCtx, db: VisionReviewDb): Promise<vo
     `...while the row itself carries the substituted date and no fee: ${JSON.stringify([bareD.filledOn, bareD.fee])}`)
   c.ok(bareD.costPpm === 1000 && !('autoFeeCents' in bareD), `the row carries the run's cost ppm so the client can derive the fee: ${bareD.costPpm}`)
 
-  const confirmSibling = await c.req('POST', `/pending/${siblingD.id}/confirm`, { keepImage: true }, c.token)
+  const confirmSibling = await c.req('POST', `/mr/pending/${siblingD.id}/confirm`, { keepImage: true }, c.token)
   c.ok(confirmSibling.status === 200, 'confirming the fill vision read fully, keeping the screenshot -> 200')
-  const confirmBare = await c.req('POST', `/pending/${bareD.id}/confirm`, { overrides: { filledOn: '2026-11-09' }, keepImage: false }, c.token)
+  const confirmBare = await c.req('POST', `/mr/pending/${bareD.id}/confirm`, { overrides: { filledOn: '2026-11-09' }, keepImage: false }, c.token)
   c.ok(confirmBare.status === 200, 'confirming the dateless, feeless fill with the date filled in -> 200')
 
   const keptD = (await entriesOf(c)).filter((e) => e.captureId === captureD)

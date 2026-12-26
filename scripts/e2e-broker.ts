@@ -85,8 +85,8 @@ export async function checkBrokerRuns(c: E2eCtx, repos: Repos, http: HttpDeps, p
     // ---- 6: two MR runs on TQQQ: the owner's order is asked about -----------------------------------------------------------------------------------
     const runIds: number[] = []
     for (const name of ['TQQQ A', 'TQQQ B']) {
-      const r = await call('POST', '/runs', { name, ticker: 'TQQQ', poolCents: 5_000_000, costPpm: 1_000, brokerAccountId: account.id })
-      ok(r.status === 201, `POST /api/runs ${name} on the account -> 201`)
+      const r = await call('POST', '/mr/runs', { name, ticker: 'TQQQ', poolCents: 5_000_000, costPpm: 1_000, brokerAccountId: account.id })
+      ok(r.status === 201, `POST /api/mr/runs ${name} on the account -> 201`)
       runIds.push(((await jsonOf(r)) as { id: number }).id)
     }
     const [runA, runB] = runIds as [number, number]
@@ -103,7 +103,7 @@ export async function checkBrokerRuns(c: E2eCtx, repos: Repos, http: HttpDeps, p
     const replies = (): string[] => s.sent.map((m) => m.text)
     await s.w.onBrokerAction(CHAT, `bk:f:${oid}:${runB}`)
     ok(replies().at(-1)!.includes(`goes to Run #${runB} TQQQ B`), `the press for Run #${runB} replies: ${replies().at(-1)}`)
-    const mr = rowsOf(await jsonOf(await call('GET', `/pending/view?runId=${runB}`)))
+    const mr = rowsOf(await jsonOf(await call('GET', `/mr/pending/view?runId=${runB}`)))
     ok(mr.length === 2 && SAME(mr.map((r) => [r.source, r.shares, r.price, r.fee]).sort(), [['broker', 4, '600500', 0], ['broker', 6, '600000', 5]]),
       `the MR Pending of Run #${runB} has two broker rows (6 @ 60.00 fee 0.05, 4 @ 60.05 fee 0.00): ${JSON.stringify(mr.map((r) => [r.shares, r.price, r.fee]))}`)
     ok((await panel(runA)).asks.length === 0, `the panel of Run #${runA} lists no ask any more`)
@@ -114,7 +114,7 @@ export async function checkBrokerRuns(c: E2eCtx, repos: Repos, http: HttpDeps, p
     const refused = await call('DELETE', `/broker/accounts/${account.id}`)
     const body = (await jsonOf(refused)) as { error: string; runs: { id: number; name: string }[] }
     ok(refused.status === 409 && body.error === 'account-in-use' && SAME(body.runs.map((r) => r.id).sort(), [vrId, runA, runB].sort()), `DELETE the account -> 409 account-in-use naming runs ${body.runs?.map((r) => r.id).join(', ')}`)
-    for (const [path, id] of [['/vr/runs', vrId], ['/runs', runA], ['/runs', runB]] as const) {
+    for (const [path, id] of [['/vr/runs', vrId], ['/mr/runs', runA], ['/mr/runs', runB]] as const) {
       ok((await call('PATCH', `${path}/${id}`, { status: 'closed' })).status === 200, `run ${id} is closed`)
     }
     ok((await call('DELETE', `/broker/accounts/${account.id}`)).status === 200, 'DELETE the account after the three runs closed -> 200 (retired: its history is kept)')

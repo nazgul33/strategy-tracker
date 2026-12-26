@@ -79,7 +79,7 @@ describe('MrCreateRunForm cost field', () => {
       status: 200,
       json: { visionBaseUrl: '', visionModel: '', digestLang: 'en', hasVisionApiKey: false, defaultCostPpm: 700 },
     };
-    stub = installFetchStub([settingsRoute, accountsRoute([]), { method: 'POST', url: '/api/runs', status: 201, json: { id: 7 } }]);
+    stub = installFetchStub([settingsRoute, accountsRoute([]), { method: 'POST', url: '/api/mr/runs', status: 201, json: { id: 7 } }]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);

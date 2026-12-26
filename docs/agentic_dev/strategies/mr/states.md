@@ -4,11 +4,11 @@ Read with: [engine.md](engine.md), [engine-morning.md](engine-morning.md), [book
 Main code: `apps/server/src/db/schema.ts`, `apps/server/src/domain/repo-types.ts`, `packages/core/src/domain.ts`, `packages/core/src/mr-fills.ts`, `apps/server/src/http/routes/mr-runs-create.ts`, `apps/server/src/http/routes/mr-runs-status.ts`, `apps/server/src/domain/mr/retire-legs.ts`, `apps/server/src/domain/capture-claim.ts`, `apps/server/src/domain/mr/correction-types.ts`
 
 ## Run status
-`strategy_runs.status` is `active`, `paused` or `closed` (`RunStatus`); the table of moves, `RUN_TRANSITIONS`, with `POST /api/runs/bulk-status` ([run status and its transitions](../../shared/runs-and-locks.md#run-status-and-its-transitions)), which rows the status writes touch ([`runRepo`](../../shared/runs-and-locks.md#runrepo-returns-mean-reversion-runs-only)) and which routes take no run lock ([`withRunLock`](../../shared/runs-and-locks.md#withrunlock-one-in-process-lock-per-run-not-reentrant)) are shared. A mean-reversion run is created `active` by `POST /api/runs`. `PATCH /api/runs/:id` checks the status value (400 `invalid status`), then that the id is a mean-reversion run (404 `not found`), then the move (409 `invalid transition`).
+`strategy_runs.status` is `active`, `paused` or `closed` (`RunStatus`); the table of moves, `RUN_TRANSITIONS`, with `POST /api/mr/runs/bulk-status` ([run status and its transitions](../../shared/runs-and-locks.md#run-status-and-its-transitions)), which rows the status writes touch ([`runRepo`](../../shared/runs-and-locks.md#runrepo-returns-mean-reversion-runs-only)) and which routes take no run lock ([`withRunLock`](../../shared/runs-and-locks.md#withrunlock-one-in-process-lock-per-run-not-reentrant)) are shared. A mean-reversion run is created `active` by `POST /api/mr/runs`. `PATCH /api/mr/runs/:id` checks the status value (400 `invalid status`), then that the id is a mean-reversion run (404 `not found`), then the move (409 `invalid transition`).
 
 ```mermaid
 stateDiagram-v2
-  [*] --> active: POST /api/runs
+  [*] --> active: POST /api/mr/runs
   active --> paused: PATCH or bulk-status, paused
   paused --> active: PATCH or bulk-status, active
   active --> closed: PATCH or bulk-status, closed
@@ -17,8 +17,8 @@ stateDiagram-v2
 
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
-| (none) | `active` | `POST /api/runs` (with its seed, when given) | `mrRunsCreateRouter`, `create` |
-| `active` | `paused` or `closed` | `PATCH /api/runs/:id`, `POST /api/runs/bulk-status` | `mrRunsStatusRouter`, `updateStatus`, `updateStatusMany` |
+| (none) | `active` | `POST /api/mr/runs` (with its seed, when given) | `mrRunsCreateRouter`, `create` |
+| `active` | `paused` or `closed` | `PATCH /api/mr/runs/:id`, `POST /api/mr/runs/bulk-status` | `mrRunsStatusRouter`, `updateStatus`, `updateStatusMany` |
 | `paused` | `active` or `closed` | the same two routes | `mrRunsStatusRouter`, `updateStatusMany` |
 | `closed` | (none) | `PATCH` answers 409 `invalid transition`; bulk-status skips it | `RUN_TRANSITIONS` |
 
@@ -173,7 +173,7 @@ A dismissed correction that still matches its fill blocks a new one for the same
 
 ```mermaid
 stateDiagram-v2
-  [*] --> draft: POST /api/sim
+  [*] --> draft: POST /api/mr/sim
   draft --> draft: PUT (Apply)
   draft --> saved: POST save
   draft --> [*]: DELETE (Discard), or the start-up sweep after 7 days
@@ -193,7 +193,7 @@ stateDiagram-v2
 | Column or type | Values | Meaning |
 | --- | --- | --- |
 | `strategy_runs.status` | `active`, `paused`, `closed` | [run status](#run-status) |
-| `strategy_runs.strategy_key` | `mean-reversion` | every run `POST /api/runs` makes |
+| `strategy_runs.strategy_key` | `mean-reversion` | every run `POST /api/mr/runs` makes |
 | `mr_buckets.state`, `BucketState` | `empty`, `held`, `force_sell` | [a bucket](#a-bucket); VARCHAR(16) in the table |
 | `mr_orders.kind` | `buy_loc`, `sell_loc`, `market_sell`, `stop_sell` | [order kinds](engine.md#order-kinds) |
 | `mr_orders.status` | `open`, `filled`, `stale`, `cancelled` | [an order](#an-order) |
@@ -217,6 +217,6 @@ stateDiagram-v2
 - Tests: `apps/server/test/db-mr-split.test.ts`
 
 ## Removed or legacy
-- Run status `done`: removed from the enum (migrated to `closed`); `PATCH /api/runs/:id` still reads an unknown stored status as having no move (`?? []`), so such a row answers 409.
+- Run status `done`: removed from the enum (migrated to `closed`); `PATCH /api/mr/runs/:id` still reads an unknown stored status as having no move (`?? []`), so such a row answers 409.
 - `captures.status` `pending`, `duplicate` and `confirmed`: no code writes them now; a row stored by an older version may hold one (a capture answered `duplicate` once got a row of its own).
 - Order status `skipped` and `mr_orders.skip_reason`: `skipped` is not in the enum and no code writes `skip_reason`; the web still gives `skipped` a neutral tone and shows a `skip_reason` with the `orderReason*` labels.

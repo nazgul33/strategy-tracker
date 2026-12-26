@@ -12,7 +12,7 @@ import type { MrReviewRow } from './reviewAdapter';
 const MAX_SHARES = 2_147_483_647;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** The client checks of the edit; they mirror the server's (`PUT /api/pending/:id`), so a refusal there is rare. */
+/** The client checks of the edit; they mirror the server's (`PUT /api/mr/pending/:id`), so a refusal there is rare. */
 export function pendingEditChecks(t: Translate, f: PendingFillText): { value: PendingEditInput } | { error: string } {
   const shares = Number(f.shares.trim());
   if (!/^\d+$/.test(f.shares.trim()) || shares <= 0) return { error: t('manualInvalidQty') };

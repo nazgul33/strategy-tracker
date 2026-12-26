@@ -101,7 +101,7 @@ describe('MrMoveFillsDialog', () => {
     stub = installFetchStub([
       {
         method: 'POST',
-        url: '/api/runs/4/fills/move',
+        url: '/api/mr/runs/4/fills/move',
         get status() {
           return failure ? failure.status : 200;
         },
@@ -177,7 +177,7 @@ describe('MrMoveFillsDialog', () => {
     answer = { ok: true, moved: 1, deltaCents: -80 };
     await press();
     expect(stub).toHaveLength(1);
-    expect(stub[0]!.url).toBe('/api/runs/4/fills/move');
+    expect(stub[0]!.url).toBe('/api/mr/runs/4/fills/move');
     expect(stub[0]!.body).toEqual({ fillIds: [5], toBucket: 2 });
     expect(moved).toHaveLength(1);
     expect(moved[0]).toMatchObject({ ok: true, moved: 1, deltaCents: -80, from: 0, to: 2 });

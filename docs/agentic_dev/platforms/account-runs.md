@@ -15,7 +15,7 @@ A run that trades at a broker account has one `run_brokers` row (`run_id`, `acco
 - Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md` (Data model)
 
 ## Creating an account run
-The create body of the three strategies (`POST /api/runs`, `/api/vr/runs`, `/api/ib/runs`) may carry `brokerAccountId`; an absent key is an mPOP run, so older clients and tests are unchanged. After its own body checks and before the insert, each route calls `prepareBroker`, which reads the key (`brokerAccountIdOf`) and runs `RunBrokerCreate.check(accountId, ticker)`. A refusal is a `RunBrokerRefusal` that the route answers as `{ error: code }` with its status, and nothing is written:
+The create body of the three strategies (`POST /api/mr/runs`, `/api/vr/runs`, `/api/ib/runs`) may carry `brokerAccountId`; an absent key is an mPOP run, so older clients and tests are unchanged. After its own body checks and before the insert, each route calls `prepareBroker`, which reads the key (`brokerAccountIdOf`) and runs `RunBrokerCreate.check(accountId, ticker)`. A refusal is a `RunBrokerRefusal` that the route answers as `{ error: code }` with its status, and nothing is written:
 - 400 `invalid brokerAccountId`: the key is present and not a positive 32-bit integer (`0`, `-1`, `1.5`, `'3'` and `null` are all refused).
 - 404 `broker-account-unknown`: no live account has the id (`list`, so a retired account is unknown too).
 - 503 `broker-off`: the account's platform has no orders half, or the server has no service (no `BROKER_SECRET_KEY`).

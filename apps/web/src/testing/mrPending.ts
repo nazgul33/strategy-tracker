@@ -1,4 +1,4 @@
-// MR pending views for the tests of the MR Pending page and a run's Pending tab: a view answer of two runs as `GET /api/pending/view` gives it,
+// MR pending views for the tests of the MR Pending page and a run's Pending tab: a view answer of two runs as `GET /api/mr/pending/view` gives it,
 // and the fetch-stub routes around it. Pure data, no runtime imports from the DOM.
 import type { BucketChoiceWire, MrPickWire, MrViewAnswerWire, PressResultWire, ViewGroupWire, ViewSideWire } from '../components/pending/pendingViewTypes';
 import { groupWire, lineWire, myr, sideWire } from './pendingView';
@@ -69,18 +69,18 @@ const viewRoute = (url: string, body: MrViewAnswerWire) => ({
 });
 
 /** The view of one run (`?runId=12`), as a run's tab asks for it, and of every run, as the MR Pending page does. */
-export const tabView = viewRoute('/api/pending/view?runId=12', mrViewOf(run12));
-export const pageView = viewRoute('/api/pending/view', mrViewOf(run12, run14));
+export const tabView = viewRoute('/api/mr/pending/view?runId=12', mrViewOf(run12));
+export const pageView = viewRoute('/api/mr/pending/view', mrViewOf(run12, run14));
 // The page no longer reads the runs: the tests assert 0 reads.
 export const runsList = {
-  url: '/api/runs', status: 200, gets: 0,
+  url: '/api/mr/runs', status: 200, gets: 0,
   get json(): unknown { this.gets += 1; return [{ id: 12, costPpm: 700 }, { id: 14, costPpm: 0 }]; },
 };
-export const press12 = { method: 'POST' as const, url: '/api/runs/12/pending/confirm-checked', status: 200, json: DONE as unknown };
-export const press14 = { method: 'POST' as const, url: '/api/runs/14/pending/confirm-checked', status: 200, json: DONE as unknown };
+export const press12 = { method: 'POST' as const, url: '/api/mr/runs/12/pending/confirm-checked', status: 200, json: DONE as unknown };
+export const press14 = { method: 'POST' as const, url: '/api/mr/runs/14/pending/confirm-checked', status: 200, json: DONE as unknown };
 export const reject = { method: 'POST' as const, url: '/reject', status: 200, json: { ok: true } as unknown };
 export const dismiss = { method: 'POST' as const, url: '/dismiss', status: 200, json: { ok: true } as unknown };
-export const put = { method: 'PUT' as const, url: '/api/pending/', status: 204, json: undefined as unknown };
+export const put = { method: 'PUT' as const, url: '/api/mr/pending/', status: 204, json: undefined as unknown };
 
 // The one-run view comes before the view of every run, and both before the list of runs: the stub matches by substring.
 export const mrPendingRoutes = [press12, press14, reject, dismiss, put, tabView, pageView, runsList];

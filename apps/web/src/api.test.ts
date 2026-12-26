@@ -117,7 +117,7 @@ describe('sim draft endpoints', () => {
   test('updateSimRun PUTs the config with cut-loss and never a ticker', async () => {
     const { calls, api } = recorder();
     await expect(api.updateSimRun(4, { ...config, params: { bucketCount: 6 } })).resolves.toEqual({ id: 4, dayCount: 9 });
-    expect(calls[0]!.url).toBe('/api/sim/4');
+    expect(calls[0]!.url).toBe('/api/mr/sim/4');
     expect(calls[0]!.init?.method).toBe('PUT');
     const body = JSON.parse(String(calls[0]!.init?.body));
     expect(body).toMatchObject({ ...config, params: { bucketCount: 6 } });
@@ -138,8 +138,8 @@ describe('sim draft endpoints', () => {
     await expect(api.saveSimRun(4)).resolves.toBeUndefined();
     await expect(api.deleteSimRun(4)).resolves.toBeUndefined();
     expect(calls.map((c) => [c.init?.method, c.url])).toEqual([
-      ['POST', '/api/sim/4/save'],
-      ['DELETE', '/api/sim/4'],
+      ['POST', '/api/mr/sim/4/save'],
+      ['DELETE', '/api/mr/sim/4'],
     ]);
   });
 
@@ -152,7 +152,7 @@ describe('sim draft endpoints', () => {
   });
 });
 
-// Gap edit: POST /api/runs/:id/gaps, all three values sent, 204 no-content.
+// Gap edit: POST /api/mr/runs/:id/gaps, all three values sent, 204 no-content.
 describe('setGaps', () => {
   test('posts the three ppm values and resolves on 204', async () => {
     const calls: { url: string; init?: RequestInit }[] = [];
@@ -163,7 +163,7 @@ describe('setGaps', () => {
     const api = createApi(http, { getToken: () => 't' });
     await expect(api.setGaps(7, { buyGapPpm: 100, sellGapPpm: 200, cutLossPpm: 30_000 })).resolves.toBeUndefined();
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe('/api/runs/7/gaps');
+    expect(calls[0]!.url).toBe('/api/mr/runs/7/gaps');
     expect(calls[0]!.init?.method).toBe('POST');
     expect(calls[0]!.init?.body).toBe(JSON.stringify({ buyGapPpm: 100, sellGapPpm: 200, cutLossPpm: 30_000 }));
     expect(calls[0]!.init?.headers).toMatchObject({ Authorization: 'Bearer t' });
@@ -173,7 +173,7 @@ describe('setGaps', () => {
 // Bulk lifecycle: the client must POST the batch body and surface the server's
 // updated count (zero-eligible is a 200 {updated:0}, not an error).
 describe('bulkSetRunStatus', () => {
-  test('posts ids + status to /api/runs/bulk-status and returns the updated count', async () => {
+  test('posts ids + status to /api/mr/runs/bulk-status and returns the updated count', async () => {
     const calls: { url: string; init?: RequestInit }[] = [];
     const http: Http = async (url, init) => {
       calls.push({ url, init });
@@ -182,7 +182,7 @@ describe('bulkSetRunStatus', () => {
     const api = createApi(http, { getToken: () => null });
     await expect(api.bulkSetRunStatus([4, 7], 'closed')).resolves.toBe(2);
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe('/api/runs/bulk-status');
+    expect(calls[0]!.url).toBe('/api/mr/runs/bulk-status');
     expect(calls[0]!.init?.method).toBe('POST');
     expect(calls[0]!.init?.body).toBe(JSON.stringify({ ids: [4, 7], status: 'closed' }));
   });
@@ -191,7 +191,7 @@ describe('bulkSetRunStatus', () => {
 // Order cancel: POST the chosen reason to the run-scoped cancel route; the
 // server's error codes ride back as ApiError(status, code) for the modal.
 describe('cancelOrder', () => {
-  test('posts the reason to /api/runs/:id/orders/:orderId/cancel', async () => {
+  test('posts the reason to /api/mr/runs/:id/orders/:orderId/cancel', async () => {
     const calls: { url: string; init?: RequestInit }[] = [];
     const http: Http = async (url, init) => {
       calls.push({ url, init });
@@ -200,7 +200,7 @@ describe('cancelOrder', () => {
     const api = createApi(http, { getToken: () => null });
     await api.cancelOrder(4, 9, 'stale-price');
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe('/api/runs/4/orders/9/cancel');
+    expect(calls[0]!.url).toBe('/api/mr/runs/4/orders/9/cancel');
     expect(calls[0]!.init?.method).toBe('POST');
     expect(calls[0]!.init?.body).toBe(JSON.stringify({ reason: 'stale-price' }));
   });

@@ -14,12 +14,12 @@ export async function loginAs(app: App) {
 }
 
 export async function createRun(app: App, auth: Record<string, string>, body: Record<string, unknown>) {
-  const res = await app.request('/api/runs', { method: 'POST', body: JSON.stringify(body), headers: { ...json, ...auth } })
+  const res = await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify(body), headers: { ...json, ...auth } })
   expect(res.status).toBe(201)
   return (await res.json()).id as number
 }
 
 export async function postFill(app: App, auth: Record<string, string>, id: number, body: Record<string, unknown>) {
-  const res = await app.request(`/api/runs/${id}/fills`, { method: 'POST', body: JSON.stringify(body), headers: { ...json, ...auth } })
+  const res = await app.request(`/api/mr/runs/${id}/fills`, { method: 'POST', body: JSON.stringify(body), headers: { ...json, ...auth } })
   expect(res.status).toBe(200)
 }

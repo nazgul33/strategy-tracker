@@ -68,20 +68,20 @@ describe('the pending routes', () => {
 
   test('rejecting the last unkept fill drops the image; a rejected fill with a waiting sibling keeps it; both decisions stay', async () => {
     const { fakes, rows, post } = await routes()
-    const res = await post(`/api/pending/${rows[0]}/reject`)
+    const res = await post(`/api/mr/pending/${rows[0]}/reject`)
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true })
     expect(fakes.captureImages).toHaveLength(1)
     expect(fakes.records.decisions).toMatchObject([{ outcome: 'rejected', final: null }])
 
-    expect((await post(`/api/pending/${rows[1]}/reject`)).status).toBe(200)
+    expect((await post(`/api/mr/pending/${rows[1]}/reject`)).status).toBe(200)
     expect(fakes.captureImages).toHaveLength(0)
     expect(fakes.records.decisions).toHaveLength(2)
   })
 
   test('a confirm answers ok with no archive flag', async () => {
     const { fakes, rows, post } = await routes()
-    const res = await post(`/api/pending/${rows[0]}/confirm`, { keepImage: true })
+    const res = await post(`/api/mr/pending/${rows[0]}/confirm`, { keepImage: true })
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true })
     expect(fakes.captureImages[0]).toMatchObject({ keep: true })
@@ -91,7 +91,7 @@ describe('the pending routes', () => {
   test('a decision that cannot be written answers an error, leaves the row waiting and books nothing', async () => {
     const { fakes, rows, post } = await routes()
     fakes.records.visionDecisionRepo.insert = async () => { throw new Error('decision-down') }
-    const res = await post(`/api/pending/${rows[0]}/confirm`, { keepImage: true })
+    const res = await post(`/api/mr/pending/${rows[0]}/confirm`, { keepImage: true })
     expect(res.status).toBe(422)
     expect(fakes.fills).toHaveLength(0)
     expect(fakes.pending.find((p) => p.id === rows[0])!.status).toBe('pending')

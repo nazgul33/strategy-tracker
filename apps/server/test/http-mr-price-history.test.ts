@@ -16,13 +16,13 @@ describe('http price-history', async () => {
     ])
     const app = createApp(makeDeps(f))
     const auth = await loginAs(app)
-    const res = await app.request('/api/runs/1/price-history', { headers: auth })
+    const res = await app.request('/api/mr/runs/1/price-history', { headers: auth })
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.start).toBe('2026-11-05')
     expect(body.bars.map((b: any) => b.tradeDate)).toEqual(['2026-11-05', '2026-11-09'])
     expect(body.bars[0].close).toBe('4800')
-    const miss = await app.request('/api/runs/99/price-history', { headers: auth })
+    const miss = await app.request('/api/mr/runs/99/price-history', { headers: auth })
     expect(miss.status).toBe(404)
   })
 
@@ -37,12 +37,12 @@ describe('http price-history', async () => {
     ])
     const app = createApp(makeDeps(f))
     const auth = await loginAs(app)
-    const dates = async (q: string) => (await (await app.request(`/api/runs/1/price-history${q}`, { headers: auth })).json()).bars.map((b: any) => b.tradeDate)
+    const dates = async (q: string) => (await (await app.request(`/api/mr/runs/1/price-history${q}`, { headers: auth })).json()).bars.map((b: any) => b.tradeDate)
     expect(await dates('?to=2026-11-09')).toEqual(['2026-11-05', '2026-11-06', '2026-11-09'])
     expect(await dates('?start=2026-11-06&to=2026-11-06')).toEqual(['2026-11-06'])
     expect(await dates('')).toEqual(['2026-11-05', '2026-11-06', '2026-11-09', '2026-11-10'])
     for (const bad of ['to=tomorrow', 'to=2026-13-40x', 'to=', 'to=2026-02-30']) {
-      const res = await app.request(`/api/runs/1/price-history?${bad}`, { headers: auth })
+      const res = await app.request(`/api/mr/runs/1/price-history?${bad}`, { headers: auth })
       expect(res.status).toBe(400)
       expect(await res.json()).toEqual({ error: 'invalid to' })
     }
@@ -61,7 +61,7 @@ describe('http price-history', async () => {
     })
     const app = createApp(makeDeps(f))
     const auth = await loginAs(app)
-    const closes = async () => (await (await app.request('/api/runs/1/price-history', { headers: auth })).json()).bars.map((b: any) => b.close)
+    const closes = async () => (await (await app.request('/api/mr/runs/1/price-history', { headers: auth })).json()).bars.map((b: any) => b.close)
     expect(await closes()).toEqual(['500000', '500000', '510000'])
     f.priceSplits.push({ ticker: 'AAPL', effectiveOn: '2026-11-06', numerator: 1, denominator: 10, source: 'provider', recordedAt: '2026-11-06 12:00:00' })
     expect(await closes()).toEqual(['50000', '500000', '510000'])
@@ -83,7 +83,7 @@ describe('http price-history', async () => {
       expect((await f.runSplits.runSplitRepo.listForRun(1)).map((a) => a.kind)).toEqual([kind])
       const app = createApp(makeDeps(f))
       const auth = await loginAs(app)
-      const body = await (await app.request('/api/runs/1/price-history', { headers: auth })).json()
+      const body = await (await app.request('/api/mr/runs/1/price-history', { headers: auth })).json()
       return body.bars.map((b: any) => b.close)
     }
     expect(await closesWith('none')).toEqual(['50000', '500000', '510000'])
@@ -106,7 +106,7 @@ describe('http price-history', async () => {
     const app = createApp(deps)
     const auth = await loginAs(app)
     for (const bad of ['2026-02-30', '2026-13-01', 'yesterday']) {
-      const body = await (await app.request(`/api/runs/1/price-history?start=${bad}`, { headers: auth })).json()
+      const body = await (await app.request(`/api/mr/runs/1/price-history?start=${bad}`, { headers: auth })).json()
       expect(body.bars.map((b: any) => b.tradeDate)).toEqual(['2026-11-05', '2026-11-09'])
     }
     expect(fetched).toBe(0)
@@ -135,7 +135,7 @@ describe('http price-history', async () => {
     const app = createApp(deps)
     const auth = await loginAs(app)
 
-    const res = await app.request('/api/runs/1/price-history?start=2026-11-02', { headers: auth })
+    const res = await app.request('/api/mr/runs/1/price-history?start=2026-11-02', { headers: auth })
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(calls.length).toBe(1)
@@ -147,7 +147,7 @@ describe('http price-history', async () => {
     expect(f.priceHistory.every((r) => r.open !== undefined)).toBe(true)
 
     calls.length = 0
-    const res2 = await app.request('/api/runs/1/price-history?start=2026-11-02', { headers: auth })
+    const res2 = await app.request('/api/mr/runs/1/price-history?start=2026-11-02', { headers: auth })
     expect((await res2.json()).bars.length).toBe(6)
     expect(calls.length).toBe(0) // collected history is never refetched
   })
@@ -159,7 +159,7 @@ describe('http price-history', async () => {
     f.priceHistory.push({ ticker: 'AAPL', tradeDate: '2026-02-10', close: 5000n })
     const app = createApp(makeDeps(f))
     const auth = await loginAs(app)
-    const res = await app.request('/api/runs/1/price-history', { headers: auth })
+    const res = await app.request('/api/mr/runs/1/price-history', { headers: auth })
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.bars.map((b: any) => b.tradeDate)).toContain('2026-02-10')
@@ -183,7 +183,7 @@ describe('http price-history', async () => {
     const app = createApp(deps)
     const auth = await loginAs(app)
 
-    const res = await app.request('/api/runs/1/price-history?start=2026-11-04', { headers: auth })
+    const res = await app.request('/api/mr/runs/1/price-history?start=2026-11-04', { headers: auth })
     const body = await res.json()
     expect(body.bars.map((b: any) => b.tradeDate)).toEqual(['2026-11-04', '2026-11-05', '2026-11-06', '2026-11-09'])
     expect(body.bars[0].close).toBe('400')
@@ -191,7 +191,7 @@ describe('http price-history', async () => {
     expect(calls).toEqual([['2026-11-04', '2026-11-09']])
 
     calls.length = 0
-    const res2 = await app.request('/api/runs/1/price-history?start=2026-11-02', { headers: auth })
+    const res2 = await app.request('/api/mr/runs/1/price-history?start=2026-11-02', { headers: auth })
     expect((await res2.json()).bars.length).toBe(6)
     expect(calls).toEqual([['2026-11-02', '2026-11-03']]) // only the uncovered gap
   })

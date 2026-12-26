@@ -7,9 +7,9 @@ const confirm = { effectiveOn: DAY, kind: 'confirmed', sharesBefore: 45, cashInL
 describe('the split hold on the run lists', () => {
   test('an MR run held for a split carries the split; a run of another ticker carries null', async () => {
     const m = await mrWorld()
-    const other = await m.call('POST', '/runs', { name: 'tqqq', ticker: 'TQQQ', poolCents: 100_000 })
+    const other = await m.call('POST', '/mr/runs', { name: 'tqqq', ticker: 'TQQQ', poolCents: 100_000 })
     expect(other.status).toBe(201)
-    const { body } = await m.call('GET', '/runs')
+    const { body } = await m.call('GET', '/mr/runs')
     expect(body.find((r: { id: number }) => r.id === m.runId).splitHold).toEqual(BADGE)
     expect(body.find((r: { id: number }) => r.id === other.body.id).splitHold).toBeNull()
   })
@@ -17,10 +17,10 @@ describe('the split hold on the run lists', () => {
   test('an answered MR run, and a run with no splitHoldFrom, carry null', async () => {
     const m = await mrWorld()
     await m.call('POST', `/runs/${m.runId}/split-answers`, confirm)
-    expect((await m.call('GET', '/runs')).body[0].splitHold).toBeNull()
+    expect((await m.call('GET', '/mr/runs')).body[0].splitHold).toBeNull()
     const none = await mrWorld()
     delete none.f.settings.splitHoldFrom
-    expect((await none.call('GET', '/runs')).body[0].splitHold).toBeNull()
+    expect((await none.call('GET', '/mr/runs')).body[0].splitHold).toBeNull()
   })
 
   test('a VR summary carries the split while held and null after the answer', async () => {
@@ -32,7 +32,7 @@ describe('the split hold on the run lists', () => {
 
   test('a closed run carries null', async () => {
     const m = await mrWorld()
-    await m.call('PATCH', `/runs/${m.runId}`, { status: 'closed' })
-    expect((await m.call('GET', '/runs')).body[0].splitHold).toBeNull()
+    await m.call('PATCH', `/mr/runs/${m.runId}`, { status: 'closed' })
+    expect((await m.call('GET', '/mr/runs')).body[0].splitHold).toBeNull()
   })
 })

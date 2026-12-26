@@ -197,7 +197,7 @@ describe("a mean-reversion run's Pending tab, narrow and named", () => {
     expect(btn('mrPendingDismiss-7').closest('fieldset')!.disabled).toBe(false);
     tabView.body = mrViewOf({ ...run12, groups: [{ ...MR_BUYS, version: '1111111111111111', lines: MR_BUYS.lines.filter((l) => l.left?.key !== 'C7') }, MR_SELLS] });
     await h.clickId('mrPendingDismiss-7');
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/corrections/7/dismiss', body: {} }]);
+    expect([...calls]).toEqual([{ method: 'POST', url: '/api/mr/corrections/7/dismiss', body: {} }]);
     expect(byId('mrPendingDismiss-7')).toBeNull();
   });
 });

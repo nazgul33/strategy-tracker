@@ -19,7 +19,7 @@ export async function checkMrOpening(
   const { app, req, httpDeps } = h
   const badLogin = await req('POST', '/login', { password: 'wrong' })
   ok(badLogin.status === 401 && (await jsonOf(badLogin)).error === 'invalid password', 'wrong password -> 401 invalid password')
-  const gated = await req('GET', '/runs/1')
+  const gated = await req('GET', '/mr/runs/1')
   ok(gated.status === 401 && (await jsonOf(gated)).error === 'unauthorized', 'no token -> 401 unauthorized')
   const login = await req('POST', '/login', { password: PASSWORD })
   ok(login.status === 200, 'login -> 200')
@@ -27,9 +27,9 @@ export async function checkMrOpening(
   ok((login.headers.get('set-cookie') ?? '').includes('st_session='), 'login also sets st_session cookie')
 
   // ---- run create via HTTP (seeded first bucket) ----------------------------
-  const badSeed = await req('POST', '/runs', { name: 'X', ticker: 'NVDA', poolCents: 100, costPpm: 1000, seed: { cashCents: -5, buckets: [] } }, token)
+  const badSeed = await req('POST', '/mr/runs', { name: 'X', ticker: 'NVDA', poolCents: 100, costPpm: 1000, seed: { cashCents: -5, buckets: [] } }, token)
   ok(badSeed.status === 400 && (await jsonOf(badSeed)).error === 'invalid seed', 'seed with negative cash -> 400 invalid seed')
-  const created = await req('POST', '/runs', {
+  const created = await req('POST', '/mr/runs', {
     name: 'E2E NVDA',
     ticker: 'NVDA',
     poolCents: 1_000_000,
@@ -37,10 +37,10 @@ export async function checkMrOpening(
     cutLossPpm: CUT_LOSS_PPM,
     seed: { cashCents: 700_000, buckets: [{ shares: 32, buyPrice: '178.50', filledOn: PREV }] },
   }, token)
-  ok(created.status === 201, 'POST /api/runs (seeded) -> 201')
+  ok(created.status === 201, 'POST /api/mr/runs (seeded) -> 201')
   const { id: runId } = (await jsonOf(created)) as { id: number }
 
-  const detail = await jsonOf(await req('GET', `/runs/${runId}`, undefined, token))
+  const detail = await jsonOf(await req('GET', `/mr/runs/${runId}`, undefined, token))
   ok(detail.state.buckets.length === 10, 'default bucketCount is 10')
   const sb = detail.state.buckets[0]
   ok(sb.shares === 32 && sb.buyPrice === '1785000' && sb.filledOn === PREV,
@@ -79,15 +79,15 @@ export async function checkMrOpening(
     'both photos hit fake vision (hash guard runs after extraction), model echoed')
 
   // ---- confirm through HTTP, assert booked state ---------------------------
-  const pendingWire = await jsonOf(await req('GET', '/pending', undefined, token))
-  ok(pendingWire.length === 1 && pendingWire[0].price === '1795000', 'GET /api/pending serialises bigint price as string')
-  const confirm = await req('POST', `/pending/${pendingWire[0].id}/confirm`, {}, token)
-  ok(confirm.status === 200, 'POST /api/pending/:id/confirm -> 200')
-  const reConfirm = await req('POST', `/pending/${pendingWire[0].id}/confirm`, {}, token)
+  const pendingWire = await jsonOf(await req('GET', '/mr/pending', undefined, token))
+  ok(pendingWire.length === 1 && pendingWire[0].price === '1795000', 'GET /api/mr/pending serialises bigint price as string')
+  const confirm = await req('POST', `/mr/pending/${pendingWire[0].id}/confirm`, {}, token)
+  ok(confirm.status === 200, 'POST /api/mr/pending/:id/confirm -> 200')
+  const reConfirm = await req('POST', `/mr/pending/${pendingWire[0].id}/confirm`, {}, token)
   ok(reConfirm.status === 409 && (await jsonOf(reConfirm)).error === 'not-pending', 'second confirm -> 409 not-pending')
-  const cookieResp = await app.request(`/api/runs/${runId}`, { headers: { cookie: `st_session=${encodeURIComponent(token)}` } })
+  const cookieResp = await app.request(`/api/mr/runs/${runId}`, { headers: { cookie: `st_session=${encodeURIComponent(token)}` } })
   ok(cookieResp.status === 200, 'st_session cookie also authenticates')
-  const after = await jsonOf(await req('GET', `/runs/${runId}`, undefined, token))
+  const after = await jsonOf(await req('GET', `/mr/runs/${runId}`, undefined, token))
   const cb = after.state.buckets[1]
   ok(cb.shares === 30 && cb.buyPrice === '1795000' && cb.filledOn === TODAY, 'confirmed fill booked into bucket 1')
   ok(after.state.cashCents === 161_450, 'cash = 700000 - cost 538500 - fee 50 (extracted pending fee kept on confirm)')
@@ -116,7 +116,7 @@ export async function checkMrOpening(
   ok(digest.includes('Sell  LOC  32 sh  @ 178.867  → bucket 1'), 'digest sell_loc line for seeded bucket (index 0, shown as 1)')
   ok(digest.includes('Sell  LOC  30 sh  @ 179.869  → bucket 2'), 'digest sell_loc line for captured bucket (index 1, shown as 2)')
   ok(digest.includes('Sell  STOP  32 sh  trigger 172.25  → bucket 1') && digest.includes('Sell  STOP  30 sh  trigger 173.21  → bucket 2'), 'digest stop lines: trigger 172.25 (shown bucket 1) and 173.21 (shown bucket 2)')
-  const aged = await jsonOf(await req('GET', `/runs/${runId}`, undefined, token))
+  const aged = await jsonOf(await req('GET', `/mr/runs/${runId}`, undefined, token))
   const stored = await repos.bucketRepo.loadState(runId)
   ok(stored.buckets[0]!.state === 'held' && stored.ages[0] === 1 && stored.ages[1] === 0, 'the morning stored seeded bucket 0 at age 1 (one trading day after its buy date) and the bucket bought today at age 0')
   ok(aged.state.buckets[0].state === 'held' && aged.state.ages['0'] === 1, 'the run detail reads seeded bucket 0 at age 1, held')

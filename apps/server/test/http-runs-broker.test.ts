@@ -10,7 +10,7 @@ import { makeBrokerRepoFake, makeSymbolRepoFake } from './broker-fakes'
 import { json, loginAs, makeDeps, makeFakes } from './http-fakes'
 
 const BODIES = {
-  '/api/runs': { name: 'mr', ticker: 'SOXL', costPpm: 100, poolCents: 100_000 },
+  '/api/mr/runs': { name: 'mr', ticker: 'SOXL', costPpm: 100, poolCents: 100_000 },
   '/api/vr/runs': { name: 'vr', ticker: 'SOXL', cashCents: 1_000_000 },
   '/api/ib/runs': { name: 'ib', ticker: 'SOXL', poolCents: 200_000 },
 } as const
@@ -60,7 +60,7 @@ describe('POST create routes with a broker account', () => {
       const res = await post(path, { ...body, ticker: 'NOPE', brokerAccountId: accountId })
       expect([res.status, res.body]).toEqual([422, { error: 'broker-ticker-unknown' }])
     }
-    const unknown = await post('/api/runs', { ...BODIES['/api/runs'], brokerAccountId: 99 })
+    const unknown = await post('/api/mr/runs', { ...BODIES['/api/mr/runs'], brokerAccountId: 99 })
     expect([unknown.status, unknown.body]).toEqual([404, { error: 'broker-account-unknown' }])
     const bad = await post('/api/vr/runs', { ...BODIES['/api/vr/runs'], brokerAccountId: '1' })
     expect([bad.status, bad.body]).toEqual([400, { error: 'invalid brokerAccountId' }])

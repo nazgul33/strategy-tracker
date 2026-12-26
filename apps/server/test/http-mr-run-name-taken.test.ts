@@ -10,9 +10,9 @@ async function setup() {
 }
 
 const create = (app: ReturnType<typeof createApp>, auth: Record<string, string>, name: string) =>
-  app.request('/api/runs', { method: 'POST', body: JSON.stringify({ name, ticker: 'AAPL', costPpm: 0, poolCents: 1_000_000 }), headers: { ...json, ...auth } })
+  app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify({ name, ticker: 'AAPL', costPpm: 0, poolCents: 1_000_000 }), headers: { ...json, ...auth } })
 
-describe('POST /api/runs with a taken name (#234)', () => {
+describe('POST /api/mr/runs with a taken name (#234)', () => {
   test('a second mean-reversion run of the same name answers 409 name-taken and creates nothing', async () => {
     const { f, app, auth } = await setup()
     await createRun(app, auth, { name: 'dup', ticker: 'AAPL', costPpm: 0, poolCents: 1_000_000 })

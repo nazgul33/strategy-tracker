@@ -36,7 +36,7 @@ const { flush } = runDetailHelpers({
   onPosts: (mirrored) => (posts = mirrored),
 });
 
-// Route set with a switchable POST /api/runs/1/recalc endpoint. The helper
+// Route set with a switchable POST /api/mr/runs/1/recalc endpoint. The helper
 // re-reads status/json on every matched request, so mutating `flag` mid-test
 // switches the endpoint between the 422 and 200 shapes.
 function stubFetchWithRecalc(): { recalcFails: boolean; recalcCode: string; deltaCents: number; fillCount: number } {
@@ -58,7 +58,7 @@ function stubFetchWithRecalc(): { recalcFails: boolean; recalcCode: string; delt
     { method: 'POST', url: '', json: { ok: true } },
     ...SUB_ROUTES,
     {
-      url: '/api/runs/1',
+      url: '/api/mr/runs/1',
       // Counted here because the helper records non-GET calls only:
       // one fire per GET of the run itself.
       get json() {

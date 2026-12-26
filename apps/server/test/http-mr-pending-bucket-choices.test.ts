@@ -25,11 +25,11 @@ async function setup() {
     if (read !== null) await seedRead(f.records.captureReadRepo, 'mr', id, { side: 'sell', shares: 10, price: 965000n, filledOn: D, ...read })
     return id
   }
-  const list = async () => (await app.request('/api/pending', { headers: auth })).json()
+  const list = async () => (await app.request('/api/mr/pending', { headers: auth })).json()
   return { f, app, auth, runId, newRun, addPending, list }
 }
 
-describe('GET /api/pending bucket choices', () => {
+describe('GET /api/mr/pending bucket choices', () => {
   test('a sell row\'s held buckets carry the buy price and date and the fill day\'s target and stop', async () => {
     const { addPending, list } = await setup()
     await addPending()
@@ -74,7 +74,7 @@ describe('GET /api/pending bucket choices', () => {
     expect(empty.length).toBeGreaterThan(0)
     expect(empty).toEqual(f.states.get(runId)!.buckets.filter((b) => b.state === 'empty').map((b) => b.index).sort((a, b) => a - b))
     expect(empty).not.toContain(0)
-    const res = await app.request(`/api/pending/${id}/confirm`, { method: 'POST', body: JSON.stringify({ overrides: { bucketIdx: empty[1] } }), headers: { 'content-type': 'application/json', ...auth } })
+    const res = await app.request(`/api/mr/pending/${id}/confirm`, { method: 'POST', body: JSON.stringify({ overrides: { bucketIdx: empty[1] } }), headers: { 'content-type': 'application/json', ...auth } })
     expect(res.status).toBe(200)
     const started = f.states.get(runId)!.buckets[empty[1]!]!
     expect(started).toMatchObject({ state: 'held', shares: 3 })
@@ -86,7 +86,7 @@ describe('GET /api/pending bucket choices', () => {
     f.repos.orderRepo.listForRunFrom = async () => { throw new Error('db down') }
     const logged = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const res = await app.request('/api/pending', { headers: auth })
+      const res = await app.request('/api/mr/pending', { headers: auth })
       expect(res.status).toBe(200)
       const rows = await res.json()
       expect(rows[0].heldBuckets.map((b: any) => [b.index, b.buyPrice, b.target, b.stop])).toEqual([[0, '1000000', null, null], [1, '880000', null, null]])
@@ -97,7 +97,7 @@ describe('GET /api/pending bucket choices', () => {
   })
 })
 
-describe('GET /api/pending when one run cannot be read', () => {
+describe('GET /api/mr/pending when one run cannot be read', () => {
   test('the other runs are listed with their buckets; that run\'s rows have no bucket hint; the failure is logged', async () => {
     const { f, app, auth, runId, newRun, addPending } = await setup()
     const broken = await newRun('r2')
@@ -110,7 +110,7 @@ describe('GET /api/pending when one run cannot be read', () => {
     }
     const logged = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const res = await app.request('/api/pending', { headers: auth })
+      const res = await app.request('/api/mr/pending', { headers: auth })
       expect(res.status).toBe(200)
       const rows = await res.json()
       expect(rows.map((r: any) => [r.runId, r.heldBuckets.length, r.mergeableBuckets.length, r.needsBucket])).toEqual([[runId, 2, 2, true], [broken, 0, 0, false]])

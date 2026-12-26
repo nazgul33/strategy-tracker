@@ -100,10 +100,10 @@ describe('MrFillDialog focus', () => {
   beforeEach(() => {
     deltaCents = 0;
     installFetchStub([
-      { method: 'DELETE', url: '/api/runs/', json: { ok: true, deletedFillId: 3, deltaCents: 0 } },
+      { method: 'DELETE', url: '/api/mr/runs/', json: { ok: true, deletedFillId: 3, deltaCents: 0 } },
       {
         method: 'PUT',
-        url: '/api/runs/',
+        url: '/api/mr/runs/',
         get json() {
           return { ok: true, fill: { id: 3 }, deltaCents };
         },

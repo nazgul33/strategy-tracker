@@ -465,23 +465,23 @@ describe('not-last', () => {
   })
 })
 
-describe('GET /api/pending/view', () => {
+describe('GET /api/mr/pending/view', () => {
   test('answers { today, runs } and filters by runId', async () => {
     const t = await setup()
     const second = await t.newRun('r2')
     const row = await t.pending()
     await t.pending({}, {}, second)
-    const all = await t.get('/api/pending/view')
+    const all = await t.get('/api/mr/pending/view')
     expect(all.status).toBe(200)
     const body = await all.json()
     expect(body.today).toBe(D)
     expect(body.runs.map((r: any) => r.runId)).toEqual([t.runId, second])
     expect(body.runs[0].groups[0].lines[0].left.key).toBe(`L${row}`)
     expect(body.runs[0]).toMatchObject({ costPpm: 0, held: { buckets: 2, shares: 20 } })
-    const filtered = await (await t.get(`/api/pending/view?runId=${second}`)).json()
+    const filtered = await (await t.get(`/api/mr/pending/view?runId=${second}`)).json()
     expect(filtered.runs.map((r: any) => r.runId)).toEqual([second])
-    expect((await (await t.get('/api/pending/view?runId=99')).json()).runs).toEqual([])
-    expect((await t.get('/api/pending/view?runId=abc')).status).toBe(404)
+    expect((await (await t.get('/api/mr/pending/view?runId=99')).json()).runs).toEqual([])
+    expect((await t.get('/api/mr/pending/view?runId=abc')).status).toBe(404)
   })
 
   test('a price arrives as a string, with the bucket index as stored', async () => {
@@ -489,7 +489,7 @@ describe('GET /api/pending/view', () => {
     await t.pending({ side: 'sell' }, { side: 'sell', orderPrice: 965000n, orderPriceRead: true })
     await t.pending({ price: 123_4500n }, { price: 123_4500n })
     await t.fill(3, { price: 123_4500n })
-    const body = await (await t.get('/api/pending/view')).json()
+    const body = await (await t.get('/api/mr/pending/view')).json()
     const g = body.runs[0].groups.find((x: any) => x.side === 'sell')
     const left = g.lines[0].left
     expect(left.price).toBe('965000')
@@ -503,6 +503,6 @@ describe('GET /api/pending/view', () => {
 
   test('401 without a session', async () => {
     const t = await setup()
-    expect((await t.app.request('/api/pending/view')).status).toBe(401)
+    expect((await t.app.request('/api/mr/pending/view')).status).toBe(401)
   })
 })

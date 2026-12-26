@@ -47,7 +47,7 @@ describe('MrRunPage fills tab on a closed run', () => {
 
   async function openFills(status: string) {
     const body = { ...RUN, status, state: { ...RUN.state, buckets: MOVE_BUCKETS } };
-    calls = installFetchStub([{ url: '/api/runs/1/fills', json: FILLS }, ...runDetailRoutes(() => body)]);
+    calls = installFetchStub([{ url: '/api/mr/runs/1/fills', json: FILLS }, ...runDetailRoutes(() => body)]);
     await act(async () => root.render(d(MrRunPage, { id: 1 })));
     await flush();
     await act(async () => buttonByText('Fills').click());
