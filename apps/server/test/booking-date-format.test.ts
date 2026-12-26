@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { parseUsd } from '@st/core'
-import { confirmPendingFill, manualFill, seedRun } from '../src/domain/booking'
+import { confirmMrPendingFill, manualMrFill, seedMrRun } from '../src/domain/mr/booking'
 import { D, sellSetup, type Fakes } from './sell-fixture'
 
 const REFUSED = { kind: 'invalid-fill-date' }
@@ -16,7 +16,7 @@ describe('booking refuses a trade date that is not a real YYYY-MM-DD date (#105)
     const { f, deps, runId } = await sellSetup([], [])
     const before = await snapshot(f, runId)
     for (const filledOn of BAD) {
-      await expect(manualFill(runId, { side: 'buy', shares: 10, price: '100.00', filledOn: filledOn as string }, deps)).rejects.toMatchObject(REFUSED)
+      await expect(manualMrFill(runId, { side: 'buy', shares: 10, price: '100.00', filledOn: filledOn as string }, deps)).rejects.toMatchObject(REFUSED)
     }
     expect(await snapshot(f, runId)).toEqual(before)
   })
@@ -26,7 +26,7 @@ describe('booking refuses a trade date that is not a real YYYY-MM-DD date (#105)
     const id = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 10, price: parseUsd('100.00'), fee: null, filledOn: D, status: 'pending' })
     const before = await snapshot(f, runId)
     for (const filledOn of BAD.filter((v) => v != null)) {
-      await expect(confirmPendingFill(id, { filledOn: filledOn as string }, deps)).rejects.toMatchObject(REFUSED)
+      await expect(confirmMrPendingFill(id, { filledOn: filledOn as string }, deps)).rejects.toMatchObject(REFUSED)
     }
     expect(await snapshot(f, runId)).toEqual(before)
     expect(f._stores.pending[0]!.status).toBe('pending')
@@ -36,7 +36,7 @@ describe('booking refuses a trade date that is not a real YYYY-MM-DD date (#105)
     const { f, deps, runId } = await sellSetup([], [])
     const before = await snapshot(f, runId)
     const seed = { cashCents: 500_000, buckets: [{ shares: 10, buyPrice: '100.00', filledOn: '2026-02-30' }] }
-    await expect(seedRun(runId, seed, deps)).rejects.toMatchObject(REFUSED)
+    await expect(seedMrRun(runId, seed, deps)).rejects.toMatchObject(REFUSED)
     expect(await snapshot(f, runId)).toEqual(before)
   })
 })

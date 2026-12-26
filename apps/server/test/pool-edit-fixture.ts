@@ -1,5 +1,5 @@
 import { emptyState, type ISODate, type RunState } from '@st/core'
-import { manualFill } from '../src/domain/booking'
+import { manualMrFill } from '../src/domain/mr/booking'
 import type { NewLedgerEntry } from '../src/domain/repo-types'
 import { fakeRepos, silentNotifier } from './booking-fakes'
 
@@ -41,7 +41,7 @@ export async function newRun(s: S) {
 // pool 1_000_000, one buy of 10 @ 150.00 with no fee: cash 850_000
 export async function heldRun(s: S) {
   const id = await newRun(s)
-  await manualFill(id, { side: 'buy', shares: 10, price: '150.00', fee: '0.00', filledOn: '2026-11-10' }, s.deps)
+  await manualMrFill(id, { side: 'buy', shares: 10, price: '150.00', fee: '0.00', filledOn: '2026-11-10' }, s.deps)
   return id
 }
 

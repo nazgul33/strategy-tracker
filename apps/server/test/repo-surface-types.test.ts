@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test'
 import type { getRepos } from '../src/db/repos'
-import type { RepoSurface } from '../src/domain/booking'
+import type { RepoSurface } from '../src/domain/mr/booking'
 import type { DayRepoSurface } from '../src/domain/repo-types'
 import type { DashboardRepos } from '../src/domain/dashboard'
 import type { IbLoadRepos } from '../src/domain/ib/load'

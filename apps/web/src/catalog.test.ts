@@ -71,7 +71,7 @@ describe('i18n catalogs', () => {
       'mean-reversion.ts pushes': plannerCodes.length,
     });
 
-    const daySource = await Bun.file(new URL('../../../apps/server/src/pipeline/day-plan.ts', import.meta.url)).text();
+    const daySource = await Bun.file(new URL('../../../apps/server/src/pipeline/mr-day-plan.ts', import.meta.url)).text();
     const dayPushes = daySource.match(/notices\.push\(/g)?.length ?? 0;
     const dayCodes = [...new Set([...daySource.matchAll(/notices\.push\(\{\s*code:\s*'([\w-]+)'/g)].map((m) => m[1]!))].sort();
     expect({ 'day-plan.ts pushes': dayPushes }).toEqual({

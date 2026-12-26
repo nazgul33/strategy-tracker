@@ -3,7 +3,7 @@ import { DomainError } from '@st/core'
 import { ageState } from '@st/strategies'
 import { answerSplit, splitView, takeBackSplit } from '../src/domain/run-split-answer'
 import { loadSplitHold } from '../src/domain/run-split-hold'
-import { serializeState } from '../src/domain/state-json'
+import { serializeState } from '../src/domain/mr/state-json'
 import { DAY, TODAY, mrWorld } from './run-split-answer-fixture'
 
 const kindOf = async (p: Promise<unknown>): Promise<string> => {

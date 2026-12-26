@@ -1,9 +1,9 @@
 import { describe, test, expect } from 'bun:test'
 import { emptyState, applyBuyFill, type ISODate, type RunState } from '@st/core'
 import { parseUsd } from '@st/core/money'
-import { manualFill, type FillBookingDeps } from '../src/domain/booking'
+import { manualMrFill, type FillBookingDeps } from '../src/domain/mr/booking'
 import { createApp } from '../src/http/app'
-import { confirmPendingFill, ingestCapture, type PendingFillRow } from '../src/domain/booking'
+import { confirmMrPendingFill, ingestMrCapture, type PendingFillRow } from '../src/domain/mr/booking'
 import { fakeRepos, silentNotifier } from './booking-fakes'
 import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
 
@@ -19,7 +19,7 @@ async function setup(held: Array<[number, number, ISODate]> = [], tweak?: (s: Ru
   tweak?.(s)
   const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'intent', poolCents: 10_000_000, costPpm: 0, initialRunState: { buckets: s.buckets, cashCents: s.cashCents, closed: s.closed, ages: s.ages } })
   const buy = (bucketIdx: number | null | undefined, bucketIntent?: unknown, filledOn: ISODate = T) =>
-    manualFill(runId, { side: 'buy', shares: 5, price: '50.00', filledOn, ...(bucketIdx === undefined ? {} : { bucketIdx }), ...(bucketIntent === undefined ? {} : { bucketIntent: bucketIntent as 'start' }) }, deps)
+    manualMrFill(runId, { side: 'buy', shares: 5, price: '50.00', filledOn, ...(bucketIdx === undefined ? {} : { bucketIdx }), ...(bucketIntent === undefined ? {} : { bucketIntent: bucketIntent as 'start' }) }, deps)
   const state = () => f.repos.bucketRepo.loadState(runId)
   const untouched = () => {
     expect(f._stores.fills).toEqual([])
@@ -95,7 +95,7 @@ describe('a pending confirm with a stale bucketIntent and keepImage', () => {
     const deps: FillBookingDeps = { repos: f.repos, today: TODAY, notify: silentNotifier }
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'keep', poolCents: 10_000_000, costPpm: 0, initialRunState: emptyState(10) })
     const png = { base64: Buffer.from('fake-png-bytes').toString('base64'), mime: 'image/png' }
-    const out = await ingestCapture(runId, png, { ok: true, fills: [{ side: 'buy', ticker: 'AAPL', shares: 5, price: '50.00', fee: '0.05', date: T }] }, deps) as { pending: PendingFillRow[] }
+    const out = await ingestMrCapture(runId, png, { ok: true, fills: [{ side: 'buy', ticker: 'AAPL', shares: 5, price: '50.00', fee: '0.05', date: T }] }, deps) as { pending: PendingFillRow[] }
     const pid = out.pending[0]!.id
     const captureId = out.pending[0]!.captureId!
     // Another fill takes bucket 3 (index 2) after the page read it as empty.
@@ -103,7 +103,7 @@ describe('a pending confirm with a stale bucketIntent and keepImage', () => {
     const keeps: number[] = []
     const setKeep = f.repos.captureImageRepo.setKeep
     f.repos.captureImageRepo.setKeep = async (id: number) => { keeps.push(id); await setKeep(id) }
-    await expect(confirmPendingFill(pid, { bucketIdx: 2, bucketIntent: 'start' }, deps, { keepImage: true })).rejects.toMatchObject({ kind: 'bucket-changed' })
+    await expect(confirmMrPendingFill(pid, { bucketIdx: 2, bucketIntent: 'start' }, deps, { keepImage: true })).rejects.toMatchObject({ kind: 'bucket-changed' })
     expect(keeps).toEqual([])
     expect(f._stores.captureImages[0]).toMatchObject({ captureId, keep: false })
     expect(f._stores.pending.find((p: any) => p.id === pid)!.status).toBe('pending')

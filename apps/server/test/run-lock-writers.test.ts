@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { emptyState, parseUsd, type ISODate } from '@st/core'
-import { manualFill, seedRun, type FillBookingDeps } from '../src/domain/booking'
-import { applyCorrection } from '../src/domain/corrections'
-import { deleteFill, rebookFill, recalcRunState } from '../src/domain/recompute'
+import { manualMrFill, seedMrRun, type FillBookingDeps } from '../src/domain/mr/booking'
+import { applyMrCorrection } from '../src/domain/mr/corrections'
+import { deleteMrFill, rebookMrFill, recalcMrRunState } from '../src/domain/mr/recompute'
 import { withRunLock } from '../src/domain/run-lock'
 import { fakeRepos, silentNotifier } from './booking-fakes'
 import { deferred, tick } from './deferred'
@@ -17,7 +17,7 @@ async function setup() {
     strategyKey: 'mean-reversion', ticker: 'SPY', name: 'r', poolCents: 1_000_000, costPpm: 0,
     initialRunState: { buckets: emptyState(10).buckets, cashCents: 1_000_000, closed: [], ages: {} },
   })
-  await manualFill(runId, { side: 'buy', shares: 10, price: '10.00', fee: '0.00', filledOn: '2026-11-10' }, deps)
+  await manualMrFill(runId, { side: 'buy', shares: 10, price: '10.00', fee: '0.00', filledOn: '2026-11-10' }, deps)
   return { f, deps, runId }
 }
 
@@ -50,13 +50,13 @@ async function expectWaitsForLock(runId: number, f: F, start: () => Promise<unkn
 describe('run-state writers hold the per-run lock', () => {
   test('rebookFill waits for a held lock, then rebooks', async () => {
     const { f, deps, runId } = await setup()
-    await expectWaitsForLock(runId, f, () => rebookFill(runId, { fillId: 1, shares: 10, priceStr: '11.00', feeCents: 0 }, deps))
+    await expectWaitsForLock(runId, f, () => rebookMrFill(runId, { fillId: 1, shares: 10, priceStr: '11.00', feeCents: 0 }, deps))
     expect(f._stores.fills.find((x: any) => x.id === 1)!.price).toBe(parseUsd('11.00'))
   })
 
   test('deleteFill waits for a held lock, then deletes', async () => {
     const { f, deps, runId } = await setup()
-    await expectWaitsForLock(runId, f, () => deleteFill(runId, 1, deps))
+    await expectWaitsForLock(runId, f, () => deleteMrFill(runId, 1, deps))
     expect(f._stores.fills.length).toBe(0)
   })
 
@@ -65,7 +65,7 @@ describe('run-state writers hold the per-run lock', () => {
     const drifted = await f.repos.bucketRepo.loadState(runId)
     drifted.cashCents += 777
     await f.repos.bucketRepo.saveState(runId, drifted)
-    await expectWaitsForLock(runId, f, () => recalcRunState(runId, deps))
+    await expectWaitsForLock(runId, f, () => recalcMrRunState(runId, deps))
     expect(f._stores.ledger.filter((l: any) => l.kind === 'adjust').length).toBe(1)
   })
 
@@ -76,7 +76,7 @@ describe('run-state writers hold the per-run lock', () => {
       strategyKey: 'mean-reversion', ticker: 'SPY', name: 'r', poolCents: 1_000_000, costPpm: 0,
       initialRunState: { buckets: emptyState(10).buckets, cashCents: 1_000_000, closed: [], ages: {} },
     })
-    await expectWaitsForLock(runId, f, () => seedRun(runId, { cashCents: 500, buckets: [{ shares: 5, buyPrice: '10.00', filledOn: '2026-11-03' }] }, deps))
+    await expectWaitsForLock(runId, f, () => seedMrRun(runId, { cashCents: 500, buckets: [{ shares: 5, buyPrice: '10.00', filledOn: '2026-11-03' }] }, deps))
     expect(f._stores.fills.length).toBe(1)
     expect((await f.repos.bucketRepo.loadState(runId)).cashCents).toBe(500)
   })
@@ -102,11 +102,11 @@ describe('run-state writers hold the per-run lock', () => {
       log.push('save-end')
     }
 
-    const booking = manualFill(runId, { side: 'buy', shares: 5, price: '10.00', fee: '0.00', filledOn: '2026-11-11' }, deps)
+    const booking = manualMrFill(runId, { side: 'buy', shares: 5, price: '10.00', fee: '0.00', filledOn: '2026-11-11' }, deps)
     let recalc: Promise<unknown> | undefined
     try {
       await entered.promise
-      recalc = recalcRunState(runId, deps)
+      recalc = recalcMrRunState(runId, deps)
       await tick()
       // the recalc has not even loaded state while the booking sits inside saveState
       expect(log).toEqual(['load', 'save-start'])
@@ -115,7 +115,7 @@ describe('run-state writers hold the per-run lock', () => {
     }
     await Promise.all([booking, recalc])
     expect(log).toEqual(['load', 'save-start', 'save-end', 'load', 'save-start', 'save-end'])
-    const res = await recalcRunState(runId, deps)
+    const res = await recalcMrRunState(runId, deps)
     expect(res.deltaCents).toBe(0)
   })
 
@@ -129,7 +129,7 @@ describe('run-state writers hold the per-run lock', () => {
     })
     let timer: ReturnType<typeof setTimeout> | undefined
     const timeout = new Promise<'timeout'>((r) => { timer = setTimeout(() => r('timeout'), 1000) })
-    const out = await Promise.race([applyCorrection(id, deps), timeout]).finally(() => clearTimeout(timer))
+    const out = await Promise.race([applyMrCorrection(id, deps), timeout]).finally(() => clearTimeout(timer))
     expect(out).not.toBe('timeout')
     expect(f._stores.fills.find((x: any) => x.id === fill.id)!.price).toBe(parseUsd('10.50'))
   })

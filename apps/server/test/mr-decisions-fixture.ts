@@ -1,6 +1,6 @@
 import { emptyState } from '@st/core'
 import type { ExtractResult, RawFill } from '@st/ingest'
-import { ingestCapture, type FillBookingDeps, type PendingFillRow } from '../src/domain/booking'
+import { ingestMrCapture, type FillBookingDeps, type PendingFillRow } from '../src/domain/mr/booking'
 import type { IntakeCall } from '../src/domain/capture-reads'
 import { fakeRepos, silentNotifier } from './booking-fakes'
 import { makeVisionRecordsFake } from './vision-records-fakes'
@@ -21,7 +21,7 @@ export async function setup(fills: RawFill[] | number, name = 'mr') {
   const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name, poolCents: 10_000_000, costPpm: 100, initialRunState: emptyState(6) })
   const ext: ExtractResult = { ok: true, fills: list }
   const call: IntakeCall = { id: 1, positionOf: (x) => list.indexOf(x) }
-  const out = await ingestCapture(runId, PNG, ext, { ...deps, call }) as { pending: PendingFillRow[] }
+  const out = await ingestMrCapture(runId, PNG, ext, { ...deps, call }) as { pending: PendingFillRow[] }
   return { f, records, deps, runId, ids: out.pending.map((p) => p.id), captureId: out.pending[0]!.captureId! }
 }
 

@@ -3,7 +3,7 @@ import { emptyState, type RunState } from '@st/core'
 import { feeCents, parseUsd } from '@st/core/money'
 import { DEFAULT_MR_PARAMS } from '@st/strategies'
 import type { OHLCBar } from '@st/market-data'
-import { simulateDays, resolveDay } from '../src/sim/sim'
+import { simulateDays, resolveDay } from '../src/sim/mr-sim'
 import { makeRun } from './sim-fixture'
 
 describe('cut-loss stops', () => {

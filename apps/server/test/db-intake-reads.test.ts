@@ -8,7 +8,7 @@ import type { Db } from '../src/db/db-type'
 import { captures } from '../src/db/schema'
 import { visionCalls } from '../src/db/schema-vision'
 import { getRepos } from '../src/db/repos'
-import { ingestCapture } from '../src/domain/booking'
+import { ingestMrCapture } from '../src/domain/mr/booking'
 import { readOfFill, type IntakeCall } from '../src/domain/capture-reads'
 import { ingestIbCapture } from '../src/domain/ib/capture'
 import type { NewCaptureRead } from '../src/domain/vision-records-types'
@@ -42,7 +42,7 @@ describeIf('db integration: the reads of an intake are written in its rows\' tra
       { side: 'sell', ticker, shares: 44, price: '64.07', date: '2026-11-11' },
     ]
     const c = await call(fills)
-    const out = await ingestCapture(runId, png('mr'), { ok: true, fills }, { repos, today: '2026-11-15', call: c }) as { pending: { id: number; captureId: number }[]; conflicts: { correction: { id: number } }[] }
+    const out = await ingestMrCapture(runId, png('mr'), { ok: true, fills }, { repos, today: '2026-11-15', call: c }) as { pending: { id: number; captureId: number }[]; conflicts: { correction: { id: number } }[] }
     const captureId = out.pending[0]!.captureId
     const reads = await repos.captureReadRepo.listForCaptures([captureId])
     expect(reads.map((r) => [r.position, r.disposition, r.visionCallId])).toEqual([[0, 'row', c.id], [1, 'duplicate', c.id], [2, 'conflict', c.id]])

@@ -2,10 +2,10 @@ import { describe, expect, test } from 'bun:test'
 import { DomainError, emptyState, parseUsd } from '@st/core'
 import { feeCents } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
-import { confirmPendingFill, ingestCapture, manualFill, type FillRow, type PendingFillRow } from '../src/domain/booking'
-import { applyCorrectionUnlocked } from '../src/domain/corrections'
-import { replaceInPlace } from '../src/domain/mr-replace'
-import { deleteFill, rebookFillUnlocked } from '../src/domain/recompute'
+import { confirmMrPendingFill, ingestMrCapture, manualMrFill, type FillRow, type PendingFillRow } from '../src/domain/mr/booking'
+import { applyMrCorrectionUnlocked } from '../src/domain/mr/corrections'
+import { replaceInPlace } from '../src/domain/mr/replace'
+import { deleteMrFill, rebookMrFillUnlocked } from '../src/domain/mr/recompute'
 import { withRunLock } from '../src/domain/run-lock'
 import { FAKE_CALL, fakeRepos, recordingNotifier } from './booking-fakes'
 import { D, heldRun, lastFillId, orderOf, sellTyped, type Fakes, type Ord } from './sell-fixture'
@@ -16,8 +16,8 @@ const LEGS: Ord[] = [{ idx: 0, kind: 'sell_loc', price: '103.00' }, { idx: 0, ki
 const BUY = { shares: 10, price: '100.00', filledOn: '2026-11-01' } as const
 
 // A waiting row with its read, taken in as a screenshot's row is (before the fill it replaces is booked, so nothing pairs them at intake).
-async function waiting(f: Fakes, runId: number, deps: Parameters<typeof ingestCapture>[3], fill: RawFill, image: string) {
-  const out = await ingestCapture(runId, { base64: image, mime: 'image/png' }, { ok: true, fills: [fill] }, deps) as { pending: PendingFillRow[] }
+async function waiting(f: Fakes, runId: number, deps: Parameters<typeof ingestMrCapture>[3], fill: RawFill, image: string) {
+  const out = await ingestMrCapture(runId, { base64: image, mime: 'image/png' }, { ok: true, fills: [fill] }, deps) as { pending: PendingFillRow[] }
   return (await f.repos.pendingRepo.listPending()).find((p) => p.id === out.pending[0]!.id)!
 }
 const fillOf = (f: Fakes, id: number): FillRow => f._stores.fills.find((x) => x.id === id)!
@@ -31,7 +31,7 @@ describe('replaceInPlace', () => {
   test('keeps the fill\'s id, bucket and date and writes the row\'s shares, price, fee and order identity; the row flips confirmed with its decision; the adjust row says capture-replace', async () => {
     const { f, deps, runId } = await heldRun([BUY], LEGS)
     const row = await waiting(f, runId, deps, { side: 'sell', ticker: 'AAPL', shares: 5, price: '97.25', fee: '1.50', date: D, orderType: STOP_TYPE, orderPrice: '0.0000', orderedShares: 5, orderTime: '22:01:02' }, 'REPL-1')
-    await manualFill(runId, { side: 'sell', shares: 4, price: '97.10', filledOn: '2026-11-10' }, deps)
+    await manualMrFill(runId, { side: 'sell', shares: 4, price: '97.10', filledOn: '2026-11-10' }, deps)
     const sellId = lastFillId(f)
     const before = (await f.repos.bucketRepo.loadState(runId)).cashCents
 
@@ -56,7 +56,7 @@ describe('replaceInPlace', () => {
     const { f, deps, runId } = await heldRun([{ shares: 10, price: '10.00', filledOn: '2026-11-01' }], [])
     const row = await waiting(f, runId, deps, { side: 'sell', ticker: 'AAPL', shares: 4, price: '12.3456', fee: '0.00', date: D }, 'REPL-4DIGITS')
     expect(row.price).toBe(123_456n)
-    await manualFill(runId, { side: 'sell', shares: 4, price: '12.00', filledOn: D }, deps)
+    await manualMrFill(runId, { side: 'sell', shares: 4, price: '12.00', filledOn: D }, deps)
 
     await replaceInPlace(row, fillOf(f, lastFillId(f)), deps)
 
@@ -68,10 +68,10 @@ describe('replaceInPlace', () => {
     const f = fakeRepos()
     const deps = { repos: f.repos, today: D, notify: recordingNotifier().notify, call: FAKE_CALL }
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'fee', poolCents: 1_000_000, costPpm: 2500, initialRunState: { ...emptyState(10), cashCents: 1_000_000 } })
-    await manualFill(runId, { side: 'buy', shares: 10, price: '100.00', filledOn: '2026-11-01' }, deps)
+    await manualMrFill(runId, { side: 'buy', shares: 10, price: '100.00', filledOn: '2026-11-01' }, deps)
     const row = await waiting(f, runId, deps, { side: 'sell', ticker: 'AAPL', shares: 6, price: '103.00', date: D }, 'REPL-FEE')
     expect(row.fee).toBeNull()
-    await manualFill(runId, { side: 'sell', shares: 4, price: '103.00', fee: '0.00', filledOn: D }, deps)
+    await manualMrFill(runId, { side: 'sell', shares: 4, price: '103.00', fee: '0.00', filledOn: D }, deps)
     const id = lastFillId(f)
     expect(fillOf(f, id).fee).toBe(0)
 
@@ -86,11 +86,11 @@ describe('replaceInPlace', () => {
   test('a fill that is not the newest of its bucket is replaced (not-last does not apply)', async () => {
     const { f, deps, runId } = await heldRun([], [])
     const row = await waiting(f, runId, deps, { side: 'buy', ticker: 'AAPL', shares: 6, price: '100.50', fee: '0.00', date: '2026-11-10' }, 'REPL-NOTLAST')
-    await manualFill(runId, { side: 'buy', shares: 5, price: '100.00', filledOn: '2026-11-10' }, deps)
-    await manualFill(runId, { side: 'buy', shares: 5, price: '99.00', filledOn: '2026-11-10' }, deps)
+    await manualMrFill(runId, { side: 'buy', shares: 5, price: '100.00', filledOn: '2026-11-10' }, deps)
+    await manualMrFill(runId, { side: 'buy', shares: 5, price: '99.00', filledOn: '2026-11-10' }, deps)
     const [first, second] = f._stores.fills
     expect([first!.bucketIdx, second!.bucketIdx]).toEqual([0, 0])
-    expect(await kindOf(() => deleteFill(runId, first!.id, deps))).toBe('not-last')
+    expect(await kindOf(() => deleteMrFill(runId, first!.id, deps))).toBe('not-last')
 
     await replaceInPlace(row, fillOf(f, first!.id), deps)
 
@@ -103,7 +103,7 @@ describe('replaceInPlace', () => {
   test('the order type it writes picks the leg a bucket-emptying replace retires, and the cancelled ids come back', async () => {
     const { f, deps, runId } = await heldRun([BUY], LEGS)
     const row = await waiting(f, runId, deps, { side: 'sell', ticker: 'AAPL', shares: 10, price: '96.50', fee: '0.00', date: D, orderType: STOP_TYPE, orderPrice: '0.0000', orderedShares: 10 }, 'REPL-STOP')
-    await manualFill(runId, { side: 'sell', shares: 6, price: '96.50', filledOn: D }, deps)
+    await manualMrFill(runId, { side: 'sell', shares: 6, price: '96.50', filledOn: D }, deps)
     expect(fillOf(f, lastFillId(f)).orderType).toBeNull()
 
     const out = await replaceInPlace(row, fillOf(f, lastFillId(f)), deps)
@@ -119,7 +119,7 @@ describe('replaceInPlace', () => {
     await f.repos.pendingRepo.update(read.id, { side: 'buy', shares: read.shares, price: read.price, fee: read.fee, filledOn: read.filledOn })
     const row = (await f.repos.pendingRepo.listPending()).find((p) => p.id === read.id)!
     expect(row.side).toBe('buy')
-    await manualFill(runId, { side: 'buy', shares: 4, price: '97.10', filledOn: D }, deps)
+    await manualMrFill(runId, { side: 'buy', shares: 4, price: '97.10', filledOn: D }, deps)
 
     await replaceInPlace(row, fillOf(f, lastFillId(f)), deps)
 
@@ -131,7 +131,7 @@ describe('replaceInPlace', () => {
     const read = await waiting(f, runId, deps, { side: 'sell', ticker: 'AAPL', shares: 5, price: '97.25', fee: '0.00', date: D, orderType: STOP_TYPE, orderPrice: '0.0000', orderedShares: 5, orderTime: '22:01:02' }, 'CONFIRM-FLIP')
     await f.repos.pendingRepo.update(read.id, { side: 'buy', shares: read.shares, price: read.price, fee: read.fee, filledOn: read.filledOn })
 
-    await confirmPendingFill(read.id, null, deps)
+    await confirmMrPendingFill(read.id, null, deps)
 
     expect(f._stores.fills.at(-1)).toMatchObject({ side: 'buy', shares: 5, orderType: null, orderPrice: null, orderedShares: null, orderTime: null })
   })
@@ -142,11 +142,11 @@ describe('replaceInPlace', () => {
       const id = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares, price: parseUsd('97.25'), fee: null, filledOn: D, status: 'pending' })
       return (await f.repos.pendingRepo.listPending()).find((p) => p.id === id)!
     }
-    await manualFill(runId, { side: 'buy', shares: 4, price: '97.10', filledOn: D }, deps)
+    await manualMrFill(runId, { side: 'buy', shares: 4, price: '97.10', filledOn: D }, deps)
     const replaced = lastFillId(f)
 
     await replaceInPlace(await unread(5), fillOf(f, replaced), deps)
-    await confirmPendingFill((await unread(3)).id, null, deps)
+    await confirmMrPendingFill((await unread(3)).id, null, deps)
 
     expect(fillOf(f, replaced)).toMatchObject({ shares: 5, orderType: 'unknown', orderPrice: null, orderedShares: null, orderTime: null })
     expect(f._stores.fills.at(-1)).toMatchObject({ shares: 3, orderType: 'unknown', orderPrice: null, orderedShares: null, orderTime: null })
@@ -155,7 +155,7 @@ describe('replaceInPlace', () => {
   test('refuses a row that is no longer waiting, a row of another side or ticker, and writes nothing', async () => {
     const { f, deps, runId } = await heldRun([BUY], [])
     const row = await waiting(f, runId, deps, { side: 'sell', ticker: 'AAPL', shares: 5, price: '97.25', date: D }, 'REPL-REFUSE')
-    await manualFill(runId, { side: 'sell', shares: 4, price: '97.10', filledOn: D }, deps)
+    await manualMrFill(runId, { side: 'sell', shares: 4, price: '97.10', filledOn: D }, deps)
     const fill = fillOf(f, lastFillId(f))
     const snapshot = JSON.stringify(f._stores.fills, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
 
@@ -173,7 +173,7 @@ describe('replaceInPlace in a transaction', () => {
   test('a row that flips at the last moment throws pending-not-pending and the rebook is rolled back with its adjust row', async () => {
     const { f, deps, runId } = await heldRun([BUY], LEGS)
     const row = await waiting(f, runId, deps, { side: 'sell', ticker: 'AAPL', shares: 5, price: '97.25', fee: '1.50', date: D }, 'REPL-LATE')
-    await manualFill(runId, { side: 'sell', shares: 4, price: '97.10', filledOn: D }, deps)
+    await manualMrFill(runId, { side: 'sell', shares: 4, price: '97.10', filledOn: D }, deps)
     const fill = fillOf(f, lastFillId(f))
     const before = JSON.stringify({ fills: f._stores.fills, ledger: f._stores.ledger, pending: f._stores.pending, state: await f.repos.bucketRepo.loadState(runId) }, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
     // another writer decides the row between the rebook and the flip: the flip finds nothing waiting
@@ -189,17 +189,17 @@ describe('replaceInPlace in a transaction', () => {
 describe('applyCorrectionUnlocked', () => {
   test('applies a correction on a fill that is not the newest of its bucket', async () => {
     const { f, deps, runId } = await heldRun([], [])
-    await manualFill(runId, { side: 'buy', shares: 5, price: '100.00', fee: '0.00', filledOn: '2026-11-10' }, deps)
-    await manualFill(runId, { side: 'buy', shares: 5, price: '99.00', fee: '0.00', filledOn: '2026-11-10' }, deps)
+    await manualMrFill(runId, { side: 'buy', shares: 5, price: '100.00', fee: '0.00', filledOn: '2026-11-10' }, deps)
+    await manualMrFill(runId, { side: 'buy', shares: 5, price: '99.00', fee: '0.00', filledOn: '2026-11-10' }, deps)
     const [first] = f._stores.fills
-    expect(await kindOf(() => deleteFill(runId, first!.id, deps))).toBe('not-last')
+    expect(await kindOf(() => deleteMrFill(runId, first!.id, deps))).toBe('not-last')
     const id = await f.repos.correctionRepo.insert({
       runId, fillId: first!.id, captureId: null, side: 'buy', ticker: first!.ticker,
       bookedShares: first!.shares, bookedFilledOn: first!.filledOn, bookedPrice: first!.price, bookedFee: first!.fee, proposedPrice: parseUsd('100.5000'), proposedFee: 0,
     })
     const row = (await f.repos.correctionRepo.get(id))!
 
-    const out = await withRunLock(runId, () => applyCorrectionUnlocked(row, deps))
+    const out = await withRunLock(runId, () => applyMrCorrectionUnlocked(row, deps))
 
     expect(out.deltaCents).toBe(-250)
     expect(out.cancelledIds).toEqual([])
@@ -216,7 +216,7 @@ describe('applyCorrectionUnlocked', () => {
       bookedShares: buy.shares, bookedFilledOn: buy.filledOn, bookedPrice: buy.price, bookedFee: buy.fee, proposedPrice: parseUsd('100.50'), proposedFee: 0,
     })
     const row = (await f.repos.correctionRepo.get(id))!
-    expect(await kindOf(() => applyCorrectionUnlocked({ ...row, status: 'dismissed' }, deps))).toBe('correction-not-open')
+    expect(await kindOf(() => applyMrCorrectionUnlocked({ ...row, status: 'dismissed' }, deps))).toBe('correction-not-open')
   })
 })
 
@@ -227,13 +227,13 @@ describe('rebookFillUnlocked identity fields', () => {
     const id = lastFillId(f)
     expect(fillOf(f, id)).toMatchObject({ orderType: 'stop', orderPrice: 0n, orderedShares: 6, orderTime: '22:00:25' })
 
-    await rebookFillUnlocked(runId, { fillId: id, shares: 6, priceStr: '97.20', feeCents: 0 }, deps)
+    await rebookMrFillUnlocked(runId, { fillId: id, shares: 6, priceStr: '97.20', feeCents: 0 }, deps)
     expect(fillOf(f, id)).toMatchObject({ price: parseUsd('97.20'), orderType: 'stop', orderPrice: 0n, orderedShares: 6, orderTime: '22:00:25' })
 
-    await rebookFillUnlocked(runId, { fillId: id, shares: 6, priceStr: '97.20', feeCents: 0, orderType: 'target', orderedShares: 7 }, deps)
+    await rebookMrFillUnlocked(runId, { fillId: id, shares: 6, priceStr: '97.20', feeCents: 0, orderType: 'target', orderedShares: 7 }, deps)
     expect(fillOf(f, id)).toMatchObject({ orderType: 'target', orderPrice: 0n, orderedShares: 7, orderTime: '22:00:25' })
 
-    await rebookFillUnlocked(runId, { fillId: id, shares: 6, priceStr: '97.20', feeCents: 0, orderPrice: null, orderTime: null }, deps)
+    await rebookMrFillUnlocked(runId, { fillId: id, shares: 6, priceStr: '97.20', feeCents: 0, orderPrice: null, orderTime: null }, deps)
     expect(fillOf(f, id)).toMatchObject({ orderType: 'target', orderPrice: null, orderedShares: 7, orderTime: null })
   })
 })

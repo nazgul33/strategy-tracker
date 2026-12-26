@@ -1,5 +1,5 @@
 import type { RunState } from '@st/core'
-import type { BookingNotifier, OrderRow, PendingDecisionPatch, RepoSurface, SellAttribution } from '../src/domain/booking'
+import type { BookingNotifier, OrderRow, PendingDecisionPatch, RepoSurface, SellAttribution } from '../src/domain/mr/booking'
 import type { PendingEdit } from '../src/domain/repo-types'
 import type {
   FillPatch, FillRow, InTransaction, LedgerRow, NewCapture, NewFill, NewLedgerEntry, NewOrder, NewPending, NewRun, OrderRecord, OrderStatus, PendingRow, PriceSplitRow, RunRow, RunStatus,

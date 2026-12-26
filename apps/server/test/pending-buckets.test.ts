@@ -1,8 +1,8 @@
 import { describe, test, expect } from 'bun:test'
 import { applyBuyFill, emptyState, type RunState } from '@st/core'
-import { heldChoices, mergeableChoices } from '../src/domain/pending-buckets'
-import { NO_EVIDENCE, type OrderEvidence } from '../src/domain/order-type'
-import type { OrderRow } from '../src/domain/sell-match'
+import { heldChoices, mergeableChoices } from '../src/domain/mr/pending-buckets'
+import { NO_EVIDENCE, type OrderEvidence } from '../src/domain/mr/order-type'
+import type { OrderRow } from '../src/domain/mr/sell-match'
 
 const D = '2026-11-12'
 const state = (): RunState => {

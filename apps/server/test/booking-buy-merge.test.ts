@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { emptyState, applyBuyFill, type ISODate, type RunState } from '@st/core'
 import { parseUsd } from '@st/core/money'
-import { manualFill, confirmPendingFill, type FillBookingDeps } from '../src/domain/booking'
+import { manualMrFill, confirmMrPendingFill, type FillBookingDeps } from '../src/domain/mr/booking'
 import { fakeRepos, silentNotifier } from './booking-fakes'
 
 const T: ISODate = '2026-11-24'
@@ -31,7 +31,7 @@ describe('automatic buy bucket', () => {
   test('confirming the three 2026-11-24 buys on Automatic books all into bucket 5', async () => {
     const s = await setup(five())
     await s.f.repos.orderRepo.insertMany([{ runId: s.runId, tradeDate: T, kind: 'buy_loc', bucketIdx: 5, limitPrice: parseUsd('50.00'), shares: 146, status: 'open' }])
-    for (const n of [50, 60, 36]) await confirmPendingFill(await s.pend(n), null, s.deps)
+    for (const n of [50, 60, 36]) await confirmMrPendingFill(await s.pend(n), null, s.deps)
     expect(s.f._stores.fills).toHaveLength(3)
     expect(s.f._stores.fills.map((x: any) => x.bucketIdx)).toEqual([5, 5, 5])
     const st = await s.state()
@@ -45,7 +45,7 @@ describe('automatic buy bucket', () => {
     const s = await setup([[2, 10, OLD]], (st) => { st.ages[2] = 3 })
     expect((await s.state()).ages[2]).toBe(3)
     const id = await s.pend(5)
-    await confirmPendingFill(id, { bucketIdx: 2 }, s.deps)
+    await confirmMrPendingFill(id, { bucketIdx: 2 }, s.deps)
     const st = await s.state()
     expect(st.buckets[2]).toMatchObject({ state: 'held', shares: 15, filledOn: OLD })
     expect(st.ages[2]).toBe(3)
@@ -56,7 +56,7 @@ describe('automatic buy bucket', () => {
   test('a chosen empty bucket on a buy starts it', async () => {
     const s = await setup([[2, 10, OLD]])
     const id = await s.pend(5)
-    await confirmPendingFill(id, { bucketIdx: 3 }, s.deps)
+    await confirmMrPendingFill(id, { bucketIdx: 3 }, s.deps)
     expect(s.status(id)).toBe('confirmed')
     expect(s.f._stores.fills[0]).toMatchObject({ bucketIdx: 3, side: 'buy', shares: 5 })
     expect((await s.state()).buckets[3]).toMatchObject({ state: 'held', shares: 5, filledOn: T })
@@ -65,7 +65,7 @@ describe('automatic buy bucket', () => {
   test('a chosen bucketIdx past the last bucket on a buy is bucket-not-found and the row stays pending', async () => {
     const s = await setup([[2, 10, OLD]])
     const id = await s.pend(5)
-    await expect(confirmPendingFill(id, { bucketIdx: 10 }, s.deps)).rejects.toMatchObject({ kind: 'bucket-not-found' })
+    await expect(confirmMrPendingFill(id, { bucketIdx: 10 }, s.deps)).rejects.toMatchObject({ kind: 'bucket-not-found' })
     expect(s.status(id)).toBe('pending')
     expect(s.f._stores.fills).toEqual([])
   })
@@ -77,7 +77,7 @@ describe('automatic buy bucket', () => {
     })
     for (const idx of [1, 2]) {
       const id = await s.pend(5)
-      await expect(confirmPendingFill(id, { bucketIdx: idx }, s.deps)).rejects.toMatchObject({ kind: 'bucket-not-mergeable' })
+      await expect(confirmMrPendingFill(id, { bucketIdx: idx }, s.deps)).rejects.toMatchObject({ kind: 'bucket-not-mergeable' })
       expect(s.status(id)).toBe('pending')
     }
     expect(s.f._stores.fills).toEqual([])
@@ -85,7 +85,7 @@ describe('automatic buy bucket', () => {
 
   test('Automatic skips a partly sold same-day bucket and books the next empty bucket', async () => {
     const s = await setup([[0, 10, T]], (st) => { st.closed.push(closedTranche(0, T, T)) })
-    await confirmPendingFill(await s.pend(5), null, s.deps)
+    await confirmMrPendingFill(await s.pend(5), null, s.deps)
     expect(s.f._stores.fills[0]).toMatchObject({ bucketIdx: 1 })
     expect((await s.state()).buckets[0]!.shares).toBe(10)
   })
@@ -93,25 +93,25 @@ describe('automatic buy bucket', () => {
   test('a buy never lands in a bucket emptied by a sell on the same date', async () => {
     const hold = [0, 1, 2, 3, 5, 6, 7, 9].map((i): [number, number, ISODate] => [i, 10, OLD])
     const s = await setup(hold, (st) => { st.closed.push(closedTranche(4, OLD, T), closedTranche(8, OLD, OLD)) })
-    await confirmPendingFill(await s.pend(5), null, s.deps)
+    await confirmMrPendingFill(await s.pend(5), null, s.deps)
     expect(s.f._stores.fills[0]).toMatchObject({ bucketIdx: 8 })
 
     const only4 = await setup([0, 1, 2, 3, 5, 6, 7, 8, 9].map((i): [number, number, ISODate] => [i, 10, OLD]), (st) => { st.closed.push(closedTranche(4, OLD, T)) })
     const id = await only4.pend(5)
-    await expect(confirmPendingFill(id, null, only4.deps)).rejects.toThrow('no-empty-bucket')
+    await expect(confirmMrPendingFill(id, null, only4.deps)).rejects.toThrow('no-empty-bucket')
     expect(only4.status(id)).toBe('pending')
   })
 
   test('Automatic does not merge into a bucket bought on an earlier day', async () => {
     const s = await setup([[1, 10, OLD]])
-    await confirmPendingFill(await s.pend(5), null, s.deps)
+    await confirmMrPendingFill(await s.pend(5), null, s.deps)
     expect(s.f._stores.fills[0]).toMatchObject({ bucketIdx: 0 })
     expect((await s.state()).buckets[1]!.shares).toBe(10)
   })
 
   test('a manual buy fill on Automatic merges into the same-day bucket', async () => {
     const s = await setup([[3, 10, T]])
-    await manualFill(s.runId, { side: 'buy', shares: 4, price: '50.00', filledOn: T }, s.deps)
+    await manualMrFill(s.runId, { side: 'buy', shares: 4, price: '50.00', filledOn: T }, s.deps)
     expect(s.f._stores.fills[0]).toMatchObject({ bucketIdx: 3, shares: 4 })
     expect((await s.state()).buckets[3]!.shares).toBe(14)
   })

@@ -3,9 +3,9 @@ import { emptyState, applyBuyFill } from '@st/core'
 import { parseUsd } from '@st/core/money'
 import type { ExtractResult } from '@st/ingest'
 import {
-  ingestCapture, confirmPendingFill, manualFill, rollStale, seedRun,
+  ingestMrCapture, confirmMrPendingFill, manualMrFill, rollStaleMr, seedMrRun,
   type BookingDeps, type FillBookingDeps, type PendingFillRow,
-} from '../src/domain/booking'
+} from '../src/domain/mr/booking'
 import { FAKE_CALL, fakeRepos, serializeState, silentNotifier } from './booking-fakes'
 
 describe('booking', () => {
@@ -15,9 +15,9 @@ describe('booking', () => {
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'r1', poolCents: 1000, costPpm: 100, initialRunState: emptyState(2) })
     const img = { base64: 'AAAA', mime: 'image/png' }
     const ext: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker: 'AAPL', shares: 1, price: '10.00' }] }
-    const first = await ingestCapture(runId, img, ext, deps)
+    const first = await ingestMrCapture(runId, img, ext, deps)
     expect(typeof first).toBe('object')
-    const second = await ingestCapture(runId, img, ext, deps)
+    const second = await ingestMrCapture(runId, img, ext, deps)
     expect(second).toBe('duplicate')
     expect(f._stores.pending.length).toBe(1)
   })
@@ -30,12 +30,12 @@ describe('booking', () => {
       { side: 'buy', ticker: 'AAPL', shares: 5, price: '10.00', date: '2026-11-04' },
       { side: 'buy', ticker: 'AAPL', shares: 2, price: '9.00' },
     ] }
-    const out = await ingestCapture(runId, { base64: 'AAAA', mime: 'image/png' }, ext, deps) as { pending: PendingFillRow[] }
+    const out = await ingestMrCapture(runId, { base64: 'AAAA', mime: 'image/png' }, ext, deps) as { pending: PendingFillRow[] }
     expect(out).not.toBe('duplicate')
     expect(out.pending.map((p) => p.filledOn)).toEqual(['2026-11-04', '2026-11-06'])
     expect(f._stores.pending.map((p: any) => p.filledOn)).toEqual(['2026-11-04', '2026-11-06'])
     // and confirmation carries the pending date through to the booked fill
-    await confirmPendingFill(out.pending[0]!.id, null, deps)
+    await confirmMrPendingFill(out.pending[0]!.id, null, deps)
     expect(f._stores.fills[0]!.filledOn).toBe('2026-11-04')
   })
 
@@ -45,7 +45,7 @@ describe('booking', () => {
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'r2', poolCents: 1000, costPpm: 100, initialRunState: emptyState(2) })
     const img = { base64: 'BBBB', mime: 'image/png' }
     const ext: ExtractResult = { ok: false, reason: 'unparseable', detail: 'bad' }
-    const res = await ingestCapture(runId, img, ext, deps)
+    const res = await ingestMrCapture(runId, img, ext, deps)
     expect(res).toBe('rejected')
     expect(f._stores.captures.some((c) => c.status === 'unparseable')).toBe(true)
     expect(f._stores.pending.length).toBe(0)
@@ -58,11 +58,11 @@ describe('booking', () => {
     // pending buy
     const img = { base64: 'CCCC', mime: 'image/png' }
     const ext: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker: 'AAPL', shares: 55, price: '340.22' }] }
-    const out = await ingestCapture(runId, img, ext, deps) as any
+    const out = await ingestMrCapture(runId, img, ext, deps) as any
     const pendingId = out.pending[0].id
     // matching buy_loc order for filledOn today
     await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-06', kind: 'buy_loc', bucketIdx: 0, limitPrice: 100n, shares: 55, status: 'open' }])
-    await confirmPendingFill(pendingId, null, deps)
+    await confirmMrPendingFill(pendingId, null, deps)
     const state = await f.repos.bucketRepo.loadState(runId)
     expect(state.buckets[0].state).toBe('held')
     expect(state.buckets[0].buyPrice).toBe(3402200n)
@@ -84,7 +84,7 @@ describe('booking', () => {
     const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'late-buy', poolCents: 1000000, costPpm: 100, initialRunState: { buckets: emptyState(10).buckets, cashCents: 1000000, closed: [], ages: {} } })
     await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-05', kind: 'buy_loc', bucketIdx: 0, limitPrice: 100n, shares: 55, status: 'stale' }])
-    await manualFill(runId, { side: 'buy', shares: 55, price: '340.22', filledOn: '2026-11-05' }, deps)
+    await manualMrFill(runId, { side: 'buy', shares: 55, price: '340.22', filledOn: '2026-11-05' }, deps)
     expect(f._stores.orders.find((o) => o.kind === 'buy_loc')!.status).toBe('filled')
   })
 
@@ -94,8 +94,8 @@ describe('booking', () => {
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'r3b', poolCents: 1000000, costPpm: 100, initialRunState: { buckets: emptyState(10).buckets, cashCents: 1000000, closed: [], ages: {} } })
     const img = { base64: 'CCCC2', mime: 'image/png' }
     const ext: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker: 'AAPL', shares: 55, price: '340.22' }] }
-    const out = await ingestCapture(runId, img, ext, deps) as any
-    await confirmPendingFill(out.pending[0].id, null, deps)
+    const out = await ingestMrCapture(runId, img, ext, deps) as any
+    await confirmMrPendingFill(out.pending[0].id, null, deps)
     const fills = f._stores.fills
     expect(fills.length).toBe(1)
     expect(fills[0].source).toBe('capture')
@@ -117,8 +117,8 @@ describe('booking', () => {
     // pending sell partial 5 shares @ 2.00
     const img = { base64: 'DDDD', mime: 'image/png' }
     const ext: ExtractResult = { ok: true, fills: [{ side: 'sell', ticker: 'AAPL', shares: 5, price: '2.00', orderType: '매도/LOC', orderPrice: '2.00' }] }
-    const out = await ingestCapture(runId, img, ext, deps) as any
-    await confirmPendingFill(out.pending[0].id, { filledOn: '2026-11-06' }, deps)
+    const out = await ingestMrCapture(runId, img, ext, deps) as any
+    await confirmMrPendingFill(out.pending[0].id, { filledOn: '2026-11-06' }, deps)
     const st = await f.repos.bucketRepo.loadState(runId)
     // bucket 1 matched, partial? sold 5 of 10 -> remainder held
     expect(st.buckets[1].shares).toBe(5)
@@ -136,8 +136,8 @@ describe('booking', () => {
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'r4b', poolCents: 1000000, costPpm: 100, initialRunState: { buckets: s.buckets, cashCents: s.cashCents, closed: s.closed, ages: s.ages } })
     const img = { base64: 'DDDD2', mime: 'image/png' }
     const ext: ExtractResult = { ok: true, fills: [{ side: 'sell', ticker: 'AAPL', shares: 10, price: '1.00' }] }
-    const out = await ingestCapture(runId, img, ext, deps) as any
-    await confirmPendingFill(out.pending[0].id, { filledOn: '2026-11-06', price: '1.00' }, deps)
+    const out = await ingestMrCapture(runId, img, ext, deps) as any
+    await confirmMrPendingFill(out.pending[0].id, { filledOn: '2026-11-06', price: '1.00' }, deps)
     const st = await f.repos.bucketRepo.loadState(runId)
     expect(st.buckets[0].state).toBe('empty')
     expect(st.closed.length).toBe(1)
@@ -155,8 +155,8 @@ describe('booking', () => {
     await f.repos.bucketRepo.saveState(runId, st0)
     const img = { base64: 'EEEE', mime: 'image/png' }
     const ext: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker: 'AAPL', shares: 5, price: '10.00' }] }
-    const out = await ingestCapture(runId, img, ext, deps) as any
-    await confirmPendingFill(out.pending[0].id, { filledOn: '2026-11-03' }, deps)
+    const out = await ingestMrCapture(runId, img, ext, deps) as any
+    await confirmMrPendingFill(out.pending[0].id, { filledOn: '2026-11-03' }, deps)
     const state = await f.repos.bucketRepo.loadState(runId)
     const heldIdx = state.buckets.findIndex((b: any) => b.state === 'held')
     expect(state.buckets[heldIdx].filledOn).toBe('2026-11-03')
@@ -177,7 +177,7 @@ describe('booking', () => {
       { runId, tradeDate: '2026-11-04', kind: 'buy_loc', bucketIdx: 2, limitPrice: 100n, shares: 1, status: 'filled' },
     ])
     const before = await f.repos.bucketRepo.loadState(runId)
-    const flipped = await rollStale('2026-11-05', deps)
+    const flipped = await rollStaleMr('2026-11-05', deps)
     expect(flipped).toBe(1)
     const o4 = f._stores.orders.find((o) => o.tradeDate === '2026-11-04' && o.status !== 'filled')!
     expect(o4.status).toBe('stale')
@@ -193,7 +193,7 @@ describe('booking', () => {
     const f = fakeRepos()
     const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'r7', poolCents: 1000, costPpm: 100, initialRunState: emptyState(3) })
-    await seedRun(runId, { cashCents: 500, buckets: [{ shares: 5, buyPrice: '10.00', filledOn: '2026-11-03' }, { shares: 3, buyPrice: '12.00', filledOn: '2026-11-04' }] }, deps)
+    await seedMrRun(runId, { cashCents: 500, buckets: [{ shares: 5, buyPrice: '10.00', filledOn: '2026-11-03' }, { shares: 3, buyPrice: '12.00', filledOn: '2026-11-04' }] }, deps)
     const state = await f.repos.bucketRepo.loadState(runId)
     expect(state.buckets[0].state).toBe('held')
     expect(state.cashCents).toBe(500)
@@ -208,7 +208,7 @@ describe('booking', () => {
     const f = fakeRepos()
     const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'r7b', poolCents: 1000, costPpm: 100, initialRunState: emptyState(2) })
-    await expect(seedRun(runId, { cashCents: undefined as any, buckets: [] }, deps)).rejects.toThrow('invalid seed cash')
+    await expect(seedMrRun(runId, { cashCents: undefined as any, buckets: [] }, deps)).rejects.toThrow('invalid seed cash')
   })
 
   test('(h) manualFill', async () => {
@@ -216,7 +216,7 @@ describe('booking', () => {
     const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'r8', poolCents: 1000, costPpm: 100, initialRunState: emptyState(2) })
     const beforePending = f._stores.pending.length
-    await manualFill(runId, { side: 'buy', shares: 3, price: '5.00', filledOn: '2026-11-06' }, deps)
+    await manualMrFill(runId, { side: 'buy', shares: 3, price: '5.00', filledOn: '2026-11-06' }, deps)
     expect(f._stores.fills[0].source).toBe('manual')
     expect(f._stores.fills[0].ticker).toBe('AAPL')
     expect(f._stores.pending.length).toBe(beforePending)
@@ -227,7 +227,7 @@ describe('booking', () => {
     const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'r8b', poolCents: 1000, costPpm: 100, initialRunState: emptyState(2) })
     const legacy = { side: 'buy' as const, ticker: 'ZZZ', shares: 3, price: '5.00', filledOn: '2026-11-06' }
-    await manualFill(runId, legacy, deps)
+    await manualMrFill(runId, legacy, deps)
     expect(f._stores.fills[0].ticker).toBe('AAPL')
   })
 })

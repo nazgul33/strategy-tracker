@@ -1,6 +1,6 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { parseUsd } from '@st/core/money'
-import { makeBookingNotifier } from '../src/wire/booking-notifier'
+import { makeBookingNotifier } from '../src/wire/mr-booking-notifier'
 import { WHY_PRICE, attribution, harness, order, orderedShares, text } from './booking-notifier-fixture'
 
 describe('booking notifier: sellAttributed', () => {

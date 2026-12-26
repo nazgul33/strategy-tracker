@@ -1,6 +1,6 @@
 import { describe, test, expect, spyOn } from 'bun:test'
-import { deleteFill } from '../src/domain/recompute'
-import { manualFill } from '../src/domain/booking'
+import { deleteMrFill } from '../src/domain/mr/recompute'
+import { manualMrFill } from '../src/domain/mr/booking'
 import { D, Y, orderOf, heldRun } from './sell-fixture'
 
 const BUYS = [
@@ -22,7 +22,7 @@ describe('deleteFill retires the legs of a bucket whose buy it removes', () => {
     const open = [orderOf(f, 0, 'sell_loc'), orderOf(f, 0, 'stop_sell')]
     const filledBefore = f._stores.orders.filter((o) => o.status === 'filled').map((o) => o.id)
 
-    await deleteFill(runId, buyId, deps)
+    await deleteMrFill(runId, buyId, deps)
 
     for (const o of open) expect(o).toMatchObject({ status: 'cancelled', cancelReason: 'other' })
     expect(rec.orphans.map((x) => x.order.id)).toEqual(open.map((o) => o.id))
@@ -38,8 +38,8 @@ describe('deleteFill retires the legs of a bucket whose buy it removes', () => {
     // every bucket held, so the rebuy after bucket 0's sell has nowhere else to land
     const allHeld = Array.from({ length: 10 }, (_, i) => ({ shares: 10, price: '100.00', filledOn: `2026-10-${String(i + 1).padStart(2, '0')}` }) as const)
     const { f, deps, rec, runId } = await heldRun(allHeld, [])
-    await manualFill(runId, { side: 'sell', shares: 10, price: '103.00', filledOn: '2026-11-05', bucketIdx: 0 }, deps)
-    await manualFill(runId, { side: 'buy', shares: 8, price: '100.00', filledOn: '2026-11-10' }, deps)
+    await manualMrFill(runId, { side: 'sell', shares: 10, price: '103.00', filledOn: '2026-11-05', bucketIdx: 0 }, deps)
+    await manualMrFill(runId, { side: 'buy', shares: 8, price: '100.00', filledOn: '2026-11-10' }, deps)
     expect(f._stores.fills.at(-1)).toMatchObject({ side: 'buy', bucketIdx: 0 })
     await f.repos.orderRepo.insertMany([
       { runId, tradeDate: D, kind: 'sell_loc', bucketIdx: 0, limitPrice: 1030000n, shares: 8, status: 'open' },
@@ -47,7 +47,7 @@ describe('deleteFill retires the legs of a bucket whose buy it removes', () => {
     ])
     const buyId = Math.max(...f._stores.fills.map((x) => x.id))
 
-    await deleteFill(runId, buyId, deps)
+    await deleteMrFill(runId, buyId, deps)
 
     for (const o of f._stores.orders) expect(o).toMatchObject({ status: 'cancelled', cancelReason: 'other' })
     expect(rec.orphans).toHaveLength(2)
@@ -66,7 +66,7 @@ describe('deleteFill retires the legs of a bucket whose buy it removes', () => {
     }
     f.repos.orderRepo.listForRunFrom = async () => { throw new Error('db-down') }
 
-    await expect(deleteFill(runId, buyId, deps)).rejects.toThrow('db-down')
+    await expect(deleteMrFill(runId, buyId, deps)).rejects.toThrow('db-down')
 
     expect(run.stateJson).toBe(before.state)
     expect(f._stores.fills).toEqual(before.fills)
@@ -82,7 +82,7 @@ describe('deleteFill retires the legs of a bucket whose buy it removes', () => {
     const buyId = f._stores.fills.find((x) => x.bucketIdx === 0)!.id
     const errors = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      await deleteFill(runId, buyId, deps)
+      await deleteMrFill(runId, buyId, deps)
       expect(orderOf(f, 0, 'sell_loc').status).toBe('cancelled')
       expect(orderOf(f, 0, 'stop_sell').status).toBe('cancelled')
       expect(errors.mock.calls).toEqual([

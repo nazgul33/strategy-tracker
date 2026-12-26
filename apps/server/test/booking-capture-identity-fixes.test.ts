@@ -1,8 +1,8 @@
 import { describe, test, expect } from 'bun:test'
 import { DomainError } from '@st/core'
 import { parseUsd } from '@st/core/money'
-import { confirmPendingFill } from '../src/domain/booking'
-import { applyCorrection, listOpenCorrections } from '../src/domain/corrections'
+import { confirmMrPendingFill } from '../src/domain/mr/booking'
+import { applyMrCorrection, listOpenMrCorrections } from '../src/domain/mr/corrections'
 import { serializeState } from './booking-fakes'
 import { buy, captured, setup, stop, type BookedConflict, type Out } from './capture-identity-fixture'
 import { D, sellAt } from './sell-fixture'
@@ -13,11 +13,11 @@ describe('the fee of a grown correction', () => {
     f._stores.runs.get(runId)!.costPpm = 300
     const first = await read(buy(4)) as { pending: Array<{ id: number }> }
     // The owner typed a real fee of $0.12 at confirm.
-    await confirmPendingFill(first.pending[0]!.id, { feeCents: 12 }, deps)
+    await confirmMrPendingFill(first.pending[0]!.id, { feeCents: 12 }, deps)
     await read(buy(10))
     expect(f._stores.corrections[0]).toMatchObject({ bookedShares: 4, bookedFee: 12, proposedShares: 10, proposedFee: 15 })
-    expect((await listOpenCorrections(deps)).map((c) => [c.bookedFee, c.proposedFee])).toEqual([[12, 15]])
-    await applyCorrection(f._stores.corrections[0]!.id, deps)
+    expect((await listOpenMrCorrections(deps)).map((c) => [c.bookedFee, c.proposedFee])).toEqual([[12, 15]])
+    await applyMrCorrection(f._stores.corrections[0]!.id, deps)
     expect(captured(f)[0]).toMatchObject({ shares: 10, fee: 15 })
   })
 
@@ -74,7 +74,7 @@ describe('a grown sell correction the replay refuses', () => {
     await sellAt(runId, 6, '97.00', deps)
     const before = { ledger: f._stores.ledger.length, state: serializeState(await f.repos.bucketRepo.loadState(runId)), orders: f._stores.orders.map((o) => o.status) }
 
-    const refusal = await applyCorrection(id, deps).catch((e: unknown) => e)
+    const refusal = await applyMrCorrection(id, deps).catch((e: unknown) => e)
     expect(refusal).toBeInstanceOf(DomainError)
     expect((refusal as DomainError).kind).toBe('bucket-not-held')
 

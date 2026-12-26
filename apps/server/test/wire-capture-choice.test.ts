@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { applyBuyFill, parseUsd } from '@st/core';
 import { t } from '@st/telegram/i18n';
-import type { PendingFillRow } from '../src/domain/booking';
-import { pendingMessage } from '../src/wire/capture-pending-message';
+import type { PendingFillRow } from '../src/domain/mr/booking';
+import { pendingMessage } from '../src/wire/mr-capture-pending-message';
 import { DATE_NOTICE_EN, activeRun, makeCapture, photoAs } from './wire-capture-fakes';
 
 const visionOf = (fills: Array<Record<string, unknown>>) =>

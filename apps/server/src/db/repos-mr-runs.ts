@@ -3,7 +3,7 @@ import { eq, and, inArray, exists } from 'drizzle-orm'
 import * as s from './schema'
 import type { DbOrTx } from './db-type'
 import { isDuplicateKey } from './duplicate-key'
-import { parseState, serializeState } from '../domain/state-json'
+import { parseState, serializeState } from '../domain/mr/state-json'
 import { MrNameTakenError, type NewLedgerEntry, type NewOrder, type NewRun, type RunRepo, type RunRow, type RunStatus } from '../domain/repo-types'
 
 // Key order is the RunRow key order.

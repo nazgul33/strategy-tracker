@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { manualFill } from '../src/domain/booking'
+import { manualMrFill } from '../src/domain/mr/booking'
 import type { OrderStatus } from '../src/domain/repo-types'
 import { D, Y, book43, held43, sellSetup, sellTyped, orderOf, fillsOf, heldShares } from './sell-fixture'
 import { ev } from './sell-attribute-fixture'
@@ -38,7 +38,7 @@ describe('stale legs on the fill day (#53)', () => {
     expect(fillsOf(f)).toEqual([[10, 9]])
     expect(orderOf(f, 9, 'stop_sell', Y)).toMatchObject({ status: 'cancelled', cancelReason: 'broker-filled' })
     expect(rec.siblings).toEqual([])
-    await manualFill(runId, { side: 'buy', price: '88.00', shares: 10, filledOn: D }, deps)
+    await manualMrFill(runId, { side: 'buy', price: '88.00', shares: 10, filledOn: D }, deps)
     expect((await heldShares(f, runId))[9]).toBe(10)
     await sellTyped(runId, 10, '85.00', deps, STOP, Y)
     expect(fillsOf(f)).toEqual([[10, 9], [10, 8]])

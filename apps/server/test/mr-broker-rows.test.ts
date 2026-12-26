@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { confirmPendingFill, rejectPendingFill } from '../src/domain/booking'
-import { replaceInPlace } from '../src/domain/mr-replace'
+import { confirmMrPendingFill, rejectMrPendingFill } from '../src/domain/mr/booking'
+import { replaceInPlace } from '../src/domain/mr/replace'
 import { brokerEvidenceOf, type BrokerEvidence } from '../src/domain/pending-evidence'
 import { fakeBrokerEvidenceRepo } from './broker-evidence-fake'
 import { pressSetup, D, type PressFixture } from './mr-confirm-checked-fixture'
@@ -92,7 +92,7 @@ describe('MR broker rows booked', () => {
     const before = decisionsOf(t)
 
     await t.press({ [BUY]: { take: [`L${take}`] } })
-    expect(await rejectPendingFill(drop, t.deps)).toBe(true)
+    expect(await rejectMrPendingFill(drop, t.deps)).toBe(true)
 
     expect(decisionsOf(t)).toBe(before)
     expect(t.f._stores.pending.map((p) => [p.id, p.status])).toEqual([[take, 'confirmed'], [drop, 'rejected']])
@@ -103,7 +103,7 @@ describe('MR broker rows booked', () => {
     const id = await brokerRow(9001)
     const before = decisionsOf(t)
 
-    await confirmPendingFill(id, {}, t.deps)
+    await confirmMrPendingFill(id, {}, t.deps)
 
     expect(t.f._stores.fills).toHaveLength(1)
     expect(t.f._stores.fills[0]).toMatchObject({ side: 'buy', source: 'broker', brokerFillId: 9001, shares: 10, price: 1_512_300n, fee: 123 })

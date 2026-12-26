@@ -1,7 +1,7 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { parseUsd } from '@st/core/money'
-import { readPendingBuckets, rowsNeedingBucket } from '../src/domain/pending-flags'
-import { NO_EVIDENCE, type OrderEvidence } from '../src/domain/order-type'
+import { readPendingBuckets, rowsNeedingBucket } from '../src/domain/mr/pending-flags'
+import { NO_EVIDENCE, type OrderEvidence } from '../src/domain/mr/order-type'
 import { book43, D, held43, sellSetup } from './sell-fixture'
 
 const STOP: OrderEvidence = { type: 'stop', orderPrice: null, orderedShares: null }

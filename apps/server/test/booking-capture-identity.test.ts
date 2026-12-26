@@ -1,9 +1,9 @@
 import { describe, test, expect } from 'bun:test'
 import { parseUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
-import type { CaptureConflict, PendingFillRow } from '../src/domain/booking'
-import { applyCorrection, listOpenCorrections } from '../src/domain/corrections'
-import { rebookFill } from '../src/domain/recompute'
+import type { CaptureConflict, PendingFillRow } from '../src/domain/mr/booking'
+import { applyMrCorrection, listOpenMrCorrections } from '../src/domain/mr/corrections'
+import { rebookMrFill } from '../src/domain/mr/recompute'
 import { buy, captured, setup, stop, type BookedConflict, type Out } from './capture-identity-fixture'
 import { D } from './sell-fixture'
 
@@ -147,7 +147,7 @@ describe('applying a grown correction', () => {
     const id = out.conflicts[0]!.correction!.id!
     const cash = (await f.repos.bucketRepo.loadState(runId)).cashCents
 
-    const applied = await applyCorrection(id, deps)
+    const applied = await applyMrCorrection(id, deps)
 
     expect(captured(f)[0]).toMatchObject({ shares: 10, price: parseUsd('97.10') })
     expect((await f.repos.bucketRepo.loadState(runId)).buckets[0]!.state).toBe('empty')
@@ -163,7 +163,7 @@ describe('applying a grown correction', () => {
     const { f, deps, runId, book, read } = await setup()
     await book(buy(4))
     const out = await read(buy(10)) as { conflicts: BookedConflict[] }
-    await applyCorrection(out.conflicts[0]!.correction!.id!, deps)
+    await applyMrCorrection(out.conflicts[0]!.correction!.id!, deps)
     expect(captured(f)[0]).toMatchObject({ shares: 10, price: parseUsd('50.00'), fee: 0 })
     expect((await f.repos.bucketRepo.loadState(runId)).buckets[1]!.shares).toBe(10)
   })
@@ -172,7 +172,7 @@ describe('applying a grown correction', () => {
     const { f, deps, book, read } = await setup()
     await book(buy(4))
     const out = await read(buy(10, '22:00:25', { fee: '1.23' })) as { conflicts: BookedConflict[] }
-    await applyCorrection(out.conflicts[0]!.correction!.id!, deps)
+    await applyMrCorrection(out.conflicts[0]!.correction!.id!, deps)
     expect(captured(f)[0]).toMatchObject({ shares: 10, fee: 123 })
   })
 
@@ -181,9 +181,9 @@ describe('applying a grown correction', () => {
     await book(buy(4))
     const out = await read(buy(10)) as { conflicts: BookedConflict[] }
     const id = out.conflicts[0]!.correction!.id!
-    expect((await listOpenCorrections(deps)).map((c) => [c.id, c.stale, c.proposedShares])).toEqual([[id, false, 10]])
-    await rebookFill(runId, { fillId: captured(f)[0]!.id, shares: 5, priceStr: '50.00', feeCents: 0 }, deps)
-    expect((await listOpenCorrections(deps)).map((c) => [c.id, c.stale])).toEqual([[id, true]])
-    await expect(applyCorrection(id, deps)).rejects.toMatchObject({ kind: 'correction-stale' })
+    expect((await listOpenMrCorrections(deps)).map((c) => [c.id, c.stale, c.proposedShares])).toEqual([[id, false, 10]])
+    await rebookMrFill(runId, { fillId: captured(f)[0]!.id, shares: 5, priceStr: '50.00', feeCents: 0 }, deps)
+    expect((await listOpenMrCorrections(deps)).map((c) => [c.id, c.stale])).toEqual([[id, true]])
+    await expect(applyMrCorrection(id, deps)).rejects.toMatchObject({ kind: 'correction-stale' })
   })
 })

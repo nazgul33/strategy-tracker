@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { emptyState, type ISODate, type RunState } from '@st/core'
-import { manualFill, type FillBookingDeps } from '../src/domain/booking'
-import { recalcRunState } from '../src/domain/recompute'
+import { manualMrFill, type FillBookingDeps } from '../src/domain/mr/booking'
+import { recalcMrRunState } from '../src/domain/mr/recompute'
 import { fakeRepos, silentNotifier } from './booking-fakes'
 
 const TODAY: ISODate = '2026-11-10'
@@ -22,8 +22,8 @@ function createRun(f: F, poolCents = 1_000_000, bucketCount = 10): Promise<numbe
 
 // buy 300 @ 10.00 then partially sell 120 @ 11.00 -> bucket 0 holds 180, one closed tranche
 async function seedBuyAndPartialSell(f: F, runId: number) {
-  await manualFill(runId, { side: 'buy', shares: 300, price: '10.00', filledOn: '2026-11-03' }, deps(f))
-  await manualFill(runId, { side: 'sell', shares: 120, price: '11.00', filledOn: '2026-11-05' }, deps(f))
+  await manualMrFill(runId, { side: 'buy', shares: 300, price: '10.00', filledOn: '2026-11-03' }, deps(f))
+  await manualMrFill(runId, { side: 'sell', shares: 120, price: '11.00', filledOn: '2026-11-05' }, deps(f))
 }
 
 describe('recalcRunState', () => {
@@ -34,7 +34,7 @@ describe('recalcRunState', () => {
     const before = await getState(f, runId)
     const ledgerLen = ledgerForRun(f, runId).length
 
-    const res = await recalcRunState(runId, deps(f))
+    const res = await recalcMrRunState(runId, deps(f))
 
     expect(ledgerForRun(f, runId).length).toBe(ledgerLen)
     expect(adjustRows(f).length).toBe(0)
@@ -64,7 +64,7 @@ describe('recalcRunState', () => {
     const ordersLen = f._stores.orders.length
     const pendingLen = f._stores.pending.length
 
-    const res = await recalcRunState(runId, deps(f))
+    const res = await recalcMrRunState(runId, deps(f))
 
     const st = await getState(f, runId)
     expect(st.closed.length).toBe(1)
@@ -83,8 +83,8 @@ describe('recalcRunState', () => {
   test('recalcRunState books adjust on cash drift', async () => {
     const f = fakeRepos()
     const runId = await createRun(f)
-    await manualFill(runId, { side: 'buy', shares: 300, price: '10.00', filledOn: '2026-11-03' }, deps(f))
-    await manualFill(runId, { side: 'sell', shares: 120, price: '11.00', filledOn: '2026-11-05' }, deps(f))
+    await manualMrFill(runId, { side: 'buy', shares: 300, price: '10.00', filledOn: '2026-11-03' }, deps(f))
+    await manualMrFill(runId, { side: 'sell', shares: 120, price: '11.00', filledOn: '2026-11-05' }, deps(f))
     const derived = (await getState(f, runId)).cashCents
     // corrupt only the cash: someone overwrote the stored number by +500
     const drifted = await getState(f, runId)
@@ -92,7 +92,7 @@ describe('recalcRunState', () => {
     await f.repos.bucketRepo.saveState(runId, drifted)
     const ledgerLen = ledgerForRun(f, runId).length
 
-    const res = await recalcRunState(runId, deps(f))
+    const res = await recalcMrRunState(runId, deps(f))
 
     expect(res.state.cashCents).toBe(derived)
     expect(res.deltaCents).toBe(-500)
@@ -109,15 +109,15 @@ describe('recalcRunState', () => {
   test('recalcRunState reports a positive delta when stored cash undershoots', async () => {
     const f = fakeRepos()
     const runId = await createRun(f)
-    await manualFill(runId, { side: 'buy', shares: 300, price: '10.00', filledOn: '2026-11-03' }, deps(f))
-    await manualFill(runId, { side: 'sell', shares: 120, price: '11.00', filledOn: '2026-11-05' }, deps(f))
+    await manualMrFill(runId, { side: 'buy', shares: 300, price: '10.00', filledOn: '2026-11-03' }, deps(f))
+    await manualMrFill(runId, { side: 'sell', shares: 120, price: '11.00', filledOn: '2026-11-05' }, deps(f))
     const derived = (await getState(f, runId)).cashCents
     // the mirror case: the stored number undershoots the derived cash by 500
     const drifted = await getState(f, runId)
     drifted.cashCents -= 500
     await f.repos.bucketRepo.saveState(runId, drifted)
 
-    const res = await recalcRunState(runId, deps(f))
+    const res = await recalcMrRunState(runId, deps(f))
 
     expect(res.state.cashCents).toBe(derived)
     expect(res.deltaCents).toBe(500)

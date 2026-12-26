@@ -5,7 +5,7 @@ import { sql, type SQL } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
-import type { PendingDecisionPatch } from '../src/domain/booking'
+import type { PendingDecisionPatch } from '../src/domain/mr/booking'
 import type { NewOrder, OrderStatus } from '../src/domain/repo-types'
 
 describeIf('db integration', () => {

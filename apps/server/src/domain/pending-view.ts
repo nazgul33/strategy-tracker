@@ -1,6 +1,6 @@
 import { pairGroup, type LineKind, type PairItem, type PairNote, type PairWhy } from '@st/core/pending-pairing'
 import { sha256 } from './hash'
-import type { BucketChoice } from './pending-buckets'
+import type { BucketChoice } from './mr/pending-buckets'
 
 export type ViewStrategy = 'mr' | 'vr' | 'ib'
 export type Disabled = 'same' | 'after-today' | 'cycle-closed' | 'missing' | 'ticker-mismatch' | 'correction-stale' | 'correction-unpaired' | 'run-closed' | 'not-last' | 'no-fill-price'

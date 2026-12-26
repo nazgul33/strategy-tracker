@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { applySellFill, emptyState, parseUsd, type ISODate } from '@st/core'
 import type { NewFill, NewOrder } from '../src/domain/repo-types'
-import { moveFills } from '../src/domain/move-fills'
-import { rebuildState } from '../src/domain/recompute'
+import { moveMrFills } from '../src/domain/mr/move-fills'
+import { rebuildState } from '../src/domain/mr/recompute'
 import { SPLIT_HOLD_FROM } from '../src/domain/run-split-types'
 import { fakeRepos } from './booking-fakes'
 import { TODAY, adjustRows, asJson, createRun, deps, expectKind, getState } from './rebooking-fixture'
@@ -39,7 +39,7 @@ describe('moveFills', () => {
     const seeded = await getState(f, runId)
     expect([seeded.buckets[0]!.state, seeded.buckets[1]!.state]).toEqual(['empty', 'held'])
 
-    const res = await moveFills(runId, { fillIds: [3], toBucket: 1 }, deps(f))
+    const res = await moveMrFills(runId, { fillIds: [3], toBucket: 1 }, deps(f))
 
     expect(res).toEqual({ moved: 1, deltaCents: 0 })
     const st = await getState(f, runId)
@@ -56,7 +56,7 @@ describe('moveFills', () => {
     const runId = await createRun(f, 100_000, 4)
     await seed(f, runId, [fill(runId, { bucketIdx: 0, side: 'buy', shares: 10, price: '10.00', filledOn: '2026-01-05' })])
 
-    const res = await moveFills(runId, { fillIds: [1], toBucket: 2 }, deps(f))
+    const res = await moveMrFills(runId, { fillIds: [1], toBucket: 2 }, deps(f))
 
     expect(res).toEqual({ moved: 1, deltaCents: 0 })
     const st = await getState(f, runId)
@@ -72,7 +72,7 @@ describe('moveFills', () => {
       fill(runId, { bucketIdx: 0, side: 'buy', shares: 10, price: '12.00', filledOn: '2026-01-07' }),
     ])
 
-    await moveFills(runId, { fillIds: [2], toBucket: 1 }, deps(f))
+    await moveMrFills(runId, { fillIds: [2], toBucket: 1 }, deps(f))
 
     const st = await getState(f, runId)
     expect(st.buckets[1]).toMatchObject({ state: 'held', shares: 20, buyPrice: parseUsd('11.00'), filledOn: '2026-01-05' })
@@ -88,7 +88,7 @@ describe('moveFills', () => {
     ])
     const cashBefore = (await getState(f, runId)).cashCents
 
-    const res = await moveFills(runId, { fillIds: [2, 1], toBucket: 3 }, deps(f))
+    const res = await moveMrFills(runId, { fillIds: [2, 1], toBucket: 3 }, deps(f))
 
     expect(res).toEqual({ moved: 2, deltaCents: 0 })
     const st = await getState(f, runId)
@@ -108,7 +108,7 @@ describe('moveFills', () => {
     const replayKind = (await expectKind(async () => applySellFill(emptyState(4), 0, 4, parseUsd('12.00'), 0))).kind
     const before = await snapshot(f, runId)
 
-    const e = await expectKind(() => moveFills(runId, { fillIds: [1], toBucket: 2 }, deps(f)))
+    const e = await expectKind(() => moveMrFills(runId, { fillIds: [1], toBucket: 2 }, deps(f)))
 
     expect(e.kind).toBe(replayKind)
     expect(e.kind).toBe('bucket-not-held')
@@ -123,8 +123,8 @@ describe('moveFills', () => {
     await f.repos.fillRepo.insert(fill(other, { bucketIdx: 0, side: 'buy', shares: 5, price: '10.00', filledOn: '2026-01-05' }))
     const before = await snapshot(f, runId)
 
-    expect((await expectKind(() => moveFills(runId, { fillIds: [2], toBucket: 1 }, deps(f)))).kind).toBe('no-fill')
-    expect((await expectKind(() => moveFills(runId, { fillIds: [1, 99], toBucket: 1 }, deps(f)))).kind).toBe('no-fill')
+    expect((await expectKind(() => moveMrFills(runId, { fillIds: [2], toBucket: 1 }, deps(f)))).kind).toBe('no-fill')
+    expect((await expectKind(() => moveMrFills(runId, { fillIds: [1, 99], toBucket: 1 }, deps(f)))).kind).toBe('no-fill')
     expect(await snapshot(f, runId)).toBe(before)
   })
 
@@ -137,10 +137,10 @@ describe('moveFills', () => {
     ])
     const before = await snapshot(f, runId)
 
-    expect((await expectKind(() => moveFills(runId, { fillIds: [1, 2], toBucket: 2 }, deps(f)))).kind).toBe('mixed-buckets')
-    expect((await expectKind(() => moveFills(runId, { fillIds: [1], toBucket: 0 }, deps(f)))).kind).toBe('same-bucket')
-    expect((await expectKind(() => moveFills(runId, { fillIds: [1], toBucket: 4 }, deps(f)))).kind).toBe('invalid-bucket')
-    expect((await expectKind(() => moveFills(runId, { fillIds: [1], toBucket: -1 }, deps(f)))).kind).toBe('invalid-bucket')
+    expect((await expectKind(() => moveMrFills(runId, { fillIds: [1, 2], toBucket: 2 }, deps(f)))).kind).toBe('mixed-buckets')
+    expect((await expectKind(() => moveMrFills(runId, { fillIds: [1], toBucket: 0 }, deps(f)))).kind).toBe('same-bucket')
+    expect((await expectKind(() => moveMrFills(runId, { fillIds: [1], toBucket: 4 }, deps(f)))).kind).toBe('invalid-bucket')
+    expect((await expectKind(() => moveMrFills(runId, { fillIds: [1], toBucket: -1 }, deps(f)))).kind).toBe('invalid-bucket')
     expect(await snapshot(f, runId)).toBe(before)
   })
 
@@ -150,15 +150,15 @@ describe('moveFills', () => {
     await seed(f, runId, [fill(runId, { bucketIdx: 0, side: 'buy', shares: 10, price: '10.00', filledOn: '2026-01-05' })])
 
     await f.repos.orderRepo.insertMany([order(runId, { bucketIdx: 0, tradeDate: '2026-01-06', status: 'cancelled' })])
-    expect((await expectKind(() => moveFills(runId, { fillIds: [1], toBucket: 1 }, deps(f)))).kind).toBe('move-planned-since')
+    expect((await expectKind(() => moveMrFills(runId, { fillIds: [1], toBucket: 1 }, deps(f)))).kind).toBe('move-planned-since')
     f._stores.orders.length = 0
 
     await f.repos.orderRepo.insertMany([order(runId, { bucketIdx: 1, tradeDate: '2026-01-06', kind: 'buy_loc', status: 'stale' })])
-    expect((await expectKind(() => moveFills(runId, { fillIds: [1], toBucket: 1 }, deps(f)))).kind).toBe('move-planned-since')
+    expect((await expectKind(() => moveMrFills(runId, { fillIds: [1], toBucket: 1 }, deps(f)))).kind).toBe('move-planned-since')
     f._stores.orders.length = 0
 
     await f.repos.orderRepo.insertMany([order(runId, { bucketIdx: 0, tradeDate: '2026-01-05', kind: 'buy_loc', status: 'filled' }), order(runId, { bucketIdx: 2, tradeDate: '2026-01-09' })])
-    expect(await moveFills(runId, { fillIds: [1], toBucket: 1 }, deps(f))).toEqual({ moved: 1, deltaCents: 0 })
+    expect(await moveMrFills(runId, { fillIds: [1], toBucket: 1 }, deps(f))).toEqual({ moved: 1, deltaCents: 0 })
     expect(f._stores.fills[0]!.bucketIdx).toBe(1)
   })
 
@@ -170,7 +170,7 @@ describe('moveFills', () => {
     st.cashCents += 1_234
     await f.repos.bucketRepo.saveState(runId, st)
 
-    const res = await moveFills(runId, { fillIds: [1], toBucket: 2 }, deps(f))
+    const res = await moveMrFills(runId, { fillIds: [1], toBucket: 2 }, deps(f))
 
     expect(res).toEqual({ moved: 1, deltaCents: -1_234 })
     const adj = adjustRows(f)
@@ -191,7 +191,7 @@ describe('moveFills', () => {
     })
     const before = await snapshot(f, runId)
 
-    expect((await expectKind(() => moveFills(runId, { fillIds: [1], toBucket: 1 }, deps(f)))).kind).toBe('split-answered')
+    expect((await expectKind(() => moveMrFills(runId, { fillIds: [1], toBucket: 1 }, deps(f)))).kind).toBe('split-answered')
     expect(await snapshot(f, runId)).toBe(before)
   })
 })

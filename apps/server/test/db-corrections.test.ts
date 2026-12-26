@@ -6,8 +6,8 @@ import type { ExtractResult } from '@st/ingest'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
-import { ingestCapture, manualFill, type FillBookingDeps } from '../src/domain/booking'
-import { listOpenCorrections, applyCorrection } from '../src/domain/corrections'
+import { ingestMrCapture, manualMrFill, type FillBookingDeps } from '../src/domain/mr/booking'
+import { listOpenMrCorrections, applyMrCorrection } from '../src/domain/mr/corrections'
 import { silentNotifier } from './booking-fakes'
 
 describeIf('db integration', () => {
@@ -106,9 +106,9 @@ describeIf('db integration', () => {
       initialRunState: { buckets: emptyState(10).buckets, cashCents: 1_000_000, closed: [], ages: {} } })
     const deps: FillBookingDeps = { repos, today: '2026-11-15', notify: silentNotifier }
 
-    await manualFill(runId, { side: 'buy', shares: 88, price: '56.06', filledOn: '2026-11-10' }, deps)
-    await manualFill(runId, { side: 'sell', shares: 44, price: '66.03', fee: '2.03', filledOn: '2026-11-11' }, deps)
-    await manualFill(runId, { side: 'sell', shares: 44, price: '65.53', fee: '2.07', filledOn: '2026-11-12' }, deps)
+    await manualMrFill(runId, { side: 'buy', shares: 88, price: '56.06', filledOn: '2026-11-10' }, deps)
+    await manualMrFill(runId, { side: 'sell', shares: 44, price: '66.03', fee: '2.03', filledOn: '2026-11-11' }, deps)
+    await manualMrFill(runId, { side: 'sell', shares: 44, price: '65.53', fee: '2.07', filledOn: '2026-11-12' }, deps)
     const bookedBefore = await repos.fillRepo.listForRun(runId)
     expect(bookedBefore.length).toBe(3)
 
@@ -122,7 +122,7 @@ describeIf('db integration', () => {
       ],
     }
     const image = { base64: 'FC-REAL-' + uniq, mime: 'image/png' }
-    const first: any = await ingestCapture(runId, image, ext, deps)
+    const first: any = await ingestMrCapture(runId, image, ext, deps)
     expect(first.pending.length).toBe(1)
     expect(first.pending[0].side).toBe('buy')
     expect(first.pending[0].shares).toBe(78)
@@ -132,12 +132,12 @@ describeIf('db integration', () => {
     expect(first.conflicts[0].correction.status).toBe('open')
     const correctionId: number = first.conflicts[0].correction.id
 
-    const open = (await listOpenCorrections(deps)).filter((c) => c.runId === runId)
+    const open = (await listOpenMrCorrections(deps)).filter((c) => c.runId === runId)
     expect(open.length).toBe(1)
     expect(open[0]!.id).toBe(correctionId)
     expect(open[0]!.stale).toBe(false)
 
-    await applyCorrection(correctionId, deps)
+    await applyMrCorrection(correctionId, deps)
     const after = await repos.fillRepo.listForRun(runId)
     expect(after.length).toBe(bookedBefore.length)
     const sell1111 = after.find((f) => f.side === 'sell' && f.filledOn === '2026-11-11')!
@@ -154,7 +154,7 @@ describeIf('db integration', () => {
     // the capture is no longer live: correction applied, its pending buy rejected
     const pendingBuy = first.pending[0]
     expect(await repos.pendingRepo.decide(pendingBuy.id, 'rejected')).toBe(true)
-    const second: any = await ingestCapture(runId, image, ext, deps)
+    const second: any = await ingestMrCapture(runId, image, ext, deps)
     expect(second).not.toBe('duplicate')
     expect(second.pending.length).toBe(1)
     expect(second.pending[0].side).toBe('buy')

@@ -1,4 +1,4 @@
-import type { CorrectionRepo, CorrectionRow } from '../src/domain/correction-types'
+import type { CorrectionRepo, CorrectionRow } from '../src/domain/mr/correction-types'
 import type { VisionDecisionRepo } from '../src/domain/vision-records-types'
 import { writeDecisions } from './decision-fakes'
 

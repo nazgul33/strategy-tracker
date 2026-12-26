@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { classifyOrderType, evidenceOf, kindOfType, NO_EVIDENCE, type SellOrderType } from '../src/domain/order-type'
+import { classifyOrderType, evidenceOf, kindOfType, NO_EVIDENCE, type SellOrderType } from '../src/domain/mr/order-type'
 
 describe('classifyOrderType', () => {
   test.each<[string | null | undefined, SellOrderType]>([

@@ -1,6 +1,6 @@
 // Shared setup of the MR identity suites: a run holding 10 AAPL, the fills a screenshot reads, and read/book helpers.
 import type { RawFill } from '@st/ingest'
-import { confirmPendingFill, ingestCapture, type CaptureConflict, type PendingFillRow } from '../src/domain/booking'
+import { confirmMrPendingFill, ingestMrCapture, type CaptureConflict, type PendingFillRow } from '../src/domain/mr/booking'
 import { D, heldRun, type Ord } from './sell-fixture'
 
 export type BookedConflict = Extract<CaptureConflict, { matchedKind: 'booked' }>
@@ -19,11 +19,11 @@ export const buy = (shares: number, time = '22:00:25', over: Partial<RawFill> = 
 export async function setup() {
   const run = await heldRun(held, LEGS)
   let n = 0
-  const read = async (...fills: RawFill[]) => await ingestCapture(run.runId, { base64: `IDENT-${n++}`, mime: 'image/png' }, { ok: true, fills }, run.deps) as Out | 'duplicate'
+  const read = async (...fills: RawFill[]) => await ingestMrCapture(run.runId, { base64: `IDENT-${n++}`, mime: 'image/png' }, { ok: true, fills }, run.deps) as Out | 'duplicate'
   // Reads the fill and confirms its one waiting row, so the order is booked with its evidence.
   const book = async (fill: RawFill) => {
     const out = await read(fill) as { pending: PendingFillRow[] }
-    await confirmPendingFill(out.pending[0]!.id, null, run.deps)
+    await confirmMrPendingFill(out.pending[0]!.id, null, run.deps)
   }
   return { ...run, read, book }
 }

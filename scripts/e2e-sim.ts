@@ -1,5 +1,5 @@
 /** Deterministic-sim step of the operator e2e: fixture bars through the pure simulator and the persisted run. */
-import { runSim, simulateDays } from '../apps/server/src/sim/sim'
+import { runMrSim, simulateDays } from '../apps/server/src/sim/mr-sim'
 import type { ISODate } from '../packages/calendar/src/index'
 import { DEFAULT_MR_PARAMS } from '../packages/strategies/src/mean-reversion'
 import type { OHLCBar } from '../packages/market-data/src/yahoo'
@@ -17,7 +17,7 @@ const BARS: OHLCBar[] = BAR_FIXTURE.map(([date, o, h, l, c]) => ({
   date, open: parseUsd(o), high: parseUsd(h), low: parseUsd(l), close: parseUsd(c),
 }))
 
-export async function checkDeterministicSim(c: Pick<E2eCtx, 'ok'>, simRepo: Parameters<typeof runSim>[1]['repos']): Promise<void> {
+export async function checkDeterministicSim(c: Pick<E2eCtx, 'ok'>, simRepo: Parameters<typeof runMrSim>[1]['repos']): Promise<void> {
   const ok = c.ok
   const simRun = { id: 0, name: 'E2E Sim', ticker: 'NVDA', strategyKey: 'mean-reversion' as const, costPpm: 1_000, buyGapPpm: 0, sellGapPpm: 0, cutLossPpm: 0, poolCents: 1_000_000, status: 'active' as const }
   const days = simulateDays(simRun, DEFAULT_MR_PARAMS, BARS)
@@ -30,7 +30,7 @@ export async function checkDeterministicSim(c: Pick<E2eCtx, 'ok'>, simRepo: Para
   ok(lastDay.fills.length === 3 && lastDay.fills[2]!.side === 'sell' && lastDay.fills[2]!.price === 3490000n,
     'day3: forced exit liquidates held bucket at last open 349.00 (market sells fill LOO)')
   ok(lastDay.heldCount === 0 && lastDay.cashCents === 1_000_982, 'sim ends flat with cash 1000982')
-  const simSaved = await runSim(
+  const simSaved = await runMrSim(
     { ticker: 'NVDA', from: '2026-11-06', to: '2026-11-12', poolCents: 1_000_000, costPpm: 1_000 },
     { fetchDailyBars: async () => BARS, repos: simRepo },
   )

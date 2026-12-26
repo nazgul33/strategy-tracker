@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { parseUsd } from '@st/core/money'
 import type { ExtractResult, RawFill } from '@st/ingest'
-import { ingestCapture } from '../src/domain/booking'
+import { ingestMrCapture } from '../src/domain/mr/booking'
 import type { IntakeCall } from '../src/domain/capture-reads'
 import { fakeRepos } from './booking-fakes'
 import { makeVisionRecordsFake } from './vision-records-fakes'
@@ -17,7 +17,7 @@ async function setup(name: string) {
   const f = fakeRepos(records)
   const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'SOXL', name, poolCents: 1_000_000, costPpm: 100 })
   const callFor = (fills: readonly RawFill[], id = 1): IntakeCall => ({ id, positionOf: (x) => fills.indexOf(x) })
-  const take = (b64: string, fills: RawFill[], id = 1) => ingestCapture(runId, img(b64), ext(...fills), { repos: f.repos, today: TODAY, call: callFor(fills, id) })
+  const take = (b64: string, fills: RawFill[], id = 1) => ingestMrCapture(runId, img(b64), ext(...fills), { repos: f.repos, today: TODAY, call: callFor(fills, id) })
   const seedFill = (side: 'buy' | 'sell', shares: number, price: string, filledOn: string) =>
     f.repos.fillRepo.insert({ runId, bucketIdx: 0, side, ticker: 'SOXL', shares, price: parseUsd(price), fee: 0, filledOn, source: 'capture' })
   const seedPending = (side: 'buy' | 'sell', shares: number, price: string, filledOn: string) =>
@@ -111,7 +111,7 @@ describe('an MR screenshot\'s fills become reads', () => {
 
   test('without a call nothing is recorded and booking is as before', async () => {
     const s = await setup('r9')
-    const out = await ingestCapture(s.runId, img('R9'), ext(sox()), { repos: s.f.repos, today: TODAY }) as { pending: unknown[] }
+    const out = await ingestMrCapture(s.runId, img('R9'), ext(sox()), { repos: s.f.repos, today: TODAY }) as { pending: unknown[] }
     expect(out.pending).toHaveLength(1)
     expect(s.records.reads).toEqual([])
   })

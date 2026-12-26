@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { applyBuyFill, emptyState, parseUsd, type ISODate } from '@st/core'
-import { manualFill, type FillBookingDeps } from '../src/domain/booking'
+import { manualMrFill, type FillBookingDeps } from '../src/domain/mr/booking'
 import { createApp } from '../src/http/app'
 import { fakeRepos, silentNotifier } from './booking-fakes'
 import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
@@ -51,7 +51,7 @@ describe('a bucket that is due today, before any morning ran', () => {
 
   test('booking a buy does not merge into it by date, and refuses a chosen merge', async () => {
     const { f, deps, runId } = await booking()
-    await manualFill(runId, { side: 'buy', shares: 5, price: '50.00', filledOn: DUE }, deps)
+    await manualMrFill(runId, { side: 'buy', shares: 5, price: '50.00', filledOn: DUE }, deps)
     const state = await f.repos.bucketRepo.loadState(runId)
     expect(state.buckets[0]!.shares).toBe(10)
     expect(state.buckets[1]).toMatchObject({ state: 'held', shares: 5, filledOn: DUE })
@@ -59,7 +59,7 @@ describe('a bucket that is due today, before any morning ran', () => {
 
   test('a chosen merge into it is bucket-not-mergeable and writes nothing', async () => {
     const { f, deps, runId } = await booking()
-    await expect(manualFill(runId, { side: 'buy', shares: 5, price: '50.00', filledOn: TODAY, bucketIdx: 0 }, deps)).rejects.toMatchObject({ kind: 'bucket-not-mergeable' })
+    await expect(manualMrFill(runId, { side: 'buy', shares: 5, price: '50.00', filledOn: TODAY, bucketIdx: 0 }, deps)).rejects.toMatchObject({ kind: 'bucket-not-mergeable' })
     expect(f._stores.fills).toEqual([])
     expect((await f.repos.bucketRepo.loadState(runId)).buckets[0]!.shares).toBe(10)
   })

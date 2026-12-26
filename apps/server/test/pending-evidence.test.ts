@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ISODate } from '@st/core'
 import { brokerEvidenceOf, brokerOrderTypeText, isBrokerEvidence, isBrokerRow, pendingEvidence, readOf, type BrokerEvidence, type BrokerOrderKind } from '../src/domain/pending-evidence'
-import { classifyOrderType, evidenceOf } from '../src/domain/order-type'
+import { classifyOrderType, evidenceOf } from '../src/domain/mr/order-type'
 import type { CaptureReadRow, PendingStrategy } from '../src/domain/vision-records-types'
 import { fakeBrokerEvidenceRepo } from './broker-evidence-fake'
 

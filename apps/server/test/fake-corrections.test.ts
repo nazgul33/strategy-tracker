@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { parseUsd } from '@st/core'
-import type { NewCorrection } from '../src/domain/correction-types'
+import type { NewCorrection } from '../src/domain/mr/correction-types'
 import { fakeCorrectionRepo } from './fake-corrections'
 
 // Mirrors the 'correction repo' scenario in db.test.ts so the fake and the real

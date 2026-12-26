@@ -1,9 +1,9 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import type { Run } from '@st/core'
 import { computeOrders, DEFAULT_MR_PARAMS } from '@st/strategies'
-import { seedRun } from '../src/domain/booking'
-import { setRunPool } from '../src/domain/pool-edit'
-import { rebuildState, recalcRunState } from '../src/domain/recompute'
+import { seedMrRun } from '../src/domain/mr/booking'
+import { setMrRunPool } from '../src/domain/mr/pool-edit'
+import { rebuildState, recalcMrRunState } from '../src/domain/mr/recompute'
 import { TODAY, bigintSafe, cash, heldRun, newRun, poolOf, poolRows, setup } from './pool-edit-fixture'
 
 describe('setRunPool', () => {
@@ -14,7 +14,7 @@ describe('setRunPool', () => {
     const before = await s.repos.bucketRepo.loadState(id)
     const ledgerBefore = s.f._stores.ledger.length
 
-    const res = await setRunPool(id, 1_500_000, 1_000_000, s.deps)
+    const res = await setMrRunPool(id, 1_500_000, 1_000_000, s.deps)
 
     expect(res).toEqual({ deltaCents: 500_000 })
     expect(await cash(s, id)).toBe(1_350_000)
@@ -33,10 +33,10 @@ describe('setRunPool', () => {
   test('a recalc afterwards finds the books straight and books nothing', async () => {
     const s = setup()
     const id = await heldRun(s)
-    await setRunPool(id, 1_500_000, 1_000_000, s.deps)
+    await setMrRunPool(id, 1_500_000, 1_000_000, s.deps)
     const ledgerBefore = s.f._stores.ledger.length
 
-    const res = await recalcRunState(id, s.deps)
+    const res = await recalcMrRunState(id, s.deps)
 
     expect(res.deltaCents).toBe(0)
     expect(s.f._stores.ledger.length).toBe(ledgerBefore)
@@ -47,12 +47,12 @@ describe('setRunPool', () => {
     const s = setup()
     const id = await heldRun(s)
 
-    const res = await setRunPool(id, 900_000, 1_000_000, s.deps)
+    const res = await setMrRunPool(id, 900_000, 1_000_000, s.deps)
 
     expect(res).toEqual({ deltaCents: -100_000 })
     expect(await cash(s, id)).toBe(750_000)
     expect(poolRows(s, id).map((r) => r.amountCents)).toEqual([-100_000])
-    expect((await recalcRunState(id, s.deps)).deltaCents).toBe(0)
+    expect((await recalcMrRunState(id, s.deps)).deltaCents).toBe(0)
   })
 
   test('the same pool again saves no state and books no ledger row, but still records the edit', async () => {
@@ -62,7 +62,7 @@ describe('setRunPool', () => {
     const saveWithPool = spyOn(s.repos.bucketRepo, 'saveStateWithPool')
     const ledgerBefore = s.f._stores.ledger.length
 
-    const res = await setRunPool(id, 1_000_000, 1_000_000, s.deps)
+    const res = await setMrRunPool(id, 1_000_000, 1_000_000, s.deps)
 
     expect(res).toEqual({ deltaCents: 0 })
     expect(save).not.toHaveBeenCalled()
@@ -79,7 +79,7 @@ describe('setRunPool', () => {
     const id = await heldRun(s)
     const saveWithPool = spyOn(s.repos.bucketRepo, 'saveStateWithPool')
 
-    await setRunPool(id, 1_500_000, 1_000_000, s.deps)
+    await setMrRunPool(id, 1_500_000, 1_000_000, s.deps)
 
     expect(saveWithPool).toHaveBeenCalledTimes(1)
     const [runId, state, pool] = saveWithPool.mock.calls[0]!
@@ -94,7 +94,7 @@ describe('setRunPool', () => {
     const ledgerBefore = s.f._stores.ledger.length
     s.repos.bucketRepo.saveStateWithPool = async () => { throw new Error('db down') }
 
-    await expect(setRunPool(id, 1_500_000, 1_000_000, s.deps)).rejects.toThrow('db down')
+    await expect(setMrRunPool(id, 1_500_000, 1_000_000, s.deps)).rejects.toThrow('db down')
 
     expect(poolOf(s, id)).toBe(1_000_000)
     expect(await cash(s, id)).toBe(850_000)
@@ -102,7 +102,7 @@ describe('setRunPool', () => {
     expect(s.f._stores.ledger.length).toBe(ledgerBefore)
 
     s.repos.bucketRepo.saveStateWithPool = working
-    expect(await setRunPool(id, 1_500_000, 1_000_000, s.deps)).toEqual({ deltaCents: 500_000 })
+    expect(await setMrRunPool(id, 1_500_000, 1_000_000, s.deps)).toEqual({ deltaCents: 500_000 })
     expect(poolOf(s, id)).toBe(1_500_000)
     expect(await cash(s, id)).toBe(1_350_000)
     expect(poolRows(s, id).map((r) => r.amountCents)).toEqual([500_000])
@@ -116,14 +116,14 @@ describe('setRunPool', () => {
     const ledgerBefore = s.f._stores.ledger.length
     s.repos.poolEditRepo = { async insert() { throw new Error('audit down') } }
 
-    await expect(setRunPool(id, 1_500_000, 1_000_000, s.deps)).rejects.toThrow('audit down')
+    await expect(setMrRunPool(id, 1_500_000, 1_000_000, s.deps)).rejects.toThrow('audit down')
 
     expect(poolOf(s, id)).toBe(1_000_000)
     expect(await cash(s, id)).toBe(850_000)
     expect(s.f._stores.ledger.length).toBe(ledgerBefore)
 
     s.repos.poolEditRepo = working
-    expect(await setRunPool(id, 1_500_000, 1_000_000, s.deps)).toEqual({ deltaCents: 500_000 })
+    expect(await setMrRunPool(id, 1_500_000, 1_000_000, s.deps)).toEqual({ deltaCents: 500_000 })
     expect(poolOf(s, id)).toBe(1_500_000)
     expect(await cash(s, id)).toBe(1_350_000)
     expect(poolRows(s, id).map((r) => r.amountCents)).toEqual([500_000])
@@ -133,7 +133,7 @@ describe('setRunPool', () => {
   test('a seeded run keeps the difference it already had', async () => {
     const s = setup()
     const id = await newRun(s)
-    await seedRun(id, { cashCents: 700_000, buckets: [{ shares: 10, buyPrice: '150.00', filledOn: '2026-11-10' }] }, s.deps)
+    await seedMrRun(id, { cashCents: 700_000, buckets: [{ shares: 10, buyPrice: '150.00', filledOn: '2026-11-10' }] }, s.deps)
     const drift = async () => {
       const run = s.f._stores.runs.get(id)!
       const fills = await s.repos.fillRepo.listForRun(id)
@@ -142,11 +142,11 @@ describe('setRunPool', () => {
     expect(await cash(s, id)).toBe(700_000)
     expect(await drift()).toBe(150_000)
 
-    await setRunPool(id, 1_500_000, 1_000_000, s.deps)
+    await setMrRunPool(id, 1_500_000, 1_000_000, s.deps)
 
     expect(await cash(s, id)).toBe(1_200_000)
     expect(await drift()).toBe(150_000)
-    expect((await recalcRunState(id, s.deps)).deltaCents).toBe(150_000)
+    expect((await recalcMrRunState(id, s.deps)).deltaCents).toBe(150_000)
   })
 
   test('an unknown run answers null and writes nothing', async () => {
@@ -154,7 +154,7 @@ describe('setRunPool', () => {
     await heldRun(s)
     const ledgerBefore = s.f._stores.ledger.length
 
-    expect(await setRunPool(999, 1_500_000, 1_000_000, s.deps)).toBeNull()
+    expect(await setMrRunPool(999, 1_500_000, 1_000_000, s.deps)).toBeNull()
 
     expect(s.edits).toEqual([])
     expect(s.f._stores.ledger.length).toBe(ledgerBefore)
@@ -162,7 +162,7 @@ describe('setRunPool', () => {
   test('order sizing uses the pool and does not depend on the stored cash', async () => {
     const s = setup()
     const id = await heldRun(s)
-    await setRunPool(id, 1_500_000, 1_000_000, s.deps)
+    await setMrRunPool(id, 1_500_000, 1_000_000, s.deps)
     const row = s.f._stores.runs.get(id)!
     const run: Run = { id, name: row.name, ticker: row.ticker, strategyKey: 'mean-reversion', costPpm: row.costPpm, buyGapPpm: 0, sellGapPpm: 0, cutLossPpm: 0, poolCents: row.poolCents, status: 'active' }
     const moved = await s.repos.bucketRepo.loadState(id)

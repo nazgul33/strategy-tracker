@@ -1,8 +1,8 @@
 import { describe, test, expect } from 'bun:test'
 import { emptyState } from '@st/core'
 import { parseUsd } from '@st/core/money'
-import { confirmPendingFill } from '../src/domain/booking'
-import { editPendingFill } from '../src/domain/pending-edit'
+import { confirmMrPendingFill } from '../src/domain/mr/booking'
+import { editMrPendingFill } from '../src/domain/mr/pending-edit'
 import { isEditedRead } from '../src/domain/vision-records'
 import { fakeRepos, silentNotifier } from './booking-fakes'
 import { makeVisionRecordsFake } from './vision-records-fakes'
@@ -26,16 +26,16 @@ const edit = { side: 'sell', shares: 4, price: '12.3456', fee: '0.25', filledOn:
 describe('editPendingFill', () => {
   test('stores side, shares, price, fee and date on a waiting row', async () => {
     const { deps, pid, row } = await setup()
-    await editPendingFill(pid, edit, deps)
+    await editMrPendingFill(pid, edit, deps)
     expect(row()).toMatchObject({ status: 'pending', side: 'sell', shares: 4, price: parseUsd('12.3456'), fee: 25, filledOn: '2026-11-11' })
   })
 
   test('an absent, null or empty fee is stored null', async () => {
     const { deps, pid, row } = await setup()
     for (const fee of [undefined, null, '']) {
-      await editPendingFill(pid, { ...edit, fee: '1.00' }, deps)
+      await editMrPendingFill(pid, { ...edit, fee: '1.00' }, deps)
       expect(row().fee).toBe(100)
-      await editPendingFill(pid, { ...edit, fee }, deps)
+      await editMrPendingFill(pid, { ...edit, fee }, deps)
       expect(row().fee).toBeNull()
     }
   })
@@ -46,40 +46,40 @@ describe('editPendingFill', () => {
     const before = { ...read() }
     const against = () => isEditedRead(read(), { side: row().side, shares: row().shares, price: row().price, filledOn: row().filledOn, fee: row().fee, orderPrice: read().orderPrice }, row().fee !== read().fee)
     expect(against()).toBe(false)
-    await editPendingFill(pid, { side: 'buy', shares: 10, price: '10.00', fee: '0.07', filledOn: '2026-11-10' }, deps)
+    await editMrPendingFill(pid, { side: 'buy', shares: 10, price: '10.00', fee: '0.07', filledOn: '2026-11-10' }, deps)
     expect(against()).toBe(false)
-    await editPendingFill(pid, { ...edit, side: 'buy', fee: '0.07' }, deps)
+    await editMrPendingFill(pid, { ...edit, side: 'buy', fee: '0.07' }, deps)
     expect(against()).toBe(true)
     expect(read()).toEqual(before)
     // a confirm with no overrides records fee_overridden from the stored fee against the read
-    await editPendingFill(pid, { side: 'buy', shares: 10, price: '10.00', fee: '0.50', filledOn: '2026-11-10' }, deps)
-    await confirmPendingFill(pid, null, deps)
+    await editMrPendingFill(pid, { side: 'buy', shares: 10, price: '10.00', fee: '0.50', filledOn: '2026-11-10' }, deps)
+    await confirmMrPendingFill(pid, null, deps)
     expect(records.decisions).toMatchObject([{ readId: before.id, outcome: 'confirmed', feeOverridden: true, final: { fee: 50, shares: 10 } }])
   })
 
   test('a confirm of an unedited row is not fee_overridden', async () => {
     const { deps, records, pid } = await setup()
-    await confirmPendingFill(pid, null, deps)
+    await confirmMrPendingFill(pid, null, deps)
     expect(records.decisions).toMatchObject([{ outcome: 'confirmed', feeOverridden: false }])
   })
 
   test('a confirm after an edit books the stored values', async () => {
     const { f, deps, runId, pid } = await setup()
-    await editPendingFill(pid, { side: 'buy', shares: 6, price: '9.5000', fee: '', filledOn: '2026-11-11' }, deps)
-    await confirmPendingFill(pid, null, deps)
+    await editMrPendingFill(pid, { side: 'buy', shares: 6, price: '9.5000', fee: '', filledOn: '2026-11-11' }, deps)
+    await confirmMrPendingFill(pid, null, deps)
     expect(f._stores.fills).toHaveLength(1)
     expect(f._stores.fills[0]).toMatchObject({ runId, side: 'buy', shares: 6, price: parseUsd('9.50'), filledOn: '2026-11-11', fee: 1 })
   })
 
   test('a row no longer waiting is not-pending; a closed run is run-closed; an unknown row is not-found', async () => {
     const { f, deps, runId, pid, row } = await setup()
-    await expect(editPendingFill(pid + 99, edit, deps)).rejects.toMatchObject({ kind: 'not-found' })
+    await expect(editMrPendingFill(pid + 99, edit, deps)).rejects.toMatchObject({ kind: 'not-found' })
     await f.repos.runRepo.updateStatus(runId, 'closed')
-    await expect(editPendingFill(pid, edit, deps)).rejects.toMatchObject({ kind: 'run-closed' })
+    await expect(editMrPendingFill(pid, edit, deps)).rejects.toMatchObject({ kind: 'run-closed' })
     expect(row()).toMatchObject({ side: 'buy', shares: 10 })
     await f.repos.runRepo.updateStatus(runId, 'active')
     await f.repos.pendingRepo.decide(pid, 'rejected')
-    await expect(editPendingFill(pid, edit, deps)).rejects.toMatchObject({ kind: 'not-pending' })
+    await expect(editMrPendingFill(pid, edit, deps)).rejects.toMatchObject({ kind: 'not-pending' })
     expect(row()).toMatchObject({ status: 'rejected', side: 'buy', shares: 10 })
   })
 
@@ -93,7 +93,7 @@ describe('editPendingFill', () => {
       ['invalid-date', { filledOn: '2026-13-01' }], ['invalid-date', { filledOn: undefined }], ['invalid-date', { filledOn: '1969-12-31' }],
     ]
     for (const [kind, over] of bad) {
-      await expect(editPendingFill(pid, { ...edit, ...over }, deps)).rejects.toMatchObject({ kind })
+      await expect(editMrPendingFill(pid, { ...edit, ...over }, deps)).rejects.toMatchObject({ kind })
     }
     expect(row()).toMatchObject({ side: 'buy', shares: 10, price: parseUsd('10.00'), fee: 7, filledOn: '2026-11-10' })
   })

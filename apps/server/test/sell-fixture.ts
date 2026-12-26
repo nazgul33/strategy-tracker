@@ -1,8 +1,8 @@
 // The one place for sell-test setup: sellSetup seeds bucket state directly (booking and matching tests); heldRun seeds it through real buy fills (tests that edit or delete fills, so the history must rebuild).
 import { emptyState, applyBuyFill, type ISODate } from '@st/core'
 import { parseUsd } from '@st/core/money'
-import { manualFill, runBooking, type FillBookingDeps } from '../src/domain/booking'
-import type { OrderEvidence } from '../src/domain/order-type'
+import { manualMrFill, runMrBooking, type FillBookingDeps } from '../src/domain/mr/booking'
+import type { OrderEvidence } from '../src/domain/mr/order-type'
 import type { OrderStatus } from '../src/domain/repo-types'
 import { FAKE_CALL, fakeRepos, recordingNotifier } from './booking-fakes'
 
@@ -41,7 +41,7 @@ export async function heldRun(buys: Array<{ shares: number; price: string; fille
     strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'held', poolCents: 1_000_000, costPpm: 0,
     initialRunState: { buckets: emptyState(10).buckets, cashCents: 1_000_000, closed: [], ages: {} },
   })
-  for (const b of buys) await manualFill(runId, { side: 'buy', shares: b.shares, price: b.price, filledOn: b.filledOn }, deps)
+  for (const b of buys) await manualMrFill(runId, { side: 'buy', shares: b.shares, price: b.price, filledOn: b.filledOn }, deps)
   await f.repos.orderRepo.insertMany(ords.map((o) => ({
     runId, tradeDate: o.tradeDate ?? D, kind: o.kind, bucketIdx: o.idx,
     limitPrice: o.kind === 'market_sell' ? 0n : parseUsd(o.price!),
@@ -51,10 +51,10 @@ export async function heldRun(buys: Array<{ shares: number; price: string; fille
 }
 
 export const sellAt = (runId: number, shares: number, price: string, deps: FillBookingDeps, filledOn: ISODate = D) =>
-  manualFill(runId, { side: 'sell', shares, price, filledOn }, deps)
+  manualMrFill(runId, { side: 'sell', shares, price, filledOn }, deps)
 // A sell booked with the order evidence a screenshot would have given it.
 export const sellTyped = (runId: number, shares: number, price: string, deps: FillBookingDeps, order: OrderEvidence, filledOn: ISODate = D) =>
-  runBooking({ ...bookInput(runId, shares, price), filledOn, order }, deps)
+  runMrBooking({ ...bookInput(runId, shares, price), filledOn, order }, deps)
 export const orderOf = (f: Fakes, idx: number, kind: string, tradeDate: ISODate = D) =>
   f._stores.orders.find((o) => o.bucketIdx === idx && o.kind === kind && o.tradeDate === tradeDate)!
 export const fillsOf = (f: Fakes): Array<[shares: number, bucketIdx: number]> =>

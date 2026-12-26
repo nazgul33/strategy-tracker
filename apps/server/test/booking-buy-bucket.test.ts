@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { emptyState, applyBuyFill, type ISODate, type RunState } from '@st/core'
 import { parseUsd } from '@st/core/money'
-import { manualFill, type FillBookingDeps } from '../src/domain/booking'
+import { manualMrFill, type FillBookingDeps } from '../src/domain/mr/booking'
 import { createApp } from '../src/http/app'
 import { fakeRepos, silentNotifier } from './booking-fakes'
 import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
@@ -18,7 +18,7 @@ async function setup(held: Array<[number, number, ISODate]> = [], tweak?: (s: Ru
   tweak?.(s)
   const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'buy-bucket', poolCents: 10_000_000, costPpm: 0, initialRunState: { buckets: s.buckets, cashCents: s.cashCents, closed: s.closed, ages: s.ages } })
   const buy = (bucketIdx: number | null | undefined, shares = 5, filledOn: ISODate = T) =>
-    manualFill(runId, { side: 'buy', shares, price: '50.00', filledOn, ...(bucketIdx === undefined ? {} : { bucketIdx }) }, deps)
+    manualMrFill(runId, { side: 'buy', shares, price: '50.00', filledOn, ...(bucketIdx === undefined ? {} : { bucketIdx }) }, deps)
   const state = () => f.repos.bucketRepo.loadState(runId)
   return { f, deps, runId, buy, state }
 }

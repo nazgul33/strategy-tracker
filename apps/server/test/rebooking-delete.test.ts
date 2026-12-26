@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { DomainError, parseUsd } from '@st/core'
-import { manualFill, type FillRow } from '../src/domain/booking'
-import { deleteFill, rebuildState } from '../src/domain/recompute'
+import { manualMrFill, type FillRow } from '../src/domain/mr/booking'
+import { deleteMrFill, rebuildState } from '../src/domain/mr/recompute'
 import { fakeRepos } from './booking-fakes'
 import {
   TODAY, adjustRows, ageOf, asJson, buyEffect, createRun, deps, expectKind, getState, scrambleListForRun, sellEffect,
@@ -11,10 +11,10 @@ describe('deleteFill', () => {
   test('removes the newest fill and rebuilds state from the rest', async () => {
     const f = fakeRepos()
     const runId = await createRun(f, 100_000, 2)
-    await manualFill(runId, { side: 'buy', shares: 10, price: '10.00', fee: '5.00', filledOn: '2026-01-08' }, deps(f))
-    await manualFill(runId, { side: 'buy', shares: 5, price: '15.00', fee: '2.50', filledOn: '2026-01-09' }, deps(f))
+    await manualMrFill(runId, { side: 'buy', shares: 10, price: '10.00', fee: '5.00', filledOn: '2026-01-08' }, deps(f))
+    await manualMrFill(runId, { side: 'buy', shares: 5, price: '15.00', fee: '2.50', filledOn: '2026-01-09' }, deps(f))
 
-    const res = await deleteFill(runId, 2, deps(f))
+    const res = await deleteMrFill(runId, 2, deps(f))
 
     expect(res.fill.id).toBe(2)
     expect(f._stores.fills).toHaveLength(1)
@@ -33,10 +33,10 @@ describe('deleteFill', () => {
   test('deletes a bucket-last fill that is not the globally newest fill', async () => {
     const f = fakeRepos()
     const runId = await createRun(f, 100_000, 2)
-    await manualFill(runId, { side: 'buy', shares: 10, price: '10.00', fee: '5.00', filledOn: '2026-01-08' }, deps(f)) // id 1, bucket 0
-    await manualFill(runId, { side: 'buy', shares: 5, price: '15.00', fee: '2.50', filledOn: '2026-01-09' }, deps(f)) // id 2, bucket 1
+    await manualMrFill(runId, { side: 'buy', shares: 10, price: '10.00', fee: '5.00', filledOn: '2026-01-08' }, deps(f)) // id 1, bucket 0
+    await manualMrFill(runId, { side: 'buy', shares: 5, price: '15.00', fee: '2.50', filledOn: '2026-01-09' }, deps(f)) // id 2, bucket 1
 
-    const res = await deleteFill(runId, 1, deps(f))
+    const res = await deleteMrFill(runId, 1, deps(f))
 
     expect(res.fill.id).toBe(1)
     expect(f._stores.fills.map((x) => x.id)).toEqual([2])
@@ -55,11 +55,11 @@ describe('deleteFill', () => {
     const f = fakeRepos()
     scrambleListForRun(f)
     const runId = await createRun(f, 100_000, 3)
-    await manualFill(runId, { side: 'buy', shares: 10, price: '10.00', fee: '5.00', filledOn: '2026-01-08' }, deps(f)) // id 1
-    await manualFill(runId, { side: 'buy', shares: 5, price: '15.00', fee: '2.50', filledOn: '2026-01-09' }, deps(f)) // id 2
-    await manualFill(runId, { side: 'buy', shares: 2, price: '20.00', fee: '1.00', filledOn: '2026-01-09' }, deps(f)) // id 3, the true newest
+    await manualMrFill(runId, { side: 'buy', shares: 10, price: '10.00', fee: '5.00', filledOn: '2026-01-08' }, deps(f)) // id 1
+    await manualMrFill(runId, { side: 'buy', shares: 5, price: '15.00', fee: '2.50', filledOn: '2026-01-09' }, deps(f)) // id 2
+    await manualMrFill(runId, { side: 'buy', shares: 2, price: '20.00', fee: '1.00', filledOn: '2026-01-09' }, deps(f)) // id 3, the true newest
 
-    const res = await deleteFill(runId, 3, deps(f))
+    const res = await deleteMrFill(runId, 3, deps(f))
 
     expect(res.fill.id).toBe(3)
     expect(f._stores.fills.map((x) => x.id)).toEqual([1, 2])
@@ -74,9 +74,9 @@ describe('deleteFill', () => {
   test('deleting the only fill returns the run to the starting pool', async () => {
     const f = fakeRepos()
     const runId = await createRun(f, 100_000, 2)
-    await manualFill(runId, { side: 'buy', shares: 10, price: '10.00', fee: '5.00', filledOn: '2026-01-08' }, deps(f))
+    await manualMrFill(runId, { side: 'buy', shares: 10, price: '10.00', fee: '5.00', filledOn: '2026-01-08' }, deps(f))
 
-    const res = await deleteFill(runId, 1, deps(f))
+    const res = await deleteMrFill(runId, 1, deps(f))
 
     expect(res.fill.id).toBe(1)
     expect(res.deltaCents).toBe(10_500)
@@ -92,7 +92,7 @@ describe('deleteFill', () => {
     const f = fakeRepos()
     const runId = await createRun(f, 100_000, 2)
 
-    const err = await expectKind(() => deleteFill(runId, 1, deps(f)))
+    const err = await expectKind(() => deleteMrFill(runId, 1, deps(f)))
 
     expect(err.kind).toBe('no-fill')
     expect((await getState(f, runId)).cashCents).toBe(100_000)
@@ -102,12 +102,12 @@ describe('deleteFill', () => {
   test('an older fill of the same bucket is rejected as not-last, state untouched', async () => {
     const f = fakeRepos()
     const runId = await createRun(f, 100_000, 2)
-    await manualFill(runId, { side: 'buy', shares: 8, price: '16.00', filledOn: '2026-01-08' }, deps(f)) // id 1, bucket 0
+    await manualMrFill(runId, { side: 'buy', shares: 8, price: '16.00', filledOn: '2026-01-08' }, deps(f)) // id 1, bucket 0
     await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-01-09', kind: 'sell_loc', bucketIdx: 0, limitPrice: parseUsd('17.00'), shares: 8, status: 'open' }])
-    await manualFill(runId, { side: 'sell', shares: 8, price: '17.00', filledOn: '2026-01-09' }, deps(f)) // id 2, same bucket 0
+    await manualMrFill(runId, { side: 'sell', shares: 8, price: '17.00', filledOn: '2026-01-09' }, deps(f)) // id 2, same bucket 0
     const stateBefore = asJson(await getState(f, runId))
 
-    const err = await expectKind(() => deleteFill(runId, 1, deps(f)))
+    const err = await expectKind(() => deleteMrFill(runId, 1, deps(f)))
 
     expect(err.kind).toBe('not-last')
     expect(asJson(await getState(f, runId))).toBe(stateBefore)
@@ -118,10 +118,10 @@ describe('deleteFill', () => {
   test('an unknown fillId fails with no-fill before anything is written', async () => {
     const f = fakeRepos()
     const runId = await createRun(f, 100_000, 2)
-    await manualFill(runId, { side: 'buy', shares: 10, price: '10.00', fee: '5.00', filledOn: '2026-01-08' }, deps(f))
+    await manualMrFill(runId, { side: 'buy', shares: 10, price: '10.00', fee: '5.00', filledOn: '2026-01-08' }, deps(f))
     const stateBefore = asJson(await getState(f, runId))
 
-    const err = await expectKind(() => deleteFill(runId, 99, deps(f)))
+    const err = await expectKind(() => deleteMrFill(runId, 99, deps(f)))
 
     expect(err.kind).toBe('no-fill')
     expect(asJson(await getState(f, runId))).toBe(stateBefore)
@@ -132,12 +132,12 @@ describe('deleteFill', () => {
   test('deleting a full-close sell reopens the bucket and leaves its order filled', async () => {
     const f = fakeRepos()
     const runId = await createRun(f, 100_000, 2)
-    await manualFill(runId, { side: 'buy', shares: 8, price: '16.00', filledOn: '2026-01-08' }, deps(f))
+    await manualMrFill(runId, { side: 'buy', shares: 8, price: '16.00', filledOn: '2026-01-08' }, deps(f))
     await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-01-09', kind: 'sell_loc', bucketIdx: 0, limitPrice: parseUsd('17.00'), shares: 8, status: 'open' }])
-    await manualFill(runId, { side: 'sell', shares: 8, price: '17.00', filledOn: '2026-01-09' }, deps(f))
+    await manualMrFill(runId, { side: 'sell', shares: 8, price: '17.00', filledOn: '2026-01-09' }, deps(f))
     expect((await getState(f, runId)).closed).toHaveLength(1)
 
-    const res = await deleteFill(runId, 2, deps(f))
+    const res = await deleteMrFill(runId, 2, deps(f))
 
     expect(res.fill.id).toBe(2)
     const st = await getState(f, runId)

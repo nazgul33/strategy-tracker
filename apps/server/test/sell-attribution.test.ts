@@ -1,6 +1,6 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { parseUsd } from '@st/core/money'
-import { confirmPendingFill } from '../src/domain/booking'
+import { confirmMrPendingFill } from '../src/domain/mr/booking'
 import { withRunLock } from '../src/domain/run-lock'
 import { ev } from './sell-attribute-fixture'
 import { D, book43, held43, orderOf, lastFill, sellSetup, sellTyped, type Held, type Ord } from './sell-fixture'
@@ -101,7 +101,7 @@ describe('delivery of the attribution notice', () => {
     const { f, deps, rec, runId } = await sellSetup(twoStops, twoStopsBook)
     const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: D, status: 'pending' })
     await seedRead(f._stores.records.captureReadRepo, 'mr', pid, { side: 'sell', orderType: STOP_TYPE })
-    await confirmPendingFill(pid, null, deps)
+    await confirmMrPendingFill(pid, null, deps)
     expect(lastFill(f).bucketIdx).toBe(0)
     expect(rec.attributions).toHaveLength(1)
     expect(rec.attributions[0]!.runId).toBe(runId)
@@ -119,7 +119,7 @@ describe('delivery of the attribution notice', () => {
     }))
     const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: D, status: 'pending' })
     await seedRead(f._stores.records.captureReadRepo, 'mr', pid, { side: 'sell', orderType: STOP_TYPE })
-    await confirmPendingFill(pid, null, deps)
+    await confirmMrPendingFill(pid, null, deps)
     expect(seen).toBe('free')
   })
 })

@@ -2,9 +2,9 @@ import { describe, test, expect, spyOn } from 'bun:test'
 import type { ISODate } from '@st/core'
 import { parseUsd } from '@st/core/money'
 import {
-  confirmPendingFill, manualFill, runBooking,
+  confirmMrPendingFill, manualMrFill, runMrBooking,
   type FillBookingDeps, type OrderRow,
-} from '../src/domain/booking'
+} from '../src/domain/mr/booking'
 import { withRunLock } from '../src/domain/run-lock'
 import { silentNotifier } from './booking-fakes'
 import { D, sellSetup, orderOf, bookInput, pair, held1 } from './sell-fixture'
@@ -20,7 +20,7 @@ describe('sell matching with target and stop legs', () => {
     test('a bucket-emptying stop fill notifies once, naming the pulled leg', async () => {
       const { f, deps, runId } = await sellSetup(held1, pair)
       const notified: Notified[] = []
-      await manualFill(runId, { side: 'sell', shares: 10, price: '96.50', filledOn: D }, withNotifier(deps, notified))
+      await manualMrFill(runId, { side: 'sell', shares: 10, price: '96.50', filledOn: D }, withNotifier(deps, notified))
       expect(notified).toHaveLength(1)
       expect(notified[0]!.runId).toBe(runId)
       expect(notified[0]!.order).toMatchObject({ id: orderOf(f, 1, 'sell_loc').id, kind: 'sell_loc', bucketIdx: 1, limitPrice: parseUsd('103.00') })
@@ -29,7 +29,7 @@ describe('sell matching with target and stop legs', () => {
     test('every cancelled leg gets its own notification, lowest id first', async () => {
       const { f, deps, runId } = await sellSetup(held1, [...pair, { idx: 1, kind: 'market_sell', price: '0' }])
       const notified: Notified[] = []
-      await runBooking(bookInput(runId, 10, '103.00'), withNotifier(deps, notified))
+      await runMrBooking(bookInput(runId, 10, '103.00'), withNotifier(deps, notified))
       expect(notified.map((n) => n.order.kind)).toEqual(['stop_sell', 'market_sell'])
       expect(notified.map((n) => n.order.id)).toEqual([orderOf(f, 1, 'stop_sell').id, orderOf(f, 1, 'market_sell').id])
     })
@@ -52,7 +52,7 @@ describe('sell matching with target and stop legs', () => {
       const notified: Notified[] = []
       const legs = (idx: number, tradeDate: string) => f._stores.orders.filter((o: any) => o.bucketIdx === idx && o.tradeDate === tradeDate)
       const matched = legs(1, yesterday).find((o) => o.kind === 'stop_sell')!
-      const { cancelledIds: cancelled } = await runBooking(
+      const { cancelledIds: cancelled } = await runMrBooking(
         { ...bookInput(runId, 10, '96.50'), filledOn: yesterday },
         withNotifier(deps, notified),
       )
@@ -69,7 +69,7 @@ describe('sell matching with target and stop legs', () => {
     test('a partial fill notifies nobody', async () => {
       const { deps, runId } = await sellSetup(held1, pair)
       const notified: Notified[] = []
-      await manualFill(runId, { side: 'sell', shares: 4, price: '96.50', filledOn: D }, withNotifier(deps, notified))
+      await manualMrFill(runId, { side: 'sell', shares: 4, price: '96.50', filledOn: D }, withNotifier(deps, notified))
       expect(notified).toHaveLength(0)
     })
 
@@ -77,8 +77,8 @@ describe('sell matching with target and stop legs', () => {
       const { deps, runId } = await sellSetup(held1, [{ idx: 1, kind: 'market_sell', price: '0' }])
       const notified: Notified[] = []
       const d = withNotifier(deps, notified)
-      await manualFill(runId, { side: 'buy', shares: 5, price: '50.00', filledOn: D }, d)
-      await manualFill(runId, { side: 'sell', shares: 10, price: '99.00', filledOn: D }, d)
+      await manualMrFill(runId, { side: 'buy', shares: 5, price: '50.00', filledOn: D }, d)
+      await manualMrFill(runId, { side: 'sell', shares: 10, price: '99.00', filledOn: D }, d)
       expect(notified).toHaveLength(0)
     })
 
@@ -86,7 +86,7 @@ describe('sell matching with target and stop legs', () => {
       const { f, deps, runId } = await sellSetup(held1, pair)
       const notified: Notified[] = []
       const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: D, status: 'pending' })
-      await confirmPendingFill(pid, null, withNotifier(deps, notified))
+      await confirmMrPendingFill(pid, null, withNotifier(deps, notified))
       expect(notified).toHaveLength(1)
       expect(notified[0]!.order).toMatchObject({ kind: 'sell_loc', bucketIdx: 1 })
       expect(notified[0]!.runId).toBe(runId)
@@ -105,7 +105,7 @@ describe('sell matching with target and stop legs', () => {
           },
         },
       }
-      await manualFill(runId, { side: 'sell', shares: 10, price: '96.50', filledOn: D }, d)
+      await manualMrFill(runId, { side: 'sell', shares: 10, price: '96.50', filledOn: D }, d)
       expect(seen).toBe('free')
     })
 
@@ -114,7 +114,7 @@ describe('sell matching with target and stop legs', () => {
       const errors = spyOn(console, 'error').mockImplementation(() => {})
       try {
         const d: FillBookingDeps = { ...deps, notify: { ...silentNotifier, siblingCancelled: async () => { throw new Error('telegram-down') } } }
-        const { cancelledIds: cancelled } = await runBooking(bookInput(runId, 10, '96.50'), d)
+        const { cancelledIds: cancelled } = await runMrBooking(bookInput(runId, 10, '96.50'), d)
         expect(f._stores.fills).toHaveLength(1)
         expect(f._stores.fills[0]).toMatchObject({ runId, bucketIdx: 1, side: 'sell', shares: 10 })
         expect(f._stores.ledger).toHaveLength(1)
@@ -132,7 +132,7 @@ describe('sell matching with target and stop legs', () => {
       const errors = spyOn(console, 'error').mockImplementation(() => {})
       try {
         const d: FillBookingDeps = { ...deps, notify: { ...silentNotifier, siblingCancelled: () => { throw new Error('boom') } } }
-        await expect(manualFill(runId, { side: 'sell', shares: 10, price: '96.50', filledOn: D }, d)).resolves.toBeUndefined()
+        await expect(manualMrFill(runId, { side: 'sell', shares: 10, price: '96.50', filledOn: D }, d)).resolves.toBeUndefined()
         expect(f._stores.fills).toHaveLength(1)
       } finally { errors.mockRestore() }
     })
@@ -146,7 +146,7 @@ describe('sell matching with target and stop legs', () => {
           ...deps,
           notify: { ...silentNotifier, siblingCancelled: async (_rid, o) => { attempts.push(o.id); if (attempts.length === 1) throw new Error('flaky') } },
         }
-        await runBooking(bookInput(runId, 10, '103.00'), d)
+        await runMrBooking(bookInput(runId, 10, '103.00'), d)
         expect(attempts).toEqual([orderOf(f, 1, 'stop_sell').id, orderOf(f, 1, 'market_sell').id])
         expect(errors).toHaveBeenCalledTimes(1)
       } finally { errors.mockRestore() }
@@ -156,7 +156,7 @@ describe('sell matching with target and stop legs', () => {
       const { f, deps, runId } = await sellSetup(held1, pair)
       const notified: Notified[] = []
       f.repos.fillRepo.insert = async () => { throw new Error('db-exploded') }
-      await expect(manualFill(runId, { side: 'sell', shares: 10, price: '96.50', filledOn: D }, withNotifier(deps, notified))).rejects.toThrow('db-exploded')
+      await expect(manualMrFill(runId, { side: 'sell', shares: 10, price: '96.50', filledOn: D }, withNotifier(deps, notified))).rejects.toThrow('db-exploded')
       expect(notified).toHaveLength(0)
     })
   })

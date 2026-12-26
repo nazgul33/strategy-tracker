@@ -2,7 +2,7 @@ import { DomainError, type ISODate } from '@st/core'
 import { loadSplitHold, type HeldSplit, type SplitHoldRepos, type SplitHoldRun } from './run-split-hold'
 import type { RunRepo } from './repo-types'
 import type { RunSplitAnswerRow } from './run-split-types'
-import { requireRun } from './require-run'
+import { requireMrRun } from './mr/require-run'
 
 /**
  * The split gate of a write that touches fills dated `dates`, from what the hold rule and the answers say. Throws
@@ -28,7 +28,7 @@ export function splitGateCheck(
 export async function mrSplitGate(
   repos: SplitHoldRepos & { runRepo: Pick<RunRepo, 'get'> }, runId: number, dates: readonly ISODate[], today: ISODate, opts: { held?: boolean } = {},
 ): Promise<void> {
-  const run = await requireRun(repos, runId)
+  const run = await requireMrRun(repos, runId)
   const { hold, answers } = await loadSplitHold(repos, run, today)
   splitGateCheck(hold, answers, dates, opts)
 }

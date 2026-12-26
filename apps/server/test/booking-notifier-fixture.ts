@@ -1,7 +1,7 @@
 import { parseUsd } from '@st/core/money'
-import { makeBookingNotifier } from '../src/wire/booking-notifier'
+import { makeBookingNotifier } from '../src/wire/mr-booking-notifier'
 import type { Lang } from '@st/telegram/i18n'
-import type { OrderRow, SellAttribution } from '../src/domain/sell-match'
+import type { OrderRow, SellAttribution } from '../src/domain/mr/sell-match'
 
 export const WHY_PRICE = 'More than one order of this type could have filled; the one whose price is nearest the fill price was chosen.'
 

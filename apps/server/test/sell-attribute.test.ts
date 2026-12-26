@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import type { RunState } from '@st/core'
-import { classifyOrderType, NO_EVIDENCE, type OrderEvidence } from '../src/domain/order-type'
-import { attributeSell, sellNeedsChoice } from '../src/domain/sell-attribute'
-import type { OrderRow } from '../src/domain/sell-match'
+import { classifyOrderType, NO_EVIDENCE, type OrderEvidence } from '../src/domain/mr/order-type'
+import { attributeSell, sellNeedsChoice } from '../src/domain/mr/sell-attribute'
+import type { OrderRow } from '../src/domain/mr/sell-match'
 import { alts, ev, ord, resetOrderIds, sell, stateOf, throwsKind } from './sell-attribute-fixture'
 
 beforeEach(resetOrderIds)

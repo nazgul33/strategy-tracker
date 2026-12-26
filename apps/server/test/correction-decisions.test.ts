@@ -2,8 +2,8 @@ import { describe, test, expect } from 'bun:test'
 import { parseUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
 import { emptyState } from '@st/core'
-import { ingestCapture, manualFill, type CaptureConflict, type FillBookingDeps } from '../src/domain/booking'
-import { applyCorrection, dismissCorrection } from '../src/domain/corrections'
+import { ingestMrCapture, manualMrFill, type CaptureConflict, type FillBookingDeps } from '../src/domain/mr/booking'
+import { applyMrCorrection, dismissMrCorrection } from '../src/domain/mr/corrections'
 import { fakeRepos, silentNotifier } from './booking-fakes'
 import { makeVisionRecordsFake } from './vision-records-fakes'
 
@@ -22,10 +22,10 @@ async function setup(name: string) {
     strategyKey: 'mean-reversion', ticker: 'SOXL', name, poolCents: 1_000_000, costPpm: 0,
     initialRunState: { buckets: emptyState(10).buckets, cashCents: 1_000_000, closed: [], ages: {} },
   })
-  await manualFill(runId, { side: 'buy', shares: 44, price: '60.00', fee: '0.00', filledOn: '2026-11-10' }, deps)
-  await manualFill(runId, { side: 'sell', shares: 44, price: '66.03', fee: '2.03', filledOn: '2026-11-11' }, deps)
+  await manualMrFill(runId, { side: 'buy', shares: 44, price: '60.00', fee: '0.00', filledOn: '2026-11-10' }, deps)
+  await manualMrFill(runId, { side: 'sell', shares: 44, price: '66.03', fee: '2.03', filledOn: '2026-11-11' }, deps)
   const take = (b64: string, fills: RawFill[], id: number) =>
-    ingestCapture(runId, { base64: b64, mime: 'image/png' }, { ok: true, fills }, { ...deps, call: { id, positionOf: (x) => fills.indexOf(x) } }) as Promise<{ conflicts: BookedConflict[] }>
+    ingestMrCapture(runId, { base64: b64, mime: 'image/png' }, { ok: true, fills }, { ...deps, call: { id, positionOf: (x) => fills.indexOf(x) } }) as Promise<{ conflicts: BookedConflict[] }>
   return { f, records, deps, runId, take }
 }
 
@@ -35,7 +35,7 @@ describe('an MR correction applied or dismissed writes a decision per conflict r
     const out = await take('CD-1', [sell44('64.07', '2.03')], 1)
     const id = idOf(out.conflicts[0]!)
     expect(records.reads).toMatchObject([{ disposition: 'conflict', correctionId: id, price: parseUsd('64.07') }])
-    await applyCorrection(id, deps)
+    await applyMrCorrection(id, deps)
     expect(records.decisions).toHaveLength(1)
     expect(records.decisions[0]).toMatchObject({
       readId: records.reads[0]!.id, captureId: f._stores.captures[0]!.id, runId, outcome: 'confirmed', feeOverridden: false,
@@ -47,7 +47,7 @@ describe('an MR correction applied or dismissed writes a decision per conflict r
   test('a dismissed correction is rejected, with no final values', async () => {
     const { f, records, deps, runId, take } = await setup('cd2')
     const out = await take('CD-2', [sell44('64.07')], 1)
-    await dismissCorrection(idOf(out.conflicts[0]!), deps)
+    await dismissMrCorrection(idOf(out.conflicts[0]!), deps)
     expect(records.decisions).toMatchObject([{ readId: records.reads[0]!.id, runId, outcome: 'rejected', final: null, feeOverridden: false }])
     expect(f._stores.corrections[0]!.status).toBe('dismissed')
   })
@@ -59,7 +59,7 @@ describe('an MR correction applied or dismissed writes a decision per conflict r
     const id = idOf(a.conflicts[0]!)
     expect(idOf(b.conflicts[0]!)).toBe(id)
     expect(records.reads.map((r) => r.correctionId)).toEqual([id, id])
-    await applyCorrection(id, deps)
+    await applyMrCorrection(id, deps)
     expect(records.decisions.map((d) => [d.readId, d.outcome])).toEqual(records.reads.map((r) => [r.id, 'confirmed']))
   })
 
@@ -69,9 +69,9 @@ describe('an MR correction applied or dismissed writes a decision per conflict r
     const mk = () => f.repos.correctionRepo.insert({
       runId, fillId: fill.id, captureId: null, side: 'sell', ticker: 'SOXL', bookedShares: 44, bookedFilledOn: '2026-11-11', bookedPrice: parseUsd('66.03'), bookedFee: 203, proposedPrice: parseUsd('64.07'), proposedFee: null,
     })
-    await dismissCorrection(await mk(), deps)
+    await dismissMrCorrection(await mk(), deps)
     expect(records.decisions).toEqual([])
-    await applyCorrection(await mk(), deps)
+    await applyMrCorrection(await mk(), deps)
     expect(records.decisions).toEqual([])
   })
 
@@ -79,7 +79,7 @@ describe('an MR correction applied or dismissed writes a decision per conflict r
     const { f, records, deps, take } = await setup('cd5')
     const out = await take('CD-5', [sell44('64.07')], 1)
     records.visionDecisionRepo.insert = async () => { throw new Error('decision-down') }
-    await expect(dismissCorrection(idOf(out.conflicts[0]!), deps)).rejects.toThrow('decision-down')
+    await expect(dismissMrCorrection(idOf(out.conflicts[0]!), deps)).rejects.toThrow('decision-down')
     expect(f._stores.corrections[0]!.status).toBe('open')
   })
 
@@ -87,8 +87,8 @@ describe('an MR correction applied or dismissed writes a decision per conflict r
     const { records, deps, take } = await setup('cd6')
     const out = await take('CD-6', [sell44('64.07')], 1)
     const id = idOf(out.conflicts[0]!)
-    await dismissCorrection(id, deps)
-    await expect(dismissCorrection(id, deps)).rejects.toMatchObject({ kind: 'correction-not-open' })
+    await dismissMrCorrection(id, deps)
+    await expect(dismissMrCorrection(id, deps)).rejects.toMatchObject({ kind: 'correction-not-open' })
     expect(records.decisions).toHaveLength(1)
   })
 })

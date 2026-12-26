@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test'
-import { seededPoolCents } from '../src/seed-pool'
-import { emptyState, applyBuyFill } from '../src/fills'
+import { seededPoolCents } from '../src/mr-seed-pool'
+import { emptyState, applyBuyFill } from '../src/mr-fills'
 import { parseUsd } from '../src/money'
 
 function bookedCost(shares: number, buyPrice: string): number {

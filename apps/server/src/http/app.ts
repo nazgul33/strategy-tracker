@@ -1,8 +1,8 @@
 import { Hono } from 'hono'
 import type { ISODate } from '@st/core'
-import type { RepoSurface } from '../domain/booking'
+import type { RepoSurface } from '../domain/mr/booking'
 import type { CaptureChoiceRepo } from '../domain/capture-choice'
-import type { PoolBucketRepo } from '../domain/pool-edit'
+import type { PoolBucketRepo } from '../domain/mr/pool-edit'
 import type { OHLCBar } from '@st/market-data'
 import type { BarSize } from '@st/market-data/intraday'
 import type { CollectOutcome, CollectRange } from '../market/price-bars'
@@ -12,7 +12,7 @@ import type { VisionSampleRepo } from '../domain/vision-samples'
 import type { FillRepo, InTransaction, NotificationRepo, OrderRepo, PendingRepo, PriceBarRepo, PriceSplitPendingRepo, PriceSplitRepo, RunRepo, RunSplitRepo, SplitCalendarRepo } from '../domain/repo-types'
 import type { IbRepos } from '../domain/ib/repo-types'
 import type { SharedRunRepo, VrRepos } from '../domain/vr/repo-types'
-import type { SimRepoSurface } from '../sim/sim'
+import type { SimRepoSurface } from '../sim/mr-sim'
 import type { IbSimRepo } from '../sim/ib-sim-types'
 import { authMiddleware, makeToken } from './auth'
 import type { BarCacheRepos } from '../market/bars'
@@ -108,15 +108,15 @@ export interface HttpDeps {
   brokerPanel?: BrokerPanel
 }
 
-import { runsRouter } from './routes/runs'
+import { mrRunsRouter } from './routes/mr-runs'
 import { runSplitsRouter } from './routes/run-splits'
-import { fillsRouter } from './routes/fills'
-import { orderCancelRouter } from './routes/order-cancel'
-import { pendingRouter } from './routes/pending'
-import { correctionsRouter } from './routes/corrections'
+import { mrFillsRouter } from './routes/mr-fills'
+import { mrOrderCancelRouter } from './routes/mr-order-cancel'
+import { mrPendingRouter } from './routes/mr-pending'
+import { mrCorrectionsRouter } from './routes/mr-corrections'
 import { settingsRouter } from './routes/settings'
 import { notificationsRouter } from './routes/notifications'
-import { simRouter } from './routes/sim'
+import { mrSimRouter } from './routes/mr-sim'
 import { visionReviewRouter } from './routes/vision-review'
 import { visionReviewsRouter } from './routes/vision-reviews'
 import { visionSamplesRouter } from './routes/vision-samples'
@@ -152,15 +152,15 @@ export function createApp(deps: HttpDeps): Hono {
     return c.json({ token })
   })
   app.get('/api/health', (c) => c.json({ ok: true }))
-  app.route('/api', runsRouter(deps))
+  app.route('/api', mrRunsRouter(deps))
   app.route('/api', runSplitsRouter(deps))
-  app.route('/api', fillsRouter(deps))
-  app.route('/api', orderCancelRouter(deps))
-  app.route('/api', pendingRouter(deps))
+  app.route('/api', mrFillsRouter(deps))
+  app.route('/api', mrOrderCancelRouter(deps))
+  app.route('/api', mrPendingRouter(deps))
   app.route('/api', visionReviewRouter(deps))
   app.route('/api', visionReviewsRouter(deps))
   app.route('/api', visionSamplesRouter(deps))
-  app.route('/api', correctionsRouter(deps))
+  app.route('/api', mrCorrectionsRouter(deps))
   app.route('/api', settingsRouter(deps))
   app.route('/api', notificationsRouter(deps))
   app.route('/api', capturesRouter(deps))
@@ -170,7 +170,7 @@ export function createApp(deps: HttpDeps): Hono {
   app.route('/api', splitCalendarRouter(deps))
   app.route('/api', brokerAccountsRouter(deps))
   app.route('/api', runBrokerRouter(deps))
-  app.route('/api/sim', simRouter(deps))
+  app.route('/api/sim', mrSimRouter(deps))
   app.route('/api/vr', vrRouter(deps))
   app.route('/api/ib', ibRouter(deps))
   app.post('/api/trigger/morning', async (c) => {

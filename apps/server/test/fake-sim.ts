@@ -1,5 +1,5 @@
 import type { HttpRepoSurface } from '../src/http/app'
-import type { SimRunRow, SimDayRow } from '../src/sim/sim'
+import type { SimRunRow, SimDayRow } from '../src/sim/mr-sim'
 
 // Array-backed simRepo with the same semantics as the real one (drafts, guarded rewrites,
 // AUTO_INCREMENT-like ids); makeFakes exposes the stores as `simRuns` and `simDays`.

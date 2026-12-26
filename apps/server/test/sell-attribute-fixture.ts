@@ -2,9 +2,9 @@
 import { expect } from 'bun:test'
 import { applyBuyFill, DomainError, emptyState, type RunState } from '@st/core'
 import { parseUsd } from '@st/core/money'
-import type { OrderEvidence, SellOrderType } from '../src/domain/order-type'
-import type { SellInput } from '../src/domain/sell-attribute'
-import type { OrderRow, SellPick } from '../src/domain/sell-match'
+import type { OrderEvidence, SellOrderType } from '../src/domain/mr/order-type'
+import type { SellInput } from '../src/domain/mr/sell-attribute'
+import type { OrderRow, SellPick } from '../src/domain/mr/sell-match'
 
 export const D = '2026-11-12', Y = '2026-11-11'
 

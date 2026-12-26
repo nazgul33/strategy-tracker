@@ -1,6 +1,6 @@
 import { emptyState } from '@st/core';
 import type { LangSource } from '@st/telegram/i18n';
-import type { FillRow, LedgerRow } from '../src/domain/booking';
+import type { FillRow, LedgerRow } from '../src/domain/mr/booking';
 import type { NewCapture, NewFill, NewLedgerEntry, NewNotification, NewOrder, NewPending, NewRun, OrderRecord, OrderStatus, PendingDecisionPatch, PendingRow, RunRow, RunStatus } from '../src/domain/repo-types';
 import type { CaptureImageInsert } from '../src/db/repos-vision';
 import type { DecisionRecord, PendingStrategy } from '../src/domain/vision-records-types';

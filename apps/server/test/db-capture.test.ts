@@ -6,7 +6,7 @@ import type { ExtractResult } from '@st/ingest'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
-import { ingestCapture, type BookingDeps } from '../src/domain/booking'
+import { ingestMrCapture, type BookingDeps } from '../src/domain/mr/booking'
 import type { NewPending } from '../src/domain/repo-types'
 
 describeIf('db integration', () => {
@@ -41,7 +41,7 @@ describeIf('db integration', () => {
         { side: 'sell', ticker, shares: 270, price: '65.53', date: '2026-11-12' },
       ],
     }
-    const out = await ingestCapture(runId, { base64: 'DEDUP-REAL-' + Date.now(), mime: 'image/png' }, ext, deps)
+    const out = await ingestMrCapture(runId, { base64: 'DEDUP-REAL-' + Date.now(), mime: 'image/png' }, ext, deps)
     expect(out).toBe('duplicate')
 
     const rows = await repos.pendingRepo.listPending()
@@ -65,7 +65,7 @@ describeIf('db integration', () => {
         { side: 'sell', ticker, shares: 270, price: '65.53', date: '2026-11-12' }, // fresh → stored
       ],
     }
-    const out: any = await ingestCapture(runId, { base64: 'DEDUP-MIXED-' + Date.now(), mime: 'image/png' }, ext, deps)
+    const out: any = await ingestMrCapture(runId, { base64: 'DEDUP-MIXED-' + Date.now(), mime: 'image/png' }, ext, deps)
     expect(Array.isArray(out.pending)).toBe(true)
     expect(out.pending.length).toBe(1)
     expect(out.pending[0].side).toBe('sell')
@@ -88,7 +88,7 @@ describeIf('db integration', () => {
 
     const deps: BookingDeps = { repos, today: '2026-11-15' }
     const ext: ExtractResult = { ok: true, fills: [{ side: 'sell', ticker, shares: 44, price: '64.07', date: '2026-11-11' }] }
-    const out: any = await ingestCapture(runId, { base64: 'CONFLICT-REAL-' + Date.now(), mime: 'image/png' }, ext, deps)
+    const out: any = await ingestMrCapture(runId, { base64: 'CONFLICT-REAL-' + Date.now(), mime: 'image/png' }, ext, deps)
 
     const conflicts: Array<Record<string, unknown>> = out.conflicts
     expect(conflicts.length).toBe(1)
@@ -113,11 +113,11 @@ describeIf('db integration', () => {
     const ext: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker, shares: 11, price: '218.55', date: '2026-11-12' }] }
     const image = { base64: 'REUP-REAL-' + Date.now(), mime: 'image/png' }
 
-    const first: any = await ingestCapture(runId, image, ext, deps)
+    const first: any = await ingestMrCapture(runId, image, ext, deps)
     expect(first.pending.length).toBe(1)
     expect(await repos.pendingRepo.decide(first.pending[0].id, 'rejected')).toBe(true)
 
-    const second: any = await ingestCapture(runId, image, ext, deps)
+    const second: any = await ingestMrCapture(runId, image, ext, deps)
     expect(second.pending.length).toBe(1)
 
     const capRows = await selectRows<{ id: number; status: string }>(sql`SELECT id, status FROM captures WHERE run_id = ${runId}`)
@@ -168,12 +168,12 @@ describeIf('db integration', () => {
     const dated: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker, shares: 11, price: '218.55', date: '2026-11-12' }] }
     const undated: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker, shares: 11, price: '218.55' }] }
 
-    const first: any = await ingestCapture(runId, image, dated, deps)
+    const first: any = await ingestMrCapture(runId, image, dated, deps)
     expect(first.bookedEarlier).toBeUndefined()
     expect(await repos.pendingRepo.decide(first.pending[0].id, 'confirmed')).toBe(true)
 
     // the date went missing on the re-read, so the matcher cannot recognise the trade
-    const second: any = await ingestCapture(runId, image, undated, deps)
+    const second: any = await ingestMrCapture(runId, image, undated, deps)
     expect(second.pending.length).toBe(1)
     expect(second.bookedEarlier).toBe(true)
   })

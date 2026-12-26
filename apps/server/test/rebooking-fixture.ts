@@ -1,6 +1,6 @@
 import { DomainError, applyBuyFill, emptyState, parseUsd, roundDiv, type ISODate, type RunState } from '@st/core'
 import { ageBuckets } from '@st/strategies'
-import type { FillBookingDeps } from '../src/domain/booking'
+import type { FillBookingDeps } from '../src/domain/mr/booking'
 import { fakeRepos, silentNotifier } from './booking-fakes'
 
 export const TODAY: ISODate = '2026-01-15'

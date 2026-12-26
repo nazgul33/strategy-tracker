@@ -130,12 +130,14 @@ describe('could not read fills replies', () => {
 
   // The empty strategy group and the 'rejected' outcome cannot be reached through the handlers
   // (see extractFills and ingestCapture), so their wiring is pinned on the source of both
-  // wire/capture-route.ts (which emits bad-extract) and the other wire/capture*.ts files (which reply to it), scanned together.
+  // wire/capture-route.ts (which emits bad-extract) and the other wire/capture*.ts and wire/mr-capture*.ts files (which reply to it), scanned together.
   test('every "could not read fills" reply goes through the one recording helper', async () => {
     const wireDir = new URL('../src/wire/', import.meta.url)
     const replyFiles = readdirSync(wireDir)
-      .filter((f) => /^capture.*\.ts$/.test(f) && f !== 'capture-route.ts' && f !== 'capture-bad-extract-message.ts')
+      .filter((f) => /^(mr-)?capture.*\.ts$/.test(f) && f !== 'capture-route.ts' && f !== 'capture-bad-extract-message.ts')
       .sort()
+    expect(replyFiles).toContain('mr-capture-confirm.ts')
+    expect(replyFiles).toContain('mr-capture-pending-message.ts')
     const src = (await Promise.all(replyFiles.map((f) => Bun.file(new URL(f, wireDir)).text()))).join('\n')
     const core = await Bun.file(new URL('../src/wire/capture-route.ts', import.meta.url)).text()
     const msg = await Bun.file(new URL('../src/wire/capture-bad-extract-message.ts', import.meta.url)).text()

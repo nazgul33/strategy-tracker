@@ -1,8 +1,8 @@
 import { test, expect } from 'bun:test'
 import { emptyState, applyBuyFill, type ISODate } from '@st/core'
 import { parseUsd } from '@st/core/money'
-import { emptiedBuckets, retireLegs, type EmptyCause } from '../src/domain/retire-legs'
-import type { OrderRow } from '../src/domain/sell-match'
+import { emptiedBuckets, retireLegs, type EmptyCause } from '../src/domain/mr/retire-legs'
+import type { OrderRow } from '../src/domain/mr/sell-match'
 
 const D: ISODate = '2026-11-12'
 const Y: ISODate = '2026-11-11'

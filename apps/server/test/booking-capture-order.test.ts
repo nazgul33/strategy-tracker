@@ -1,6 +1,6 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import type { ExtractResult } from '@st/ingest'
-import { ingestCapture, type BookingDeps, type PendingFillRow } from '../src/domain/booking'
+import { ingestMrCapture, type BookingDeps, type PendingFillRow } from '../src/domain/mr/booking'
 import { fakeRepos } from './booking-fakes'
 import { book43, D, held43, sellSetup } from './sell-fixture'
 
@@ -16,7 +16,7 @@ describe('ingestCapture order reads', () => {
         { side: 'buy', ticker: 'SOXL', shares: 88, price: '56.06', date: '2026-11-10' },
       ],
     }
-    await ingestCapture(runId, { base64: 'ORDER-COLS', mime: 'image/png' }, ext, { ...deps, call: { id: 1, positionOf: (x) => ext.fills.indexOf(x) } })
+    await ingestMrCapture(runId, { base64: 'ORDER-COLS', mime: 'image/png' }, ext, { ...deps, call: { id: 1, positionOf: (x) => ext.fills.indexOf(x) } })
     const reads = await f.repos.captureReadRepo.forPending('mr', f._stores.pending.map((p) => p.id))
     expect(f._stores.pending.map((p) => reads.get(p.id))).toMatchObject([
       { side: 'sell', orderType: '매도/STOP(시장가)', orderPrice: 0n, orderPriceRead: true, orderedShares: 1 },
@@ -28,7 +28,7 @@ describe('ingestCapture order reads', () => {
 describe('ingestCapture row flags', () => {
   async function ingest(fills: Extract<ExtractResult, { ok: true }>['fills'], image: string) {
     const { f, deps, runId } = await sellSetup(held43, book43())
-    const outcome = await ingestCapture(runId, { base64: image, mime: 'image/png' }, { ok: true, fills }, deps)
+    const outcome = await ingestMrCapture(runId, { base64: image, mime: 'image/png' }, { ok: true, fills }, deps)
     return { f, pending: (outcome as { pending: PendingFillRow[] }).pending }
   }
   const sell = { side: 'sell' as const, ticker: 'AAPL', shares: 10, price: '96.50', date: D }
@@ -66,7 +66,7 @@ describe('ingestCapture row flags', () => {
     f.repos.orderRepo.listForRunFrom = async () => { throw new Error('db down') }
     const logged = spyOn(console, 'error').mockImplementation(() => {})
     try {
-      const outcome = await ingestCapture(runId, { base64: 'FLAG-HINT-FAILS', mime: 'image/png' }, { ok: true, fills: [sell] }, deps)
+      const outcome = await ingestMrCapture(runId, { base64: 'FLAG-HINT-FAILS', mime: 'image/png' }, { ok: true, fills: [sell] }, deps)
       expect((outcome as { pending: PendingFillRow[] }).pending[0]).toMatchObject({ needsBucket: false })
       expect(f._stores.pending).toHaveLength(1)
       expect(f._stores.captureImages).toHaveLength(1)

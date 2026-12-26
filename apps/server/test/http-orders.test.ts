@@ -1,6 +1,6 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { createApp } from '../src/http/app'
-import { CANCEL_REASONS } from '../src/domain/booking'
+import { CANCEL_REASONS } from '../src/domain/mr/booking'
 import { makeFakes, makeDeps, PASSWORD } from './http-fakes'
 
 describe('http trigger', () => {

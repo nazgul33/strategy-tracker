@@ -2,7 +2,7 @@ import { eq, and, sql, inArray, isNull, lt, desc } from 'drizzle-orm'
 import * as s from './schema'
 import type { DbOrTx } from './db-type'
 import { getMrRunRepos } from './repos-mr-runs'
-import { getSimRepo } from './repos-sim'
+import { getMrSimRepo } from './repos-mr-sim'
 import { getBarRepos, type DailyChanged } from './repos-bars'
 import { getPriceSplitRepos } from './repos-price-splits'
 import { getPriceBarRepos } from './repos-price-bars'
@@ -24,7 +24,7 @@ import { getRunBrokerRepos } from './repos-run-brokers'
 import { getBrokerOrderRepos } from './repos-broker-orders'
 import { linkReads } from '../domain/capture-reads'
 import { freezeDecision, writeRecord } from '../domain/vision-records'
-import type { CorrectionRepo, CorrectionRow } from '../domain/correction-types'
+import type { CorrectionRepo, CorrectionRow } from '../domain/mr/correction-types'
 import type {
   CaptureRepo, CaptureStatus, FillPatch, FillRepo, LedgerRepo, NewCapture, NewFill, NewLedgerEntry, NewNotification,
   NotificationRepo, OrderRepo, OrderRecord, PendingRepo, PendingRow,
@@ -213,7 +213,7 @@ export function getRepos(db: DbOrTx, opts: { onDailyChanged?: DailyChanged } = {
       await db.insert(s.mrPoolEdits).values({ runId: input.runId, poolCents: input.poolCents })
     },
   }
-  const simRepo = getSimRepo(db)
+  const simRepo = getMrSimRepo(db)
   const { priceHistoryRepo, barCoverageRepo } = getBarRepos(db, { onDailyChanged: opts.onDailyChanged })
   return { runRepo, orderRepo, fillRepo, priceHistoryRepo, barCoverageRepo, ...getPriceSplitRepos(db), ...getPriceBarRepos(db), ...getSplitCalendarRepos(db), ...getRunSplitRepos(db), pendingRepo, correctionRepo, captureRepo, ledgerRepo, notificationRepo, bucketRepo, settingsRepo, poolEditRepo, simRepo, ...getVisionRepos(db), ...getVisionRecordRepos(db), ...getVisionSampleRepos(db), ...getVisionSummaryRepos(db), ...getVrRepos(db), ...getIbRepos(db), ...getIbSimRepos(db), ...getCaptureChoiceRepos(db), ...getBrokerEvidenceRepos(db), ...getBrokerRepos(db), ...getRunBrokerRepos(db), ...getBrokerOrderRepos(db) }
 }

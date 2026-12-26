@@ -2,7 +2,7 @@ import { describe, test, expect, spyOn } from 'bun:test'
 import { emptyState, MAX_IMAGE_BYTES } from '@st/core'
 import { parseUsd } from '@st/core/money'
 import type { ExtractResult } from '@st/ingest'
-import { ingestCapture, type BookingDeps, type CaptureConflict, type PendingFillRow } from '../src/domain/booking'
+import { ingestMrCapture, type BookingDeps, type CaptureConflict, type PendingFillRow } from '../src/domain/mr/booking'
 import { storeCaptureImage } from '../src/domain/capture-image'
 import { fakeRepos } from './booking-fakes'
 
@@ -20,7 +20,7 @@ describe('capture image storage at ingest', () => {
   test('ingestCapture stores the image bytes for a capture that produced pending fills', async () => {
     const { f, deps, runId } = await setup()
     const ext: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker: 'AAPL', shares: 1, price: '10.00' }] }
-    await ingestCapture(runId, PNG, ext, deps)
+    await ingestMrCapture(runId, PNG, ext, deps)
     expect(f._stores.captureImages.length).toBe(1)
     const img = f._stores.captureImages[0]!
     expect(img.captureId).toBe(f._stores.pending[0]!.captureId!)
@@ -32,7 +32,7 @@ describe('capture image storage at ingest', () => {
   test('an unparseable extract stores no image (it returns before the store gate)', async () => {
     const { f, deps, runId } = await setup()
     const ext: ExtractResult = { ok: false, reason: 'unparseable', detail: 'bad' }
-    expect(await ingestCapture(runId, PNG, ext, deps)).toBe('rejected')
+    expect(await ingestMrCapture(runId, PNG, ext, deps)).toBe('rejected')
     expect(f._stores.captureImages.length).toBe(0)
   })
 
@@ -40,7 +40,7 @@ describe('capture image storage at ingest', () => {
     const { f, deps, runId } = await setup()
     await f.repos.fillRepo.insert({ runId, bucketIdx: 0, side: 'buy', ticker: 'AAPL', shares: 1, price: parseUsd('10.00'), fee: 0, filledOn: '2026-11-05', source: 'manual' })
     const ext: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker: 'AAPL', shares: 1, price: '10.50', date: '2026-11-05' }] }
-    const out = await ingestCapture(runId, PNG, ext, deps) as { conflicts: CaptureConflict[] }
+    const out = await ingestMrCapture(runId, PNG, ext, deps) as { conflicts: CaptureConflict[] }
     expect(out.conflicts.length).toBe(1)
     expect('pending' in out).toBe(false)
     expect(f._stores.captures.length).toBe(1) // the claim ran, so the extract did not return early
@@ -54,7 +54,7 @@ describe('capture image storage at ingest', () => {
       { side: 'buy', ticker: 'AAPL', shares: 5, price: '10.00', date: '2026-11-04' },
       { side: 'buy', ticker: 'AAPL', shares: 2, price: '9.00' },
     ] }
-    const out = await ingestCapture(runId, PNG, ext, deps) as { pending: PendingFillRow[] }
+    const out = await ingestMrCapture(runId, PNG, ext, deps) as { pending: PendingFillRow[] }
     expect(out.pending.map((p) => [p.filledOn, p.dateRead])).toEqual([['2026-11-04', true], [TODAY, false]])
     expect(f._stores.pending.map((p) => [p.shares, p.price, p.filledOn])).toEqual([[5, parseUsd('10.00'), '2026-11-04'], [2, parseUsd('9.00'), TODAY]])
   })
@@ -65,7 +65,7 @@ describe('capture image storage at ingest', () => {
       { side: 'buy', ticker: 'AAPL', shares: 5, price: '10.00', fee: '0.21' },
       { side: 'buy', ticker: 'AAPL', shares: 2, price: '9.00' },
     ] }
-    await ingestCapture(runId, PNG, ext, deps)
+    await ingestMrCapture(runId, PNG, ext, deps)
     expect(f._stores.pending.map((p) => p.fee)).toEqual([21, null])
   })
 
@@ -73,7 +73,7 @@ describe('capture image storage at ingest', () => {
     const { f, deps, runId } = await setup()
     const big = { base64: Buffer.alloc(MAX_IMAGE_BYTES + 1, 1).toString('base64'), mime: 'image/png' }
     const ext: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker: 'AAPL', shares: 1, price: '10.00' }] }
-    const out = await ingestCapture(runId, big, ext, deps) as { pending: PendingFillRow[] }
+    const out = await ingestMrCapture(runId, big, ext, deps) as { pending: PendingFillRow[] }
     expect(out.pending.length).toBe(1)
     expect(f._stores.captureImages.length).toBe(0)
   })
@@ -84,7 +84,7 @@ describe('capture image storage at ingest', () => {
     const errSpy = spyOn(console, 'error').mockImplementation(() => {})
     try {
       const ext: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker: 'AAPL', shares: 1, price: '10.00' }] }
-      const out = await ingestCapture(runId, PNG, ext, deps) as { pending: PendingFillRow[] }
+      const out = await ingestMrCapture(runId, PNG, ext, deps) as { pending: PendingFillRow[] }
       expect(out.pending.length).toBe(1)
       expect(f._stores.pending.length).toBe(1)
       expect(f._stores.captureImages.length).toBe(0)
@@ -114,13 +114,13 @@ describe('capture image storage at ingest', () => {
   test('re-ingesting a screenshot whose image was kept after a reject does not throw and reuses the bytes', async () => {
     const { f, deps, runId } = await setup()
     const ext: ExtractResult = { ok: true, fills: [{ side: 'buy', ticker: 'AAPL', shares: 1, price: '10.00' }] }
-    await ingestCapture(runId, PNG, ext, deps)
+    await ingestMrCapture(runId, PNG, ext, deps)
     const first = f._stores.pending[0]!
     await f.repos.pendingRepo.decide(first.id, 'rejected')
     await f.repos.captureImageRepo.setKeep(first.captureId!)
     const originalBytes = f._stores.captureImages[0]!.bytes
 
-    const again = await ingestCapture(runId, PNG, ext, deps) as { pending: PendingFillRow[] }
+    const again = await ingestMrCapture(runId, PNG, ext, deps) as { pending: PendingFillRow[] }
     expect(again.pending.length).toBe(1)
     expect(f._stores.pending.length).toBe(2)
     expect(f._stores.captureImages.length).toBe(1)

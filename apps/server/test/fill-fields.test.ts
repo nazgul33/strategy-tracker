@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { DomainError, type ISODate } from '@st/core'
-import { parsePendingEdit } from '../src/domain/pending-edit'
+import { parsePendingEdit } from '../src/domain/mr/pending-edit'
 import { parseVrFillBody } from '../src/domain/vr/booking'
 import { parseIbFill } from '../src/domain/ib/booking'
 

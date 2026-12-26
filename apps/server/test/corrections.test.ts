@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { DomainError, emptyState, parseUsd, type ISODate } from '@st/core'
-import { manualFill, type FillBookingDeps } from '../src/domain/booking'
-import { applyCorrection, dismissCorrection, listOpenCorrections } from '../src/domain/corrections'
-import { deleteFill, rebookFill } from '../src/domain/recompute'
+import { manualMrFill, type FillBookingDeps } from '../src/domain/mr/booking'
+import { applyMrCorrection, dismissMrCorrection, listOpenMrCorrections } from '../src/domain/mr/corrections'
+import { deleteMrFill, rebookMrFill } from '../src/domain/mr/recompute'
 import { fakeRepos, recordingNotifier, silentNotifier } from './booking-fakes'
 
 const TODAY: ISODate = '2026-11-15'
@@ -30,8 +30,8 @@ async function setup() {
     strategyKey: 'mean-reversion', ticker: 'SOXL', name: 'r', poolCents: 1_000_000, costPpm: 0,
     initialRunState: { buckets: emptyState(10).buckets, cashCents: 1_000_000, closed: [], ages: {} },
   })
-  await manualFill(runId, { side: 'buy', shares: 44, price: '60.00', fee: '0.00', filledOn: '2026-11-10' }, deps)
-  await manualFill(runId, { side: 'sell', shares: 44, price: '66.03', fee: '2.03', filledOn: '2026-11-11' }, deps)
+  await manualMrFill(runId, { side: 'buy', shares: 44, price: '60.00', fee: '0.00', filledOn: '2026-11-10' }, deps)
+  await manualMrFill(runId, { side: 'sell', shares: 44, price: '66.03', fee: '2.03', filledOn: '2026-11-11' }, deps)
   const buy = f._stores.fills.find((x: any) => x.side === 'buy')!
   const sell = f._stores.fills.find((x: any) => x.side === 'sell')!
   const propose = (target: any, proposedPrice: string, proposedFee: number | null) =>
@@ -51,7 +51,7 @@ describe('applyCorrection', () => {
     const cashBefore = (await f.repos.bucketRepo.loadState(runId)).cashCents
     const adjustsBefore = adjustRows(f).length
 
-    const out = await applyCorrection(id, deps)
+    const out = await applyMrCorrection(id, deps)
 
     expect(f._stores.fills.length).toBe(before)
     const patched = fillById(f, sell.id)
@@ -70,9 +70,9 @@ describe('applyCorrection', () => {
   test('apply twice -> correction-not-open', async () => {
     const { f, deps, sell, propose } = await setup()
     const id = await propose(sell, '64.07', 203)
-    await applyCorrection(id, deps)
+    await applyMrCorrection(id, deps)
     const priceAfterFirst = fillById(f, sell.id).price
-    expect(await kindOf(() => applyCorrection(id, deps))).toBe('correction-not-open')
+    expect(await kindOf(() => applyMrCorrection(id, deps))).toBe('correction-not-open')
     expect(fillById(f, sell.id).price).toBe(priceAfterFirst)
     expect(adjustRows(f).length).toBe(1)
   })
@@ -81,7 +81,7 @@ describe('applyCorrection', () => {
   test('concurrent applies rebook once', async () => {
     const { f, deps, sell, propose } = await setup()
     const id = await propose(sell, '64.07', 203)
-    const res = await Promise.allSettled([applyCorrection(id, deps), applyCorrection(id, deps)])
+    const res = await Promise.allSettled([applyMrCorrection(id, deps), applyMrCorrection(id, deps)])
     expect(res.filter((r) => r.status === 'fulfilled').length).toBe(1)
     const rejected = res.filter((r) => r.status === 'rejected') as PromiseRejectedResult[]
     expect(rejected.length).toBe(1)
@@ -93,9 +93,9 @@ describe('applyCorrection', () => {
   test('apply: stale after hand edit', async () => {
     const { f, deps, runId, sell, propose } = await setup()
     const id = await propose(sell, '64.07', 203)
-    await rebookFill(runId, { fillId: sell.id, shares: 44, priceStr: '65.00', feeCents: 203 }, deps)
+    await rebookMrFill(runId, { fillId: sell.id, shares: 44, priceStr: '65.00', feeCents: 203 }, deps)
     const adjustsBefore = adjustRows(f).length
-    expect(await kindOf(() => applyCorrection(id, deps))).toBe('correction-stale')
+    expect(await kindOf(() => applyMrCorrection(id, deps))).toBe('correction-stale')
     expect(statusOf(f, id)).toBe('open')
     expect(adjustRows(f).length).toBe(adjustsBefore)
     expect(fillById(f, sell.id).price).toBe(parseUsd('65.00'))
@@ -104,10 +104,10 @@ describe('applyCorrection', () => {
   test('apply: stale after delete', async () => {
     const { f, deps, runId, sell, propose } = await setup()
     const id = await propose(sell, '64.07', 203)
-    await deleteFill(runId, sell.id, deps)
-    expect(await kindOf(() => applyCorrection(id, deps))).toBe('correction-stale')
+    await deleteMrFill(runId, sell.id, deps)
+    expect(await kindOf(() => applyMrCorrection(id, deps))).toBe('correction-stale')
     expect(statusOf(f, id)).toBe('open')
-    const listed = await listOpenCorrections(deps)
+    const listed = await listOpenMrCorrections(deps)
     expect(listed.length).toBe(1)
     expect(listed[0]!.id).toBe(id)
     expect(listed[0]!.stale).toBe(true)
@@ -117,18 +117,18 @@ describe('applyCorrection', () => {
     const { f, deps, sell, propose } = await setup()
     const first = await propose(sell, '64.07', 203)
     const second = await propose(sell, '64.70', 203)
-    expect((await listOpenCorrections(deps)).map((c) => c.stale)).toEqual([false, false])
-    await applyCorrection(first, deps)
-    const listed = await listOpenCorrections(deps)
+    expect((await listOpenMrCorrections(deps)).map((c) => c.stale)).toEqual([false, false])
+    await applyMrCorrection(first, deps)
+    const listed = await listOpenMrCorrections(deps)
     expect(listed.map((c) => [c.id, c.stale])).toEqual([[second, true]])
-    expect(await kindOf(() => applyCorrection(second, deps))).toBe('correction-stale')
+    expect(await kindOf(() => applyMrCorrection(second, deps))).toBe('correction-stale')
     expect(statusOf(f, second)).toBe('open')
   })
 
   test('apply: no proposed fee keeps booked fee', async () => {
     const { f, deps, sell, propose } = await setup()
     const id = await propose(sell, '64.07', null)
-    await applyCorrection(id, deps)
+    await applyMrCorrection(id, deps)
     expect(fillById(f, sell.id).fee).toBe(203)
     expect(fillById(f, sell.id).price).toBe(parseUsd('64.07'))
   })
@@ -136,7 +136,7 @@ describe('applyCorrection', () => {
   test('apply: buy fill correction', async () => {
     const { f, deps, runId, buy, propose } = await setup()
     const id = await propose(buy, '59.50', null)
-    const out = await applyCorrection(id, deps)
+    const out = await applyMrCorrection(id, deps)
     expect(fillById(f, buy.id).price).toBe(parseUsd('59.50'))
     expect(statusOf(f, id)).toBe('applied')
     // buy 44 cheaper by 0.50 each -> cash up 22.00
@@ -152,7 +152,7 @@ describe('applyCorrection', () => {
       { runId, tradeDate: '2026-11-11', kind: 'sell_loc', bucketIdx: 0, limitPrice: 660000n, shares: 44, status: 'open' },
       { runId, tradeDate: '2026-11-11', kind: 'stop_sell', bucketIdx: 0, limitPrice: 570000n, shares: 44, status: 'open' },
     ])
-    await applyCorrection(await propose(sell, '64.07', 203), deps)
+    await applyMrCorrection(await propose(sell, '64.07', 203), deps)
     expect(f._stores.orders.map((o) => o.status)).toEqual(['open', 'open'])
   })
 
@@ -160,8 +160,8 @@ describe('applyCorrection', () => {
     const { f, runId, sell } = await setup()
     const rec = recordingNotifier()
     const deps: FillBookingDeps = { repos: f.repos, today: TODAY, notify: rec.notify }
-    await deleteFill(runId, sell.id, deps)
-    await manualFill(runId, { side: 'sell', shares: 20, price: '66.03', fee: '2.03', filledOn: '2026-11-11' }, deps)
+    await deleteMrFill(runId, sell.id, deps)
+    await manualMrFill(runId, { side: 'sell', shares: 20, price: '66.03', fee: '2.03', filledOn: '2026-11-11' }, deps)
     const partial = f._stores.fills.find((x) => x.side === 'sell')!
     expect((await f.repos.bucketRepo.loadState(runId)).buckets[0]).toMatchObject({ state: 'held', shares: 24 })
     await f.repos.orderRepo.insertMany([
@@ -174,7 +174,7 @@ describe('applyCorrection', () => {
       proposedPrice: parseUsd('64.07'), proposedFee: 203,
     })
 
-    await applyCorrection(id, deps)
+    await applyMrCorrection(id, deps)
 
     expect(fillById(f, partial.id).price).toBe(parseUsd('64.07'))
     expect(f._stores.orders.map((o) => o.status)).toEqual(['open', 'open'])
@@ -183,7 +183,7 @@ describe('applyCorrection', () => {
 
   test('apply: unknown id -> correction-not-found', async () => {
     const { deps } = await setup()
-    expect(await kindOf(() => applyCorrection(999, deps))).toBe('correction-not-found')
+    expect(await kindOf(() => applyMrCorrection(999, deps))).toBe('correction-not-found')
   })
 })
 
@@ -193,20 +193,20 @@ describe('dismissCorrection', () => {
     const id = await propose(sell, '64.07', 203)
     const snapshot = { ...fillById(f, sell.id) }
     const adjustsBefore = adjustRows(f).length
-    await dismissCorrection(id, deps)
+    await dismissMrCorrection(id, deps)
     expect(statusOf(f, id)).toBe('dismissed')
     expect(fillById(f, sell.id)).toEqual(snapshot)
     expect(adjustRows(f).length).toBe(adjustsBefore)
-    expect(await kindOf(() => dismissCorrection(id, deps))).toBe('correction-not-open')
-    expect(await kindOf(() => dismissCorrection(999, deps))).toBe('correction-not-found')
+    expect(await kindOf(() => dismissMrCorrection(id, deps))).toBe('correction-not-open')
+    expect(await kindOf(() => dismissMrCorrection(999, deps))).toBe('correction-not-found')
   })
 
   test('dismiss: a stale correction can still be dismissed', async () => {
     const { f, deps, runId, sell, propose } = await setup()
     const id = await propose(sell, '64.07', 203)
-    await deleteFill(runId, sell.id, deps)
-    await dismissCorrection(id, deps)
+    await deleteMrFill(runId, sell.id, deps)
+    await dismissMrCorrection(id, deps)
     expect(statusOf(f, id)).toBe('dismissed')
-    expect(await listOpenCorrections(deps)).toEqual([])
+    expect(await listOpenMrCorrections(deps)).toEqual([])
   })
 })

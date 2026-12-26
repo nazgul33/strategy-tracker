@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { runBooking } from '../src/domain/booking'
+import { runMrBooking } from '../src/domain/mr/booking'
 import { D, sellSetup, sellAt, sellTyped, orderOf, lastFill, bookInput, pair, held1 } from './sell-fixture'
 import { ev } from './sell-attribute-fixture'
 
@@ -9,7 +9,7 @@ describe('sell matching with target and stop legs', () => {
       [{ idx: 0, shares: 10, buy: '100.00' }],
       [{ idx: 0, kind: 'sell_loc', price: '103.00' }, { idx: 0, kind: 'stop_sell', price: '97.00' }],
     )
-    const { cancelledIds } = await runBooking(bookInput(runId, 10, '96.50'), deps)
+    const { cancelledIds } = await runMrBooking(bookInput(runId, 10, '96.50'), deps)
     const sibling = orderOf(f, 0, 'sell_loc')
     expect(sibling.status).toBe('cancelled')
     expect(sibling.cancelReason).toBe('broker-filled')
@@ -23,7 +23,7 @@ describe('sell matching with target and stop legs', () => {
       [{ idx: 0, shares: 10, buy: '100.00' }],
       [{ idx: 0, kind: 'sell_loc', price: '103.00' }, { idx: 0, kind: 'stop_sell', price: '97.00' }],
     )
-    const { cancelledIds } = await runBooking(bookInput(runId, 10, '103.00'), deps)
+    const { cancelledIds } = await runMrBooking(bookInput(runId, 10, '103.00'), deps)
     const sibling = orderOf(f, 0, 'stop_sell')
     expect(sibling.status).toBe('cancelled')
     expect(sibling.cancelReason).toBe('broker-filled')
@@ -36,7 +36,7 @@ describe('sell matching with target and stop legs', () => {
       [{ idx: 0, shares: 10, buy: '100.00' }],
       [{ idx: 0, kind: 'market_sell', price: '0' }],
     )
-    const { cancelledIds } = await runBooking(bookInput(runId, 10, '99.00'), deps)
+    const { cancelledIds } = await runMrBooking(bookInput(runId, 10, '99.00'), deps)
     expect(cancelledIds).toEqual([])
     expect(orderOf(f, 0, 'market_sell').status).toBe('filled')
   })
@@ -67,7 +67,7 @@ describe('sell matching with target and stop legs', () => {
       [{ idx: 0, shares: 10, buy: '100.00' }],
       [{ idx: 0, kind: 'sell_loc', price: '103.00' }, { idx: 0, kind: 'stop_sell', price: '97.00' }],
     )
-    const { cancelledIds } = await runBooking(bookInput(runId, 4, '96.50'), deps)
+    const { cancelledIds } = await runMrBooking(bookInput(runId, 4, '96.50'), deps)
     expect(cancelledIds).toEqual([])
     const sibling = orderOf(f, 0, 'sell_loc')
     expect(sibling.status).toBe('open')
@@ -87,9 +87,9 @@ describe('sell matching with target and stop legs', () => {
         { idx: 6, kind: 'sell_loc', price: '103.00' }, { idx: 6, kind: 'stop_sell', price: '97.00' },
       ],
     )
-    await expect(runBooking(bookInput(runId, 10, '100.00'), deps)).rejects.toMatchObject({ kind: 'choose-bucket' })
+    await expect(runMrBooking(bookInput(runId, 10, '100.00'), deps)).rejects.toMatchObject({ kind: 'choose-bucket' })
     expect(f._stores.fills).toHaveLength(0)
-    const { cancelledIds } = await runBooking({ ...bookInput(runId, 10, '100.00'), bucketIdx: 0 }, deps)
+    const { cancelledIds } = await runMrBooking({ ...bookInput(runId, 10, '100.00'), bucketIdx: 0 }, deps)
     expect(lastFill(f).bucketIdx).toBe(0)
     expect(cancelledIds).toEqual([])
     expect(f._stores.orders.every((o: any) => o.status === 'open')).toBe(true)
@@ -104,7 +104,7 @@ describe('sell matching with target and stop legs', () => {
         { idx: 4, kind: 'sell_loc', price: '103.00' }, { idx: 4, kind: 'stop_sell', price: '97.00' },
       ],
     )
-    const { cancelledIds } = await runBooking({ ...bookInput(runId, 10, '100.00'), bucketIdx: 0 }, deps)
+    const { cancelledIds } = await runMrBooking({ ...bookInput(runId, 10, '100.00'), bucketIdx: 0 }, deps)
     expect(lastFill(f).bucketIdx).toBe(0)
     const legs = [orderOf(f, 0, 'sell_loc'), orderOf(f, 0, 'stop_sell')]
     expect(cancelledIds).toEqual(legs.map((o: any) => o.id))
@@ -118,7 +118,7 @@ describe('sell matching with target and stop legs', () => {
       [{ idx: 0, shares: 10, buy: '100.00' }],
       [{ idx: 0, kind: 'sell_loc', price: '103.00' }, { idx: 0, kind: 'stop_sell', price: '97.00' }],
     )
-    expect((await runBooking(bookInput(runId, 4, '100.00'), deps)).cancelledIds).toEqual([])
+    expect((await runMrBooking(bookInput(runId, 4, '100.00'), deps)).cancelledIds).toEqual([])
     expect(f._stores.orders.map((o: any) => o.status)).toEqual(['open', 'open'])
   })
 
@@ -130,7 +130,7 @@ describe('sell matching with target and stop legs', () => {
         { idx: 0, kind: 'market_sell', price: '0' },
       ],
     )
-    const { cancelledIds } = await runBooking(bookInput(runId, 10, '103.00'), deps)
+    const { cancelledIds } = await runMrBooking(bookInput(runId, 10, '103.00'), deps)
     expect(orderOf(f, 0, 'sell_loc').status).toBe('filled')
     expect(cancelledIds).toEqual([orderOf(f, 0, 'stop_sell').id, orderOf(f, 0, 'market_sell').id])
     expect(f._stores.orders.filter((o: any) => o.status === 'cancelled').length).toBe(2)
