@@ -11,7 +11,7 @@ The client is built from one account's secrets, the injected `PlatformDeps` and 
 - Tests: `packages/brokers/test/meritz-token.test.ts`
 
 ## A request is a GET with two headers and a time limit
-`get(path, query)` sends `GET <base><path>?<query>` with `authorization: Bearer <token>` and `mac_address`. The query is built with `encodeURIComponent` on each key and value (a space is `%20`, never `+`). Each request, the token request too, carries `AbortSignal.timeout(MERITZ_TIMEOUT_MS)`. A 2xx JSON answer whose `data` is an array is a success whatever its `rsp_cd`, because Meritz sometimes puts NUL bytes in a good answer's `rsp_cd`; the returned body has the NULs stripped and the code trimmed. A 2xx answer whose `data` is not an array is refused with its stripped code unless that code is in `MERITZ_OK_CODES` (empty, `0000`, `5762`, `5766`, `5820`, `5822`), so a gateway error sent with status 200 (`IGW50004`) is not read as an empty success.
+`get(path, query)` sends `GET <base><path>?<query>` with `authorization: Bearer <token>` and `mac_address`. The query is built with `encodeURIComponent` on each key and value (a space is `%20`, never `+`). Each request, the token request too, carries `AbortSignal.timeout(MERITZ_TIMEOUT_MS)`. A 2xx JSON answer whose `data` is an array is a success whatever its `rsp_cd`, because Meritz sometimes puts NUL bytes in a good answer's `rsp_cd`; in the returned body `rsp_cd` has the NULs stripped and is trimmed. A 2xx answer whose `data` is not an array is refused with its stripped code unless that code is in `MERITZ_OK_CODES` (empty, `0000`, `5762`, `5766`, `5820`, `5822`), so a gateway error sent with status 200 (`IGW50004`) is not read as an empty success.
 - Code: `packages/brokers/src/meritz/client.ts` (`makeMeritzClient`, `MeritzClient`, `MeritzBody`, `MERITZ_OK_CODES`), `packages/brokers/src/meritz/http.ts` (`request`, `queryString`, `clean`)
 - Tests: `packages/brokers/test/meritz-client.test.ts`, `packages/brokers/test/meritz-reads.test.ts`, `packages/brokers/test/meritz-no-post.test.ts`
 
@@ -21,7 +21,7 @@ Before each request, the token request included, the client sleeps what is left 
 - Tests: `packages/brokers/test/meritz-client.test.ts`
 
 ## A failure is a BrokerError
-A thrown fetch is `unreachable`, code `timeout` for a `TimeoutError` and `network` otherwise. A body that is not a JSON object is `unreachable` with `http-<status>`. A non-2xx JSON answer is `refused`, with its `rsp_cd` as the code (NULs stripped, trimmed, a number read as its digits, cut at 32 characters; the same for a refused token request), or `http-<status>` when it has none. The one exception is `EGW00121` (the token is not valid): the client renews the token and retries the read once; a second `EGW00121` is `login` with that code, after exactly two token requests and two reads.
+A thrown fetch is `unreachable`, code `timeout` for a `TimeoutError` and `network` otherwise. A read's body that is not a JSON object is `unreachable` with `http-<status>`. A non-2xx JSON answer is `refused`, with its `rsp_cd` as the code (NULs stripped, trimmed, a number read as its digits, cut at 32 characters; the same for a refused token request), or `http-<status>` when it has none. The one exception is `EGW00121` (the token is not valid): the client renews the token and retries the read once; a second `EGW00121` is `login` with that code, after two reads and one renewal (two token requests when the client held no token before).
 - Code: `packages/brokers/src/meritz/client.ts` (`makeMeritzClient`), `packages/brokers/src/meritz/http.ts` (`request`, `clean`, `codeOf`)
 - Tests: `packages/brokers/test/meritz-client.test.ts`, `packages/brokers/test/meritz-token.test.ts`
 
@@ -61,7 +61,7 @@ Every error message and every log line is masked: the app key, the app secret an
 - Shares are `oder_dqty` and filled shares `cntg_dqty` (whole parts; `fraction` is true for a remainder or for `entm_onsl_intg_clcd` `30`); `cancelledShares` is 0, `avgFillPrice` null, `filledAmount` 0 and `fee` and `feeParts` null.
 - The status is `refused` for stat 1, 2 or 4, `cancelled` for 3, otherwise by the filled shares against the shares (`filled` only above 0 shares).
 - The rows go through `foldAmendments(rows, 'history')`.
-- Code: `packages/brokers/src/meritz/history.ts` (`readOrderHistory`), `packages/brokers/src/meritz/session.ts` (`openMeritz`)
+- Code: `packages/brokers/src/meritz/history.ts` (`readOrderHistory`), `packages/brokers/src/meritz/prices.ts` (`US_EXCHANGES`), `packages/brokers/src/meritz/session.ts` (`openMeritz`)
 - Tests: `packages/brokers/test/meritz-history.test.ts`
 - Spec: `docs/superpowers/plans/2026-12-21-trading-platforms-pr3-account-runs.md`
 

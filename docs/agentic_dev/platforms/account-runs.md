@@ -1,5 +1,5 @@
 # Platforms: Account runs
-Scope: how a run is tied to a broker account: the `run_brokers` row and the repository that reads it, the create check and its refusal codes, and what removing an account does.
+Scope: how a run is tied to a broker account: the `run_brokers` row and the repository that reads it, the create check and its refusal codes, and what removing an account does and what the Broker panel reads.
 Read with: [README.md](README.md), [tables.md](tables.md), [orders-and-fills.md](orders-and-fills.md), [accounts-and-secrets.md](accounts-and-secrets.md) (the sessions and the removal's service).
 Main code: `apps/server/src/wire/broker/panel.ts`, `apps/server/src/domain/broker/run-broker-wire.ts`, `apps/server/src/db/repos-run-brokers.ts`, `apps/server/src/db/schema-broker-orders.ts`, `apps/server/src/domain/broker/repo-types.ts`, `apps/server/src/domain/broker/run-broker.ts`, `apps/server/src/wire/broker/wiring.ts`
 
