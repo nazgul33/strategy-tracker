@@ -31,5 +31,3 @@ Step 18, called by `checkCandleHealth` before its clean-up, over Monday 2027-11-
 - Tue 12:15: the same list: the 8 turn gone (`missed` 2) and no question goes out (they are no longer listed with `missed` 0); CHLT's announced entry gives one `calendar-split-gone`.
 - Code: `scripts/e2e-split-calendar-refusal.ts` (`checkSplitCalendarRefusal`), `scripts/e2e-split-calendar-kit.ts` (`makeList`, `calendarDeps`)
 - Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` ("The smoke")
-
-The two steps add 42 assertions to the smoke (1620 before, 1662 after).
