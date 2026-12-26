@@ -156,6 +156,43 @@ describe('PriceChart', () => {
     expect(byId('priceChartTooltip')).toBeNull();
   });
 
+  it('stretches the viewBox to the box so the hover lines up with the cursor', async () => {
+    stubFetch(BARS);
+    await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
+    await flush();
+
+    expect(byId('priceChartSvg')!.getAttribute('preserveAspectRatio')).toBe('none');
+  });
+
+  it('hovering the pixel of a bar highlights that bar, edges included', async () => {
+    // 40 closes $46.00..$48.92 — enough bars that an unmapped pad offset picks the wrong bar at the edges.
+    const many = Array.from({ length: 40 }, (_, i) => ({
+      tradeDate: `2026-11-${String(i + 1).padStart(2, '0')}`,
+      close: String(460000 + i * 77),
+    }));
+    stubFetch(many);
+    await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
+    await flush();
+
+    const svg = byId('priceChartSvg')!;
+    // happy-dom reports a zero-width rect; give it a realistic desktop box.
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1088, height: 176, right: 1088, bottom: 176, x: 0, y: 0, toJSON: () => [] });
+
+    const last = many.length - 1;
+    // Where the stretched box paints bar i's vertex (viewBox x is i-th of the plot area).
+    const pixelOf = (i: number) => ((10 + (i * 620) / last) / 640) * 1088;
+
+    await act(async () => {
+      svg.dispatchEvent(new window.MouseEvent('mousemove', { bubbles: true, clientX: pixelOf(0) }));
+    });
+    expect(byId('priceChartTooltip')!.textContent).toContain(many[0].tradeDate);
+
+    await act(async () => {
+      svg.dispatchEvent(new window.MouseEvent('mousemove', { bubbles: true, clientX: pixelOf(last) }));
+    });
+    expect(byId('priceChartTooltip')!.textContent).toContain(many[last].tradeDate);
+  });
+
   it('shows the empty hint when no bars were collected', async () => {
     stubFetch([]);
     await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));

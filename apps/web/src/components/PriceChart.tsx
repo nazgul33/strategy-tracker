@@ -1,5 +1,7 @@
 // Line chart of the run ticker's settled daily closes, drawn as a hand-built
-// SVG polyline (no chart library). Hovering anywhere shows the close of the
+// SVG polyline (no chart library). The svg stretches its viewBox to the card
+// (preserveAspectRatio="none") so the hover dot and tooltip sit under the
+// cursor at any width. Hovering anywhere shows the close of the
 // nearest bar; the latest close is repeated below as the "last close",
 // and the Edit run dialog's cut-loss check reads it too: there is no
 // live quote on the page, so this is the previous trading day's close. The
@@ -80,12 +82,17 @@ export function PriceChart({
       <div className="relative">
         <svg
           viewBox={`0 0 ${W} ${H}`}
+          preserveAspectRatio="none"
           className="h-44 w-full text-primary"
           data-testid="priceChartSvg"
           onMouseMove={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             const ratio = rect.width > 0 ? (e.clientX - rect.left) / rect.width : 1;
-            const idx = Math.round(Math.min(1, Math.max(0, ratio)) * last);
+            // The svg stretches its viewBox to the box (preserveAspectRatio="none"), so the
+            // cursor's viewBox x is ratio * W; measure across the plot area between the
+            // pads, not the whole viewBox.
+            const t = (ratio * W - PAD) / (W - 2 * PAD);
+            const idx = Math.round(Math.min(1, Math.max(0, t)) * last);
             setHover(Number.isFinite(idx) ? idx : null);
           }}
           onMouseLeave={() => setHover(null)}
