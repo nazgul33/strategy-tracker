@@ -2,7 +2,7 @@
 
 Scope: the Value Rebalancing strategy: its runs, cycles and ladder, books, screenshot fills, the web pages, Telegram and the routes.
 
-Value Rebalancing (Laoer's VR 5.0) keeps a target stock value V for one ticker. A run starts from cash: while it holds no share the morning job tells the owner how many shares to buy, and once it holds shares it opens two-week cycles, each with a new V, a band around it and a ladder of limit orders (buys below the band, sells above it) that the owner places at the broker himself. The books (shares, Pool) are computed from the fills and cash movements on every read, never stored. VR fills are typed in or arrive by screenshot (a Telegram photo or a web upload); screenshot fills wait on the run page's Pending tab until they are confirmed or rejected, and waiting fills hold the next cycle step. A VR run may share a ticker with a run of another strategy; VR tables carry the `vr_` prefix.
+Value Rebalancing (Laoer's VR 5.0) keeps a target stock value V for one ticker. A run starts from cash: while it holds no share the morning job tells the owner how many shares to buy, and once it holds shares it opens two-week cycles, each with a new V, a band around it and a ladder of limit orders (buys below the band, sells above it) that the owner places at the broker himself. The books (shares, Pool) are computed from the fills and cash movements on every read, never stored. VR fills are typed in or arrive by screenshot (a Telegram photo or a web upload); screenshot fills wait on the run page's Pending tab until they are confirmed or rejected, and waiting fills hold the next cycle step. A run on a broker account takes no screenshots: its fills arrive from the broker as waiting rows. A VR run may share a ticker with a run of another strategy; VR tables carry the `vr_` prefix.
 
 ## Glossary
 - **V**: the cycle's target stock value, in cents, fixed when the cycle opens.
@@ -15,7 +15,7 @@ Value Rebalancing (Laoer's VR 5.0) keeps a target stock value V for one ticker. 
 - **Cycle**: 14 calendar days from its scheduled start, anchored; **roll**: opening the next one on the due morning.
 - **Lot**, **rung**: the shares per order and one limit order of the ladder; at most 30 rungs a side.
 - **Buy instruction**: "buy floor(target ÷ last close) shares", sent while the run holds no share.
-- **Waiting row**: a screenshot fill in `vr_pending_fills` with status `pending`; **possible duplicate**: a waiting row with `dup_price` set.
+- **Waiting row**: a screenshot or broker fill in `vr_pending_fills` with status `pending`; **possible duplicate**: a waiting row with `dup_price` set.
 - **Order price**: the price of the broker's order shown next to the fill (the rung price), used to tell rungs apart.
 - **Hold**: the morning job leaves the books alone while rows or a parked Telegram photo wait.
 

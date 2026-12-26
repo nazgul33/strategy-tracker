@@ -9,7 +9,7 @@ A mark is a `VrMark`: its `price` (the `dup_price` of old), its `kind` and what 
 - `near-day`: the near day mark; it cites the entry of the other day, so `on` is not the row's own day.
 - `impossible`: a buy above its own order price or a sell below it; it cites the row itself (its price, day, shares and order price).
 - `twin`: a fill of the same side, day and known order price as the leading fill of the screenshot; it cites the leader.
-A row the matcher would drop, shown later by `vrShownMarks`, cites the booked fill it equals (kind `booked`, its own price). A copy dropped as a repeated row of its screenshot makes no mark.
+A row the matcher would drop, shown later by `vrShownMarks`, cites the booked fill it would be dropped against (kind `booked`, that fill's price). A copy dropped as a repeated row of its screenshot makes no mark.
 - Code: `apps/server/src/domain/vr/capture-match.ts` (`VrMark`, `VrMarkKind`, `markOf`, `matchVrFillsUsing`), `apps/server/src/domain/vr/capture-identity.ts` (`matchVrCapture`, `nearEntry`)
 - Tests: `apps/server/test/vr-mark-kinds.test.ts`
 - Spec: `docs/superpowers/decisions/2026-12-13-vr-leftovers.md` (ruling 9, R1)
@@ -34,7 +34,7 @@ A stored waiting or rejected row is turned back into a read fill in one place (`
 - Spec: `docs/superpowers/decisions/2026-12-13-vr-leftovers.md` (rulings 2, 4 and 9)
 
 ## A restore works the marks out again
-`restoreVrPending` runs the same re-derive as an edit (`remarkVrRows`, the row as waiting) inside the restore lock, after the guarded restore, and stores the row's five mark columns and those of its capture's waiting rows it pairs with (`storeSiblingMarks`). So a mark that cited an entry since deleted, booked or rejected is gone or updated. Rows of other screenshots whose stored mark cites the restored row keep their stored kind (`rejected`) until they are edited.
+`restoreVrPending` runs the same re-derive as an edit (`remarkVrRows`, the row as waiting) inside the restore lock, before the guarded restore, and after it stores the row's five mark columns and those of its capture's waiting rows it pairs with (`storeSiblingMarks`). So a mark that cited an entry since deleted, booked or rejected is gone or updated. Rows of other screenshots whose stored mark cites the restored row keep their stored kind (`rejected`) until they are edited.
 - Code: `apps/server/src/domain/vr/pending-rejected.ts` (`restoreVrPending`), `apps/server/src/domain/vr/pending-remark.ts` (`remarkVrRows`, `storeSiblingMarks`)
 - Tests: `apps/server/test/vr-stored-identity.test.ts`, `apps/server/test/vr-pending.test.ts`
 - Spec: `docs/superpowers/decisions/2026-12-13-vr-leftovers.md` (ruling 9)
