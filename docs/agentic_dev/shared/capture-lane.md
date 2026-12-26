@@ -31,5 +31,5 @@ When a job starts, the bot sends the `typing` chat action to the chat at once an
 
 ## Known limits
 See also `docs/superpowers/followups/2026-11-29-strategy-menus-followups.md`.
-- A second photo of a chat waits for the first one's read (reads of one chat are one at a time); a stop mid-read leaves the claimed row for the boot, which asks or reads again, and a second take-in of the same image is a `duplicate`.
+- A second photo of a chat waits for the first one's read (reads of one chat are one at a time); a stop mid-read leaves the claimed row for the boot, which asks or reads again, and on the second take-in only what the first had already taken in comes back as `duplicate` (a stop mid-read may have taken in nothing).
 - A queued read holds its photo's bytes in memory until it runs, and so does a photo waiting for its mask call.

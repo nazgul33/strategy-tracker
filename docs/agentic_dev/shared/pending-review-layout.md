@@ -30,9 +30,9 @@ A line is a card (`CARD`): the middle as a strip on top (`{p}Strip-`: kind, note
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D33)
 
 ## IB's rows in both layouts
-"Nothing filled" (`ReviewNothing`) is the last row of an assumed day. Wide, it stands in the left column with its outcome in the middle. Narrow, it is a card like the others: its strip (`{p}Strip-<group key>#N`), which stays, empty, while an order is ticked and the row has nothing to say, over its row with the verb "TAKE". The orders the screenshot rows replaced (`ReviewReplaced`) are greyed rows with no box: wide on the line grid with "assumed filled, replaced" (or "assumed not filled, replaced") in the middle, narrow with those words under the order. Above them, a warning line names the orders assumed filled that no row shows (`ib.pendingRows.unmatched`).
+"Nothing filled" (`ReviewNothing`) is the last row of an assumed day. Wide, it stands in the left column with its outcome in the middle. Narrow, it is a card like the others: its strip (`{p}Strip-<group key>#N`), which stays, empty, while an order is ticked and the row has nothing to say, over its row with the verb "TAKE". The orders the screenshot rows replaced (`ReviewReplaced`) are greyed rows with no box: wide on the line grid with "assumed filled, replaced" (or "assumed not filled, replaced") in the middle, narrow with those words under the order. Above them, a warning line names the orders assumed filled that no row shows (`ib.pendingRows.unmatched`; [which rows](../strategies/ib/confirm-checked.md#rows-replace-the-assumed-orders-of-their-day)).
 - Code: `apps/web/src/components/pending/PendingReviewAssumed.tsx` (`ReviewNothing`, `ReviewReplaced`), `apps/web/src/components/pending/pendingTicks.ts` (`assumedOrderTicked`)
-- Tests: `apps/web/src/components/pending/PendingReviewNarrow.test.tsx`, `apps/web/src/components/pending/PendingReviewGroup.test.tsx`, `apps/web/src/components/ib/IbReviewNarrow.test.tsx`
+- Tests: `apps/web/src/components/pending/PendingReviewNarrow.test.tsx`, `apps/web/src/components/pending/PendingReviewGroup.test.tsx`, `apps/web/src/components/pending/PendingReviewLine.test.tsx`, `apps/web/src/components/ib/IbReviewNarrow.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md` (D7, D8, D33)
 
 ## What else a narrow screen changes

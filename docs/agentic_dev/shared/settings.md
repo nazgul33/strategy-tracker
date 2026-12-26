@@ -56,7 +56,7 @@ Signed in only. It lists the vision server's models. It takes the URL and key by
 - Tests: `apps/web/src/pages/{SettingsVisionTest,SettingsModels}.test.tsx`
 
 ## The Test connection button
-Under the key field the Screenshot AI section has "Test connection" (`settingsTestConnection`, `VisionTest`), by [the shared rules](#the-two-buttons-that-ask-the-vision-server); it sends the model as typed too. Success: "Connected: {model} answered in {ms} ms." (`settingsTestOk`; the model the server echoes, else the one tried); `not-configured` "Vision is not set up: enter a base URL and a model first." (`settingsTestNotConfigured`).
+Under the key field the Screenshot AI section has "Test connection" (`settingsTestConnection`, `VisionTest`), by [the shared rules](#the-two-buttons-that-ask-the-vision-server); it sends the model as typed too. Success: "Connected: {model} answered in {ms} ms." (`settingsTestOk`; the model the server echoes, else the one in the field, else the one in effect); `not-configured` "Vision is not set up: enter a base URL and a model first." (`settingsTestNotConfigured`).
 - Code: `apps/web/src/components/VisionTest.tsx` (`VisionTest`), `apps/web/src/api.ts` (`testVision`), `apps/web/src/api.types.ts` (`VisionTestDto`, `VisionTestInput`)
 - Tests: `apps/web/src/pages/SettingsVisionTest.test.tsx`
 
