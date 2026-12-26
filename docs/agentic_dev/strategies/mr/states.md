@@ -23,11 +23,11 @@ stateDiagram-v2
 | `closed` | (none) | `PATCH` answers 409 `invalid transition`; bulk-status skips it | `RUN_TRANSITIONS` |
 
 What each status means for mean reversion:
-- `active`: the 07:30 morning pipeline plans it (orders, ages, digest: [the morning pipeline](engine-morning.md#the-morning-pipeline)); a screenshot handed in for the strategy `mr` can land on it ([how a screenshot reaches an MR run](capture.md#how-a-screenshot-reaches-an-mr-run)); `/status` lists it.
+- `active`: the 07:30 morning pipeline plans it (orders, ages, digest: [the morning pipeline](engine-morning.md#the-morning-pipeline)); a screenshot handed in for the strategy `mr` can land on it, unless the run gets its fills from a broker account ([how a screenshot reaches an MR run](capture.md#how-a-screenshot-reaches-an-mr-run)); `/status` lists it.
 - `paused`: not planned, so no order is written and its stored ages do not move (they move only when a morning plans the run, when a buy opens a bucket ([a buy](booking.md#a-buy)) or when a rebuild runs, [the state follows the fill history](booking.md#the-state-follows-the-fill-history); every one of them stores the trading-day age since the buy date, so the first morning after a resume finds the right age; the readers show today's ages meanwhile, [Ages and the forced exit](engine.md#ages-and-the-forced-exit)); it is no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job still count it.
 - `closed`: not planned and no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job all leave it out; final. The close cancels the run's open orders ([cancelling an order](engine-morning.md#cancelling-an-order)), and every owner write on its books is refused ([a closed run is a record](edits.md#a-closed-run-is-a-record)).
-- Active and paused: a pinned screenshot reaches the run, and fills, pending confirms, corrections, the pool, the gaps and the cut-loss can be written. Pausing cancels no order: an open one rolls to `stale` the next morning. Closed: only Reject, a correction's dismiss and the gaps and cut-loss edit remain ([a closed run is a record](edits.md#a-closed-run-is-a-record)).
-- Code: `apps/server/src/http/routes/mr-runs-status.ts` (`mrRunsStatusRouter`), `apps/server/src/domain/run-transitions.ts` (`RUN_STATUSES_SERVER`, `RUN_TRANSITIONS`), `apps/server/src/db/repos-mr-runs.ts` (`getMrRunRepos`, `updateStatus`, `updateStatusMany`), `apps/server/src/pipeline/day.ts` (`runMorningPipeline`), `apps/server/src/wire/capture-status.ts` (`onStatus`), `apps/server/src/wire/capture-route.ts` (`activeCandidates`)
+- Active and paused: a pinned screenshot reaches the run (a run at a broker account refuses it), and fills, pending confirms, corrections, the pool, the gaps and the cut-loss can be written. Pausing cancels no order: an open one rolls to `stale` the next morning. Closed: only Reject, a correction's dismiss and the gaps and cut-loss edit remain ([a closed run is a record](edits.md#a-closed-run-is-a-record)).
+- Code: `apps/server/src/http/routes/mr-runs-status.ts` (`mrRunsStatusRouter`), `apps/server/src/domain/run-transitions.ts` (`RUN_STATUSES_SERVER`, `RUN_TRANSITIONS`), `apps/server/src/db/repos-mr-runs.ts` (`getMrRunRepos`, `updateStatus`, `updateStatusMany`), `apps/server/src/pipeline/day.ts` (`runMorningPipeline`), `apps/server/src/wire/capture-status.ts` (`onStatus`), `apps/server/src/wire/capture-route-candidates.ts` (`activeCandidates`, `accountRunEvent`)
 - Tests: `apps/server/test/http-mr-runs.test.ts`, `apps/server/test/day.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-11-run-lifecycle-bulk-status-design.md`
 
@@ -45,21 +45,24 @@ stateDiagram-v2
   force_sell --> empty: a sell of all its shares
   force_sell --> held: a rebuild whose buy date is no longer past due
   held --> empty: a rebuild without its buy
+  held --> empty: a split answer leaves it no share
+  force_sell --> empty: a split answer leaves it no share
   force_sell --> empty: a rebuild without its buy
 ```
 
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
-| `empty` | `held` | a buy booked into it, a seeded position, or a buy replayed by a rebuild; its age starts at its buy date | `applyBuyFill`, `bookUnlocked`, `seedMrRun`, `rebuildState` |
+| `empty` | `held` | a buy booked into it, a seeded position, or a buy replayed or moved in by a rebuild; its age starts at its buy date | `applyBuyFill`, `bookUnlocked`, `seedMrRun`, `rebuildState` |
 | `held` | `held` | a buy added ([adding a buy to a held bucket](booking.md#adding-a-buy-to-a-held-bucket)); a sell of part of its shares, which appends a tranche to `closed` ([partial fills](engine.md#partial-fills)) | `addBuyFill`, `applySellFill` |
 | `held` | `force_sell` | the morning plan or a rebuild: the trading days since its buy date, above 20 ([ages and the forced exit](engine.md#ages-and-the-forced-exit)) | `ageState`, `rebuildState` |
 | `force_sell` | `force_sell` | a sell of part of its shares (the rest stays `force_sell`, a tranche is appended); each morning's plan derives its age again | `applySellFill`, `ageState` |
 | `held` or `force_sell` | `empty` | a sell of all its shares; the order legs are retired ([retiring the legs](booking.md#retiring-the-legs-of-an-emptied-bucket)) | `applySellFill`, `retireLegs` |
 | `force_sell` | `held` | a rebuild after an edit of the bucket's buy date to one that is not past due: the rebuild ages the replay to today, and a bucket past 20 stays `force_sell` | `rebuildState` |
-| `held` or `force_sell` | `empty` | an edit, a delete or a recalculation whose history no longer has the bucket's shares | `rebuildState`, `deleteMrFill` |
+| `held` or `force_sell` | `empty` | an edit, a delete, a move or a recalculation whose history no longer has the bucket's shares | `rebuildState`, `deleteMrFill`, `moveMrFills` |
+| `held` or `force_sell` | `empty` | a split answer that leaves it no whole share; taking the answer back restores it ([taking an answer back](../../shared/run-split-holds-answer.md#taking-an-answer-back)) | `applyMrSplit`, `answerSplit`, `takeBackSplit` |
 
 A `force_sell` bucket takes no added buy (`bucket-not-mergeable`; a bucket due today counts as `force_sell` here before the morning marks it, [Ages and the forced exit](engine.md#ages-and-the-forced-exit)) and gets one `market_sell` a morning in place of its target and stop.
-- Code: `packages/core/src/domain.ts` (`BucketState`, `Bucket`), `packages/core/src/mr-fills.ts` (`applyBuyFill`, `addBuyFill`, `applySellFill`, `isMergeableBucket`), `packages/strategies/src/mean-reversion.ts` (`ageState`), `apps/server/src/domain/mr/recompute.ts` (`rebuildState`)
+- Code: `packages/core/src/domain.ts` (`BucketState`, `Bucket`), `packages/core/src/mr-fills.ts` (`applyBuyFill`, `addBuyFill`, `applySellFill`, `isMergeableBucket`), `packages/strategies/src/mean-reversion.ts` (`ageState`), `apps/server/src/domain/mr/recompute.ts` (`rebuildState`), `apps/server/src/domain/mr/split.ts` (`applyMrSplit`), `apps/server/src/domain/run-split-answer.ts` (`answerSplit`, `takeBackSplit`)
 - Tests: `packages/core/test/mr-fills.test.ts`, `packages/core/test/mr-fills-age.test.ts`, `packages/core/test/mr-fills-buckets.test.ts`, `apps/server/test/mr-rebooking.test.ts`
 
 ## An order
@@ -67,11 +70,11 @@ A `force_sell` bucket takes no added buy (`bucket-not-mergeable`; a bucket due t
 
 ```mermaid
 stateDiagram-v2
-  [*] --> open: the morning plan
+  [*] --> open: the morning plan, or a re-plan after a split answer
   open --> stale: the next morning's roll
   open --> filled: a fill that answers it
   stale --> filled: a late fill of its day
-  open --> cancelled: the owner, or a bucket emptied
+  open --> cancelled: the owner, a close, a split answer, or a bucket emptied
   stale --> cancelled: a bucket emptied
   filled --> [*]
   cancelled --> [*]
@@ -79,15 +82,16 @@ stateDiagram-v2
 
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
-| (none) | `open` | the morning plan writes the day's orders, dated today, with the aged state in one transaction | `planRun`, `saveStateWithOrders` |
+| (none) | `open` | the morning plan, or the re-plan after a split answer, writes the day's orders, dated today, with the aged state in one transaction | `planRun`, `planMrAfterSplitAnswer`, `computeAndSave`, `saveStateWithOrders` |
 | `open` | `stale` | the next morning's roll: every `open` order dated before today ([stale orders](engine-morning.md#stale-orders)) | `rollStaleMr`, `markStale` |
-| `open` or `stale` | `filled` | a buy booked on its date flips the run's first `buy_loc` of that date; a sell that empties its bucket flips the order it was attributed to ([the order that flips](booking-orders.md#the-order-that-flips)) | `bookUnlocked`, `retireLegs` |
+| `open` or `stale` | `filled` | a buy booked on its date flips the run's first `open` or `stale` `buy_loc` of that date; a sell that empties its bucket flips the order it was attributed to ([the order that flips](booking-orders.md#the-order-that-flips)) | `bookUnlocked`, `retireLegs` |
 | `open` | `cancelled` | the owner's cancel with a reason ([cancelling an order](engine-morning.md#cancelling-an-order)) | `cancelMrOrder` |
 | `open` | `cancelled` | the run is closed: every `open` order of the run, on any date, reason `strategy-change` ([cancelling an order](engine-morning.md#cancelling-an-order)) | `cancelOpenMrOrders` |
+| `open` | `cancelled` | a split answer's re-plan, or its take-back: the run's `open` orders dated today, reason `split` ([after an answer](../../shared/run-split-holds-jobs.md#after-an-answer)) | `planMrAfterSplitAnswer`, `takeBackSplit` |
 | `open` or `stale` | `cancelled` | a sell, an edit or a delete empties the order's bucket: reason `broker-filled` after a sell, `other` after a removed buy ([retiring the legs](booking.md#retiring-the-legs-of-an-emptied-bucket)) | `retireLegs` |
 
-A partial sell leaves its order as it was ([a partial sell](booking-sells.md#a-partial-sell)). Two columns ride along and are not states: `cancel_reason` (`broker-filled`, `strategy-change`, `stale-price` or `other`, `CANCEL_REASONS`) and `reported_at` (set once the digest that named the stale order as unconfirmed was recorded, [the unconfirmed-orders line](engine-morning.md#the-unconfirmed-orders-line)).
-- Code: `apps/server/src/db/schema.ts` (`mrOrders`), `apps/server/src/domain/repo-types.ts` (`OrderStatus`, `OrderKind`), `apps/server/src/domain/mr/order-ops.ts` (`rollStaleMr`, `cancelMrOrder`, `cancelOpenMrOrders`, `CANCEL_REASONS`), `apps/server/src/domain/mr/retire-legs.ts` (`retireLegs`), `apps/server/src/domain/mr/booking.ts` (`bookUnlocked`)
+A partial sell leaves its order as it was ([a partial sell](booking-sells.md#a-partial-sell)). Two columns ride along and are not states: `cancel_reason` (`broker-filled`, `strategy-change`, `stale-price` or `other`, the owner's `CANCEL_REASONS`, or `split`) and `reported_at` (set once the digest that named the stale order as unconfirmed was recorded, [the unconfirmed-orders line](engine-morning.md#the-unconfirmed-orders-line)).
+- Code: `apps/server/src/db/schema.ts` (`mrOrders`), `apps/server/src/domain/repo-types.ts` (`OrderStatus`, `OrderKind`), `apps/server/src/domain/mr/order-ops.ts` (`rollStaleMr`, `cancelMrOrder`, `cancelOpenMrOrders`, `CANCEL_REASONS`), `apps/server/src/domain/mr/retire-legs.ts` (`retireLegs`), `apps/server/src/domain/mr/booking.ts` (`bookUnlocked`), `apps/server/src/pipeline/mr-day-plan.ts` (`computeAndSave`), `apps/server/src/pipeline/split-hold-jobs.ts` (`planMrAfterSplitAnswer`), `apps/server/src/domain/run-split-answer.ts` (`takeBackSplit`)
 - Tests: `apps/server/test/mr-booking.test.ts`, `apps/server/test/mr-retire-legs.test.ts`, `apps/server/test/http-mr-orders.test.ts`
 
 ## A pending fill
@@ -95,8 +99,8 @@ A partial sell leaves its order as it was ([a partial sell](booking-sells.md#a-p
 
 ```mermaid
 stateDiagram-v2
-  [*] --> pending: a fresh fill of a screenshot
-  pending --> confirmed: confirm (web), Yes (Telegram)
+  [*] --> pending: a fresh fill of a screenshot, or a broker order
+  pending --> confirmed: confirm or Confirm checked (web), Yes (Telegram)
   pending --> rejected: reject (web), No (Telegram)
   confirmed --> [*]
   rejected --> [*]
@@ -105,11 +109,13 @@ stateDiagram-v2
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
 | (none) | `pending` | a fill the dedup found fresh ([the pending row](capture.md#the-pending-row)) | `ingestMrCapture` |
+| (none) | `pending` | a final order read from the broker of a run at a broker account | `takeIn` |
+| `pending` | `confirmed` | a Confirm checked press: the row is booked, replaces a booked fill, or equals one and is cleared ([the four steps](confirm-checked.md#the-four-steps)) | `runDaySteps`, `replaceInPlace` |
 | `pending` | `confirmed` | a confirm booked through the one booking path ([confirming a pending fill](capture-confirm.md#confirming-a-pending-fill)); a booking refusal leaves it `pending` | `confirmMrPendingFill`, `bookUnlocked` |
 | `pending` | `rejected` | a reject ([rejecting a pending fill](capture-confirm.md#rejecting-a-pending-fill)) | `rejectMrPendingFill` |
 
 Flags, not states: `needsBucket`, `dateAfterToday`, `mergeHint` and a substituted date ([flags on a pending row](capture.md#flags-on-a-pending-row)). A `pending` row counts against a re-read of the same trades; a `rejected` one does not ([duplicates and conflicts](capture.md#duplicates-and-conflicts)).
-- Code: `apps/server/src/db/schema.ts` (`mrPendingFills`), `apps/server/src/domain/repo-types.ts` (`PendingStatus`, `PendingRow`), `apps/server/src/db/repos.ts` (`decide`), `apps/server/src/domain/mr/confirm-pending.ts` (`confirmMrPendingFill`, `rejectMrPendingFill`), `apps/server/src/db/pending-broker-key.ts` (`withoutNullBrokerFillId`)
+- Code: `apps/server/src/db/schema.ts` (`mrPendingFills`), `apps/server/src/domain/repo-types.ts` (`PendingStatus`, `PendingRow`), `apps/server/src/db/repos.ts` (`decide`), `apps/server/src/domain/mr/confirm-pending.ts` (`confirmMrPendingFill`, `rejectMrPendingFill`), `apps/server/src/db/pending-broker-key.ts` (`withoutNullBrokerFillId`), `apps/server/src/domain/broker/intake.ts` (`takeIn`), `apps/server/src/domain/mr/confirm-checked-steps.ts` (`runDaySteps`), `apps/server/src/domain/mr/replace.ts` (`replaceInPlace`)
 - Tests: `apps/server/test/mr-booking-confirm-overrides.test.ts`, `apps/server/test/mr-decisions.test.ts`, `apps/server/test/db-broker-key-reads.test.ts`
 
 ## A screenshot's capture row
@@ -160,11 +166,11 @@ stateDiagram-v2
 
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
-| (none) | `open` | a conflict with a booked fill that no open or dismissed correction of the same fill and price, still matching its snapshot, blocks ([corrections proposed from a screenshot](capture.md#corrections-proposed-from-a-screenshot)) | `recordCorrections` |
-| `open` | `applied` | apply: the fill is edited to the proposed price and fee; 409 `correction-stale` while stale ([applying or dismissing a correction](edits.md#applying-or-dismissing-a-correction)) | `applyMrCorrection` |
-| `open` | `dismissed` | dismiss, stale or not | `dismissMrCorrection` |
+| (none) | `open` | a conflict with a booked fill that no open or dismissed correction of the same fill, price and proposed shares, still matching its snapshot, blocks (an order booked in several fills gets none) ([corrections proposed from a screenshot](capture.md#corrections-proposed-from-a-screenshot)) | `recordCorrections` |
+| `open` | `applied` | apply, alone or in a Confirm checked press: the fill is edited to the proposed price and fee (and shares, when proposed); 409 `correction-stale` while stale ([applying or dismissing a correction](edits.md#applying-or-dismissing-a-correction)) | `applyMrCorrection` |
+| `open` | `dismissed` | dismiss, stale or not; also a Confirm checked delete on the correction's line | `dismissMrCorrection` |
 
-A dismissed correction that still matches its fill blocks a new one for the same fill and price; an applied one never does.
+A dismissed correction that still matches its fill blocks a new one for the same fill, price and proposed shares; an applied one never does.
 - Code: `apps/server/src/domain/mr/correction-types.ts` (`CorrectionStatus`, `isCorrectionStale`), `apps/server/src/domain/mr/capture-corrections.ts` (`recordCorrections`), `apps/server/src/domain/mr/corrections.ts` (`applyMrCorrection`, `dismissMrCorrection`)
 - Tests: `apps/server/test/mr-corrections.test.ts`, `apps/server/test/mr-booking-capture-corrections.test.ts`
 
@@ -197,18 +203,18 @@ stateDiagram-v2
 | `mr_buckets.state`, `BucketState` | `empty`, `held`, `force_sell` | [a bucket](#a-bucket); VARCHAR(16) in the table |
 | `mr_orders.kind` | `buy_loc`, `sell_loc`, `market_sell`, `stop_sell` | [order kinds](engine.md#order-kinds) |
 | `mr_orders.status` | `open`, `filled`, `stale`, `cancelled` | [an order](#an-order) |
-| `mr_orders.cancel_reason` | `broker-filled`, `strategy-change`, `stale-price`, `other` | VARCHAR(32); null while not cancelled |
+| `mr_orders.cancel_reason` | `broker-filled`, `strategy-change`, `stale-price`, `other`, `split` | VARCHAR(32); null while not cancelled |
 | `mr_fills.source` | `capture`, `manual`, `seed`, `broker` | a confirmed pending fill, a typed fill, a seeded position, a fill booked from a broker row |
-| `mr_fills.order_type` | `target`, `stop`, `market`, `unknown`, null | VARCHAR(16) typed `'target' \| 'stop' \| 'market' \| 'unknown'`; null for a manual fill, a seed and a buy: [what a booked fill remembers](booking-orders.md#what-a-booked-fill-remembers) |
+| `mr_fills.order_type` | `target`, `stop`, `market`, `unknown`, null | VARCHAR(16) typed `'target' \| 'stop' \| 'market' \| 'unknown'`; null for a manual fill and a seed, `unknown` for a buy from a screenshot or a broker row: [what a booked fill remembers](booking-orders.md#what-a-booked-fill-remembers) |
 | `mr_fills.side`, `mr_pending_fills.side`, `mr_fill_corrections.side` | `buy`, `sell` | VARCHAR typed `'buy' \| 'sell'` |
 | `mr_pending_fills.status` | `pending`, `confirmed`, `rejected` | [a pending fill](#a-pending-fill) |
 | `vision_reviews.outcome` | `confirmed`, `rejected` | [the MR side of vision review](capture-confirm.md#the-mr-side-of-vision-review), [the shared decision](../../shared/vision-records.md#a-decision-vision_reviews) |
 | `mr_fill_corrections.status` | `open`, `applied`, `dismissed` | [a correction](#a-correction) |
 | `captures.status` | `parsed`, `unparseable` written; `pending`, `duplicate`, `confirmed` in the enum | [a screenshot's capture row](#a-screenshots-capture-row) |
-| `mr_ledger.kind` | the kinds of [the state follows the fill history](booking.md#the-state-follows-the-fill-history) | VARCHAR(32); an `adjust` row's `ref.reason` values are listed there too |
+| `mr_ledger.kind` | `buy`, `sell`, `seed`, `adjust`, `split` | VARCHAR(32); [the state follows the fill history](booking.md#the-state-follows-the-fill-history) lists the `ref` of each |
 | `mr_sim_runs.draft` | true, false | [a simulation](#a-simulation) |
 | `CaptureOutcome` | `duplicate`, `rejected`, `{ pending }`, `{ pending, conflicts }`, `{ conflicts }` | what a take-in did ([what Telegram says about a capture](capture.md#what-telegram-says-about-a-capture)) |
-| `ConflictCorrection.status` | `open`, `dismissed`, `fill-gone` | what a conflict with a booked fill did |
+| `ConflictCorrection.status` | `open`, `dismissed`, `fill-gone`, `several` | what a conflict with a booked fill did |
 | `SellOrderType` | `target`, `stop`, `market`, `unknown` | [a sell's order type](booking-sells.md#a-sells-order-type) |
 | `AttributionRule` | `order-price`, `ordered-shares`, `shares`, `price`, `older` | [the attribution notice](booking-orders.md#the-attribution-notice) |
 | `MorningResult` | `weekend`, `closed`, `conflict`, `data-error`, `sent` | [the morning pipeline](engine-morning.md#the-morning-pipeline) |
