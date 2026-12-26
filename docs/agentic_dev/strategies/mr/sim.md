@@ -34,7 +34,7 @@ After the last day every bucket still holding shares is sold at the last bar's o
 - Spec: `docs/superpowers/specs/2026-11-16-cut-loss-and-sim-drafts-design.md` (Design 2)
 
 ## Drafts
-A new simulation is a draft (`draft` true). The routes, under `/api/sim`:
+A new simulation is a draft (`draft` true). The routes, under `/api/mr/sim`:
 - `POST /` runs and stores a draft and answers `{ id, dayCount }`.
 - `PUT /:id` (Apply) re-runs a draft in place with the same body minus the ticker, which comes from the stored row (the ticker is the draft's identity; a ticker in the body is ignored): everything is computed first, then the config and the day set are swapped in one transaction guarded by `draft = true`, so a failed re-run leaves the draft as it was and a draft saved or discarded meanwhile is never overwritten. It answers `{ id, dayCount }`.
 - `POST /:id/save` makes it final once (204).
