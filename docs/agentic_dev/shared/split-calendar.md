@@ -60,7 +60,7 @@ An empty answer changes nothing. A read asks back to 14 days before the last com
 - Tests: `apps/server/test/db-split-calendar.test.ts`, `apps/server/test/split-calendar-fakes.test.ts` (the fake behaves as the real repository)
 
 ## Gone and open
-An entry is gone when `missed` is 2 or more (`isGone`): two complete answers in a row whose range reaches its day did not list it (postponed or cancelled). An entry that comes back is not gone any more. An entry is open when it is neither gone nor dismissed (`isOpen`). Every rule that judges an entry (the explanations, the decisions, the collector's factor, the Infinite Buying block) ignores an entry that is not open, with one exception: the split announcement's "This split is not on the split calendar." line counts a gone or dismissed entry as an entry (`docs/agentic_dev/shared/splits.md`).
+An entry is gone when `missed` is 2 or more (`isGone`): two complete answers in a row whose range reaches its day did not list it (postponed or cancelled). An entry that comes back is not gone any more. An entry is open when it is neither gone nor dismissed (`isOpen`). Every rule that judges an entry (the explanations, the decisions, the collector's factor, the Infinite Buying block) ignores an entry that is not open, with one exception: the split announcement's "This split is not on the split calendar." line counts a gone or dismissed entry as an entry (`docs/agentic_dev/shared/split-notice.md`).
 - Code: `apps/server/src/domain/split-calendar.ts` (`isGone`, `isOpen`)
 - Tests: `apps/server/test/split-calendar-rules.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (The calendar)
@@ -72,7 +72,7 @@ An entry is recorded when a `price_splits` row of the ticker with source `provid
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (The calendar)
 
 ## The last read and stale
-The settings key `splitCalendarReadAt` holds the ISO instant of the last complete read (the job writes it). `calendarStale` is true when it is more than two days old, is later than now (clock skew or a wrong stored value) or there was none (a value that is not a time counts as none), and `calendarRead` answers `{ readAt, stale }`, `readAt` an ISO instant or null. The split calendar route, the daily candle notice (`docs/agentic_dev/shared/candles-health.md`) and the split announcement (`docs/agentic_dev/shared/splits.md`) read it.
+The settings key `splitCalendarReadAt` holds the ISO instant of the last complete read (the job writes it). `calendarStale` is true when it is more than two days old, is later than now (clock skew or a wrong stored value) or there was none (a value that is not a time counts as none), and `calendarRead` answers `{ readAt, stale }`, `readAt` an ISO instant or null. The split calendar route, the daily candle notice (`docs/agentic_dev/shared/candles-health.md`) and the split announcement (`docs/agentic_dev/shared/split-notice.md`) read it.
 - Code: `apps/server/src/domain/split-calendar-read.ts` (`SPLIT_CALENDAR_READ_AT`, `calendarStale`, `calendarRead`)
 - Tests: `apps/server/test/split-calendar-job.test.ts`, `apps/server/test/split-calendar-job-reach.test.ts` (a future read time)
 - Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 20)
@@ -148,9 +148,11 @@ Split out: [the advance notice](split-calendar-notice.md#the-advance-notice) (`n
 - The collector looks for an open entry's factor in the candles and holds the ticker on it: `docs/agentic_dev/shared/candles-collect.md` (`calendarFactorsOf`).
 - A hold's explanation, the owner's decisions, the routes: [Split decisions](split-decisions.md); the Settings lists: [Split decisions on the web](split-decisions-web.md).
 - An Infinite Buying run blocked by an expected split: [split-expected.md](../strategies/ib/split-expected.md#when-a-run-is-blocked-by-an-expected-split) (`expectedSplitOf`).
-- The split announcement's "not on the split calendar" line: `docs/agentic_dev/shared/splits.md`.
+- The split announcement's "not on the split calendar" line: `docs/agentic_dev/shared/split-notice.md`.
+- An MR or VR run held by an open entry: [which splits hold a run](run-split-holds.md#which-splits-hold-a-run) (`applyingSplits`).
+- The notice of a price move that looks like a fractional split, which an open entry near its day silences: `apps/server/src/wire/ib-split-fraction.ts`.
 - The daily candle notice's decision and stale lines: `docs/agentic_dev/shared/candles-health.md`.
-- Code: `apps/server/src/wire/price-bars.ts` (`calendarFactorsOf`), `apps/server/src/domain/ib/expected-split.ts` (`expectedSplitOf`), `apps/server/src/wire/split-notice.ts` (`calendarStale`), `apps/server/src/wire/price-bars-notice.ts` (`calendarRead`)
+- Code: `apps/server/src/wire/price-bars.ts` (`calendarFactorsOf`), `apps/server/src/domain/ib/expected-split.ts` (`expectedSplitOf`), `apps/server/src/wire/split-notice.ts` (`calendarStale`), `apps/server/src/wire/price-bars-notice.ts` (`calendarRead`), `apps/server/src/domain/run-split-hold.ts` (`loadSplitHold`), `apps/server/src/wire/ib-split-fraction.ts`
 
 ## Known limits
 Each is in `docs/superpowers/followups/2026-12-01-split-calendar-followups.md`. The plan, `docs/superpowers/plans/2026-12-01-split-calendar.md`, was written before the build's rulings: where they differ, the code and the followups file are right.
