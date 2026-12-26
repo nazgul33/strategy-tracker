@@ -13,8 +13,8 @@ import { PageErrorBoundary } from './components/PageErrorBoundary';
 import type { NavSection } from './components/Layout';
 import { LoginPage } from './pages/Login';
 import { DashboardPage } from './pages/Dashboard';
-import { RunsListPage } from './pages/RunsList';
-import { RunDetailPage } from './pages/RunDetail';
+import { MrRunsPage } from './pages/MrRuns';
+import { MrRunPage } from './pages/MrRun';
 import { VrRunsPage } from './pages/VrRuns';
 import { VrRunPage } from './pages/VrRun';
 import { VrPendingPage } from './pages/VrPending';
@@ -23,11 +23,11 @@ import { IbRunPage } from './pages/IbRun';
 import { IbPendingPage } from './pages/IbPending';
 import { IbSimPage } from './pages/IbSim';
 import { IbSimRunPage } from './pages/IbSimRun';
-import { PendingPage } from './pages/Pending';
+import { MrPendingPage } from './pages/MrPending';
 import { NotAvailablePage } from './pages/NotAvailable';
 import { VisionReviewPage } from './pages/VisionReview';
-import { SimPage } from './pages/Sim';
-import { SimRunPage } from './pages/SimRun';
+import { MrSimPage } from './pages/MrSim';
+import { MrSimRunPage } from './pages/MrSimRun';
 import { SettingsPage } from './pages/Settings';
 import { VISION_REVIEW_OF } from './visionreviewsources';
 
@@ -41,12 +41,12 @@ function pageFor(route: Exclude<PageRoute, { page: 'login' }>): Placed {
   switch (route.page) {
     case 'dashboard':
       return { node: <DashboardPage />, nav: 'dashboard' };
-    case 'runs':
-      return { node: <RunsListPage />, nav: 'mr', section: 'runs' };
-    case 'run':
+    case 'mrRuns':
+      return { node: <MrRunsPage />, nav: 'mr', section: 'runs' };
+    case 'mrRun':
       return {
         node: (
-          <RunDetailPage
+          <MrRunPage
             key={`${route.id}:${route.tab ?? ''}:${route.notice ?? ''}`}
             id={route.id}
             initialTab={route.tab}
@@ -72,18 +72,18 @@ function pageFor(route: Exclude<PageRoute, { page: 'login' }>): Placed {
         nav: 'ib',
         section: 'runs',
       };
-    case 'pending':
-      return { node: <PendingPage />, nav: 'mr', section: 'pending' };
+    case 'mrPending':
+      return { node: <MrPendingPage />, nav: 'mr', section: 'pending' };
     case 'visionReview':
       return {
         node: <VisionReviewPage key={route.strategy} {...VISION_REVIEW_OF[route.strategy]} />,
         nav: route.strategy,
         section: 'visionReview',
       };
-    case 'sim':
-      return { node: <SimPage />, nav: 'mr', section: 'sim' };
-    case 'simRun':
-      return { node: <SimRunPage id={route.id} />, nav: 'mr', section: 'sim' };
+    case 'mrSim':
+      return { node: <MrSimPage />, nav: 'mr', section: 'sim' };
+    case 'mrSimRun':
+      return { node: <MrSimRunPage id={route.id} />, nav: 'mr', section: 'sim' };
     case 'ibSim':
       return { node: <IbSimPage key={route.again ?? ''} again={route.again} />, nav: 'ib', section: 'sim' };
     case 'ibSimRun':

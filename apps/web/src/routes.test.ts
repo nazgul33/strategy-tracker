@@ -9,37 +9,37 @@ describe('parseHash', () => {
   });
 
   it('mr addresses', () => {
-    expect(parseHash('#/mr')).toStrictEqual({ page: 'runs' });
-    expect(parseHash('#/mr/4')).toStrictEqual({ page: 'run', id: 4 });
-    expect(parseHash('#/mr/3?tab=notifications&notice=12')).toStrictEqual({ page: 'run', id: 3, tab: 'notifications', notice: 12 });
-    expect(parseHash('#/mr/pending')).toStrictEqual({ page: 'pending' });
+    expect(parseHash('#/mr')).toStrictEqual({ page: 'mrRuns' });
+    expect(parseHash('#/mr/4')).toStrictEqual({ page: 'mrRun', id: 4 });
+    expect(parseHash('#/mr/3?tab=notifications&notice=12')).toStrictEqual({ page: 'mrRun', id: 3, tab: 'notifications', notice: 12 });
+    expect(parseHash('#/mr/pending')).toStrictEqual({ page: 'mrPending' });
     expect(parseHash('#/mr/vision-review')).toStrictEqual({ page: 'visionReview', strategy: 'mr' });
-    expect(parseHash('#/mr/sim')).toStrictEqual({ page: 'sim' });
-    expect(parseHash('#/mr/sim/7')).toStrictEqual({ page: 'simRun', id: 7 });
+    expect(parseHash('#/mr/sim')).toStrictEqual({ page: 'mrSim' });
+    expect(parseHash('#/mr/sim/7')).toStrictEqual({ page: 'mrSimRun', id: 7 });
     for (const h of ['#/mr/abc', '#/mr/0', '#/mr/pending/x', '#/mr/vision-review/x', '#/mr/sim/7/x', '#/mr/sim/abc']) expect(parseHash(h).page).toBe('notFound');
   });
 
   it('reads the pending tab from a run link', () => {
-    expect(parseHash('#/mr/3?tab=pending')).toStrictEqual({ page: 'run', id: 3, tab: 'pending' });
-    expect(parseHash('#/mr/3?tab=pending&notice=5')).toStrictEqual({ page: 'run', id: 3, tab: 'pending' });
+    expect(parseHash('#/mr/3?tab=pending')).toStrictEqual({ page: 'mrRun', id: 3, tab: 'pending' });
+    expect(parseHash('#/mr/3?tab=pending&notice=5')).toStrictEqual({ page: 'mrRun', id: 3, tab: 'pending' });
   });
 
   it('reads the notifications tab and the notice id from a run link', () => {
-    expect(parseHash('#/mr/3?tab=notifications')).toStrictEqual({ page: 'run', id: 3, tab: 'notifications' });
+    expect(parseHash('#/mr/3?tab=notifications')).toStrictEqual({ page: 'mrRun', id: 3, tab: 'notifications' });
   });
 
   it('ignores an unknown tab, a malformed notice, and a notice without the tab', () => {
     for (const q of ['tab=bogus&notice=12', 'notice=12', 'tab=', '']) {
-      expect(parseHash(`#/mr/3?${q}`)).toStrictEqual({ page: 'run', id: 3 });
+      expect(parseHash(`#/mr/3?${q}`)).toStrictEqual({ page: 'mrRun', id: 3 });
     }
     for (const n of ['abc', '0', '-1', '1e3', '1.5', '']) {
-      expect(parseHash(`#/mr/3?tab=notifications&notice=${n}`)).toStrictEqual({ page: 'run', id: 3, tab: 'notifications' });
+      expect(parseHash(`#/mr/3?tab=notifications&notice=${n}`)).toStrictEqual({ page: 'mrRun', id: 3, tab: 'notifications' });
     }
   });
 
   it('other mr pages ignore the query', () => {
-    expect(parseHash('#/mr/pending?tab=notifications&notice=1')).toStrictEqual({ page: 'pending' });
-    expect(parseHash('#/mr?tab=notifications')).toStrictEqual({ page: 'runs' });
+    expect(parseHash('#/mr/pending?tab=notifications&notice=1')).toStrictEqual({ page: 'mrPending' });
+    expect(parseHash('#/mr?tab=notifications')).toStrictEqual({ page: 'mrRuns' });
   });
 
   it('vr and ib sections', () => {

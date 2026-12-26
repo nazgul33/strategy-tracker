@@ -2,11 +2,11 @@
 // api.ts re-exports everything here (`export type *`) so every existing
 // `import type { … } from '../api'` site keeps working unchanged. The run and fill
 // DTOs, the simulator types and the request bodies live in api.run.types.ts,
-// api.sim.types.ts and api.inputs.types.ts and are re-exported from here.
+// api.mr.sim.types.ts and api.mr.inputs.types.ts and are re-exported from here.
 
 export type * from './api.run.types';
-export type * from './api.sim.types';
-export type * from './api.inputs.types';
+export type * from './api.mr.sim.types';
+export type * from './api.mr.inputs.types';
 
 export interface NotificationDto {
   id: number;
@@ -16,7 +16,7 @@ export interface NotificationDto {
   sentAt: string;
 }
 
-export type { HeldBucketDto, PendingEditInput } from './api.pending.types';
+export type { HeldBucketDto, PendingEditInput } from './api.mr.pending.types';
 
 /** The strategies the Vision review page lists (`GET /api/vision-reviews?strategy=`). */
 export type VisionStrategy = 'mr' | 'ib' | 'vr';

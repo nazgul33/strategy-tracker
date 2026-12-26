@@ -5,9 +5,9 @@ import { ApiError, call, LOGIN_URL, type Http } from './api.call';
 import { getToken } from './api.session';
 import type { CaptureEventDto, UploadTarget } from './api.captures.types';
 import type { NoticePageDto } from './api.notices';
-import type { PendingEditInput } from './api.pending.types';
+import type { PendingEditInput } from './api.mr.pending.types';
 import type { MrViewAnswerWire, PressBodyWire, PressResultWire } from './api.pendingview.types';
-import { simConfigBody } from './api.sim';
+import { simConfigBody } from './api.mr.sim';
 import type {
   CreateRunInput,
   FillDto,
