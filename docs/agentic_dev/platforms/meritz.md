@@ -51,7 +51,7 @@ Every error message and every log line is masked: the app key, the app secret an
 - Tests: `packages/brokers/test/meritz-reads.test.ts`
 
 ## The rows of a read
-`rowsOf` joins the `data` rows of the pages: an absent `data` (a `5820` or `5822` answer has none) is no rows, and a `data` that is present and not an array is `parse` `bad-data`, so a changed shape is an error and not an empty account.
+`rowsOf` joins the `data` rows of the pages: an absent `data` (a `5820` or `5822` answer has none) or a null one is no rows, and a `data` that is present and not an array is `parse` `bad-data`, so a changed shape is an error and not an empty account.
 - Code: `packages/brokers/src/meritz/reads.ts` (`rowsOf`)
 - Tests: `packages/brokers/test/meritz-reads.test.ts`
 
@@ -110,8 +110,8 @@ Meritz lists a modify or a cancel as a row of its own, and a modify takes a new 
 
 ## Known limits
 - The account number is `unchecked` until the live stream has seen a notice: no read returns it ([the notice stream](meritz-notices.md)).
-- No 03:30 token renewal yet: the token is renewed when a read finds it within a day of its end or revoked ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
-- A refused exchange probe is always a miss, so a rate limit or a passing gateway code can make `resolve` answer null or the live price kind `unknown` for a real ticker ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
+- No 03:30 token renewal yet: the token is renewed when a read or a connect of the notice stream finds it within a day of its end, when a read finds it revoked, or on the stream connect after `EGW00121` ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
+- A refused exchange probe is always a miss, so a rate limit or a passing gateway code can make `resolve` answer null, or the live price kind `delayed` or `unknown`, for a real ticker ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
 - The history has no fee, no execution number and no average fill price; only today's read gives a fee, and the history's cancel confirmation is a rule, not a quantity.
 
 ## The tests use recorded answers

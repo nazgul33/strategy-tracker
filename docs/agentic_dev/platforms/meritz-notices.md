@@ -4,13 +4,13 @@ Read with: [README.md](README.md), [meritz.md](meritz.md) (the client, the token
 Main code: `packages/brokers/src/meritz/notices.ts`, `packages/brokers/src/meritz/stream.ts`, `packages/brokers/src/meritz/account-match.ts`, `packages/brokers/src/meritz/session.ts`
 
 ## The subscribe frame is one message with the token
-There is one address, `MERITZ_WS_URL` (`wss://openapi.imeritz.com:29443/websocket`); the channel is chosen by the message, not the path. The connection carries no credential: `subscribeFrame(token)` is `{"header":{"token":"Bearer <token>","tr_type":"1"},"body":{"tr_cd":"ohhts_cntg_exst"}}`, with no `tr_key` and no account number (the account is the one the token maps to). Nothing arrives until an order event happens, so a missed notice is recovered from the REST reads, never from the stream.
+There is one address, `MERITZ_WS_URL` (`wss://openapi.imeritz.com:29443/websocket`); the channel is chosen by the message, not the path. The connection carries no credential: `subscribeFrame(token)` is `{"header":{"token":"Bearer <token>","tr_type":"1"},"body":{"tr_cd":"ohhts_cntg_exst"}}`, with no `tr_key` and no account number (the account is the one the token maps to). After the subscribe's ack nothing arrives until an order event happens, so a missed notice is recovered from the REST reads, never from the stream.
 - Code: `packages/brokers/src/meritz/notices.ts` (`MERITZ_WS_URL`, `subscribeFrame`)
 - Tests: `packages/brokers/test/meritz-notices.test.ts`
 
 ## A frame is an ack, an error, a notice or nothing
 `parseNoticeFrame` reads one frame (text, bytes, or anything else, which is skipped). Empty, non-JSON and `{}` frames, and frames of another channel, are `skip`; NUL bytes are stripped first. A `header.rsp_cd` or a top-level `rsp_cd` of `00000` is `ack`; any other is `error` with the code (cut to 32 characters) and `rsp_msg` (cut to 300). A frame whose `body.tr_cd` or `header.tr_cd` is `ohhts_cntg_exst` is a `notice`:
-- `oder_no` is the order number (required); `orgl_oder_no` is the original order number, `''` and `0` giving null; `oder_date` (`YYYYMMDD`) is the order date, null when it does not read.
+- `oder_no` is the order number (required); `orgl_oder_no` is the original order number, `''` and all zeros giving null; `oder_date` (`YYYYMMDD`) is the order date, null when it does not read.
 - `rctf_cncl_cls_code` `1`, `2`, `3` is `new`, `modify`, `cancel`; any other value, no order number, or a price or share count that does not read makes the frame an error `bad-notice` (`BAD_NOTICE`).
 - `deal_cls_code` `1` is `sell`, `2` is `buy`, anything else null; the ticker is `symb`, else `iscd` before its last dot.
 - `aspr_prc` goes through `toMyriadths` (a leading dot reads: `.688` is `6_880n`); an empty or zero price is null. `tlms_aspr_qty` is the shares.
