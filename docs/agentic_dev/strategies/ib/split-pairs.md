@@ -14,11 +14,12 @@ An owner's row and a provider's row of `price_splits` of one ticker form a *pair
 - booked nothing between;
 - has no answer dated the provider's day in its latest cycle;
 - has no move that would date an answer before its latest cycle (`strandsAnswers`);
+- and, counting for the pair, has no move of a split or manual answer onto the provider's day when its latest cycle starts there and the cycle before held shares (`movesOntoEndMorning`: that answer would belong to the ended cycle);
 - and, for a run that counts for the pair (`countsOn` the pair's earlier day: an active or paused run, and a closed run whose `closedOn` is on or after it), has booked entries that pass the books check and the cycle-end check with the merge applied while its cycle ends on the same morning with and without it (`endMorningOf`: no end either way, or the same morning, so a run whose latest cycle ended with no funds merges), each judged at the order day the run is read as of (`asOfDay`);
 - and moves no answer of a closed run onto a day after its close date (`movesPastClose`); a closed run with no answer to move assumes the split and is checked like a live run: if its books pass, the merge goes through. A closed run that closed before the pair is not read; its answer moves unchecked ([a closed run as a record](closed-run.md#a-closed-run-as-a-record)).
 
 The merge moves every live answer dated the owner's day (`mergeMoves`: the rule of `replaceableAnswer`) of every IB run on the ticker, whatever its status, to the provider's day, leaves an answer inside an ended cycle where it is (an ended cycle is locked, and nothing it shows reads the owner's row but the `laterSplits` remark, which then lists the provider's row) and deletes the owner's row. It moves no log row, so a row sent between the two days checks `same: false` afterwards. One message, `ib-split-merged` (kind `ib-split-merge` through `broadcastNotice`); a pair no run touches merges at once and is told. Otherwise nothing is moved or removed: the pair stands, both splits count, every touched run's plan is blocked `split-merge` ([the 04:30 job waits](split-expected.md#merge-and-books-blocks-wait-a-jump-holds)) and one message `ib-split-merge-ask` is sent. The merge runs after every provider's record that did not replace an owner's row, one [recorded alone](../../shared/splits.md#what-follows-a-record) (no stored price before it) included, so a pair it forms is merged or asked about at once.
-- Code: `apps/server/src/wire/ib-split-merge.ts` (`makeIbSplitMerge`), `apps/server/src/domain/ib/split-merge-run.ts` (`autoMergeSplit`, `endMorningOf`, `answeredInLatest`, `movesPastClose`), `apps/server/src/domain/ib/split-merge.ts` (`mergeMoves`, `mergedParts`, `strandsAnswers`), `apps/server/src/db/repos-price-splits.ts` (`mergeOwner`)
+- Code: `apps/server/src/wire/ib-split-merge.ts` (`makeIbSplitMerge`), `apps/server/src/domain/ib/split-merge-run.ts` (`autoMergeSplit`, `endMorningOf`, `answeredInLatest`, `movesPastClose`, `movesOntoEndMorning`), `apps/server/src/domain/ib/split-merge.ts` (`mergeMoves`, `mergedParts`, `strandsAnswers`), `apps/server/src/db/repos-price-splits.ts` (`mergeOwner`)
 - Tests: `apps/server/test/ib-split-merge.test.ts`, `apps/server/test/ib-split-merge-closed.test.ts`, `apps/server/test/ib-split-merge-ended.test.ts`, `apps/server/test/ib-split-merge-nofunds.test.ts`, `packages/telegram/test/splits-merge.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 4)
 
@@ -27,11 +28,13 @@ The owner decides on the run page (`IbSplitMergeBanner`, from `plan.splitBlock`:
 1. 404 `not found` for an unknown run or an `ownerOn` that is not a real day.
 2. 422 `invalid-body` for any other body.
 3. 404 `not found` for a day with no split of the ticker (either source) within three trading days of it; this read is made before the locks.
-4. Under every lock of the ticker: 409 `ib-split-no-pair` when no pair has that owner's day (merged, kept apart or removed).
+4. Under every lock of the ticker: 409 `ib-run-closed` for a closed run, then 409 `ib-split-no-pair` when no pair has that owner's day (merged, kept apart or removed).
 
 `apart` is `priceSplitRepo.keepApart(ticker, ownerOn)`: the pair is gone, both splits count, and the owner can still remove his own row while no run answered it. Removing it (`DELETE /api/ib/runs/:id/splits/:date`) dissolves a pair too, and a run that was skipped `split-merge` on it gets its orders at once ([the sender's callers](split-after.md#the-waiting-orders-sender)).
 
 `merge` is the same merge with the checks of a removal, in this order:
+First, a counted run whose answer would move onto the morning the cycle before ended on makes it 422 `ib-end-morning-closed` (`movesOntoEndMorning`, as in the automatic merge). Then:
+
 1. A run with a movable answer on the owner's day and an answer on the provider's day in its latest cycle makes the merge 409 `ib-split-merge-conflict` with `{ runs }` (the owner takes one answer back first).
 2. The pressing run keeps its own refusal codes: the lock on the dates its merge writes (`ib-cycle-closed` or `ib-before-start` for a move that would date its answer before its latest cycle; none for a run with nothing to move), then the books check (`ib-settle-first` and `ib-split-answer-first` wait for step 4).
 3. Another run that counts for the pair (a closed one up to its close date) and passes before and fails after is 422 `ib-split-in-use` with `{ runs }` (so is any other run, closed too, whose answer the merge would date before its latest cycle, and a counted closed run whose answer the merge would move onto a day after its close date); one whose cycle would end is 422 `ib-split-ends-other-run`.
