@@ -45,7 +45,7 @@ A trading day with sent orders and no daily bar is recorded with the flag `no-cl
 - Tests: `apps/server/test/ib-sim.test.ts`
 
 ## Linear replay, and parity with a real run
-`ibBooksStepper` ([the books walk](engine.md#the-books-walk-and-the-order-of-a-days-events)) keeps the replay linear, so that a 480-day cycle takes about 1.7 s where it took 61 s.
+`ibBooksStepper` ([the books walk](engine.md#the-books-walk-and-the-order-of-a-days-events)) keeps the replay linear, so that about 480 trading days run in seconds (`apps/server/test/ib-sim-scale.test.ts` asks under a minute).
 
 `apps/server/test/ib-sim-parity.test.ts` pins the rules: one price story (first and second half, reverse mode and back, an entry by the price trigger, a take-profit seen in a pre-market, a regular and an after-hours candle, a cycle end and the next cycle with compounding off and on, one day with no candle) is driven through a real run on the test fakes, settled by `settleAsAssumed` every evening, and through `simulateIb`; the fills, the books of every morning and the logged state and orders of every day must be equal. The story has a daily bar on every trading day, so a day with no daily bar and the 1-hour path (no real run has 1-hour days) are covered by unit tests only.
 - Code: `packages/strategies/src/ib/books.ts` (`ibBooksStepper`, `ibBooks`)
