@@ -62,12 +62,12 @@ describe('MrSimRunPage', () => {
   beforeEach(() => {
     detailFetches = 0;
     installFetchStub([
-      { method: 'PUT', url: '/api/sim/3', json: { id: 3, dayCount: 1 } },
-      { url: '/api/sim/3', json: { run, days: [day] } },
+      { method: 'PUT', url: '/api/mr/sim/3', json: { id: 3, dayCount: 1 } },
+      { url: '/api/mr/sim/3', json: { run, days: [day] } },
     ]);
     const stubbed = globalThis.fetch;
     globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).includes('/api/sim/3') && (init?.method ?? 'GET') === 'GET') detailFetches += 1;
+      if (String(input).includes('/api/mr/sim/3') && (init?.method ?? 'GET') === 'GET') detailFetches += 1;
       return stubbed(input, init);
     }) as typeof fetch;
     container = document.createElement('div');
@@ -113,7 +113,7 @@ describe('MrSimRunPage', () => {
 
   it('a simulation that is gone says so instead of showing the code', async () => {
     restoreFetch();
-    installFetchStub([{ url: '/api/sim/3', status: 404, json: { error: 'not-found' } }]);
+    installFetchStub([{ url: '/api/mr/sim/3', status: 404, json: { error: 'not-found' } }]);
     await act(async () => {
       root.render(d(MrSimRunPage, { id: 3 }));
     });

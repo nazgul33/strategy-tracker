@@ -76,7 +76,7 @@ describe('MrFillDialog bucket selector', () => {
 
     it("a sell's options add the target and stop of the fill's date, with no order-match tag", async () => {
       await sellOnTheSixth();
-      expect(orderUrls.at(-1)).toContain('/api/runs/7/orders?date=2026-11-06');
+      expect(orderUrls.at(-1)).toContain('/api/mr/runs/7/orders?date=2026-11-06');
       expect(optionTexts(bucketSelect())).toEqual([
         'Automatic',
         'Bucket 1 · 10 sh · Bought $96.50 on 2026-11-02 · Target $98.50 · Stop $90.00',

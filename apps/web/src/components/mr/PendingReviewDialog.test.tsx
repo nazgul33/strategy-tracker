@@ -37,7 +37,7 @@ describe('MrPendingReviewDialog', () => {
   let root: ReturnType<typeof createRoot>;
   let calls: FetchCalls;
   let events: string[];
-  const put = { method: 'PUT' as const, url: '/api/pending/9', status: 204, json: undefined as unknown };
+  const put = { method: 'PUT' as const, url: '/api/mr/pending/9', status: 204, json: undefined as unknown };
 
   const show = async (row: MrReviewRow = ROW, cost: { ppm: number | undefined } = { ppm: 40 }) => {
     await act(async () =>

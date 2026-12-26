@@ -73,7 +73,7 @@ describe('MrFillsPanel', () => {
 
     const put = st.calls.filter((c) => c.method === 'PUT');
     expect(put.length).toBe(1);
-    expect(put[0]!.url).toContain('/api/runs/7/fills/2');
+    expect(put[0]!.url).toContain('/api/mr/runs/7/fills/2');
     expect(put[0]!.body.qty).toBe(20);
     expect(mutated).toBe(1);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
@@ -106,7 +106,7 @@ describe('MrFillsPanel', () => {
 
     const del = st.calls.filter((c) => c.method === 'DELETE');
     expect(del.length).toBe(1);
-    expect(del[0]!.url).toContain('/api/runs/7/fills/1');
+    expect(del[0]!.url).toContain('/api/mr/runs/7/fills/1');
     expect(mutated).toBe(1);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
@@ -151,7 +151,7 @@ describe('MrFillsPanel', () => {
 
     const del = st.calls.filter((c) => c.method === 'DELETE');
     expect(del.length).toBe(1);
-    expect(del[0]!.url).toContain('/api/runs/7/fills/3');
+    expect(del[0]!.url).toContain('/api/mr/runs/7/fills/3');
     expect(mutated).toBe(1);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });

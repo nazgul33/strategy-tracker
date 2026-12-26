@@ -56,7 +56,7 @@ describe('MrRunPage header cost', () => {
       { url: '/fills', json: [] },
       { url: '/notifications', json: [] },
       { url: '/closed', json: [] },
-      { url: '/api/runs/1', json: RUN },
+      { url: '/api/mr/runs/1', json: RUN },
     ]);
     container = document.createElement('div');
     document.body.appendChild(container);

@@ -41,7 +41,7 @@ describe('MrCreateRunForm: the Broker field', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let stub: FetchCalls;
-  const post = { method: 'POST' as const, url: '/api/runs', status: 201, json: { id: 7 } as unknown };
+  const post = { method: 'POST' as const, url: '/api/mr/runs', status: 201, json: { id: 7 } as unknown };
   const accounts = accountsRoute([MAIN_US]);
 
   const mount = async () => {
@@ -101,7 +101,7 @@ describe('MrCreateRunForm: the Broker field', () => {
     expect(brokerNote()).toBe(lookup('en', 'broker.field.manualNote'));
     await submit();
     expect(stub).toHaveLength(1);
-    expect(stub[0]!.url).toBe('/api/runs');
+    expect(stub[0]!.url).toBe('/api/mr/runs');
     expect(body().brokerAccountId).toBe(MAIN_US.id);
     expect(body().ticker).toBe('TQQQ');
   });

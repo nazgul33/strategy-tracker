@@ -89,7 +89,7 @@ describe('MrCreateRunForm gap fields', () => {
     stub = installFetchStub([
       { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', digestLang: 'en', hasVisionApiKey: false, defaultCostPpm: 700 } },
       accountsRoute([]),
-      { method: 'POST', url: '/api/runs', status: 201, json: { id: 7 } },
+      { method: 'POST', url: '/api/mr/runs', status: 201, json: { id: 7 } },
     ]);
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -120,7 +120,7 @@ describe('MrCreateRunForm gap fields', () => {
     await submitForm();
 
     expect(calls.length).toBe(1);
-    expect(calls[0]!.url).toBe('/api/runs');
+    expect(calls[0]!.url).toBe('/api/mr/runs');
     expect(calls[0]!.body.ticker).toBe('QQQ');
     expect(calls[0]!.body.buyGapPpm).toBe(5000);
     expect(calls[0]!.body.sellGapPpm).toBe(20000);
@@ -244,7 +244,7 @@ describe('MrCreateRunForm gap fields', () => {
     stub = installFetchStub([
       { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', digestLang: 'en', hasVisionApiKey: false, defaultCostPpm: 700 } },
       accountsRoute([]),
-      { method: 'POST', url: '/api/runs', status: 400, json: { error: 'invalid poolCents' } },
+      { method: 'POST', url: '/api/mr/runs', status: 400, json: { error: 'invalid poolCents' } },
     ]);
     await fillAndSubmit();
     expect(alertText()).toBe('The request failed (invalid poolCents).');
@@ -255,7 +255,7 @@ describe('MrCreateRunForm gap fields', () => {
     stub = installFetchStub([
       { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', digestLang: 'en', hasVisionApiKey: false, defaultCostPpm: 700 } },
       accountsRoute([]),
-      { method: 'POST', url: '/api/runs', status: 422, json: { error: 'fill-date-in-future' } },
+      { method: 'POST', url: '/api/mr/runs', status: 422, json: { error: 'fill-date-in-future' } },
     ]);
     await fillAndSubmit();
     expect(alertText()).toBe('The trade date is after today (New York time).');
@@ -266,14 +266,14 @@ describe('MrCreateRunForm gap fields', () => {
     stub = installFetchStub([
       { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', digestLang: 'en', hasVisionApiKey: false, defaultCostPpm: 700 } },
       accountsRoute([]),
-      { method: 'POST', url: '/api/runs', status: 409, json: { error: 'name-taken' } },
+      { method: 'POST', url: '/api/mr/runs', status: 409, json: { error: 'name-taken' } },
     ]);
     await fillAndSubmit();
     expect(alertText()).toBe('Another run already uses this name. Choose a different name.');
   });
 
   it('a create with the server unreachable is worded', async () => {
-    goOffline('POST', '/api/runs');
+    goOffline('POST', '/api/mr/runs');
     await fillAndSubmit();
     expect(alertText()).toBe('Could not reach the server. Check the connection and try again.');
   });

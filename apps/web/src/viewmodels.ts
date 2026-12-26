@@ -226,7 +226,7 @@ export function daysBetween(from: string, to: string): number {
 }
 
 /**
- * Shared-pool top-up: the API's `POST /api/runs/:id/pool` sets an **absolute**
+ * Shared-pool top-up: the API's `POST /api/mr/runs/:id/pool` sets an **absolute**
  * amount, so the modal must send current pool + the user's addition. Returns
  * the new total in cents, or `null` when the result is not a positive integer
  * that JSON can carry exactly — a float total would silently change the pool.

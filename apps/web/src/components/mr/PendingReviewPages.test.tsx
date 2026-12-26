@@ -44,7 +44,7 @@ describe('the MR Pending page and the run page tab on the two-sided view', () =>
   let calls: FetchCalls;
 
   // The run page's own routes come before the list of runs, which would answer them: the stub matches by substring.
-  const runPage = [splitRoute(12), ...SUB_ROUTES.slice(1), { url: '/api/runs/12', json: { ...RUN, id: 12, ticker: 'SOXL', costPpm: 700 } }];
+  const runPage = [splitRoute(12), ...SUB_ROUTES.slice(1), { url: '/api/mr/runs/12', json: { ...RUN, id: 12, ticker: 'SOXL', costPpm: 700 } }];
   const openPage = async () => {
     await act(async () => root.render(d(MrPendingPage)));
     await h.flush();
@@ -98,7 +98,7 @@ describe('the MR Pending page and the run page tab on the two-sided view', () =>
   });
 
   it("there is no Corrections list on the Pending page or the run's Pending tab", async () => {
-    const corrections = countGets('/api/corrections');
+    const corrections = countGets('/api/mr/corrections');
     await openPage();
     expect(container.textContent).not.toContain('Corrections (from screenshots)');
     expect(container.textContent).not.toContain('Unconfirmed fills');
@@ -122,7 +122,7 @@ describe('the MR Pending page and the run page tab on the two-sided view', () =>
     await untick(SELLS, 'L44');
     pageView.body = mrViewOf({ ...run12, status: 'closed' });
     await confirmChecked();
-    expect(calls.map((c) => c.url)).toEqual(['/api/runs/12/pending/confirm-checked', '/api/runs/14/pending/confirm-checked']);
+    expect(calls.map((c) => c.url)).toEqual(['/api/mr/runs/12/pending/confirm-checked', '/api/mr/runs/14/pending/confirm-checked']);
     expect(text('mrReviewRunError-12')).toBe(CLOSED);
     expect(text('confirmCheckedRunError-12')).toContain(CLOSED);
     expect(text('confirmCheckedDay-14-2026-12-08')).toContain('Done · 1 booked');
@@ -147,14 +147,15 @@ describe('the MR Pending page and the run page tab on the two-sided view', () =>
 
   it('a press on the run page reads the view once more and the run once more', async () => {
     await openTab();
-    const run = countGets('/api/runs/12');
+    const run = countGets('/api/mr/runs/12');
+    const split = countGets('/api/runs/12/split');
     await untick(SELLS, 'L44');
     press12.json = { days: [dayResult('2026-12-08', [BUYS], 'done', { booked: 1, applied: 1 })], ask: null };
     tabView.body = mrViewOf({ ...run12, groups: [MR_SELLS] });
     await confirmChecked();
     expect(tabView.gets).toBe(2);
-    // The run itself, and its split hold under the same address.
-    expect(run()).toBe(2);
+    // The run itself, and its split hold.
+    expect([run(), split()]).toEqual([1, 1]);
     expect(ids(/^mrReviewGroup-/)).toEqual([`mrReviewGroup-12-${SELLS}`]);
     // A click on the tab again reads the view again.
     await act(async () => buttonByText('Pending').click());
@@ -164,14 +165,15 @@ describe('the MR Pending page and the run page tab on the two-sided view', () =>
 
   it('on the run page, the popup of a press that did not write everything outlives the re-read of the view and of the run', async () => {
     await openTab();
-    const run = countGets('/api/runs/12');
+    const run = countGets('/api/mr/runs/12');
+    const split = countGets('/api/runs/12/split');
     await untick(SELLS, 'L44');
     press12.json = { days: [dayResult('2026-12-08', [BUYS], 'stale')], ask: null };
     tabView.body = mrViewOf({ ...run12, groups: [withVersion(MR_BUYS, 'ffffffffffffffff'), MR_SELLS] });
     await confirmChecked();
     // The view and the run were both read again, and the panels the page keys on its counter were drawn anew; the popup is open.
     expect(tabView.gets).toBe(2);
-    expect(run()).toBe(2);
+    expect([run(), split()]).toEqual([1, 1]);
     expect(byId('confirmCheckedAlert')!.closest('[role="alertdialog"]')).not.toBeNull();
     expect(text('confirmCheckedAlertWhy-12-2026-12-08')).toBe('The page was out of date and has been read again.');
     // A return to the window reads the run and the view once more: still open.

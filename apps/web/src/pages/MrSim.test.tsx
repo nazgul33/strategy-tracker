@@ -43,7 +43,7 @@ describe('MrSimPage gap fields', () => {
     };
     st.stub = installFetchStub([
       settingsRoute,
-      { method: 'POST', url: '/api/sim', status: 201, json: { id: 3, dayCount: 5 } },
+      { method: 'POST', url: '/api/mr/sim', status: 201, json: { id: 3, dayCount: 5 } },
     ]);
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -66,7 +66,7 @@ describe('MrSimPage gap fields', () => {
     await submitForm();
 
     expect(st.calls.length).toBe(1);
-    expect(st.calls[0]!.url).toBe('/api/sim');
+    expect(st.calls[0]!.url).toBe('/api/mr/sim');
     expect(st.calls[0]!.body.ticker).toBe('QQQ');
     expect(st.calls[0]!.body.buyGapPpm).toBe(5000);
     expect(st.calls[0]!.body.sellGapPpm).toBe(20000);

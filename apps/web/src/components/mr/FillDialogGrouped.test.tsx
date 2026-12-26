@@ -73,8 +73,8 @@ describe('MrFillDialog grouped prices', () => {
 
   beforeEach(() => {
     stub = installFetchStub([
-      { method: 'POST', url: '/api/runs/7/fills', json: { ok: true } },
-      { method: 'PUT', url: '/api/runs/7/fills/3', json: { ok: true, deltaCents: 0 } },
+      { method: 'POST', url: '/api/mr/runs/7/fills', json: { ok: true } },
+      { method: 'PUT', url: '/api/mr/runs/7/fills/3', json: { ok: true, deltaCents: 0 } },
     ]);
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -100,7 +100,7 @@ describe('MrFillDialog grouped prices', () => {
     expect(element('error')).toBeNull();
     expect(stub.length).toBe(1);
     expect(stub[0]!.method).toBe('POST');
-    expect(stub[0]!.url).toContain('/api/runs/7/fills');
+    expect(stub[0]!.url).toContain('/api/mr/runs/7/fills');
     expect((stub[0]!.body as { price: string }).price).toBe('1234.50');
   });
 

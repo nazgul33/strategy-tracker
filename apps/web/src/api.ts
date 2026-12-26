@@ -150,7 +150,7 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
   return {
     login: (password) =>
       send<{ token: string }>('POST', LOGIN_URL, { password }).then((r) => r.token),
-    listRuns: () => get<RunDto[]>('/api/runs'),
+    listRuns: () => get<RunDto[]>('/api/mr/runs'),
     createRun: (input) => {
       const body: Record<string, unknown> = {
         name: input.name.trim(),
@@ -164,24 +164,24 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
       if (input.bucketCount !== undefined) body.params = { bucketCount: input.bucketCount };
       if (input.seed !== undefined) body.seed = input.seed;
       if (input.brokerAccountId !== undefined) body.brokerAccountId = input.brokerAccountId;
-      return send<{ id: number; poolCents: number }>('POST', '/api/runs', body);
+      return send<{ id: number; poolCents: number }>('POST', '/api/mr/runs', body);
     },
-    getRun: (id) => get<RunDetailDto>(`/api/runs/${id}`),
-    setRunStatus: (id, status) => send<{ ok: true }>('PATCH', `/api/runs/${id}`, { status }).then(() => undefined),
+    getRun: (id) => get<RunDetailDto>(`/api/mr/runs/${id}`),
+    setRunStatus: (id, status) => send<{ ok: true }>('PATCH', `/api/mr/runs/${id}`, { status }).then(() => undefined),
     bulkSetRunStatus: (ids, status) =>
-      send<{ updated: number }>('POST', '/api/runs/bulk-status', { ids, status }).then((r) => r.updated),
-    setPool: (id, amountCents, fromPoolCents) => send<{ ok: true }>('POST', `/api/runs/${id}/pool`, { amountCents, fromPoolCents }).then(() => undefined),
-    setGaps: (id, input) => send<{ ok: true }>('POST', `/api/runs/${id}/gaps`, input).then(() => undefined),
+      send<{ updated: number }>('POST', '/api/mr/runs/bulk-status', { ids, status }).then((r) => r.updated),
+    setPool: (id, amountCents, fromPoolCents) => send<{ ok: true }>('POST', `/api/mr/runs/${id}/pool`, { amountCents, fromPoolCents }).then(() => undefined),
+    setGaps: (id, input) => send<{ ok: true }>('POST', `/api/mr/runs/${id}/gaps`, input).then(() => undefined),
     priceHistory: (id, start, to) => {
       const q = new URLSearchParams();
       if (start) q.set('start', start);
       if (to) q.set('to', to);
-      return get<PriceHistoryDto>(`/api/runs/${id}/price-history${q.size > 0 ? `?${q}` : ''}`);
+      return get<PriceHistoryDto>(`/api/mr/runs/${id}/price-history${q.size > 0 ? `?${q}` : ''}`);
     },
-    listOrders: (id, date) => get<OrderDto[]>(`/api/runs/${id}/orders${date ? `?date=${date}` : ''}`),
+    listOrders: (id, date) => get<OrderDto[]>(`/api/mr/runs/${id}/orders${date ? `?date=${date}` : ''}`),
     cancelOrder: (runId, orderId, reason) =>
-      send<{ ok: true }>('POST', `/api/runs/${runId}/orders/${orderId}/cancel`, { reason }).then(() => undefined),
-    listFills: (id) => get<FillDto[]>(`/api/runs/${id}/fills`),
+      send<{ ok: true }>('POST', `/api/mr/runs/${runId}/orders/${orderId}/cancel`, { reason }).then(() => undefined),
+    listFills: (id) => get<FillDto[]>(`/api/mr/runs/${id}/fills`),
     listNotifications: (id) => get<NotificationDto[]>(`/api/runs/${id}/notifications`),
     listNotices: (before) =>
       get<NoticePageDto>(`/api/notifications${before === undefined ? '' : `?before=${before}`}`),
@@ -195,24 +195,24 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
       if (fill.fee !== undefined && fill.fee !== '') body.fee = fill.fee;
       if (fill.bucketIdx !== undefined) body.bucketIdx = fill.bucketIdx;
       if (fill.bucketIntent !== undefined) body.bucketIntent = fill.bucketIntent;
-      return send<{ ok: true }>('POST', `/api/runs/${runId}/fills`, body).then(() => undefined);
+      return send<{ ok: true }>('POST', `/api/mr/runs/${runId}/fills`, body).then(() => undefined);
     },
     updateFill: (runId, fillId, body) =>
       send<{ ok: true; deltaCents: number }>(
         'PUT',
-        `/api/runs/${runId}/fills/${fillId}`,
+        `/api/mr/runs/${runId}/fills/${fillId}`,
         { ...body, feeCents: body.feeCents ?? null },
       ),
     deleteFill: (runId, fillId) =>
-      send<{ ok: true; deletedFillId: number; deltaCents: number }>('DELETE', `/api/runs/${runId}/fills/${fillId}`),
-    moveFills: (runId, body) => send<MoveFillsResult>('POST', `/api/runs/${runId}/fills/move`, body),
-    recalcRun: (runId) => send<{ ok: true; deltaCents: number; fillCount: number }>('POST', `/api/runs/${runId}/recalc`),
+      send<{ ok: true; deletedFillId: number; deltaCents: number }>('DELETE', `/api/mr/runs/${runId}/fills/${fillId}`),
+    moveFills: (runId, body) => send<MoveFillsResult>('POST', `/api/mr/runs/${runId}/fills/move`, body),
+    recalcRun: (runId) => send<{ ok: true; deltaCents: number; fillCount: number }>('POST', `/api/mr/runs/${runId}/recalc`),
     triggerMorning: () => send<{ result: string }>('POST', '/api/trigger/morning').then((r) => r.result),
     rejectPending: (id, keepImage) =>
-      send<{ ok: true }>('POST', `/api/pending/${id}/reject`, keepImage ? { keepImage: true } : {}).then(() => undefined),
-    pendingView: (runId) => get<MrViewAnswerWire>(runId === undefined ? '/api/pending/view' : `/api/pending/view?runId=${runId}`),
-    confirmChecked: (runId, body) => send<PressResultWire>('POST', `/api/runs/${runId}/pending/confirm-checked`, body),
-    updatePending: (id, input) => send<unknown>('PUT', `/api/pending/${id}`, input).then(() => undefined),
+      send<{ ok: true }>('POST', `/api/mr/pending/${id}/reject`, keepImage ? { keepImage: true } : {}).then(() => undefined),
+    pendingView: (runId) => get<MrViewAnswerWire>(runId === undefined ? '/api/mr/pending/view' : `/api/mr/pending/view?runId=${runId}`),
+    confirmChecked: (runId, body) => send<PressResultWire>('POST', `/api/mr/runs/${runId}/pending/confirm-checked`, body),
+    updatePending: (id, input) => send<unknown>('PUT', `/api/mr/pending/${id}`, input).then(() => undefined),
     listVisionReviews: (strategy) =>
       get<{ entries: VisionReviewEntryDto[] }>(`/api/vision-reviews?strategy=${strategy}`).then((r) => r.entries),
     visionSummary: (strategy, period) => get<VisionSummaryDto>(`/api/vision-reviews/summary?strategy=${strategy}&days=${period}`),
@@ -226,7 +226,7 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
     maskVisionImage: (captureId, rects) =>
       send<{ ok: true }>('POST', `/api/vision-reviews/${captureId}/mask`, { rects }).then(() => undefined),
     captureImageUrl: (captureId) => `/api/captures/${captureId}/image`,
-    dismissCorrection: (id) => send<{ ok: true }>('POST', `/api/corrections/${id}/dismiss`).then(() => undefined),
+    dismissCorrection: (id) => send<{ ok: true }>('POST', `/api/mr/corrections/${id}/dismiss`).then(() => undefined),
     getSettings: () => get<SettingsDto>('/api/settings'),
     saveSettings: (values) => {
       const body: Record<string, string | number | null> = {};
@@ -239,15 +239,15 @@ export function createApi(http: Http, opts: { getToken: () => string | null } = 
     testVision: (values) => send<VisionTestDto>('POST', '/api/settings/vision-test', values),
     listVisionModels: (values) => send<VisionModelsDto>('POST', '/api/settings/vision-models', values),
     runSim: (input) =>
-      send<{ id: number; dayCount: number }>('POST', '/api/sim', {
+      send<{ id: number; dayCount: number }>('POST', '/api/mr/sim', {
         ticker: input.ticker.trim().toUpperCase(),
         ...simConfigBody(input),
       }),
-    updateSimRun: (id, input) => send<{ id: number; dayCount: number }>('PUT', `/api/sim/${id}`, simConfigBody(input)),
-    saveSimRun: (id) => send<unknown>('POST', `/api/sim/${id}/save`).then(() => undefined),
-    deleteSimRun: (id) => send<unknown>('DELETE', `/api/sim/${id}`).then(() => undefined),
-    listSimRuns: () => get<SimRunDto[]>('/api/sim'),
-    getSimRun: (id) => get<SimDetailDto>(`/api/sim/${id}`),
+    updateSimRun: (id, input) => send<{ id: number; dayCount: number }>('PUT', `/api/mr/sim/${id}`, simConfigBody(input)),
+    saveSimRun: (id) => send<unknown>('POST', `/api/mr/sim/${id}/save`).then(() => undefined),
+    deleteSimRun: (id) => send<unknown>('DELETE', `/api/mr/sim/${id}`).then(() => undefined),
+    listSimRuns: () => get<SimRunDto[]>('/api/mr/sim'),
+    getSimRun: (id) => get<SimDetailDto>(`/api/mr/sim/${id}`),
     uploadCapture: (file, target) => {
       const form = new FormData();
       form.append('image', file);

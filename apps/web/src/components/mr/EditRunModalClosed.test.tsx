@@ -64,7 +64,7 @@ describe('MrEditRunModal on a closed run', () => {
     expect(document.querySelector('[data-testid="gapBuyInput"]')).not.toBeNull();
     await act(async () => setInputValue(inputByTestId('gapBuyInput'), '3'));
     await save();
-    expect(calls.map((c) => c.url)).toEqual(['/api/runs/1/gaps']);
+    expect(calls.map((c) => c.url)).toEqual(['/api/mr/runs/1/gaps']);
   });
 
   it('an open run still offers the top-up', async () => {

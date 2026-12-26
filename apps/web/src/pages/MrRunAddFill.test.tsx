@@ -129,7 +129,7 @@ describe('MrRunPage add-fill button', () => {
       const stubbed = globalThis.fetch;
       const gate = new Promise<void>((resolve) => (release = resolve));
       globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-        if (String(input).endsWith('/api/runs/1') && (init?.method ?? 'GET') === 'GET') {
+        if (String(input).endsWith('/api/mr/runs/1') && (init?.method ?? 'GET') === 'GET') {
           runGets += 1;
           await gate;
           if (fail) return new Response('{}', { status: 500 });
@@ -240,8 +240,8 @@ describe('MrRunPage add-fill button', () => {
     const stubbed = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const method = init?.method ?? 'GET';
-      if (String(input).endsWith('/api/runs/1') && method === 'GET') runGets += 1;
-      if (String(input).endsWith('/api/runs/1/fills') && method === 'POST') {
+      if (String(input).endsWith('/api/mr/runs/1') && method === 'GET') runGets += 1;
+      if (String(input).endsWith('/api/mr/runs/1/fills') && method === 'POST') {
         return new Response(JSON.stringify({ error: 'bucket-changed' }), { status: 409, headers: { 'content-type': 'application/json' } });
       }
       return stubbed(input, init);

@@ -37,7 +37,7 @@ describe('MrRunsPage split hold badge', () => {
   let root: ReturnType<typeof createRoot>;
 
   const mount = async (runs: RunDto[]) => {
-    installFetchStub([{ url: '/api/notifications', json: { entries: [], nextBefore: null } }, { url: '/api/runs', json: runs }]);
+    installFetchStub([{ url: '/api/notifications', json: { entries: [], nextBefore: null } }, { url: '/api/mr/runs', json: runs }]);
     await act(async () => root.render(d(LangProvider, null, d(MrRunsPage))));
     await flush();
   };

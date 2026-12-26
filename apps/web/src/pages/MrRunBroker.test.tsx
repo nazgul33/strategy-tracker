@@ -45,10 +45,10 @@ describe('MrRunPage broker', () => {
       { method: 'POST', url: '/api/runs/1/broker/asks/', json: { answered: 'now', route: 'run', runId: 1 } },
       brokerRoute,
       ...first,
-      { url: '/api/pending/view?runId=1', json: mrViewOf() },
+      { url: '/api/mr/pending/view?runId=1', json: mrViewOf() },
       ...SUB_ROUTES,
       {
-        url: '/api/runs/1',
+        url: '/api/mr/runs/1',
         get json() {
           runReads += 1;
           return RUN;
@@ -93,7 +93,7 @@ describe('MrRunPage broker', () => {
   it('answering an ask reads the broker and the run again', async () => {
     await mount(runBroker({ asks: [brokerAsk()] }), [], 'pending');
     const brokerGets = countGets('/api/runs/1/broker');
-    const pendingGets = countGets('/api/pending/view');
+    const pendingGets = countGets('/api/mr/pending/view');
     const runBefore = runReads;
     brokerRoute.json = { broker: runBroker() };
     await act(async () => byId('brokerAskRun-42')!.click());

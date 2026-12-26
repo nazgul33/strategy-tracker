@@ -45,9 +45,9 @@ describe('MrSimConfigPanel', () => {
     applied = 0;
     window.location.hash = '#/mr/sim/3';
     routes = [
-      { method: 'PUT', url: '/api/sim/3', json: { id: 3, dayCount: 5 } },
-      { method: 'POST', url: '/api/sim/3/save', status: 204, json: undefined },
-      { method: 'DELETE', url: '/api/sim/3', status: 204, json: undefined },
+      { method: 'PUT', url: '/api/mr/sim/3', json: { id: 3, dayCount: 5 } },
+      { method: 'POST', url: '/api/mr/sim/3/save', status: 204, json: undefined },
+      { method: 'DELETE', url: '/api/mr/sim/3', status: 204, json: undefined },
     ];
     calls = installFetchStub(routes);
     container = document.createElement('div');
@@ -102,7 +102,7 @@ describe('MrSimConfigPanel', () => {
 
     expect(calls.length).toBe(1);
     expect(calls[0]!.method).toBe('PUT');
-    expect(calls[0]!.url).toBe('/api/sim/3');
+    expect(calls[0]!.url).toBe('/api/mr/sim/3');
     expect(calls[0]!.body).toMatchObject({
       from: '2026-01-02',
       to: '2026-06-30',

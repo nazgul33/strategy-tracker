@@ -57,10 +57,10 @@ describe('MrFillsPanel: move fills', () => {
     mutated = 0;
     answer = { ok: true, moved: 1, deltaCents: 0 };
     stub = installFetchStub([
-      { url: '/api/runs/7/fills', json: MOVE_FILLS },
+      { url: '/api/mr/runs/7/fills', json: MOVE_FILLS },
       {
         method: 'POST',
-        url: '/api/runs/7/fills/move',
+        url: '/api/mr/runs/7/fills/move',
         get json() {
           return answer;
         },
@@ -101,7 +101,7 @@ describe('MrFillsPanel: move fills', () => {
     await click(document.getElementById('fillMove-3'));
     await choose('moveTo', '2');
     await click(byId('moveSubmit'));
-    expect(stub.map((c) => [c.method, c.url, c.body])).toEqual([['POST', '/api/runs/7/fills/move', { fillIds: [3], toBucket: 2 }]]);
+    expect(stub.map((c) => [c.method, c.url, c.body])).toEqual([['POST', '/api/mr/runs/7/fills/move', { fillIds: [3], toBucket: 2 }]]);
     expect(byId('moveFrom')).toBeNull();
     const text = byId('moveResult')?.textContent ?? '';
     expect(text).toBe(

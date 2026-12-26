@@ -23,31 +23,31 @@ afterEach(() => {
 describe('installFetchStub', () => {
   it('matches routes in order and replies with their json', async () => {
     installFetchStub([
-      { url: '/api/runs/1', json: { tag: 'exact' } },
-      { url: '/api/runs', json: { tag: 'prefix' } },
+      { url: '/api/mr/runs/1', json: { tag: 'exact' } },
+      { url: '/api/mr/runs', json: { tag: 'prefix' } },
     ]);
 
-    expect(await call('/api/runs/1')).toEqual({
+    expect(await call('/api/mr/runs/1')).toEqual({
       status: 200,
       type: 'application/json',
       data: { tag: 'exact' },
     });
     // The later, broader route still serves anything the first one missed.
-    expect((await call('/api/runs/2')).data).toEqual({ tag: 'prefix' });
+    expect((await call('/api/mr/runs/2')).data).toEqual({ tag: 'prefix' });
   });
 
   it('filters routes by method, defaulting to GET', async () => {
     installFetchStub([
-      { url: '/api/runs', method: 'POST', status: 201, json: { created: true } },
-      { url: '/api/runs', json: { listed: true } },
+      { url: '/api/mr/runs', method: 'POST', status: 201, json: { created: true } },
+      { url: '/api/mr/runs', json: { listed: true } },
     ]);
 
-    expect(await call('/api/runs')).toEqual({
+    expect(await call('/api/mr/runs')).toEqual({
       status: 200,
       type: 'application/json',
       data: { listed: true },
     });
-    expect(await call('/api/runs', { method: 'POST', body: '{}' })).toEqual({
+    expect(await call('/api/mr/runs', { method: 'POST', body: '{}' })).toEqual({
       status: 201,
       type: 'application/json',
       data: { created: true },
@@ -66,17 +66,17 @@ describe('installFetchStub', () => {
 
   it('records non-GET requests with parsed bodies; reset() empties the log', async () => {
     const calls = installFetchStub([
-      { url: '/api/runs', method: 'POST', json: { id: 7 } },
-      { url: '/api/runs/3', method: 'DELETE', json: { ok: true } },
+      { url: '/api/mr/runs', method: 'POST', json: { id: 7 } },
+      { url: '/api/mr/runs/3', method: 'DELETE', json: { ok: true } },
     ]);
 
-    await call('/api/runs', { method: 'POST', body: JSON.stringify({ ticker: 'QQQ' }) });
-    await call('/api/runs/3', { method: 'DELETE' });
-    await call('/api/runs'); // GET is never recorded
+    await call('/api/mr/runs', { method: 'POST', body: JSON.stringify({ ticker: 'QQQ' }) });
+    await call('/api/mr/runs/3', { method: 'DELETE' });
+    await call('/api/mr/runs'); // GET is never recorded
 
     expect(calls.length).toBe(2);
     expect(calls[0]!.method).toBe('POST');
-    expect(calls[0]!.url).toBe('/api/runs');
+    expect(calls[0]!.url).toBe('/api/mr/runs');
     expect(calls[0]!.body).toEqual({ ticker: 'QQQ' });
     expect(calls[1]!.method).toBe('DELETE');
     expect(calls[1]!.body).toEqual({});
@@ -84,15 +84,15 @@ describe('installFetchStub', () => {
     calls.reset();
     expect(calls.length).toBe(0);
 
-    await call('/api/runs', { method: 'POST', body: '{}' });
+    await call('/api/mr/runs', { method: 'POST', body: '{}' });
     expect(calls.length).toBe(1);
   });
 
   it('reads route status and json at request time so tests can mutate a route', async () => {
-    const route: Route = { url: '/api/pending/9/confirm', method: 'POST', status: 409, json: { error: 'ticker-mismatch' } };
+    const route: Route = { url: '/api/mr/pending/9/confirm', method: 'POST', status: 409, json: { error: 'ticker-mismatch' } };
     installFetchStub([route]);
 
-    expect(await call('/api/pending/9/confirm', { method: 'POST', body: '{}' })).toEqual({
+    expect(await call('/api/mr/pending/9/confirm', { method: 'POST', body: '{}' })).toEqual({
       status: 409,
       type: 'application/json',
       data: { error: 'ticker-mismatch' },
@@ -100,7 +100,7 @@ describe('installFetchStub', () => {
 
     route.status = 200;
     route.json = { ok: true };
-    expect(await call('/api/pending/9/confirm', { method: 'POST', body: '{}' })).toEqual({
+    expect(await call('/api/mr/pending/9/confirm', { method: 'POST', body: '{}' })).toEqual({
       status: 200,
       type: 'application/json',
       data: { ok: true },
@@ -108,11 +108,11 @@ describe('installFetchStub', () => {
   });
 
   it('exposes an array so existing assertions keep working', async () => {
-    const calls = installFetchStub([{ url: '/api/sim', method: 'POST', json: { id: 3 } }]);
-    await call('/api/sim', { method: 'POST', body: '{}' });
+    const calls = installFetchStub([{ url: '/api/mr/sim', method: 'POST', json: { id: 3 } }]);
+    await call('/api/mr/sim', { method: 'POST', body: '{}' });
 
     expect(calls.length).toBe(1);
-    expect(calls[0]!.url).toBe('/api/sim');
+    expect(calls[0]!.url).toBe('/api/mr/sim');
     expect(calls.filter((c) => c.method === 'POST').length).toBe(1);
   });
 });

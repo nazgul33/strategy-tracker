@@ -69,7 +69,7 @@ describe('MrEditRunModal against another tab', () => {
     await render();
     await type('poolTopupInput', '500');
     await save();
-    expect(urls()).toEqual(['/api/runs/1/pool']);
+    expect(urls()).toEqual(['/api/mr/runs/1/pool']);
     expect(calls[0]!.body).toEqual({ amountCents: 150_000, fromPoolCents: 100_000 });
     expect(saved).toBe(1);
   });
@@ -91,7 +91,7 @@ describe('MrEditRunModal against another tab', () => {
     await render();
     await type('gapSellInput', '0.5');
     await save();
-    expect(urls()).toEqual(['/api/runs/1/gaps']);
+    expect(urls()).toEqual(['/api/mr/runs/1/gaps']);
     expect(calls[0]!.body).toEqual({ buyGapPpm: 25_000, sellGapPpm: 5_000, cutLossPpm: 35_000 });
   });
 
@@ -112,7 +112,7 @@ describe('MrEditRunModal against another tab', () => {
     expect(alertText()).toContain('The pool is now $2000.00');
     expect(stale).toBe(1);
     expect(saved).toBe(0);
-    expect(urls()).toEqual(['/api/runs/1/pool']);
+    expect(urls()).toEqual(['/api/mr/runs/1/pool']);
     expect(inputByTestId('poolTopupInput').value).toBe('500');
 
     pool.status = 200;
@@ -129,7 +129,7 @@ describe('MrEditRunModal against another tab', () => {
     await type('poolTopupInput', '500');
     await type('gapBuyInput', '3');
     await save();
-    expect(urls()).toEqual(['/api/runs/1/pool', '/api/runs/1/gaps']);
+    expect(urls()).toEqual(['/api/mr/runs/1/pool', '/api/mr/runs/1/gaps']);
     expect(alertText()).toContain('gap update failed');
     expect(stale).toBe(1);
     expect(saved).toBe(0);
@@ -137,7 +137,7 @@ describe('MrEditRunModal against another tab', () => {
     gaps.status = 200;
     gaps.json = { ok: true };
     await save();
-    expect(urls()).toEqual(['/api/runs/1/pool', '/api/runs/1/gaps', '/api/runs/1/gaps']);
+    expect(urls()).toEqual(['/api/mr/runs/1/pool', '/api/mr/runs/1/gaps', '/api/mr/runs/1/gaps']);
     expect(saved).toBe(1);
   });
 });
