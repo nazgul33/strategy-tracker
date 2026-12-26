@@ -19,13 +19,13 @@ After a sync stored new rows for a run: `Run #7 SOXL: 1 Meritz fill waits in Pen
 - Tests: `packages/telegram/test/broker.test.ts`
 
 ## The late-fill warning
-A final order that Meritz later shows with more filled shares is announced as: `Order 1741400 TQQQ: Meritz now shows 3 more shares filled after the app closed it on 2026-12-18. They were not booked; book them by hand.` (catalog key `broker-late-fill`; the date is the order's trade date, the day the app closed it).
+A final order that Meritz later shows with more filled shares is announced as: `Order 1741400 TQQQ: Meritz now shows 3 more shares filled after the app closed it on 2026-12-18. They were not booked; book them by hand.` (catalog key `broker-late-fill`; the date is the order's trade date).
 - Code: `packages/telegram/src/broker.ts` (`renderLateFill`), `packages/telegram/src/i18n-broker.ts` (`BROKER_CATALOG`)
 - Tests: `packages/telegram/test/broker.test.ts`, `packages/telegram/test/i18n-broker.test.ts`
 
 ## The photo refusal
 A photo for an account run is answered `Run #7 gets its fills from Meritz.` (catalog key `broker-photo-refused`; the server picks the moment).
-- Code: `packages/telegram/src/i18n-broker.ts` (`BROKER_CATALOG`)
+- Code: `packages/telegram/src/i18n-broker.ts` (`BROKER_CATALOG`), `apps/server/src/wire/capture-route-candidates.ts` (`accountRunEvent`), `apps/server/src/wire/capture.ts` (`platformName`)
 - Tests: `packages/telegram/test/i18n-broker.test.ts`
 
 ## Where the ask and the line are sent
@@ -34,6 +34,6 @@ A photo for an account run is answered `Run #7 gets its fills from Meritz.` (cat
 - Tests: `apps/server/test/broker-notices.test.ts`, `apps/server/test/broker-sweeps.test.ts`
 
 ## The answer rules
-`makeBrokerRouteActions` handles `BotDeps.onBrokerAction`. It ignores a press from a chat that is not in `allowedChatIds` (nothing sent). It parses `bk:f:<orderId>:<runId>` (positive integers; run id `0` is Personal); any other shape is logged `bk press ignored: malformed` and sends nothing. It calls `BrokerPanel.answer(null, orderId, to)` and replies with `renderRouteAnswer`: `run` and `personal` for the first answer, `already-run` and `already-personal` for a second press (the first answer wins, whatever the second press names), `stale` when the run is no longer a candidate (closed, or another ticker), and `failed` for an order that was never asked, a thrown error (logged by its name) or an unknown order. A run answer that wrote rows sends the fills-waiting line before the reply. The reply is a new message; the keyboard was already taken off by the bot.
+`makeBrokerRouteActions` handles `BotDeps.onBrokerAction`. It ignores a press from a chat that is not in `allowedChatIds` (nothing sent). It parses `bk:f:<orderId>:<runId>` (positive integers; run id `0` is Personal); any other shape is logged `bk press ignored: malformed` and sends nothing. It calls `BrokerPanel.answer(null, orderId, to)` and replies with `renderRouteAnswer`: `run` and `personal` for the first answer, `already-run` and `already-personal` for a second press (the first answer wins, whatever the second press names), `stale` when the run is not a candidate (closed, another account or ticker, or linked after the order's trade date), and `failed` for an order that was never asked, a thrown error (logged by its name) or an unknown order. A run answer that wrote rows sends the fills-waiting line before the reply. The reply is a new message; the keyboard was already taken off by the bot.
 - Code: `apps/server/src/wire/broker/route-actions.ts` (`makeBrokerRouteActions`), `apps/server/src/wire/broker/panel.ts` (`BrokerPanel`)
 - Tests: `apps/server/test/broker-route-actions.test.ts`

@@ -1,7 +1,7 @@
 # Platforms: Routes
-Scope: the five session-guarded routes under `/api/broker/accounts` (list, add, edit, remove, Test connection), their answers and errors, and how they are wired.
+Scope: the five session-guarded routes under `/api/broker/accounts` (list, add, edit, remove, Test connection), their answers and errors, the two run broker routes, and how all are wired.
 Read with: [README.md](README.md), [accounts-and-secrets.md](accounts-and-secrets.md) (the service the routes call and its rules).
-Main code: `apps/server/src/http/routes/broker-accounts.ts`, `apps/server/src/http/app.ts`, `apps/server/src/main.ts`
+Main code: `apps/server/src/http/routes/broker-accounts.ts`, `apps/server/src/http/routes/run-broker.ts`, `apps/server/src/http/app.ts`, `apps/server/src/main.ts`
 
 ## The routes
 All five sit behind the session login (the app's auth middleware, 401 without it). An account is the `AccountWire` of the service and never carries a secret value or the full number.
@@ -35,11 +35,11 @@ Two session-guarded routes serve the web's Broker panel of an account run, over 
 - Tests: `apps/server/test/http-run-broker.test.ts`
 
 ## No trace of a secret
-A Meritz answer that echoes the app key, the app secret, the token and the account number leaves none of them in a response, in the stored check or in a log line; the number appears only as `****` and its last four digits. Three layers share the work. The Meritz client masks every detail and log line it builds (`makeMasker`: the account number whole as `****<last4>`, then the key, the secret and the current token through `maskSecrets`). The service masks only an error that is thrown (`maskSecrets` in the fallback of `run`, after the number is replaced whole by `****<last4>`). The router never echoes an unexpected error's message.
+A Meritz answer that echoes the app key, the app secret, the token and the account number leaves none of them in a response, in the stored check or in a log line; the number appears only as `****` and its last four digits. Three layers share the work. The Meritz client masks every detail and log line it builds (`makeMasker`: the key, the secret and the current token through `maskSecrets`, then the account number whole as `****<last4>`). The service masks only an error that is thrown (`maskSecrets` in the fallback of `run`, after the number is replaced whole by `****<last4>`). The router never echoes an unexpected error's message.
 - Code: `packages/brokers/src/meritz/http.ts` (`makeMasker`), `apps/server/src/wire/broker/accounts.ts` (`makeBrokerAccounts`), `packages/brokers/src/mask.ts` (`maskSecrets`), `apps/server/src/http/routes/broker-accounts.ts` (`brokerAccountsRouter`)
 - Tests: `apps/server/test/http-broker-accounts-secrets.test.ts`
 
 ## Wiring
-`main.ts` calls `makeBrokerWiring` once and hands its `accounts` to `createApp` as `brokerAccounts` (and its `runCreate` as `runBroker`). The wiring builds the one service with the repository, `defaultRegistry()`, the secret box (null without `BROKER_SECRET_KEY`), the global `fetch`, `Date.now`, `Bun.sleep` and a `[broker]`-prefixed log; `runsUsing` is the account's runs that are not closed, and `hasRecords` is `accountHasRecords`. Neither the env nor the key is logged.
+`main.ts` calls `makeBrokerWiring` once and hands its `accounts` to `createApp` as `brokerAccounts` (its `runCreate` as `runBroker`, its `panel` as `brokerPanel`). The wiring builds the one service with the repository, `defaultRegistry()`, the secret box (null without `BROKER_SECRET_KEY`), the global `fetch`, `Date.now`, `Bun.sleep` and a `[broker]`-prefixed log; `runsUsing` is the account's runs that are not closed, and `hasRecords` is `accountHasRecords`. Neither the env nor the key is logged.
 - Code: `apps/server/src/main.ts` (`main`), `apps/server/src/http/app.ts` (`HttpDeps`), `apps/server/src/wire/broker/wiring.ts` (`makeBrokerWiring`, `BrokerWiringDeps`)
 - Tests: `apps/server/test/main-boot-order.test.ts`, `apps/server/test/broker-wiring.test.ts`

@@ -11,7 +11,7 @@ There is one address, `MERITZ_WS_URL` (`wss://openapi.imeritz.com:29443/websocke
 ## A frame is an ack, an error, a notice or nothing
 `parseNoticeFrame` reads one frame (text, bytes, or anything else, which is skipped). Empty, non-JSON and `{}` frames, and frames of another channel, are `skip`; NUL bytes are stripped first. A `header.rsp_cd` or a top-level `rsp_cd` of `00000` is `ack`; any other is `error` with the code (cut to 32 characters) and `rsp_msg` (cut to 300). A frame whose `body.tr_cd` or `header.tr_cd` is `ohhts_cntg_exst` is a `notice`:
 - `oder_no` is the order number (required); `orgl_oder_no` is the original order number, `''` and `0` giving null; `oder_date` (`YYYYMMDD`) is the order date, null when it does not read.
-- `rctf_cncl_cls_code` `1`, `2`, `3` is `new`, `modify`, `cancel`; any other value, or no order number, makes the frame an error `bad-notice` (`BAD_NOTICE`).
+- `rctf_cncl_cls_code` `1`, `2`, `3` is `new`, `modify`, `cancel`; any other value, no order number, or a price or share count that does not read makes the frame an error `bad-notice` (`BAD_NOTICE`).
 - `deal_cls_code` `1` is `sell`, `2` is `buy`, anything else null; the ticker is `symb`, else `iscd` before its last dot.
 - `aspr_prc` goes through `toMyriadths` (a leading dot reads: `.688` is `6_880n`); an empty or zero price is null. `tlms_aspr_qty` is the shares.
 - `cntg_qty` is this event's filled shares (not cumulative) and `cntg_prc` its price, read only when the shares are above 0.
