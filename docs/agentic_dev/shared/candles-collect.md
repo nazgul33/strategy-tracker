@@ -24,7 +24,7 @@ A held ticker with no stored candle of either size is then released at once (`ti
 - Tests: `apps/server/test/price-bars-hold.test.ts`
 
 ## The request
-The clock (`asked`, the code's `askedAt`) is read and then the request goes out, so a candle that ends while the request is out is not over for this answer. An answer that says the provider does not know the symbol (`MarketDataError('no-data')`) is logged and answers `no-data`; any other error is `failed`.
+The clock (`askedAt`) is read and then the request goes out, so a candle that ends while the request is out is not over for this answer. An answer that says the provider does not know the symbol (`MarketDataError('no-data')`) is logged and answers `no-data`; any other error is `failed`.
 - Code: `apps/server/src/market/price-bars.ts` (`collectBars`)
 - Tests: `apps/server/test/price-bars-collect.test.ts`
 
@@ -86,7 +86,7 @@ After a 30-minute answer that answered `stored`, the collector reports the past 
 - Tests: `apps/server/test/price-bars-collect-gained.test.ts`
 
 ## How a hold ends, and what ends none
-A hold ends in three ways, whatever its age: an overlapping answer that compares candles dated on or before `T` and agrees, a `60d` answer that compares none of the held days when [a recorded split adjusted them](#a-hold-whose-days-no-answer-compares-ends-when-a-recorded-split-adjusted-them), and the owner's "Start again" (`restart`; [the restart route](candles-ui.md#post-apiprice-barstickerrestart) refuses it while the hold has an explanation). What a hold's explanation is: `docs/agentic_dev/shared/split-decisions.md`.
+A hold ends in these ways, whatever its age: an overlapping answer that compares candles dated on or before `T` and agrees, an answer wider than `5d` that compares none of the held days when [a recorded split adjusted them](#a-hold-whose-days-no-answer-compares-ends-when-a-recorded-split-adjusted-them), the [release of a held ticker with nothing stored](#a-held-ticker-with-nothing-stored-is-released), and the owner's "Start again" (`restart`; [the restart route](candles-ui.md#post-apiprice-barstickerrestart) refuses it while the hold has an explanation). [A removal](candles-job.md#a-removal) deletes the ticker's row and the hold with it. What a hold's explanation is: `docs/agentic_dev/shared/split-decisions.md`.
 
 What ends no hold by itself: a ticker whose held days have left every answer when no recorded split fits it (see the known limits), and a provider that changed its prices and never reports the split. "Start again" is the way out of those; and when the split is reported later, the candles fetched after that restart are left as they are ([a split dated on or before a restart](candles-store.md#a-split-dated-on-or-before-a-restart-adjusts-nothing)).
 - Code: `apps/server/src/market/price-bars.ts` (`collectBars`), `apps/server/src/db/repos-price-bars.ts` (`restart`)
