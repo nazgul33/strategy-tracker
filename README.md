@@ -1,10 +1,13 @@
 # strategy-tracker
 
-A personal, self-hosted tool that **guides** daily stock trading and keeps the books. Orders are
-placed manually on 삼성증권 mPOP (Korean mobile app, US stocks); this app computes what to order,
-sends daily Telegram digests per strategy run, reads mPOP fill screenshots back via Telegram or a
-web upload, extracts the fills with a configurable OpenAI-compatible vision endpoint, and books them
-only after explicit confirmation. It never touches a brokerage API or places anything. A web UI
+A personal, self-hosted tool that **guides** daily stock trading and keeps the books. You place every
+order at your broker yourself; this app computes what to order and sends daily Telegram digests per
+strategy run. For a run at 삼성증권 mPOP (Korean mobile app, US stocks) it reads fill screenshots back
+via Telegram or a web upload and extracts the fills with a configurable OpenAI-compatible vision
+endpoint. A run can instead be tied to a Meritz account (the create form's **Broker** field; accounts
+are added under Settings and need `BROKER_SECRET_KEY`): its fills are read from Meritz's Open API.
+Either way fills wait in **Pending** and are booked only after explicit confirmation. The app never
+places, changes or cancels an order. A web UI
 tracks progress per run (buckets, entry price, age, P&L), simulation mode replays historical trading
 days through the same engine, and all copy ships in English and Korean. Full design:
 [`docs/superpowers/specs/2026-11-10-strategy-tracker-design.md`](docs/superpowers/specs/2026-11-10-strategy-tracker-design.md).
@@ -67,7 +70,7 @@ unset.
 | `PORT` | no | `8080` | HTTP port |
 | `DIGEST_LANG` | no | `en` | `en` or `ko` |
 | `DEFAULT_COST_PERCENT` | no | `0.07` | per-side trading cost prefilled for new runs and sims, as a percent with up to 3 decimals (`0` = no cost, max `100`) |
-| `TELEGRAM_BOT_TOKEN` | no | unset | unset ⇒ bot disabled and no allowed chats, so nothing is sent; every notice (pipeline, reminder, nudge, order-cancel, booking) is still recorded (chat `web`) and listed under System notices (per-run ones also in the run's Notifications tab) |
+| `TELEGRAM_BOT_TOKEN` | no | unset | unset ⇒ bot disabled and no allowed chats, so nothing is sent; every notice (pipeline, reminder, nudge, order-cancel, booking) is still recorded (chat `web`) and listed under System notices (per-run ones also in the run's Alerts tab) |
 | `TELEGRAM_ALLOWED_CHAT_IDS` | when token set | — | comma-separated Telegram chat IDs |
 | `VISION_BASE_URL` | no | — | OpenAI-compatible vision endpoint base URL; read with or without a token; needed for any screenshot reading (Telegram or web upload), from here or from the web Settings page |
 | `VISION_MODEL` | no | — | model name for fill extraction; read with or without a token; needed for any screenshot reading (Telegram or web upload), from here or from the web Settings page |
@@ -159,11 +162,11 @@ Migrations again apply at startup; use the production DB of your choice in `DATA
 Everything Telegram is optional: with `TELEGRAM_BOT_TOKEN` unset the bot never starts and the
 allowed chat list is empty, so no Telegram message is sent at all. Every notice (pipeline, reminder,
 nudge, order-cancel and booking) is then only recorded (chat `web`) and listed under **System
-notices** on the MR runs page; per-run ones also appear in the run's Notifications tab. The web UI
+notices** on the MR runs page; per-run ones also appear in the run's Alerts tab. The web UI
 stays fully usable. To turn it on, set
 `TELEGRAM_BOT_TOKEN` + `TELEGRAM_ALLOWED_CHAT_IDS`. Fill extraction also needs a vision URL and model,
 from `VISION_BASE_URL` / `VISION_MODEL` or the web Settings page (a saved value wins), and optionally a
-key (`VISION_API_KEY` or the Settings page); without a URL and model a screenshot is answered "vision not configured".
+key (`VISION_API_KEY` or the Settings page); without a URL and model a screenshot is answered "Vision is not set up — this screenshot was not kept and nothing was read. ...".
 Restart — `main.ts` starts a long-polling bot (no inbound endpoint needed).
 
 Only chat IDs on the allowlist get any response (`packages/telegram/src/bot.ts`). The bot is for a
@@ -309,7 +312,7 @@ that day:
 - *Differs* is a fill of an order the app took as not filled (or with other shares).
 - *Already booked* is a fill of an order that already has a booked fill.
 - *Not expected* matches no order.
-- *No orders* is dated a day on which none were sent.
+- *No orders that day* is dated a day on which none were sent.
 - *Not checked yet* is a day whose orders were sent and whose close is not stored yet.
 
 **What the tab shows.** Above the review: the "assumed from" line, the "not counted yet" line with
@@ -399,7 +402,7 @@ The "normal" take-profit is a limit sell that works in the pre-market, the regul
 after hours. The app judges it from the 30-minute candles it stores (see "Price candles"), by the
 orders it sent that day: the first candle (any session) whose high reached the take-profit price
 while that order was out says when it filled, at its own price and for its own shares. When you
-send the orders again during the day (a settle, **Resend**, or the app itself, see below) the
+send the orders again during the day (a settle, **Resend to Telegram**, or the app itself, see below) the
 order that was out when the price was reached is the one that counts, and a later order's
 take-profit is not judged. The app looks in this order, and the first that holds decides: (1) a
 pre-market or regular-session candle reached the price (counted before the close fills); (2) once
@@ -445,7 +448,7 @@ and day, the first time the app sees it:
 shows it, the line says "was reached in the regular session (the day's high was $11.60)".) The line
 is not repeated by the next run or after a restart, and a line that reached nobody is tried again.
 
-Orders sent again later the same day (a settle, **Resend**, or the app itself) are made on the
+Orders sent again later the same day (a settle, **Resend to Telegram**, or the app itself) are made on the
 position before today's fills, so they still list a take-profit. When the day's take-profit is
 already assumed or booked, such a message says so in a line right after its first line (and the line
 "These replace the orders sent earlier today."):
@@ -519,7 +522,7 @@ on a trading day, from 04:30 until the close, it sends each active run its order
 differ from those sent today (not for a provisional or blocked plan). Every orders message records
 whether it reached Telegram. When one did not, the Orders tab says "The last orders message for this
 day did not reach Telegram", and the 04:30 job's passes send it again every half hour until one hour
-before the close; after that, press **Resend**. The first read after you update can move figures: an
+before the close; after that, press **Resend to Telegram**. The first read after you update can move figures: an
 open assumed day with stored candles (60 trading days at most) is judged by the new rule, so a
 take-profit that was "uncertain" can become "assumed filled".
 
@@ -539,8 +542,8 @@ by the candle run that stores the 04:00 candle (from 04:33 on), by "Try fetching
 or by the send after a recorded split, makes the plan final, and **before 09:30 New York** the
 orders that replace the provisional ones are sent by themselves, once, saying why. If the new
 orders are the same lines, nothing is sent. After 09:30 nothing is sent by itself: the run page
-shows the new orders and **Resend** sends them. A run that is paused or blocked when the price
-arrives is not sent later by itself either; press **Resend**. (A paused run's days to settle get
+shows the new orders and **Resend to Telegram** sends them. A run that is paused or blocked when the price
+arrives is not sent later by itself either; press **Resend to Telegram**. (A paused run's days to settle get
 the paused line described above.) The run page and every send after a
 settle only read the stored price, they never store one. A ticker whose candles are stopped has no
 candle of the day: its orders stay provisional until a pass or the button gets the provider's price.
@@ -593,7 +596,9 @@ as edited, so booking it offers no box, and its record shows no read values.
 
 The same fill screenshots can be uploaded from the web UI, with or without the bot
 (`POST /api/captures`, `apps/server/src/http/routes/captures.ts`). It needs `VISION_BASE_URL` /
-`VISION_MODEL` (or their Settings values); without them the upload answers 503.
+`VISION_MODEL` (or their Settings values); without them the upload answers 503. A run tied to a
+broker account takes no screenshots, here or on Telegram: its page has no upload button, the upload
+is refused and a ticker is not matched against it.
 
 - **Upload screenshot** on a run's page pins the fills to that run; fills for other tickers are
   ignored. The same button on a strategy's **Pending** page (`#/mr/pending`, `#/vr/pending`,
@@ -641,6 +646,11 @@ booked. Upload the file again."
 - **"No fills were found in this image."**: the screenshot does not show the fills list; book the
   fill manually.
 
+Before a screenshot is stored, the top 18% of the picture is blacked out when the read says an
+account is shown. When the read gives no answer on that, or the picture cannot be decoded, nothing is
+kept and the message is the one line "The screenshot could not be checked for personal data, so it
+was not kept. Send it again."
+
 An API key longer than 8 characters is never shown in full. Where the original error echoes it, it
 appears as its first 4 and last 4 characters around four dots — `sk-LEAKCHECK-7f3a9c2e` reads
 `sk-L....9c2e`. The dots are four whatever the key's length, so the length is not shown. A partial
@@ -663,9 +673,13 @@ trading day.
 
 - **What is collected.** The tickers of every active or paused run of the three strategies, plus the
   tickers you list under **Extra tickers for price candles** on the Settings page (up to 20, letters,
-  digits, `.` and `-`, separated by commas, spaces or line breaks; a ticker you remove from the list
-  stops being fetched and its stored candles stay). The list is read at every run, so a change
-  applies at once.
+  digits, `.` and `-`, separated by commas, spaces or line breaks), plus the tickers a simulation used
+  in the last 60 days. The list is read at every run, so a change applies at once.
+- **Unused candles are removed.** A check at 09:45 New York every day counts a ticker as in use while
+  it is on an active or paused run or your list, or on an Infinite Buying run with days to settle or
+  screenshot rows waiting; a simulation on it counts as a use that day. A ticker unused for 53 days gets a message
+  naming the day, at least 7 days ahead, on which its candles are removed (60 days unused at the
+  earliest). Daily prices, recorded splits and split calendar entries are kept.
 - **When.** 34 runs on every trading day, at minutes 3 and 33 of each hour in New York time: 04:33,
   then 05:03 to 20:33, then 21:03 (a half day runs the same times, because the after-market follows
   an early close). Each run asks the price provider (Yahoo) for the last 5 days of each ticker and
@@ -696,16 +710,18 @@ trading day.
   caveat"), the stored candles of that ticker from before the split day are adjusted with it: prices
   divided and volumes multiplied by the ratio, rounded to 0.0001. A split you enter by hand changes
   no candle.
-- **The table on Settings > Market data** (under the extra tickers field, **Price candles**) has a row per collected
-  ticker: its source (*Run* for a ticker of a run, *Listed* for one from your list), the number of
+- **The table on Settings > Market data** (under the extra tickers field, **Price candles**) has a row per ticker the app
+  stores candles for: its source (*Run* for a ticker of a run, *Listed* for one from your list,
+  *Simulation* for one only a simulation used), the number of
   stored 30-minute and 1-hour candles, the oldest and newest stored 30-minute candle (both in New
   York time, as `YYYY-MM-DD HH:MM`) and its state. A ticker you save, or whose run you create,
   appears in the table after the next run. The table is read when the Market data section opens, after a save,
   after a *Start again* is made and after any decision on the split calendar (one refresh reads both
   lists); it does not reload by itself otherwise. The states, in the order
   they are judged, and what to do:
-  - *No longer collected*: the ticker is not on any active or paused run and not on your list now.
-    Nothing to do; its candles are kept.
+  - *No longer collected*: the ticker is not on any active or paused run, not on your list and not
+    used by a simulation in the last 60 days. Its candles stay until the removal check above takes
+    them; the row then says "Will be removed on {date}" under its state.
   - *Stopped: needs your decision*, *Stopped: waiting for the provider to report a split the calendar
     lists* and *Stopped: waiting for the provider's candles to follow a recorded split*: the ticker is
     held, which means that nothing is stored for it (kept in the database, so a restart does not
@@ -764,8 +780,8 @@ trading day.
     stopped once more with nothing stored, and the next run ends that stop. When the stop was explained
     by a calendar entry whose split the provider never reported, the entry is a "not seen" item from
     then on (see "Needs your decision").
-  - *Nothing fetched: check the symbol*: the ticker has no 30-minute candle at all and a run has
-    served it since the server started (until then such a ticker reads *Filling in history*). Under
+  - *Nothing fetched yet*: the ticker has no 30-minute candle at all and a run has
+    served it (until then such a ticker reads *Filling in history*). Under
     the state the table says why: "The provider does not know this symbol." (a typo, or a symbol the
     provider has no data for: it answers "not found"); "The requests to the provider fail."; "The
     provider answers but has no candles the app can store. Markets outside the US are not supported
@@ -780,26 +796,34 @@ trading day.
     "The provider answers but has nothing new: the ticker may not be trading." (the provider does not
     say whether it is halted, suspended or delisted), "The requests to the provider fail.", "The
     provider does not know this symbol." or "Catching up by itself at one of the next runs." (a 5-day
-    answer the app waits to widen). No reason is shown
-    right after a restart of the server, until a run has served the ticker. Nothing to do, unless the
+    answer the app waits to widen). The reason is that of the ticker's last run and survives a restart
+    of the server. Nothing to do, unless the
     ticker is suspended or delisted: then take it off the list or close its run.
+  - *Fetches failing*: its candles are not behind, but its last four runs or more in a row failed.
+    The stored candles are kept and the app tries again at every run.
   - *Filling in history*: its first backfill has not been made yet (it waits for 08:00 New York or
     for its turn). Nothing to do.
   - *Up to date*: the newest candle is from the last finished trading day or later.
 - **The daily message.** Once a trading day, after the first run that finds a ticker of the run
-  *Behind*, *Stopped* or *Nothing fetched*, or when a decision about a split calendar entry is open, or
-  when the split calendar could not be read for more than two days (or never), the app sends one
+  *Behind*, *Fetches failing*, *Stopped* or *Nothing fetched yet*, or one stored again after a stop, or
+  when a decision about a split calendar entry is open, or when the split calendar is refused or could
+  not be read for more than two days (or never), the app sends one
   message to the allowed chats and lists it under System notices (a ticker that is still *Filling in
   history* does not count). It has a line for each kind that applies, in this order: "Price candles are
   behind for X: nothing new was stored for the last trading day. The app tries again every 30 minutes;
-  the Settings page shows each ticker's state."; "Price candles for X are not being stored: the
+  the Settings page shows each ticker's state."; "Fetching price candles keeps failing for X (four runs
+  or more in a row). The stored candles are kept and the app tries again every 30 minutes; the Settings
+  page shows why."; "Price candles for X are not being stored: the
   provider's prices changed and neither a reported split nor the split calendar explains it. Decide on
   the Settings page ("Needs your decision")." (for a stop nothing explains); "Price candles for X wait
   for a split to be recorded or for the provider's candles to follow it. Nothing to do." (for a stop
-  that is explained); "No price candles could be fetched for X. Check the symbol on the Settings page;
+  that is explained); "No price candles have been fetched yet for X. The Settings page shows why;
   the app tries again every 30 minutes."; "Waiting for your decision on the Settings page ("Needs your
-  decision"): X (calendar), Y (calendar)." (the tickers of the open calendar items); "The split
-  calendar could not be read since 2026-12-02." (or "The split calendar has not been read yet.").
+  decision"): X (calendar), Y (calendar)." (the tickers of the open calendar items); "Price
+  candles are stored again for X: the provider's prices agree with the stored candles."; and, while the
+  split calendar is refused (see "Split calendar"), a line saying so, else "The split
+  calendar could not be read since 2026-12-02." (or "The split calendar has not been read yet."). A
+  ticker only a simulation keeps is not named as behind, failing or without candles.
   A ticker that is *Stopped* is named every day while it lasts, and so is an open decision.
 - **Time limit.** Every request to the price provider (these and the existing ones) stops after 15
   seconds and counts as failed, so a hanging request no longer stalls a job; the pre-market price of
@@ -812,7 +836,8 @@ The app keeps a calendar of announced stock splits, read from Nasdaq.com's stock
 behind nasdaq.com/market-activity/stock-splits: stocks and ETFs of every US exchange, forward and
 reverse, announced up to about two weeks ahead; its address is not an official one). It is read three
 times a day, at 04:15, 12:15 and 20:15 New York time, every day of the week (the 04:15 read is why the
-04:30 job has the day's entries); each read asks for the splits from 14 days back (180 days back the
+04:30 job has the day's entries); each read asks for the splits from 14 days back (further back, to 14
+days before the last complete read, after an outage; 180 days back the
 first time, while the table is empty) and nothing is read when the server starts, so after you deploy
 this version the first read is the next of those times, and the Settings page says "The calendar has
 not been read yet." until then. A read that cannot be understood (a page that is not the list, a list
@@ -820,7 +845,9 @@ with no row from the asked day on) changes nothing: the entries already stored k
 calendar was not read for more than two days the app says so (below). So does an answer that lacks more
 than half of ten or more upcoming entries the last reads listed: a list that drops most of its rows at
 once has failed, it has not postponed them all (the log says "read refused"; with fewer than ten
-entries the answer is read as it is).
+entries the answer is read as it is). The app then asks you, on Telegram and in the Market data section
+of Settings, to **Accept the new list** (it is read again and used as it is) or **Keep refusing**
+(until the missing splits are listed again).
 
 **The calendar never records a split.** Only the price provider's report of a split records it (the
 stored prices of the ticker and its stored candles are then adjusted, see "Bar-cache caveat" and "Price
@@ -908,7 +935,7 @@ earlier and on or after the day the run started, that no recorded split (the pro
 within three trading days) answers, and that the run has no correction of its own to cover (a split or
 a "fix shares and price" correction dated on or after the entry's day). An entry whose ratio cannot be
 read blocks too, and there is no time limit. While a run is blocked nothing sends orders for it: not the
-04:30 job, not "Resend" (it answers that there is nothing to send), not the orders that go out after
+04:30 job, not "Resend to Telegram" (it answers that there is nothing to send), not the orders that go out after
 "Filled as assumed", "Edit and book", **Confirm checked** or a typed fill. At 04:30, 05:00 and 06:00 the job asks the
 provider again, which records a split the provider reports, and retries. At 07:00 the run gets a skipped
 day (one log row, no hold) and one message: "X (TICKER): the split calendar lists 2-for-1 for 2026-12-15
@@ -1027,12 +1054,12 @@ The Settings page has four sections: `#/settings/vision` (Screenshot AI; the sam
 `#/settings/telegram`, `#/settings/market` (Market data) and `#/settings/accounts`.
 Every strategy has the same four addresses below its own, `/:id` (a run's page), `/pending`,
 `/vision-review` and `/sim`. A screen a strategy does not have yet shows a "not available yet" page
-(today `#/vr/vision-review`, `#/vr/sim` and `#/ib/sim`), so none of those is
-an address that "is not a page". Mean reversion and Infinite Buying each have a Vision review page
-(`#/mr/vision-review`, `#/ib/vision-review`). Mean reversion also has a
-simulation's page, `#/mr/sim/:id`. A query part picks a tab on a run's page:
+(today only `#/vr/sim`), so it is not
+an address that "is not a page". Each strategy has a Vision review page
+(`#/mr/vision-review`, `#/vr/vision-review`, `#/ib/vision-review`). Mean reversion and Infinite Buying also have a
+simulation's page, `#/mr/sim/:id` and `#/ib/sim/:id`. A query part picks a tab on a run's page:
 `#/vr/:id?tab=pending` and `#/ib/:id?tab=pending` open a VR or an IB run on its Pending tab, and `#/mr/:id?tab=notifications` (with
-`&notice=N` to point at one notice) opens a mean-reversion run on its Notifications tab.
+`&notice=N` to point at one notice) opens a mean-reversion run on its Alerts tab.
 
 Any other address is not a page and opens the Dashboard, replacing itself in the address bar by
 `#/dashboard`, so Back still leaves the app's previous page. That covers the flat addresses of the
@@ -1042,12 +1069,16 @@ the Dashboard.
 
 ## Schedules
 
-All jobs run on croner with timezone `America/New_York` (`apps/server/src/pipeline/wire.ts`), Mon–Fri
-only — nothing on weekends, except the split calendar read:
+All jobs run on croner with timezone `America/New_York` (`apps/server/src/pipeline/wire.ts`). Most run
+Mon–Fri only; the split calendar read, the candle removal check and the split check run every day:
 
 | When (ET) | Job |
 | --- | --- |
 | 07:30 Mon–Fri | Morning pipeline: digest with buy/sell LOCs, forced sells, notices. On an NYSE holiday it sends a "market closed" note instead of a digest. After mean reversion and VR, the close catch-up re-checks the previous trading day's close of every ticker held only by paused runs and of an Infinite Buying run closed that day, and fetches any close missing among the last five trading days. One line names the tickers still missing a recent close; a ticker with no close for five trading days gets one final line, then nothing more while it is still fetched. |
+| 04:30, 05:00, 06:00, then every half hour 07:00–14:30, and 15:00, Mon–Fri | Infinite Buying morning passes: the day's orders, and retries for runs not yet served (see the Infinite Buying sections above). |
+| 09:45 every day | Removal check of unused price candles (see "Price candles"). |
+| 10:45 every day | Split check: asks the price provider for the last 92 days of splits of each collected ticker, so that a split reaches the books also when no price request reports it. |
+| 16:20 and 20:10 Mon–Fri | Broker account reads: fetches the orders and fills of runs tied to a broker account (skipped on market holidays; nothing without `BROKER_SECRET_KEY`; also once at server start). |
 | 16:05 Mon–Fri | Fill-capture reminder (skipped on market holidays). |
 | 17:00, 18:00, 19:00 Mon–Fri | Evening close job: stores the day's closing price for every active or paused run's ticker and for the ticker of an Infinite Buying run closed that day (skipped on market holidays). The 19:00 run sends one line naming the tickers whose close of the day is still missing. The only other message is the notice for a stock split recorded with it — see the bar-cache caveat below. |
 | 04:33, 05:03, 05:33 … 20:33 and 21:03 Mon–Fri | Price candle collection: 34 runs a trading day (skipped on market holidays; no message, except the once-a-day notice described under "Price candles", the messages of new decisions described under "Split calendar" and, for Infinite Buying runs, the take-profit line and the orders sent again for a past day that gained candles, described under "The take-profit during the day"). |

@@ -12,7 +12,7 @@
 
 ## Project overview
 
-Self-hosted stock trade strategy tracker (Bun + TypeScript monorepo). Tracks mean-reversion, Value Rebalancing (VR) and Infinite Buying (IB) strategy runs, captures mean-reversion, VR and IB fills via screenshots, and manages sell orders. One owner uses it through a web app and a private Telegram bot; the owner places every order at the broker, and the app plans the orders, books the fills and keeps the books. Mean reversion splits a run's pool into buckets and plans each trading morning a limit-on-close buy into a free bucket and, per held bucket, a target sell and an optional cut-loss stop, or a market sell once the bucket is aged past 20. Value Rebalancing keeps a target stock value V for one ticker over two-week cycles, each with a band around V and a ladder of limit orders, and computes its books from the fills and cash movements on every read. Infinite Buying (the V4.0 method) spends a cycle's pool on one ticker over N turns, sends the day's orders on Telegram at 04:30 New York, and replays shares, cash, T and mode from fills, corrections, holds, stored prices and recorded splits, assuming fills from the day's close and candles until the owner settles the day. Start at [`docs/agentic_dev/README.md`](docs/agentic_dev/README.md).
+Self-hosted stock trade strategy tracker (Bun + TypeScript monorepo). Tracks mean-reversion, Value Rebalancing (VR) and Infinite Buying (IB) strategy runs, captures mean-reversion, VR and IB fills via screenshots (or reads them from a Meritz account for a run tied to one), and manages sell orders. One owner uses it through a web app and a private Telegram bot; the owner places every order at the broker, and the app plans the orders, books the fills and keeps the books. Mean reversion splits a run's pool into buckets and plans each trading morning a limit-on-close buy into a free bucket and, per held bucket, a target sell and an optional cut-loss stop, or a market sell once the bucket is aged past 20. Value Rebalancing keeps a target stock value V for one ticker over two-week cycles, each with a band around V and a ladder of limit orders, and computes its books from the fills and cash movements on every read. Infinite Buying (the V4.0 method) spends a cycle's pool on one ticker over N turns, sends the day's orders on Telegram at 04:30 New York, and replays shares, cash, T and mode from fills, corrections, holds, stored prices and recorded splits, assuming fills from the day's close and candles until the owner settles the day. Start at [`docs/agentic_dev/README.md`](docs/agentic_dev/README.md).
 
 ## Agent docs
 
@@ -25,7 +25,7 @@ The detail of every strategy and subsystem lives in the indexed tree under `docs
 | [`docs/agentic_dev/strategies/vr/README.md`](docs/agentic_dev/strategies/vr/README.md) | Value Rebalancing: runs, cycles and the ladder, books, screenshot fills, web, Telegram, routes. |
 | [`docs/agentic_dev/strategies/ib/README.md`](docs/agentic_dev/strategies/ib/README.md) | Infinite Buying: states, the engine, T and replay, reverse mode, the 04:30 job, assumed fills, writes and cycle ends, settles, splits, screenshot intake, the cycle view, the simulator, web, Telegram, routes, the feature history. |
 | [`docs/agentic_dev/shared/README.md`](docs/agentic_dev/shared/README.md) | What every strategy uses: run status and locks, the bot and capture queue, vision review, notices, prices and closes, recorded splits, intraday candles, the split calendar, the dashboard, the job schedule, settings, the web shell, stored timestamps, the migrations. |
-| [`docs/agentic_dev/platforms/README.md`](docs/agentic_dev/platforms/README.md) | The trading platforms: the platform layer and registry, the Meritz client and reads, accounts and secrets, the broker tables, the accounts routes, the web Settings section and the check script. |
+| [`docs/agentic_dev/platforms/README.md`](docs/agentic_dev/platforms/README.md) | The trading platforms: the platform layer and registry, the Meritz client and reads, accounts and secrets, the broker tables, account runs (run links, orders and fills, sweeps, the live connection and notice stream, Telegram), the routes, the web side and the check script. |
 | [`docs/agentic_dev/testing/README.md`](docs/agentic_dev/testing/README.md) | The test detail: DB-gated suites and scratch databases, fixtures and fakes, the e2e smoke stories, the demo seed, the measuring scripts. |
 
 Rules for the tree:
@@ -43,20 +43,20 @@ Rules for the tree:
 ## Repo map
 
 - Root: `package.json` (Bun workspaces `packages/*` and `apps/*`; `test` and `typecheck` scripts), `README.md` (the owner's document), `AGENTS.md`.
-- `Dockerfile`, `docker-compose.yml`: the container image and its compose file; `staging-rehearsal.compose.yml`: the staging rehearsal's compose override; `prod_helpers/`: scripts that build, push and run the production container.
+- `Dockerfile`, `docker-compose.yml`: the container image and its compose file; `staging-rehearsal.compose.yml`: the staging rehearsal's compose override; `prod_helpers/`: scripts that build and push the image and run the production and staging containers.
 - `resources/trade_images/`: sample broker screenshots (`resources/trade_images/mpop/`; `resources/trade_images/mpop/stop/` holds stop-order samples; `resources/trade_images/samples/` holds the samples pulled from production; `resources/trade_images/expected.json` is the expected table of all of them).
 - `docs/agentic_dev/`: the agent docs (see "Agent docs"). `docs/superpowers/`: the design record (`docs/superpowers/specs/`, `docs/superpowers/plans/`, `docs/superpowers/followups/`, `docs/superpowers/decisions/`).
 - `packages/`: libraries that never import `apps/`; each has its source (`packages/*/src`), its tests (`packages/*/test`), a package.json and a tsconfig.json.
-  - `packages/core/`: money in bigint myriadths, mean reversion's bucket, run state and order types and their fill arithmetic, plus `ISODate` and `DomainError`, which every strategy uses.
+  - `packages/core/`: money in bigint myriadths, mean reversion's bucket, run state and order types and their fill arithmetic, `ISODate` and `DomainError`, which every strategy uses, and the shared pending pairing, split figures, vision time limit and capture limits.
   - `packages/calendar/`: the NYSE trading calendar (static data) and its online cross-check.
   - `packages/market-data/`: the price provider (daily bars, last close, pre-market price, intraday candles, split events, request limits) and the split calendar reader.
   - `packages/strategies/`: the strategy engines: mean reversion, Value Rebalancing, Infinite Buying (`packages/strategies/src/ib/`: books, replay, orders, assumption, take-profit, reverse schedule).
   - `packages/ingest/`: screenshot reading: the vision prompt, the extraction and validation of fills.
   - `packages/telegram/`: the grammY bot, the message renderers and the en/ko Telegram catalogs.
-  - `packages/brokers/`: the platform types, the registry, the Meritz adapter (read side in PR 1) and the fake platform.
+  - `packages/brokers/`: the platform types, the registry, the Meritz adapter (reads and the notice stream) and the fake platform.
 - `apps/server/`: the server (Hono over MariaDB with Drizzle); `apps/server/src/main.ts` wires and starts everything.
   - `apps/server/src/db/`: the Drizzle schema files and the repositories.
-  - `apps/server/src/domain/`: the rules over stored data (`apps/server/src/domain/mr/`, `apps/server/src/domain/vr/` and `apps/server/src/domain/ib/` per strategy).
+  - `apps/server/src/domain/`: the rules over stored data (`apps/server/src/domain/mr/`, `apps/server/src/domain/vr/` and `apps/server/src/domain/ib/` per strategy, `apps/server/src/domain/broker/` for account runs).
   - `apps/server/src/http/`: the app, the session auth and the routes (`apps/server/src/http/routes/`).
   - `apps/server/src/pipeline/`: the scheduled jobs and their cron table (`apps/server/src/pipeline/wire.ts`).
   - `apps/server/src/wire/`: dependency wiring, Telegram messages and buttons, notices, the capture route and queue, start-up sweeps.
@@ -64,8 +64,8 @@ Rules for the tree:
   - `apps/server/src/sim/`: the mean-reversion and Infinite Buying simulators.
   - `apps/server/db/migrations/`: the SQL migrations and their snapshots (`apps/server/db/migrations/meta/`); `apps/server/test/`: the server tests.
 - `apps/web/`: the web app (React, Vite, Tailwind).
-  - `apps/web/src/`: `apps/web/src/App.tsx`, `apps/web/src/routes.ts` (hash addresses), the clients and wire types (`apps/web/src/api*.ts`), `apps/web/src/pages/`, `apps/web/src/components/` (shared ones, then a folder each for forms, MR, VR, IB and broker accounts: `apps/web/src/components/mr/`, `apps/web/src/components/broker`), `apps/web/src/i18n/` (the en/ko catalogs) and `apps/web/src/testing/` (test fixtures); tests sit next to their files.
-- `scripts/`: the operator e2e smoke, the demo seed, the measuring scripts, the staging rehearsal's fake market and seed, and the agent docs checker.
+  - `apps/web/src/`: `apps/web/src/App.tsx`, `apps/web/src/routes.ts` (hash addresses), the clients and wire types (`apps/web/src/api*.ts`), `apps/web/src/pages/`, `apps/web/src/components/` (shared ones, then a folder each for forms, MR, VR, IB, the pending review, settings and broker accounts: `apps/web/src/components/mr/`, `apps/web/src/components/broker`), `apps/web/src/i18n/` (the en/ko catalogs) and `apps/web/src/testing/` (test fixtures); tests sit next to their files.
+- `scripts/`: the operator e2e smoke, the demo seed, the pending demo, the measuring scripts, the broker check, the vision sample tools, the DB test session preload, the staging rehearsal's fake market and seed, and the agent docs checker.
 
 ## Commands
 
@@ -97,7 +97,7 @@ Rules for the tree:
 
 With `TEST_DATABASE_URL` set, `bun test` first runs the preload `scripts/test-db-session.ts` (`bunfig.toml`): the whole DB suite runs in a fresh `st_t_*` database that the session creates, migrates and drops, so no test relies on rows a database already holds and `st_test` itself is not written.
 
-`scripts/e2e.ts` never touches the `st_test` tables: it creates a fresh `st_e2e_*` scratch DB, runs migrations on it, drives the real HTTP app + capture pipeline against it (fake vision endpoint on 127.0.0.1), and always drops the scratch DB — including on failure. (The DB suite likewise creates and drops its own scratch databases: `st_janitor_*` in `apps/server/test/db-vision-janitor.test.ts`, `st_simlist_*` in `apps/server/test/db-mr-sim-list.test.ts`, `st_mrsplit_*` in `apps/server/test/db-mr-split.test.ts`, `st_mig42_*` in `apps/server/test/db-migration-0042.test.ts` and `st_mig46_*` in `apps/server/test/db-migration-0046.test.ts`.) Bars, closes, split events and the calendar cross-check are injected, so it works offline.
+`scripts/e2e.ts` never touches the `st_test` tables: it creates a fresh `st_e2e_*` scratch DB, runs migrations on it, drives the real HTTP app + capture pipeline against it (fake vision endpoint on 127.0.0.1), and always drops the scratch DB — including on failure. (The DB suite likewise creates and drops its own scratch databases: `st_janitor_*` in `apps/server/test/db-vision-janitor.test.ts`, `st_simlist_*` in `apps/server/test/db-mr-sim-list.test.ts`, `st_mrsplit_*` in `apps/server/test/db-mr-split.test.ts`, `st_mig42_*` in `apps/server/test/db-migration-0042.test.ts`, `st_mig46_*` in `apps/server/test/db-migration-0046.test.ts`, `st_mig52_*` in `apps/server/test/db-migration-0052.test.ts` and `st_calendar_*` in `apps/server/test/db-split-calendar.test.ts`.) Bars, closes, split events and the calendar cross-check are injected, so it works offline.
 
 - Test DB: `docker run -d --name st-mariadb-test -e MARIADB_ROOT_PASSWORD=test -e MARIADB_DATABASE=st_test -p 127.0.0.1:3307:3306 mariadb:11`
 
@@ -110,7 +110,7 @@ The NYSE calendar is committed static data (`NYSE_YEARS` in `packages/calendar/s
 - No source file > ~300 lines; split by responsibility; no flat god-modules.
 - `packages/*` never import `apps/*`.
 - Money via `@st/core/money` bigint myriadths — never float; cost in integer ppm.
-- Strategy-specific tables carry a prefix (`mr_` mean reversion; `vr_` value rebalancing; `ib_` infinite buying). Shared tables: `strategy_runs`, `captures`, `capture_images`, `capture_choices`, `notifications`, `settings`, `price_history`, `price_splits`, `price_split_pending`, `price_bars`, `price_bar_tickers`, `split_calendar`, `run_split_answers`, `run_split_asks`, `bar_coverage`, `broker_accounts`, `broker_symbols`, `run_brokers`, `broker_orders`, `broker_fills`.
+- Strategy-specific tables carry a prefix (`mr_` mean reversion; `vr_` value rebalancing; `ib_` infinite buying). Shared tables: `strategy_runs`, `captures`, `capture_images`, `capture_choices`, `notifications`, `settings`, `price_history`, `price_splits`, `price_split_pending`, `price_bars`, `price_bar_tickers`, `split_calendar`, `vision_calls`, `capture_reads`, `vision_reviews`, `run_split_answers`, `run_split_asks`, `bar_coverage`, `broker_accounts`, `broker_symbols`, `run_brokers`, `broker_orders`, `broker_fills`.
 - All user-facing copy via en/ko catalogs.
 - Stored timestamps are UTC: every DB session runs in UTC, and a plain `YYYY-MM-DD HH:MM:SS` on the wire is UTC ([`docs/agentic_dev/shared/timestamps.md`](docs/agentic_dev/shared/timestamps.md)).
 - Schedules in `America/New_York`.
