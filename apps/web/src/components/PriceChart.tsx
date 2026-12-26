@@ -84,6 +84,13 @@ export function PriceChart({
   const leftPct = (vx: number) => `${((vx / W) * 100).toFixed(2)}%`;
   const topPct = (vy: number) => `${((vy / H) * 100).toFixed(2)}%`;
 
+  // cqw is 1% of the plot box's width; 3.5rem is its mr-14 gutter.
+  const tooltipTransform = (vx: number, vy: number) => {
+    const l = ((vx / W) * 100).toFixed(2);
+    const dy = vy < H / 2 ? '8px' : 'calc(-100% - 8px)';
+    return `translate(clamp(-${l}cqw, -50%, calc(${(100 - Number(l)).toFixed(2)}cqw + 3.5rem - 100%)), ${dy})`;
+  };
+
   // Dotted price-level lines: multiples of a nice step within the closes' range.
   const closeM = bars.map((b) => BigInt(b.close));
   const gridLevels = priceGridLevels(
@@ -95,7 +102,7 @@ export function PriceChart({
   return (
     <div>
       {/* The plot box: every left/top percentage is of it, and its right margin is the label gutter. */}
-      <div className="relative mr-14">
+      <div className="relative mr-14 [container-type:inline-size]">
         <svg
           viewBox={`0 0 ${W} ${H}`}
           preserveAspectRatio="none"
@@ -154,10 +161,14 @@ export function PriceChart({
         {hover !== null && (
           <div
             data-testid="priceChartTooltip"
-            className={`pointer-events-none absolute z-10 -translate-x-1/2 rounded border bg-card px-2 py-1 text-xs whitespace-nowrap ${
-              y(hover) < H / 2 ? 'translate-y-2' : '-translate-y-[calc(100%+8px)]'
-            }`}
-            style={{ left: leftPct(x(hover)), top: topPct(y(hover)) }}
+            className="pointer-events-none absolute z-10 rounded border bg-card px-2 py-1 text-xs whitespace-nowrap"
+            // Centred on the point, but clamped so it stays between the plot box's left edge (which
+            // wins) and the label gutter's end: past either, the card cuts it off on a phone.
+            style={{
+              left: leftPct(x(hover)),
+              top: topPct(y(hover)),
+              transform: tooltipTransform(x(hover), y(hover)),
+            }}
           >
             {bars[hover].tradeDate}: {priceUsd(bars[hover].close)}
           </div>

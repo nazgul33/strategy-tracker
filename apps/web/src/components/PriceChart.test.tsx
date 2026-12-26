@@ -294,23 +294,34 @@ describe('PriceChart', () => {
       expect(tip.style.left).toBe(dot.style.left);
       expect(tip.style.top).toBe(dot.style.top);
       expect(tip.classList.contains('top-0')).toBe(false);
-      for (const cls of ['pointer-events-none', 'absolute', 'z-10', '-translate-x-1/2']) {
+      for (const cls of ['pointer-events-none', 'absolute', 'z-10']) {
         expect(tip.classList.contains(cls)).toBe(true);
       }
+      // the inline transform does all the offsetting: a translate class would add to it
+      expect(tip.className).not.toContain('translate-');
       return tip;
     };
+    // centred on the point, slid no further than the plot box's left edge and the label gutter's end
+    const BELOW = '8px';
+    const ABOVE = 'calc(-100% - 8px)';
+    const shifted = (left: string, rest: string, offset: string) =>
+      `translate(clamp(-${left}cqw, -50%, calc(${rest}cqw + 3.5rem - 100%)), ${offset})`;
+    expect(svg.parentElement!.classList.contains('[container-type:inline-size]')).toBe(true);
+
+    // bar 0 is in the lower half, so the tooltip goes above
+    const first = await hoverAt(10);
+    expect(first.style.left).toBe('1.56%');
+    expect(first.style.transform).toBe(shifted('1.56', '98.44', ABOVE));
 
     // bar 1 is the highest close: upper half, so the tooltip goes below
     const high = await hoverAt(320);
     expect(high.style.top).toBe('5.56%');
-    expect(high.classList.contains('translate-y-2')).toBe(true);
-    expect(high.classList.contains('-translate-y-[calc(100%+8px)]')).toBe(false);
+    expect(high.style.transform).toBe(shifted('50.00', '50.00', BELOW));
 
     // bar 2 is the lowest close: lower half, so the tooltip goes above
     const low = await hoverAt(630);
     expect(low.style.top).toBe('94.44%');
-    expect(low.classList.contains('-translate-y-[calc(100%+8px)]')).toBe(true);
-    expect(low.classList.contains('translate-y-2')).toBe(false);
+    expect(low.style.transform).toBe(shifted('98.44', '1.56', ABOVE));
   });
 
   it('a flat range draws no price-level lines', async () => {
