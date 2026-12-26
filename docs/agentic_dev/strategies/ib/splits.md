@@ -30,7 +30,7 @@ Every refusal is a 422 except the 409s the route lists (`ibFail`). The Telegram 
 - Tests: `apps/server/test/http-ib-split-answers.test.ts`, `apps/server/test/http-ib-corrections.test.ts`, `apps/server/test/wire-ib-actions-split-ratio.test.ts`
 
 ## Taking an answer back
-`DELETE /api/ib/runs/:id/corrections/:id` takes the current answer back (`removeIbSplitAnswer`, under the run lock), after which the split is assumed again; it answers 204. In order: 404 `not found` for an unknown correction; 422 `ib-cycle-closed` for an answer dated before the latest cycle's start; 422 `ib-correction-not-removable` for a correction that is not the current answer to a recorded split of the latest cycle; 422 `ib-cycle-closed` for an answer an ended cycle stands on (it ended the cycle before the latest, `cycleEndedBySplit`, or it is dated inside an ended cycle); 422 `ib-run-closed-after` for an answer dated after a closed run's close date; then the books check without it.
+`DELETE /api/ib/runs/:id/corrections/:id` takes the current answer back (`removeIbSplitAnswer`, under the run lock), after which the split is assumed again; it answers 204. In order: 404 `not found` for an unknown correction; 422 `ib-cycle-closed` for an answer dated before the latest cycle's start; 422 `ib-correction-not-removable` for a correction that is not the current answer to a recorded split of the latest cycle; 422 `ib-cycle-closed` for an answer that ended the cycle before the latest (`cycleEndedBySplit`); 422 `ib-run-closed-after` for an answer dated after a closed run's close date; 422 `ib-cycle-closed` for one dated inside a cycle that has ended; then the books check without it.
 - Code: `apps/server/src/domain/ib/corrections.ts` (`removeIbSplitAnswer`), `apps/server/src/domain/ib/cycles.ts` (`cycleEndedBySplit`)
 - Tests: `apps/server/test/http-ib-split-cycle-end.test.ts`
 
@@ -71,5 +71,5 @@ Rare split oddities are the owner's to answer (principle P4 of `docs/superpowers
 - A run blocked `split-jump` but not held has no "no split" and no "fix shares and price" for that day ([split-holds.md](split-holds.md#known-limits)); an owner's split stored before the date bound, or dated before every run that could take it back, stays ([split-owner.md](split-owner.md#known-limits)); after a merge deletes the owner's row, an ended cycle's answer on that day may read `answersSplit: false` on `GET /corrections`, display only ([split-pairs.md](split-pairs.md#known-limits)).
 
 ## Removed or legacy
-- Web `ib.split.answerManual` is gone; `splitAnswerText` reads `ib.corrManualCash*`.
+- Web `ib.split.answerManual` is gone; `splitAnswerText` words a `manual` answer with the `ib.corrManual*` keys.
 - A dateless "no split" stored before decision 9 on an older cycle's split day keeps denying that split for its run; new ones store no row.
