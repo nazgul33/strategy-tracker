@@ -5,7 +5,7 @@ import { DONT_KEEP } from '../../testing/keepPrompt';
 GlobalRegistrator.register();
 
 // react-dom/client must load AFTER GlobalRegistrator.register() — see
-// MrReview.test.tsx: a hoisted import binds to the real DOM and onChange
+// components/mr/PendingReview.test.tsx: a hoisted import binds to the real DOM and onChange
 // silently breaks.
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');

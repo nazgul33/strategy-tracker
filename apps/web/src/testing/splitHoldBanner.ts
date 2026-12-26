@@ -29,7 +29,7 @@ export async function splitHoldHarness() {
     del: undefined as unknown as Route,
     mount: async (lang?: 'ko', closed = false) => {
       if (lang) localStorage.setItem('st-lang', lang);
-      // Keyed and raised in onChanged, as RunDetailPage and VrRunPage do with their panelKey.
+      // Keyed and raised in onChanged, as MrRunPage and VrRunPage do with their panelKey.
       const Host = ({ closed }: { closed: boolean }) => {
         const [key, setKey] = React.useState(0);
         return d(SplitHoldBanner, {
