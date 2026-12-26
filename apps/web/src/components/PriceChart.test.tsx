@@ -209,12 +209,25 @@ describe('PriceChart', () => {
     expect(Number(lines[3].getAttribute('y1'))).toBeCloseTo(10 + (1 - 1.5 / 1.75) * 160, 1);
   });
 
+  it('labels each price-level line with its price at the right edge', async () => {
+    stubFetch(BARS); // $46.50..$48.25 → $0.50 step → levels 46.50, 47.00, 47.50, 48.00
+    await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
+    await flush();
+
+    const labels = [...document.querySelectorAll<HTMLElement>('[data-testid="priceChartGridLabel"]')];
+    expect(labels.map((l) => l.textContent)).toEqual(['$46.50', '$47.00', '$47.50', '$48.00']);
+    // each label sits on its line: the top is the line's viewBox y as a percent of the chart height
+    expect(labels[0].style.top).toBe('94.44%');
+    expect(labels[3].style.top).toBe('18.25%');
+  });
+
   it('a flat range draws no price-level lines', async () => {
     stubFetch(BARS.slice(0, 1));
     await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
     await flush();
 
     expect(byId('priceChartGrid')).toBeNull();
+    expect(document.querySelectorAll('[data-testid="priceChartGridLabel"]')).toHaveLength(0);
   });
 
   it('shows the empty hint when no bars were collected', async () => {

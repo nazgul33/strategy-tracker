@@ -2,13 +2,13 @@
 // SVG polyline (no chart library). The svg stretches its viewBox to the card
 // (preserveAspectRatio="none") so the hover dot and tooltip sit under the
 // cursor at any width. Dotted horizontal lines mark nice price levels across
-// the closes (priceGridLevels). Hovering anywhere shows the close of the
-// nearest bar; the latest close is repeated below as the "last close",
-// and the Edit run dialog's cut-loss check reads it too: there is no
-// live quote on the page, so this is the previous trading day's close. The
-// window starts one trading day before the first buy and ends at the previous
-// trading day — see priceHistory.ts — and the server backfills (and caches)
-// those bars.
+// the closes (priceGridLevels), each carrying its price at the right edge.
+// Hovering anywhere shows the close of the nearest bar; the latest close is
+// repeated below as the "last close", and the Edit run dialog's cut-loss check
+// reads it too: there is no live quote on the page, so this is the previous
+// trading day's close. The window starts one trading day before the first buy
+// and ends at the previous trading day — see priceHistory.ts — and the server
+// backfills (and caches) those bars.
 import { useEffect, useState } from 'react';
 
 import { api } from '../api';
@@ -135,6 +135,16 @@ export function PriceChart({
           )}
           {hover !== null && <circle cx={x(hover)} cy={y(hover)} r={3} fill="currentColor" />}
         </svg>
+        {gridLevels.map((level) => (
+          <span
+            key={level.toString()}
+            data-testid="priceChartGridLabel"
+            className="absolute right-1 -translate-y-1/2 rounded-sm bg-card px-0.5 text-[10px] leading-tight whitespace-nowrap text-muted-foreground"
+            style={{ top: `${((yLevel(Number(level) / 10_000) / H) * 100).toFixed(2)}%` }}
+          >
+            {priceUsd(level.toString())}
+          </span>
+        ))}
         {hover !== null && (
           <div
             data-testid="priceChartTooltip"
