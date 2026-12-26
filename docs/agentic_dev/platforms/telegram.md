@@ -26,7 +26,7 @@ A final order that Meritz later shows with more filled shares is announced as: `
 ## The photo refusal
 A photo for an account run is answered `Run #7 gets its fills from Meritz.` (catalog key `broker-photo-refused`; the server picks the moment).
 - Code: `packages/telegram/src/i18n-broker.ts` (`BROKER_CATALOG`), `apps/server/src/wire/capture-route-candidates.ts` (`accountRunEvent`), `apps/server/src/wire/capture.ts` (`platformName`)
-- Tests: `packages/telegram/test/i18n-broker.test.ts`
+- Tests: `packages/telegram/test/i18n-broker.test.ts`, `apps/server/test/capture-reply-account-run.test.ts`, `apps/server/test/capture-account-run.test.ts`
 
 ## Where the ask and the line are sent
 `BrokerNotices` (`makeBrokerNotices`) sends them through `broadcastNotice` to every allowed chat (with none allowed, one row with chat id `web`). `fillsWaiting` sends the fills-waiting line and records it with the run's id; a sweep sends one per run with new rows, and a web answer that wrote rows sends it too, as does a Telegram answer. `lateFill({ orderId, extra, platform })` reads the order (nothing is sent for one that is gone) and sends the late-fill warning, recorded with the order's run id (null with none); a sweep sends one per `SyncResult.late` entry. `askRoute(orderId)` reads the order (nothing is sent unless its route is `asked`), the candidate runs (`candidatesFor`) and its stored executions: the question names the account as `<nickname> · <platform> · ****<last4>` (`accountLabel`), the filled shares and the average price (`$60.02`), with the keyboard of one button per candidate run and Personal on the message, and is recorded with run id null.

@@ -28,7 +28,7 @@ The write is atomic: the create transaction of each run repository inserts the `
 ## Removing an account retires it when it has history
 `DELETE /api/broker/accounts/:id` refuses with 409 `account-in-use` and `runs` (`{ id, name }` of each) while a run that is not closed names the account (`runsUsingOf`: `runsOnAccount` without the closed runs). Otherwise `accountHasRecords` decides: an account with no `run_brokers` and no `broker_orders` row is deleted as before; any other is retired (`BrokerAccountRepo.retire`), because the foreign keys keep its history. A retired account leaves `list` (Settings, the create dropdown, the `credential-taken` check), its secrets and token are wiped, its nickname is free again and a closed run's panel still reads its label (`labelOf`). Both ways drop the account's session, which closes it, and answer as a plain removal; the log line says `retired` or `removed`.
 - Code: `apps/server/src/wire/broker/accounts.ts` (`makeBrokerAccounts`), `apps/server/src/wire/broker/wiring.ts` (`runsUsingOf`)
-- Tests: `apps/server/test/broker-accounts-remove.test.ts`, `apps/server/test/broker-wiring.test.ts`
+- Tests: `apps/server/test/broker-accounts-remove.test.ts`, `apps/server/test/db-broker-orders.test.ts`
 
 ## The panel's answer
 `BrokerPanel` (`makeBrokerPanel`, built by `makeBrokerWiring` as `BrokerWiring.panel`) is the service the web's Broker panel reads; its routes are [the run broker routes](routes.md#the-run-broker-routes).

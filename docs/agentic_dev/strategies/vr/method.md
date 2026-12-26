@@ -20,7 +20,7 @@ Every figure is an integer: amounts in cents, prices in myriadths (ten-thousandt
 
 One transaction writes the `strategy_runs` row (strategy key `value-rebalancing`), the `vr_runs` row (the initial stock amount is stored as `initial_v_cents`, the target of the first buy and the V of cycle 1) and the `open` cash movement of the whole cash, dated today (New York). A name taken by a run of any strategy (`strategy_runs_name_unique`) answers 409 `vr-name-taken`. The run starts with no share and no cycle. An optional `brokerAccountId` (absent means no broker account) is checked after the fields and before the write (`prepareBroker`): 400 `invalid brokerAccountId` (not a positive integer), 503 `broker-off`, 404 `broker-account-unknown`, 503 `broker-off` (a platform that cannot be opened), 502 `broker-unreachable`, 422 `broker-ticker-unknown`; with an account the transaction also writes the run's `run_brokers` row.
 - Code: `apps/server/src/domain/vr/runs.ts` (`parseVrCreate`, `parseVrSettings`, `createVrRun`), `apps/server/src/db/repos-vr.ts` (`getVrRepos`), `apps/server/src/db/duplicate-key.ts` (`isDuplicateKey`), `packages/strategies/src/value-rebalancing.ts` (`DEFAULT_VR_SETTINGS`), `apps/server/src/wire/deps.ts` (`parseEnv`), `apps/server/src/http/routes/vr.ts` (`vrRouter`), `apps/server/src/domain/broker/run-broker.ts` (`prepareBroker`)
-- Tests: `apps/server/test/http-vr-runs.test.ts`, `apps/server/test/db-vr.test.ts`
+- Tests: `apps/server/test/http-vr-runs.test.ts`, `apps/server/test/db-vr.test.ts`, `apps/server/test/run-broker-create.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Starting a run)
 
 ## Changing the settings
@@ -31,7 +31,7 @@ One transaction writes the `strategy_runs` row (strategy key `value-rebalancing`
 
 ## The morning job serves the active VR runs
 The VR step runs inside the morning pipeline (07:30 New York, Monday to Friday; nothing on a weekend, a closed market or a calendar cross-check conflict), after the mean-reversion runs and before the close catch-up. It lists the VR runs and serves the `active` ones in ascending id; a `paused` run is only asked its split question ([the split hold](../../shared/run-split-holds-jobs.md#the-vr-step-and-the-split-hold)) and counts for nothing. A list that throws sends `vr-warn-list-error` and counts as one failed run. For each run:
-0. A split of the ticker that no answer covers holds the run: it is asked once (or, holding no shares, answered by itself), the held line goes out (`split-hold-digest-line`, kind `vr-split-held`) and the run counts as completed, before any close is fetched.
+0. A split of the ticker that no answer covers holds the run, unless it qualifies to be answered by itself ([the answer](../../shared/run-split-holds-answer.md#the-answer)) and so goes on: a held run is asked once, the held line goes out (`split-hold-digest-line`, kind `vr-split-held`) and it counts as completed, before any close is fetched.
 1. It fetches the ticker's last close whatever is due ([`fetchClose`](../../shared/prices-and-closes.md#the-last-close-of-a-ticker) says when a close is usable and that it is stored, so a ticker only VR uses has closes for its page).
 2. Under the run lock it reads the run again (a run paused, closed or given new settings since the list is honoured: one that is no longer active is left alone) and decides (next section), writing the cycle row and its deposit.
 3. It sends the message after the lock is released (the lock is not reentrant): the hold messages once a day and a cycle's message once per cycle (keyed by its start date) through a day notice ([once a day](#the-messages-go-out-once-a-day)), the buy instruction every run.
@@ -40,7 +40,7 @@ Before the walk, stranded screenshot claims reopen, each chat's pinned front pho
 
 A run that throws sends `vr-warn-run-error` and counts as failed; the next run goes on. A held run and a run with nothing due count as completed; a run that needs a close it does not have counts as failed. The pipeline answers `data-error` only when at least one run failed and no run of either strategy completed. A second run of the pipeline on the same day (`POST /api/trigger/morning`) sends the buy instruction again, sends neither the hold message nor the held line a second time, and never opens a second cycle.
 - Code: `apps/server/src/pipeline/vr-day.ts` (`processVrRuns`, `processVrRun`), `apps/server/src/pipeline/vr-day-wait.ts` (`waitForReads`), `apps/server/src/pipeline/day.ts` (`morningPipeline`), `apps/server/src/pipeline/close.ts` (`fetchClose`, `fetchCloseOutcome`), `apps/server/src/pipeline/wire.ts` (`startJobs`)
-- Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-schedule.test.ts`, `apps/server/test/vr-day-split-hold.test.ts`
+- Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-schedule.test.ts`, `apps/server/test/vr-day-split-hold.test.ts`, `apps/server/test/vr-day-failures.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (Server: Morning job)
 
 ## The morning job's decision
@@ -57,7 +57,7 @@ Read under the run lock from the run's hold, fills, cash movements, latest cycle
 
 The outcomes are `vr-buy`, `vr-cycle`, `vr-held`, `vr-split-held`, `needs-close` and nothing; the hold is checked before the close, so a held run with a stale close gets the hold message only. Nothing is written but a cycle row and its deposit movement. A cycle message is rendered with `schedule`: `short` when the cycle started after its scheduled start (the next is due on the original schedule, scheduled start + 14), `reanchored` when its scheduled start is past the previous cycle's + 14 (the next is due on its scheduled start + 14), nothing for an on-time cycle. A cycle opened with no share, or one whose run holds none now, shows the buy instruction in place of the ladder.
 - Code: `apps/server/src/pipeline/vr-day.ts` (`decide`, `Decision`, `Held`, `SplitHeld`, `NEEDS_CLOSE`)
-- Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-hold.test.ts`, `apps/server/test/vr-day-split-hold.test.ts`
+- Tests: `apps/server/test/vr-day.test.ts`, `apps/server/test/vr-day-hold.test.ts`, `apps/server/test/vr-day-split-hold.test.ts`, `apps/server/test/vr-day-failures.test.ts`
 
 ## The messages go out once a day
 A run's `vr-held` message (the waiting-fills or question hold) and `vr-split-held` line go out once per run and New York day, and a cycle's message once per cycle, through `sendVrNoticeOnce`: the row is the claim. Under the run's lock it reads `vrDayNoticeRepo.has(run, day, kind)` and, when the row is not there, puts it; the lock is let go before the send (a slow Telegram call never holds the run). Two morning runs at once therefore send once. When the broadcast recorded no copy of the notice (`recorded` is 0), or the send throws, the row is dropped (`vrDayNoticeRepo.drop`), so the next run sends it again. The day of a held message is today; the day of a cycle message is the cycle's `startDate`, so a cycle's message goes out once per cycle (the migration marked every cycle open before the deploy). A re-send after a split answer (`sendVrLadderAgain`) passes `force`: it sends whatever the row says, takes no claim and puts the row when a copy was recorded. The buy instruction has no mark. The mean-reversion held line (`split-held`) is not guarded.
@@ -97,7 +97,7 @@ When the result is 0 or less (a large withdrawal can do that, and so can a Pool 
 ## Lots
 The ladder has at most 30 rungs a side (`VR_MAX_RUNGS`), and the lot (shares per rung) is the smallest whole number with which 30 rungs cover a 30% move (`VR_LADDER_COVER_PPM` 300000) from the first rung: with n the opening shares, buy lot `ceil(3n ÷ 203)` and sell lot `ceil(3n ÷ 377)`, each at least 1 (and 1 for n of 0 or less). Both lots are stored on the cycle.
 - Code: `packages/strategies/src/value-rebalancing.ts` (`buyLot`, `sellLot`, `VR_MAX_RUNGS`, `VR_LADDER_COVER_PPM`)
-- Tests: `packages/strategies/test/value-rebalancing-ladder.test.ts`
+- Tests: `packages/strategies/test/value-rebalancing.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-25-vr-core-design.md` (The ladder, Owner's rulings 5)
 
 ## Buy rungs

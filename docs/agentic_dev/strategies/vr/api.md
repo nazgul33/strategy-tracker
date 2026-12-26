@@ -19,7 +19,7 @@ Main code: `apps/server/src/http/routes/vr.ts`, `apps/server/src/http/routes/vr-
 | `GET /api/vr/runs/:id/cycles` ([rolling](method.md#rolling-a-cycle-and-the-schedule)) | `apps/server/src/http/routes/vr.ts` | `cycleView` | 200: the cycles newest first, each with its stored figures, `endDate` and `nextStart` | 404 `not found` |
 
 - Code: `apps/server/src/http/routes/vr.ts` (`vrRouter`), `apps/server/src/domain/vr/runs.ts` (`loadVrSummaries`, `parseVrCreate`, `createVrRun`, `loadVrDetail`, `setVrStatus`, `parseVrSettings`, `patchVrSettings`), `apps/server/src/domain/vr/view.ts` (`cycleView`, `VrRunSummary`, `VrRunDetail`)
-- Tests: `apps/server/test/http-vr-runs.test.ts`
+- Tests: `apps/server/test/http-vr-runs.test.ts`, `apps/server/test/run-broker-create.test.ts`
 
 ## Fills and cash movements
 | Method and path | Route file | Domain function | Success | Errors, in order |
@@ -49,7 +49,7 @@ Main code: `apps/server/src/http/routes/vr.ts`, `apps/server/src/http/routes/vr-
 | `POST /api/vr/runs/:id/pending/:pid/restore` ([bringing one back](capture-rows.md#rejected-rows-and-bringing-one-back)) | `apps/server/src/http/routes/vr-pending.ts` | `restoreVrPending` | 204 | 404 `not found` (run or id); under the run lock 409 `run-closed`, 404 `not found` (no such row), 409 `vr-not-rejected`; 409 `vr-not-rejected` (not rejected, or brought back meanwhile) |
 
 - Code: `apps/server/src/http/routes/vr-pending.ts` (`vrPendingRouter`), `apps/server/src/domain/vr/pending.ts` (`editVrPending`, `rejectVrPending`), `apps/server/src/domain/vr/pending-rejected.ts` (`listVrRejected`, `restoreVrPending`), `apps/server/src/domain/vr/pending-set-aside.ts` (`listSetAside`, `bringBackSetAside`), `apps/server/src/domain/vr/pending-view.ts` (`vrPendingView`)
-- Tests: `apps/server/test/http-vr-pending.test.ts`, `apps/server/test/vr-pending-view.test.ts`, `apps/server/test/http-vr-set-aside.test.ts`
+- Tests: `apps/server/test/http-vr-pending.test.ts`, `apps/server/test/vr-pending-view.test.ts`, `apps/server/test/http-vr-set-aside.test.ts`, `apps/server/test/http-vr-confirm-checked.test.ts`
 
 ## Shared routes the VR pages use
 These are not VR routes: `POST /api/captures` takes a VR run id as `runId` or the strategy `vr` (`docs/agentic_dev/shared/capture-upload.md`), `GET /api/captures/:id/image` serves a waiting row's screenshot, `GET /api/runs/:id/notifications` feeds the Alerts tab for a run of any strategy (`docs/agentic_dev/shared/notices.md`), `GET /api/dashboard` values VR runs (`docs/agentic_dev/shared/dashboard.md`), `GET /api/runs/:id/broker` and `POST /api/runs/:id/broker/asks/:orderId` serve [the Broker panel](../../platforms/web.md#the-broker-panel) of a run on a broker account, `GET /api/runs/:id/split`, `POST /api/runs/:id/split-answers` and `DELETE /api/runs/:id/split-answers/:answerId` answer a VR run's id too ([the split routes](../../shared/run-split-holds-answer.md#the-split-routes)) and `POST /api/trigger/morning` runs the morning pipeline with its VR step (`docs/agentic_dev/shared/jobs.md`).
