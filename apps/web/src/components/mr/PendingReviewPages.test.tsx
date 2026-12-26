@@ -148,14 +148,14 @@ describe('the MR Pending page and the run page tab on the two-sided view', () =>
   it('a press on the run page reads the view once more and the run once more', async () => {
     await openTab();
     const run = countGets('/api/mr/runs/12');
-    const split = countGets('/api/runs/12/split');
+    const shared = countGets('/api/runs/12');
     await untick(SELLS, 'L44');
     press12.json = { days: [dayResult('2026-12-08', [BUYS], 'done', { booked: 1, applied: 1 })], ask: null };
     tabView.body = mrViewOf({ ...run12, groups: [MR_SELLS] });
     await confirmChecked();
     expect(tabView.gets).toBe(2);
-    // The run itself, and its split hold.
-    expect([run(), split()]).toEqual([1, 1]);
+    // The run itself, and of its shared addresses only the split hold.
+    expect([run(), shared()]).toEqual([1, 1]);
     expect(ids(/^mrReviewGroup-/)).toEqual([`mrReviewGroup-12-${SELLS}`]);
     // A click on the tab again reads the view again.
     await act(async () => buttonByText('Pending').click());
@@ -166,14 +166,14 @@ describe('the MR Pending page and the run page tab on the two-sided view', () =>
   it('on the run page, the popup of a press that did not write everything outlives the re-read of the view and of the run', async () => {
     await openTab();
     const run = countGets('/api/mr/runs/12');
-    const split = countGets('/api/runs/12/split');
+    const shared = countGets('/api/runs/12');
     await untick(SELLS, 'L44');
     press12.json = { days: [dayResult('2026-12-08', [BUYS], 'stale')], ask: null };
     tabView.body = mrViewOf({ ...run12, groups: [withVersion(MR_BUYS, 'ffffffffffffffff'), MR_SELLS] });
     await confirmChecked();
     // The view and the run were both read again, and the panels the page keys on its counter were drawn anew; the popup is open.
     expect(tabView.gets).toBe(2);
-    expect([run(), split()]).toEqual([1, 1]);
+    expect([run(), shared()]).toEqual([1, 1]);
     expect(byId('confirmCheckedAlert')!.closest('[role="alertdialog"]')).not.toBeNull();
     expect(text('confirmCheckedAlertWhy-12-2026-12-08')).toBe('The page was out of date and has been read again.');
     // A return to the window reads the run and the view once more: still open.

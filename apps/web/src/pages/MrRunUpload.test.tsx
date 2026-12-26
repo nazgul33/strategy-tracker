@@ -123,11 +123,12 @@ describe('MrRunPage upload button', () => {
 
   it('closing without an upload does not reload', async () => {
     await mount([]);
-    const gets = countGets('/api/mr/runs/1');
+    const run = countGets('/api/mr/runs/1');
+    const shared = countGets('/api/runs/1');
     await click('uploadScreenshot');
     await act(async () => buttonByText('Cancel').click());
     await flush();
-    expect(gets()).toBe(0);
+    expect([run(), shared()]).toEqual([0, 0]);
     expect(document.querySelector('[data-testid="uploadSubmit"]')).toBeNull();
   });
 
