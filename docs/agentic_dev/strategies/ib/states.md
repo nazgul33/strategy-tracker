@@ -46,7 +46,7 @@ stateDiagram-v2
   state "ended, next opened" as ended
   [*] --> open: run created, or next cycle opened
   open --> waiting: replay ends it on an assumption
-  waiting --> open: a settle or answer takes the end away
+  waiting --> open: a settle, answer or stored close takes the end away
   open --> locked: write accepted with acceptCycleEnd
   waiting --> locked: settle or answer accepted
   locked --> ended: order day reaches the end morning
@@ -59,15 +59,15 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | (none) | open | the run's create (cycle 1, the run's pool), or `ensureCycle` opening the next on the reserve ([replayed](engine.md#position-t-and-mode-are-replayed-never-stored)) | `ibRunRepo.create`, `nextCycle` |
 | open | looks ended, waiting | the replay ends it on a morning M, but the end rests on an assumption ([no cycle opens on an assumption](#no-cycle-opens-on-an-assumption)); plan `unsettled` | `endsOnAssumption`, `nextCycleAt` |
-| waiting | open | the days settled or the split answered so that the replay no longer ends it | `ensureCycle` |
+| waiting | open | the days settled, the split answered or the close stored, so that the replay no longer ends it | `ensureCycle` |
 | open or waiting | ended by an accepted write | a write that ends it, 409 `ib-cycle-ends` then `acceptCycleEnd: <its token>`: a record with `ended_cycle` ([a write that ends the cycle](writes-ends.md#a-write-that-ends-the-cycle), [IbClosing](writes-ends.md#ibclosing-an-accepted-end-in-the-writes-transaction)); 422 `ib-cycle-end-blocked` while a day before M blocks it | `guardCycleEnd`, `closingOf` |
 | ended by an accepted write | ended, next opened | the first read once the order day reaches M, the reserve funding a cycle | `ensureCycle` |
 | ended by an accepted write | ended, no funds | the next cycle's pool, in cents, is below the run's N (`poolCents < run.splits`); plan `no-funds`; no cash correction funds it ([cash corrections](writes.md#cash-corrections)) | `nextCycle` |
 | ended, no funds | (none) | the owner closes the run; the app does not | `setIbStatus` |
 
-Data written before the settle records ends as `ensureCycle` always did: open straight to ended, next opened. A write to an ended cycle is 422 `ib-cycle-closed`.
+Data written before the settle records ends as `ensureCycle` always did: open straight to ended, next opened. A write to an ended cycle is 422 `ib-cycle-closed`, but for a "no split" correction that names no recorded split: it is a marker, not a books event, and takes no lock ([the lock](writes.md#the-lock-beginwrite-and-landing)).
 
-Every IB read of a run whose answer the owner sees opens the next cycle first, as a write would (`openedParts`; except one starting after a closed run's close date, [a closed run as a record](closed-run.md#a-closed-run-as-a-record)): the run lock is taken, the run is read again under it and `ensureCycle` runs. The closed-cycle check of the waiting rows (`inEndedCycleOf`) reads the pure `nextCycleAt` view and writes nothing. The reads are the cycle view's three routes, the log check, `GET /api/ib/runs/:id/pending/view`, Telegram `/status` and the early line of `/orders` and the dashboard (through `openedParts`), and the runs list, the run page and `GET /api/ib/runs/:id/corrections` (through `readLocked`); the daily candle removal check opens them too, through the runs list's `loadIbSummaries`. Each run is read under its own lock. Opening is a deterministic freeze of the stored entries (the replay finds the latest cycle ended on booked entries, not on an assumption), so whichever reader comes first writes the row a write would have written, and a fill booked later lands in the new cycle either way. A failed open in an `openedParts` read is logged (`ib read could not open the next cycle:` with the run id) and the read answers the unopened parts; the next read tries again. The runs list, the run page and the corrections read catch nothing there: the failure fails the request. The simulator and the candle job's pre-checks open nothing (the demo seed's checks read through the routes above, so they open as any reader does).
+Every IB read of a run whose answer the owner sees opens the next cycle first, as a write would (`openedParts`; except one starting after a closed run's close date, [a closed run as a record](closed-run.md#a-closed-run-as-a-record)): the run lock is taken, the run is read again under it and `ensureCycle` runs. The closed-cycle check of the waiting rows (`inEndedCycleOf`) reads the pure `nextCycleAt` view and writes nothing. The reads are the cycle view's three routes, the log check, `GET /api/ib/runs/:id/pending/view`, Telegram `/status` and the early line of `/orders` and the dashboard (through `openedParts`), and the runs list, the run page, the settings check (`checkIbSettings`) and `GET /api/ib/runs/:id/corrections` (through `readLocked`); the daily candle removal check opens them too, through the runs list's `loadIbSummaries`. Each run is read under its own lock. Opening is a deterministic freeze of the stored entries (the replay finds the latest cycle ended on booked entries, not on an assumption), so whichever reader comes first writes the row a write would have written, and a fill booked later lands in the new cycle either way. A failed open in an `openedParts` read is logged (`ib read could not open the next cycle:` with the run id) and the read answers the unopened parts; the next read tries again. The runs list, the run page, the settings check and the corrections read catch nothing there: the failure fails the request. The simulator and the candle job's pre-checks open nothing (the demo seed's checks read through the routes above, so they open as any reader does).
 - Code: `apps/server/src/domain/ib/cycles.ts` (`ensureCycle`, `nextCycleAt`, `endsOnAssumption`, `waitingClose`, `nextCycle`), `apps/server/src/domain/ib/read-open.ts` (`openedParts`), `apps/server/src/domain/ib/entry.ts` (`beginWrite`, `landing`, `latestEnded`), `apps/server/src/domain/ib/cycle-end.ts` (`guardCycleEnd`, `closingOf`), `apps/server/src/db/repos-ib.ts` (`create`, `open`)
 
 The Cycles tab reads the same states from the replay, not from "the latest cycle is open" ([the cycle view](cycle-view.md#get-apiibrunsidcycles)): a cycle with a next one has ended; the latest has ended when the replay to the order day finds it ended on a morning that does not rest on an assumption (so an ended-no-funds cycle and a closed run's sold-out cycle are ended, and a cycle that waits on an unanswered split is not). A cycle that an accepted write ended before its end morning (the order day has not reached M, so the replay sees no end) is ended too, read from its newest settle record (`cycleList`'s `lockedLatest`, dated its last fill).
@@ -77,7 +77,7 @@ A settings save never writes onto an ended cycle: when the latest cycle has ende
 - Tests: `apps/server/test/ib-cycle-view-ended.test.ts`, `apps/server/test/http-ib-settings-ended-cycle.test.ts`
 
 ## The two not-enough-cash thresholds
-Two different shortages carry similar words and are not the same rule; neither is changed by the owner's corrections:
+Two different shortages carry similar words and are not the same rule:
 - `no-funds` (the cycle level): the next cycle's pool, in cents, is below the run's N (`nextCycle`: `poolCents < run.splits`, the pool being the reserve, or the run's pool when that is smaller and the run does not compound). The cycle does not open, the plan is blocked `no-funds` ([plan blocked](states-plan.md#plan-blocked)), and the owner is told once ([the 04:30 job](morning.md#no-funds-is-told-once)). The reserve is under N cents (N is at most 40), so no deposit, cash correction or pool setting funds it, and a cycle opened on so little could never buy a share. The only way out is to close the run and start a new one. A settings save that changes N while the run is in this state is therefore refused: 409 `ib-run-no-funds` (en/ko `ibErr.ib-run-no-funds`), nothing is written, the other fields of the body included; a body that carries the stored N, or leaves it out, saves as usual (`updateIbSettings`, `endedNoFunds`). A cycle ended by an accepted write whose end morning is not reached yet is not a no-funds run, so N may change then.
 - `no-cash` (the day level, a warning of an open cycle): the cash of the morning's books does not cover one share at the buy price with its fee (`normalDay`), so the day carries no buy order and the warning `ib-warn-no-cash`. The cycle stays open.
 
@@ -86,12 +86,12 @@ The first is about whether a cycle exists; the second about whether one day can 
 - Tests: `apps/server/test/ib-cycles.test.ts`, `apps/server/test/http-ib-settings-ended-cycle.test.ts`, `apps/web/src/errortextClosed.test.ts`
 
 ## No cycle opens on an assumption
-When the latest cycle looks ended but that end rests on an unanswered split (one dated before the end morning, or one dated on it that takes the last shares), the run waits (`blocked: 'unsettled'`, `ensureCycle`'s `waiting`) and the first pass that finds it logs a skipped day. The run also waits while, before the end morning, the latest cycle has an open assumed day, the day that is not counted yet, or an early take-profit's fill (the last clause cannot change the answer for a real caller: an early day is the day not counted yet, the order day or a `no-close` day, which is an open day). The next cycle's pool comes from booked fills only (`endsOnAssumption`; the ended cycle's books count the `split` or `manual` answer dated on the end morning when it held shares before it: [splits.md](splits.md#a-correction-dated-the-end-morning)).
+When the latest cycle looks ended but that end rests on an unanswered split (one dated before the end morning, or one dated on it that takes the last shares), the run waits (`blocked: 'unsettled'`, `ensureCycle`'s `waiting`) and the first pass that would plan its orders logs a skipped day. The run also waits while, before the end morning, the latest cycle has an open assumed day, the day that is not counted yet, or an early take-profit's fill (the last clause cannot change the answer for a real caller: an early day is the day not counted yet, the order day or a `no-close` day, which is an open day). The next cycle's pool comes from booked fills only (`endsOnAssumption`; the ended cycle's books count the `split` or `manual` answer dated on the end morning when it held shares before it: [splits.md](splits.md#a-correction-dated-the-end-morning)).
 
 No cycle is ever reopened: taking back the answer a cycle ended on is refused with `ib-cycle-closed`, whether the next cycle is empty or not. A cycle opens only on the read after a write that ended the previous one, or, for data written before the deploy, as `ensureCycle` always did. An accepted end whose end morning the order day has not reached yet (a sell-out typed during its own day) locks the cycle by its `ib_settles` record until the order day reaches it. An accepted end books the cycle's open assumed days before the end morning with it ([IbClosing](writes-ends.md#ibclosing-an-accepted-end-in-the-writes-transaction)), or is [refused while one of them cannot be booked](writes-ends.md#an-end-that-a-day-blocks).
 
-On the read side, an assumed sell-out no write caused, and an end that rests on an unanswered split, wait (`unsettled`): the first-block "cycle looks finished" message and `ib-waiting-after-candles` are sent for them, and the press of their "Filled as assumed" button leads to the warning and its Confirm (or to the blocked reply); the texts are in [telegram-days.md](telegram-days.md#skipped-day-messages).
-- Code: `apps/server/src/domain/ib/cycles.ts` (`endsOnAssumption`, `nextCycleAt`, `ensureCycle`, `endBooks`), `apps/server/src/domain/ib/entry.ts` (`beginWrite`)
+On the read side, an assumed sell-out no write caused, and an end that rests on an unanswered split, wait (`unsettled`): a morning's skipped day sends the "cycle looks finished" message for them, and the press of that message's "Filled as assumed" button leads to the warning and its Confirm (or to the blocked reply); the texts are in [telegram-days.md](telegram-days.md#skipped-day-messages). With orders already out for the day, `ib-waiting-after-candles` is sent only when a day that gained candles shows the sale (`gainedSale`); a wait on a split alone is left to the run page ([after candles](telegram-gained.md#orders-sent-again-after-a-past-day-gains-candles)).
+- Code: `apps/server/src/domain/ib/cycles.ts` (`endsOnAssumption`, `nextCycleAt`, `ensureCycle`, `endBooks`), `apps/server/src/domain/ib/entry.ts` (`beginWrite`), `apps/server/src/wire/ib-after-candles.ts` (`tellWaiting`, `gainedSale`)
 - Tests: `apps/server/test/ib-cycles-assumed.test.ts`, `apps/server/test/ib-cycles-early.test.ts`, `apps/server/test/ib-cycles.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 1, "A cycle never ends on an assumption")
 
@@ -114,6 +114,7 @@ stateDiagram-v2
   normal --> reverse: T above threshold, or close below line
   reverse --> reverse: a stay condition holds, day + 1
   reverse --> normal: no stay condition holds
+  fb --> ce: no share after a sale
   normal --> ce: no share after a sale
   reverse --> ce: no share after a sale
   held --> ce: no share after a sale
@@ -152,6 +153,7 @@ stateDiagram-v2
   [*] --> od: morning or resend row
   od --> od: candle reaches take-profit (early)
   ncy --> ncy: candle reaches take-profit (early)
+  flag --> flag: no-close day, candle reaches it (early)
   od --> ncy: the day's close passes, close not stored
   ncy --> asm: close stored
   ncy --> flag: newer day finishes first (no-close)
@@ -168,13 +170,13 @@ stateDiagram-v2
 | --- | --- | --- | --- |
 | (none) | order day | a `morning` or `resend` row ([`SENT_KINDS`](day-log.md#row-kinds-and-sent_kinds)) | `SENT_KINDS` |
 | order day | not counted yet | the day's close (`sessionCloseOf`: 16:00, 13:00 early): the next trading day is the order day and the close is not stored ([an assumed day](assumed.md#an-assumed-day)) | `orderDay` |
-| not counted yet | assumed | the evening job (from 17:00) or the next 04:30 job stores the close | `assumption` |
+| not counted yet | assumed | the close is stored: by the evening job (from 17:00), the next 04:30 job or any other daily price request | `assumption` |
 | not counted yet | flagged `no-close` | a newer day finishes while its close is still missing ([flags](assumed.md#a-day-the-app-cannot-judge-is-flagged)) | `assumption` |
 | assumed | flagged | `bad-log` (its newest sent row unreadable), `old-cycle` (its orders were sent for a cycle that has since ended), `misfit` (the fit drops it) | `assumption`, `daysThatGiveWay` |
 | flagged | assumed | its close stored (`no-close`), or the books fit with it again (`misfit`) | `assumption`, `daysThatGiveWay` |
-| order day, not counted yet | same, take-profit assumed | a stored candle shows the take-profit reached, `why` `assumed` ([the day itself](assumed.md#the-day-itself-early-take-profits)) | `earlyDaysOf` |
+| order day, not counted yet, flagged `no-close` | same, take-profit assumed | a stored candle shows the take-profit reached, `why` `assumed` ([the day itself](assumed.md#the-day-itself-early-take-profits)) | `earlyDaysOf` |
 | assumed | settled | "Filled as assumed", unflagged days only, mark `assumed` ([settles](settles.md#filled-as-assumed)) | `settleAsAssumed` |
-| assumed, flagged or not counted yet | settled | "Edit and book", mark `manual`; the close stored later changes nothing ([edit](settles.md#edit-and-book)) | `settleByHand` |
+| assumed, flagged or not counted yet | settled | "Edit and book", or an assumed day ticked in "Confirm checked", mark `manual`; the close stored later changes nothing ([edit](settles.md#edit-and-book)) | `settleByHand` |
 | assumed | settled | an accepted cycle end books every assumed day before M, mark `assumed`; a flagged one blocks it ([blocks](writes-ends.md#an-end-that-a-day-blocks)) | `closingOf` |
 | any | settled | a booked fill of the day that is not a take-profit fill, typed or confirmed: no mark ([no mark](writes.md#a-typed-fill-writes-no-mark)) | `isSettled` |
 | settled | assumed | the Undo of its settle ([Undo](settles.md#undo-the-latest-settle)), or the delete, move or kind change of the last fill that settled it | `undoIbSettle` |
