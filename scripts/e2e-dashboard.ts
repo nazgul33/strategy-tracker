@@ -3,7 +3,7 @@
  * then the evening close job. Every row and total is recomputed from the run lists, the run states and the newest
  * stored close of the ticker (the newest of two for VRDN), marks included, once before and once after a morning run.
  * A paused VR run on a ticker of its own (VRDB) has no stored close until that morning stores it; a paused MR run
- * (MRDP, paused with PATCH /api/runs/:id) is listed too. The morning here has `latestStoredCloseDate` and
+ * (MRDP, paused with PATCH /api/mr/runs/:id) is listed too. The morning here has `latestStoredCloseDate` and
  * `storedCloseDates` wired as main.ts does; the other steps' mornings do not. The dashboard reads the clock this step sets on the HTTP
  * deps (07:45 New York for the morning checks, 17:30 around the evening job), never the wall clock, and `closesBehind`
  * is recomputed with the same rule: the close expected by that time of day.
@@ -33,13 +33,13 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
   const live = (r: { status: string }) => r.status === 'active' || r.status === 'paused'
 
   const expectedRuns = async (): Promise<[Expected[], Expected[], Set<number>, Set<number>]> => {
-    const mrAll = (await get('/runs')) as any[]
+    const mrAll = (await get('/mr/runs')) as any[]
     const vrAll = (await get('/vr/runs')) as any[]
     const mr: Expected[] = []
     const waitingOf = (runId: number, rows: any[]) => rows.filter((p) => p.runId === runId).length
-    const mrPending = (await get('/pending')) as any[]
+    const mrPending = (await get('/mr/pending')) as any[]
     for (const r of mrAll.filter(live).sort((a, b) => a.id - b.id)) {
-      const s = (await get(`/runs/${r.id}`)).state
+      const s = (await get(`/mr/runs/${r.id}`)).state
       mr.push({ id: r.id, name: r.name, ticker: r.ticker, status: r.status, pendingCount: waitingOf(r.id, mrPending), shares: s.buckets.filter((b: any) => b.state !== 'empty').reduce((n: number, b: any) => n + b.shares, 0), cashCents: s.cashCents })
     }
     const vr = vrAll.filter(live).sort((a, b) => a.id - b.id).map((r): Expected => ({ id: r.id, name: r.name, ticker: r.ticker, status: r.status, pendingCount: r.pendingCount, shares: r.shares, cashCents: r.poolCents }))
@@ -115,11 +115,11 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
   await ph.upsertMany([
     { ticker: 'VRDN', tradeDate: older, close: 1_650_000n }, { ticker: 'VRDN', tradeDate: prev, close: 1_700_000n }, { ticker: 'VRDO', tradeDate: older, close: 1_500_000n },
   ])
-  const mrCreated = await c.req('POST', '/runs', { name: 'E2E MR dashboard', ticker: 'MRDP', poolCents: 1_000_000, costPpm: 1_000 }, c.token)
-  c.ok(mrCreated.status === 201, 'POST /api/runs mean-reversion MRDP -> 201')
+  const mrCreated = await c.req('POST', '/mr/runs', { name: 'E2E MR dashboard', ticker: 'MRDP', poolCents: 1_000_000, costPpm: 1_000 }, c.token)
+  c.ok(mrCreated.status === 201, 'POST /api/mr/runs mean-reversion MRDP -> 201')
   const mrId = ((await jsonOf(mrCreated)) as { id: number }).id
-  const mrPause = await c.req('PATCH', `/runs/${mrId}`, { status: 'paused' }, c.token)
-  c.ok(mrPause.status === 200, `PATCH /api/runs/:id paused -> 200 (got ${mrPause.status})`)
+  const mrPause = await c.req('PATCH', `/mr/runs/${mrId}`, { status: 'paused' }, c.token)
+  c.ok(mrPause.status === 200, `PATCH /api/mr/runs/:id paused -> 200 (got ${mrPause.status})`)
 
   const d1 = await checkAgainstLists('before the morning')
   const row1 = d1.groups[1].runs.find((r: any) => r.id === id)
@@ -159,7 +159,7 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
 
   // ---- the evening job stores today's close for every ticker of a live run
   const tickers = new Set<string>([
-    ...((await get('/runs')) as any[]).filter(live).map((r) => r.ticker),
+    ...((await get('/mr/runs')) as any[]).filter(live).map((r) => r.ticker),
     ...((await get('/vr/runs')) as any[]).filter(live).map((r) => r.ticker),
   ])
   const eveningDeps: DayDeps = { ...catchUp, fetchLastClose: async () => ({ date: today, close: 1_810_000n }), now: () => new Date(`${today}T22:00:00Z`) }
@@ -176,7 +176,7 @@ export async function checkDashboard(c: E2eCtx, today: string, dayDeps: DayDeps,
 
   const closed = await c.req('PATCH', `/vr/runs/${id}`, { status: 'closed' }, c.token)
   c.ok(closed.status === 200, 'VRDB run closes -> 200')
-  c.ok((await c.req('PATCH', `/runs/${mrId}`, { status: 'closed' }, c.token)).status === 200, 'the paused MR run MRDP closes -> 200')
+  c.ok((await c.req('PATCH', `/mr/runs/${mrId}`, { status: 'closed' }, c.token)).status === 200, 'the paused MR run MRDP closes -> 200')
   for (const other of [newId, oldId]) c.ok((await c.req('PATCH', `/vr/runs/${other}`, { status: 'closed' }, c.token)).status === 200, `VR run ${other} closes -> 200`)
   const d3 = await get('/dashboard')
   c.ok(!d3.groups[1].runs.some((r: any) => r.id === id || r.id === oldId || r.id === newId), 'the closed VRDB, VRDN and VRDO runs are gone from the dashboard')

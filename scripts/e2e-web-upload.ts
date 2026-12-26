@@ -9,8 +9,8 @@ import { formOf, pngOf } from './e2e-photo'
 import type { Pool } from './e2e-price-bars-kit'
 
 async function createRun(c: E2eCtx, name: string, ticker: string): Promise<number> {
-  const resp = await c.req('POST', '/runs', { name, ticker, poolCents: 1_000_000, costPpm: 1_000 }, c.token)
-  c.ok(resp.status === 201, `POST /api/runs '${name}' (${ticker}) -> 201`)
+  const resp = await c.req('POST', '/mr/runs', { name, ticker, poolCents: 1_000_000, costPpm: 1_000 }, c.token)
+  c.ok(resp.status === 201, `POST /api/mr/runs '${name}' (${ticker}) -> 201`)
   return ((await jsonOf(resp)) as { id: number }).id
 }
 
@@ -20,8 +20,8 @@ async function eventsOf(c: E2eCtx, resp: Response, label: string): Promise<any[]
 }
 
 async function pendingOf(c: E2eCtx, runIds: number[]): Promise<any[]> {
-  const resp = await c.req('GET', '/pending', undefined, c.token)
-  c.ok(resp.status === 200, `GET /api/pending -> 200 (got ${resp.status})`)
+  const resp = await c.req('GET', '/mr/pending', undefined, c.token)
+  c.ok(resp.status === 200, `GET /api/mr/pending -> 200 (got ${resp.status})`)
   return ((await jsonOf(resp)) as any[]).filter((r) => runIds.includes(r.runId))
 }
 
@@ -106,7 +106,7 @@ export async function checkWebUpload(c: E2eCtx, today: string, pool: Pool): Prom
   const mine = await pendingOf(c, [pinRun, autoRun])
   c.ok(mine.length === 3, `the step left exactly 3 pending rows on its runs: ${JSON.stringify(mine.map((r) => [r.id, r.ticker, r.shares]))}`)
   for (const row of mine) {
-    const rej = await c.req('POST', `/pending/${row.id}/reject`, {}, c.token)
+    const rej = await c.req('POST', `/mr/pending/${row.id}/reject`, {}, c.token)
     c.ok(rej.status === 200, `reject web-upload pending row ${row.id} -> 200`)
   }
   const left = await pendingOf(c, [pinRun, autoRun])

@@ -18,8 +18,8 @@ import type { Pool } from './e2e-price-bars-kit'
 const greyPng = async (shade: number): Promise<Buffer> => Buffer.from((await grey('png', shade)).base64, 'base64')
 
 export async function checkMasking(c: E2eCtx, repos: ReturnType<typeof getRepos>, httpDeps: HttpDeps, today: string, pool: Pool): Promise<void> {
-  const created = await c.req('POST', '/runs', { name: 'E2E masking', ticker: 'MSKA', poolCents: 1_000_000, costPpm: 1_000 }, c.token)
-  c.ok(created.status === 201, 'POST /api/runs MSKA -> 201')
+  const created = await c.req('POST', '/mr/runs', { name: 'E2E masking', ticker: 'MSKA', poolCents: 1_000_000, costPpm: 1_000 }, c.token)
+  c.ok(created.status === 201, 'POST /api/mr/runs MSKA -> 201')
   const runId = ((await jsonOf(created)) as { id: number }).id
 
   // The vision endpoint of this step: one fill, and the account answer `mode.shown` (undefined: the model gave no answer).
@@ -111,9 +111,9 @@ export async function checkMasking(c: E2eCtx, repos: ReturnType<typeof getRepos>
   c.ok(sent.length === 1 && sent[0]!.text === 'The screenshot could not be checked for personal data, so it was not kept. Send it again.', `the owner is told the photo was not kept: ${JSON.stringify(sent.map((m) => m.text))}`)
 
   // ---- cleanup: nothing pending from this step ------------------------------
-  const pending = (await jsonOf(await c.req('GET', '/pending', undefined, c.token))) as Array<{ id: number; runId: number }>
+  const pending = (await jsonOf(await c.req('GET', '/mr/pending', undefined, c.token))) as Array<{ id: number; runId: number }>
   for (const row of pending.filter((r) => r.runId === runId)) {
-    const rej = await c.req('POST', `/pending/${row.id}/reject`, {}, c.token)
+    const rej = await c.req('POST', `/mr/pending/${row.id}/reject`, {}, c.token)
     c.ok(rej.status === 200, `reject masking pending row ${row.id} -> 200`)
   }
 }

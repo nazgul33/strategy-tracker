@@ -11,7 +11,7 @@
  *          and a sell of 1 share that three held buckets could take (`needs-bucket`)
  *   DEMON  a typed bucket of 3 shares, a buy of 5 on `P(2)` into an empty bucket and a sell of 3 on `P(1)`: the page offers the sell the typed bucket only; once the
  *          buy is booked two buckets fit, so the first press books the buy and refuses the sell `choose-bucket`, and a second press with a picked bucket books it
- * The checks read the pending view (`GET /api/pending/view`).
+ * The checks read the pending view (`GET /api/mr/pending/view`).
  */
 import { check, describeGroup, kindsText, storyImage, upload, type Demo, type Made, type WireGroup, type WireLine } from './demo-pending-kit'
 import type { VisionFill } from './e2e-ctx'
@@ -34,8 +34,8 @@ const sell = (ticker: string, shares: number, cents: number, day: string): Visio
 
 type Wire = { runId: number; name: string; ticker: string; status: string; groups: WireGroup[] }
 async function pendingView(d: Demo): Promise<Wire[]> {
-  const res = await d.req('GET', '/pending/view')
-  if (res.status !== 200) throw new Error(`GET /api/pending/view -> ${res.status}`)
+  const res = await d.req('GET', '/mr/pending/view')
+  if (res.status !== 200) throw new Error(`GET /api/mr/pending/view -> ${res.status}`)
   return ((await res.json()) as { runs: Wire[] }).runs
 }
 
@@ -49,21 +49,21 @@ export async function storyMr(d: Demo): Promise<Made[]> {
     return res.json()
   }
   const createRun = async (name: string, ticker: string): Promise<number> => {
-    const body = await post('/runs', { name, ticker, poolCents: 5_000_000, costPpm: 1_000 }, 201, `POST /api/runs ${ticker}`)
+    const body = await post('/mr/runs', { name, ticker, poolCents: 5_000_000, costPpm: 1_000 }, 201, `POST /api/mr/runs ${ticker}`)
     return body.id
   }
   const typed = async (id: number, shares: number, cents: number, day: string, bucketIdx: number): Promise<void> => {
-    await post(`/runs/${id}/fills`, { side: 'buy', shares, price: usd(cents), filledOn: day, bucketIdx }, 200, `typed buy ${shares} sh @ ${usd(cents)} on ${day} into bucket ${bucketIdx + 1}`)
+    await post(`/mr/runs/${id}/fills`, { side: 'buy', shares, price: usd(cents), filledOn: day, bucketIdx }, 200, `typed buy ${shares} sh @ ${usd(cents)} on ${day} into bucket ${bucketIdx + 1}`)
   }
   const rowOf = async (id: number, side: string, day: string, cents: number): Promise<any> => {
-    const rows = (await (await d.req('GET', '/pending')).json()) as any[]
+    const rows = (await (await d.req('GET', '/mr/pending')).json()) as any[]
     const row = rows.find((r) => r.runId === id && r.side === side && r.filledOn === day && r.price === myriad(cents))
     if (!row) throw new Error(`no waiting ${side} row of ${day} at ${usd(cents)}`)
     return row
   }
   // a first screenshot's row booked through the single confirm route into the bucket it starts, as before Confirm checked
   const book = async (id: number, row: any, bucketIdx: number, label: string): Promise<void> => {
-    await post(`/pending/${row.id}/confirm`, { overrides: { bucketIdx, bucketIntent: 'start' }, keepImage: false }, 200, `confirm ${label} into bucket ${bucketIdx + 1}`)
+    await post(`/mr/pending/${row.id}/confirm`, { overrides: { bucketIdx, bucketIntent: 'start' }, keepImage: false }, 200, `confirm ${label} into bucket ${bucketIdx + 1}`)
   }
   const outcome = (events: any[]): { pending: number; conflicts: number } => ({ pending: events[0]?.outcome?.pending?.length ?? 0, conflicts: events[0]?.outcome?.conflicts?.length ?? 0 })
 

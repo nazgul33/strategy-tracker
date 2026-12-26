@@ -128,7 +128,7 @@ export async function checkPriceBarsHolds(s: Story): Promise<void> {
   c.ok((await repos.priceBarRepo.tickers.get('CNDC'))?.heldThrough === P, `and the day it kept is ${P}, the newest day that differed`)
   // the other tickers are left out of what follows: the run of CNDA is closed, the owner's list is CNDC alone
   const run = (await repos.runRepo.list()).find((r) => r.ticker === TICKER)!
-  c.ok((await c.req('PATCH', `/runs/${run.id}`, { status: 'closed' }, c.token)).status === 200 && (await s.setTickers('cndc')) === 200, `the run of ${TICKER} is closed and the owner's list is cndc alone: CNDC is the only ticker collected`)
+  c.ok((await c.req('PATCH', `/mr/runs/${run.id}`, { status: 'closed' }, c.token)).status === 200 && (await s.setTickers('cndc')) === 200, `the run of ${TICKER} is closed and the owner's list is cndc alone: CNDC is the only ticker collected`)
   const rows13 = await k.rows('CNDC')
   const newest13 = rows13.at(-1)!.tradeDate
   c.ok(newest13 === T && tradingDay(72 - 59) > newest13, `CNDC's newest stored day is ${newest13}; the 60 days of a 60d answer on ${FAR} start at ${tradingDay(72 - 59)}, so no answer overlaps what is stored`)

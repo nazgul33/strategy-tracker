@@ -54,8 +54,8 @@ export async function checkPriceBars(c: E2eCtx, dayDeps: DayDeps, http: HttpDeps
     // A direct write to the settings (the story's only one before its first step): no read of the split calendar is on record, whatever ran before
     // (the Infinite Buying half reads it), so that a split's announcement has no "not on the split calendar" line until this story's own reads.
     await repos.settingsRepo.set(SPLIT_CALENDAR_READ_AT, '')
-    const created = await c.req('POST', '/runs', { name: 'E2E candles', ticker: TICKER, poolCents: 100_000, costPpm: 1_000 }, c.token)
-    c.ok(created.status === 201, `POST /api/runs ${TICKER} -> 201: the candles of a run's ticker are collected`)
+    const created = await c.req('POST', '/mr/runs', { name: 'E2E candles', ticker: TICKER, poolCents: 100_000, costPpm: 1_000 }, c.token)
+    c.ok(created.status === 201, `POST /api/mr/runs ${TICKER} -> 201: the candles of a run's ticker are collected`)
     c.ok((await story.status()).length === 0, 'status route before any run: no ticker')
     // one candle of the previous day is missing from the provider's answers at first
     k.provider.omit.add(`${TICKER}@${slotAt(P, '12:00')}`)
