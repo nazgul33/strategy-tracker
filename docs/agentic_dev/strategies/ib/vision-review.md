@@ -22,8 +22,8 @@ The saved order kind is not compared (see [editing a waiting row](pending.md#edi
 - Tests: `apps/server/test/ib-pending-review.test.ts`
 
 ## Every decision writes one decision row
-Every booking by the press or reject of a waiting IB row that has a read writes one `vision_reviews` row for that read (`decisionOfRow`; [the shared decision](../../shared/vision-records.md#a-decision-vision_reviews)): `read_id`, `capture_id`, `run_id`, `outcome` (`confirmed` or `rejected`), the booked fill as `final_*` (its fee being the booked one, an automatic fee included; the order price the read's; all null for a reject) and `fee_overridden` (a booking of a row whose fee was read and was then typed or cleared, or was not read and was typed; false for a reject). `edited` is not stored: it is `isEditedRead` of the read against the decision. A row with no read writes no decision (a requested keep is still raised).
-- Code: `apps/server/src/domain/ib/pending-review.ts` (`decisionOfRow`, `recordOf`), `apps/server/src/db/schema-vision.ts` (`visionReviews`)
+Every booking or clearing by the press, and every reject, of a waiting IB row that has a read writes one `vision_reviews` row for that read (`decisionOfRow`; [the shared decision](../../shared/vision-records.md#a-decision-vision_reviews)): `read_id`, `capture_id`, `run_id`, `outcome` (`confirmed` or `rejected`), the booked fill as `final_*` (its fee being the booked one, an automatic fee included; the order price the read's; all null for a reject; a row the press clears as `same` writes its own values, with the paired fill's fee when the row has none) and `fee_overridden` (a booking of a row whose fee was read and was then typed or cleared, or was not read and was typed; false for a reject). `edited` is not stored: it is `isEditedRead` of the read against the decision. A row with no read writes no decision (a requested keep is still raised).
+- Code: `apps/server/src/domain/ib/pending-review.ts` (`decisionOfRow`, `recordOf`), `apps/server/src/domain/ib/confirm-checked.ts` (`ibScreenshotDay`), `apps/server/src/db/schema-vision.ts` (`visionReviews`)
 - Tests: `apps/server/test/ib-pending-keep.test.ts`, `apps/server/test/ib-pending-review.test.ts`
 
 ## The decision and the keep are written in the decision's transaction
@@ -44,7 +44,7 @@ The start-up screenshot sweep (`sweepOrphans(today)`) keeps every image with a w
 - Tests: `apps/server/test/db-vision-janitor.test.ts`, `apps/server/test/boot-sweeps.test.ts`
 
 ## IB's use of the Vision review routes
-IB has no routes of its own: its page reads `GET /api/vision-reviews?strategy=ib` (the kept captures read by an IB call that have a decision) and deletes with `DELETE /api/vision-reviews/:captureId`, [both shared](../../shared/vision-review.md#the-shared-routes-and-the-entry-shape). The delete removes the image only (the reads and decisions stay) and answers 409 `sample-marked` for a marked sample and 409 `rows-waiting` while a fill of that screenshot still waits. The picture is [`GET /api/captures/:id/image`](../../shared/vision-review.md#the-screenshot-route).
+IB has no routes of its own: its page reads `GET /api/vision-reviews?strategy=ib` (the kept captures read by an IB call that have a decision) and `GET /api/vision-reviews/summary?strategy=ib`, and deletes with `DELETE /api/vision-reviews/:captureId`, [both shared](../../shared/vision-review.md#the-shared-routes-and-the-entry-shape). The delete removes the image only (the reads and decisions stay) and answers 409 `sample-marked` for a marked sample and 409 `rows-waiting` while a fill of that screenshot still waits. The picture is [`GET /api/captures/:id/image`](../../shared/vision-review.md#the-screenshot-route).
 - Code: `apps/server/src/http/routes/vision-reviews.ts` (`visionReviewsRouter`), `apps/server/src/db/repos-vision.ts` (`listKept`, `discard`)
 - Tests: `apps/server/test/http-vision-review.test.ts`, `apps/server/test/http-vision-review-waiting.test.ts`, `apps/server/test/db-vision-review-kinds.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-ib-vision-review-design.md` ("How it works": "The page"), `docs/superpowers/specs/2026-12-13-shared-vision-review-design.md` (2)
@@ -57,7 +57,7 @@ On the Pending tab (`apps/web/src/components/ib/IbPendingReview.tsx` with `apps/
 - `ibApi.rejectPending(id, pendingId, keepImage)` in `apps/web/src/api.ib.ts` adds `keepImage` only when true.
 - While a question is open no other reject and no Edit starts (`ask` and the edit handler check `asking`).
 
-The question's state and guards (`keepAsk`, `asking`, `ask`, `closeAsk`, `choose`) are the shared hook `useKeepAsk` (`apps/web/src/components/pending/useKeepAsk.ts`, generic over a row with `hasImage`, `imageKept` and `edited`; VR's Pending tab uses it too); `ask` also does nothing while a row action runs (`acting`).
+The question's state and guards (`keepAsk`, `asking`, `ask`, `closeAsk`, `choose`) are the shared hook `useKeepAsk` (`apps/web/src/components/pending/useKeepAsk.ts`, generic over a row with `hasImage`, `imageKept` and `edited`; mean reversion's and VR's Pending tabs use it too); `ask` also does nothing while a row action runs (`acting`).
 - Code: `apps/web/src/components/pending/useKeepAsk.ts` (`useKeepAsk`), `apps/web/src/components/ib/IbPendingReview.tsx` (`IbPendingReview`), `apps/web/src/components/forms/KeepImagePrompt.tsx` (`KeepImagePrompt`), `apps/web/src/api.ib.ts` (`rejectPending`)
 - Tests: `apps/web/src/components/ib/IbReview.test.tsx`, `apps/web/src/components/pending/ConfirmCheckedDialog.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-01-ib-vision-review-design.md` ("How it works": "The prompt")
