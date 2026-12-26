@@ -28,7 +28,7 @@ What each status means for mean reversion:
 - `closed`: not planned and no candidate for an un-pinned screenshot; the dashboard, the close jobs and the candle job all leave it out; final. The close cancels the run's open orders ([cancelling an order](engine-morning.md#cancelling-an-order)), and every owner write on its books is refused ([a closed run is a record](edits.md#a-closed-run-is-a-record)).
 - Active and paused: a pinned screenshot reaches the run (a run at a broker account refuses it), and fills, pending confirms, corrections, the pool, the gaps and the cut-loss can be written. Pausing cancels no order: an open one rolls to `stale` the next morning. Closed: only Reject, a correction's dismiss and the gaps and cut-loss edit remain ([a closed run is a record](edits.md#a-closed-run-is-a-record)).
 - Code: `apps/server/src/http/routes/mr-runs-status.ts` (`mrRunsStatusRouter`), `apps/server/src/domain/run-transitions.ts` (`RUN_STATUSES_SERVER`, `RUN_TRANSITIONS`), `apps/server/src/db/repos-mr-runs.ts` (`getMrRunRepos`, `updateStatus`, `updateStatusMany`), `apps/server/src/pipeline/day.ts` (`runMorningPipeline`), `apps/server/src/wire/capture-status.ts` (`onStatus`), `apps/server/src/wire/capture-route-candidates.ts` (`activeCandidates`, `accountRunEvent`)
-- Tests: `apps/server/test/http-mr-runs.test.ts`, `apps/server/test/day.test.ts`
+- Tests: `apps/server/test/http-mr-runs.test.ts`, `apps/server/test/day-split-hold.test.ts`, `apps/server/test/http-mr-closed-writes.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-11-run-lifecycle-bulk-status-design.md`
 
 ## A bucket
@@ -220,7 +220,7 @@ stateDiagram-v2
 | `MorningResult` | `weekend`, `closed`, `conflict`, `data-error`, `sent` | [the morning pipeline](engine-morning.md#the-morning-pipeline) |
 | `SimEvent` | `fill`, `skipped` (reason `stop-preempted` or `insufficient-cash`) | [the fill model](sim.md#the-fill-model) |
 - Code: `apps/server/src/db/schema.ts` (`strategyRuns`, `mrBuckets`, `mrOrders`, `mrFills`, `mrPendingFills`, `mrFillCorrections`, `captures`, `mrLedger`, `mrSimRuns`), `apps/server/src/domain/repo-types.ts` (`FillSource`, `CaptureStatus`), `apps/server/src/domain/mr/booking.ts` (`CaptureOutcome`), `apps/server/src/domain/mr/capture-dedup.ts` (`ConflictCorrection`), `apps/server/src/domain/mr/order-type.ts` (`SellOrderType`), `apps/server/src/domain/mr/sell-match.ts` (`AttributionRule`), `apps/server/src/pipeline/day.ts` (`MorningResult`), `apps/server/src/sim/mr-sim.ts` (`SimEvent`)
-- Tests: `apps/server/test/db-mr-split.test.ts`
+- Tests: `apps/server/test/migration-sql-broker-fill-source.test.ts`
 
 ## Removed or legacy
 - Run status `done`: removed from the enum (migrated to `closed`); `PATCH /api/mr/runs/:id` still reads an unknown stored status as having no move (`?? []`), so such a row answers 409.

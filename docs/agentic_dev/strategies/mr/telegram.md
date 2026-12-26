@@ -27,7 +27,7 @@ The age is the order's own `ageDays` (else the state's age of the bucket); with 
 - `cut-loss-immediate`: "⚠️ {n} stop trigger(s) already at or above the last close — the stop may fire as soon as it is placed" ([the cut-loss stop](engine.md#the-cut-loss-stop)).
 - `unconfirmed`: "⚠️ Unconfirmed orders from {date}: {count}", one per trade date, oldest first ([the unconfirmed-orders line](engine-morning.md#the-unconfirmed-orders-line)).
 - Code: `packages/strategies/src/mean-reversion.ts` (`computeOrders`), `packages/telegram/src/i18n.ts` (`CATALOG`)
-- Tests: `apps/server/test/day-notices.test.ts`, `apps/server/test/day-unconfirmed.test.ts`
+- Tests: `packages/strategies/test/mean-reversion.test.ts`, `packages/strategies/test/mean-reversion-prices.test.ts`, `packages/telegram/test/digest.test.ts`, `apps/server/test/day-unconfirmed.test.ts`
 
 ## The morning warnings
 When each is sent: [the morning pipeline](engine-morning.md#the-morning-pipeline).
@@ -70,7 +70,7 @@ The codes only an override raises (`invalid-side`, `invalid-fee`, and a chosen b
 ## /status and /orders
 `/status` starts with one block per `active` mean-reversion run, ascending id: `status-run-line` "Run #{id} {ticker}", `status-cash` "Cash: ${amount}" (the state's cash), then a line per bucket of the state aged to today: `bucket-idle` "Bucket {index}: idle", `bucket-held` "Bucket {index}: held {shares} sh @ ${price}" or `bucket-force-sell` "Bucket {index}: FORCE SELL {shares} sh @ ${price}". `/orders` lists the mean-reversion orders dated today (the server's New York date) that are still `open`, one `orders-line` "#{id} {kind} {shares} sh @ ${price}" each. A filled, cancelled or stale order is left out (the read is `orderRepo.listOpenForDate`), so a run with no open order today adds no block. The run headers, the VR and IB blocks after these, the packing and the answer when nothing is listed (`no-runs` "No runs yet — start one from the web app.", `no-orders` "No orders due on {date}."): [commands](../../shared/capture-and-bot.md#commands). The reads take no run lock. A run held for a split ([the split hold](../../shared/run-split-holds-jobs.md#telegram-status-orders-and-the-notice)) adds a line `split-hold-status-line` before these blocks, to both commands.
 - Code: `apps/server/src/wire/capture-status.ts` (`onStatus`, `onOrders`), `apps/server/src/wire/split-hold-status.ts` (`splitHoldStatusLines`), `apps/server/src/db/repos.ts` (`listOpenForDate`)
-- Tests: `apps/server/test/wire-capture-status.test.ts`, `apps/server/test/wire.test.ts`, `apps/server/test/db.test.ts`
+- Tests: `apps/server/test/wire-capture-status.test.ts`, `apps/server/test/wire-mr-close-orders.test.ts`, `apps/server/test/db.test.ts`
 
 ## Removed or legacy
 - The skip line ("SKIP  {kind}  bucket {n}  {reason}", the reason being the first unused notice of that bucket): `renderDigest` still prints it, but the digest is rendered only from a fresh plan, whose skips are always empty.
