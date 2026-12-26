@@ -193,6 +193,30 @@ describe('PriceChart', () => {
     expect(byId('priceChartTooltip')!.textContent).toContain(many[last].tradeDate);
   });
 
+  it('draws dotted price-level lines at nice steps within the closes', async () => {
+    stubFetch(BARS); // $46.50..$48.25 → $0.50 step → levels 46.50, 47.00, 47.50, 48.00
+    await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
+    await flush();
+
+    const grid = byId('priceChartGrid');
+    expect(grid).not.toBeNull();
+    const lines = [...grid!.querySelectorAll('line')];
+    expect(lines).toHaveLength(4);
+    // Every line spans the plot area; the lowest level ($46.50 = min) paints at the bottom (H - PAD).
+    expect(lines.every((l) => l.getAttribute('x1') === '10' && l.getAttribute('x2') === '630')).toBe(true);
+    expect(Number(lines[0].getAttribute('y1'))).toBeCloseTo(170, 0);
+    // $48.00: PAD + (1 - (48 - 46.5) / 1.75) * 160 = 32.857... → "32.9"
+    expect(Number(lines[3].getAttribute('y1'))).toBeCloseTo(10 + (1 - 1.5 / 1.75) * 160, 1);
+  });
+
+  it('a flat range draws no price-level lines', async () => {
+    stubFetch(BARS.slice(0, 1));
+    await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));
+    await flush();
+
+    expect(byId('priceChartGrid')).toBeNull();
+  });
+
   it('shows the empty hint when no bars were collected', async () => {
     stubFetch([]);
     await act(async () => root.render(d(PriceChart, { runId: 1, today: TODAY })));

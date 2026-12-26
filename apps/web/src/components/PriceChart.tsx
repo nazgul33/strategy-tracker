@@ -1,7 +1,8 @@
 // Line chart of the run ticker's settled daily closes, drawn as a hand-built
 // SVG polyline (no chart library). The svg stretches its viewBox to the card
 // (preserveAspectRatio="none") so the hover dot and tooltip sit under the
-// cursor at any width. Hovering anywhere shows the close of the
+// cursor at any width. Dotted horizontal lines mark nice price levels across
+// the closes (priceGridLevels). Hovering anywhere shows the close of the
 // nearest bar; the latest close is repeated below as the "last close",
 // and the Edit run dialog's cut-loss check reads it too: there is no
 // live quote on the page, so this is the previous trading day's close. The
@@ -14,6 +15,7 @@ import { api } from '../api';
 import { priceUsd, todayIso } from '../format';
 import { useT } from '../i18n';
 import { computeHistoryWindow } from '../priceHistory';
+import { priceGridLevels } from '../priceGrid';
 import { useAsync } from './hooks';
 import { ErrorNote, Spinner } from './ui';
 
@@ -77,6 +79,14 @@ export function PriceChart({
   const points = bars.map((_, i) => `${x(i).toFixed(1)},${y(i).toFixed(1)}`).join(' ');
   const last = bars.length - 1;
 
+  // Dotted price-level lines: multiples of a nice step within the closes' range.
+  const closeM = bars.map((b) => BigInt(b.close));
+  const gridLevels = priceGridLevels(
+    closeM.reduce((lo, m) => (m < lo ? m : lo)),
+    closeM.reduce((hi, m) => (m > hi ? m : hi)),
+  );
+  const yLevel = (dollars: number) => PAD + (1 - (dollars - min) / span) * (H - 2 * PAD);
+
   return (
     <div>
       <div className="relative">
@@ -97,6 +107,21 @@ export function PriceChart({
           }}
           onMouseLeave={() => setHover(null)}
         >
+          {gridLevels.length > 0 && (
+            <g
+              data-testid="priceChartGrid"
+              className="text-muted-foreground"
+              stroke="currentColor"
+              strokeOpacity={0.5}
+              strokeWidth={1}
+              strokeDasharray="2 4"
+            >
+              {gridLevels.map((level) => {
+                const yy = yLevel(Number(level) / 10_000).toFixed(1);
+                return <line key={level.toString()} x1={PAD} x2={W - PAD} y1={yy} y2={yy} vectorEffect="non-scaling-stroke" />;
+              })}
+            </g>
+          )}
           <polyline
             data-testid="priceChartLine"
             points={points}
