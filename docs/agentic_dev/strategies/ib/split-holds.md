@@ -43,7 +43,7 @@ A recorded split releases the holds it *explains* (`explainsHold`, narrower than
 
 An owner's split entered on one run releases the other held runs on the ticker whose hold it explains (`releaseExplainedSiblings`, under the ticker's locks), which itself sends nothing: the route's [waiting send](split-after.md#the-waiting-orders-sender) then reaches a released run that a morning skipped today, and the run page's `sent` and "Resend" cover the rest; a sibling that cannot be released is logged and the entry stands. The release makes two writes (`closeOpen`, then `updateStatus`), not one transaction.
 - Code: `apps/server/src/domain/ib/split-hold-rule.ts` (`explainsHold`), `apps/server/src/domain/ib/split-hold.ts` (`releaseExplainedHold`), `apps/server/src/wire/ib-after-split.ts` (`releaseExplainedHolds`, `makeIbAfterSplit`), `apps/server/src/domain/ib/split-others.ts` (`releaseExplainedSiblings`)
-- Tests: `apps/server/test/ib-after-split-release.test.ts`, `apps/server/test/ib-after-split-release-sent.test.ts`, `apps/server/test/http-ib-owner-split-siblings.test.ts`
+- Tests: `apps/server/test/ib-after-split-release.test.ts`, `apps/server/test/http-ib-owner-split-siblings.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 7)
 
 ## The hold's view
@@ -61,7 +61,7 @@ The run detail's hold view (`splitHoldView`, `IbSplitHoldView`) reads the hold r
 
 The plan is then `blocked` `split-merge`, `split-books` or `split-jump` with no orders; their place among the blocked values is in [the order `planView` checks them](states-plan.md#plan-blocked). `IbPlanView.splitBlock` keeps the block on a blocked plan and the logged state carries it (`IbSplitBlockDto`: a jump's two prices are decimal strings); the run detail has it, and `blockedNow` passes the computed block. `readForPlan` reads the day's stored reference and works the block out under the run lock, so `orderDayPlan`, `loadIbDetail`, "Resend" and every send after a settle, a press or a gained day read it, and a blocked plan sends nothing without a check of its own; the 04:30 loop works it out with the reference it read. How the 04:30 job treats each block: [waiting](split-expected.md#merge-and-books-blocks-wait-a-jump-holds). The run page words each blocked state (`ib.blocked.splitMerge`, `splitBooks`, `splitJump` in `apps/web/src/components/ib/ibText.ts`).
 - Code: `apps/server/src/domain/ib/split-block.ts` (`splitBlockFor`, `IbSplitBlock`, `IbSplitBlockDto`), `apps/server/src/domain/ib/view-plan.ts` (`planView`), `apps/server/src/domain/ib/log-check.ts` (`loggedSplitBlock`), `apps/server/src/domain/ib/plan-blocked.ts` (`blockedNow`), `apps/server/src/domain/ib/runs.ts` (`readForPlan`)
-- Tests: `apps/server/test/ib-split-block.test.ts`, `apps/server/test/ib-plan-split-block.test.ts`, `apps/server/test/ib-log-check-split-block.test.ts`
+- Tests: `apps/server/test/ib-split-block.test.ts`, `apps/server/test/ib-plan-split-block.test.ts`, `apps/server/test/ib-log-check-split.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 3)
 
 ## The books block and ib-split-answer-first

@@ -47,7 +47,7 @@ When each is sent: [the morning pipeline](engine-morning.md#the-morning-pipeline
 
 A leg is `leg-sell_loc` "target", `leg-stop_sell` "stop" or `leg-market_sell` "market sell"; a stored order of any other kind would read its raw key (`leg-<kind>`), which no booking notice meets: only sell legs are cancelled or lose their buy. When the booking notices are sent, and how they name the run: [notices after a change to the fills](booking.md#notices-after-a-change-to-the-fills), [the attribution notice](booking-orders.md#the-attribution-notice).
 - Code: `apps/server/src/wire/mr-booking-notifier.ts` (`makeBookingNotifier`, `legWord`), `apps/server/src/http/routes/mr-order-cancel.ts` (`mrOrderCancelRouter`), `apps/server/src/http/mr-close-notice.ts` (`announceClosedRun`), `apps/server/src/http/routes/mr-runs-books.ts` (`mrRunsBooksRouter`)
-- Tests: `apps/server/test/mr-booking-notifier.test.ts`, `apps/server/test/mr-booking-notifier-sell.test.ts`, `apps/server/test/http-mr-orders.test.ts`
+- Tests: `apps/server/test/mr-booking-notifier.test.ts`, `apps/server/test/http-mr-orders.test.ts`
 
 ## The reply to a screenshot
 Which lines come, and when, is [what Telegram says about a capture](capture.md#what-telegram-says-about-a-capture); the routing events and the failed-read messages are shared ([capture-and-bot.md](../../shared/capture-and-bot.md)). The texts:

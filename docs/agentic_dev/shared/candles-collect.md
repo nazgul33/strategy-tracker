@@ -53,7 +53,7 @@ When some day carries, the figures are those of the newest carrying day whose ow
 
 `termsMoved` says the terms changed (`differed * 2 > compared` and `differed >= MIN_DIFFERED`: nothing compared is not a change, exactly half is not a change); the ticker is then held with the figures and the day, and one `[price-bars] terms changed, ticker held:` line names them and the first moved candle (`termsLine`: its start as an ISO instant, the stored close, the fetched close). When some moved and no day carries, they are revisions: one `[price-bars] revised candles, stored as they are:` line with the same figures, the stored candles are not overwritten (an earlier day is insert-only, see [`store`](candles-store.md#store-is-the-only-writer-of-candles)) and the answer counts as agreeing.
 - Code: `apps/server/src/market/price-bar-terms.ts` (`compareTerms`, `shifted`, `MIN_DIFFERED`, `termsMoved`, `termsLine`)
-- Tests: `apps/server/test/price-bar-terms.test.ts`, `apps/server/test/price-bar-terms-scope.test.ts`, `apps/server/test/price-bar-terms-carry.test.ts`, `apps/server/test/price-bars-hold-majority.test.ts`
+- Tests: `apps/server/test/price-bar-terms.test.ts`, `apps/server/test/price-bars-hold-majority.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-candle-holds-design.md` (Candles dated after the change are no evidence), `docs/superpowers/specs/2026-12-10-collector-guards-design.md` (decisions 1 and 2)
 
 ## A held ticker is released only on agreement
@@ -61,7 +61,7 @@ A held ticker is then released only on agreement, judged by the candles dated on
 
 When nothing of the held days is compared (no stored candle of those days in the answer, or only stored closes of 0) the hold is kept, with one `[price-bars] hold kept, answer compares no candle of the held days` line and the outcome `terms-changed`: no price but a candle's ends a hold, and no daily price is read for it; the one exception is a recorded split of a wider answer, in the next section. A hold kept by the other two checks logs `hold kept, answer against stored candles` with the figures.
 - Code: `apps/server/src/market/price-bar-terms.ts` (`agreement`, `termsAgree`, `within`), `apps/server/src/market/price-bars.ts` (`collectBars`)
-- Tests: `apps/server/test/price-bars-hold-agree.test.ts`, `apps/server/test/price-bars-hold-through.test.ts`, `apps/server/test/price-bars-hold-compared.test.ts`, `apps/server/test/price-bar-terms-agree.test.ts`
+- Tests: `apps/server/test/price-bars-hold-agree.test.ts`, `apps/server/test/price-bar-terms-agree.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-candle-holds-design.md` (A `5d` answer never ends a hold it cannot compare)
 
 ## A hold whose days no answer compares ends when a recorded split adjusted them
@@ -90,7 +90,7 @@ A hold ends in these ways, whatever its age: an overlapping answer that compares
 
 What ends no hold by itself: a ticker whose held days have left every answer when no recorded split fits it (see the known limits), and a provider that changed its prices and never reports the split. "Start again" is the way out of those; and when the split is reported later, the candles fetched after that restart are left as they are ([a split dated on or before a restart](candles-store.md#a-split-dated-on-or-before-a-restart-adjusts-nothing)).
 - Code: `apps/server/src/market/price-bars.ts` (`collectBars`), `apps/server/src/db/repos-price-bars.ts` (`restart`)
-- Tests: `apps/server/test/price-bars-hold.test.ts`, `apps/server/test/price-bars-hold-repro.test.ts`, `apps/server/test/price-bars-hold-sequence.test.ts`, `apps/server/test/price-bars-hold-restart.test.ts`
+- Tests: `apps/server/test/price-bars-hold.test.ts`, `apps/server/test/price-bars-hold-majority.test.ts`, `apps/server/test/price-bars-hold-sequence.test.ts`, `apps/server/test/price-bars-hold-restart.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-candle-holds-design.md` ("Start again")
 
 ## Removed or legacy

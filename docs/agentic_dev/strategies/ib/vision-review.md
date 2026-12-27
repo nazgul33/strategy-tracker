@@ -31,7 +31,7 @@ When the body asks to keep the screenshot (`keepImage: true`), the decision's tr
 
 The keep flag is only ever raised: no later decision, no press and no start-up sweep lowers it or deletes a kept image. Keeping changes nothing that is booked: the decision is refused or accepted, and orders are sent again, exactly as without it.
 - Code: `apps/server/src/db/repos-ib-pending.ts` (`checkDecision`, `writeDay`, `reject`), `apps/server/src/domain/vision-records.ts` (`writeRecord`, `freezeDecision`)
-- Tests: `apps/server/test/ib-pending-keep.test.ts`, `apps/server/test/db-ib-pending-keep.test.ts`, `apps/server/test/http-ib-pending-keep.test.ts`, `apps/server/test/ib-pending-fakes.test.ts`
+- Tests: `apps/server/test/ib-pending-keep.test.ts`, `apps/server/test/db-ib-pending-keep.test.ts`, `apps/server/test/http-ib-pending-keep.test.ts`
 
 ## The screenshot goes with its last decision unless kept
 `dropIbImageIfDone(captureId, deps)` runs once a decision is committed: after a reject (still inside its lock) and after each day of a press once its lock is released. It is [the one image rule](../../shared/vision-records.md#the-one-image-rule) with IB's waiting-row check (`ibPendingRepo.hasPendingForCapture`): the image is deleted when no row of the capture waits, no set-aside read of it is listed, it is not kept (`captureImageRepo.isKept`) and not marked as a sample. Only the image goes: the capture's reads and decisions stay. A failure is only logged; the start-up sweep removes what was left at the next start.
@@ -65,7 +65,7 @@ The question's state and guards (`keepAsk`, `asking`, `ask`, `closeAsk`, `choose
 ## The page `#/ib/vision-review`
 `#/ib/vision-review` is [the shared Vision review page](../../shared/vision-review.md#one-page-given-a-strategys-source) given IB's source, `IB_VISION_REVIEW` (`visionReviewFor('ib')`): `apps/web/src/routes.ts` parses it as `{ page: 'visionReview', strategy: 'mr' | 'vr' | 'ib' }` with `ib`, and an entry's run link is `#/ib/<id>`. Deleting an entry removes its picture (`DELETE /api/vision-reviews/:captureId`, `api.deleteVisionReview`). The entry card and the fields it marks as changed are the shared page's ([which fields are marked](../../shared/vision-review.md#which-fields-are-marked-changed)).
 - Code: `apps/web/src/visionreviewsources.ts` (`IB_VISION_REVIEW`), `apps/web/src/App.tsx` (`VISION_REVIEW_OF`), `apps/web/src/routes.ts` (`parseHash`), `apps/web/src/api.ts` (`listVisionReviews`, `deleteVisionReview`)
-- Tests: `apps/web/src/pages/IbVisionReview.test.tsx`, `apps/web/src/api.pending.test.ts`
+- Tests: `apps/web/src/AppIb.test.tsx`, `apps/web/src/pages/VisionReview.test.tsx`, `apps/web/src/api.pending.test.ts`
 
 ## Known limits
 - When the list of waiting rows empties while the keep question is open, the question disappears without being closed and can come back when rows return: `docs/superpowers/followups/2026-12-01-ib-vision-review-followups.md`.

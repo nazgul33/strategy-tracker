@@ -21,7 +21,7 @@ Each store holds a tenths integer or null and a box:
 
 No cycle is reopened (an ended cycle is locked, see [writes.md](writes.md#the-lock-beginwrite-and-landing)), so no change row ever moves from one cycle to another: the rows of a cycle stay with it.
 - Code: `apps/server/src/db/schema-ib.ts` (`ibReverseChanges`, `ibCycles`, `ibRuns`), `apps/server/src/db/repos-ib-reverse.ts` (`listForRun`), `apps/server/src/domain/ib/load.ts` (`loadIbParts`), `apps/server/src/domain/ib/cycles.ts` (`nextCycle`)
-- Tests: `apps/server/test/db-ib-reverse.test.ts`, `apps/server/test/ib-reverse-load.test.ts`, `apps/server/test/http-ib-runs-price.test.ts`
+- Tests: `apps/server/test/db-ib-reverse.test.ts`, `apps/server/test/ib-reverse-load.test.ts`, `apps/server/test/http-ib-runs-create.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-04-ib-t-rework-design.md` (Storage of the two reverse settings (decided here))
 
 ## The cycle's schedule
@@ -29,7 +29,7 @@ The threshold above which a morning enters reverse mode, and whether the price t
 
 `reverseScheduleOf` turns the cycle row and its change rows into the schedule; it answers none for a cycle that opened with no value and no box and has no row of its own, so a default cycle's params carry no schedule. On the server `rawReverseOn` and `rawOnPriceOn` read the raw values of a day, and `resolveTenths` turns a raw null into N − 1.
 - Code: `packages/strategies/src/ib/reverse.ts` (`reverseAboveOn`, `reverseOnPriceOn`, `IbReverseSchedule`), `apps/server/src/domain/ib/reverse-change.ts` (`reverseScheduleOf`, `rawReverseOn`, `rawOnPriceOn`, `resolveTenths`), `apps/server/src/domain/ib/load.ts` (`paramsOf`)
-- Tests: `packages/strategies/test/ib-reverse.test.ts`, `packages/strategies/test/ib-replay-reverse.test.ts`, `packages/strategies/test/ib-explain-reverse.test.ts`, `packages/strategies/test/ib-replay-price.test.ts`, `apps/server/test/ib-reverse-load.test.ts`
+- Tests: `packages/strategies/test/ib-reverse.test.ts`, `packages/strategies/test/ib-replay-reverse.test.ts`, `packages/strategies/test/ib-explain.test.ts`, `packages/strategies/test/ib-replay-price.test.ts`, `apps/server/test/ib-reverse-load.test.ts`
 
 ## A value must fit both splits
 A value is checked against the latest cycle's N (ended or not) and against the splits the save sets, which the next cycle will open with (`checkReverseFits`). A value that does not fit both is refused, not deferred: 400 `invalid reverseAboveTenths`. N 20 → 40 with 30.0 is refused while the current cycle has N = 20: leave it empty, or set it after the new cycle opens. A save that does not carry the threshold is checked with the run's stored value. `parseIbSettings` also refuses a threshold that is not a number or null, and one that does not fit the body's splits.
@@ -55,12 +55,12 @@ A save that writes rows stores on the run the values of the last one, the cycle'
 ## What the plan, the log and the message carry
 The plan, the log state and the orders message carry the value the plan's morning used: `reverseAboveTenths`, resolved, never null in the plan. The explanation's `reverse-entered` line (day, reason) is left out when the morning has no `reverseEnteredOn` or no `reverseReason`, instead of a blank one. The logged state always holds it (N − 1 included); the orders message names it only when it is not N − 1 (`ib-why-t-above`), and then the plan's morning's value, not that of the morning reverse mode was entered on; a value of N − 1 is worded `ib-why-t`. `reverseOnPrice` is a boolean in the plan and the logged state holds it, false included. A day of a reverse mode that was entered on the price says `ib-why-price`, for as long as the mode stays. The words of the three lines: [the mode line](telegram.md#the-orders-message). The explanation step `reverse-entered` carries the value as `above` only when the reason is `t` and the value is not N − 1; `reverse-stay-test` prints it as `tMax`. A log row's engine version: [the engine version](engine.md#the-engine-version).
 - Code: `apps/server/src/domain/ib/view-plan.ts` (`planView`), `apps/server/src/domain/ib/view-types.ts` (`IbPlanView`), `apps/server/src/domain/ib/day-log.ts` (`logRow`, `ordersViewOf`), `packages/telegram/src/ib.ts` (`modeLine`), `packages/telegram/src/i18n-ib.ts` (`ib-why-t-above`, `ib-why-price`), `packages/strategies/src/ib/explain.ts` (`ibExplain`)
-- Tests: `apps/server/test/ib-reverse-load.test.ts`, `packages/strategies/test/ib-explain-reverse.test.ts`, `apps/web/src/components/ib/explainReverse.test.ts`
+- Tests: `apps/server/test/ib-reverse-load.test.ts`, `packages/strategies/test/ib-explain.test.ts`, `apps/web/src/components/ib/explainReverse.test.ts`
 
 ## The simulator takes both values
 The simulator takes both values as settings: `apps/server/src/sim/ib-sim-parts.ts` gives the first cycle's row the threshold and the price trigger (`firstCycleRow`), and the cycles after it open with the same ones. It has one value of each for the whole simulation, no mid-run change. The result page shows one line "Reverse mode starts above T = {value}." (`ib.sim.reverseAbove`) only for a sim with a value set, and one line "Reverse mode also starts on a close below average × (1 − accepted volatility range)." (`ib.sim.reversePrice`) only for a sim with the box on. `apps/server/test/ib-sim-parity.test.ts` pins a non-default value and a story that enters reverse mode by price against a real run.
 - Code: `apps/server/src/sim/ib-sim-parts.ts` (`firstCycleRow`, `simRunRow`), `apps/web/src/pages/IbSimRun.tsx` (`reverseInputText`)
-- Tests: `apps/server/test/ib-sim-parity.test.ts`, `apps/server/test/http-ib-sims-reverse.test.ts`
+- Tests: `apps/server/test/ib-sim-parity.test.ts`, `apps/server/test/http-ib-sims.test.ts`
 
 ## Taking back a pending change
 `DELETE /api/ib/runs/:id/reverse-changes/:date` (`takeBackReverseChange`, `ibReverseChangeRepo.takeBack`) answers in this order:

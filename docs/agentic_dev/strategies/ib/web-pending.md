@@ -37,7 +37,7 @@ Under an assumed order (`leftCells`) the adapter says which order it is (`ibRevi
 - The steps: the form and the nothing-filled question are two keyed `Modal`s, so each step takes focus as it opens: Cancel on the question, the form's first control on the way back.
 - The hint: `ib.assumed.dialogHint` ("These are the orders sent that day, each marked with what the stored prices say. ..."); on the day not counted yet (`closePending`) `ib.assumed.dialogHintNoClose` with the date: the app can tell only whether the take-profit price was reached, the owner types the prices as the broker shows them, and the close stored later changes nothing.
 - Code: `apps/web/src/components/ib/IbAssumedOrders.tsx` (`IbAssumedOrders`), `apps/web/src/components/ib/IbAssumedDialog.tsx` (`IbAssumedDialog`), `apps/web/src/components/ib/IbAssumedLine.tsx` (`bookIndex`, `feeTouched`), `apps/web/src/components/ib/ibAssumedText.ts` (`assumedMarkText`), `apps/web/src/api.ib.assumed.types.ts` (`IbAssumedDayDto`)
-- Tests: `apps/web/src/components/ib/IbAssumedDialogOrders.test.tsx`, `apps/web/src/components/ib/IbAssumedDialog.test.tsx`, `apps/web/src/components/ib/IbAssumedDialogBook.test.tsx`, `apps/web/src/components/ib/IbAssumedDialogEarlyLoss.test.tsx`, `apps/web/src/components/ib/ibAssumedTextMark.test.ts`
+- Tests: `apps/web/src/components/ib/IbAssumedDialogOrders.test.tsx`, `apps/web/src/components/ib/IbAssumedDialog.test.tsx`, `apps/web/src/components/ib/IbAssumedDialogBook.test.tsx`, `apps/web/src/components/ib/IbAssumedDialogAsks.test.tsx`, `apps/web/src/components/ib/ibAssumedText.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-07-ib-assumptions-design.md` (decision 2)
 
 ## A waiting row's notes, links and edit dialog

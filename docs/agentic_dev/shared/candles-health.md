@@ -51,13 +51,13 @@ The day is kept in the setting `barNoticeDay` only when the broadcast recorded a
 
 `backfilling` is tested twice, so the list has eight steps for seven states. `not-collected`, `terms-changed` and `behind` win over `failing`, and a ticker with a streak and no candle is `no-candles`. A ticker that is `backfilling` or `not-collected` does not count for the notice; a `failing` one is named on [`bars-failing`](#the-daily-candle-notice).
 - Code: `apps/server/src/wire/price-bars-notice.ts` (`barState`, `BarState`, `FAILING_AFTER_RUNS`)
-- Tests: `apps/server/test/price-bars-state.test.ts`, `apps/server/test/price-bars-state-failing.test.ts`
+- Tests: `apps/server/test/price-bars-state.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-candle-holds-design.md` (Why a ticker is behind or has no candle), `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 2)
 
 ## barWhy: why a ticker is behind or has no candles
 `barWhy(state, outcome)` gives the reason of a ticker that is `behind`, `failing` or has `no-candles`, from the ticker's last outcome: `no-data` is `unknown-symbol`, `failed` is `request-failed`, `stored` is `nothing-new` (the provider answered and had nothing to store: also a symbol it knows with no candle in the range, an answer with a result and no rows) and `gap`, `split-pending`, `splits-changed` and `terms-changed` are `catching-up` (the app waits for a wider fetch or a split record and goes on by itself). It is null for any other state, with no outcome known and for an outcome it does not list.
 - Code: `apps/server/src/wire/price-bars-notice.ts` (`barWhy`, `BarWhy`)
-- Tests: `apps/server/test/price-bars-state.test.ts`, `apps/server/test/price-bars-state-failing.test.ts`, `apps/server/test/http-price-bars-norows.test.ts`
+- Tests: `apps/server/test/price-bars-state.test.ts`, `apps/server/test/price-bars-collect-gained.test.ts`, `apps/server/test/price-bars-hold.test.ts`
 
 ## A failing run list and the labels
 `tickerList(deps, ownerTickers, simTickers, label)` ([the list](candles-job.md#tickerlist-and-its-six-callers-and-the-questions-examples)) answers `{ tickers, runsFailed }`: `runsFailed` is true when any of the three run lists threw (`coveredTickers` and `liveTickers` take an `onFailed` callback for it). The run list's own line stays `${label}: run list failed:` (the strategy, the error); the owner and sim lists log `${label}: owner list failed:` and `${label}: sim list failed:`. Each caller has its own label: the job `price bars`, the status route `price-bars status`, the board route `split-calendar route`, `notifySplitCalendar` `split-calendar notice`, `boardOf` `split decisions`, the sweep `split sweep` and the split calendar's refusal question `split-calendar refusal`.

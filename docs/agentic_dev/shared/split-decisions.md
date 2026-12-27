@@ -14,7 +14,7 @@ A hold of a ticker's candles (`docs/agentic_dev/shared/candles-collect.md`) has 
 ## Which explanation applies
 The calendar's candidates come first, the oldest entry first (by day, then id), then the provider's splits, the oldest first; the first whose last day is not before today wins. There is none for a hold with no figures (`factorPpm` null, or 0 or below) or no kept day. `holdContext` is the first candidate with the time limits ignored: what an explanation that ran out was (null when none ever applied; the restart exception is off there: a `lagging` split that exception drops from the explanations is the context, carrying `restartedOn`, the day of the "Start again"; no other explanation has it, and `holdExplanation` is unchanged, so the hold is still a decision). `explanationOf(repos, statusRow, today)` answers a held row's explanation today and null for a row that is not held; without the calendar's repository only a recorded split can explain. The status route's `explanation` is `calendar`, `lagging` or null, and while it is not null [the restart route](candles-ui.md#post-apiprice-barstickerrestart) refuses "Start again". A hold that has an explanation today is no decision.
 - Code: `apps/server/src/domain/split-decisions.ts` (`holdExplanation`, `holdContext`, `explanationOf`), `apps/server/src/http/routes/price-bars.ts` (`explanationOf`)
-- Tests: `apps/server/test/split-explanation.test.ts`, `apps/server/test/split-decisions-board.test.ts`, `apps/server/test/split-decisions-context.test.ts`
+- Tests: `apps/server/test/split-explanation.test.ts`, `apps/server/test/split-decisions-board.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (The collector: Holds), `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 19)
 
 ## The board
@@ -45,7 +45,7 @@ It carries `restartedOn`: the ticker's `restarted_on` when it is on or after the
 
 An entry that `answeredBy` does not answer is still *answered on a run* (state `run`, no `not-seen` item) when an `active` or `paused` Infinite Buying run on its ticker (`normTicker`) has a `split` or `manual` correction dated on the entry's day or after it, at most three trading days after (`answersEntry`, `RUN_ANSWER_TRADING_DAYS`; a `cash` or `none` correction or a closed run does not). The board reads the run list once and each such run's corrections once per ticker that has an entry (`BoardRepos.ibRunRepo`, `ibCorrectionRepo`). The window is narrower than the per-run unblock (`expectedSplitOf` counts any `split` or `manual` correction on or after the entry's day with no upper bound): a correction five trading days later unblocks the run while the board still asks.
 - Code: `apps/server/src/domain/split-decisions.ts` (`loadSplitBoard`, `pastTwoTradingDays`, `RESTARTED_TRADING_DAYS`, `NOT_SEEN_AFTER_TRADING_DAYS`, `answersEntry`, `RUN_ANSWER_TRADING_DAYS`, `BoardRepos`)
-- Tests: `apps/server/test/split-decisions.test.ts`, `apps/server/test/split-decisions-restarted.test.ts`, `apps/server/test/split-decisions-board-run.test.ts`
+- Tests: `apps/server/test/split-decisions.test.ts`, `apps/server/test/split-decisions-board-run.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (Decisions)
 
 ## GET /api/split-calendar
@@ -84,13 +84,13 @@ A `dismiss` that applied then awaits `sendWaitingOrders(deps, entry.ticker, [], 
 
 An entry's mark is `splitCalendarRepo.mark(id, 'asked')`. A mark is written only when the broadcast recorded a copy, so a message of which no copy was recorded is tried again (a copy recorded but not sent is not) by the next call. One call at a time: a module guard (`running`: a token and the start time) makes a call while one is going answer 0, and what is untold is told by the next. A call that began more than 30 minutes ago (`STUCK_AFTER_MS`) is taken as hung: the next call logs `[split-decisions] a call from <ISO time> never finished; starting a new one` and takes over, and the old call's end clears the guard only when it still holds its own token. Without the candle job or the calendar job wired nothing is told. It returns the number told and never throws; an item that goes wrong is logged and the others go on. A ratio is worded by `ratioLabel` ("{num}-for-{den}", or `a split ("{text}")` when it could not be read).
 - Code: `apps/server/src/wire/split-decisions-notice.ts` (`notifySplitDecisions`, `textOf`, `boardOf`, `STUCK_AFTER_MS`), `apps/server/src/domain/split-decisions.ts` (`ratiosDifferTold`), `apps/server/src/pipeline/price-bars.ts` (`runPriceBars`), `packages/telegram/src/splits.ts` (`ratioLabel`)
-- Tests: `apps/server/test/split-decisions-notice.test.ts`, `apps/server/test/split-decisions-notice-later.test.ts`, `apps/server/test/split-decisions-notice-restarted.test.ts`, `apps/server/test/split-decisions-notice-restored.test.ts`, `apps/server/test/split-decisions-takeover.test.ts`
+- Tests: `apps/server/test/split-decisions-notice.test.ts`, `apps/server/test/split-decisions-notice-later.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (What the owner is told (Telegram)), `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decisions 15, 18, 19)
 
 ## When an item is told again
 A hold that has an explanation today ([no decision](#which-explanation-applies)) and was not told before is told on the day its explanation runs out, by whichever of the calendar read and the candle run comes first. After [`watch`](split-calendar.md#the-repositorys-reads-and-marks) the item is told again when it reopens; `restore` clears the entry's mark with `dismissed_at`, and so does an entry back from gone (a reopened `not-seen` or `ratios-differ` item is messaged again, as a new one is). A new hold, a release and a restart clear the hold's mark (`docs/agentic_dev/shared/candles-store.md`). The daily candle message repeats the open decisions every day (`docs/agentic_dev/shared/candles-health.md`).
 - Code: `apps/server/src/db/repos-split-calendar.ts` (`watch`, `restore`), `apps/server/src/wire/split-decisions-notice.ts` (`textOf`)
-- Tests: `apps/server/test/split-decisions-notice.test.ts`, `apps/server/test/split-decisions-notice-restored.test.ts`
+- Tests: `apps/server/test/split-decisions-notice.test.ts`
 
 ## Known limits
 Each is in `docs/superpowers/followups/2026-12-01-split-calendar-followups.md`.

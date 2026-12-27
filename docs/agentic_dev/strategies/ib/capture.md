@@ -17,7 +17,7 @@ Routing (which run or strategy a screenshot is for, the Telegram strategy questi
 
 Nothing from a screenshot is booked by itself: its fill appears in `ib_fills` only through the press ([confirm-checked.md](confirm-checked.md#a-screenshot-day-is-one-write)).
 - Code: `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`, `IbCaptureOutcome`), `apps/server/src/domain/capture-claim.ts` (`claimCapture`), `apps/server/src/domain/ib/capture-match.ts` (`knownOrderPrice`, `matchIbFills`), `apps/server/src/domain/capture-reads.ts` (`readOfFill`, `linkReads`), `apps/server/src/db/repos-ib-pending.ts` (`insertMany`, `hasAnyForCapture`), `apps/server/src/wire/capture-route.ts` (`ib-outcome`)
-- Tests: `apps/server/test/ib-capture.test.ts`, `apps/server/test/ib-capture-reads.test.ts`, `apps/server/test/db-intake-reads.test.ts`, `apps/server/test/capture-route-ib.test.ts`, `apps/server/test/capture-route-ib-pinned.test.ts`, `apps/server/test/wire-capture-ib.test.ts`, `apps/server/test/wire-capture-queue-ib.test.ts`, `apps/server/test/db-ib-pending.test.ts`
+- Tests: `apps/server/test/ib-capture.test.ts`, `apps/server/test/ib-capture-reads.test.ts`, `apps/server/test/db-intake-reads.test.ts`, `apps/server/test/capture-route-scope.test.ts`, `apps/server/test/capture-route-pin.test.ts`, `apps/server/test/wire-capture-ib.test.ts`, `apps/server/test/wire-capture-queue-ib.test.ts`, `apps/server/test/db-ib-pending.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 3, "Intake")
 
 ## The figures vision read are bounded before the intake

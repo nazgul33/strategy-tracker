@@ -37,7 +37,7 @@ A settle that ends the cycle ("Filled as assumed" through the sell-out day or la
 
 When a day blocks the end it is refused as [an end that a day blocks](writes-ends.md#an-end-that-a-day-blocks) (422 `ib-cycle-end-blocked`), so a "Filled as assumed" press that would end the cycle books nothing then. A press that ends the cycle is still checked for `ib-settle-with-later` first, and its `ib-settle-flagged-first` compares only the days it leaves from the end morning on (and the day not counted yet). "Edit and book" is never held to its day's close (`sale-before-close` does not apply: its mark settles the day).
 - Code: `apps/server/src/domain/ib/settle.ts` (`settleAsAssumed`, `settleByHand`), `apps/server/src/domain/ib/cycle-end.ts` (`endsCycleAfter`, `bookDays`)
-- Tests: `apps/server/test/http-ib-settle-ends.test.ts`, `apps/server/test/http-ib-settle-cycle-end.test.ts`
+- Tests: `apps/server/test/http-ib-settle-ends.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md` (decisions 15 and 16)
 
 ## The settle record
@@ -65,7 +65,7 @@ A typed fill resends nothing; the change it makes to a day whose orders were sen
 
 Steps 5 and 6 are `undoRefusal` (`why` `books`, then `ends-cycle`); the run detail asks the same function for `blockedBy` ([what the run detail says](#what-the-run-detail-says-about-settles)). An Undo never ends a cycle and asks no acceptance. The answer is `{ days, fills, resent, delivered }`. A settle made before migration `0038`, one that ended its cycle, a typed fill and what a press writes for a group with no settle (screenshot rows booked, fills deleted: [a screenshot day](confirm-checked.md#a-screenshot-day-is-one-write)) cannot be undone.
 - Code: `apps/server/src/domain/ib/settle-undo.ts` (`undoIbSettle`, `hasLaterEntry`, `undoRefusal`), `apps/server/src/db/repos-ib-settle.ts` (`undo`)
-- Tests: `apps/server/test/ib-settle-undo.test.ts`, `apps/server/test/http-ib-settle-undo.test.ts`, `apps/server/test/ib-settle-undo-predict.test.ts`
+- Tests: `apps/server/test/ib-settle-undo.test.ts`, `apps/server/test/http-ib-settle-undo.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-04-ib-fills-vs-assumed-design.md` (decision 11)
 
 ## What the run detail says about settles
@@ -78,7 +78,7 @@ Steps 5 and 6 are `undoRefusal` (`why` `books`, then `ends-cycle`); the run deta
 ## The Undo on the web
 The Pending tab shows one line for `lastSettle` (`apps/web/src/components/ib/IbSettleUndo.tsx`, rendered by `IbPendingPanel`: "Last settle: ...", with the reason while it is blocked: one text per `blockedBy`, `BLOCKED_KEY`, among them the two predicted refusals, "without its fills, the fills booked so far would sell every share and end the cycle" and "without its fills, the other booked fills would leave shares or cash below 0") and the button "Undo" with its question. The question of a settle whose `how` is `manual` ("Edit and book", or the press's settle of an assumed day) adds "Any fills this settle deleted do not come back with the Undo: book them again if they belong." (`ib.undo.bodyManual`, `ibSettleUndoManual`). A refused Undo closes its dialog and the refusal is worded on the tab; the dialog acts only on the settle it was opened for; and the panel's busy guard covers the Undo too.
 - Code: `apps/web/src/components/ib/IbSettleUndo.tsx` (`IbSettleUndo`, `BLOCKED_KEY`), `apps/web/src/components/ib/IbPendingPanel.tsx` (`IbPendingPanel`)
-- Tests: `apps/web/src/components/ib/IbSettleUndo.test.tsx`, `apps/web/src/components/ib/IbSettleUndoBlocked.test.tsx`, `apps/web/src/components/ib/IbPendingPanelUndo.test.tsx`
+- Tests: `apps/web/src/components/ib/IbSettleUndo.test.tsx`, `apps/web/src/components/ib/IbPendingPanelUndo.test.tsx`
 
 ## A fill has a place in its day
 `ib_fills.day_part` (migration `0032`) is `before-close`, `close` or `after-close`, NOT NULL, default `close`, so a fill booked before the migration is at the close. The engine's type is `IbDayPlace` in `packages/strategies/src/ib/take-profit.ts` and the fill's field `IbFill.place` (absent reads as `close`). Within a day the books apply the fills by place ([the order of a day's events](engine.md#the-books-walk-and-the-order-of-a-days-events)), because the average price depends on the order. The assumption numbers a day's assumed fills the same way (`filledRows`), and an assumed id is above every stored one, so the booked fills of a place come before the assumed ones of it.

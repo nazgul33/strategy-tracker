@@ -6,7 +6,7 @@ Main code: `apps/server/src/domain/vr/capture.ts`, `apps/server/src/domain/vr/ca
 ## How a screenshot reaches a VR run
 VR fills are typed in on the run page ([books.md](books.md#typing-a-fill)) or arrive by screenshot: a Telegram photo or a web upload. Every screenshot names a run or a strategy; the routing (a pinned id and its lookup, [one routing core](../../shared/capture-routing.md#one-routing-core-for-telegram-and-the-web); a strategy's screenshot, each ticker to one active run, [scoped by strategy](../../shared/capture-routing.md#scoped-by-strategy-each-ticker-to-one-active-run)), the Telegram photo queue and its strategy question, the vision read and its limits are shared (`docs/agentic_dev/shared/capture-and-bot.md`). For VR, a screenshot handed in for the strategy `vr` is matched against the `active` VR runs. The VR intake gets the fills of the run's ticker, and the routing reports a `vr-outcome` event (run, ticker, outcome). VR fills are never confirmed on Telegram: they wait on the run page's Pending tab. A run on a broker account takes no screenshot: `activeCandidates` leaves it out, a screenshot pinned to it answers `account-run` without being read, and its fills arrive as waiting rows from [the broker intake](../../platforms/orders-and-fills.md#the-intake-writes-broker-rows-into-pending).
 - Code: `apps/server/src/wire/capture-route.ts` (`makeCaptureRouting`), `apps/server/src/wire/capture-route-candidates.ts` (`activeCandidates`, `pinnedCandidate`, `accountRunEvent`)
-- Tests: `apps/server/test/capture-route-vr.test.ts`, `apps/server/test/capture-account-run.test.ts`
+- Tests: `apps/server/test/capture-route-scope.test.ts`, `apps/server/test/capture-route-pin.test.ts`, `apps/server/test/capture-account-run.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-26-vr-capture-design.md` (Routing; superseded in part by `docs/superpowers/specs/2026-11-29-strategy-menus-design.md`)
 
 ## The intake
@@ -19,7 +19,7 @@ VR fills are typed in on the run page ([books.md](books.md#typing-a-fill)) or ar
 
 Nothing from a screenshot is booked by itself: a waiting row becomes a `vr_fills` row (source `capture`) only when it is confirmed. A row carries the fill's side, shares and price, the fee read (in cents; null when none was read: it is computed from the run's trade cost at confirm), the date read or, for a fill with no date in the screenshot, the day the screenshot arrived (`receivedOn` of a parked Telegram photo, else today) with `date_read` false, the possible-duplicate mark (`dup_price` and what it cites, [capture-marks.md](capture-marks.md#what-a-mark-cites); null when not marked) and the order price read (null when the view shows none or shows 0). A fill dated after today is kept as read. The outcome is `duplicate` or `{ waiting, dropped, possibleDuplicates }` (rows written, fills dropped, rows written with a mark), with `droppedFills` naming the fills the heuristic passes dropped ([what the intake names](capture-marks.md#what-the-intake-names)) and `setAside` counting the listed [set-aside reads](capture-records.md#set-aside-fills).
 - Code: `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`, `VrCaptureOutcome`), `apps/server/src/wire/capture-route.ts` (`makeCaptureRouting`), `apps/server/src/domain/capture-image.ts` (`storeCaptureImage`, `MAX_IMAGE_BYTES`), `apps/server/src/db/repos-vr-pending.ts` (`insertCapture`)
-- Tests: `apps/server/test/vr-capture.test.ts`, `apps/server/test/capture-route-vr.test.ts`
+- Tests: `apps/server/test/vr-capture.test.ts`, `apps/server/test/capture-route-scope.test.ts`, `apps/server/test/capture-route-pin.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-26-vr-capture-design.md` (VR intake)
 
 ## Same screenshot again
@@ -48,7 +48,7 @@ How the code settles it:
 
 The kept rows come back in screenshot order. Rule B (same side, day, shares and price under different known order prices) is marked for VR; IB has its own, frozen copy of the matcher without it and without the later rules ([IB's matching](../ib/capture.md#matching-against-what-the-run-has)). The view holds a marked row back as hand-only, booked only when the owner ticks it, unless it explains the mark ([the view](confirm-checked.md#the-left-side-is-a-waiting-row-the-right-side-a-booked-fill)).
 - Code: `apps/server/src/domain/vr/capture-match.ts` (`matchVrFills`, `knownOrderPrice`, `KIND_ORDER`, `tradingDaysApart`, `MARK_TRADING_DAYS`, `VrExisting`), `apps/server/src/domain/vr/capture.ts` (`ingestVrCapture`)
-- Tests: `apps/server/test/vr-capture-match.test.ts`, `apps/server/test/vr-capture-match-passes.test.ts`, `apps/server/test/vr-capture-match-typed.test.ts`, `apps/server/test/vr-capture.test.ts`
+- Tests: `apps/server/test/vr-capture-match.test.ts`, `apps/server/test/vr-capture-match-passes.test.ts`, `apps/server/test/vr-capture.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-26-vr-capture-design.md` (VR intake, rule 2), `docs/superpowers/decisions/2026-12-13-vr-leftovers.md` (rulings 1, 5)
 
 ## Identity at intake
