@@ -1,0 +1,44 @@
+# Mean-reversion naming and the documents check: followups
+
+Plan: `docs/superpowers/plans/2026-12-26-mr-naming.md`. PR 1 (#315) renamed the files and exports, PR 2 (#316) moved the API under `/api/mr`, PR 3 checked every document against the code. PR 3 changed no code: the documents describe what the code does today, the faults below included. A fix of one changes its topic file with it.
+
+## Suspected code faults
+"Reproduced" means that a throwaway test showed it; "read" means that it was found by reading the code and not run.
+
+1. A split answer with 0 shares after it is lost on a recalculation (reproduced). `apps/server/src/domain/mr/recompute.ts`, `rebuildState`: `!a.sharesAfter` skips a confirmed answer with 0 shares too, so a later fill edit, delete, move or recalculation brings the shares from before the split back and drops the cash in lieu. Only a mean-reversion run that held less than one new share in all. `docs/agentic_dev/shared/run-split-holds-books.md` changes with the fix.
+2. `POST /api/mr/runs/:id/fills` checks too little (`side` reproduced, the rest read). `apps/server/src/http/routes/mr-runs-books.ts` with `apps/server/src/domain/mr/booking.ts`: `BUY` books as a sell and is recalculated as a buy; a price of 0 or below and a negative fee are taken, and so is such a price as the override of a pending confirm (`apps/server/src/domain/mr/confirm-pending.ts`). The web forms send none of these.
+3. The live broker connection reads "up" with no stream after an account edit (reproduced). `apps/server/src/wire/broker/live.ts`, `ensure` returns early after the session was dropped, until the next sweep's end or a restart. That the stream comes back only then is a known limit of `docs/superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md`; that the panel says "up" meanwhile is not. The sweeps still bring the fills in.
+4. The split hold takes a run's creation day in UTC (read). `apps/server/src/domain/run-split-hold.ts`, `apps/server/src/wire/split-notice.ts` and `apps/server/src/wire/split-calendar-notice.ts` cut the stored timestamp, where `apps/server/src/pipeline/close-tickers.ts` takes the New York day. A run created in the New York evening before a split's day is not held for it.
+5. The 04:30 Infinite Buying pass does not read the stored pending splits (read). `apps/server/src/pipeline/ib-day-run.ts`, `planRun` knows only what the pass's own price request answered, so with the provider unreachable, the previous close stored, no open calendar entry and no suspicious price, orders go out on the old share basis. "Resend" and the run page read `price_split_pending`.
+6. Two or more Infinite Buying runs on one ticker: a run served with provisional orders can miss its replacement and its pre-market split hold (read). A pass from 07:00 (`apps/server/src/pipeline/ib-day.ts` gives `finalizePass` only the runs not served) or the waiting orders' sender (`apps/server/src/wire/ib-waiting-send.ts`) stores the day's price for another run, and the candle step then finds it stored.
+7. "Take back" of a reverse change works on a cycle that an accepted write has ended, until its end morning (read). `apps/server/src/domain/ib/reverse-take-back.ts` does not use `endedNow`, so it can overwrite a reverse setting saved since. `apps/server/src/domain/ib/settings-check.ts` can ask "now or next day" for the same cycle, where the choice does nothing.
+8. The take-profit withdrawn line names the price of the newest order list, which can differ from the price that was told (read). `apps/server/src/wire/ib-take-profit-notice.ts`, `withdrawalsLocked`.
+
+## Minor faults
+- `POST /api/mr/runs` stores the ticker as sent: no trim, upper case or length check, unlike the VR and IB creates; over 16 characters is likely a 500.
+- `apps/server/src/domain/vr/capture-match.ts`, `typedNoOp`: after a press stamped a typed market fill, another market order at the same price and shares is marked as a possible duplicate.
+- `apps/server/src/domain/ib/settle-undo.ts`, `lastSettleView` does not look at a cycle that has ended, which the undo refuses; no ordinary path to that state was found.
+- `apps/server/src/wire/broker/live.ts`, local `kindOf` logs only `BrokerError` where `apps/server/src/domain/broker/error-kind.ts` keeps the kind.
+- `vr-pending-changed` (`apps/server/src/http/routes/vr-entries.ts` and both web catalogs) is thrown by nothing.
+- With masking on, a vision setup error on a Telegram capture answers only that the picture could not be checked, with no model, address or error (`apps/server/src/wire/capture-queue-mask.ts`); perhaps intended.
+- Three DB test files make their own run ids instead of using `freshRunIds`.
+- The kit clock of `scripts/e2e-ib-kit.ts` stays at UTC-5 after daylight saving starts, so later stories run an hour off their labels.
+- `prod_helpers/run_staging_container.sh` stops `stratagy_tracker_staging`; the owner's staging container is `strategy_tracker_staging`. Compose replaces the container all the same.
+
+## Wording for the owner to decide
+- `visionReviewDeleteWarning` (en, ko) says that the record is deleted with the picture; only the picture is.
+- `vr.rejectedHint` names the cap of 50 only for a run with no cycle; a cycle's list has it too.
+- `broker-late-fill` gives the order's trade date as the day the app closed it.
+- `bars-released` says that prices agree with the stored candles, also where nothing was compared.
+- The broker panel calls a fractional or `other` order "not assigned to a run yet"; the app never assigns one.
+- The vision settings' "Connected: {model}" can name a model that was not tried when the field is empty (`apps/web/src/components/settings/VisionSection.tsx`).
+- `README.md` has only short mentions of broker accounts and no section on setting them up.
+
+## Stale comments
+- Server: `sweepSplits` in `apps/server/src/pipeline/split-sweep.ts`; `applyAnswer` in `apps/server/src/domain/split-calendar-types.ts`; `ViewItem.apart` in `apps/server/src/domain/pending-view.ts`; `settleByHandLocked` in `apps/server/src/domain/ib/settle.ts`; `acceptsEnd` in `apps/server/src/domain/ib/cycle-end.ts`; `autoMergeSplit` in `apps/server/src/domain/ib/split-merge-run.ts`; `apps/server/src/domain/ib/cycle-days.ts` on an ended cycle's stored close; the "takes no lock" of `apps/server/src/http/routes/ib-pending.ts`; the "cannot fund one share a split" of `nextCycle` in `apps/server/src/domain/ib/cycles.ts`.
+- Web: `apps/web/src/components/ib/IbSettleUndo.tsx`, `apps/web/src/components/ib/IbPendingPanel.tsx`, `apps/web/src/components/pending/PendingRowActions.tsx`, `apps/web/src/components/pending/usePendingList.ts`, `useKeepAsk`.
+- Tests and scripts: `apps/server/test/fresh-run-ids.ts`; the headers of `scripts/e2e-vr-capture.ts`, `scripts/e2e-split-holds.ts`, `scripts/e2e-ib-assumed-end.ts`, `scripts/e2e-ib-fills.ts` and the last-steps comment of `scripts/e2e.ts`.
+
+## Names kept
+- `repos.runRepo` and `repos.fillRepo` are mean reversion's, beside `vrRunRepo` and `ibRunRepo`; renaming them touches nearly every server file.
+- `booking-fakes.ts`, `http-runs-broker.test.ts`, `runDetail.ts` and `fillDialog.ts` (web test fixtures) and the methods of the web's `api` client keep their names.
