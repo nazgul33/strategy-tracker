@@ -130,6 +130,12 @@ describe('the IB 04:30 job: several runs', () => {
   const lockState = (runId: number): Promise<string> =>
     Promise.race([withRunLock(runId, async () => 'free'), new Promise<string>((r) => setTimeout(() => r('locked'), 0))])
 
+  test('the lock probe reports a held lock', async () => {
+    const { runId } = await ibDaySetup()
+    expect(await withRunLock(runId, () => lockState(runId))).toBe('locked')
+    expect(await lockState(runId)).toBe('free')
+  })
+
   test('no message is sent while the run lock is held', async () => {
     const { deps, runId } = await ibDaySetup()
     const seen: string[] = []

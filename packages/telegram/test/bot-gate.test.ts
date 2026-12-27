@@ -17,7 +17,7 @@ const BOT_INFO = {
   supports_join_request_queries: false,
 } as const
 
-test.each(['/start', '/status', '/orders', '/help'])('%s from a chat that is not allowed calls no handler, never asks blocked and sends nothing', async (body) => {
+async function send(body: string, chat: number) {
   const log: string[] = []
   const calls: string[] = []
   const bot = createBot({
@@ -44,11 +44,23 @@ test.each(['/start', '/status', '/orders', '/help'])('%s from a chat that is not
     message: {
       message_id: 1,
       date: 0,
-      chat: { id: 222, type: 'private', first_name: 'u' },
+      chat: { id: chat, type: 'private', first_name: 'u' },
       text: body,
       entities: [{ type: 'bot_command', offset: 0, length: body.length }],
     },
   } as never)
-  expect(log).toEqual([])
-  expect(calls).toEqual([])
+  return { log, calls }
+}
+
+test.each(['/start', '/status', '/orders', '/help'])('%s from a chat that is not allowed calls no handler, never asks blocked and sends nothing', async (body) => {
+  expect(await send(body, 222)).toEqual({ log: [], calls: [] })
+})
+
+test.each([
+  ['/start', ['blocked'], ['sendMessage']],
+  ['/status', ['blocked', 'onStatus'], []],
+  ['/orders', ['blocked', 'onOrders'], []],
+  ['/help', ['blocked'], ['sendMessage']],
+])('%s from the allowed chat is answered', async (body, log, calls) => {
+  expect(await send(body, 111)).toEqual({ log, calls })
 })

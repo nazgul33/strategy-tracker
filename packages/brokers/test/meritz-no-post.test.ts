@@ -50,23 +50,55 @@ test('every read of the Meritz adapter is a GET, and the only POST is the token 
 })
 
 const ROOT = new URL('../../../', import.meta.url)
-const BROKER_FOLDERS = ['packages/brokers/src/', 'apps/server/src/wire/broker/', 'apps/server/src/domain/broker/']
+const SERVER_BROKER_FOLDERS = ['apps/server/src/wire/broker/', 'apps/server/src/domain/broker/']
+const BROKER_FOLDERS = ['packages/brokers/src/', ...SERVER_BROKER_FOLDERS]
+
+/** Every line of the `.ts` files under `folder`, with the file's repo path. */
+function linesUnder(folder: string): { file: string; line: string }[] {
+  return readdirSync(new URL(folder, ROOT), { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('.ts'))
+    .flatMap((name) => readFileSync(new URL(folder + name, ROOT), 'utf8').split('\n').map((line) => ({ file: folder + name, line: line.trim() })))
+}
+
+/** The lines of the broker folders that match, as `file: line`, one entry a match, sorted. */
+const brokerHits = (pattern: RegExp): string[] =>
+  BROKER_FOLDERS.flatMap(linesUnder).flatMap(({ file, line }) => (line.match(pattern) ?? []).map(() => `${file}: ${line}`)).sort()
 
 test('the broker code names no writing HTTP method but the POST of the token request', () => {
-  const found: string[] = []
-  for (const folder of BROKER_FOLDERS) {
-    for (const name of readdirSync(new URL(folder, ROOT), { recursive: true, encoding: 'utf8' })) {
-      if (!name.endsWith('.ts')) continue
-      for (const line of readFileSync(new URL(folder + name, ROOT), 'utf8').split('\n')) {
-        const hits = line.match(/(['"`])(POST|PUT|PATCH|DELETE)\1/gi) ?? []
-        for (let i = 0; i < hits.length; i++) found.push(`${folder}${name}: ${line.trim()}`)
-      }
-    }
-  }
-  expect(found.sort()).toEqual([
+  expect(brokerHits(/(['"`])(POST|PUT|PATCH|DELETE)\1/gi)).toEqual([
     // The token store's name for its failed write, not an HTTP method.
     "apps/server/src/wire/broker/token-store.ts: throw failed('put')",
     // The access token request; it places nothing.
     "packages/brokers/src/meritz/token.ts: method: 'POST',",
   ])
+})
+
+test('the broker code calls no helper named after a writing HTTP method', () => {
+  expect(brokerHits(/\.(post|put|patch|delete)\(/gi)).toEqual([
+    // A repository write to our own database.
+    'apps/server/src/domain/broker/symbols.ts: if (ref) await deps.symbolRepo.put(deps.platform, ref)',
+    // Map and Set entries forgotten.
+    'apps/server/src/wire/broker/live.ts: const reopened = owed.delete(account.id)',
+    'apps/server/src/wire/broker/live.ts: entries.delete(accountId)',
+    'apps/server/src/wire/broker/live.ts: entries.delete(id)',
+    'apps/server/src/wire/broker/live.ts: owed.delete(accountId)',
+    // A repository write to our own database.
+    'apps/server/src/wire/broker/read-watch.ts: await repos.brokerReadRepo.put(accountId, state)',
+    // Map and Set entries forgotten.
+    'apps/server/src/wire/broker/sessions.ts: cache.delete(accountId)',
+    'apps/server/src/wire/broker/sessions.ts: opening.catch(() => { if (cache.get(account.id) === opening) cache.delete(account.id) })',
+    'apps/server/src/wire/broker/sweeps.ts: refreshing.delete(mine)',
+    'apps/server/src/wire/broker/sweeps.ts: void tail.then(() => { if (tails.get(accountId) === tail) tails.delete(accountId) })',
+    // The token store keeps the token.
+    "packages/brokers/src/fake/fake.ts: await deps.tokenStore.put({ token: 'fake-token', expiresAt: deps.now() + TOKEN_LIFE_MS })",
+    'packages/brokers/src/meritz/token.ts: await deps.tokenStore.put(held)',
+  ])
+})
+
+test('no server code outside the broker folders names the Meritz address', () => {
+  const host = new URL(MERITZ_BASE_URL).hostname
+  const found = linesUnder('apps/server/src/')
+    .filter(({ file }) => !SERVER_BROKER_FOLDERS.some((folder) => file.startsWith(folder)))
+    .filter(({ line }) => line.includes(host) || line.includes('MERITZ_BASE_URL'))
+  expect(found).toEqual([])
 })
