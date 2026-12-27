@@ -4,7 +4,7 @@ Read with: [IB: Cycle view](cycle-view.md) (the cycle and day tables the result 
 Main code: `apps/server/src/sim/ib-sim*.ts`, `apps/server/src/db/repos-ib-sim.ts`, `apps/server/src/db/schema-ib-sim.ts`, `apps/server/src/http/routes/ib-sim.ts`
 
 ## A run computed as if "Filled as assumed" were pressed every evening
-The simulator (`apps/server/src/sim/ib-sim*.ts`) computes an IB run day by day on the real run's own functions as if "Filled as assumed" were pressed every evening. It takes no run lock, reads and writes no table of a real run and sends no message. Getting a ticker's candles ready for it (the ready and collect routes, the `sim` source, the removal of unused candles) is stage 1: [the routes a simulation uses](../../shared/candles-ui.md#the-routes-a-simulation-uses) and [the daily removal check](../../shared/candles-job.md#the-daily-removal-check); the result page's cycle table is stage 3's shared table ([cycle view](cycle-view.md#the-shared-cycle-and-day-tables)).
+The simulator (`apps/server/src/sim/ib-sim*.ts`) computes an IB run day by day on the real run's own functions as if "Filled as assumed" were pressed every evening. The computation takes no run lock, reads and writes no table of a real run and sends no message; the routes read the daily bars through [the bar cache](../../shared/prices-and-closes.md#the-bar-cache-daily-bars-read-through-price_history), which stores them and records the splits they report, with what recording a split does. Getting a ticker's candles ready for it (the ready and collect routes, the `sim` source, the removal of unused candles) is stage 1: [the routes a simulation uses](../../shared/candles-ui.md#the-routes-a-simulation-uses) and [the daily removal check](../../shared/candles-job.md#the-daily-removal-check); the result page's cycle table is stage 3's shared table ([cycle view](cycle-view.md#the-shared-cycle-and-day-tables)).
 - Code: `apps/server/src/sim/ib-sim.ts` (`simulateIb`)
 - Spec: `docs/superpowers/specs/2026-12-02-ib-sim-design.md` (Stage 2: the sim)
 
@@ -78,7 +78,7 @@ The routes are in `apps/server/src/http/routes/ib-sim.ts`, mounted by `apps/serv
 4. `simBars` (`priceBarRepo.simBars(ticker, from, to)`: both sizes with the open, ascending start, a 30-minute candle before a 1-hour one of the same start, the filter on `bar_size IN ('30m','1h')` so that the index is used), the sim and its figures, its storing;
 5. only then `tickers.useForSim(ticker, today)`; a failure to mark it is logged and the sim's answer stands.
 
-So a stored sim restarts the ticker's 60 days of collection, and a sim that fails with 422 `not-enough-bars` or 502 writes nothing, `useForSim` included. The sim runs inside the request and blocks the server's other work for its duration.
+So a stored sim restarts the ticker's 60 days of collection, and a sim that fails with 422 `not-enough-bars` or 502 stores no sim and does not mark the ticker. The sim runs inside the request and blocks the server's other work for its duration.
 - Code: `apps/server/src/sim/ib-sim-run.ts` (`runIbSim`, `parseIbSimBody`), `apps/server/src/domain/bar-ready.ts` (`barReady`), `apps/server/src/db/repos-price-bars.ts` (`simBars`)
 - Tests: `apps/server/test/http-ib-sims.test.ts`, `apps/server/test/http-ib-sims-reverse.test.ts`
 
