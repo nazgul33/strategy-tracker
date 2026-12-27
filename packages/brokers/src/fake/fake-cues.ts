@@ -67,14 +67,6 @@ export function fakeFill(
   o.status = orderStatusOf({ stat: '0', shares: o.shares, filled: o.filledShares, cancelled: o.cancelledShares })
 }
 
-export function fakeCancel(b: FakeBroker, orderNo: string): void {
-  const o = todays(b, orderNo)
-  const rest = o.shares - o.filledShares
-  if (rest <= 0) return
-  o.cancelledShares = rest
-  o.status = 'cancelled'
-}
-
 export function fakeRefuse(b: FakeBroker, orderNo: string, reason: string): void {
   const o = todays(b, orderNo)
   o.status = 'refused'
