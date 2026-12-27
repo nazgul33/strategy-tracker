@@ -414,6 +414,13 @@
       "when": 1797845911229,
       "tag": "0058_broker_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "5",
+      "when": 1798368309091,
+      "tag": "0059_ib_day_notice_price",
+      "breakpoints": true
     }
   ]
 }

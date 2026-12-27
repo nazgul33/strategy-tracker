@@ -1,0 +1,1 @@
+ALTER TABLE `ib_day_notices` ADD `price` bigint;

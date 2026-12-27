@@ -32,8 +32,10 @@ export type IbDayNoticeKind = 'take-profit' | 'settle-waiting' | 'split-fraction
 /** What the owner was told about a run on a day, kept only when the message was recorded, so that it is told once. */
 export interface IbDayNoticeRepo {
   has(runId: number, tradeDate: ISODate, kind: IbDayNoticeKind): Promise<boolean>
-  /** Keeps that the owner was told; a second call for the same run, day and kind changes nothing and is no error. */
-  put(runId: number, tradeDate: ISODate, kind: IbDayNoticeKind): Promise<void>
+  /** The mark with the price the told line named (null: none was kept), null for no mark. */
+  get(runId: number, tradeDate: ISODate, kind: IbDayNoticeKind): Promise<{ price: bigint | null } | null>
+  /** Keeps that the owner was told, and the price told when the line names one; a second call for the same run, day and kind changes nothing and is no error. */
+  put(runId: number, tradeDate: ISODate, kind: IbDayNoticeKind, price?: bigint | null): Promise<void>
   /** Forgets that the owner was told; no row is no error. */
   remove(runId: number, tradeDate: ISODate, kind: IbDayNoticeKind): Promise<void>
 }
