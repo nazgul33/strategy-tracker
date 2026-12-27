@@ -56,8 +56,8 @@ export const BROKER_CATALOG = {
     ko: '{account}: 읽을 수 없습니다. 로그인이 거부되었습니다. {runs}의 체결이 들어오지 않습니다. 설정 > 계좌에서 앱 키와 앱 시크릿을 확인하세요.',
   },
   'broker-read-secrets': {
-    en: '{account} cannot be read: its stored credentials do not open with this BROKER_SECRET_KEY. Fills of {runs} are not arriving. Put the old key back, or enter the credentials again under Settings > Accounts.',
-    ko: '{account}: 읽을 수 없습니다. 저장된 인증 정보를 이 BROKER_SECRET_KEY로 열 수 없습니다. {runs}의 체결이 들어오지 않습니다. 이전 키를 다시 설정하거나, 설정 > 계좌에서 인증 정보를 다시 입력하세요.',
+    en: '{account} cannot be read: its stored credentials do not open with this BROKER_SECRET_KEY. Fills of {runs} are not arriving. Put the old key back, or enter the account number, app key and app secret again under Settings > Accounts.',
+    ko: '{account}: 읽을 수 없습니다. 저장된 인증 정보를 이 BROKER_SECRET_KEY로 열 수 없습니다. {runs}의 체결이 들어오지 않습니다. 이전 키를 다시 설정하거나, 설정 > 계좌에서 계좌번호, 앱 키, 앱 시크릿을 다시 입력하세요.',
   },
   'broker-read-failing': {
     en: '{account} has not been read since {at} New York: {reason}. Fills of {runs} are not arriving. The app keeps trying.',
@@ -68,7 +68,10 @@ export const BROKER_CATALOG = {
     ko: '{account}: 읽을 수 없습니다. {reason}. {runs}의 체결이 들어오지 않습니다. 앱이 계속 시도합니다.',
   },
   'broker-read-unreachable': { en: '{platform} does not answer', ko: '{platform}에서 응답이 없습니다' },
-  'broker-read-refused': { en: '{platform} refuses the read', ko: '{platform}에서 조회를 거부합니다' },
+  'broker-read-refused': {
+    en: '{platform} refuses the read (Test connection under Settings > Accounts shows why)',
+    ko: '{platform}에서 조회를 거부합니다(설정 > 계좌의 연결 테스트에서 이유를 확인하세요)',
+  },
   'broker-read-parse': { en: '{platform} answers in an unexpected form', ko: '{platform}에서 예상하지 못한 형식으로 응답합니다' },
   'broker-read-error': { en: 'the app failed on it (see the server log)', ko: '앱에서 오류가 났습니다(서버 로그를 확인하세요)' },
   'broker-read-still': { en: 'Still failing: {text}', ko: '계속 실패하고 있습니다. {text}' },
@@ -77,8 +80,8 @@ export const BROKER_CATALOG = {
     ko: '{account}: 다시 읽을 수 있습니다. {from} 이후의 주문을 읽었습니다. 확인 대기 탭을 확인하세요.',
   },
   'broker-read-gap': {
-    en: '{account}: orders from {from} to {to} are too old to be read now. Enter the fills of {runs} from those days by hand.',
-    ko: '{account}: {from}부터 {to}까지의 주문은 너무 오래되어 지금은 읽을 수 없습니다. 그 기간의 {runs} 체결은 직접 입력하세요.',
+    en: '{account}: orders from {from} to {to} may be missing, they are too old to be read now. Compare the fills of {runs} on those days with {platform} and enter by hand what is missing.',
+    ko: '{account}: {from}부터 {to}까지의 주문은 너무 오래되어 지금은 읽을 수 없으므로 빠졌을 수 있습니다. 그 기간의 {runs} 체결을 {platform}의 체결 내역과 대조해, 빠진 것은 직접 입력하세요.',
   },
   'broker-key-missing': {
     en: 'Broker accounts are off: BROKER_SECRET_KEY is not set on the server. Fills of {runs} are not arriving.',

@@ -57,15 +57,15 @@ describe('the broker renderers', () => {
   test('renderReadNotice words a login and unreadable credentials', () => {
     expect(renderReadNotice({ ...failing, failure: 'login' }, 'en')).toBe(`${account} cannot be read: login refused. Fills of run #7 SOXL are not arriving. Check the app key and secret under Settings > Accounts.`)
     expect(renderReadNotice({ ...failing, failure: 'login' }, 'ko')).toBe(`${account}: 읽을 수 없습니다. 로그인이 거부되었습니다. 런 #7 SOXL의 체결이 들어오지 않습니다. 설정 > 계좌에서 앱 키와 앱 시크릿을 확인하세요.`)
-    expect(renderReadNotice({ ...failing, failure: 'secrets', runs: two }, 'en')).toBe(`${account} cannot be read: its stored credentials do not open with this BROKER_SECRET_KEY. Fills of runs #7 SOXL, #9 TQQQ are not arriving. Put the old key back, or enter the credentials again under Settings > Accounts.`)
-    expect(renderReadNotice({ ...failing, failure: 'secrets', runs: two }, 'ko')).toBe(`${account}: 읽을 수 없습니다. 저장된 인증 정보를 이 BROKER_SECRET_KEY로 열 수 없습니다. 런 #7 SOXL, #9 TQQQ의 체결이 들어오지 않습니다. 이전 키를 다시 설정하거나, 설정 > 계좌에서 인증 정보를 다시 입력하세요.`)
+    expect(renderReadNotice({ ...failing, failure: 'secrets', runs: two }, 'en')).toBe(`${account} cannot be read: its stored credentials do not open with this BROKER_SECRET_KEY. Fills of runs #7 SOXL, #9 TQQQ are not arriving. Put the old key back, or enter the account number, app key and app secret again under Settings > Accounts.`)
+    expect(renderReadNotice({ ...failing, failure: 'secrets', runs: two }, 'ko')).toBe(`${account}: 읽을 수 없습니다. 저장된 인증 정보를 이 BROKER_SECRET_KEY로 열 수 없습니다. 런 #7 SOXL, #9 TQQQ의 체결이 들어오지 않습니다. 이전 키를 다시 설정하거나, 설정 > 계좌에서 계좌번호, 앱 키, 앱 시크릿을 다시 입력하세요.`)
   })
 
   test('renderReadNotice words a failing read, with and without a last read, and the reminder', () => {
     expect(renderReadNotice({ ...failing, failure: 'unreachable' }, 'en')).toBe(`${account} has not been read since 2026-12-23 20:10 New York: Meritz does not answer. Fills of run #7 SOXL are not arriving. The app keeps trying.`)
     expect(renderReadNotice({ ...failing, failure: 'unreachable' }, 'ko')).toBe(`${account}: 뉴욕 시간 2026-12-23 20:10 이후로 읽지 못하고 있습니다. 메리츠증권에서 응답이 없습니다. 런 #7 SOXL의 체결이 들어오지 않습니다. 앱이 계속 시도합니다.`)
-    expect(renderReadNotice({ ...failing, failure: 'refused', since: null }, 'en')).toBe(`${account} cannot be read: Meritz refuses the read. Fills of run #7 SOXL are not arriving. The app keeps trying.`)
-    expect(renderReadNotice({ ...failing, failure: 'refused', since: null }, 'ko')).toBe(`${account}: 읽을 수 없습니다. 메리츠증권에서 조회를 거부합니다. 런 #7 SOXL의 체결이 들어오지 않습니다. 앱이 계속 시도합니다.`)
+    expect(renderReadNotice({ ...failing, failure: 'refused', since: null }, 'en')).toBe(`${account} cannot be read: Meritz refuses the read (Test connection under Settings > Accounts shows why). Fills of run #7 SOXL are not arriving. The app keeps trying.`)
+    expect(renderReadNotice({ ...failing, failure: 'refused', since: null }, 'ko')).toBe(`${account}: 읽을 수 없습니다. 메리츠증권에서 조회를 거부합니다(설정 > 계좌의 연결 테스트에서 이유를 확인하세요). 런 #7 SOXL의 체결이 들어오지 않습니다. 앱이 계속 시도합니다.`)
     expect(renderReadNotice({ ...failing, failure: 'parse', since: null }, 'en')).toContain(': Meritz answers in an unexpected form. ')
     expect(renderReadNotice({ ...failing, failure: 'parse', since: null }, 'ko')).toContain('메리츠증권에서 예상하지 못한 형식으로 응답합니다. ')
     expect(renderReadNotice({ ...failing, failure: 'error', since: null }, 'en')).toContain(': the app failed on it (see the server log). ')
@@ -79,9 +79,9 @@ describe('the broker renderers', () => {
     const again = { kind: 'again' as const, account, from: '2026-12-17' }
     expect(renderReadNotice(again, 'en')).toBe(`${account} can be read again. Orders since 2026-12-17 were read; check Pending.`)
     expect(renderReadNotice(again, 'ko')).toBe(`${account}: 다시 읽을 수 있습니다. 2026-12-17 이후의 주문을 읽었습니다. 확인 대기 탭을 확인하세요.`)
-    const gap = { kind: 'gap' as const, account, runs: one, from: '2026-12-06', to: '2026-12-10' }
-    expect(renderReadNotice(gap, 'en')).toBe(`${account}: orders from 2026-12-06 to 2026-12-10 are too old to be read now. Enter the fills of run #7 SOXL from those days by hand.`)
-    expect(renderReadNotice(gap, 'ko')).toBe(`${account}: 2026-12-06부터 2026-12-10까지의 주문은 너무 오래되어 지금은 읽을 수 없습니다. 그 기간의 런 #7 SOXL 체결은 직접 입력하세요.`)
+    const gap = { kind: 'gap' as const, account, platform: 'meritz', runs: one, from: '2026-12-06', to: '2026-12-10' }
+    expect(renderReadNotice(gap, 'en')).toBe(`${account}: orders from 2026-12-06 to 2026-12-10 may be missing, they are too old to be read now. Compare the fills of run #7 SOXL on those days with Meritz and enter by hand what is missing.`)
+    expect(renderReadNotice(gap, 'ko')).toBe(`${account}: 2026-12-06부터 2026-12-10까지의 주문은 너무 오래되어 지금은 읽을 수 없으므로 빠졌을 수 있습니다. 그 기간의 런 #7 SOXL 체결을 메리츠증권의 체결 내역과 대조해, 빠진 것은 직접 입력하세요.`)
     const off = { kind: 'key-missing' as const, runs: two }
     expect(renderReadNotice(off, 'en')).toBe('Broker accounts are off: BROKER_SECRET_KEY is not set on the server. Fills of runs #7 SOXL, #9 TQQQ are not arriving.')
     expect(renderReadNotice(off, 'ko')).toBe('증권사 계좌가 꺼져 있습니다. 서버에 BROKER_SECRET_KEY가 설정되어 있지 않습니다. 런 #7 SOXL, #9 TQQQ의 체결이 들어오지 않습니다.')

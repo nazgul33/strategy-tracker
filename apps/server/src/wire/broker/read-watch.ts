@@ -1,9 +1,8 @@
 import type { ISODate } from '@st/core'
-import { addDays } from '@st/calendar'
 import type { RunRef } from '@st/telegram/broker'
 import { sessionDayOf } from '../../domain/broker/account-read'
 import { kindOf } from '../../domain/broker/error-kind'
-import { afterFailure, afterSuccess, failureOf, stateSince } from '../../domain/broker/read-outage'
+import { afterFailure, afterSuccess, catchUpFrom, failureOf, gapBefore, stateSince } from '../../domain/broker/read-outage'
 import type { AccountReadState, BrokerAccountRepo, BrokerAccountRow, BrokerReadRepo, RunBrokerRepo } from '../../domain/broker/repo-types'
 import type { BrokerSweepReason } from '../../pipeline/day'
 import type { BrokerNotices } from './notices'
@@ -14,10 +13,10 @@ export interface ReadWatchRepos {
   runBrokerRepo: Pick<RunBrokerRepo, 'runsOnAccount'>
 }
 
-interface Known { state: AccountReadState; runs: RunRef[] }
+interface Known { state: AccountReadState; runs: RunRef[]; runsSince: number }
 
 /**
- * Keeps how the reads of each account go and tells the owner what follows from each. `read` is given the day of the last good read. Keeping the
+ * Keeps how the reads of each account go and tells the owner what follows from each. `read` is given the day to catch up from. Keeping the
  * state never stops a read: an error while loading or storing it is logged by its kind. The caller runs one call at a time for an account.
  */
 export function makeReadWatch(deps: { repos: ReadWatchRepos; notices: Pick<BrokerNotices, 'readNotice'>; log: (line: string) => void }) {
@@ -29,8 +28,9 @@ export function makeReadWatch(deps: { repos: ReadWatchRepos; notices: Pick<Broke
     try {
       const open = (await repos.runBrokerRepo.runsOnAccount(accountId)).filter((r) => r.status !== 'closed')
       if (open.length === 0) return null
-      const state = stateSince(await repos.brokerReadRepo.get(accountId), Math.min(...open.map((r) => r.createdAt)))
-      return { state, runs: open.map((r) => ({ id: r.runId, ticker: r.ticker })).sort((a, b) => a.id - b.id) }
+      const runsSince = Math.min(...open.map((r) => r.createdAt))
+      const state = stateSince(await repos.brokerReadRepo.get(accountId), runsSince)
+      return { state, runsSince, runs: open.map((r) => ({ id: r.runId, ticker: r.ticker })).sort((a, b) => a.id - b.id) }
     } catch (e) {
       deps.log(`account ${accountId}: read state not loaded: ${kindOf(e)}`)
       return null
@@ -62,11 +62,11 @@ export function makeReadWatch(deps: { repos: ReadWatchRepos; notices: Pick<Broke
   async function succeeded(account: BrokerAccountRow, known: Known, from: ISODate, nowMs: number): Promise<void> {
     const { state, recovered } = afterSuccess(known.state, nowMs)
     const { lastReadAt, toldAt, toldFailure } = known.state
-    const lastDay = lastReadAt === null ? null : sessionDayOf(lastReadAt)
+    const gap = gapBefore(known.state, known.runsSince, from)
     let next = state
     if (recovered && !(await notices.readNotice({ kind: 'again', account, from }))) next = { ...next, toldAt, toldFailure }
-    if (lastDay !== null && lastDay < from && !(await notices.readNotice({ kind: 'gap', account, runs: known.runs, from: lastDay, to: addDays(from, -1) }))) {
-      next = { ...next, lastReadAt }
+    if (gap !== null && !(await notices.readNotice({ kind: 'gap', account, runs: known.runs, ...gap }))) {
+      next = { ...next, lastReadAt: lastReadAt ?? known.runsSince }
     }
     await store(account.id, next)
   }
@@ -78,7 +78,7 @@ export function makeReadWatch(deps: { repos: ReadWatchRepos; notices: Pick<Broke
       const known = await load(account.id)
       let result: T
       try {
-        result = await read(known?.state.lastReadAt != null ? sessionDayOf(known.state.lastReadAt) : null)
+        result = await read(known === null ? null : sessionDayOf(catchUpFrom(known.state, known.runsSince)))
       } catch (e) {
         if (known !== null) await failed(account, known, e, reason, nowMs)
         throw e

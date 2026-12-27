@@ -785,8 +785,9 @@ While a run that is not closed (a paused one counts) uses the account, the app r
 - at 16:20 and 20:10 New York on trading days;
 - when the server starts, going back 7 days.
 
-A read goes back to the day of the last good one, 7 days at most, so what was missed while reads
-failed or the server was off comes in with the first read that works.
+A read goes back to the day of the last good one, or to the day the oldest open run was made if that
+is later, 7 days at most, so what was missed while reads failed or the server was off comes in with
+the first read that works.
 
 Every order on the account counts, whoever placed it. An order is taken in once it is over: filled,
 cancelled, refused, or still unfinished at 20:00 New York (so a partly filled one usually arrives with
@@ -828,15 +829,15 @@ come back to the window:
 Telegram tells you when an account cannot be read, naming the account and the runs whose fills do not
 arrive (without an allowed chat, see **System notices** on the MR runs page):
 
-- **Login refused**, or stored credentials that `BROKER_SECRET_KEY` does not open: at the first failed
-  read.
+- **Login refused** (Meritz's answer speaks of the key or secret), or stored credentials that
+  `BROKER_SECRET_KEY` does not open: at the first failed read.
 - **No answer, a refused read, an unexpected answer or an error in the app**: at the second failed
   read in a row (16:20, 20:10, server start). One failure alone, or one of a read that the live
   connection asked for, says nothing.
 - **Still failing**: a reminder with the 20:10 read, at most once a trading day.
 - **Can be read again**: after a message, with the day from which orders were read.
-- **Too old to be read**: when more than 7 days passed since the last good read, the days whose fills
-  you have to type with **Add fill**.
+- **Orders may be missing**: when a read can no longer reach back to the last good one (7 days), the
+  days to compare with Meritz; type what is missing with **Add fill**.
 - **Broker accounts are off**: at each start without `BROKER_SECRET_KEY`, while a run that is not
   closed uses an account.
 
@@ -850,6 +851,8 @@ failed account is counted too, so look for a `sweep failed` line before it. `off
 | "Accounts cannot be stored: set BROKER_SECRET_KEY on the server and restart it." or "Broker accounts are off on this server (no BROKER_SECRET_KEY)." | Set the key. |
 | "The stored credentials cannot be read with this BROKER_SECRET_KEY: …"; log `sweep failed: SecretsUnreadable` | The key changed: see above. |
 | "Login refused"; log `sweep failed: login` | Check the app key, app secret and `mac_address` value. |
+| Telegram "… orders from … to … may be missing …" | Compare the fills of those days in Meritz with the run and **Pending**; type what is missing with **Add fill**. Some may be in already. |
+| Telegram "… refuses the read …" | Run **Test connection**: its second line says why. |
 | "The broker did not answer"; log `sweep failed: unreachable` | Check the server's network. Later reads try again. |
 | "The broker refused a read" or "The broker answered in an unexpected form"; log `sweep failed: refused` or `parse` | The second line of the test result has the code and Meritz's words. |
 | "The broker could not be reached to look up the ticker. Try again." | Run **Test connection** to see why. |

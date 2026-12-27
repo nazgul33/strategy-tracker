@@ -17,13 +17,13 @@ Approved by the owner on 2026-12-27.
 | Told, and the reason becomes one that only the owner can fix | that message, at once |
 | Still failing | one reminder on each trading day, with the 20:10 read, unless something was told that day already |
 | Read again after a message | can be read again, orders since when were read |
-| The gap is longer than a read goes back (7 days) | the days whose fills to enter by hand |
+| The gap is longer than a read goes back (7 days), for an account that a read was counted for | the days that may be missing, to compare with the platform and enter what is not there; they start after a last good read's day when it began at 20:00 New York or later |
 | The server starts without `BROKER_SECRET_KEY` while a run that is not closed uses an account | broker accounts are off, whose fills do not arrive; at each start |
 
-A failed read that only a live notice asked for counts for nothing but the first row. A good read of any kind ends the outage. A message that reached no chat counts as not told.
+A failed read that only a live notice asked for counts for nothing but the first row. A login counts as refused only when the platform's answer speaks of the credentials. What was stored is forgotten only when no read was counted since the oldest run that is not closed was created. A good read of any kind ends the outage. A message that reached no chat counts as not told.
 
 ## Catching up
-A read goes back to the day of the last good read, when that is before the trading day before; 7 days at most, as at server start.
+A read goes back to the later of the last good read and the creation of the oldest run that is not closed, also with no good read stored, when that is before the trading day before; 7 days at most, as at server start.
 
 ## Approaches
 - **State stored per account (chosen).** One small table. Survives a restart, and gives the catch-up its last good read.

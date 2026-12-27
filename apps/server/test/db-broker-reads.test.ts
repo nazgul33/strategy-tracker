@@ -5,7 +5,7 @@ import { getDb, applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import type { AccountReadState } from '../src/domain/broker/repo-types'
 
-const NONE: AccountReadState = { lastReadAt: null, failedAt: null, failures: 0, failure: null, toldAt: null, toldFailure: null }
+const NONE: AccountReadState = { lastReadAt: null, lastTriedAt: null, failedAt: null, failures: 0, failure: null, toldAt: null, toldFailure: null }
 
 describeIf('db broker account reads', () => {
   let db: Awaited<ReturnType<typeof getDb>>
@@ -35,10 +35,10 @@ describeIf('db broker account reads', () => {
 
   test('put keeps one row per account and the instants come back to the second', async () => {
     const id = await account()
-    await repos.brokerReadRepo.put(id, { ...NONE, lastReadAt: Date.parse('2026-12-18T21:20:05.700Z') })
-    expect(await repos.brokerReadRepo.get(id)).toEqual({ ...NONE, lastReadAt: Date.parse('2026-12-18T21:20:05Z') })
+    await repos.brokerReadRepo.put(id, { ...NONE, lastReadAt: Date.parse('2026-12-18T21:20:05.700Z'), lastTriedAt: Date.parse('2026-12-19T01:10:00.900Z') })
+    expect(await repos.brokerReadRepo.get(id)).toEqual({ ...NONE, lastReadAt: Date.parse('2026-12-18T21:20:05Z'), lastTriedAt: Date.parse('2026-12-19T01:10:00Z') })
     const failed: AccountReadState = {
-      lastReadAt: Date.parse('2026-12-18T21:20:05Z'), failedAt: Date.parse('2026-12-19T01:10:00Z'), failures: 3, failure: 'unreachable',
+      lastReadAt: Date.parse('2026-12-18T21:20:05Z'), lastTriedAt: Date.parse('2026-12-22T01:10:00Z'), failedAt: Date.parse('2026-12-19T01:10:00Z'), failures: 3, failure: 'unreachable',
       toldAt: Date.parse('2026-12-19T01:10:01Z'), toldFailure: 'unreachable',
     }
     await repos.brokerReadRepo.put(id, failed)

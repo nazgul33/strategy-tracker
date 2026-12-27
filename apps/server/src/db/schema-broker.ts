@@ -39,6 +39,7 @@ export const brokerSymbols = mysqlTable('broker_symbols', {
 export const brokerAccountReads = mysqlTable('broker_account_reads', {
   accountId: int('account_id').primaryKey().references(() => brokerAccounts.id, { onDelete: 'cascade' }),
   lastReadAt: timestamp('last_read_at', { mode: 'string' }),
+  lastTriedAt: timestamp('last_tried_at', { mode: 'string' }),
   failedAt: timestamp('failed_at', { mode: 'string' }),
   failures: int('failures').notNull().default(0),
   failure: varchar('failure', { length: 16 }),

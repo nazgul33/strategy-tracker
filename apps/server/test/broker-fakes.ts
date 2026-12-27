@@ -97,7 +97,7 @@ export function makeBrokerReadFake(): BrokerReadFake {
     async get(id) { check(); const row = rows.get(id); return row ? { ...row } : null },
     async put(id, state) {
       check()
-      rows.set(id, { ...state, lastReadAt: second(state.lastReadAt), failedAt: second(state.failedAt), toldAt: second(state.toldAt) })
+      rows.set(id, { ...state, lastReadAt: second(state.lastReadAt), lastTriedAt: second(state.lastTriedAt), failedAt: second(state.failedAt), toldAt: second(state.toldAt) })
     },
   }
   return fake

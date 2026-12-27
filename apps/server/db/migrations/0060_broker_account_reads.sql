@@ -1,6 +1,7 @@
 CREATE TABLE `broker_account_reads` (
 	`account_id` int NOT NULL,
 	`last_read_at` timestamp,
+	`last_tried_at` timestamp,
 	`failed_at` timestamp,
 	`failures` int NOT NULL DEFAULT 0,
 	`failure` varchar(16),

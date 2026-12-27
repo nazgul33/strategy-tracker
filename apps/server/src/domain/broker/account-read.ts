@@ -33,14 +33,14 @@ export async function readAccount(
 }
 
 /**
- * The start of the history read: the earliest of the trading day before, the oldest open order and the day of the last good read, at most 7 days
- * back; a start-up reads 7 days back.
+ * The start of the history read: the earliest of the trading day before, the oldest open order and `since`, the day to catch up from, at most 7
+ * days back; a start-up reads 7 days back.
  */
-export function readFrom(day: ISODate, oldestOpen: ISODate | null, reason: 'sweep' | 'startup', lastRead: ISODate | null): ISODate {
+export function readFrom(day: ISODate, oldestOpen: ISODate | null, reason: 'sweep' | 'startup', since: ISODate | null): ISODate {
   const floor = addDays(day, -MAX_READ_BACK_DAYS)
   if (reason === 'startup') return floor
   let from = prevTradingDay(day)
-  for (const d of [oldestOpen, lastRead]) if (d !== null && d < from) from = d
+  for (const d of [oldestOpen, since]) if (d !== null && d < from) from = d
   return from < floor ? floor : from
 }
 

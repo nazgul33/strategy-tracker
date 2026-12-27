@@ -1,7 +1,7 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "36b81b4d-3bde-494b-96d9-8deb3c52e157",
+  "id": "ca2faca3-19ed-45a2-91f8-29eb70a474e2",
   "prevId": "c3895290-d338-4b21-a9ef-c3404792775c",
   "tables": {
     "bar_coverage": {
@@ -5262,6 +5262,13 @@
         },
         "last_read_at": {
           "name": "last_read_at",
+          "type": "timestamp",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "last_tried_at": {
+          "name": "last_tried_at",
           "type": "timestamp",
           "primaryKey": false,
           "notNull": false,

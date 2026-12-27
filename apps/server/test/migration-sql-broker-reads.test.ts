@@ -12,6 +12,7 @@ describe('broker account reads migration', () => {
         'CREATE TABLE `broker_account_reads` (',
         '\t`account_id` int NOT NULL,',
         '\t`last_read_at` timestamp,',
+        '\t`last_tried_at` timestamp,',
         '\t`failed_at` timestamp,',
         '\t`failures` int NOT NULL DEFAULT 0,',
         '\t`failure` varchar(16),',

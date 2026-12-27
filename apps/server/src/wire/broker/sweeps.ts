@@ -46,9 +46,9 @@ export function makeBrokerSweeps(deps: {
     const account = await repos.brokerAccountRepo.get(accountId)
     if (account === null) return null
     const nowMs = deps.now()
-    const result = await watch.watched(account, reason, nowMs, async (lastRead) => {
+    const result = await watch.watched(account, reason, nowMs, async (since) => {
       const session = await deps.sessions.session(account)
-      return syncAccount({ repos, log: deps.log, now: () => nowMs }, account, session, reason === 'startup' ? 'startup' : 'sweep', lastRead)
+      return syncAccount({ repos, log: deps.log, now: () => nowMs }, account, session, reason === 'startup' ? 'startup' : 'sweep', since)
     })
     return { account, result }
   })

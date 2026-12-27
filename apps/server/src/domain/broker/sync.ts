@@ -55,17 +55,17 @@ async function storeFills(deps: IntakeDeps, session: Session, order: BrokerOrder
  * One read of an account: store what the broker shows, mark what became final, then take each final untaken order in by its route.
  * `run` takes the order into its run; `wait` with fills becomes an ask (left untaken for the answer), `wait` without fills becomes `none`;
  * `none` and `personal` are taken. An order whose stored executions fall short of its filled shares stays untaken and is read again. An order that fails is logged and left for the next sync.
- * `lastRead` is the day of the account's last good read; the result's `from` is the first day read.
+ * `since` is the day to catch up from; the result's `from` is the first day read.
  */
 export async function syncAccount(
   deps: IntakeDeps & { now: () => number }, account: Pick<BrokerAccountRow, 'id' | 'platform'>, session: Session, reason: 'sweep' | 'startup',
-  lastRead: ISODate | null = null,
+  since: ISODate | null = null,
 ): Promise<SyncResult> {
   const repo = deps.repos.brokerOrderRepo
   const nowMs = deps.now()
   const day = sessionDayOf(nowMs)
   const open = (await repo.notFinal(account.id)).filter((r) => r.kind === 'order').map((r) => r.brokerOrderDate ?? r.tradeDate).sort()
-  const from = readFrom(day, open[0] ?? null, reason, lastRead)
+  const from = readFrom(day, open[0] ?? null, reason, since)
   const read = await readAccount(session, day, from)
   const late = await storeRead(deps, account.id, read)
   const result: SyncResult = { from, final: await settleFinality(deps, account.id, day, nowMs), waiting: [], asks: [], late }

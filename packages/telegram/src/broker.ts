@@ -20,7 +20,7 @@ export type ReadNotice =
     failure: 'login' | 'secrets' | 'unreachable' | 'refused' | 'parse' | 'error'
   }
   | { kind: 'again'; account: string; from: string }
-  | { kind: 'gap'; account: string; runs: readonly RunRef[]; from: string; to: string }
+  | { kind: 'gap'; account: string; platform: string; runs: readonly RunRef[]; from: string; to: string }
   | { kind: 'key-missing'; runs: readonly RunRef[] }
 
 /** A platform's display name; an id without a catalog entry is shown as it is. */
@@ -64,7 +64,7 @@ const runsText = (runs: readonly RunRef[], lang: Lang): string =>
 export function renderReadNotice(n: ReadNotice, lang: Lang): string {
   switch (n.kind) {
     case 'again': return t('broker-read-again', lang, { account: n.account, from: n.from })
-    case 'gap': return t('broker-read-gap', lang, { account: n.account, runs: runsText(n.runs, lang), from: n.from, to: n.to })
+    case 'gap': return t('broker-read-gap', lang, { account: n.account, platform: platformName(n.platform, lang), runs: runsText(n.runs, lang), from: n.from, to: n.to })
     case 'key-missing': return t('broker-key-missing', lang, { runs: runsText(n.runs, lang) })
     case 'failing': {
       const v = { account: n.account, runs: runsText(n.runs, lang) }

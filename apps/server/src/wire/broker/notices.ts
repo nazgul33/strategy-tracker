@@ -48,7 +48,7 @@ function wordsOf(n: AccountReadNotice, lang: Lang): ReadNotice {
   switch (n.kind) {
     case 'failing': return { ...n, account: accountLabel(n.account, lang), platform: n.account.platform, since: n.since === null ? null : nyStamp(n.since) }
     case 'again': return { ...n, account: accountLabel(n.account, lang) }
-    case 'gap': return { ...n, account: accountLabel(n.account, lang) }
+    case 'gap': return { ...n, account: accountLabel(n.account, lang), platform: n.account.platform }
     case 'key-missing': return n
   }
 }
