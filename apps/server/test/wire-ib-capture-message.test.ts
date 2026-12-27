@@ -22,6 +22,13 @@ describe('ibCaptureMessage in English', () => {
     )
   })
 
+  test('every label is listed, in the order of the table', () => {
+    const all = { 'as-expected': 1, differs: 2, 'already-booked': 3, 'not-expected': 4, 'no-orders': 5, 'not-checked': 6 }
+    expect(msg(waiting(21, { labels: all })).split('\n')[1]).toBe(
+      'Of those: 1 as expected, 2 differing from the order, 3 for an order already booked, 4 not expected, 5 on a day with no orders, 6 not checked yet.',
+    )
+  })
+
   test('possible duplicates come last, after the dropped line', () => {
     expect(msg(waiting(3, { dropped: 2, possibleDuplicates: 1, labels: { 'as-expected': 3 } }))).toBe(
       [

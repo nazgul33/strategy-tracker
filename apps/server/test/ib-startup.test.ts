@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { renderIbUnsentFinal } from '@st/telegram/ib'
 import { SPLIT_CALENDAR_READ_AT } from '../src/domain/split-calendar-read'
 import { ibMorningBusy, runIbMorning } from '../src/pipeline/ib-day'
-import { calendarBehind, runIbStartupPass } from '../src/pipeline/ib-startup'
+import { calendarBehind, ibMorningLine, runIbStartupPass } from '../src/pipeline/ib-startup'
 import type { DayDeps } from '../src/pipeline/day'
 import { IB_TODAY, ibDaySetup, seedCloses, silence } from './ib-day-fixture'
 import { waiting } from './ib-expected-split-fixture'
@@ -92,6 +92,10 @@ describe('the start-up pass: its window', () => {
     } finally {
       restore()
     }
+  })
+
+  test('the log line puts each count under its own name', () => {
+    expect(ibMorningLine({ sent: 1, paused: 2, skipped: 3, waiting: 4, failed: 5 })).toBe('1 sent, 2 paused, 3 skipped, 4 waiting, 5 failed')
   })
 
   test('the start-up pass never runs as the final one: it runs up to the cutoff and sends no final message', async () => {

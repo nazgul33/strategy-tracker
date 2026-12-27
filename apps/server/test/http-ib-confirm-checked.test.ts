@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { createRun } from './http-fakes'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { WED_AM, assumedHttp } from './ib-assumed-http-fixture'
@@ -53,6 +53,36 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked', () => {
     })
     expect(s.f.ib.fills.find((f) => f.filledOn === A_DAY && f.source === 'manual')).toMatchObject({ side: 'buy', shares: 12, price: 300_000n, orderKind: 'main' })
     expect(s.marks()).toEqual([[A_DAY, 'manual']])
+  })
+
+  test('a "Nothing filled" press books and deletes nothing and still sends the changed orders again, once', async () => {
+    const s = await twoDays()
+    const sentBefore = s.f.sent.length, resendsBefore = s.resends()
+    const res = await s.post({ [A_DAY]: { settle: [] }, [A_NEXT]: { settle: [] } })
+    const nothing = { status: 'done', booked: 0, deleted: 0, settled: 1 }
+    expect(res.body.days).toMatchObject([{ day: A_DAY, ...nothing }, { day: A_NEXT, ...nothing }])
+    expect(res.body).toMatchObject({ resent: true, delivered: true })
+    expect(s.resends()).toBe(resendsBefore + 1)
+    expect(s.f.sent).toHaveLength(sentBefore + CHATS.length)
+  })
+
+  test('a database error while an assumed day is settled answers 500, not a refusal, after the changed orders are sent', async () => {
+    const s = await twoDays()
+    const sentBefore = s.f.sent.length, resendsBefore = s.resends()
+    const body = await s.bodyFor({ [A_DAY]: { settle: [] }, [A_NEXT]: { settle: [] } })
+    const real = s.f.repos.ibSettledDayRepo.settle
+    let calls = 0
+    s.f.repos.ibSettledDayRepo.settle = async (...a) => { if (++calls === 2) throw new Error('the database went away'); return real(...a) }
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      expect(await s.req('POST', s.url, body)).toEqual({ status: 500, body: { error: 'internal' } })
+    } finally {
+      errors.mockRestore()
+    }
+    expect(calls).toBe(2)
+    expect(s.marks()).toEqual([[A_DAY, 'manual']])
+    expect(s.resends()).toBe(resendsBefore + 1)
+    expect(s.f.sent).toHaveLength(sentBefore + CHATS.length)
   })
 
   test('a cycle-end ask answers its book with the prices as strings, and nothing is sent; with its token in accept the press books the end', async () => {
