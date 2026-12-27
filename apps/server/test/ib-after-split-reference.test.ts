@@ -103,6 +103,8 @@ describe('after a split is recorded: the day\'s reference price', () => {
       await record()
       expect(refs(s)).toEqual([])
       expect(preCalls).toEqual([])
+      expect(kinds(s)).toEqual(['skipped', 'resend'])
+      expect(s.sent).toHaveLength(1)
     } finally {
       restore()
     }

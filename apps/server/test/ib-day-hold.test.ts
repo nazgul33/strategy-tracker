@@ -71,6 +71,7 @@ describe('the day hold of the order day', () => {
     await s.f.repos.ibHoldRepo.insert(dayHold(s.runId, IB_PREV, IB_TODAY))
     await s.f.repos.ibHoldRepo.insert({ runId: s.runId, fromDate: '2026-12-03', toDate: '2026-12-04', reason: 'owner' })
     expect(await logIbPlan(await runOf(s), 'en', at(s, IB_TODAY, '10:00'))).not.toBe('blocked')
+    expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['resend', IB_TODAY]])
     expect(s.f.ib.holds.map((h) => [h.reason, h.fromDate])).toEqual([['no-data', IB_PREV], ['owner', '2026-12-03']])
   })
 

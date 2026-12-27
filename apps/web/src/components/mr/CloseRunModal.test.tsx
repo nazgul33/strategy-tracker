@@ -1,4 +1,4 @@
-// The MR close dialog says what the close does to the open orders; VR and IB keep their own words.
+// The MR close dialog says what the close does to the open orders.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 

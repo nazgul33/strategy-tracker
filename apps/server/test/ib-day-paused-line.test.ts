@@ -27,6 +27,7 @@ describe('the paused line of the IB 04:30 job', () => {
     expect(sent).toEqual([LINE(2)])
     expect(f.notifications.filter((n) => n.runId === runId).map((n) => n.text)).toEqual([LINE(2)])
     expect(f.ib.logs.filter((l) => l.tradeDate === IB_TODAY).map((l) => l.kind)).toEqual(['paused'])
+    expect(f.ib.refs).toEqual([])
     expect(await runIbMorning(deps, { kind: 'retry' })).toBe('idle')
     expect(sent).toEqual([LINE(2)])
     expect(f.ib.logs.filter((l) => l.tradeDate === IB_TODAY)).toHaveLength(1)

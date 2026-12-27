@@ -70,7 +70,8 @@ describe('an MR confirm writes its decision in the same transaction', () => {
     const second = await setup(1, 'mr2')
     await expect(confirmMrPendingFill(second.ids[0]!, { side: 'sell' }, second.deps, { keepImage: true })).rejects.toMatchObject({ kind: 'no-bucket-for-sell' })
     expect(decisionsOf(second.records)).toHaveLength(0)
-    expect(rowOf(second.f, second.ids[0]!).status).toBe('pending')
+    expect(rowOf(second.f, second.ids[0]!)).toMatchObject({ status: 'pending', side: 'buy' })
+    expect(second.f._stores.fills).toHaveLength(0)
     expect(second.f._stores.captureImages[0]!.keep).toBe(false)
     void f; void records
   })

@@ -33,6 +33,21 @@ describe('http auth', () => {
     const res = await app.request('/api/mr/runs')
     expect(res.status).toBe(401)
   })
+  // Walks the app's own route table, so that a router mounted outside the middleware, or before it, is noticed.
+  test('every route but login and health is 401 without a session', async () => {
+    const app = createApp(makeDeps(makeFakes()))
+    const guarded = app.routes
+      .filter((r) => r.method !== 'ALL' && !['/api/login', '/api/health'].includes(r.path))
+      .map((r) => [r.method, r.path.replace(/:\w+/g, '1')] as const)
+    const open: string[] = []
+    for (const [method, path] of guarded) {
+      const res = await app.request(path, { method })
+      if (res.status !== 401) open.push(`${method} ${path} ${res.status}`)
+    }
+    expect(open).toEqual([])
+    const areas = new Set(guarded.map(([, path]) => path.split('/')[2]))
+    expect([...areas]).toEqual(expect.arrayContaining(['mr', 'vr', 'ib', 'runs', 'vision-reviews', 'vision-samples', 'settings', 'notifications', 'captures', 'dashboard', 'price-bars', 'split-calendar', 'broker', 'trigger']))
+  })
   test('protected 200 with cookie', async () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))

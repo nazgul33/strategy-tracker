@@ -95,12 +95,13 @@ describe('MrSimReplay', () => {
         .filter((label) => ['sell target', 'cut-loss stop', 'force close', 'buy'].includes(label));
     }
 
-    it('labels a stop-out as a cut-loss stop and a target exit as a sell target', async () => {
+    it('labels a stop-out as a cut-loss stop, a target exit as a sell target and a market exit as a force close', async () => {
       const exits: SimDayDto = {
         ...day,
         eventsJson: [
           { ...fill, kind: 'stop_sell' },
           { ...fill, bucketIndex: 1, kind: 'sell_loc' },
+          { ...fill, bucketIndex: 2, kind: 'market_sell' },
         ],
       };
       await act(async () => {
@@ -109,7 +110,7 @@ describe('MrSimReplay', () => {
       await act(async () => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
       });
-      expect(badgeLabels()).toEqual(['cut-loss stop', 'sell target']);
+      expect(badgeLabels()).toEqual(['cut-loss stop', 'sell target', 'force close']);
     });
 
     it('still renders a simulation stored before fills carried a kind', async () => {

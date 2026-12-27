@@ -79,7 +79,7 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked books screenshot rows', 
     // Exactly what was assumed for Monday: the two buys at the close, with the fee of the cycle's rate.
     await s.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n, fee: 25 })
     await s.pending({ shares: 12, price: 300_000n, orderPrice: 305_500n, fee: 25 }, false)
-    expect(await s.postAll()).toMatchObject({ status: 200, body: { days: [{ booked: 2 }], resent: false } })
+    expect(await s.postAll()).toMatchObject({ status: 200, body: { days: [{ booked: 2 }], resent: false, delivered: false } })
     expect(s.f.sent).toHaveLength(sentBefore)
   })
 
@@ -158,7 +158,7 @@ describe('after an error that is not a refusal', () => {
   })
 })
 
-describe('scoping and authentication', () => {
+describe('scoping', () => {
   test('another run\'s rows are not booked', async () => {
     const s = await twoBuys()
     const other = (await s.req('POST', '/api/ib/runs', { name: 'other', ticker: 'SOXL', poolCents: 200_000 })).body.id as number

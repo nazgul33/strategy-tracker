@@ -1,4 +1,4 @@
-// IbEarlyLossStep: the dates, the two wordings of the accepting button, and busy.
+// IbEarlyLossStep: the dates, the accepting button, Cancel and busy.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';

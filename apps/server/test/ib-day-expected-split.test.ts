@@ -21,6 +21,10 @@ describe('the IB 04:30 job: a split the calendar lists and nothing has answered'
         expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, waiting: 1 })
       }
       expect(rows(s)).toEqual([['skipped', IB_TODAY]])
+      expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({
+        blocked: 'split-expected', cycleSeq: 1, expectedSplit: { effectiveOn: IB_TODAY, numerator: 2, denominator: 1, ratioText: '2 : 1' },
+      })
+      expect(JSON.parse(s.f.ib.logs[0]!.ordersJson)).toEqual([])
       expect(s.f.ib.holds).toEqual(HOLD(s.runId))
       expect(s.sent).toEqual([TOLD])
       expect(s.f.notifications).toHaveLength(1)

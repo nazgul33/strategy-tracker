@@ -1,11 +1,11 @@
 import { describe, test, expect } from 'bun:test'
 import { buildIbOrdersKeyboard, createBot } from '../src/bot'
 
-function harness(isBlocked = false, allowedChatIds = ['111']) {
+function harness(isBlocked = false) {
   const log: string[] = []
   const bot = createBot({
     token: '1:x',
-    allowedChatIds,
+    allowedChatIds: ['111'],
     onPhoto: () => void log.push('onPhoto'),
     onConfirm: (chatId, cbData, approved) => void log.push(`onConfirm ${chatId} ${cbData} ${approved}`),
     onChoice: (chatId, cbData) => void log.push(`onChoice ${chatId} ${cbData}`),
@@ -22,7 +22,7 @@ function harness(isBlocked = false, allowedChatIds = ['111']) {
     log.push(method)
     return { ok: true, result: true } as never
   })
-  const press = (data: string, chat = 111) =>
+  const press = (data: string) =>
     bot.handleUpdate({
       update_id: 1,
       callback_query: {
@@ -30,7 +30,7 @@ function harness(isBlocked = false, allowedChatIds = ['111']) {
         from: { id: 5, is_bot: false, first_name: 'u' },
         chat_instance: 'ci',
         data,
-        message: { message_id: 3, date: 0, chat: { id: chat, type: 'private', first_name: 'u' } },
+        message: { message_id: 3, date: 0, chat: { id: 111, type: 'private', first_name: 'u' } },
       },
     } as never)
   return { log, press }

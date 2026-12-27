@@ -57,8 +57,6 @@ describe('IbRunPage: a split the calendar lists', () => {
     detailGets = 0;
     calls = installFetchStub([
       { method: 'POST', url: '/api/split-calendar/7/decision', json: { ok: true } },
-      { method: 'POST', url: '/api/ib/runs/5/splits', status: 201, json: { id: 1, applied: true } },
-      { method: 'POST', url: '/api/ib/runs/5/corrections', status: 201, json: { id: 9 } },
       { url: '/corrections', json: [] },
       { url: '/notifications', json: [] },
       { url: '/cycles', json: [] },

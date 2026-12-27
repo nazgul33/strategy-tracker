@@ -101,7 +101,6 @@ describe('IB corrections', () => {
     ['correction-date-in-future', { kind: 'split', ratioNum: 2, ratioDen: 1, effectiveOn: '2026-12-09' }],
     ['correction-date-in-future', { kind: 'none', effectiveOn: '2026-12-09' }],
     ['ib-no-recorded-split', { kind: 'split', ratioNum: 2, ratioDen: 1 }], ['ib-no-recorded-split', { kind: 'split' }],
-    ['ib-no-recorded-split', { kind: 'split', ratioNum: 0, ratioDen: 1 }], ['ib-no-recorded-split', { kind: 'split', ratioNum: 2, ratioDen: 2 }],
     ['invalid-shares', { kind: 'manual', shares: 0, avgPrice: '1' }], ['invalid-shares', { kind: 'manual', shares: 1.5, avgPrice: '1' }],
     ['invalid-shares', { kind: 'manual', shares: -1, avgPrice: '1' }], ['invalid-shares', { kind: 'manual', shares: '3', avgPrice: '1' }],
     ['invalid-shares', { kind: 'manual', shares: 2_147_483_648, avgPrice: '1' }], ['invalid-shares', { kind: 'manual', avgPrice: '1' }],

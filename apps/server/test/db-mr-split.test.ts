@@ -1,20 +1,13 @@
 import { test, expect } from 'bun:test'
 import { describeIf } from './db-gate'
 import { applyMigrations } from '../src/db/client'
-import {
-  RENAMES, allMigrations, withScratch, rows, dumpSchema, 
-  type ScratchDb,
-} from './mr-split-fixture'
+import { RENAMES, allMigrations, withScratch, rows, dumpSchema, type ScratchDb } from './mr-split-fixture'
 
 const TIMEOUT = 120_000
 
-// Each scenario is one real boot dying inside one migration file: `k` statements of file `fileIndex`
-// ran (MariaDB DDL commits as it goes) but the file was never recorded.
-
 const recordedCount = async (db: ScratchDb) => Number((await rows(db, 'SELECT COUNT(*) AS n FROM __drizzle_migrations'))[0]!.n)
 
-
-describeIf('mr split migrations (db)', () => {
+describeIf('migrations on a fresh database (db)', () => {
   test('a fresh database ends at the split schema and a second boot changes nothing', async () => {
     await withScratch('fresh', async (db) => {
       await applyMigrations(db)

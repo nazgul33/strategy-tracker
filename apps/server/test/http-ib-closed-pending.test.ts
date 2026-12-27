@@ -23,6 +23,7 @@ describe('a closed run: waiting screenshot rows', () => {
     expect(res.body.days.find((d: { day: string }) => d.day === LATER)).toMatchObject({
       status: 'stale', refused: [{ key: `L${pid}`, error: 'pending-view-changed' }],
     })
+    expect(res.body).toMatchObject({ resent: false, delivered: false })
     expect(s.stored()).toEqual(before)
     expect((await s.f.repos.ibPendingRepo.get(s.runId, pid))!.status).toBe('pending')
     expect((await s.req('POST', `${at}/reject`, {})).status).toBe(204)

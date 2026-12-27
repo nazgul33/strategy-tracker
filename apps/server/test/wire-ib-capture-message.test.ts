@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type Lang } from '@st/telegram/i18n'
+import type { Lang } from '@st/telegram/i18n'
 import type { IbCaptureOutcome } from '../src/domain/ib/capture'
 import type { IbPendingLabel } from '../src/domain/ib/pending-labels'
 import { ibCaptureMessage } from '../src/wire/ib-capture-message'
@@ -61,7 +61,6 @@ describe('ibCaptureMessage in English', () => {
 })
 
 describe('ibCaptureMessage in Korean', () => {
-
   test('the waiting message has the exact Korean text', () => {
     expect(msg(waiting(3), 'ko')).toBe("IB 런 #100001 TQQQ: 체결 3건이 확인을 기다립니다. 웹 앱의 런 페이지 '확인 대기' 탭에서 확인하세요.")
   })

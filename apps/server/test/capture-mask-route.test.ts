@@ -7,13 +7,13 @@ import { BAND_ROWS, blackRows, grey, visionWith, type Img } from './mask-fixture
 const FILL = { side: 'buy', ticker: 'NVDA', shares: 10, price: '180.50', date: '2026-11-10' }
 
 // The routing core over a vision endpoint that reads one fill and this account answer; the stored images are recorded.
-function setup(shown: boolean | null | undefined, over: { maskScreenshots?: boolean } = {}) {
+function setup(shown: boolean | null | undefined) {
   const fakes = makeCaptureFakes({ runs: [activeRun(1, 'NVDA')] })
   const stored: { captureId: number; mime: string; bytes: Buffer }[] = []
   fakes.repos.captureImageRepo.insertIgnore = async (row) => { stored.push({ captureId: row.captureId, mime: row.mime, bytes: Buffer.from(row.bytes) }); return true }
   const vision = visionWith([FILL], shown)
   const route = makeCaptureRouting({
-    repos: fakes.repos, getVision: staticVision(), today: () => '2026-11-10', fetchImpl: vision.fetchImpl, maskScreenshots: true, ...over,
+    repos: fakes.repos, getVision: staticVision(), today: () => '2026-11-10', fetchImpl: vision.fetchImpl, maskScreenshots: true,
   })
   const events: CaptureEvent[] = []
   const upload = (image: Img, extra: { arrivedMasked?: boolean; imageHash?: string } = {}) =>

@@ -2,8 +2,6 @@ import { describe, test, expect, spyOn } from 'bun:test'
 import { runBootSweeps } from '../src/wire/boot-sweeps'
 import { makeFakes } from './http-fakes'
 
-// the zone the process started in — the DST test below must leave it exactly there, whatever it was
-
 const DAY_MS = 86_400_000
 const draftConfig = {
   ticker: 'A', fromDate: '2026-11-02', toDate: '2026-11-06', poolCents: 1_000_000, costPpm: 30,
@@ -22,18 +20,19 @@ async function sweepDraftsAged(at: Date, agesMs: number[]) {
   const log = spyOn(console, 'log').mockImplementation(() => {})
   try {
     await runBootSweeps({ simRepo: f.repos.simRepo, captureImageRepo: { sweepOrphans: async () => [] }, captureChoiceRepo: { deleteOlderThan: async () => [], requeueUnfinished: async () => [] }, ibDayLogRepo: { sweepPendingDelivery: async () => 0 } }, at)
+    return { ids, survivors: f.simRuns.map((r) => r.id), lines: log.mock.calls.map((c) => String(c[0])) }
   } finally {
     log.mockRestore()
   }
-  return { ids, survivors: f.simRuns.map((r) => r.id) }
 }
 
 describe('runBootSweeps', () => {
   test('the draft window keeps 6 d and 7 d − 1 s, and sweeps 7 d + 1 s and 8 d', async () => {
-    const { ids, survivors } = await sweepDraftsAged(new Date('2026-11-18T17:00:00Z'), [
+    const { ids, survivors, lines } = await sweepDraftsAged(new Date('2026-11-18T17:00:00Z'), [
       6 * DAY_MS, 7 * DAY_MS - 1000, 7 * DAY_MS + 1000, 8 * DAY_MS,
     ])
     expect(survivors).toEqual([ids[0]!, ids[1]!])
+    expect(lines).toContain('[main] swept 2 stale sim draft(s) older than 7 days')
   })
 
   test('the window is 168 elapsed hours even across the fall-back change', async () => {

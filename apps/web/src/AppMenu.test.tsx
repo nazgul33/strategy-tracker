@@ -177,6 +177,13 @@ describe('App menu', () => {
     }
   });
 
+  it('#/vr/pending opens the VR pending page with VR and Pending highlighted', async () => {
+    await open('#/vr/pending');
+    expect(document.querySelector('h1')?.textContent).toBe('Pending');
+    expect(current(TOP)).toEqual(['VR']);
+    expect(current(SUB)).toEqual(['Pending']);
+  });
+
   it('#/ib/sim opens the simulation page, not the "not available yet" page', async () => {
     await open('#/ib/sim');
     expect(document.querySelector('[data-testid="notAvailable"]')).toBeNull();

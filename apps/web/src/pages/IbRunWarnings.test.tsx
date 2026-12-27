@@ -1,4 +1,4 @@
-// IbRunPage: what it hands on from the run detail to the notes around an assumed day (the Fills tab's dialog, the orders and the summary).
+// IbRunPage: what it hands on from the run detail to the Fills tab's add dialog around an assumed day.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';

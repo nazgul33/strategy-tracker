@@ -121,6 +121,12 @@ describe('IbRunPage Pending tab and the page around it', () => {
       expect(spy).toHaveBeenCalledWith({ block: 'start' });
       expect(byId('ibTab-pending')!.className).toContain('scroll-mt-28');
       expect(document.activeElement).toBe(byId('ibTab-pending'));
+
+      // The tab is open now: the button still brings it to the top and focuses it.
+      (document.activeElement as HTMLElement).blur();
+      await h.click('Open Pending', byId('ibAssumedBanner')!);
+      expect(scrolled).toHaveLength(2);
+      expect(document.activeElement).toBe(byId('ibTab-pending'));
     } finally {
       spy.mockRestore();
     }

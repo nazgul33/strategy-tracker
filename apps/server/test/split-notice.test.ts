@@ -204,6 +204,15 @@ describe('makeSplitNotice', () => {
       expect(s.rows).toEqual([{ runId: null, chatId: 'c1', text: `${HEAD}\n${RUNS_UNKNOWN}` }])
     })
   }
+
+  test('the runs-unknown line in Korean', async () => {
+    const s = setup({ lang: 'ko', failList: 'ib' })
+    await logged(() => s.notice(SPLIT, ctxOf(false)))
+    expect(s.sent).toEqual([['c1', [
+      'TQQQ: 가격 제공처가 2026-12-08에 2대 1 분할을 보고했습니다. 저장된 가격을 새로 받았습니다.',
+      '이 종목의 런 목록을 읽지 못했습니다. 이 종목의 무한매수 런은 런 페이지에서 답하기 전까지 분할을 가정합니다.',
+    ].join('\n')]])
+  })
 })
 
 // main() has no seam to inject a fake recorder, so the wiring is pinned on the source: the notice first, then the IB orders step, in order.

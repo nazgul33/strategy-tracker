@@ -1,6 +1,5 @@
 import { describe, test, expect, beforeAll, spyOn } from 'bun:test'
 import { describeIf } from './db-gate'
-import { type SQL } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
@@ -15,13 +14,7 @@ describeIf('db integration', () => {
     repos = getRepos(db)
   })
 
-  // The driver returns [rows, fields] for a SELECT; drizzle types raw execute as the write header.
-  async function selectRows<T>(q: SQL): Promise<T[]> {
-    const [rows] = (await db.execute(q)) as unknown as [T[], unknown]
-    return rows
-  }
-
-  describe('migration 0007: cut-loss, sim drafts, OHLC cache', () => {
+  describe('cut-loss, sim drafts, OHLC cache', () => {
     const simInput = (over: Record<string, unknown> = {}) => ({
       ticker: 'SD' + Date.now(), fromDate: '2026-03-02', toDate: '2026-03-06', poolCents: 1_000_000, costPpm: 30,
       buyGapPpm: 0, sellGapPpm: 0, cutLossPpm: 0, paramsJson: '{}', ...over,

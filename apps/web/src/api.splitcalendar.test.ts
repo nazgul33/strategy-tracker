@@ -26,7 +26,8 @@ describe('splitCalendarApi', () => {
     expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');
   });
 
-  test('a board without refusal is still a board; with one it is passed through', async () => {
+  test('a board without refusal or never read is still a board; with a refusal it is passed through', async () => {
+    expect(await recorder(200, { ...BOARD, readAt: null }).api.board()).toEqual({ ...BOARD, readAt: null });
     expect(await recorder(200, { ...BOARD, refusal: null }).api.board()).toEqual({ ...BOARD, refusal: null });
     const refusal = {
       token: 'a1b2c3d4e5f6', since: '2026-12-09T13:00:00.000Z', listed: 12, missing: 9,

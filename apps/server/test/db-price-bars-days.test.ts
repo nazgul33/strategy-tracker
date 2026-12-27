@@ -32,7 +32,7 @@ describeIf('price bar repository: the candles of given days', () => {
     await repos.priceBarRepo.store(ticker, '30m', [...day1, ...day2], '2026-12-15', '')
     await repos.priceBarRepo.store(ticker, '1h', [candle('2026-12-14', 1, { high: 999_000n, close: 998_000n })], '2026-12-15', '')
     await repos.priceBarRepo.store(other, '30m', [candle('2026-12-14', 3, { high: 777_000n, close: 776_000n })], '2026-12-15', '')
-    return { ticker, other }
+    return { ticker }
   }
 
   test("one day: only that day's 30-minute candles, ascending start, with session, high and close as stored", async () => {

@@ -49,7 +49,7 @@ describe('the owner answers a refused split calendar', () => {
     expect((await t.quiet(() => t.run())).out).toMatchObject({ rows: 3 })
     expect(t.stored()).toBe('')
     expect(t.cal.rows.filter((r) => r.missed === 1)).toHaveLength(8)
-    expect(t.sends.filter((s) => s.text === text('calendar-refusal-applied', 'en'))).toHaveLength(1)
+    expect(t.sends.filter((s) => s.text === 'Split calendar: the new list you accepted is applied.')).toHaveLength(1)
   })
 
   test('a made-up token is stale (newer); no state is stale (none)', async () => {

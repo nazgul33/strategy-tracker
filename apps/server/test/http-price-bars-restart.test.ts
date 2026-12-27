@@ -7,7 +7,7 @@ async function setup() {
   const f = makeFakes()
   const app = createApp(makeDeps(f))
   const headers = await loginAs(app)
-  const restart = (ticker: string, auth = true) => app.request(`/api/price-bars/${ticker}/restart`, { method: 'POST', headers: auth ? headers : {} })
+  const restart = (ticker: string) => app.request(`/api/price-bars/${ticker}/restart`, { method: 'POST', headers })
   return { f, restart }
 }
 

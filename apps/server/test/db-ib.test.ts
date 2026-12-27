@@ -161,7 +161,7 @@ describeIf('db integration: infinite buying repositories', () => {
     expect((await repos.ibFillRepo.listForRun(a)).map((f) => f.id)).toEqual([early1, early2, late])
     expect(await repos.ibFillRepo.get(b, late)).toBeNull()
     expect((await repos.ibFillRepo.get(a, late))!).toMatchObject({ price: 500_000n, orderKind: 'loc' })
-    expect((await repos.ibFillRepo.get(a, early2))!.orderKind).toBeNull()
+    expect((await repos.ibFillRepo.get(a, early2))!).toMatchObject({ orderKind: null, orderPrice: null })
 
     const before = await repos.ibFillRepo.listForRun(a)
     await repos.ibFillRepo.update(b, early1, { side: 'sell', shares: 99, price: 1n, fee: 9, filledOn: '2026-12-01', orderKind: null })

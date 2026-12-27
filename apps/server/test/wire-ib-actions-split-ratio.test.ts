@@ -25,7 +25,6 @@ async function setup(ratio: [number, number]) {
   return { f, runId, sent, actions }
 }
 
-
 describe('the orders message of a run whose answer has another ratio than the recorded split', () => {
   test('the plan\'s mismatch is in the message after the assumed-split lines, and the log result carries the plan\'s day', async () => {
     const s = await setup([2, 1])

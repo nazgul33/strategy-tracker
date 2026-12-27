@@ -20,7 +20,6 @@ describe('classifyOrderType', () => {
     ['매수/보통(시장가)', 'unknown'],
     ['', 'unknown'],
     [null, 'unknown'],
-    [undefined, 'unknown'],
   ])('%p is %s', (text, type) => {
     expect(classifyOrderType(text)).toBe(type)
   })

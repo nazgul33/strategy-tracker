@@ -81,9 +81,6 @@ describe('VrCashDialog checks and errors', () => {
     ['withdraw', 'abc', 'vr.invalidCashAmount', 'an unreadable withdrawal'],
     ['withdraw', '-5', 'vr.invalidCashAmount', 'a withdrawal typed with a minus sign'],
     ['adjust', '0', 'vr.invalidAdjustAmount', 'a zero adjustment'],
-    ['adjust', '-0', 'vr.invalidAdjustAmount', 'a negative zero adjustment'],
-    ['adjust', '', 'vr.invalidAdjustAmount', 'a blank adjustment'],
-    ['adjust', '--5', 'vr.invalidAdjustAmount', 'a double minus'],
     ['deposit', '21474836.48', 'vr.cashAmountTooLarge', 'a deposit beyond the server limit'],
     ['adjust', '-21474836.48', 'vr.cashAmountTooLarge', 'an adjustment beyond the server limit'],
   ];

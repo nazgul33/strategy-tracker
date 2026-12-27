@@ -42,6 +42,7 @@ describe('the dashboard on a split hold', () => {
     expect(d.groups[0].incomplete).toBe(true)
     expect(d.groups[1].incomplete).toBe(true)
     expect(d.groups[0].totalCents).toBe(1_000)
+    expect(d.closeDate).toBeNull()
   })
 
   test('an answered hold values as before, the row carries no hold', async () => {

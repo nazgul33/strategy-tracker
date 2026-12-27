@@ -110,8 +110,8 @@ describe('GET /api/ib/runs/:id/cycles/:seq/days/:date', () => {
     await seedIbFill(s, id, 'buy', 5, 110_000n, '2026-12-02')
     const res = await s.req('GET', `/api/ib/runs/${id}/cycles/1/days/2026-12-02`)
     expect(res.status).toBe(200)
-    expect(res.body).toMatchObject({ date: '2026-12-02', rows: [], headId: null })
-    expect(res.body.fills).toHaveLength(1)
+    expect(res.body).toMatchObject({ date: '2026-12-02', rows: [], headId: null, assumed: null, open: false, notCountedYet: false })
+    expect(res.body.fills).toMatchObject([{ side: 'buy', shares: 5, filledOn: '2026-12-02' }])
   })
 
   test('a date that is not a real day and a malformed seq answer 404 with no repository read', async () => {

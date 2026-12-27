@@ -4,7 +4,7 @@ import { makeCaptureRouting, type CaptureEvent, type CaptureStrategy, type Visio
 import type { VisionNow } from '../src/wire/live-settings'
 import { activeRun, keyEchoFetch, keyParts, LEAK_KEY, makeCaptureFakes, multiVisionFetch, PNG_B64, staticVision, visionFetch, type FakeOpts } from './wire-capture-fakes'
 
-function routing(opts: FakeOpts & { fetchImpl?: typeof fetch; key?: { key: string; source: VisionNow['apiKeySource'] }; timeoutMs?: number; getVision?: () => Promise<VisionNow> } = {}) {
+function routing(opts: FakeOpts & { fetchImpl?: typeof fetch; key?: { key: string; source: VisionNow['apiKeySource'] }; timeoutMs?: number } = {}) {
   const fakes = makeCaptureFakes(opts)
   const inner = opts.fetchImpl ?? visionFetch
   let visionCalls = 0
@@ -14,7 +14,7 @@ function routing(opts: FakeOpts & { fetchImpl?: typeof fetch; key?: { key: strin
   }) as unknown as typeof fetch
   const route = makeCaptureRouting({ maskScreenshots: false,
     repos: fakes.repos,
-    getVision: opts.getVision ?? staticVision({ modelSource: 'settings', apiKey: opts.key?.key ?? 'k', apiKeySource: opts.key?.source ?? 'settings', ...(opts.timeoutMs === undefined ? {} : { timeoutMs: opts.timeoutMs }) }),
+    getVision: staticVision({ modelSource: 'settings', apiKey: opts.key?.key ?? 'k', apiKeySource: opts.key?.source ?? 'settings', ...(opts.timeoutMs === undefined ? {} : { timeoutMs: opts.timeoutMs }) }),
     today: () => '2026-11-10',
     fetchImpl,
   })

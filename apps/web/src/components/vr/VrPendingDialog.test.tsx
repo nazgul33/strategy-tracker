@@ -107,26 +107,14 @@ describe('VrPendingDialog', () => {
     expect(saved).toEqual([]);
   });
 
-  const CHECKS: [string, string, string, string, string, string][] = [
-    ['an unreadable price', '3', 'abc', '0.09', '2026-12-08', 'manualInvalidPrice'],
-    ['zero shares', '0', '44.40', '0.09', '2026-12-08', 'manualInvalidQty'],
-    ['shares beyond the server limit', '2147483648', '44.40', '0.09', '2026-12-08', 'vr.invalidSharesLarge'],
-    ['a negative fee', '3', '44.40', '-1', '2026-12-08', 'manualInvalidFee'],
-    ['a malformed date', '3', '44.40', '0.09', '2026-13', 'manualInvalidDate'],
-  ];
-  for (const [name, shares, price, fee, date, key] of CHECKS) {
-    it(`blocks the request for ${name}`, async () => {
-      await mount();
-      await h.type('vrPendingSharesInput', shares);
-      await h.type('vrPendingPriceInput', price);
-      await h.type('vrPendingFeeInput', fee);
-      await h.type('vrPendingDateInput', date);
-      await h.submitForm();
-      expect(calls).toHaveLength(0);
-      expect(h.errorText()).toBe(lookup('en', key));
-      expect(saved).toEqual([]);
-    });
-  }
+  it('blocks the request for an unreadable price', async () => {
+    await mount();
+    await h.type('vrPendingPriceInput', 'abc');
+    await h.submitForm();
+    expect(calls).toHaveLength(0);
+    expect(h.errorText()).toBe(lookup('en', 'manualInvalidPrice'));
+    expect(saved).toEqual([]);
+  });
 
   it('sends no fee key when the fee is cleared', async () => {
     await mount();

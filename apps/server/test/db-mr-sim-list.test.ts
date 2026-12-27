@@ -92,11 +92,13 @@ describeIf('simRepo.listRuns / sweepDrafts', () => {
     const dropJustOutside = await mk(7 * DAY_S + 60)
     const drop8d = await mk(8 * DAY_S)
     const keepFinalized = await mk(8 * DAY_S, true)
+    await repos.simRepo.insertDays([day(keepFinalized, '2026-03-02')])
     const log = spyOn(console, 'log').mockImplementation(() => {})
     try {
       await runBootSweeps({ simRepo: repos.simRepo, captureImageRepo: { sweepOrphans: async () => [] }, captureChoiceRepo: repos.captureChoiceRepo, ibDayLogRepo: repos.ibDayLogRepo }, new Date())
     } finally { log.mockRestore() }
     for (const id of [keep6d, keepJustInside, keepFinalized]) expect(await repos.simRepo.getRun(id)).not.toBeNull()
     for (const id of [dropJustOutside, drop8d]) expect(await repos.simRepo.getRun(id)).toBeNull()
+    expect(await repos.simRepo.listDays(keepFinalized)).toHaveLength(1)
   })
 })

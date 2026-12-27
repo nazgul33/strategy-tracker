@@ -29,6 +29,8 @@ test('force_sell partial preserves', () => {
   expect(out.buckets[0].shares).toBe(7)
   // age preserved
   expect(out.ages[0]).toBe(21)
+  // selling the rest clears it
+  expect(applySellFill(out, 0, 7, 1000000n, 0, '2026-02-05').ages[0]).toBeUndefined()
 })
 
 test('advanceDay honors custom maxAgeDays', () => {

@@ -19,6 +19,7 @@ describe('pending review wire contract', () => {
     await api.rejectPending(3);
     await api.rejectPending(3, true);
     expect(calls.map((c) => c.url)).toEqual(['/api/mr/pending/3/reject', '/api/mr/pending/3/reject']);
+    expect(calls.map((c) => c.init?.method)).toEqual(['POST', 'POST']);
     expect(body(calls[0]!)).toEqual({});
     expect(body(calls[1]!)).toEqual({ keepImage: true });
   });
@@ -36,6 +37,7 @@ describe('pending review wire contract', () => {
     await expect(api.visionSummary('vr', 'all')).resolves.toEqual({ calls: 4 } as never);
     await api.visionSummary('ib', '7');
     expect(calls.map((c) => c.url)).toEqual(['/api/vision-reviews/summary?strategy=vr&days=all', '/api/vision-reviews/summary?strategy=ib&days=7']);
+    expect(calls[0]!.init?.method).toBeUndefined();
   });
 
   test('deleteVisionReview DELETEs the capture and maps 404 and 409 to ApiError', async () => {

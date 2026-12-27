@@ -1,4 +1,4 @@
-// A closed run is a record: its page says when it closed, offers no split merge and no removal of an owner's split, and words a split after the close.
+// A closed run is a record: its page says when it closed, and offers no split merge and no removal of an owner's split.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -6,7 +6,6 @@ import { byId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
 import { IB_ASSUMED_SPLIT, ibPlan, ibRunDetail } from '../testing/ib';
-import { IB_RUN_CYCLES, IB_RUN_DAYS } from '../testing/ibCycles';
 
 GlobalRegistrator.register();
 
@@ -34,7 +33,6 @@ describe('IbRunPage: a closed run', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
   let detail: unknown;
-  let cycles: unknown;
 
   const mount = async () => {
     await act(async () => root.render(d(IbRunPage, { id: 5 })));
@@ -44,17 +42,9 @@ describe('IbRunPage: a closed run', () => {
 
   beforeEach(() => {
     detail = closedWith({ closedOn: '2026-12-09' });
-    cycles = IB_RUN_CYCLES;
     installFetchStub([
       { url: '/corrections', json: [] },
       { url: '/notifications', json: [] },
-      { url: '/days?', json: { days: IB_RUN_DAYS, total: 29 } },
-      {
-        url: '/api/ib/runs/5/cycles',
-        get json() {
-          return cycles;
-        },
-      },
       { url: '/fills', json: [] },
       {
         url: '/api/ib/runs/5',

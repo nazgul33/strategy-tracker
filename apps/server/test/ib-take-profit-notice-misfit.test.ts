@@ -5,7 +5,7 @@ import { REACHED, WED, setup } from './ib-take-profit-fixture'
 const MISFIT_LINE = (time: string, session: string) =>
   `Tq (TQQQ): the take-profit price $52.10 was reached in the half hour from ${time} New York (${session}), but the run's fills do not hold with that sale, so nothing is assumed sold. If the order filled, book it on the run's page.`
 
-describe('a misfit early day of today is told once, with the misfit line', () => {
+describe('the misfit line of an early day of today', () => {
   test('a pre-market candle names its session', async () => {
     const t = await setup()
     await t.withOrders()

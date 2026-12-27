@@ -4,6 +4,7 @@ import { cancelOpenMrOrders } from '../src/domain/mr/order-ops';
 import type { OrderRecord } from '../src/domain/repo-types';
 import { activeRun, makeCapture } from './wire-capture-fakes';
 
+// What a close cancels no longer shows on Telegram /orders: the read keeps its open-only filter and the closed run's orders are cancelled.
 describe('/orders after a run is closed', () => {
   test('lists the open run alone once the closed run has had its open orders cancelled', async () => {
     const h = makeCapture({ runs: [activeRun(1, 'NVDA'), activeRun(2, 'AAPL')] });

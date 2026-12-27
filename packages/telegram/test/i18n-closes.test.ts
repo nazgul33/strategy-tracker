@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { t } from '../src/i18n'
 
-
 describe('the closes line texts', () => {
   test('the English texts are the spec\'s, filled in', () => {
     expect(t('closes-missing-evening', 'en', { date: '2027-05-05', tickers: 'CLHT, CLPA' })).toBe(

@@ -21,14 +21,17 @@ describe('call() transport failures', () => {
 describe('listNotices', () => {
   test('sends the before cursor only when given', async () => {
     const urls: string[] = [];
-    const http: Http = async (url) => {
+    const methods: (string | undefined)[] = [];
+    const http: Http = async (url, init) => {
       urls.push(url);
+      methods.push(init?.method);
       return Response.json({ entries: [], nextBefore: null });
     };
     const api = createApi(http, { getToken: () => null });
     expect(await api.listNotices()).toEqual({ entries: [], nextBefore: null });
     await api.listNotices(9);
     expect(urls).toEqual(['/api/notifications', '/api/notifications?before=9']);
+    expect(methods).toEqual([undefined, undefined]);
   });
 });
 
@@ -100,16 +103,15 @@ describe('runSim gaps', () => {
   });
 });
 
-// Sim drafts: Apply is a PUT without the ticker, Save/Discard are body-less,
-// and the 409 refusal surfaces as a typed error code.
+// Sim drafts: Apply is a PUT without the ticker, Save/Discard are body-less.
 describe('sim draft endpoints', () => {
   const config = { from: '2026-01-02', to: '2026-06-30', poolCents: 1000, costPpm: 200, buyGapPpm: 0, sellGapPpm: 0, cutLossPpm: 35_000 };
 
-  function recorder(status = 200, body: unknown = { id: 4, dayCount: 9 }) {
+  function recorder(status = 200) {
     const calls: { url: string; init?: RequestInit }[] = [];
     const http: Http = async (url, init) => {
       calls.push({ url, init });
-      return status === 204 ? new Response(null, { status }) : Response.json(body, { status });
+      return status === 204 ? new Response(null, { status }) : Response.json({ id: 4, dayCount: 9 }, { status });
     };
     return { calls, api: createApi(http, { getToken: () => 't' }) };
   }
@@ -180,8 +182,7 @@ describe('bulkSetRunStatus', () => {
   });
 });
 
-// Order cancel: POST the chosen reason to the run-scoped cancel route; the
-// server's error codes ride back as ApiError(status, code) for the modal.
+// Order cancel: POST the chosen reason to the run-scoped cancel route.
 describe('cancelOrder', () => {
   test('posts the reason to /api/mr/runs/:id/orders/:orderId/cancel', async () => {
     const calls: { url: string; init?: RequestInit }[] = [];
@@ -198,10 +199,8 @@ describe('cancelOrder', () => {
   });
 });
 
-// Typed error codes: ApiError.code is an ApiErrorCode union (server codes +
-// `http-${status}` fallback), not a bare string. Runtime behavior is unchanged;
-// the compile-time contract is what these tests pin down.
-describe('ApiErrorCode', () => {
+// ApiError.code is the server's code, or `http-${status}` for an answer without a JSON `{error}` body.
+describe('ApiError code', () => {
   test('server error code rides back unchanged', async () => {
     const http: Http = async () => Response.json({ error: 'not-last' }, { status: 409 });
     const api = createApi(http, { getToken: () => null });

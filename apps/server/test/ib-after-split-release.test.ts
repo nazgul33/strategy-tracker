@@ -61,7 +61,7 @@ describe('a recorded split releases the IB split holds it explains', () => {
     try {
       const s = await held('closes', IB_PREV)
       // raised on 12-07 from the closes of 12-03 and 12-04: the split of 12-04 explains it
-      await s.after({ ticker: 'TQQQ', effectiveOn: FRI })
+      await s.after({ ticker: 'tqqq', effectiveOn: FRI })
       expect(await status(s)).toMatchObject({ status: 'active', holdReason: null })
       expect(s.f.ib.holds[0]).toMatchObject({ toDate: IB_TODAY })
       expect(kinds(s)).toEqual([])

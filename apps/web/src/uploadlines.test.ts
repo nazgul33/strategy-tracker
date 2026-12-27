@@ -96,6 +96,7 @@ describe('wantsPending', () => {
     const mr = { strategy: 'mr' } as const;
     const noRun = { type: 'no-run', ticker: 'X', strategy: 'mr' } as const;
     expect(wantsPending([{ events: [outcome({ pending: [row()] })] }], mr)).toBe(true);
+    expect(wantsPending([{ events: [outcome({ pending: [row()] })] }], { runId: 1 })).toBe(true);
     expect(wantsPending([{ events: [outcome({ conflicts: [booked({ id: 1, status: 'open' })] })] }], mr)).toBe(true);
     expect(wantsPending([{ events: [noRun] }, { events: [outcome({ pending: [row()] })] }], mr)).toBe(true);
 

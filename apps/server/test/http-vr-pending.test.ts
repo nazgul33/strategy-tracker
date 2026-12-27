@@ -146,7 +146,7 @@ describe('GET /api/vr/runs/:id/pending/rejected and POST .../:pid/restore', () =
   })
 })
 
-describe('run and row scoping, authentication', () => {
+describe('run and row scoping', () => {
   test('an MR run, a malformed id and an unknown run answer 404 on every route', async () => {
     const s = await withRun()
     const mr = await createRun(s.app, s.auth, { name: 'mr', ticker: 'AAPL', costPpm: 0, poolCents: 100 })

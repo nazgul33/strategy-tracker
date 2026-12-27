@@ -39,6 +39,9 @@ test('all six labels read right, one by one', () => {
   expect(only('not-expected', 3)).toBe('Of those: 3 not expected.');
   expect(only('no-orders', 3)).toBe('Of those: 3 on a day with no orders.');
   expect(only('not-checked', 3)).toBe('Of those: 3 not checked yet.');
+  expect(captureEventLines(counts(6, 0, 0, IB_LABEL_COUNTS), en)[1]!.text).toBe(
+    'Of those: 1 as expected, 1 differing from the order, 1 for an order already booked, 1 not expected, 1 on a day with no orders, 1 not checked yet.',
+  );
 });
 
 test('waiting with labels, dropped and possible duplicates: the head, the labels, then each count', () => {

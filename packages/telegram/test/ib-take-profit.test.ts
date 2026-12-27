@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { renderIbTakeProfit, type IbTakeProfitView } from '../src/ib-take-profit'
 
-
 // 15:00 UTC on 2026-12-03 is 10:00 in New York.
 const AT = '2026-12-03T15:00:00.000Z'
 const base: IbTakeProfitView = {

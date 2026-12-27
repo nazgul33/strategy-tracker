@@ -1,5 +1,5 @@
-// More cases of the settings dialog's reverse settings: the wording by `deferrable` and the box, the splits message, the price-trigger box,
-// the question's buttons while a save runs.
+// More cases of the settings dialog's reverse settings: the price-trigger box and its wording of the question, and the question's buttons
+// while a save runs.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';

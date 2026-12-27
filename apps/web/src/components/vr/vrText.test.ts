@@ -53,6 +53,11 @@ describe('vrText', () => {
       expect(parseVrSettingsText({ ...base, deposit: '' })).toEqual({ errorKey: 'vr.invalidDeposit' });
     });
 
+    it('rejects a band of 0 or text, and a spend limit above 100', () => {
+      for (const band of ['0', 'abc']) expect(parseVrSettingsText({ ...base, band })).toEqual({ errorKey: 'vr.invalidBand' });
+      expect(parseVrSettingsText({ ...base, spendLimit: '101' })).toEqual({ errorKey: 'vr.invalidSpendLimit' });
+    });
+
     it('accepts the edges: G 1 and 1000, spend limit 0 and 100, a tiny band', () => {
       expect(parseVrSettingsText({ ...base, g: '1', spendLimit: '0', band: '0.0001' })).toEqual({
         settings: { g: 1, formula: 'skill', bandPpm: 1, spendLimitPpm: 0, cycleDepositCents: 0 },

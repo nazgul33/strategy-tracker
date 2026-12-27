@@ -202,6 +202,13 @@ describe('the IB 04:30 job: a reported split that cannot be recorded', () => {
     expect(s.preCalls).toEqual([])
     expect(s.fetched).toEqual(['TQQQ'])
     expect(await closesOf(s)).toEqual([[FRI, 1_000_000n], [IB_PREV, 1_000_000n]])
+    expect(stateOf(s)).toMatchObject({ blocked: 'no-close', lastClose: null, shares: 10, cycleSeq: 1 })
+    expect(JSON.parse(s.f.ib.logs[0]!.ordersJson)).toEqual([])
+
+    expect(await quietly(() => runIbMorning(s.deps, { kind: 'retry' }))).toEqual({ sent: 0, paused: 0, skipped: 0, waiting: 1, failed: 0 })
+    expect(s.f.ib.logs).toHaveLength(1)
+    expect(s.f.ib.holds).toHaveLength(1)
+    expect(s.sent).toHaveLength(1)
   })
 
   test('the pass an hour later records the split and sends the orders on the new basis', async () => {

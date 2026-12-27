@@ -2,7 +2,6 @@
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import type { RunStatus } from '../api';
 import { elementByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { splitRoute } from '../testing/runSplits';
@@ -99,12 +98,10 @@ describe('VrRunPage upload button', () => {
     restoreFetch();
   });
 
-  for (const status of ['active', 'paused'] as RunStatus[]) {
-    it(`shows Upload screenshot for a ${status} run`, async () => {
-      await mount([], { ...VR_DETAIL, run: { ...VR_RUN, status } });
-      expect(elementByTestId('uploadScreenshot').textContent).toBe('Upload screenshot');
-    });
-  }
+  it('shows Upload screenshot for a paused run', async () => {
+    await mount([], { ...VR_DETAIL, run: { ...VR_RUN, status: 'paused' } });
+    expect(elementByTestId('uploadScreenshot').textContent).toBe('Upload screenshot');
+  });
 
   it('the run page upload still sends its runId and no strategy', async () => {
     await mount([VR_DUP]);

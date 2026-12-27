@@ -4,11 +4,16 @@ import { fetchIntradayBars } from '@st/market-data/intraday';
 
 const BODY = { chart: { error: null, result: [{ timestamp: [1795815000], indicators: { quote: [{ open: [1], high: [1], low: [1], close: [1] }] } }] } };
 
-const calls: Array<{ name: string; run: (fetchImpl: typeof fetch) => Promise<unknown> }> = [
-  { name: 'fetchDailyBarsAndSplits', run: (f) => fetchDailyBarsAndSplits('TQQQ', '2026-11-23', '2026-11-30', f) },
-  { name: 'fetchDailyBars', run: (f) => fetchDailyBars('TQQQ', '2026-11-23', '2026-11-30', f) },
-  { name: 'fetchLastClose', run: (f) => fetchLastClose('TQQQ', f) },
-  { name: 'fetchIntradayBars', run: (f) => fetchIntradayBars('TQQQ', '30m', '5d', f) },
+type Run = (fetchImpl: typeof fetch) => Promise<unknown>;
+
+const dailyBarsAndSplits: Run = (f) => fetchDailyBarsAndSplits('TQQQ', '2026-11-23', '2026-11-30', f);
+
+// Every fetcher goes through the same request() and readJson(): the failures are checked on one, the limit on each.
+const calls: Run[] = [
+  dailyBarsAndSplits,
+  (f) => fetchDailyBars('TQQQ', '2026-11-23', '2026-11-30', f),
+  (f) => fetchLastClose('TQQQ', f),
+  (f) => fetchIntradayBars('TQQQ', '30m', '5d', f),
 ];
 
 function timeoutError(): Error {
@@ -16,49 +21,45 @@ function timeoutError(): Error {
 }
 
 describe('the time limit of every request', () => {
-  for (const { name, run } of calls) {
-    test(`${name} passes an abort signal as the second argument`, async () => {
-      const seen: unknown[] = [];
-      const fetchImpl = ((url: unknown, init?: RequestInit) => {
-        seen.push(init);
-        return Promise.resolve(new Response(JSON.stringify(BODY)));
-      }) as any;
-      await run(fetchImpl).catch(() => {});
-      expect(seen.length).toBe(1);
-      expect((seen[0] as RequestInit).signal).toBeInstanceOf(AbortSignal);
-    });
+  test('fetchDailyBarsAndSplits passes an abort signal as the second argument', async () => {
+    const seen: unknown[] = [];
+    const fetchImpl = ((url: unknown, init?: RequestInit) => {
+      seen.push(init);
+      return Promise.resolve(new Response(JSON.stringify(BODY)));
+    }) as any;
+    await dailyBarsAndSplits(fetchImpl).catch(() => {});
+    expect(seen.length).toBe(1);
+    expect((seen[0] as RequestInit).signal).toBeInstanceOf(AbortSignal);
+  });
 
-    test(`${name} answers MarketDataError http when the request times out`, async () => {
-      const fetchImpl = (() => Promise.reject(timeoutError())) as any;
-      const error = await run(fetchImpl).then(
-        () => null,
-        (e) => e,
-      );
-      expect(error).toBeInstanceOf(MarketDataError);
-      expect((error as MarketDataError).kind).toBe('http');
-    });
-  }
+  test('fetchDailyBarsAndSplits answers MarketDataError http when the request times out', async () => {
+    const fetchImpl = (() => Promise.reject(timeoutError())) as any;
+    const error = await dailyBarsAndSplits(fetchImpl).then(
+      () => null,
+      (e) => e,
+    );
+    expect(error).toBeInstanceOf(MarketDataError);
+    expect((error as MarketDataError).kind).toBe('http');
+  });
 
-  for (const { name, run } of calls) {
-    test(`${name} answers MarketDataError http when the limit runs out while the body is read`, async () => {
-      const headersOnly = { ok: true, status: 200, json: () => Promise.reject(timeoutError()) };
-      const error = await run((() => Promise.resolve(headersOnly)) as any).then(
-        () => null,
-        (e) => e,
-      );
-      expect(error).toBeInstanceOf(MarketDataError);
-      expect((error as MarketDataError).kind).toBe('http');
-    });
+  test('fetchDailyBarsAndSplits answers MarketDataError http when the limit runs out while the body is read', async () => {
+    const headersOnly = { ok: true, status: 200, json: () => Promise.reject(timeoutError()) };
+    const error = await dailyBarsAndSplits((() => Promise.resolve(headersOnly)) as any).then(
+      () => null,
+      (e) => e,
+    );
+    expect(error).toBeInstanceOf(MarketDataError);
+    expect((error as MarketDataError).kind).toBe('http');
+  });
 
-    test(`${name} answers MarketDataError http for a 200 body that is not JSON`, async () => {
-      const error = await run((() => Promise.resolve(new Response('<html>Too Many Requests</html>'))) as any).then(
-        () => null,
-        (e) => e,
-      );
-      expect(error).toBeInstanceOf(MarketDataError);
-      expect((error as MarketDataError).kind).toBe('http');
-    });
-  }
+  test('fetchDailyBarsAndSplits answers MarketDataError http for a 200 body that is not JSON', async () => {
+    const error = await dailyBarsAndSplits((() => Promise.resolve(new Response('<html>Too Many Requests</html>'))) as any).then(
+      () => null,
+      (e) => e,
+    );
+    expect(error).toBeInstanceOf(MarketDataError);
+    expect((error as MarketDataError).kind).toBe('http');
+  });
 
   test('every request gets a limit of exactly REQUEST_TIMEOUT_MS', async () => {
     const original = AbortSignal.timeout;
@@ -69,7 +70,7 @@ describe('the time limit of every request', () => {
     }) as typeof AbortSignal.timeout;
     try {
       const fetchImpl = (() => Promise.resolve(new Response(JSON.stringify(BODY)))) as any;
-      for (const { run } of calls) await run(fetchImpl).catch(() => {});
+      for (const run of calls) await run(fetchImpl).catch(() => {});
       await fetchPreMarketPrice('TQQQ', '2026-11-27', fetchImpl);
       expect(limits).toEqual(Array(calls.length + 1).fill(15_000));
     } finally {

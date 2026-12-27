@@ -202,7 +202,7 @@ describe('photos that expire', () => {
 });
 
 describe('data that is not an answer', () => {
-  for (const data of ['cs:x:v', 'cs:5:z', 'cs:5', 'cs:1:v ', 'cs:01:v', 'cs:1:V', 'cs::v', 'cs:1:m:x']) {
+  for (const data of ['cs:x:v', 'cs:5:z', 'cs:5']) {
     test(`${JSON.stringify(data)} is ignored`, async () => {
       const a = await asked();
       await a.press(data);

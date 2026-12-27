@@ -75,8 +75,8 @@ describe('IbCorrectionsPanel while the split calendar lists a split', () => {
     expect([inputByTestId('ibSplitDate').value, inputByTestId('ibSplitNum').value, inputByTestId('ibSplitDen').value]).toEqual(['2026-12-07', '', '']);
   });
 
-  it.each([[undefined], [null]])('with no expected split (%p) it opens empty and dated today, as before', async (expectedSplit) => {
-    await mount(expectedSplit);
+  it('with a null expected split it opens empty and dated today, as before', async () => {
+    await mount(null);
     await openSplit();
     expect([inputByTestId('ibSplitDate').value, inputByTestId('ibSplitNum').value, inputByTestId('ibSplitDen').value]).toEqual(['2026-12-09', '', '']);
   });

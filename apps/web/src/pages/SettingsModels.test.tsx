@@ -170,7 +170,6 @@ describe('SettingsPage: Find models', () => {
     ['no-list', { ok: false, reason: 'no-list', detail: 'http 404' }, 'No model list was found at this address. Check the base URL, or type the model name.\nOriginal error: http 404'],
     ['timeout', { ok: false, reason: 'timeout', detail: 'vision timed out' }, 'The vision service did not answer within the time limit.'],
     ['not-configured', { ok: false, reason: 'not-configured' }, 'Enter a base URL first.'],
-    ['an empty list', { ok: true, models: [] }, 'The server lists no models. Type the model name.'],
   ];
   for (const [name, answer, text] of failures) {
     it(`${name}: says what happened and leaves the field`, async () => {
@@ -190,6 +189,8 @@ describe('SettingsPage: Find models', () => {
     models.json = { ok: true, models: [] };
     await find();
     expect(region?.textContent).toBe('The server lists no models. Type the model name.');
+    expect(list()).toBeNull();
+    expect(inputByTestId('visionModel').value).toBe('stored-model');
   });
 
   it('a failed request to the app is worded and shows no list', async () => {

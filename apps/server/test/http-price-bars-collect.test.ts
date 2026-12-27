@@ -10,8 +10,8 @@ async function setup(over: { morningIdle?: () => Promise<void>; withCollect?: bo
   const deps = { ...makeDeps(f), ...(over.withCollect === false ? {} : { collectBars: collect.collectBars }), morningIdle: over.morningIdle ?? (async () => {}) }
   const app = createApp(deps)
   const headers = await loginAs(app)
-  const post = (ticker: string, body: unknown = { size: '30m' }, auth = true) =>
-    app.request(`/api/price-bars/${ticker}/collect`, { method: 'POST', body: body === null ? undefined : JSON.stringify(body), headers: auth ? { ...json, ...headers } : json })
+  const post = (ticker: string, body: unknown = { size: '30m' }) =>
+    app.request(`/api/price-bars/${ticker}/collect`, { method: 'POST', body: body === null ? undefined : JSON.stringify(body), headers: { ...json, ...headers } })
   const row = async (ticker: string) => (await f.bars.priceBarRepo.status()).find((r) => r.ticker === ticker)
   const ready = async (ticker: string) => (await app.request(`/api/price-bars/${ticker}/ready`, { headers })).json()
   return { f, collect, post, row, ready }

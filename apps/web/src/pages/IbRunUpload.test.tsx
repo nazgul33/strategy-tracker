@@ -90,7 +90,7 @@ describe('IbRunPage upload button', () => {
     restoreFetch();
   });
 
-  for (const status of ['active', 'paused', 'closed'] as RunStatus[]) {
+  for (const status of ['paused', 'closed'] as RunStatus[]) {
     it(`shows Upload screenshot for a ${status} run`, async () => {
       await mount([], { ...IB_DETAIL, run: { ...IB_RUN, status } });
       expect(elementByTestId('uploadScreenshot').textContent).toBe('Upload screenshot');

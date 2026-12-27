@@ -35,6 +35,7 @@ describe('collectBars, a split that the calendar lists', () => {
     t.intraday.bars = [...twenty(FOUR_FIFTHS), ...day('2026-12-16', 2, FOUR_FIFTHS)]
     expect(await t.collect()).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
+    expect(await holdOf(t)).toMatchObject({ compared: 20, differed: 20, factorPpm: 800_000 })
     expect(t.warnings).toHaveLength(1)
     expect(t.warnings[0]).toContain('terms changed, ticker held:')
     expect(t.closes()).toEqual(Array(20).fill(WHOLE))

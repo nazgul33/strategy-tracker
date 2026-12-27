@@ -4,7 +4,7 @@ import type { IntradayBar } from '@st/market-data/intraday'
 import { candle } from './price-bar-fixture'
 import { TICKER, setup } from './price-bars-collect-fixture'
 
-// The two reproductions of the branch review: a revised candle never holds a ticker, and a hold that nothing overlaps is not ended by the provider's report.
+// A reproduction of the branch review: a revised candle never holds a ticker.
 const WHOLE = 200_000n
 const REVISED = 120_000n // one corrected candle, 60% of its close
 const at = (date: string, i: number, close: bigint): IntradayBar => candle(date, i, { open: close, high: close, low: close, close })

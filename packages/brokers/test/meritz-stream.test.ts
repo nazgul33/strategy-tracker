@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { BrokerError } from '../src/errors'
 import { subscribeFrame } from '../src/meritz/notices'
-import { openNoticeStream, SESSION_LIMIT_BACKOFF_MS } from '../src/meritz/stream'
+import { openNoticeStream } from '../src/meritz/stream'
 import type { NoticeHandlers, OrderNotice } from '../src/types'
 import { fakeSockets, until } from './fake-socket'
 
@@ -99,7 +99,7 @@ test('WSC00110 is reported once and waits ten minutes', async () => {
   t.sockets[1]!.open()
   t.sockets[1]!.message({ rsp_cd: 'WSC00110', rsp_msg: 'session limit' })
   await until(() => t.sleeps.length === 2)
-  expect(t.sleeps).toEqual([SESSION_LIMIT_BACKOFF_MS, SESSION_LIMIT_BACKOFF_MS])
+  expect(t.sleeps).toEqual([600_000, 600_000])
   expect(t.troubles).toEqual([{ code: 'WSC00110', detail: 'session limit' }])
   await until(() => t.sockets.length === 3)
   t.sockets[2]!.open(); t.sockets[2]!.ack()

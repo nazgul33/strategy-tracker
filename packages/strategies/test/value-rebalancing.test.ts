@@ -1,7 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import {
-  DEFAULT_VR_SETTINGS, 
-  avgCost, buyBudgetCents, buyInstructionShares, buyLot, cycleDue, evalCents, fillCostCents,
+  DEFAULT_VR_SETTINGS, avgCost, buyBudgetCents, buyInstructionShares, buyLot, cycleDue, evalCents, fillCostCents,
   nextScheduledStart, nextV, sellLot, sharesInCycle, spentInCycleCents, vrBand, vrBooks,
 } from '@st/strategies/value-rebalancing'
 import type { VrCashMove, VrFill } from '@st/strategies/value-rebalancing'

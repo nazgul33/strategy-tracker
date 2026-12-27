@@ -71,6 +71,9 @@ describe('the line that tells that a take-profit price was reached', () => {
     expect(t.sent).toEqual([
       'Tq (TQQQ): the take-profit price $52.10 was reached in the half hour from 10:00 New York (regular session), but the run\'s fills do not hold with that sale, so nothing is assumed sold. If the order filled, book it on the run\'s page.',
     ])
+    t.at('10:48')
+    expect(await t.step()).toBe(0)
+    expect(t.sent).toHaveLength(1)
 
     const b = await setup()
     await b.withOrders()

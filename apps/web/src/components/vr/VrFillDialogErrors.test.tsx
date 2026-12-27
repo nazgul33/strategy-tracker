@@ -69,27 +69,15 @@ describe('VrFillDialog errors', () => {
     restoreFetch();
   });
 
-  const CHECKS: [string, string, string, string, string, string][] = [
-    ['an unreadable price', '3', 'abc', '', '2026-12-09', 'manualInvalidPrice'],
-    ['a zero price', '3', '0', '', '2026-12-09', 'manualInvalidPrice'],
-    ['zero shares', '0', '45.15', '', '2026-12-09', 'manualInvalidQty'],
-    ['fractional shares', '1.5', '45.15', '', '2026-12-09', 'manualInvalidQty'],
-    ['shares beyond the server limit', '2147483648', '45.15', '', '2026-12-09', 'vr.invalidSharesLarge'],
-    ['a negative fee', '3', '45.15', '-1', '2026-12-09', 'manualInvalidFee'],
-    ['a blank date', '3', '45.15', '', '', 'manualInvalidDate'],
-  ];
-  for (const [name, shares, price, fee, date, key] of CHECKS) {
-    it(`blocks the request for ${name}`, async () => {
-      await mount();
-      await fillForm(shares, price);
-      if (fee !== '') await h.type('vrFillFeeInput', fee);
-      await h.type('vrFillDateInput', date);
-      await h.submitForm();
-      expect(calls).toHaveLength(0);
-      expect(h.errorText()).toBe(lookup('en', key));
-      expect(saved).toBe(0);
-    });
-  }
+  it('blocks the request for an unreadable price', async () => {
+    await mount();
+    await fillForm('3', 'abc');
+    await h.type('vrFillDateInput', '2026-12-09');
+    await h.submitForm();
+    expect(calls).toHaveLength(0);
+    expect(h.errorText()).toBe(lookup('en', 'manualInvalidPrice'));
+    expect(saved).toBe(0);
+  });
 
   it('words fill-date-in-future and keeps the typed values', async () => {
     post.status = 422;

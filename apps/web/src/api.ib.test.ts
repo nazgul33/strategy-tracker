@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { type IbApi } from './api.ib';
+import type { IbApi } from './api.ib';
 import type { IbCorrectionInput, IbSettingsDto } from './api.ib.types';
 import { recorder } from './testing/ibApiRecorder';
 

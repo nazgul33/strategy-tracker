@@ -20,6 +20,7 @@ describe('brokerApi', () => {
     const { calls, api } = recorder();
     expect(await api.list()).toEqual(accountsList());
     expect(calls[0]!.url).toBe('/api/broker/accounts');
+    expect(calls[0]!.init?.method).toBeUndefined();
     expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');
     const err = await recorder(200, []).api.list().catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ApiError);

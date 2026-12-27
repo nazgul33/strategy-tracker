@@ -4,8 +4,8 @@ import { makeCaptureRouting, type CaptureEvent } from '../src/wire/capture-route
 import { PNG_B64, activeRun, makeCapture, makeCaptureFakes, visionFetch, staticVision } from './wire-capture-fakes';
 
 // A screenshot pinned to a closed mean-reversion run is refused before the vision call: nothing is read, stored or waiting.
-function routing(status: 'active' | 'paused' | 'closed') {
-  const run = { ...activeRun(1, 'NVDA'), status };
+function routing() {
+  const run = { ...activeRun(1, 'NVDA'), status: 'closed' as const };
   const fakes = makeCaptureFakes({ runs: [run] });
   let visionCalls = 0;
   const fetchImpl = (async (...args: Parameters<typeof fetch>) => {
@@ -25,19 +25,13 @@ function routing(status: 'active' | 'paused' | 'closed') {
 
 describe('a screenshot pinned to a closed MR run', () => {
   test('one run-closed event, no vision call, nothing stored', async () => {
-    const r = routing('closed');
+    const r = routing();
     await r.run1();
     expect(r.events).toEqual([{ type: 'run-closed', runId: 1, ticker: 'NVDA' }]);
     expect(r.visionCalls()).toBe(0);
     expect(r.captures.length).toBe(0);
     expect(r.pending.length).toBe(0);
   });
-
-  for (const {} of ['active', 'paused'] as const) {
-  }
-
-  for (const {} of ['active', 'paused'] as const) {
-  }
 
   test('Telegram: a pinned photo of a closed run is answered in en and ko, nothing stored', async () => {
     for (const lang of ['en', 'ko'] as const) {

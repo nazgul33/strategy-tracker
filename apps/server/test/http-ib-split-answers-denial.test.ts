@@ -50,7 +50,7 @@ describe('a dateless "no split" on a held run', () => {
   })
 })
 
-describe('the cycle-end check of a split answer', () => {
+describe('taking back a "no split" answer', () => {
   it('a "no split" on a split that met no shares is taken back from a cycle that holds only that marker', async () => {
     const { s, id } = await soldOutBeforeSplit()
     const made = await post(s, id, { kind: 'none', effectiveOn: '2026-12-04' })

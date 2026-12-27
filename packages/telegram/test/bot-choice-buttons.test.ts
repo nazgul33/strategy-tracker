@@ -4,7 +4,7 @@ import { createBot } from '../src/bot'
 const BOT_INFO = { id: 1, is_bot: true, first_name: 'b', username: 'b' } as never
 
 // One shared log for the bot's API calls and the handlers, so the order of the two kinds can be read.
-function harness(opts: { failEdit?: boolean; blocked?: boolean; onChoice?: () => void } = {}) {
+function harness(opts: { failEdit?: boolean; onChoice?: () => void } = {}) {
   const log: string[] = []
   const payloads: { method: string; payload: Record<string, unknown> }[] = []
   const bot = createBot({
@@ -19,7 +19,7 @@ function harness(opts: { failEdit?: boolean; blocked?: boolean; onChoice?: () =>
     onIbAction: (_c, cbData) => void log.push(`onIbAction ${cbData}`),
     onStatus() {},
     onOrders() {},
-    blocked: () => opts.blocked ?? false,
+    blocked: () => false,
   })
   bot.botInfo = BOT_INFO
   bot.api.config.use(async (_prev, method, payload) => {
@@ -28,7 +28,7 @@ function harness(opts: { failEdit?: boolean; blocked?: boolean; onChoice?: () =>
     if (method === 'editMessageReplyMarkup' && opts.failEdit) throw new Error('message is not modified')
     return { ok: true, result: true } as never
   })
-  const press = (data: string, chat = 111) =>
+  const press = (data: string) =>
     bot.handleUpdate({
       update_id: 1,
       callback_query: {
@@ -36,7 +36,7 @@ function harness(opts: { failEdit?: boolean; blocked?: boolean; onChoice?: () =>
         from: { id: 5, is_bot: false, first_name: 'u' },
         chat_instance: 'ci',
         data,
-        message: { message_id: 3, date: 0, chat: { id: chat, type: 'private', first_name: 'u' } },
+        message: { message_id: 3, date: 0, chat: { id: 111, type: 'private', first_name: 'u' } },
       },
     } as never)
   return { log, payloads, press }

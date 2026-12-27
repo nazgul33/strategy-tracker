@@ -37,9 +37,9 @@ afterAll(() => {
   GlobalRegistrator.unregister();
 });
 
-function Probe({ iso = '2026-12-11 23:03:02' }: { iso?: string }) {
+function Probe() {
   const stamp = useStamp();
-  return d('span', { 'data-probe': '' }, stamp(iso));
+  return d('span', { 'data-probe': '' }, stamp('2026-12-11 23:03:02'));
 }
 
 function Switch({ to = 'Asia/Seoul' }: { to?: string }) {

@@ -43,10 +43,6 @@ export function orderReasonText(
   return '';
 }
 
-export function isRunStatus(value: string): value is RunStatus {
-  return (RUN_STATUSES as string[]).includes(value);
-}
-
 /** Lifecycle transitions the web can send for a run; `closed` is terminal. */
 export type RunAction = 'pause' | 'resume' | 'close';
 
@@ -116,17 +112,6 @@ export function pnlBadgeTone(tone: PnlTone): BadgeTone {
   if (tone === 'positive') return 'success';
   if (tone === 'negative') return 'danger';
   return 'neutral';
-}
-
-/** USD *decimal text* ("349.99") → cents (rounded half-up), or null on bad input. */
-export function priceToCents(priceUsd: string | null | undefined): number | null {
-  if (!priceUsd) return null;
-  try {
-    const myriadths = parseUsd(priceUsd);
-    return Number((myriadths + 50n) / 100n);
-  } catch {
-    return null;
-  }
 }
 
 /** Myriadths wire string ("3499900") → USD decimal text ("349.99"); null on bad input. */

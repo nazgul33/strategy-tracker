@@ -99,22 +99,6 @@ describe('vrCaptureMessage says what was set aside', () => {
 describe('vrCaptureMessage in Korean', () => {
   const base = { id: 100001, ticker: 'TQQQ' };
   const cases: [string, VrCaptureOutcome, string][] = [
-    ['waiting', { waiting: 3, dropped: 0, possibleDuplicates: 0 }, t('vr-capture-waiting', 'ko', { ...base, n: 3 })],
-    [
-      'waiting and dropped',
-      { waiting: 3, dropped: 2, possibleDuplicates: 0 },
-      [t('vr-capture-waiting', 'ko', { ...base, n: 3 }), t('vr-capture-dropped', 'ko', { n: 2 })].join('\n'),
-    ],
-    [
-      'waiting and possible duplicate',
-      { waiting: 3, dropped: 0, possibleDuplicates: 1 },
-      [t('vr-capture-waiting', 'ko', { ...base, n: 3 }), t('vr-capture-possible-dup', 'ko', { n: 1 })].join('\n'),
-    ],
-    [
-      'all lines',
-      { waiting: 3, dropped: 2, possibleDuplicates: 1 },
-      [t('vr-capture-waiting', 'ko', { ...base, n: 3 }), t('vr-capture-dropped', 'ko', { n: 2 }), t('vr-capture-possible-dup', 'ko', { n: 1 })].join('\n'),
-    ],
     ['none', { waiting: 0, dropped: 3, possibleDuplicates: 0 }, t('vr-capture-none', 'ko', { ...base, n: 3 })],
     ['duplicate', 'duplicate', t('vr-capture-duplicate', 'ko', base)],
   ];

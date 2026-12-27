@@ -34,7 +34,6 @@ describe('splitJumpOf', () => {
   test.each([
     ['a non-cash correction dated today', { correction: true }, ref(505_000n), IB_TODAY],
     ['a provider\'s split recorded for today (the stored closes are already refreshed)', { provider: true, close: 500_000n }, ref(505_000n), IB_TODAY],
-    ['an owner\'s split recorded for today', { owner: true }, ref(505_000n), IB_TODAY],
     ['a plan day that is not today', {}, ref(505_000n), '2026-12-09'],
     ['no shares on the morning', { shares: 0 }, ref(505_000n), IB_TODAY],
     ['a move inside no band (1_010_000n)', {}, ref(1_010_000n), IB_TODAY],

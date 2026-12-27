@@ -15,8 +15,8 @@ const VIEW: IbOrdersView = {
 
 // 10:00 New York on 2026-12-09 is 15:00 UTC (EST).
 const EARLY = { shares: 75, price: 362_000n, at: '2026-12-09T15:00:00.000Z', session: 'regular' } as const
-const noClose = (early?: IbAssumedDayLine['early']): IbAssumedDayLine => ({
-  date: '2026-12-09', close: null, high: null, flag: 'no-close', rows: [], ...(early === undefined ? {} : { early }),
+const noClose = (early: IbAssumedDayLine['early']): IbAssumedDayLine => ({
+  date: '2026-12-09', close: null, high: null, flag: 'no-close', rows: [], early,
 })
 const flagLine = (day: IbAssumedDayLine, lang: Lang = 'en'): string =>
   renderIbOrders({ ...VIEW, assumedDays: [day] }, lang).join('\n').split('\n').find((l) => l.startsWith('2026-12-09:'))!

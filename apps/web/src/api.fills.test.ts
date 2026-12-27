@@ -3,8 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { createApi } from './api';
 import type { Http } from './api';
 
-// Wire contract of the fill edit/delete calls: verb, path, JSON body and the
-// ApiError the server's 4xx/5xx replies are normalized into.
+// Wire contract of the fill edit, delete and move calls: verb, path and JSON body.
 describe('updateFill / deleteFill wire contract', () => {
   const record = (res: () => Response) => {
     const calls: { url: string; init?: RequestInit }[] = [];

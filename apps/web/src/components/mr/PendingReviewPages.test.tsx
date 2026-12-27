@@ -1,5 +1,5 @@
 // The MR Pending page and a run page's Pending tab on the two-sided view (spec D18, D29, D-MR5; Review Focus 5): a head per run, the tab's
-// own run, no Corrections list, a run refused as a whole, a closed run, and the reads that follow a press and a return to the window.
+// own run, a run refused as a whole, a closed run, and the reads that follow a press and a return to the window.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register() (see PendingReview.test.tsx).
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';

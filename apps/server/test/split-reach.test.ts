@@ -4,9 +4,7 @@ import { adjustedHoldSplit } from '../src/domain/hold-adjusted'
 import { inReach } from '../src/domain/split-decisions'
 import type { PriceSplitRow } from '../src/domain/repo-types'
 
-// The reach `hold-adjusted.ts` walked before it called `inReach`, kept here to pin that both agree on every day.
-
-// A Thursday, a Saturday, and the Thursday before Good Friday (2026-04-03).
+// The days used: a Thursday (2026-03-12), a Saturday (03-14), and the Thursday before Good Friday (2026-04-03).
 
 describe('the reach of a hold', () => {
   test('the day before, the first, the last and the day after', () => {

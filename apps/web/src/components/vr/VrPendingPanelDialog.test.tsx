@@ -78,11 +78,19 @@ describe('VrPendingPanel dialogs after a request that was not simply refused', (
       await mountFine();
       const figures = [...elementByTestId(`vrReviewSide-${BUY}#L35`).querySelectorAll('[data-fig]')].map((el) => el.textContent);
       expect(figures).toEqual(['$44.3912', '3', '$44.3912', '$0.00']);
+      await h.clickId('vrPendingEdit-35');
+      expect(h.value('vrPendingOrderPriceInput')).toBe('44.3912');
     });
 
     it("shows a possible duplicate's price in full", async () => {
       await mountFine({ ...VR_PENDING_FINE, dupPrice: '443912' });
       expect(byId('vrPendingDup-35')!.textContent).toBe('possible duplicate of a fill at $44.3912 (booked, waiting or rejected)');
+    });
+
+    it("an impossible price cites the row's own order price, not the one of the mark", async () => {
+      const dupOf = { price: '443900', kind: 'impossible' as const, on: '2026-12-07', shares: 3, orderPrice: '443900' };
+      await mountFine({ ...VR_PENDING_FINE, dupPrice: '443900', dupOf });
+      expect(byId('vrPendingDup-35')!.textContent).toBe('the price $44.39 is beyond its own order price $44.3912. Check the price');
     });
 
     it('a row whose screenshot showed no date opens with the day of its group and says that saving confirms it', async () => {

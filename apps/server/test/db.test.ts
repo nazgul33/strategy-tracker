@@ -1,6 +1,5 @@
 import { test, expect, beforeAll } from 'bun:test'
 import { describeIf } from './db-gate'
-import { type SQL } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
@@ -15,12 +14,6 @@ describeIf('db integration', () => {
     await applyMigrations(db)
     repos = getRepos(db)
   })
-
-  // The driver returns [rows, fields] for a SELECT; drizzle types raw execute as the write header.
-  async function selectRows<T>(q: SQL): Promise<T[]> {
-    const [rows] = (await db.execute(q)) as unknown as [T[], unknown]
-    return rows
-  }
 
   test('round trip run state', async () => {
     const state: any = {

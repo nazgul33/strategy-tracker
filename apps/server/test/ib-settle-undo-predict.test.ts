@@ -55,7 +55,8 @@ describe('the run detail predicts the Undo\'s two refusals', () => {
     const id = u.s.f.ib.fills.find((f) => f.side === 'sell')!.id
     expect((await u.s.editFill(id, fillBody('sell', 10, '33', '2026-12-09'))).status).toBe(204)
     expect(await blockedBy(u)).toBeNull()
-    expect((await u.undo(record.id)).status).toBe(200)
+    expect(await u.undo(record.id)).toMatchObject({ status: 200, body: { days: [A_NEXT], fills: 1 } })
+    expect(u.s.f.ib.cycles.map((c) => c.seq)).toEqual([1])
   })
 
   test('a later entry still comes first', async () => {
