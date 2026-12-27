@@ -1,6 +1,6 @@
 # MR: Confirm, reject and vision review
 Scope: what confirming or rejecting a mean-reversion pending fill does (web and Telegram Yes / No), and the MR side of vision review: the decision each confirm, reject and correction writes, the kept screenshot and MR's use of the Vision review list and delete.
-Read with: [Screenshot fills](capture.md), [Booking](booking.md), [Edits, deletes and recalculation](edits.md), [Telegram](telegram.md), [Web pages, pending fills](web-pending.md), [Routes](api.md), [Pending routes](api-pending.md), [capture-and-bot.md](../../shared/capture-and-bot.md), [vision-review.md](../../shared/vision-review.md).
+Read with: [Screenshot fills](capture.md), [Capture states](states-capture.md), [Booking](booking.md), [Edits, deletes and recalculation](edits.md), [Telegram](telegram.md), [Web pages, pending fills](web-pending.md), [Routes](api.md), [Pending routes](api-pending.md), [capture-and-bot.md](../../shared/capture-and-bot.md), [vision-review.md](../../shared/vision-review.md).
 Main code: `apps/server/src/domain/mr/confirm-pending.ts`, `apps/server/src/domain/mr/confirm-checked-steps.ts`, `apps/server/src/domain/vision-records.ts`, `apps/server/src/domain/mr/corrections.ts`, `apps/server/src/wire/capture.ts`, `apps/server/src/wire/mr-capture-confirm.ts`, `apps/server/src/http/routes/mr-pending.ts`, `apps/server/src/http/routes/vision-reviews.ts`.
 
 ## Confirming a pending fill

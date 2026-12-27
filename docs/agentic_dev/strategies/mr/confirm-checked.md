@@ -1,6 +1,6 @@
 # MR: The Confirm checked view
 Scope: the mean-reversion pending view that "Confirm checked" shows: the groups of every MR run with a waiting screenshot row or an open correction, the lines a row, a correction and a booked fill make, and what is greyed or hand only, and the press that writes the ticks, one day at a time in one database transaction.
-Read with: [capture.md](capture.md), [capture-confirm.md](capture-confirm.md), [edits.md](edits.md), [api.md](api.md), [api-pending.md](api-pending.md), [the shared view](../../shared/pending-review.md).
+Read with: [capture.md](capture.md), [states-capture.md](states-capture.md), [capture-confirm.md](capture-confirm.md), [edits.md](edits.md), [api.md](api.md), [api-pending.md](api-pending.md), [the shared view](../../shared/pending-review.md).
 Main code: `apps/server/src/domain/mr/pending-view.ts`, `apps/server/src/domain/mr/pending-view-items.ts`, `apps/server/src/domain/mr/pending-picks.ts`, `apps/server/src/domain/mr/confirm-checked.ts`, `apps/server/src/domain/mr/confirm-checked-steps.ts`
 
 The shared rules (groups, pairing, kinds, the version, the body, the stale check, the day loop and the naming of a refused line) are in [the shared view](../../shared/pending-review.md); this file holds what MR feeds into them and how its press writes a day. The spec is `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`.
