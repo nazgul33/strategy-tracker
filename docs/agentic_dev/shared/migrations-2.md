@@ -130,3 +130,8 @@ The result is the number of reviews 0055 loses for good: the outcome and final v
 - Code: `apps/server/db/migrations/0058_broker_orders.sql`, `apps/server/src/db/schema-broker-orders.ts` (`runBrokers`, `brokerOrders`, `brokerFills`)
 - Tests: `apps/server/test/migration-sql-broker-orders.test.ts`, `apps/server/test/db-broker-orders.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md` (Data model)
+
+## 0059: the price of a take-profit mark
+`0059_ib_day_notice_price.sql` (`drizzle-kit generate --name ib_day_notice_price`, plain) adds nullable BIGINT `price` to `ib_day_notices` ([the marks](../strategies/ib/telegram.md#marks-in-ib_day_notices)); old rows read null.
+- Code: `apps/server/db/migrations/0059_ib_day_notice_price.sql`, `apps/server/src/db/schema-ib.ts` (`ibDayNotices`)
+- Tests: `apps/server/test/migration-sql-ib-notice-price.test.ts`

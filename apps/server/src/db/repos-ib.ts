@@ -278,8 +278,13 @@ export function getIbRepos(db: DbOrTx): IbRepos {
         .where(and(eq(s.ibDayNotices.runId, runId), eq(s.ibDayNotices.tradeDate, tradeDate), eq(s.ibDayNotices.kind, kind))).limit(1)
       return rows.length > 0
     },
-    async put(runId, tradeDate, kind) {
-      await db.insert(s.ibDayNotices).values({ runId, tradeDate, kind }).onDuplicateKeyUpdate({ set: { runId: sql`${s.ibDayNotices.runId}` } })
+    async get(runId, tradeDate, kind) {
+      const rows = await db.select({ price: s.ibDayNotices.price }).from(s.ibDayNotices)
+        .where(and(eq(s.ibDayNotices.runId, runId), eq(s.ibDayNotices.tradeDate, tradeDate), eq(s.ibDayNotices.kind, kind))).limit(1)
+      return rows[0] ?? null
+    },
+    async put(runId, tradeDate, kind, price) {
+      await db.insert(s.ibDayNotices).values({ runId, tradeDate, kind, price: price ?? null }).onDuplicateKeyUpdate({ set: { runId: sql`${s.ibDayNotices.runId}` } })
     },
     async remove(runId, tradeDate, kind) {
       await db.delete(s.ibDayNotices).where(and(eq(s.ibDayNotices.runId, runId), eq(s.ibDayNotices.tradeDate, tradeDate), eq(s.ibDayNotices.kind, kind)))

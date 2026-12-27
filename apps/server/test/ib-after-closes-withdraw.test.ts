@@ -80,11 +80,11 @@ describe('a changed daily high takes back a told take-profit of a past day', () 
     expect(t.sent).toEqual([HIGH_LINE])
     expect(await t.marked()).toBe(true)
 
-    const has = t.f.repos.ibDayNoticeRepo.has
-    t.f.repos.ibDayNoticeRepo.has = async () => { throw new Error('database down') }
+    const get = t.f.repos.ibDayNoticeRepo.get
+    t.f.repos.ibDayNoticeRepo.get = async () => { throw new Error('database down') }
     hook(A_TICKER, [WED])
     await hook.idle()
-    t.f.repos.ibDayNoticeRepo.has = has
+    t.f.repos.ibDayNoticeRepo.get = get
     expect(errors.mock.calls.filter((c) => c[0] === '[ib-after-closes] withdrawal failed:')).toHaveLength(1)
     expect(t.sent).toEqual([HIGH_LINE])
   })

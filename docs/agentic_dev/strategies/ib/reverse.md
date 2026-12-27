@@ -66,22 +66,22 @@ The simulator takes both values as settings: `apps/server/src/sim/ib-sim-parts.t
 `DELETE /api/ib/runs/:id/reverse-changes/:date` (`takeBackReverseChange`, `ibReverseChangeRepo.takeBack`) answers in this order:
 1. 404 `not found`: an unknown run, a run of another strategy or a date that is not a real day, before any lock;
 2. 409 `ib-run-closed`: the run under the run lock, as `readLocked` answers it (that read may freeze the next cycle first);
-3. 409 `ib-cycle-closed`: the latest cycle ended with no funds for the next (one that waits to be settled is not ended; a cycle that an accepted write ended before its end morning is not refused here);
+3. 409 `ib-cycle-closed`: the latest cycle has ended (`endedNow`, the settings save's rule: no funds for the next, or ended by an accepted write before its end morning; one that waits to be settled is not ended);
 4. 404 `not found`: no row of the latest cycle is dated `date` (a row of an earlier cycle counts as none);
 5. 409 `ib-reverse-change-applies`: the row is dated on or before the order day;
 6. 204.
 
 Nothing is sent and no log row is written. One repository call deletes the row and writes both of the run's values in one transaction: the raw values the cycle's schedule without the row gives for the order day (`rawReverseOn` and `rawOnPriceOn`, so a default stays null): `ibReverseChangeRepo.takeBack(runId, cycleId, effectiveOn, runTenths, runOnPrice)`. A paused run is taken back like an active one.
-- Code: `apps/server/src/http/routes/ib-settings.ts` (`ibSettingsRouter`), `apps/server/src/domain/ib/reverse-take-back.ts` (`takeBackReverseChange`), `apps/server/src/db/repos-ib-reverse.ts` (`takeBack`), `apps/server/src/domain/ib/reverse-change.ts` (`rawReverseOn`, `rawOnPriceOn`)
-- Tests: `apps/server/test/ib-reverse-take-back.test.ts`, `apps/server/test/http-ib-reverse-take-back.test.ts`
+- Code: `apps/server/src/http/routes/ib-settings.ts` (`ibSettingsRouter`), `apps/server/src/domain/ib/reverse-take-back.ts` (`takeBackReverseChange`), `apps/server/src/db/repos-ib-reverse.ts` (`takeBack`), `apps/server/src/domain/ib/reverse-change.ts` (`rawReverseOn`, `rawOnPriceOn`), `apps/server/src/domain/ib/entry.ts` (`endedNow`)
+- Tests: `apps/server/test/ib-reverse-take-back.test.ts`, `apps/server/test/http-ib-reverse-take-back.test.ts`, `apps/server/test/http-ib-reverse-ended-cycle.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-03-ib-reverse-followups-design.md` (2. The line and Take back)
 
 ## The run detail's `reverse` and the summary line
-The run detail carries `reverse` (`IbRunDetail.reverse`, `reverseView`): `{ aboveTenths, isDefault, onPrice, pending }`, that is the threshold on the order day in the latest cycle's schedule, resolved (`resolveTenths`); whether the raw value is null (N − 1); the price trigger on that day; and the latest cycle's row dated after the order day as `{ from, aboveTenths, isDefault, onPrice }`, or null. For a latest cycle that ended with no funds it is the run's own value, which the next cycle opens with, and no pending.
+The run detail carries `reverse` (`IbRunDetail.reverse`, `reverseView`): `{ aboveTenths, isDefault, onPrice, pending }`, that is the threshold on the order day in the latest cycle's schedule, resolved (`resolveTenths`); whether the raw value is null (N − 1); the price trigger on that day; and the latest cycle's row dated after the order day as `{ from, aboveTenths, isDefault, onPrice }`, or null. For a latest cycle that has ended (`endedNow`, as for the take-back) it is the run's own value, which the next cycle opens with, and no pending.
 
 The web shows it under the summary (`apps/web/src/components/ib/IbReverseLine.tsx`): "Reverse mode above T {value}" (`ib.summary.reverse`), "(default)", and for a pending change "from {date}: {value}" with the button "Take back". It appends "or on a close below average × (1 − accepted volatility range)" (`ib.summary.reversePrice`) while `onPrice`, and a pending change names the box ("price trigger on" or "price trigger off") only when it differs from today's. A closed run shows the pending change without the button. A 404 says `ib.summary.reverseGone`, a 409 is worded by its code, and after either the run is read again.
-- Code: `apps/server/src/domain/ib/reverse-view.ts` (`reverseView`, `IbReverseView`), `apps/server/src/domain/ib/view.ts` (`buildIbDetail`), `apps/web/src/components/ib/IbReverseLine.tsx` (`IbReverseLine`), `apps/web/src/components/ib/IbSummary.tsx` (`IbReverseLine`)
-- Tests: `apps/server/test/ib-reverse-view.test.ts`, `apps/web/src/components/ib/IbReverseLine.test.tsx`, `apps/web/src/pages/IbRunReverse.test.tsx`
+- Code: `apps/server/src/domain/ib/reverse-view.ts` (`reverseView`, `IbReverseView`), `apps/server/src/domain/ib/view.ts` (`buildIbDetail`), `apps/server/src/domain/ib/entry.ts` (`endedNow`), `apps/web/src/components/ib/IbReverseLine.tsx` (`IbReverseLine`), `apps/web/src/components/ib/IbSummary.tsx` (`IbReverseLine`)
+- Tests: `apps/server/test/ib-reverse-view.test.ts`, `apps/server/test/http-ib-reverse-ended-cycle.test.ts`, `apps/web/src/components/ib/IbReverseLine.test.tsx`, `apps/web/src/pages/IbRunReverse.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-03-ib-reverse-followups-design.md` (2. The line and Take back)
 
 ## Measured speed of the settings check and cycle routes

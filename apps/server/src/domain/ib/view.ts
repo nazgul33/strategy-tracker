@@ -6,6 +6,7 @@ import { assumption, countedFillsOf, type IbAssumption } from './assumed'
 import { settledByFills, warnDays } from './assumed-views'
 import { cashLanding } from './cash-rule'
 import { asOfDay, closedOnOf } from './closed'
+import { endedNow } from './entry'
 import type { IbExpectedSplit } from './expected-split'
 import type { IbParts } from './load'
 import type { IbCycleRow, IbRefPriceRow, IbRunRow, IbSettleRow } from './repo-types'
@@ -118,7 +119,7 @@ export function buildIbDetail(i: {
     books: booksView(parts, cycle, i.morning.date, a), plan, splitHold: splitHoldView(parts),
     pendingCount: openDays(a), waitingCount: i.waitingCount, sent: sentAgainst(parts, plan), warnDays: warnDays(parts, cycle, a, judged),
     settledByFills: settledByFills(parts, cycle, judged),
-    reverse: reverseView(parts, cycle, target, i.morning.kind === 'cycle-ended' && !i.waiting),
+    reverse: reverseView(parts, cycle, target, endedNow(i.morning, i.waiting ?? false, i.settle ?? null)),
     cashAdjustable: parts.run.status !== 'closed' && cashLanding(parts, cycle, a, i.waiting ?? false) !== null,
     lastSettle: lastSettleView(parts, i.settle ?? null, target), undelivered: i.undelivered ?? false,
   }

@@ -167,6 +167,8 @@ export const ibDayNotices = mysqlTable('ib_day_notices', {
   runId: int('run_id').notNull(),
   tradeDate: date('trade_date', { mode: 'string' }).notNull(),
   kind: mysqlEnum('kind', ['take-profit', 'settle-waiting', 'split-fraction']).notNull(),
+  // The price the told take-profit line named; null for every other kind and for a mark written before it was kept.
+  price: bigint('price', { mode: 'bigint' }),
   createdAt: timestamp('created_at', { mode: 'string' }).notNull().defaultNow(),
 }, (t) => ({
   pk: primaryKey({ columns: [t.runId, t.tradeDate, t.kind] }),
