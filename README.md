@@ -364,8 +364,8 @@ day is greyed too, with the reason: reject it.
 - *Update*: the same order, other figures.
 - *Differs*: paired with the booked fill nearest in price, other figures.
 - *Same*: already booked. Its box is greyed, and a press of **Confirm checked** clears the row from
-  waiting. The button needs at least one ticked box: with nothing to tick it stays disabled, and
-  **Reject** takes the row off. A row that looks like a booked fill (same side, shares and price,
+  waiting. With nothing ticked and such rows left, the button reads **Clear booked rows (n)** and
+  does the same (**Reject** also takes a row off). A row that looks like a booked fill (same side, shares and price,
   and the same fee where one was read) while an order price is missing on either side is *Same* only
   when you typed that fill on the Fills tab (never one from a settle or "Edit and book"), or when
   both are market orders and the booked one did not come from a screenshot; otherwise it is not

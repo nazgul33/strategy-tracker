@@ -1,4 +1,5 @@
-// The footer of the pending review (spec D17): per group what its ticks do, the totals, "Confirm checked (n)", and what else the press does.
+// The footer of the pending review (spec D17): per group what its ticks do, the totals, "Confirm checked (n)" ("Clear booked rows (n)" when
+// the press only clears), and what else the press does.
 // It stays at the bottom of the view. A group's shares are worded by its side ("bought +3 sh", "sold +2 sh"), so a sell day never reads as
 // shares gained.
 import { Fragment, useId, type ReactNode, type Ref } from 'react';
@@ -7,7 +8,7 @@ import { useT } from '../../i18n';
 import { Button } from '../ui';
 import { footerTotals, groupSummary } from './pendingOutcome';
 import { signedCount, signedUsd } from './pendingReviewText';
-import type { TickId } from './pendingTicks';
+import { pressBodies, type TickId } from './pendingTicks';
 import type { ViewGroupWire } from './pendingViewTypes';
 
 export interface PendingReviewFooterProps {
@@ -55,6 +56,8 @@ export function PendingReviewFooter({ groups, on, nameOf, blocked, busy, testIdP
   const t = useT();
   const blockedId = useId();
   const totals = footerTotals(groups, on);
+  // On when the press would send something: picks and keeps only add to a body that is sent anyway.
+  const sends = pressBodies(groups, on, new Map(), new Set()).length > 0;
   const rest = [
     totals.cleared > 0 ? counted(t, 'pendingView.foot.cleared', totals.cleared) : null,
     totals.staysWaiting > 0 ? counted(t, 'pendingView.foot.staying', totals.staysWaiting) : null,
@@ -99,11 +102,11 @@ export function PendingReviewFooter({ groups, on, nameOf, blocked, busy, testIdP
           ref={confirmRef}
           variant="primary"
           data-testid={`${p}Confirm`}
-          disabled={busy || totals.ticked === 0 || blocked !== null}
+          disabled={busy || !sends || blocked !== null}
           aria-describedby={blocked === null ? undefined : blockedId}
           onClick={onConfirm}
         >
-          {t('pendingView.confirm', { n: totals.ticked })}
+          {sends && totals.ticked === 0 ? t('pendingView.clear', { n: totals.cleared }) : t('pendingView.confirm', { n: totals.ticked })}
         </Button>
       </div>
       {(rest.length > 0 || totals.twice > 0) && (
