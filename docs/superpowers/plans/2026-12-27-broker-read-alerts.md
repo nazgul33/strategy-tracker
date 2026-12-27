@@ -16,7 +16,7 @@
 - No message, log line or stored value carries a credential, a token, an account number beyond its last 4 digits, or an error's message: only its kind.
 - Keeping the state never stops a read: an error while reading or writing it is logged, and the fills go in all the same.
 - Instants are epoch milliseconds in the domain, days are New York days, dates in texts are `YYYY-MM-DD` and times `HH:MM` New York, as the other messages have them.
-- Migration 0060 is generated (`bun run --cwd apps/server db:generate`), not written by hand.
+- Migration 0060 is generated (`bun run --cwd apps/server db:generate`), but for one statement added by hand after the review: it marks the accounts that are there as read.
 
 ## Review Focus
 

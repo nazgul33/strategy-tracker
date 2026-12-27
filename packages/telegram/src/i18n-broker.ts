@@ -69,8 +69,8 @@ export const BROKER_CATALOG = {
   },
   'broker-read-unreachable': { en: '{platform} does not answer', ko: '{platform}에서 응답이 없습니다' },
   'broker-read-refused': {
-    en: '{platform} refuses the read (Test connection under Settings > Accounts shows why)',
-    ko: '{platform}에서 조회를 거부합니다(설정 > 계좌의 연결 테스트에서 이유를 확인하세요)',
+    en: '{platform} refuses the read (Test connection under Settings > Accounts may show why)',
+    ko: '{platform}에서 조회를 거부합니다(설정 > 계좌의 연결 테스트에 이유가 나올 수 있습니다)',
   },
   'broker-read-parse': { en: '{platform} answers in an unexpected form', ko: '{platform}에서 예상하지 못한 형식으로 응답합니다' },
   'broker-read-error': { en: 'the app failed on it (see the server log)', ko: '앱에서 오류가 났습니다(서버 로그를 확인하세요)' },

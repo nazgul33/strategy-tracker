@@ -64,8 +64,8 @@ describe('the broker renderers', () => {
   test('renderReadNotice words a failing read, with and without a last read, and the reminder', () => {
     expect(renderReadNotice({ ...failing, failure: 'unreachable' }, 'en')).toBe(`${account} has not been read since 2026-12-23 20:10 New York: Meritz does not answer. Fills of run #7 SOXL are not arriving. The app keeps trying.`)
     expect(renderReadNotice({ ...failing, failure: 'unreachable' }, 'ko')).toBe(`${account}: 뉴욕 시간 2026-12-23 20:10 이후로 읽지 못하고 있습니다. 메리츠증권에서 응답이 없습니다. 런 #7 SOXL의 체결이 들어오지 않습니다. 앱이 계속 시도합니다.`)
-    expect(renderReadNotice({ ...failing, failure: 'refused', since: null }, 'en')).toBe(`${account} cannot be read: Meritz refuses the read (Test connection under Settings > Accounts shows why). Fills of run #7 SOXL are not arriving. The app keeps trying.`)
-    expect(renderReadNotice({ ...failing, failure: 'refused', since: null }, 'ko')).toBe(`${account}: 읽을 수 없습니다. 메리츠증권에서 조회를 거부합니다(설정 > 계좌의 연결 테스트에서 이유를 확인하세요). 런 #7 SOXL의 체결이 들어오지 않습니다. 앱이 계속 시도합니다.`)
+    expect(renderReadNotice({ ...failing, failure: 'refused', since: null }, 'en')).toBe(`${account} cannot be read: Meritz refuses the read (Test connection under Settings > Accounts may show why). Fills of run #7 SOXL are not arriving. The app keeps trying.`)
+    expect(renderReadNotice({ ...failing, failure: 'refused', since: null }, 'ko')).toBe(`${account}: 읽을 수 없습니다. 메리츠증권에서 조회를 거부합니다(설정 > 계좌의 연결 테스트에 이유가 나올 수 있습니다). 런 #7 SOXL의 체결이 들어오지 않습니다. 앱이 계속 시도합니다.`)
     expect(renderReadNotice({ ...failing, failure: 'parse', since: null }, 'en')).toContain(': Meritz answers in an unexpected form. ')
     expect(renderReadNotice({ ...failing, failure: 'parse', since: null }, 'ko')).toContain('메리츠증권에서 예상하지 못한 형식으로 응답합니다. ')
     expect(renderReadNotice({ ...failing, failure: 'error', since: null }, 'en')).toContain(': the app failed on it (see the server log). ')

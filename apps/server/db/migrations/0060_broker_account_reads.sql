@@ -11,3 +11,5 @@ CREATE TABLE `broker_account_reads` (
 );
 --> statement-breakpoint
 ALTER TABLE `broker_account_reads` ADD CONSTRAINT `broker_account_reads_account_id_broker_accounts_id_fk` FOREIGN KEY (`account_id`) REFERENCES `broker_accounts`(`id`) ON DELETE cascade ON UPDATE no action;
+--> statement-breakpoint
+INSERT INTO `broker_account_reads` (`account_id`, `last_read_at`, `last_tried_at`) SELECT `id`, now(), now() FROM `broker_accounts` WHERE `retired_at` IS NULL;

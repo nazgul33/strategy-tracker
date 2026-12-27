@@ -75,7 +75,7 @@ test('a restart of the server neither repeats a message nor forgets a failure', 
 
 test('a refused read, an unreadable answer and an error of the app are named, never by the error’s message', async () => {
   const cases: [Error | 'refused' | 'parse', string][] = [
-    ['refused', 'Meritz refuses the read (Test connection under Settings > Accounts shows why)'],
+    ['refused', 'Meritz refuses the read (Test connection under Settings > Accounts may show why)'],
     ['parse', 'Meritz answers in an unexpected form'],
     [new Error('secret-detail 1234567801'), 'the app failed on it (see the server log)'],
   ]

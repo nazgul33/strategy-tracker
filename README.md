@@ -852,7 +852,7 @@ failed account is counted too, so look for a `sweep failed` line before it. `off
 | "The stored credentials cannot be read with this BROKER_SECRET_KEY: …"; log `sweep failed: SecretsUnreadable` | The key changed: see above. |
 | "Login refused"; log `sweep failed: login` | Check the app key, app secret and `mac_address` value. |
 | Telegram "… orders from … to … may be missing …" | Compare the fills of those days in Meritz with the run and **Pending**; type what is missing with **Add fill**. Some may be in already. |
-| Telegram "… refuses the read …" | Run **Test connection**: its second line says why. |
+| Telegram "… refuses the read …" | Run **Test connection**: a refused login or account read shows Meritz's own words. The test does not try the order reads, so it can pass all the same; then wait for the next read. |
 | "The broker did not answer"; log `sweep failed: unreachable` | Check the server's network. Later reads try again. |
 | "The broker refused a read" or "The broker answered in an unexpected form"; log `sweep failed: refused` or `parse` | The second line of the test result has the code and Meritz's words. |
 | "The broker could not be reached to look up the ticker. Try again." | Run **Test connection** to see why. |

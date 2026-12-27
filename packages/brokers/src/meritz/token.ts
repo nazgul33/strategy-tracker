@@ -9,13 +9,14 @@ const CREDENTIAL_CODES: readonly string[] = ['EGW00103', 'EGW00116']
 
 /**
  * Why a token request gave no token. `login`, which sends the owner to his credentials, only when the answer speaks of them: a
- * body that is not JSON, a timeout, a rate limit or a server error without a code is `unreachable`.
+ * body that is not JSON, a timeout, a rate limit or a server error without a code is `unreachable`, and a code we do not know is `refused`,
+ * as it may be a passing limit.
  */
 function failureKind({ status, ok, body }: Answer, code: string): BrokerErrorKind {
   if (body === null) return 'unreachable'
   if (CREDENTIAL_CODES.includes(code)) return 'login'
   if (status === 408 || status === 429) return 'unreachable'
-  if (status === 400 || status === 401 || status === 403) return 'login'
+  if (!code && (status === 400 || status === 401 || status === 403)) return 'login'
   if (status >= 500 && !code) return 'unreachable'
   return ok && !code ? 'parse' : 'refused'
 }

@@ -113,7 +113,7 @@ test('a failed issue is not remembered: the next call asks again', async () => {
 test('a refused token request keeps at most 32 characters of the code', async () => {
   const mf = meritzFetch([{ match: '/oauth2/token', status: 403, body: { rsp_cd: 'L'.repeat(90), rsp_msg: 'no' } }])
   const err = await makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL).token().catch((e: unknown) => e)
-  expect(err).toMatchObject({ kind: 'login', code: 'L'.repeat(32) })
+  expect(err).toMatchObject({ kind: 'refused', code: 'L'.repeat(32) })
 })
 
 const tokenError = async (route: Omit<MeritzRoute, 'match'>) => {
@@ -127,7 +127,7 @@ test('a token answer is login only when it speaks of the credentials', async () 
     { status: 400, body: { error: 'invalid_client' } },
     { status: 401, body: { rsp_cd: 'EGW00103' } },
     { status: 401, body: {} },
-    { status: 403, body: { rsp_cd: 'EGW09999' } },
+    { status: 403, body: { rsp_cd: 'EGW00103' } },
     { status: 500, body: { rsp_cd: 'EGW00103' } },
     { status: 500, body: { rsp_cd: 'EGW00116' } },
     { status: 200, body: { rsp_cd: 'EGW00103' } },
@@ -154,6 +154,9 @@ test('any other token answer with a code is a refusal with that code', async () 
     [{ status: 500, body: { rsp_cd: 'EGW00001' } }, 'EGW00001'],
     [{ status: 200, body: { rsp_cd: 'IGW50004' } }, 'IGW50004'],
     [{ status: 404, body: {} }, 'http-404'],
+    // An unknown code may be a passing limit, whatever the status.
+    [{ status: 403, body: { rsp_cd: 'EGW09999' } }, 'EGW09999'],
+    [{ status: 401, body: { rsp_cd: 'EGW09999' } }, 'EGW09999'],
   ]
   for (const [route, code] of cases) expect([route, await tokenError(route)]).toMatchObject([route, { kind: 'refused', code }])
 })

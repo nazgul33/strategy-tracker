@@ -119,3 +119,12 @@ test('a read state that cannot be stored stops no read', async () => {
   expect(s.logs).toContain('account 1: read state not stored: Error')
   expect(s.logs.join('\n')).not.toContain('secret-detail')
 })
+
+test('a run made just before the server went off is told of its first days, though the first read of all failed', async () => {
+  const s = await sweepSetup([soxlRun({ createdAt: T('2026-12-07T15:00:00Z') })])
+  s.broker().seed.fail = 'unreachable'
+  await sweepAt(s, '2026-12-18T21:20:00Z')
+  s.broker().seed.fail = null
+  await sweepAt(s, '2026-12-19T01:10:00Z', 'evening')
+  expect(gaps(s).map((m) => m.text)).toEqual([expect.stringContaining('orders from 2026-12-07 to 2026-12-10 may be missing')])
+})
