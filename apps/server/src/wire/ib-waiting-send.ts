@@ -3,17 +3,18 @@ import { langOf, type LangSource } from '@st/telegram/i18n'
 import { normTicker } from '../db/repos-bars'
 import { expectedSplitNow } from '../domain/ib/expected-split'
 import { ibNowOf, orderDay } from '../domain/ib/order-day'
-import { referencePrice } from '../domain/ib/reference-price'
-import type { IbDayLogRepo, IbRunRepo, IbRunRow } from '../domain/ib/repo-types'
+import { storeReference } from '../domain/ib/reference-price'
+import type { IbDayLogRepo, IbRepos, IbRunRepo, IbRunRow } from '../domain/ib/repo-types'
 import type { IbSendDeps } from '../domain/ib/resend'
 import { SENT_KINDS } from '../domain/ib/sent-orders'
 import { sessionCloseOf } from '../domain/ib/session-close'
 import { withRunLock } from '../domain/run-lock'
 import type { BroadcastDeps } from './broadcast'
 import { sendChangedOrders } from './ib-orders'
+import { serveStoredReference } from './ib-premarket'
 
 export interface IbWaitingSendDeps {
-  repos: IbSendDeps['repos'] & { ibRunRepo: Pick<IbRunRepo, 'list' | 'get' | 'updateStatus'>; ibDayLogRepo: Pick<IbDayLogRepo, 'latestForDate'> } & Pick<BroadcastDeps<number>, 'notificationRepo'>
+  repos: IbSendDeps['repos'] & { ibRunRepo: Pick<IbRunRepo, 'list' | 'get' | 'updateStatus'>; ibDayLogRepo: Pick<IbDayLogRepo, 'latestForDate'> } & Pick<IbRepos, 'ibDayNoticeRepo'> & Pick<BroadcastDeps<number>, 'notificationRepo'>
   /** Where orders messages go. */
   allowedChatIds: string[]
   send: (chatId: string, text: string, extra?: Record<string, unknown>) => Promise<void>
@@ -69,10 +70,13 @@ async function unblocked(deps: IbWaitingSendDeps, runs: readonly IbRunRow[], day
  * the next morning's job and one line says so; that guard runs once there is a run to send. Nothing either while a split of the ticker
  * is pending (the stored prices are on the old basis: `resendIfChanged`), and then no reference price is stored.
  * Today's reference price is stored first when it is not (once for the ticker): the pre-market price, else the close of the day's stored
- * 04:00 candle, never the last close; with neither the orders go out provisional (one line says so).
+ * 04:00 candle, never the last close; with neither the orders go out provisional (one line says so). When this call's own insert stored
+ * it, the ticker's runs are first served with it (`serveStoredReference`): a jump holds them, these included, and the others' provisional
+ * orders are replaced before 09:30. A failure there is logged and these runs are sent all the same.
  * A run sent since is left alone, so a second call sends nothing. A run whose id is in `resendSame` (its released `premarket` hold told the owner to cancel the orders sent) is sent
  * the orders even when they equal the last sent ones (`evenIfSame`); the replace line is written only when they differ. Each run's lock is taken here, never held by the caller.
- * `label` names the caller in the log lines (`a recorded split`, `a calendar read`, `a dismissal`). Answers the ids sent. Never rejects.
+ * `label` names the caller in the log lines (`a recorded split`, `a calendar read`, `a dismissal`). Answers the ids of those runs sent (not
+ * of the others whose orders were replaced). Never rejects.
  */
 export async function sendWaitingOrders(
   deps: IbWaitingSendDeps, ticker: string, also: readonly IbRunRow[] = [], label = 'an unblocking event', resendSame: ReadonlySet<number> = new Set(),
@@ -96,9 +100,17 @@ export async function sendWaitingOrders(
       console.log(`ib orders after ${label}: a split of the ticker is pending, nothing is sent:`, { ticker: normTicker(ticker) })
       return sent
     }
-    const ref = await referencePrice({ repos, fetchPreMarketPrice: deps.fetchPreMarketPrice }, ticker, day)
+    const ref = await storeReference({ repos, fetchPreMarketPrice: deps.fetchPreMarketPrice }, ticker, day)
     if (ref === null) console.log(`ib orders after ${label}: no pre-market price for the day, the plan is provisional:`, { ticker: normTicker(ticker), day })
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
+    if (ref?.storedNow) {
+      try {
+        const env = { repos, today: deps.today, now: deps.now, notify, lang: langOf(deps.lang) }
+        await serveStoredReference(env, ticker, await repos.ibRunRepo.list(), runs.map((r) => r.id))
+      } catch (e) {
+        console.error(`ib orders after ${label} failed:`, normTicker(ticker), String(e))
+      }
+    }
     for (const run of runs) {
       if ((await sendChangedOrders(run, langOf(deps.lang), { repos, now, clock, notify }, { sendProvisional: true, evenIfSame: resendSame.has(run.id) })) !== null) {
         sent.add(run.id)

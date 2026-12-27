@@ -14,7 +14,7 @@ import { sendChangedOrders } from './ib-orders'
 import { sendWaitingOrders, type IbWaitingSendDeps } from './ib-waiting-send'
 
 export interface IbActionDeps {
-  repos: IbSendDeps['repos'] & Pick<BroadcastDeps<number>, 'notificationRepo'>
+  repos: IbSendDeps['repos'] & Pick<IbWaitingSendDeps['repos'], 'ibDayNoticeRepo'> & Pick<BroadcastDeps<number>, 'notificationRepo'>
   /** Where orders messages go. A press only ever comes from one of them. */
   allowedChatIds: string[]
   /** `extra` is the inline keyboard of an orders message. */
