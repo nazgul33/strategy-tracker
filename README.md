@@ -1235,7 +1235,8 @@ always announced). One with no stored price before it is announced only when suc
 Infinite Buying runs assume the split until you answer it on the run page; mean-reversion and Value
 Rebalancing runs are held until you answer it (see "A mean-reversion or Value Rebalancing run on a
 split"). If the refresh fails, the split is not recorded, the close counts as missing and a price
-request at least an hour later tries again.
+request at least an hour later tries again. Until it is recorded, no Infinite Buying orders go out for
+the ticker, also on a morning when the provider cannot be reached.
 
 A split you enter by hand on an Infinite Buying run (one the provider does not report) is recorded
 as yours and changes no stored price; the run reads the earlier closes through it. It cannot be

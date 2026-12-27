@@ -116,8 +116,8 @@ async function servedOrUnknown(deps: DayDeps, run: IbRunRow, today: ISODate): Pr
 
 /**
  * One last-close request per distinct ticker (`normTicker`) of the active and paused runs: the splits the answer reports are handed to the recorder.
- * Answers the tickers with a reported split that could not be recorded. A provider that cannot be reached is not one of them:
- * the job goes on with what is stored, and a run still without its last close asks again in its own turn. Never throws.
+ * Answers the tickers with a reported split that could not be recorded; with the provider unreachable, those with a split stored as pending.
+ * Otherwise the job goes on with what is stored, and a run still without its last close asks again in its own turn. Never throws.
  */
 async function askForSplits(deps: DayDeps, runs: readonly IbRunRow[], today: ISODate): Promise<Set<string>> {
   const pending = new Set<string>()
