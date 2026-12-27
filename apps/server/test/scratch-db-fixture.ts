@@ -2,20 +2,16 @@ import { fileURLToPath } from 'node:url'
 import { readMigrationFiles, type MigrationMeta } from 'drizzle-orm/migrator'
 import { getDb } from '../src/db/client'
 
-// Shared by db-mr-split.test.ts only.
-export const RENAMES: readonly (readonly [from: string, to: string])[] = [
-  'pool_edits', 'buckets', 'orders', 'fills', 'ledger', 'pending_fills', 'fill_corrections', 'vision_reviews', 'sim_runs', 'sim_days',
-].map((t) => [t, `mr_${t}`] as const)
-
+// Shared by db-fresh-migrations.test.ts only.
 export type ScratchDb = Awaited<ReturnType<typeof getDb>>
 
 const migrationsFolder = fileURLToPath(new URL('../db/migrations', import.meta.url))
 
 export const allMigrations = (): MigrationMeta[] => readMigrationFiles({ migrationsFolder })
 
-export async function withScratch<T>(tag: string, fn: (db: ScratchDb) => Promise<T>): Promise<T> {
-  const name = `st_mrsplit_${tag}_${Date.now().toString(36)}_${process.pid.toString(36)}`
-  if (!/^st_mrsplit_[a-z0-9_]+$/.test(name)) throw new Error(`unexpected scratch db name '${name}'`)
+export async function withScratch<T>(fn: (db: ScratchDb) => Promise<T>): Promise<T> {
+  const name = `st_fresh_${Date.now().toString(36)}_${process.pid.toString(36)}`
+  if (!/^st_fresh_[a-z0-9_]+$/.test(name)) throw new Error(`unexpected scratch db name '${name}'`)
   const url = new URL(process.env.TEST_DATABASE_URL!)
   const parent = await getDb(url.toString())
   let scratch: ScratchDb | undefined

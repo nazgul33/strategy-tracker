@@ -47,7 +47,7 @@ The repository has no single-row write of a provider's split. The tests' `record
 ## Removed or legacy
 - `recordKnownSplits` in `known-splits.ts` (of `apps/server/src/market/`; the start-up step that gave an IB `split` correction from before splits were recorded its `price_splits` row): removed by G3 after the production query answered zero rows.
 - The per-request ratio warning (`[splits] TICKER: the provider now reports the split of DATE as ...; it is recorded as ... and stays so`): a provider's recorded split reported with another ratio is amended instead.
-- `last-close` reference prices: the source is gone from `ib_reference_prices` ([migration 0046](migrations-2.md#0046-the-reference-source-narrows-to-premarket)); the recorder no longer rewrites a reference row for its split day (`recordGroup` takes no reference prices).
+- `last-close` reference prices: the source is gone from `ib_reference_prices` (migration `0046`); the recorder no longer rewrites a reference row for its split day (`recordGroup` takes no reference prices).
 
 ## Known limits
 - `docs/superpowers/followups/2026-11-29-ib-splits-followups.md` and `docs/superpowers/followups/2026-12-05-ib-splits-followups.md`.

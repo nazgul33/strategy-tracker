@@ -36,6 +36,7 @@ Inside the run lock the plan reads the run's `stale` orders whose `reported_at` 
 
 ## Removed or legacy
 - A run closed before closing cancelled its open orders (#263) can still hold `open` orders on old rows; the next `rollStaleMr` marks them `stale` and nothing cancels them.
+- `reported_at` on an order that was already `stale` at migration `0010` is the time of that deploy, not of a digest that named it.
 
 ## Known limits
 - If the status write fails after a close has cancelled the run's open orders, no summary notice is sent, and the retried close cancels 0 orders and stays silent: [wave 4 followups](../../../superpowers/followups/2026-12-12-wave4-followups.md).

@@ -3,7 +3,7 @@ Scope: an IB run held for a suspected split (its three triggers, the answers tha
 Read with: [Splits and answers](splits.md), [Runs blocked by an expected split](split-expected.md), [The 04:30 job](morning.md), [Reference price](reference.md), [Split pairs](split-pairs.md), [States](states-more.md#hold).
 Main code: `apps/server/src/domain/ib/split-hold.ts`, `apps/server/src/domain/ib/split-hold-rule.ts`, `apps/server/src/domain/ib/split-check.ts`, `apps/server/src/domain/ib/split-block.ts`, `apps/server/src/domain/ib/corrections.ts`, `apps/server/src/wire/ib-after-split.ts`, `apps/server/src/wire/ib-split-jump.ts`, `apps/server/src/wire/ib-split-fraction.ts`, `packages/strategies/src/ib/math.ts`
 
-The texts of the hold, jump and fraction messages are in [telegram.md](telegram.md#split-hold-fraction-and-merge-messages); migration `0039` is in [migrations.md](../../shared/migrations.md#0039-ib-split-holds-and-kept-apart-owners-splits).
+The texts of the hold, jump and fraction messages are in [telegram.md](telegram.md#split-hold-fraction-and-merge-messages).
 
 ## A split hold and what raised it
 A split hold is a run with `holdReason` `split-suspected` and an open `ib_holds` row with that reason. The row says what raised it: `split_trigger` (ENUM `closes`, `missing`, `premarket`) and `price_before` and `price_after` (the two prices compared, in myriadths, as compared; null for a close that is missing), from migration `0039`. `pauseForSplit(repos, id, today, evidence)` writes it (`IbHoldEvidence`): under the run lock, the run's status, the hold from today and a `paused` log row (`logPaused`: the plan of today read with no stored reference, so it holds no jump block); it does nothing for a run that is no longer active. Three triggers raise it:

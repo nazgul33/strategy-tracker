@@ -1,6 +1,6 @@
 # Platforms: The tables and their repositories
 Scope: the broker tables the platforms feature stores (`broker_accounts`, `broker_account_reads`, `broker_symbols`, `run_brokers`, `broker_orders`, `broker_fills`), what `settings_json` holds, how the instants are kept and read, and the repositories over them.
-Read with: [README.md](README.md), [interface-and-registry.md](interface-and-registry.md), [account-runs.md](account-runs.md), [orders-and-fills.md](orders-and-fills.md), [the stored timestamps](../shared/timestamps.md), [the migrations](../shared/migrations-2.md#0056-broker-accounts-and-symbols).
+Read with: [README.md](README.md), [interface-and-registry.md](interface-and-registry.md), [account-runs.md](account-runs.md), [orders-and-fills.md](orders-and-fills.md), [the stored timestamps](../shared/timestamps.md).
 Main code: `apps/server/src/db/schema-broker.ts`, `apps/server/src/db/schema-broker-orders.ts`, `apps/server/src/db/repos-broker.ts`, `apps/server/src/db/repos-broker-reads.ts`, `apps/server/src/domain/broker/repo-types.ts`, `apps/server/src/domain/broker/symbols.ts`
 
 ## broker_accounts holds one row per account
@@ -24,9 +24,9 @@ Every instant a row gives (`createdAt`, `updatedAt`, `lastCheckAt`, a token's `e
 - Tests: `apps/server/test/db-broker-repos.test.ts`, `apps/server/test/db-broker-orders.test.ts`
 
 ## broker_account_reads, one row per account
-How the reads of an account go: `account_id` (primary key; a foreign key to `broker_accounts`, on delete cascade, so a removed account takes its row and a retired one keeps it), `last_read_at` (when the last good read began), `last_tried_at` (the last read that counted, good or failed), `failed_at` (the first failure of the outage that is open), `failures` (INT, default 0), `failure`, `told_at` and `told_failure` (what the owner was last told of it); all but `failures` are nullable. A failure is a `ReadFailure`: `login`, `secrets`, `unreachable`, `refused`, `parse` or `error`. `brokerReadRepo.get` answers an `AccountReadState` or null with no row; `put` is an upsert of the whole state. Instants are epoch milliseconds, kept to whole seconds.
+How the reads of an account go: `account_id` (primary key; a foreign key to `broker_accounts`, on delete cascade, so a removed account takes its row and a retired one keeps it), `last_read_at` (when the last good read began), `last_tried_at` (the last read that counted, good or failed), `failed_at` (the first failure of the outage that is open), `failures` (INT, default 0), `failure`, `told_at` and `told_failure` (what the owner was last told of it); all but `failures` are nullable. A failure is a `ReadFailure`: `login`, `secrets`, `unreachable`, `refused`, `parse` or `error`. `brokerReadRepo.get` answers an `AccountReadState` or null with no row; `put` is an upsert of the whole state. Instants are epoch milliseconds, kept to whole seconds. Migration `0060` gave each account then live a row whose `last_read_at` and `last_tried_at` are the time of that deploy, not of a read, until the account's first counted read.
 - Code: `apps/server/src/db/schema-broker.ts` (`brokerAccountReads`), `apps/server/src/db/repos-broker-reads.ts` (`getBrokerReadRepos`), `apps/server/src/domain/broker/repo-types.ts` (`BrokerReadRepo`, `AccountReadState`, `ReadFailure`)
-- Tests: `apps/server/test/db-broker-reads.test.ts`, `apps/server/test/migration-sql-broker-reads.test.ts`
+- Tests: `apps/server/test/db-broker-reads.test.ts`
 
 ## broker_symbols caches a platform's exchanges for a ticker
 One row per platform and ticker (the primary key): the `order_exchange` and the `price_exchange` a platform resolved, and when (`resolved_at`). `brokerSymbolRepo.put` is an upsert that sets both exchanges and moves `resolved_at` to now; `get` answers the pair and the instant, or null.

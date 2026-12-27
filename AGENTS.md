@@ -78,11 +78,11 @@ Rules for the tree:
 - Demo seed for looking at the IB pages in a browser (not a test), from the repo root: `bun scripts/demo-seed.ts [database] [--at <ISO instant>]`; what it builds, its refusals and how to serve it: [`docs/agentic_dev/testing/tools.md`](docs/agentic_dev/testing/tools.md#the-demo-seed).
 - `BROKER_SECRET_KEY` (32 bytes, base64) turns on broker accounts; see [accounts and secrets](docs/agentic_dev/platforms/accounts-and-secrets.md).
 - Broker check (the owner's own account, read-only, never in tests): `DATABASE_URL=... BROKER_SECRET_KEY=... bun --no-env-file scripts/broker-check.ts "<nickname>" [--ticker T]`; see [the check script](docs/agentic_dev/platforms/meritz.md#the-check-script).
-- Drizzle migrations (every migration's notes, what was edited by hand and which test covers it: [`docs/agentic_dev/shared/migrations.md`](docs/agentic_dev/shared/migrations.md) up to 0039, [`docs/agentic_dev/shared/migrations-2.md`](docs/agentic_dev/shared/migrations-2.md) to 0059, [`docs/agentic_dev/shared/migrations-3.md`](docs/agentic_dev/shared/migrations-3.md) from 0060; new notes go into the last):
+- Drizzle migrations (how one is made, and the note of one production has not run yet: [`docs/agentic_dev/shared/migrations.md`](docs/agentic_dev/shared/migrations.md)):
   1. Edit `apps/server/src/db/schema.ts` (or a file it re-exports, `apps/server/src/db/schema-*.ts`).
   2. Run `bun run --cwd apps/server db:generate`; it writes the SQL into `apps/server/db/migrations/` and the snapshots into `apps/server/db/migrations/meta/`.
   3. Migrations are applied at server start-up (`applyMigrations` in `apps/server/src/db/client.ts`, resolved from `process.cwd()`), so every entry point runs from the repo root.
-  4. A statement edited by hand is pinned in a `migration-sql*` test (`apps/server/test/migration-sql*.test.ts`) until production has run the migration, because regenerating a migration drops it; the pin is then deleted.
+  4. A new migration's note goes into `docs/agentic_dev/shared/migrations.md`, and a statement edited by hand is pinned in a `migration-sql*` test (`apps/server/test/migration-sql*.test.ts`), because regenerating a migration drops it. When production has run the migration, the note and the pin are deleted, and a fact that still matters goes to its topic file.
 
 ## Test matrix
 
@@ -94,7 +94,7 @@ Rules for the tree:
 
 With `TEST_DATABASE_URL` set, `bun test` first runs the preload `scripts/test-db-session.ts` (`bunfig.toml`): the whole DB suite runs in a fresh `st_t_*` database that the session creates, migrates and drops, so no test relies on rows a database already holds and `st_test` itself is not written.
 
-`scripts/e2e.ts` never touches the `st_test` tables: it creates a fresh `st_e2e_*` scratch DB, runs migrations on it, drives the real HTTP app + capture pipeline against it (fake vision endpoint on 127.0.0.1), and always drops the scratch DB — including on failure. (The DB suite likewise creates and drops its own scratch databases: `st_janitor_*` in `apps/server/test/db-vision-janitor.test.ts`, `st_simlist_*` in `apps/server/test/db-mr-sim-list.test.ts`, `st_mrsplit_*` in `apps/server/test/db-mr-split.test.ts`, `st_mig60_*` in `apps/server/test/db-migration-0060.test.ts` and `st_calendar_*` in `apps/server/test/db-split-calendar.test.ts`.) Bars, closes, split events and the calendar cross-check are injected, so it works offline.
+`scripts/e2e.ts` never touches the `st_test` tables: it creates a fresh `st_e2e_*` scratch DB, runs migrations on it, drives the real HTTP app + capture pipeline against it (fake vision endpoint on 127.0.0.1), and always drops the scratch DB — including on failure. (The DB suite likewise creates and drops its own scratch databases: `st_janitor_*` in `apps/server/test/db-vision-janitor.test.ts`, `st_simlist_*` in `apps/server/test/db-mr-sim-list.test.ts`, `st_fresh_*` in `apps/server/test/db-fresh-migrations.test.ts` and `st_calendar_*` in `apps/server/test/db-split-calendar.test.ts`.) Bars, closes, split events and the calendar cross-check are injected, so it works offline.
 
 - Test DB: `docker run -d --name st-mariadb-test -e MARIADB_ROOT_PASSWORD=test -e MARIADB_DATABASE=st_test -p 127.0.0.1:3307:3306 mariadb:11`
 

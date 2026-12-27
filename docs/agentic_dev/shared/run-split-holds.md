@@ -1,6 +1,6 @@
 # Shared: Run split holds
 Scope: the split hold of a mean reversion (MR) or Value Rebalancing (VR) run: the tables that keep the owner's answers and the questions asked, their repository and fakes, the settings key that says from which day a split can hold a run, the rule of which splits hold a run, the pre-fill and the closes read through an answer. Infinite Buying is not part of it.
-Read with: [What an answer does to the books](run-split-holds-books.md), [The answer, the take-back and the routes](run-split-holds-answer.md), [Telegram and the jobs](run-split-holds-jobs.md), [the web](run-split-holds-web.md), [splits.md](splits.md), [split-calendar.md](split-calendar.md), [settings.md](settings.md), [migrations.md](migrations.md).
+Read with: [What an answer does to the books](run-split-holds-books.md), [The answer, the take-back and the routes](run-split-holds-answer.md), [Telegram and the jobs](run-split-holds-jobs.md), [the web](run-split-holds-web.md), [splits.md](splits.md), [split-calendar.md](split-calendar.md), [settings.md](settings.md).
 Main code: `apps/server/src/db/schema-run-splits.ts`, `apps/server/src/db/repos-run-splits.ts`, `apps/server/src/domain/run-split-types.ts`, `apps/server/src/domain/run-split-hold.ts`, `apps/server/src/domain/run-split-prefill.ts`, `apps/server/src/wire/split-hold-from.ts`
 
 ## The answers and asks tables

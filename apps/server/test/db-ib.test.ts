@@ -63,7 +63,7 @@ describeIf('db integration: infinite buying repositories', () => {
     expect((await repos.ibRunRepo.list()).find((r) => r.id === id)!.assumeFrom).toBe('2026-11-05')
   })
 
-  test('a run stored before the migration (assume_from null) reads back as null', async () => {
+  test('a run with a null assume_from reads back as null', async () => {
     const id = await repos.ibRunRepo.create(newIb())
     await db.execute(sql`UPDATE ib_runs SET assume_from = NULL WHERE run_id = ${id}`)
     expect((await repos.ibRunRepo.get(id))!.assumeFrom).toBeNull()
