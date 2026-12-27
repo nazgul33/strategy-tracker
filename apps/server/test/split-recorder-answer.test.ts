@@ -14,16 +14,16 @@ describe('makeSplitRecorder: the splits of the refresh answer', () => {
       const s = await setup()
       s.provider.splits = [SPLIT, OLDER]
 
-      expect(await quietly(() => s.record('AAA', reported))).toEqual({ out: { recorded: 2, pending: 0 }, logged: 0, warned: [] })
+      expect(await quietly(() => s.record('AAA', reported)), `${reported.length} reported`).toEqual({ out: { recorded: 2, pending: 0 }, logged: 0, warned: [] })
 
-      expect(s.calls).toEqual([['AAA', '2026-12-01', '2026-12-15']])
+      expect(s.calls, `${reported.length} reported`).toEqual([['AAA', '2026-12-01', '2026-12-15']])
       // oldest first, both with the bars of the one fetch, in one write bounded by the oldest stored day
-      expect(s.written).toEqual([{ day: '2026-12-03', bars: 11 }, { day: '2026-12-15', bars: 11 }])
-      expect(s.groups).toEqual({ calls: 1, from: ['2026-12-01'] })
-      expect(s.told).toEqual([[OLDER_RECORDED, false], [AS_RECORDED, false]])
-      expect(s.contexts).toEqual([ctxOf(false), ctxOf(false)])
-      expect(s.f.priceSplits).toMatchObject([{ ...OLDER_RECORDED, source: 'provider' }, { ...AS_RECORDED, source: 'provider' }])
-      expect(Object.values(await s.closes()).every((c) => c === NEW)).toBe(true)
+      expect(s.written, `${reported.length} reported`).toEqual([{ day: '2026-12-03', bars: 11 }, { day: '2026-12-15', bars: 11 }])
+      expect(s.groups, `${reported.length} reported`).toEqual({ calls: 1, from: ['2026-12-01'] })
+      expect(s.told, `${reported.length} reported`).toEqual([[OLDER_RECORDED, false], [AS_RECORDED, false]])
+      expect(s.contexts, `${reported.length} reported`).toEqual([ctxOf(false), ctxOf(false)])
+      expect(s.f.priceSplits, `${reported.length} reported`).toMatchObject([{ ...OLDER_RECORDED, source: 'provider' }, { ...AS_RECORDED, source: 'provider' }])
+      expect(Object.values(await s.closes()).every((c) => c === NEW), `${reported.length} reported`).toBe(true)
     }
   })
 

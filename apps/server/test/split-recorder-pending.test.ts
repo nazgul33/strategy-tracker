@@ -66,13 +66,13 @@ describe('makeSplitRecorder: a split that could not be recorded is remembered', 
 
       const failed = await quietly(() => s.record('AAA', [SPLIT, { ...SPLIT, date: '2026-12-10' }, { ...SPLIT, date: '2026-12-17' }], { quiet }))
 
-      expect(failed.out).toEqual({ recorded: 0, pending: 2 })
-      expect(failed.logged).toBe(1)
-      expect(s.f.pendingSplits).toMatchObject([
+      expect(failed.out, `${read} read fails`).toEqual({ recorded: 0, pending: 2 })
+      expect(failed.logged, `${read} read fails`).toBe(1)
+      expect(s.f.pendingSplits, `${read} read fails`).toMatchObject([
         { ticker: 'AAA', effectiveOn: '2026-12-10', numerator: 2, denominator: 1, quiet },
         { ticker: 'AAA', effectiveOn: SPLIT.date, numerator: 2, denominator: 1, quiet },
       ])
-      expect(s.calls).toEqual([])
+      expect(s.calls, `${read} read fails`).toEqual([])
     }
   })
 
@@ -94,14 +94,14 @@ describe('makeSplitRecorder: a split that could not be recorded is remembered', 
       const s = await start()
       s.provider.splits = [SPLIT]
       s.f.pendingSplits.push(row({ lastTriedAtMs: NOW - 59 * 60_000 }))
-      expect(await s.record('AAA', reported)).toEqual({ recorded: 0, pending: 1 })
-      expect(s.calls).toEqual([])
-      expect(s.f.priceSplits).toEqual([])
-      expect(s.f.pendingSplits).toEqual([row({ lastTriedAtMs: NOW - 59 * 60_000 })])
+      expect(await s.record('AAA', reported), `${reported.length} reported`).toEqual({ recorded: 0, pending: 1 })
+      expect(s.calls, `${reported.length} reported`).toEqual([])
+      expect(s.f.priceSplits, `${reported.length} reported`).toEqual([])
+      expect(s.f.pendingSplits, `${reported.length} reported`).toEqual([row({ lastTriedAtMs: NOW - 59 * 60_000 })])
 
-      expect(await s.record('AAA', reported, { retryAll: true })).toEqual({ recorded: 1, pending: 0 })
-      expect(s.calls).toHaveLength(1)
-      expect(s.f.pendingSplits).toEqual([])
+      expect(await s.record('AAA', reported, { retryAll: true }), `${reported.length} reported`).toEqual({ recorded: 1, pending: 0 })
+      expect(s.calls, `${reported.length} reported`).toHaveLength(1)
+      expect(s.f.pendingSplits, `${reported.length} reported`).toEqual([])
     }
 
     const due = await start()
@@ -181,10 +181,10 @@ describe('makeSplitRecorder: a split that could not be recorded is remembered', 
 
       const out = await quietly(() => s.record('AAA', [SPLIT]))
 
-      expect(out.out).toEqual({ recorded: 1, pending: 0 })
-      expect(out.warned).toEqual(['[splits] AAA: the provider no longer reports the split of 2026-12-10; it is no longer retried'])
-      expect(s.f.pendingSplits).toEqual([])
-      expect(s.f.priceSplits.map((r) => r.effectiveOn)).toEqual([SPLIT.date])
+      expect(out.out, `tried ${NOW - lastTriedAtMs} ms ago`).toEqual({ recorded: 1, pending: 0 })
+      expect(out.warned, `tried ${NOW - lastTriedAtMs} ms ago`).toEqual(['[splits] AAA: the provider no longer reports the split of 2026-12-10; it is no longer retried'])
+      expect(s.f.pendingSplits, `tried ${NOW - lastTriedAtMs} ms ago`).toEqual([])
+      expect(s.f.priceSplits.map((r) => r.effectiveOn), `tried ${NOW - lastTriedAtMs} ms ago`).toEqual([SPLIT.date])
     }
 
     const alone = await start()
@@ -220,11 +220,11 @@ describe('makeSplitRecorder: a split that could not be recorded is remembered', 
       await s.f.repos.priceSplitRepo.record(AS_RECORDED, [])
       s.f.pendingSplits.push(row({ lastTriedAtMs }))
 
-      expect(await s.record('AAA', [])).toEqual({ recorded: 0, pending: 0 })
+      expect(await s.record('AAA', []), `tried ${NOW - lastTriedAtMs} ms ago`).toEqual({ recorded: 0, pending: 0 })
 
-      expect(s.calls).toEqual([])
-      expect(s.f.pendingSplits).toEqual([])
-      expect(s.told).toEqual([])
+      expect(s.calls, `tried ${NOW - lastTriedAtMs} ms ago`).toEqual([])
+      expect(s.f.pendingSplits, `tried ${NOW - lastTriedAtMs} ms ago`).toEqual([])
+      expect(s.told, `tried ${NOW - lastTriedAtMs} ms ago`).toEqual([])
     }
   })
 

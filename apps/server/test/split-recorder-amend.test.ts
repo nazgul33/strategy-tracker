@@ -102,7 +102,7 @@ describe('makeSplitRecorder: a provider\'s split reported with another ratio is 
     const s = await setup()
     await s.f.repos.priceSplitRepo.record(AS_RECORDED, [])
     for (const again of [SPLIT, { ...SPLIT, numerator: 4, denominator: 2 }]) {
-      expect(await quietly(() => s.record('AAA', [again]))).toEqual({ out: { recorded: 0, pending: 0 }, logged: 0, warned: [] })
+      expect(await quietly(() => s.record('AAA', [again])), `${again.numerator} for ${again.denominator}`).toEqual({ out: { recorded: 0, pending: 0 }, logged: 0, warned: [] })
     }
     const owned = await setup()
     expect(await owned.f.repos.priceSplitRepo.recordOwner({ ...AS_RECORDED, numerator: 3, denominator: 2 })).toEqual({ recorded: true, correctionId: null })

@@ -166,7 +166,7 @@ describe('UploadDialog uploading', () => {
       await act(async () => {
         document.body.dispatchEvent(event);
       });
-      expect(event.defaultPrevented).toBe(true);
+      expect(event.defaultPrevented, type).toBe(true);
     }
     expect(elementByTestId('uploadSubmit').textContent).toBe('Upload (0)');
 

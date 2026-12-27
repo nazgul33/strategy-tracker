@@ -109,10 +109,10 @@ describe('collectBars, guard 3: a ticker that comes back after months', () => {
       t.recorder.mode = 'pending'
       const asked = reports ? null : pendingFor(t)
       t.intraday.bars = [at(TODAY, 0, HALF)]
-      expect(await t.collect('30m', '60d')).toBe('split-pending')
-      if (asked) expect(asked).toEqual([[TICKER, 0]])
-      expect(t.intraday.calls).toEqual([])
-      expect(t.closes()).toEqual([WHOLE])
+      expect(await t.collect('30m', '60d'), reports ? 'reported' : 'pending from before').toBe('split-pending')
+      if (asked) expect(asked, reports ? 'reported' : 'pending from before').toEqual([[TICKER, 0]])
+      expect(t.intraday.calls, reports ? 'reported' : 'pending from before').toEqual([])
+      expect(t.closes(), reports ? 'reported' : 'pending from before').toEqual([WHOLE])
     }
   })
 

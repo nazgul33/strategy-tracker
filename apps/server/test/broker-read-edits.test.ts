@@ -84,7 +84,7 @@ test('a read that ran while a field that is not secret was edited, or the accoun
     await change(s)
     gate.release()
     await sweep
-    expect(texts(s)).toEqual([])
-    expect(s.readRepo.rows.size).toBe(0)
+    expect(texts(s), String(change)).toEqual([])
+    expect(s.readRepo.rows.size, String(change)).toBe(0)
   }
 })

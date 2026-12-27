@@ -41,7 +41,7 @@ describe('the split calendar notice names the runs a split will hold', () => {
       t.f.vr.runs.find((r) => r.id === t.vrId)!.createdAt = '2026-12-27 09:00:00'
       t.script.answer = [listed('AAA', '2026-12-26')]
       await t.run()
-      expect(t.sent[0]).toContain(`On 2026-12-28 #1 A, #${t.vrId} Q will be held until you answer the split question.`)
+      expect(t.sent[0], `hold from ${holdFrom}`).toContain(`On 2026-12-28 #1 A, #${t.vrId} Q will be held until you answer the split question.`)
     }
   })
 

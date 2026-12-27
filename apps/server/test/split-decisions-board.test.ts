@@ -125,8 +125,8 @@ describe('the context of a hold that was started again', () => {
 
   test('a hold that was not restarted near the split has the plain context, with no restartedOn', () => {
     for (const restartedOn of [null, '2026-12-02', '2026-12-08']) {
-      expect(holdExplanation(figures(restartedOn))).toEqual({ kind: 'lagging', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 })
-      expect(holdContext(figures(restartedOn))).toEqual({ kind: 'lagging', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 })
+      expect(holdExplanation(figures(restartedOn)), `restarted on ${restartedOn}`).toEqual({ kind: 'lagging', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 })
+      expect(holdContext(figures(restartedOn)), `restarted on ${restartedOn}`).toEqual({ kind: 'lagging', effectiveOn: '2026-12-08', numerator: 2, denominator: 1 })
     }
   })
 

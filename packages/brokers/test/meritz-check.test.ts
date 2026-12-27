@@ -36,7 +36,7 @@ test('prices are delayed when only the delayed probe answers, unknown when neith
     [priced('0', { status: 500, body: { rsp_cd: 'IGW50002', rsp_msg: 'not allowed' } }), priced('1', { body: fixture('prices-aapl') }), 'delayed'],
     [priced('0', { body: fixture('prices-empty') }), priced('1', { body: fixture('prices-empty') }), 'unknown'],
   ]
-  for (const [live, late, prices] of cases) expect(await session([TOKEN, ESTIMATE, HOLDINGS, live, late]).s.check()).toMatchObject({ ok: true, prices })
+  for (const [live, late, prices] of cases) expect(await session([TOKEN, ESTIMATE, HOLDINGS, live, late]).s.check(), prices).toMatchObject({ ok: true, prices })
 })
 
 test('a refused login', async () => {

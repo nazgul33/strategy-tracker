@@ -44,8 +44,8 @@ describe('routing pinned to a run', () => {
     await vr.repos.vrRunRepo.updateStatus(vrId, 'closed')
     for (const [r, id] of [[mr, 1], [vr, vrId]] as const) {
       await r.run(id)
-      expect(r.events).toEqual([{ type: 'run-closed', runId: id, ticker: 'TQQQ' }])
-      expect(r.visionCalls()).toBe(0)
+      expect(r.events, `run ${id}`).toEqual([{ type: 'run-closed', runId: id, ticker: 'TQQQ' }])
+      expect(r.visionCalls(), `run ${id}`).toBe(0)
       r.nothingTakenIn()
     }
   })

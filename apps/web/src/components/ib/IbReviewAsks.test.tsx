@@ -153,18 +153,6 @@ describe('the IB Pending tab: the asks of a press', () => {
     const moved = { day: D07, rebookLater: true };
     expect(accepts()).toEqual([undefined, moved, { ...moved, acceptCycleEnd: 'tok-1' }, { ...moved, acceptCycleEnd: 'tok-1', acceptEarlyLoss: true }]);
     expect(text(`confirmCheckedDay-5-${D07}`)).toBe('2026-12-07: Done · 1 booked');
-  });
-
-  it('cycle-end, then early-loss: the repeat carries the token and the flag together', async () => {
-    await open();
-    tab.tab.press.answers = [asking(END), asking(LOSS), DONE];
-    await confirmChecked();
-    await h.clickId('ibCycleEndAccept');
-    await settle();
-    expect(query('ibEarlyLoss')).not.toBeNull();
-    await h.clickId('ibEarlyLossAccept');
-    await settle();
-    expect(accepts()).toEqual([undefined, { day: D07, acceptCycleEnd: 'tok-1' }, { day: D07, acceptCycleEnd: 'tok-1', acceptEarlyLoss: true }]);
     expect(h.dialogOpen()).toBe(false);
     expect(state.changed).toBe(1);
   });

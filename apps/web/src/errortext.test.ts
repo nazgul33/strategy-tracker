@@ -132,8 +132,8 @@ describe('errorText of a closed run', () => {
   it('words a 409 run-closed of every owner write on any screen prefix, and of an edit, a delete and a move, in both languages', () => {
     const err = api(409, 'run-closed');
     for (const prefix of [undefined, 'recalcErr', 'captureErr']) {
-      expect(errorText(err, en, prefix)).toBe(en('fillErr.run-closed'));
-      expect(errorText(err, ko, prefix)).toBe(ko('fillErr.run-closed'));
+      expect(errorText(err, en, prefix), String(prefix)).toBe(en('fillErr.run-closed'));
+      expect(errorText(err, ko, prefix), String(prefix)).toBe(ko('fillErr.run-closed'));
     }
     expect(errorText(err, en, 'fillErr')).toBe('This run is closed: its books can no longer be changed.');
     expect(errorText(err, ko, 'fillErr')).toBe('이 런은 종료되어 장부를 더 이상 바꿀 수 없습니다.');

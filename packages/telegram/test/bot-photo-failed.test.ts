@@ -151,9 +151,11 @@ describe('a photo that cannot be downloaded', () => {
 
   test('a photo over 8 MB by content-length is refused with the body cancelled', async () => {
     let cancelled = false
+    // A short body under an over-cap length: only the header check can refuse it.
     const body = new ReadableStream<Uint8Array>({
-      pull(c) {
+      start(c) {
         c.enqueue(new Uint8Array(1))
+        c.close()
       },
       cancel() {
         cancelled = true

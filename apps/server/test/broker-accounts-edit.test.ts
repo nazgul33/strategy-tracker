@@ -67,8 +67,8 @@ describe('broker accounts: edit', () => {
     const { h, id } = await withToken()
     for (const body of [{ credentials: { appKey: APP_KEY, macAddress: MAC } }, { nickname: 'Renamed' }]) {
       const out = await h.service.edit(id, body)
-      expect(await h.repo.getToken(id)).not.toBeNull()
-      expect(out.lastCheck).not.toBeNull()
+      expect(await h.repo.getToken(id), JSON.stringify(body)).not.toBeNull()
+      expect(out.lastCheck, JSON.stringify(body)).not.toBeNull()
     }
     expect((await h.service.list()).accounts[0]!.nickname).toBe('Renamed')
   })

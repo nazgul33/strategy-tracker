@@ -35,8 +35,8 @@ describe('HTTP refuses a trade date that is not a real YYYY-MM-DD date (#105) or
     const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: TODAY, status: 'pending' })
     for (const filledOn of ['2026-02-30', ' 2000-01-01']) {
       const res = await send(app, auth, `/api/mr/pending/${pid}/confirm`, { overrides: { filledOn } })
-      expect(res.status).toBe(422)
-      expect(await res.json()).toEqual({ error: 'invalid-fill-date' })
+      expect(res.status, filledOn).toBe(422)
+      expect(await res.json(), filledOn).toEqual({ error: 'invalid-fill-date' })
     }
     expect(f.fills).toEqual([])
     expect(f.pending[0]!.status).toBe('pending')
@@ -71,7 +71,7 @@ describe('HTTP refuses a trade date that is not a real YYYY-MM-DD date (#105) or
     const { f, app, auth } = await setup()
     for (const seed of [false, 0, '']) {
       const res = await send(app, auth, '/api/mr/runs', { name: `r${String(seed)}`, ticker: 'AAPL', costPpm: 0, poolCents: 1_000_000, seed })
-      expect(res.status).toBe(201)
+      expect(res.status, `seed ${JSON.stringify(seed)}`).toBe(201)
     }
     expect(await f.repos.runRepo.list()).toHaveLength(3)
     expect(f.fills).toEqual([])

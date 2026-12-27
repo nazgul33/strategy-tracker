@@ -74,15 +74,15 @@ describe('routing scoped to one strategy', () => {
       const alone = world()
       await alone.add[scope]('TQQQ', status)
       await alone.run(scope)
-      expect(alone.events).toEqual([{ type: 'no-run', ticker: 'TQQQ', strategy: scope }])
+      expect(alone.events, status).toEqual([{ type: 'no-run', ticker: 'TQQQ', strategy: scope }])
       alone.nothingTakenIn()
 
       const both = world()
       await both.add[scope]('TQQQ', status)
       const activeId = await both.add[scope]()
       await both.run(scope)
-      expect(both.events).toEqual([outcomeOf(scope, activeId)])
-      expect(both.rowRuns()[scope]).toEqual([activeId])
+      expect(both.events, status).toEqual([outcomeOf(scope, activeId)])
+      expect(both.rowRuns()[scope], status).toEqual([activeId])
     }
   })
 
