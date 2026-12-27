@@ -13,6 +13,7 @@ import { todayEt } from './deps'
 import { cycleAssumes } from '../domain/ib/split-cycles-rule'
 import { tradingDayOf } from '../domain/run-split-hold'
 import { SPLIT_HOLD_FROM } from '../domain/run-split-types'
+import { createdOnNy } from '../domain/ny-time'
 import { mrVrSplitGroups, type MrVrSplitGroups, type SplitNoticeHoldRepos } from './split-notice-holds'
 
 interface RunLine { id: number; name: string; ticker: string; status: string; createdAt?: string }
@@ -141,7 +142,7 @@ export function makeSplitNotice(deps: SplitNoticeDeps): (split: NewPriceSplit, c
     const { splitCalendarRepo, settingsRepo, runSplitRepo } = repos
     if (!splitCalendarRepo || !settingsRepo || !runSplitRepo) return false
     const day = tradingDayOf(split.effectiveOn)
-    if (!runs.some((r) => (r.createdAt ?? '').slice(0, 10) < day)) return false
+    if (!runs.some((r) => (createdOnNy(r.createdAt) ?? '') < day)) return false
     try {
       const stored = (await settingsRepo.getAll())[SPLIT_HOLD_FROM]
       return stored === undefined || stored === '' || day < stored

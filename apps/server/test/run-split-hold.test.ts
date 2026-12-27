@@ -49,6 +49,17 @@ describe('the split hold rule', () => {
     expect(splitHoldOf({ ...base, run: { ...run, createdAt: '2026-12-07 09:00:00' }, entries, answers: [] })).not.toBeNull()
   })
 
+  test("the creation day is New York's: a run created the evening before the split is held, one created on its morning is not", () => {
+    const i = { ...base, holdFrom: '2026-03-01', today: '2026-03-10', entries: [cal('2026-03-10')], answers: [] }
+    // 21:30 on March 9 and 10:00 on March 10 in New York
+    expect(splitHoldOf({ ...i, run: { ...run, createdAt: '2026-03-10 01:30:00' } })?.effectiveOn).toBe('2026-03-10')
+    expect(splitHoldOf({ ...i, run: { ...run, createdAt: '2026-03-10 14:00:00' } })).toBeNull()
+  })
+
+  test('a creation stamp that cannot be read counts as created before the split', () => {
+    expect(splitHoldOf({ ...base, run: { ...run, createdAt: '' }, entries: [cal('2026-12-08')], answers: [] })).not.toBeNull()
+  })
+
   test('a split before splitHoldFrom holds nothing; no splitHoldFrom holds nothing', () => {
     const entries = [cal('2026-12-08')]
     expect(splitHoldOf({ ...base, holdFrom: '2026-12-09', entries, answers: [] })).toBeNull()

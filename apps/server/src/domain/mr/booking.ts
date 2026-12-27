@@ -11,6 +11,8 @@ import type { OrderRow, SellAttribution } from './sell-match'
 import { emptiedBuckets, retireLegs } from './retire-legs'
 import type { FillSource, PendingDecisionPatch, RepoSurface } from '../repo-types'
 import { requireOpenMrRun, requireMrRun } from './require-run'
+import { parseSideSharesPrice } from '../fill-fields'
+import { isInt32 } from '../int32'
 import { mrSplitGate } from '../split-gate'
 import type { DecisionRecord } from '../vision-records-types'
 
@@ -87,11 +89,13 @@ export async function bookUnlocked(input: BookInput, deps: BookingDeps): Promise
   if (input.bucketIntent != null && !((input.bucketIntent === 'start' || input.bucketIntent === 'add') && input.bucketIdx != null)) throw new Error('invalid-bucket')
   if (!isIsoDate(input.filledOn)) throw new DomainError('invalid-fill-date')
   if (input.filledOn > deps.today) throw new DomainError('fill-date-in-future')
+  // Checked here for every caller, before anything is read or written.
+  const { price: priceBigInt } = parseSideSharesPrice({ side: input.side, shares: input.shares, price: input.priceStr })
+  if (input.feeCents !== null && !(isInt32(input.feeCents) && input.feeCents >= 0)) throw new DomainError('invalid-fee')
   const repos = deps.repos
   const run = await requireMrRun(repos, input.runId)
   await mrSplitGate(repos, input.runId, [input.filledOn], deps.today)
   const state: RunState = await repos.bucketRepo.loadState(input.runId)
-  const priceBigInt = parseUsd(input.priceStr)
   const finalFee = finalFeeCents(run, priceBigInt, input.shares, input.feeCents)
 
   let next: RunState

@@ -4,6 +4,7 @@ import type { Lang } from '@st/telegram/i18n'
 import { runList } from '@st/telegram/splits'
 import { normTicker } from '../db/repos-bars'
 import { simBarTickers } from '../domain/bar-tickers'
+import { createdOnNy } from '../domain/ny-time'
 import { tradingDayOf } from '../domain/run-split-hold'
 import { SPLIT_HOLD_FROM } from '../domain/run-split-types'
 import { isGone, isOpen } from '../domain/split-calendar'
@@ -37,7 +38,7 @@ async function runsByTicker(deps: DayDeps): Promise<Runs | null> {
         if (r.status !== 'active' && r.status !== 'paused') continue
         const ticker = normTicker(r.ticker)
         out.byTicker.set(ticker, [...(out.byTicker.get(ticker) ?? []), { id: r.id, name: r.name }])
-        if (i < 2) out.holdable.set(ticker, [...(out.holdable.get(ticker) ?? []), { id: r.id, name: r.name, created: (r.createdAt ?? '').slice(0, 10) }])
+        if (i < 2) out.holdable.set(ticker, [...(out.holdable.get(ticker) ?? []), { id: r.id, name: r.name, created: createdOnNy(r.createdAt) ?? '' }])
       }
     }
     return out

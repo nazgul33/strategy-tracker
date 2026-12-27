@@ -939,8 +939,8 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
   a ratio the app cannot read is shown as the list's own text: "Split calendar: X lists a split on
   2026-12-15 whose ratio could not be read ("2 : 15.5x").", followed by the same runs sentence and
   last sentence). The last sentence names the mean-reversion and Value Rebalancing runs on the ticker
-  that were created before the day the split holds them from (the entry's day, or the next trading
-  day when that is a weekend or a holiday), the runs the split will hold; with no such run it is left
+  that were created (New York date) before the day the split holds them from (the entry's day, or the
+  next trading day when that is a weekend or a holiday), the runs the split will hold; with no such run it is left
   out. Its date is that day.
   The ratio is new shares for old ones, as the provider writes it: `1 : 4` is "1-for-4", one new share
   for four old ones. Percent entries are read as a stock dividend (`5%` is 21-for-20). When an entry that
@@ -1050,7 +1050,7 @@ Unlike an Infinite Buying run, which assumes the split, a mean-reversion or Valu
 *held* for a split until you answer it. A run is held from the split's day (the next trading day when
 that day is a weekend or a holiday) when the ticker has a recorded split, the provider's or one you
 entered by hand, or an open entry on the split calendar. A gone or dismissed entry holds nothing, and a
-run created on or after the split's day is not held. A paused run is held like an active one. A split
+run created on or after the split's day (New York date) is not held. A paused run is held like an active one. A split
 dated before `splitHoldFrom` holds no run: the first start after this update stores that day, so the
 splits from before it are never asked about.
 

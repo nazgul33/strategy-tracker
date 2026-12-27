@@ -23,7 +23,7 @@
 
 - A served run gets its replacement orders twice, or gets them after 09:30: each run at most one replacement a day by itself, none from 09:30 on.
 - A run already held or paused is told a second time about the same jump.
-- An old mean-reversion run whose creation day moves back a day is suddenly held for a past split that it cannot answer.
+- An old mean-reversion or VR run whose creation day moves back a day may be held for a past split with fills on or after it, which is accepted because C8 blocks the answer for every run and the way out is to delete those fills, answer and book them again.
 - A rebuilt mean-reversion state differs from the stored one where the owner did nothing wrong: replaying an unedited history gives the stored cash and buckets.
 - An account is edited twice quickly, or removed while its new stream opens: one stream at most, none for a removed account.
 
@@ -44,7 +44,7 @@
 - [ ] **Fault 2, fix:** one check at the top of `bookUnlocked`, before any read or write, so every caller has it (use or extend `apps/server/src/domain/fill-fields.ts`). Add the `fillErr.*` texts in en and ko for a code the catalogs lack.
 - [ ] **Fault 4, test:** a run with `createdAt` `2026-03-10 01:30:00` (21:30 on March 9 in New York) and a split of March 10: held. One created `2026-03-10 14:00:00`: not held. The same two through the recorded-split notice and the calendar notice.
 - [ ] **Fault 4, fix:** the three places that cut the stamp use `createdOnNy`; the two private `createdOn` copies in `close-tickers.ts` and `pending-view-items.ts` give way to it. An unreadable stamp counts as created before the split, as today.
-- [ ] **Fault 4, guard test:** a run created that evening with no shares before the split and fills after it is answered by itself (`auto`) and not left held. If it is left held, stop and report: do not invent a rule.
+- [ ] **Fault 4, guard test:** a run created that evening with no shares before the split and a fill on its day is held (`answerAuto` answers null and `answerSplit` refuses `split-fills-after`, C8), and after the fill is deleted it is answered `auto` and the fill entered again gives the right books.
 
 ### Task 2: Infinite Buying's morning, two runs on one ticker (faults 5, 6)
 

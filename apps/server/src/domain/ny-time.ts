@@ -1,3 +1,6 @@
+import type { ISODate } from '@st/core';
+import { utcStampDate } from '../db/utc-stamp';
+
 const ET_FMT = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/New_York',
   year: 'numeric',
@@ -7,6 +10,13 @@ const ET_FMT = new Intl.DateTimeFormat('en-CA', {
 
 export function todayEt(date: Date = new Date()): string {
   return ET_FMT.format(date);
+}
+
+/** The New York day of a stored UTC stamp (`YYYY-MM-DD HH:MM:SS`, a run's or a row's `createdAt`); null when it is missing or unreadable. */
+export function createdOnNy(createdAt: string | undefined): ISODate | null {
+  if (createdAt === undefined) return null;
+  const at = utcStampDate(createdAt);
+  return Number.isNaN(at.getTime()) ? null : todayEt(at);
 }
 
 const ET_TIME_FMT = new Intl.DateTimeFormat('en-GB', {

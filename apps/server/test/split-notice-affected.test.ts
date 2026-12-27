@@ -13,8 +13,8 @@ describe('makeSplitNotice: the runs a split does not touch are left out', () => 
       hold: {},
       ib: [run(200001, 'Ib new cycle'), run(200002, 'Ib old cycle'), run(200003, 'Ib on the day'), run(200004, 'Ib no cycle')],
       cycles: { 200001: '2026-12-09', 200002: '2026-12-01', 200003: '2026-12-08' },
-      mr: [run(1, 'Mr new', { createdAt: '2026-12-09T14:00:00Z' }), run(2, 'Mr same day', { createdAt: '2026-12-08T01:00:00Z' }), run(3, 'Mr unknown')],
-      vr: [run(100001, 'Vr new', { createdAt: '2026-12-10' }), run(100002, 'Vr old', { createdAt: '2026-11-01' })],
+      mr: [run(1, 'Mr new', { createdAt: '2026-12-09 14:00:00' }), run(2, 'Mr same day', { createdAt: '2026-12-08 14:00:00' }), run(3, 'Mr unknown')],
+      vr: [run(100001, 'Vr new', { createdAt: '2026-12-10 14:00:00' }), run(100002, 'Vr old', { createdAt: '2026-11-01 14:00:00' })],
     })
     await s.notice(SPLIT, ctxOf(false))
     expect(s.sent).toEqual([['c1', [
@@ -43,7 +43,7 @@ describe('makeSplitNotice: the runs a split does not touch are left out', () => 
   test('all runs left out reads split-recorded-none-affected', async () => {
     const s = setup({
       ib: [run(200001, 'Ib')], cycles: { 200001: '2026-12-09' },
-      mr: [run(1, 'Mr', { createdAt: '2026-12-09T14:00:00Z' })],
+      mr: [run(1, 'Mr', { createdAt: '2026-12-09 14:00:00' })],
     })
     await s.notice(SPLIT, ctxOf(false))
     expect(s.sent).toEqual([['c1', [HEAD, t('split-recorded-none-affected', 'en')].join('\n')]])

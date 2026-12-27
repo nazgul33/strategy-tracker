@@ -1,10 +1,9 @@
 import type { ISODate } from '@st/core'
-import { utcStampDate } from '../../db/utc-stamp'
 import { fillEntryKey, pendingEntryKey } from './capture-identity'
 import { isCorrectionStale, type CorrectionRow } from './correction-types'
 import { classifyOrderType } from './order-type'
 import { isBrokerEvidence, isBrokerRow, readOf, type PendingEvidence } from '../pending-evidence'
-import { todayEt } from '../ny-time'
+import { createdOnNy } from '../ny-time'
 import type { MrPick, ViewItem, ViewLine, ViewTag } from '../pending-view'
 import type { FillRow, PendingRow, RunRow } from '../repo-types'
 import { isEditedRead } from '../vision-records'
@@ -14,18 +13,12 @@ export interface Placed { row: PendingRow; read: PendingEvidence | undefined; da
 
 export interface ImageFlags { hasImage: boolean; imageKept: boolean }
 
-/** The New York day a row was stored on: its `createdAt` is a UTC stamp. Null when the stamp cannot be read. */
-function createdOn(createdAt: string): ISODate | null {
-  const at = utcStampDate(createdAt)
-  return Number.isNaN(at.getTime()) ? null : (todayEt(at) as ISODate)
-}
-
 /**
  * A waiting row stores no `date_read` (plan call P1): it is undated when its read has no date and its stored date is still the New York day of its
  * `createdAt`, the day the intake gave it. An edit to another date makes it dated; a row with no read is dated.
  */
 export function isUndatedRow(row: PendingRow, read: PendingEvidence | undefined): boolean {
-  return read !== undefined && !isBrokerEvidence(read) && read.filledOn === null && row.filledOn === createdOn(row.createdAt)
+  return read !== undefined && !isBrokerEvidence(read) && read.filledOn === null && row.filledOn === createdOnNy(row.createdAt)
 }
 
 /** A field vision did not read and nobody filled: no ticker, a side that is not buy or sell, no shares or no price. */

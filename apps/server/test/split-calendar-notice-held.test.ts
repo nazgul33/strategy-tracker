@@ -32,6 +32,17 @@ describe('the split calendar notice names the runs a split will hold', () => {
     expect(t.sent[0]).toContain('On 2026-12-21 #1 A will be held until you answer the split question.')
   })
 
+  test("the creation day is New York's: a run created the evening before is named, one created on the split's morning is not", async () => {
+    const t = await setup({ mr: 'AAA', vr: 'AAA' })
+    t.f.settings[SPLIT_HOLD_FROM] = '2026-11-20'
+    // 20:30 on December 20 and 09:00 on December 21 in New York
+    ;(await t.f.repos.runRepo.get(1))!.createdAt = '2026-12-21 01:30:00'
+    t.f.vr.runs.find((r) => r.id === t.vrId)!.createdAt = '2026-12-21 14:00:00'
+    t.script.answer = [listed('AAA', '2026-12-21')]
+    await t.run()
+    expect(t.sent[0]).toContain('On 2026-12-21 #1 A will be held until you answer the split question.')
+  })
+
   test('an entry dated on a weekend holds from its trading day: a run created on the Sunday is named, with Monday\'s date', async () => {
     const t = await setup({ mr: 'AAA', vr: 'AAA' })
     t.f.settings[SPLIT_HOLD_FROM] = '2026-11-20'
