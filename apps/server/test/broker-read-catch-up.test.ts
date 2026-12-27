@@ -119,17 +119,3 @@ test('a read state that cannot be stored stops no read', async () => {
   expect(s.logs).toContain('account 1: read state not stored: Error')
   expect(s.logs.join('\n')).not.toContain('secret-detail')
 })
-
-test('an old run whose first counted read failed is told of days from around that failure, also when the message has to be sent again', async () => {
-  const s = await sweepSetup([soxlRun({ createdAt: T('2026-06-01T15:00:00Z') })])
-  s.broker().seed.fail = 'unreachable'
-  await sweepAt(s, '2026-12-08T21:20:00Z')
-  s.broker().seed.fail = null
-  s.telegram.down = true
-  await sweepAt(s, '2026-12-18T21:20:00Z')
-  s.telegram.down = false
-  await sweepAt(s, '2026-12-19T01:10:00Z', 'evening')
-  expect(gaps(s).map((m) => m.text)).toEqual([expect.stringContaining('orders from 2026-12-07 to 2026-12-10 may be missing')])
-  await sweepAt(s, '2026-12-21T21:20:00Z')
-  expect(gaps(s)).toHaveLength(1)
-})

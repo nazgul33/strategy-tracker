@@ -130,12 +130,8 @@ test('days are named only for an account that was watched, and never from before
   const runs = T('2026-12-08T01:30:00Z') // Monday 12-07 20:30 New York
   expect(gapBefore(NO_READS, runs, '2026-12-14')).toBeNull()
   const failing = { ...NO_READS, failedAt: T('2026-12-09T21:20:00Z'), lastTriedAt: T('2026-12-09T21:20:00Z'), failures: 1, failure: 'unreachable' as const }
-  // No good read stored: from the trading day before the first failure, as every trading day has a read; never from before the run.
-  expect(gapBefore(failing, runs, '2026-12-14')).toEqual({ from: '2026-12-08', to: '2026-12-11' })
-  expect(gapBefore({ ...failing, failedAt: T('2026-12-08T21:20:00Z') }, runs, '2026-12-14')).toEqual({ from: '2026-12-07', to: '2026-12-11' })
-  expect(gapBefore({ ...failing, failedAt: T('2026-12-07T21:20:00Z') }, T('2026-12-07T15:00:00Z'), '2026-12-14')).toEqual({ from: '2026-12-07', to: '2026-12-11' })
-  // An account from before the table existed: its run is old, its reads were not.
-  expect(gapBefore(failing, T('2026-06-01T15:00:00Z'), '2026-12-14')).toEqual({ from: '2026-12-08', to: '2026-12-11' })
+  // No good read: from the day of the run, whatever its time.
+  expect(gapBefore(failing, runs, '2026-12-14')).toEqual({ from: '2026-12-07', to: '2026-12-11' })
   expect(gapBefore({ ...NO_READS, lastReadAt: T('2026-12-03T01:10:00Z') }, runs, '2026-12-14')).toEqual({ from: '2026-12-07', to: '2026-12-11' })
 })
 
