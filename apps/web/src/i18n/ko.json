@@ -1007,6 +1007,7 @@
   "pendingView.btn.mixed": "일부",
   "pendingView.btn.new": "신규 ({n})",
   "pendingView.btn.updates": "갱신 ({n})",
+  "pendingView.clear": "이미 기록된 행 정리 ({n})",
   "pendingView.col.bucket": "버킷",
   "pendingView.col.fee": "수수료",
   "pendingView.col.fill": "체결가",

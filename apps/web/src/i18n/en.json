@@ -1007,6 +1007,7 @@
   "pendingView.btn.mixed": "mixed",
   "pendingView.btn.new": "New ({n})",
   "pendingView.btn.updates": "Updates ({n})",
+  "pendingView.clear": "Clear booked rows ({n})",
   "pendingView.col.bucket": "Bucket",
   "pendingView.col.fee": "Fee",
   "pendingView.col.fill": "Fill",

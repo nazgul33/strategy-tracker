@@ -1,5 +1,5 @@
 // What the ticks do (spec D16, D17): the outcome words of the middle column, and the figures of the footer. Pure: no React, no I/O.
-import { isAssumedKey, isCorrectionKey, NOTHING_KEY, tickId, type TickId } from './pendingTicks';
+import { clearsOnPress, isAssumedKey, isCorrectionKey, NOTHING_KEY, tickId, type TickId } from './pendingTicks';
 import type { ViewGroupWire, ViewLineWire, ViewSideWire } from './pendingViewTypes';
 
 /** The catalog key is `pendingView.out.<key>`. */
@@ -7,8 +7,6 @@ export type OutcomeKey =
   | 'book' | 'bookAsFilled' | 'maybeDuplicate' | 'staysWaiting' | 'handOnly' | 'notFilled' | 'staysAssumed' | 'nothingFilled'
   | 'delete' | 'keep' | 'staysBooked' | 'replace' | 'replaceInPlace' | 'applyChange' | 'twice' | 'deleteOnly' | 'keepBooked' | 'bookKeepBoth' | 'alreadyBooked';
 
-/** A `same` line leaves the list on a press only when its left side is greyed as `same`; a `same` row greyed for another reason stays waiting. */
-const clearsOnPress = (line: ViewLineWire): boolean => line.kind === 'same' && line.left?.disabled === 'same';
 const isAssumed = (s: ViewSideWire | null): boolean => s !== null && (s.badge === 'assumed' || isAssumedKey(s.key));
 const isMarked = (s: ViewSideWire | null): boolean => s !== null && (s.handOnly === 'marked' || s.tags.some((t) => t.t === 'mark'));
 
