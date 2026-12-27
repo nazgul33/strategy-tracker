@@ -1,5 +1,5 @@
 # Shared: Database migrations from 0040
-Scope: the notes of each migration from 0040 on that has one: what it changes, what was written by hand and which test pins it. How a migration is made and applied, and the earlier notes, are in [migrations.md](migrations.md).
+Scope: the notes of migrations 0040 to 0059 that have one: what it changes, what was written by hand and which test pins it. How a migration is made and applied, and the earlier notes, are in [migrations.md](migrations.md).
 Read with: [migrations.md](migrations.md), [runs-and-locks.md](runs-and-locks.md), [splits.md](splits.md), [capture-and-bot.md](capture-and-bot.md).
 Main code: `apps/server/src/db/schema.ts`, `apps/server/db/migrations/`
 

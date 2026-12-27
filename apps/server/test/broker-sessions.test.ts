@@ -43,6 +43,21 @@ describe('broker sessions', () => {
     await expect(sessions.session(row)).rejects.toBeInstanceOf(SecretsUnreadable)
   })
 
+  test('a caller that holds a row from before an edit opens the session of the row as it is', async () => {
+    const { broker, repo, sessions, row } = await setup()
+    const secretsEnc = await sealAccount(BOX, { accountNumber: '87654321', credentials: { appKey: 'K2', appSecret: 'S2' } })
+    await repo.update(row.id, { secretsEnc })
+    await sessions.session(row)
+    expect(broker.opened).toEqual([{ accountNumber: '87654321', credentials: { macAddress: 'M', appKey: 'K2', appSecret: 'S2' } }])
+  })
+
+  test('a removed account opens no session', async () => {
+    const { broker, repo, sessions, row } = await setup()
+    await repo.remove(row.id)
+    await expect(sessions.session(row)).rejects.toThrow('account is gone')
+    expect(broker.opened).toEqual([])
+  })
+
   test('a platform with no orders half cannot open', async () => {
     const { sessions, row } = await setup()
     const mpop: BrokerAccountRow = { ...row, platform: 'mpop' }

@@ -6,6 +6,7 @@
  *   3  a pinned web upload to the account run is refused (409 `account-run`)
  *   4  the owner's SOXL order fills at the broker; the 16:20 close sweep stores it, Pending shows one broker row, `vr_fills` is untouched, one line is sent
  *   5  a second sweep writes and sends nothing
+ *      then a refused login is told once over two sweeps, kept in `broker_account_reads`, and the next good read says the account can be read again
  *   6  two MR runs on TQQQ: the owner's order is asked about on Telegram, answered for the second run, answered again
  *   7  the account in use is refused; with the runs closed it is retired, its label stays on the run, and its nickname is free again
  *   8  the runtime's WebSocket, on a loopback echo server
@@ -81,6 +82,18 @@ export async function checkBrokerRuns(c: E2eCtx, repos: Repos, http: HttpDeps, p
     const [before, sentBefore] = [await tables(), s.sent.length]
     await s.w.jobs!.sweep('close')
     ok(SAME(await tables(), before) && s.sent.length === sentBefore, 'a second sweep writes no row and sends nothing')
+
+    s.fake.seed.fail = 'login'
+    await s.w.jobs!.sweep('close')
+    await s.w.jobs!.sweep('close')
+    const label = 'Main US · Meritz · ****7801'
+    const refusedLogin = `${label} cannot be read: login refused. Fills of run #${vrId} SOXL are not arriving. Check the app key and secret under Settings > Accounts.`
+    ok(SAME(s.sent.slice(sentBefore).map((m) => m.text), [refusedLogin]), `two sweeps with a refused login send one message: ${refusedLogin}`)
+    ok((await count("SELECT COUNT(*) n FROM broker_account_reads WHERE account_id = ? AND failures = 2 AND told_failure = 'login'", account.id)) === 1, 'broker_account_reads holds the outage and what was told')
+    s.fake.seed.fail = null
+    await s.w.jobs!.sweep('close')
+    const readAgain = `${label} can be read again. Orders since 2026-12-17 were read; check Pending.`
+    ok(SAME(s.sent.slice(sentBefore).map((m) => m.text), [refusedLogin, readAgain]), `the next good read says: ${readAgain}`)
 
     // ---- 6: two MR runs on TQQQ: the owner's order is asked about -----------------------------------------------------------------------------------
     const runIds: number[] = []

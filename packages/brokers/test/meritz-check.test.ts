@@ -65,6 +65,19 @@ test('a refused read is refused and a parse error is unexpected', async () => {
   expect(await parse.s.check()).toMatchObject({ ok: false, reason: 'unexpected', code: 'bad-shares' })
 })
 
+test('a token request that fails reads as what it was, not as a refused login', async () => {
+  const cases: [Omit<MeritzRoute, 'match'>, string, string][] = [
+    [{ status: 401, body: { rsp_cd: 'EGW00103' } }, 'login', 'EGW00103'],
+    [{ status: 503, body: null, text: '<html>down</html>' }, 'unreachable', 'http-503'],
+    [{ status: 500, body: { rsp_cd: 'EGW09999' } }, 'refused', 'EGW09999'],
+    [{ status: 200, body: {} }, 'unexpected', 'bad-token-answer'],
+  ]
+  for (const [route, reason, code] of cases) {
+    const { s } = session([{ match: '/oauth2/token', ...route }])
+    expect(await s.check()).toMatchObject({ ok: false, reason, code })
+  }
+})
+
 test('any other throw is unexpected: error', async () => {
   // the client turns every thrown fetch into a BrokerError; a throw from the token store is not one of its errors
   const mf = meritzFetch([TOKEN, ESTIMATE])

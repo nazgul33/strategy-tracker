@@ -7,7 +7,7 @@ import { makeBrokerPanel } from '../src/wire/broker/panel'
 import { makeBrokerRouteActions } from '../src/wire/broker/route-actions'
 import type { BrokerSessions } from '../src/wire/broker/sessions'
 import { makeBrokerSweeps } from '../src/wire/broker/sweeps'
-import { makeBrokerRepoFake } from './broker-fakes'
+import { makeBrokerReadFake, makeBrokerRepoFake } from './broker-fakes'
 import { fakeBrokerFillRepo, fakeBrokerOrderRepo, fakePendingRepos, fakeRunBrokerRepo, T } from './broker-domain-fakes'
 
 export const SWEEP = T('2026-12-18T21:20:00Z') // 16:20 New York
@@ -67,7 +67,12 @@ export async function sweepSetup(runs: (AccountRun & { accountId: number })[], o
     log: (l) => logs.push(l),
   }
   const allowed = opts.allowed ?? [CHAT]
-  const send = async (chatId: string, text: string, extra?: Record<string, unknown>) => { sent.push({ chatId, text, ...(extra ? { extra } : {}) }) }
+  /** While `down` every send throws, as when Telegram cannot be reached; `sent` holds only what arrived. */
+  const telegram = { down: false }
+  const send = async (chatId: string, text: string, extra?: Record<string, unknown>) => {
+    if (telegram.down) throw new Error('telegram unreachable')
+    sent.push({ chatId, text, ...(extra ? { extra } : {}) })
+  }
   const notificationRepo = { insert: async (n: { runId: number | null; chatId: string; text: string }) => { notes.push(n) } }
   const notices = makeBrokerNotices({
     repos: { notificationRepo, brokerOrderRepo, brokerFillRepo, runBrokerRepo, brokerAccountRepo: accountRepo },
@@ -81,9 +86,12 @@ export async function sweepSetup(runs: (AccountRun & { accountId: number })[], o
     drop: async () => {}, closeAll: async () => {},
   }
   let now = SWEEP
-  const sweeps = makeBrokerSweeps({
-    repos: { ...intake.repos, brokerAccountRepo: accountRepo }, sessions: brokerSessions, notices, now: () => now, log: (l) => logs.push(l),
+  const readRepo = makeBrokerReadFake()
+  /** New sweeps over the same rows, as after a restart of the server. */
+  const restart = () => makeBrokerSweeps({
+    repos: { ...intake.repos, brokerAccountRepo: accountRepo, brokerReadRepo: readRepo }, sessions: brokerSessions, notices, now: () => now, log: (l) => logs.push(l),
   })
+  const sweeps = restart()
   const mpopRuns = new Set<number>([9])
   const panel = makeBrokerPanel({
     repos: {
@@ -95,7 +103,7 @@ export async function sweepSetup(runs: (AccountRun & { accountId: number })[], o
   const actions = makeBrokerRouteActions({ panel, allowedChatIds: allowed, send, lang: () => 'en', log: (l) => logs.push(l) })
   const calls = (name: string, id = 1) => brokers.get(id)!.calls.filter((c) => c === name || c.startsWith(name + ':')).length
   return {
-    brokers, sessions, accountRepo, runBrokerRepo, brokerOrderRepo, brokerFillRepo, pending, logs, sent, notes, notices, sweeps, panel, actions, calls, opened, rows, brokerSessions,
+    brokers, sessions, accountRepo, runBrokerRepo, brokerOrderRepo, brokerFillRepo, pending, logs, sent, notes, notices, sweeps, readRepo, restart, telegram, panel, actions, calls, opened, rows, brokerSessions,
     broker: (id = 1) => brokers.get(id)!, at: (ms: number) => { now = ms },
   }
 }

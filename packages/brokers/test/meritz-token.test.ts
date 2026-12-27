@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { MERITZ_BASE_URL } from '../src/meritz/info'
 import { makeMeritzClient } from '../src/meritz/client'
 import { makeTokenKeeper, TOKEN_RENEW_BEFORE_MS } from '../src/meritz/token'
-import { ACCOUNT, fakeDeps, fixture, meritzFetch, T0 } from './meritz-fetch'
+import { ACCOUNT, fakeDeps, fixture, meritzFetch, T0, type MeritzRoute } from './meritz-fetch'
 
 const TOKEN = { match: '/oauth2/token', body: fixture('token') }
 const OK = { match: '/ping', body: { rsp_cd: '0000', data: { x: 1 } } }
@@ -113,25 +113,62 @@ test('a failed issue is not remembered: the next call asks again', async () => {
 test('a refused token request keeps at most 32 characters of the code', async () => {
   const mf = meritzFetch([{ match: '/oauth2/token', status: 403, body: { rsp_cd: 'L'.repeat(90), rsp_msg: 'no' } }])
   const err = await makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL).token().catch((e: unknown) => e)
-  expect(err).toMatchObject({ kind: 'login', code: 'L'.repeat(32) })
+  expect(err).toMatchObject({ kind: 'refused', code: 'L'.repeat(32) })
 })
 
-test('an answer without a token, or with a bad expires_in, is a login error', async () => {
-  const cases: [unknown, string][] = [
-    [{ expires_in: '604800' }, 'bad-token-answer'],
-    [{ access_token: 'T-1234567890', expires_in: 'soon' }, 'bad-token-answer'],
-    [{ access_token: 'T-1234567890', expires_in: '0' }, 'bad-token-answer'],
-    [{ access_token: 'T-1234567890' }, 'bad-token-answer'],
+const tokenError = async (route: Omit<MeritzRoute, 'match'>) => {
+  const mf = meritzFetch([{ match: '/oauth2/token', ...route }])
+  return makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL).token().catch((e: unknown) => e)
+}
+const HTML = '<html>down</html>'
+
+test('a token answer is login only when it speaks of the credentials', async () => {
+  const cases: Omit<MeritzRoute, 'match'>[] = [
+    { status: 400, body: { error: 'invalid_client' } },
+    { status: 401, body: { rsp_cd: 'EGW00103' } },
+    { status: 401, body: {} },
+    { status: 403, body: { rsp_cd: 'EGW00103' } },
+    { status: 500, body: { rsp_cd: 'EGW00103' } },
+    { status: 500, body: { rsp_cd: 'EGW00116' } },
+    { status: 200, body: { rsp_cd: 'EGW00103' } },
   ]
-  for (const [body, code] of cases) {
-    const mf = meritzFetch([{ match: '/oauth2/token', body }])
-    await expect(makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL).token()).rejects.toMatchObject({ kind: 'login', code })
-  }
+  for (const route of cases) expect([route, await tokenError(route)]).toMatchObject([route, { kind: 'login' }])
 })
 
-test('a non-2xx token answer without a code is http-<status>', async () => {
-  const mf = meritzFetch([{ match: '/oauth2/token', status: 503, body: null, text: '<html>down</html>' }])
-  await expect(makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL).token()).rejects.toMatchObject({ kind: 'login', code: 'http-503' })
+test('a token request that got no real answer is unreachable', async () => {
+  const cases: [Omit<MeritzRoute, 'match'>, string][] = [
+    [{ status: 503, body: null, text: HTML }, 'http-503'],
+    [{ status: 200, body: null, text: HTML }, 'http-200'],
+    [{ status: 401, body: null, text: HTML }, 'http-401'],
+    [{ status: 429, body: {} }, 'http-429'],
+    [{ status: 429, body: { rsp_cd: 'EGW09999' } }, 'EGW09999'],
+    [{ status: 408, body: {} }, 'http-408'],
+    [{ status: 500, body: {} }, 'http-500'],
+    [{ status: 502, body: { message: 'bad gateway' } }, 'http-502'],
+  ]
+  for (const [route, code] of cases) expect([route, await tokenError(route)]).toMatchObject([route, { kind: 'unreachable', code }])
+})
+
+test('any other token answer with a code is a refusal with that code', async () => {
+  const cases: [Omit<MeritzRoute, 'match'>, string][] = [
+    [{ status: 500, body: { rsp_cd: 'EGW00001' } }, 'EGW00001'],
+    [{ status: 200, body: { rsp_cd: 'IGW50004' } }, 'IGW50004'],
+    [{ status: 404, body: {} }, 'http-404'],
+    // An unknown code may be a passing limit, whatever the status.
+    [{ status: 403, body: { rsp_cd: 'EGW09999' } }, 'EGW09999'],
+    [{ status: 401, body: { rsp_cd: 'EGW09999' } }, 'EGW09999'],
+  ]
+  for (const [route, code] of cases) expect([route, await tokenError(route)]).toMatchObject([route, { kind: 'refused', code }])
+})
+
+test('a good answer without a usable token and without a code does not read', async () => {
+  const bodies = [
+    { expires_in: '604800' },
+    { access_token: 'T-1234567890', expires_in: 'soon' },
+    { access_token: 'T-1234567890', expires_in: '0' },
+    { access_token: 'T-1234567890' },
+  ]
+  for (const body of bodies) expect(await tokenError({ body })).toMatchObject({ kind: 'parse', code: 'bad-token-answer' })
 })
 
 test('a thrown token request is unreachable', async () => {

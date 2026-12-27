@@ -1,18 +1,21 @@
 import type { IntakeDeps } from '../../domain/broker/intake'
 import { kindOf } from '../../domain/broker/error-kind'
 import { syncAccount, type SyncResult } from '../../domain/broker/sync'
-import type { BrokerAccountRepo, BrokerAccountRow } from '../../domain/broker/repo-types'
+import type { BrokerAccountRepo, BrokerAccountRow, BrokerReadRepo } from '../../domain/broker/repo-types'
 import type { BrokerSweepReason } from '../../pipeline/day'
 import type { BrokerNotices } from './notices'
+import { makeReadWatch } from './read-watch'
 import type { BrokerSessions } from './sessions'
 
-export type SweepRepos = IntakeDeps['repos'] & { brokerAccountRepo: Pick<BrokerAccountRepo, 'get'> }
+export type SweepRepos = IntakeDeps['repos'] & { brokerAccountRepo: Pick<BrokerAccountRepo, 'get'>; brokerReadRepo: BrokerReadRepo }
 
 export interface BrokerSweeps {
   /** One sweep of every account a run which is not closed names; callers that come while one runs share it. Never rejects once started. */
   sweep(reason: BrokerSweepReason): Promise<string>
   /** One sync of one account, with its lines; never rejects (a failure is logged by its kind). */
   refresh(accountId: number): Promise<void>
+  /** The server is stopping: from now on a failed read is only logged. */
+  quiet(): void
   /** Resolves when no sweep and no account sync is running: shutdown waits for it. */
   idle(): Promise<void>
 }
@@ -24,6 +27,7 @@ export function makeBrokerSweeps(deps: {
 }): BrokerSweeps {
   const { repos, notices } = deps
   const tails = new Map<number, Promise<void>>()
+  const watch = makeReadWatch({ repos, notices, log: deps.log })
   let inflight: Promise<string> | null = null
   /** The refreshes that are running, from their first line: `idle` waits for them even before they join their account's chain. */
   const refreshing = new Set<Promise<void>>()
@@ -37,18 +41,25 @@ export function makeBrokerSweeps(deps: {
     return run
   }
 
-  const sync = (account: BrokerAccountRow, reason: BrokerSweepReason): Promise<SyncResult> => chained(account.id, async () => {
-    const session = await deps.sessions.session(account)
-    return syncAccount({ repos, log: deps.log, now: deps.now }, account, session, reason === 'startup' ? 'startup' : 'sweep')
+  /** The row is read at the account's turn, so that a read which waited behind an edit opens its session with the new credentials. */
+  const sync = (accountId: number, reason: BrokerSweepReason): Promise<{ account: BrokerAccountRow; result: SyncResult } | null> => chained(accountId, async () => {
+    const account = await repos.brokerAccountRepo.get(accountId)
+    if (account === null) return null
+    const nowMs = deps.now()
+    const result = await watch.watched(account, reason, nowMs, async (since) => {
+      const session = await deps.sessions.session(account)
+      return syncAccount({ repos, log: deps.log, now: () => nowMs }, account, session, reason === 'startup' ? 'startup' : 'sweep', since)
+    })
+    return { account, result }
   })
 
   /** Syncs one account and sends what it found: one line per run with new rows, one question per ask. A throw is logged by its kind. */
   async function work(accountId: number, reason: BrokerSweepReason): Promise<{ final: number; rows: number; asks: number }> {
     const total = { final: 0, rows: 0, asks: 0 }
     try {
-      const account = await repos.brokerAccountRepo.get(accountId)
-      if (account === null) return total
-      const result = await sync(account, reason)
+      const synced = await sync(accountId, reason)
+      if (synced === null) return total
+      const { account, result } = synced
       total.final = result.final
       total.rows = result.waiting.reduce((n, w) => n + w.n, 0)
       total.asks = result.asks.length
@@ -95,6 +106,7 @@ export function makeBrokerSweeps(deps: {
         refreshing.delete(mine)
       }
     },
+    quiet: () => watch.quiet(),
     async idle() {
       for (;;) {
         const busy = [...(inflight === null ? [] : [inflight.catch(noop)]), ...refreshing, ...tails.values()]

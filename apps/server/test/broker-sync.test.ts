@@ -36,7 +36,7 @@ function setup(runs: (AccountRun & { accountId: number })[]) {
     repos: { runBrokerRepo, brokerOrderRepo, brokerFillRepo, pendingRepo: pending.pendingRepo, vrPendingRepo: pending.vrPendingRepo, ibPendingRepo: pending.ibPendingRepo },
     log: (l: string) => logs.push(l), now: () => now,
   }
-  const sync = (at: number, reason: 'sweep' | 'startup' = 'sweep') => { now = at; return syncAccount(deps, ACCOUNT, session, reason) }
+  const sync = (at: number, reason: 'sweep' | 'startup' = 'sweep') => { now = at; return syncAccount(deps, ACCOUNT, session, reason).then(({ from: _from, ...rest }) => rest) }
   const executionReads = () => broker.calls.filter((c) => c.startsWith('executions:')).length
   return { broker, session, brokerOrderRepo, brokerFillRepo, pending, logs, sync, executionReads, runBrokerRepo }
 }

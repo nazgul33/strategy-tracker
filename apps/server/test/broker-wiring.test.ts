@@ -4,14 +4,14 @@ import { fakePlatform, makeFakeBroker } from '@st/brokers/fake'
 import { makeBrokerWiring, type BrokerWiringRepos } from '../src/wire/broker/wiring'
 import { addBody } from './broker-accounts-harness'
 import { fakeBrokerFillRepo, fakeBrokerOrderRepo, fakePendingRepos } from './broker-domain-fakes'
-import { makeBrokerRepoFake, makeSymbolRepoFake } from './broker-fakes'
+import { makeBrokerReadFake, makeBrokerRepoFake, makeSymbolRepoFake } from './broker-fakes'
 
 const KEY = new Uint8Array(32).fill(9)
 const KEY_B64 = Buffer.from(KEY).toString('base64')
 
 function setup(key: Uint8Array | null, log?: (l: string) => void) {
   const repos: BrokerWiringRepos = {
-    brokerAccountRepo: makeBrokerRepoFake(), brokerSymbolRepo: makeSymbolRepoFake(),
+    brokerAccountRepo: makeBrokerRepoFake(), brokerSymbolRepo: makeSymbolRepoFake(), brokerReadRepo: makeBrokerReadFake(),
     runBrokerRepo: {
       get: async () => null, runsOnAccount: async () => [], accountRuns: async () => new Map(), liveAccountIds: async () => [], accountHasRecords: async () => false,
     },

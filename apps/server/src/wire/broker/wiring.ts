@@ -2,9 +2,10 @@ import { defaultRegistry, type Registry, type WebSocketCtor } from '@st/brokers'
 import type { LangSource } from '@st/telegram/i18n'
 import type { IntakeDeps } from '../../domain/broker/intake'
 import { makeRunBrokerCreate, type RunBrokerCreate } from '../../domain/broker/run-broker'
-import type { BrokerAccountRepo, BrokerSymbolRepo, RunBrokerRepo } from '../../domain/broker/repo-types'
+import type { BrokerAccountRepo, BrokerReadRepo, BrokerSymbolRepo, RunBrokerRepo } from '../../domain/broker/repo-types'
 import type { BrokerSweepReason, DayDeps } from '../../pipeline/day'
 import { panelDayOf } from '../../domain/broker/account-read'
+import { kindOf } from '../../domain/broker/error-kind'
 import type { EnvConfig } from '../deps'
 import { makeBrokerAccounts, type BrokerAccounts } from './accounts'
 import { makeLiveConnections, type LiveConnections } from './live'
@@ -18,6 +19,7 @@ import { makeBrokerSweeps, type BrokerSweeps } from './sweeps'
 export type BrokerWiringRepos = IntakeDeps['repos'] & Pick<PanelRepos, 'runRepo' | 'vrRunRepo' | 'ibRunRepo'> & {
   brokerAccountRepo: BrokerAccountRepo
   brokerSymbolRepo: BrokerSymbolRepo
+  brokerReadRepo: BrokerReadRepo
   notificationRepo: { insert(n: { runId: number | null; chatId: string; text: string }): Promise<unknown> }
 }
 
@@ -45,7 +47,10 @@ export interface BrokerWiring {
   /** The Telegram `bk:` answers. */
   onBrokerAction(chatId: string, data: string): Promise<void>
   panel: BrokerPanel
-  /** Runs the start-up sweep and opens the live connections without waiting for either; it never rejects. */
+  /**
+   * Runs the start-up sweep and opens the live connections without waiting for either; without a secret key it says instead that the fills of
+   * the account runs do not arrive. It never rejects.
+   */
   start(): void
   /** Closes the live connections, waits for a sweep that is running, then closes every account session; never rejects. */
   stop(): Promise<void>
@@ -99,18 +104,36 @@ export function makeBrokerWiring(deps: BrokerWiringDeps): BrokerWiring {
     }
   }
 
+  /** Without a secret key no account is read: says so when a run that is not closed names one. */
+  const tellAccountsOff = async (): Promise<void> => {
+    try {
+      const ids = await repos.runBrokerRepo.liveAccountIds()
+      const runs = (await Promise.all(ids.map((id) => repos.runBrokerRepo.runsOnAccount(id)))).flat().filter((r) => r.status !== 'closed')
+      if (runs.length === 0) return
+      await notices.readNotice({ kind: 'key-missing', runs: runs.map((r) => ({ id: r.runId, ticker: r.ticker })).sort((a, b) => a.id - b.id) })
+    } catch (e) {
+      log(`broker-off notice failed: ${kindOf(e)}`)
+    }
+  }
+  let toldOff: Promise<void> = Promise.resolve()
+
   return {
     accounts, runCreate, panel,
     jobs: sweeps ? { sweep } : undefined,
     onBrokerAction: makeBrokerRouteActions({ panel, allowedChatIds, send: deps.send, lang: deps.lang, log }).onBrokerAction,
     start() {
-      if (!sweeps) return
+      if (!sweeps) {
+        toldOff = tellAccountsOff()
+        return
+      }
       const swept = sweep('startup')
       void live?.refreshAccounts()
       void swept.then((summary) => log(`start-up sweep: ${summary}`), (e) => log(`start-up sweep failed: ${e instanceof Error ? e.name : 'error'}`))
     },
     async stop() {
       try {
+        sweeps?.quiet()
+        await toldOff
         await live?.stop()
         await sweeps?.idle()
         await accounts.sessions?.closeAll()

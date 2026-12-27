@@ -1,4 +1,4 @@
-import { centsFromUsd } from '@st/core'
+import { centsFromUsd, type ISODate } from '@st/core'
 import type { Execution, PlatformSession } from '@st/brokers'
 import type { BrokerAccountRow, BrokerFillRow, BrokerOrderRow } from './repo-types'
 import { readAccount, readFrom, sessionDayOf } from './account-read'
@@ -9,7 +9,7 @@ import { fillsShortOf, takeIn, type IntakeDeps } from './intake'
 import { storeRead, type LateFill } from './order-store'
 import { rerouteAtFinality } from './routing'
 
-export interface SyncResult { final: number; waiting: { runId: number; ticker: string; n: number }[]; asks: { orderId: number }[]; late: LateFill[] }
+export interface SyncResult { from: ISODate; final: number; waiting: { runId: number; ticker: string; n: number }[]; asks: { orderId: number }[]; late: LateFill[] }
 
 type Session = Pick<PlatformSession, 'todayOrders' | 'ordersBetween' | 'reservations' | 'executions'>
 
@@ -55,17 +55,20 @@ async function storeFills(deps: IntakeDeps, session: Session, order: BrokerOrder
  * One read of an account: store what the broker shows, mark what became final, then take each final untaken order in by its route.
  * `run` takes the order into its run; `wait` with fills becomes an ask (left untaken for the answer), `wait` without fills becomes `none`;
  * `none` and `personal` are taken. An order whose stored executions fall short of its filled shares stays untaken and is read again. An order that fails is logged and left for the next sync.
+ * `since` is the day to catch up from; the result's `from` is the first day read.
  */
 export async function syncAccount(
   deps: IntakeDeps & { now: () => number }, account: Pick<BrokerAccountRow, 'id' | 'platform'>, session: Session, reason: 'sweep' | 'startup',
+  since: ISODate | null = null,
 ): Promise<SyncResult> {
   const repo = deps.repos.brokerOrderRepo
   const nowMs = deps.now()
   const day = sessionDayOf(nowMs)
   const open = (await repo.notFinal(account.id)).filter((r) => r.kind === 'order').map((r) => r.brokerOrderDate ?? r.tradeDate).sort()
-  const read = await readAccount(session, day, readFrom(day, open[0] ?? null, reason))
+  const from = readFrom(day, open[0] ?? null, reason, since)
+  const read = await readAccount(session, day, from)
   const late = await storeRead(deps, account.id, read)
-  const result: SyncResult = { final: await settleFinality(deps, account.id, day, nowMs), waiting: [], asks: [], late }
+  const result: SyncResult = { from, final: await settleFinality(deps, account.id, day, nowMs), waiting: [], asks: [], late }
   const fractions = new Map(read.orders.map((o) => [`${o.ref.orderDate}|${o.ref.orderNo}`, o.fraction]))
 
   for (const order of await repo.finalUntaken(account.id)) {

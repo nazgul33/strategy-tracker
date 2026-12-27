@@ -1,9 +1,10 @@
-import { formatUsd } from '@st/core'
-import { buildBrokerRouteKeyboard, platformName, renderFillsWaiting, renderLateFill, renderRouteQuestion } from '@st/telegram/broker'
+import { formatUsd, type ISODate } from '@st/core'
+import { buildBrokerRouteKeyboard, platformName, renderFillsWaiting, renderLateFill, renderReadNotice, renderRouteQuestion, type ReadNotice, type RunRef } from '@st/telegram/broker'
 import { langOf, type Lang, type LangSource } from '@st/telegram/i18n'
 import { avgPriceOf } from '../../domain/broker/run-broker-wire'
 import { candidatesFor } from '../../domain/broker/routing'
-import type { BrokerAccountRepo, BrokerFillRepo, BrokerOrderRepo, RunBrokerRepo } from '../../domain/broker/repo-types'
+import type { BrokerAccountRepo, BrokerAccountRow, BrokerFillRepo, BrokerOrderRepo, ReadFailure, RunBrokerRepo } from '../../domain/broker/repo-types'
+import { etTime, todayEt } from '../../domain/ny-time'
 import { broadcastNotice, type BroadcastDeps } from '../broadcast'
 
 export interface NoticeRepos {
@@ -14,7 +15,21 @@ export interface NoticeRepos {
   brokerAccountRepo: Pick<BrokerAccountRepo, 'labelOf'>
 }
 
+type NamedAccount = Pick<BrokerAccountRow, 'nickname' | 'platform' | 'accountLast4'>
+
+/** What is said of the reads of an account; `since` is the instant of the last good read, null when there was none. */
+export type AccountReadNotice =
+  | { kind: 'failing'; account: NamedAccount; runs: RunRef[]; failure: ReadFailure; since: number | null; still: boolean }
+  | { kind: 'again'; account: NamedAccount; from: ISODate }
+  | { kind: 'gap'; account: NamedAccount; runs: RunRef[]; from: ISODate; to: ISODate }
+  | { kind: 'key-missing'; runs: RunRef[] }
+
 export interface BrokerNotices {
+  /**
+   * A message about an account's reads, to every allowed chat, recorded with run id null. True when it counts as told: a chat got it, or with
+   * none allowed it was recorded.
+   */
+  readNotice(n: AccountReadNotice): Promise<boolean>
   /** The line after a sync stored new rows for a run; goes to every allowed chat and is recorded with the run id. */
   fillsWaiting(w: { runId: number; ticker: string; n: number; platform: string }): Promise<void>
   /** The warning for a final order that Meritz later shows with more filled shares; goes to every allowed chat and is recorded with the order's run id (null with none). Nothing for an order that is gone. */
@@ -27,11 +42,27 @@ export interface BrokerNotices {
 export const accountLabel = (a: { nickname: string; platform: string; accountLast4: string }, lang: Lang): string =>
   `${a.nickname} · ${platformName(a.platform, lang)} · ****${a.accountLast4}`
 
+const nyStamp = (at: number): string => `${todayEt(new Date(at))} ${etTime(new Date(at))}`
+
+function wordsOf(n: AccountReadNotice, lang: Lang): ReadNotice {
+  switch (n.kind) {
+    case 'failing': return { ...n, account: accountLabel(n.account, lang), platform: n.account.platform, since: n.since === null ? null : nyStamp(n.since) }
+    case 'again': return { ...n, account: accountLabel(n.account, lang) }
+    case 'gap': return { ...n, account: accountLabel(n.account, lang), platform: n.account.platform }
+    case 'key-missing': return n
+  }
+}
+
 export function makeBrokerNotices(deps: { repos: NoticeRepos; allowedChatIds: string[]; send: BroadcastDeps['send']; lang: LangSource }): BrokerNotices {
   const { repos } = deps
   const out: BroadcastDeps = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: repos.notificationRepo }
 
   return {
+    async readNotice(n) {
+      const lang = langOf(deps.lang)
+      const sent = await broadcastNotice(out, null, renderReadNotice(wordsOf(n, lang), lang), { kind: `broker-read-${n.kind}` })
+      return (deps.allowedChatIds.length === 0 ? sent.recorded : sent.delivered) > 0
+    },
     async fillsWaiting(w) {
       await broadcastNotice(out, w.runId, renderFillsWaiting(w, langOf(deps.lang)), { kind: 'broker-fills-waiting' })
     },

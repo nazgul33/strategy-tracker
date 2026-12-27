@@ -7,10 +7,12 @@ const placeholders = (text: string): string[] => [...new Set([...text.matchAll(/
 describe('the broker texts', () => {
   test('the broker catalog has exactly these keys', () => {
     expect(Object.keys(BROKER_CATALOG).sort()).toEqual([
-      'broker-fills-waiting', 'broker-fills-waiting-one', 'broker-late-fill', 'broker-photo-refused', 'broker-platform-meritz',
+      'broker-fills-waiting', 'broker-fills-waiting-one', 'broker-key-missing', 'broker-late-fill', 'broker-photo-refused', 'broker-platform-meritz',
+      'broker-read-again', 'broker-read-error', 'broker-read-failing', 'broker-read-failing-never', 'broker-read-gap', 'broker-read-login',
+      'broker-read-parse', 'broker-read-refused', 'broker-read-secrets', 'broker-read-still', 'broker-read-unreachable',
       'broker-route-already-personal', 'broker-route-already-run', 'broker-route-btn-personal', 'broker-route-btn-run',
       'broker-route-failed', 'broker-route-personal', 'broker-route-question', 'broker-route-stale', 'broker-route-to-run',
-      'broker-side-buy', 'broker-side-sell',
+      'broker-run-one', 'broker-runs', 'broker-side-buy', 'broker-side-sell',
     ])
   })
 

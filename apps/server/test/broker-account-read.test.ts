@@ -31,13 +31,22 @@ test("a sync reads today's orders and the history from the trading day before, k
 })
 
 test('readFrom: an older order not final widens the window, at most 7 days; startup reads 7 days back', () => {
-  expect(readFrom('2026-12-18', null, 'sweep')).toBe('2026-12-17')
-  expect(readFrom('2026-12-18', '2026-12-17', 'sweep')).toBe('2026-12-17')
-  expect(readFrom('2026-12-18', '2026-12-18', 'sweep')).toBe('2026-12-17')
-  expect(readFrom('2026-12-18', '2026-12-14', 'sweep')).toBe('2026-12-14')
-  expect(readFrom('2026-12-18', '2026-12-01', 'sweep')).toBe('2026-12-11')
-  expect(readFrom('2026-12-18', null, 'startup')).toBe('2026-12-11')
-  expect(readFrom('2026-12-21', null, 'sweep')).toBe('2026-12-18')
+  expect(readFrom('2026-12-18', null, 'sweep', null)).toBe('2026-12-17')
+  expect(readFrom('2026-12-18', '2026-12-17', 'sweep', null)).toBe('2026-12-17')
+  expect(readFrom('2026-12-18', '2026-12-18', 'sweep', null)).toBe('2026-12-17')
+  expect(readFrom('2026-12-18', '2026-12-14', 'sweep', null)).toBe('2026-12-14')
+  expect(readFrom('2026-12-18', '2026-12-01', 'sweep', null)).toBe('2026-12-11')
+  expect(readFrom('2026-12-18', null, 'startup', null)).toBe('2026-12-11')
+  expect(readFrom('2026-12-21', null, 'sweep', null)).toBe('2026-12-18')
+})
+
+test('readFrom goes back to the day of the last good read, at most 7 days', () => {
+  expect(readFrom('2026-12-18', null, 'sweep', '2026-12-15')).toBe('2026-12-15')
+  expect(readFrom('2026-12-18', null, 'sweep', '2026-12-01')).toBe('2026-12-11')
+  expect(readFrom('2026-12-18', null, 'sweep', '2026-12-18')).toBe('2026-12-17')
+  expect(readFrom('2026-12-18', '2026-12-14', 'sweep', '2026-12-16')).toBe('2026-12-14')
+  expect(readFrom('2026-12-18', '2026-12-16', 'sweep', '2026-12-14')).toBe('2026-12-14')
+  expect(readFrom('2026-12-18', null, 'startup', '2026-12-15')).toBe('2026-12-11')
 })
 
 test('sessionDayOf is the latest New York trading day on or before the instant', () => {
