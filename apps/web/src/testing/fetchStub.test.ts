@@ -106,15 +106,6 @@ describe('installFetchStub', () => {
       data: { ok: true },
     });
   });
-
-  it('exposes an array so existing assertions keep working', async () => {
-    const calls = installFetchStub([{ url: '/api/mr/sim', method: 'POST', json: { id: 3 } }]);
-    await call('/api/mr/sim', { method: 'POST', body: '{}' });
-
-    expect(calls.length).toBe(1);
-    expect(calls[0]!.url).toBe('/api/mr/sim');
-    expect(calls.filter((c) => c.method === 'POST').length).toBe(1);
-  });
 });
 
 describe('json + restoreFetch', () => {

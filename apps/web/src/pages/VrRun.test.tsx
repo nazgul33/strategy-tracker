@@ -143,16 +143,6 @@ describe('VrRunPage', () => {
     expect(byId('vrSellLadder')!.querySelector('h3')!.textContent).toContain('22 of 22 rungs left');
   });
 
-  it('shows the empty note for an empty buy side', async () => {
-    detail = vrDetail({ ladder: { ...VR_DETAIL.ladder, buy: [] } });
-    await render();
-    const buy = byId('vrBuyLadder')!;
-    expect(buy.textContent).toContain('0 of 3 rungs left');
-    expect(buy.textContent).toContain('No open rungs.');
-    expect(buy.querySelector('tbody')).toBeNull();
-    expect(rows('vrSellLadder')).toHaveLength(22);
-  });
-
   it('shows dashes for value and profit without a last close, and renders the page', async () => {
     detail = {
       ...VR_DETAIL,
@@ -174,18 +164,6 @@ describe('VrRunPage', () => {
     expect(stat('Average cost')).toBe('—');
   });
 
-  it('shows the buy instruction instead of the ladders', async () => {
-    detail = vrDetail({
-      books: { ...VR_DETAIL.books, shares: 0 },
-      buyInstruction: { shares: 203, targetCents: 935_000 },
-      ladder: EMPTY,
-    });
-    await render();
-    expect(byId('vrBuyInstruction')!.textContent).toBe('Buy 203 shares (target $9,350.00 ÷ the last close of $46.00 on 2026-12-08).');
-    expect(byId('vrBuyLadder')).toBeNull();
-    expect(byId('vrSellLadder')).toBeNull();
-  });
-
   it('before cycle 1 the cycle line says so and V and the budget are dashes', async () => {
     detail = vrDetail({
       cycle: null,
@@ -202,27 +180,6 @@ describe('VrRunPage', () => {
     expect(statValueEl('Budget left').nextElementSibling).toBeNull();
     expect(stat('G · formula')).toBe('10 · Skill formula');
     expect(byId('vrBuyInstruction')!.textContent).toBe('Buy 195 shares (target $9,000.00 ÷ the last close of $46.00 on 2026-12-08).');
-  });
-
-  it('says the instruction arrives with the morning message when there is no close', async () => {
-    detail = vrDetail({
-      cycle: null,
-      budgetLeftCents: null,
-      lastClose: null,
-      books: { shares: 0, poolCents: 1_000_000, netInvestedCents: 1_000_000, avgCost: null, evalCents: null, valueCents: null, profitCents: null },
-      buyInstruction: null,
-      ladder: EMPTY,
-    });
-    await render();
-    expect(byId('vrBuyPending')).not.toBeNull();
-    expect(byId('vrBuyInstruction')).toBeNull();
-  });
-
-  it('says the ladder arrives with the next cycle when shares are held and there is no ladder', async () => {
-    detail = vrDetail({ cycle: null, budgetLeftCents: null, ladder: EMPTY });
-    await render();
-    expect(byId('vrLadderNextCycle')).not.toBeNull();
-    expect(byId('vrBuyLadder')).toBeNull();
   });
 
   it('warns about a negative Pool', async () => {

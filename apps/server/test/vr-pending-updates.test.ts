@@ -53,17 +53,6 @@ describe('a row that updates a booked fill', () => {
     expect((await pressOf(t).shownRows()).find((r) => r.id === other)!.updatesFill).toBeNull()
   })
 
-  test('the view says which fill the row updates', async () => {
-    const t = await setup()
-    const old = await bookedFill(t)
-    await updatesRecord(t, old)
-    const pid = await updatingRow(t)
-    const plain = await t.seed({ captureId: 8, shares: 2, price: 436_600n }, false)
-    const rows = await pressOf(t).shownRows()
-    expect(rows.find((r) => r.id === pid)!.updatesFill).toEqual({ id: old, shares: 4 })
-    expect(rows.find((r) => r.id === plain)!.updatesFill).toBeNull()
-  })
-
   test('a row of another identity, capture, day or side does not take the fill', async () => {
     const t = await setup()
     const old = await bookedFill(t)

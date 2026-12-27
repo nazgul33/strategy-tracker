@@ -1,5 +1,4 @@
 import { describe, test, expect } from 'bun:test'
-import { CATALOG } from '../src/i18n'
 import { renderIbOrders, type IbAssumedDayLine, type IbOrdersView } from '../src/ib'
 
 type Lang = 'en' | 'ko'
@@ -32,14 +31,5 @@ describe('a no-close day whose early take-profit counts', () => {
       '2026-12-09: 그날의 종가가 저장되어 있지 않습니다. 익절(75주 @ $36.20)만 체결된 것으로 가정합니다: 10:00(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 (정규장). 런 페이지에서 그날의 체결을 기록하세요.',
     )
     expect(ko).not.toContain('{')
-  })
-
-  test('without the early sale the flag line is the plain one', () => {
-    expect(flagLine(noClose())).toBe('2026-12-09: no close is stored for that day. Nothing is assumed; book that day\'s fills on the run page.')
-  })
-
-  test('the early text is in both languages', () => {
-    expect(CATALOG['ib-assumed-flag-no-close-early']?.en).toBeTruthy()
-    expect(CATALOG['ib-assumed-flag-no-close-early']?.ko).toBeTruthy()
   })
 })

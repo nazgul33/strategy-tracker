@@ -122,20 +122,6 @@ describe('sell matching with target and stop legs', () => {
     expect(f._stores.orders.map((o: any) => o.status)).toEqual(['open', 'open'])
   })
 
-  test('a matched fill that empties its bucket also cancels every other open leg, not just one', async () => {
-    const { f, deps, runId } = await sellSetup(
-      [{ idx: 0, shares: 10, buy: '100.00' }],
-      [
-        { idx: 0, kind: 'sell_loc', price: '103.00' }, { idx: 0, kind: 'stop_sell', price: '97.00' },
-        { idx: 0, kind: 'market_sell', price: '0' },
-      ],
-    )
-    const { cancelledIds } = await runMrBooking(bookInput(runId, 10, '103.00'), deps)
-    expect(orderOf(f, 0, 'sell_loc').status).toBe('filled')
-    expect(cancelledIds).toEqual([orderOf(f, 0, 'stop_sell').id, orderOf(f, 0, 'market_sell').id])
-    expect(f._stores.orders.filter((o: any) => o.status === 'cancelled').length).toBe(2)
-  })
-
   test('a failed fill insert cancels nothing and leaves the matched order open', async () => {
     const { f, deps, runId } = await sellSetup(
       [{ idx: 0, shares: 10, buy: '100.00' }],

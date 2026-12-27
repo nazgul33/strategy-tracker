@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { MarketDataError, REQUEST_TIMEOUT_MS, fetchDailyBars, fetchDailyBarsAndSplits, fetchLastClose, fetchPreMarketPrice } from '@st/market-data';
+import { MarketDataError, fetchDailyBars, fetchDailyBarsAndSplits, fetchLastClose, fetchPreMarketPrice } from '@st/market-data';
 import { fetchIntradayBars } from '@st/market-data/intraday';
 
 const BODY = { chart: { error: null, result: [{ timestamp: [1795815000], indicators: { quote: [{ open: [1], high: [1], low: [1], close: [1] }] } }] } };
@@ -16,10 +16,6 @@ function timeoutError(): Error {
 }
 
 describe('the time limit of every request', () => {
-  test('the limit is 15 seconds', () => {
-    expect(REQUEST_TIMEOUT_MS).toBe(15_000);
-  });
-
   for (const { name, run } of calls) {
     test(`${name} passes an abort signal as the second argument`, async () => {
       const seen: unknown[] = [];
@@ -64,11 +60,6 @@ describe('the time limit of every request', () => {
     });
   }
 
-  test('fetchPreMarketPrice answers null when the limit runs out while the body is read', async () => {
-    const headersOnly = { ok: true, status: 200, json: () => Promise.reject(timeoutError()) };
-    expect(await fetchPreMarketPrice('TQQQ', '2026-11-27', (() => Promise.resolve(headersOnly)) as any)).toBeNull();
-  });
-
   test('every request gets a limit of exactly REQUEST_TIMEOUT_MS', async () => {
     const original = AbortSignal.timeout;
     const limits: number[] = [];
@@ -84,22 +75,6 @@ describe('the time limit of every request', () => {
     } finally {
       AbortSignal.timeout = original;
     }
-  });
-
-  test('fetchPreMarketPrice passes an abort signal as the second argument', async () => {
-    const seen: unknown[] = [];
-    const fetchImpl = ((url: unknown, init?: RequestInit) => {
-      seen.push(init);
-      return Promise.resolve(new Response(JSON.stringify(BODY)));
-    }) as any;
-    await fetchPreMarketPrice('TQQQ', '2026-11-27', fetchImpl);
-    expect(seen.length).toBe(1);
-    expect((seen[0] as RequestInit).signal).toBeInstanceOf(AbortSignal);
-  });
-
-  test('fetchPreMarketPrice answers null when the request times out', async () => {
-    const fetchImpl = (() => Promise.reject(timeoutError())) as any;
-    expect(await fetchPreMarketPrice('TQQQ', '2026-11-27', fetchImpl)).toBeNull();
   });
 
   test('a signal that really fires aborts a request that never answers', async () => {

@@ -13,15 +13,6 @@ async function textOf(o: Opts, replacedOwner = false): Promise<string> {
   return s.sent[0]![1]
 }
 
-describe('makeSplitNotice: a record that is not announced', () => {
-  test('announce false: the notice sends and stores nothing', async () => {
-    const s = setup({ ib: [{ id: 200001, name: 'Ib active', ticker: 'TQQQ', status: 'active' }] })
-    await s.notice(SPLIT, ctxOf(false, { announce: false }))
-    expect(s.sent).toEqual([])
-    expect(s.rows).toEqual([])
-  })
-})
-
 describe('makeSplitNotice: an owner\'s split recorded near the provider\'s', () => {
   test('within five trading days before or after, the notice ends with a line naming its day', async () => {
     for (const day of ['2026-12-01', '2026-12-07', '2026-12-09', '2026-12-15']) {

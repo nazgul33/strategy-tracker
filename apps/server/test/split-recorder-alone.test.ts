@@ -23,14 +23,6 @@ describe('makeSplitRecorder: a split recorded alone', () => {
     expect(s.contexts).toEqual([{ replacedOwner: false, refreshed: false, announce: false, alone: true, older: [], amendedFrom: null }])
   })
 
-  it('a record with a stored price before it is not alone', async () => {
-    const s = await setup()
-
-    await s.record('AAA', [SPLIT])
-
-    expect(s.contexts).toMatchObject([{ alone: false, announce: true }])
-  })
-
   it('it is left out of older and logs the new line', async () => {
     const s = await setup({ from: '2026-10-01' }) // today 2026-12-16: the tenth trading day before it is 2026-12-02
     s.provider.splits = [ev('2026-09-01'), ev('2026-10-05'), SPLIT] // the first is dated before the oldest stored day

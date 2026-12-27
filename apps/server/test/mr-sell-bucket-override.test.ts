@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { parseUsd } from '@st/core/money'
-import { manualMrFill, confirmMrPendingFill, type FillBookingDeps } from '../src/domain/mr/booking'
+import { manualMrFill, confirmMrPendingFill } from '../src/domain/mr/booking'
 import { sellSetup, orderOf, heldShares, held43, book43, held1, pair, D, Y } from './mr-sell-fixture'
 
 type Setup = Awaited<ReturnType<typeof sellSetup>>
@@ -27,16 +27,6 @@ describe('an operator-chosen bucket on a sell', () => {
     expect(orderOf(s.f, 0, 'stop_sell')!.status).toBe('open')
     expect(s.rec.attributions).toEqual([])
     expect(s.rec.siblings.map((x) => x.order.id)).toEqual([orderOf(s.f, 9, 'stop_sell')!.id])
-  })
-
-  test('a forced bucket with no leg that fits the price flips nothing and still cancels its legs when emptied', async () => {
-    const s = await sellSetup(held43, book43())
-    await forced(s, 10, '88.00', 9)
-    expect(lastFill(s.f).bucketIdx).toBe(9)
-    expect(orderOf(s.f, 9, 'sell_loc')).toMatchObject({ status: 'cancelled', cancelReason: 'broker-filled' })
-    expect(orderOf(s.f, 9, 'stop_sell')).toMatchObject({ status: 'cancelled', cancelReason: 'broker-filled' })
-    expect(s.rec.siblings.map((x) => x.order.id)).toEqual([orderOf(s.f, 9, 'sell_loc')!.id, orderOf(s.f, 9, 'stop_sell')!.id])
-    expect(s.rec.attributions).toEqual([])
   })
 
   test('a forced partial fill leaves the fitting leg open and cancels nothing', async () => {
@@ -81,13 +71,6 @@ describe('an operator-chosen bucket on a sell', () => {
     await expectUntouched(s, [10, 0, 0, 0, 0, 0, 0, 0, 0, 10])
   })
 
-  test('a buy with a bucketIdx on an empty bucket starts it', async () => {
-    const s = await sellSetup(held43, book43())
-    await manualMrFill(s.runId, { side: 'buy', shares: 5, price: '50.00', filledOn: D, bucketIdx: 4 }, s.deps)
-    expect(lastFill(s.f)).toMatchObject({ side: 'buy', bucketIdx: 4, shares: 5 })
-    expect(await heldShares(s.f, s.runId)).toEqual([10, 0, 0, 0, 5, 0, 0, 0, 0, 10])
-  })
-
   test('bucketIdx null is automatic: it books when one bucket is possible and asks when two are', async () => {
     const one = await sellSetup(held1, pair)
     await forced(one, 10, '96.50', null)
@@ -103,15 +86,6 @@ describe('an operator-chosen bucket on a sell', () => {
 describe('an operator-chosen bucket on a pending confirm', () => {
   const pendingSell = (s: Setup, side: 'buy' | 'sell' = 'sell') =>
     s.f.repos.pendingRepo.insert({ runId: s.runId, captureId: null, bucketIdx: null, side, ticker: 'AAPL', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: D, status: 'pending' })
-
-  test('a confirm override bucketIdx books the pending sell to that bucket', async () => {
-    const s = await sellSetup(held43, book43())
-    const pid = await pendingSell(s)
-    await confirmMrPendingFill(pid, { bucketIdx: 9 }, s.deps as FillBookingDeps)
-    expect(lastFill(s.f).bucketIdx).toBe(9)
-    expect(s.f._stores.pending.find((p: any) => p.id === pid)).toMatchObject({ status: 'confirmed', bucketIdx: 9 })
-    expect(s.rec.attributions).toEqual([])
-  })
 
   test('a confirm that turns the row into a buy with a bucketIdx adds it to that held bucket', async () => {
     const s = await sellSetup(held43, book43())

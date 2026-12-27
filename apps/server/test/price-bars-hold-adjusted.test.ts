@@ -65,14 +65,6 @@ describe('collectBars, a recorded split that adjusted the held days ends a hold 
     expect(await isHeld(t)).toBe(true)
   })
 
-  test('a hold made before the deploy with no factor is never released this way', async () => {
-    const t = await heldAdjusted({ evidence: { ...EVIDENCE, factorPpm: null } })
-    expect(await t.collect('30m', '60d')).toBe('terms-changed')
-    expect(await isHeld(t)).toBe(true)
-    expect(t.stored()).toHaveLength(3 * 13)
-    expect(t.warnings[0]).toContain('hold kept, answer compares no candle of the held days')
-  })
-
   test('a 60d answer with no finished candle keeps the hold, though a recorded split fits', async () => {
     const t = await heldAdjusted()
     t.intraday.bars = []

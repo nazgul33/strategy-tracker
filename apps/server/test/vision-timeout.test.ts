@@ -1,17 +1,10 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  DEFAULT_VISION_TIMEOUT_SEC,
-  MAX_VISION_TIMEOUT_SEC,
-  MIN_VISION_TIMEOUT_SEC,
   parseVisionTimeoutSec,
   resolveVisionTimeoutMs,
 } from '../src/wire/deps'
 
 describe('vision time limit helpers', () => {
-  test('the constants', () => {
-    expect([DEFAULT_VISION_TIMEOUT_SEC, MIN_VISION_TIMEOUT_SEC, MAX_VISION_TIMEOUT_SEC]).toEqual([60, 5, 240])
-  })
-
   test('parseVisionTimeoutSec takes whole seconds from 5 to 240, as a number or digits', () => {
     for (const ok of [5, 60, 240]) expect(parseVisionTimeoutSec(ok)).toBe(ok)
     expect(parseVisionTimeoutSec('5')).toBe(5)

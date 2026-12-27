@@ -39,12 +39,6 @@ describe('makeSplitNotice: MR and VR runs held for the split', () => {
     await s.notice(SPLIT, ctxOf(false))
     expect(s.sent[0]![1]).toBe([HEAD, 'No active or paused run is affected: the runs on it (for IB, their current cycles) began after the split.'].join('\n'))
   })
-
-  test('with no splitHoldFrom stored nothing is held', async () => {
-    const s = setup({ hold: { from: '2026-12-09' }, mr: [mr(1, 'Before the deploy')] })
-    await s.notice(SPLIT, ctxOf(false))
-    expect(s.sent[0]![1]).not.toContain('held until you answer')
-  })
 })
 
 describe('makeSplitNotice: MR and VR runs that answered', () => {

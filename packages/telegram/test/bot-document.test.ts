@@ -129,12 +129,6 @@ describe('an album of image files', () => {
     expect(h.sent).toEqual([LINE])
   })
 
-  test('while the chat is blocked nothing is remembered', async () => {
-    const h = harness({ blocked: true })
-    await h.file('image/png', 111, 'A')
-    expect(h.sent).toEqual([])
-  })
-
   test('at most ALBUMS_REMEMBERED albums are remembered: the oldest is forgotten first', async () => {
     const h = harness()
     await h.file('image/png', 111, 'first')

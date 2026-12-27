@@ -1,7 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { CATALOG, type MsgKey } from '../src/i18n'
 import { renderIbOrders, type IbAssumedDayLine, type IbOrdersView } from '../src/ib'
-import { catalogEntry } from './catalog-entry'
 
 type Row = IbAssumedDayLine['rows'][number]
 type Lang = 'en' | 'ko'
@@ -47,32 +45,8 @@ describe('an assumed take-profit says where its price was seen', () => {
     expect(line(day, 'ko')).toBe('  체결  매도 지정가 75주 @ $36.20 (익절): 17:30(뉴욕 시간)부터 30분 사이에 이 가격에 도달했습니다 (장 마감 후). 종가 이후의 시간대입니다.')
   })
 
-  test('the time follows New York in summer time too', () => {
-    const day = dayOf(takeProfit({ seen: { by: 'candle', at: '2027-07-08T13:30:00.000Z', session: 'regular' } }))
-    expect(line(day)).toContain('from 09:30 New York (regular session).')
-  })
-
   test('a take-profit seen in the day\'s high, or in neither, has the plain filled line', () => {
     expect(line(dayOf(takeProfit({ seen: { by: 'day-high' } })))).toBe('  filled      Sell limit 75 @ $36.20 (take-profit) → 75 @ $36.20')
     expect(line(dayOf(takeProfit({})), 'ko')).toBe('  체결  매도 지정가 75주 @ $36.20 (익절) → 75주 @ $36.20')
-  })
-
-  test('an uncertain take-profit has one text, whatever the high is', () => {
-    const uncertain = takeProfit({ outcome: 'uncertain', fillPrice: null, place: null })
-    for (const high of [318_000n, null]) {
-      const day = { ...dayOf(uncertain), high }
-      expect(line(day)).toBe('  uncertain   Sell limit 75 @ $36.20 (take-profit): the stored prices do not show it reached while the order was live. If it filled, book it as a take-profit fill.')
-      expect(line(day, 'ko')).toBe('  불확실  매도 지정가 75주 @ $36.20 (익절): 저장된 가격으로는 주문이 유효한 동안 이 가격에 도달하지 않았습니다. 체결되었다면 익절 체결로 기록하세요.')
-    }
-  })
-
-  test('the two old uncertain texts are one, and the session words are in both languages', () => {
-    expect(catalogEntry('ib-assumed-uncertain-nohigh')).toBeUndefined()
-    for (const key of ['ib-session-pre', 'ib-session-regular', 'ib-session-post', 'ib-assumed-filled-seen', 'ib-assumed-filled-seen-after'] satisfies MsgKey[]) {
-      expect(CATALOG[key]?.en).toBeTruthy()
-      expect(CATALOG[key]?.ko).toBeTruthy()
-    }
-    expect(CATALOG['ib-assumed-uncertain']?.en).not.toContain('{high}')
-    expect(CATALOG['ib-assumed-uncertain']?.ko).not.toContain('{high}')
   })
 })

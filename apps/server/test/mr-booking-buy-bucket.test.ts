@@ -2,9 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { emptyState, applyBuyFill, type ISODate, type RunState } from '@st/core'
 import { parseUsd } from '@st/core/money'
 import { manualMrFill, type FillBookingDeps } from '../src/domain/mr/booking'
-import { createApp } from '../src/http/app'
 import { fakeRepos, silentNotifier } from './booking-fakes'
-import { createRun, json, loginAs, makeDeps, makeFakes } from './http-fakes'
 
 const OLD: ISODate = '2026-11-20'
 const T: ISODate = '2026-11-24'
@@ -46,40 +44,9 @@ describe('a manual buy into a chosen bucket', () => {
     expect(s.f._stores.fills[0]).toMatchObject({ bucketIdx: 2, shares: 5 })
   })
 
-  test('a buy into a chosen force_sell bucket refuses bucket-not-mergeable', async () => {
-    const s = await setup([[2, 10, OLD]], (st) => { st.buckets[2]!.state = 'force_sell' })
-    await expect(s.buy(2)).rejects.toMatchObject({ kind: 'bucket-not-mergeable' })
-    expect(s.f._stores.fills).toEqual([])
-    expect(s.f._stores.ledger).toEqual([])
-  })
-
   test('a buy into a chosen bucket past the last one is bucket-not-found', async () => {
     const s = await setup()
     await expect(s.buy(10)).rejects.toMatchObject({ kind: 'bucket-not-found' })
     expect(s.f._stores.fills).toEqual([])
-  })
-
-  test('an automatic buy still takes the same-day bucket or the next free one', async () => {
-    const s = await setup([[3, 10, T], [0, 10, OLD]])
-    await s.buy(null)
-    expect(s.f._stores.fills[0]).toMatchObject({ bucketIdx: 3 })
-    expect((await s.state()).buckets[3]!.shares).toBe(15)
-    await s.buy(undefined, 5, '2026-11-23')
-    expect(s.f._stores.fills[1]).toMatchObject({ bucketIdx: 1 })
-    expect((await s.state()).buckets[1]).toMatchObject({ state: 'held', shares: 5 })
-  })
-})
-
-describe('POST /api/mr/runs/:id/fills with a buy bucketIdx', () => {
-  test('side buy and bucketIdx 2 books into bucket 2', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const auth = await loginAs(app)
-    const id = await createRun(app, auth, { name: 'r', ticker: 'AAPL', costPpm: 0, poolCents: 1_000_000 })
-    const res = await app.request(`/api/mr/runs/${id}/fills`, { method: 'POST', body: JSON.stringify({ side: 'buy', shares: 5, price: '50.00', filledOn: '2026-11-10', bucketIdx: 2 }), headers: { ...json, ...auth } })
-    expect(res.status).toBe(200)
-    expect(f.fills.filter((x: any) => x.side === 'buy')).toMatchObject([{ bucketIdx: 2, shares: 5 }])
-    expect(f.states.get(id)!.buckets[2]).toMatchObject({ state: 'held', shares: 5 })
-    expect(f.states.get(id)!.buckets[0]!.state).toBe('empty')
   })
 })

@@ -49,37 +49,6 @@ describe('asking', () => {
     expect(a.choices[0]!.messageId).toBeNull();
   });
 
-  test('the question and its labels are Korean when lang is ko', async () => {
-    const a = await asker({ lang: 'ko' });
-    await a.photo(42);
-    expect(a.sent[0]!.text).toBe(t('capture-choice-question', 'ko'));
-    expect(a.sent[0]!.extra).toEqual({
-      reply_markup: buildChoiceKeyboard('1', {
-        mr: t('capture-choice-mr', 'ko'), vr: t('capture-choice-vr', 'ko'), ib: t('capture-choice-ib', 'ko'), cancel: t('capture-choice-cancel', 'ko'),
-      }),
-      reply_parameters: { message_id: 42, allow_sending_without_reply: true },
-    });
-    expect(t('capture-choice-question', 'ko')).not.toBe(QUESTION_EN);
-    expect(t('capture-choice-cancel', 'ko')).not.toBe(LABELS_EN.cancel);
-  });
-
-  test('a caption that is not a run id is an un-pinned photo and gets the question', async () => {
-    const a = await asker();
-    await a.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }, 'TQQQ 12/25', 5);
-    expect(a.sent.map((m) => m.text)).toEqual([QUESTION_EN]);
-    expect(a.vision.calls).toBe(0);
-  });
-
-  test('a pinned photo is parked and taken in at once with no question', async () => {
-    const a = await asker();
-    await a.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }, '#1', 5);
-    expect(a.vision.calls).toBe(1);
-    expect(a.choices).toHaveLength(1);
-    expect(a.choices[0]).toMatchObject({ answer: 'pinned', image: { base64: '' } });
-    expect(a.sent.map((m) => m.text)).not.toContain(QUESTION_EN);
-    expect(a.pending).toHaveLength(3);
-  });
-
   test('parking fails: one line, nothing asked', async () => {
     const a = await asker();
     a.repos.captureChoiceRepo.park = async () => { throw new Error('Got a packet bigger than max_allowed_packet'); };

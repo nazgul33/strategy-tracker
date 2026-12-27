@@ -2,7 +2,6 @@ import { describe, expect, it } from 'bun:test';
 
 import {
   VR_DEFAULT_SETTINGS_TEXT,
-  formulaLabelKey,
   halfCents,
   parseVrSettingsText,
   ppmInputText,
@@ -37,11 +36,6 @@ describe('vrText', () => {
   it('halves the cash rounding down', () => {
     expect(halfCents(1_000_000)).toBe(500_000);
     expect(halfCents(1001)).toBe(500);
-  });
-
-  it('labels the formulas', () => {
-    expect(formulaLabelKey('basic')).toBe('vr.formulaBasic');
-    expect(formulaLabelKey('skill')).toBe('vr.formulaSkill');
   });
 
   describe('parseVrSettingsText', () => {

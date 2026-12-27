@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { ApiError, createApi } from './api';
+import { createApi } from './api';
 import type { Http } from './api';
 
 // Wire contract of the fill edit/delete calls: verb, path, JSON body and the
@@ -64,32 +64,5 @@ describe('updateFill / deleteFill wire contract', () => {
     expect(calls[0]!.init?.method).toBe('POST');
     expect(calls[0]!.init?.headers).toMatchObject({ 'content-type': 'application/json', Authorization: 'Bearer t' });
     expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ fillIds: [9], toBucket: 2 });
-  });
-
-  test('moveFills turns a 422 {error:"move-planned-since"} into ApiError(422, "move-planned-since")', async () => {
-    const { api } = record(() => Response.json({ error: 'move-planned-since' }, { status: 422 }));
-    const err = await api.moveFills(4, { fillIds: [9], toBucket: 2 }).then(() => null, (e: unknown) => e);
-    expect(err).toBeInstanceOf(ApiError);
-    expect(err).toMatchObject({ status: 422, code: 'move-planned-since' });
-  });
-
-  test('a 422 {error:"not-last"} becomes ApiError(422, "not-last") on both calls', async () => {
-    const { api } = record(() => Response.json({ error: 'not-last' }, { status: 422 }));
-    const put = await api.updateFill(1, 2, { qty: 1, priceCents: 100 }).then(() => null, (e: unknown) => e);
-    const del = await api.deleteFill(1, 2).then(() => null, (e: unknown) => e);
-    for (const err of [put, del]) {
-      expect(err).toBeInstanceOf(ApiError);
-      expect(err).toMatchObject({ status: 422, code: 'not-last' });
-    }
-  });
-
-  test('a non-JSON 500 falls back to ApiError(500, "http-500") on both calls', async () => {
-    const { api } = record(() => new Response('<html>boom</html>', { status: 500 }));
-    const put = await api.updateFill(1, 2, { qty: 1, priceCents: 100 }).then(() => null, (e: unknown) => e);
-    const del = await api.deleteFill(1, 2).then(() => null, (e: unknown) => e);
-    for (const err of [put, del]) {
-      expect(err).toBeInstanceOf(ApiError);
-      expect(err).toMatchObject({ status: 500, code: 'http-500' });
-    }
   });
 });

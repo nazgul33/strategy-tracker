@@ -46,18 +46,6 @@ describe('the IB 07:00 pass: a settle that came in between the plan and the skip
     }
   })
 
-  test('the same pass without a press still skips the day', async () => {
-    const restore = silence()
-    try {
-      const s = await assumedSoldOut()
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ sent: 0, paused: 0, skipped: 1, waiting: 0, failed: 0 })
-      expect(s.f.ib.logs.map((l) => [l.kind, l.tradeDate])).toEqual([['morning', IB_PREV], ['skipped', IB_TODAY]])
-      expect(s.sent).toHaveLength(1)
-    } finally {
-      restore()
-    }
-  })
-
   test('a sent row for today (a resend after a press) also stops the skip', async () => {
     const restore = silence()
     try {

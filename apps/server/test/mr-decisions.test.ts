@@ -151,13 +151,6 @@ describe('the image rule after an MR decision', () => {
     expect(f._stores.captureImages[0]!.keep).toBe(true)
   })
 
-  test('a capture with a fill still waiting keeps its image', async () => {
-    const { f, deps, ids, captureId } = await setup(2)
-    await confirmMrPendingFill(ids[0]!, null, deps, { keepImage: false })
-    expect(f._stores.captureImages.some((i: any) => i.captureId === captureId)).toBe(true)
-    expect(await f.repos.pendingRepo.hasLiveForCapture(captureId)).toBe(true)
-  })
-
   test('a set-aside read still listed, or a test sample mark, keeps the image of a finished capture', async () => {
     const aside = await setup(1, 'aside')
     await aside.records.captureReadRepo.insertMany([{

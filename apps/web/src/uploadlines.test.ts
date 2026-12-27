@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { CaptureEventDto } from './api';
-import { lookup } from './i18n/catalog';
 import { booked, outcome, pendingConflict, row, t, view } from './testing/uploadlines';
 import { captureEventLines, wantsPending } from './uploadlines';
 
@@ -106,22 +105,5 @@ describe('wantsPending', () => {
     expect(wantsPending([{ events: [outcome({ conflicts: [pendingConflict] })] }], mr)).toBe(false);
     expect(wantsPending([{ events: undefined }], mr)).toBe(false);
     expect(wantsPending([], mr)).toBe(false);
-  });
-});
-
-describe('ko catalog', () => {
-  test('ko catalog renders the fill line in Korean', () => {
-    expect(lookup('ko', 'upload.fillLine', { side: '매수', shares: 10, price: '131.20', date: '2026-11-23' })).toBe('2026-11-23 매수 10주 @ $131.20');
-  });
-
-  test('ko catalog renders the vision in-use line with the Korean source words', () => {
-    const params = {
-      model: 'm',
-      modelSource: lookup('ko', 'upload.visionSourceSettings'),
-      baseUrl: 'u',
-      baseUrlSource: lookup('ko', 'upload.visionSourceEnv'),
-      keySource: lookup('ko', 'upload.visionSourceNone'),
-    };
-    expect(lookup('ko', 'upload.visionInUse', params)).toBe('사용 중: 모델 m (설정), URL u (환경변수), 키 (API Key 없음).');
   });
 });

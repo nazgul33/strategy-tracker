@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { lookup } from './i18n';
-import { isZone, parseZone, searchZones, timeZoneOf, zoneCode, zoneLabel, zoneNames } from './zone';
+import { parseZone, searchZones, timeZoneOf, zoneCode, zoneLabel, zoneNames } from './zone';
 
 describe('parseZone', () => {
   it('keeps utc, local, ny and an IANA name', () => {
@@ -25,13 +25,6 @@ describe('timeZoneOf', () => {
     expect(timeZoneOf('ny')).toBe('America/New_York');
     expect(timeZoneOf('local', 'Europe/Paris')).toBe('Europe/Paris');
     expect(timeZoneOf('Asia/Seoul')).toBe('Asia/Seoul');
-  });
-});
-
-describe('isZone', () => {
-  it('accepts a name Intl knows and refuses one it does not', () => {
-    expect(isZone('Europe/Paris')).toBe(true);
-    expect(isZone('Mars/Phobos')).toBe(false);
   });
 });
 

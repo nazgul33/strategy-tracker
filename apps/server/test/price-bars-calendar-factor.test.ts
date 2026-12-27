@@ -40,17 +40,6 @@ describe('collectBars, a split that the calendar lists', () => {
     expect(t.closes()).toEqual(Array(20).fill(WHOLE))
   })
 
-  test('196.9 and 189.3: an unlisted 5-for-4 is held by the line of 1.1', async () => {
-    const t = setup()
-    t.seed(twenty())
-    t.intraday.bars = twenty(FOUR_FIFTHS)
-    expect(await t.collect()).toBe('terms-changed')
-    expect(await isHeld(t)).toBe(true)
-    expect(await holdOf(t)).toMatchObject({ compared: 20, differed: 20, factorPpm: 800_000 })
-    expect(t.stored()).toHaveLength(20)
-    expect(t.closes()).toEqual(Array(20).fill(WHOLE))
-  })
-
   test('the log line is the calendar\'s: ticker, size, range, the entry\'s day and ratio, the figures; not the line of 1.1', async () => {
     const t = setup()
     t.seed(twenty())

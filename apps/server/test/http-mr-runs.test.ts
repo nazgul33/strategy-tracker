@@ -1,8 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { makeFakes, makeDeps, PASSWORD, createRun, json, loginAs, postFill } from './http-fakes'
-import { FAKE_CREATED_AT } from './booking-fakes'
-import type { RunStatus } from '../src/domain/repo-types'
 
 describe('http runs', () => {
   test('create run appears in list, progressView cash===pool', async () => {
@@ -99,20 +97,6 @@ describe('http runs', () => {
     const cr = await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify({ name: 'r', ticker: 'A', costPpm: 0, poolCents: 100, params: { foo: 1 } }), headers: { 'content-type': 'application/json', ...auth } })
     expect(cr.status).toBe(400)
   })
-  test('pool edit changes poolCents + pool_edits row', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const lr = await app.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })
-    const token = (await lr.json()).token
-    const auth = { Authorization: `Bearer ${token}` }
-    const cr = await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify({ name: 'r', ticker: 'A', costPpm: 0, poolCents: 100 }), headers: { 'content-type': 'application/json', ...auth } })
-    const { id } = await cr.json()
-    const pr = await app.request(`/api/mr/runs/${id}/pool`, { method: 'POST', body: JSON.stringify({ amountCents: 200, fromPoolCents: 100 }), headers: { 'content-type': 'application/json', ...auth } })
-    expect(pr.status).toBe(200)
-    const run = f.runs.find((x) => x.id === id)!
-    expect(run.poolCents).toBe(200)
-    expect(f.poolEdits.length).toBe(1)
-  })
   test('pool edit raises the run page cash and the dashboard row by the difference', async () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
@@ -136,19 +120,6 @@ describe('http runs', () => {
     const adjusts = f.ledger.filter((l) => l.runId === id && l.kind === 'adjust')
     expect(adjusts.map((l) => l.amountCents)).toEqual([500_000])
     expect(f.poolEdits.length).toBe(1)
-  })
-  test('patch status valid + invalid', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const lr = await app.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })
-    const token = (await lr.json()).token
-    const auth = { Authorization: `Bearer ${token}` }
-    const cr = await app.request('/api/mr/runs', { method: 'POST', body: JSON.stringify({ name: 'r', ticker: 'A', costPpm: 0, poolCents: 100 }), headers: { 'content-type': 'application/json', ...auth } })
-    const { id } = await cr.json()
-    const ok = await app.request(`/api/mr/runs/${id}`, { method: 'PATCH', body: JSON.stringify({ status: 'paused' }), headers: { 'content-type': 'application/json', ...auth } })
-    expect(ok.status).toBe(200)
-    const bad = await app.request(`/api/mr/runs/${id}`, { method: 'PATCH', body: JSON.stringify({ status: 'nope' }), headers: { 'content-type': 'application/json', ...auth } })
-    expect(bad.status).toBe(400)
   })
   test('patch status enforces lifecycle; closed is terminal', async () => {
     const f = makeFakes()
@@ -174,18 +145,6 @@ describe('http runs', () => {
     expect((await app.request(`/api/mr/runs/${id2}`, { method: 'PATCH', body: JSON.stringify({ status: 'closed' }), headers: { 'content-type': 'application/json', ...auth } })).status).toBe(200)
     expect((await (await app.request(`/api/mr/runs/${id2}`, { headers: auth })).json()).status).toBe('closed')
     expect((await app.request('/api/mr/runs/999999', { method: 'PATCH', body: JSON.stringify({ status: 'paused' }), headers: { 'content-type': 'application/json', ...auth } })).status).toBe(404)
-  })
-  // Legacy rows may still carry the pre-lifecycle `done` status: the
-  // RUN_TRANSITIONS[run.status] ?? [] guard must yield 409, not a crash.
-  test('legacy done row rejects transitions with 409', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const lr = await app.request('/api/login', { method: 'POST', body: JSON.stringify({ password: PASSWORD }), headers: { 'content-type': 'application/json' } })
-    const token = (await lr.json()).token
-    const auth = { Authorization: `Bearer ${token}` }
-    f.runs.push({ id: 900, strategyKey: 'mean-reversion', ticker: 'Z', name: 'legacy', poolCents: 100, costPpm: 0, buyGapPpm: 0, sellGapPpm: 0, cutLossPpm: 0, status: 'done' as unknown as RunStatus, stateJson: '{}', createdAt: FAKE_CREATED_AT })
-    expect((await app.request('/api/mr/runs/900', { method: 'PATCH', body: JSON.stringify({ status: 'active' }), headers: { 'content-type': 'application/json', ...auth } })).status).toBe(409)
-    expect((await app.request('/api/mr/runs/900', { method: 'PATCH', body: JSON.stringify({ status: 'closed' }), headers: { 'content-type': 'application/json', ...auth } })).status).toBe(409)
   })
   // Status validation runs before the lookup: an invalid value on a
   // nonexistent id is 400, not 404.

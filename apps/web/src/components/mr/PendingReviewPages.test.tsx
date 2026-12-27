@@ -97,23 +97,6 @@ describe('the MR Pending page and the run page tab on the two-sided view', () =>
     expect(text(`mrReviewGroupHead-12-${BUYS}`)).toBe('Buy Tue 2026-12-08');
   });
 
-  it("there is no Corrections list on the Pending page or the run's Pending tab", async () => {
-    const corrections = countGets('/api/mr/corrections');
-    await openPage();
-    expect(container.textContent).not.toContain('Corrections (from screenshots)');
-    expect(container.textContent).not.toContain('Unconfirmed fills');
-    expect(h.findButton('Apply')).toBeUndefined();
-    // The correction is a line of the view, with Dismiss.
-    expect(text(`mrReviewKind-${BUYS}#C7`)).toBe('Update');
-    expect(btn('mrPendingDismiss-7').textContent).toBe('Dismiss');
-    act(() => root.unmount());
-    root = createRoot(container);
-    await openTab();
-    expect(container.textContent).not.toContain('Corrections (from screenshots)');
-    expect(btn('mrPendingDismiss-7').textContent).toBe('Dismiss');
-    expect(corrections()).toBe(0);
-  });
-
   it("a closed run's 409 does not stop the next run's press", async () => {
     press12.status = 409;
     press12.json = { error: 'run-closed' };

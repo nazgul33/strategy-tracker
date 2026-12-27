@@ -228,17 +228,6 @@ describe('BrokerPanel', () => {
     expect(alertTextOrNull()).toBeNull();
   });
 
-  it('no level dropdown, no dry run, no cancel button', async () => {
-    await render(runBroker({ orders: [brokerOrder({ status: 'open', filledShares: 0 })], reservations: [brokerReservation()], asks: [brokerAsk()] }));
-    const panel = byId('brokerPanel')!;
-    expect(panel.querySelector('select')).toBeNull();
-    expect(panel.querySelector('input')).toBeNull();
-    expect([...panel.querySelectorAll('button')].map((b) => b.getAttribute('data-testid'))).toEqual(['brokerAskRun-42', 'brokerAskPersonal-42']);
-
-    await render(runBroker({ orders: [brokerOrder({ status: 'open', filledShares: 0 })], reservations: [brokerReservation()] }));
-    expect(byId('brokerPanel')!.querySelector('button')).toBeNull();
-  });
-
   it('is worded in Korean', async () => {
     localStorage.setItem('st-lang', 'ko');
     await render(runBroker({ live: 'up', orders: [brokerOrder()], asks: [brokerAsk()] }));

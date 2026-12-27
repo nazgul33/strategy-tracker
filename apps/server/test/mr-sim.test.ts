@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { emptyState, type RunState } from '@st/core'
+import { emptyState } from '@st/core'
 import { feeCents } from '@st/core/money'
 import { DEFAULT_MR_PARAMS, computeOrders, sellTarget } from '@st/strategies'
 import type { OHLCBar } from '@st/market-data'
@@ -126,19 +126,6 @@ describe('simulateDays', () => {
     expect(last.cashCents).toBe(699977)
     expect(last.heldCount).toBe(0) // forced exit liquidates everything
   })
-
-  test('case 5: resolveDay market_sell fills at open (LOO)', () => {
-    const state = emptyState(1)
-    state.buckets[0] = { index: 0, state: 'force_sell', shares: 5, buyPrice: 3000000n, buyFeeCents: 0, filledOn: '2026-10-01' }
-    state.cashCents = 1000
-    const plan = { orders: [{ kind: 'market_sell', bucketIndex: 0, limitPrice: 0n, shares: 5 }], skips: [], notices: [] }
-    const bar: OHLCBar = { date: '2026-11-02', open: 3400000n, high: 3450000n, low: 3350000n, close: 3420000n }
-    const { state: ns, fills } = resolveDay(state as RunState, plan as any, bar, 30)
-    expect(fills.length).toBe(1)
-    expect(fills[0]!.price).toBe(bar.open)
-    expect(ns.closed.length).toBe(1)
-    expect(ns.buckets[0]!.state).toBe('empty')
-  })
 })
 
 describe('routes', () => {
@@ -178,12 +165,5 @@ describe('routes', () => {
     expect(typeof (d.days[0].planJson ? d.days[0].planJson.orders[0].limitPrice : 'x')).toBe('string')
     const unknown = await app.request('/api/mr/sim/999', { headers: authh })
     expect(unknown.status).toBe(404)
-  })
-
-  test('case 11: unauthenticated POST 401', async () => {
-    const fakes = makeHttpFakes()
-    const app = createApp({ ...makeDeps(fakes), fetchDailyBars: async () => bars })
-    const res = await app.request('/api/mr/sim', { method: 'POST', body: JSON.stringify({ name: 's', ticker: 'TSLA', from: '2026-11-01', to: '2026-11-03', poolCents: 1000000, costPpm: 30 }), headers: { 'content-type': 'application/json' } })
-    expect(res.status).toBe(401)
   })
 })

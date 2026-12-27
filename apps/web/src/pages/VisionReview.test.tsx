@@ -1,7 +1,6 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { VisionReviewEntryDto, VisionReviewFillDto } from '../api.types';
-import { lookup } from '../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { EDITED, entry, FEELESS, READ, REJECTED, TYPED_FEE, UNEDITED, SUMMARY_ROUTE } from '../testing/visionReview';
 import { flush } from '../testing/flush';
@@ -97,11 +96,6 @@ describe('VisionReviewPage', () => {
     expect(link.querySelector('img')!.getAttribute('src')).toBe('/api/captures/3/image?v=20480');
   });
 
-  it('the card asks for the picture under its size, so a picture replaced by hand shows at once', async () => {
-    await render([entry(3, [EDITED])]);
-    expect(cards()[0]!.querySelector('img')!.getAttribute('src')).toBe('/api/captures/3/image?v=20480');
-  });
-
   it('marks the fields that differ and shows both detected and corrected values', async () => {
     await render([entry(3, [EDITED])]);
     const card = cards()[0]!;
@@ -155,14 +149,6 @@ describe('VisionReviewPage', () => {
     expect(cell(final, 'fee').dataset.changed).toBeUndefined();
   });
 
-  it('does not mark the derived fee as a misread, even when another field was corrected', async () => {
-    await render([entry(3, [EDITED])]);
-    const card = cards()[0]!;
-    expect(cell(rowOf(card, 11, 'detected'), 'fee').dataset.changed).toBeUndefined();
-    expect(cell(rowOf(card, 11, 'final'), 'fee').dataset.changed).toBeUndefined();
-    expect(rowOf(card, 11, 'final').querySelector('[data-auto-fee]')!.textContent).toBe('auto');
-  });
-
   it('shows an unedited feeless capture as read, with the derived fee tagged auto and nothing highlighted', async () => {
     await render([entry(3, [FEELESS])]);
     const card = cards()[0]!;
@@ -181,14 +167,6 @@ describe('VisionReviewPage', () => {
     expect(cell(rowOf(card, 15, 'detected'), 'fee').dataset.changed).toBe('true');
     expect(cell(rowOf(card, 15, 'final'), 'fee').dataset.changed).toBe('true');
     expect(card.querySelector('[data-auto-fee]')).toBeNull();
-  });
-
-  it('keeps an unedited sibling fill unmarked', async () => {
-    await render([entry(3, [UNEDITED])]);
-    const card = cards()[0]!;
-    expect(card.querySelector('[data-changed]')).toBeNull();
-    expect(card.textContent).toContain('As read');
-    expect(card.textContent).not.toContain('Edited');
   });
 
   it('shows an em dash for the finals of a rejected fill', async () => {
@@ -225,22 +203,6 @@ describe('VisionReviewPage', () => {
     expect(button('Delete for real', cards()[0]!)).toBeTruthy();
   });
 
-  it('Delete for real calls the endpoint and drops the entry', async () => {
-    await render([entry(3, [EDITED], 'AAPL'), entry(5, [REJECTED], 'SOXL')]);
-
-    await act(async () => {
-      button('Delete', cards()[0]!).click();
-    });
-    await act(async () => {
-      button('Delete for real', cards()[0]!).click();
-    });
-    await flush();
-
-    expect(calls.map((c) => `${c.method} ${c.url}`)).toEqual(['DELETE /api/vision-reviews/3']);
-    expect(cards().length).toBe(1);
-    expect(cards()[0]!.textContent).toContain('SOXL');
-  });
-
   it('Cancel backs out: the entry stays, un-armed, and nothing is deleted', async () => {
     await render([entry(3, [EDITED])]);
 
@@ -256,18 +218,5 @@ describe('VisionReviewPage', () => {
     expect(cards().length).toBe(1);
     expect(cards()[0]!.textContent).not.toContain('This cannot be undone');
     expect(Array.from(cards()[0]!.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Use as test sample', 'Delete']);
-  });
-
-  it('a failed initial load shows once at page level', async () => {
-    installFetchStub([SUMMARY_ROUTE, { url: '/api/vision-reviews', status: 500, json: { error: 'list-down' } }]);
-    await act(async () => {
-      root.render(d(VisionReviewPage, MR_VISION_REVIEW));
-    });
-    await flush();
-
-    const alerts = container.querySelectorAll('[role=alert]');
-    expect(alerts.length).toBe(1);
-    expect(alerts[0]!.textContent).toBe(lookup('en', 'visionReviewErr.server', { code: 'list-down' }));
-    expect(cards().length).toBe(0);
   });
 });

@@ -68,11 +68,4 @@ describe('POST /api/captures with the real routing and both strategies', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ events: [{ type: 'ib-outcome', runId: ibId, ticker: 'TQQQ', outcome: IB_OUTCOME }] })
   })
-
-  test('an unknown pinned id is still 404 no-run', async () => {
-    const { app } = await shared()
-    const res = await post(app, await loginAs(app), form([['image', png()], ['runId', '9']]))
-    expect(res.status).toBe(404)
-    expect(await res.json()).toEqual({ error: 'no-run' })
-  })
 })

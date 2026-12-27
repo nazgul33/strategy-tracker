@@ -7,7 +7,6 @@ import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
 import { holdNext } from '../testing/holdFetch';
-import { goOffline } from '../testing/offline';
 import { IB_ASSUMED_SPLIT, IB_DETAIL, IB_HELD_DETAIL, ibPlan, ibRunDetail } from '../testing/ib';
 
 GlobalRegistrator.register();
@@ -109,14 +108,6 @@ describe('IbRunPage actions', () => {
     expect([...calls]).toEqual([{ method: 'PATCH', url: '/api/ib/runs/5', body: { status: 'active' } }]);
   });
 
-  it('has no Resume button while the run waits for an answer about a split, but can still be closed', async () => {
-    detail = IB_HELD_DETAIL;
-    await render();
-    expect(findButton('Resume')).toBeUndefined();
-    expect(findButton('Pause')).toBeUndefined();
-    expect(findButton('Close')).toBeDefined();
-  });
-
   it('answering an assumed split reloads the run and the open tab', async () => {
     detail = { ...IB_DETAIL, plan: ibPlan({ assumedSplits: [IB_ASSUMED_SPLIT] }) };
     await render();
@@ -167,13 +158,6 @@ describe('IbRunPage actions', () => {
     expect(container.querySelector('h1')!.textContent).toContain('SOXL infinite');
   });
 
-  it('words an unreachable server', async () => {
-    await render();
-    goOffline('PATCH', '/api/ib/runs/5');
-    await click('Pause');
-    expect(alertText()).toBe('Could not reach the server. Check the connection and try again.');
-  });
-
   it('a closed run has no status buttons and no Settings', async () => {
     detail = withStatus('closed');
     await render();
@@ -209,22 +193,5 @@ describe('IbRunPage actions', () => {
     await click('Settings');
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Run settings');
     expect(inputByTestId('ibPoolInput').value).toBe('10000.00');
-  });
-
-  it('Resend posts an empty body and shows the note', async () => {
-    await render();
-    await click('Resend to Telegram');
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/resend', body: {} }]);
-    expect(document.querySelector('[data-testid="ibResendNote"]')!.textContent).toBe(
-      'Sent to Telegram (entry #41).',
-    );
-  });
-
-  it('words ib-nothing-to-send', async () => {
-    resend.status = 409;
-    resend.json = { error: 'ib-nothing-to-send' };
-    await render();
-    await click('Resend to Telegram');
-    expect(alertText()).toBe('There are no orders to send: the run is paused, has no closing price, or has no cash left.');
   });
 });

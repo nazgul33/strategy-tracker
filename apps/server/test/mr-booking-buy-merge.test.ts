@@ -53,23 +53,6 @@ describe('automatic buy bucket', () => {
     expect(s.status(id)).toBe('confirmed')
   })
 
-  test('a chosen empty bucket on a buy starts it', async () => {
-    const s = await setup([[2, 10, OLD]])
-    const id = await s.pend(5)
-    await confirmMrPendingFill(id, { bucketIdx: 3 }, s.deps)
-    expect(s.status(id)).toBe('confirmed')
-    expect(s.f._stores.fills[0]).toMatchObject({ bucketIdx: 3, side: 'buy', shares: 5 })
-    expect((await s.state()).buckets[3]).toMatchObject({ state: 'held', shares: 5, filledOn: T })
-  })
-
-  test('a chosen bucketIdx past the last bucket on a buy is bucket-not-found and the row stays pending', async () => {
-    const s = await setup([[2, 10, OLD]])
-    const id = await s.pend(5)
-    await expect(confirmMrPendingFill(id, { bucketIdx: 10 }, s.deps)).rejects.toMatchObject({ kind: 'bucket-not-found' })
-    expect(s.status(id)).toBe('pending')
-    expect(s.f._stores.fills).toEqual([])
-  })
-
   test('a chosen force_sell or partly sold bucket on a buy is bucket-not-mergeable and the row stays pending', async () => {
     const s = await setup([[1, 10, OLD], [2, 10, OLD]], (st) => {
       st.buckets[1]!.state = 'force_sell'

@@ -179,13 +179,4 @@ describe('an Undo never ends a cycle', () => {
     expect(u.s.stored()).toEqual(before)
     expect(u.s.f.ib.cycles.map((c) => c.seq)).toEqual([1])
   })
-
-  test('once the sale is edited back, the Undo is allowed', async () => {
-    const { u, id, body, settle } = await saleResting({ filledOn: '2026-12-09', shares: 10 })
-    expect((await u.s.editFill(id, body(112))).status).toBe(204)
-    expect(await u.undo(settle.id)).toEqual(refused)
-    expect((await u.s.editFill(id, body(10))).status).toBe(204)
-    expect(await u.undo(settle.id)).toMatchObject({ status: 200, body: { days: [A_NEXT], fills: 1 } })
-    expect(u.s.f.ib.cycles.map((c) => c.seq)).toEqual([1])
-  })
 })

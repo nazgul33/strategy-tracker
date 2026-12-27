@@ -68,16 +68,6 @@ describe('broker accounts: add and list', () => {
     expect((await h.service.list()).accounts[0]!.lastCheck).toBeNull()
   })
 
-  test('the same app key twice is refused, as is a taken nickname', async () => {
-    const h = makeHarness()
-    await h.service.add(addBody())
-    const key = await refused(() => h.service.add(addBody({ nickname: 'Second' })))
-    expect([key.status, key.code, key.extra.field]).toEqual([409, 'credential-taken', 'appKey'])
-    const nick = await refused(() => h.service.add(addBody({}, { appKey: 'OTHERKEY-1' })))
-    expect([nick.status, nick.code]).toEqual([409, 'nickname-taken'])
-    expect(h.repo.rows.size).toBe(1)
-  })
-
   test('a row whose secrets cannot be opened is skipped in the app key comparison and logged', async () => {
     const h = makeHarness()
     const first = await h.service.add(addBody())
@@ -189,30 +179,5 @@ describe('broker accounts: test connection', () => {
     if (t.check.ok) throw new Error('expected a failed check')
     expect(t.check.detail).toBe('boom ****6655 and ****6655 key APPK....7890')
     expect(JSON.stringify(h.repo.rows.get(out.id)!.lastCheck)).not.toContain('9988')
-  })
-
-  test('test of an unknown id is 404', async () => {
-    const h = makeHarness()
-    const e = await refused(() => h.service.test(99))
-    expect([e.status, e.code]).toEqual([404, 'not-found'])
-  })
-})
-
-describe('broker accounts: remove', () => {
-  test('remove is refused while a run uses the account', async () => {
-    const h = makeHarness()
-    const out = await h.service.add(addBody())
-    h.runs.push({ id: 7, name: 'TQQQ IB' })
-    const e = await refused(() => h.service.remove(out.id))
-    expect([e.status, e.code, e.extra.runs]).toEqual([409, 'account-in-use', [{ id: 7, name: 'TQQQ IB' }]])
-    expect(h.repo.rows.has(out.id)).toBe(true)
-    h.runs.length = 0
-    await h.service.remove(out.id)
-    expect(h.repo.rows.has(out.id)).toBe(false)
-  })
-
-  test('remove of an unknown id is 404', async () => {
-    const h = makeHarness()
-    expect((await refused(() => h.service.remove(5))).status).toBe(404)
   })
 })

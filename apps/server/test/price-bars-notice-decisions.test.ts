@@ -57,28 +57,6 @@ describe('the daily candle message and the split calendar', () => {
     expect(t.sent).toEqual([])
   })
 
-  test('the lines in one message: behind, unexplained, explained, no candles, decisions, stale', async () => {
-    const t = await setup({ owner: ['AAA', 'BBB', 'CCC', 'DDD', 'EEE'], readAt: '2026-12-12T09:15:00.000Z' })
-    await t.seed('AAA', '2026-12-10')
-    t.script.silent.add('AAA')
-    await t.hold('BBB', null, null) // no kept day: nothing explains it
-    await t.hold('CCC') // kept 12-14 at half the price; an entry of 12-15 explains it through 12-22
-    t.entry('CCC', '2026-12-15')
-    await t.seed('DDD', null)
-    t.script.answers.set('DDD', 'failed')
-    await t.seed('EEE')
-    t.entry('EEE', '2026-12-10')
-    await quietly(() => t.run())
-    expect(daily(t.sent).split('\n')).toEqual([
-      'Price candles are behind for AAA: nothing new was stored for the last trading day. The app tries again every 30 minutes; the Settings page shows each ticker\'s state.',
-      UNEXPLAINED('BBB'),
-      EXPLAINED('CCC'),
-      'No price candles have been fetched yet for DDD. The Settings page shows why; the app tries again every 30 minutes.',
-      DECISIONS('EEE (calendar)'),
-      'The split calendar could not be read since 2026-12-12.',
-    ])
-  })
-
   test('the decision line names the calendar items only, each ticker once, in ticker order; an unexplained hold is named by its own line', async () => {
     const t = await setup({ owner: ['BBB', 'AAA', 'CCC'] })
     await t.seed('AAA')

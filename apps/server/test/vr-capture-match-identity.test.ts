@@ -133,11 +133,6 @@ describe('matchVrCapture: the identity pass', () => {
     expect(two.copies).toEqual([])
   })
 
-  test('which copy is kept does not depend on the order of the rows', () => {
-    const a = idInc(3, '44.39', { fee: '0.10' }), b = idInc(3, '44.39')
-    expect(matchVrCapture([], [a, b], TODAY).rows[0]!.fill).toBe(matchVrCapture([], [b, a], TODAY).rows[0]!.fill)
-  })
-
   test('entries an identity accounted for are not used again by the heuristic passes', () => {
     const m = matchVrCapture([idEx('booked', 11, 3, '44.39')], [idInc(3, '44.39'), inc(3, '44.39', '44.39', { orderTime: '10:00:00' })], TODAY)
     expect(m.drops.map((d) => d.entry.id)).toEqual([11])

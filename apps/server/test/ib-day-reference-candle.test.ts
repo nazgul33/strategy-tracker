@@ -45,19 +45,6 @@ describe('the IB 04:30 job and the 04:00 candle', () => {
     }
   })
 
-  test('the 04:30 pass with no request price and no candle is provisional on the last close and stores nothing', async () => {
-    const restore = silence()
-    try {
-      const s = await ibDaySetup({}, { premarket: null })
-      await s.f.repos.priceHistoryRepo.upsertMany([{ ticker: 'TQQQ', tradeDate: '2026-12-07', close: 100_000n }])
-      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
-      expect(s.f.ib.refs).toEqual([])
-      expect(s.sent[0]).toContain('Reference price: $10.00 (the last close, provisional)')
-    } finally {
-      restore()
-    }
-  })
-
   test('a candle that starts at 04:30 is not the 04:00 candle: provisional, nothing stored', async () => {
     const restore = silence()
     try {

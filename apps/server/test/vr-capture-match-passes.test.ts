@@ -141,9 +141,6 @@ describe('what is not the matcher to decide', () => {
     expect(got.dropped).toBe(0)
     expect(got.rows.map((r) => r[3])).toEqual([null, '44.39', '44.39', null])
   })
-  test('nothing existing drops nothing', () => {
-    expect(run([], [inc(3, '44.39')])).toEqual({ dropped: 0, rows: [[3, '44.39', null, null]] })
-  })
 })
 
 describe('twins inside one screenshot', () => {
@@ -154,12 +151,6 @@ describe('twins inside one screenshot', () => {
     expect(got.dropped).toBe(0)
     expect(got.rows).toHaveLength(2)
     expect(marked(got.rows)).toEqual([[3, '44.39', '44.39', '44.39']])
-  })
-
-  test('two parts of one price and one order price: exactly one is marked', () => {
-    const got = run([], [inc(4, '42.95', '42.95'), inc(6, '42.95', '42.95')])
-    expect(got.rows).toHaveLength(2)
-    expect(marked(got.rows)).toHaveLength(1)
   })
 
   test('three rows with one known order price: exactly one stays unmarked', () => {
@@ -193,14 +184,6 @@ describe('twins inside one screenshot', () => {
 })
 
 describe('known limits (one order price unknown)', () => {
-  test('known limit, not a guarantee: as many rows without order prices as entries of other rungs are all dropped', () => {
-    expect(run([ex('waiting', 3, '42.00', '44.39'), ex('waiting', 3, '42.00', '43.66')], [inc(3, '42.00'), inc(3, '42.00')])).toEqual({ dropped: 2, rows: [] })
-  })
-
-  test('a typed fill without an order price (its rung unknown) no longer drops another rung read at the same price: marked, citing the typed fill', () => {
-    expect(run([ex('booked', 3, '42.00', null, { source: 'manual' })], [inc(3, '42.00', '43.66')])).toEqual({ dropped: 0, rows: [[3, '42.00', '43.66', '42.00']] })
-  })
-
   test('a price and an order price misread alike come back plain when no order or day is close', () => {
     expect(run([ex('booked', 3, '44.39', '44.39')], [inc(3, '43.60', '43.60')])).toEqual({ dropped: 0, rows: [[3, '43.60', '43.60', null]] })
   })

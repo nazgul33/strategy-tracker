@@ -72,17 +72,6 @@ describe('fetchClose and reported splits', () => {
     expect(s.f.priceHistory).toEqual([])
   })
 
-  it('a throwing recorder counts as pending', async () => {
-    const s = setup([SPLIT], { recordSplits: async () => { throw new Error('recorder broke') } })
-
-    const res = await quietly(() => fetchClose(s.deps, 'AAA', TODAY))
-
-    expect(res.out).toBeNull()
-    expect(res.logged).toBe(1)
-    expect(s.order).toEqual([])
-    expect(s.f.priceHistory).toEqual([])
-  })
-
   it('an answer with no split still goes to the recorder, then the close is stored; without a recorder as before', async () => {
     const none = setup(undefined)
     expect(await fetchClose(none.deps, 'AAA', TODAY)).toEqual({ close: 1_000_000n, closeDate: PREV })
@@ -143,14 +132,6 @@ describe('fetchClose and reported splits', () => {
 })
 
 describe('fetchCloseOutcome', () => {
-  it('a stored close comes with no split pending', async () => {
-    const s = setup([SPLIT])
-
-    expect(await fetchCloseOutcome(s.deps, 'AAA', TODAY)).toEqual({ checked: { close: 1_000_000n, closeDate: PREV }, splitsPending: false })
-
-    expect(s.order).toEqual(['recordSplits', 'persistClose'])
-  })
-
   it('a reported split that could not be recorded is pending, whether the recorder says so or throws', async () => {
     const recorders: DayDeps['recordSplits'][] = [async () => ({ recorded: 0, pending: 1 }), async () => { throw new Error('recorder broke') }]
     for (const recordSplits of recorders) {

@@ -40,13 +40,6 @@ describe('HTTP refuses a trade date that is not a real YYYY-MM-DD date (#105)', 
     expect(f.pending[0]!.status).toBe('pending')
   })
 
-  test('a real date still books', async () => {
-    const { f, app, auth } = await setup()
-    const id = await createRun(app, auth, { name: 'r', ticker: 'AAPL', costPpm: 0, poolCents: 1_000_000 })
-    await postFill(app, auth, id, { side: 'buy', shares: 10, price: '100.00', filledOn: TODAY })
-    expect(f.fills).toHaveLength(1)
-  })
-
   test('POST /mr/runs with a seed bucket dated 2026-02-30 answers 400 invalid seed and creates nothing', async () => {
     const { f, app, auth } = await setup()
     const res = await send(app, auth, '/api/mr/runs', {

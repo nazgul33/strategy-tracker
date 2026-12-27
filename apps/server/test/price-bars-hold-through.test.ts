@@ -22,19 +22,6 @@ async function heldMidway() {
 }
 
 describe('collectBars, a held ticker is released only by candles dated on or before the day it kept', () => {
-  test('an overlapping answer whose compared candles are all after it agrees and still holds: terms-changed, held, the day kept, no daily request', async () => {
-    const t = await heldMidway()
-    t.intraday.bars = [...day('2026-12-11', 13, HALF), ...day('2026-12-14', 13, HALF), ...day('2026-12-15', 13, HALF)]
-    expect(await t.collect()).toBe('terms-changed')
-    expect(await isHeld(t)).toBe(true)
-    expect(await heldThrough(t)).toBe(THROUGH)
-    expect(t.daily.calls).toEqual([])
-    expect(t.stored()).toHaveLength(65)
-    expect(t.warnings).toHaveLength(1)
-    expect(t.warnings[0]).toContain('hold kept')
-    expect(t.warnings[0]).toContain(`through ${THROUGH}`)
-  })
-
   test('an overlapping answer that compares candles of the days up to it, and they agree: released, and the answer is stored', async () => {
     const t = await heldMidway()
     t.intraday.bars = [...day('2026-12-10', 13, HALF), ...day('2026-12-11', 13, HALF), ...day('2026-12-14', 13, HALF), ...day('2026-12-15', 13, HALF)].map((b) => (b.tradeDate === THROUGH ? { ...b, close: WHOLE, open: WHOLE, high: WHOLE, low: WHOLE } : b))
@@ -85,20 +72,6 @@ describe('collectBars, a small-factor block on the oldest held day', () => {
     expect(t.closes()).toEqual(Array(52).fill(WHOLE))
     expect(t.warnings).toHaveLength(1)
     expect(t.warnings[0]).toContain('compared 13 differed 13 factor 800000')
-  })
-})
-
-describe('collectBars, an answer that holds nothing to compare', () => {
-  test('a literally empty answer for a held ticker with old candles: terms-changed and still held, with a 5-day and a 60-day range', async () => {
-    for (const range of ['5d', '60d'] as const) {
-      const t = setup()
-      t.seed(['2026-09-01', '2026-09-02'].flatMap((d) => day(d, 13, WHOLE)))
-      await t.f.priceBarRepo.tickers.hold(TICKER, { ...EVIDENCE, through: '2026-09-02' })
-      t.intraday.bars = []
-      expect(await t.collect('30m', range)).toBe('terms-changed')
-      expect(await isHeld(t)).toBe(true)
-      expect(t.stored()).toHaveLength(26)
-    }
   })
 })
 

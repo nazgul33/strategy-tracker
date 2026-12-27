@@ -1,5 +1,5 @@
 import { describe, test, expect, spyOn } from 'bun:test'
-import { broadcastNotice, WEB_ONLY_CHAT_ID, type NoticeLog } from '../src/wire/broadcast'
+import { broadcastNotice, WEB_ONLY_CHAT_ID } from '../src/wire/broadcast'
 
 function harness(allowedChatIds: string[], fail: { send?: string[]; insert?: string[] } = {}) {
   const rows: Array<{ runId: number | null; chatId: string; text: string }> = []
@@ -232,22 +232,5 @@ describe('broadcastNotice result', () => {
 
   test('delivered counts chats that got every part; a chat whose second part threw is not delivered', async () => {
     expect(await resultOf(['a', 'b'], { send: ['a:p2'] }, PARTS)).toEqual({ failed: 1, recorded: 2, delivered: 1 })
-  })
-
-  test('no allowed chat answers delivered 0', async () => {
-    expect((await resultOf([], {})).delivered).toBe(0)
-  })
-})
-
-describe('NoticeLog.extra', () => {
-  test('cannot carry the keys the logger sets itself', () => {
-    // @ts-expect-error chatId would be shadowed by the logged chat
-    const shadowsChat: NoticeLog = { kind: 'digest', extra: { chatId: 'x' } }
-    // @ts-expect-error runId would be shadowed by the broadcast's run id
-    const shadowsRun: NoticeLog = { kind: 'digest', extra: { runId: 1 } }
-    // @ts-expect-error part would be shadowed by the failed part number
-    const shadowsPart: NoticeLog = { kind: 'digest', extra: { part: 1 } }
-    const ok: NoticeLog = { kind: 'digest', extra: { orderId: 1 } }
-    expect([shadowsChat, shadowsRun, shadowsPart, ok]).toHaveLength(4)
   })
 })

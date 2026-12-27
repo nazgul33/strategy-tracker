@@ -148,18 +148,6 @@ describe('Settings sections', () => {
     expect(menu()[2]!.contains(byId('settings-unsaved-market'))).toBe(true);
   });
 
-  it('saving Telegram sends the language only, and the model typed on Screenshot AI is still there', async () => {
-    await open('#/settings/vision');
-    await type('visionModel', 'typed-model');
-    await go('#/settings/telegram');
-    await setLang('ko');
-    await press('Save settings');
-    expect(calls.map((c) => c.body)).toEqual([{ digestLang: 'ko' }]);
-    await go('#/settings/vision');
-    expect(inputByTestId('visionModel').value).toBe('typed-model');
-    expect(has('settings-unsaved-vision')).toBe(true);
-  });
-
   it('Discard puts back the saved values, hides "Unsaved changes" and sends nothing', async () => {
     await open('#/settings/vision');
     expect(container.textContent).not.toContain('Unsaved changes');

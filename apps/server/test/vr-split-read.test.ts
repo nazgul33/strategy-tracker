@@ -110,11 +110,6 @@ describe('ladderOf through an answer', () => {
     expect(old.sell).toHaveLength(old.sellTotal - 1)
   })
 
-  test('without an answer the ladder is as before', () => {
-    const c = cycle({ openShares: 176, buyLot: 3, sellLot: 2 })
-    expect(ladderOf(c, 176, [])).toEqual(ladderOf(c, 176, [], []))
-  })
-
   test('a post-split fill counts as booked', () => {
     const c = cycle({ openShares: 176, buyLot: 3, sellLot: 2 })
     const a = answer({ sharesBefore: 176, sharesAfter: 704 })

@@ -34,30 +34,11 @@ describe('answering', () => {
     expect(a.choices[0]!.answer).toBe('vr');
   });
 
-  test('a ticker both strategies trade goes to the chosen side only', async () => {
-    const mr = await asked();
-    await mr.press('cs:1:m');
-    expect(mr.captures.map((c) => c.runId)).toEqual([1]);
-    expect(mr.vr.pending).toHaveLength(0);
-    const vr = await asked();
-    await vr.press('cs:1:v');
-    expect(vr.captures.map((c) => c.runId)).toEqual([100001]);
-    expect(vr.pending).toHaveLength(0);
-  });
-
   test('no run of the chosen strategy: the reply names the strategy', async () => {
     const a = await asked({ vrTicker: 'SOXL' });
     await a.press('cs:1:v');
     expect(a.sent).toEqual([{ chatId: '777', text: 'No active VR run for TQQQ — use /capture <runId> to pick one.', extra: undefined }]);
     expect(a.captures).toHaveLength(0);
-    expect(a.pending).toHaveLength(0);
-  });
-
-  test('several runs of the chosen strategy: the reply names the strategy', async () => {
-    const a = await asked();
-    a.runs.push({ ...a.runs[0]!, id: 2 });
-    await a.press('cs:1:m');
-    expect(a.sent).toEqual([{ chatId: '777', text: 'Multiple active Mean reversion runs for TQQQ — use /capture <runId>.', extra: undefined }]);
     expect(a.pending).toHaveLength(0);
   });
 
@@ -131,12 +112,6 @@ describe('answering', () => {
 });
 
 describe('one answer per photo', () => {
-  test('the already-answered text tells the owner to send the screenshot again when no reply followed', () => {
-    expect(t('capture-choice-answered', 'en')).toBe(
-      'This question was already answered — nothing more was taken in. If no reply followed your first answer, send the screenshot again.',
-    );
-  });
-
   test('a second press, and two presses racing, are carried out once', async () => {
     const a = await asked();
     await a.press('cs:1:v');

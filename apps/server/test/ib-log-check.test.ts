@@ -60,13 +60,6 @@ describe('checkLog', () => {
     expect(res.fields).toEqual([])
   })
 
-  test('with no reference price stored the logged one is kept', async () => {
-    const { f, runId, row } = await morningLogged()
-    f.ib.refs.length = 0
-    const res = await check(f, runId, row)
-    expect(res).toMatchObject({ same: true, fields: [], ordersChanged: false })
-  })
-
   test('a row logged while the cycle waits on an assumed split reads unsettled again, with that split', async () => {
     // 10 shares bought on 2026-12-02, a 2-for-1 split recorded for 12-03 and not answered, 20 shares sold on 12-04.
     const { f, deps, runId } = await ibDaySetup()

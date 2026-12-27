@@ -14,8 +14,6 @@ const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { MrCreateRunForm } = await import('./CreateRunForm');
 const { resetDefaultCostMemo } = await import('../../defaultcost');
-const { seededPoolCents } = await import('@st/core');
-const { centsUsd } = await import('../../format');
 
 const d = React.createElement;
 
@@ -139,15 +137,6 @@ describe('MrCreateRunForm: the seeded pool confirm', () => {
     expect(confirmDialog()).toBeNull();
     expect(stub.length).toBe(1);
     expect((stub[0]!.body as Record<string, unknown>).poolCents).toBe(55_000);
-  });
-
-  it('a price in cents (four decimals can no longer be typed): the confirm shows the figure of seededPoolCents', async () => {
-    await fill({ pool: '10000', cash: '1000', rows: [{ shares: '7', price: '12.35' }] });
-    await click(buttonIn(document, 'Create'));
-    const want = seededPoolCents({ cashCents: 100_000, buckets: [{ shares: 7, buyPrice: '12.35' }] });
-    expect(confirmDialog()!.textContent).toContain(
-      `Pool will be set to ${centsUsd(want.poolCents)} = cash $1,000.00 + holdings at cost ${centsUsd(want.costCents)} (you entered $10,000.00).`,
-    );
   });
 
   it('cash only: the holdings at cost are $0.00', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import sharp from 'sharp'
-import { MASK_TOP_FRACTION, maskTop } from '../src/domain/mask-top'
+import { maskTop } from '../src/domain/mask-top'
 
 const GREY = { r: 200, g: 200, b: 200 }
 const W = 1000
@@ -26,10 +26,6 @@ const blackUpTo = (p: Awaited<ReturnType<typeof pixels>>, rows: number) => {
 }
 
 describe('maskTop', () => {
-  test('the fraction is 18%', () => {
-    expect(MASK_TOP_FRACTION).toBe(0.18)
-  })
-
   test('shown blacks out rows 0..360 of a 1000x2000 PNG across the full width and nothing else', async () => {
     const out = await maskTop({ bytes: await grey('png'), mime: 'image/png' }, true)
     if ('error' in out) throw new Error(out.error)

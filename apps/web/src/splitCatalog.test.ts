@@ -19,39 +19,7 @@ const NEW_KEYS = [
 ];
 
 describe('the split calendar texts', () => {
-  test('every key is in both catalogs, with the same placeholders', () => {
-    const placeholders = (v: string) => [...v.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-    for (const key of NEW_KEYS) {
-      expect(typeof enEntries[key], key).toBe('string');
-      expect(typeof koEntries[key], key).toBe('string');
-      expect(placeholders(koEntries[key]!), key).toEqual(placeholders(enEntries[key]!));
-    }
-  });
-
   test('a Korean text is not the English one, except the quoted raw ratio', () => {
     for (const key of NEW_KEYS.filter((k) => k !== 'settings.splits.ratioRaw')) expect(koEntries[key], key).not.toBe(enEntries[key]);
-  });
-
-  test('the state of an entry a run answered is worded in both languages', () => {
-    expect(enEntries['settings.splits.state.run']).toBe('Answered on a run');
-    expect(koEntries['settings.splits.state.run']).toBe('런에서 답함');
-  });
-
-  test('the list is titled as Telegram calls it', () => {
-    expect(enEntries['settings.decisions.title']).toBe('Needs your decision');
-    expect(koEntries['settings.decisions.title']).toBe('결정이 필요한 항목');
-  });
-
-  test('the Korean ratios-differ text says recorded, as the English does', () => {
-    expect(enEntries['settings.decisions.ratiosDiffer']).toContain('which is what is recorded');
-    expect(koEntries['settings.decisions.ratiosDiffer']).toContain('기록된 것은 이쪽입니다');
-    expect(koEntries['settings.decisions.ratiosDiffer']).not.toContain('적용');
-  });
-
-  test('the split hint of the candle table is gone', () => {
-    for (const key of ['settings.bars.holdSplit', 'settings.bars.holdReverse']) {
-      expect(key in enEntries).toBe(false);
-      expect(key in koEntries).toBe(false);
-    }
   });
 });

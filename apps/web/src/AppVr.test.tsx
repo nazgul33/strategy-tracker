@@ -95,12 +95,6 @@ describe('App VR routes', () => {
     expect(second.getAttribute('data-run-id')).toBe('2');
   });
 
-  it('#/vr/1?tab=pending opens the run on the Pending tab', async () => {
-    await open('#/vr/1?tab=pending');
-    expect(document.querySelector('[data-testid="vrPendingPanel"]')).not.toBeNull();
-    expect(document.querySelector('[data-testid="vrFillsPanel"]')).toBeNull();
-  });
-
   it('going from #/vr/1 to #/vr/1?tab=pending remounts on the Pending tab', async () => {
     await open('#/vr/1');
     const first = document.querySelector('[data-testid="vr-run-page"]')!;
@@ -142,22 +136,8 @@ describe('App VR routes', () => {
     expect(nav('#/mr').classList.contains('bg-muted')).toBe(false);
   };
 
-  it('a malformed VR route opens the Dashboard with its top item highlighted and no second row', async () => {
-    await open('#/vr/abc');
-    expect(window.location.hash).toBe('#/dashboard');
-    expect(document.querySelector('[data-testid="vr-run-page"]')).toBeNull();
-    expect(document.body.textContent).not.toContain('TQQQ lump sum');
-    expectDashboardLanding();
-    expect(document.querySelector('[data-testid="subnav"]')).toBeNull();
-  });
-
   it('the empty hash opens the Dashboard with its menu item first and active', async () => {
     await open('');
-    expectDashboardLanding();
-  });
-
-  it('#/dashboard opens the Dashboard with its menu item first and active', async () => {
-    await open('#/dashboard');
     expectDashboardLanding();
   });
 

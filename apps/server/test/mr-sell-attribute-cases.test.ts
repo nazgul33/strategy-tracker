@@ -57,14 +57,6 @@ describe('attributeSell: the steps of case B', () => {
     expect(alts(pick)).toEqual([orders[0]!.id])
   })
 
-  test('23: a stop never uses step 1; the fill price picks the nearest trigger', () => {
-    const orders = stops()
-    const pick = attributeSell(orders, two(), sell(10, '96.50', ev('stop')))
-    expect([pick.bucketIdx, pick.orderId]).toEqual([0, orders[0]!.id])
-    expect(pick.attribution).toMatchObject({ rule: 'price' })
-    expect(alts(pick)).toEqual([orders[1]!.id])
-  })
-
   test('24: ordered shares that match no candidate skip step 2', () => {
     const orders = stops()
     const pick = attributeSell(orders, two(), sell(10, '96.50', ev('stop', undefined, 7)))

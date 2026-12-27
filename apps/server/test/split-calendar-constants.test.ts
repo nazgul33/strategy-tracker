@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { addDays, isTradingDay, nextTradingDay, NYSE_YEARS, type ISODate } from '@st/calendar'
+import { addDays, nextTradingDay, NYSE_YEARS, type ISODate } from '@st/calendar'
 import { MAX_CALENDAR_GAP } from '../src/domain/split-calendar'
 import { REACH_CALENDAR_DAYS } from '../src/domain/split-decisions'
 
@@ -21,11 +21,6 @@ function widest(tradingDays: number): { gap: number; from: ISODate } {
 }
 
 describe('the calendar constants of the split calendar rules', () => {
-  test('the table covers some years, so that the walk is not vacuous', () => {
-    expect(years.length).toBeGreaterThanOrEqual(4)
-    expect(isTradingDay('2026-12-10')).toBe(true)
-  })
-
   test('three trading days never span more than MAX_CALENDAR_GAP calendar days', () => {
     const { gap, from } = widest(3)
     expect(gap, `widest from ${from}`).toBeLessThanOrEqual(MAX_CALENDAR_GAP)

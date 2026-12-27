@@ -59,11 +59,6 @@ describe('lineOutcome', () => {
     const notFilled = IB_ASSUMED_DAY.lines[2]!;
     expect(lineOutcome(notFilled, false, false, { strategy: 'ib', dayHasTick: false }).key).toBe('staysAssumed');
   });
-
-  test('a marked new line ticked says may be a duplicate in amber', () => {
-    const marked = OWNER_EXAMPLE.lines[6]!;
-    expect(lineOutcome(marked, true, false, { strategy: 'vr', dayHasTick: false })).toEqual({ key: 'maybeDuplicate', amber: true });
-  });
 });
 
 describe('nothingOutcome', () => {

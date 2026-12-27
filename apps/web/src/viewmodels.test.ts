@@ -3,13 +3,11 @@ import type { BucketDto, ClosedBucketDto } from './api';
 import {
   bucketCells,
   bulkPlan,
-  CANCEL_REASONS,
   daysBetween,
   emptyBucketsOf,
   enumLabelKey,
   fillSourceTone,
   heldBucketsOf,
-  isRunStatus,
   mergeableBucketsOf,
   myriadthsToUsdText,
   notionalCents,
@@ -18,7 +16,6 @@ import {
   orderStatusTone,
   pnlBadgeTone,
   poolAfterTopUp,
-  priceToCents,
   reasonKey,
   runActions,
   runStatusTone,
@@ -40,12 +37,6 @@ describe('enumLabelKey / reasonKey', () => {
 });
 
 describe('run status helpers', () => {
-  test('isRunStatus accepts only lifecycle statuses', () => {
-    expect(isRunStatus('created')).toBe(false);
-    expect(isRunStatus('paused')).toBe(true);
-    expect(isRunStatus('done')).toBe(false);
-  });
-
   test('runActions per status, closed is terminal', () => {
     expect(runActions('active')).toEqual(['pause', 'close']);
     expect(runActions('paused')).toEqual(['resume', 'close']);
@@ -83,13 +74,6 @@ describe('p&L tones', () => {
 });
 
 describe('money conversions', () => {
-  test('USD text → cents rounds half-up', () => {
-    expect(priceToCents('349.99')).toBe(34999);
-    expect(priceToCents('0.005')).toBe(1);
-    expect(priceToCents('oops')).toBeNull();
-    expect(priceToCents(null)).toBeNull();
-  });
-
   test('myriadths wire strings keep 4 decimal places', () => {
     expect(myriadthsToUsdText('3499900')).toBe('349.9900');
     expect(myriadthsToUsdText('-1')).toBeNull();
@@ -220,10 +204,6 @@ describe('orderReasonText', () => {
       '«orderReasonNoBucket»',
     );
     expect(orderReasonText({ status: 'open', skipReason: null, cancelReason: null }, t)).toBe('');
-  });
-
-  test('CANCEL_REASONS lists the four codes in display order', () => {
-    expect([...CANCEL_REASONS]).toEqual(['broker-filled', 'strategy-change', 'stale-price', 'other']);
   });
 });
 

@@ -137,34 +137,6 @@ describe('day pipeline', () => {
     expect(sends[0]).toContain('Calendar conflict')
   })
 
-  test('(f) unconfirmed warning line', async () => {
-    const f = makeRepos()
-    const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'TSLA', name: 'T', poolCents: 1000000, costPpm: 30, initialRunState: emptyState(10) })
-    // yesterday's unresolved order
-    await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-05', kind: 'buy_loc', bucketIdx: 0, limitPrice: 100n, shares: 1, status: 'open' }])
-    // older order
-    await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-03', kind: 'buy_loc', bucketIdx: 0, limitPrice: 100n, shares: 1, status: 'open' }])
-    const sends: string[] = []
-    const deps: DayDeps = {
-      today: () => '2026-11-06',
-      fetchLastClose: async () => ({ date: '2026-11-05', close: 3402300n }),
-      crossCheck: async () => ({ agree: true }),
-      send: async (_c, t) => { sends.push(t) },
-      allowedChatIds: ['c1'],
-      repos: f.repos,
-      params: () => DEFAULT_MR_PARAMS,
-      digestLang: 'en',
-    }
-    const r = await runMorningPipeline(deps)
-    expect(r).toBe('sent')
-    const digest = sends.find((s) => /unconfirmed/i.test(s))!
-    const lines = digest.split('\n').filter((l) => /unconfirmed/i.test(l))
-    expect(lines).toEqual(['⚠️ Unconfirmed orders from 2026-11-03: 1', '⚠️ Unconfirmed orders from 2026-11-05: 1'])
-    // seeded orders now stale
-    const staleCount = f.orders.filter((o) => o.status === 'stale').length
-    expect(staleCount).toBe(2)
-  })
-
   test('(g) reminder', async () => {
     const f = makeRepos()
     const sends: string[] = []

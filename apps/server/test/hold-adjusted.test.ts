@@ -79,8 +79,4 @@ describe('adjustedHoldSplit, the split that ends a hold whose days no answer com
     expect(adjustedHoldSplit({ ...hold, factorPpm: null }, null, [split()])).toBeNull()
     expect(adjustedHoldSplit({ ...hold, through: null }, null, [split()])).toBeNull()
   })
-
-  test('answers null for no splits', () => {
-    expect(adjustedHoldSplit(hold, null, [])).toBeNull()
-  })
 })

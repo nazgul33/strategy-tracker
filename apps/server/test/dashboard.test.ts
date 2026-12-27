@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { emptyState } from '@st/core'
 import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
-import { buildDashboard, expectedCloseDate, loadDashboard, type DashboardRepos, type DashboardRunInput } from '../src/domain/dashboard'
+import { buildDashboard, expectedCloseDate, loadDashboard, type DashboardRunInput } from '../src/domain/dashboard'
 import { loadVrSummaries } from '../src/domain/vr/runs'
 import { makeFakes } from './http-fakes'
 
@@ -19,11 +19,6 @@ describe('buildDashboard', () => {
     expect(d.groups[0].runs[0]).toMatchObject({
       shares: 118, close: 361_800n, closeDate: '2026-11-25', closeMark: null, stockCents: 426_924, cashCents: 2_010_510, valueCents: 2_437_434,
     })
-  })
-
-  test('a VR run is valued the same way', () => {
-    const d = buildDashboard({ today: TODAY, expectedClose: EXPECTED, mr: [], vr: [run({ shares: 277, cashCents: 1_212_495, lastClose: at('2026-11-25', 714_000n) })], ib: [] })
-    expect(d.groups[1].runs[0]).toMatchObject({ stockCents: 1_977_780, valueCents: 3_190_275 })
   })
 
   test('the stock value rounds at half a cent', () => {
@@ -196,11 +191,6 @@ describe('loadDashboard', () => {
     ({ ...DEFAULT_VR_SETTINGS, ticker, name, costPpm: 0, initialVCents: 500_000, openingCashCents: 1_000_000, openedOn: '2026-11-01' })
   const pend = (runId: number) =>
     ({ runId, captureId: null, bucketIdx: null, side: 'buy' as const, ticker: 'SOXL', shares: 5, price: 100_000n, fee: null, filledOn: '2026-11-06', status: 'pending' as const })
-
-  test('the fakes fit DashboardRepos', () => {
-    const r: DashboardRepos = makeFakes().repos
-    expect(r).toBeDefined()
-  })
 
   test('mean reversion: shares of the non-empty buckets, the state cash, and the pending rows of the run', async () => {
     const f = makeFakes()

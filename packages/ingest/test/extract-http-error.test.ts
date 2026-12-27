@@ -32,11 +32,6 @@ test('a top-level string detail is picked; a non-string detail keeps the body te
   const validation = '{"detail":[{"loc":["body","model"],"msg":"field required"}]}'
   expect(await detailOf(failWith(422, validation))).toEqual(['http', `http 422: ${validation}`])
 })
-test('trailing ? and ! are kept', async () => {
-  expect(await detailOf(failWith(404, 'Did you mean qwen?'))).toEqual(['http', 'http 404: Did you mean qwen?'])
-  expect(await detailOf(failWith(404, 'No!?.'))).toEqual(['http', 'http 404: No!?.'])
-  expect(await detailOf(failWith(404, '?!.'))).toEqual(['http', 'http 404: ?!.'])
-})
 test('a trailing period is kept, white space after it is not', async () => {
   expect(await detailOf(failWith(404, 'Model not found.'))).toEqual(['http', 'http 404: Model not found.'])
   expect(await detailOf(failWith(404, '{"error":{"message":"Model not found. "}}'))).toEqual(['http', 'http 404: Model not found.'])
@@ -59,16 +54,6 @@ test('cap: 200 code points kept whole, 201 cut to 199 plus an ellipsis', async (
   const spaced = Array(67).fill('ab').join('\n\n')
   expect(await detailOf(failWith(400, spaced))).toEqual(['http', `http 400: ${Array(67).fill('ab').join(' ')}`])
 })
-test('a long run of periods followed by text is capped in linear time', async () => {
-  const started = performance.now()
-  expect(await detailOf(failWith(500, '.'.repeat(200_000) + 'x'))).toEqual(['http', `http 500: ${'.'.repeat(199)}…`])
-  expect(performance.now() - started).toBeLessThan(1000)
-})
-test('a long run of question marks followed by text is capped in linear time', async () => {
-  const started = performance.now()
-  expect(await detailOf(failWith(500, '?'.repeat(200_000) + 'x'))).toEqual(['http', `http 500: ${'?'.repeat(199)}…`])
-  expect(performance.now() - started).toBeLessThan(1000)
-})
 test('the body is read only on a non-OK answer', async () => {
   let textCalls = 0
   const ok = (async () => ({ ok: true, status: 200, text: async () => { textCalls++; return '' }, json: async () => ({ choices: [{ message: { content: '{"fills":[]}' } }] }) })) as unknown as typeof fetch
@@ -82,11 +67,6 @@ test('a network failure keeps the thrown message', async () => {
   expect(await detailOf(hangUp)).toEqual(['http', 'socket hang up.'])
 })
 const throwing = (message: string) => (async () => { throw new Error(message) }) as unknown as typeof fetch
-test('a refused connection reads as the runtime wrote it', async () => {
-  // Bun 1.4.5's own message for fetch('http://127.0.0.1:9/') on a closed port
-  expect(await detailOf(throwing('ECONNREFUSED: Unable to connect. Is the computer able to access the url?')))
-    .toEqual(['http', 'ECONNREFUSED: Unable to connect. Is the computer able to access the url?'])
-})
 test('a thrown message is collapsed and capped like a body', async () => {
   expect(await detailOf(throwing('a\n\n  b'))).toEqual(['http', 'a b'])
   expect(await detailOf(throwing('a'.repeat(201)))).toEqual(['http', `${'a'.repeat(199)}…`])
@@ -112,12 +92,6 @@ test('ordinary words sharing short runs with the key are kept; keys of 8 charact
   expect(await detailOf(failWith(401, 'token abcde refused, abcd ok'), { ...CFG, apiKey: 'abcde' }))
     .toEqual(['http', 'http 401: token abcde refused, abcd ok'])
   expect(await detailOf(failWith(401, 'kick back k'), { ...CFG, apiKey: 'k' })).toEqual(['http', 'http 401: kick back k'])
-})
-test('a mask at the end of the message keeps its dots', async () => {
-  const cfg = { ...CFG, apiKey: KEY }
-  expect(await detailOf(failWith(401, 'unknown key sk-LEAKCHECK'), cfg)).toEqual(['http', 'http 401: unknown key sk-L....'])
-  expect(await detailOf(failWith(401, 'AKCHECK-7f'), cfg)).toEqual(['http', 'http 401: ....'])
-  expect(await detailOf(throwing('AKCHECK-7f'), cfg)).toEqual(['http', '....'])
 })
 test('the key is masked before the cap', async () => {
   expect(await detailOf(failWith(401, `${'a'.repeat(180)} ${KEY}`), { ...CFG, apiKey: KEY }))

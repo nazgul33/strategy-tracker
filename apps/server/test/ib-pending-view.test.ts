@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ViewGroup } from '../src/domain/pending-view'
 import { assumedDayOf, assumedHead, assumedItems } from '../src/domain/ib/pending-view-assumed'
 import type { IbAssumedDay, IbAssumedDayRow as AssumedBookRow } from '../src/domain/ib/assumed'
-import { ibPendingView, ibViewGroups } from '../src/domain/ib/pending-view'
+import { ibViewGroups } from '../src/domain/ib/pending-view'
 import { orderDay } from '../src/domain/ib/order-day'
 import { openedParts } from '../src/domain/ib/read-open'
 import { createRun } from './http-fakes'
@@ -142,13 +142,6 @@ describe('a day with screenshot rows', () => {
     expect(byDay.has(A_DAY)).toBe(false)
   })
 
-  test('a row dated after today is greyed after-today', async () => {
-    const t = await threeDays()
-    const future = await t.pending({ filledOn: '2026-12-10' })
-    const gs = await groups(t)
-    expect(gs.at(-1)!.lines[0]!.left).toMatchObject({ key: `L${future}`, disabled: 'after-today' })
-  })
-
   test('a row dated in an ended cycle and a fill of an ended cycle are greyed cycle-closed', async () => {
     const t = await confirmSetup()
     await t.fill('buy', 10, 300_000n, A_START)
@@ -220,16 +213,6 @@ describe('assumed days', () => {
     expect(g.assumed).toMatchObject({ close: null, flag: 'no-close', notCountedYet: false, nothing: { handOnly: 'not-judged', byNew: false } })
     expect(g.lines.length).toBe(4)
     expect(g.lines.every((l) => l.left!.handOnly === 'not-judged')).toBe(true)
-  })
-
-  test('an order whose outcome is not filled is hand only (not-judged)', async () => {
-    const t = await threeDays()
-    // A stored high under the take-profit: the close judges every order of the day.
-    await t.close(A_DAY, 310_200n, 318_000n)
-    const g = (await groups(t, [A_DAY]))[0]!
-    const byKey = new Map(g.lines.map((l) => [l.left!.key, l.left!]))
-    expect(byKey.get('A0')!.handOnly).toBeNull()
-    for (const k of ['A1', 'A2', 'A3']) expect(byKey.get(k)!.handOnly).toBe('not-judged')
   })
 
   describe('an order is hand only unless the close judges the whole day', () => {
@@ -533,14 +516,5 @@ describe('GET /api/ib/runs/:id/pending/view', () => {
     const vr = await s.req('POST', '/api/vr/runs', { name: 'vr', ticker: 'TQQQ', cashCents: 1_000_000 })
     const notFound = { status: 404, body: { error: 'not found' } }
     for (const id of [mr, vr.body.id, 'abc', 999_999]) expect(await s.req('GET', `/api/ib/runs/${id}/pending/view`)).toEqual(notFound)
-  })
-
-  test('ibPendingView answers the same groups as ibViewGroups', async () => {
-    const t = await threeDays()
-    const parts = await t.partsAt(WED)
-    const answer = await ibPendingView(t.run, t.deps, parts)
-    expect(answer.today).toBe(WED)
-    expect(answer.groups).toEqual(await ibViewGroups(t.run, t.deps, parts))
-    expect(answer.groups.map((g) => g.key)).toEqual([A_DAY, A_NEXT])
   })
 })

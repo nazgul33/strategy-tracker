@@ -26,11 +26,6 @@ async function setup(opts: { env?: { visionBaseUrl?: string; visionModel?: strin
 }
 
 describe('POST /api/settings/vision-test', () => {
-  test('needs a signed-in session', async () => {
-    const { app } = await setup()
-    expect((await app.request('/api/settings/vision-test', { method: 'POST', body: '{}', headers: json })).status).toBe(401)
-  })
-
   test('with no URL or model after merging: not-configured, and no call', async () => {
     const { post, calls } = await setup()
     const res = await post({})

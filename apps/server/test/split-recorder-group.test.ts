@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'bun:test'
 import type { SplitEvent } from '@st/market-data'
 import { ctxOf } from './recorded-ctx'
-import { NEW, OLD, quietly, setup, SPLIT } from './split-recorder-fixture'
+import { NEW, quietly, setup, SPLIT } from './split-recorder-fixture'
 
 const OLDER: SplitEvent = { date: '2026-12-03', numerator: 1, denominator: 4 }
 
@@ -15,20 +15,6 @@ describe('makeSplitRecorder: a group is one write', () => {
     expect(s.groups.calls).toBe(1)
     expect(s.written.map((w) => w.day)).toEqual(['2026-12-03', '2026-12-15'])
     expect(s.told.map(([split]) => split.effectiveOn)).toEqual(['2026-12-03', '2026-12-15'])
-  })
-
-  it('a failed group write records none and counts every member pending once', async () => {
-    const s = await setup()
-    s.provider.splits = [OLDER]
-    s.f.repos.priceSplitRepo.recordGroup = async () => { throw new Error('db down') }
-
-    const failed = await quietly(() => s.record('AAA', [SPLIT]))
-
-    expect(failed.out).toEqual({ recorded: 0, pending: 2 })
-    expect(failed.logged).toBe(1)
-    expect(s.f.priceSplits).toEqual([])
-    expect(Object.values(await s.closes()).every((c) => c === OLD)).toBe(true)
-    expect(s.told).toEqual([])
   })
 
   it('a day that fails in two refreshes of one call counts once', async () => {

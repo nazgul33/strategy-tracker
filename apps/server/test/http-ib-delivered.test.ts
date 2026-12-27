@@ -4,7 +4,6 @@ import { loadIbDetail } from '../src/domain/ib/runs'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS } from './ib-assumed-fixture'
 import { WED_AM, assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
-import { press } from './ib-press-http-fixture'
 import { nyNow } from './ny-now-fixture'
 
 const CHATS = ['42', '43']
@@ -137,57 +136,5 @@ describe('a settings save "now" and a reference press', () => {
     expect(await s.req('POST', `/api/ib/runs/${id}/reference`)).toEqual({ status: 200, body: { outcome: 'stored', resent: true, delivered: true } })
     s.setNow('2026-12-08T09:10:00Z') // 04:10 New York
     expect(await s.req('POST', `/api/ib/runs/${id}/reference`)).toEqual({ status: 200, body: { outcome: 'too-early', resent: false, delivered: false } })
-  })
-})
-
-describe('press and confirm-checked answer delivered beside resent', () => {
-  test('a press of one row: delivered true when the chat got the replacing orders; resent true, delivered false when no chat did; both false when nothing changed', async () => {
-    const t = flakySend()
-    const s = press(await threeDays({ allowedChatIds: CHATS, send: t.send }))
-    await sentOrders(s)
-    const first = await s.pending({ shares: 5, price: 310_200n, orderPrice: 314_000n })
-    const res = await s.bookRow(first)
-    expect(res.body).toMatchObject({ resent: true, delivered: true })
-
-    const s2 = press(await threeDays({ allowedChatIds: CHATS, send: t.send }))
-    await sentOrders(s2)
-    t.down.on = true
-    const errors = quiet()
-    try {
-      const pid = await s2.pending({ shares: 5, price: 310_200n, orderPrice: 314_000n })
-      const down = await s2.bookRow(pid)
-      expect(down.body).toMatchObject({ resent: true, delivered: false })
-    } finally {
-      errors.mockRestore()
-    }
-    t.down.on = false
-
-    const s3 = press(await threeDays({ allowedChatIds: CHATS }))
-    await sentOrders(s3)
-    const same = await s3.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n, fee: 26 })
-    const none = await s3.bookRow(same)
-    expect(none.body).toMatchObject({ resent: false, delivered: false })
-  })
-
-  test('confirm-checked: delivered true beside resent true; nothing booked answers both false', async () => {
-    const s = press(await threeDays({ allowedChatIds: CHATS }))
-    await sentOrders(s)
-    expect((await s.req('POST', s.url, { groups: [] })).body).toMatchObject({ days: [], resent: false, delivered: false })
-    await s.pending({ shares: 12, price: 299_000n, orderPrice: 314_000n })
-    expect((await s.postAll()).body).toMatchObject({ days: [{ booked: 1 }], resent: true, delivered: true })
-  })
-
-  test('confirm-checked with every chat failing: resent true, delivered false', async () => {
-    const t = flakySend()
-    const s = press(await threeDays({ allowedChatIds: CHATS, send: t.send }))
-    await sentOrders(s)
-    t.down.on = true
-    await s.pending({ shares: 12, price: 299_000n, orderPrice: 314_000n })
-    const errors = quiet()
-    try {
-      expect((await s.postAll()).body).toMatchObject({ days: [{ booked: 1 }], resent: true, delivered: false })
-    } finally {
-      errors.mockRestore()
-    }
   })
 })

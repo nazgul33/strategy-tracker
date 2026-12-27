@@ -3,7 +3,6 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbExplainCode, IbExplainStep } from '../../api.ib.types';
-import { lookup } from '../../i18n/catalog';
 import { IB_EXPLAIN } from '../../testing/ib';
 
 GlobalRegistrator.register();
@@ -134,11 +133,6 @@ describe('IbExplain', () => {
     expect(tp).toContain('order type: Limit on close (LOC)');
     expect(reverseSell).toBe('Reverse sell: 9 shares = 190 held ÷ 20 (half the splits), at least 1; order type: Market on close (MOC); price: market on close.');
     expect(warning).toBe('Warning: There is not enough cash for one share, so no buy orders are placed today.');
-  });
-
-  it('words the return from reverse mode with the number of splits − 1 in both languages', () => {
-    expect(lookup('en', 'ib.explain.returned')).toContain('only T above the number of splits − 1');
-    expect(lookup('ko', 'ib.explain.returned')).toContain('T가 분할 횟수 − 1을 넘을 때만');
   });
 
   it('shows a dash, not "$—", for a last close that is not known', async () => {

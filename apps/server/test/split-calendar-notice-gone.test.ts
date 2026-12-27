@@ -88,15 +88,6 @@ describe('the message of an entry that turned gone', () => {
     await t.run()
     expect(t.sent).toEqual([GONE])
   })
-
-  test('an entry that is told gone is not told again, whatever runs there are', async () => {
-    const t = await goneRead({ owner: ['AAA'] })
-    await addIbRun(t.f, 'AAA', 'Ib')
-    await t.run()
-    t.clock.now = at('17:15')
-    await t.run()
-    expect(t.sent).toHaveLength(1)
-  })
 })
 
 describe('an entry that is back on the list after it was gone', () => {

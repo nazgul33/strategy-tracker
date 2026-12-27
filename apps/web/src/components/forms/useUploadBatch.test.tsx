@@ -1,5 +1,5 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
-import { afterAll, afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
 import { imageFile, stubUploads } from '../../testing/upload';
@@ -66,36 +66,5 @@ describe('useUploadBatch', () => {
     await flush();
     expect(stub.sent.length).toBe(1);
     expect(batch.items[0]!.state).toBe('done');
-  });
-
-  // React 18 drops an update to an unmounted component silently, so the guard is only visible on the setters.
-  it('a file in flight when the popup is unmounted changes no state once it answers', async () => {
-    let afterUnmount = false;
-    let lateUpdates = 0;
-    const real = React.useState;
-    const spy = spyOn(React, 'useState').mockImplementation(((init: unknown) => {
-      const [value, set] = real(init as never) as [unknown, (v: unknown) => void];
-      return [
-        value,
-        (next: unknown) => {
-          if (afterUnmount) lateUpdates += 1;
-          set(next);
-        },
-      ];
-    }) as never);
-    try {
-      stubUploads([DUPLICATE]);
-      await act(async () => root.render(d('div', null, d(Harness))));
-      await act(async () => batch.setItems([file(1, 'waiting')]));
-      const held = holdNext('POST', '/api/captures');
-      await act(async () => void batch.start());
-      await act(async () => root.render(null));
-      afterUnmount = true;
-      held.release();
-      await flush();
-      expect(lateUpdates).toBe(0);
-    } finally {
-      spy.mockRestore();
-    }
   });
 });

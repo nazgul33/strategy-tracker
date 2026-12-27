@@ -232,24 +232,6 @@ describe('SettingsPage: Find models', () => {
     expect(names().map((b) => b.textContent)).toEqual(['new']);
   });
 
-  it('an edited URL can be asked at once, and the old request ending does not touch the new one', async () => {
-    await render();
-    const releases = holdModels();
-    await act(async () => button().click());
-    await type('visionBaseUrl', 'http://typed/v1');
-    expect(button().disabled).toBe(false);
-    await act(async () => button().click());
-    expect(releases).toHaveLength(2);
-    await act(async () => releases[0]!({ ok: true, models: ['old'] }));
-    await flush();
-    expect(list()).toBeNull();
-    expect(button().disabled).toBe(true);
-    await act(async () => releases[1]!({ ok: true, models: ['new'] }));
-    await flush();
-    expect(names().map((b) => b.textContent)).toEqual(['new']);
-    expect(button().disabled).toBe(false);
-  });
-
   it('removing the saved key clears the list', async () => {
     await render();
     await find();

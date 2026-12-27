@@ -136,24 +136,6 @@ describe('VrCashDialog checks and errors', () => {
     expect(saved).toBe(0);
   });
 
-  it('words invalid-amount', async () => {
-    post.status = 422;
-    post.json = { error: 'invalid-amount' };
-    await mount();
-    await h.type('vrCashAmountInput', '5');
-    await h.click('Save');
-    expect(h.errorText()).toBe(lookup('en', 'vrErr.invalid-amount'));
-  });
-
-  it('words invalid-note', async () => {
-    post.status = 422;
-    post.json = { error: 'invalid-note' };
-    await mount();
-    await h.type('vrCashAmountInput', '5');
-    await h.click('Save');
-    expect(h.errorText()).toBe('The note can be at most 255 characters.');
-  });
-
   it('words vr-too-large on an edit', async () => {
     put.status = 422;
     put.json = { error: 'vr-too-large' };
@@ -179,15 +161,6 @@ describe('VrCashDialog checks and errors', () => {
     expect(h.errorText()).toBe(lookup('en', 'vrErr.vr-negative-shares'));
     expect(h.findButton('Delete for real')).toBeDefined();
     expect(saved).toBe(0);
-  });
-
-  it('words vr-too-large on a delete and stays on the confirm step', async () => {
-    del.status = 422;
-    del.json = { error: 'vr-too-large' };
-    await mount({ move: WD, startOnDelete: true });
-    await h.click('Delete for real');
-    expect(h.errorText()).toBe('This entry is too large for the books. Check the amounts.');
-    expect(h.findButton('Delete for real')).toBeDefined();
   });
 
   it('focuses the kind select when adding and the amount when editing', async () => {

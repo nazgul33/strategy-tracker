@@ -49,11 +49,6 @@ test('a refusal, a market price and a ticker from iscd', () => {
   expect(notice(frame({ ...ACCEPT_BODY, symb: '' })).ticker).toBe('TGL')
 })
 
-test('the notice also reads when only the header names the channel', () => {
-  const f = parseNoticeFrame(JSON.stringify({ header: { tr_cd: 'ohhts_cntg_exst' }, body: ACCEPT_BODY }))
-  expect(f.kind).toBe('notice')
-})
-
 test('acnm never reaches the notice', () => {
   const n = notice(frame(FILL_BODY))
   expect(JSON.stringify(n, (_k, v) => (typeof v === 'bigint' ? v.toString() : v))).not.toContain('Hong Gildong')

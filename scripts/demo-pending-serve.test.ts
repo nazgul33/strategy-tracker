@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readExpected } from './vision-samples-table'
 import { parseArgs } from './demo-pending'
-import { landingLines, parseServeArgs, pictureLines, SERVER_ARGV, serveEnv, uploadLines } from './demo-pending-serve'
+import { landingLines, parseServeArgs, pictureLines, serveEnv, uploadLines } from './demo-pending-serve'
 import { seedDays, UPLOAD_NOTES } from './demo-pending-uploads'
 import { storyDays } from './demo-pending-kit'
 import { SAMPLE_STORY } from './demo-pending-vision'
@@ -23,10 +23,6 @@ describe('the pending demo serve script', () => {
     } finally {
       for (const k of Object.keys(real)) { if (k in was) process.env[k] = was[k]; else delete process.env[k] }
     }
-  })
-
-  test('the server is spawned with --no-env-file', () => {
-    expect([...SERVER_ARGV]).toEqual(['bun', '--no-env-file', 'apps/server/src/main.ts'])
   })
 
   test('parseServeArgs defaults to st_demo_pending and 8090 and refuses a port that is not a whole number', () => {

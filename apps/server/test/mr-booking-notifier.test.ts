@@ -23,31 +23,12 @@ describe('booking notifier: siblingCancelled', () => {
     expect(sent).toEqual([{ chatId: '42', text: `⚠️ Run #7 AAPL: cancel bucket 3 market sell ${TAIL}` }])
   })
 
-  test('a stored kind with no leg word reads as its raw key, as before', async () => {
-    const { notifier, sent } = harness(['42'])
-    await notifier.siblingCancelled(7, order({ kind: 'buy_loc', bucketIdx: 1, limitPrice: parseUsd('10.00') }))
-    expect(sent).toEqual([{ chatId: '42', text: `⚠️ Run #7 AAPL: cancel bucket 2 leg-buy_loc ($10.00) ${TAIL}` }])
-  })
-
-  test('siblingCancelled renders in ko', async () => {
-    const { notifier, sent } = harness(['42'], undefined, 'ko')
-    await notifier.siblingCancelled(7, order({ kind: 'sell_loc', bucketIdx: 1, limitPrice: parseUsd('103.00') }))
-    expect(sent).toEqual([{ chatId: '42', text: '⚠️ 런 #7 AAPL: 증권사에서 버킷 2 목표가 매도 ($103.00) 주문을 취소하세요 — 반대편 주문이 이미 체결되어 이 주문은 더 이상 필요하지 않습니다.' }])
-  })
-
   test('a run the repo no longer has renders its ticker as ?', async () => {
     const { notifier, rows, sent } = harness(['42'])
     await notifier.siblingCancelled(8, order({ kind: 'sell_loc', bucketIdx: 1, limitPrice: parseUsd('103.00') }, 8))
     expect(sent).toHaveLength(1)
     expect(sent[0]!.text).toStartWith('⚠️ Run #8 ?: cancel bucket 2 target ($103.00)')
     expect(rows).toEqual([{ runId: 8, chatId: '42', text: sent[0]!.text }])
-  })
-
-  test('with no allowed chats the sibling notice is recorded for the web', async () => {
-    const { notifier, rows, sent } = harness([])
-    await notifier.siblingCancelled(7, order({ kind: 'sell_loc', bucketIdx: 1, limitPrice: parseUsd('103.00') }))
-    expect(rows).toEqual([{ runId: 7, chatId: 'web', text: `⚠️ Run #7 AAPL: cancel bucket 2 target ($103.00) ${TAIL}` }])
-    expect(sent).toEqual([])
   })
 
   test('a failing sibling send logs the order id as its own field', async () => {

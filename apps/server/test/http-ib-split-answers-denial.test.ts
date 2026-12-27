@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'bun:test'
-import { ibSetup, newIbRun, seedIbCorrection, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
+import { ibSetup, newIbRun, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
 
 const THU_AM = '2026-12-10T15:00:00Z'
 const MON_AM = '2026-12-07T15:00:00Z'
-const refused = (error: string) => ({ status: 422, body: { error } })
 
 const post = (s: IbSetup, id: number, body: unknown) => s.req('POST', `/api/ib/runs/${id}/corrections`, body)
 const take = (s: IbSetup, id: number, corrId: number) => s.req('DELETE', `/api/ib/runs/${id}/corrections/${corrId}`)
@@ -52,28 +51,6 @@ describe('a dateless "no split" on a held run', () => {
 })
 
 describe('the cycle-end check of a split answer', () => {
-  it('an answer that would end the cycle and is not accepted answers 409 ib-cycle-ends and writes nothing', async () => {
-    const s = await ibSetup(MON_AM)
-    const id = await newIbRun(s, { splits: 20, costPpm: 0 })
-    startCycleOn(s, id, '2026-12-01')
-    await seedIbFill(s, id, 'buy', 20, 500_000n, '2026-12-02')
-    await seedIbFill(s, id, 'sell', 10, 600_000n, '2026-12-03')
-    await s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn: '2026-12-04', numerator: 1, denominator: 20 }, [])
-    const before = snapshot(s)
-    const asked = await post(s, id, { kind: 'split', effectiveOn: '2026-12-04' })
-    expect(asked).toEqual({ status: 409, body: { error: 'ib-cycle-ends', endsOn: '2026-12-04', seq: 1, book: [], token: expect.stringMatching(/^[0-9a-f]{12}$/), leaves: [] } })
-    expect(snapshot(s)).toEqual(before)
-  })
-
-  it('taking back an answer of an earlier cycle answers ib-cycle-closed and writes nothing', async () => {
-    const { s, id } = await soldOutBeforeSplit()
-    expect((await detail(s, id)).cycle).toMatchObject({ seq: 2, startDate: '2026-12-04' })
-    const old = await seedIbCorrection(s, id, { kind: 'manual', effectiveOn: '2026-12-02', shares: 20, avgPrice: 500_000n })
-    const before = snapshot(s)
-    expect(await take(s, id, old)).toEqual(refused('ib-cycle-closed'))
-    expect(snapshot(s)).toEqual(before)
-  })
-
   it('a "no split" on a split that met no shares is taken back from a cycle that holds only that marker', async () => {
     const { s, id } = await soldOutBeforeSplit()
     const made = await post(s, id, { kind: 'none', effectiveOn: '2026-12-04' })

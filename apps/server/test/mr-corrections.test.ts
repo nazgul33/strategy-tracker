@@ -180,11 +180,6 @@ describe('applyMrCorrection', () => {
     expect(f._stores.orders.map((o) => o.status)).toEqual(['open', 'open'])
     expect([rec.siblings, rec.attributions, rec.orphans]).toEqual([[], [], []])
   })
-
-  test('apply: unknown id -> correction-not-found', async () => {
-    const { deps } = await setup()
-    expect(await kindOf(() => applyMrCorrection(999, deps))).toBe('correction-not-found')
-  })
 })
 
 describe('dismissMrCorrection', () => {

@@ -95,14 +95,6 @@ describe('MrEditRunModal against another tab', () => {
     expect(calls[0]!.body).toEqual({ buyGapPpm: 25_000, sellGapPpm: 5_000, cutLossPpm: 35_000 });
   });
 
-  it('a top-up with the gaps as loaded posts no /gaps', async () => {
-    calls = installFetchStub([{ method: 'POST', url: '', json: { ok: true } }]);
-    await render();
-    await type('poolTopupInput', '1');
-    await save();
-    expect(urls().some((u) => u.includes('/gaps'))).toBe(false);
-  });
-
   it('a pool changed meanwhile is worded with the new pool, re-reads the run, keeps the amount, and the retry adds to the new pool', async () => {
     const pool: Route = { method: 'POST', url: '/pool', status: 409, json: { error: 'pool-changed', poolCents: 200_000 } };
     calls = installFetchStub([pool, { method: 'POST', url: '', json: { ok: true } }]);

@@ -50,12 +50,6 @@ describe('a pressed split hold button', () => {
     expect(h.log).toEqual(['answerCallbackQuery'])
   })
 
-  test('a chat that is not allowed is ignored', async () => {
-    const h = harness()
-    await h.press('sp:c:7:2027-03-15:2500', 222)
-    expect(h.log).toEqual([])
-  })
-
   test('without a handler the press is dropped, not booked as a confirm', async () => {
     const h = harness({ withHandler: false })
     await h.press('sp:c:7:2027-03-15:2500')

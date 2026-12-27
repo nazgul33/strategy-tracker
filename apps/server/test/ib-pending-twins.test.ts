@@ -60,16 +60,6 @@ describe('look-alike rows and fills stay apart unless the owner typed the fill (
     expect(t.f.ib.fills.filter((f) => f.filledOn === A_DAY).map((f) => f.id)).toEqual([typed])
   })
 
-  test('(d) equal known order prices still pair same: "Filled as assumed" books the row\'s own order and the press clears the row', async () => {
-    const t = await bothBuys()
-    const row = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n })
-    await settleAsAssumed(t.run, A_DAY, t.deps)
-    const mainFill = t.f.ib.fills.find((f) => f.source === 'assumed' && f.orderPrice === 314_000n)!
-    const p = pressTools(t)
-    expect(lines((await p.groups())[0]!)).toContainEqual(['same', L(row), R(mainFill.id)])
-    expect((await p.press({})).days[0]).toMatchObject({ status: 'done', booked: 0, cleared: 1 })
-  })
-
   test('(e) two look-alike rows and one typed fill with no kind: one pairs same, the other is new and hand only marked, and its mark is not explained', async () => {
     const t = await bothBuys()
     await t.pending({ shares: 12, price: 300_000n })

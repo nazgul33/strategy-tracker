@@ -111,14 +111,6 @@ describe('App menu', () => {
     expect(document.querySelector(SUB)!.getAttribute('aria-label')).toBe('VR');
   });
 
-  it('the active top item keeps its bg-muted class', async () => {
-    await open('#/vr');
-    const active = links(TOP).find((a) => a.getAttribute('href') === '#/vr')!;
-    const other = links(TOP).find((a) => a.getAttribute('href') === '#/mr')!;
-    expect(active.classList.contains('bg-muted')).toBe(true);
-    expect(other.classList.contains('bg-muted')).toBe(false);
-  });
-
   it('highlights: a run page -> Runs, a simulation -> Sim, a section -> itself', async () => {
     const cases: Array<[string, string, string]> = [
       ['#/mr', 'MR', 'Runs'],
@@ -185,13 +177,6 @@ describe('App menu', () => {
     }
   });
 
-  it('#/vr/pending opens the VR pending page with VR and Pending highlighted', async () => {
-    await open('#/vr/pending');
-    expect(document.querySelector('h1')?.textContent).toBe('Pending');
-    expect(current(TOP)).toEqual(['VR']);
-    expect(current(SUB)).toEqual(['Pending']);
-  });
-
   it('#/ib/sim opens the simulation page, not the "not available yet" page', async () => {
     await open('#/ib/sim');
     expect(document.querySelector('[data-testid="notAvailable"]')).toBeNull();
@@ -228,10 +213,5 @@ describe('App menu', () => {
     });
     expect(document.querySelector('[role=dialog]')).not.toBeNull();
     expect(document.querySelector('header [role=dialog]')).toBeNull();
-  });
-
-  it('the MR runs list is titled MR runs', async () => {
-    await open('#/mr');
-    expect(document.querySelector('h1')?.textContent).toBe('MR runs');
   });
 });

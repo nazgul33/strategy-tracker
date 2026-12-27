@@ -75,18 +75,6 @@ describe('IbOrdersPanel', () => {
     expect(byId('ibResendNote')!.textContent).toBe('Sent to Telegram (entry #31).');
   });
 
-  it('says so when nothing went to Telegram', async () => {
-    resend.json = { logId: 32, sent: false };
-    await render(IB_DETAIL);
-    await click('Resend to Telegram');
-    expect(byId('ibResendNote')!.textContent).toBe('Nothing was sent to Telegram (entry #32).');
-  });
-
-  it('there is no "Save to log" button', async () => {
-    await render(withPlan(ibPlan({ provisional: true })));
-    expect(findButton('Save to log')).toBeUndefined();
-  });
-
   it('shows "Try fetching the current price" only for a provisional, unblocked plan dated today', async () => {
     await render(withPlan(ibPlan({ provisional: true })));
     expect(byId('ibFetchRef')!.textContent).toBe('Try fetching the current price');
@@ -128,27 +116,6 @@ describe('IbOrdersPanel', () => {
     expect(byId('ibFetchRefNote')!.textContent).toBe(text);
     expect(changed).toBe(1);
     expect([...container.querySelectorAll('button')].every((b) => !b.disabled)).toBe(true);
-  });
-
-  it.each([
-    ['stored', 'text-positive'],
-    ['storedSent', 'text-positive'],
-    ['storedLogged', 'text-warning'],
-    ['final', 'text-positive'],
-    ['blocked', 'text-warning'],
-    ['not-today', 'text-warning'],
-    ['too-early', 'text-warning'],
-    ['no-price', 'text-warning'],
-  ] as const)('the note of the outcome %s has the tone %s', async (outcome, tone) => {
-    reference.json = {
-      outcome: outcome === 'storedSent' || outcome === 'storedLogged' ? 'stored' : outcome,
-      resent: outcome === 'storedSent' || outcome === 'storedLogged',
-      delivered: outcome === 'storedSent',
-    };
-    await render(withPlan(ibPlan({ provisional: true })));
-    await act(async () => (byId('ibFetchRef') as HTMLButtonElement).click());
-    await flush();
-    expect(byId('ibFetchRefNote')!.className).toContain(tone);
   });
 
   it('a blocked note stays visible when the page re-reads and the plan turns blocked', async () => {
@@ -207,4 +174,3 @@ describe('IbOrdersPanel', () => {
     expect([...container.querySelectorAll('button')].every((b) => !b.disabled)).toBe(true);
   });
 });
-

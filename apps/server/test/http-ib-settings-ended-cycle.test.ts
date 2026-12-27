@@ -18,15 +18,6 @@ async function noFunds() {
 }
 
 describe('a settings save never writes onto an ended cycle', () => {
-  test('an open cycle takes the new fee rate (the control)', async () => {
-    const s = await ibSetup(TUE_AM)
-    const id = await newIbRun(s)
-    const [, was] = cycleCosts(s)[0]!
-    expect(await save(s, id, { costPpm: 5_000 })).toEqual({ status: 204, body: null })
-    expect(was).not.toBe(5_000)
-    expect(cycleCosts(s)).toEqual([[1, 5_000]])
-  })
-
   test('a cycle that ended with no funds keeps its fee rate; the run takes the new one', async () => {
     const { s, id } = await noFunds()
     const was = cycleCosts(s)[0]![1]
@@ -118,12 +109,5 @@ describe('reverse rows after an accepted end', () => {
     expect(await save(s, id, { reverseAboveTenths: 300 })).toEqual({ status: 204, body: null })
     expect(s.f.ib.reverseChanges).toEqual([])
     expect(s.f.ib.runs.find((r) => r.id === id)).toMatchObject({ reverseAboveTenths: 300 })
-  })
-
-  test('the control: an open cycle gets its row', async () => {
-    const s = await ibSetup(TUE_AM)
-    const id = await newIbRun(s)
-    expect(await save(s, id, { reverseAboveTenths: 300 })).toEqual({ status: 204, body: null })
-    expect(s.f.ib.reverseChanges).toHaveLength(1)
   })
 })

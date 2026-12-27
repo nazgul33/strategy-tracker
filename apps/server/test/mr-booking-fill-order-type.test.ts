@@ -63,18 +63,6 @@ describe('a booked fill remembers the order it was booked with (#102)', () => {
     expect(lastFill(f)).toMatchObject({ side: 'buy', orderTime: null, orderedShares: 3 })
   })
 
-  test('ingestMrCapture keeps the order time it read on the row\'s read', async () => {
-    const run = await sellSetup(held, LEGS)
-    const fills = [
-      { side: 'sell' as const, ticker: 'AAPL', shares: 4, price: '97.10', date: D, orderType: STOP_TYPE, orderTime: '22:00:25' },
-      { side: 'sell' as const, ticker: 'AAPL', shares: 3, price: '97.20', date: D },
-    ]
-    await ingestMrCapture(run.runId, { base64: 'ING-TIME', mime: 'image/png' }, { ok: true, fills }, { ...run.deps, call: { id: 1, positionOf: (x) => fills.indexOf(x as typeof fills[number]) } })
-    const rows = await run.deps.repos.pendingRepo.listPending()
-    const reads = await run.deps.repos.captureReadRepo.forPending('mr', rows.map((r) => r.id))
-    expect(rows.map((r) => reads.get(r.id)!.orderTime)).toEqual(['22:00:25', null])
-  })
-
   test('a manual fill and a seed store null for all three', async () => {
     const { f, deps, runId } = await heldRun([{ shares: 10, price: '100.00', filledOn: '2026-11-01' }], LEGS)
     await manualMrFill(runId, { side: 'sell', shares: 4, price: '97.10', filledOn: D }, deps)

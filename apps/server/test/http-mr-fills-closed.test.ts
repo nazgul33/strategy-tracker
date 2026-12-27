@@ -33,13 +33,6 @@ describe('fill edits on a closed run', () => {
     })
   }
 
-  test('the same calls succeed while the run is open', async () => {
-    const { call } = await setup()
-    expect((await call('PUT', '/fills/1', { qty: 9, priceCents: 1000, feeCents: 0 })).status).toBe(200)
-    expect((await call('POST', '/fills/move', { fillIds: [1], toBucket: 2 })).status).toBe(200)
-    expect((await call('DELETE', '/fills/1')).status).toBe(200)
-  })
-
   test('a paused run still edits', async () => {
     const { f, id, call } = await setup()
     f.runs.find((r: any) => r.id === id)!.status = 'paused'

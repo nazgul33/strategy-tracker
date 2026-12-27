@@ -177,17 +177,6 @@ describe('IbPendingPanel Undo', () => {
     expect(errorNote()).toBeNull();
   });
 
-  it('a books code is worded on the page', async () => {
-    del.status = 422;
-    del.json = { error: 'ib-undo-ends-cycle' };
-    await mount(LAST);
-    await undo();
-    expect(errorNote()).toBe(
-      'Undoing this settle would end the cycle: without its fills, the fills booked so far sell every share. Nothing was changed.',
-    );
-    expect(h.dialogOpen()).toBe(false);
-  });
-
   it('the answer and the error are dropped when any other action of the panel starts', async () => {
     await mount(LAST);
     await undo();

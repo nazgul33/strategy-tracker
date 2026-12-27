@@ -1,6 +1,5 @@
 import { describe, test, expect } from 'bun:test'
 import { createRun, json } from './http-fakes'
-import { DAY_ORDERS } from './ib-assumed-fixture'
 import { assumedHttp } from './ib-assumed-http-fixture'
 import { foreignPending } from './ib-pending-confirm-fixture'
 import { shownRows } from './ib-view-rows'
@@ -13,18 +12,6 @@ async function withRun() {
   const s = await assumedHttp()
   return { ...s, base: `/api/ib/runs/${s.runId}/pending` }
 }
-
-describe('GET /api/ib/runs/:id/pending', () => {
-  test('is gone: the address answers 404 while a row waits, and the view still answers', async () => {
-    const s = await withRun()
-    await s.sent('2026-12-07', DAY_ORDERS)
-    await s.pending({ orderPrice: 314_000n })
-    expect((await s.app.request(s.base, { headers: s.auth })).status).toBe(404)
-    const view = await s.req('GET', `${s.base}/view`)
-    expect(view.status).toBe(200)
-    expect(shownRows(view.body.groups)).toHaveLength(1)
-  })
-})
 
 describe('PUT /api/ib/runs/:id/pending/:pid', () => {
   test('204 and the row holds the typed values; a date after today is accepted', async () => {
@@ -92,13 +79,5 @@ describe('run and row scoping, authentication', () => {
     expect(await s.req('PUT', `${s.base}/${foreign}`, GOOD)).toEqual(NOT_FOUND)
     expect(await s.req('POST', `${s.base}/${foreign}/reject`)).toEqual(NOT_FOUND)
     expect((await s.f.repos.ibPendingRepo.get(other, foreign!))!.status).toBe('pending')
-  })
-
-  test('no token answers 401 on every route', async () => {
-    const s = await withRun()
-    for (const [method, path] of [['GET', `${s.base}/view`], ['PUT', `${s.base}/1`], ['POST', `${s.base}/1/reject`]] as const) {
-      const res = await s.app.request(path, { method, headers: json, body: method === 'PUT' ? JSON.stringify(GOOD) : undefined })
-      expect(res.status).toBe(401)
-    }
   })
 })

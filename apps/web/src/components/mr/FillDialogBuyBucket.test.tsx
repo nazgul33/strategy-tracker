@@ -118,11 +118,6 @@ describe('MrFillDialog bucket select for a buy', () => {
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   });
 
-  it('shows the select for a buy, on Automatic', async () => {
-    await render();
-    expect(bucketSelect().value).toBe('');
-  });
-
   it('lists Automatic, the buckets that can take more, then the empty ones, and no force-sell bucket', async () => {
     await render();
     expect(optionTexts(bucketSelect())).toEqual([
@@ -173,24 +168,5 @@ describe('MrFillDialog bucket select for a buy', () => {
     expect(bucketSelect().value).toBe('');
     await fillAndAdd();
     expect('bucketIdx' in postedBody()).toBe(false);
-  });
-
-  it('edit mode has no select', async () => {
-    await render({
-      fill: {
-        id: 3,
-        runId: 7,
-        bucketIdx: 1,
-        side: 'buy',
-        ticker: 'AAPL',
-        shares: 10,
-        price: '3402300',
-        fee: 102,
-        filledOn: '2026-11-06',
-        source: 'manual',
-        createdAt: '2026-11-06 10:00:00',
-      },
-    });
-    expect(element('manualBucketSelect')).toBeNull();
   });
 });

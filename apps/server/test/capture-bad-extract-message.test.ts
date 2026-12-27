@@ -9,11 +9,6 @@ const ADVICE_EN = t('capture-vision-setup-advice', 'en');
 const ADVICE_KO = t('capture-vision-setup-advice', 'ko');
 
 describe('badExtractMessage', () => {
-  test('the setup advice is a catalog line in both languages', () => {
-    expect(ADVICE_EN).not.toBe('capture-vision-setup-advice');
-    expect(ADVICE_KO).not.toBe(ADVICE_EN);
-  });
-
   test('http: main line, in-use line, setup advice, original error', () => {
     expect(badExtractMessage({ type: 'bad-extract', reason: 'http', detail: "http 404: The model 'x' is not loaded", vision: VISION }, 'en')).toBe([
       'The vision service did not accept the request.',

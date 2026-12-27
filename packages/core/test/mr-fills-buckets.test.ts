@@ -1,5 +1,5 @@
 import { test, expect, describe } from 'bun:test'
-import { emptyState, applyBuyFill, applySellFill, nextBuyBucketIndex, addBuyFill, isMergeableBucket, sameDayBuyBucketIndex, tradeValueCents, buyCostCents } from '../src/mr-fills'
+import { emptyState, applyBuyFill, applySellFill, nextBuyBucketIndex, addBuyFill, isMergeableBucket, sameDayBuyBucketIndex, tradeValueCents } from '../src/mr-fills'
 import { DomainError } from '../src/domain'
 import { roundDiv } from '../src/money'
 
@@ -179,9 +179,5 @@ describe('tradeValueCents', () => {
     expect(tradeValueCents(123456n, 7)).toBe(8642) // 7 x 12.3456 = 86.4192 -> 86.42
     expect(tradeValueCents(100050n, 1)).toBe(1001) // 10.005 -> 10.01
     expect(tradeValueCents(100049n, 1)).toBe(1000)
-  })
-
-  test('is the rule of a buy cost', () => {
-    expect(buyCostCents(123456n, 7)).toBe(tradeValueCents(123456n, 7))
   })
 })

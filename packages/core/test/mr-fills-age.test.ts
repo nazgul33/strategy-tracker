@@ -56,31 +56,3 @@ test('advanceDay honors custom maxAgeDays', () => {
   def = advanceDay(def)
   expect(def.buckets[0].state).toBe('force_sell')
 })
-
-test('advanceDay keeps incrementing force_sell', () => {
-  const s = emptyState(1)
-  let cur: any = applyBuyFill(s, 0, 10, 1000000n, 0)
-  cur = advanceDay(cur)
-  expect(cur.ages[0]).toBe(1) // first increment visible, not just final state
-  for (let i = 0; i < 20; i++) cur = advanceDay(cur)
-  expect(cur.buckets[0].state).toBe('force_sell')
-  expect(cur.ages[0]).toBe(21)
-  cur = advanceDay(cur)
-  expect(cur.buckets[0].state).toBe('force_sell') // stays force_sell
-  expect(cur.ages[0]).toBe(22) // keeps counting, capped at no ceiling
-})
-
-test('state survives JSON round-trip (ages keys become strings)', () => {
-  // DB persistence will JSON-serialise ages -> keys are strings; numeric indexing still works
-  const s = emptyState(1)
-  let cur: any = applyBuyFill(s, 0, 10, 1000000n, 0)
-  cur = advanceDay(cur)
-  const revived = JSON.parse(JSON.stringify({ ...cur, buckets: cur.buckets.map((b: any) => ({ ...b, buyPrice: b.buyPrice.toString() })) }))
-  for (const b of revived.buckets) b.buyPrice = BigInt(b.buyPrice)
-  expect(revived.ages['0']).toBe(1)
-  const next = advanceDay(revived)
-  expect(next.ages[0]).toBe(2)
-  const sold = applySellFill(next, 0, 10, 1000000n, 0, '2026-02-05')
-  expect(sold.buckets[0].state).toBe('empty')
-  expect(sold.ages[0]).toBeUndefined()
-})

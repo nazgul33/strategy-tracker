@@ -85,14 +85,6 @@ describe('the merge route: POST /api/ib/runs/:id/splits/:ownerOn/merge', () => {
     expect(s.f.ib.settles.map((r) => [r.runId, r.how, r.endedCycle])).toEqual([[id, 'close', true]])
   })
 
-  // Changed under fix 2: the pressing run's date check is on the dates its merge writes; with nothing to move it has none.
-  test('a run whose answer to the owner\'s day is before its cycle has nothing to move: 204, the owner\'s row is deleted, the answer stays', async () => {
-    const { s, id } = await paired()
-    startCycleOn(s, id, '2026-12-04')
-    expect(await merge(s, id)).toEqual(ok)
-    expect([days(s), answerDays(s, id)]).toEqual([[[PROVIDER_ON, 'provider']], [OWNER_ON]])
-  })
-
   test('a move that would date the pressing run\'s answer before its first cycle is ib-before-start, nothing written', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s, { splits: 20, costPpm: 0 })

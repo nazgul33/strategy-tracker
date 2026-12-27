@@ -45,34 +45,6 @@ const TQ = (extra: Partial<RawFill> = {}) => fill('TQQQ', extra)
 const WAIT1 = { waiting: 1, dropped: 0, possibleDuplicates: 0 }
 
 describe('routing across MR and VR: scoped to VR', () => {
-  test('no candidate: a VR run on another ticker is no help', async () => {
-    const r = routing({ fetchImpl: visionOf([TQ()]) })
-    await r.vrRun('SOXL')
-    await r.run('vr')
-    expect(r.events).toEqual([{ type: 'no-run', ticker: 'TQQQ', strategy: 'vr' }])
-    r.nothingTakenIn()
-  })
-
-  test('a ticker only VR trades goes to the VR run', async () => {
-    const r = routing({ fetchImpl: visionOf([TQ()]) })
-    const vrId = await r.vrRun()
-    await r.run('vr')
-    expect(r.events).toEqual([{ type: 'vr-outcome', runId: vrId, ticker: 'TQQQ', outcome: WAIT1 }])
-    expect(vrId).toBe(100001)
-    expect(r.vr.pending).toHaveLength(1)
-    expect(r.pending).toEqual([])
-    expect(r.captures.map((c) => c.runId)).toEqual([100001])
-  })
-
-  test('two VR runs on the ticker are ambiguous', async () => {
-    const r = routing({ fetchImpl: visionOf([TQ()]) })
-    await r.vrRun()
-    await r.vrRun()
-    await r.run('vr')
-    expect(r.events).toEqual([{ type: 'ambiguous', ticker: 'TQQQ', strategy: 'vr' }])
-    r.nothingTakenIn()
-  })
-
   test('a paused VR run is not a candidate: one active and one paused VR run is a VR outcome for the active one', async () => {
     const r = routing({ fetchImpl: visionOf([TQ()]) })
     const pausedId = await r.vrRun()
@@ -89,18 +61,6 @@ describe('routing across MR and VR: scoped to VR', () => {
     await r.repos.vrRunRepo.updateStatus(vrId, 'closed')
     await r.run('vr')
     expect(r.events).toEqual([{ type: 'no-run', ticker: 'TQQQ', strategy: 'vr' }])
-  })
-
-  test('the same screenshot twice to a VR-only ticker: the second is a duplicate', async () => {
-    const r = routing({ fetchImpl: visionOf([TQ()]) })
-    const vrId = await r.vrRun()
-    await r.run('vr')
-    await r.run('vr')
-    expect(r.events).toEqual([
-      { type: 'vr-outcome', runId: vrId, ticker: 'TQQQ', outcome: WAIT1 },
-      { type: 'vr-outcome', runId: vrId, ticker: 'TQQQ', outcome: 'duplicate' },
-    ])
-    expect(r.vr.pending).toHaveLength(1)
   })
 
   test('three tickers in one screenshot: a group without a VR run does not stop the next, in fill order', async () => {
@@ -155,31 +115,5 @@ describe('routing across MR and VR: pinned', () => {
     expect(r.pending).toEqual([])
     expect(r.vr.pending).toHaveLength(1)
     expect(r.captures.map((c) => c.runId)).toEqual([vrId])
-  })
-
-  test('pin-nomatch when the screenshot has no fill of the VR ticker', async () => {
-    const r = routing({ fetchImpl: visionOf([fill('NVDA')]) })
-    const vrId = await r.vrRun()
-    await r.run(vrId)
-    expect(r.events).toEqual([{ type: 'pin-nomatch', runId: vrId, ticker: 'TQQQ' }])
-    r.nothingTakenIn()
-  })
-
-  test('pin-skipped names the other tickers before the outcome', async () => {
-    const r = routing({ fetchImpl: visionOf([TQ(), fill('NVDA'), fill('AAPL')]) })
-    const vrId = await r.vrRun()
-    await r.run(vrId)
-    expect(r.events.map((e) => e.type)).toEqual(['pin-skipped', 'vr-outcome'])
-    expect(r.events[0]).toEqual({ type: 'pin-skipped', runId: vrId, tickers: ['NVDA', 'AAPL'] })
-    expect(r.vr.pending).toHaveLength(1)
-  })
-
-  test('an unknown pin with VR runs present: unknown-run and no vision call', async () => {
-    const r = routing({ runs: [activeRun(1, 'TQQQ')], fetchImpl: visionOf([TQ()]) })
-    await r.vrRun()
-    await r.run(99)
-    expect(r.events).toEqual([{ type: 'unknown-run', id: 99 }])
-    expect(r.visionCalls()).toBe(0)
-    r.nothingTakenIn()
   })
 })

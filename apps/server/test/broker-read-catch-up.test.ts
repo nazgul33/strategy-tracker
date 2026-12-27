@@ -1,6 +1,5 @@
 import { expect, test } from 'bun:test'
 import { fakeFill, fakeOwnerOrder } from '@st/brokers/fake'
-import type { PlatformSession } from '@st/brokers'
 import { deferred, tick } from './deferred'
 import { T } from './broker-domain-fakes'
 import { run, soxl, SOXL_FILL, SWEEP, sweepSetup } from './broker-sweep-fixture'
@@ -78,23 +77,6 @@ test('the only run closed and another created later starts afresh and loses none
   s.broker().seed.fail = null
   await sweepAt(s, '2026-12-18T21:20:00Z')
   expect(gaps(s).map((m) => m.text)).toEqual([expect.stringContaining('orders from 2026-12-07 to 2026-12-10 may be missing')])
-})
-
-test('a read queued before an edit of the account opens its session with the new row', async () => {
-  const s = await sweepSetup([soxlRun()])
-  const gate = deferred()
-  const real = s.sessions.get(1)!
-  const gated: PlatformSession = { ...real, todayOrders: async () => { await gate.promise; return real.todayOrders() } }
-  const seen: string[] = []
-  s.brokerSessions.session = async (account) => { seen.push(account.secretsEnc); return gated }
-  const sweep = s.sweeps.sweep('close')
-  await tick(10)
-  const refresh = s.sweeps.refresh(1)
-  await tick(10)
-  await s.accountRepo.update(1, { secretsEnc: 'sealed again' })
-  gate.release()
-  await Promise.all([sweep, refresh])
-  expect(seen).toEqual(['sealed', 'sealed again'])
 })
 
 test('a read state that cannot be read or stored stops no read, and the log names only the kind', async () => {

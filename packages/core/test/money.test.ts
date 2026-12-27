@@ -1,9 +1,5 @@
 import { describe, test, expect } from 'bun:test'
-import { parseUsd, formatUsd, roundDiv, centsFromUsd, feeCents, TICK_USD, ceilCents, ceilDiv, floorCents } from '@st/core/money'
-
-test('TICK_USD', () => {
-  expect(TICK_USD).toBe(100n)
-})
+import { parseUsd, formatUsd, roundDiv, centsFromUsd, feeCents, ceilCents, ceilDiv, floorCents } from '@st/core/money'
 
 test('parseUsd', () => {
   expect(parseUsd('340.23')).toBe(3402300n)

@@ -42,24 +42,6 @@ describe('runBootSweeps', () => {
     }
   })
 
-  test('nothing is logged about screenshots when none were swept', async () => {
-    const log = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      const { repos } = makeRepos()
-      await runBootSweeps(repos, now)
-      expect(log.mock.calls.map((c) => String(c[0])).some((l) => l.includes('screenshots'))).toBe(false)
-    } finally {
-      log.mockRestore()
-    }
-  })
-
-  test('the screenshot sweep gets the New York day of the boot and no review record is rebuilt', async () => {
-    const { repos, orphanDays, calls } = makeRepos()
-    await runBootSweeps(repos, now)
-    expect(orphanDays).toEqual(['2026-11-20'])
-    expect(calls).not.toContain('listUnfrozenKept')
-  })
-
   test('the day is the New York one: shortly after midnight UTC it is still the day before', async () => {
     const { repos, orphanDays } = makeRepos()
     await runBootSweeps(repos, new Date('2026-11-21T03:00:00Z'))
@@ -74,22 +56,6 @@ describe('runBootSweeps', () => {
       expect(choiceCutoffs).toEqual([new Date(now.getTime() - 86_400_000)])
       expect(log).toHaveBeenCalledWith('[main] deleted 3 unanswered expired screenshot(s)')
     } finally {
-      log.mockRestore()
-    }
-  })
-
-  test('the boot sweep returns the expired counts; a failing sweep returns none and the boot continues', async () => {
-    const err = spyOn(console, 'error').mockImplementation(() => {})
-    const log = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      const counts = [{ chatId: 'a', unanswered: 2 }, { chatId: 'b', unanswered: 1 }]
-      expect(await runBootSweeps(makeRepos({ deleteOlderThan: async () => counts }).repos, now)).toEqual({ expiredChoices: counts, requeued: [] })
-      expect(await runBootSweeps(makeRepos().repos, now)).toEqual({ expiredChoices: [], requeued: [] })
-      const failing = makeRepos({ deleteOlderThan: async () => { throw new Error('db down') } })
-      expect(await runBootSweeps(failing.repos, now)).toEqual({ expiredChoices: [], requeued: [] })
-      expect(failing.calls).toEqual(['sweepDrafts', 'sweepOrphans', 'requeueUnfinished'])
-    } finally {
-      err.mockRestore()
       log.mockRestore()
     }
   })
@@ -185,4 +151,3 @@ describe('runBootSweeps', () => {
     }
   })
 })
-

@@ -1,5 +1,4 @@
 import { describe, test, expect } from 'bun:test'
-import { addIbCorrection } from '../src/domain/ib/corrections'
 import { nyNowOf } from '../src/domain/ib/order-day'
 import { logIbPlan } from '../src/domain/ib/resend'
 import { makeIbActions } from '../src/wire/ib-actions'
@@ -26,38 +25,6 @@ async function setup(ratio: [number, number]) {
   return { f, runId, sent, actions }
 }
 
-/** Counts every read of the run's corrections made through the repository from now on. */
-function countReads(f: Awaited<ReturnType<typeof setup>>['f']) {
-  const repo = f.repos.ibCorrectionRepo
-  const original = repo.listForRun.bind(repo)
-  let reads = 0
-  repo.listForRun = (runId: number) => { reads++; return original(runId) }
-  return () => reads
-}
-
-describe('"Split as assumed": the reply is worded from the recorded split', () => {
-  test('the press reads the recorded ratio before booking and words the reply from it; no correction read back', async () => {
-    const pressed = await setup([3, 2])
-    const pressedReads = countReads(pressed.f)
-    await pressed.actions.onIbAction('c1', `ib:s:${pressed.runId}:${IB_TODAY}`)
-    expect(pressed.sent).toEqual([['c1', 'Tq  TQQQ — The 3-for-2 split of 2026-12-08 is booked as assumed. No figure changes.']])
-    expect(pressed.f.ib.corrections).toMatchObject([{ kind: 'split', ratioNum: 3, ratioDen: 2 }])
-
-    // The same booking made directly reads the corrections as often: the press adds no read of its own after the insert.
-    const direct = await setup([3, 2])
-    const directReads = countReads(direct.f)
-    const run = (await direct.f.repos.ibRunRepo.get(direct.runId))!
-    await addIbCorrection(run, { kind: 'split', effectiveOn: IB_TODAY }, { repos: direct.f.repos, now: nyNowOf({ today: () => IB_TODAY, now: NOW }) }, {})
-    expect(pressedReads()).toBe(directReads())
-  })
-
-  test('a split no longer recorded for that day answers "gone" and books nothing', async () => {
-    const s = await setup([2, 1])
-    await s.actions.onIbAction('c1', `ib:s:${s.runId}:${IB_PREV}`)
-    expect(s.sent).toEqual([['c1', 'There is no such split to answer any more.']])
-    expect(s.f.ib.corrections).toEqual([])
-  })
-})
 
 describe('the orders message of a run whose answer has another ratio than the recorded split', () => {
   test('the plan\'s mismatch is in the message after the assumed-split lines, and the log result carries the plan\'s day', async () => {

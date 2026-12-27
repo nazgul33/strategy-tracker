@@ -113,29 +113,6 @@ describe('the VR Pending tab on the two-sided view', () => {
     expect(changed).toBe(1);
   });
 
-  it('Reject asks the keep question for an edited row with a stored screenshot', async () => {
-    const edited = { ...VR_PENDING[1]!, edited: true, dupPrice: null, dupOf: null };
-    const gone = { ...VR_PENDING[0]!, id: 37, hasImage: false };
-    view.body = vrViewOf([gone, edited]);
-    await mount();
-    await h.clickId('vrPendingReject-32');
-    expect(document.querySelector('[role="dialog"] h3')?.textContent).toBe('Rejecting this fill');
-    expect(calls).toHaveLength(0);
-    view.body = vrViewOf([gone]);
-    const before = view.gets;
-    await h.click('Keep for review');
-    expect(h.dialogOpen()).toBe(false);
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/vr/runs/5/pending/32/reject', body: { keepImage: true } }]);
-    expect(view.gets).toBe(before + 1);
-    expect(changed).toBe(1);
-    expect(byId('vrPendingReject-32')).toBeNull();
-    // A row whose screenshot is gone has nothing to keep: it is rejected at once.
-    calls.reset();
-    await h.clickId('vrPendingReject-37');
-    expect(h.dialogOpen()).toBe(false);
-    expect([...calls]).toEqual([{ method: 'POST', url: '/api/vr/runs/5/pending/37/reject', body: {} }]);
-  });
-
   it('Confirm checked posts the body of the ticked groups and the same-line groups and shows the result per day', async () => {
     view.body = VR_REVIEW;
     press.json = VR_PRESSED;

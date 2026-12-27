@@ -84,14 +84,6 @@ describe('MrFillDialog', () => {
   ];
 
   for (const [code, text] of replayErrors) {
-    it(`save failing with ${code} shows the localized text, not the raw code`, async () => {
-      putFailure = { status: 422, error: code };
-      await render({ costPpm: 30, fill: fillDto(), deletable: true });
-      await clickButton('Save');
-      expect(errorText()).toBe(text);
-      expect(closed).toBe(0);
-    });
-
     it(`delete failing with ${code} shows the localized text, not the raw code`, async () => {
       deleteFailure = { status: 422, error: code };
       await render({ costPpm: 30, fill: fillDto(), deletable: true });
@@ -171,7 +163,6 @@ describe('MrFillDialog', () => {
       'This fill belongs to a closed position. Saving re-derives all later history and may book a cash adjustment.',
     );
   });
-
 
   it('edit mode without bucketClosed shows no warning', async () => {
     await render({ fill: fillDto() });

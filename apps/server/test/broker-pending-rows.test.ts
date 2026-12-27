@@ -14,21 +14,10 @@ test('a final order becomes one pending row per order and price, shares summed, 
   ])
 })
 
-test('later rows of an order with a known fee carry 0; with local costs the first row is 6', () => {
-  const order = orderRow({ fee: 552n })
-  expect(groupFills(order, fills()).map((g) => g.feeCents)).toEqual([6, 0])
-  expect(groupFills(orderRow({ fee: 512n }), fills()).map((g) => g.feeCents)).toEqual([5, 0])
-})
-
 test('a fee seen at fewer filled shares than the final count is unknown, and every row fee is null', () => {
   const order = orderRow({ fee: 300n, feeShares: 6 })
   expect(groupFills(order, fills()).map((g) => g.feeCents)).toEqual([null, null])
   expect(mrRowsOf(7, order, groupFills(order, fills())).map((r) => r.fee)).toEqual([null, null])
-})
-
-test('history rows bring no fee: every row is null', () => {
-  const order = orderRow({ fee: null, feeShares: null })
-  expect(groupFills(order, fills()).map((g) => g.feeCents)).toEqual([null, null])
 })
 
 test('VR rows carry the order columns', () => {

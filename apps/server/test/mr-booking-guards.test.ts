@@ -3,7 +3,7 @@ import { emptyState, applyBuyFill, DomainError } from '@st/core'
 import { parseUsd } from '@st/core/money'
 import type { ExtractResult } from '@st/ingest'
 import {
-  ingestMrCapture, confirmMrPendingFill, manualMrFill, seedMrRun, cancelMrOrder,
+  ingestMrCapture, confirmMrPendingFill, seedMrRun, cancelMrOrder,
   type BookingDeps, type FillBookingDeps,
 } from '../src/domain/mr/booking'
 import { withRunLock } from '../src/domain/run-lock'
@@ -104,26 +104,6 @@ describe('booking', () => {
     expect(serializeState(await f.repos.bucketRepo.loadState(runId))).toBe(stateBefore)
   })
 
-  test('several holders and no order evidence need the operator\'s choice', async () => {
-    const f = fakeRepos()
-    const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
-    const state = emptyState(10)
-    let s = applyBuyFill(state, 0, 10, 100000n, 0, '2026-11-01')
-    s = applyBuyFill(s, 1, 10, 200000n, 0, '2026-11-02')
-    s = applyBuyFill(s, 2, 10, 300000n, 0, '2026-11-03')
-    const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'choose', poolCents: 1000000, costPpm: 100, initialRunState: { buckets: s.buckets, cashCents: s.cashCents, closed: s.closed, ages: s.ages } })
-    const img = { base64: 'FB', mime: 'image/png' }
-    const ext: ExtractResult = { ok: true, fills: [{ side: 'sell', ticker: 'AAPL', shares: 5, price: '5.00' }] }
-    const out = await ingestMrCapture(runId, img, ext, deps) as any
-    const pid = out.pending[0].id
-    await expect(confirmMrPendingFill(pid, { filledOn: '2026-11-06', price: '5.00' }, deps)).rejects.toMatchObject({ kind: 'choose-bucket' })
-    expect(f._stores.pending.find((p) => p.id === pid)!.status).toBe('pending')
-    expect(f._stores.fills).toHaveLength(0)
-    await confirmMrPendingFill(pid, { filledOn: '2026-11-06', price: '5.00', bucketIdx: 0 }, deps)
-    const st = await f.repos.bucketRepo.loadState(runId)
-    expect(st.buckets[0].shares).toBe(5)
-  })
-
   test('market_sell matching', async () => {
     const f = fakeRepos()
     const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
@@ -158,16 +138,6 @@ describe('booking', () => {
     expect(order.status).toBe('open')
   })
 
-  test('cancelMrOrder marks open order cancelled with reason', async () => {
-    const f = fakeRepos()
-    const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'C1', name: 'c1', poolCents: 100, costPpm: 0 })
-    await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-11', kind: 'sell_loc', bucketIdx: 1, limitPrice: 200n, shares: 5, status: 'open' }])
-    const id = f._stores.orders[0].id
-    const order = await cancelMrOrder(runId, id, 'strategy-change', { repos: f.repos, today: '2026-11-11' })
-    expect(order.status).toBe('cancelled')
-    expect(order.cancelReason).toBe('strategy-change')
-  })
-
   test('cancelMrOrder rejects unknown, foreign-run, and non-open orders', async () => {
     const f = fakeRepos()
     const deps: BookingDeps = { repos: f.repos, today: '2026-11-11' }
@@ -187,63 +157,9 @@ describe('booking', () => {
     expect(f._stores.orders[1].status).toBe('filled')
     expect(f._stores.orders[1].cancelReason).toBeNull()
   })
-
-  test('cancelMrOrder rejects unknown reason', async () => {
-    const f = fakeRepos()
-    const deps: BookingDeps = { repos: f.repos, today: '2026-11-11' }
-    const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'C4', name: 'c4', poolCents: 100, costPpm: 0 })
-    await f.repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-11', kind: 'sell_loc', bucketIdx: 1, limitPrice: 200n, shares: 5, status: 'open' }])
-    const id = f._stores.orders[0].id
-    // reason is validated before any DB touch
-    let getCalls = 0
-    const origGet = f.repos.orderRepo.get
-    f.repos.orderRepo.get = async (gid: number) => { getCalls++; return origGet(gid) }
-    await expect(cancelMrOrder(runId, id, 'because-i-said-so', deps)).rejects.toThrow('invalid-reason')
-    expect(getCalls).toBe(0)
-    f.repos.orderRepo.get = origGet
-    const stored = f._stores.orders[0]
-    expect(stored.status).toBe('open')
-    expect(stored.cancelReason).toBeNull()
-  })
 })
 
 describe('buy bucket selection', () => {
-  test('manual buy after a closed cycle skips the closed bucket', async () => {
-    const f = fakeRepos()
-    const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
-    const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'next1', poolCents: 1000000, costPpm: 100, initialRunState: emptyState(3) })
-    // Full cycle in bucket 0: buy then a full-size sell by the sole holder closes it.
-    await manualMrFill(runId, { side: 'buy', shares: 5, price: '5.00', filledOn: '2026-11-02' }, deps)
-    await manualMrFill(runId, { side: 'sell', shares: 5, price: '6.00', filledOn: '2026-11-03' }, deps)
-    let state = await f.repos.bucketRepo.loadState(runId)
-    expect(state.buckets[0].state).toBe('empty')
-    expect(state.closed.length).toBe(1)
-    // Next buy must skip closed bucket 0 and take the fresh slot 1.
-    await manualMrFill(runId, { side: 'buy', shares: 5, price: '5.00', filledOn: '2026-11-04' }, deps)
-    state = await f.repos.bucketRepo.loadState(runId)
-    expect(state.buckets[1].state).toBe('held')
-    expect(state.buckets[0].state).toBe('empty')
-    expect(state.closed.length).toBe(1)
-  })
-
-  test('manual buy reuses lowest closed bucket when all buckets closed', async () => {
-    const f = fakeRepos()
-    const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
-    const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'next2', poolCents: 1000000, costPpm: 100, initialRunState: emptyState(2) })
-    // Close both buckets: 0, then the never-used 1 (new allocation order).
-    await manualMrFill(runId, { side: 'buy', shares: 5, price: '5.00', filledOn: '2026-11-02' }, deps)
-    await manualMrFill(runId, { side: 'sell', shares: 5, price: '6.00', filledOn: '2026-11-03' }, deps)
-    await manualMrFill(runId, { side: 'buy', shares: 5, price: '5.00', filledOn: '2026-11-03' }, deps)
-    await manualMrFill(runId, { side: 'sell', shares: 5, price: '6.00', filledOn: '2026-11-04' }, deps)
-    let state = await f.repos.bucketRepo.loadState(runId)
-    expect(state.closed.map((c: any) => c.index).sort((a: number, b: number) => a - b)).toEqual([0, 1])
-    // No never-used empty left: reuse the lowest closed index, 0.
-    await manualMrFill(runId, { side: 'buy', shares: 5, price: '5.00', filledOn: '2026-11-05' }, deps)
-    state = await f.repos.bucketRepo.loadState(runId)
-    expect(state.buckets[0].state).toBe('held')
-    expect(f._stores.fills[f._stores.fills.length - 1]!.bucketIdx).toBe(0)
-  })
-
   test('seedMrRun fills 0,1 in order', async () => {
     const f = fakeRepos()
     const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }

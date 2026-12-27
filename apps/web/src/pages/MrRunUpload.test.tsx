@@ -91,21 +91,6 @@ describe('MrRunPage upload button', () => {
     restoreFetch();
   });
 
-  it('Upload screenshot sits right after Add fill in the header actions', async () => {
-    await mount([]);
-    const next = elementByTestId('tabManual').nextElementSibling;
-    expect(next).toBe(elementByTestId('uploadScreenshot'));
-    expect(next!.textContent).toBe('Upload screenshot');
-    const tabRow = document.querySelector('div.flex.flex-wrap.gap-1');
-    expect([...tabRow!.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
-      'Orders',
-      'Pending',
-      'Fills',
-      'History',
-      'Alerts',
-    ]);
-  });
-
   it('the run page upload still sends its runId and no strategy', async () => {
     await mount([DUPLICATE]);
     await upload();

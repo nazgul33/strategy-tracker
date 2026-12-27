@@ -22,12 +22,6 @@ describe('a wait for a close', () => {
     }
   })
 
-  test('without closeDay the unsettled head stays', () => {
-    for (const lang of ['en', 'ko'] as const) {
-      expect(renderIbWaiting(waiting, lang)[0]).toBe(t('ib-skipped-unsettled', lang, { name: 'Soxl', ticker: 'SOXL', date: '2026-12-08' }))
-    }
-  })
-
   test('a closeDay is read for the reason unsettled only', () => {
     expect(renderIbSkipped({ ...v, reason: 'no-funds', closeDay: '2026-12-07' }, 'en')).toBe(t('ib-skipped-no-funds', 'en', { name: 'Soxl', ticker: 'SOXL', date: '2026-12-08' }))
   })

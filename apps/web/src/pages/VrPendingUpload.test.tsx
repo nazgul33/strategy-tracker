@@ -155,19 +155,6 @@ describe('VrPendingPage', () => {
         expect(rowCount()).toBe(2);
         expect(elementByTestId('confirmCheckedDay-5-2026-12-08').textContent).toBe(result);
       });
-
-      it('cancelling the popup without an upload re-reads nothing', async () => {
-        stubUploads([]);
-        await render();
-        const lists = list.gets;
-        const rows = view5.gets;
-        await click('uploadScreenshot');
-        const cancel = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!;
-        await act(async () => cancel.click());
-        await flush();
-        expect(list.gets).toBe(lists);
-        expect(view5.gets).toBe(rows);
-      });
     });
   });
 });

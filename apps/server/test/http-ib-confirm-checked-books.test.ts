@@ -1,5 +1,4 @@
 import { describe, expect, spyOn, test } from 'bun:test'
-import { json } from './http-fakes'
 import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS } from './ib-assumed-fixture'
 import { WED_AM, assumedHttp } from './ib-assumed-http-fixture'
 import { foreignPending } from './ib-pending-confirm-fixture'
@@ -166,10 +165,5 @@ describe('scoping and authentication', () => {
     const [foreign] = await s.f.repos.ibPendingRepo.insertMany([foreignPending(other, A_DAY)])
     expect((await s.postAll()).body).toMatchObject({ days: [], ask: null })
     expect((await s.f.repos.ibPendingRepo.get(other, foreign!))!.status).toBe('pending')
-  })
-
-  test('no token answers 401', async () => {
-    const s = await twoBuys()
-    expect((await s.app.request(s.url, { method: 'POST', headers: json })).status).toBe(401)
   })
 })

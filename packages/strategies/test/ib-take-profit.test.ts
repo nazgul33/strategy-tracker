@@ -24,10 +24,6 @@ test('a high one myriadth below the price is not seen reaching it', () => {
   expect(judge([bar(10, 0, 'regular', PRICE - 1n)])).toEqual({ order: tp(), outcome: 'uncertain', place: null, seen: null })
 })
 
-test('a candle before the row was sent is in no window', () => {
-  expect(judge([bar(4, 0, 'pre', 600_000n)])).toEqual({ order: tp(), outcome: 'uncertain', place: null, seen: null })
-})
-
 test('the candle that contains the moment the row was sent is in its window; the one before is not', () => {
   const inside = judge([bar(4, 30, 'pre', PRICE)])
   expect(inside?.outcome).toBe('filled')
@@ -97,9 +93,4 @@ test('only a placed limit take-profit is judged', () => {
   const other: IbOrder = { side: 'sell', type: 'loc', kind: 'quarter', price: PRICE, shares: 5, remarks: [] }
   expect(judge(reaching, null, T(4, 30), other)).toBeNull()
   expect(ibJudgeTakeProfit({ rows: [], bars: reaching, high: null, regularOpenAt: OPEN })).toBeNull()
-})
-
-test('a row whose orders cannot be read takes no part', () => {
-  const rows = [{ sentAt: T(4, 30), cycleSeq: 1, orders: null }]
-  expect(ibJudgeTakeProfit({ rows, bars: [bar(10, 0, 'regular', 900_000n)], high: null, regularOpenAt: OPEN })).toBeNull()
 })

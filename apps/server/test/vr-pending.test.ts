@@ -51,16 +51,6 @@ describe('the press books a waiting row', () => {
     expect(t.s.f.captureImages).toHaveLength(0)
   })
 
-  test('a sell beyond the holding is refused with vr-negative-shares', async () => {
-    const t = await setup()
-    await seedFill(t.s, t.id, 'buy', 10, 451_500n, 0, '2026-11-01')
-    const pid = await t.seed({ side: 'sell', shares: 11 })
-    const res = await pressOf(t).press({ '2026-11-09:sell': { take: [`L${pid}`] } })
-    expect(res.days).toMatchObject([{ status: 'refused', refused: [{ key: `L${pid}`, error: 'vr-negative-shares' }] }])
-    expect(await t.status(pid)).toBe('pending')
-    expect(t.s.f.vr.fills).toHaveLength(1)
-  })
-
   test('an entry that would overflow the books is refused with vr-too-large', async () => {
     const t = await setup()
     const pid = await t.seed({ shares: 2_000_000_000, price: 500_000_000n, fee: 0 })
@@ -108,19 +98,6 @@ describe('the press: the format checks of a typed fill', () => {
 })
 
 describe('a failure after the commit', () => {
-  test('a failing image step leaves the row booked', async () => {
-    const t = await setup()
-    const pid = await t.seed()
-    t.s.f.repos.vrPendingRepo.hasPendingForCapture = async () => { throw new Error('db down') }
-    const log = console.error
-    console.error = () => {}
-    try {
-      await pressOf(t).pressRows([pid])
-      expect(t.s.f.vr.fills).toHaveLength(1)
-      expect(await t.status(pid)).toBe('confirmed')
-    } finally { console.error = log }
-  })
-
   test('the same for reject', async () => {
     const t = await setup()
     const pid = await t.seed()

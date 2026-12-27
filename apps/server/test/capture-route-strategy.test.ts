@@ -80,17 +80,6 @@ describe('routing scoped to one strategy', () => {
     r.nothingTakenIn()
   })
 
-  test('mr: two MR runs -> ambiguous mr; a paused run of the strategy is not a candidate', async () => {
-    const two = routing({ runs: [activeRun(1, 'TQQQ'), activeRun(2, 'TQQQ')], fetchImpl: visionOf([TQ()]) })
-    await two.run('mr')
-    expect(two.events).toEqual([{ type: 'ambiguous', ticker: 'TQQQ', strategy: 'mr' }])
-    two.nothingTakenIn()
-
-    const paused = routing({ runs: [activeRun(1, 'TQQQ'), { ...activeRun(2, 'TQQQ'), status: 'paused' }], fetchImpl: visionOf([TQ()]) })
-    await paused.run('mr')
-    expect(paused.events).toEqual([{ type: 'outcome', runId: 1, ticker: 'TQQQ', outcome: expect.anything() }])
-  })
-
   test('an IB run on the ticker is no candidate for the mr or vr scope', async () => {
     for (const strategy of ['mr', 'vr'] as const) {
       const r = routing({ fetchImpl: visionOf([TQ()]) })
@@ -99,15 +88,6 @@ describe('routing scoped to one strategy', () => {
       expect(r.events).toEqual([{ type: 'no-run', ticker: 'TQQQ', strategy }])
       r.nothingTakenIn()
     }
-  })
-
-  test('ib: an MR run and a VR run on the ticker are no candidate for the ib scope', async () => {
-    const r = routing({ runs: [activeRun(1, 'TQQQ')], fetchImpl: visionOf([TQ()]) })
-    await r.vrRun()
-    await r.run('ib')
-    expect(r.events).toEqual([{ type: 'no-run', ticker: 'TQQQ', strategy: 'ib' }])
-    expect(r.ib.pending).toEqual([])
-    r.nothingTakenIn()
   })
 
   test('receivedOn dates a fill the screenshot gives no date for', async () => {

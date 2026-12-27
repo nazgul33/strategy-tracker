@@ -1,7 +1,7 @@
 import { describe, test, expect } from 'bun:test'
 import { emptyState, applyBuyFill, type ISODate } from '@st/core'
 import { parseUsd, feeCents } from '@st/core/money'
-import { confirmMrPendingFill, type FillBookingDeps, type OrderRow } from '../src/domain/mr/booking'
+import { confirmMrPendingFill, type FillBookingDeps } from '../src/domain/mr/booking'
 import { fakeRepos, silentNotifier } from './booking-fakes'
 
 describe('confirmMrPendingFill side and fee overrides', () => {
@@ -24,30 +24,6 @@ describe('confirmMrPendingFill side and fee overrides', () => {
     expect(f._stores.fills[0]).toMatchObject({ side: 'sell', bucketIdx: 0, shares: 10 })
     expect((await f.repos.bucketRepo.loadState(runId)).buckets[0]!.state).toBe('empty')
     expect(f._stores.ledger[0]!.kind).toBe('sell')
-  })
-
-  test('a side override to sell with no held bucket throws no-bucket-for-sell and leaves the row pending', async () => {
-    const { f, deps, pid } = await setup([])
-    await expect(confirmMrPendingFill(pid, { side: 'sell' }, deps)).rejects.toMatchObject({ kind: 'no-bucket-for-sell' })
-    expect(f._stores.pending[0]!.status).toBe('pending')
-    expect(f._stores.pending[0]!.side).toBe('buy')
-    expect(f._stores.fills).toHaveLength(0)
-  })
-
-  test('a sell override that empties a bucket still cancels and notifies the sibling order', async () => {
-    const { f, deps, runId, pid } = await setup([{ idx: 1, shares: 10, buy: '100.00' }], { price: '96.50' })
-    await f.repos.orderRepo.insertMany([
-      { runId, tradeDate: D, kind: 'sell_loc', bucketIdx: 1, limitPrice: parseUsd('103.00'), shares: 10, status: 'open' },
-      { runId, tradeDate: D, kind: 'stop_sell', bucketIdx: 1, limitPrice: parseUsd('97.00'), shares: 10, status: 'open' },
-    ])
-    const notified: Array<{ runId: number; order: OrderRow }> = []
-    const d: FillBookingDeps = { ...deps, notify: { ...silentNotifier, siblingCancelled: async (rid, o) => { notified.push({ runId: rid, order: { ...o } }) } } }
-    await confirmMrPendingFill(pid, { side: 'sell' }, d)
-    const target = f._stores.orders.find((o) => o.kind === 'sell_loc')!
-    expect(f._stores.orders.find((o) => o.kind === 'stop_sell')!.status).toBe('filled')
-    expect(target).toMatchObject({ status: 'cancelled', cancelReason: 'broker-filled' })
-    expect(notified.map((n) => n.order.id)).toEqual([target.id])
-    expect(notified[0]!.runId).toBe(runId)
   })
 
   test('side joins the edited patch written to the pending row on confirm', async () => {

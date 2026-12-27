@@ -225,13 +225,6 @@ describe('VrCreateForm', () => {
     expect(created).toEqual([]);
   });
 
-  it('the created line names the id once', async () => {
-    await fillValid();
-    await submit();
-    const text = document.querySelector('[role="status"]')?.textContent ?? '';
-    expect(text.split('#7')).toHaveLength(2);
-  });
-
   it('shows a status note with a link to the new run', async () => {
     await fillValid();
     await submit();

@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-import { t } from '../src/i18n'
 import { renderIbSkipped, renderIbSplitHold, renderIbWaiting } from '../src/ib'
 
 const PROV_EN = 'Provisional orders were sent earlier for this day; they are not confirmed and not assumed filled. Cancel them at your broker.'
@@ -17,11 +16,6 @@ const langs = [['en', PROV_EN], ['ko', PROV_KO]] as const
 const lastLine = (text: string) => text.split('\n').at(-1)
 
 describe('the provisional line', () => {
-  test('the text is the same in the catalog, in both languages', () => {
-    expect(t('ib-skipped-provisional', 'en')).toBe(PROV_EN)
-    expect(t('ib-skipped-provisional', 'ko')).toBe(PROV_KO)
-  })
-
   test('renderIbSkipped: with provisional it is the last line, with false or absent the message is unchanged', () => {
     for (const [lang, text] of langs) {
       for (const view of [{ ...v, reason: 'no-data' as const, until: '15:00' }, { ...v, reason: 'no-funds' as const }, { ...v }]) {

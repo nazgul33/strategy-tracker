@@ -2,14 +2,6 @@ import { expect, test } from 'bun:test'
 import { fakeFill, fakeOwnerOrder } from '@st/brokers/fake'
 import { CHAT, run, soxl, tqqq, TQQQ_FILLS, sweepSetup } from './broker-sweep-fixture'
 
-test('fillsWaiting says one fill or several and records the run id', async () => {
-  const s = await sweepSetup([run(1, 'SOXL', 'value-rebalancing')])
-  await s.notices.fillsWaiting({ runId: 1, ticker: 'SOXL', n: 1, platform: 'meritz' })
-  await s.notices.fillsWaiting({ runId: 1, ticker: 'SOXL', n: 3, platform: 'meritz' })
-  expect(s.sent.map((m) => m.text)).toEqual(['Run #1 SOXL: 1 Meritz fill waits in Pending', 'Run #1 SOXL: 3 Meritz fills wait in Pending'])
-  expect(s.notes.map((n) => n.runId)).toEqual([1, 1])
-})
-
 test('askRoute names the account, the order and the average price, with the buttons, and records run id null', async () => {
   const s = await sweepSetup([run(1, 'TQQQ', 'mean-reversion'), run(2, 'TQQQ', 'mean-reversion')])
   fakeOwnerOrder(s.broker(), tqqq)

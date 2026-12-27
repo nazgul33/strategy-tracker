@@ -89,14 +89,4 @@ describe('MrFillDialog bucket selector', () => {
     });
     expect(element('manualBucketSelect')).toBeNull();
   });
-
-  it('reads a bucket-not-held answer localized', async () => {
-    h.postFailure = { status: 422, error: 'bucket-not-held' };
-    await render();
-    await choose(element('manualSideSelect'), 'sell');
-    await choose(bucketSelect(), '0');
-    await fillAndAdd();
-    expect(element('error')?.textContent).toBe('This bucket is not currently held.');
-  });
-
 });

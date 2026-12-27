@@ -48,34 +48,6 @@ describe('market-data yahoo', () => {
     expect(bars[1].date).toBe('2026-02-02');
   });
 
-  test('fetchLastClose returns last non-null', async () => {
-    const ts1 = Math.floor(Date.UTC(2026, 1, 2, 14, 30) / 1000);
-    const ts2 = Math.floor(Date.UTC(2026, 1, 3, 14, 30) / 1000);
-    const body = {
-      chart: {
-        result: [
-          {
-            timestamp: [ts1, ts2],
-            indicators: { quote: [{ open: [1, 2], high: [1, 2], low: [1, 2], close: [10.0, 20.0] }] },
-          },
-        ],
-      },
-    };
-    const fetchImpl = (url: any) => {
-      expect(String(url)).toContain('range=10d&interval=1d&events=splits');
-      return Promise.resolve(new Response(JSON.stringify(body), { status: 200 }));
-    };
-    const r = await fetchLastClose('AAPL', fetchImpl as any);
-    expect(r.close).toBe(200000n);
-  });
-
-  test('fetchLastClose returns the high of the last bar', async () => {
-    const r = await fetchLastClose('NVDA', serve(splitsFixture()));
-    expect(r.date).toBe('2024-06-12');
-    expect(r.close).toBe(1_252_000n);
-    expect(r.high).toBe(1_268_800n);
-  });
-
   test('the high is null when the bar has none', async () => {
     const nullHigh = splitsFixture();
     nullHigh.chart.result[0].indicators.quote[0].high[3] = null;

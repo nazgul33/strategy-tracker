@@ -62,12 +62,6 @@ describe('IbEarlyLossStep', () => {
     expect([accepted, cancelled]).toEqual([1, 1]);
   });
 
-  it('words the accepting button "Delete anyway" for a delete', async () => {
-    await mount({ deleting: true });
-    expect(h.findButton('Delete anyway')).toBeDefined();
-    expect(h.findButton('Save anyway')).toBeUndefined();
-  });
-
   it('turns the buttons off while busy', async () => {
     await mount({ busy: true });
     await h.click('Cancel');

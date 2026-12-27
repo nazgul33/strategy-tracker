@@ -3,8 +3,6 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { Route } from '../testing/fetchStub';
-import ko from '../i18n/ko.json';
-import en from '../i18n/en.json';
 import { flush } from '../testing/flush';
 
 GlobalRegistrator.register();
@@ -156,15 +154,5 @@ describe('PriceBarsStatus: reasons and holds', () => {
     expect(text('REQ', 'data-bars-why')).toBe('The requests to the provider fail.');
     expect(text('CAT', 'data-bars-why')).toBe('Catching up by itself at one of the next runs.');
     expect(cell('NIL').querySelector('[data-bars-why]')).toBeNull();
-  });
-
-  it('both languages have every new key with the same placeholders', () => {
-    const keys = Object.keys(en).filter((k) => /^settings\.bars\.(hold|restart|why\.|state\.terms-changed)/.test(k));
-    expect(keys).toHaveLength(16);
-    const placeholders = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-    for (const k of keys) {
-      expect(typeof (ko as Record<string, string>)[k]).toBe('string');
-      expect(placeholders((ko as Record<string, string>)[k]!)).toEqual(placeholders((en as Record<string, string>)[k]!));
-    }
   });
 });

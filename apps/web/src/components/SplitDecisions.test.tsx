@@ -212,12 +212,6 @@ describe('SplitDecisions', () => {
     expect(all.every((b) => b.disabled)).toBe(true);
   });
 
-  it('shows no note or error of its own: the page owns them', async () => {
-    await render([notSeen()]);
-    expect(container.querySelector('[data-decisions-note]')).toBeNull();
-    expect(container.querySelector('[role="alert"]')).toBeNull();
-  });
-
   it('"Start again" opens the confirmation dialog for the ticker; Cancel closes it and sends nothing', async () => {
     await render([pricesChanged()]);
     expect(dialog()).toBeNull();

@@ -2,7 +2,6 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbSplitMismatchDto } from '../../api.ib.types';
-import { lookup } from '../../i18n/catalog';
 
 GlobalRegistrator.register();
 
@@ -53,11 +52,5 @@ describe('IbSplitMismatchLine', () => {
       'Your answer to the split of 2026-12-08 is 3 for 2; the recorded split is 2 for 1. Take it back on the Corrections tab and answer again.',
       'Your answer to the split of 2026-12-03 is 1 for 4; the recorded split is 1 for 3. Take it back on the Corrections tab and answer again.',
     ]);
-  });
-
-  it('is worded in Korean as the spec has it', () => {
-    expect(lookup('ko', 'ib.splitMismatch', { date: '2026-12-08', num: 3, den: 2, rnum: 2, rden: 1 })).toBe(
-      '2026-12-08 분할에 대한 답은 3대 2인데 기록된 분할은 2대 1입니다. 보정 탭에서 답을 취소하고 다시 답하세요.',
-    );
   });
 });

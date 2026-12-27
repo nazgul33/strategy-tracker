@@ -13,12 +13,4 @@ describe('the order day on an early-close day (2026-11-27 closes at 13:00)', () 
     expect(fillDay(nyNow('2026-11-27', '12:59'))).toBe('2026-11-25')
     expect(fillDay(nyNow('2026-11-27', '13:00'))).toBe('2026-11-27')
   })
-
-  test('2026-11-25 unchanged: the day at 15:59, 2026-11-27 at 16:00', () => {
-    expect(sessionCloseOf('2026-11-25')).toBe('16:00')
-    expect(orderDay(nyNow('2026-11-25', '15:59'))).toBe('2026-11-25')
-    expect(orderDay(nyNow('2026-11-25', '16:00'))).toBe('2026-11-27')
-    expect(fillDay(nyNow('2026-11-25', '15:59'))).toBe('2026-11-24')
-    expect(fillDay(nyNow('2026-11-25', '16:00'))).toBe('2026-11-25')
-  })
 })

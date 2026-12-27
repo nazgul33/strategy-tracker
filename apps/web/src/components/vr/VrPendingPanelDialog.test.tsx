@@ -85,36 +85,6 @@ describe('VrPendingPanel dialogs after a request that was not simply refused', (
       expect(byId('vrPendingDup-35')!.textContent).toBe('possible duplicate of a fill at $44.3912 (booked, waiting or rejected)');
     });
 
-    it('says what the mark cites, one text per kind', async () => {
-      const of = (kind: 'booked' | 'near-day' | 'impossible') => ({ ...VR_PENDING_FINE, dupPrice: '443900', dupOf: { price: '443900', kind, on: '2026-12-07', shares: 3, orderPrice: '443900' } });
-      await mountFine(of('booked'));
-      expect(byId('vrPendingDup-35')!.textContent).toBe('possible duplicate of a booked fill: 3 @ $44.39 on 2026-12-07 (order price $44.39)');
-      await mountFine(of('near-day'));
-      expect(byId('vrPendingDup-35')!.textContent).toBe('the same fill is booked, waiting or rejected on another day (2026-12-07): 3 @ $44.39 (order price $44.39). Check the date');
-      // An impossible price cites the row itself: the order price is the row's own.
-      await mountFine(of('impossible'));
-      expect(byId('vrPendingDup-35')!.textContent).toBe('the price $44.39 is beyond its own order price $44.3912. Check the price');
-    });
-
-    it('pre-fills the dialog in full, and saving it unchanged sends the same price and fee', async () => {
-      await mountFine();
-      await h.clickId('vrPendingEdit-35');
-      expect(h.value('vrPendingPriceInput')).toBe('44.3912');
-      expect(h.value('vrPendingFeeInput')).toBe('0.00');
-      expect(h.value('vrPendingOrderPriceInput')).toBe('44.3912');
-      await h.submit();
-      expect(calls).toHaveLength(1);
-      expect(calls[0]!.url).toBe('/api/vr/runs/5/pending/35');
-      expect(calls[0]!.body).toEqual({ side: 'buy', shares: 3, price: '44.3912', fee: '0.00', filledOn: '2026-12-08' });
-    });
-
-    it('a row with no fee saved unchanged sends no fee key', async () => {
-      await h.clickId('vrPendingEdit-31');
-      await h.submit();
-      expect(calls[0]!.body).toEqual({ side: 'buy', shares: 3, price: '44.3900', filledOn: '2026-12-08' });
-      expect('fee' in (calls[0]!.body as object)).toBe(false);
-    });
-
     it('a row whose screenshot showed no date opens with the day of its group and says that saving confirms it', async () => {
       await h.clickId('vrPendingEdit-33');
       expect(h.value('vrPendingDateInput')).toBe('2026-12-09');

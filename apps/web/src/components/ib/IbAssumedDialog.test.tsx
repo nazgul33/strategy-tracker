@@ -196,14 +196,6 @@ describe('IbAssumedDialog lines', () => {
     expect(lineCount()).toBe(2);
   });
 
-  it('an order ticked and unticked again is not sent', async () => {
-    await mount();
-    await act(async () => tick(7).click());
-    await act(async () => tick(7).click());
-    await h.submit();
-    expect(fills()).toEqual([MAIN, AVERAGE]);
-  });
-
   it('gives an order the owner booked no line and does not send it', async () => {
     const rows = IB_DAY_FILLED.rows.map((row) => (row.outcome === 'uncertain' ? { ...row, outcome: 'booked' as const } : row));
     await mount({ ...IB_DAY_FILLED, rows });

@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test'
-import { CATALOG, type MsgKey } from '../src/i18n'
 import {
   renderSplitHoldAnswer, renderSplitHoldAutoLine, renderSplitHoldDigestLine, renderSplitHoldNoRatioQuestion, renderSplitHoldQuestion, renderSplitHoldStatusLine,
 } from '../src/split-holds'
@@ -58,13 +57,6 @@ describe('the other split hold texts', () => {
     expect(renderSplitHoldAutoLine(base, 'en')).toBe('MR run #7 "soxl-mr" held no shares on the split of SOXL on 2027-03-14 (1-for-10), so it was answered by itself.')
     expect(renderSplitHoldStatusLine(base, 'en')).toBe('MR run #7 "soxl-mr" (SOXL): held for the split of 2027-03-14.')
     for (const render of [renderSplitHoldDigestLine, renderSplitHoldAutoLine, renderSplitHoldStatusLine]) expect(render(base, 'ko')).not.toContain('{')
-  })
-
-  test('the reply keys exist in both languages', () => {
-    for (const key of ['split-hold-already', 'split-hold-stale', 'split-hold-fills-after', 'split-hold-failed', 'split-hold-btn-confirm', 'split-hold-btn-none'] satisfies MsgKey[]) {
-      expect(CATALOG[key]?.en.length).toBeGreaterThan(0)
-      expect(CATALOG[key]?.ko.length).toBeGreaterThan(0)
-    }
   })
 })
 

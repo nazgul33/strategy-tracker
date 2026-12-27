@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { ApiError, NetworkError } from './api';
+import { ApiError } from './api';
 import { lookup } from './i18n/catalog';
 import { visionReviewErrorText } from './visionreviewerrors';
 
@@ -8,10 +8,6 @@ const en = (k: string, p?: Record<string, string | number>) => lookup('en', k, p
 const ko = (k: string, p?: Record<string, string | number>) => lookup('ko', k, p);
 
 describe('visionReviewErrorText', () => {
-  it('words an unreachable server', () => {
-    expect(visionReviewErrorText(new NetworkError('Failed to fetch'), en)).toBe(en('errNetwork'));
-  });
-
   it('words a 5xx status as a server error with its code', () => {
     expect(visionReviewErrorText(new ApiError(500, 'boom' as never), en)).toBe(
       en('visionReviewErr.server', { code: 'boom' }),

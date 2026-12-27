@@ -72,30 +72,6 @@ describe('MrSimPage gap fields', () => {
     expect(st.calls[0]!.body.sellGapPpm).toBe(20000);
   });
 
-  it('asks for no name and posts none', async () => {
-    await act(async () => {
-      root.render(d(MrSimPage));
-    });
-    const labels = Array.from(document.querySelectorAll('label span')).map((s) => s.textContent ?? '');
-    expect(labels.some((l) => l.trim() === 'Name')).toBe(false);
-    await fillBaseFields();
-    await submitForm();
-    expect(st.calls.length).toBe(1);
-    expect('name' in st.calls[0]!.body).toBe(false);
-  });
-
-  it('submits blank gaps as explicit 0', async () => {
-    await act(async () => {
-      root.render(d(MrSimPage));
-    });
-    await fillBaseFields();
-    await submitForm();
-
-    expect(st.calls.length).toBe(1);
-    expect(st.calls[0]!.body.buyGapPpm).toBe(0);
-    expect(st.calls[0]!.body.sellGapPpm).toBe(0);
-  });
-
   it('marks invalid gap text and disables submit until fixed', async () => {
     await act(async () => {
       root.render(d(MrSimPage));

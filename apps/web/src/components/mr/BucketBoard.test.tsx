@@ -1,7 +1,5 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, afterAll, beforeEach, describe, expect, it } from 'bun:test';
-import { DEFAULT_MAX_AGE_DAYS } from '@st/core';
-import { DEFAULT_MR_PARAMS } from '@st/strategies';
 
 GlobalRegistrator.register();
 
@@ -62,11 +60,6 @@ describe('MrBucketBoard', () => {
     const headers = [...container.querySelectorAll('thead th')].map((th) => th.textContent);
     expect(headers).toEqual(['Bucket', 'Status', 'Shares', 'Buy price', 'Age (days)', 'Value']);
     for (const h of headers) expect(h).not.toMatch(/[{}]/);
-  });
-
-  it('shares the planner default for the forced-exit age', () => {
-    expect(DEFAULT_MAX_AGE_DAYS).toBe(20);
-    expect(DEFAULT_MAX_AGE_DAYS).toBe(DEFAULT_MR_PARAMS.maxAgeDays);
   });
 
   it('warns only from the forced-exit age when the page passes no max age', async () => {

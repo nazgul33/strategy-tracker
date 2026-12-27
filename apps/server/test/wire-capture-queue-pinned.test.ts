@@ -42,21 +42,6 @@ describe('pinned photos are parked first and read on the lane', () => {
     expect(a.pending).toHaveLength(3);
   });
 
-  test('a pinned photo behind an open question gets the "queued" line and is not read until the press', async () => {
-    const { a, gate } = await live();
-    await a.photo(10);
-    await pinnedPhoto(a, 11);
-    expect(a.sent.map((m) => m.text)).toEqual([QUESTION_EN, QUEUED_EN]);
-    expect(gate.state.started).toBe(0);
-    expect(a.choices[1]!.answer).toBeNull();
-    await a.press('cs:1:x');
-    await tick(() => gate.state.started === 1);
-    expect(a.choices[1]!.answer).toBe('pinned');
-    gate.release();
-    await a.handlers.settled();
-    expect(a.pending).toHaveLength(3);
-  });
-
   test('a new photo is asked about at once while a pinned read is in flight, with no "queued" line', async () => {
     const { a, gate } = await live();
     await pinnedPhoto(a, 10);

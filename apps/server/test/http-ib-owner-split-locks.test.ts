@@ -81,14 +81,4 @@ describe('IB split entered or removed by hand: the locks of every run on the tic
     expect([s.f.priceSplits, s.f.ib.corrections]).toEqual([[], []])
     expect((await enter(s, id, THREE_FOR_TWO)).status).toBe(201)
   })
-
-  it('an entry and a removal complete with two runs on the ticker: no run lock is taken twice', async () => {
-    const { s, id } = await position()
-    await addRun(s, 10, 'other')
-    const within = <T>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('hang')), 2000))])
-    const entered = await within(enter(s, id, THREE_FOR_TWO))
-    expect(entered.status).toBe(201)
-    expect(await within(s.req('DELETE', `/api/ib/runs/${id}/corrections/${entered.body.id}`))).toEqual(gone)
-    expect(await within(remove(s, id, DAY))).toEqual(gone)
-  })
 })

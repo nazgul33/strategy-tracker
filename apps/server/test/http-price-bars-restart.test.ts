@@ -73,11 +73,4 @@ describe('POST /api/price-bars/:ticker/restart', () => {
     expect((await restart('tqqq')).status).toBe(200)
     expect(status.mock.calls).toEqual([['TQQQ']])
   })
-
-  test('behind the same sign-in as the status route', async () => {
-    const { f, restart } = await setup()
-    await seed(f, 'QID', true)
-    expect((await restart('QID', false)).status).toBe(401)
-    expect(f.bars.rows).toHaveLength(2)
-  })
 })

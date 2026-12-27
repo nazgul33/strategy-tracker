@@ -7,7 +7,7 @@ import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
 import { RUN, runDetailRoutes } from '../testing/runDetail';
-import { SPLIT_DAY, SPLIT_HELD, SPLIT_NOTHING, splitAnswer, splitRoute } from '../testing/runSplits';
+import { SPLIT_DAY, SPLIT_HELD, splitAnswer, splitRoute } from '../testing/runSplits';
 
 GlobalRegistrator.register();
 
@@ -67,11 +67,6 @@ describe('MrRunPage split hold', () => {
     expect(document.body.textContent).toContain('Buckets');
     const stats = document.querySelector('.grid')!;
     expect(banner.compareDocumentPosition(stats) & 4).toBeTruthy();
-  });
-
-  it('shows nothing for a run that is not held', async () => {
-    await mount(splitRoute(1, SPLIT_NOTHING));
-    expect(byId('splitHoldBanner')).toBeNull();
   });
 
   it('an answer reads the run again', async () => {

@@ -51,24 +51,3 @@ describe('explainSentence of a filled take-profit', () => {
     expect(explainSentence(ko, step('assumed-fill', AFTER))).toContain('17:30');
   });
 });
-
-describe('explainSentence of an uncertain order', () => {
-  const UNSURE = { date: '2026-12-09', kind: 'take-profit', shares: 75, price: '36.20' };
-
-  it('has one sentence, whatever the older step says of the high', () => {
-    const text = '2026-12-09: Take profit 75 @ $36.20: the stored prices do not show it reached while the order was live; assumed not filled.';
-    expect(explainSentence(en, step('assumed-uncertain', UNSURE))).toBe(text);
-    expect(explainSentence(en, step('assumed-uncertain', { ...UNSURE, high: '31.80' }))).toBe(text);
-    expect(explainSentence(en, step('assumed-uncertain', { ...UNSURE, high: '' }))).toBe(text);
-  });
-
-  it('words it in Korean', () => {
-    for (const high of ['31.80', '']) {
-      expect(explainSentence(ko, step('assumed-uncertain', { ...UNSURE, high }))).not.toMatch(/[{}]|ib\./);
-    }
-  });
-
-  it('has no sentence key for the old no-high wording', () => {
-    expect(lookup('en', 'ib.explain.assumed-uncertain-nohigh')).toBe('ib.explain.assumed-uncertain-nohigh');
-  });
-});

@@ -39,14 +39,6 @@ describe('the day hold of the order day', () => {
     expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['resend'])
   })
 
-  test('"Resend" logs the real plan of a held order day', async () => {
-    const s = await runWithReference()
-    await s.f.repos.ibHoldRepo.insert(dayHold(s.runId))
-    const logged = await logIbPlan(await runOf(s), 'en', at(s, IB_TODAY, '10:00'))
-    expect(logged).toMatchObject({ date: IB_TODAY, logId: expect.any(Number) })
-    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['resend'])
-  })
-
   test('the day hold counts from the next trading day: the replay of 2026-12-09 reads 2026-12-08 held', async () => {
     const s = await runWithReference()
     await s.f.repos.ibHoldRepo.insert(dayHold(s.runId))

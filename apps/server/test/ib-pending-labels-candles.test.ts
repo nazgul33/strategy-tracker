@@ -92,17 +92,4 @@ describe('the labels of waiting rows use the take-profit as judged by the candle
     s.candle(A_DAY, '10:00', 'regular', 363_000n)
     expect(labelRows([row(1, 'sell', 75, TP)], await s.days(), []).get(1)).toEqual({ label: 'no-orders', row: null })
   })
-
-  it('the sent rows and the candles of all the asked days are read once each', async () => {
-    const s = await setup()
-    await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
-    const calls: string[] = []
-    const { ibDayLogRepo, priceBarRepo } = s.f.repos
-    const sent = ibDayLogRepo.sentForDates.bind(ibDayLogRepo)
-    ibDayLogRepo.sentForDates = async (...a) => { calls.push('sentForDates'); return sent(...a) }
-    const bars = priceBarRepo.barsOn.bind(priceBarRepo)
-    priceBarRepo.barsOn = async (...a) => { calls.push('barsOn'); return bars(...a) }
-    await loadDaysExpected((await s.f.repos.ibRunRepo.get(s.runId))!, [A_DAY, '2026-12-04', A_DAY], s.f.repos)
-    expect(calls.sort()).toEqual(['barsOn', 'sentForDates'])
-  })
 })

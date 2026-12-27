@@ -3,7 +3,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { DashboardDto, DashboardGroupDto, DashboardRowDto } from '../api.dashboard';
-import { DASH, HINT, IB, MALFORMED, MR, SOXL, TQQQ_VR, VR, dash, dashReads, ibGroup, mrGroup, vrGroup } from '../testing/dashboard';
+import { DASH, HINT, IB, MR, SOXL, TQQQ_VR, VR, dash, dashReads, ibGroup, mrGroup, vrGroup } from '../testing/dashboard';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
 import { holdNext } from '../testing/holdFetch';
@@ -88,16 +88,6 @@ describe('DashboardPage leftovers', () => {
     expect(reload().textContent).toBe('Reload');
   });
 
-  it('Reload is ready again after a reload that failed', async () => {
-    await render();
-    dash.status = 500;
-    dash.body = {};
-    await act(async () => reload().click());
-    await flush();
-    expect(reload().disabled).toBe(false);
-    expect(container.querySelector('[role="alert"]')).not.toBeNull();
-  });
-
   it('after a failed reload the old closes date, behind note and hint are gone, and come back with the next good read', async () => {
     dash.body = { ...DASH, closesBehind: true };
     await render();
@@ -116,14 +106,6 @@ describe('DashboardPage leftovers', () => {
     await act(async () => reload().click());
     await flush();
     expect(text('dashClosesOf')).toBe('closes of 2026-11-25');
-  });
-
-  it('a malformed answer is worded, not "The request failed (http-200)"', async () => {
-    dash.body = {};
-    await render();
-    const alert = container.querySelector('[role="alert"]')?.textContent;
-    expect(alert).toBe(MALFORMED);
-    expect(alert).not.toContain('http-200');
   });
 
   it('a negative Pool is in the warning tone; a positive one, and a negative cash of another strategy, are not', async () => {

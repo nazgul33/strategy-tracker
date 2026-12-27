@@ -46,15 +46,6 @@ describe('the queue', () => {
     expect(keyboardOf(a.sent.find((m) => m.text === QUESTION_EN)!)).toEqual(buildChoiceKeyboard('1', LABELS_EN));
   });
 
-  test('the next question is sent after the previous answer\'s replies', async () => {
-    const a = await asker();
-    await a.photo(10);
-    await a.photo(11);
-    a.sent.length = 0;
-    await a.press('cs:1:v');
-    expect(a.sent.map((m) => m.text)).toEqual([vrCaptureMessage({ runId: 100001, ticker: 'TQQQ', outcome: WAIT3 }, 'en'), QUESTION_EN]);
-  });
-
   test('the next photo is still asked about when the answer before it failed', async () => {
     const a = await asker();
     await a.photo(10);

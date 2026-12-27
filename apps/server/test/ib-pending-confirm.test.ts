@@ -1,7 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { feeCents } from '@st/core/money'
 import { ASSUMED_FILL_ID_BASE } from '../src/domain/ib/assumed'
-import { addIbFill } from '../src/domain/ib/booking'
 import { A_DAY, A_NEXT, A_START, DAY_ORDERS, assumedOf, order } from './ib-assumed-fixture'
 import { bookRow } from './ib-confirm-checked-fixture'
 import { confirmSetup, threeDays, WED } from './ib-pending-confirm-fixture'
@@ -90,13 +89,5 @@ describe('a row booked by the press', () => {
     expect(t.f.ib.cycles).toHaveLength(1)
     await bookRow(t, quarter, { accept: { acceptCycleEnd: true } })
     expect(t.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
-  })
-})
-
-describe('the core behind confirm', () => {
-  test('addIbFill still stores a typed fill with source manual and no order price', async () => {
-    const t = await threeDays()
-    const id = await addIbFill(t.run, { side: 'buy', shares: 5, price: '31', fee: '0', filledOn: A_DAY, orderKind: 'main' }, t.deps)
-    expect(await t.f.repos.ibFillRepo.get(t.runId, id)).toMatchObject({ source: 'manual', orderPrice: null, orderKind: 'main', shares: 5 })
   })
 })

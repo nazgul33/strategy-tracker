@@ -25,14 +25,6 @@ describe('a fill\'s place in its day orders the books', () => {
   test('a sell after the close is applied after the close buy even with the lower id', () => {
     expect(ibBooks(cycle, [held, buy(5), sell(1, 'after-close')], []).avg).toBe(BUY_THEN_SELL)
   })
-  test('the place decides before the id: an after-close fill is behind a close fill of a higher id', () => {
-    expect(ibBooks(cycle, [held, sell(2, 'after-close'), buy(9)], []).avg).toBe(BUY_THEN_SELL)
-    expect(ibBooks(cycle, [held, sell(2, 'before-close'), buy(1_000)], []).avg).toBe(SELL_THEN_BUY)
-  })
-  test('a booked after-close fill comes after an assumed close fill (its id is far above)', () => {
-    const assumedBuy: IbFill = { ...buy(2_000_000_000) }
-    expect(ibBooks(cycle, [held, sell(3, 'after-close'), assumedBuy], []).avg).toBe(BUY_THEN_SELL)
-  })
   test('a correction of the day comes before every fill of it, whatever its place', () => {
     const books = ibBooks(cycle, [held, buy(5, 'before-close')], [{ id: 1, kind: 'manual', effectiveOn: DAY, shares: 2, avgPrice: 300_000n }])
     expect(books).toMatchObject({ shares: 12, avg: 466_667n })

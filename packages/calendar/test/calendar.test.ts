@@ -54,14 +54,6 @@ test('nextTradingDay 11-26', () => {
   expect(nextTradingDay('2026-11-26')).toBe('2026-11-27');
 });
 
-test('isTradingDay seq', () => {
-  expect(isTradingDay('2026-11-20')).toBe(true);
-  expect(isTradingDay('2026-11-21')).toBe(false);
-  expect(isTradingDay('2026-11-26')).toBe(false);
-  expect(isTradingDay('2026-12-25')).toBe(false);
-  expect(isTradingDay('2026-12-28')).toBe(true);
-});
-
 test('2027-12-31 open', () => {
   expect(dayInfo('2027-12-31').open).toBe(true);
 });

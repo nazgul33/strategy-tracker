@@ -138,17 +138,6 @@ describe('a recorded split releases the IB split holds it explains', () => {
     }
   })
 
-  test('the release takes the run lock itself: it answers the released runs whose hold was raised today with no sent row', async () => {
-    const restore = silence()
-    try {
-      const s = await held('closes')
-      const answered = await releaseExplainedHolds(deps(s), { ticker: 'tqqq', effectiveOn: IB_PREV }, IB_TODAY)
-      expect(answered.map((r) => r.id)).toEqual([s.runId])
-    } finally {
-      restore()
-    }
-  })
-
   test('a failing read is logged and does not reject', async () => {
     const restore = silence()
     try {

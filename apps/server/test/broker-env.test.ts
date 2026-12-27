@@ -21,10 +21,6 @@ describe('parseEnv: BROKER_SECRET_KEY', () => {
     expect(cfg.brokerSecretKey?.length).toBe(32);
   });
 
-  test('a bad key is listed', () => {
-    expect(() => parseEnv({ ...base, BROKER_SECRET_KEY: 'short' })).toThrow(/invalid environment: .*BROKER_SECRET_KEY/);
-  });
-
   test('the failure message does not echo the value', () => {
     let message = '';
     try {

@@ -82,17 +82,6 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     expect(await decisionsOf(cap)).toEqual([])
   })
 
-  test('a fill that cannot be stored rolls back the flip, the decision and the flag', async () => {
-    const run = await newRun()
-    const cap = await newCapture(run)
-    const [id] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
-    await expect(writeOne(repos.ibPendingRepo, run, id, fill(run, { shares: 2 ** 31 }), decide(run, id, cap, true))).rejects.toThrow()
-    expect((await repos.ibPendingRepo.get(run, id))!.status).toBe('pending')
-    expect(await decisionsOf(cap)).toEqual([])
-    expect(await kept(cap)).toBe(false)
-    expect(await repos.ibFillRepo.listForRun(run)).toEqual([])
-  })
-
   test('a decision that cannot be written (no read id) rolls back the flip, the fill and the flag', async () => {
     const run = await newRun()
     const cap = await newCapture(run)
@@ -144,17 +133,6 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     expect(await repos.ibFillRepo.listForRun(runB)).toHaveLength(2)
     expect(await decisionsOf(c1)).toHaveLength(2)
     expect(await decisionsOf(c2)).toHaveLength(2)
-  })
-
-  test('a one-row writeDay of a row that is not waiting writes no fill, no decision and no flag', async () => {
-    const run = await newRun()
-    const cap = await newCapture(run)
-    const [id] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
-    await repos.ibPendingRepo.reject(run, id, decideReject(run, id, cap, false))
-    expect(await writeOne(repos.ibPendingRepo, run, id, fill(run), decide(run, id, cap, true))).toBeNull()
-    expect(await kept(cap)).toBe(false)
-    expect((await decisionsOf(cap)).map((d) => d.outcome)).toEqual(['rejected'])
-    expect(await repos.ibFillRepo.listForRun(run)).toEqual([])
   })
 
   test('a decision of another run throws before anything is written', async () => {

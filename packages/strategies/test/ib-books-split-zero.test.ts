@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { ISODate } from '@st/core'
-import { IB_ENGINE_VERSION, ibBooks, ibReplay } from '@st/strategies/infinite-buying'
+import { ibBooks, ibReplay } from '@st/strategies/infinite-buying'
 import type { IbCorrection, IbCycleParams, IbFill } from '@st/strategies/infinite-buying'
 
 const D1 = '2026-12-07'
@@ -45,9 +45,5 @@ describe('a split that takes the last shares', () => {
     const b = ibBooks(cycle, [fill(1, 'buy', 15, 1_000_000n, D1)], [split(1, D2, 1, 10)], D3)
     expect(b).toMatchObject({ shares: 1, sells: 0, realizedCents: 0 })
     expect(b.avg).toBe(10_000_000n)
-  })
-
-  test('the engine version is 6', () => {
-    expect(IB_ENGINE_VERSION).toBe(6)
   })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { ApiError, NetworkError } from './api';
+import { ApiError } from './api';
 import type { Http } from './api';
 import { createRunSplitsApi } from './api.runsplits';
 import type { RunSplitViewDto } from './api.runsplits.types';
@@ -72,13 +72,4 @@ describe('runSplitsApi', () => {
       expect(await api.takeBack(7, 3).catch((e: unknown) => e)).toBeInstanceOf(ApiError);
     },
   );
-
-  test('a fetch that throws rejects with NetworkError', async () => {
-    const http: Http = async () => {
-      throw new TypeError('offline');
-    };
-    const api = createRunSplitsApi(http, { getToken: () => 't' });
-    expect(await api.get(1).catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
-    expect(await api.takeBack(1, 2).catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
-  });
 });

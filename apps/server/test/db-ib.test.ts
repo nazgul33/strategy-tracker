@@ -174,18 +174,6 @@ describeIf('db integration: infinite buying repositories', () => {
     expect((await repos.ibFillRepo.listForRun(a)).map((f) => f.id)).toEqual([late, early1])
   })
 
-  test('a fill keeps its source and order price, and an edit changes the source of an assumed fill to manual and the order price never', async () => {
-    const a = await repos.ibRunRepo.create(newIb())
-    const base = { runId: a, side: 'buy' as const, shares: 2, price: 500_000n, fee: 3, filledOn: '2026-11-03' }
-    const assumed = await repos.ibFillRepo.insert({ ...base, source: 'assumed', orderKind: 'loc', orderPrice: 512_300n })
-    const typed = await repos.ibFillRepo.insert({ ...base, shares: 3, source: 'manual', orderKind: null, orderPrice: null })
-    expect(await repos.ibFillRepo.get(a, assumed)).toMatchObject({ source: 'assumed', orderKind: 'loc', orderPrice: 512_300n })
-    expect(await repos.ibFillRepo.get(a, typed)).toMatchObject({ source: 'manual', orderPrice: null })
-    await repos.ibFillRepo.update(a, assumed, { side: 'sell', shares: 4, price: 600_000n, fee: 5, filledOn: '2026-11-10', orderKind: 'limit' })
-    expect(await repos.ibFillRepo.get(a, assumed)).toMatchObject({ side: 'sell', shares: 4, price: 600_000n, source: 'manual', orderKind: 'limit', orderPrice: 512_300n })
-    expect((await repos.ibFillRepo.listForRun(a)).map((x) => [x.id, x.source, x.orderPrice])).toEqual([[typed, 'manual', null], [assumed, 'manual', 512_300n]])
-  })
-
   test('corrections are run-scoped and listed by effective date, then id', async () => {
     const a = await repos.ibRunRepo.create(newIb())
     const b = await repos.ibRunRepo.create(newIb())

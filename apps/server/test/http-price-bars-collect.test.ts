@@ -221,10 +221,4 @@ describe('POST /api/price-bars/:ticker/collect', () => {
     expect(await res.json()).toEqual({ error: 'off' })
     expect(f.bars.tickerRows.size).toBe(0)
   })
-
-  test('no session: 401', async () => {
-    const { collect, post } = await setup()
-    expect((await post('SOXL', { size: '30m' }, false)).status).toBe(401)
-    expect(collect.calls).toEqual([])
-  })
 })

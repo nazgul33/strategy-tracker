@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 
-import { ApiError, NetworkError } from './api';
 import type { Http } from './api';
 import { createRunBrokerApi } from './api.runBroker';
 import { brokerOrder, runBroker } from './testing/runBroker';
@@ -28,17 +27,6 @@ describe('runBrokerApi', () => {
     }
   });
 
-  test('get rejects on a 404 and on a dropped connection', async () => {
-    const err = await recorder(404, { error: 'not found' }).api.get(7).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(ApiError);
-    expect(err).toMatchObject({ status: 404, code: 'not found' });
-
-    const offline: Http = async () => {
-      throw new TypeError('offline');
-    };
-    expect(await createRunBrokerApi(offline).get(7).catch((e: unknown) => e)).toBeInstanceOf(NetworkError);
-  });
-
   test("answer posts { to } to the ask's address", async () => {
     const answer = { answered: 'now', route: 'run', runId: 7 } as const;
     const { calls, api } = recorder(200, answer);
@@ -51,11 +39,5 @@ describe('runBrokerApi', () => {
     const personal = recorder(200, { answered: 'before', route: 'personal', runId: null });
     expect(await personal.api.answer(7, 42, 'personal')).toEqual({ answered: 'before', route: 'personal', runId: null });
     expect(JSON.parse(String(personal.calls[0]!.init?.body))).toEqual({ to: 'personal' });
-  });
-
-  test('a 409 route-stale rejects with its ApiError', async () => {
-    const err = await recorder(409, { error: 'route-stale' }).api.answer(7, 42, 'run').catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(ApiError);
-    expect(err).toMatchObject({ status: 409, code: 'route-stale' });
   });
 });

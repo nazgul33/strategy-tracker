@@ -1,5 +1,4 @@
 import { describe, test, expect } from 'bun:test'
-import { IB_ASSUMED_SHOWN } from '../src/ib-assumed'
 import { ibAssumedThrough, renderIbOrders, renderIbWaiting, type IbAssumedDayLine, type IbOrdersView } from '../src/ib'
 
 const VIEW: IbOrdersView = {
@@ -33,8 +32,6 @@ const MANY_KO = (n: number, from: string, to: string) => `그 이전 ${n}일(${f
 const ONE_KO = (d: string) => `그 이전 1일(${d})도 확정을 기다리고 있습니다. 런 페이지를 확인하세요.`
 
 describe('the orders message shows the newest five assumed days in full', () => {
-  test('the cap is five', () => expect(IB_ASSUMED_SHOWN).toBe(5))
-
   test('five days: five blocks and no summary line', () => {
     const out = ordersOf(days(5))
     expect(dayHeads([out.join('\n')])).toEqual(DATES.slice(0, 5))

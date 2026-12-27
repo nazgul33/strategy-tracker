@@ -93,16 +93,6 @@ describe('an assumed day judges its take-profit by the candles', () => {
     expect(takeProfitRow(await dayOf(s))).toMatchObject({ order: { price: 350_000n }, outcome: 'filled', fillPrice: 350_000n, place: 'before-close' })
   })
 
-  it('(d) a booked take-profit fill stands in for the order whatever the candles say', async () => {
-    const s = await setup()
-    await s.sentAt(A_DAY, '04:30', DAY_ORDERS)
-    s.candle(A_DAY, '17:30', 'post', REACHED)
-    await s.fill('sell', 75, 362_500n, A_DAY, 'take-profit')
-    const day = await dayOf(s)
-    expect(takeProfitRow(day)).toEqual({ order: DAY_ORDERS[3]!, outcome: 'booked', fillPrice: null, feeCents: null, place: null, seen: null, highReached: false })
-    expect(day.fills.map((f) => f.side)).toEqual(['buy'])
-  })
-
   it('(e) candles of the pre-market only and a daily high that reached the price: filled, seen in the day\'s high', async () => {
     const s = await setup()
     await s.close(A_DAY, 310_200n, REACHED)

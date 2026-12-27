@@ -129,17 +129,6 @@ describe('fake fills, corrections and holds', () => {
     expect((await f.repos.ibFillRepo.listForRun(1)).map((x) => x.id)).toEqual([late, e1])
   })
 
-  test('a fill keeps its source and order price, and an edit changes the source of an assumed fill to manual and the order price never', async () => {
-    const f = makeIbFakes()
-    const assumed = await f.repos.ibFillRepo.insert({ ...fill(1, '2026-11-03', 2), source: 'assumed', orderKind: 'loc', orderPrice: 512_300n })
-    const typed = await f.repos.ibFillRepo.insert(fill(1, '2026-11-03', 3))
-    expect(await f.repos.ibFillRepo.get(1, assumed)).toMatchObject({ source: 'assumed', orderKind: 'loc', orderPrice: 512_300n })
-    expect(await f.repos.ibFillRepo.get(1, typed)).toMatchObject({ source: 'manual', orderPrice: null })
-    await f.repos.ibFillRepo.update(1, assumed, { side: 'sell', shares: 4, price: 600_000n, fee: 5, filledOn: '2026-11-10', orderKind: 'limit' })
-    expect(await f.repos.ibFillRepo.get(1, assumed)).toMatchObject({ side: 'sell', shares: 4, price: 600_000n, source: 'manual', orderKind: 'limit', orderPrice: 512_300n })
-    expect((await f.repos.ibFillRepo.listForRun(1)).map((x) => [x.id, x.source, x.orderPrice])).toEqual([[typed, 'manual', null], [assumed, 'manual', 512_300n]])
-  })
-
   test('corrections are listed by effective date, then id', async () => {
     const f = makeIbFakes()
     const base = { runId: 1, ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null, note: null }

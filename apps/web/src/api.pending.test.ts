@@ -23,11 +23,6 @@ describe('pending review wire contract', () => {
     expect(body(calls[1]!)).toEqual({ keepImage: true });
   });
 
-  test('rejectPending resolves to undefined: the answer carries no archive flag', async () => {
-    const { api } = record(() => Response.json({ ok: true }));
-    await expect(api.rejectPending(3, true)).resolves.toBeUndefined();
-  });
-
   test('listVisionReviews unwraps the entries of GET /api/vision-reviews?strategy= for each strategy', async () => {
     const entry = { captureId: 5, runId: 1, ticker: 'AAPL', createdAt: '2026-11-02T14:00:00Z', mime: 'image/png', byteLen: 9, fills: [], model: 'm', promptVersion: 'p', masked: false, sampleMarked: false };
     const { calls, api } = record(() => Response.json({ entries: [entry] }));

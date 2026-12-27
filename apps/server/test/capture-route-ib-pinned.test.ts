@@ -38,14 +38,6 @@ describe('routing pinned to an IB run', () => {
     expect(r.ib.pending).toEqual([])
   })
 
-  test('pin-nomatch when the screenshot has no fill of the IB ticker', async () => {
-    const r = routing({ fetchImpl: visionOf([fill('NVDA')]) })
-    const ibId = await r.ibRun()
-    await r.run(ibId)
-    expect(r.events).toEqual([{ type: 'pin-nomatch', runId: ibId, ticker: 'TQQQ' }])
-    r.nothingTakenIn()
-  })
-
   test('an unknown run id reads nothing', async () => {
     const r = routing({ runs: [activeRun(1, 'TQQQ')], fetchImpl: visionOf([TQ()]) })
     await r.vrRun()

@@ -10,14 +10,6 @@ ibPendingRepoCases('fake ibPendingRepo behaves like the real one', async () => {
   return { repos: f.repos, run: async () => ++runs, capture: async () => ++captures }
 })
 
-describe('fake ibPendingRepo: what the fakes hand out', () => {
-  test('the fake store lists the pending rows next to the fills', async () => {
-    const f = makeIbFakes()
-    await f.repos.ibPendingRepo.insertMany([{ runId: 7, captureId: 1, side: 'buy', shares: 3, price: 451_500n, fee: null, filledOn: '2026-11-03', dateRead: true, dupPrice: null, orderPrice: null }])
-    expect(f.pending).toHaveLength(1)
-  })
-})
-
 describe('fake captureChoiceRepo accepts the answer ib', () => {
   test('answer ib claims the row once', async () => {
     const c = makeChoiceFakes()

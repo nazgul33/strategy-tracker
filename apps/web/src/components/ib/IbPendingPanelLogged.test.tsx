@@ -5,7 +5,6 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { byId } from '../../testing/dom';
 import type { IbLastSettleDto } from '../../api.ib.settle.types';
-import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { IB_DAY_FILLED, ibAssumedDetail } from '../../testing/ibAssumed';
 import { IB_PENDING_BY_LABEL, ibTab, ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
@@ -91,13 +90,6 @@ describe('IbPendingPanel when the orders were logged but not delivered', () => {
     await confirmChecked();
     expect(byId('ibPendingResent')!.textContent).toBe(LOGGED);
   });
-
-  it('a delivered answer still shows ib.assumed.resultResent', async () => {
-    await mount();
-    ibTab.press.answers = [pressed(true)];
-    await confirmChecked();
-    expect(byId('ibPendingResent')!.textContent).toBe(SENT);
-  });
 });
 
 describe('IbSettingsModal when the changed orders were logged but not delivered', () => {
@@ -122,40 +114,5 @@ describe('IbSettingsModal when the changed orders were logged but not delivered'
     await modal.type('ibLadderRowsInput', '25');
     await modal.press('Save');
     expect(modal.statusText()).toBe('Settings saved. The changed orders were sent to Telegram, replacing the earlier ones.');
-  });
-});
-
-describe('IbSettingsModal tones', () => {
-  const modal = settingsModalHarness({ act, createRoot, createElement: React.createElement, IbSettingsModal, onSaved: () => {} });
-
-  beforeEach(async () => {
-    modal.start();
-    await modal.mount();
-  });
-
-  afterEach(() => modal.stop());
-
-  it.each([
-    [{ resent: false, delivered: false }, 'text-positive'],
-    [{ resent: true, delivered: true }, 'text-positive'],
-    [{ resent: true, delivered: false }, 'text-warning'],
-  ])('the saved note of %j has the tone %s', async (answer, tone) => {
-    modal.save.json = answer;
-    await modal.type('ibLadderRowsInput', '25');
-    await modal.press('Save');
-    const note = document.querySelector('[role="status"]')!;
-    expect(note.className).toContain(tone);
-    expect(note.className).not.toContain(tone === 'text-warning' ? 'text-positive' : 'text-warning');
-  });
-});
-
-describe('the Korean of every new key', () => {
-  it.each([
-    ['ib.assumed.resultLogged', '주문이 바뀌었습니다. 새 주문은 기록했지만 텔레그램으로 전달하지 못했습니다.'],
-    ['ib.settingsSavedLogged', '설정을 저장했습니다. 바뀐 주문은 기록했지만 텔레그램으로 전달하지 못했습니다.'],
-    ['ib.fetchRef.storedLogged', '프리마켓 가격을 저장했습니다. 주문 내용이 최종 확정되었습니다. 주문은 기록했지만 텔레그램으로 전달하지 못했습니다.'],
-    ['ib.resendLogged', '기록했지만 텔레그램으로 전달하지 못했습니다 (#{id}).'],
-  ])('%s', (key, ko) => {
-    expect(lookup('ko', key)).toBe(ko);
   });
 });

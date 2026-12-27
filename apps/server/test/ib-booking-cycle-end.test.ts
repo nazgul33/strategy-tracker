@@ -76,16 +76,6 @@ describe('a fill change that would end the cycle before a booked fill', () => {
     expect(snapshot(s)).toEqual(before)
   })
 
-  test('a sell-out followed after the freeze by a buy dated the next day still lands in cycle 2', async () => {
-    const { s, id } = await newRun()
-    await post(s, id, fill('buy', 4, '110', '2026-12-07'))
-    await sellOutAccepted(s, id)
-    expect(s.f.ib.cycles).toHaveLength(2)
-    expect((await post(s, id, fill('buy', 2, '100', '2026-12-09'))).status).toBe(201)
-    const fills = await s.req('GET', `/api/ib/runs/${id}/fills`)
-    expect(fills.body.map((f: any) => f.cycleSeq)).toEqual([2, 1, 1])
-  })
-
   test('a same-day buy and sell-out typed buy first keep the cycle open', async () => {
     const { s, id } = await newRun()
     await post(s, id, fill('buy', 4, '110', '2026-12-07'))

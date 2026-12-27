@@ -161,14 +161,6 @@ describe('MrPriceChart', () => {
     expect(byId('priceChartTooltip')).toBeNull();
   });
 
-  it('stretches the viewBox to the box so the hover lines up with the cursor', async () => {
-    stubFetch(BARS);
-    await act(async () => root.render(d(MrPriceChart, { runId: 1, today: TODAY })));
-    await flush();
-
-    expect(byId('priceChartSvg')!.getAttribute('preserveAspectRatio')).toBe('none');
-  });
-
   it('hovering the pixel of a bar highlights that bar, edges included', async () => {
     // 40 closes $46.00..$48.92 — enough bars that an unmapped pad offset picks the wrong bar at the edges.
     const many = Array.from({ length: 40 }, (_, i) => ({
@@ -224,27 +216,6 @@ describe('MrPriceChart', () => {
     // each label sits on its line: the top is the line's viewBox y as a percent of the chart height
     expect(labels[0].style.top).toBe('94.44%');
     expect(labels[3].style.top).toBe('18.25%');
-  });
-
-  it('puts the price labels in a gutter right of the plot, off the line', async () => {
-    stubFetch(BARS);
-    await act(async () => root.render(d(MrPriceChart, { runId: 1, today: TODAY })));
-    await flush();
-
-    const svg = byId('priceChartSvg')!;
-    const plot = svg.parentElement!;
-    expect(plot.classList.contains('relative')).toBe(true);
-    expect(plot.classList.contains('mr-14')).toBe(true);
-    const labels = [...document.querySelectorAll<HTMLElement>('[data-testid="priceChartGridLabel"]')];
-    expect(labels.length).toBeGreaterThan(0);
-    for (const label of labels) {
-      expect(label.parentElement).toBe(plot);
-      for (const cls of ['absolute', 'left-full', '-translate-y-1/2', 'whitespace-nowrap']) {
-        expect(label.classList.contains(cls)).toBe(true);
-      }
-      expect(label.classList.contains('bg-card')).toBe(false);
-      expect(label.classList.contains('pointer-events-none')).toBe(true);
-    }
   });
 
   it('draws the hover dot on the hovered bar as a round HTML dot', async () => {

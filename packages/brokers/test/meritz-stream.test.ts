@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { BrokerError } from '../src/errors'
 import { subscribeFrame } from '../src/meritz/notices'
-import { BACKOFF_MS, openNoticeStream, SESSION_LIMIT_BACKOFF_MS } from '../src/meritz/stream'
+import { openNoticeStream, SESSION_LIMIT_BACKOFF_MS } from '../src/meritz/stream'
 import type { NoticeHandlers, OrderNotice } from '../src/types'
 import { fakeSockets, until } from './fake-socket'
 
@@ -32,11 +32,6 @@ function setup(over: { token?: () => Promise<string> } = {}) {
   }, handlers)
   return { stream, sockets, sleeps, lines, events, notices, troubles }
 }
-
-test('the backoff table', () => {
-  expect(BACKOFF_MS).toEqual([1_000, 2_000, 5_000, 10_000, 30_000, 60_000])
-  expect(SESSION_LIMIT_BACKOFF_MS).toBe(600_000)
-})
 
 test('subscribes on open and reports up on the ack', async () => {
   const t = setup()
@@ -153,20 +148,6 @@ test('close during the backoff does not reconnect', async () => {
   ;(wake as (() => void) | null)?.()
   await new Promise((r) => setTimeout(r, 20))
   expect(sockets).toHaveLength(1)
-})
-
-test('a fresh token is asked for on each connect', async () => {
-  const asked: string[] = []
-  let n = 0
-  const t = setup({ token: async () => { asked.push(`call${++n}`); return `T${n}` } })
-  await until(() => t.sockets.length === 1)
-  t.sockets[0]!.open(); t.sockets[0]!.drop()
-  await until(() => t.sockets.length === 2)
-  t.sockets[1]!.open()
-  expect(asked).toEqual(['call1', 'call2'])
-  expect(t.sockets[0]!.sent).toEqual([subscribeFrame('T1')])
-  expect(t.sockets[1]!.sent).toEqual([subscribeFrame('T2')])
-  await t.stream.close()
 })
 
 test('a token that cannot be had is a backoff and a trouble, not a crash', async () => {

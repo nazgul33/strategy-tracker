@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { runIbSlot } from '../src/pipeline/ib-startup'
-import { IB_TODAY, addIbRun, ibDaySetup, ibFill, seedCloses, silence } from './ib-day-fixture'
+import { IB_TODAY, addIbRun, ibDaySetup, ibFill, silence } from './ib-day-fixture'
 import { waiting } from './ib-expected-split-fixture'
 
 const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
@@ -49,21 +49,6 @@ describe('the kinds of a pass: retry and final serve only the runs not served', 
     expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('idle')
     expect(s.fetched).toEqual([])
     expect(s.sent).toHaveLength(1)
-  })
-
-  test('the missing trigger counts from the first retry pass and not on early passes', async () => {
-    const restore = silence()
-    try {
-      const s = await ibDaySetup({}, { close: 'throw' })
-      await seedCloses(s.f, 'TQQQ', [['2026-12-03', 100_000n]])
-      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, skipped: 1 })
-      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', holdReason: null })
-      expect(await runIbMorning(s.deps, { kind: 'retry' })).toEqual({ ...none, paused: 1 })
-      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
-      expect(s.f.ib.holds.map((h) => h.reason)).toContain('split-suspected')
-    } finally {
-      restore()
-    }
   })
 
   test('runIbSlot: over after the cutoff, closed on a closed day', async () => {

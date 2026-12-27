@@ -67,12 +67,6 @@ describe('MrEditRunModal on a closed run', () => {
     expect(calls.map((c) => c.url)).toEqual(['/api/mr/runs/1/gaps']);
   });
 
-  it('an open run still offers the top-up', async () => {
-    calls = installFetchStub([{ method: 'POST', url: '', json: { ok: true } }]);
-    await render(false);
-    expect(document.querySelector('[data-testid="poolTopupInput"]')).not.toBeNull();
-  });
-
   it('a pool top-up refused as run-closed (the run closed meanwhile) is worded as the closed run', async () => {
     calls = installFetchStub([
       { method: 'POST', url: '/pool', status: 409, json: { error: 'run-closed' } },

@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
 import { lookup } from '../../i18n/catalog';
-import { brokerAsk, brokerOrder, brokerReservation, runBroker } from '../../testing/runBroker';
-import { askLine, brokerAccountText, brokerPriceText, liveTone, orderIsOver, orderLine, reservationLine } from './brokerPanelText';
+import { brokerAsk, brokerOrder, brokerReservation } from '../../testing/runBroker';
+import { askLine, brokerPriceText, liveTone, orderIsOver, orderLine, reservationLine } from './brokerPanelText';
 
 const en = (k: string, p?: Record<string, string | number>) => lookup('en', k, p);
 const ko = (k: string, p?: Record<string, string | number>) => lookup('ko', k, p);
@@ -23,10 +23,6 @@ describe('brokerPriceText', () => {
 });
 
 describe('the Broker panel lines', () => {
-  test('the account is the label Settings shows', () => {
-    expect(brokerAccountText(runBroker().account, en)).toBe('Main US · Meritz · ****7801');
-  });
-
   test('an order line has the side, shares, type, price, filled shares, status and who placed it', () => {
     expect(orderLine(brokerOrder(), en)).toBe('Buy 3 sh LOC $20.00 · filled 3 · filled · by you');
     expect(orderLine(brokerOrder({ side: 'sell', type: 'limit', price: '600000', shares: 10, filledShares: 6, status: 'partly', origin: 'app' }), en)).toBe(

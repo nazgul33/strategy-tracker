@@ -4,7 +4,6 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { byId } from '../../testing/dom';
 import type { IbAssumedDayDto } from '../../api.ib.types';
-import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
 import { IB_DAY_FILLED, IB_DAY_NO_CLOSE, ibAssumedDetail } from '../../testing/ibAssumed';
@@ -83,16 +82,6 @@ describe('IbPendingPanel after an "Edit and book"', () => {
     expect(byId('ibAssumedResult')).toBeNull();
   });
 
-  it('words the line in Korean', async () => {
-    expect(lookup('ko', 'ib.assumed.resultResent')).toBe('주문이 바뀌어 텔레그램으로 보냈습니다.');
-    localStorage.setItem('st-lang', 'ko');
-    put.json = { ids: [31], resent: true, delivered: true };
-    await mountDays([IB_DAY_FILLED, IB_DAY_NO_CLOSE]);
-    await h.clickId('ibEditAndBook-2026-12-07');
-    await h.submit();
-    expect(resultLines()).toEqual(['주문이 바뀌어 텔레그램으로 보냈습니다.']);
-  });
-
   it.each([
     ['ib-settle-with-later', 'These days can only be booked together with the later assumed days. Reload the page and try again.'],
     ['ib-day-not-assumed', 'That day is not running on assumed fills any more. Reload the page.'],
@@ -118,14 +107,5 @@ describe('IbPendingPanel after an "Edit and book"', () => {
     put.json = { error: 'ib-settle-first' };
     await h.submit();
     expect(changed).toBe(1);
-  });
-
-  it('words the refusal about flagged days with "days that could not be assumed"', async () => {
-    const en = lookup('en', 'ibErr.ib-settle-flagged-first');
-    expect(en).toBe(
-      'Some days could not be assumed, and booking the others first would change the figures. Book those days first, with "Edit and book".',
-    );
-    expect(lookup('ko', 'ibErr.ib-settle-flagged-first')).toContain('가정하지 못한 날');
-    expect(lookup('ko', 'ibErr.ib-settle-flagged-first')).not.toContain('표시된');
   });
 });

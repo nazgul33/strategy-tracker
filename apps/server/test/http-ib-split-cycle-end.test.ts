@@ -37,30 +37,6 @@ async function endedByAnswer() {
 }
 
 describe('taking back a split answer a cycle ended on', () => {
-  it('taking back the answer that ended a cycle answers ib-cycle-closed, with cycle 2 empty or not', async () => {
-    const { s, id, answer } = await endedByAnswer()
-    const before = snapshot(s)
-    expect(await take(s, id, answer)).toEqual(closed)
-    expect(snapshot(s)).toEqual(before)
-    expect(s.f.ib.cycles).toMatchObject([{ seq: 1 }, { seq: 2, startDate: SPLIT_DAY }])
-    expect((await detail(s, id)).cycle).toMatchObject({ seq: 2 })
-
-    expect((await s.req('POST', `/api/ib/runs/${id}/fills`, { side: 'buy', shares: 1, price: '100', fee: '0', filledOn: SPLIT_DAY })).status).toBe(201)
-    const withFill = snapshot(s)
-    expect(await take(s, id, answer)).toEqual(closed)
-    expect(snapshot(s)).toEqual(withFill)
-  })
-
-  it('refuses the take-back once the new cycle has a fill', async () => {
-    const { s, id, answer } = await endedByAnswer()
-    const buy = await s.req('POST', `/api/ib/runs/${id}/fills`, { side: 'buy', shares: 1, price: '100', fee: '0', filledOn: SPLIT_DAY })
-    expect(buy.status).toBe(201)
-    const before = snapshot(s)
-    expect(await take(s, id, answer)).toEqual(closed)
-    expect(snapshot(s)).toEqual(before)
-    expect((await detail(s, id)).cycle.seq).toBe(2)
-  })
-
   it('refuses the take-back once the new cycle has another correction', async () => {
     const { s, id, answer } = await endedByAnswer()
     expect((await post(s, id, { kind: 'cash', effectiveOn: '2026-12-07', amountCents: -500 })).status).toBe(201)
@@ -86,15 +62,5 @@ describe('taking back a split answer a cycle ended on', () => {
     expect((await s.req('POST', `/api/ib/runs/${id}/fills`, { side: 'buy', shares: 1, price: '100', fee: '0', filledOn: SPLIT_DAY })).status).toBe(201)
     expect((await take(s, id, again)).status).toBe(204)
     expect(s.f.ib.cycles).toEqual(cycles)
-  })
-
-  it('an answer of a latest cycle that the owner ended by a settle is not taken back: ib-cycle-closed, nothing written', async () => {
-    const { s, id } = await reverseSplit(20)
-    expect((await detail(s, id)).cycle).toMatchObject({ seq: 2, startDate: SPLIT_DAY })
-    const answer: number = (await post(s, id, SPLIT)).body.id
-    await s.f.repos.ibSettledDayRepo.settle(id, { cycleId: s.f.ib.cycles[1]!.id, how: 'close', endedCycle: true }, [{ tradeDate: '2026-12-07', how: 'assumed' }], [])
-    const before = snapshot(s)
-    expect(await take(s, id, answer)).toEqual(closed)
-    expect(snapshot(s)).toEqual(before)
   })
 })

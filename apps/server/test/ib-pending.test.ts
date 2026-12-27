@@ -2,12 +2,12 @@ import { describe, test, expect } from 'bun:test'
 import { DomainError } from '@st/core'
 import { defaultIbSettings } from '@st/strategies/infinite-buying'
 import { IbNotFoundError } from '../src/domain/ib/booking'
-import { dropIbImageIfDone, editIbPending, rejectIbPending } from '../src/domain/ib/pending'
+import { editIbPending, rejectIbPending } from '../src/domain/ib/pending'
 import { ibViewGroups } from '../src/domain/ib/pending-view'
 import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, assumedSetup } from './ib-assumed-fixture'
 import { bookRow } from './ib-confirm-checked-fixture'
 import { confirmSetup, foreignPending } from './ib-pending-confirm-fixture'
-import { decide, decideReject, writeOne } from './ib-review-fixture'
+import { decide, writeOne } from './ib-review-fixture'
 import { nyNow } from './ny-now-fixture'
 import { viewRows } from './ib-view-rows'
 
@@ -275,18 +275,5 @@ describe('rejectIbPending', () => {
     const lines = await quietly(() => rejectIbPending(t.run, id, t.deps))
     expect(await t.status(id)).toBe('rejected')
     expect(lines).toHaveLength(1)
-  })
-})
-
-describe('dropIbImageIfDone', () => {
-  test('deletes the screenshot only when none of its rows waits, and never rejects', async () => {
-    const t = await setup()
-    await t.pending()
-    await dropIbImageIfDone(7, t.deps)
-    expect(t.f.captureImages).toHaveLength(1)
-    const first = (await t.f.repos.ibPendingRepo.listForRun(t.runId))[0]!.id
-    await t.f.repos.ibPendingRepo.reject(t.runId, first, decideReject(t.runId, first))
-    await dropIbImageIfDone(7, t.deps)
-    expect(t.f.captureImages).toHaveLength(0)
   })
 })

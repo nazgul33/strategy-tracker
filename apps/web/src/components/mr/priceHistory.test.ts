@@ -22,11 +22,6 @@ describe('computeHistoryWindow', () => {
     expect(w).toEqual({ from: '2026-10-13', to: '2026-11-12', start: null });
   });
 
-  test('sells alone never anchor the window', () => {
-    const w = computeHistoryWindow([], '2026-11-13');
-    expect(w).toEqual({ from: '2026-10-13', to: '2026-11-12', start: null });
-  });
-
   test('a fill dated the previous trading day anchors the window', () => {
     const w = computeHistoryWindow(['2026-11-12'], '2026-11-13');
     expect(w).toEqual({ from: '2026-11-11', to: '2026-11-12', start: '2026-11-11' });

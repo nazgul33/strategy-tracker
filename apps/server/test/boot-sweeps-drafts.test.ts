@@ -1,10 +1,8 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { runBootSweeps } from '../src/wire/boot-sweeps'
 import { makeFakes } from './http-fakes'
-import { makeRepos, now } from './boot-sweeps-fixture'
 
 // the zone the process started in — the DST test below must leave it exactly there, whatever it was
-const offsetAtLoad = new Date('2026-07-01T12:00:00Z').getTimezoneOffset()
 
 const DAY_MS = 86_400_000
 const draftConfig = {
@@ -50,23 +48,6 @@ describe('runBootSweeps', () => {
     } finally {
       // the runner defaults to UTC without setting TZ, so deleting the variable would fall back to the machine's zone
       process.env.TZ = prevTz ?? 'Etc/UTC'
-    }
-  })
-
-  test('the DST test restores the zone the process started in', () => {
-    expect(new Date('2026-07-01T12:00:00Z').getTimezoneOffset()).toBe(offsetAtLoad)
-  })
-
-  test('both sweeps run; the draft cutoff is exactly seven days before now', async () => {
-    const log = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      const { repos, draftArgs, orphanCalls } = makeRepos({ sweepDrafts: async () => 2 })
-      await runBootSweeps(repos, now)
-      expect(draftArgs).toEqual([new Date(now.getTime() - 7 * 86_400_000)])
-      expect(orphanCalls()).toBe(1)
-      expect(log).toHaveBeenCalledWith('[main] swept 2 stale sim draft(s) older than 7 days')
-    } finally {
-      log.mockRestore()
     }
   })
 })

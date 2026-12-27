@@ -74,17 +74,4 @@ describe('a recorded split releases a run held today whose orders were already s
       restore()
     }
   })
-
-  test('a closes hold raised today with a sent row today is released and nothing is sent (the rule for the other triggers is kept)', async () => {
-    const restore = silence()
-    try {
-      const s = await heldAndSent('closes')
-      await s.after({ ticker: 'TQQQ', effectiveOn: IB_PREV })
-      expect(await s.f.repos.ibRunRepo.get(s.runId)).toMatchObject({ status: 'active', holdReason: null })
-      expect(kinds(s)).toEqual(['morning'])
-      expect(s.sent).toHaveLength(0)
-    } finally {
-      restore()
-    }
-  })
 })

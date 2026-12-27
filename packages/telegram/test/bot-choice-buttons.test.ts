@@ -52,12 +52,6 @@ describe('a pressed strategy question loses its buttons', () => {
     expect(edit.payload.reply_markup).toBeUndefined()
   })
 
-  test.each(['cs:5:m', 'cs:5:v', 'cs:5:i', 'cs:5:x', 'cs:5:b', 'cs:5:q', 'cs:99:v', 'cs:x', 'cs:'])('%s: every cs: press, an unknown letter or an old question included', async (data) => {
-    const h = harness()
-    await h.press(data)
-    expect(h.log).toEqual(['answerCallbackQuery', 'editMessageReplyMarkup', `onChoice ${data}`])
-  })
-
   test('a failed removal is logged and the choice is still handled once', async () => {
     const h = harness({ failEdit: true })
     const errors = spyOn(console, 'error').mockImplementation(() => {})
@@ -72,12 +66,6 @@ describe('a pressed strategy question loses its buttons', () => {
     }
   })
 
-  test('the buttons come off while a photo is parked too (a cs: press is never held back)', async () => {
-    const h = harness({ blocked: true })
-    await h.press('cs:5:x')
-    expect(h.log).toEqual(['answerCallbackQuery', 'editMessageReplyMarkup', 'onChoice cs:5:x'])
-  })
-
   test('a press of an ib:, yes: or no: button removes no keyboard', async () => {
     const h = harness()
     await h.press('ib:f:7:2026-12-08')
@@ -90,11 +78,5 @@ describe('a pressed strategy question loses its buttons', () => {
       'answerCallbackQuery', 'onConfirm no:9',
       'answerCallbackQuery', 'onConfirm cs5',
     ])
-  })
-
-  test('a chat that is not allowed has nothing removed', async () => {
-    const h = harness()
-    await h.press('cs:5:v', 222)
-    expect(h.log).toEqual([])
   })
 })

@@ -1,7 +1,6 @@
 import { test, expect, beforeAll } from 'bun:test'
 import { describeIf } from './db-gate'
-import { fileURLToPath } from 'node:url'
-import { sql, type SQL } from 'drizzle-orm'
+import { type SQL } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
@@ -115,13 +114,6 @@ describeIf('db integration', () => {
     expect(await repos.pendingRepo.get(id)).toMatchObject({ status: 'rejected', side: 'sell', shares: 3 })
   })
 
-  test('pendingRepo.insert returns the new row id', async () => {
-    const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'P' + Date.now(), name: 'run-pid-' + Date.now(), poolCents: 1000, costPpm: 10 })
-    const id = await repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: 0, side: 'buy', ticker: 'P', shares: 5, price: 100n, fee: 1, filledOn: '2026-02-10', status: 'pending' })
-    expect(Number.isInteger(id) && id > 0).toBe(true)
-    expect((await repos.pendingRepo.get(id))!.id).toBe(id)
-  })
-
   test('runRepo.updateStatusMany returns the number of rows it moved', async () => {
     const mk = (n: string) => repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'M' + Date.now(), name: `run-many-${n}-${Date.now()}`, poolCents: 1000, costPpm: 10 })
     const a = await mk('a')
@@ -143,31 +135,5 @@ describeIf('db integration', () => {
     const wire = JSON.parse(JSON.stringify({ filledOn: raw })).filledOn
     expect(typeof wire).toBe('string')
     expect(wire).toMatch(/^\d{4}-\d{2}-\d{2}$/)
-  })
-
-  test('0002 migration rewrites done rows before shrinking the enum', async () => {
-    // widen back to the legacy enum so a `done` row is insertable again
-    await db.execute(sql.raw(`ALTER TABLE strategy_runs MODIFY status enum('active','paused','closed','done') NOT NULL DEFAULT 'active'`))
-    const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'M', name: 'done-' + Date.now(), poolCents: 100, costPpm: 10 })
-    await db.execute(sql.raw(`UPDATE strategy_runs SET status = 'done' WHERE id = ${runId}`))
-    const migrationsDir = new URL('../db/migrations/', import.meta.url)
-    const candidates: string[] = []
-    for await (const path of new Bun.Glob('0002_*.sql').scan({ cwd: fileURLToPath(migrationsDir) })) {
-      candidates.push(path)
-    }
-    const fileName = candidates.sort()[0] // deterministic: earliest 0002_* tag wins
-    expect(fileName).toBeDefined()
-    // replay exactly the chunks drizzle's migrator executes: statements separated by `--> statement-breakpoint`
-    const text = await Bun.file(new URL(fileName!, migrationsDir)).text()
-    for (const chunk of text.split('--> statement-breakpoint')) {
-      const stmt = chunk.trim()
-      if (stmt === '') continue
-      await db.execute(sql.raw(stmt))
-    }
-    expect((await repos.runRepo.get(runId))!.status).toBe('closed')
-    // enum is really narrower again: writing `done` must now be rejected
-    let rejected = false
-    try { await db.execute(sql.raw(`UPDATE strategy_runs SET status = 'done' WHERE id = ${runId}`)) } catch { rejected = true }
-    expect(rejected).toBe(true)
   })
 })

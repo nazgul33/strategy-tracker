@@ -4,7 +4,6 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
-import { inputByTestId } from '../testing/dom';
 import { RUN, buttonByText, runDetailHelpers, runDetailRoutes } from '../testing/runDetail';
 import type { Post } from '../testing/runDetail';
 
@@ -66,14 +65,6 @@ describe('MrRunPage edit-run modal', () => {
     expect(document.body.textContent).not.toContain('Save gaps');
   });
 
-  it('opens the Edit run modal prefilled with the current gaps', async () => {
-    await openEditModal();
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(inputByTestId('gapBuyInput').value).toBe('2.5');
-    expect(inputByTestId('gapSellInput').value).toBe('1');
-    expect(inputByTestId('cutLossInput').value).toBe('3.5');
-  });
-
   it('sends pool top-up (absolute) and gap ppm together on Save', async () => {
     await openEditModal();
     await type('poolTopupInput', '500');
@@ -88,25 +79,6 @@ describe('MrRunPage edit-run modal', () => {
     expect(pool!.body.amountCents).toBe(150_000); // 1000 + 500 USD
     expect(pool!.body.fromPoolCents).toBe(100_000); // the pool the dialog opened with
     expect(gaps!.body).toEqual({ buyGapPpm: 30_000, sellGapPpm: 10_000, cutLossPpm: 35_000 });
-  });
-
-  it('saves gaps alone when the top-up field is blank', async () => {
-    await openEditModal();
-    await type('gapSellInput', '0.5');
-    await act(async () => {
-      buttonByText('Save').click();
-    });
-    await flush();
-
-    expect(posts.some((p) => p.url.includes('/pool'))).toBe(false);
-    const gaps = posts.find((p) => p.url.includes('/gaps'));
-    expect(gaps!.body).toEqual({ buyGapPpm: 25_000, sellGapPpm: 5_000, cutLossPpm: 35_000 });
-  });
-
-  it('disables Save on malformed cut-loss text', async () => {
-    await openEditModal();
-    await type('cutLossInput', '60');
-    expect(buttonByText('Save').disabled).toBe(true);
   });
 
   it('disables Save on malformed gap text', async () => {

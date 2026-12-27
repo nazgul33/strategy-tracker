@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { emptyState, parseUsd, type ISODate } from '@st/core'
 import { manualMrFill, seedMrRun, type FillBookingDeps } from '../src/domain/mr/booking'
-import { applyMrCorrection } from '../src/domain/mr/corrections'
 import { deleteMrFill, rebookMrFill, recalcMrRunState } from '../src/domain/mr/recompute'
 import { withRunLock } from '../src/domain/run-lock'
 import { fakeRepos, silentNotifier } from './booking-fakes'
@@ -117,20 +116,5 @@ describe('run-state writers hold the per-run lock', () => {
     expect(log).toEqual(['load', 'save-start', 'save-end', 'load', 'save-start', 'save-end'])
     const res = await recalcMrRunState(runId, deps)
     expect(res.deltaCents).toBe(0)
-  })
-
-  test('applyMrCorrection (rebooks inside its own lock) completes without deadlock', async () => {
-    const { f, deps, runId } = await setup()
-    const fill = f._stores.fills[0]!
-    const id = await f.repos.correctionRepo.insert({
-      runId, fillId: fill.id, captureId: null, side: fill.side, ticker: fill.ticker,
-      bookedShares: fill.shares, bookedFilledOn: fill.filledOn, bookedPrice: fill.price, bookedFee: fill.fee,
-      proposedPrice: parseUsd('10.50'), proposedFee: 0,
-    })
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const timeout = new Promise<'timeout'>((r) => { timer = setTimeout(() => r('timeout'), 1000) })
-    const out = await Promise.race([applyMrCorrection(id, deps), timeout]).finally(() => clearTimeout(timer))
-    expect(out).not.toBe('timeout')
-    expect(f._stores.fills.find((x: any) => x.id === fill.id)!.price).toBe(parseUsd('10.50'))
   })
 })

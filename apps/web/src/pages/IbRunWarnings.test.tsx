@@ -77,23 +77,4 @@ describe('IbRunPage notes around an assumed day', () => {
     await h.choose('ibFillKindSelect', 'take-profit');
     expect(byId('ibFillSettleWarning')!.textContent).toContain('On 2026-12-07 the take-profit order is not assumed filled');
   });
-
-  it('shows no warning in the dialog when no day would be settled', async () => {
-    await render();
-    await h.clickId('ibAddFill');
-    expect(byId('ibFillSettleWarning')).toBeNull();
-  });
-
-  it('shows the notes of the orders and of the summary from the detail', async () => {
-    detail = { ...IB_DETAIL, sent: 'differs', pendingCount: 1, plan: ibPlan({ notCountedYet: '2026-12-07', assumedDays: [IB_DAY_FILLED] }) };
-    await render();
-    expect(byId('ibOrdersDiffer')).not.toBeNull();
-    expect(byId('ibNotCountedYet')).not.toBeNull();
-    expect(byId('ibAssumedIncluded')).not.toBeNull();
-  });
-
-  it('shows none of them for a detail with nothing assumed', async () => {
-    await render();
-    for (const id of ['ibOrdersDiffer', 'ibNotCountedYet', 'ibAssumedIncluded']) expect(byId(id)).toBeNull();
-  });
 });

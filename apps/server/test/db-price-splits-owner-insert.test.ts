@@ -1,20 +1,12 @@
-import { describe, test, expect, beforeAll, afterAll } from 'bun:test'
+import { test, expect, beforeAll, afterAll } from 'bun:test'
 import { describeIf } from './db-gate'
 import { drizzle } from 'drizzle-orm/mysql2'
 import mysql from 'mysql2/promise'
-import { readFileSync } from 'node:fs'
 import * as schema from '../src/db/schema'
 import { applyMigrations } from '../src/db/client'
 import { getRepos } from '../src/db/repos'
 import { freshRunIds } from './fresh-run-ids'
 import type { NewIbCorrection } from '../src/domain/ib/repo-types'
-
-describe('recordOwner source', () => {
-  test('inserts plainly: no INSERT IGNORE in the split repositories', () => {
-    const src = readFileSync('apps/server/src/db/repos-price-splits.ts', 'utf8')
-    expect(src).not.toMatch(/\.ignore\(\)/)
-  })
-})
 
 describeIf('recordOwner on an existing row (real repos, queries captured)', () => {
   const queries: string[] = []

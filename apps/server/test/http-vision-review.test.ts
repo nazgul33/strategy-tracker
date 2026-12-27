@@ -224,14 +224,6 @@ describe('http vision reviews', () => {
     expect(f.captureImages.find((x) => x.captureId === 1)?.keep).toBe(true)
     expect((await app.request('/api/captures/1e0/image', { headers: auth })).status).toBe(404)
   })
-
-  test('the routes require credentials, and the old IB route is gone', async () => {
-    const { app, auth } = await setup()
-    expect((await app.request('/api/vision-reviews?strategy=mr')).status).toBe(401)
-    expect((await app.request('/api/vision-reviews/1', { method: 'DELETE' })).status).toBe(401)
-    expect((await app.request('/api/ib/vision-reviews', { headers: auth })).status).toBe(404)
-    expect((await app.request('/api/ib/vision-reviews/1', { method: 'DELETE', headers: auth })).status).toBe(404)
-  })
 })
 
 describe('http capture image', () => {

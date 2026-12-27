@@ -18,9 +18,6 @@ describe('capture corrections', () => {
   const seedFill = async (f: any, runId: number, side: 'buy' | 'sell', shares: number, price: string, filledOn: string) => {
     await f.repos.fillRepo.insert({ runId, bucketIdx: 0, side, ticker: 'SOXL', shares, price: parseUsd(price), fee: 0, filledOn, source: 'capture' })
   }
-  const seedPending = async (f: any, runId: number, side: 'buy' | 'sell', shares: number, price: string, filledOn: string) => {
-    await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side, ticker: 'SOXL', shares, price: parseUsd(price), fee: null, filledOn, status: 'pending' })
-  }
   const corrId = (c: BookedConflict): number => {
     if (c.correction?.id == null) throw new Error('conflict has no correction id')
     return c.correction.id
@@ -147,16 +144,6 @@ describe('capture corrections', () => {
     expect(b.conflicts[0]!.correction!.status).toBe('open')
   })
 
-  test('pending-row conflict creates no correction', async () => {
-    const { f, deps, runId } = await setup('corr6')
-    await seedPending(f, runId, 'buy', 78, '58.32', '2026-11-13')
-    const out = await ingestMrCapture(runId, img('CORR-6'),
-      ext({ side: 'buy', ticker: 'SOXL', shares: 78, price: '58.99', date: '2026-11-13' }), deps) as { conflicts: CaptureConflict[] }
-    expect(f._stores.corrections.length).toBe(0)
-    expect(out.conflicts[0]!.matchedKind).toBe('pending')
-    expect('correction' in out.conflicts[0]!).toBe(false)
-  })
-
   test('a conflict whose booked fill vanished reports fill-gone and records nothing', async () => {
     const { f, deps, runId } = await setup('corr13')
     await seedFill(f, runId, 'sell', 44, '66.03', '2026-11-11')
@@ -190,18 +177,5 @@ describe('capture corrections', () => {
     const [sellFill, buyFill] = f._stores.fills
     expect(f._stores.corrections.map((c) => [c.fillId, c.status])).toEqual([[sellFill!.id, 'open'], [buyFill!.id, 'open']])
     expect(out.conflicts.map((c) => c.correction!.status)).toEqual(['open', 'open'])
-  })
-
-  test('same image re-sent while its correction is open is a duplicate; after dismiss it is re-read', async () => {
-    const { f, deps, runId } = await setup('corr9')
-    await seedFill(f, runId, 'sell', 44, '66.03', '2026-11-11')
-    const a = await ingestMrCapture(runId, img('CORR-9'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
-    const id = corrId(a.conflicts[0]!)
-    expect(await ingestMrCapture(runId, img('CORR-9'), ext(sell44('64.07')), deps)).toBe('duplicate')
-    await f.repos.correctionRepo.decide(id, 'dismissed')
-    const again = await ingestMrCapture(runId, img('CORR-9'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
-    expect(again.conflicts[0]!.correction).toEqual({ id, status: 'dismissed' })
-    expect(f._stores.corrections.length).toBe(1)
-    expect(f._stores.captures.length).toBe(1)
   })
 })

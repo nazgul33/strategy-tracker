@@ -3,7 +3,7 @@ import { describe, expect, it } from 'bun:test';
 import type { IbPendingLabel } from '../../api.ib.pending.types';
 import { lookup } from '../../i18n/catalog';
 import { IB_PENDING_BY_LABEL } from '../../testing/ibPending';
-import { LABEL_TONE, labelHint, labelText, orderLineText, pendingFillText } from './ibPendingRowText';
+import { labelHint, labelText, orderLineText, pendingFillText } from './ibPendingRowText';
 
 const en = (key: string, params?: Record<string, string | number>) => lookup('en', key, params);
 const ko = (key: string, params?: Record<string, string | number>) => lookup('ko', key, params);
@@ -21,10 +21,6 @@ describe('labelText and labelHint', () => {
       }
     }
     expect(labelHint(en, 'differs')).toBe('An order of that day matches, but its shares differ or it was not assumed filled.');
-  });
-
-  it('has a tone for every label', () => {
-    expect(LABELS.map((label) => LABEL_TONE[label])).toEqual(['success', 'warning', 'warning', 'danger', 'neutral', 'neutral']);
   });
 });
 

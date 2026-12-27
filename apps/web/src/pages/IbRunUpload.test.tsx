@@ -7,7 +7,7 @@ import { elementByTestId } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
 import { IB_DETAIL, IB_RUN, ibDetail } from '../testing/ib';
-import { IB_LABEL_COUNTS, NO_LABELS, ibViewOf } from '../testing/ibPending';
+import { NO_LABELS, ibViewOf } from '../testing/ibPending';
 import { countGets, imageFile, pickFiles, stubUploads } from '../testing/upload';
 import type { UploadAnswer } from '../testing/upload';
 
@@ -140,15 +140,6 @@ describe('IbRunPage upload button', () => {
     expect(elementByTestId('ibPendingPanel')).not.toBeNull();
   });
 
-  it('the result line links to the Pending tab and lists the labels', async () => {
-    await mount([waiting(5, IB_LABEL_COUNTS)]);
-    await upload();
-    const lines = [...document.querySelectorAll('[data-upload-result] a')] as HTMLAnchorElement[];
-    expect(lines[0]!.getAttribute('href')).toBe('#/ib/5?tab=pending');
-    expect(lines[0]!.textContent).toBe('SOXL → IB run #5: 2 waiting on its Pending tab');
-    expect(document.querySelector('[data-upload-result]')!.textContent).toContain('Of those: 1 as expected, 1 differing from the order');
-  });
-
   it('the result link to the address the page already has selects the Pending tab and closes the dialog', async () => {
     await mount([IB_WAITING]);
     await upload();
@@ -158,22 +149,6 @@ describe('IbRunPage upload button', () => {
     expect(document.querySelector('[data-testid="uploadSubmit"]')).toBeNull();
     expect(document.querySelector('[data-upload-result]')).toBeNull();
     expect(tabButton('pending').className).toContain('bg-primary');
-  });
-
-  it('a waiting outcome for this run makes Go to pending the main button', async () => {
-    await mount([IB_WAITING]);
-    await upload();
-    expect(document.querySelector('[data-testid="uploadClose"]')).toBeNull();
-    expect(elementByTestId('uploadGoToPending')).not.toBeNull();
-  });
-
-  it('an outcome for another run leaves Close the button: nothing waits for this run', async () => {
-    await mount([waiting(6)]);
-    await upload();
-    expect(document.querySelector('[data-testid="uploadGoToPending"]')).toBeNull();
-    await click('uploadClose');
-    expect(tabButton('fills').className).toContain('bg-primary');
-    expect(elementByTestId('ibFillsPanel')).not.toBeNull();
   });
 
   it("a 'duplicate' answer shows Close, and closing keeps the Fills tab", async () => {

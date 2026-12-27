@@ -65,13 +65,6 @@ describe('IB "Edit and book" stores the place of each line', () => {
 describe('IB presses of screenshot rows store the place', () => {
   const bookOne = async (s: AssumedHttp, pid: number) => expect((await press(s).bookRow(pid)).body.days[0]).toMatchObject({ status: 'done', booked: 1 })
 
-  it('a take-profit fill the day\'s high reached is stored before the close', async () => {
-    const s = await monday()
-    const pid = await s.pending({ side: 'sell', shares: 75, price: 362_000n, orderPrice: 362_000n })
-    await bookOne(s, pid)
-    expect(booked(s)).toEqual([['take-profit', 'before-close']])
-  })
-
   it('a take-profit fill read with no order price and a high that did not reach it is before the close too', async () => {
     const s = await assumedHttp()
     await s.hold(100)

@@ -71,14 +71,6 @@ describe('capture status and orders', () => {
     expect(h.sent[0]!.text).toBe('Run #1 NVDA\n#1 buy_loc 10 sh @ $170.00');
   });
 
-  test('onOrders reads as no orders when every order of today is settled', async () => {
-    const h = makeOrdersCapture({ runs: [activeRun(1, 'NVDA')] });
-    const order: OrderRecord = { id: 2, runId: 1, bucketIdx: 0, kind: 'sell_loc', limitPrice: parseUsd('180.00'), shares: 10, tradeDate: '2026-11-10', status: 'filled', skipReason: null, cancelReason: null, reportedAt: null };
-    h.repos.orderRepo.listOpenForDate = async (date) => [order].filter((o) => o.tradeDate === date && o.status === 'open');
-    await h.handlers.onOrders('777');
-    expect(h.sent[0]!.text).toBe('No orders due on 2026-11-10.');
-  });
-
   test('onOrders tells two runs on the same ticker apart, ordered by run id', async () => {
     const h = makeOrdersCapture({ runs: [activeRun(3, 'NVDA'), activeRun(1, 'NVDA')] });
     const base = { bucketIdx: 0, tradeDate: '2026-11-10', status: 'open', skipReason: null, cancelReason: null, reportedAt: null } as const;

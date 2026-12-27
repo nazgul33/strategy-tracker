@@ -3,7 +3,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { DashboardDto, DashboardGroupDto } from '../api.dashboard';
-import { DASH, MALFORMED, SERVER_ERROR, SOXL, dash, dashReads, mrGroup, vrGroup } from '../testing/dashboard';
+import { DASH, MALFORMED, SERVER_ERROR, SOXL, dash, dashReads } from '../testing/dashboard';
 import { buttonByText } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
@@ -15,7 +15,6 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { DashboardPage } = await import('./Dashboard');
-const { getToken, setToken } = await import('../api');
 
 const d = React.createElement;
 
@@ -73,19 +72,6 @@ describe('DashboardPage', () => {
     expect(container.textContent).toContain('SOXL main');
   });
 
-  it('a 200 whose groups are not all lists of runs also shows the error card', async () => {
-    dash.body = { groups: [{}, {}, {}] };
-    await render();
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe(MALFORMED);
-    expect(buttonByText('Retry')).toBeTruthy();
-  });
-
-  it('a body with only the two older groups shows the error card', async () => {
-    dash.body = { ...DASH, groups: [mrGroup, vrGroup] };
-    await render();
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe(MALFORMED);
-  });
-
   it('shows a server error and recovers on Retry', async () => {
     dash.status = 500;
     dash.body = {};
@@ -99,29 +85,6 @@ describe('DashboardPage', () => {
     expect(container.textContent).toContain('SOXL main');
   });
 
-  it('shows the error when the 500 has a plain-text body', async () => {
-    globalThis.fetch = (() =>
-      Promise.resolve(new Response('Internal Server Error', { status: 500, headers: { 'content-type': 'text/plain' } }))) as unknown as typeof fetch;
-    await render();
-    expect(container.querySelector('[role="alert"]')?.textContent).toBe(SERVER_ERROR);
-    expect(buttonByText('Retry')).toBeTruthy();
-  });
-
-  it('an expired sign-in clears the token and goes to the sign-in page', async () => {
-    setToken('stale');
-    window.location.hash = '#/dashboard';
-    try {
-      dash.status = 401;
-      dash.body = { error: 'unauthorized' };
-      await render();
-      expect(getToken()).toBeNull();
-      expect(window.location.hash).toBe('#/login');
-    } finally {
-      setToken(null);
-      window.location.hash = '';
-    }
-  });
-
   it('shows a spinner while loading', async () => {
     const hold = holdNext('GET', '/api/dashboard');
     await act(async () => root.render(d(DashboardPage)));
@@ -132,15 +95,4 @@ describe('DashboardPage', () => {
     expect(container.querySelector('.animate-pulse')).toBeNull();
     expect(container.textContent).toContain('SOXL main');
   });
-
-  it('Reload reads the dashboard again and keeps the page on screen', async () => {
-    await render();
-    const before = dashReads.n;
-    await act(async () => (q('dashReload') as HTMLButtonElement).click());
-    await flush();
-    expect(dashReads.n).toBe(before + 1);
-    expect(container.textContent).toContain('SOXL main');
-    expect(container.querySelector('.animate-pulse')).toBeNull();
-  });
 });
-

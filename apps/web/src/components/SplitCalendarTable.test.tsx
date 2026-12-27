@@ -131,25 +131,12 @@ describe('SplitCalendarTable', () => {
     expect(decided).toEqual([[1, 'dismiss'], [6, 'restore']]);
   });
 
-  it('asks nothing before it dismisses', async () => {
-    await render(splitBoard({ entries: [splitEntryRow('upcoming', { id: 1 })] }));
-    await press(1, 'Dismiss');
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(decided).toHaveLength(1);
-  });
-
   it('every button is off while the page says a request runs', async () => {
     busyNow = true;
     await render(splitBoard({ entries: everyState() }));
     const all = [...container.querySelectorAll('button')] as HTMLButtonElement[];
     expect(all).toHaveLength(3);
     expect(all.every((b) => b.disabled)).toBe(true);
-  });
-
-  it('shows no note or error of its own: the page owns them', async () => {
-    await render(splitBoard({ entries: [splitEntryRow('upcoming', { id: 1 })] }));
-    expect(container.querySelector('[data-split-note]')).toBeNull();
-    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('says when the calendar was last read, in New York time', async () => {

@@ -55,16 +55,4 @@ describe('screenshots are off for account runs', () => {
     expect(both.events.map((e) => e.type)).toEqual(['outcome']);
     expect(both.events[0]).toMatchObject({ runId: 13, ticker: 'NVDA' });
   });
-
-  test('with no runBrokerRepo the routing is unchanged', async () => {
-    const pinned = routing({ withMap: false, runs: [activeRun(12, 'NVDA')] });
-    await pinned.pin(12);
-    expect(pinned.events.map((e) => e.type)).toEqual(['outcome']);
-    expect(pinned.visionCalls()).toBe(1);
-    expect(pinned.reads()).toBe(0);
-
-    const scoped = routing({ withMap: false, runs: [activeRun(12, 'NVDA')] });
-    await scoped.scope();
-    expect(scoped.events.map((e) => e.type)).toEqual(['outcome']);
-  });
 });

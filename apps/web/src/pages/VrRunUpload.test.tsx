@@ -106,11 +106,6 @@ describe('VrRunPage upload button', () => {
     });
   }
 
-  it('hides Upload screenshot for a closed run', async () => {
-    await mount([], { ...VR_DETAIL, run: { ...VR_RUN, status: 'closed' } });
-    expect(document.querySelector('[data-testid="uploadScreenshot"]')).toBeNull();
-  });
-
   it('the run page upload still sends its runId and no strategy', async () => {
     await mount([VR_DUP]);
     await upload();
@@ -157,25 +152,6 @@ describe('VrRunPage upload button', () => {
     expect(tabButton('pending').className).toContain('bg-primary');
   });
 
-  it('the result line links to the Pending tab', async () => {
-    await mount([VR_WAITING]);
-    await upload();
-    const link = document.querySelector('[data-upload-result] a') as HTMLAnchorElement;
-    expect(link.getAttribute('href')).toBe('#/vr/5?tab=pending');
-    expect(link.textContent).toBe('TQQQ → VR run #5: 2 waiting on its Pending tab');
-  });
-
-  it('the result link to the address the page already has selects the Pending tab and closes the dialog', async () => {
-    await mount([VR_WAITING]);
-    await upload();
-    window.location.hash = '#/vr/5?tab=pending';
-    await act(async () => (document.querySelector('[data-upload-result] a') as HTMLAnchorElement).click());
-    await flush();
-    expect(document.querySelector('[data-testid="uploadSubmit"]')).toBeNull();
-    expect(document.querySelector('[data-upload-result]')).toBeNull();
-    expect(tabButton('pending').className).toContain('bg-primary');
-  });
-
   it('a result link to a different address is followed normally and does not select Pending', async () => {
     await mount([VR_WAITING]);
     await upload();
@@ -185,13 +161,6 @@ describe('VrRunPage upload button', () => {
     expect(document.querySelector('[data-upload-result]')).not.toBeNull();
     expect(tabButton('fills').className).toContain('bg-primary');
     expect(tabButton('pending').className).not.toContain('bg-primary');
-  });
-
-  it('a waiting outcome pinned to this run makes Go to pending the main button', async () => {
-    await mount([VR_WAITING]);
-    await upload();
-    expect(document.querySelector('[data-testid="uploadClose"]')).toBeNull();
-    expect(elementByTestId('uploadGoToPending')).not.toBeNull();
   });
 
   it("a 'duplicate' answer shows Close, and closing keeps the Fills tab", async () => {

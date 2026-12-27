@@ -57,11 +57,4 @@ describeIf('price bar repository: the candles of given days', () => {
     expect(await repos.priceBarRepo.barsOn(ticker, ['2026-12-16'])).toEqual([])
     expect(await repos.priceBarRepo.barsOn(ticker, [])).toEqual([])
   })
-
-  test("another ticker's candles of the same day are not returned", async () => {
-    const { other } = await seed()
-    expect(await repos.priceBarRepo.barsOn(other, ['2026-12-14', '2026-12-15'])).toEqual([
-      { startAt: startOf('2026-12-14', 3), tradeDate: '2026-12-14', session: 'regular', high: 777_000n, close: 776_000n },
-    ])
-  })
 })

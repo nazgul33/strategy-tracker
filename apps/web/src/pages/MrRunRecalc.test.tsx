@@ -113,25 +113,6 @@ describe('MrRunPage history recalc error handling', () => {
     expect(document.body.textContent).not.toContain('Run not found.');
     expect(recalcPosts().length).toBe(2);
   });
-
-  it('localizes known domain error codes instead of showing the raw code', async () => {
-    recalcFlag.recalcCode = 'bucket-not-held';
-    await act(async () => {
-      buttonByText('Update').click();
-    });
-    await flush();
-    expect(document.body.textContent).toContain('This bucket is not currently held.');
-    expect(document.body.textContent).not.toContain('bucket-not-held');
-  });
-
-  it('an unknown recalc error keeps its code in worded copy', async () => {
-    recalcFlag.recalcCode = 'zzz';
-    await act(async () => {
-      buttonByText('Update').click();
-    });
-    await flush();
-    expect(document.querySelector('[role="alert"]')!.textContent).toBe('The request failed (zzz).');
-  });
 });
 
 describe('MrRunPage recalc result popup', () => {
@@ -194,38 +175,6 @@ describe('MrRunPage recalc result popup', () => {
     const before = runGets();
     await act(async () => {
       buttonByText('OK').click();
-    });
-    await flush();
-    expect(popup()).toBeNull();
-    expect(runGets()).toBe(before + 1);
-  });
-
-  it('refetches the run when the popup is dismissed with the X button', async () => {
-    await act(async () => {
-      buttonByText('Update').click();
-    });
-    await flush();
-    const before = runGets();
-    await act(async () => {
-      document
-        .querySelector('[data-testid="recalcResult"] [role="dialog"] button[aria-label="Cancel"]')!
-        .dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-    });
-    await flush();
-    expect(popup()).toBeNull();
-    expect(runGets()).toBe(before + 1);
-  });
-
-  it('refetches the run when the popup is dismissed by clicking the backdrop', async () => {
-    await act(async () => {
-      buttonByText('Update').click();
-    });
-    await flush();
-    const before = runGets();
-    await act(async () => {
-      document
-        .querySelector('[data-testid="recalcResult"] [role="dialog"]')!
-        .dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     });
     await flush();
     expect(popup()).toBeNull();

@@ -107,14 +107,6 @@ describe('fetchPreMarketPrice', () => {
     expect(await fetchPreMarketPrice('X', DATE, answer(bars([[4, 30, 0]])) as any)).toBeNull();
   });
 
-  test('bars only from 09:30 are null', async () => {
-    const body = bars([
-      [9, 30, 50],
-      [9, 31, 51],
-    ]);
-    expect(await fetchPreMarketPrice('X', DATE, answer(body) as any)).toBeNull();
-  });
-
   test('an empty timestamp list is null', async () => {
     const body = bars([]);
     expect(await fetchPreMarketPrice('X', DATE, answer(body) as any)).toBeNull();

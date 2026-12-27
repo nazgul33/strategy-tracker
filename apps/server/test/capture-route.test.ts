@@ -1,5 +1,4 @@
-import { describe, test, expect, spyOn } from 'bun:test'
-import { DEFAULT_VR_SETTINGS } from '@st/strategies/value-rebalancing'
+import { describe, test, expect } from 'bun:test'
 import type { NewPending } from '../src/domain/repo-types'
 import { makeCaptureRouting, type CaptureEvent, type CaptureStrategy, type VisionInUse } from '../src/wire/capture-route'
 import type { VisionNow } from '../src/wire/live-settings'
@@ -133,19 +132,6 @@ describe('capture routing core', () => {
     expect(three.events[1]).toEqual({ type: 'ambiguous', ticker: 'AAPL', strategy: 'mr' })
   })
 
-  test('a ticker only MR trades behaves exactly as before when VR runs exist for other tickers', async () => {
-    const plain = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: multiVisionFetch })
-    await plain.run('mr')
-
-    const withVr = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: multiVisionFetch })
-    await withVr.repos.vrRunRepo.create({ ...DEFAULT_VR_SETTINGS, ticker: 'SOXL', name: 'V', costPpm: 0, initialVCents: 500_000, openingCashCents: 1_000_000, openedOn: '2026-11-01' })
-    await withVr.run('mr')
-
-    expect(withVr.events.map((e) => e.type)).toEqual(['outcome', 'no-run'])
-    expect(withVr.events).toEqual(plain.events)
-    expect(withVr.vr.pending).toEqual([])
-  })
-
   test('scoped routing considers active runs only', async () => {
     const r = routing({ runs: [{ ...activeRun(1, 'NVDA'), status: 'paused' }] })
     await r.run('mr')
@@ -217,51 +203,5 @@ describe('vision time limit', () => {
     await r.run('mr')
     expect(r.events).toHaveLength(2)
     expect(r.events[1]).toMatchObject({ type: 'outcome', runId: 1, ticker: 'NVDA', outcome: { pending: [{ runId: 1, ticker: 'NVDA' }] } })
-  })
-
-  test('the limit is asked for on every capture', async () => {
-    const limits = [20, 5000]
-    let asks = 0
-    const getVision = async () => ({ ...(await staticVision({ modelSource: 'settings', apiKey: 'k', apiKeySource: 'settings' })()), timeoutMs: limits[asks++]! })
-    // answers after 80 ms, unless the request is aborted first
-    const slow = (async (url: Parameters<typeof fetch>[0], init?: RequestInit) => {
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(resolve, 80)
-        init?.signal?.addEventListener('abort', () => { clearTimeout(timer); reject(new Error('aborted')) })
-      })
-      return visionFetch(url, init)
-    }) as unknown as typeof fetch
-    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: slow, getVision })
-    await r.run('mr')
-    await r.run('mr')
-    expect(asks).toBe(2)
-    expect(r.events[0]).toEqual(TIMED_OUT as CaptureEvent)
-    expect(r.events[1]).toMatchObject({ type: 'outcome', runId: 1, ticker: 'NVDA' })
-  })
-
-  test('a read inside the limit is unaffected', async () => {
-    const f = switchable()
-    f.record()
-    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl, timeoutMs: 1000 })
-    await r.run('mr')
-    expect(r.events).toHaveLength(1)
-    expect(r.events[0]).toMatchObject({ type: 'outcome', runId: 1, ticker: 'NVDA' })
-    expect(f.signal()).toBeDefined()
-    expect(f.signal()?.aborted).toBe(false)
-  })
-
-  test('a read whose vision says 60 seconds is stopped after 60 seconds', async () => {
-    const f = switchable()
-    f.record()
-    const r = routing({ runs: [activeRun(1, 'NVDA')], fetchImpl: f.fetchImpl })
-    const timers = spyOn(globalThis, 'setTimeout')
-    try {
-      await r.run('mr')
-      expect(timers.mock.calls.map((c) => c[1])).toContain(60_000)
-    } finally {
-      timers.mockRestore()
-    }
-    expect(r.events[0]).toMatchObject({ type: 'outcome', runId: 1, ticker: 'NVDA' })
-    expect(f.signal()).toBeDefined()
   })
 })

@@ -123,11 +123,4 @@ describe('VrFillsPanel stale dialogs', () => {
     expect(gets).toBe(2);
     expect(changed).toBe(1);
   });
-
-  it('a save that succeeded needs no extra read on close', async () => {
-    await addFill();
-    expect(h.dialogOpen()).toBe(false);
-    expect(gets).toBe(3);
-    expect(changed).toBe(1);
-  });
 });

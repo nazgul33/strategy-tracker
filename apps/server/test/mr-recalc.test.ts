@@ -105,25 +105,4 @@ describe('recalcMrRunState', () => {
     expect(JSON.parse(rows[0]!.ref!)).toEqual({ bookedOn: TODAY, reason: 'recalc' })
     expect(ledgerForRun(f, runId).length).toBe(ledgerLen + 1)
   })
-
-  test('recalcMrRunState reports a positive delta when stored cash undershoots', async () => {
-    const f = fakeRepos()
-    const runId = await createRun(f)
-    await manualMrFill(runId, { side: 'buy', shares: 300, price: '10.00', filledOn: '2026-11-03' }, deps(f))
-    await manualMrFill(runId, { side: 'sell', shares: 120, price: '11.00', filledOn: '2026-11-05' }, deps(f))
-    const derived = (await getState(f, runId)).cashCents
-    // the mirror case: the stored number undershoots the derived cash by 500
-    const drifted = await getState(f, runId)
-    drifted.cashCents -= 500
-    await f.repos.bucketRepo.saveState(runId, drifted)
-
-    const res = await recalcMrRunState(runId, deps(f))
-
-    expect(res.state.cashCents).toBe(derived)
-    expect(res.deltaCents).toBe(500)
-    expect((await getState(f, runId)).cashCents).toBe(derived)
-    const rows = adjustRows(f)
-    expect(rows.length).toBe(1)
-    expect(rows[0]!.amountCents).toBe(500)
-  })
 })

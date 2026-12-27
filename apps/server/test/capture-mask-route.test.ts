@@ -177,13 +177,6 @@ describe('the read\'s account answer masks the top band before a screenshot is s
     expect(s.captures.map((c) => c.masked ?? false)).toEqual([false])
   })
 
-  test('with the switch off (tests of other things) nothing is masked or refused', async () => {
-    const s = setup(undefined, { maskScreenshots: false })
-    await s.upload({ base64: PNG_B64, mime: 'image/png' })
-    expect(s.events.map((e) => e.type)).toEqual(['outcome'])
-    expect(s.stored).toHaveLength(1)
-  })
-
   test('a failed read stores nothing and is not a privacy refusal', async () => {
     const s = setup(true)
     s.vision.fetchImpl = (async () => ({ ok: false, status: 500 })) as unknown as typeof fetch

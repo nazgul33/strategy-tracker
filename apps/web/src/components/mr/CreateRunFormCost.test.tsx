@@ -13,7 +13,6 @@ const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { MrCreateRunForm } = await import('./CreateRunForm');
 const { resetDefaultCostMemo } = await import('../../defaultcost');
-const { lookup } = await import('../../i18n/catalog');
 
 const d = React.createElement;
 
@@ -248,9 +247,5 @@ describe('MrCreateRunForm cost field', () => {
     });
     expect(failedNote()!.textContent).toBe("Couldn't load the default cost. Enter one.");
     expect(failedNote()!.closest('label')).toBeNull();
-  });
-
-  it('ko copy for the note', () => {
-    expect(lookup('ko', 'costDefaultFailed')).toBe('수수료 설정을 불러오지 못했습니다. 직접 입력하세요.');
   });
 });

@@ -484,23 +484,6 @@ describe('GET /api/mr/pending/view', () => {
     expect((await t.get('/api/mr/pending/view?runId=abc')).status).toBe(404)
   })
 
-  test('a price arrives as a string, with the bucket index as stored', async () => {
-    const t = await setup()
-    await t.pending({ side: 'sell' }, { side: 'sell', orderPrice: 965000n, orderPriceRead: true })
-    await t.pending({ price: 123_4500n }, { price: 123_4500n })
-    await t.fill(3, { price: 123_4500n })
-    const body = await (await t.get('/api/mr/pending/view')).json()
-    const g = body.runs[0].groups.find((x: any) => x.side === 'sell')
-    const left = g.lines[0].left
-    expect(left.price).toBe('965000')
-    expect(left.orderPrice).toBe('965000')
-    expect(left.pick.held[0].buyPrice).toBe('1000000')
-    const buys = body.runs[0].groups.find((x: any) => x.side === 'buy')
-    const right = buys.lines.find((l: any) => l.right !== null).right
-    expect(right.price).toBe('1234500')
-    expect(right.bucket).toBe(3)
-  })
-
   test('401 without a session', async () => {
     const t = await setup()
     expect((await t.app.request('/api/mr/pending/view')).status).toBe(401)

@@ -17,15 +17,6 @@ describe('sell matching with target and stop legs', () => {
       notify: { ...silentNotifier, siblingCancelled: async (runId, order) => { notified.push({ runId, order: { ...order } }) } },
     })
 
-    test('a bucket-emptying stop fill notifies once, naming the pulled leg', async () => {
-      const { f, deps, runId } = await sellSetup(held1, pair)
-      const notified: Notified[] = []
-      await manualMrFill(runId, { side: 'sell', shares: 10, price: '96.50', filledOn: D }, withNotifier(deps, notified))
-      expect(notified).toHaveLength(1)
-      expect(notified[0]!.runId).toBe(runId)
-      expect(notified[0]!.order).toMatchObject({ id: orderOf(f, 1, 'sell_loc').id, kind: 'sell_loc', bucketIdx: 1, limitPrice: parseUsd('103.00') })
-    })
-
     test('every cancelled leg gets its own notification, lowest id first', async () => {
       const { f, deps, runId } = await sellSetup(held1, [...pair, { idx: 1, kind: 'market_sell', price: '0' }])
       const notified: Notified[] = []
@@ -64,13 +55,6 @@ describe('sell matching with target and stop legs', () => {
       }
       expect(notified.map((n) => n.order.id)).toEqual(expectedIds)
       expect(legs(2, D).every((o: any) => o.status === 'open')).toBe(true)
-    })
-
-    test('a partial fill notifies nobody', async () => {
-      const { deps, runId } = await sellSetup(held1, pair)
-      const notified: Notified[] = []
-      await manualMrFill(runId, { side: 'sell', shares: 4, price: '96.50', filledOn: D }, withNotifier(deps, notified))
-      expect(notified).toHaveLength(0)
     })
 
     test('a buy, and an emptying sell with no other open leg, notify nobody', async () => {

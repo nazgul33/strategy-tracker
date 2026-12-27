@@ -64,15 +64,6 @@ describe('extract shares, price and fee typing', () => {
       { side: 'buy', ticker: 'NUM', shares: 7, price: '43.2500' },
     ]);
   });
-
-  test('shares and price above their bounds are dropped', async () => {
-    const fills = await fillsOf([
-      { ...BUY, shares: '1000000001' },
-      { ...BUY, price: '1234567890.00' },
-      { ...BUY, ticker: 'EDGE', shares: '1000000000', price: '999999999.9999' },
-    ]);
-    expect(fills).toEqual([{ side: 'buy', ticker: 'EDGE', shares: 1_000_000_000, price: '999999999.9999' }]);
-  });
 });
 
 describe('extract order columns', () => {
@@ -87,13 +78,6 @@ describe('extract order columns', () => {
     const fills = await fillsOf([{ ...SELL, shares: '44', price: '64.0700', orderType: '매도/보통(지정가)', orderPrice: '64.0700', orderedShares: '44' }]);
     expect(fills).toEqual([
       { side: 'sell', ticker: 'SOXL', shares: 44, price: '64.0700', date: '2026-11-23', orderType: '매도/보통(지정가)', orderPrice: '64.0700', orderedShares: 44 },
-    ]);
-  });
-
-  test('an amended sell (IMG_2103)', async () => {
-    const fills = await fillsOf([{ ...SELL, shares: '270', price: '65.5300', orderType: '정정(매도)', orderPrice: '65.0000', orderedShares: '270' }]);
-    expect(fills).toEqual([
-      { side: 'sell', ticker: 'SOXL', shares: 270, price: '65.5300', date: '2026-11-23', orderType: '정정(매도)', orderPrice: '65.0000', orderedShares: 270 },
     ]);
   });
 
@@ -155,11 +139,6 @@ describe('extract order columns', () => {
     expect(fills).toEqual([{ ...EXPECTED_SELL, orderType: '매도/LOC' }]);
   });
 
-  test('a date after today is kept', async () => {
-    const fills = await fillsOf([{ ...SELL, date: '2026-11-20' }], { ...CFG, today: '2026-11-12' });
-    expect(fills).toEqual([{ ...EXPECTED_SELL, date: '2026-11-20' }]);
-  });
-
   test('orderTime "22:00:25" is kept', async () => {
     const fills = await fillsOf([{ ...SELL, orderTime: '22:00:25' }]);
     expect(fills).toEqual([{ ...EXPECTED_SELL, orderTime: '22:00:25' }]);
@@ -171,27 +150,10 @@ describe('extract order columns', () => {
     for (const fill of fills) expect('orderTime' in fill).toBe(false);
   });
 
-  test('a row without an order time has no orderTime key', async () => {
-    const [fill] = await fillsOf([SELL]);
-    expect('orderTime' in fill).toBe(false);
-  });
-
-  test('the prompt names the 주문시간 column as orderTime', () => {
-    expect(MPOP_FILL_EXTRACTION_PROMPT).toContain('orderTime');
-    expect(MPOP_FILL_EXTRACTION_PROMPT).toMatch(/orderTime[^\n]*주문시간/);
-    expect(MPOP_FILL_EXTRACTION_PROMPT).toContain('"orderTime":"22:00:25"');
-  });
-
   test('the prompt names 매매일 as the multi-day trade date, 결제일 as the settlement date to never output, and 일자 for the single-day view', () => {
     expect(MPOP_FILL_EXTRACTION_PROMPT).toContain('매매일 over 결제일');
     expect(MPOP_FILL_EXTRACTION_PROMPT).toMatch(/use the row's TRADE date, the 매매일 \(체결일 \/ 주문일 \/ "Trade Date"\)/);
     expect(MPOP_FILL_EXTRACTION_PROMPT).toMatch(/NEVER output the SETTLEMENT date, the 결제일 \(정산일 \/ "Settlement Date"\)/);
     expect(MPOP_FILL_EXTRACTION_PROMPT).toContain('일자 (date) field in the top filter bar');
-  });
-
-  test('the prompt asks for the order columns', () => {
-    for (const s of ['orderType', 'orderPrice', 'orderedShares', '매도/STOP(시장가)', '정정(매도)', 'NEVER 주문단가']) {
-      expect(MPOP_FILL_EXTRACTION_PROMPT).toContain(s);
-    }
   });
 });

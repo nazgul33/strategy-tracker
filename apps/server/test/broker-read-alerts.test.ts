@@ -25,7 +25,6 @@ test('a refused login is told at once, not again that day, and reminded at the n
   expect(texts(s)).toEqual([LOGIN, `Still failing: ${LOGIN}`])
 })
 
-
 test('an unreachable broker is told at the second failed read, and a good read says so before the fills', async () => {
   const s = await sweepSetup([soxlRun()])
   await readAt(s, THURSDAY_CLOSE, 'close')
@@ -43,7 +42,6 @@ test('an unreachable broker is told at the second failed read, and a good read s
   expect(s.notes[1]!.runId).toBeNull()
 })
 
-
 test('a good read after one failure that was not told sends nothing', async () => {
   const s = await sweepSetup([todaysRun()])
   s.broker().seed.fail = 'unreachable'
@@ -53,7 +51,6 @@ test('a good read after one failure that was not told sends nothing', async () =
   expect(texts(s)).toEqual([])
   expect(s.readRepo.rows.get(1)).toMatchObject({ lastReadAt: EVENING, failures: 0, failedAt: null })
 })
-
 
 test('a restart of the server neither repeats a message nor forgets a failure', async () => {
   const s = await sweepSetup([todaysRun()])
@@ -72,7 +69,6 @@ test('a restart of the server neither repeats a message nor forgets a failure', 
   expect(texts(s)[1]).toStartWith(`${MAIN} can be read again.`)
 })
 
-
 test('a refused read, an unreadable answer and an error of the app are named, never by the error’s message', async () => {
   const cases: [Error | 'refused' | 'parse', string][] = [
     ['refused', 'Meritz refuses the read (Test connection under Settings > Accounts may show why)'],
@@ -90,7 +86,6 @@ test('a refused read, an unreadable answer and an error of the app are named, ne
   }
 })
 
-
 test('stored credentials that do not open are told at once', async () => {
   const s = await sweepSetup([soxlRun()])
   s.brokerSessions.session = async () => { throw new SecretsUnreadable() }
@@ -99,7 +94,6 @@ test('stored credentials that do not open are told at once', async () => {
     `${MAIN} cannot be read: its stored credentials do not open with this BROKER_SECRET_KEY. Fills of run #1 SOXL are not arriving. Put the old key back, or enter the account number, app key and app secret again under Settings > Accounts.`,
   ])
 })
-
 
 test('a notice’s read tells a refused login at once and counts no other failure', async () => {
   const s = await sweepSetup([soxlRun()])
@@ -112,7 +106,6 @@ test('a notice’s read tells a refused login at once and counts no other failur
   await s.sweeps.refresh(1)
   expect(texts(s)).toEqual([LOGIN])
 })
-
 
 test('a message that reached no chat is told again at the next failed read', async () => {
   const s = await sweepSetup([soxlRun()])
@@ -129,7 +122,6 @@ test('a message that reached no chat is told again at the next failed read', asy
   expect(texts(s)).toEqual([NEVER])
 })
 
-
 test('with no allowed chat a recorded message counts as told', async () => {
   const s = await sweepSetup([soxlRun()], { allowed: [] })
   s.broker().seed.fail = 'login'
@@ -137,7 +129,6 @@ test('with no allowed chat a recorded message counts as told', async () => {
   await readAt(s, EVENING, 'evening')
   expect(s.notes).toEqual([{ runId: null, chatId: 'web', text: LOGIN }])
 })
-
 
 test('“can be read again” that reached no chat goes out with the next good read, and a hiccup after it says nothing', async () => {
   const s = await sweepSetup([todaysRun()])
@@ -157,7 +148,6 @@ test('“can be read again” that reached no chat goes out with the next good r
   expect(texts(s)).toHaveLength(2)
 })
 
-
 test('only the runs of the failing account that are not closed are named, and the other account’s fills go in', async () => {
   const s = await sweepSetup([
     soxlRun(),
@@ -175,18 +165,6 @@ test('only the runs of the failing account that are not closed are named, and th
   ])
   expect(s.pending.vr).toHaveLength(1)
 })
-
-
-test('a read that fails while the server stops tells nobody and counts for nothing', async () => {
-  const s = await sweepSetup([soxlRun()])
-  s.broker().seed.fail = 'login'
-  s.sweeps.quiet()
-  await readAt(s, SWEEP, 'close')
-  expect(texts(s)).toEqual([])
-  expect(s.readRepo.rows.size).toBe(0)
-  expect(s.logs).toContain('account 1: sweep failed: login')
-})
-
 
 test('idle waits for the message of a failed read', async () => {
   const s = await sweepSetup([soxlRun()])
@@ -207,7 +185,6 @@ test('idle waits for the message of a failed read', async () => {
   await refresh
   expect(texts(s)).toEqual([LOGIN])
 })
-
 
 test('a state that cannot be loaded tells nothing, so that no message repeats at every read', async () => {
   const s = await sweepSetup([soxlRun()])

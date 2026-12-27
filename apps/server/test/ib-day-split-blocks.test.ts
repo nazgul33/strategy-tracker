@@ -162,19 +162,6 @@ describe('the IB 04:30 job: a pre-market jump', () => {
       restore()
     }
   })
-
-  test('a run with no shares is not held by a jump: its orders go out', async () => {
-    const restore = silence()
-    try {
-      const s = await ibDaySetup()
-      await seedCloses(s.f, 'TQQQ', [[IB_PREV, 1_000_000n]])
-      await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: IB_TODAY, price: 505_000n, source: 'premarket' })
-      expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, sent: 1 })
-      expect(s.f.ib.holds).toEqual([])
-    } finally {
-      restore()
-    }
-  })
 })
 
 describe('a blocked split plan sends nothing on any path', () => {

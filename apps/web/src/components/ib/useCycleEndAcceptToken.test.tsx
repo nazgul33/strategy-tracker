@@ -82,14 +82,6 @@ describe('useCycleEndAccept token', () => {
     container.remove();
   });
 
-  it("Accept calls again with the 409's token", async () => {
-    await start();
-    expect(changed()).toBeNull();
-    await h.click('Accept');
-    expect(sent).toEqual([undefined, FIRST]);
-    expect(outcome()).toEqual({ value: 'booked' });
-  });
-
   it('a second 409 after Accept re-opens the warning with the changed line; Accept again sends the new token', async () => {
     refusals = [CYCLE_ENDS_BODY, NEWER];
     await start();

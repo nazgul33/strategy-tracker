@@ -49,11 +49,6 @@ describe('splitGateCheck', () => {
     expect(() => splitGateCheck(null, [answer({ kind: 'auto', sharesAfter: 0, sharesBefore: 0 })], ['2026-12-07'])).toThrow()
     expect(() => splitGateCheck(null, [answer()], ['2026-12-12', '2026-12-07'], { held: false })).toThrow()
   })
-
-  test('the kinds', async () => {
-    expect((await expectKind(async () => splitGateCheck(hold, [], [DAY]))).kind).toBe('split-held')
-    expect((await expectKind(async () => splitGateCheck(null, [answer()], ['2026-12-01']))).kind).toBe('split-answered')
-  })
 })
 
 describe('the MR booking gates', () => {

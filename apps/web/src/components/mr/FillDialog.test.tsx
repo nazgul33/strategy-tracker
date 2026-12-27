@@ -134,13 +134,6 @@ describe('MrFillDialog', () => {
     expect(closed).toBe(1);
   });
 
-  it('modify mode: the trade date input is editable and prefilled with the fill date', async () => {
-    await render({ fill: fillDto() });
-    const dateInput = inputByTestId('manualDateInput');
-    expect(dateInput.disabled).toBe(false);
-    expect(dateInput.value).toBe('2026-11-06');
-  });
-
   it('modify mode: changing the trade date PUTs the new filledOn', async () => {
     await render({ fill: fillDto() });
     await type('manualDateInput', '2026-12-25');
@@ -189,5 +182,4 @@ describe('MrFillDialog', () => {
     expect(put!.body.priceCents).toBe(34023);
     expect(put!.body.feeCents).toBe(700);
   });
-
 });

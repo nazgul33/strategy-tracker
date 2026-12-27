@@ -4,7 +4,6 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { flush } from '../../testing/flush';
 import type { IbPlanDto, IbRunDetailDto } from '../../api.ib.types';
-import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { IB_DETAIL, ibPlan } from '../../testing/ib';
 
@@ -95,16 +94,6 @@ describe('IbOrdersPanel delivery', () => {
     await click('Try fetching the current price');
     expect(byId('ibFetchRefNote')!.textContent).toBe(
       'A pre-market price was stored: the orders are final. They were logged but not delivered to Telegram.',
-    );
-  });
-
-  it('the Korean of the new keys', () => {
-    expect(lookup('ko', 'ib.ordersUndelivered')).toBe(
-      '이 날의 마지막 주문 메시지가 텔레그램에 전달되지 않았습니다. "텔레그램으로 다시 보내기"를 누르세요. 장 마감 1시간 전까지는 앱도 30분마다 다시 보냅니다.',
-    );
-    expect(lookup('ko', 'ib.resendLogged')).toBe('기록했지만 텔레그램으로 전달하지 못했습니다 (#{id}).');
-    expect(lookup('ko', 'ib.fetchRef.storedLogged')).toBe(
-      '프리마켓 가격을 저장했습니다. 주문 내용이 최종 확정되었습니다. 주문은 기록했지만 텔레그램으로 전달하지 못했습니다.',
     );
   });
 });

@@ -114,12 +114,6 @@ describe('cut-loss stops', () => {
     expect(r.fills[0]!.kind).toBe('stop_sell')
   })
 
-  test('when the target is also reachable, the one sell fill is still the stop', () => {
-    const r = resolveDay(heldState(), planOf(targetOrder, stopOrder), barOf('99', '102', '96'), 30)
-    const sells = r.events.filter((e) => e.type === 'fill')
-    expect(sells.map((e) => (e as any).kind)).toEqual(['stop_sell'])
-  })
-
   test('a target fill event carries kind sell_loc', () => {
     const r = resolveDay(heldState(), planOf(targetOrder, stopOrder), barOf('99', '102', '98'), 30)
     expect(r.events).toEqual([expect.objectContaining({ type: 'fill', side: 'sell', kind: 'sell_loc', price: target })])

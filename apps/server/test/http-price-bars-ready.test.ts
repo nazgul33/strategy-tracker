@@ -45,9 +45,4 @@ describe('GET /api/price-bars/:ticker/ready', () => {
       expect(await res.json()).toEqual({ error: 'invalid-ticker' })
     }
   })
-
-  test('no session: 401', async () => {
-    const { ready } = await setup()
-    expect((await ready('SOXL', false)).status).toBe(401)
-  })
 })

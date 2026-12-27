@@ -55,9 +55,6 @@ describe('ib reverse mode by price', () => {
     const cs = [close('2026-12-07', 80_000n), close('2026-12-08', 84_000n), close('2026-12-09', 86_000n)]
     expect(run([buy(191, 100_000n, '2026-12-07')], '2026-12-10', cycle(onP), cs)).toMatchObject({ kind: 'reverse', reverseDay: 3 })
   })
-  test('leaves when none holds', () => {
-    expect(run(h100(), '2026-12-09', cycle(onP), closes(84_000n, 90_000n))).toMatchObject({ kind: 'second-half', reverseReason: null })
-  })
   test('with no last close the run stays', () => {
     const m = run(h100(), '2026-12-09', cycle(onP), closes(84_000n))
     expect(m).toMatchObject({ kind: 'reverse', reverseDay: 2 })

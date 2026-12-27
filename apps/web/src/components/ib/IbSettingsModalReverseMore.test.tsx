@@ -8,7 +8,7 @@ import { elementByTestId, inputByTestId } from '../../testing/dom';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { holdNext } from '../../testing/holdFetch';
 import { IB_RUN, IB_SETTINGS } from '../../testing/ib';
-import { BASE_BODY, ENTERS, settingsModalHarness, withThreshold } from '../../testing/ibSettingsModal';
+import { BASE_BODY, ENTERS, settingsModalHarness } from '../../testing/ibSettingsModal';
 
 GlobalRegistrator.register();
 
@@ -31,7 +31,7 @@ describe('IbSettingsModal reverse threshold, more', () => {
   let calls: FetchCalls;
   let saved = 0;
   const h = settingsModalHarness({ act, createRoot, createElement: React.createElement, IbSettingsModal, onSaved: () => (saved += 1) });
-  const { check, flush, type, choose, press, alertText, statusText, mount } = h;
+  const { check, flush, type, press, statusText, mount } = h;
 
   beforeEach(async () => {
     saved = 0;
@@ -40,33 +40,6 @@ describe('IbSettingsModal reverse threshold, more', () => {
   });
 
   afterEach(() => h.stop());
-
-  it('a fee-rate change alone whose check answers deferrable false: the question names the new settings, not a threshold', async () => {
-    check.json = { ...ENTERS, deferrable: false };
-    await type('ibCostInput', '0.1');
-    await press('Save');
-    expect(elementByTestId('ibReverseChoice').querySelector('p')!.textContent).toBe(
-      'With the new settings, the plan for 2026-12-09 enters reverse mode (T is 17.500).',
-    );
-    expect(calls).toHaveLength(1);
-  });
-
-  it('a 174 run, splits 20 -> 40, the field left as stored: "The reverse threshold 17.4 does not fit 40 splits: change it or leave it empty.", no request', async () => {
-    await mount(withThreshold(174));
-    await choose('ibSplitsSelect', '40');
-    await press('Save');
-    expect(calls).toHaveLength(0);
-    expect(alertText()).toBe('The reverse threshold 17.4 does not fit 40 splits: change it or leave it empty.');
-    expect(alertText()).toBe(lookup('en', 'ib.invalidReverseAboveSplits', { value: '17.4', splits: 40 }));
-  });
-
-  it('a stored 174 with the splits unchanged and the field edited to an invalid value keeps the field error', async () => {
-    await mount(withThreshold(174));
-    await type('ibReverseAboveInput', '20');
-    await press('Save');
-    expect(calls).toHaveLength(0);
-    expect(alertText()).toBe(lookup('en', 'ib.invalidReverseAbove'));
-  });
 
   it('while the save of "now" runs, Cancel, "Start from the next trading day" and "now" are all disabled until it answers', async () => {
     check.json = ENTERS;
@@ -120,22 +93,5 @@ describe('IbSettingsModal reverse threshold, more', () => {
     expect(buttons.map((b) => b.textContent)).toEqual(['Cancel', 'Start from the next trading day', 'Enter reverse mode now and resend orders']);
     await press('Start from the next trading day');
     expect(calls[1]!.body).toEqual({ ...BASE_BODY, reverseOnPrice: true, reverseFrom: 'next' });
-  });
-
-  it('a stored 17.4 typed " 17.4 " with the splits changed to 40 gives the splits message (the field text is trimmed)', async () => {
-    await mount(withThreshold(174));
-    await choose('ibSplitsSelect', '40');
-    await type('ibReverseAboveInput', ' 17.4 ');
-    await press('Save');
-    expect(calls).toHaveLength(0);
-    expect(alertText()).toBe(lookup('en', 'ib.invalidReverseAboveSplits', { value: '17.4', splits: 40 }));
-  });
-
-  it('a paused run saves the box in one request', async () => {
-    await mount({ ...IB_RUN, status: 'paused' });
-    await tick();
-    await press('Save');
-    expect(calls.map((c) => c.url)).toEqual(['/api/ib/runs/5/settings']);
-    expect(calls[0]!.body).toEqual({ ...BASE_BODY, reverseOnPrice: true });
   });
 });

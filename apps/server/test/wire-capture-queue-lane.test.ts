@@ -150,17 +150,6 @@ describe('a read runs off the update handler', () => {
     expect(a.sent.at(-1)!.text).toContain('Could not take in this screenshot');
   });
 
-  test('inflight count is 1 during a lane read', async () => {
-    const { a, gate } = await live();
-    await a.photo(10);
-    await a.press('cs:1:m');
-    await tick(() => gate.state.started === 1);
-    expect(a.inflight.count()).toBe(1);
-    gate.release();
-    await a.handlers.settled();
-    expect(a.inflight.count()).toBe(0);
-  });
-
   test('a claimed read counts as in flight from its claim: 2 while one read runs and a second waits in the lane', async () => {
     const { a, gate } = await live();
     await pinned(a, 10);

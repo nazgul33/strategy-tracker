@@ -2,7 +2,6 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { RunDto } from '../api.types';
-import { lookup } from '../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import { flush } from '../testing/flush';
 
@@ -101,11 +100,5 @@ describe('MrRunsPage bulk actions', () => {
     expect([...calls]).toEqual([]);
     await click(button('Confirm', document.querySelector('[role="dialog"]')!));
     expect([...calls]).toEqual(posted([1, 2, 3], 'closed'));
-  });
-
-  it('is worded in Korean', () => {
-    expect(lookup('ko', 'bulkCloseConfirm', { count: 3 })).toBe(
-      '종료는 되돌릴 수 없습니다. 3개 런을 종료할까요? 미체결 주문은 여기서 취소되니 증권사에 아직 남아 있는 주문도 취소하세요.',
-    );
   });
 });

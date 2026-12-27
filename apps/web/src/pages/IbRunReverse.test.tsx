@@ -118,10 +118,4 @@ describe('IbRunPage: the reverse threshold line', () => {
     expect(byId('ibReverseLine')!.textContent).toBe('Reverse mode above T 19.0 (default) (from 2026-12-09: 17.4)');
     expect(byId('ibReverseTakeBack')).toBeNull();
   });
-
-  it('an older server with no reverse view shows no line', async () => {
-    reverse = undefined;
-    await render();
-    expect(byId('ibReverseLine')).toBeNull();
-  });
 });

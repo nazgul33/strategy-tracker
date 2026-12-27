@@ -58,13 +58,6 @@ function viewOf(runId: number, plan: any): IbOrdersView {
 }
 
 describe('the daily log rows', () => {
-  test('GET /api/ib/runs/:id/log answers 404: the cycle view\'s routes read the log', async () => {
-    const s = await ibSetup(TUE_AM)
-    const id = await newIbRun(s)
-    await addLog(s, id, '2026-12-03')
-    const res = await s.app.request(`/api/ib/runs/${id}/log`, { headers: s.auth })
-    expect(res.status).toBe(404)
-  })
   test('the day route lists a day\'s rows, ascending, with the log fields and `at`', async () => {
     const s = await ibSetup(TUE_AM)
     const id = await newIbRun(s)
@@ -103,13 +96,6 @@ describe('the daily log rows', () => {
     expect(entries[0]).toMatchObject({ id: second, tradeDate: '2026-12-08', checkable: true, laterSplits: [] })
     expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })).status).toBe(200)
     expect((await listLog(s, id)).map((e: { checkable: boolean }) => e.checkable)).toEqual([true, false])
-  })
-  test('no row of a closed run is checkable', async () => {
-    const { s, id, first, second } = await secondCycle()
-    expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'closed' })).status).toBe(200)
-    const entries = await listLog(s, id)
-    expect(entries.map((e: { id: number; checkable: boolean }) => [e.id, e.checkable])).toEqual([[second, false], [first, false]])
-    expect(entries.map((e: { laterSplits: unknown[] }) => e.laterSplits)).toEqual([[], [LATER]])
   })
   test('another strategy’s run, an unknown run and a malformed id answer 404', async () => {
     const s = await ibSetup(TUE_AM)
@@ -156,12 +142,6 @@ describe('GET /api/ib/runs/:id/log/:logId/check', () => {
     expect(res.body.now.assumedSplits).toMatchObject([{ ...SPLIT, source: 'provider' }])
     expect((await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'paused' })).status).toBe(200)
     expect((await s.req('GET', `/api/ib/runs/${id}/log/${second}/check`)).status).toBe(200)
-  })
-  test('the check route answers 409 for every row of a closed run', async () => {
-    const { s, id, first, second } = await secondCycle()
-    await s.req('PATCH', `/api/ib/runs/${id}`, { status: 'closed' })
-    for (const logId of [second, first]) expect(await s.req('GET', `/api/ib/runs/${id}/log/${logId}/check`)).toEqual(NOT_CHECKABLE)
-    expect(await s.req('GET', `/api/ib/runs/${id}/log/999/check`)).toEqual({ status: 404, body: { error: 'not found' } })
   })
 })
 

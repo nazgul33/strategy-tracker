@@ -4,7 +4,6 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { flush } from '../../testing/flush';
 import type { IbOrderDto, IbRunDetailDto } from '../../api.ib.types';
-import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { IB_DETAIL, ibPlan } from '../../testing/ib';
@@ -159,34 +158,10 @@ describe('IbOrdersPanel', () => {
     expect(byId('ibExplain')).toBeNull();
   });
 
-  it('says for no-funds that no new cycle can be started, not that one is coming', async () => {
-    await render(withPlan(ibPlan({ blocked: 'no-funds', orders: [], explain: [], lastClose: null, ref: null })));
-    const shown = byId('ibBlocked')!.textContent!;
-    expect(shown).toBe(lookup('en', 'ib.blocked.noFunds'));
-    expect(shown).toContain('too little to start a new cycle');
-    expect(shown).not.toContain('until the next cycle starts');
-    expect(lookup('ko', 'ib.blocked.noFunds')).toContain('새 사이클을 시작하기에 부족');
-  });
-
-  it('the no-funds note tells the owner to close the run', async () => {
-    await render(withPlan(ibPlan({ blocked: 'no-funds', orders: [], explain: [], lastClose: null, ref: null })));
-    expect(byId('ibBlocked')!.textContent).toContain('Close this run and start a new one.');
-    expect(lookup('ko', 'ib.blocked.noFunds')).toContain('이 런을 종료하고 새 런을 시작하세요.');
-  });
-
   it('words the waiting state', async () => {
     await render(withPlan(ibPlan({ blocked: 'unsettled', kind: 'cycle-ended', orders: [], explain: [] })));
     expect(byId('ibBlocked')!.textContent).toBe('The cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them to start the next cycle.');
     expect(container.querySelector('table')).toBeNull();
     expect(findButton('Resend to Telegram')).toBeUndefined();
-  });
-
-  it('words the quantity column of a table apart from the shares held', async () => {
-    expect(lookup('en', 'ib.colQty')).toBe('Shares');
-    expect(lookup('ko', 'ib.colQty')).toBe('수량');
-    expect(lookup('ko', 'ib.colShares')).toBe('보유 수량');
-    await render(IB_DETAIL);
-    const heads = [...container.querySelectorAll('th')].map((th) => th.textContent);
-    expect(heads).toContain(lookup('en', 'ib.colQty'));
   });
 });

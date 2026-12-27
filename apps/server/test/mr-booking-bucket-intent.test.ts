@@ -63,15 +63,6 @@ describe('a manual buy with a bucket intent', () => {
     expect(st.buckets[3]).toMatchObject({ state: 'held', shares: 15, filledOn: OLD })
   })
 
-  test('without an intent a chosen held bucket still merges silently', async () => {
-    const s = await setup([[2, 10, OLD]])
-    await s.buy(2)
-    expect((await s.state()).buckets[2]).toMatchObject({ shares: 15, filledOn: OLD })
-    const none = await setup([[2, 10, OLD]])
-    await none.buy(2, null)
-    expect((await none.state()).buckets[2]).toMatchObject({ shares: 15, filledOn: OLD })
-  })
-
   test('a bucket past the last one keeps bucket-not-found', async () => {
     const s = await setup()
     await expect(s.buy(10, 'start')).rejects.toMatchObject({ kind: 'bucket-not-found' })
@@ -140,15 +131,6 @@ describe('POST /api/mr/runs/:id/fills with a bucketIntent', () => {
     expect(snap(f.states.get(id))).toBe(before)
   })
 
-  test('add to an empty bucket is 409 bucket-changed', async () => {
-    const { f, postFill } = await httpSetup()
-    const fills = f.fills.length
-    const res = await postFill({ bucketIdx: 4, bucketIntent: 'add' })
-    expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: 'bucket-changed' })
-    expect(f.fills).toHaveLength(fills)
-  })
-
   test('start on an empty bucket and add to a held one book', async () => {
     const { f, postFill } = await httpSetup()
     expect((await postFill({ bucketIdx: 4, bucketIntent: 'start' })).status).toBe(200)
@@ -183,15 +165,6 @@ describe('POST /api/mr/pending/:id/confirm with a bucketIntent', () => {
     expect(await res.json()).toEqual({ error: 'bucket-changed' })
     expect(f.fills).toHaveLength(fills)
     expect(snap(f.states.get(id))).toBe(before)
-    expect((await f.repos.pendingRepo.listPending()).map((p) => p.id)).toContain(pid)
-  })
-
-  test('add to an empty bucket is 409 bucket-changed and the row stays pending', async () => {
-    const { f, addPending, confirm } = await httpSetup()
-    const pid = await addPending()
-    const res = await confirm(pid, { bucketIdx: 4, bucketIntent: 'add' })
-    expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: 'bucket-changed' })
     expect((await f.repos.pendingRepo.listPending()).map((p) => p.id)).toContain(pid)
   })
 

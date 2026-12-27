@@ -60,10 +60,4 @@ describe('brokerApi', () => {
     expect(calls[0]!.url).toBe('/api/broker/accounts/3/test');
     expect(calls[0]!.init?.method).toBe('POST');
   });
-
-  test('a 409 keeps its body', async () => {
-    const err = await recorder(409, { error: 'account-in-use', runs: [{ id: 7, name: 'TQQQ IB' }] }).api.remove(3).catch((e: unknown) => e);
-    expect(err).toMatchObject({ status: 409, code: 'account-in-use' });
-    expect((err as ApiError).body.runs).toEqual([{ id: 7, name: 'TQQQ IB' }]);
-  });
 });

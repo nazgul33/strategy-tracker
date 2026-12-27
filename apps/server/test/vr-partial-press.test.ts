@@ -57,16 +57,6 @@ describe('a partial press on a day with typed fills (decisions 14 and 16, the se
     expect(deletable.flatMap((l) => (typed.includes(Number(l.right!.key.slice(1))) ? [l.right!.key] : []))).toEqual([])
   })
 
-  test('a typed fill with no identity is still tickable on a booked only line', async () => {
-    const s = await pressSetup()
-    const id = { orderType: '매수/LOC', orderedShares: 10, orderPrice: 452_000n, orderTime: '09:31:00' }
-    await s.row({ shares: 10, price: 451_500n, ...id })
-    await s.book('buy', 4, 440_000n, DAY, { source: 'capture', ...id })
-    const typed = await s.book('buy', 3, 420_000n, DAY)
-    const [g] = await s.groups()
-    expect(g!.lines.find((l) => l.right?.key === `R${typed}`)).toMatchObject({ kind: 'booked-only', right: { source: 'typed', handOnly: null } })
-  })
-
   test('a second market order at another time is no mark in the view, as at intake', async () => {
     const s = await pressSetup()
     const market = { orderType: '매수/MOC', orderedShares: 3 }

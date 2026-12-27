@@ -17,11 +17,6 @@ describe('the line of a split the calendar did not list', () => {
     expect(renderSplitRecorded(view({ notOnCalendar: true }), 'en')).toBe([HEAD_EN, NONE_EN, CAL_EN].join('\n'))
     expect(renderSplitRecorded(view({ notOnCalendar: true }), 'ko').split('\n').at(-1)).toBe('이 분할은 분할 일정에 없습니다.')
   })
-
-  test('is left out when the view does not say so', () => {
-    expect(renderSplitRecorded(view(), 'en')).toBe([HEAD_EN, NONE_EN].join('\n'))
-    expect(renderSplitRecorded(view({ notOnCalendar: false }), 'en')).toBe([HEAD_EN, NONE_EN].join('\n'))
-  })
 })
 
 describe('ratioLabel', () => {

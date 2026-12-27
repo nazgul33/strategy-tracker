@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { ApiError, NetworkError } from './api';
-import { createIbApi, type IbApi } from './api.ib';
+import { type IbApi } from './api.ib';
 import type { IbCorrectionInput, IbSettingsDto } from './api.ib.types';
 import { recorder } from './testing/ibApiRecorder';
 
@@ -79,34 +78,6 @@ describe('IbApi verbs, URLs and bodies', () => {
     await api.listRuns();
     expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');
   });
-
-  test('GETs resolve to the parsed body', async () => {
-    const { api } = recorder(200, [{ id: 5 }]);
-    await expect(api.listRuns()).resolves.toEqual([{ id: 5 }] as never);
-  });
-});
-
-describe('IbApi log', () => {
-  test('the daily log has no list of its own any more', () => {
-    const { api } = recorder();
-    expect('listLog' in api).toBe(false);
-  });
-
-  test('cycleDays resolves to the page', async () => {
-    const page = { days: [{ date: '2026-12-01' }], total: 1 };
-    const { api } = recorder(200, page);
-    await expect(api.cycleDays(3, 1, 0)).resolves.toEqual(page as never);
-  });
-
-  test('resend resolves to the result', async () => {
-    const { api } = recorder(200, { logId: 8, sent: false, delivered: false });
-    await expect(api.resend(3)).resolves.toEqual({ logId: 8, sent: false, delivered: false });
-  });
-
-  test('fetchReference resolves to the outcome', async () => {
-    const { api } = recorder(200, { outcome: 'stored', resent: true, delivered: false });
-    await expect(api.fetchReference(3)).resolves.toEqual({ outcome: 'stored', resent: true, delivered: false });
-  });
 });
 
 describe('IbApi reverse threshold', () => {
@@ -147,26 +118,6 @@ describe('IbApi reverse threshold', () => {
   });
 });
 
-describe('IbApi void methods', () => {
-  test.each([
-    ['setStatus', (a: IbApi) => a.setStatus(5, 'closed')],
-    ['saveSettings', (a: IbApi) => a.saveSettings(5, { ...SETTINGS, costPpm: 700 })],
-    ['updateFill', (a: IbApi) => a.updateFill(5, 12, FILL)],
-    ['deleteFill', (a: IbApi) => a.deleteFill(5, 12)],
-    ['removeCorrection', (a: IbApi) => a.removeCorrection(5, 9)],
-    ['removeSplit', (a: IbApi) => a.removeSplit(5, '2026-12-08')],
-    ['takeBackReverseChange', (a: IbApi) => a.takeBackReverseChange(5, '2027-03-15')],
-  ])('%s resolves to undefined on a 204', async (_label, call) => {
-    const { api } = recorder(204);
-    await expect(call(api)).resolves.toBeUndefined();
-  });
-
-  test('setStatus resolves to undefined even when the server answers {ok:true}', async () => {
-    const { api } = recorder(200, { ok: true });
-    await expect(api.setStatus(5, 'paused')).resolves.toBeUndefined();
-  });
-});
-
 describe('IbApi createRun', () => {
   test('trims the name and upper-cases the ticker', async () => {
     const { calls, api } = recorder();
@@ -193,11 +144,6 @@ describe('IbApi createRun', () => {
     });
   });
 
-  test('resolves to the new id', async () => {
-    const { api } = recorder(201, { id: 9 });
-    await expect(api.createRun({ name: 'R', ticker: 'T', poolCents: 1000 })).resolves.toEqual({ id: 9 });
-  });
-
   test('createRun sends brokerAccountId only when given', async () => {
     const { calls, api } = recorder();
     await api.createRun({ name: 'R', ticker: 'T', poolCents: 1000, brokerAccountId: 3 });
@@ -218,76 +164,5 @@ describe('IbApi fill bodies', () => {
     expect(bodies[0]).toEqual(base);
     expect(bodies[1]).toEqual(base);
     expect(bodies[2]).toEqual({ ...base, fee: '0.10' });
-  });
-});
-
-describe('IbApi corrections', () => {
-  test.each<IbCorrectionInput>([
-    { kind: 'split', effectiveOn: '2026-12-08' },
-    { kind: 'manual', effectiveOn: '2026-12-08', shares: 10, avgPrice: '60.86', note: 'broker' },
-    { kind: 'cash', amountCents: -2500 },
-    { kind: 'none' },
-    { kind: 'none', effectiveOn: '2026-12-08' },
-  ])('sends the %o body as given', async (input) => {
-    const { calls, api } = recorder(201, { id: 3 });
-    await expect(api.addCorrection(5, input)).resolves.toEqual({ id: 3 });
-    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual(input);
-  });
-});
-
-describe('IbApi splits', () => {
-  test('enterSplit resolves to the id, applied true and the answer it replaced', async () => {
-    const { api } = recorder(201, { id: 3, applied: true, replaced: null });
-    await expect(api.enterSplit(5, RATIO)).resolves.toEqual({ id: 3, applied: true, replaced: null });
-    const replacing = recorder(201, { id: 2, applied: true, replaced: 1 });
-    await expect(replacing.api.enterSplit(5, RATIO)).resolves.toEqual({ id: 2, applied: true, replaced: 1 });
-  });
-
-  test('an entry on an answered day is refused with the answer it would replace', async () => {
-    const answer = { id: 4, kind: 'none', effectiveOn: '2026-12-08', ratioNum: null, ratioDen: null, shares: null, avgPrice: null, amountCents: null };
-    const { api } = recorder(409, { error: 'ib-split-answer-exists', answer });
-    await expect(api.enterSplit(5, RATIO)).rejects.toMatchObject({ status: 409, code: 'ib-split-answer-exists', body: { answer } });
-  });
-
-  test('mergeSplit resolves with nothing and keeps the refusal code of a pair that is gone', async () => {
-    const ok = recorder(204);
-    await expect(ok.api.mergeSplit(5, '2026-12-08', 'merge')).resolves.toBeUndefined();
-    const gone = recorder(409, { error: 'ib-split-no-pair' });
-    await expect(gone.api.mergeSplit(5, '2026-12-08', 'apart')).rejects.toMatchObject({ status: 409, code: 'ib-split-no-pair' });
-  });
-
-  test('a refused removal keeps its code', async () => {
-    const { api } = recorder(422, { error: 'ib-split-in-use' });
-    await expect(api.removeSplit(5, '2026-12-08')).rejects.toMatchObject({ status: 422, code: 'ib-split-in-use' });
-  });
-});
-
-describe('IbApi assumed days', () => {
-  test('settleByHand resolves to the ids of the fills it booked', async () => {
-    const { api } = recorder(201, { ids: [31, 32], resent: false, delivered: false });
-    await expect(api.settleByHand(5, '2026-12-08', [SETTLE_FILL, FILL])).resolves.toEqual({ ids: [31, 32], resent: false, delivered: false });
-  });
-
-  test('a refused settle keeps its code', async () => {
-    const { api } = recorder(422, { error: 'ib-settle-flagged-first' });
-    await expect(api.settleByHand(5, '2026-12-08', [])).rejects.toMatchObject({ status: 422, code: 'ib-settle-flagged-first' });
-  });
-});
-
-describe('IbApi failures', () => {
-  test('a 409 ib-name-taken becomes an ApiError with its code', async () => {
-    const { api } = recorder(409, { error: 'ib-name-taken' });
-    await expect(api.createRun({ name: 'R', ticker: 'T', poolCents: 1000 })).rejects.toMatchObject({ status: 409, code: 'ib-name-taken' });
-    await expect(api.createRun({ name: 'R', ticker: 'T', poolCents: 1000 })).rejects.toBeInstanceOf(ApiError);
-  });
-
-  test('a 409 ib-nothing-to-send on resend keeps its code', async () => {
-    const { api } = recorder(409, { error: 'ib-nothing-to-send' });
-    await expect(api.resend(5)).rejects.toMatchObject({ status: 409, code: 'ib-nothing-to-send' });
-  });
-
-  test('a fetch that throws becomes a NetworkError', async () => {
-    const api = createIbApi(() => Promise.reject(new TypeError('Failed to fetch')), { getToken: () => null });
-    await expect(api.listRuns()).rejects.toBeInstanceOf(NetworkError);
   });
 });

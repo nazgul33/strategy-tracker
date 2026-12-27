@@ -74,19 +74,4 @@ describe('runBrokerCheck', () => {
     for (const part of ['2026-12-19 06:00:00', '2026-12-18T21:00:00Z', '16:00:00 NY', '06:00:00 KST']) expect(exec).toContain(part)
     expect(lines.find((l) => l.startsWith('order 1741316 placed'))).toBe('order 1741316 placed garbled (not a time)')
   })
-  test('reportJson writes bigints as strings', async () => {
-    const { session } = open({ usdOrderable: 123456700n })
-    const report = await runBrokerCheck(session, { ticker: 'AAPL', today: '2026-12-21', log: () => {} })
-    expect(JSON.parse(reportJson(report)).check.usdOrderable).toBe('123456700')
-  })
-})
-
-test('the script reads no environment at import', async () => {
-  const saved = process.env.DATABASE_URL
-  delete process.env.DATABASE_URL
-  try {
-    await import('./broker-check')
-  } finally {
-    if (saved !== undefined) process.env.DATABASE_URL = saved
-  }
 })

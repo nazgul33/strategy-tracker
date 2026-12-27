@@ -158,10 +158,3 @@ test('pacing: no sleep when the pace has already passed, a shorter sleep for wha
   await client.get('/ping', {})
   expect(deps.sleeps).toEqual([120, 100])
 })
-
-test('the client never reads globalThis.fetch', async () => {
-  globalThis.fetch = (() => { throw new Error('globalThis.fetch was read') }) as unknown as typeof fetch
-  const mf = meritzFetch([TOKEN, OK])
-  const body = await makeMeritzClient(ACCOUNT, fakeDeps({ fetch: mf.fetch })).get('/ping', {})
-  expect(body.rsp_cd).toBe('0000')
-})

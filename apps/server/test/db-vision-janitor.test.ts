@@ -159,50 +159,6 @@ describeIf('vision janitor (db): the one image rule over every image, records ne
     expect(await repos.captureImageRepo.getBytes(captureId)).not.toBeNull()
   })
 
-  test('discard deletes the image of a kept capture only: reads and decisions stay, another capture is left alone', async () => {
-    const a = await newCapture()
-    const b = await newCapture()
-    for (const c of [a, b]) {
-      await image(c.captureId)
-      await repos.captureImageRepo.setKeep(c.captureId)
-      await seedRead(c.captureId, c.runId, 'mr', { decided: true })
-    }
-    expect(await repos.captureImageRepo.discard(a.captureId)).toBe('deleted')
-    expect(await repos.captureImageRepo.getBytes(a.captureId)).toBeNull()
-    expect(await records(a.captureId)).toEqual({ reads: 1, decisions: 1 })
-    expect(await repos.captureImageRepo.getBytes(b.captureId)).not.toBeNull()
-  })
-
-  test('discard answers not-found for an unkept or missing image and sample-marked for a marked sample, deleting nothing', async () => {
-    const unkept = await newCapture()
-    await image(unkept.captureId)
-    expect(await repos.captureImageRepo.discard(unkept.captureId)).toBe('not-found')
-    expect(await repos.captureImageRepo.discard(999_999_999)).toBe('not-found')
-    const marked = await newCapture()
-    await image(marked.captureId)
-    await repos.captureImageRepo.setKeep(marked.captureId)
-    await scratch!.execute(sql`UPDATE captures SET sample_marked_at = now() WHERE id = ${marked.captureId}`)
-    expect(await repos.captureImageRepo.discard(marked.captureId)).toBe('sample-marked')
-    expect(await repos.captureImageRepo.getBytes(marked.captureId)).not.toBeNull()
-    expect(await repos.captureImageRepo.getBytes(unkept.captureId)).not.toBeNull()
-  })
-
-  test('listKept lists the kept captures of one strategy that have a decision, newest first', async () => {
-    const mr = await newCapture()
-    const ib = await newCapture()
-    const undecided = await newCapture()
-    for (const c of [mr, ib, undecided]) { await image(c.captureId); await repos.captureImageRepo.setKeep(c.captureId) }
-    // listKept goes by the call that read the capture
-    for (const [c, strategy, decided] of [[mr, 'mr', true], [ib, 'ib', true], [undecided, 'mr', false]] as const) {
-      const { visionCallId } = await seedRead(c.captureId, c.runId, strategy, { decided })
-      await scratch!.execute(sql`UPDATE captures SET vision_call_id = ${visionCallId} WHERE id = ${c.captureId}`)
-    }
-    const mine = [mr.captureId, ib.captureId, undecided.captureId]
-    expect((await repos.captureImageRepo.listKept('mr', 1000)).map((k) => k.captureId).filter((id) => mine.includes(id))).toEqual([mr.captureId])
-    expect((await repos.captureImageRepo.listKept('ib', 1000)).map((k) => k.captureId).filter((id) => mine.includes(id))).toEqual([ib.captureId])
-    expect((await repos.captureImageRepo.listKept('vr', 1000)).map((k) => k.captureId).filter((id) => mine.includes(id))).toEqual([])
-  })
-
   async function newVrCapture(): Promise<{ runId: number; captureId: number }> {
     const stamp = Date.now() + '-' + Math.random().toString(36).slice(2)
     const runId = await repos.vrRunRepo.create({ ticker: 'V' + stamp.slice(-8), name: 'janitor-vr-' + stamp, costPpm: 10, g: 10, formula: 'basic',

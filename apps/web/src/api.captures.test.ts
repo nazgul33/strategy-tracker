@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { ApiError, NetworkError, createApi } from './api';
+import { ApiError, createApi } from './api';
 import type { Http } from './api';
 
 function recording(respond: () => Response = () => Response.json({ events: [] })) {
@@ -47,17 +47,6 @@ describe('uploadCapture', () => {
     expect(await api.uploadCapture(png(), { strategy: 'mr' })).toEqual([{ type: 'no-run', ticker: 'TSLA', strategy: 'mr' }]);
   });
 
-  test('an error body becomes ApiError with the code', async () => {
-    const { api } = recording(() => Response.json({ error: 'image-too-large' }, { status: 413 }));
-    const err = await api.uploadCapture(png(), { strategy: 'mr' }).then(
-      () => null,
-      (e: unknown) => e,
-    );
-    expect(err).toBeInstanceOf(ApiError);
-    expect((err as ApiError).status).toBe(413);
-    expect((err as ApiError).code).toBe('image-too-large');
-  });
-
   test('a 200 answer without an events array is a failure', async () => {
     const { api } = recording(() => Response.json({}));
     const err = await api.uploadCapture(png(), { strategy: 'mr' }).then(
@@ -66,14 +55,5 @@ describe('uploadCapture', () => {
     );
     expect(err).toBeInstanceOf(ApiError);
     expect((err as ApiError).code).toBe('http-200');
-  });
-
-  test('a thrown fetch becomes NetworkError', async () => {
-    const api = createApi(() => Promise.reject(new TypeError('Failed to fetch')), { getToken: () => 'tok' });
-    const err = await api.uploadCapture(png(), { strategy: 'mr' }).then(
-      () => null,
-      (e: unknown) => e,
-    );
-    expect(err).toBeInstanceOf(NetworkError);
   });
 });

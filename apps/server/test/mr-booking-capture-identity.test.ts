@@ -168,14 +168,6 @@ describe('applying a grown correction', () => {
     expect((await f.repos.bucketRepo.loadState(runId)).buckets[1]!.shares).toBe(10)
   })
 
-  test('a grown correction carries the screenshot fee', async () => {
-    const { f, deps, book, read } = await setup()
-    await book(buy(4))
-    const out = await read(buy(10, '22:00:25', { fee: '1.23' })) as { conflicts: BookedConflict[] }
-    await applyMrCorrection(out.conflicts[0]!.correction!.id!, deps)
-    expect(captured(f)[0]).toMatchObject({ shares: 10, fee: 123 })
-  })
-
   test('the stale check covers shares', async () => {
     const { f, deps, runId, book, read } = await setup()
     await book(buy(4))

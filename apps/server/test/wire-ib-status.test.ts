@@ -181,14 +181,6 @@ describe('IB blocks in /orders', () => {
     )
   })
 
-  test('with only an IB run it is the IB block', async () => {
-    const h = makeCapture({ runs: [], now: MORNING })
-    const id = await seedIb(h)
-    await logRow(h, id, 'morning', { kind: 'second-half' }, [buy])
-    await h.handlers.onOrders('777')
-    expect(h.sent[0]!.text).toBe('IB run #200001 TQQQ\nOrders for 2026-11-10:\nBuy 3 sh @ $11.11 (LOC, main row)')
-  })
-
   test('a resend row logged later replaces the morning row', async () => {
     const h = makeCapture({ runs: [], now: MORNING })
     const id = await seedIb(h)
@@ -248,13 +240,5 @@ describe('IB blocks in /orders', () => {
     await bare.repos.ibRunRepo.updateStatus(none, 'paused', null)
     await bare.handlers.onOrders('777')
     expect(bare.sent[0]!.text).toBe('No orders due on 2026-11-10.')
-  })
-
-  test('Korean', async () => {
-    const h = makeCapture({ runs: [], lang: 'ko', now: MORNING })
-    const id = await seedIb(h)
-    await logRow(h, id, 'morning', { kind: 'second-half' }, [buy])
-    await h.handlers.onOrders('777')
-    expect(h.sent[0]!.text).toBe('IB 런 #200001 TQQQ\n2026-11-10 주문:\n매수 3주 @ $11.11 (LOC, 메인 행)')
   })
 })

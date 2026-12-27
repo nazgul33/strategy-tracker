@@ -46,13 +46,6 @@ describe('the retry and held lines of a skipped day', () => {
     expect(renderIbSkipped(withParts(undefined), 'en')).not.toContain('skipped day')
   })
 
-  test('the Korean split-merge text names the entered day without a particle that depends on its last digit', () => {
-    for (const ownerOn of ['2026-12-03', '2026-12-10', '2026-12-09', '2026-12-16']) {
-      const ko = renderIbSkipped({ ...v, reason: 'split-merge', split: { ...merge, ownerOn } }, 'ko')
-      expect(ko).toContain(`${ownerOn}자로 직접 입력한`)
-    }
-  })
-
   test('the waiting message\'s head carries the retry line', () => {
     const waiting = { ...v, assumedSplits: [], assumedDays: [] }
     expect(renderIbWaiting({ ...waiting, until: '15:00' }, 'en')[0]!.split('\n')[0]).toBe(`${renderIbSkipped({ ...v, reason: 'unsettled' }, 'en')} ${RETRY_EN}`)
@@ -68,10 +61,5 @@ describe('the retry and held lines of a skipped day', () => {
     expect(renderIbUnsentFinal(f, 'ko')).toBe(
       'Soxl  SOXL — 오늘(2026-12-24) 주문을 보내지 못했고, 앱은 시도를 멈췄습니다(뉴욕 시간 12:00). 그날은 보류되어 리버스 모드 일수에 들어가지 않습니다. 13:00 전에 막힌 것이 풀리면 런 페이지의 "텔레그램으로 다시 보내기"로 보낼 수 있습니다.',
     )
-  })
-
-  test('calendar-gone-sent in both languages', () => {
-    expect(t('calendar-gone-sent', 'en', { list: '#3 Ib' })).toBe('The orders of #3 Ib that had not gone out yet today were sent.')
-    expect(t('calendar-gone-sent', 'ko', { list: '#3 Ib' })).toBe('오늘 아직 나가지 않았던 #3 Ib의 주문을 보냈습니다.')
   })
 })

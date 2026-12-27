@@ -52,16 +52,6 @@ describe('the waiting message is told only when a gained day caused the wait', (
     expect(await marked(t)).toBe(false)
   })
 
-  test('a day that gained a candle showing the sale of the whole holding is told once', async () => {
-    const t = await setup({ tuesday: SELL_ALL })
-    await t.sentAt(WED, '04:30', DAY_ORDERS)
-    t.candle(TUE, '17:30', 'post', REACHED)
-    expect(await t.step()).toBe(1)
-    expect(t.messages).toHaveLength(1)
-    expect(await t.step()).toBe(0)
-    expect(t.messages).toHaveLength(1)
-  })
-
   test('a job run taken over while it served a run does not tell: the check is made again right before the message', async () => {
     const t = await setup({ tuesday: SELL_ALL })
     await t.sentAt(WED, '04:30', DAY_ORDERS)

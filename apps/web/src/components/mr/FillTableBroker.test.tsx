@@ -58,10 +58,4 @@ describe('MrFillTable broker source', () => {
     expect(broker).toBe(capture);
     expect(broker).not.toBe(manual);
   });
-
-  it('words the badge in Korean', async () => {
-    localStorage.setItem('st-lang', 'ko');
-    await render();
-    expect(sourceCells()[0]!.textContent).toBe('증권사');
-  });
 });

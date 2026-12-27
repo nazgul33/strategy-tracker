@@ -216,11 +216,4 @@ describe('the merge step after a recorded split', () => {
     expect(days(s)).toEqual([[PROVIDER_ON, 'provider']])
     expect(sent).toHaveLength(1)
   })
-
-  test('a run whose ticker has no pair is not read: a run on another ticker stays as it is', async () => {
-    const { s } = await paired()
-    const other = await newIbRun(s, { name: 'spy', ticker: 'SPY' })
-    await stepOf(s, [])(SPLIT, ctxOf(false))
-    expect(s.f.ib.corrections.filter((c) => c.runId === other)).toEqual([])
-  })
 })

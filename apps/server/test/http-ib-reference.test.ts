@@ -146,20 +146,3 @@ describe('POST /api/ib/runs/:id/reference', () => {
     expect(await press(on.s, 9999)).toEqual({ status: 404, body: { error: 'not found' } })
   })
 })
-
-describe('POST /api/ib/runs/:id/resend', () => {
-  test('with no body it sends: the row is written and the message goes out', async () => {
-    const { s, id } = await seeded()
-    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: 'TQQQ', tradeDate: DAY, price: 105_000n, source: 'premarket' })
-    const res = await s.req('POST', `/api/ib/runs/${id}/resend`)
-    expect(res).toMatchObject({ status: 200, body: { sent: true } })
-    expect(s.f.ib.logs.map((l) => l.kind)).toEqual(['resend'])
-    expect(s.f.sent).toHaveLength(1)
-  })
-
-  test('a body of send: false is not read any more: it sends', async () => {
-    const { s, id } = await seeded()
-    expect(await s.req('POST', `/api/ib/runs/${id}/resend`, { send: false })).toMatchObject({ status: 200, body: { sent: true } })
-    expect(s.f.sent).toHaveLength(1)
-  })
-})

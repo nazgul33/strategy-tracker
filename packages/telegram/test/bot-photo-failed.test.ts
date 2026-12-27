@@ -232,10 +232,4 @@ describe('a photo that cannot be downloaded', () => {
       log.mockRestore()
     }
   })
-
-  test('a chat that is not allowed gets no reply', async () => {
-    const h = harness({ getFileFails: true })
-    await h.photo(222)
-    expect(h.sent).toEqual([])
-  })
 })

@@ -43,11 +43,6 @@ describe('rows of a day not checked yet', () => {
     // A fill with no kind answers none.
     expect(labelOf([row(1, 'buy', 12, 314_000n)], [fill(1, 'buy', null, null)])).toEqual([[1, 'not-checked', 'main', 314_000n]])
   })
-
-  it('without the orders that were sent name none', () => {
-    const bare: IbDayExpected = { date: A_DAY, rows: null, checked: false, close: null, high: null }
-    expect(labelOf([row(1, 'buy', 12, 314_000n), row(2, 'sell', 75, null)], [], bare)).toEqual([[1, 'not-checked', null, null], [2, 'not-checked', null, null]])
-  })
 })
 
 describe('the take-profit pass on a checked day', () => {

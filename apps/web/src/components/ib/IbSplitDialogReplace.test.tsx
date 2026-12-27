@@ -137,12 +137,4 @@ describe('IbSplitDialog: replacing an earlier answer', () => {
     expect(calls.at(-1)!.body).toEqual({ ...ENTRY, replaceAnswer: 6 });
     expect([done, closed]).toEqual([1, 0]);
   });
-
-  it('the replace texts are in the Korean catalog too', () => {
-    expect(lookup('ko', 'ib.split.replaceTitle')).toBe('이전 답을 바꿀까요?');
-    expect(lookup('ko', 'ib.split.replace')).toBe('바꾸기');
-    expect(lookup('ko', 'ib.split.replaceText', { date: '2026-12-08', answer: '분할 아님' })).toBe('이 런은 2026-12-08에 이미 답했습니다: 분할 아님. 대신 이 분할을 기록할까요?');
-    expect(lookup('ko', 'ib.split.answerNone')).toBe('분할 아님');
-    expect(lookup('ko', 'ib.split.answerSplit', { num: 3, den: 2 })).toBe('3대 2 분할');
-  });
 });

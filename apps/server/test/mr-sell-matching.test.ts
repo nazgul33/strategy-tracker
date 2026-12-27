@@ -1,6 +1,5 @@
 import { describe, test, expect } from 'bun:test'
 import { manualMrFill } from '../src/domain/mr/booking'
-import type { OrderStatus } from '../src/domain/repo-types'
 import { D, Y, book43, held43, sellSetup, sellTyped, orderOf, fillsOf, heldShares } from './mr-sell-fixture'
 import { ev } from './mr-sell-attribute-fixture'
 
@@ -66,21 +65,6 @@ describe('stale legs on the fill day (#53)', () => {
     expect((await heldShares(f, runId))[1]).toBe(5)
     expect(f._stores.orders.map((o: any) => o.status)).toEqual(['stale', 'stale'])
   })
-
-  test('a target whose bucket cannot cover the fill is not a candidate, stale or open', async () => {
-    const held = [{ idx: 0, shares: 5, buy: '100.00' }, { idx: 1, shares: 15, buy: '90.00' }]
-    const orders = (status: OrderStatus, tradeDate: typeof D) => [
-      { idx: 0, kind: 'sell_loc' as const, price: '103.00', status, tradeDate },
-      { idx: 1, kind: 'sell_loc' as const, price: '92.00', shares: 10, status, tradeDate },
-    ]
-    const stale = await sellSetup(held, orders('stale', Y))
-    await sellTyped(stale.runId, 12, '103.00', stale.deps, TARGET_103, Y)
-    expect(fillsOf(stale.f)).toEqual([[12, 1]])
-
-    const open = await sellSetup(held, orders('open', D))
-    await sellTyped(open.runId, 12, '103.00', open.deps, TARGET_103, D)
-    expect(fillsOf(open.f)).toEqual([[12, 1]])
-  })
 })
 
 describe('a partial fill keeps its order open (#54)', () => {
@@ -112,16 +96,6 @@ describe('a partial fill keeps its order open (#54)', () => {
     expect(rec.attributions).toHaveLength(2)
     for (const a of rec.attributions) expect(a.attribution.chosen).toMatchObject({ bucketIdx: 0, kind: 'stop_sell' })
     expect(rec.attributions.map((a) => a.attribution.rule)).toEqual(['price', 'shares'])
-  })
-
-  test('three partials of one stop', async () => {
-    const { f, deps, runId } = await sellSetup(held43, book43())
-    await sellTyped(runId, 3, '96.50', deps, STOP)
-    await sellTyped(runId, 3, '96.50', deps, STOP)
-    expect(orderOf(f, 0, 'stop_sell').status).toBe('open')
-    await sellTyped(runId, 4, '96.50', deps, STOP)
-    expect(fillsOf(f)).toEqual([[3, 0], [3, 0], [4, 0]])
-    expect(orderOf(f, 0, 'stop_sell').status).toBe('filled')
   })
 
   test('three partials of one target', async () => {

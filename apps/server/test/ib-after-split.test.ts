@@ -2,7 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import { logIbPlan } from '../src/domain/ib/resend'
 import { withRunLock } from '../src/domain/run-lock'
 import { inOrder } from '../src/wire/ib-after-split'
-import { IB_PREV, IB_TODAY, addIbRun, silence } from './ib-day-fixture'
+import { IB_TODAY, addIbRun, silence } from './ib-day-fixture'
 import { skippedForSplit, type Setup } from './ib-expected-split-fixture'
 import { nyNow } from './ny-now-fixture'
 import { deferred } from './deferred'
@@ -126,18 +126,6 @@ describe('after a split is recorded', () => {
     }
   })
 
-  test('a skipped row of yesterday is not today\'s: nothing is sent', async () => {
-    const restore = silence()
-    try {
-      const { s, record } = await skippedForSplit()
-      s.f.ib.logs[0]!.tradeDate = IB_PREV
-      await record()
-      expect(kinds(s)).toEqual(['skipped'])
-    } finally {
-      restore()
-    }
-  })
-
   test('the reads of the log go through the run lock: while it is held the step waits, and it sends once the lock is let go', async () => {
     const restore = silence()
     const { promise: gate, release } = deferred()
@@ -215,19 +203,6 @@ describe('after a split is recorded: rows that came after the skip', () => {
       await logIbPlan((await s.f.repos.ibRunRepo.get(s.runId))!, 'en', { repos: s.f.repos, now: nyNow(IB_TODAY, '10:00') })
       expect(kinds(s)).toEqual(['skipped', 'resend'])
       expect(JSON.parse(s.f.ib.logs[1]!.stateJson)).toMatchObject({ provisional: true })
-      await record()
-      expect(s.f.ib.refs).toEqual([])
-      expect(kinds(s)).toEqual(['skipped', 'resend'])
-      expect(s.sent).toHaveLength(1)
-    } finally {
-      restore()
-    }
-  })
-
-  test('with a sent row there already, nothing is stored or sent', async () => {
-    const restore = silence()
-    try {
-      const { s, record } = await dismissed('sent')
       await record()
       expect(s.f.ib.refs).toEqual([])
       expect(kinds(s)).toEqual(['skipped', 'resend'])

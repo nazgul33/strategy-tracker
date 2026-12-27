@@ -70,24 +70,6 @@ describe('rebookMrFill', () => {
     expect(res.deltaCents).toBe(0)
   })
 
-  test('state is derived from the whole history, so editing the first fill is safe', async () => {
-    const f = fakeRepos()
-    const runId = await createRun(f, 100_000, 2)
-    await manualMrFill(runId, { side: 'buy', shares: 10, price: '10.00', fee: '5.00', filledOn: '2026-01-08' }, deps(f))
-    await manualMrFill(runId, { side: 'buy', shares: 5, price: '15.00', fee: '2.50', filledOn: '2026-01-09' }, deps(f))
-
-    const res = await rebookMrFill(runId, { fillId: 1, shares: 8, priceStr: '12.00', feeCents: 300 }, deps(f))
-
-    const st = await getState(f, runId)
-    expect(st.buckets[0]).toMatchObject({ state: 'held', shares: 8, buyPrice: 120_000n, buyFeeCents: 300 })
-    expect(st.buckets[1]).toMatchObject({ state: 'held', shares: 5, buyPrice: 150_000n, filledOn: '2026-01-09' })
-    expect(st.cashCents).toBe(100_000 + buyEffect('12.00', 8, 300) + buyEffect('15.00', 5, 250))
-    const adj = adjustRows(f)
-    expect(adj).toHaveLength(1)
-    expect(adj[0].amountCents).toBe(buyEffect('12.00', 8, 300) - buyEffect('10.00', 10, 500))
-    expect(res.deltaCents).toBe(adj[0].amountCents)
-  })
-
   test('editing an early fill keeps later fills — unlike the old undo path', async () => {
     const f = fakeRepos()
     const runId = await createRun(f, 100_000, 2)

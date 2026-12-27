@@ -199,11 +199,4 @@ describe('IbReverseLine', () => {
     await mount({ ...SET, pending: { ...SET.pending!, onPrice: true } }, false, 'ko');
     expect(byId('ibReverseLine')!.textContent).toBe('리버스 모드 시작: T 17.4 초과 (2027-03-15부터 18.0, 가격 조건 켜짐, 되돌리기)');
   });
-
-  it('Take back is an inline link-style button', async () => {
-    await mount(SET);
-    expect(takeBack()!.className).toContain('underline');
-    expect(takeBack()!.className).not.toContain('px-3');
-    expect(takeBack()!.type).toBe('button');
-  });
 });

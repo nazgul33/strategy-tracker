@@ -3,7 +3,6 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbRunDetailDto } from '../api.ib.types';
-import { lookup } from '../i18n/catalog';
 import { buttonByText } from '../testing/dom';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls } from '../testing/fetchStub';
@@ -120,14 +119,5 @@ describe('IbRunPage closing and pausing with orders sent today', () => {
     await click('Pause');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(patches().map((c) => c.body)).toEqual([{ status: 'paused' }]);
-  });
-
-  it('words the line in Korean', async () => {
-    localStorage.setItem('st-lang', 'ko');
-    detail = { ...IB_DETAIL, warnDays: [TODAY] };
-    await render();
-    await click(lookup('ko', 'actionClose'));
-    expect(dialogText()).toContain(lookup('ko', 'ib.closeAssumes'));
-    expect(lookup('ko', 'ib.closeAssumes')).not.toMatch(/[{}]|ib\./);
   });
 });

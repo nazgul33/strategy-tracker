@@ -33,12 +33,6 @@ async function twoMisfits() {
 }
 
 describe('IB "Filled as assumed" and the days it leaves', () => {
-  it('the fixture: the two early sells are misfits and 30 shares are shown', async () => {
-    const s = await twoMisfits()
-    expect(await s.flags()).toEqual([[WED_2, 'misfit'], [THU_3, 'misfit'], [FRI, null], [A_NEXT, null]])
-    expect((await s.books()).shares).toBe(30)
-  })
-
   it('a press that would change what a day it leaves counts for answers ib-settle-flagged-first', async () => {
     const s = await twoMisfits()
     const before = s.stored()

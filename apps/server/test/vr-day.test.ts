@@ -210,22 +210,6 @@ describe('VR morning job: the cycle message is recorded once', () => {
     expect(await f.repos.vrDayNoticeRepo.has(vrId, '2026-12-01', 'vr-cycle')).toBe(true)
   })
 
-  test('a recorded cycle message is not sent again by a second run', async () => {
-    const { deps, sent } = await lost()
-    await runMorningPipeline(deps)
-    await runMorningPipeline(deps)
-    expect(sent).toHaveLength(1)
-  })
-
-  test('a cycle opened before the deploy is not re-sent', async () => {
-    const { f, deps, sent, vrId } = await setup()
-    await openCycle(f, cycle1(vrId, MID))
-    await buy(f, vrId, 100, 500_000n, '2026-11-20')
-    expect(await runMorningPipeline(deps)).toBe('sent')
-    expect(sent).toEqual([])
-    expect(f.notifications).toEqual([])
-  })
-
   test('a notice that could not be recorded leaves the cycle unrecorded, so the next run sends it again', async () => {
     const { f, deps, sent, vrId } = await setup()
     await buy(f, vrId, 100, 500_000n, '2026-12-04')

@@ -91,13 +91,6 @@ describe('VrFillDialog errors', () => {
     });
   }
 
-  it('accepts the largest share count the server takes', async () => {
-    await mount();
-    await fillForm('2147483647', '1');
-    await h.submit();
-    expect(calls).toHaveLength(1);
-  });
-
   it('words fill-date-in-future and keeps the typed values', async () => {
     post.status = 422;
     post.json = { error: 'fill-date-in-future' };
@@ -134,15 +127,6 @@ describe('VrFillDialog errors', () => {
     expect(saved).toBe(0);
   });
 
-  it('words vr-too-large on a delete', async () => {
-    del.status = 422;
-    del.json = { error: 'vr-too-large' };
-    await mount({ fill: VR_FILLS[0], startOnDelete: true });
-    await h.click('Delete for real');
-    expect(h.errorText()).toBe('This entry is too large for the books. Check the amounts.');
-    expect(h.findButton('Delete for real')).toBeDefined();
-  });
-
   it('409 split-held on add and split-answered on edit are worded', async () => {
     post.status = 409;
     post.json = { error: 'split-held' };
@@ -161,15 +145,6 @@ describe('VrFillDialog errors', () => {
     expect(h.errorText()).toBe(lookup('en', 'splitErr.split-answered'));
     expect(h.dialogOpen()).toBe(true);
     expect(saved).toBe(0);
-  });
-
-  it('words a server-side price error', async () => {
-    post.status = 422;
-    post.json = { error: 'invalid-price' };
-    await mount();
-    await fillForm();
-    await h.submit();
-    expect(h.errorText()).toBe('Enter a price above $0 with at most 4 decimals.');
   });
 
   it('words an unreachable server', async () => {

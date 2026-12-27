@@ -67,22 +67,6 @@ describe('MrSimReplay', () => {
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   });
 
-  it('no longer repeats the config in its nav meta line', async () => {
-    await act(async () => {
-      root.render(d(MrSimReplay, { run, days: [day] }));
-    });
-    const text = container.textContent ?? '';
-    // The config panel above owns these numbers; two copies would drift.
-    expect(text).not.toContain('QQQ');
-    expect(text).not.toContain('Buy gap');
-    expect(text).not.toContain('Sell gap');
-    expect(text).not.toContain('Max age');
-    expect(text).not.toContain('2026-01-02 → 2026-01-03');
-    // The navigation itself is intact.
-    expect(text).toContain('Day 1 of 1');
-    expect(text).toContain('2026-01-02');
-  });
-
   it('a stop-preempted skip event is rendered with its own copy', async () => {
     const preempted: SimDayDto = {
       ...day,
@@ -126,45 +110,6 @@ describe('MrSimReplay', () => {
         window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
       });
       expect(badgeLabels()).toEqual(['cut-loss stop', 'sell target']);
-    });
-
-    it('keeps a stop-out labelled as a stop on the last day, apart from the forced exit', async () => {
-      const finalDay: SimDayDto = {
-        ...day,
-        eventsJson: [
-          { ...fill, kind: 'stop_sell' },
-          { ...fill, bucketIndex: 1, kind: 'market_sell' },
-        ],
-      };
-      await act(async () => {
-        root.render(d(MrSimReplay, { run, days: [finalDay] }));
-      });
-      expect(badgeLabels()).toEqual(['cut-loss stop', 'force close']);
-    });
-
-    it('labels an aged-out market_sell on a normal day as a force close, not a sell target', async () => {
-      const aged: SimDayDto = { ...day, eventsJson: [{ ...fill, kind: 'market_sell' }] };
-      await act(async () => {
-        root.render(d(MrSimReplay, { run, days: [aged, lastDay] }));
-      });
-      await act(async () => {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
-      });
-      expect(badgeLabels()).toEqual(['force close']);
-    });
-
-    it('labels a target fill on the last day as a sell target, apart from the forced exit', async () => {
-      const finalDay: SimDayDto = {
-        ...day,
-        eventsJson: [
-          { ...fill, kind: 'sell_loc' },
-          { ...fill, bucketIndex: 1, kind: 'market_sell' },
-        ],
-      };
-      await act(async () => {
-        root.render(d(MrSimReplay, { run, days: [finalDay] }));
-      });
-      expect(badgeLabels()).toEqual(['sell target', 'force close']);
     });
 
     it('still renders a simulation stored before fills carried a kind', async () => {

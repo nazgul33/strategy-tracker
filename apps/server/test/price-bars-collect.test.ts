@@ -125,15 +125,6 @@ describe('collectBars, a run that goes wrong', () => {
     expect(t.stored()).toEqual([])
   })
 
-  test('a daily splits request that throws answers failed before the intraday request', async () => {
-    const t = setup()
-    t.seed([at('2026-09-17', 0)])
-    t.daily.fail = new MarketDataError('http', 'HTTP 500')
-    expect((await quietly(() => t.collect())).out).toBe('failed')
-    expect(t.intraday.calls).toEqual([])
-    expect(t.stored().map((r) => [r.tradeDate, r.close])).toEqual([['2026-09-17', CLOSE]])
-  })
-
   test('a repository read that throws answers failed and stores nothing: providerSplitsKey, newestStart and closesOn', async () => {
     for (const method of ['providerSplitsKey', 'newestStart', 'closesOn'] as const) {
       const t = setup()

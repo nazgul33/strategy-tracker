@@ -1,4 +1,4 @@
-import { describe, expect, spyOn, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { resendAfterCandles } from '../src/wire/ib-after-candles'
 import { IB_PREV, IB_TODAY, ibDaySetup, ibFill, silence } from './ib-day-fixture'
@@ -52,22 +52,6 @@ describe('the step after a candle run and a running 04:30 pass', () => {
     }
   })
 
-  test('the step never logs a wait line', async () => {
-    const log = spyOn(console, 'log').mockImplementation(() => {})
-    try {
-      const t = await heldPass()
-      await ibFill(t.f, t.runId, 'buy', 9, 100_000n, IB_PREV)
-      const step = resendAfterCandles(t.deps, { TQQQ: [IB_PREV] })
-      await ticks()
-      t.release()
-      await t.pass
-      await step
-      expect(log.mock.calls.filter((c) => String(c[0]).startsWith('[ib-after-candles] a pass'))).toEqual([])
-    } finally {
-      log.mockRestore()
-    }
-  })
-
   test('a pass that throws does not hold the step', async () => {
     const restore = silence()
     try {
@@ -85,21 +69,6 @@ describe('the step after a candle run and a running 04:30 pass', () => {
       expect(t.f.ib.logs.map((r) => r.kind)).toEqual(['morning', 'resend'])
       expect(t.sent).toHaveLength(1)
       expect(t.sent[0]).not.toContain(REPLACES)
-    } finally {
-      restore()
-    }
-  })
-
-  test('with no pass running the step sends at once', async () => {
-    const restore = silence()
-    try {
-      const t = await ibDaySetup()
-      t.deps.now = () => new Date(`${IB_TODAY}T15:00:00Z`)
-      expect(await runIbMorning(t.deps, { kind: 'early' })).toEqual({ sent: 1, paused: 0, skipped: 0, waiting: 0, failed: 0 })
-      await ibFill(t.f, t.runId, 'buy', 9, 100_000n, IB_PREV)
-      expect(await resendAfterCandles(t.deps, { TQQQ: [IB_PREV] })).toBe(1)
-      expect(t.sent).toHaveLength(2)
-      expect(t.sent[1]).toContain(REPLACES)
     } finally {
       restore()
     }

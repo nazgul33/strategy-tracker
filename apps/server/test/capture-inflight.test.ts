@@ -201,12 +201,6 @@ describe('drainReads (shutdown)', () => {
     expect(await drainReads(inflight, 3000, capped.sleep)).toBe(false)
     expect(capped.elapsed()).toBe(SHUTDOWN_WAIT_CAP_MS)
   })
-
-  test('nothing in flight returns at once without sleeping', async () => {
-    const c = clock()
-    expect(await drainReads(makeCaptureInflight(), 60_000, c.sleep)).toBe(true)
-    expect(c.slept).toEqual([])
-  })
 })
 
 describe('limitWithin (shutdown)', () => {

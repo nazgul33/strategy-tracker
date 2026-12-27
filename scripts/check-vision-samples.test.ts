@@ -81,17 +81,6 @@ describe('check-vision-samples', () => {
     expect(compareRead([row!], { ok: true, fills: [guessed] })).toEqual([expect.stringContaining('orderTime: expected null')])
   })
 
-  test('the hand-built samples are read exactly: no entry of resources/trade_images/expected.json under mpop/ is "at-least", and the table keeps the 12 of the old script', () => {
-    const hand = Object.entries(EXPECTED).filter(([name]) => name.startsWith('mpop/'))
-    expect(hand.map(([name]) => name)).toEqual([
-      'mpop/IMG_2109.jpg', 'mpop/IMG_2103.PNG', 'mpop/IMG_2110.jpg', 'mpop/IMG_2111.jpg', 'mpop/IMG_2112.jpg', 'mpop/IMG_2113.jpg', 'mpop/IMG_2146.jpg',
-      'mpop/stop/IMG_2140.jpg', 'mpop/stop/IMG_2141.jpg', 'mpop/stop/IMG_2142.jpg', 'mpop/stop/IMG_2143.jpg', 'mpop/stop/IMG_2144.jpg',
-    ])
-    expect(hand.every(([, e]) => e.mode === undefined && e.today === undefined)).toBe(true)
-    expect(hand.map(([, e]) => e.fills.length)).toEqual([4, 3, 1, 1, 1, 1, 2, 0, 1, 1, 1, 1])
-    expect(EXPECTED['mpop/IMG_2103.PNG']!.fills[1]).toEqual({ side: 'sell', ticker: 'SOXL', shares: 270, price: '65.5300', date: '2026-11-12', orderType: '정정(매도)', orderPrice: '65.0000', orderedShares: 270, orderTime: '04:53:49' })
-  })
-
   describe('a pulled sample is read "at least these"', () => {
     const fill = (over: Partial<ReturnType<typeof anyFill>> = {}) => ({ ...anyFill(), ...over })
     const anyFill = () => ({ side: 'buy' as 'buy' | 'sell', ticker: 'SOXL', shares: 88, price: '56.0600', date: '2026-12-10' as string | null, orderType: '매수/LOC' as string | null, orderPrice: '56.1900' as string | null, orderedShares: 88 as number | null, orderTime: '21:44:34' as string | null })

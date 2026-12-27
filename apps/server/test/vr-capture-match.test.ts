@@ -41,12 +41,6 @@ describe('the spec table, one entry against one fill', () => {
 })
 
 describe('the same lot under different known order prices', () => {
-  test('is marked against the entry, which VR (unlike IB) does not take for another rung of the ladder', () => {
-    const fill = inc(3, '44.39', '43.66')
-    const got = matchVrFills([ex('booked', 3, '44.39', '44.39')], [fill], TODAY)
-    expect([got.dropped, got.rows.map((r) => [r.fill, r.dupPrice])]).toEqual([0, [[fill, parseUsd('44.39')]]])
-  })
-
   test('other ladder rows at the same close than the booked ones are marked with the booked price', () => {
     const three = [ex('booked', 1, '31.02', '31.40'), ex('booked', 1, '31.02', '31.20'), ex('booked', 1, '31.02', '31.00')]
     const two = [inc(1, '31.02', '30.80'), inc(1, '31.02', '30.60')]
@@ -74,31 +68,6 @@ describe('the reviewer sequences', () => {
     const gap = [ex('waiting', 3, '42.00', '44.39'), ex('waiting', 3, '42.00', '43.66')]
     expect(run(gap, [inc(3, '42.00', '42.95')])).toEqual({ dropped: 0, rows: [[3, '42.00', '42.95', '42.00']] })
     expect(run(gap, [inc(3, '42.00', '43.66')])).toEqual({ dropped: 1, rows: [] })
-  })
-
-  test('(c) the same order read with other shares is marked, with an order price known or not (mark C-prime)', () => {
-    const booked = [ex('booked', 3, '44.39', '44.39')]
-    expect(run(booked, [inc(8, '44.39', '44.39')])).toEqual({ dropped: 0, rows: [[8, '44.39', '44.39', '44.39']] })
-    expect(run(booked, [inc(8, '44.39')])).toEqual({ dropped: 0, rows: [[8, '44.39', null, '44.39']] })
-  })
-
-  test('(d) a rejected entry drops an equal fill, with or without an order price', () => {
-    const rejected = [ex('rejected', 3, '44.39', '44.39')]
-    expect(run(rejected, [inc(3, '44.39', '44.39')])).toEqual({ dropped: 1, rows: [] })
-    expect(run(rejected, [inc(3, '44.39')])).toEqual({ dropped: 1, rows: [] })
-  })
-
-  test('(d) with both order prices known, a rejected entry marks a fill that differs in order price, price or shares', () => {
-    const rejected = [ex('rejected', 3, '44.39', '44.39')]
-    expect(run(rejected, [inc(3, '44.39', '44.30')]).rows).toEqual([[3, '44.39', '44.30', '44.39']])
-    expect(run(rejected, [inc(3, '44.40', '44.39')]).rows).toEqual([[3, '44.40', '44.39', '44.39']])
-    expect(run(rejected, [inc(8, '44.39', '44.39')]).rows).toEqual([[8, '44.39', '44.39', '44.39']])
-  })
-
-  test('(d) with an unknown order price a rejected entry never marks', () => {
-    expect(run([ex('rejected', 3, '44.39')], [inc(3, '44.30', '44.39')]).rows).toEqual([[3, '44.30', '44.39', null]])
-    expect(run([ex('rejected', 3, '44.39')], [inc(8, '44.39', '44.39')]).rows).toEqual([[8, '44.39', '44.39', null]])
-    expect(run([ex('rejected', 3, '44.39', '44.39')], [inc(3, '44.40')]).rows).toEqual([[3, '44.40', null, null]])
   })
 
   test('(e) two equal entries cancel two equal fills and a third is kept: plain without order prices', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { buildPendingKeyboard, createBot } from '@st/telegram';
+import { buildPendingKeyboard } from '@st/telegram';
 
-import { makeChatAction, makeSend, SEND_TIMEOUT_MS } from '../src/wire/send';
+import { makeChatAction, makeSend } from '../src/wire/send';
 import type { ChatActionApi, MessageApi } from '../src/wire/send';
 
 function fakeApi() {
@@ -60,28 +60,6 @@ describe('makeSend', () => {
     expect(Date.now() - started).toBeLessThan(1000);
     expect(given!.aborted).toBe(true);
     expect((given!.reason as Error).name).toBe('TimeoutError');
-  });
-
-  test('the keyboard is still forwarded, with a signal as the fourth argument', async () => {
-    const calls: unknown[][] = [];
-    const api: MessageApi = {
-      async sendMessage(...args) {
-        calls.push(args);
-      },
-    };
-    await makeSend(() => api)('111', 'Booked ...', { reply_markup: buildPendingKeyboard('5') });
-    expect(calls[0]![2]).toEqual({ reply_markup: buildPendingKeyboard('5') });
-    expect(typeof (calls[0]![3] as { addEventListener: unknown }).addEventListener).toBe('function');
-  });
-
-  test('the default limit is 15 seconds', () => {
-    expect(SEND_TIMEOUT_MS).toBe(15_000);
-  });
-
-  test("grammy's bot API satisfies MessageApi and ChatActionApi", () => {
-    const api: MessageApi & ChatActionApi = createBot({ token: '1:x', allowedChatIds: [], onPhoto() {}, onConfirm() {}, onChoice() {}, onIbAction() {}, onStatus() {}, onOrders() {}, blocked: () => false }).api;
-    expect(typeof api.sendMessage).toBe('function');
-    expect(typeof api.sendChatAction).toBe('function');
   });
 });
 

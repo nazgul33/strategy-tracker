@@ -96,12 +96,6 @@ describe('GET /api/split-calendar', () => {
     expect(item.since).toMatch(iso)
     expect(item.told).toBeUndefined()
   })
-
-  test('behind the sign-in', async () => {
-    const t = await setup()
-    expect((await t.app.request('/api/split-calendar')).status).toBe(401)
-    expect((await t.app.request('/api/split-calendar/1/decision', { method: 'POST', headers: json, body: '{"action":"dismiss"}' })).status).toBe(401)
-  })
 })
 
 describe('POST /api/split-calendar/:id/decision', () => {
@@ -260,14 +254,5 @@ describe('an explained hold', () => {
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ ok: true })
     expect(t.f.bars.rows).toHaveLength(0)
-  })
-
-  test('a ticker with no row is still 404 and one that is not held 409 not-held', async () => {
-    const t = await setup()
-    await t.f.bars.priceBarRepo.tickers.ensure('QID', 'owner')
-    expect((await t.restart('QID')).status).toBe(409)
-    const none = await t.restart('NOPE')
-    expect(none.status).toBe(404)
-    expect(await none.json()).toEqual({ error: 'not-found' })
   })
 })

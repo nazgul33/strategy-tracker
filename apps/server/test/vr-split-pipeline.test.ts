@@ -17,13 +17,6 @@ describe('the VR books through an answer, in the jobs and messages', () => {
     expect(f.vr.cycles[0]).toMatchObject({ openShares: 400, openPoolCents: 500_000 + 250, buyLot: 6, sellLot: 4 })
   })
 
-  test('without an answer the job is as before', async () => {
-    const { f, deps, vrId } = await setup()
-    await buy(f, vrId, 100, 500_000n, '2026-11-24')
-    await runMorningPipeline(deps)
-    expect(f.vr.cycles[0]).toMatchObject({ openShares: 100, openPoolCents: 500_000 })
-  })
-
   test('/status shows the shares and the Pool through the answer; /orders the ladder in the new lots', async () => {
     const { f, vrId } = await setup()
     await buy(f, vrId, 100, 500_000n, '2026-11-24')

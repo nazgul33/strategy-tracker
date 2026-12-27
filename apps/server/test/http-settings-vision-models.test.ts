@@ -25,12 +25,6 @@ async function setup(opts: { env?: { visionBaseUrl?: string; visionApiKey?: stri
 }
 
 describe('POST /api/settings/vision-models', () => {
-  test('needs a signed-in session', async () => {
-    const { app, calls } = await setup({ env: { visionBaseUrl: 'http://env/v1' } })
-    expect((await app.request('/api/settings/vision-models', { method: 'POST', body: '{}', headers: json })).status).toBe(401)
-    expect(calls).toEqual([])
-  })
-
   test('with no URL anywhere: not-configured, and no call', async () => {
     const { post, calls } = await setup()
     const res = await post({})

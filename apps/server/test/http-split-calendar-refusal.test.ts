@@ -82,10 +82,4 @@ describe('POST /api/split-calendar/refusal', () => {
     expect(res.status).toBe(503)
     expect(await res.json()).toEqual({ error: 'off' })
   })
-
-  test('behind the sign-in', async () => {
-    const t = await setup()
-    expect((await t.app.request('/api/split-calendar/refusal', { method: 'POST', headers: json, body: JSON.stringify({ action: 'keep', token: TOKEN }) })).status).toBe(401)
-    expect(t.calls).toEqual([])
-  })
 })

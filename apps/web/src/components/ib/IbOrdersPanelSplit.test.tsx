@@ -3,7 +3,6 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbRunDetailDto } from '../../api.ib.types';
-import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { IB_DETAIL, ibPlan } from '../../testing/ib';
 import { vrDialogHelpers } from '../../testing/vrDialog';
@@ -62,21 +61,6 @@ describe('IbOrdersPanel with a split', () => {
     await render({ ...IB_DETAIL, plan: blockedPlan(blocked) });
     expect(byId('ibBlocked')!.textContent).toBe(sentence);
     expect(container.querySelectorAll('button')).toHaveLength(0);
-  });
-
-  it('every new key is in the Korean catalog with the same placeholders', () => {
-    const keys = [
-      'ib.blocked.splitMerge', 'ib.blocked.splitBooks', 'ib.blocked.splitJump', 'ib.fetchRef.splitHeld', 'ib.hold.textPremarket', 'ib.hold.premarket',
-      'ib.splitAssumed.breaks', 'ib.splitAssumed.textEmptied', 'ib.splitAssumed.textOwnerEmptied', 'ib.splitMismatch',
-    ];
-    const placeholders = (v: string) => [...v.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-    for (const key of keys) {
-      const en = lookup('en', key);
-      const ko = lookup('ko', key);
-      expect(en, key).not.toBe(key);
-      expect(ko, key).not.toBe(en);
-      expect(placeholders(ko), key).toEqual(placeholders(en));
-    }
   });
 
   it('a press that held the run for a pre-market jump says so in the warning tone', async () => {

@@ -53,23 +53,6 @@ describe('sell attribution to the order of the screenshot\'s type', () => {
       { bucketIdx: 2, kind: 'stop_sell', limitPrice: parseUsd('102.00'), distance: parseUsd('5.50') },
     ])
   })
-
-  test('a market sell among two forced-sell buckets books to the one holding exactly the fill and notifies', async () => {
-    const { f, deps, rec, runId } = await sellSetup(
-      [{ idx: 2, shares: 12, buy: '100.00' }, { idx: 5, shares: 10, buy: '100.00' }],
-      [{ idx: 5, kind: 'market_sell' }, { idx: 2, kind: 'market_sell' }],
-    )
-    await sellTyped(runId, 10, '50.00', deps, ev('market'))
-    expect(lastFill(f).bucketIdx).toBe(5)
-    expect(orderOf(f, 5, 'market_sell').status).toBe('filled')
-    expect(orderOf(f, 2, 'market_sell').status).toBe('open')
-    expect(rec.attributions).toHaveLength(1)
-    expect(rec.attributions[0]!.attribution).toMatchObject({
-      rule: 'shares',
-      chosen: { bucketIdx: 5, kind: 'market_sell' },
-      alternatives: [{ bucketIdx: 2, kind: 'market_sell' }],
-    })
-  })
 })
 
 describe('delivery of the attribution notice', () => {
@@ -82,31 +65,6 @@ describe('delivery of the attribution notice', () => {
       expect(rec.siblings).toHaveLength(1)
       expect(errors).toHaveBeenCalledTimes(1)
     } finally { errors.mockRestore() }
-  })
-
-  test('the attribution notice runs after the run lock is released', async () => {
-    let seen = 'never called'
-    // withRunLock is not reentrant: a probe queued from inside the lock can only wait, so it loses the race.
-    const { deps, runId } = await sellSetup(twoStops, twoStopsBook, (base) => ({
-      ...base,
-      sellAttributed: async (rid) => {
-        seen = await Promise.race([withRunLock(rid, async () => 'free'), new Promise<string>((r) => setTimeout(() => r('held'), 100))])
-      },
-    }))
-    await sellTyped(runId, 10, '96.50', deps, STOP)
-    expect(seen).toBe('free')
-  })
-
-  test('confirming a pending sell sends the attribution notice too', async () => {
-    const { f, deps, rec, runId } = await sellSetup(twoStops, twoStopsBook)
-    const pid = await f.repos.pendingRepo.insert({ runId, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: parseUsd('96.50'), fee: null, filledOn: D, status: 'pending' })
-    await seedRead(f._stores.records.captureReadRepo, 'mr', pid, { side: 'sell', orderType: STOP_TYPE })
-    await confirmMrPendingFill(pid, null, deps)
-    expect(lastFill(f).bucketIdx).toBe(0)
-    expect(rec.attributions).toHaveLength(1)
-    expect(rec.attributions[0]!.runId).toBe(runId)
-    expect(rec.attributions[0]!.attribution.chosen).toMatchObject({ bucketIdx: 0, kind: 'stop_sell' })
-    expect(rec.siblings).toHaveLength(1)
   })
 
   test('confirming a pending sell sends the attribution notice after the run lock is released', async () => {

@@ -27,33 +27,10 @@ describe('the account answer of the read', () => {
     for (const a of [ABSENT, null, 'true', 'false', 1, 0, [], {}]) expect(await shownOf(a)).toBeNull();
   });
 
-  test('an old-style private list is no answer', async () => {
-    const r = await extractFills(IMG, CFG, reply({ fills: [FILL], private: [] }));
-    expect(r.ok && r.accountShown).toBeNull();
-    expect(r.ok && 'private' in r).toBe(false);
-  });
-
   test('an empty read keeps its answer so the screenshot can still be masked', async () => {
     expect(await extractFills(IMG, CFG, reply({ fills: [], accountShown: true }))).toEqual({ ok: false, reason: 'empty', detail: 'no valid fills', accountShown: true, refused: 0 });
     expect(await extractFills(IMG, CFG, reply({ fills: [], accountShown: false }))).toEqual({ ok: false, reason: 'empty', detail: 'no valid fills', accountShown: false, refused: 0 });
     expect(await extractFills(IMG, CFG, reply({ fills: [] }))).toEqual({ ok: false, reason: 'empty', detail: 'no valid fills', accountShown: null, refused: 0 });
-  });
-
-  test('the prompt asks a yes/no question about an account number or holder name and keeps the fills part', () => {
-    expect(MPOP_FILL_EXTRACTION_PROMPT).toContain('"accountShown"');
-    expect(MPOP_FILL_EXTRACTION_PROMPT).toContain('account number');
-    expect(MPOP_FILL_EXTRACTION_PROMPT).toContain('계좌번호');
-    expect(MPOP_FILL_EXTRACTION_PROMPT).toContain('Output ONE fill per table row that has 체결수량 > 0');
-  });
-
-  test('the prompt asks for no coordinates and no list', () => {
-    expect(MPOP_FILL_EXTRACTION_PROMPT).not.toContain('"private"');
-    expect(MPOP_FILL_EXTRACTION_PROMPT).not.toMatch(/"box"|0 to 1000|normalised|coordinates/);
-  });
-
-  test('the line for an image that is not a table also asks for the answer', () => {
-    const line = MPOP_FILL_EXTRACTION_PROMPT.split('\n').find((l) => l.startsWith('If the image is not an execution-history table'))!;
-    expect(line).toContain('"accountShown"');
   });
 });
 

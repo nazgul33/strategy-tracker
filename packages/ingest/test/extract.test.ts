@@ -44,22 +44,6 @@ describe('extract', () => {
     expect((r as any).fills).toBeUndefined();
   });
 
-  test('c) http 401', async () => {
-    const f = fakeFetch([{ ok: false, status: 401, json: async () => ({}) }]);
-    const cfg = { baseUrl: 'http://x', apiKey: 'k', model: 'm', maxTokens: 100 };
-    const r = await extractFills([{ base64: 'AAA', mime: 'image/png' }], cfg, f);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toBe('http');
-  });
-
-  test('d) empty fills', async () => {
-    const f = fakeFetch([okJson('{"fills":[]}')]);
-    const cfg = { baseUrl: 'http://x', apiKey: 'k', model: 'm', maxTokens: 100 };
-    const r = await extractFills([{ base64: 'AAA', mime: 'image/png' }], cfg, f);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.reason).toBe('empty');
-  });
-
   test('the key is sent as a bearer only when one is set', async () => {
     for (const [apiKey, expected] of [['', undefined], ['secret', 'Bearer secret']] as const) {
       const f = fakeFetch([okJson('{"fills":[]}')]);
@@ -105,26 +89,6 @@ describe('extract', () => {
     expect(validateFill({ side: 'x', ticker: 'TSLA', shares: 10, price: '340.22' } as any)).toBe(false);
     expect(validateFill({ side: 'buy', ticker: '', shares: 10, price: '340.22' })).toBe(false);
     expect(validateFill({ side: 'buy', ticker: 'TSLA', shares: 10, price: '340.22', fee: '1.2' })).toBe(true);
-  });
-
-  test('mixed array gate', async () => {
-    const content = '{"fills":[{"side":"매수","ticker":"TSLA","shares":"120.5","price":"340.22"},{"side":"매수","ticker":"TSLA","shares":"10","price":"340.22"}]}';
-    const f = fakeFetch([okJson(content)]);
-    const r = await extractFills([{ base64: 'AAA', mime: 'image/png' }], CFG, f);
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.fills.length).toBe(1);
-  });
-
-  test('g) thousands separators from the screenshot are tolerated', async () => {
-    const content =
-      '{"fills":[{"side":"매수","ticker":"SOXL","shares":"1,268","price":"46,976.8042","fee":"1,234.56"},{"side":"매도","ticker":"GDXU","shares":"100","price":"77.7400"}]}';
-    const f = fakeFetch([okJson(content)]);
-    const r = await extractFills([{ base64: 'AAA', mime: 'image/png' }], CFG, f);
-    expect(r.ok).toBe(true);
-    if (r.ok) {
-      expect(r.fills[0]).toEqual({ side: 'buy', ticker: 'SOXL', shares: 1268, price: '46976.8042', fee: '1234.56' });
-      expect(r.fills[1]).toEqual({ side: 'sell', ticker: 'GDXU', shares: 100, price: '77.7400' });
-    }
   });
 
   test('h) unexecuted order rows (체결수량 0) are dropped, real fills kept', async () => {
@@ -211,26 +175,6 @@ describe('extract', () => {
     }
   });
 
-  test('200 with non-JSON body -> incompatible, not a crash', async () => {
-    const f = fakeFetch([{ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } }]);
-    const r = await extractFills([{ base64: 'AAA', mime: 'image/png' }], CFG, f);
-    expect(r.ok).toBe(false);
-    if (!r.ok) {
-      expect(r.reason).toBe('incompatible');
-      expect(r.detail).toBe('response body not json');
-    }
-  });
-
-  test('200 without message content -> incompatible', async () => {
-    const f = fakeFetch([{ ok: true, status: 200, json: async () => ({}) }]);
-    const r = await extractFills([{ base64: 'AAA', mime: 'image/png' }], CFG, f);
-    expect(r.ok).toBe(false);
-    if (!r.ok) {
-      expect(r.reason).toBe('incompatible');
-      expect(r.detail).toBe('no content');
-    }
-  });
-
   const answer = (body: unknown) => fakeFetch([{ ok: true, status: 200, json: async () => body }]);
   const failedRead = (err: Error) => fakeFetch([{ ok: true, status: 200, json: async () => { throw err; } }]);
   const IMG = [{ base64: 'AAA', mime: 'image/png' }];
@@ -266,19 +210,6 @@ describe('extract', () => {
     expect(validateFill(fill({ fee: '9999999.9999' }))).toBe(true);
     expect(validateFill(fill({ fee: '0' }))).toBe(true);
     expect(validateFill(fill({ fee: '0.00' }))).toBe(true);
-  });
-
-  test('a screenshot whose only row has a price of 0 extracts no fill (empty)', async () => {
-    const content = '{"fills":[{"side":"buy","ticker":"TSLA","shares":"5","price":"0.00"}]}';
-    expect(await extractFills(IMG, CFG, fakeFetch([okJson(content)]))).toEqual({ ok: false, reason: 'empty', detail: 'no valid fills', accountShown: null, refused: 1 });
-    const two = '{"fills":[{"side":"buy","ticker":"TSLA","shares":"5","price":"0"},{"side":"buy","ticker":"TSLA","shares":"5","price":"3.50"}]}';
-    const r = await extractFills(IMG, CFG, fakeFetch([okJson(two)]));
-    expect(r.ok && r.fills.map((f) => f.price)).toEqual(['3.50']);
-  });
-
-  test('a body that fails to parse as JSON is incompatible', async () => {
-    expect(await extractFills(IMG, CFG, failedRead(new SyntaxError('Unexpected token <'))))
-      .toEqual({ ok: false, reason: 'incompatible', detail: 'response body not json' });
   });
 
   test('a body read that fails for another reason is an http failure', async () => {

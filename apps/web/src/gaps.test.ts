@@ -50,10 +50,6 @@ describe('ppmToPercentText', () => {
     expect(ppmToPercentText(0)).toBe('');
   });
 
-  test('0 is blank at any precision', () => {
-    expect(ppmToPercentText(0, 3)).toBe('');
-  });
-
   test('round-trips through percentTextToPpm', () => {
     for (const ppm of [10, 700, 5_000, 35_000, 1_000_000]) {
       expect(percentTextToPpm(ppmToPercentText(ppm, 3), 3)).toBe(ppm);

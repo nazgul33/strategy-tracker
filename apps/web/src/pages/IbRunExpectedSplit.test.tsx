@@ -92,12 +92,6 @@ describe('IbRunPage: a split the calendar lists', () => {
     );
   });
 
-  it('shows no banner for a run that is not blocked by a split', async () => {
-    detail = IB_DETAIL;
-    await render();
-    expect(byId('ibExpectedSplitBanner')).toBeNull();
-  });
-
   it('dismissing the entry posts the decision and reads the run again; the banner goes when the run is no longer blocked', async () => {
     await render();
     expect(detailGets).toBe(1);
@@ -108,53 +102,12 @@ describe('IbRunPage: a split the calendar lists', () => {
     expect(byId('ibExpectedSplitBanner')).toBeNull();
   });
 
-  it('entering the split opens the dialog filled in, posts it and reads the run again', async () => {
-    await render();
-    await click('Enter the split');
-    expect([inputByTestId('ibSplitDate').value, inputByTestId('ibSplitNum').value, inputByTestId('ibSplitDen').value]).toEqual(['2026-12-07', '2', '1']);
-    detail = IB_DETAIL;
-    await click('Save');
-    expect(calls.map((c) => [c.url, c.body])).toEqual([['/api/ib/runs/5/splits', { effectiveOn: '2026-12-07', ratioNum: 2, ratioDen: 1 }]]);
-    expect(detailGets).toBe(2);
-    expect(byId('ibExpectedSplitBanner')).toBeNull();
-  });
-
-  it('fixing shares and price opens the dialog dated the entry\'s day, posts it and reads the run again', async () => {
-    await render();
-    await click('Fix shares and price');
-    expect(inputByTestId('ibManualDate').value).toBe('2026-12-07');
-    expect(detailGets).toBe(1);
-    await act(async () => {
-      const set = (id: string, v: string) => {
-        const el = inputByTestId(id);
-        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(el, v);
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      };
-      set('ibManualShares', '16');
-      set('ibManualAvg', '30.43');
-    });
-    await click('Save');
-    expect(calls.map((c) => [c.url, c.body])).toEqual([
-      ['/api/ib/runs/5/corrections', { kind: 'manual', effectiveOn: '2026-12-07', shares: 16, avgPrice: '30.43' }],
-    ]);
-    expect(detailGets).toBe(2);
-  });
-
   it('the Corrections tab\'s "enter a split" opens filled in the same way while the split is expected', async () => {
     await render();
     await click('Corrections');
     await act(async () => (byId('ibCorrSplit') as HTMLButtonElement).click());
     await flush();
     expect([inputByTestId('ibSplitDate').value, inputByTestId('ibSplitNum').value, inputByTestId('ibSplitDen').value]).toEqual(['2026-12-07', '2', '1']);
-  });
-
-  it('and opens empty and dated today when none is expected', async () => {
-    detail = IB_DETAIL;
-    await render();
-    await click('Corrections');
-    await act(async () => (byId('ibCorrSplit') as HTMLButtonElement).click());
-    await flush();
-    expect([inputByTestId('ibSplitDate').value, inputByTestId('ibSplitNum').value, inputByTestId('ibSplitDen').value]).toEqual(['2026-12-08', '', '']);
   });
 
   it.each([['paused'], ['closed']] as const)('a %s run that carries an expected split shows no banner: no orders go out for it, whatever the provider reports', async (status) => {

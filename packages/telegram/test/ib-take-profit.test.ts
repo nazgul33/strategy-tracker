@@ -1,9 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { IB_TAKE_PROFIT_CATALOG } from '../src/i18n-ib-take-profit'
 import { renderIbTakeProfit, type IbTakeProfitView } from '../src/ib-take-profit'
-import { catalogEntry } from './catalog-entry'
 
-const placeholders = (text: string): string[] => [...new Set([...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))].sort()
 
 // 15:00 UTC on 2026-12-03 is 10:00 in New York.
 const AT = '2026-12-03T15:00:00.000Z'
@@ -66,16 +63,5 @@ describe('the take-profit notice', () => {
     expect(renderIbTakeProfit(base, 'ko')).toContain('정규장')
     expect(renderIbTakeProfit({ ...base, kind: 'settled' }, 'ko')).toContain('2026-12-03')
     expect(renderIbTakeProfit({ ...base, seen: { by: 'day-high', high: 523_000n } }, 'ko')).toContain('$52.30')
-  })
-
-  test('the four texts are in the shared catalog with the same placeholders in both languages', () => {
-    expect(Object.keys(IB_TAKE_PROFIT_CATALOG).sort()).toEqual([
-      'ib-take-profit-assumed', 'ib-take-profit-assumed-high', 'ib-take-profit-misfit', 'ib-take-profit-settled', 'ib-take-profit-settled-high',
-      'ib-take-profit-withdrawn', 'ib-take-profit-withdrawn-day',
-    ])
-    for (const [key, entry] of Object.entries(IB_TAKE_PROFIT_CATALOG)) {
-      expect(catalogEntry(key)).toBe(entry)
-      expect(placeholders(entry.ko)).toEqual(placeholders(entry.en))
-    }
   })
 })

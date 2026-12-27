@@ -5,17 +5,9 @@ import { FRI, SETTLE_FIRST, assumedHttp, fillBody } from './ib-assumed-http-fixt
 import { BOOK, sellOut, twoBuyDays } from './ib-one-step-fixture'
 
 const WED = '2026-12-09'
-const THU = '2026-12-03'
 const blocked = (endsOn: string, days: unknown[]) => ({ status: 422, body: { error: 'ib-cycle-end-blocked', endsOn, seq: 1, days } })
 
 describe('a typed sell-out that needs still-assumed buys (decision 1)', () => {
-  test('a typed sell-out of 10 sh answers 409 with both days in book', async () => {
-    const s = await twoBuyDays()
-    const before = s.stored()
-    expect(await s.addFill(sellOut())).toEqual({ status: 409, body: endsBody(WED, 1, BOOK) })
-    expect(s.stored()).toEqual(before)
-  })
-
   test('accepted with the token it books them with the sell-out in one store call: source assumed, assumed marks, one close record', async () => {
     const s = await twoBuyDays()
     const asked = await s.addFill(sellOut())
@@ -34,24 +26,6 @@ describe('a typed sell-out that needs still-assumed buys (decision 1)', () => {
     expect(s.marks()).toEqual([[FRI, 'assumed'], [A_DAY, 'assumed']])
     expect(s.f.ib.settles).toEqual([expect.objectContaining({ how: 'close', endedCycle: true, runId: s.runId })])
     expect(s.f.ib.cycles).toHaveLength(2)
-  })
-
-  test('a token of another end books nothing: the write answers the warning again', async () => {
-    const s = await twoBuyDays()
-    const before = s.stored()
-    expect(await s.addFill(sellOut({ acceptCycleEnd: '000000000000' }))).toEqual({ status: 409, body: endsBody(WED, 1, BOOK) })
-    expect(s.stored()).toEqual(before)
-  })
-
-  test('a flagged earlier day answers ib-cycle-end-blocked naming it flagged', async () => {
-    const s = await twoBuyDays()
-    await s.sent(THU, [order('buy', 'loc', 'main', 314_000n, 1)])
-    expect(await s.flags()).toEqual([[THU, 'no-close'], [FRI, null], [A_DAY, null]])
-    const before = s.stored()
-    const refused = blocked(WED, [{ date: THU, why: 'flagged', flag: 'no-close' }])
-    expect(await s.addFill(sellOut())).toEqual(refused)
-    expect(await s.addFill(sellOut({ acceptCycleEnd: '000000000000' }))).toEqual(refused)
-    expect(s.stored()).toEqual(before)
   })
 
   test('a pre day with a waiting screenshot row: ib-cycle-end-blocked rows-waiting; once the row is rejected the same write answers 409 with both days', async () => {

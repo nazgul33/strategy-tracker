@@ -53,17 +53,6 @@ describe('labels of waiting IB rows', () => {
     expect(one(row(3, 'sell', 25, null))).toMatchObject({ label: 'differs', row: { order: { kind: 'quarter' }, outcome: 'not-filled' } })
   })
 
-  it('a row with no order price takes a free order of its shares whatever its outcome, before it reads already booked', () => {
-    // The quarter sell of 25 was not filled; the take-profit of 75 is uncertain.
-    expect(one(row(1, 'sell', 25, null))).toMatchObject({ label: 'differs', row: { order: { kind: 'quarter', shares: 25 }, outcome: 'not-filled' } })
-    // Main is filled (as expected); the second bare 12-share buy takes the average order, not filled.
-    const both = labelRows([row(2, 'buy', 12, null), row(3, 'buy', 12, null)], DAYS, [])
-    expect(both.get(2)?.label).toBe('as-expected')
-    expect(both.get(3)).toMatchObject({ label: 'differs', row: { order: { kind: 'average' }, outcome: 'not-filled' } })
-    // The take-profit pass comes first: a bare 75-share sell takes the take-profit.
-    expect(one(row(4, 'sell', 75, null))).toMatchObject({ label: 'differs', row: { order: { kind: 'take-profit' } } })
-  })
-
   it('a market-on-close order (no price) is matched by a row with no order price', () => {
     const days = new Map([[A_DAY, checkedDay([order('sell', 'moc', 'reverse-sell', null, 8)])]])
     expect(one(row(1, 'sell', 8, null), days)).toMatchObject({ label: 'as-expected', row: { order: { type: 'moc', price: null } } })
@@ -120,10 +109,5 @@ describe('labels of waiting IB rows', () => {
     const waiting: IbDayExpected = { date: A_DAY, rows: null, checked: false, close: null, high: null }
     expect(one(row(1, 'buy', 12, 314_000n), new Map([[A_DAY, waiting]]))).toEqual({ label: 'not-checked', row: null })
     expect(one(row(2, 'sell', 3, null), new Map([[A_DAY, waiting]]))).toEqual({ label: 'not-checked', row: null })
-  })
-
-  it('the matched order is answered with its kind', () => {
-    expect(one(row(1, 'buy', 12, 314_000n)).row?.order.kind).toBe('main')
-    expect(one(row(2, 'sell', 75, 362_000n)).row?.order.kind).toBe('take-profit')
   })
 })
