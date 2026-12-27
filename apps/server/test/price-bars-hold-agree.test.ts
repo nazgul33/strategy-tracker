@@ -64,7 +64,7 @@ describe('collectBars, a held ticker is released only by candles that agree', ()
     expect(away.closes()).toEqual(Array(20).fill(WHOLE))
   })
 
-  test('only the candles up to the day the hold kept judge it: the ones after it agree whatever the terms', async () => {
+  test('only the candles up to and including the day the hold kept judge it: the ones after it agree whatever the terms', async () => {
     const t = setup()
     t.seed([...day('2026-12-09', 13), ...day('2026-12-10', 13), ...day('2026-12-11', 13, FOUR_FIFTHS)])
     await t.f.priceBarRepo.tickers.hold(TICKER, { compared: 26, differed: 26, factorPpm: 800_000, through: '2026-12-10' })
@@ -76,8 +76,8 @@ describe('collectBars, a held ticker is released only by candles that agree', ()
     t.intraday.bars = day('2026-12-11', 13, FOUR_FIFTHS)
     expect(await t.collect()).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
-    // the days up to it equal again: released
-    t.intraday.bars = [...day('2026-12-09', 13), ...day('2026-12-10', 13), ...day('2026-12-11', 13, FOUR_FIFTHS)]
+    // the day kept, equal again, is enough on its own: released
+    t.intraday.bars = [...day('2026-12-10', 13), ...day('2026-12-11', 13, FOUR_FIFTHS)]
     expect(await t.collect()).toBe('stored')
     expect(await isHeld(t)).toBe(false)
   })
