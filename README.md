@@ -589,7 +589,9 @@ later pass stores it only while a run on the ticker still waits for its orders),
 by the candle run that stores the 04:00 candle (from 04:33 on), by "Try fetching the current price"
 or by the send that follows when a held-back day is freed (a split recorded or answered, a calendar
 entry gone or dismissed), makes the plan final, and **before 09:30 New York** the
-orders that replace the provisional ones are sent by themselves, once, saying why. If the new
+orders that replace the provisional ones are sent by themselves, once, saying why. This holds for
+every run on the ticker, whichever of these stored the price; a price that looks like a stock split
+pauses the runs that hold shares instead. If the new
 orders are the same lines, nothing is sent. After 09:30 this replacement is not sent by itself: the
 run page shows the new orders and **Resend to Telegram** sends them. ("Try fetching the current
 price", when that press is the one that stores the price, sends the pressed run's changed orders at
@@ -1235,7 +1237,8 @@ always announced). One with no stored price before it is announced only when suc
 Infinite Buying runs assume the split until you answer it on the run page; mean-reversion and Value
 Rebalancing runs are held until you answer it (see "A mean-reversion or Value Rebalancing run on a
 split"). If the refresh fails, the split is not recorded, the close counts as missing and a price
-request at least an hour later tries again.
+request at least an hour later tries again. Until it is recorded, no Infinite Buying orders go out for
+the ticker, also on a morning when the provider cannot be reached.
 
 A split you enter by hand on an Infinite Buying run (one the provider does not report) is recorded
 as yours and changes no stored price; the run reads the earlier closes through it. It cannot be

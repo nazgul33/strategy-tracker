@@ -4,9 +4,7 @@ import type { HttpDeps } from '../app'
 import { fetchIbReferenceResult } from '../../domain/ib/fetch-reference'
 import { MORNING_PASS_AT, ibNowOf, nyNowOf } from '../../domain/ib/order-day'
 import { ibMorningIdle } from '../../pipeline/ib-day'
-import { replaceProvisional, type ReplaceEnv } from '../../wire/ib-premarket'
-import { noticePremarketFraction } from '../../wire/ib-split-fraction'
-import { holdSplitJumps } from '../../wire/ib-split-jump'
+import { serveStoredReference, type ReplaceEnv } from '../../wire/ib-premarket'
 import { sendChangedOrders } from '../../wire/ib-orders'
 import { httpNotify, ibRunParam, NOT_RESENT, resendAnswer } from './ib-entries'
 
@@ -29,18 +27,11 @@ export function ibReferenceRouter(deps: HttpDeps): Hono {
     const { outcome, storedNow } = await fetchIbReferenceResult(run, { repos: deps.repos, ...ibNowOf(deps), fetchPreMarketPrice: deps.fetchPreMarketPrice })
     // The price is the day's for every run on the ticker: when this press stored it, the runs it shows a split on are held before anything
     // is sent, and the others' provisional orders are replaced too (before 09:30).
-    const env = httpReplaceEnv(deps)
-    const runs = storedNow ? await deps.repos.ibRunRepo.list() : []
-    const held = storedNow ? await holdSplitJumps(env, run.ticker, runs) : []
-    if (storedNow) await noticePremarketFraction(env, run.ticker, runs, nyNowOf(deps).today)
+    const held = storedNow ? (await serveStoredReference(httpReplaceEnv(deps), run.ticker, await deps.repos.ibRunRepo.list(), [run.id])).held : []
     const pressed = held.includes(run.id)
     const sent = !pressed && outcome === 'stored' ? await sendChangedOrders(run, langOf(deps.live.lang), {
       repos: deps.repos, ...ibNowOf(deps), notify: httpNotify(deps),
     }, { onlyReplace: true }) : null
-    if (storedNow) {
-      const others = runs.filter((o) => o.id !== run.id && !held.includes(o.id))
-      await replaceProvisional(env, run.ticker, others)
-    }
     return c.json({ outcome: pressed ? 'split-held' : outcome, ...resendAnswer(sent) })
   })
 

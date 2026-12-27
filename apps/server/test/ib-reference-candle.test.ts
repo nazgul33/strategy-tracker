@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { referencePrice, storeReference } from '../src/domain/ib/reference-price'
+import { storeReference, type ReferencePriceDeps } from '../src/domain/ib/reference-price'
 import type { DayBar } from '../src/domain/repo-types'
 import { makeIbFakes } from './ib-fakes'
 
@@ -17,8 +17,9 @@ function setup(bars: DayBar[]) {
   return { f, asked, deps }
 }
 const CANDLE = pre(at(`${DAY}T09:00:00Z`), 510_800n)
+const referencePrice = async (deps: ReferencePriceDeps, ticker: string, day: string) => (await storeReference(deps, ticker, day))?.row ?? null
 
-describe('referencePrice: the request, then the stored 04:00 candle, never the last close', () => {
+describe('storeReference\'s row: the request, then the stored 04:00 candle, never the last close', () => {
   test('(a) a request price and a candle: the request wins and the candles are not asked', async () => {
     const t = setup([CANDLE])
     const row = await referencePrice(t.deps(511_000n), 'TQQQ', DAY)
