@@ -111,6 +111,15 @@ describe('matchVrCapture: the identity pass', () => {
     expect(repriced.rows).toHaveLength(2)
   })
 
+  test('two rows of one identity that differ in shares or price never update its entry: which one is right is not known, so both are kept and marked', () => {
+    const m = matchVrCapture([idEx('booked', 11, 2, '44.39')], [idInc(3, '44.39'), idInc(4, '44.39')], TODAY)
+    expect(m.rows.map((r) => [r.fill.shares, r.dupPrice, r.updates])).toEqual([[3, parseUsd('44.39'), null], [4, parseUsd('44.39'), null]])
+    expect(m.drops).toEqual([])
+    const repriced = matchVrCapture([idEx('booked', 11, 3, '44.10')], [idInc(3, '44.30'), idInc(3, '44.20')], TODAY)
+    expect(repriced.rows.map((r) => [r.fill.price, r.dupPrice, r.updates])).toEqual([['44.30', parseUsd('44.10'), null], ['44.20', parseUsd('44.10'), null]])
+    expect(repriced.drops).toEqual([])
+  })
+
   test('copies of an unidentified fill are not dropped (no identity to tell them from two rungs)', () => {
     const m = matchVrCapture([], [inc(3, '44.39', '44.39'), inc(3, '44.39', '44.39')], TODAY)
     expect(m.copies).toEqual([])

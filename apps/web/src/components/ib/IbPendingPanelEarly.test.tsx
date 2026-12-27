@@ -75,7 +75,8 @@ describe('IbPendingPanel early days', () => {
   it("has a line only for the order day's assumed early sale: none for another day, one that is not assumed or a plan with no early day", async () => {
     await mount({ early: [ibEarly({ date: '2026-12-09', seen: SEEN_1730, place: 'after-close' }), ibEarly({ date: '2026-12-10' })] });
     expect(early()).toEqual([['ibEarlyPending-2026-12-10', EARLY_1000]]);
-    await mount({ early: [ibEarly({ why: 'misfit' }), ibEarly({ date: '2026-12-07', why: 'booked' })] });
+    // both of the order day, so only their reason keeps them out
+    await mount({ early: [ibEarly({ date: '2026-12-10', why: 'misfit' }), ibEarly({ date: '2026-12-10', why: 'booked' })] });
     expect(early()).toEqual([]);
     await mount({ early: [] });
     expect(early()).toEqual([]);

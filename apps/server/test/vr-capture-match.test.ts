@@ -140,6 +140,15 @@ describe('a market fill and a fill without an order price share one entry withou
   })
 })
 
+describe('a market fill and a fill without an order price against one limit entry', () => {
+  test('the fill without an order price is the entry read again and drops; the market fill is another order and is kept', () => {
+    const limit = [ex('booked', 3, '44.39', '44.39')]
+    const kept = { dropped: 1, rows: [[3, '44.39', '0', null]] }
+    expect(run(limit, [inc(3, '44.39', '0'), inc(3, '44.39')])).toEqual(kept)
+    expect(run(limit, [inc(3, '44.39'), inc(3, '44.39', '0')])).toEqual(kept)
+  })
+})
+
 describe('a typed fill has no order price', () => {
   const typed = [ex('booked', 3, '44.39', null, { source: 'manual' })]
   test('the same fill read with an order price is kept and marked, citing the typed fill (it may be another rung)', () => {
