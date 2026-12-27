@@ -1251,6 +1251,10 @@ DELETE FROM bar_coverage WHERE ticker = 'NVDA';
 DELETE FROM price_history WHERE ticker = 'NVDA';  -- optional; stale rows are overwritten in place
 ```
 
+Leave the second line out when any Infinite Buying run is on the ticker, a closed one included: the run
+works out its days from the stored closes since its first cycle, and the daily jobs only bring back the
+most recent ones. The first line alone is enough, as the refetch overwrites the old rows.
+
 Each time the server records a gap the provider had no data for, it logs a `[bars] <ticker>
 <from>..<to>: provider returned no data; recorded as covered` warning; that line names the ticker and
 range to clear.
