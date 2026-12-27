@@ -44,11 +44,26 @@ export async function replaceProvisional(env: ReplaceEnv, ticker: string, runs: 
 }
 
 /**
+ * The stored day's price is every run's on the ticker, so whoever's own insert stored it does this, with all of them in `runs`: holds the
+ * runs the price shows a split on (`holdSplitJumps`), tells a fractional move once (`noticePremarketFraction`) and then sends the
+ * replacing orders of each other active run (`replaceProvisional`), but for those in `own`, which the caller sends itself. Answers the
+ * ids held and the number of runs sent orders.
+ */
+export async function serveStoredReference(
+  env: ReplaceEnv, ticker: string, runs: readonly IbRunRow[], own: readonly number[] = [],
+): Promise<{ held: number[]; sent: number }> {
+  // A run a pre-market jump holds is paused before any replacement is sent: only the others are replaced.
+  const held = await holdSplitJumps(env, ticker, runs)
+  await noticePremarketFraction(env, ticker, runs, nyNowOf(env).today)
+  const sent = await replaceProvisional(env, ticker, runs.filter((r) => !held.includes(r.id) && !own.includes(r.id)))
+  return { held, sent }
+}
+
+/**
  * Stores the ticker's reference price for New York's today (a pre-market price, else the day's stored 04:00 candle) and, only when this
- * call's own insert stored it (a call that finds the row stored sends nothing: the price is the one cause this step answers for), holds
- * the runs the price shows a split on (`holdSplitJumps`), tells a fractional move once (`noticePremarketFraction`) and then sends the
- * replacing orders of each other active run of `runs` on the ticker (`replaceProvisional`). It runs inside a pass of the 04:30 job and
- * never waits for one. Answers the number of runs sent orders. Never throws.
+ * call's own insert stored it (a call that finds the row stored sends nothing: the price is the one cause this step answers for), serves
+ * the runs of `runs` on the ticker with it (`serveStoredReference`). It runs inside a pass of the 04:30 job and never waits for one.
+ * Answers the number of runs sent orders. Never throws.
  */
 export async function finalizeReference(deps: DayDeps, ticker: string, runs: readonly IbRunRow[]): Promise<number> {
   try {
@@ -56,10 +71,7 @@ export async function finalizeReference(deps: DayDeps, ticker: string, runs: rea
     if (stored === null || !stored.storedNow) return 0
     const notify = { allowedChatIds: deps.allowedChatIds, send: deps.send, notificationRepo: deps.repos.notificationRepo }
     const env = { repos: deps.repos, today: deps.today, now: deps.now, notify, lang: langOf(deps.digestLang) }
-    // A run a pre-market jump holds is paused before any replacement is sent: only the others are replaced.
-    const held = await holdSplitJumps(env, ticker, runs)
-    await noticePremarketFraction(env, ticker, runs, nyNowOf(deps).today)
-    return await replaceProvisional(env, ticker, runs.filter((r) => !held.includes(r.id)))
+    return (await serveStoredReference(env, ticker, runs)).sent
   } catch (e) {
     console.error('[ib-reference] ticker failed:', ticker, String(e))
     return 0
@@ -100,11 +112,15 @@ const orderDayIsToday = (deps: DayDeps): boolean => {
   return orderDay(now) === now.today
 }
 
-/** The pass's step: `finalizeReference` for each distinct ticker (`normTicker`) of the active runs of `runs` that is not in `pending` (normalized tickers), one after the other. */
-export async function finalizePass(deps: DayDeps, runs: readonly IbRunRow[], pending: ReadonlySet<string>): Promise<number> {
+/**
+ * The pass's step: `finalizeReference` for each distinct ticker (`normTicker`) of the active runs of `open` (the runs the pass is about to
+ * serve) that is not in `pending` (normalized tickers), one after the other, each with every run of `listed`: a run already served is
+ * held or replaced with the price too.
+ */
+export async function finalizePass(deps: DayDeps, open: readonly IbRunRow[], listed: readonly IbRunRow[], pending: ReadonlySet<string>): Promise<number> {
   let sent = 0
-  for (const ticker of new Set(runs.filter((r) => r.status === 'active').map((r) => normTicker(r.ticker)))) {
-    if (!pending.has(ticker)) sent += await finalizeReference(deps, ticker, runs)
+  for (const ticker of new Set(open.filter((r) => r.status === 'active').map((r) => normTicker(r.ticker)))) {
+    if (!pending.has(ticker)) sent += await finalizeReference(deps, ticker, listed)
   }
   return sent
 }

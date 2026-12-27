@@ -91,7 +91,7 @@ describe('PendingReview', () => {
     expect(text('pendingReviewSaid')).toBe('Match screenshots: 8 boxes ticked.');
   });
 
-  it("the footer shows each group's summary, Book n · delete m, and Confirm checked (n), disabled at 0", async () => {
+  it("the footer shows each group's summary, Book n · delete m, and Confirm checked (n)", async () => {
     await open([G, SELLS], { adapter: adapter() });
     expect(text(`xReviewFootGroup-${gid(G)}`)).toBe('Buy Tue 2026-12-08: +2 fills, −1 fill, bought +3 sh, +$90.55 · 6 booked after');
     // A sell day says shares sold, never shares gained.
@@ -103,8 +103,9 @@ describe('PendingReview', () => {
     await click(byId('pendingReviewClear'));
     expect(text(`xReviewFootGroup-${gid(G)}`)).toBe('Buy Tue 2026-12-08: no change');
     expect(text('xReviewFootTotal')).toBe('Book 0 · delete 0');
-    expect(text('xReviewConfirm')).toBe('Confirm checked (0)');
-    expect((byId('xReviewConfirm') as HTMLButtonElement).disabled).toBe(true);
+    // Nothing ticked: the press would still clear the example's `same` row.
+    expect(text('xReviewConfirm')).toBe('Clear booked rows (1)');
+    expect((byId('xReviewConfirm') as HTMLButtonElement).disabled).toBe(false);
     page.unmount();
     // An IB day: the shares bought and sold, and what becomes of its assumed orders.
     await open([IB_FLAGGED_DAY, IB_NOTHING_DAY, IB_ASSUMED_DAY], { adapter: adapter({ strategy: 'ib' }) });

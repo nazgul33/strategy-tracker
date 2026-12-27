@@ -68,7 +68,7 @@ export function makeIbFakes(opts: {
   const refs: IbRefPriceRow[] = []
   const logs: IbDayLogRow[] = []
   const settled: IbSettledDayRow[] = []
-  const notices: { runId: number; tradeDate: string; kind: IbDayNoticeKind }[] = []
+  const notices: { runId: number; tradeDate: string; kind: IbDayNoticeKind; price?: bigint }[] = []
   const reverse = makeIbReverseFake(cycles, runs)
   const cycleId = idSource()
   const fillId = idSource()
@@ -249,8 +249,13 @@ export function makeIbFakes(opts: {
 
   const ibDayNoticeRepo = {
     async has(runId: number, tradeDate: string, kind: IbDayNoticeKind) { return notices.some((n) => n.runId === runId && n.tradeDate === tradeDate && n.kind === kind) },
-    async put(runId: number, tradeDate: string, kind: IbDayNoticeKind) {
-      if (!notices.some((n) => n.runId === runId && n.tradeDate === tradeDate && n.kind === kind)) notices.push({ runId, tradeDate, kind })
+    async get(runId: number, tradeDate: string, kind: IbDayNoticeKind) {
+      const mark = notices.find((n) => n.runId === runId && n.tradeDate === tradeDate && n.kind === kind)
+      return mark === undefined ? null : { price: mark.price ?? null }
+    },
+    async put(runId: number, tradeDate: string, kind: IbDayNoticeKind, price?: bigint | null) {
+      // No `price` key for a mark without one, so that a test can compare a mark by run, day and kind.
+      if (!notices.some((n) => n.runId === runId && n.tradeDate === tradeDate && n.kind === kind)) notices.push({ runId, tradeDate, kind, ...(price == null ? {} : { price }) })
     },
     async remove(runId: number, tradeDate: string, kind: IbDayNoticeKind) { for (let i = notices.length - 1; i >= 0; i--) if (notices[i]!.runId === runId && notices[i]!.tradeDate === tradeDate && notices[i]!.kind === kind) notices.splice(i, 1) },
   } satisfies IbDayNoticeRepo

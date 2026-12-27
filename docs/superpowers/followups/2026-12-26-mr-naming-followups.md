@@ -1,8 +1,10 @@
 # Mean-reversion naming and the documents check: followups
 
-Plan: `docs/superpowers/plans/2026-12-26-mr-naming.md`. PR 1 (#315) renamed the files and exports, PR 2 (#316) moved the API under `/api/mr`, PR 3 checked every document against the code. PR 3 changed no code: the documents describe what the code does today, the faults below included. A fix of one changes its topic file with it.
+Plan: `docs/superpowers/plans/2026-12-26-mr-naming.md`. PR 1 (#315) renamed the files and exports, PR 2 (#316) moved the API under `/api/mr`, PR 3 checked every document against the code. PR 3 changed no code: the documents then described what the code did, the faults below included. A fix changes its topic file with it.
 
-## Suspected code faults
+## Suspected code faults (all nine fixed)
+Fixed by `docs/superpowers/plans/2026-12-27-nine-faults.md`; the texts below describe the code before it. What was left: `docs/superpowers/followups/2026-12-27-nine-faults-followups.md`.
+
 "Reproduced" means that a throwaway test showed it; "read" means that it was found by reading the code and not run.
 
 1. A split answer with 0 shares after it is lost on a recalculation (reproduced). `apps/server/src/domain/mr/recompute.ts`, `rebuildState`: `!a.sharesAfter` skips a confirmed answer with 0 shares too, so a later fill edit, delete, move or recalculation brings the shares from before the split back and drops the cash in lieu. Only a mean-reversion run that held less than one new share in all. `docs/agentic_dev/shared/run-split-holds-books.md` changes with the fix.

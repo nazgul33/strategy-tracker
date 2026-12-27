@@ -38,9 +38,9 @@ describe('the pass asks the provider about each normalized ticker of the active 
   test('the pass step skips a ticker whose normalized form is pending, however the run spells it (#225.14)', async () => {
     const s = await ibDaySetup({}, { ticker: 'tqqq' })
     const runs = await s.f.repos.ibRunRepo.list()
-    await finalizePass(s.deps, runs, new Set(['TQQQ']))
+    await finalizePass(s.deps, runs, runs, new Set(['TQQQ']))
     expect(s.preCalls).toEqual([])
-    await finalizePass(s.deps, runs, new Set())
+    await finalizePass(s.deps, runs, runs, new Set())
     expect(s.preCalls).toHaveLength(1)
   })
 })

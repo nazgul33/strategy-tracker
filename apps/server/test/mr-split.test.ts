@@ -112,6 +112,14 @@ describe('rebuildState through answers', () => {
     expect(rebuildState([...pre, ...post], 1_000_000, TODAY, 10, [answer('2026-12-10', { kind: 'auto', sharesAfter: 0, sharesBefore: 0, cashInLieuCents: 0 })])).toEqual(plain)
   })
 
+  test('a confirmed answer that left no whole share applies: the tranche closes at 0 and the cash in lieu is added', () => {
+    const none = answer('2026-12-10', { sharesBefore: 5, sharesAfter: 0, cashInLieuCents: 5000 })
+    const state = rebuildState([buyFill(1, 0, 5, 1_000_000n, '2026-11-02')], 1_000_000, TODAY, 10, [none])
+    expect(heldShares(state)).toBe(0)
+    expect(state.cashCents).toBe(1_000_000 - 50_000 + 5000)
+    expect(state.closed).toEqual([{ index: 0, shares: 5, buyPrice: 1_000_000n, soldPrice: 0n, buyFeeCents: 0, sellFeeCents: 0, openedOn: '2026-11-02', closedOn: '2026-12-10' }])
+  })
+
   test('two answers apply in day order', () => {
     const first = answer('2026-12-04', { sharesBefore: 25, sharesAfter: 50, cashInLieuCents: 0, id: 2 })
     const second = answer('2026-12-10', { sharesBefore: 50, sharesAfter: 10, cashInLieuCents: 0 })

@@ -72,7 +72,7 @@ async function ibMorningPass(deps: DayDeps, opts: { kind: IbPassKind }): Promise
   if ((runs.length > 0 || (await anyLiveRun(deps))) && (await marketClosedToday(deps, today, await closedTell(deps, listed, today)))) return 'market-closed'
   const pending = await askForSplits(deps, runs, today)
   await noticeSplitFractions(deps, runs, today, pending)
-  await finalizePass(deps, runs, pending)
+  await finalizePass(deps, runs, listed, pending)
   const asked = new Map<string, Promise<CloseOutcome>>()
   for (const run of runs) {
     const outcome = await processRun(deps, run, today, { late, splitPending: pending.has(normTicker(run.ticker)), asked })
@@ -116,8 +116,8 @@ async function servedOrUnknown(deps: DayDeps, run: IbRunRow, today: ISODate): Pr
 
 /**
  * One last-close request per distinct ticker (`normTicker`) of the active and paused runs: the splits the answer reports are handed to the recorder.
- * Answers the tickers with a reported split that could not be recorded. A provider that cannot be reached is not one of them:
- * the job goes on with what is stored, and a run still without its last close asks again in its own turn. Never throws.
+ * Answers the tickers with a reported split that could not be recorded; with the provider unreachable, those with a split stored as pending.
+ * Otherwise the job goes on with what is stored, and a run still without its last close asks again in its own turn. Never throws.
  */
 async function askForSplits(deps: DayDeps, runs: readonly IbRunRow[], today: ISODate): Promise<Set<string>> {
   const pending = new Set<string>()

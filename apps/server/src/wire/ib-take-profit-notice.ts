@@ -19,8 +19,8 @@ const TAKE_PROFIT = 'take-profit'
 
 type Told = Pick<IbTakeProfitView, 'price' | 'shares'> & IbTakeProfitSeenBy
 
-/** A withdrawn line and the day whose mark it took back. */
-type Line = { date: ISODate; text: string }
+/** A withdrawn line, the day whose mark it took back and the price that mark held. */
+type Line = { date: ISODate; text: string; price: bigint | null }
 
 /** Where the price was seen as the line words it; null for the day's high alone when no high is stored (nothing then says where). */
 function seenOf(seen: IbSeen, high: bigint | null): IbTakeProfitView['seen'] | null {
@@ -87,26 +87,30 @@ const toldOf = async (parts: IbParts, repos: IbLoadRepos, today: ISODate, a: IbA
  * from the latest cycle's start and not settled (a settled past day is the owner's); today counts whatever its settle state, as a sale the
  * books no longer hold is taken back whether or not the owner settled the day. The day is judged as `settledTold` judges it (`judgeDay` over
  * the day's sent rows, its stored candles and stored prices): a price still reached is no withdrawal, whatever was settled or booked
- * meanwhile. A day with no sent row, or whose newest sent row has no placed limit take-profit, is left with its mark. `parts`: the run's
- * parts for the order day when the caller has them; absent, they are read, and only when a date has a mark.
+ * meanwhile. A day with no sent row, or whose newest sent row has no placed limit take-profit, is left with its mark. The line names the
+ * price the mark holds (the one told); a mark without one takes the newest row's. `parts`: the run's parts for the order day when the
+ * caller has them; absent, they are read, and only when a date has a mark.
  */
 async function withdrawalsLocked(deps: DayDeps, run: IbRunRow, dates: readonly ISODate[], parts?: IbParts): Promise<Line[]> {
   const { ibDayNoticeRepo } = deps.repos
   if (!ibDayNoticeRepo) return []
-  const marked: ISODate[] = []
-  for (const d of [...new Set(dates)].sort()) if (await ibDayNoticeRepo.has(run.id, d, TAKE_PROFIT)) marked.push(d)
+  const marked: { date: ISODate; price: bigint | null }[] = []
+  for (const date of [...new Set(dates)].sort()) {
+    const mark = await ibDayNoticeRepo.get(run.id, date, TAKE_PROFIT)
+    if (mark !== null) marked.push({ date, price: mark.price })
+  }
   if (marked.length === 0) return []
   const now = nyNowOf(deps)
   const loaded = parts ?? (await loadIbParts(run, deps.repos, orderDay(now)))
   const cycle = loaded.cycles.at(-1)
   if (cycle === undefined) return []
-  const due = marked.filter((d) => d === now.today || (d >= cycle.startDate && !isSettled(loaded, d)))
+  const due = marked.filter(({ date }) => date === now.today || (date >= cycle.startDate && !isSettled(loaded, date)))
   // `loadIbParts` reads no candle of a day with a settle mark unless it is the order day: only today can be such a day here.
-  const unread = due.filter((d) => d !== loaded.assumeBefore && loaded.settled.some((s) => s.tradeDate === d))
+  const unread = due.map((d) => d.date).filter((d) => d !== loaded.assumeBefore && loaded.settled.some((s) => s.tradeDate === d))
   const bars = unread.length === 0 ? loaded.bars : [...loaded.bars, ...(await deps.repos.priceBarRepo.barsOn(run.ticker, unread))]
   const priceSplits = priceSplitsOf(loaded.priceSplits, loaded.corrections, closedOnOf(loaded.run))
   const lines: Line[] = []
-  for (const date of due) {
+  for (const { date, price } of due) {
     const sent = loaded.sent.find((s) => s.tradeDate === date)
     if (sent === undefined || (sent.cycleSeq !== null && sent.cycleSeq < cycle.seq)) continue
     const { orders, judgement } = judgeDay({
@@ -116,9 +120,9 @@ async function withdrawalsLocked(deps: DayDeps, run: IbRunRow, dates: readonly I
     if (judgement?.outcome === 'filled') continue
     const tp = orders?.find((o) => o.kind === TAKE_PROFIT && o.type === 'limit' && o.price !== null)
     if (tp === undefined || tp.price === null) continue
-    const text = renderIbTakeProfitWithdrawn({ name: run.name, ticker: run.ticker, price: tp.price, date, today: date === now.today }, langOf(deps.digestLang))
+    const text = renderIbTakeProfitWithdrawn({ name: run.name, ticker: run.ticker, price: price ?? tp.price, date, today: date === now.today }, langOf(deps.digestLang))
     await ibDayNoticeRepo.remove(run.id, date, TAKE_PROFIT)
-    lines.push({ date, text })
+    lines.push({ date, text, price })
   }
   return lines
 }
@@ -146,16 +150,16 @@ export async function withdrawTakeProfits(deps: DayDeps, run: IbRunRow, dates: r
 }
 
 /**
- * The withdrawn lines sent in order; a line with no recorded copy has its mark put back under the lock. A line whose put-back fails is
+ * The withdrawn lines sent in order; a line with no recorded copy has its mark put back, with its price, under the lock. A line whose put-back fails is
  * logged and the others go on (so does the told line after them). Answers the lines recorded.
  */
 async function sendWithdrawn(deps: DayDeps, run: IbRunRow, lines: readonly Line[]): Promise<number> {
   const { ibDayNoticeRepo } = deps.repos
   let told = 0
-  for (const { date, text } of lines) {
+  for (const { date, text, price } of lines) {
     try {
       if ((await broadcastLine(deps, run, date, text)) >= 1) told++
-      else if (ibDayNoticeRepo) await withRunLock(run.id, () => ibDayNoticeRepo.put(run.id, date, TAKE_PROFIT))
+      else if (ibDayNoticeRepo) await withRunLock(run.id, () => ibDayNoticeRepo.put(run.id, date, TAKE_PROFIT, price))
     } catch (e) {
       console.error('[ib-take-profit] withdrawn line failed:', { runId: run.id, tradeDate: date }, String(e))
     }
@@ -175,7 +179,7 @@ async function decideRun(deps: DayDeps, run: IbRunRow, today: ISODate, order: IS
   if (!(await ibDayLogRepo.latestForDate(run.id, today, SENT_KINDS)) || (await ibDayNoticeRepo.has(run.id, today, TAKE_PROFIT))) return { withdrawn, line: null }
   const found = await toldOf(parts, deps.repos, today, a)
   if (found === null) return { withdrawn, line: null }
-  await ibDayNoticeRepo.put(run.id, today, TAKE_PROFIT)
+  await ibDayNoticeRepo.put(run.id, today, TAKE_PROFIT, found.price)
   return { withdrawn, line: renderIbTakeProfit({ ...found, name: run.name, ticker: run.ticker, date: today }, langOf(deps.digestLang)) }
 }
 

@@ -154,6 +154,128 @@ test('a notice that is waiting out its window does nothing once the stream is st
   expect(refreshed).toEqual([])
 })
 
+/** Holds every session open until `release`; an `edited` row gets a session of its own, as after a drop. */
+function slowSessions(s: Awaited<ReturnType<typeof liveSetup>>['s']) {
+  const gate = deferred()
+  const asked: string[] = []
+  const real = s.brokerSessions.session
+  let own: Awaited<ReturnType<typeof real>> | undefined
+  s.brokerSessions.session = async (a) => {
+    asked.push(a.secretsEnc)
+    const held = await real(a)
+    const session = a.secretsEnc === 'edited' ? (own ??= { ...held }) : held
+    await gate.promise
+    return session
+  }
+  return { asked, release: () => gate.release() }
+}
+const streamsOpen = (s: Awaited<ReturnType<typeof liveSetup>>['s']) => s.broker().streams.filter((x) => !x.closed).length
+
+test('reopen is down at once, closes the old stream, and the first up of the new one asks for one read', async () => {
+  const { s, live, refreshed, open } = await liveSetup([run(1, 'SOXL', 'value-rebalancing')])
+  open()
+  await live.refreshAccounts()
+  const done = live.reopen(1)
+  expect(live.state(1)).toBe('down')
+  expect(s.broker().streams[0]!.closed).toBe(true)
+  await done
+  await tick()
+  expect(live.state(1)).toBe('up')
+  expect(streamsOpen(s)).toBe(1)
+  expect(refreshed).toEqual([1])
+})
+
+test('a reopen during an open leaves the old session without a stream and opens the new row once', async () => {
+  const { s, live } = await liveSetup([run(1, 'SOXL', 'value-rebalancing')])
+  const slow = slowSessions(s)
+  const first = live.refreshAccounts()
+  await tick()
+  s.rows.set(1, { ...s.rows.get(1)!, secretsEnc: 'edited' })
+  const second = live.reopen(1)
+  const third = live.reopen(1)
+  expect(live.state(1)).toBe('down')
+  slow.release()
+  await Promise.all([first, second, third])
+  expect(slow.asked.at(-1)).toBe('edited')
+  expect(s.broker().streams).toHaveLength(1)
+  expect(streamsOpen(s)).toBe(1)
+})
+
+test('rows read before a reopen open nothing: the old row never reaches the sessions', async () => {
+  const { s } = await liveSetup([run(1, 'SOXL', 'value-rebalancing')])
+  const slow = slowSessions(s)
+  slow.release()
+  const gate = deferred()
+  let held = true
+  const live = makeLiveConnections({
+    accounts: async () => {
+      const rows = [s.rows.get(1)!]
+      if (held) await gate.promise
+      return rows
+    },
+    sessions: s.brokerSessions, refresh: async () => {}, sleep: async () => {}, log: (l) => s.logs.push(l),
+  })
+  const stale = live.refreshAccounts()
+  await tick()
+  held = false
+  s.rows.set(1, { ...s.rows.get(1)!, secretsEnc: 'edited' })
+  const done = live.reopen(1)
+  gate.release()
+  await Promise.all([stale, done])
+  expect(slow.asked).toEqual(['edited'])
+  expect(streamsOpen(s)).toBe(1)
+})
+
+test('a removal during an open leaves no stream and reads off', async () => {
+  const { s, live } = await liveSetup([run(1, 'SOXL', 'value-rebalancing')])
+  const slow = slowSessions(s)
+  const first = live.refreshAccounts()
+  await tick()
+  s.runBrokerRepo.close(1)
+  const second = live.reopen(1)
+  slow.release()
+  await Promise.all([first, second])
+  expect(s.broker().streams).toHaveLength(0)
+  expect(live.state(1)).toBe('off')
+})
+
+test('reopening an account that no run uses opens no session and leaves no entry', async () => {
+  const { s, live } = await liveSetup([run(1, 'SOXL', 'value-rebalancing', { status: 'closed' })])
+  await live.reopen(1)
+  expect(s.opened).toEqual([])
+  expect(live.state(1)).toBe('off')
+})
+
+test('a reopen that cannot open stays down, and the next sweep opens it and asks for the read', async () => {
+  const { s, live, refreshed, open } = await liveSetup([run(1, 'SOXL', 'value-rebalancing')])
+  open()
+  await live.refreshAccounts()
+  const real = s.brokerSessions.session
+  s.brokerSessions.session = async () => { throw new Error('secret-detail') }
+  await live.reopen(1)
+  expect(live.state(1)).toBe('down')
+  expect(streamsOpen(s)).toBe(0)
+  expect(refreshed).toEqual([])
+  s.brokerSessions.session = real
+  await live.refreshAccounts()
+  await tick()
+  expect(live.state(1)).toBe('up')
+  expect(refreshed).toEqual([1])
+})
+
+test('a reopen while the server stops leaves no stream, and one after the stop does nothing', async () => {
+  const { s, live, open } = await liveSetup([run(1, 'SOXL', 'value-rebalancing')])
+  open()
+  await live.refreshAccounts()
+  const done = live.reopen(1)
+  await Promise.all([done, live.stop()])
+  expect(streamsOpen(s)).toBe(0)
+  expect(live.state(1)).toBe('off')
+  await live.reopen(1)
+  expect(live.state(1)).toBe('off')
+  expect(streamsOpen(s)).toBe(0)
+})
+
 test('a notice writes nothing by itself', async () => {
   const s = await sweepSetup([run(1, 'SOXL', 'value-rebalancing')], { webSocket: true })
   fakeOwnerOrder(s.broker(), soxl)

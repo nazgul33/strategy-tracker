@@ -364,8 +364,8 @@ day is greyed too, with the reason: reject it.
 - *Update*: the same order, other figures.
 - *Differs*: paired with the booked fill nearest in price, other figures.
 - *Same*: already booked. Its box is greyed, and a press of **Confirm checked** clears the row from
-  waiting. The button needs at least one ticked box: with nothing to tick it stays disabled, and
-  **Reject** takes the row off. A row that looks like a booked fill (same side, shares and price,
+  waiting. With nothing ticked and such rows left, the button reads **Clear booked rows (n)** and
+  does the same (**Reject** also takes a row off). A row that looks like a booked fill (same side, shares and price,
   and the same fee where one was read) while an order price is missing on either side is *Same* only
   when you typed that fill on the Fills tab (never one from a settle or "Edit and book"), or when
   both are market orders and the booked one did not come from a screenshot; otherwise it is not
@@ -589,7 +589,9 @@ later pass stores it only while a run on the ticker still waits for its orders),
 by the candle run that stores the 04:00 candle (from 04:33 on), by "Try fetching the current price"
 or by the send that follows when a held-back day is freed (a split recorded or answered, a calendar
 entry gone or dismissed), makes the plan final, and **before 09:30 New York** the
-orders that replace the provisional ones are sent by themselves, once, saying why. If the new
+orders that replace the provisional ones are sent by themselves, once, saying why. This holds for
+every run on the ticker, whichever of these stored the price; a price that looks like a stock split
+pauses the runs that hold shares instead. If the new
 orders are the same lines, nothing is sent. After 09:30 this replacement is not sent by itself: the
 run page shows the new orders and **Resend to Telegram** sends them. ("Try fetching the current
 price", when that press is the one that stores the price, sends the pressed run's changed orders at
@@ -937,8 +939,8 @@ twice in a row (postponed or cancelled) is *gone*; a gone or dismissed entry is 
   a ratio the app cannot read is shown as the list's own text: "Split calendar: X lists a split on
   2026-12-15 whose ratio could not be read ("2 : 15.5x").", followed by the same runs sentence and
   last sentence). The last sentence names the mean-reversion and Value Rebalancing runs on the ticker
-  that were created before the day the split holds them from (the entry's day, or the next trading
-  day when that is a weekend or a holiday), the runs the split will hold; with no such run it is left
+  that were created (New York date) before the day the split holds them from (the entry's day, or the
+  next trading day when that is a weekend or a holiday), the runs the split will hold; with no such run it is left
   out. Its date is that day.
   The ratio is new shares for old ones, as the provider writes it: `1 : 4` is "1-for-4", one new share
   for four old ones. Percent entries are read as a stock dividend (`5%` is 21-for-20). When an entry that
@@ -1048,7 +1050,7 @@ Unlike an Infinite Buying run, which assumes the split, a mean-reversion or Valu
 *held* for a split until you answer it. A run is held from the split's day (the next trading day when
 that day is a weekend or a holiday) when the ticker has a recorded split, the provider's or one you
 entered by hand, or an open entry on the split calendar. A gone or dismissed entry holds nothing, and a
-run created on or after the split's day is not held. A paused run is held like an active one. A split
+run created on or after the split's day (New York date) is not held. A paused run is held like an active one. A split
 dated before `splitHoldFrom` holds no run: the first start after this update stores that day, so the
 splits from before it are never asked about.
 
@@ -1235,7 +1237,8 @@ always announced). One with no stored price before it is announced only when suc
 Infinite Buying runs assume the split until you answer it on the run page; mean-reversion and Value
 Rebalancing runs are held until you answer it (see "A mean-reversion or Value Rebalancing run on a
 split"). If the refresh fails, the split is not recorded, the close counts as missing and a price
-request at least an hour later tries again.
+request at least an hour later tries again. Until it is recorded, no Infinite Buying orders go out for
+the ticker, also on a morning when the provider cannot be reached.
 
 A split you enter by hand on an Infinite Buying run (one the provider does not report) is recorded
 as yours and changes no stored price; the run reads the earlier closes through it. It cannot be

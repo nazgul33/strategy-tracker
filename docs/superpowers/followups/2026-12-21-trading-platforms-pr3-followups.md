@@ -25,7 +25,6 @@ Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md`. Plan: `do
 - An order placed after 20:00 New York gets that day as its trade date.
 - Candidate runs are worked out again at answer time, so a run closed after the ask went out is no longer offered, and an answer for it is stale.
 - The notice stream has no ping, idle watch or connect timeout, so a silent connection still shows `up`; the REST sweeps stay the source of truth.
-- A stream replaced after a dropped session (an account edit or removal) appears only at the next sweep's end.
 - A final order whose stored executions fall short of its filled shares stays untaken and retries on every sync, with one log line each, until they match.
 - An order routed at first sight to a run that closes before finality is skipped (logged) even if another candidate run is still open.
 - A fills-waiting line that a crash prevents is not sent again; the rows are in Pending and the panel shows them.

@@ -21,6 +21,8 @@ export interface BrokerAccountsDeps {
   /** Any run or order row names the account: it is then retired instead of deleted. */
   hasRecords: (accountId: number) => Promise<boolean>
   WebSocket?: WebSocketCtor
+  /** Told in the same turn as an edit or a removal drops the account's session; the live connections open a new one. */
+  sessionDropped?: (accountId: number) => void
 }
 
 export interface BrokerAccounts {
@@ -53,6 +55,13 @@ export function makeBrokerAccounts(deps: BrokerAccountsDeps): BrokerAccounts {
     const info = registry.get(row.platform)?.info
     if (!info || info.orders === null) throw new BrokerAccountError(400, 'invalid-platform')
     return info
+  }
+
+  /** No await between the drop and the call: nothing can open a session of the old row between them. */
+  const dropSession = async (id: number): Promise<void> => {
+    const dropping = sessions?.drop(id)
+    deps.sessionDropped?.(id)
+    await dropping
   }
 
   /** A `unique` field may not repeat on another account of the platform; a row that cannot be opened is skipped. */
@@ -148,7 +157,7 @@ export function makeBrokerAccounts(deps: BrokerAccountsDeps): BrokerAccounts {
       if (isDuplicateKey(e, NICKNAME_UNIQUE)) throw new BrokerAccountError(409, 'nickname-taken')
       throw e
     }
-    await sessions?.drop(id)
+    await dropSession(id)
     log(`account ${id} edited`)
     return wireOf(id)
   }
@@ -160,7 +169,7 @@ export function makeBrokerAccounts(deps: BrokerAccountsDeps): BrokerAccounts {
     // An account with history is kept, retired (its secrets wiped); one without is deleted.
     const retire = await deps.hasRecords(id)
     if (!(await (retire ? repo.retire(id) : repo.remove(id)))) throw notFound()
-    await sessions?.drop(id)
+    await dropSession(id)
     log(`account ${id} ${retire ? 'retired' : 'removed'}`)
   }
 

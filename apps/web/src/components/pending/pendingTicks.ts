@@ -17,6 +17,8 @@ export const tickId = (g: ViewGroupWire, key: string): TickId => `${g.key}#${key
 export const isAssumedKey = (key: string): boolean => /^A\d+$/.test(key);
 /** An MR correction's left side, `C<correctionId>`. */
 export const isCorrectionKey = (key: string): boolean => key.startsWith('C');
+/** A `same` line leaves the list on a press only when its left side is greyed as `same`; a `same` row greyed for another reason stays waiting. */
+export const clearsOnPress = (line: ViewLineWire): boolean => line.kind === 'same' && line.left?.disabled === 'same';
 const inScope = (g: ViewGroupWire, scope?: Scope): boolean =>
   (scope?.runId === undefined || g.runId === scope.runId) && (scope?.groupKey === undefined || g.key === scope.groupKey);
 
@@ -255,7 +257,7 @@ export function pressBodies(
     }
     const nothing = g.assumed !== null && on.has(tickId(g, NOTHING_KEY));
     const settle = filled.length > 0 ? { filled: filled.sort((a, b) => a - b) } : nothing ? { filled: [] } : null;
-    const hasSame = g.assumed === null && g.lines.some((l) => l.kind === 'same' && l.left?.disabled === 'same');
+    const hasSame = g.assumed === null && g.lines.some(clearsOnPress);
     if (take.length === 0 && del.length === 0 && settle === null && !hasSame) continue;
     byRun.set(g.runId, [...(byRun.get(g.runId) ?? []), { day: g.day, side: g.side, version: g.version, take, delete: del, settle, keep }]);
   }

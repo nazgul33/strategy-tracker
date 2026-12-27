@@ -39,8 +39,3 @@ export async function storeReference(
   const { row, inserted } = await deps.repos.ibRefPriceRepo.insertIfAbsent({ ticker, tradeDate: day, price, source: 'premarket' })
   return { row, storedNow: inserted }
 }
-
-/** The day's reference price as `storeReference` stores it; null when there is none. */
-export async function referencePrice(deps: ReferencePriceDeps, ticker: string, day: ISODate): Promise<IbRefPriceRow | null> {
-  return (await storeReference(deps, ticker, day))?.row ?? null
-}

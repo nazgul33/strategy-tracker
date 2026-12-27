@@ -4,11 +4,14 @@ import { vrBooks } from '@st/strategies/value-rebalancing'
 import { applyMrSplit } from '../src/domain/mr/split'
 import { answerAuto, answerSplit, findSplitRun, splitView, takeBackSplit } from '../src/domain/run-split-answer'
 import { loadSplitHold } from '../src/domain/run-split-hold'
+import { SPLIT_HOLD_FROM } from '../src/domain/run-split-types'
+import { seedMrRun } from '../src/domain/mr/booking'
+import { createRun } from './http-fakes'
 import { serializeState } from '../src/domain/mr/state-json'
 import { toEngineFill } from '../src/domain/vr/view'
 import { vrSplitsOf } from '../src/domain/vr/split-read'
 import { cycle1 } from './vr-day-fixture'
-import { DAY, PREFILL, TODAY, mrWorld, vrWorld } from './run-split-answer-fixture'
+import { DAY, PREFILL, TODAY, mrWorld, vrWorld, world } from './run-split-answer-fixture'
 
 const kindOf = async (p: Promise<unknown>): Promise<string> => {
   try { await p } catch (e) { if (e instanceof DomainError) return e.kind; throw e }
@@ -270,4 +273,67 @@ describe('answerAuto (C4)', () => {
     await answerAuto(v.f.repos, v.ref, hold, TODAY)
     expect(await answerAuto(v.f.repos, v.ref, hold, TODAY)).toBeNull()
   })
+})
+
+// 20:30 in New York on the day before DAY: the UTC day of the stamp is DAY's
+describe('a run created on the evening before the split', () => {
+  async function evening() {
+    const w = await world()
+    const runId = await createRun(w.app, w.auth, { name: 'mr', ticker: 'SOXL', costPpm: 0, poolCents: 1_000_000 })
+    w.f.runs[0]!.createdAt = '2026-12-08 01:30:00'
+    return { ...w, runId, ref: (await findSplitRun(w.f.repos, runId))! }
+  }
+
+  test('seeded with shares, it is held and its Confirm books the split', async () => {
+    const w = await evening()
+    await seedMrRun(w.runId, { cashCents: 0, buckets: [{ shares: 45, buyPrice: '100.00', filledOn: '2026-12-07' }] }, { repos: w.f.repos, today: '2026-12-07' })
+    expect((await loadSplitHold(w.f.repos, w.ref, TODAY)).hold?.effectiveOn).toBe(DAY)
+    expect(await answerSplit(w.f.repos, w.ref, confirm, TODAY)).toMatchObject({ sharesAfter: 4, cashInLieuCents: 2500 })
+  })
+
+  // C8 holds for every run: the way out is to delete the fills, answer, then book them again
+  for (const strategy of ['mr', 'vr'] as const) {
+    test(`${strategy}: with no shares before the split and a fill on its day, it is held until the fill is deleted, then answered by itself`, async () => {
+      const w = await world()
+      const made = await w.call('POST', `/${strategy}/runs`, strategy === 'mr'
+        ? { name: strategy, ticker: 'SOXL', costPpm: 0, poolCents: 1_000_000 }
+        : { name: strategy, ticker: 'SOXL', cashCents: 1_000_000 })
+      const runId = made.body.id as number
+      const run = strategy === 'mr' ? w.f.runs.find((r) => r.id === runId)! : w.f.vr.runs.find((r) => r.id === runId)!
+      run.createdAt = '2026-12-08 01:30:00'
+      const ref = (await findSplitRun(w.f.repos, runId))!
+      const path = `/${strategy}/runs/${runId}/fills`
+      const fill = { side: 'buy', shares: 3, price: '50.00', fee: '0.00', filledOn: DAY }
+      const fills = () => (strategy === 'mr' ? w.f.repos.fillRepo.listForRun(runId) : w.f.repos.vrFillRepo.listForRun(runId))
+      const books = async () => (strategy === 'mr'
+        ? serializeState(await w.f.repos.bucketRepo.loadState(runId))
+        : vrBooks((await w.f.repos.vrFillRepo.listForRun(runId)).map(toEngineFill), await w.f.repos.vrCashRepo.listForRun(runId), vrSplitsOf(await w.f.repos.runSplitRepo.listForRun(runId))))
+      const hold = async () => (await loadSplitHold(w.f.repos, ref, TODAY)).hold
+
+      // booked while the run was not held
+      delete w.f.settings[SPLIT_HOLD_FROM]
+      expect((await w.call('POST', path, fill)).status).toBeLessThan(300)
+      const booked = await books()
+      w.f.settings[SPLIT_HOLD_FROM] = '2026-11-20'
+
+      const held = (await hold())!
+      expect(held.effectiveOn).toBe(DAY)
+      expect(await answerAuto(w.f.repos, ref, held, TODAY)).toBeNull()
+      for (const kind of ['confirmed', 'none'] as const) {
+        expect(await kindOf(answerSplit(w.f.repos, ref, { effectiveOn: DAY, kind, sharesBefore: 0 }, TODAY))).toBe('split-fills-after')
+      }
+
+      const [first] = await fills()
+      expect((await w.call('DELETE', `${path}/${first!.id}`)).status).toBeLessThan(300)
+      expect(await fills()).toHaveLength(0)
+      expect((await hold())?.effectiveOn).toBe(DAY)
+      expect((await w.call('POST', path, fill)).body).toEqual({ error: 'split-held' })
+
+      expect((await answerAuto(w.f.repos, ref, held, TODAY))?.kind).toBe('auto')
+      expect(await hold()).toBeNull()
+      expect((await w.call('POST', path, fill)).status).toBeLessThan(300)
+      expect(await fills()).toHaveLength(1)
+      expect(await books()).toEqual(booked)
+    })
+  }
 })

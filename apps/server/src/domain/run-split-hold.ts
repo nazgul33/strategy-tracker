@@ -4,6 +4,7 @@ import type { PriceSplitRepo, PriceSplitRow, SplitCalendarRepo, SplitCalendarRow
 import type { RunSplitAnswerRow, RunSplitRepo } from './run-split-types'
 import { SPLIT_HOLD_FROM } from './run-split-types'
 import { answeredBy, isOpen, near } from './split-calendar'
+import { createdOnNy } from './ny-time'
 
 /**
  * A split that applies to a run: its trading day, ratio (after : before; null on both for a calendar entry whose ratio could not be read),
@@ -39,9 +40,9 @@ export function applyingSplits(i: {
       effectiveOn: tradingDayOf(e.effectiveOn), numerator: readable ? e.numerator : null, denominator: readable ? e.denominator : null, recorded: false, source: 'calendar',
     })
   }
-  const created = i.run.createdAt.slice(0, 10)
+  const created = createdOnNy(i.run.createdAt)
   return found
-    .filter((s) => s.effectiveOn >= i.holdFrom! && created < s.effectiveOn)
+    .filter((s) => s.effectiveOn >= i.holdFrom! && (created === null || created < s.effectiveOn))
     .sort((a, b) => (a.effectiveOn < b.effectiveOn ? -1 : a.effectiveOn > b.effectiveOn ? 1 : 0))
 }
 

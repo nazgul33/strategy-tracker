@@ -40,6 +40,17 @@ describeIf('db integration: infinite buying day notices', () => {
     expect(await repo.has(a, '2026-12-03', 'take-profit')).toBe(false)
   })
 
+  test('a mark holds the price it was put with, a second put keeps the first, and a mark put without one reads null', async () => {
+    const a = runId()
+    const repo = repos.ibDayNoticeRepo
+    expect(await repo.get(a, '2026-12-03', 'take-profit')).toBeNull()
+    await repo.put(a, '2026-12-03', 'take-profit', 521_000n)
+    await repo.put(a, '2026-12-03', 'take-profit', 530_000n)
+    expect(await repo.get(a, '2026-12-03', 'take-profit')).toEqual({ price: 521_000n })
+    await repo.put(a, '2026-12-03', 'settle-waiting')
+    expect(await repo.get(a, '2026-12-03', 'settle-waiting')).toEqual({ price: null })
+  })
+
   test('a kind that is not one of the two is refused', async () => {
     const unknown = 'nope' as 'take-profit'
     await expect(repos.ibDayNoticeRepo.put(runId(), '2026-12-03', unknown)).rejects.toThrow()

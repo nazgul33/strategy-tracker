@@ -19,12 +19,23 @@ async function splitsRecorded(deps: DayDeps, ticker: string, splits: SplitEvent[
   return false
 }
 
-/** `splitsPending`: the answer reported a split that could not be recorded, so the stored prices are not on the provider's basis yet. */
+// With no answer to hand the recorder, the stored pending rows say it; rows that cannot be read count as one, as a failed recorder does.
+async function storedSplitPending(deps: DayDeps, ticker: string): Promise<boolean> {
+  try {
+    return (await deps.repos.priceSplitPendingRepo.list(ticker)).length > 0
+  } catch (e) {
+    console.error('pending splits could not be read, the close counts as waiting for a split:', ticker, String(e))
+    return true
+  }
+}
+
+/** `splitsPending`: a reported split is not recorded (the answer's could not be, or, with no answer, one is stored as pending), so the stored prices are not on the provider's basis yet. */
 export interface CloseOutcome { checked: CheckedClose | null; splitsPending: boolean }
 
 /**
  * The last close of a ticker once it passed the freshness check and was stored; `checked` is null when it is missing, dated other
- * than `expected` (the previous trading day by default), or came with a split that could not be recorded (`splitsPending`).
+ * than `expected` (the previous trading day by default), or came with a split that could not be recorded (`splitsPending`, which a failed
+ * fetch of a ticker with a stored pending split answers too).
  * Says nothing to the owner: the caller decides what a missing close means for its strategy. Never throws: a failing fetch is logged and
  * answers a missing close, a failing store is logged and the close still counts.
  */
@@ -49,7 +60,7 @@ export async function fetchCloseOutcome(
     bars = res.bars ?? []
   } catch (e) {
     console.error('last close fetch failed:', ticker, String(e))
-    return { checked: null, splitsPending: false }
+    return { checked: null, splitsPending: await storedSplitPending(deps, ticker) }
   }
 
   // A reported split is recorded, with its refresh of the stored prices, before this close is stored or used. While
