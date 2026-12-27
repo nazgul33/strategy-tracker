@@ -143,6 +143,6 @@ stateDiagram-v2
 - Tests: `apps/server/test/db-broker-fill-source.test.ts`
 
 ## Removed or legacy
-- Run status `done`: removed from the enum (migrated to `closed`); `PATCH /api/mr/runs/:id` still reads an unknown stored status as having no move (`?? []`), so such a row answers 409.
+- Run status `done`: removed from the enum (migrated to `closed`).
 - `captures.status` `pending`, `duplicate` and `confirmed`: no code writes them now; a row stored by an older version may hold one (a capture answered `duplicate` once got a row of its own).
 - Order status `skipped` and `mr_orders.skip_reason`: `skipped` is not in the enum and no code writes `skip_reason`; the web still gives `skipped` a neutral tone and shows a `skip_reason` with the `orderReason*` labels.

@@ -50,8 +50,7 @@ export function mrRunsStatusRouter(deps: HttpDeps): Hono {
     const done = await withRunLock(id, async () => {
       const run = await deps.repos.runRepo.get(id)
       if (!run) return { error: 'not found', code: 404 as const }
-      // `?? []` guards legacy `done` rows until the enum migration lands
-      if (!(RUN_TRANSITIONS[run.status] ?? []).includes(status)) return { error: 'invalid transition', code: 409 as const }
+      if (!RUN_TRANSITIONS[run.status].includes(status)) return { error: 'invalid transition', code: 409 as const }
       // a close cancels the run's open orders first: should the status write then fail, the close can be retried (the other way round, a closed run keeps orders nothing can cancel)
       const cancelled = status === 'closed' ? await cancelOpenMrOrders(deps.repos, id) : null
       await deps.repos.runRepo.updateStatus(id, status)

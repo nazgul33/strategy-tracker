@@ -16,7 +16,7 @@ const before = (a: number | string, b: number | string): boolean => (typeof a ==
 export const differs = (a: bigint, b: bigint): boolean => (a < b ? b * 10n >= a * 14n : a * 10n >= b * 14n)
 
 /** The collector's own line: two prices are in other terms when one is 1.1 times the other or more, either way. */
-export const shifted = (a: bigint, b: bigint): boolean => (a < b ? b * 10n >= a * 11n : a * 10n >= b * 11n)
+const shifted = (a: bigint, b: bigint): boolean => (a < b ? b * 10n >= a * 11n : a * 10n >= b * 11n)
 
 /** The fewest moved candles that can make a change of terms: one or two corrected candles are revisions. */
 export const MIN_DIFFERED = 3

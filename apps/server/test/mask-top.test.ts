@@ -18,7 +18,6 @@ async function pixels(bytes: Uint8Array) {
 
 const row = (p: Awaited<ReturnType<typeof pixels>>, y: number) => p.data.subarray(y * p.width * p.channels, (y + 1) * p.width * p.channels)
 const allBlack = (r: Uint8Array) => r.every((v) => v === 0)
-const allGrey = (r: Uint8Array) => r.every((v) => v === 200)
 
 const blackUpTo = (p: Awaited<ReturnType<typeof pixels>>, rows: number) => {
   for (let y = 0; y < p.height; y++) if (allBlack(row(p, y)) !== y < rows) return false

@@ -14,7 +14,7 @@ export type HoldExplanation =
   | { kind: 'lagging'; effectiveOn: ISODate; numerator: number; denominator: number; restartedOn?: ISODate }
 
 /** A day counts as in reach when it is one to five trading days after the day the hold kept. */
-export const REACH_TRADING_DAYS = 5
+const REACH_TRADING_DAYS = 5
 const CALENDAR_VALID_TRADING_DAYS = 5
 const LAGGING_VALID_TRADING_DAYS = 10
 /** After a "Start again" this close before a split's day the refetched candles may have been adjusted twice. */
