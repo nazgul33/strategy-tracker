@@ -31,11 +31,18 @@ export function stateSince(state: AccountReadState | null, runsSince: number): A
 /** The instant a read has to reach back to: the last good read, and never before the oldest run that is not closed. */
 export const catchUpFrom = (state: AccountReadState, runsSince: number): number => Math.max(state.lastReadAt ?? runsSince, runsSince)
 
-/** The trading days that a read from `from` no longer reaches. Null with none, and for an account that no read was counted for. */
+/**
+ * The trading days that a read from `from` no longer reaches. Null with none, and for an account that no read was counted for. With no good read
+ * stored they start at the trading day before the first failure: every trading day has a read, so an earlier day was read before the state was kept.
+ */
 export function gapBefore(state: AccountReadState, runsSince: number, from: ISODate): { from: ISODate; to: ISODate } | null {
   if (state.lastReadAt === null && state.failedAt === null) return null
   const at = new Date(catchUpFrom(state, runsSince))
-  const day = sessionDayOf(at.getTime())
+  let day = sessionDayOf(at.getTime())
+  if (state.lastReadAt === null) {
+    const before = prevTradingDay(sessionDayOf(state.failedAt!))
+    if (day < before) day = before
+  }
   const afterGoodRead = state.lastReadAt !== null && state.lastReadAt > runsSince
   const first = afterGoodRead && (todayEt(at) > day || etTime(at) >= DAY_OVER) ? nextTradingDay(day) : day
   const last = prevTradingDay(from)

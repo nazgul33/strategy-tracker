@@ -66,7 +66,7 @@ export function makeReadWatch(deps: { repos: ReadWatchRepos; notices: Pick<Broke
     let next = state
     if (recovered && !(await notices.readNotice({ kind: 'again', account, from }))) next = { ...next, toldAt, toldFailure }
     if (gap !== null && !(await notices.readNotice({ kind: 'gap', account, runs: known.runs, ...gap }))) {
-      next = { ...next, lastReadAt: lastReadAt ?? known.runsSince }
+      next = { ...next, lastReadAt, ...(lastReadAt === null ? { failedAt: known.state.failedAt } : {}) }
     }
     await store(account.id, next)
   }
