@@ -1,8 +1,31 @@
-import { BrokerError } from '../errors'
+import { BrokerError, type BrokerErrorKind } from '../errors'
 import type { AccountSecrets, PlatformDeps, StoredToken } from '../types'
-import { codeOf, describeBody, makeMasker, maskedMessage, request } from './http'
+import { codeOf, describeBody, makeMasker, maskedMessage, request, type Answer } from './http'
 
 export const TOKEN_RENEW_BEFORE_MS = 86_400_000
+
+/** The `rsp_cd` of a token answer that speaks of the app key or secret. */
+const CREDENTIAL_CODES: readonly string[] = ['EGW00103', 'EGW00116']
+
+/**
+ * Why a token request gave no token. `login`, which sends the owner to his credentials, only when the answer speaks of them: a
+ * body that is not JSON, a timeout, a rate limit or a server error without a code is `unreachable`.
+ */
+function failureKind({ status, ok, body }: Answer, code: string): BrokerErrorKind {
+  if (body === null) return 'unreachable'
+  if (CREDENTIAL_CODES.includes(code)) return 'login'
+  if (status === 408 || status === 429) return 'unreachable'
+  if (status === 400 || status === 401 || status === 403) return 'login'
+  if (status >= 500 && !code) return 'unreachable'
+  return ok && !code ? 'parse' : 'refused'
+}
+
+const WORDS: Record<BrokerErrorKind, string> = {
+  login: 'Meritz refused the token request',
+  refused: 'Meritz refused the token request',
+  unreachable: 'Meritz did not answer the token request',
+  parse: 'Meritz answered the token request without a usable token',
+}
 
 export interface TokenKeeper { token(): Promise<string>; renew(): Promise<string>; current(): string | null }
 
@@ -22,16 +45,15 @@ export function makeTokenKeeper(secrets: AccountSecrets, deps: PlatformDeps, bas
       headers: { 'content-type': 'application/x-www-form-urlencoded', mac_address: macAddress },
       body: form,
     })
-    const body = answer.body
-    if (!answer.ok) {
-      const code = codeOf(body?.rsp_cd) || `http-${answer.status}`
-      throw new BrokerError('login', code, maskedMessage(mask, `Meritz refused the token request: ${describeBody(body) || code}`))
-    }
+    const { ok, status, body } = answer
     const token = body?.access_token
     const expiresIn = body?.expires_in
     const seconds = typeof expiresIn === 'number' ? expiresIn : typeof expiresIn === 'string' && expiresIn.trim() !== '' ? Number(expiresIn) : NaN
-    if (typeof token !== 'string' || token === '' || !Number.isFinite(seconds) || seconds <= 0) {
-      throw new BrokerError('login', 'bad-token-answer', 'Meritz answered the token request without a usable token')
+    if (!ok || typeof token !== 'string' || token === '' || !Number.isFinite(seconds) || seconds <= 0) {
+      const code = codeOf(body?.rsp_cd)
+      const kind = failureKind(answer, code)
+      const said = kind === 'parse' ? WORDS.parse : `${WORDS[kind]}: ${describeBody(body) || `http-${status}`}`
+      throw new BrokerError(kind, kind === 'parse' ? 'bad-token-answer' : code || `http-${status}`, maskedMessage(mask, said))
     }
     held = { token, expiresAt: deps.now() + seconds * 1000 }
     await deps.tokenStore.put(held)
