@@ -99,6 +99,16 @@ test('crosscheck ok', async () => {
   expect(r.agree).toBe(dayInfo('2026-11-07').open === false);
 });
 
+test.each([
+  ['tradingDay', '2026-11-11', false],
+  ['is_trading_day', '2026-11-11', false],
+  ['tradingDay', '2026-11-26', true],
+  ['is_trading_day', '2026-11-26', true],
+])('crosscheck disagrees: %s on %s answers open=%p', async (key, date, remoteOpen) => {
+  const r = await calendarCrossCheck(date, (async () => ({ ok: true, json: async () => ({ [key]: remoteOpen }) })) as any);
+  expect(r).toEqual({ agree: false, remoteOpen });
+});
+
 test('isCoveredYear: 2024 and 2028 true, 2029 false', () => {
   expect(isCoveredYear('2024')).toBe(true);
   expect(isCoveredYear('2028')).toBe(true);

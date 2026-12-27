@@ -1,4 +1,4 @@
-// The bulk close dialog (a list of mean-reversion runs) says the open orders are cancelled.
+// The bulk actions over a list of mean-reversion runs, and the close dialog's words.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { RunDto } from '../api.types';
@@ -28,15 +28,41 @@ const RUN: RunDto = {
   buyGapPpm: 25_000, sellGapPpm: 10_000, cutLossPpm: 35_000, status: 'active', stateJson: '{}', createdAt: '2026-11-01T00:00:00Z',
 };
 
-describe('MrRunsPage bulk close', () => {
+const RUNS: RunDto[] = [
+  RUN,
+  { ...RUN, id: 2, name: 'Paused run', status: 'paused' },
+  { ...RUN, id: 3, name: 'Second run' },
+  { ...RUN, id: 4, name: 'Untouched run' },
+  { ...RUN, id: 5, name: 'Untouched paused run', status: 'paused' },
+];
+
+describe('MrRunsPage bulk actions', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
+  let calls: ReturnType<typeof installFetchStub>;
+
+  const click = async (element: Element | null | undefined) => {
+    await act(async () => (element as HTMLElement).click());
+    await flush();
+  };
+  const tick = (name: string) => click(container.querySelector(`input[aria-label="${name}"]`));
+  const button = (label: string, within: ParentNode = container) =>
+    [...within.querySelectorAll('button')].find((b) => b.textContent!.startsWith(label));
+  const tickSome = async () => {
+    const filter = container.querySelector('select') as HTMLSelectElement;
+    await act(async () => {
+      filter.value = 'all';
+      filter.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    for (const name of ['Test run', 'Paused run', 'Second run']) await tick(name);
+  };
+  const posted = (ids: number[], status: string) => [{ method: 'POST', url: '/api/mr/runs/bulk-status', body: { ids, status } }];
 
   beforeEach(async () => {
-    installFetchStub([
+    calls = installFetchStub([
       { method: 'POST', url: '/api/mr/runs/bulk-status', json: { updated: 1, cancelledOrders: 2 } },
       { url: '/api/notifications', json: { entries: [], nextBefore: null } },
-      { url: '/api/mr/runs', json: [RUN] },
+      { url: '/api/mr/runs', json: RUNS },
     ]);
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -58,6 +84,23 @@ describe('MrRunsPage bulk close', () => {
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain(
       'Closing is final. Close 1 runs? Their open orders are cancelled here; cancel any still live at your broker.',
     );
+  });
+
+  it.each([
+    ['Pause', [1, 3], 'paused'],
+    ['Resume', [2], 'active'],
+  ])('%s posts only the ticked runs it applies to', async (label, ids, status) => {
+    await tickSome();
+    await click(button(label));
+    expect([...calls]).toEqual(posted(ids, status));
+  });
+
+  it('Close posts the ticked runs only after Confirm', async () => {
+    await tickSome();
+    await click(button('Close'));
+    expect([...calls]).toEqual([]);
+    await click(button('Confirm', document.querySelector('[role="dialog"]')!));
+    expect([...calls]).toEqual(posted([1, 2, 3], 'closed'));
   });
 
   it('is worded in Korean', () => {
