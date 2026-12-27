@@ -30,6 +30,15 @@ describe('errorText', () => {
     expect(errorText(api(409, 'name-taken'), ko, 'fillErr')).toBe('이미 다른 런이 이 이름을 사용하고 있습니다. 다른 이름을 입력하세요.');
   });
 
+  it('words a refused side, price and fee of a mean reversion fill, in both languages', () => {
+    expect(errorText(api(422, 'invalid-side'), en, 'fillErr')).toBe('Choose buy or sell.');
+    expect(errorText(api(422, 'invalid-price'), en, 'fillErr')).toBe('Enter a price above $0 with at most 4 decimals.');
+    expect(errorText(api(422, 'invalid-fee'), en, 'fillErr')).toBe('Enter a fee of $0 or more.');
+    expect(errorText(api(422, 'invalid-side'), ko, 'fillErr')).toBe('매수 또는 매도를 선택하세요.');
+    expect(errorText(api(422, 'invalid-price'), ko, 'fillErr')).toBe('0달러보다 큰 가격을 소수점 넷째 자리까지 입력하세요.');
+    expect(errorText(api(422, 'invalid-fee'), ko, 'fillErr')).toBe('0달러 이상의 수수료를 입력하세요.');
+  });
+
   it('a code with no copy under the prefix, or no prefix at all, keeps its code in a worded fallback', () => {
     expect(errorText(api(422, 'weird-code'), en, 'fillErr')).toBe('The request failed (weird-code).');
     expect(errorText(api(422, 'not-last'), en)).toBe('The request failed (not-last).');
