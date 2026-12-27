@@ -2,6 +2,7 @@ import { nextTradingDay } from '@st/calendar'
 import type { ISODate } from '@st/core'
 import { formatT, ibReplay, type IbSettings } from '@st/strategies/infinite-buying'
 import { withRunLock } from '../run-lock'
+import { endedNow } from './entry'
 import { blockedNow } from './plan-blocked'
 import { partsWith, resolveTenths, withChange } from './reverse-change'
 import type { IbRunRow } from './repo-types'
@@ -11,7 +12,7 @@ import { sliceOf } from './slice'
 export interface IbSettingsCheck {
   /**
    * 'enters' / 'leaves': the order day's plan would be reverse / no longer reverse with the save; null when it would not change,
-   * and always null for a run that is not active or a plan that is blocked now.
+   * and always null for a run that is not active, a plan that is blocked now or a latest cycle that has ended (`endedNow`).
    */
   flip: 'enters' | 'leaves' | null
   /**
@@ -43,7 +44,9 @@ export function checkIbSettings(run: IbRunRow, s: IbSettings, costPpm: number | 
     const resolved = carried.tenths !== undefined ? carried.tenths : (parts.run.reverseAboveTenths ?? null)
     checkReverseFits(resolved, [cycle.splits, s.splits])
     const proposedCycle = costPpm === undefined ? cycle : { ...cycle, costPpm }
-    const writes = (carried.tenths !== undefined || carried.onPrice !== undefined) && (morning.kind !== 'cycle-ended' || waiting)
+    // The save writes nothing onto an ended cycle (`writeLocked`), so nothing can flip it and there is no day to choose.
+    const ended = endedNow(morning, waiting, await deps.repos.ibSettleRepo.latestForCycle(run.id, cycle.id))
+    const writes = (carried.tenths !== undefined || carried.onPrice !== undefined) && !ended
     const replayWith = (day: ISODate) => {
       const rows = writes ? withChange(parts, cycle, day, carried) : null
       const proposed = {
@@ -55,7 +58,7 @@ export function checkIbSettings(run: IbRunRow, s: IbSettings, costPpm: number | 
     }
     const next = replayWith(target)
     const was = morning.kind === 'reverse'
-    const flip = blockedNow(read) || was === (next.kind === 'reverse') ? null : next.kind === 'reverse' ? 'enters' : 'leaves'
+    const flip = ended || blockedNow(read) || was === (next.kind === 'reverse') ? null : next.kind === 'reverse' ? 'enters' : 'leaves'
     const deferrable = flip !== null && (replayWith(nextTradingDay(target)).kind === 'reverse') === was
     return { flip, deferrable, date: target, t: formatT(next.t), reverseDay: next.reverseDay, aboveTenths: next.reverseAboveTenths ?? resolveTenths(null, cycle.splits) }
   })

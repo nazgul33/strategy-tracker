@@ -15,7 +15,7 @@ export interface IbReverseView {
 }
 
 /**
- * `ended`: the latest cycle ended with no funds for the next (cycle-ended and not waiting): the run's own value, resolved with the run's
+ * `ended`: the latest cycle has ended (`endedNow`, the settings save's rule): the run's own value, resolved with the run's
  * splits, which the next cycle opens with, and no pending. Otherwise the latest cycle's schedule on `target` and its row dated after
  * `target`, resolved with the cycle's splits.
  */
