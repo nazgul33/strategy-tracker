@@ -19,16 +19,19 @@ export interface BrokerSessions {
   closeAll(): Promise<void>
 }
 
-/** One platform session for each account, cached until `drop`. A failed open is not cached. `WebSocket` reaches every platform's deps when given. */
+/** One platform session for each account, opened from its stored row and cached until `drop`. A failed open is not cached. `WebSocket` reaches every platform's deps when given. */
 export function makeBrokerSessions(deps: {
   repo: BrokerAccountRepo; registry: Registry; box: SecretBox
   fetch: typeof fetch; now: () => number; sleep: (ms: number) => Promise<void>; log: (line: string) => void; WebSocket?: WebSocketCtor
 }): BrokerSessions {
   const cache = new Map<number, Promise<PlatformSession>>()
 
-  const open = async (account: BrokerAccountRow): Promise<PlatformSession> => {
-    const platform = deps.registry.get(account.platform)
-    if (!platform?.open) throw new Error(`platform ${account.platform} has no orders half`)
+  const open = async (asked: BrokerAccountRow): Promise<PlatformSession> => {
+    const platform = deps.registry.get(asked.platform)
+    if (!platform?.open) throw new Error(`platform ${asked.platform} has no orders half`)
+    // The caller's row may be from before an edit. Read here, an edit either comes first or its `drop` takes this session.
+    const account = await deps.repo.get(asked.id)
+    if (account === null) throw new Error('account is gone')
     let secrets
     try {
       secrets = await openAccount(deps.box, account)
