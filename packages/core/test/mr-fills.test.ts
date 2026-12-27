@@ -1,6 +1,5 @@
 import { test, expect } from 'bun:test'
 import { emptyState, applyBuyFill, applySellFill } from '../src/mr-fills'
-import { DomainError } from '../src/domain'
 import { roundDiv } from '../src/money'
 import { thrownKind } from './thrown-kind'
 
@@ -58,9 +57,9 @@ test('full sell', () => {
 test('refusals and their error kinds', () => {
   const s = emptyState(1)
   const b = applyBuyFill(s, 0, 10, 1000000n, 0)
-  expect(() => applySellFill(b, 0, 11, 1000000n, 0)).toThrow(DomainError)
-  expect(() => applySellFill(emptyState(1), 0, 1, 1000000n, 0)).toThrow(DomainError)
-  expect(() => applyBuyFill(b, 0, 1, 1000000n, 0)).toThrow(DomainError)
+  expect(thrownKind(() => applySellFill(b, 0, 11, 1000000n, 0))).toBe('too-many-shares')
+  expect(thrownKind(() => applySellFill(emptyState(1), 0, 1, 1000000n, 0))).toBe('bucket-not-held')
+  expect(thrownKind(() => applyBuyFill(b, 0, 1, 1000000n, 0))).toBe('bucket-not-empty')
   // invalid shares on buy
   for (const bad of [0, -1, 1.5, NaN]) {
     expect(thrownKind(() => applyBuyFill(s, 0, bad, 1000000n, 0))).toBe('invalid-shares')
@@ -75,7 +74,7 @@ test('refusals and their error kinds', () => {
   // the over-sell guard counts the shares left after a partial sell
   const many = applyBuyFill(s, 0, 300, 1000000n, 0)
   const p = applySellFill(many, 0, 250, 1020000n, 0)
-  expect(() => applySellFill(p, 0, 51, 1020000n, 0)).toThrow() // DomainError too-many-shares
+  expect(thrownKind(() => applySellFill(p, 0, 51, 1020000n, 0))).toBe('too-many-shares')
 })
 
 test('cents rounding via roundDiv (buy cost and sell proceeds)', () => {
