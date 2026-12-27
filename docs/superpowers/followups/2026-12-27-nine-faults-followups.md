@@ -10,6 +10,8 @@ Plan: `docs/superpowers/plans/2026-12-27-nine-faults.md`. It fixed the nine susp
 - A pending split that another job writes in the middle of an Infinite Buying pass is not seen by that pass (`planRun` in `apps/server/src/pipeline/ib-day-run.ts`; read).
 - The message of a pre-market jump hold takes no send turn: with two jobs at the same moment, "cancel the orders" can arrive before the orders it means (`apps/server/src/wire/ib-split-jump.ts`; read).
 
+- A mean-reversion run that fault 1 had already damaged (a confirmed answer with 0 shares, then an edit or an "Update" that brought the old shares back): with those shares sold since, a recalculation is refused (`bucket-not-held`) until that sale is deleted (read); with a later split answered from the wrong count, every recalculation that takes in that answer is refused (`split-stale`), with no way out in the app (reproduced on `rebuildState` in `apps/server/src/domain/mr/recompute.ts`). Nothing is written by a refused one. The query in the pull request finds such runs.
+
 ## Several Infinite Buying runs on one ticker
 - From 07:00 the stored-closes fraction notice names only the runs not served yet (`ibMorningPass` in `apps/server/src/pipeline/ib-day.ts`; read).
 - A screenshot that is not pinned to a run books nothing and is answered as ambiguous (`apps/server/src/wire/capture-route.ts`); by design, but frequent with several runs.

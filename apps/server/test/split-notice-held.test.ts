@@ -28,6 +28,12 @@ describe('makeSplitNotice: MR and VR runs held for the split', () => {
     expect(s.sent[0]![1]).toBe([HEAD, HELD('#1 Evening')].join('\n'))
   })
 
+  test("with the split before splitHoldFrom, a run created on the evening before it in New York counts as started before it", async () => {
+    const s = setup({ hold: { from: '2026-12-09' }, mr: [mr(1, 'Evening', { createdAt: '2026-12-08 01:30:00' })] })
+    await s.notice(SPLIT, ctxOf(false))
+    expect(s.sent[0]![1]).toBe([HEAD, 'No run started before this split is held.'].join('\n'))
+  })
+
   test('a run created on or after the split day is not held and not named: the none-affected line', async () => {
     const s = setup({ hold: {}, mr: [mr(1, 'New', { createdAt: '2026-12-08 14:00:00' })] })
     await s.notice(SPLIT, ctxOf(false))
