@@ -49,8 +49,9 @@ bun run --cwd apps/web dev      # terminal 2: web UI on http://localhost:5173
 ```
 
 Open **http://localhost:5173**. Vite proxies `/api` to `localhost:8080`, so leave `PORT` at its
-default. Server code restarts on save; UI code reloads in the browser on save. `apps/web/dist` is
-not read in this mode — there is nothing to build and no stale bundle to worry about.
+default. Server code restarts on save; UI code reloads in the browser on save. The page on :5173
+does not read `apps/web/dist` — there is nothing to build and no stale bundle to worry about (a bundle
+built earlier is still served on :8080).
 
 DB migrations apply automatically at startup — there is no manual migrate step. `GET /api/health`
 is public; every other `/api` route needs login with `APP_PASSWORD` (`POST /api/login`, session
@@ -186,12 +187,14 @@ per member):
   the tracker cannot tell which bucket sold a sell: that prompt has no buttons and points to the
   web Pending view). A fill dated after today (New York date) is refused everywhere, and a manual
   sell may ask for a bucket. `Yes` books it (lowest empty bucket for buys), `No` rejects. Nothing is booked without
-  that tap. Re-sending the identical photo is deduped by content hash. A screenshot that cannot be
-  read is answered with one of five messages (see "Reading a failed capture" below), and that reply
-  is also listed under System notices. Every reply about the reading of a screenshot, the failure
+  that tap. Re-sending the identical photo is deduped by content hash. Every photo is first checked
+  for personal data by a call to the vision service of its own; when that check fails, the only
+  answer is that the screenshot "could not be checked for personal data" and was not kept. After the
+  check, a screenshot that cannot be read is answered with one of five messages (see "Reading a
+  failed capture" below), and that reply is also listed under System notices. Every reply about the reading of a screenshot, the failure
   lines included, and the question of which strategy it is for, is sent as a reply to that photo. The
-  short notices that come before the reading (vision not set up, a photo that could not be prepared
-  or kept, a photo queued behind others, an expired question) are plain messages, and so is "Could
+  short notices that come before the reading (vision not set up, a failed personal-data check, a
+  photo that could not be downloaded or kept, a photo queued behind others, an expired question) are plain messages, and so is "Could
   not read the question" after a strategy button when another screenshot is first in the queue.
 - An image sent as a file (a Telegram document) is not read: the bot answers "Send the screenshot as
   a photo, not as a file.", once for an album of such files. Other files get no reply.
@@ -550,7 +553,8 @@ pre-market price the 04:30 job asks the provider for (unchanged), and the close 
 candle (stored by the 04:33 candle run). The first one stored is kept for the day. Yesterday's
 close is never stored as a day's reference: when there is no pre-market price at 04:30, the orders
 go out **provisional** on the last close (the message and the run page say so) and nothing is
-stored. The first real price of the day, stored by a pass of the 04:30 job (05:00, 06:00, 07:00),
+stored. The first real price of the day, stored by the 05:00 or 06:00 pass of the 04:30 job (a
+later pass stores it only while a run on the ticker still waits for its orders),
 by the candle run that stores the 04:00 candle (from 04:33 on), by "Try fetching the current price"
 or by the send after a recorded split, makes the plan final, and **before 09:30 New York** the
 orders that replace the provisional ones are sent by themselves, once, saying why. If the new
@@ -559,7 +563,8 @@ shows the new orders and **Resend to Telegram** sends them. A run that is paused
 arrives is not sent later by itself either; press **Resend to Telegram**. (A paused run's days to settle get
 the paused line described above.) The run page and every send after a
 settle only read the stored price, they never store one. A ticker whose candles are stopped has no
-candle of the day: its orders stay provisional until a pass or the button gets the provider's price.
+candle of the day: its orders stay provisional until the 05:00 or 06:00 pass or the button gets the
+provider's price.
 The Telegram line says "pre-market price", true for both sources.
 
 What does not change: the 04:30 request, limit-on-close and market-on-close orders (they fill at the
@@ -740,7 +745,8 @@ trading day.
   they are judged, and what to do:
   - *No longer collected*: the ticker is not on any active or paused run, not on your list and not
     used by a simulation in the last 60 days. Its candles stay until the removal check above takes
-    them; the row then says "Will be removed on {date}" under its state.
+    them; once that check has sent its message, the row says "Will be removed on {date}" under its
+    state.
   - *Stopped: needs your decision*, *Stopped: waiting for the provider to report a split the calendar
     lists* and *Stopped: waiting for the provider's candles to follow a recorded split*: the ticker is
     held, which means that nothing is stored for it (kept in the database, so a restart does not
@@ -1061,11 +1067,11 @@ decision" (or the run's page, for an Infinite Buying run); the app has no link t
   depend on the list.
 - The list reaches back about six months, and a symbol it spells differently from the provider (a class
   suffix) is never matched. It lists no Korean split yet (GitHub issue #182).
-- A split you enter by hand a day or two off from the provider's later report is merged into it by
-  itself when the ratio is the same and nothing stands in the way; otherwise you are asked to decide on
-  a run's page, and until then both count and the Infinite Buying runs on the ticker get no orders.
-  With another ratio the two are not paired and both count (the split announcement names such a
-  pair).
+- A split you enter by hand up to three trading days off from the provider's later report is merged
+  into it by itself when the ratio is the same and nothing stands in the way; otherwise you are asked to
+  decide on a run's page, and until then both count and the Infinite Buying runs the two splits touch
+  get no orders. With another ratio the two are not paired and both count (the split announcement names
+  such a pair).
 - A stop with no explanation whose days leave the provider's 60 trading days ends only by **Start
   again**. When the provider adjusts a ticker's prices on the evening before a split under 1.4 and the
   calendar lists the split only the next morning, the evening's candles are stored in the new terms and
@@ -1084,7 +1090,7 @@ Every strategy has the same four addresses below its own, `/:id` (a run's page),
 an address that "is not a page". Each strategy has a Vision review page
 (`#/mr/vision-review`, `#/vr/vision-review`, `#/ib/vision-review`). Mean reversion and Infinite Buying also have a
 simulation's page, `#/mr/sim/:id` and `#/ib/sim/:id`. A query part picks a tab on a run's page:
-`#/vr/:id?tab=pending` and `#/ib/:id?tab=pending` open a VR or an IB run on its Pending tab, and `#/mr/:id?tab=notifications` (with
+`#/mr/:id?tab=pending`, `#/vr/:id?tab=pending` and `#/ib/:id?tab=pending` open a run on its Pending tab, and `#/mr/:id?tab=notifications` (with
 `&notice=N` to point at one notice) opens a mean-reversion run on its Alerts tab.
 
 Any other address is not a page and opens the Dashboard, replacing itself in the address bar by
@@ -1158,9 +1164,11 @@ bars again from its oldest stored day through the last finished day and, in one 
 the stored bars and records the split in `price_splits` (`apps/server/src/market/splits.ts`), and the
 stored candles of the ticker from before the split day are adjusted in the same step. The
 stored prices of a ticker are therefore on one scale: adjusted for exactly the splits recorded as
-the provider's. A recorded split is announced, naming the runs on the ticker, when it is recent or
-falls inside a current Infinite Buying cycle; an old one is recorded quietly, and one with no stored
-price before it is announced only when such a cycle assumes it. Infinite
+the provider's. A recorded split is announced, naming the runs on the ticker. A split the app only
+comes across while refreshing stored bars for another one, or while filling a gap in them, is
+announced only when it is at most ten trading days old or falls inside a current Infinite Buying
+cycle, and is otherwise recorded quietly. One with no stored price before it is announced only when
+such a cycle assumes it. Infinite
 Buying runs assume the split until you answer it on the run page; mean-reversion and Value
 Rebalancing runs are held until you answer it (see "A mean-reversion or Value Rebalancing run on a
 split"). If the refresh fails, the split is not recorded, the close counts as missing and a price
@@ -1238,7 +1246,8 @@ October/November, when it is five; the Spain times below are for the six.
    and the `MARKET_FAKE_URL` line. The state file is `.staging-market-state.json` at the repository root
    (not tracked by git). It holds the splits the fake market has already reported, which staging has
    stored as adjusted prices: keep it between rehearsals, and delete it only together with a fresh staging
-   database, as `market reset --yes` does. Without it, the next morning holds every run (prices changed).
+   database, as `market reset --yes` does. Without it, the next morning holds the runs on the tickers
+   that had a split (prices changed).
 4. Start staging with the override on top of the staging file:
 
    ```sh
@@ -1370,11 +1379,12 @@ needs:
     price jump instead of being blocked. The seed says so and names the first day on which a seed brings
     rehearsal 3 back; everything else is seeded as usual. The same happens to `STGE`'s run if you pressed
     "Enter the split" on `STGE` that morning, but the fake market cannot see that one, so the seed does not
-    warn: seed on a later day for rehearsal 3b, or expect `STGE`'s run to be held instead of blocked.
+    warn: seed on a later day for rehearsal 3b, or expect `STGE`'s run to get its orders instead of
+    being blocked (its price never jumps).
   - Old listings stay in the fake market. A `STGF` listing you did not report becomes a "not seen" item a
     few days later, and `market unlist <T> <YYYY-MM-DD>` removes a listing from the fake's list.
-- Every step you type yourself applies to New York's today unless you add `--on YYYY-MM-DD`. A step typed
-  before 04:00 New York applies to the New York date of that moment.
+- Every `quiet`, `normal`, `jump` and `report` you type applies to New York's today unless you add
+  `--on YYYY-MM-DD`. A step typed before 04:00 New York applies to the New York date of that moment.
 
 ### When something looks wrong
 
