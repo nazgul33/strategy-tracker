@@ -1,15 +1,17 @@
 # strategy-tracker
 
 A personal, self-hosted tool that **guides** daily stock trading and keeps the books. You place every
-order at your broker yourself; this app computes what to order and sends daily Telegram digests per
-strategy run. For a run at 삼성증권 mPOP (Korean mobile app, US stocks) it reads fill screenshots back
-via Telegram or a web upload and extracts the fills with a configurable OpenAI-compatible vision
-endpoint. A run can instead be tied to a Meritz account (the create form's **Broker** field; accounts
-are added under Settings and need `BROKER_SECRET_KEY`): its fills are read from Meritz's Open API.
-Either way fills wait in **Pending** and are booked only after explicit confirmation. The app never
-places, changes or cancels an order. A web UI
-tracks progress per run (buckets, entry price, age, P&L), simulation mode replays historical trading
-days through the same engine, and all copy ships in English and Korean. Full design:
+order at your broker yourself; this app computes what to order and sends the orders to Telegram:
+each trading day for a mean-reversion or Infinite Buying run, and for a Value Rebalancing run when a
+two-week cycle opens (before the run holds shares, a buy instruction each trading day). For a run at
+삼성증권 mPOP (Korean mobile app, US stocks) it reads fill screenshots back via Telegram or a web upload
+and extracts the fills with a configurable OpenAI-compatible vision endpoint. A run can instead be
+tied to a Meritz account (the create form's **Broker** field; accounts are added under Settings and
+need `BROKER_SECRET_KEY`): its fills are read from Meritz's Open API. Either way fills wait in
+**Pending** and are booked only after explicit confirmation. The app never places, changes or
+cancels an order. A web UI tracks progress per run (buckets, entry price, age, P&L), simulation mode
+replays historical trading days through the same engine, and all copy ships in English and Korean.
+Full design:
 [`docs/superpowers/specs/2026-11-10-strategy-tracker-design.md`](docs/superpowers/specs/2026-11-10-strategy-tracker-design.md).
 
 Built as a Bun + TypeScript monorepo: pure domain packages in `packages/`, one server process in
@@ -112,8 +114,10 @@ Put a root `.env` file with at least these (docker compose interpolates them):
 `MARIADB_ROOT_PASSWORD`, `MARIADB_PASSWORD`, `APP_PASSWORD`, `SESSION_SECRET`. The app connects
 with a dedicated account — `MARIADB_USER` (default `st_app`) on database `MARIADB_DATABASE`
 (default `st_db`), which the MariaDB image creates and grants on first init; root is used only for
-image bootstrap and manual admin. Optionally set `DIGEST_LANG` (defaults to `en`) and the
-`TELEGRAM_*` / `VISION_*` vars (empty/unset ⇒ bot disabled, sends logged).
+image bootstrap and manual admin. Optionally set `DIGEST_LANG` (defaults to `en`),
+`DEFAULT_COST_PERCENT`, `BROKER_SECRET_KEY` and the `TELEGRAM_*` / `VISION_*` vars (without
+`TELEGRAM_BOT_TOKEN` the bot is off and nothing is sent; with it, `TELEGRAM_ALLOWED_CHAT_IDS` is
+required).
 
 ```sh
 docker compose up -d --build
@@ -137,8 +141,8 @@ one-time steps in [`apps/server/db/README.md`](apps/server/db/README.md) before 
 > To adopt new credentials you must wipe the volume (`docker compose down -v` — **destroys all
 > data**) or change them inside the running DB. Upgrading an **existing** root-based deployment:
 > the entrypoint only creates the account on a fresh volume, so either create it by hand first
-> (`CREATE USER '<MARIADB_USER>'@'%' IDENTIFIED BY '<MARIADB_PASSWORD>'; GRANT ALL ON \`st_db\`.*
-> TO '<MARIADB_USER>'@'%';`) or accept one `down -v` from a backup.
+> (``CREATE USER '<MARIADB_USER>'@'%' IDENTIFIED BY '<MARIADB_PASSWORD>'; GRANT ALL ON `st_db`.* TO
+> '<MARIADB_USER>'@'%';``) or accept one `down -v` from a backup.
 
 ### Without Docker (bare metal)
 
@@ -153,10 +157,11 @@ bun apps/server/src/main.ts    # API + bot + cron + SPA, on :8080 by default
 
 Migrations again apply at startup; use the production DB of your choice in `DATABASE_URL`.
 
-> Gotcha: the server only **reads** `apps/web/dist` — it never rebuilds it. After pulling code
-> that touches `apps/web/`, re-run `bun run --cwd apps/web build` and hard-refresh the browser,
-> or the server keeps serving the stale bundle. (Development mode has no such step — Vite serves
-> the UI from source.)
+> Gotcha: the server only **reads** `apps/web/dist` — it never rebuilds it. After pulling code that
+> touches `apps/web/` or a package the web UI bundles (`packages/core`, `packages/calendar`,
+> `packages/strategies`), re-run `bun run --cwd apps/web build` and hard-refresh the browser, or the
+> server keeps serving the stale bundle. (Development mode has no such step — Vite serves the UI
+> from source.)
 
 ## Telegram
 
@@ -174,28 +179,38 @@ Only chat IDs on the allowlist get any response (`packages/telegram/src/bot.ts`)
 private chat with its owner; group chats are not supported (blocking, see below, is per chat, not
 per member):
 
-- `/status` — current runs with held buckets and cash; `/orders` — today's open orders, grouped by run;
-  `/help`, `/start`. An Infinite Buying run that is paused is listed too, with a "Paused" (or "Paused
-  for a possible split") line after its run line; a closed run is not listed.
+- `/status` — your active runs (mean reversion with held buckets and cash); `/orders` — today's open
+  orders, grouped by run; `/help`, `/start`. A paused Value Rebalancing or Infinite Buying run is
+  listed too, marked as paused (an Infinite Buying one with "Paused: no orders go out." or "Paused
+  for a possible split: answer it on the run page."); a paused mean-reversion run and closed runs
+  are not listed.
 - Send a fill screenshot (mPOP) as a photo. To pick the run explicitly, caption it with the run id
   as the first word: `12 …`, `#12 …`, or `/capture 12 …`. With no run number the bot asks which
   strategy the screenshot is for (see "The bot asks first" below); its fills are then matched by
-  ticker against that strategy's active runs only, and only if every ticker resolves to exactly one
-  of them (an ambiguous or unknown ticker books nothing and says so, naming the strategy).
-- The vision model extracts the fills; each becomes a pending fill with a `Yes`/`No` inline
-  keyboard (except when its trade date had to be substituted, the date read is after today, or
-  the tracker cannot tell which bucket sold a sell: that prompt has no buttons and points to the
-  web Pending view). A fill dated after today (New York date) is refused everywhere, and a manual
-  sell may ask for a bucket. `Yes` books it (lowest empty bucket for buys), `No` rejects. Nothing is booked without
-  that tap. Re-sending the identical photo is deduped by content hash. Every photo is first checked
-  for personal data by a call to the vision service of its own; when that check fails, the only
-  answer is that the screenshot "could not be checked for personal data" and was not kept. After the
-  check, a screenshot that cannot be read is answered with one of five messages (see "Reading a
-  failed capture" below), and that reply is also listed under System notices. Every reply about the reading of a screenshot, the failure
-  lines included, and the question of which strategy it is for, is sent as a reply to that photo. The
-  short notices that come before the reading (vision not set up, a failed personal-data check, a
-  photo that could not be downloaded or kept, a photo queued behind others, an expired question) are plain messages, and so is "Could
-  not read the question" after a strategy button when another screenshot is first in the queue.
+  ticker against that strategy's active runs only (account runs left out). Each ticker is handled on
+  its own: one that resolves to exactly one run is taken in; one that resolves to none or to several
+  takes nothing in, and the bot says so, naming the strategy.
+- The vision model extracts the fills, and each becomes a pending fill. A mean-reversion one comes
+  with a `Yes`/`No` inline keyboard (except when its trade date had to be substituted, the date read
+  is after today, the tracker cannot tell which bucket sold a sell, or it is a buy from a screenshot
+  with two or more buys: that prompt has no buttons and points to the web Pending view). Value
+  Rebalancing and Infinite Buying fills have no buttons: you confirm them on the web. A fill dated
+  after today (New York date) is refused everywhere, and a manual sell may ask for a bucket. `Yes`
+  books it (a buy joins a bucket already bought that same day, and otherwise starts an empty one, a
+  never-used one first), `No` rejects. Nothing is booked until you confirm it, with that tap or on
+  the web's Pending tab. The identical photo sent again is recognised by its content: for a Value
+  Rebalancing or Infinite Buying run, a photo that once added waiting fills is never taken in
+  again; for mean reversion it is refused while one of its fills still waits, and later read again,
+  with the fills already booked left out. Every photo is first checked for personal data by a call
+  to the vision service of its own; when that check fails, the only answer is that the screenshot
+  "could not be checked for personal data" and was not kept. After the check, a screenshot that
+  cannot be read is answered with one of five messages (see "Reading a failed capture" below), and
+  that reply is also listed under System notices. Every reply about the reading of a screenshot, the
+  failure lines included, and the question of which strategy it is for, is sent as a reply to that
+  photo. The short notices that come before the reading (vision not set up, a failed personal-data
+  check, a photo that could not be downloaded or kept, a photo queued behind others, an expired
+  question) are plain messages, and so is "Could not read the question" after a strategy button when
+  another screenshot is first in the queue.
 - An image sent as a file (a Telegram document) is not read: the bot answers "Send the screenshot as
   a photo, not as a file.", once for an album of such files. Other files get no reply.
 - A fill-capture reminder goes out at 16:05 ET on trading days (nothing on weekends/holidays).
@@ -229,9 +244,10 @@ fills").
   buttons of a split calendar question and of a broker routing question still work.) Messages the
   bot sends on its own (morning orders, alerts, booking notices) are never held.
 - A parked photo expires 24 hours after it arrived, and the bot says how many screenshots expired
-  and asks you to send them again. There is no timer: the line comes at server start, the next
-  time you write to the bot or press one of its buttons, or when the morning job repeats the open
-  question (which it does while that question holds a Value Rebalancing run).
+  and asks you to send them again. There is no timer: the line comes at server start, the next time
+  you write to the bot or press one of its buttons (those of a split calendar or broker routing
+  question aside), or when the morning job repeats the open question (which it does while that
+  question holds a Value Rebalancing run).
 - A parked photo with no run in its caption holds the next cycle step of every active Value
   Rebalancing run, because it may carry fills for any of them; one whose caption names a run holds
   that run only. Infinite Buying runs are never held, by a parked photo or by
@@ -258,13 +274,15 @@ You settle a day in one of three ways:
 - **Filled as assumed**: the button under the morning message, on Telegram only (the web has no such
   button). One press books exactly what was assumed, for every assumed day up to that one, and
   changes no figure. A day the app could not judge is left for you to book on the run page (the
-  reply says which), and a press that would change a figure is refused. (One exception: when it ends a cycle, orders that were sent after that end no
-  longer count; the reply names those days.)
+  reply says which), and a press that would change a figure is refused. (One exception: when it ends
+  a cycle, the bot first asks you to Confirm or Cancel; orders that were sent after that end then no
+  longer count, and the reply names those days.)
 - **Edit and book** (Pending tab): change the fills to what your broker shows, add or remove
-  lines, then book. No lines records that nothing filled that day. The dialog lists every order
-  the app sent that day with a mark ("Likely filled", "Unlikely to have filled", or "Not known"
-  with its reason) and a tick "It filled". The likely ones start ticked, each with its line;
-  ticking any other order adds a line at its price; unticking removes the line.
+  lines, then book. No lines records that nothing filled that day. The dialog lists every order the
+  app sent that day with a mark ("Likely filled", "Unlikely to have filled", "Not known" with its
+  reason, "not placed (outside the acceptance range)", or "booked by you") and a tick "It filled"
+  (none on an order you booked). The likely ones start ticked, each with its line; ticking any other
+  order adds a line at its price; unticking removes the line.
 - **On the Pending tab**: each assumed day is a group of the orders sent that day. Tick the orders
   that filled, or "Nothing filled", and press **Confirm checked**; an order you leave unticked on a
   ticked day is settled as not filled. The button "New" ticks the orders the close says filled (and
@@ -326,30 +344,33 @@ that day:
 - *Differs* is a fill of an order the app took as not filled (or with other shares).
 - *Already booked* is a fill of an order that already has a booked fill.
 - *Not expected* matches no order.
-- *No orders that day* is dated a day on which none were sent.
+- *No orders that day* is dated a day on which none were sent, or whose orders cannot be read.
 - *Not checked yet* is a day whose orders were sent and whose close is not stored yet.
 
 **What the tab shows.** Above the review: the "assumed from" line, the "not counted yet" line with
 its own **Edit and book**, the line for today's assumed take-profit, what the last settle did, and
 **Undo** of the latest settle (undoing an "Edit and book" settle does not bring back the fills it
-deleted: its question says so). The review is one group per day, oldest first, buys then sells. Each
-group shows the day's close and high, a flag when the app cannot judge the day, **Edit and book**,
-and the screenshots by number. On the left are the waiting screenshot rows of that day, or, on an
-assumed day with no waiting row, the orders sent that day (marked "assumed") with a "Nothing filled"
-box. On the right are the fills already booked for that day. When a day with waiting rows also has
-assumed orders, the rows replace them (the orders are listed, greyed). A waiting row dated after a
-closed run's close day is greyed too, with the reason: reject it.
+deleted: its question says so). The review is one group per day, oldest first, buys then sells. The
+group of an assumed day with no waiting row shows the day's close and high, a flag when the app
+cannot judge the day, and **Edit and book**; a group with waiting rows shows its screenshots by
+number. On the left are the waiting screenshot rows of that day, or, on an assumed day with no
+waiting row, the orders sent that day (marked "assumed") with a "Nothing filled" box. On the right
+are the fills already booked for that day. When a day with waiting rows also has assumed orders, the
+rows replace them (the orders are listed, greyed). A waiting row dated after a closed run's close
+day is greyed too, with the reason: reject it.
 
 **How a row meets the booked fills.** Each line pairs a row with the booked fill it resembles:
 
-- *New*: nothing booked looks like it.
+- *New*: paired with no booked fill.
 - *Update*: the same order, other figures.
 - *Differs*: paired with the booked fill nearest in price, other figures.
-- *Same*: already booked. Its box is greyed, and **Confirm checked** clears the row from waiting. A
-  row that looks like a booked fill (same side, shares and price, and the same fee where one was
-  read) while an order price is missing on
-  either side is *Same* only when you typed that fill on the Fills tab (never one from a settle or
-  "Edit and book"), or when both are market orders; otherwise it is not paired with that fill.
+- *Same*: already booked. Its box is greyed, and a press of **Confirm checked** clears the row from
+  waiting. The button needs at least one ticked box: with nothing to tick it stays disabled, and
+  **Reject** takes the row off. A row that looks like a booked fill (same side, shares and price,
+  and the same fee where one was read) while an order price is missing on either side is *Same* only
+  when you typed that fill on the Fills tab (never one from a settle or "Edit and book"), or when
+  both are market orders and the booked one did not come from a screenshot; otherwise it is not
+  paired with that fill.
 - *Booked only*: a booked fill that no row matches. Ticking it deletes that fill.
 
 **Ticking.** The toolbar toggles New, Updates, Differs and Booked only, and has "Match screenshots"
@@ -359,9 +380,11 @@ ticked by hand only, with the reason under them: a row marked as a possible dupl
 no date read, a row that updates a booked fill on another line or not in this day (a tick books it as
 a new fill and leaves that fill alone; reject the row if it is the same order), a line that would
 cross another (a crossed mean-reversion correction says to dismiss it and take the screenshot
-again), an assumed order the close does not judge, a booked fill on an assumed day, and a fill
-booked from a screenshot or from the broker. Some are greyed, with the reason: a date after today, an ended cycle,
-already booked, no price, a run closed before that day.
+again), an assumed order the close does not say filled (and every order of a day it cannot judge
+whole), a booked fill on an assumed day with no waiting row, and a fill booked from a screenshot or
+from the broker that is *Booked only* or on a *Differs* line (on an *Update* line it is ticked like
+any other). Some are greyed, with the reason: a date after today, an ended cycle, already booked, no
+price, a run closed before that day.
 
 **Possible duplicates.** When a screenshot comes in, a fill equal to one already booked, waiting or
 rejected is dropped (the bot's reply counts it), and one that only looks like such an entry is
@@ -370,17 +393,19 @@ marks a waiting row that equals it. So does a booked fill of that day and side t
 to one sent order: a day you typed as one total, or, on a day with no orders sent, every booked fill
 that did not come from a screenshot. On a day whose orders were sent but whose close is not stored
 yet, fills are tied to the orders instead. A fill booked from a screenshot marks no other row. A
-marked row is booked only when you tick it by hand. The one exception: a fill you typed on the Fills
-tab (never one from a settle or "Edit and book", and never one that looks like the row itself) at
-the mark's price and with the row's own shares explains the mark; "New" then ticks the row, and the
-middle column warns. Two equal rows with no order price, or two market-order rows, booked in two
-presses both book. Two equal rows of one order, with the same order price, can be booked in one press
-(tick the second, marked row by hand too) or one at a time. Booked one at a time, the marked twin is
-never paired with the fill a screenshot booked for its twin. Beside that fill it shows as *New* (or
-*Differs*, beside a fill you typed), ticked by hand only, even when that typed fill explains its
-mark, and a press that does not tick it neither books nor clears it. If you book only the marked
-row, the other row still reads *Same* beside that fill and the next press clears it: you have judged
-the two one fill.
+marked row on a *New* or *Differs* line is booked only when you tick it by hand; on an *Update* line
+it replaces the booked fill it is paired with, and is ticked like any other update. The one
+exception: a fill you typed on the Fills tab (never one from a settle or "Edit and book", and never
+one that looks like the row itself) at the mark's price and with the row's own shares explains the
+mark; the buttons then tick the row again ("New" where it would book a new fill, "Differs" where it
+is paired with a booked fill, which it replaces). Two equal rows with no order price, or two
+market-order rows, booked in two presses both book. Two equal rows of one order, with the same order
+price, can be booked in one press (tick the second, marked row by hand too) or one at a time. Booked
+one at a time, the marked twin is never paired with the fill a screenshot booked for its twin.
+Beside that fill it shows as *New* (or *Differs*, beside a fill you typed), ticked by hand only,
+even when that typed fill explains its mark, and a press that does not tick it neither books nor
+clears it. If you book only the marked row, the other row still reads *Same* beside that fill and
+the next press clears it: you have judged the two one fill.
 
 **Rows.** Each row has Edit (side, shares, price, fee, the date and which order; a fee left empty is
 the automatic fee) and Reject. No row has a Confirm of its own, and there is no "Confirm all".
@@ -423,22 +448,24 @@ order that was out when the price was reached is the one that counts, and a late
 take-profit is not judged. The app looks in this order, and the first that holds decides: (1) a
 pre-market or regular-session candle reached the price (counted before the close fills); (2) once
 the day's close is stored, the daily high reached it, in the two cases where the high can be put to
-one order: the day's orders were sent once, before 09:30, or the day has no stored regular-session
-candle at all (as a day before collecting began): counted before the close fills too, so on a day
-with one set of orders where the daily high reached the price but no stored candle did, the sale
-counts before the close, even if an after-hours candle reached it as well; (3) an after-hours
-candle (from 16:00) reached the price of the last orders: counted after the day's close fills;
-(4) otherwise the take-profit is *uncertain*: counted as not filled, and the app does not say that
-it did not fill. A day with no stored candles is judged as it always was.
+one order: only one take-profit (one price and share count) was out that day, first sent before
+09:30, or the day has no stored regular-session candle at all (as a day before collecting began):
+counted before the close fills too, so on a day with one such take-profit where the daily high
+reached the price but no stored pre-market or regular-session candle did, the sale counts before the
+close, even if an after-hours candle reached it; (3) an after-hours candle (from 16:00) reached the
+price of the last orders: counted after the day's close fills; (4) otherwise the take-profit is
+*uncertain*: counted as not filled, and the app does not say that it did not fill. A day with no
+stored candles is judged as it always was.
 
 Before a day is judged, its candles are checked against its stored prices, and candles that
 disagree are not used: the regular session's highest high more than 2% above the stored daily high,
-the 15:30 candle's close more than 2% off the stored close, or any candle's close 1.4 times the
-stored close either way (up or down). Before the day's close is stored, the candles are checked
-against the previous stored close instead (again 1.4 times either way), and such a day's
-take-profit is not counted during the day. A day whose candles are not used is judged as "a day
-with no stored candles": case (2), the daily high, then reads it for any order's time. Only the
-server log says that a day's candles were not used.
+the last regular-session candle's close (15:30, or 12:30 on an early-close day) more than 2% off the
+stored close, or any candle's close 1.4 times the stored close either way (up or down). Before the
+day's close is stored, the candles are checked against the previous stored close instead (again 1.4
+times either way), and a day whose candles fail that check has no take-profit counted during the
+day. A day whose candles are not used is judged as "a day with no stored candles": case (2), the
+daily high, then reads it for any order's time. Only the server log says that a day's candles were
+not used.
 
 **During the day.** The take-profit of today's orders is assumed filled, and counted, as soon as a
 candle run stores the candle that reached its price (the run that follows the half hour, so up to
@@ -462,7 +489,8 @@ and day, the first time the app sees it:
 
 (The session reads "pre-market", "regular session" or "after hours"; when only the day's stored high
 shows it, the line says "was reached in the regular session (the day's high was $11.60)".) The line
-is not repeated by the next run or after a restart, and a line that reached nobody is tried again.
+is not repeated by the next run or after a restart, and a send that Telegram fails is not tried
+again.
 
 Orders sent again later the same day (a settle, **Resend to Telegram**, or the app itself) are made on the
 position before today's fills, so they still list a take-profit. When the day's take-profit is
@@ -507,19 +535,22 @@ back with one line.
   if its close price is not stored yet: it records the day before the close is stored, and the
   assumed sale stops counting once the day is marked. Until you
   do, the figures carry the assumed sale, as they carry any assumed fill until you correct it.
-- **A day you settled already.** When the candles show the price reached on a day you settled (with
-  "Filled as assumed", "Edit and book", **Confirm checked** or a fill of another kind) and no take-profit fill is booked
-  for it, nothing is assumed and nothing changes; you get one line: "Main (XYZ): the
-  take-profit price $10.38 was reached in the half hour from 10:00 New York (regular session), but
-  2026-12-09 is already settled, so nothing is assumed. If the order filled, book it on the run's
-  page." If it filled, book it. (The line is sent only for a day from the run's first assumed day.)
+- **A day you settled already.** When, on the day itself, the candles show the price reached and you
+  have settled that day already (with "Filled as assumed", "Edit and book", **Confirm checked** or a
+  fill of another kind) and no take-profit fill is booked for it, nothing is assumed and nothing
+  changes; you get one line: "Main (XYZ): the take-profit price $10.38 was reached in the half hour
+  from 10:00 New York (regular session), but 2026-12-09 is already settled, so nothing is assumed.
+  If the order filled, book it on the run's page." If it filled, book it. (The line is sent only for
+  a day from the run's first assumed day, and only if its orders went out that day; candles that
+  arrive on a later day send no such line.)
 - **"Filled after the close".** A fill has a place in its day: before the close, at the close or after
   it, and the average price depends on the order. The fill dialog, and the take-profit lines of
   "Edit and book", have the box **Filled after the close** for a run whose take-profit is "normal":
   a take-profit fill you type is before the close, unless you tick the box. A fill from "Filled as
-  assumed" or one booked from a screenshot gets the place the assumption gave the order; every other
-  fill, every old fill and every take-profit of type LOC is at the close, and an edit that does not
-  touch the kind or the box never moves a fill. The place is shown only in the fill dialog's box.
+  assumed" or one booked from a screenshot gets the place the assumption gave the order (a "normal"
+  take-profit that the assumption did not fill counts as before the close); every other fill, every
+  old fill and every take-profit of type LOC is at the close, and an edit that does not touch the
+  kind or the box never moves a fill. The place is shown only in the fill dialog's box.
 
 **When a past day's candles arrive late.** A candle of an earlier day is stored only when it is
 missing, so a day's judgement changes only when missing candles arrive: a gap that heals, a
@@ -537,10 +568,11 @@ book" there." The app does not remember which days gained candles, so after a re
 on a trading day, from 04:30 until the close, it sends each active run its orders again when they
 differ from those sent today (not for a provisional or blocked plan). Every orders message records
 whether it reached Telegram. When one did not, the Orders tab says "The last orders message for this
-day did not reach Telegram", and the 04:30 job's passes send it again every half hour until one hour
-before the close; after that, press **Resend to Telegram**. The first read after you update can move figures: an
-open assumed day with stored candles (60 trading days at most) is judged by the new rule, so a
-take-profit that was "uncertain" can become "assumed filled".
+day did not reach Telegram", and the 04:30 job's later passes (05:00, 06:00, then every half hour
+from 07:00 to 15:00) send it again until one hour before the close; after that, press **Resend to
+Telegram**. The first read after you update can move figures: an open assumed day with stored
+candles (60 trading days at most) is judged by the new rule, so a take-profit that was "uncertain"
+can become "assumed filled".
 
 **Before and after an update that changes how days are judged.** Settle every open assumed day
 before the deploy (**Confirm checked** on the Pending tab, **Edit and book**, or Telegram's "Filled
@@ -558,14 +590,15 @@ later pass stores it only while a run on the ticker still waits for its orders),
 by the candle run that stores the 04:00 candle (from 04:33 on), by "Try fetching the current price"
 or by the send after a recorded split, makes the plan final, and **before 09:30 New York** the
 orders that replace the provisional ones are sent by themselves, once, saying why. If the new
-orders are the same lines, nothing is sent. After 09:30 nothing is sent by itself: the run page
-shows the new orders and **Resend to Telegram** sends them. A run that is paused or blocked when the price
-arrives is not sent later by itself either; press **Resend to Telegram**. (A paused run's days to settle get
-the paused line described above.) The run page and every send after a
-settle only read the stored price, they never store one. A ticker whose candles are stopped has no
-candle of the day: its orders stay provisional until the 05:00 or 06:00 pass or the button gets the
-provider's price.
-The Telegram line says "pre-market price", true for both sources.
+orders are the same lines, nothing is sent. After 09:30 this replacement is not sent by itself: the
+run page shows the new orders and **Resend to Telegram** sends them. ("Try fetching the current
+price", when that press is the one that stores the price, sends the pressed run's changed orders at
+any hour.) A run that is paused or blocked when the price arrives is not sent later by itself
+either; press **Resend to Telegram**. (A paused run's days to settle get the paused line described
+above.) The run page and every send after a settle only read the stored price, they never store one.
+A ticker whose candles are stopped has no candle of the day: its orders stay provisional until the
+05:00 or 06:00 pass or the button gets the provider's price. The Telegram line says "pre-market
+price", true for both sources.
 
 What does not change: the 04:30 request, limit-on-close and market-on-close orders (they fill at the
 day's close, the last candle is a few cents off it), a take-profit of type LOC (judged at the
@@ -583,8 +616,8 @@ that in two places, when the row still has its screenshot and that screenshot is
 - **Reject** a row (vision may have read a fill that is not there) and the app asks "Keep the
   screenshot for review?".
 - **Confirm checked** has a "Keep the screenshot for review" box in its confirm step for each ticked
-  row you edited, that is, changed its side, shares, price, date or fee from what vision read. (A
-  row that arrived without a date and keeps the day the app gave it is not edited.) The box starts
+  row you edited, that is, changed its side, shares, price, date or fee from what vision read. (The
+  date of a row that arrived without one never counts, even if you type another.) The box starts
   unticked every time the step opens.
 
 Booking a row you did not change offers nothing, and neither does a row of a screenshot you kept
@@ -599,16 +632,17 @@ decision that is refused keeps nothing.
 Every booking or reject of a screenshot row also leaves a small record of what vision read and what
 you booked (nothing, for a reject). The records stay in the database when a screenshot is deleted,
 at its last decision or later; a kept screenshot also gathers the records of rows decided later (by
-**Confirm checked**), and it is never deleted by a later decision or by the server's clean-up at
-start. The **Vision review** page (`#/ib/vision-review`) lists the kept screenshots, newest first:
-the picture, the run, and for each fill decided from it what vision read next to what
+**Confirm checked** or **Reject**), and it is never deleted by a later decision or by the server's
+clean-up at start. The **Vision review** page (`#/ib/vision-review`) lists the kept screenshots,
+newest first: the picture, the run, and for each fill decided from it what vision read next to what
 was booked, with the fields you changed marked, or "rejected". A field vision read nothing for is
-marked only for a fill you edited, and the "auto" tag on a fee (the app worked it out) is left off
-when nothing at all was read. **Delete** removes the picture for
-good and takes the entry off the page (the records stay); the page refuses to delete a screenshot
-whose rows still wait, or one marked as a test sample. The page lists Infinite Buying screenshots
-only; mean reversion (`#/mr/vision-review`) and VR (`#/vr/vision-review`) have their own. A row that was already waiting before the upgrade has no read values: it never counts
-as edited, so booking it offers no box, and its record shows no read values.
+marked only for a fill you edited (a date it did not read is never marked), and the "auto" tag on a
+fee (the app worked it out) is left off when nothing at all was read. **Delete** removes the picture
+for good and takes the entry off the page (the records stay); the page refuses to delete a
+screenshot whose rows still wait, or one marked as a test sample. The page lists Infinite Buying
+screenshots only; mean reversion (`#/mr/vision-review`) and VR (`#/vr/vision-review`) have their
+own. A row that was already waiting before the upgrade has no read values: it never counts as
+edited, so booking it offers no box, and no record is written for it.
 
 ## Screenshot upload (web)
 
