@@ -13,6 +13,7 @@ Plan: `docs/superpowers/plans/2026-12-26-mr-naming.md`. PR 1 (#315) renamed the 
 6. Two or more Infinite Buying runs on one ticker: a run served with provisional orders can miss its replacement and its pre-market split hold (read). A pass from 07:00 (`apps/server/src/pipeline/ib-day.ts` gives `finalizePass` only the runs not served) or the waiting orders' sender (`apps/server/src/wire/ib-waiting-send.ts`) stores the day's price for another run, and the candle step then finds it stored.
 7. "Take back" of a reverse change works on a cycle that an accepted write has ended, until its end morning (read). `apps/server/src/domain/ib/reverse-take-back.ts` does not use `endedNow`, so it can overwrite a reverse setting saved since. `apps/server/src/domain/ib/settings-check.ts` can ask "now or next day" for the same cycle, where the choice does nothing.
 8. The take-profit withdrawn line names the price of the newest order list, which can differ from the price that was told (read). `apps/server/src/wire/ib-take-profit-notice.ts`, `withdrawalsLocked`.
+9. A Pending view whose only rows are "Same" (already booked) cannot be confirmed (read). `apps/web/src/components/pending/PendingReviewFooter.tsx` disables "Confirm checked" at 0 ticks, while the same footer says that those rows are cleared from waiting and `pressBodies` in `apps/web/src/components/pending/pendingTicks.ts` would send them. Reject removes them.
 
 ## Minor faults
 - `POST /api/mr/runs` stores the ticker as sent: no trim, upper case or length check, unlike the VR and IB creates; over 16 characters is likely a 500.
@@ -21,6 +22,7 @@ Plan: `docs/superpowers/plans/2026-12-26-mr-naming.md`. PR 1 (#315) renamed the 
 - `apps/server/src/wire/broker/live.ts`, local `kindOf` logs only `BrokerError` where `apps/server/src/domain/broker/error-kind.ts` keeps the kind.
 - `vr-pending-changed` (`apps/server/src/http/routes/vr-entries.ts` and both web catalogs) is thrown by nothing.
 - With masking on, a vision setup error on a Telegram capture answers only that the picture could not be checked, with no model, address or error (`apps/server/src/wire/capture-queue-mask.ts`); perhaps intended.
+- A waiting row from before reads were recorded is offered "Keep for review" on Reject, but the kept list needs a `vision_reviews` row, so such a picture is kept and never listed.
 - Three DB test files make their own run ids instead of using `freshRunIds`.
 - The kit clock of `scripts/e2e-ib-kit.ts` stays at UTC-5 after daylight saving starts, so later stories run an hour off their labels.
 - `prod_helpers/run_staging_container.sh` stops `stratagy_tracker_staging`; the owner's staging container is `strategy_tracker_staging`. Compose replaces the container all the same.
@@ -32,12 +34,16 @@ Plan: `docs/superpowers/plans/2026-12-26-mr-naming.md`. PR 1 (#315) renamed the 
 - `bars-released` says that prices agree with the stored candles, also where nothing was compared.
 - The broker panel calls a fractional or `other` order "not assigned to a run yet"; the app never assigns one.
 - The vision settings' "Connected: {model}" can name a model that was not tried when the field is empty (`apps/web/src/components/settings/VisionSection.tsx`).
+- The bot answers `/help` with "help" and `/start` with "ok" (`packages/telegram/src/i18n-digest.ts`).
 - `README.md` has only short mentions of broker accounts and no section on setting them up.
 
 ## Stale comments
 - Server: `sweepSplits` in `apps/server/src/pipeline/split-sweep.ts`; `applyAnswer` in `apps/server/src/domain/split-calendar-types.ts`; `ViewItem.apart` in `apps/server/src/domain/pending-view.ts`; `settleByHandLocked` in `apps/server/src/domain/ib/settle.ts`; `acceptsEnd` in `apps/server/src/domain/ib/cycle-end.ts`; `autoMergeSplit` in `apps/server/src/domain/ib/split-merge-run.ts`; `apps/server/src/domain/ib/cycle-days.ts` on an ended cycle's stored close; the "takes no lock" of `apps/server/src/http/routes/ib-pending.ts`; the "cannot fund one share a split" of `nextCycle` in `apps/server/src/domain/ib/cycles.ts`.
 - Web: `apps/web/src/components/ib/IbSettleUndo.tsx`, `apps/web/src/components/ib/IbPendingPanel.tsx`, `apps/web/src/components/pending/PendingRowActions.tsx`, `apps/web/src/components/pending/usePendingList.ts`, `useKeepAsk`.
 - Tests and scripts: `apps/server/test/fresh-run-ids.ts`; the headers of `scripts/e2e-vr-capture.ts`, `scripts/e2e-split-holds.ts`, `scripts/e2e-ib-assumed-end.ts`, `scripts/e2e-ib-fills.ts` and the last-steps comment of `scripts/e2e.ts`; "the last Infinite Buying step" in `scripts/e2e-ib-reverse.ts`, `scripts/e2e-ib-price.ts`, `scripts/e2e-ib-candles.ts`, `scripts/e2e-ib-split-morning.ts` and `scripts/e2e-ib-split-amend.ts`; the header of `scripts/e2e-split-calendar-ib.ts` (entering a split by hand does send); the bucket count in `scripts/e2e-confirm-checked-mr.ts`.
+
+## A rule, not a fault
+- A notice counts as told once a copy is recorded (`apps/server/src/wire/broadcast.ts`); one that Telegram did not deliver is not sent again and stands in the web's Alerts. Comments that speak of "a line that reached nobody" mean this.
 
 ## Names kept
 - `repos.runRepo` and `repos.fillRepo` are mean reversion's, beside `vrRunRepo` and `ibRunRepo`; renaming them touches nearly every server file.
