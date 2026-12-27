@@ -27,7 +27,7 @@ The platform's stream reconnects by itself and reports `down` and `up`. A `state
 
 ## Known limits
 - The platform's stream has no ping, idle watch or connect timeout ([the notice stream](meritz-notices.md)), so a connection that stays open but silent shows `up` and its notices are missed until the next close sweep; the REST sweeps stay the source of truth ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
-- An account whose session was dropped by an edit gets its new stream only at the next sweep's end, so a notice in between is not seen and the state keeps what the closed stream last reported ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
+- An account whose session was dropped by an edit gets its new stream only at the next sweep's end, so a notice in between is not seen ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)), and the state keeps what the closed stream last reported ([fault 3](../../superpowers/followups/2026-12-26-mr-naming-followups.md)).
 - A notice window is not extended by later notices (the read runs once per window), and a reconnect's read also waits out the window ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
 - The live state is in memory: after a restart the panel shows `down` or `off` until a stream is open again and has reported `up` ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).
 - The WebSocket session limit per app key and the server's heartbeats are not documented ([followups](../../superpowers/followups/2026-12-21-trading-platforms-pr3-followups.md)).

@@ -102,9 +102,8 @@ as it was loaded is not written to the `settings` table, so a value that comes f
 The vision time limit (`visionTimeoutSec`, set on the web Settings page) is how long one vision read
 may take before it is cut off. It is a whole number of seconds from 5 to 240, 60 by default, and it
 applies to web uploads and to the Telegram bot alike. A stored value outside the range, or one that
-is not a number, counts as the default. A read that runs out of time takes nothing in and says so:
-on Telegram "Vision took too long to answer — nothing was taken in. Send the screenshot again.", on
-the web "Vision took too long to answer — nothing was booked. Upload the file again."
+is not a number, counts as the default. A read that runs out of time takes nothing in and says so (see
+"Reading a failed capture").
 
 ## Deployment
 
@@ -588,7 +587,8 @@ go out **provisional** on the last close (the message and the run page say so) a
 stored. The first real price of the day, stored by the 05:00 or 06:00 pass of the 04:30 job (a
 later pass stores it only while a run on the ticker still waits for its orders),
 by the candle run that stores the 04:00 candle (from 04:33 on), by "Try fetching the current price"
-or by the send after a recorded split, makes the plan final, and **before 09:30 New York** the
+or by the send that follows when a held-back day is freed (a split recorded or answered, a calendar
+entry gone or dismissed), makes the plan final, and **before 09:30 New York** the
 orders that replace the provisional ones are sent by themselves, once, saying why. If the new
 orders are the same lines, nothing is sent. After 09:30 this replacement is not sent by itself: the
 run page shows the new orders and **Resend to Telegram** sends them. ("Try fetching the current
@@ -1167,8 +1167,8 @@ Mon–Fri only; the split calendar read, the candle removal check and the split 
 | 04:30, 05:00, 06:00, then every half hour 07:00–14:30, and 15:00, Mon–Fri | Infinite Buying morning passes: the day's orders, and retries for runs not yet served (see the Infinite Buying sections above). |
 | 09:45 every day | Removal check of unused price candles (see "Price candles"). |
 | 10:45 every day | Split check: asks the price provider for the last 92 days of splits of each collected ticker, so that a split reaches the books also when no price request reports it. |
-| 16:20 and 20:10 Mon–Fri | Broker account reads: fetches the orders and fills of runs tied to a broker account (skipped on market holidays; nothing without `BROKER_SECRET_KEY`; also once at server start). |
 | 16:05 Mon–Fri | Fill-capture reminder (skipped on market holidays). |
+| 16:20 and 20:10 Mon–Fri | Broker account reads: fetches the orders and fills of runs tied to a broker account (skipped on market holidays; nothing without `BROKER_SECRET_KEY`; also once at server start). |
 | 17:00, 18:00, 19:00 Mon–Fri | Evening close job: stores the day's closing price for every active or paused run's ticker and for the ticker of an Infinite Buying run closed that day (skipped on market holidays). The 19:00 run sends one line naming the tickers whose close of the day is still missing (one missing for more than five trading days is left out). The only other messages are those that follow a stock split recorded with it — see the bar-cache caveat below. |
 | 04:33, 05:03, 05:33 … 20:33 and 21:03 Mon–Fri | Price candle collection: 34 runs a trading day (skipped on market holidays). Its messages: the once-a-day notice described under "Price candles", new decisions described under "Split calendar", what follows a stock split it records and, for Infinite Buying runs, the take-profit line, the orders sent again for a past day that gained candles (both under "The take-profit during the day"), and what follows the day's 04:00 candle: orders that replace provisional ones, or a notice that its price looks like a split. |
 | 04:15, 12:15, 20:15 every day, weekends too | Split calendar read: Nasdaq.com's list of announced splits (see "Split calendar"). Its messages: the advance and "no longer on the list" messages, the decision messages, the question about a refused list and what follows it, and the Infinite Buying orders that a vanished entry had held back. |
@@ -1183,8 +1183,10 @@ digest could not be recorded, or the orders could not be marked afterwards, they
 next morning.
 
 Manual trigger for the morning pipeline: `POST /api/trigger/morning` (authenticated). It is safe to
-repeat: a run that already has orders for today is not planned again and gets a notice saying so, so
-after a failed-run warning it plans only that run. If the pipeline stops before any run is planned, it
+repeat: a run that already has orders for today is not planned again and gets a notice saying so.
+Every other active mean-reversion run is planned, including one whose earlier plan had no orders, which
+gets its digest again. A run that failed after its orders were saved is not planned again: look at its
+run page. If the pipeline stops before any run is planned, it
 sends a global warning and the trigger answers 500 with `{ "error": "pipeline-error" }`.
 
 ## Calendar caveat (NYSE data)
@@ -1434,17 +1436,15 @@ needs:
   bun --no-env-file scripts/staging-seed.ts --close-only
   ```
 
-- Back to the real market: start staging again without the override, then stop the fake market with Ctrl-C
-  in its terminal:
+- Back to the real market, in this order. `STGD` stays stopped until you press "Start again" under
+  "Needs your decision" on the Settings page: press it first, as the button is gone once the ticker is
+  taken out. Then take `STGD`, `STGF` and `STGG` out of "Extra tickers for price candles" on the same
+  page: Yahoo and Nasdaq do not know them, and the candle table would show them failing. Then start
+  staging again without the override, and stop the fake market with Ctrl-C in its terminal:
 
   ```sh
   docker compose -f docker-compose.staging.yml --env-file .env.staging up -d
   ```
-
-  Staging then asks Yahoo and Nasdaq directly, which do not know `STGD`, `STGF` and `STGG`: take them out
-  of "Extra tickers for price candles" on the Settings page first, or its candle table shows them failing.
-  `STGD` stays stopped until you press "Start again" under "Needs your decision", so press it before you
-  take `STGD` out: the button is not there afterwards.
 - Another morning: seed again on a trading day. There is no need for `market reset --yes`; it is only for
   a fresh staging database.
   - A seed on a morning on which you reported `STGB`'s split, or on one of the two trading days after it,
