@@ -1332,8 +1332,9 @@ What follows that evening on its own: the candle table under Settings fills in, 
 20:15 New York (02:15 in Spain), or of 04:15 the next morning, sends "Split calendar: STGB 2-for-1 on
 `<morning>`. Runs on this ticker: ..." and the same for `STGE` and `STGF` (that one with "No active or
 paused run trades it."). It also opens `STGG`'s "not seen" item under Settings, "Needs your decision".
-Before 04:30, Settings, "Split calendar" should list `STGB`, `STGE` and `STGF` as "Upcoming" with a
-"Last read" time since the seed.
+After that read, Settings, "Split calendar" lists `STGB`, `STGE` and `STGF` with a "Last read" time since
+the seed: as "Upcoming" until midnight New York (06:00 in Spain) before `<morning>`, and as "Waiting for
+the provider" from then on.
 
 ### The morning
 
@@ -1353,7 +1354,8 @@ quotes are shortened with "...".
 | After the 04:30 messages | After them | nothing | `STGE`: on the run page press "The calendar is wrong: dismiss". The orders go out at once. Under Settings, "Split calendar", `STGE`'s entry reads "Dismissed", and "Take back" restores it. |
 
 Every `report` must come before the close (16:00 New York, 22:00 in Spain; 13:00 and 19:00 on an
-early-close day such as 24 December): after the close nothing is sent until the next morning.
+early-close day such as the day after Thanksgiving): after the close no orders are sent until the next
+morning.
 
 ### Rehearsal 4, the decision screens
 
@@ -1381,9 +1383,11 @@ needs:
   neither a report nor a price change." with "Keep watching" and "Dismiss". Its Telegram message reads
   "The split calendar listed STGG 2-for-1 for `<date>`; the price provider shows neither a report nor a
   price change. Decide on the Settings page ("Needs your decision")."
-- The "Split calendar" table shows each state: "Upcoming" (the day is after today), "Waiting for the
-  provider" (its day is today or past), "Recorded", "Dismissed" (with "Take back"), and "Needs your
-  decision" (with "Dismiss" for `STGG`).
+- The "Split calendar" table shows each entry's state: "Upcoming" (the day is after today), "Waiting for
+  the provider" (its day is today or past), "Recorded", "Dismissed" (with "Take back"), and "Needs your
+  decision" (with "Dismiss" for `STGG`). After a split entered by hand an entry can also read "Entered by
+  you", after an answer on a run's page "Answered on a run", and one the calendar dropped reads "Gone from
+  the calendar".
 - Korean: switch the web app to Korean (the `한국어` button beside the theme button at the top of the page),
   set the digest language to `한국어` on the Settings page, Telegram section ("Message language"), for Telegram, and look at the
   same screens and messages again.
@@ -1405,13 +1409,14 @@ needs:
 
   Staging then asks Yahoo and Nasdaq directly, which do not know `STGD`, `STGF` and `STGG`: take them out
   of "Extra tickers for price candles" on the Settings page first, or its candle table shows them failing.
-  `STGD` stays stopped until you press "Start again".
+  `STGD` stays stopped until you press "Start again" under "Needs your decision", so press it before you
+  take `STGD` out: the button is not there afterwards.
 - Another morning: seed again on a trading day. There is no need for `market reset --yes`; it is only for
   a fresh staging database.
-  - A seed within three trading days after a morning on which you reported `STGB`'s split leaves
-    rehearsal 3 out: the recorded split would answer the calendar's entry and the run would be held by the
-    price jump instead of being blocked. The seed says so and names the first day on which a seed brings
-    rehearsal 3 back; everything else is seeded as usual. The same happens to `STGE`'s run if you pressed
+  - A seed on a morning on which you reported `STGB`'s split, or on one of the two trading days after it,
+    leaves rehearsal 3 out: the recorded split would answer the calendar's entry and the run would be held
+    by the price jump instead of being blocked. The seed says so and names the first day on which a seed
+    brings rehearsal 3 back; everything else is seeded as usual. The same happens to `STGE`'s run if you pressed
     "Enter the split" on `STGE` that morning, but the fake market cannot see that one, so the seed does not
     warn: seed on a later day for rehearsal 3b, or expect `STGE`'s run to get its orders instead of
     being blocked (its price never jumps).
@@ -1424,8 +1429,8 @@ needs:
 
 - `market status` shows each ticker's steps, the listings, and when staging last asked the fake market
   for each ticker.
-- The fake market's terminal prints each request it gets. Staging's own log: `docker logs -f
-  strategy_tracker_staging`.
+- The fake market's terminal prints each Yahoo and Nasdaq request it gets. Staging's own log:
+  `docker logs -f strategy_tracker_staging`.
 - If the fake market is stopped, staging's price and calendar requests fail until it runs again.
 - If the fake market's terminal prints nothing when staging asks for prices, check that staging took the
   override: `docker logs strategy_tracker_staging 2>&1 | grep 'fake market'` must show the `[main] market
