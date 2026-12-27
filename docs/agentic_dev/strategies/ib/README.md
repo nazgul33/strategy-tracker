@@ -2,10 +2,10 @@
 
 Scope: the Infinite Buying strategy (the V4.0 method): glossary, topics, state machines, feature history.
 
-Infinite Buying spends a cycle's pool on one ticker over N turns. At 04:30 New York each trading day the app sends the orders on Telegram; the owner places them.
-A cycle ends when a sale leaves no share; the next opens on the reserve. Nothing of a run's position is stored: shares, average, cash, T and mode are replayed from fills, corrections, holds, stored closes and recorded splits.
+Infinite Buying spends a cycle's pool on one ticker over N turns. At 04:30 New York each trading day the app sends each active run's orders on Telegram (none while its plan is blocked); the owner places them.
+A cycle ends when a sale or a correction leaves no share; the next opens on a reserve of at least N cents, never on an end that rests on an assumption. Nothing of a run's position is stored: shares, average, cash, T and mode are replayed from fills (booked and assumed), corrections, holds, stored closes and recorded splits.
 Fills are typed in, read from screenshots (waiting until confirmed) or assumed from the close and candles until the day is settled.
-A recorded split is assumed until the run answers it; a split the calendar expects, a pair or a split that breaks the books blocks the plan.
+A recorded split is assumed until the run answers it; a reported split not yet recorded, a split the calendar expects, a pair or a split that breaks the books blocks the plan.
 IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 
 ## State machines
@@ -14,7 +14,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 - [Mode](states.md#mode): `first-buy`, `first-half`, `second-half`, `reverse`, `held`, `cycle-ended`.
 - [Day](states.md#day): order day, not counted yet, an early take-profit, assumed, flagged, settled, a settle undone.
 - [Plan blocked](states-plan.md#plan-blocked): the nine `blocked` values in `planView`'s order.
-- [Reference price](states-plan.md#reference-price): provisional, final, replaced before 09:30 or by the button at any hour.
+- [Reference price](states-plan.md#reference-price): provisional, final, replaced before 09:30, or by the button from 04:30 with no 09:30 limit.
 - [Split and answer](states-more.md#a-recorded-split-and-the-runs-answer): assumed, answered, denied, taken back, locked.
 - [Pair](states-more.md#an-owners-split-and-its-pair): owner's row, pair, merged, kept apart, removed.
 - [Hold](states-more.md#hold): `owner`, `no-data`, `split-suspected` (`closes`, `missing`, `premarket`), released.
@@ -25,7 +25,7 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | File | Covers | Main code |
 | --- | --- | --- |
 | [glossary.md](glossary.md) | The terms | `apps/server/src/domain/ib/view.ts` |
-| [states.md](states.md) | Run, cycle, mode | `apps/server/src/domain/ib/view.ts` |
+| [states.md](states.md) | Run, cycle, mode, day | `apps/server/src/domain/ib/view.ts` |
 | [states-plan.md](states-plan.md) | Plan blocked | `apps/server/src/domain/ib/view-plan.ts` |
 | [states-more.md](states-more.md) | Split, pair, hold, row, settle | `apps/server/src/db/schema-ib.ts` |
 | [closed-run.md](closed-run.md) | A closed run | `apps/server/src/domain/ib/closed.ts` |
@@ -65,8 +65,8 @@ IB tables carry the `ib_` prefix; the simulator's are `ib_sim_`.
 | [web-entries.md](web-entries.md) | Fills tab, warnings | `apps/web/src/components/ib/IbFillDialog.tsx` |
 | [web-pending.md](web-pending.md) | The Pending tab | `apps/web/src/components/ib/IbPendingPanel.tsx` |
 | [web-confirm.md](web-confirm.md) | The confirm step | `apps/web/src/components/ib/useConfirmAction.ts` |
-| [api.md](api.md) | Run, fill routes | `apps/server/src/http/routes/ib-entries.ts` |
-| [api-more.md](api-more.md) | Waiting-row routes | `apps/server/src/http/routes/ib-pending.ts` |
+| [api.md](api.md) | Run, fill, correction, settle routes | `apps/server/src/http/routes/ib-entries.ts` |
+| [api-more.md](api-more.md) | Owner's splits, waiting rows, shots, sims | `apps/server/src/http/routes/ib-pending.ts` |
 | [history.md](history.md) | Feature record | none |
 
 ## Design record

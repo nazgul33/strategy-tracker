@@ -11,7 +11,7 @@ The client is built from one account's secrets, the injected `PlatformDeps` and 
 - Tests: `packages/brokers/test/meritz-token.test.ts`
 
 ## A request is a GET with two headers and a time limit
-`get(path, query)` sends `GET <base><path>?<query>` with `authorization: Bearer <token>` and `mac_address`. The query is built with `encodeURIComponent` on each key and value (a space is `%20`, never `+`). Each request, the token request too, carries `AbortSignal.timeout(MERITZ_TIMEOUT_MS)`. A 2xx JSON answer whose `data` is an array is a success whatever its `rsp_cd`, because Meritz sometimes puts NUL bytes in a good answer's `rsp_cd`; the returned body has the NULs stripped and the code trimmed. A 2xx answer whose `data` is not an array is refused with its stripped code unless that code is in `MERITZ_OK_CODES` (empty, `0000`, `5762`, `5766`, `5820`, `5822`), so a gateway error sent with status 200 (`IGW50004`) is not read as an empty success.
+`get(path, query)` sends `GET <base><path>?<query>` with `authorization: Bearer <token>` and `mac_address`. The query is built with `encodeURIComponent` on each key and value (a space is `%20`, never `+`). Each request, the token request too, carries `AbortSignal.timeout(MERITZ_TIMEOUT_MS)`. A 2xx JSON answer whose `data` is an array is a success whatever its `rsp_cd`, because Meritz sometimes puts NUL bytes in a good answer's `rsp_cd`; in the returned body `rsp_cd` has the NULs stripped and is trimmed. A 2xx answer whose `data` is not an array is refused with its stripped code unless that code is in `MERITZ_OK_CODES` (empty, `0000`, `5762`, `5766`, `5820`, `5822`), so a gateway error sent with status 200 (`IGW50004`) is not read as an empty success.
 - Code: `packages/brokers/src/meritz/client.ts` (`makeMeritzClient`, `MeritzClient`, `MeritzBody`, `MERITZ_OK_CODES`), `packages/brokers/src/meritz/http.ts` (`request`, `queryString`, `clean`)
 - Tests: `packages/brokers/test/meritz-client.test.ts`, `packages/brokers/test/meritz-reads.test.ts`, `packages/brokers/test/meritz-no-post.test.ts`
 
@@ -21,7 +21,7 @@ Before each request, the token request included, the client sleeps what is left 
 - Tests: `packages/brokers/test/meritz-client.test.ts`
 
 ## A failure is a BrokerError
-A thrown fetch is `unreachable`, code `timeout` for a `TimeoutError` and `network` otherwise. A body that is not a JSON object is `unreachable` with `http-<status>`. A non-2xx JSON answer is `refused`, with its `rsp_cd` as the code (NULs stripped, trimmed, a number read as its digits, cut at 32 characters; the same for a refused token request), or `http-<status>` when it has none. The one exception is `EGW00121` (the token is not valid): the client renews the token and retries the read once; a second `EGW00121` is `login` with that code, after exactly two token requests and two reads.
+A thrown fetch is `unreachable`, code `timeout` for a `TimeoutError` and `network` otherwise. A read's body that is not a JSON object is `unreachable` with `http-<status>`. A non-2xx JSON answer is `refused`, with its `rsp_cd` as the code (NULs stripped, trimmed, a number read as its digits, cut at 32 characters; a refused token request's code is read the same way, but its kind is `login`, [above](#the-token-is-reused-until-a-day-is-left)), or `http-<status>` when it has none. The one exception is `EGW00121` (the token is not valid): the client renews the token and retries the read once; a second `EGW00121` is `login` with that code, after two reads and one renewal (two token requests when no usable token was held or stored before).
 - Code: `packages/brokers/src/meritz/client.ts` (`makeMeritzClient`), `packages/brokers/src/meritz/http.ts` (`request`, `clean`, `codeOf`)
 - Tests: `packages/brokers/test/meritz-client.test.ts`, `packages/brokers/test/meritz-token.test.ts`
 
@@ -51,7 +51,7 @@ Every error message and every log line is masked: the app key, the app secret an
 - Tests: `packages/brokers/test/meritz-reads.test.ts`
 
 ## The rows of a read
-`rowsOf` joins the `data` rows of the pages: an absent `data` (a `5820` or `5822` answer has none) is no rows, and a `data` that is present and not an array is `parse` `bad-data`, so a changed shape is an error and not an empty account.
+`rowsOf` joins the `data` rows of the pages: an absent `data` (a `5820` or `5822` answer has none) or a null one is no rows, and a `data` that is present and not an array is `parse` `bad-data`, so a changed shape is an error and not an empty account.
 - Code: `packages/brokers/src/meritz/reads.ts` (`rowsOf`)
 - Tests: `packages/brokers/test/meritz-reads.test.ts`
 
@@ -61,7 +61,7 @@ Every error message and every log line is masked: the app key, the app secret an
 - Shares are `oder_dqty` and filled shares `cntg_dqty` (whole parts; `fraction` is true for a remainder or for `entm_onsl_intg_clcd` `30`); `cancelledShares` is 0, `avgFillPrice` null, `filledAmount` 0 and `fee` and `feeParts` null.
 - The status is `refused` for stat 1, 2 or 4, `cancelled` for 3, otherwise by the filled shares against the shares (`filled` only above 0 shares).
 - The rows go through `foldAmendments(rows, 'history')`.
-- Code: `packages/brokers/src/meritz/history.ts` (`readOrderHistory`), `packages/brokers/src/meritz/session.ts` (`openMeritz`)
+- Code: `packages/brokers/src/meritz/history.ts` (`readOrderHistory`), `packages/brokers/src/meritz/prices.ts` (`US_EXCHANGES`), `packages/brokers/src/meritz/session.ts` (`openMeritz`)
 - Tests: `packages/brokers/test/meritz-history.test.ts`
 - Spec: `docs/superpowers/plans/2026-12-21-trading-platforms-pr3-account-runs.md`
 
@@ -110,8 +110,8 @@ Meritz lists a modify or a cancel as a row of its own, and a modify takes a new 
 
 ## Known limits
 - The account number is `unchecked` until the live stream has seen a notice: no read returns it ([the notice stream](meritz-notices.md)).
-- No 03:30 token renewal yet: the token is renewed when a read finds it within a day of its end or revoked ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
-- A refused exchange probe is always a miss, so a rate limit or a passing gateway code can make `resolve` answer null or the live price kind `unknown` for a real ticker ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
+- No 03:30 token renewal yet: the token is renewed when a read or a connect of the notice stream finds it within a day of its end, when a read finds it revoked, or on the stream connect after `EGW00121` ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
+- A refused exchange probe is always a miss, so a rate limit or a passing gateway code can make `resolve` answer null, or the live price kind `delayed` or `unknown`, for a real ticker ([followups](../../superpowers/followups/2026-12-20-trading-platforms-pr1-followups.md)).
 - The history has no fee, no execution number and no average fill price; only today's read gives a fee, and the history's cancel confirmation is a rule, not a quantity.
 
 ## The tests use recorded answers

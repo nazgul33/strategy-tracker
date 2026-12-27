@@ -34,14 +34,14 @@ stateDiagram-v2
 | assumed | answered `manual` | "fix shares and price", with the cash of a fraction or not ([only answers a split](writes.md#fix-shares-and-price-only-answers-a-split)) | `addIbCorrection` |
 | assumed | denied (`none`) | "no split": the replay reads the split as `denied` | `addIbCorrection` |
 | answered or denied | assumed | `DELETE /corrections/:id` ([taking back](splits.md#taking-an-answer-back)) | `removeIbSplitAnswer` |
-| answered `split` | flagged `ratioMismatch` | its ratio is not the recorded one, as after a provider's record replaced the owner's row ([mismatch](splits.md#ratio-mismatch)) | `differingRatio` |
+| answered `split` | flagged `ratioMismatch` | its ratio is not the recorded one, as after a provider's record replaced the owner's row or amended the ratio ([mismatch](splits.md#ratio-mismatch)) | `differingRatio` |
 | answered or denied | locked | an ended cycle stands on it: taking it back is 422 `ib-cycle-closed` ([the lock](writes.md#the-lock-beginwrite-and-landing)) | `cycleEndedBySplit` |
 
 While assumed, the split may block the plan `split-books` ([plan blocked](states-plan.md#plan-blocked)) and a write may answer 422 `ib-split-answer-first`. A "no split" on an older cycle's split day stores no row ([older cycle](splits.md#a-no-split-on-an-older-cycles-split-day)).
 - Code: `apps/server/src/domain/ib/splits.ts` (`splitStates`, `assumedCorrections`, `differingRatio`), `apps/server/src/domain/ib/corrections.ts` (`addIbCorrection`, `removeIbSplitAnswer`), `apps/server/src/wire/ib-actions.ts` (`answerSplit`), `apps/server/src/domain/ib/cycles.ts` (`cycleEndedBySplit`)
 
 ## An owner's split and its pair
-An owner's `price_splits` row and the provider's row it may pair with: same ratio in lowest terms, days within three trading days, the owner's row not `kept_apart` ([pairs](split-pairs.md#pairs-the-same-split-twice)). Every change takes every run lock on the ticker ([locks](split-owner.md#every-run-on-the-ticker-is-locked)).
+An owner's `price_splits` row and the provider's row it may pair with: same ratio in lowest terms, days within three trading days, the owner's row not `kept_apart` ([pairs](split-pairs.md#pairs-the-same-split-twice)). The owner's changes and the automatic merge take every run lock on the ticker ([locks](split-owner.md#every-run-on-the-ticker-is-locked)); a provider's record takes none.
 
 ```mermaid
 stateDiagram-v2
@@ -56,6 +56,7 @@ stateDiagram-v2
   pair --> prov: merged
   pair --> apart: Two different splits
   owner --> gone: removed, no run answered it
+  pair --> gone: removed, no run answered it
   apart --> gone: removed, no run answered it
 ```
 
@@ -64,15 +65,15 @@ stateDiagram-v2
 | (none) | owner's row | `POST /api/ib/runs/:id/splits`: source `owner`, answered for that run (an earlier answer of that day replaced only with `replaceAnswer`, [replace](split-owner.md#replacing-an-earlier-answer)); refused 422 `ib-split-near-recorded` near a provider's split of the same ratio ([entry](split-owner.md#the-owner-enters-a-split)) | `enterIbSplit`, `recordOwner` |
 | owner's row | provider's row | the provider reports the same day: the row turns into the provider's (`replaced-owner`) ([record](../../shared/splits.md#writing-a-providers-record)) | `recordGroup` |
 | owner's row | pair | the provider records the same ratio on another day within three trading days; unless the automatic merge takes it at once, every touched run is blocked `split-merge` until it is decided | `pairsOf`, `touchedBy` |
-| pair | provider's row | `autoMergeSplit` when every touched run booked nothing between and the checks pass ([automatic](split-pairs.md#the-automatic-merge)), or the owner's `merge` ([decide](split-pairs.md#the-owner-decides-a-pair)): answers moved to the provider's day, the owner's row deleted | `mergeOwner`, `decideIbSplitMerge` |
+| pair | provider's row | `autoMergeSplit` when every touched run booked nothing between and the checks pass ([automatic](split-pairs.md#the-automatic-merge)), or the owner's `merge` ([decide](split-pairs.md#the-owner-decides-a-pair)): the answers of the latest cycles not ended moved to the provider's day, the owner's row deleted | `mergeOwner`, `decideIbSplitMerge` |
 | pair | kept apart | the owner's `apart`: `kept_apart` true, both splits count | `keepApart` |
-| owner's row or kept apart | removed | `DELETE /api/ib/runs/:id/splits/:date` while no IB run has an answer of that day, the entering run's own included (`ib-split-answered`; [removing](split-owner.md#removing-an-owners-split)) | `removeIbOwnerSplit` |
+| owner's row, paired or kept apart | removed | `DELETE /api/ib/runs/:id/splits/:date` while no IB run has an answer of that day, the entering run's own included (`ib-split-answered`; [removing](split-owner.md#removing-an-owners-split)) | `removeIbOwnerSplit` |
 
-Once merged, kept apart or removed, the decision route answers 409 `ib-split-no-pair`.
+Once merged, kept apart or removed, the decision route answers 409 `ib-split-no-pair` (404 when no recorded split near the owner's day is left).
 - Code: `apps/server/src/domain/ib/owner-split.ts` (`enterIbSplit`), `apps/server/src/domain/ib/split-merge.ts` (`pairsOf`, `touchedBy`), `apps/server/src/domain/ib/split-merge-run.ts` (`autoMergeSplit`, `decideIbSplitMerge`), `apps/server/src/domain/ib/owner-split-remove.ts` (`removeIbOwnerSplit`), `apps/server/src/db/split-writer.ts` (`makeSplitWriter`, `recordGroup`), `apps/server/src/db/repos-price-splits.ts` (`recordOwner`, `mergeOwner`, `keepApart`, `removeOwner`)
 
 ## Hold
-An `ib_holds` row: `reason` `owner`, `split-suspected` or `no-data`, `from_date`, and `to_date` null while open. A morning a hold covers (`from_date` on or before it, `to_date` null or after it) is `held` in the replay ([mode](states.md#mode)). A split hold also stores `split_trigger` (`closes`, `missing`, `premarket`) and the two prices it compared.
+An `ib_holds` row: `reason` `owner`, `split-suspected` or `no-data`, `from_date`, and `to_date` null while open. A morning a hold covers (`from_date` on or before it, `to_date` null or after it) is `held` in the replay ([mode](states.md#mode)). A split hold also stores `split_trigger` (`closes`, `missing`, `premarket`) and the two prices it compared (null for `missing`).
 
 A `no-data` row dated one trading day is **the day hold** of that day (`isDayHoldOf`: reason `no-data` and `from_date` the day). It is left out of every replay whose target is its own day while that day is the order day (`loadIbParts` filters it from `parts.holds` for its `assumeBefore`), so the plan of the order day shows its real block and, once unblocked, its orders; from the next trading day on the day counts as `held`: its mode is kept and its `reverseDay` is not counted. A `morning` or `resend` row dated the day deletes it (`removeDayHold`, `liftDayHold`: [the log](day-log.md#row-kinds-and-sent_kinds)); a `no-data` hold of an earlier day is never deleted. A day never sent keeps its hold, and the `final` pass tells the owner so ([the final message](telegram-days.md#the-final-message)). The first block of a day writes it with the skip for five reasons (`no-data`, `split-pending`, `split-expected`, `split-merge`, `split-books`: `DAY_HOLD_REASONS`), never for `unsettled` or `no-funds` (the cycle looks ended: no shares to hold, and a hold would block the first morning of the next cycle).
 
@@ -86,6 +87,7 @@ stateDiagram-v2
   own --> closed: resume or close
   [*] --> nd: a skipped day
   nd --> closed: its to_date
+  nd --> [*]: deleted by a sent row of its day
   [*] --> sp: closes, missing or premarket
   sp --> closed: covering answer, explaining split, close
 ```
@@ -96,7 +98,7 @@ stateDiagram-v2
 | `owner` | closed | resume or close: `to_date` the order day | `closeOpen` |
 | (none) | `no-data`, from today to the next trading day | the first block of the day, for `no-data`, `split-pending`, `split-expected`, `split-merge` or `split-books`: the day hold ([skipped days](morning.md#skipped-days-waits-and-the-replan)) | `skippedDay`, `DAY_HOLD_REASONS` |
 | (none) | `split-suspected`, `closes` or `missing` | the 04:30 job's safety net; `missing` on a `retry` or `final` pass only ([safety net](split-holds.md#the-safety-net-of-the-0430-job)) | `splitSuspected`, `pauseForSplit` |
-| (none) | `split-suspected`, `premarket` | the pre-market jump, where the day's price is stored ([jump](split-holds.md#the-pre-market-jump)) | `holdSplitJumps`, `pauseForJump` |
+| (none) | `split-suspected`, `premarket` | the pre-market jump: where a pass, the candle step or the button stores the day's price (not the waiting orders' sender), on the owner's resume, or in the 04:30 job's loop ([jump](split-holds.md#the-pre-market-jump)) | `holdSplitJumps`, `pauseForJump` |
 | `split-suspected` | closed, run active | an answer that covers it; an answer that does not leaves the run held, and two kinds of it are refused ([which answer covers a hold](split-holds.md#which-answer-covers-a-hold)) | `releaseSplitHold`, `coversHold` |
 | `split-suspected` | closed, run active | a recorded split that explains it, or an owner's split on a sibling run ([explains](split-holds.md#a-recorded-split-releases-the-holds-it-explains)) | `releaseExplainedHold`, `releaseExplainedSiblings` |
 | `no-data`, the day hold | deleted | a `morning` or `resend` row of its day | `liftDayHold`, `removeDayHold` |
@@ -114,7 +116,7 @@ The owner's resume of a run held for a split is refused ([run status](states.md#
 stateDiagram-v2
   [*] --> pending: the intake writes the row
   pending --> pending: edited
-  pending --> confirmed: a press books its day
+  pending --> confirmed: a press books or clears it
   pending --> rejected: reject
   confirmed --> [*]
   rejected --> [*]
@@ -122,26 +124,26 @@ stateDiagram-v2
 
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
-| (none) | `pending` | a screenshot for the run ([intake](capture.md#the-intake-writes-waiting-rows-and-books-nothing)) | `ingestIbCapture` |
+| (none) | `pending` | a screenshot for the run ([intake](capture.md#the-intake-writes-waiting-rows-and-books-nothing)), or the broker intake for a broker row ([broker rows](../../platforms/orders-and-fills.md#the-intake-writes-broker-rows-into-pending)) | `ingestIbCapture`, `ibRowsOf` |
 | `pending` | `pending` | `PUT /:pid` ([edit](pending.md#editing-a-waiting-row)) | `editIbPending` |
-| `pending` | `confirmed` | a press booking its day whole ([day whole](confirm-checked.md#a-screenshot-day-is-one-write)); a fill with source `capture` and a frozen record ([records](vision-review.md#every-decision-writes-one-decision-row)) | `ibScreenshotDay` |
-| `pending` | `rejected` | a reject; its decision; the row stays an entry of later matching ([reject](pending.md#a-reject)) | `rejectIbPending` |
-| `confirmed` or `rejected` | (none) | final: 409 `ib-not-pending` (the guarded update matches no row) | `writeDay`, `reject` |
+| `pending` | `confirmed` | a press booking its day whole ([day whole](confirm-checked.md#a-screenshot-day-is-one-write)); a fill with source `capture` and a frozen record ([records](vision-review.md#every-decision-writes-one-decision-row)); a broker row's fill has source `broker` and writes no record. A `same` row is cleared: confirmed with no new fill | `ibScreenshotDay` |
+| `pending` | `rejected` | a reject; its decision (none for a broker row); the row stays an entry of later matching ([reject](pending.md#a-reject)) | `rejectIbPending` |
+| `confirmed` or `rejected` | (none) | final: an edit or a reject is 409 `ib-not-pending`, a press that ticks the row is a stale day | `loadIbPending`, `writeDay`, `reject` |
 
-The label is worked out at every read from the day's sent orders as judged, its stored close and high and its booked fills, never stored ([labels](capture.md#the-label-of-a-waiting-row)); so it moves when one of those changes:
+The label is worked out at every read from the day's sent orders as judged, its stored close and high, its booked fills, its other waiting rows (each order goes to one row) and the row's own values, never stored ([labels](capture.md#the-label-of-a-waiting-row)); so it moves when one of those changes:
 
 | Label | Its inputs | Moves when |
 | --- | --- | --- |
 | `not-checked` | orders sent, no stored close; may still name an order for its kind ([not checked](capture.md#a-day-not-checked-yet)) | the day's close is stored |
 | `no-orders` | no sent orders, or the newest sent row unreadable | a readable sent row of the day |
-| `as-expected` | matched to an order assumed filled with its shares ([the passes](capture.md#how-a-checked-days-rows-take-its-orders)) | a booked fill answers that order, or a new sent row, candle or close judges the order otherwise |
+| `as-expected` | matched to an order assumed filled with its shares ([the passes](capture.md#how-a-checked-days-rows-take-its-orders)) | a booked fill answers that order, another row takes it, or a new sent row, candle or close judges the order otherwise |
 | `differs` | matched to an order whatever its outcome ([the passes](capture.md#how-a-checked-days-rows-take-its-orders)) | as for `as-expected` |
 | `already-booked` | an order a booked fill answers would have matched it and, for a row with no order price, no unused order of its side and shares is left | that fill is deleted or no longer answers the order, or an order of its side and shares becomes free |
 | `not-expected` | none of the above | a change of the day's orders, close or booked fills that leaves it an order |
-- Code: `apps/server/src/db/schema-ib.ts` (`ibPendingFills`), `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`), `apps/server/src/domain/ib/pending.ts` (`editIbPending`, `rejectIbPending`), `apps/server/src/domain/ib/confirm-checked.ts` (`ibScreenshotDay`), `apps/server/src/db/repos-ib-pending.ts` (`writeDay`, `reject`), `apps/server/src/domain/ib/pending-labels.ts` (`labelRows`, `IB_PENDING_LABELS`), `apps/server/src/db/pending-broker-key.ts` (`withoutNullBrokerFillId`), `apps/server/src/domain/capture-ids.ts` (`captureIdsOf`)
+- Code: `apps/server/src/db/schema-ib.ts` (`ibPendingFills`), `apps/server/src/domain/ib/capture.ts` (`ingestIbCapture`), `apps/server/src/domain/broker/pending-rows.ts` (`ibRowsOf`), `apps/server/src/domain/ib/pending.ts` (`editIbPending`, `rejectIbPending`), `apps/server/src/domain/ib/confirm-checked.ts` (`ibScreenshotDay`), `apps/server/src/db/repos-ib-pending.ts` (`writeDay`, `reject`), `apps/server/src/domain/ib/pending-labels.ts` (`labelRows`, `IB_PENDING_LABELS`), `apps/server/src/db/pending-broker-key.ts` (`withoutNullBrokerFillId`), `apps/server/src/domain/capture-ids.ts` (`captureIdsOf`)
 
 ## Settle record
-An `ib_settles` row: `how` `assumed` ("Filled as assumed"), `manual` ("Edit and book") or `close` (any other write that ends a cycle), `ended_cycle`, `fill_high_id` and `correction_high_id`; its fills and marks carry its id ([the settle record](settles.md#the-settle-record)). The run detail's `lastSettle` shows the latest cycle's newest one, with `blockedBy` `ended-cycle`, `later-entry`, `ends-cycle` or `books` ([the run detail](settles.md#what-the-run-detail-says-about-settles)).
+An `ib_settles` row: `how` `assumed` ("Filled as assumed"), `manual` ("Edit and book", or an assumed day of "Confirm checked") or `close` (any other write that ends a cycle), `ended_cycle`, `fill_high_id` and `correction_high_id`; its fills and marks carry its id ([the settle record](settles.md#the-settle-record)). The run detail's `lastSettle` shows the latest cycle's newest one, with `blockedBy` `ended-cycle`, `later-entry`, `ends-cycle` or `books` ([the run detail](settles.md#what-the-run-detail-says-about-settles)).
 
 ```mermaid
 stateDiagram-v2
@@ -149,7 +151,7 @@ stateDiagram-v2
   state "blocked (later-entry)" as later
   state "not the newest" as old
   state "locked" as locked
-  [*] --> und: a settle that books or marks something
+  [*] --> und: a settle that writes something
   [*] --> locked: an accepted cycle end
   und --> later: a fill or correction written after it
   later --> und: that entry deleted
@@ -161,11 +163,11 @@ stateDiagram-v2
 
 | From | To | Trigger | Code |
 | --- | --- | --- | --- |
-| (none) | undoable | "Filled as assumed" or "Edit and book" that books or marks something; one that does neither and ends nothing writes no record | `writeSettle` |
+| (none) | undoable | "Filled as assumed" or "Edit and book" that books, marks or deletes something; one that does none of these and ends nothing writes no record | `writeSettle` |
 | (none) | locked | an accepted cycle end: the settle's own record with `ended_cycle`, or a `close` record ([IbClosing](writes-ends.md#ibclosing-an-accepted-end-in-the-writes-transaction)) | `writeClosing` |
 | undoable | blocked `later-entry` | a fill or correction with an id above its high ids: 409 `ib-settle-has-later` | `hasLaterEntry` |
 | blocked `later-entry` | undoable | that entry deleted again | `hasLaterEntry` |
 | undoable | not the newest | a newer record of the cycle: 409 `ib-settle-not-latest` | `latestForCycle` |
 | undoable | locked | its cycle ends or is no longer the latest: 422 `ib-cycle-closed` | `undoIbSettle` |
-| undoable | (deleted) | `DELETE /api/ib/runs/:id/settles/:settleId`: the record, its fills and its marks in one transaction, its days assumed again; 422 `ib-undo-ends-cycle` when the cycle would end without them ([Undo](settles.md#undo-the-latest-settle)) | `undoIbSettle`, `undo` |
+| undoable | (deleted) | `DELETE /api/ib/runs/:id/settles/:settleId`: the record, its fills and its marks in one transaction, its days assumed again; 422 `ib-undo-ends-cycle` when the cycle would end without them, a books code when the other entries do not fit without them ([Undo](settles.md#undo-the-latest-settle)) | `undoIbSettle`, `undo` |
 - Code: `apps/server/src/db/schema-ib.ts` (`ibSettles`, `ibSettledDays`), `apps/server/src/db/repos-ib-settle.ts` (`writeSettle`, `writeClosing`, `latestForCycle`, `undo`), `apps/server/src/domain/ib/settle-undo.ts` (`undoIbSettle`, `hasLaterEntry`, `lastSettleView`)

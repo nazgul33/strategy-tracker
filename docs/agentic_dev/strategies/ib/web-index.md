@@ -23,15 +23,15 @@ Under `apps/web/src/components/ib/` unless a path is given; the rule column link
 | `ibText.ts`, `ibEntryText.ts` | Shared words: modes, blocks, kinds, remarks; fills and corrections | [The runs list](web.md#the-runs-list), [The Corrections tab](web.md#the-corrections-tab) |
 | `IbFillsPanel.tsx`, `IbFillDialog.tsx`, `ibFillChecks.ts` | The Fills tab and the fill dialog | [The Fills tab](web-entries.md#the-fills-tab-and-the-fill-dialog) |
 | `ibFillWarning.ts`, `useFillWrite.tsx`, `IbEarlyLossStep.tsx` | The fill dialog's warnings, writes and early-sale step | [The fill dialog's warnings](web-entries.md#the-fill-dialogs-warnings) |
-| `useCycleEndAccept.tsx`, `IbCycleEndDialog.tsx`, `cycleEndText.ts` | The cycle-end warning and the worded write errors | [A write that can end a cycle](web-entries.md#a-write-that-can-end-a-cycle) |
+| `useCycleEndAccept.tsx`, `IbCycleEndDialog.tsx`, `IbCycleEndFills.tsx`, `ibAlsoFills.ts`, `cycleEndText.ts` | The cycle-end warning, the day's other fills booked with it and the worded write errors | [A write that can end a cycle](web-entries.md#a-write-that-can-end-a-cycle) |
 | `IbPendingPanel.tsx`, `ibAssumedText.ts` | The Pending tab: assumed days and the settles | [The Pending tab](web-pending.md#the-pending-tab-assumed-days-and-the-settles) |
 | `IbAssumedDialog.tsx`, `IbAssumedLine.tsx`, `IbAssumedOrders.tsx` | "Edit and book", its lines and its orders with their marks | [settles.md](settles.md#edit-and-book), [the dialog's orders](web-pending.md#edit-and-book-lists-every-order-of-the-day), [a fill's place](settles.md#how-each-path-sets-a-fills-place) |
 | `IbAssumedDayTable.tsx` | An assumed day's orders with their outcomes (also a sim day) | [Words of a price seen in a candle](web.md#words-of-a-price-seen-in-a-candle) |
 | `IbSettleUndo.tsx` | The last settle and its Undo | [settles.md](settles.md#the-undo-on-the-web) |
-| `IbPendingReview.tsx`, `ibReviewAdapter.tsx` | The pending review of the tab: a group per day, IB's notes, links and group heads | [The view: a group per day](web-pending.md#the-view-a-group-per-day) |
+| `IbPendingReview.tsx`, `ibReviewAdapter.tsx`, `ibReviewRow.ts` | The pending review of the tab: a group per day, IB's notes, links and group heads | [The view: a group per day](web-pending.md#the-view-a-group-per-day) |
 | `ibPendingRowText.ts`, `IbPendingRowDialog.tsx`, `useIbPendingActions.ts` | A waiting row's label words; the edit dialog; reject | [A waiting row's notes, links and edit dialog](web-pending.md#a-waiting-rows-notes-links-and-edit-dialog) |
 | `useIbAsk.tsx` | The asks of "Confirm checked": cycle end, early loss, the move of later fills | [The press, its words and its asks](web-pending.md#the-press-its-words-and-its-asks) |
-| `useKeepAsk.ts` (in `apps/web/src/components/pending/`, shared with VR) | The keep question's state | [vision-review.md](vision-review.md#the-keep-question-on-the-pending-tab) |
+| `useKeepAsk.ts` (in `apps/web/src/components/pending/`, shared with MR and VR) | The keep question's state | [vision-review.md](vision-review.md#the-keep-question-on-the-pending-tab) |
 | `IbCorrectionsPanel.tsx`, `IbCashDialog.tsx` | The Corrections tab; the cash adjustment | [The Corrections tab](web.md#the-corrections-tab), [cash corrections](writes.md#cash-corrections) |
 | `IbSplitDialog.tsx` | A split entered by hand, with the replace step | [split-owner.md](split-owner.md#replacing-an-earlier-answer) |
 | `IbManualDialog.tsx` | "Fix shares and price" | [split-fix-shares.md](split-fix-shares.md#the-dialog-and-what-answers-a-split) |

@@ -2,7 +2,7 @@
 
 Scope: the mean-reversion strategy: runs, buckets, orders and fills, engine, booking and edits, screenshot fills, simulator, web pages, Telegram and routes.
 
-Mean reversion splits a run's pool into buckets. Each trading morning at 07:30 New York the app plans, per active run, one limit-on-close buy into a free bucket just under the last close and, per held bucket, a target sell and an optional cut-loss stop; a bucket aged past 20 gets a market sell instead. The owner places the orders; fills are typed in or wait as pending fills read from a screenshot. The state is stored in `mr_runs.state_json` and kept equal to a replay of the pool and the fills, [but for](booking.md#the-state-follows-the-fill-history) the cash of a run seeded before its pool was cash plus holdings at cost. MR tables carry the `mr_` prefix.
+Mean reversion splits a run's pool into buckets. Each trading morning at 07:30 New York the app plans, per active run that no unanswered split holds, one limit-on-close buy into a free bucket (when one is free and its budget buys a share) just under the last close (or the buy gap under it) and, per held bucket, a target sell and an optional cut-loss stop; a bucket aged past 20 gets a market sell instead. The owner places the orders; fills are typed in or wait as pending fills, read from a screenshot or, for a run at a broker account, from the broker. The state is stored in `mr_runs.state_json` and kept equal to a replay of the pool, the fills and the answered splits, [with a few exceptions](booking.md#the-state-follows-the-fill-history) (the cash of some older runs, ages between mornings). MR tables carry the `mr_` prefix.
 
 ## Glossary
 - **Pool**: the run's capital; **budget**: a bucket's share of it, `floor(pool / 10)`.
@@ -11,22 +11,22 @@ Mean reversion splits a run's pool into buckets. Each trading morning at 07:30 N
 - **Gap**: the buy and sell gaps (ppm) moving the buy limit and the target; 0 is the default formula.
 - **Cut-loss**: a stop below the buy price (ppm, 0 is off).
 - **Leg**: one of a bucket's sell orders (target, stop, market sell).
-- **Tranche**: a row of `closed`, one sale of part or all of a bucket.
+- **Tranche**: a row of `closed`, one sale of part or all of a bucket (a split that leaves a bucket no whole share writes one, sold at 0).
 - **Digest**: the morning message of a run's orders.
-- **Stale order**: an order whose day ended with no booked fill.
-- **Pending fill**: a screenshot fill waiting for Confirm or Reject.
-- **Correction**: a price and fee proposed for a booked fill from a later screenshot.
+- **Stale order**: an order no booked fill had filled by the next morning.
+- **Pending fill**: a screenshot or broker fill waiting for Confirm or Reject.
+- **Correction**: a price and fee (for a grown order the shares too) proposed for a booked fill from a later screenshot.
 - **Seed**: positions and cash typed in when a run is created.
-- **Recalculation**: rebuilding the state from the fills, booking any cash difference.
+- **Recalculation**: rebuilding the state from the pool, the fills and the answered splits, booking any cash difference.
 - **Draft**: a simulation not saved yet.
 
 ## State machines
 - [Run status](states.md#run-status): `active`, `paused`, `closed`; created active, closed is final.
-- [A bucket](states.md#a-bucket): `empty`, `held`, `force_sell`, by buys, sells, the morning's ageing and rebuilds.
+- [A bucket](states.md#a-bucket): `empty`, `held`, `force_sell`, by buys, sells, the morning's ageing, rebuilds and split answers.
 - [An order](states.md#an-order): `open`, then `stale`, `filled` or `cancelled`; never reopened.
-- [A pending fill](states.md#a-pending-fill): `pending` to `confirmed` or `rejected`, final.
-- [A screenshot's capture row](states.md#a-screenshots-capture-row): `parsed` or `unparseable`, held by a pending row or an open correction.
-- [A correction](states.md#a-correction): `open` to `applied` or `dismissed`; stale is worked out.
+- [A pending fill](states-capture.md#a-pending-fill): `pending` to `confirmed` or `rejected`, final.
+- [A screenshot's capture row](states-capture.md#a-screenshots-capture-row): `parsed` or `unparseable`, held by a pending row or an open correction.
+- [A correction](states-capture.md#a-correction): `open` to `applied` or `dismissed`; stale is worked out.
 - [A simulation](states.md#a-simulation): draft, saved or discarded.
 - [Enums of the MR tables](states.md#enums-of-the-mr-tables).
 
@@ -34,7 +34,8 @@ Mean reversion splits a run's pool into buckets. Each trading morning at 07:30 N
 
 | File | Covers | Main code |
 | --- | --- | --- |
-| [states.md](states.md) | Every state machine and enum, with diagrams and transition tables | `apps/server/src/db/schema.ts`, `packages/core/src/domain.ts` |
+| [states.md](states.md) | The run, bucket, order and simulation state machines and the enums, with diagrams and transition tables | `apps/server/src/db/schema.ts`, `packages/core/src/domain.ts` |
+| [states-capture.md](states-capture.md) | The pending fill, capture row and correction state machines | `apps/server/src/domain/capture-claim.ts`, `apps/server/src/domain/mr/correction-types.ts` |
 | [engine.md](engine.md) | Run data and settings, the bucket budget, pool edits, the planned orders (buy, target, stop, forced exit), ages, partial fills | `packages/strategies/src/mean-reversion.ts`, `packages/core/src/mr-fills.ts` |
 | [engine-morning.md](engine-morning.md) | The morning pipeline and its unconfirmed-orders line, stale and cancelled orders | `apps/server/src/pipeline/day.ts`, `apps/server/src/domain/mr/order-ops.ts` |
 | [booking.md](booking.md) | Booking a fill: state and ledger, buys, retiring an emptied bucket's legs, manual fills, seeding, future-dated fills, booking notices | `apps/server/src/domain/mr/booking.ts`, `apps/server/src/domain/mr/retire-legs.ts` |
