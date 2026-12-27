@@ -9,6 +9,10 @@ describe('classifyOrderType', () => {
     [' 매도 / loc ', 'target'],
     ['매도/보통(시장가)', 'market'],
     ['정정(매도)', 'unknown'],
+    // an amended order stays unknown even when the text names a type
+    ['정정(매도)/LOC', 'unknown'],
+    ['정정(매도)/STOP(시장가)', 'unknown'],
+    ['정정(매도)/보통(시장가)', 'unknown'],
     ['매도', 'unknown'],
     ['매수/LOC', 'unknown'],
     [null, 'unknown'],

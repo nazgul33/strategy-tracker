@@ -79,6 +79,26 @@ describe('http auth', () => {
     const res = await app.request('/api/mr/runs', { headers: { Authorization: `Bearer ${tampered}` } })
     expect(res.status).toBe(401)
   })
+  // Each payload is a readable date in the future, so only the signature can refuse the token.
+  test('a token whose signature is not the right one is 401', async () => {
+    const app = createApp(makeDeps(makeFakes()))
+    const status = async (token: string) => (await app.request('/api/mr/runs', { headers: { Authorization: `Bearer ${token}` } })).status
+    const at = Date.now() + 60_000
+    const good = makeToken(at, SECRET)
+    const [payload, sig] = good.split('.') as [string, string]
+    expect(await status(good)).toBe(200)
+    const forged: [string, string][] = [
+      ['one character changed', `${payload}.${sig.slice(0, -1)}${sig.endsWith('0') ? '1' : '0'}`],
+      ['one character short', `${payload}.${sig.slice(0, -1)}`],
+      ['one character long', `${payload}.${sig}0`],
+      ['made up', `${payload}.x`],
+      ['missing', payload],
+      ['empty', `${payload}.`],
+      ['of another date', `${makeToken(at + 60_000, SECRET).split('.')[0]}.${sig}`],
+      ['made with another secret', makeToken(at, `${SECRET}x`)],
+    ]
+    for (const [name, token] of forged) expect(await status(token), name).toBe(401)
+  })
   test('expired token 401', async () => {
     const token = makeToken(Date.now() - 1000, SECRET)
     const f = makeFakes()

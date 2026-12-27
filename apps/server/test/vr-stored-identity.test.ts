@@ -50,17 +50,18 @@ describe('an edit does not mark a second market order that intake kept', () => {
   })
 })
 
+const storedRow = (over: Partial<VrPendingRow> = {}): VrPendingRow => ({
+  id: 1, runId: 1, captureId: 1, status: 'pending', side: 'buy', shares: 3, price: 445_000n, fee: null, filledOn: D, dateRead: true, createdAt: '',
+  dupPrice: null, dupKind: null, dupOn: null, dupShares: null, dupOrderPrice: null,
+  orderPrice: null, orderType: '매수/시장가', orderedShares: 3, orderTime: '09:31:05', ...over,
+} as VrPendingRow)
+
 describe('a stored row has one identity, as an entry and as a read fill', () => {
-  const row = (over: Partial<VrPendingRow> = {}): VrPendingRow => ({
-    id: 1, runId: 1, captureId: 1, status: 'pending', side: 'buy', shares: 3, price: 445_000n, fee: null, filledOn: D, dateRead: true, createdAt: '',
-    dupPrice: null, dupKind: null, dupOn: null, dupShares: null, dupOrderPrice: null,
-    orderPrice: null, orderType: '매수/시장가', orderedShares: 3, orderTime: '09:31:05', ...over,
-  } as VrPendingRow)
   const rows: [string, VrPendingRow][] = [
-    ['a market order (null order price)', row()],
-    ['a stored zero order price', row({ orderPrice: 0n })],
-    ['a limit order', row({ orderPrice: 443_900n, orderType: '매수/LOC' })],
-    ['a sell', row({ side: 'sell', orderType: '매도/시장가' })],
+    ['a market order (null order price)', storedRow()],
+    ['a stored zero order price', storedRow({ orderPrice: 0n })],
+    ['a limit order', storedRow({ orderPrice: 443_900n, orderType: '매수/LOC' })],
+    ['a sell', storedRow({ side: 'sell', orderType: '매도/시장가' })],
   ]
   for (const [name, r] of rows) {
     test(`${name}: storedFill gives the entry's identity`, () => {
@@ -69,8 +70,19 @@ describe('a stored row has one identity, as an entry and as a read fill', () => 
     })
   }
   test('a market order row is identified, an incomplete one is not', () => {
-    expect(fillIdentity(storedFill(row()))).not.toBeNull()
-    expect(fillIdentity(storedFill(row({ orderTime: null })))).toBeNull()
+    expect(fillIdentity(storedFill(storedRow()))).not.toBeNull()
+    expect(fillIdentity(storedFill(storedRow({ orderTime: null })))).toBeNull()
+  })
+})
+
+describe('a stored row without an order price reads as a market order only with its whole order read', () => {
+  test.each<[string, Partial<VrPendingRow>, string | undefined]>([
+    ['type, ordered shares and time', {}, '0'],
+    ['no order type', { orderType: null }, undefined],
+    ['no ordered shares', { orderedShares: null }, undefined],
+    ['no order time', { orderTime: null }, undefined],
+  ])('%s', (_name, over, orderPrice) => {
+    expect(storedFill(storedRow(over)).orderPrice).toBe(orderPrice)
   })
 })
 
