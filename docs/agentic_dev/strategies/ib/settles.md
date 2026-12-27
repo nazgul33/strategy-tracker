@@ -99,6 +99,9 @@ The Pending tab shows one line for `lastSettle` (`apps/web/src/components/ib/IbS
 - Code: `apps/server/src/domain/ib/cycle-end.ts` (`assumedFillsOf`), `apps/server/src/domain/ib/settle.ts` (`settleByHand`, `limitFirst`), `apps/server/src/domain/ib/booking.ts` (`bookIbFillLocked`, `bookIbFillsLocked`, `editedPlace`), `apps/server/src/domain/ib/pending-list.ts` (`listIbPendingPlaced`), `apps/server/src/domain/ib/pending.ts` (`editIbPending`), `apps/server/src/domain/ib/confirm-checked-names.ts` (`rankOf`), `apps/server/src/domain/ib/entry-views.ts` (`fillDto`), `apps/web/src/components/ib/IbFillDialog.tsx`, `apps/web/src/components/ib/IbAssumedLine.tsx`, `apps/web/src/components/ib/IbFillsPanel.tsx`
 - Tests: `apps/server/test/http-ib-fills-place.test.ts`, `apps/server/test/http-ib-settle-place.test.ts`, `apps/web/src/components/ib/IbFillDialogPlace.test.tsx`
 
+## Removed or legacy
+- `ib_settled_days.how` also held `fill` and `capture` before migration `0038`, which turned them into `manual`: a `manual` mark with no `settle_id` need not come from "Edit and book".
+
 ## Known limits
 - A typed fill's change to the orders of a day already sent is not sent by itself: it goes out with the next send of changed orders for that day (for example the start-up check of the next start, decision 1 of the G6 design) or by "Resend".
 - "Filled as assumed" books the assumption as it stands when it is pressed, which after a late candle can differ from what the message above it showed: `docs/superpowers/followups/2026-12-01-ib-candles-in-use-followups.md`.

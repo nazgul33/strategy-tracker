@@ -10,7 +10,7 @@ An IB run's books count assumed fills next to the booked ones, worked out on eve
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 1, "How the replay uses it")
 
 ## An assumed day
-An assumed day is a trading day of the run's latest cycle, on or after the cycle's start and the run's `assume_from`, before the order day (`parts.assumeBefore`; a closed run's is `asOfDay`'s, [as a record](closed-run.md#a-closed-run-as-a-record)), with sent orders, and not settled. With `assume_from` null nothing is assumed (every day reads as settled); a new run gets its start date. Days of earlier cycles are never assumed (`assumption` answers nothing for a cycle that is not the latest).
+An assumed day is a trading day of the run's latest cycle, on or after the cycle's start and the run's `assume_from`, before the order day (`parts.assumeBefore`; a closed run's is `asOfDay`'s, [as a record](closed-run.md#a-closed-run-as-a-record)), with sent orders, and not settled. With `assume_from` null nothing is assumed (every day reads as settled); a new run gets its start date, and a run made before migration `0023` got the day after that deploy. Days of earlier cycles are never assumed (`assumption` answers nothing for a cycle that is not the latest).
 
 A day is settled by a row in `ib_settled_days` (a mark) or by a booked fill dated that day whose order kind is not `take-profit`. A booked take-profit fill stands in for that day's take-profit order only: that row reads `booked`, the rest of the day stays assumed and follows the day's close when it changes. A settled day is never re-assumed whatever its close. A day whose orders message reached no chat (delivery `none`) is assumed as any sent day; its assumed-day block says nothing more.
 

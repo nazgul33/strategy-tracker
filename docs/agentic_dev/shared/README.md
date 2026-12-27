@@ -47,7 +47,5 @@ Scope: what every strategy uses.
 | [settings.md](settings.md) | `GET` and `PUT /api/settings` (each field's check, when it takes effect), vision test and list, default cost, Settings form and save rule | `apps/server/src/http/routes/settings.ts` |
 | [web-shell.md](web-shell.md) | Addresses, menu, sign-in, catalogs, theme, worded errors, dialogs, display time zone, ET on event times | `apps/web/src/routes.ts` |
 | [timestamps.md](timestamps.md) | Stored timestamps are UTC: session, wire stamps, writers and readers. | `apps/server/src/db/client.ts` |
-| [migrations.md](migrations.md) | Making and applying a migration; the notes up to 0039 (hand edits, their tests) | `apps/server/db/migrations/` |
-| [migrations-2.md](migrations-2.md) | The notes of 0040 to 0059 | `apps/server/db/migrations/` |
-| [migrations-3.md](migrations-3.md) | The notes from 0060 on | `apps/server/db/migrations/` |
+| [migrations.md](migrations.md) | Making and applying a migration; the note of one production has not run yet | `apps/server/db/migrations/` |
 | [design-record.md](design-record.md) | The shared subsystems' specs, plans and followups | none |

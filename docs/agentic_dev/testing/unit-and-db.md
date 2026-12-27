@@ -22,19 +22,18 @@ A DB test that needs run ids (or cycle ids) no stored row uses takes them from `
 - Tests: `apps/server/test/db-fresh-run-ids.test.ts`, `apps/server/test/fresh-run-ids.test.ts`
 
 ## Suites that make a scratch database
-Five DB suites run on a scratch database of their own, created on the server of `TEST_DATABASE_URL`, migrated, and dropped (`DROP DATABASE IF EXISTS`) when they end, because what they test deletes or reads across the whole database or needs a schema before a migration. Each checks its generated name against a pattern before it creates anything:
+Four DB suites run on a scratch database of their own, created on the server of `TEST_DATABASE_URL`, migrated, and dropped (`DROP DATABASE IF EXISTS`) when they end, because what they test deletes or reads across the whole database or needs an empty database. Each checks its generated name against a pattern before it creates anything:
 - `apps/server/test/db-vision-janitor.test.ts`: `st_janitor_<time>_<pid>`, because `sweepOrphans` deletes globally;
 - `apps/server/test/db-mr-sim-list.test.ts`: `st_simlist_<time>_<pid>`, because `sweepDrafts` deletes every stale draft of the database;
-- `apps/server/test/db-migration-0060.test.ts`: `st_mig60_<time>_<pid>`, because 0060 must meet accounts on the schema one step behind;
 - `apps/server/test/db-split-calendar.test.ts`: `st_calendar_<time>_<pid>`, because `isEmpty` reads the whole table;
-- `apps/server/test/db-mr-split.test.ts` through `apps/server/test/mr-split-fixture.ts` (`withScratch`): `st_mrsplit_<tag>_<time>_<pid>`, because it applies every migration to an empty database and boots it twice.
+- `apps/server/test/db-fresh-migrations.test.ts` through `apps/server/test/scratch-db-fixture.ts` (`withScratch`): `st_fresh_<time>_<pid>`, because it applies every migration to an empty database and boots it twice.
 
 The smoke's scratch database (`st_e2e_*`) is described in the [README](README.md#the-operator-smoke); the measuring scripts' (`st_measure_*`) and the demo seed's (`st_demo_*`) in [tools.md](tools.md).
-- Code: `apps/server/test/db-vision-janitor.test.ts` (`SCRATCH`), `apps/server/test/db-mr-sim-list.test.ts` (`SCRATCH`), `apps/server/test/db-migration-0060.test.ts` (`SCRATCH`), `apps/server/test/db-split-calendar.test.ts` (`SCRATCH`), `apps/server/test/mr-split-fixture.ts` (`withScratch`)
+- Code: `apps/server/test/db-vision-janitor.test.ts` (`SCRATCH`), `apps/server/test/db-mr-sim-list.test.ts` (`SCRATCH`), `apps/server/test/db-split-calendar.test.ts` (`SCRATCH`), `apps/server/test/scratch-db-fixture.ts` (`withScratch`)
 
 ## The server tests by area
 `apps/server/test/` holds one or more `*.test.ts` files per area, named by prefix; a file search on the prefix finds them:
-- by layer: `http-*` go through the real Hono app (`createApp`) over repository fakes (`http-params` tests the id parser alone, `http-fakes` the fakes), `db*` test the repositories against MariaDB (gated, above), `wire-*` the Telegram and capture wiring, `migration-sql*` check the journal's order and pin the hand-edited statements production has not run yet;
+- by layer: `http-*` go through the real Hono app (`createApp`) over repository fakes (`http-params` tests the id parser alone, `http-fakes` the fakes), `db*` test the repositories against MariaDB (gated, above), `wire-*` the Telegram and capture wiring, `migration-sql*` check the journal's order and pin the hand-edited statements production has not run yet (none when it has run them all);
 - mean reversion: `mr-booking*`, `mr-rebooking*`, `mr-retire-legs`, `mr-replace`, `mr-move-fills`, `mr-sell-*`, `mr-order-type`, `mr-ages*`, `mr-broker-rows`, `mr-confirm-checked*`, `mr-pending-*`, `mr-pool-edit*`, `mr-recalc`, `ppm`, `mr-corrections`, `mr-fake-corrections`, `mr-run-lock-writers`, `mr-split*`, `mr-sim*` (the mean-reversion simulator), `http-mr-*` (among them `http-mr-runs*`, `http-mr-fill*` and `http-mr-pending*`), `db-mr-*` and `wire-mr-*`;
 - screenshots and the bot: `capture*`, `wire-capture-*` (the photo queue and the strategy question), `vision-*`, `mr-decisions*`, `mr-correction-decisions`, `boot-sweeps*`, `mask-*` (the screenshot mask), `live-*` (settings and language read per call), `fill-fields` (the three fill parsers), `pending-*` (the shared review press, view and evidence);
 - Value Rebalancing: `vr-*`, `http-vr-*`, `wire-vr-*`, `db-vr*`;

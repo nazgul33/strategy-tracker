@@ -1,6 +1,6 @@
 # Shared: Pending provider splits
 Scope: the `price_split_pending` table, a provider's split the recorder has seen and not yet recorded, its repository, and how the recorder writes, retries and drops the rows.
-Read with: [splits.md](splits.md), [migrations.md](migrations.md).
+Read with: [splits.md](splits.md).
 Main code: `apps/server/src/market/splits.ts`, `apps/server/src/market/split-group.ts`, `apps/server/src/db/repos-price-splits.ts`, `apps/server/src/domain/repo-types-splits.ts`, `apps/server/src/db/schema.ts`
 
 ## `price_split_pending`: one row per split still to record

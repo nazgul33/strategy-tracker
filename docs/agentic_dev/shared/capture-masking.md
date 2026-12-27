@@ -1,6 +1,6 @@
 # Shared: Masking screenshots before they are stored
 Scope: how a screenshot's account number and holder name are blacked out before any copy of it is parked or stored, on Telegram (a mask call on the chat's lane, before the photo is parked) and on the web (the read's own answer, before the image is stored), what is refused and what the owner is told, and what the switch is. The rule itself (`maskTop`: when the read says an account number or holder name is shown, the top 18% of the image is blacked out) and the prompt's account question are in [capture-routing.md](capture-routing.md#the-account-answer-of-the-read-and-masktop).
-Read with: [capture-lane.md](capture-lane.md) (the lane the mask job runs on), [capture-and-bot.md](capture-and-bot.md) (the parked-photo queue), [capture-upload.md](capture-upload.md) (the web route), [vision-records.md](vision-records.md) (the call records), [migrations-2.md](migrations-2.md#0054-whether-a-parked-photo-arrived-masked-and-its-originals-hash).
+Read with: [capture-lane.md](capture-lane.md) (the lane the mask job runs on), [capture-and-bot.md](capture-and-bot.md) (the parked-photo queue), [capture-upload.md](capture-upload.md) (the web route), [vision-records.md](vision-records.md) (the call records).
 Main code: `apps/server/src/wire/capture-mask.ts`, `apps/server/src/wire/capture-mask-call.ts`, `apps/server/src/wire/capture-queue-mask.ts`, `apps/server/src/wire/capture-queue-photo.ts`, `apps/server/src/wire/capture-deps.ts`, `apps/server/src/wire/capture-route.ts`
 
 ## Masking is a switch every caller says
