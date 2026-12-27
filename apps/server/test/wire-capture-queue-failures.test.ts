@@ -2,13 +2,7 @@ import { describe, expect, spyOn, test } from 'bun:test';
 import { buildChoiceKeyboard, buildPendingKeyboard } from '@st/telegram';
 import { t } from '@st/telegram/i18n';
 import { PNG_B64 } from './wire-capture-fakes';
-import type { Asker } from './wire-capture-question-fixture';
-import { LABELS_EN, MR_FAILED, QUESTION_EN, QUEUED_EN, VR_FAILED, asked, asker, hangs, silenced } from './wire-capture-question-fixture';
-
-const READ_FAILED = 'Could not read the question. Press the button again, or send the screenshot again.';
-const MR_REPLY_FAILED = 'The screenshot was taken in for Mean reversion, but the reply could not be sent. Check the pending fills in the web app.';
-const MR_REPLY_NONE = 'The reply about this Mean reversion screenshot could not be sent. It added no new pending fills.';
-const VR_REPLY_FAILED = 'The screenshot was taken in for VR, but the reply could not be sent. Check the pending fills in the web app.';
+import { LABELS_EN, MR_FAILED, MR_REPLY_FAILED, MR_REPLY_NONE, QUESTION_EN, QUEUED_EN, READ_FAILED, VR_FAILED, VR_REPLY_FAILED, asked, asker, flaky, hangs, silenced, strand } from './wire-capture-question-fixture';
 
 describe('a take-in that throws', () => {
   test('capture-choice-failed names the strategy, and the log has the side and the id, never the error text or the image', async () => {
@@ -162,13 +156,6 @@ describe('a read that times out', () => {
 });
 
 describe('the question read failing', () => {
-  const flaky = <K extends 'get' | 'answer'>(a: Awaited<ReturnType<typeof asker>>, method: K) => {
-    const repo = a.repos.captureChoiceRepo as Record<string, (...args: unknown[]) => Promise<unknown>>;
-    const real = repo[method]!;
-    repo[method] = async () => { throw new Error(`${method} failed`); };
-    return () => { repo[method] = real; };
-  };
-
   for (const method of ['get', 'answer'] as const) {
     test(`${method} throwing: the owner gets the read-failed reply, nothing is taken in, and a later press works`, async () => {
       const a = await asked();
@@ -261,14 +248,6 @@ describe('the question read failing', () => {
 });
 
 describe('a claimed row nobody reads', () => {
-  const strand = (a: Asker) => {
-    const repo = a.repos.captureChoiceRepo;
-    const real = repo.answer;
-    // the claim committed and then the call threw: the owner sees the read-failed reply, and no read was queued
-    repo.answer = async (...args: Parameters<typeof real>) => { await real(...args); throw new Error('answer committed then threw'); };
-    return () => { repo.answer = real; };
-  };
-
   test('a stranded claim with no read in flight is re-queued', async () => {
     const a = await asked();
     const restore = strand(a);

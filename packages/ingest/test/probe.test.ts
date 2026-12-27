@@ -37,6 +37,12 @@ test('a reply whose text is empty is still a connection (a reasoning model may a
   expect((await probeVision(CFG, f, new AbortController().signal)).ok).toBe(true);
 });
 
+test('a 200 answer with no reply is not a connection: incompatible, or http with the error it states', async () => {
+  const probe = (body: unknown) => probeVision(CFG, (async () => reply(body)) as unknown as typeof fetch, new AbortController().signal);
+  expect(await probe({ hello: 1 })).toEqual({ ok: false, reason: 'incompatible', detail: 'no content' });
+  expect(await probe({ error: 'model not loaded' })).toEqual({ ok: false, reason: 'http', detail: 'http 200: model not loaded' });
+});
+
 test('a refusal is http with the extractor detail, the key masked', async () => {
   const key = 'sk-LONGSECRETKEY-9c2e';
   const f = (async () => reply({ error: { message: `bad key ${key}.` } }, 401)) as unknown as typeof fetch;

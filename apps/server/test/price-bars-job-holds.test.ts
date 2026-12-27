@@ -27,43 +27,43 @@ describe('runPriceBars, a ticker whose 5-day answer cannot be compared with what
       await t.run()
       expect(t.forTicker('AAA')).toEqual(['30m 5d'])
     })
+
+    test(`before 08:00 the 5d is asked again and answers ${outcome} again, the mark staying cleared; at 08:00 the 60d is asked`, async () => {
+      const t = await setup({ now: FOUR_33, owner: ['AAA'] })
+      await t.seedTicker('AAA', 2, 3)
+      t.script.answers.set(t.key('AAA', '30m', '5d'), outcome)
+      await t.run()
+      expect(await t.markOf('AAA')).toBeNull()
+
+      t.clock.now = at('12:33')
+      t.calls.length = 0
+      expect(await t.run()).toMatchObject({ held: 1, backfilled: 0 })
+      expect(t.forTicker('AAA')).toEqual(['30m 5d'])
+      expect(await t.markOf('AAA')).toBeNull()
+
+      t.clock.now = at('13:03')
+      t.calls.length = 0
+      await t.run()
+      expect(t.forTicker('AAA')).toEqual(['30m 60d'])
+    })
+
+    test(`a 60d that answers ${outcome} too takes no place of the two, keeps the mark cleared and is asked again at the next run`, async () => {
+      const t = await setup({ owner: ['AAA', 'BBB', 'CCC', 'DDD'] })
+      await t.seedTicker('AAA', 30, 6)
+      t.script.answers.set(t.key('AAA', '30m', '60d'), outcome)
+      expect(await t.run()).toMatchObject({ backfilled: 2, held: 1 })
+      expect(t.forTicker('AAA')).toEqual(['30m 60d'])
+      expect(t.forTicker('BBB')).toEqual(['30m 60d', '1h 730d'])
+      expect(t.forTicker('CCC')).toEqual(['30m 60d', '1h 730d'])
+      expect(t.forTicker('DDD')).toEqual(['30m 5d'])
+      expect(await t.markOf('AAA')).toBeNull()
+
+      t.clock.now = later(NINE_03, 30)
+      t.calls.length = 0
+      await t.run()
+      expect(t.forTicker('AAA')).toEqual(['30m 60d'])
+    })
   }
-
-  test('before 08:00 the 5d is asked again and answers gap again, the mark staying cleared; at 08:00 the 60d is asked', async () => {
-    const t = await setup({ now: FOUR_33, owner: ['AAA'] })
-    await t.seedTicker('AAA', 2, 3)
-    t.script.answers.set(t.key('AAA', '30m', '5d'), 'gap')
-    await t.run()
-    expect(await t.markOf('AAA')).toBeNull()
-
-    t.clock.now = at('12:33')
-    t.calls.length = 0
-    expect(await t.run()).toMatchObject({ held: 1, backfilled: 0 })
-    expect(t.forTicker('AAA')).toEqual(['30m 5d'])
-    expect(await t.markOf('AAA')).toBeNull()
-
-    t.clock.now = at('13:03')
-    t.calls.length = 0
-    await t.run()
-    expect(t.forTicker('AAA')).toEqual(['30m 60d'])
-  })
-
-  test('a 60d that answers gap too takes no place of the two, keeps the mark cleared and is asked again at the next run', async () => {
-    const t = await setup({ owner: ['AAA', 'BBB', 'CCC', 'DDD'] })
-    await t.seedTicker('AAA', 30, 6)
-    t.script.answers.set(t.key('AAA', '30m', '60d'), 'gap')
-    expect(await t.run()).toMatchObject({ backfilled: 2, held: 1 })
-    expect(t.forTicker('AAA')).toEqual(['30m 60d'])
-    expect(t.forTicker('BBB')).toEqual(['30m 60d', '1h 730d'])
-    expect(t.forTicker('CCC')).toEqual(['30m 60d', '1h 730d'])
-    expect(t.forTicker('DDD')).toEqual(['30m 5d'])
-    expect(await t.markOf('AAA')).toBeNull()
-
-    t.clock.now = later(NINE_03, 30)
-    t.calls.length = 0
-    await t.run()
-    expect(t.forTicker('AAA')).toEqual(['30m 60d'])
-  })
 
   test('a failed answer does not clear a recent mark: only a gap or a held-terms answer does', async () => {
     const t = await setup({ owner: ['AAA'] })

@@ -80,6 +80,7 @@ describe('calendarStale', () => {
   const hoursAgo = (h: number) => new Date(now.getTime() - h * 3600 * 1000).toISOString()
 
   test('stale when the last complete read is more than two days old, or there was none', () => {
+    expect(calendarStale(hoursAgo(0), now)).toBe(false)
     expect(calendarStale(hoursAgo(47), now)).toBe(false)
     expect(calendarStale(hoursAgo(48), now)).toBe(false)
     expect(calendarStale(hoursAgo(49), now)).toBe(true)
