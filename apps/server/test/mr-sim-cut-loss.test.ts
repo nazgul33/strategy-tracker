@@ -101,6 +101,13 @@ describe('cut-loss stops', () => {
     expect(r.state.buckets[0]!.state).toBe('empty')
   })
 
+  test('a buy fill carries its kind and its bucket', () => {
+    const buy = { kind: 'buy_loc', bucketIndex: 1, limitPrice: parseUsd('98'), shares: 2 }
+    const r = resolveDay(heldState((st) => { st.cashCents = 1_000_000 }), planOf(buy), barOf('99', '99.5', '97'), 30)
+    expect(r.events).toEqual([expect.objectContaining({ type: 'fill', side: 'buy', kind: 'buy_loc', bucketIndex: 1 })])
+    expect(r.fills.map((f) => [f.kind, f.bucketIndex])).toEqual([['buy_loc', 1]])
+  })
+
   test('the forced exit at the end of a sim is a market_sell, not a stop', () => {
     const b = (date: string, o: string, h: string, l: string, c: string): OHLCBar => ({ date, open: parseUsd(o), high: parseUsd(h), low: parseUsd(l), close: parseUsd(c) })
     const path: OHLCBar[] = [b('2026-12-01', '100', '100', '100', '100'), b('2026-12-02', '99.5', '99.8', '99.2', '99.6')]

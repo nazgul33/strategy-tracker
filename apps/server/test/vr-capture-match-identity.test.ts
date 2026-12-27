@@ -94,6 +94,13 @@ describe('matchVrCapture: the identity pass', () => {
     expect(m.copies).toHaveLength(2)
   })
 
+  test('a row repeated in one screenshot still updates the booked fill of its order: the copy does not make the two rows twins', () => {
+    const m = matchVrCapture([idEx('booked', 11, 2, '44.39')], [idInc(3, '44.39'), idInc(3, '44.39')], TODAY)
+    expect(m.rows.map((r) => [r.fill.shares, r.updates?.id])).toEqual([[3, 11]])
+    expect(m.drops).toEqual([])
+    expect(m.copies).toHaveLength(1)
+  })
+
   test('rows of one identity that differ in executed shares or price are not copies: they keep the twin mark and skip the identity pass', () => {
     const m = matchVrCapture([], [idInc(3, '44.39'), idInc(4, '44.39')], TODAY)
     expect(m.copies).toEqual([])

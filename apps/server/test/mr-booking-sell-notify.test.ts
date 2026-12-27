@@ -117,7 +117,7 @@ describe('sell matching with target and stop legs', () => {
       const { f, deps, runId } = await sellSetup(held1, pair)
       const errors = spyOn(console, 'error').mockImplementation(() => {})
       try {
-        const d: FillBookingDeps = { ...deps, notify: { ...silentNotifier, siblingCancelled: async () => { throw new Error('telegram-down') } } }
+        const d: FillBookingDeps = { ...deps, notify: { ...silentNotifier, siblingCancelled: () => { throw new Error('telegram-down') } } }
         const { cancelledIds: cancelled } = await runMrBooking(bookInput(runId, 10, '96.50'), d)
         expect(f._stores.fills).toHaveLength(1)
         expect(f._stores.fills[0]).toMatchObject({ runId, bucketIdx: 1, side: 'sell', shares: 10 })

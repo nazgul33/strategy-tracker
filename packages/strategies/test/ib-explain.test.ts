@@ -48,23 +48,26 @@ describe('ib explanation steps', () => {
     expect(step(p, 'row-main').params).toEqual({ basis: 'reverse', price: '48.61', shares: 11 })
     expect(step(p, 'reverse-sell').params).toEqual({ held: 190, divisor: 20, shares: 9, type: 'loc', price: '48.62' })
   })
-  test('the other days: a first buy has no t or star step, a big number follows the ladder, the last turn takes all the cash, a MOC sell has no price, warnings come last', () => {
+  test('a first buy has no t or star step', () => {
     const first = ibPlan(morning('first-buy', books(0, 0n, 2_471_560), { num: 0n, den: 1n }),
       { cycle: cyc(40, 2_471_560, 150_000), ref: { price: 459_300n, source: 'premarket' }, shaping: S, costPpm: 0 })
     expect(first.explain.map((s) => s.code)).toEqual(['mode', 'cash', 'buy-amount', 'ref', 'row-main', 'ladder'])
     expect(step(first, 'row-main').params).toEqual({ basis: 'first', price: '50.52', shares: 12 })
-
+  })
+  test('a big number follows the ladder', () => {
     const merged = ibPlan(morning('first-half', books(281, 397_100n, 1_275_300), { num: 7247n, den: 1000n }),
       { cycle: cyc(20, 2_000_000, 150_000), ref: { price: 300_000n, source: 'premarket' }, shaping: S, costPpm: 0 })
     expect(step(merged, 'big-number').params).toEqual({ price: '34.50', shares: 28, rows: 5 })
     const order = merged.explain.map((s) => s.code)
     expect(order.indexOf('big-number')).toBe(order.indexOf('ladder') + 1)
-
+  })
+  test('the last turn takes all the cash', () => {
     const last = ibPlan(morning('second-half', books(10, 100_000n, 6_000), { num: 39n, den: 2n }),
       { cycle: cyc(20, 200_000, 150_000), ref: { price: 100_000n, source: 'premarket' }, shaping: S, costPpm: 10_000 })
     expect(last.explain.map((s) => s.code).slice(0, 3)).toEqual(['mode', 't-running', 'half'])
     expect(step(last, 'buy-amount').params).toEqual({ source: 'all-cash', amount: '60.00', feePpm: 10_000, net: '59.41' })
-
+  })
+  test('a MOC sell has no price', () => {
     const m: IbMorning = {
       date: '2026-12-08', kind: 'reverse', t: { num: 3281n, den: 100n }, mode: 'reverse', reverseDay: 1, reverseEnteredOn: '2026-12-08', reverseReason: 'price', reverseOnPrice: false,
       lastClose: 486_200n, prevCloses: [486_200n], warnings: [], books: books(190, 600_000n, 217_788),
@@ -72,7 +75,8 @@ describe('ib explanation steps', () => {
     const market = ibPlan(m, { cycle: cyc(40, 2_274_000, 200_000), ref: { price: 400_000n, source: 'premarket' }, shaping: S, costPpm: 0 })
     expect(step(market, 'reverse-sell').params).toEqual({ held: 190, divisor: 20, shares: 9, type: 'moc', price: '' })
     expect(market.explain.map((s) => s.code)).not.toContain('row-main')
-
+  })
+  test('warnings come last', () => {
     const warned = ibPlan(morning('first-buy', books(0, 0n, 100_000), { num: 0n, den: 1n }, { warnings: ['missing-close'] }),
       { cycle: cyc(40, 100_000, 150_000), ref: { price: 459_300n, source: 'premarket' }, shaping: S, costPpm: 0 })
     expect(warned.warnings).toEqual(['missing-close', 'forced-minimum'])

@@ -133,17 +133,23 @@ describe('a photo that cannot be downloaded', () => {
     await refused({ getFileHangs: true, downloadTimeoutMs: 20 })
   })
 
-  test('a photo over 8 MB is refused: by file_size without downloading, by content-length with the body cancelled, or by the body itself', async () => {
+  const answering = (response: () => Response) => {
     let calls = 0
-    const answering = (response: () => Response) => (async () => {
+    const fetchImpl = (async () => {
       calls++
       return response()
     }) as unknown as typeof fetch
+    return { fetchImpl, calls: () => calls }
+  }
 
-    const bySize = await refused({ fetchImpl: answering(() => new Response('x')), fileSize: OVER_CAP })
-    expect(calls).toBe(0)
-    expect(bySize.getFileCalls()).toBe(0)
+  test('a photo over 8 MB by file_size is refused without downloading', async () => {
+    const download = answering(() => new Response('x'))
+    const h = await refused({ fetchImpl: download.fetchImpl, fileSize: OVER_CAP })
+    expect(download.calls()).toBe(0)
+    expect(h.getFileCalls()).toBe(0)
+  })
 
+  test('a photo over 8 MB by content-length is refused with the body cancelled', async () => {
     let cancelled = false
     const body = new ReadableStream<Uint8Array>({
       pull(c) {
@@ -153,11 +159,13 @@ describe('a photo that cannot be downloaded', () => {
         cancelled = true
       },
     })
-    await refused({ fetchImpl: answering(() => new Response(body, { headers: { 'content-length': String(OVER_CAP) } })) })
+    await refused({ fetchImpl: answering(() => new Response(body, { headers: { 'content-length': String(OVER_CAP) } })).fetchImpl })
     expect(cancelled).toBe(true)
+  })
 
-    calls = 0
-    await refused({ fetchImpl: answering(() => new Response(new Uint8Array(OVER_CAP))) })
-    expect(calls).toBe(1)
+  test('a photo whose body turns out to be over 8 MB is refused', async () => {
+    const download = answering(() => new Response(new Uint8Array(OVER_CAP)))
+    await refused({ fetchImpl: download.fetchImpl })
+    expect(download.calls()).toBe(1)
   })
 })
