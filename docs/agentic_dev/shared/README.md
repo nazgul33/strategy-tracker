@@ -23,7 +23,7 @@ Scope: what every strategy uses.
 | [capture-lane.md](capture-lane.md) | The per-chat reader lane: reads off the Telegram loop, claim then queue, typing, `laneIds`, `settled` | `apps/server/src/wire/capture-lane.ts` |
 | [capture-masking.md](capture-masking.md) | Masking before storing: the Telegram mask call, the web read's account answer, `not-checked`, `maskScreenshots`, the `mask` record | `apps/server/src/wire/capture-mask.ts` |
 | [capture-upload.md](capture-upload.md) | `POST /api/captures` and the upload popup. | `apps/server/src/http/routes/captures.ts` |
-| [vision-review.md](vision-review.md) | The Vision review page and entry card (MR, IB); the list, delete and screenshot routes; the entry shape | `apps/web/src/pages/VisionReview.tsx` |
+| [vision-review.md](vision-review.md) | The Vision review page and entry card; the list, delete and screenshot routes; the entry shape | `apps/web/src/pages/VisionReview.tsx` |
 | [vision-samples.md](vision-samples.md) | Test samples: the popup (warning, drawing tool), marking, masking by hand, the pull's list, a sample's way into the repo | `apps/server/src/http/routes/vision-samples.ts` |
 | [vision-records.md](vision-records.md) | The tables `vision_calls`, `capture_reads`, `vision_reviews`, the capture columns they add, their repositories, what migration 0052 moved. | `apps/server/src/db/schema-vision.ts` |
 | [notices.md](notices.md) | `broadcastNotice`, the `notifications` table, the global feed route, the System notices panel | `apps/server/src/wire/broadcast.ts` |
