@@ -95,6 +95,7 @@ describe('VrCreateForm: the Broker field', () => {
     await fillValid();
     await chooseBroker(MAIN_US.id);
     expect(brokerNote()).toBe(lookup('en', 'broker.field.manualNote'));
+    expect(byId('brokerDelayedWarning')).toBeNull(); // VR has no cut-loss
     await submit();
     expect(stub).toHaveLength(1);
     expect(stub[0]!.url).toBe('/api/vr/runs');
@@ -110,30 +111,17 @@ describe('VrCreateForm: the Broker field', () => {
     expect('brokerAccountId' in body()).toBe(false);
   });
 
-  it('shows no delayed-prices warning: VR has no cut-loss', async () => {
-    await chooseBroker(MAIN_US.id);
-    expect(byId('brokerDelayedWarning')).toBeNull();
-  });
-
-  it('a 404 broker-account-unknown is worded', async () => {
-    post.status = 404;
-    post.json = { error: 'broker-account-unknown' };
-    await fillValid();
-    await chooseBroker(MAIN_US.id);
-    await submit();
-    expect(alertTextOrNull()).toBe('That broker account no longer exists. Choose another.');
-    expect(buttonByText('Create')).toBeTruthy();
-    expect(created).toEqual([]);
-    expect(inputByTestId('vrNameInput').value).toBe('SOXL VR');
-  });
-
-  it('after it the choice is asked again, from the list read again', async () => {
+  it('a 404 broker-account-unknown is worded, and the choice is asked again from the list read again', async () => {
     post.status = 404;
     post.json = { error: 'broker-account-unknown' };
     await fillValid();
     await chooseBroker(MAIN_US.id);
     accounts.json = accountsRoute([]).json;
     await submit();
+    expect(alertTextOrNull()).toBe('That broker account no longer exists. Choose another.');
+    expect(buttonByText('Create')).toBeTruthy();
+    expect(created).toEqual([]);
+    expect(inputByTestId('vrNameInput').value).toBe('SOXL VR');
     expect(brokerSelect().value).toBe('');
     expect(brokerOptions()).toEqual(['Choose a broker', 'mPOP (screenshots)']);
   });

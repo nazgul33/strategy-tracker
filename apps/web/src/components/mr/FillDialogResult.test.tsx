@@ -101,14 +101,26 @@ describe('MrFillDialog', () => {
     expect(findButton('Delete')).toBeUndefined();
   });
 
-
-  it('edit save with a nonzero delta: success step shows the summary, OK saves and closes', async () => {
-    deltaCents = -120;
+  async function saveEdit() {
     await render({ fill: fillDto() });
     await clickButton('Save');
+  }
+
+  async function deleteFill() {
+    await render({ fill: fillDto(), deletable: true });
+    await clickButton('Delete');
+    await clickButton('Delete for real');
+  }
+
+  it.each([
+    ['edit save', -120, '-$1.20', saveEdit],
+    ['delete', 80, '$0.80', deleteFill],
+  ])('%s with a nonzero delta: success step shows the summary, OK saves and closes', async (_name, delta, shown, write) => {
+    deltaCents = delta;
+    await write();
     // Form replaced by the booked-adjustment summary; nothing propagates yet.
     expect(document.getElementById('manualSharesInput')).toBeNull();
-    expect(document.body.textContent ?? '').toContain('-$1.20');
+    expect(document.body.textContent ?? '').toContain(shown);
     expect(document.body.textContent ?? '').not.toContain('Rebuilt run state');
     // The shared result popup is what renders here, not an ad-hoc copy.
     expect(document.querySelector('[data-testid="recalc-result-modal"]')).not.toBeNull();
@@ -120,31 +132,16 @@ describe('MrFillDialog', () => {
     expect(closed).toBe(1);
   });
 
-  it('delete with a nonzero delta: same success step, OK saves and closes', async () => {
-    deltaCents = 80;
-    await render({ fill: fillDto(), deletable: true });
-    await clickButton('Delete');
-    await clickButton('Delete for real');
-    expect(document.body.textContent ?? '').toContain('$0.80');
-    expect(document.querySelector('[data-testid="recalc-result-modal"]')).not.toBeNull();
-    expect(saved).toBe(0);
-    expect(closed).toBe(0);
-
-    await clickButton('OK');
-    expect(saved).toBe(1);
-    expect(closed).toBe(1);
-  });
-
-  it('edit save with a nonzero delta: the X button dismisses and still saves and closes', async () => {
+  it.each([
+    ['the X button', '[role="dialog"] button[aria-label="Cancel"]'],
+    ['a backdrop click', '[role="dialog"]'],
+  ])('the result popup dismissed by %s still saves and closes', async (_name, target) => {
     deltaCents = -120;
-    await render({ fill: fillDto() });
-    await clickButton('Save');
+    await saveEdit();
     expect(document.querySelector('[data-testid="recalc-result-modal"]')).not.toBeNull();
 
     await act(async () => {
-      document
-        .querySelector('[role="dialog"] button[aria-label="Cancel"]')!
-        .dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+      document.querySelector(target)!.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
     });
     await act(async () => {
       await Promise.resolve();
@@ -152,24 +149,4 @@ describe('MrFillDialog', () => {
     expect(saved).toBe(1);
     expect(closed).toBe(1);
   });
-
-  it('delete with a nonzero delta: backdrop dismiss saves and closes too', async () => {
-    deltaCents = 80;
-    await render({ fill: fillDto(), deletable: true });
-    await clickButton('Delete');
-    await clickButton('Delete for real');
-    expect(document.querySelector('[data-testid="recalc-result-modal"]')).not.toBeNull();
-
-    await act(async () => {
-      document
-        .querySelector('[role="dialog"]')!
-        .dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(saved).toBe(1);
-    expect(closed).toBe(1);
-  });
-
 });

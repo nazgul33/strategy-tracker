@@ -48,7 +48,7 @@ A good read of any kind ends the outage (`afterSuccess`). When the owner was tol
 Then `gapBefore` names the trading days that may be missing, from the day `catchUpFrom` gives to the trading day before the first day read, with or without a failure stored (the server was off). When that start is a good read that began at or after 20:00 New York (or on a day with no session), every order of its day was in, and the days start at the next trading day. With no trading day left nothing is said. Nothing is said either for a state with no `lastReadAt` and no open outage, as an account added since migration 0060 has before its first counted read (the migration marks those that were there as read).
 A message of the two that reaches no chat stays owed: `toldAt` and `toldFailure` are kept for the first, and `lastReadAt` is not moved for the second (with none stored it takes the run's creation), so the next good read sends it. A `toldAt` older than the outage that is open belongs to an ended one and does not count as told for it.
 - Code: `apps/server/src/domain/broker/read-outage.ts` (`afterSuccess`, `gapBefore`), `apps/server/src/wire/broker/read-watch.ts` (`makeReadWatch`)
-- Tests: `apps/server/test/broker-read-gaps.test.ts`, `apps/server/test/broker-read-outage.test.ts`
+- Tests: `apps/server/test/broker-read-catch-up.test.ts`, `apps/server/test/broker-read-outage.test.ts`
 
 ## Without a key
 With no `BROKER_SECRET_KEY` there is no sweep. `BrokerWiring.start()` then sends, once at each start, one message naming every run that is not closed and has an account; with none it sends nothing. It never rejects (`broker-off notice failed: <kind>` is logged), and `stop()` waits for it.

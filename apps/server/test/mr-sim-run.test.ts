@@ -35,27 +35,13 @@ describe('runMrSim', () => {
     }
   })
 
-  test('case 7: 1 bar -> not-enough-bars, no run inserted', async () => {
+  test.each<[string, Partial<Parameters<typeof runMrSim>[0]>, typeof bars, string]>([
+    ['case 7: 1 bar -> not-enough-bars, no run inserted', { to: '2026-11-01' }, [bars[0]!], 'not-enough-bars'],
+    ['case 8: invalid params key -> invalid-params, no rows', { params: { tick: '1' } as any }, bars, 'invalid-params'],
+    ['runMrSim rejects a cutLossPpm that is not allowed', { cutLossPpm: 35_001 }, bars, 'invalid-params'],
+  ])('%s', async (_name, input, served, kind) => {
     const f = makeRepos()
-    const fetchDailyBars = async () => [bars[0]!]
-    try {
-      await runMrSim({ ticker: 'TSLA', from: '2026-11-01', to: '2026-11-01', poolCents: 1000000, costPpm: 30 }, { fetchDailyBars, repos: f.simRepo })
-      expect(true).toBe(false)
-    } catch (e: any) {
-      expect(e.kind).toBe('not-enough-bars')
-    }
-    expect(f.runs.length).toBe(0)
-  })
-
-  test('case 8: invalid params key -> invalid-params, no rows', async () => {
-    const f = makeRepos()
-    const fetchDailyBars = async () => bars
-    try {
-      await runMrSim({ ticker: 'TSLA', from: '2026-11-01', to: '2026-11-03', poolCents: 1000000, costPpm: 30, params: { tick: '1' } as any }, { fetchDailyBars, repos: f.simRepo })
-      expect(true).toBe(false)
-    } catch (e: any) {
-      expect(e.kind).toBe('invalid-params')
-    }
+    await expect(runMrSim({ ticker: 'TSLA', from: '2026-11-01', to: '2026-11-03', poolCents: 1000000, costPpm: 30, ...input }, { fetchDailyBars: async () => served, repos: f.simRepo })).rejects.toMatchObject({ kind })
     expect(f.runs.length).toBe(0)
   })
 
@@ -78,15 +64,7 @@ describe('runMrSim', () => {
     const f0 = makeRepos()
     await runMrSim({ ticker: 'TSLA', from: '2026-12-01', to: '2026-12-03', poolCents: 1000000, costPpm: 30 }, { fetchDailyBars: async () => gapBars, repos: f0.simRepo })
     expect(JSON.parse(f0.days[0]!.planJson).orders.find((o: any) => o.kind === 'buy_loc').limitPrice).toBe('999900')
-  })
-
-  test('cutLossPpm is persisted on the sim run and defaults to 0', async () => {
-    const f = makeRepos()
-    await runMrSim({ ticker: 'TSLA', from: '2026-12-01', to: '2026-12-03', poolCents: 1000000, costPpm: 30, cutLossPpm: 35_000 }, { fetchDailyBars: async () => gapBars, repos: f.simRepo })
-    expect(f.runs[0].cutLossPpm).toBe(35_000)
-    const f2 = makeRepos()
-    await runMrSim({ ticker: 'TSLA', from: '2026-12-01', to: '2026-12-03', poolCents: 1000000, costPpm: 30 }, { fetchDailyBars: async () => gapBars, repos: f2.simRepo })
-    expect(f2.runs[0].cutLossPpm).toBe(0)
+    expect(f0.runs[0]!.cutLossPpm).toBe(0)
   })
 
   test('runMrSim plans stops from the input cutLossPpm', async () => {
@@ -95,11 +73,6 @@ describe('runMrSim', () => {
     await runMrSim({ ticker: 'TSLA', from: '2026-12-01', to: '2026-12-03', poolCents: 1000000, costPpm: 30, buyGapPpm: 10_000, sellGapPpm: 20_000, cutLossPpm: 35_000 }, { fetchDailyBars: async () => gapBars, repos: f.simRepo })
     const stop = JSON.parse(f.days[1]!.planJson).orders.find((o: any) => o.kind === 'stop_sell')
     expect(stop.limitPrice).toBe('955300')
-  })
-
-  test('runMrSim rejects a cutLossPpm that is not allowed', async () => {
-    const f = makeRepos()
-    await expect(runMrSim({ ticker: 'TSLA', from: '2026-12-01', to: '2026-12-03', poolCents: 1000000, costPpm: 30, cutLossPpm: 35_001 }, { fetchDailyBars: async () => gapBars, repos: f.simRepo })).rejects.toMatchObject({ kind: 'invalid-params' })
-    expect(f.runs.length).toBe(0)
+    expect(f.runs[0]!.cutLossPpm).toBe(35_000)
   })
 })

@@ -10,6 +10,7 @@ test('withOrders lists only Meritz', () => {
   const reg = defaultRegistry()
   expect(reg.withOrders().map((p) => p.info.id)).toEqual(['meritz'])
   expect(reg.get('mpop')?.open).toBeUndefined()
+  expect(typeof reg.get('meritz')?.open).toBe('function')
   expect(reg.get('nope')).toBeNull()
 })
 

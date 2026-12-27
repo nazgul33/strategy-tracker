@@ -27,6 +27,21 @@ async function setup(held: Array<[number, number, ISODate]>, tweak?: (s: RunStat
 }
 const five = (): Array<[number, number, ISODate]> => [0, 1, 2, 3, 4].map((i): [number, number, ISODate] => [i, 10, OLD])
 
+describe('a manual buy into a chosen bucket', () => {
+  test('a buy into a chosen empty bucket starts it', async () => {
+    const s = await setup([])
+    await manualMrFill(s.runId, { side: 'buy', shares: 5, price: '50.00', filledOn: T, bucketIdx: 2 }, s.deps)
+    expect(s.f._stores.fills).toHaveLength(1)
+    expect(s.f._stores.fills[0]).toMatchObject({ bucketIdx: 2, side: 'buy', shares: 5, filledOn: T })
+    const st = await s.state()
+    expect(st.buckets[2]).toMatchObject({ state: 'held', shares: 5, filledOn: T })
+    expect(st.buckets[0]!.state).toBe('empty')
+    expect(st.ages[2]).toBe(1)
+    expect(st.cashCents).toBe(emptyState(10).cashCents - 25_000)
+    expect(s.f._stores.ledger).toHaveLength(1)
+  })
+})
+
 describe('automatic buy bucket', () => {
   test('confirming the three 2026-11-24 buys on Automatic books all into bucket 5', async () => {
     const s = await setup(five())
@@ -44,12 +59,17 @@ describe('automatic buy bucket', () => {
   test('a chosen bucketIdx on a buy adds to that held bucket', async () => {
     const s = await setup([[2, 10, OLD]], (st) => { st.ages[2] = 3 })
     expect((await s.state()).ages[2]).toBe(3)
+    await manualMrFill(s.runId, { side: 'buy', shares: 5, price: '50.00', filledOn: T, bucketIdx: 2 }, s.deps)
+    expect((await s.state()).buckets[2]).toMatchObject({ state: 'held', shares: 15, filledOn: OLD })
+    expect((await s.state()).ages[2]).toBe(3)
+    expect(s.f._stores.fills[0]).toMatchObject({ bucketIdx: 2, side: 'buy', shares: 5 })
+
     const id = await s.pend(5)
     await confirmMrPendingFill(id, { bucketIdx: 2 }, s.deps)
     const st = await s.state()
-    expect(st.buckets[2]).toMatchObject({ state: 'held', shares: 15, filledOn: OLD })
+    expect(st.buckets[2]).toMatchObject({ state: 'held', shares: 20, filledOn: OLD })
     expect(st.ages[2]).toBe(3)
-    expect(s.f._stores.fills[0]).toMatchObject({ bucketIdx: 2, side: 'buy', shares: 5 })
+    expect(s.f._stores.fills[1]).toMatchObject({ bucketIdx: 2, side: 'buy', shares: 5 })
     expect(s.status(id)).toBe('confirmed')
   })
 

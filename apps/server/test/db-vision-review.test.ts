@@ -4,7 +4,6 @@ import { sql, type SQL } from 'drizzle-orm'
 import { getDb, applyMigrations } from '../src/db/client'
 import type { Db } from '../src/db/db-type'
 import { getRepos } from '../src/db/repos'
-import { freezeDecision } from '../src/domain/vision-records'
 
 describeIf('db integration', () => {
   let db: Db
@@ -37,93 +36,32 @@ describeIf('db integration', () => {
       made.push(ins.id!)
       return { runId, captureId: ins.id! }
     }
-    /** A call of the strategy, one read of the capture and a decision on it. */
-    async function decided(runId: number, captureId: number, strategy: 'mr' | 'ib' | 'vr' = 'mr') {
-      const visionCallId = await repos.visionCallRepo.insert({ source: 'telegram', purpose: 'read', strategy, runId, model: 'm', promptVersion: 'abcdef012345', outcome: 'ok', detail: null, fills: 1, ms: 5, imageHash: 'h' + captureId + Math.random().toString(36).slice(2) })
-      await db.execute(sql`UPDATE captures SET vision_call_id = ${visionCallId} WHERE id = ${captureId}`)
-      const [readId] = await repos.captureReadRepo.insertMany([{
-        visionCallId, captureId, position: 0, side: 'buy', ticker: 'VV', shares: 5, price: 1234567n, fee: null, filledOn: '2026-02-10', orderType: null, orderPrice: null, orderPriceRead: false,
-        orderedShares: null, orderTime: null, disposition: 'row', pendingStrategy: null, pendingId: null, correctionId: null, cites: null, setAsideUntil: null,
-      }]) as [number]
-      await db.transaction((tx) => freezeDecision(tx, { readId, captureId, runId, outcome: 'rejected', final: null, feeOverridden: false }, false))
-      return readId
-    }
 
-    test('captureImageRepo: insertIgnore stores once, second call reports false and keeps the original bytes', async () => {
+    test('captureImageRepo: insertIgnore stores binary bytes once, a second call reports false and keeps them; deleteFor removes them', async () => {
       const { captureId } = await newCapture()
-      expect(await repos.captureImageRepo.insertIgnore({ captureId, mime: 'image/png', bytes: Buffer.from('one'), byteLen: 3 })).toBe(true)
+      const bytes = Buffer.from(Array.from({ length: 256 }, (_, i) => i))
+      expect(await repos.captureImageRepo.insertIgnore({ captureId, mime: 'image/png', bytes, byteLen: bytes.length })).toBe(true)
       expect(await repos.captureImageRepo.insertIgnore({ captureId, mime: 'image/jpeg', bytes: Buffer.from('two'), byteLen: 3 })).toBe(false)
       const got = (await repos.captureImageRepo.getBytes(captureId))!
       expect(got.mime).toBe('image/png')
       expect(Buffer.isBuffer(got.bytes)).toBe(true)
-      expect(got.bytes.equals(Buffer.from('one'))).toBe(true)
-    })
-
-    test('captureImageRepo: bytes round trip binary content intact', async () => {
-      const { captureId } = await newCapture()
-      const bytes = Buffer.from(Array.from({ length: 256 }, (_, i) => i))
-      await repos.captureImageRepo.insertIgnore({ captureId, mime: 'image/jpeg', bytes, byteLen: bytes.length })
-      expect((await repos.captureImageRepo.getBytes(captureId))!.bytes.equals(bytes)).toBe(true)
+      expect(got.bytes.equals(bytes)).toBe(true)
       expect(await repos.captureImageRepo.getBytes(2_000_000_000)).toBeNull()
-    })
-
-    test('captureImageRepo: setKeep then deleteFor', async () => {
-      const { runId, captureId } = await newCapture()
-      await decided(runId, captureId)
-      await repos.captureImageRepo.insertIgnore({ captureId, mime: 'image/png', bytes: Buffer.from('abcd'), byteLen: 4 })
-      expect((await repos.captureImageRepo.listKept('mr', 1000)).some((r) => r.captureId === captureId)).toBe(false)
-      expect(await repos.captureImageRepo.isKept(captureId)).toBe(false)
-      await repos.captureImageRepo.setKeep(captureId)
-      expect(await repos.captureImageRepo.isKept(captureId)).toBe(true)
-      const kept = (await repos.captureImageRepo.listKept('mr', 1000)).find((r) => r.captureId === captureId)
-      expect(kept).toEqual({ captureId, mime: 'image/png', byteLen: 4, createdAt: expect.any(String), model: expect.any(String), promptVersion: expect.any(String), masked: false, sampleMarked: false })
-      expect(kept).not.toHaveProperty('bytes')
-      expect((await repos.captureImageRepo.listKept('mr', 1000)).some((r) => r.captureId === captureId)).toBe(true)
       await repos.captureImageRepo.deleteFor(captureId)
       expect(await repos.captureImageRepo.getBytes(captureId)).toBeNull()
     })
 
-    test('captureImageRepo: listKept is newest first, ties broken by capture id, and the limit drops the oldest', async () => {
-      const [a, b, c] = [await newCapture(), await newCapture(), await newCapture()]
-      const stamps = [[a, '2098-01-01 00:00:00'], [b, '2099-01-01 00:00:00'], [c, '2099-01-01 00:00:00']] as const
-      for (const [cap] of stamps) {
-        await repos.captureImageRepo.insertIgnore({ captureId: cap.captureId, mime: 'image/png', bytes: Buffer.from('x'), byteLen: 1 })
-        await decided(cap.runId, cap.captureId)
-      }
-      try {
-        for (const [cap, at] of stamps) {
-          await repos.captureImageRepo.setKeep(cap.captureId)
-          await db.execute(sql`UPDATE capture_images SET created_at = ${at} WHERE capture_id = ${cap.captureId}`)
-        }
-        const expected = [Math.max(b.captureId, c.captureId), Math.min(b.captureId, c.captureId), a.captureId]
-        expect((await repos.captureImageRepo.listKept('mr', 1000)).map((r) => r.captureId).filter((id: number) => expected.includes(id))).toEqual(expected)
-        // 2099 rows outrank anything a sibling test left behind, so the top two are exactly ours.
-        expect((await repos.captureImageRepo.listKept('mr', 2)).map((r) => r.captureId)).toEqual(expected.slice(0, 2))
-      } finally {
-        for (const cap of [a, b, c]) await repos.captureImageRepo.deleteFor(cap.captureId)
-      }
-    })
-
-    test('captureImageRepo: existingIds reports only captures that have bytes', async () => {
-      const a = await newCapture()
-      const b = await newCapture()
-      await repos.captureImageRepo.insertIgnore({ captureId: a.captureId, mime: 'image/png', bytes: Buffer.from('abcd'), byteLen: 4 })
-      expect([...(await repos.captureImageRepo.existingIds([a.captureId, b.captureId, 2_000_000_000]))]).toEqual([a.captureId])
-      expect((await repos.captureImageRepo.existingIds([])).size).toBe(0)
-    })
-
-    test('captureImageRepo: keptIds reports only kept images among the ids asked for', async () => {
+    test('captureImageRepo: existingIds reports the captures that have bytes, keptIds the kept ones, among the ids asked for', async () => {
       const kept = await newCapture()
       const unkept = await newCapture()
       const noImage = await newCapture()
       for (const c of [kept, unkept]) await repos.captureImageRepo.insertIgnore({ captureId: c.captureId, mime: 'image/png', bytes: Buffer.from('abcd'), byteLen: 4 })
-      try {
-        await repos.captureImageRepo.setKeep(kept.captureId)
-        expect([...(await repos.captureImageRepo.keptIds([kept.captureId, unkept.captureId, noImage.captureId, 2_000_000_000]))]).toEqual([kept.captureId])
-        expect((await repos.captureImageRepo.keptIds([])).size).toBe(0)
-      } finally {
-        for (const c of [kept, unkept]) await repos.captureImageRepo.deleteFor(c.captureId)
-      }
+      await repos.captureImageRepo.setKeep(kept.captureId)
+      const asked = [kept.captureId, unkept.captureId, noImage.captureId, 2_000_000_000]
+      expect(await repos.captureImageRepo.existingIds(asked)).toEqual(new Set([kept.captureId, unkept.captureId]))
+      expect([...(await repos.captureImageRepo.keptIds(asked))]).toEqual([kept.captureId])
+      expect((await repos.captureImageRepo.existingIds([])).size).toBe(0)
+      expect((await repos.captureImageRepo.keptIds([])).size).toBe(0)
     })
 
 
@@ -167,20 +105,16 @@ describeIf('db integration', () => {
         expect(await repos.captureImageRepo.isKept(captureId)).toBe(false)
       })
 
-      test('a decision with no read (null) still raises the keep flag', async () => {
+      test('a decision with no read (null) still raises the keep flag, and a decision is written with no image stored', async () => {
         const { runId, captureId } = await newCapture()
         await repos.captureImageRepo.insertIgnore({ captureId, mime: 'image/png', bytes: Buffer.from('abcd'), byteLen: 4 })
-        const id = await waiting(runId, captureId)
-        await repos.pendingRepo.decide(id, 'rejected', undefined, { decision: null, keepCaptureId: captureId })
+        await repos.pendingRepo.decide(await waiting(runId, captureId), 'rejected', undefined, { decision: null, keepCaptureId: captureId })
         expect(await repos.captureImageRepo.isKept(captureId)).toBe(true)
         expect(await decisionsOf(captureId)).toEqual([])
-      })
 
-      test('a decision is written whether or not the image is stored', async () => {
-        const { runId, captureId } = await newCapture()
-        const id = await waiting(runId, captureId)
-        await repos.pendingRepo.decide(id, 'rejected', undefined, { decision: { readId: 904_000_002, captureId, runId, outcome: 'rejected', final: null, feeOverridden: false }, keepCaptureId: captureId })
-        expect((await decisionsOf(captureId)).map((d) => d.outcome)).toEqual(['rejected'])
+        const bare = await newCapture()
+        await repos.pendingRepo.decide(await waiting(bare.runId, bare.captureId), 'rejected', undefined, { decision: { readId: 904_000_002, captureId: bare.captureId, runId: bare.runId, outcome: 'rejected', final: null, feeOverridden: false }, keepCaptureId: bare.captureId })
+        expect((await decisionsOf(bare.captureId)).map((d) => d.outcome)).toEqual(['rejected'])
       })
     })
   })

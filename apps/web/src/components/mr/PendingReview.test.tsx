@@ -93,6 +93,7 @@ describe("a mean-reversion run's Pending tab on the two-sided view", () => {
     expect(box(SELLS, 'L44').checked).toBe(true);
     expect(btn('mrReviewConfirm').disabled).toBe(true);
     expect(text('mrReviewBlocked')).toBe('Choose a bucket: Sell 10 @ $30.10');
+    expect(btn('mrReviewConfirm').getAttribute('aria-describedby')).toBe(elementByTestId('mrReviewBlocked').id);
     expect(text('mrPendingNeedsBucket-L44')).toBe(NEEDS);
     expect(picker('L44').getAttribute('aria-describedby')).toBe(elementByTestId('mrPendingNeedsBucket-L44').id);
     await pick('L44', '3');

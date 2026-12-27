@@ -1,7 +1,7 @@
 import { test, expect, describe } from 'bun:test'
 import { emptyState, applyBuyFill, applySellFill, nextBuyBucketIndex, addBuyFill, isMergeableBucket, sameDayBuyBucketIndex, tradeValueCents } from '../src/mr-fills'
-import { DomainError } from '../src/domain'
 import { roundDiv } from '../src/money'
+import { thrownKind } from './thrown-kind'
 
 describe('nextBuyBucketIndex', () => {
   test('fresh state and progressively filled buckets', () => {
@@ -15,7 +15,7 @@ describe('nextBuyBucketIndex', () => {
     expect(nextBuyBucketIndex(s3)).toBeNull()
   })
 
-  test('skips a closed bucket', () => {
+  test('a never-used bucket comes before a closed one; with none left, the lowest free closed one', () => {
     let s = emptyState(3)
     s = applyBuyFill(s, 0, 10, 1000000n, 0)
     s = applySellFill(s, 0, 10, 1000000n, 0, '2026-01-05')
@@ -23,30 +23,27 @@ describe('nextBuyBucketIndex', () => {
     expect(s.buckets[0]!.state).toBe('empty')
     expect(s.closed.some((c) => c.index === 0)).toBe(true)
     expect(nextBuyBucketIndex(s)).toBe(1)
-  })
 
-  test('closed bucket in the middle', () => {
-    let s = emptyState(3)
+    // a closed bucket in the middle
+    s = emptyState(3)
     s = applyBuyFill(s, 1, 10, 1000000n, 0)
     s = applySellFill(s, 1, 10, 1000000n, 0, '2026-01-05')
     // buckets 0 and 2 are empty and never used
     expect(nextBuyBucketIndex(s)).toBe(0)
     s = applyBuyFill(s, 0, 10, 1000000n, 0)
     expect(nextBuyBucketIndex(s)).toBe(2)
-  })
 
-  test('all closed falls back to the lowest closed index', () => {
-    let s = emptyState(2)
+    // all closed: the lowest closed index
+    s = emptyState(2)
     s = applyBuyFill(s, 0, 10, 1000000n, 0)
     s = applySellFill(s, 0, 10, 1000000n, 0, '2026-01-05')
     s = applyBuyFill(s, 1, 10, 1000000n, 0)
     s = applySellFill(s, 1, 10, 1000000n, 0, '2026-01-06')
     expect(s.closed.length).toBe(2)
     expect(nextBuyBucketIndex(s)).toBe(0)
-  })
 
-  test('held buckets are ignored even when a closed one is free', () => {
-    let s = emptyState(2)
+    // a held bucket does not block the free closed one
+    s = emptyState(2)
     s = applyBuyFill(s, 0, 10, 1000000n, 0)
     s = applySellFill(s, 0, 10, 1000000n, 0, '2026-01-05')
     s = applyBuyFill(s, 1, 10, 1000000n, 0)
@@ -87,13 +84,17 @@ describe('addBuyFill', () => {
     )
   })
 
-  test('refuses an empty bucket with bucket-not-held', () => {
-    expect(() => addBuyFill(emptyState(3), 1, 5, 100n, 0)).toThrow(new DomainError('bucket-not-held'))
-  })
+  test('refuses an empty or unknown bucket, bad shares, and a force_sell or partly sold bucket', () => {
+    expect(thrownKind(() => addBuyFill(emptyState(3), 1, 5, 100n, 0))).toBe('bucket-not-held')
 
-  test('refuses an unknown bucket and bad shares', () => {
-    expect(() => addBuyFill(held(), 99, 5, 100n, 0)).toThrow(new DomainError('bucket-not-found'))
-    expect(() => addBuyFill(held(), 5, 0, 100n, 0)).toThrow(new DomainError('invalid-shares'))
+    expect(thrownKind(() => addBuyFill(held(), 99, 5, 100n, 0))).toBe('bucket-not-found')
+    expect(thrownKind(() => addBuyFill(held(), 5, 0, 100n, 0))).toBe('invalid-shares')
+    const forced = held()
+    forced.buckets[5]!.state = 'force_sell'
+    expect(thrownKind(() => addBuyFill(forced, 5, 2, 100n, 0))).toBe('bucket-not-mergeable')
+    const s = applyBuyFill(emptyState(2), 0, 10, 1000000n, 0, D)
+    const p = applySellFill(s, 0, 4, 1100000n, 0, D)
+    expect(thrownKind(() => addBuyFill(p, 0, 6, 800000n, 0))).toBe('bucket-not-mergeable')
   })
 
   test('keeps the age', () => {
@@ -102,49 +103,37 @@ describe('addBuyFill', () => {
     expect(addBuyFill(s, 5, 2, 100n, 0).ages[5]).toBe(3)
   })
 
-  test('refuses a force_sell bucket with bucket-not-mergeable', () => {
-    const s = held()
-    s.buckets[5]!.state = 'force_sell'
-    expect(() => addBuyFill(s, 5, 2, 100n, 0)).toThrow(new DomainError('bucket-not-mergeable'))
-  })
-
   test('checkMergeable: false merges into a partly sold bucket but still refuses empty and unknown ones', () => {
     const s = applyBuyFill(emptyState(2), 0, 10, 1000000n, 0, D)
     const p = applySellFill(s, 0, 4, 1100000n, 0, D)
     const out = addBuyFill(p, 0, 6, 800000n, 0, { checkMergeable: false })
     expect(out.buckets[0]).toMatchObject({ shares: 12, state: 'held' })
-    expect(() => addBuyFill(p, 1, 6, 800000n, 0, { checkMergeable: false })).toThrow(new DomainError('bucket-not-held'))
-    expect(() => addBuyFill(p, 9, 6, 800000n, 0, { checkMergeable: false })).toThrow(new DomainError('bucket-not-found'))
-    expect(() => addBuyFill(p, 0, 0, 800000n, 0, { checkMergeable: false })).toThrow(new DomainError('invalid-shares'))
+    expect(thrownKind(() => addBuyFill(p, 1, 6, 800000n, 0, { checkMergeable: false }))).toBe('bucket-not-held')
+    expect(thrownKind(() => addBuyFill(p, 9, 6, 800000n, 0, { checkMergeable: false }))).toBe('bucket-not-found')
+    expect(thrownKind(() => addBuyFill(p, 0, 0, 800000n, 0, { checkMergeable: false }))).toBe('invalid-shares')
   })
 
-  test('refuses a partly sold bucket with bucket-not-mergeable', () => {
-    const s = applyBuyFill(emptyState(2), 0, 10, 1000000n, 0, D)
-    const p = applySellFill(s, 0, 4, 1100000n, 0, D)
-    expect(() => addBuyFill(p, 0, 6, 800000n, 0)).toThrow(new DomainError('bucket-not-mergeable'))
-  })
 })
 
 describe('nextBuyBucketIndex with buyOn', () => {
   const D = '2026-11-24'
-  test('skips buckets closed on the buy day', () => {
+  test('skips buckets closed on the buy day, and still prefers a never-used bucket', () => {
     const s = emptyState(3)
     s.closed = [tranche(0, 'a', D), tranche(1, 'a', '2026-11-20'), tranche(2, 'a', D)]
     expect(nextBuyBucketIndex(s)).toBe(0)
     expect(nextBuyBucketIndex(s, D)).toBe(1)
     s.closed.push(tranche(1, 'b', D))
     expect(nextBuyBucketIndex(s, D)).toBeNull()
-  })
-  test('still prefers a never-used bucket', () => {
-    const s = emptyState(4)
-    s.closed = [tranche(0, 'a', D), tranche(1, 'a', '2026-11-20'), tranche(2, 'a', D)]
-    expect(nextBuyBucketIndex(s, D)).toBe(3)
+
+    const roomy = emptyState(4)
+    roomy.closed = [tranche(0, 'a', D), tranche(1, 'a', '2026-11-20'), tranche(2, 'a', D)]
+    expect(nextBuyBucketIndex(roomy, D)).toBe(3)
   })
 })
 
 describe('isMergeableBucket', () => {
   const D = '2026-11-24'
-  test('held is mergeable; empty, force_sell, partly sold are not', () => {
+  test('held is mergeable, also beside an older closed tranche on the index; empty, force_sell, partly sold are not', () => {
     const s = applyBuyFill(emptyState(4), 0, 10, 1000000n, 0, D)
     expect(isMergeableBucket(s, 0)).toBe(true)
     expect(isMergeableBucket(s, 1)).toBe(false)
@@ -152,11 +141,10 @@ describe('isMergeableBucket', () => {
     f.buckets[0]!.state = 'force_sell'
     expect(isMergeableBucket(f, 0)).toBe(false)
     expect(isMergeableBucket(applySellFill(s, 0, 4, 1100000n, 0, D), 0)).toBe(false)
-  })
-  test('an older closed tranche on the index does not block a later re-buy', () => {
-    const s = applyBuyFill(emptyState(1), 0, 10, 1000000n, 0, D)
-    s.closed = [tranche(0, '2026-11-01', '2026-11-10')]
-    expect(isMergeableBucket(s, 0)).toBe(true)
+
+    const rebought = applyBuyFill(emptyState(1), 0, 10, 1000000n, 0, D)
+    rebought.closed = [tranche(0, '2026-11-01', '2026-11-10')]
+    expect(isMergeableBucket(rebought, 0)).toBe(true)
   })
 })
 

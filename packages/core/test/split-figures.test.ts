@@ -2,19 +2,15 @@ import { describe, expect, test } from 'bun:test'
 import { averageAfterSplit, splitFigures, splitFiguresAtNewPrice } from '../src/split-figures'
 
 describe('splitFigures', () => {
-  test('50 shares at 7 : 10 give 35 and no cash', () => {
-    expect(splitFigures({ sharesBefore: 50, after: 7, before: 10, closeOld: 100_000n })).toEqual({ sharesAfter: 35, cashInLieuCents: 0 })
-  })
-  test('51 shares at 7 : 10 give 35 and the cash of 0.7 share at 14.2857', () => {
-    // 51 * 7 = 357 = 35 * 10 + 7; price 10.0000 old = 14.2857 new; 0.7 * 14.2857 = 10.00 (half up of 999.999 cents)
-    const r = splitFigures({ sharesBefore: 51, after: 7, before: 10, closeOld: 100_000n })
-    expect(r).toEqual({ sharesAfter: 35, cashInLieuCents: 1000 })
-  })
-  test('2 : 1 with 3 shares gives 6', () => {
-    expect(splitFigures({ sharesBefore: 3, after: 2, before: 1, closeOld: 100_000n })).toEqual({ sharesAfter: 6, cashInLieuCents: 0 })
-  })
-  test('no close gives no cash', () => {
-    expect(splitFigures({ sharesBefore: 51, after: 7, before: 10, closeOld: null })).toEqual({ sharesAfter: 35, cashInLieuCents: 0 })
+  test('whole shares, and the fraction paid in cash at the close in the new terms; no close gives no cash', () => {
+    const cases = [
+      [{ sharesBefore: 50, after: 7, before: 10, closeOld: 100_000n }, { sharesAfter: 35, cashInLieuCents: 0 }],
+      // 51 * 7 = 357 = 35 * 10 + 7; price 10.0000 old = 14.2857 new; 0.7 * 14.2857 = 10.00 (half up of 999.999 cents)
+      [{ sharesBefore: 51, after: 7, before: 10, closeOld: 100_000n }, { sharesAfter: 35, cashInLieuCents: 1000 }],
+      [{ sharesBefore: 3, after: 2, before: 1, closeOld: 100_000n }, { sharesAfter: 6, cashInLieuCents: 0 }],
+      [{ sharesBefore: 51, after: 7, before: 10, closeOld: null }, { sharesAfter: 35, cashInLieuCents: 0 }],
+    ] as const
+    expect(cases.map(([input]) => [input, splitFigures(input)])).toEqual(cases.map((c) => [...c]))
   })
 })
 
@@ -26,10 +22,8 @@ describe('splitFiguresAtNewPrice', () => {
 })
 
 describe('averageAfterSplit', () => {
-  test('10.0000 at 7 : 10 is 14.2857', () => {
+  test('10.0000 at 7 : 10 is 14.2857; halves round up', () => {
     expect(averageAfterSplit(100_000n, 7, 10)).toBe(142_857n)
-  })
-  test('rounds half up', () => {
     expect(averageAfterSplit(5n, 1, 2)).toBe(10n)
     expect(averageAfterSplit(3n, 2, 1)).toBe(2n)
     expect(averageAfterSplit(1n, 2, 1)).toBe(1n)

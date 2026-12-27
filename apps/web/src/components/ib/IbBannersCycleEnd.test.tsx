@@ -1,5 +1,6 @@
 // The correction and split callers (the two dialogs, the three banners and the Corrections tab): a write that would end the cycle asks first
-// (409 `ib-cycle-ends`), and Accept sends the request again with acceptCycleEnd.
+// (409 `ib-cycle-ends`), and Accept sends the request again with acceptCycleEnd. Cancel is proved once per place that reads a cancelled write:
+// the split banner's send, the hold banner's "No split", IbSplitDialog and IbManualDialog.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -45,6 +46,8 @@ interface Scenario {
   url: string;
   /** The route's method; POST unless it says so. */
   method?: 'DELETE';
+  /** Cancel at the warning is checked here too. */
+  cancels?: true;
   render: (changed: () => Promise<void>) => ReturnType<typeof d>;
   /** Presses what sends the request (the dialogs' Save, the question's Confirm, a banner button). */
   trigger: () => Promise<void>;
@@ -64,6 +67,7 @@ const saveManual = async () => {
 const SCENARIOS: Scenario[] = [
   {
     name: 'IbSplitBanner "Remove this split"',
+    cancels: true,
     url: `${SPLITS}/${DAY}`,
     method: 'DELETE',
     render: (changed) => d(IbSplitBanner, { runId: 5, splits: [OWNER_SPLIT], today: '2026-12-09', onChanged: changed }),
@@ -89,6 +93,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     name: 'IbSplitBanner "Fix shares and price" (IbManualDialog)',
+    cancels: true,
     url: CORRECTIONS,
     render: (changed) => d(IbSplitBanner, { runId: 5, splits: [IB_ASSUMED_SPLIT], today: '2026-12-09', onChanged: changed }),
     trigger: async () => {
@@ -98,6 +103,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     name: 'IbHoldBanner "No split"',
+    cancels: true,
     url: CORRECTIONS,
     render: (changed) => d(IbHoldBanner, { run: HELD, hold: IB_SPLIT_HOLD, today: '2026-12-08', onChanged: changed }),
     trigger: async () => {
@@ -107,6 +113,7 @@ const SCENARIOS: Scenario[] = [
   },
   {
     name: 'IbHoldBanner "Enter split ratio" (IbSplitDialog)',
+    cancels: true,
     url: SPLITS,
     render: (changed) => d(IbHoldBanner, { run: HELD, hold: IB_SPLIT_HOLD, today: '2026-12-08', onChanged: changed }),
     trigger: async () => {
@@ -205,6 +212,8 @@ describe('correction and split callers: cycle end', () => {
       expect(warning()).toBeNull();
       expect(changed).toBe(1);
     });
+
+    if (!s.cancels) continue;
 
     it(`${s.name}: Cancel at the warning writes nothing and reports no change`, async () => {
       await mount(s);

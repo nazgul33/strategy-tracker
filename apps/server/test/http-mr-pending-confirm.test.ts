@@ -33,8 +33,8 @@ describe('http pending', () => {
     expect((await rej.json()).error).toBe('not-pending')
   })
 
-  describe('lost decide race -> 409 not-pending', () => {
-    async function setup() {
+  test('a confirm or reject that loses the atomic decide race -> 409 not-pending, nothing booked', async () => {
+    for (const action of ['reject', 'confirm']) {
       const f = makeFakes()
       const app = createApp(makeDeps(f))
       const auth = await loginAs(app)
@@ -42,23 +42,10 @@ describe('http pending', () => {
       const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: '2026-11-10', status: 'pending' })
       // The row still reads as pending, but another decider wins the atomic flip.
       f.repos.pendingRepo.decide = async () => false
-      return { f, app, auth, pid }
+      const res = await app.request(`/api/mr/pending/${pid}/${action}`, { method: 'POST', body: JSON.stringify({}), headers: { ...json, ...auth } })
+      expect([action, res.status, (await res.json()).error]).toEqual([action, 409, 'not-pending'])
+      expect([action, f.fills.length]).toEqual([action, 0])
     }
-
-    test('reject', async () => {
-      const { app, auth, pid } = await setup()
-      const res = await app.request(`/api/mr/pending/${pid}/reject`, { method: 'POST', headers: auth })
-      expect(res.status).toBe(409)
-      expect((await res.json()).error).toBe('not-pending')
-    })
-
-    test('confirm', async () => {
-      const { f, app, auth, pid } = await setup()
-      const res = await app.request(`/api/mr/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({}), headers: { ...json, ...auth } })
-      expect(res.status).toBe(409)
-      expect((await res.json()).error).toBe('not-pending')
-      expect(f.fills.length).toBe(0)
-    })
   })
 
   test('double confirm books exactly one fill', async () => {
@@ -79,26 +66,17 @@ describe('http pending', () => {
     expect(f.ledger.length).toBe(1)
   })
 
-  test('confirm of an unknown id -> 409 not-pending', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const auth = await loginAs(app)
-    const res = await app.request('/api/mr/pending/99999/confirm', { method: 'POST', body: JSON.stringify({}), headers: { ...json, ...auth } })
-    expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: 'not-pending' })
-    expect(f.fills.length).toBe(0)
-  })
-
-  test('confirm of a rejected row -> 409 not-pending', async () => {
+  test('confirm of an unknown id or of a rejected row -> 409 not-pending', async () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
     const auth = await loginAs(app)
     const id = await createRun(app, auth, { name: 'r', ticker: 'AAPL', costPpm: 100, poolCents: 1000 })
     const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: '2026-11-10', status: 'pending' })
     expect((await app.request(`/api/mr/pending/${pid}/reject`, { method: 'POST', headers: auth })).status).toBe(200)
-    const res = await app.request(`/api/mr/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({}), headers: { ...json, ...auth } })
-    expect(res.status).toBe(409)
-    expect(await res.json()).toEqual({ error: 'not-pending' })
+    for (const target of [99999, pid]) {
+      const res = await app.request(`/api/mr/pending/${target}/confirm`, { method: 'POST', body: JSON.stringify({}), headers: { ...json, ...auth } })
+      expect([target, res.status, await res.json()]).toEqual([target, 409, { error: 'not-pending' }])
+    }
     expect(f.fills.length).toBe(0)
   })
 
@@ -135,29 +113,15 @@ describe('http pending', () => {
     expect(f.fills.map((x) => x.bucketIdx)).toEqual([0])
   })
 
-  test('confirm with invalid override shares -> 422 invalid-shares', async () => {
+  test('confirm with an invalid shares, side or fee override -> 422 with the code, nothing booked', async () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
     const auth = await loginAs(app)
     const id = await createRun(app, auth, { name: 'r', ticker: 'AAPL', costPpm: 100, poolCents: 1000 })
     const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: '2026-11-10', status: 'pending' })
-    const res = await app.request(`/api/mr/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({ overrides: { shares: 0 } }), headers: { ...json, ...auth } })
-    expect(res.status).toBe(422)
-    expect(await res.json()).toEqual({ error: 'invalid-shares' })
-    expect(f.fills.length).toBe(0)
-    expect((await f.repos.pendingRepo.get(pid))!.status).toBe('pending')
-  })
-
-  test('confirm with an invalid side or fee override -> 422 with the code, nothing booked', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const auth = await loginAs(app)
-    const id = await createRun(app, auth, { name: 'r', ticker: 'AAPL', costPpm: 100, poolCents: 1000 })
-    const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'buy', ticker: 'AAPL', shares: 3, price: 100000n, fee: null, filledOn: '2026-11-10', status: 'pending' })
-    for (const [overrides, error] of [[{ side: 'SELL' }, 'invalid-side'], [{ feeCents: -1 }, 'invalid-fee'], [{ feeCents: 1.5 }, 'invalid-fee']] as const) {
+    for (const [overrides, error] of [[{ shares: 0 }, 'invalid-shares'], [{ side: 'SELL' }, 'invalid-side'], [{ feeCents: -1 }, 'invalid-fee'], [{ feeCents: 1.5 }, 'invalid-fee']] as const) {
       const res = await app.request(`/api/mr/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({ overrides }), headers: { ...json, ...auth } })
-      expect(res.status).toBe(422)
-      expect(await res.json()).toEqual({ error })
+      expect([overrides, res.status, await res.json()]).toEqual([overrides, 422, { error }])
     }
     expect(f.fills.length).toBe(0)
     expect((await f.repos.pendingRepo.get(pid))!.status).toBe('pending')

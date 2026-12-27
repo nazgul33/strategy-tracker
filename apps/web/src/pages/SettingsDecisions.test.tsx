@@ -104,23 +104,22 @@ describe('SettingsPage: decisions and the split calendar', () => {
     expect(titles()).toEqual(['Settings', 'Split calendar', 'Price candles']);
   });
 
-  it('a decision posts once and reads both the decisions and the candle table again', async () => {
-    await render();
-    expect([count('/api/split-calendar'), count('/api/price-bars/status')]).toEqual([1, 1]);
-    board.json = splitBoard({ entries: [splitEntryRow('dismissed', { id: 8 })] });
-    await press('[data-testid="decision-not-seen-8"]', 'Dismiss');
-    expect(calls.map((c) => [c.method, c.url, c.body])).toEqual([['POST', '/api/split-calendar/8/decision', { action: 'dismiss' }]]);
-    expect([count('/api/split-calendar'), count('/api/price-bars/status')]).toEqual([2, 2]);
-    expect(container.querySelector('[data-testid="decision-not-seen-8"]')).toBeNull();
-    expect(container.querySelector('[data-testid="split-entry-8"]')?.textContent).toContain('Dismissed');
-  });
-
-  it('a dismissal from the calendar table does the same', async () => {
-    await render();
-    await press('[data-testid="split-entry-8"]', 'Dismiss');
-    expect(calls.map((c) => [c.url, c.body])).toEqual([['/api/split-calendar/8/decision', { action: 'dismiss' }]]);
-    expect([count('/api/split-calendar'), count('/api/price-bars/status')]).toEqual([2, 2]);
-  });
+  const dismissFrom: Array<[string, string]> = [
+    ['the decisions list', '[data-testid="decision-not-seen-8"]'],
+    ['the calendar table', '[data-testid="split-entry-8"]'],
+  ];
+  for (const [from, scope] of dismissFrom) {
+    it(`a dismissal from ${from} posts once and reads both the decisions and the candle table again`, async () => {
+      await render();
+      expect([count('/api/split-calendar'), count('/api/price-bars/status')]).toEqual([1, 1]);
+      board.json = splitBoard({ entries: [splitEntryRow('dismissed', { id: 8 })] });
+      await press(scope, 'Dismiss');
+      expect(calls.map((c) => [c.method, c.url, c.body])).toEqual([['POST', '/api/split-calendar/8/decision', { action: 'dismiss' }]]);
+      expect([count('/api/split-calendar'), count('/api/price-bars/status')]).toEqual([2, 2]);
+      expect(container.querySelector('[data-testid="decision-not-seen-8"]')).toBeNull();
+      expect(container.querySelector('[data-testid="split-entry-8"]')?.textContent).toContain('Dismissed');
+    });
+  }
 
   it('"Start again" asks, posts the restart on confirm and reads both again', async () => {
     board.json = splitBoard({ decisions: [pricesChanged()] });
@@ -151,7 +150,7 @@ describe('SettingsPage: decisions and the split calendar', () => {
     expect(container.querySelector('[data-testid="decision-not-seen-8"]')).toBeNull();
   });
 
-  it('a 409 from the calendar table shows the one line, too', async () => {
+  it('a 409 from the calendar table shows the one line, too, and the next decision that succeeds takes it away', async () => {
     decide.status = 409;
     decide.json = { error: 'not-open' };
     await render();
@@ -159,14 +158,6 @@ describe('SettingsPage: decisions and the split calendar', () => {
     expect(container.querySelectorAll('[data-decisions-note]')).toHaveLength(1);
     expect(container.querySelector('[data-decisions-note]')?.textContent).toBe('This was decided already.');
     expect([count('/api/split-calendar'), count('/api/price-bars/status')]).toEqual([2, 2]);
-  });
-
-  it('the 409 line is taken away by the next decision that succeeds', async () => {
-    decide.status = 409;
-    decide.json = { error: 'not-open' };
-    await render();
-    await press('[data-testid="decision-not-seen-8"]', 'Dismiss');
-    expect(container.querySelector('[data-decisions-note]')?.textContent).toBe('This was decided already.');
     decide.status = 200;
     decide.json = { ok: true };
     await press('[data-testid="decision-not-seen-8"]', 'Keep watching');
@@ -175,20 +166,12 @@ describe('SettingsPage: decisions and the split calendar', () => {
     expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('any other failure shows one error and reads nothing again', async () => {
+  it('any other failure shows one error and reads nothing again, and the buttons are back on to send it again', async () => {
     decide.status = 500;
     decide.json = { error: 'boom' };
     await render();
     await press('[data-testid="decision-not-seen-8"]', 'Dismiss');
     expect([count('/api/split-calendar'), count('/api/price-bars/status')]).toEqual([1, 1]);
-    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
-  });
-
-  it('the buttons are back on after a failure, so that the decision can be sent again', async () => {
-    decide.status = 500;
-    decide.json = { error: 'boom' };
-    await render();
-    await press('[data-testid="decision-not-seen-8"]', 'Dismiss');
     expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
     expect(([...container.querySelectorAll('[data-testid="split-decisions"] button, [data-testid="split-calendar"] button')] as HTMLButtonElement[]).map((b) => b.disabled)).toEqual([false, false, false]);
     decide.status = 200;
@@ -226,17 +209,6 @@ describe('SettingsPage: decisions and the split calendar', () => {
     await act(async () => gate.release());
     await flush();
     expect(buttonsDisabled('[data-testid="split-decisions"]')).toEqual([false, false, false]);
-  });
-
-  it('saving the settings reads the decisions again too', async () => {
-    await render();
-    await act(async () => setInputValue(textareaByTestId('barTickers'), 'TQQQ, SOXL'));
-    const form = container.querySelector('form')!;
-    await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    });
-    await flush();
-    expect([count('/api/split-calendar'), count('/api/price-bars/status')]).toEqual([2, 2]);
   });
 
   it('a board that cannot be read shows an error note and leaves the rest of the page as it is', async () => {

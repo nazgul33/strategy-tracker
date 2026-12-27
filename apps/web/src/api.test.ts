@@ -88,15 +88,16 @@ describe('createRun broker', () => {
 describe('runSim gaps', () => {
   const base = { ticker: 'abc', from: '2026-01-02', to: '2026-06-30', poolCents: 1000, costPpm: 200 };
 
-  test('includes gaps when provided, omits when not', async () => {
+  test('includes the gaps and the cut-loss when provided, omits the gaps when not', async () => {
     const bodies: unknown[] = [];
     const http: Http = async (_url, init) => {
       bodies.push(JSON.parse(String(init?.body)));
       return Response.json({ id: 1, dayCount: 0 });
     };
     const api = createApi(http, { getToken: () => null });
-    await api.runSim({ ...base, buyGapPpm: 300, sellGapPpm: 400 });
-    expect(bodies[0]).toMatchObject({ buyGapPpm: 300, sellGapPpm: 400 });
+    await api.runSim({ ...base, buyGapPpm: 300, sellGapPpm: 400, cutLossPpm: 35_000 });
+    expect(bodies[0]).toMatchObject({ ticker: 'ABC', buyGapPpm: 300, sellGapPpm: 400, cutLossPpm: 35_000 });
+    expect('name' in (bodies[0] as object)).toBe(false);
     await api.runSim(base);
     expect('buyGapPpm' in (bodies[1] as object)).toBe(false);
     expect('sellGapPpm' in (bodies[1] as object)).toBe(false);
@@ -124,14 +125,6 @@ describe('sim draft endpoints', () => {
     const body = JSON.parse(String(calls[0]!.init?.body));
     expect(body).toMatchObject({ ...config, params: { bucketCount: 6 } });
     expect('ticker' in body).toBe(false);
-    expect('name' in body).toBe(false);
-  });
-
-  test('runSim carries cutLossPpm when set', async () => {
-    const { calls, api } = recorder();
-    await api.runSim({ ...config, ticker: 'qqq' });
-    const body = JSON.parse(String(calls[0]!.init?.body));
-    expect(body).toMatchObject({ ticker: 'QQQ', cutLossPpm: 35_000 });
     expect('name' in body).toBe(false);
   });
 
@@ -248,19 +241,12 @@ describe('saveSettings', () => {
     return { call: calls[0]!, body: JSON.parse(String(calls[0]!.init?.body)) as Record<string, unknown> };
   };
 
-  test('sends visionTimeoutSec as a number when given', async () => {
-    const { call, body } = await run({ visionModel: 'm', visionTimeoutSec: 90 });
-    expect([call.url, call.init?.method]).toEqual(['/api/settings', 'PUT']);
-    expect(body).toEqual({ visionModel: 'm', visionTimeoutSec: 90 });
-  });
-
-  test('omits visionTimeoutSec when not given', async () => {
-    const { body } = await run({ digestLang: 'ko' });
-    expect(body).toEqual({ digestLang: 'ko' });
-  });
-
-  test('sends a null key and an empty text as they are', async () => {
-    const { body } = await run({ visionApiKey: null, visionModel: '' });
-    expect(body).toEqual({ visionApiKey: null, visionModel: '' });
+  test('sends what it is given as it is: the time limit as a number only when given, a null key and an empty text', async () => {
+    const given = [{ visionModel: 'm', visionTimeoutSec: 90 }, { digestLang: 'ko' }, { visionApiKey: null, visionModel: '' }] as const;
+    for (const values of given) {
+      const { call, body } = await run(values);
+      expect([call.url, call.init?.method]).toEqual(['/api/settings', 'PUT']);
+      expect(body).toEqual(values);
+    }
   });
 });

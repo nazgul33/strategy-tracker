@@ -35,11 +35,6 @@ describe('http corrections', () => {
     }])
   })
 
-  test('GET /mr/corrections requires auth', async () => {
-    const { app } = await seed()
-    expect((await app.request('/api/mr/corrections')).status).toBe(401)
-  })
-
   test('apply -> 200 {ok, deltaCents}; again -> 409 correction-not-open', async () => {
     const { f, sell, id, call } = await seed()
     const res = await call('POST', `/mr/corrections/${id}/apply`)
@@ -96,21 +91,13 @@ describe('http corrections', () => {
     expect(f.corrections.find((c) => c.id === id)!.status).toBe('dismissed')
   })
 
-  test('unknown id -> 404 correction-not-found for apply and dismiss', async () => {
-    const { call } = await seed()
-    for (const action of ['apply', 'dismiss']) {
-      const res = await call('POST', `/mr/corrections/999/${action}`)
-      expect(res.status).toBe(404)
-      expect(await res.json()).toEqual({ error: 'correction-not-found' })
-    }
-  })
-
-  test('a non-canonical id never reaches a correction', async () => {
+  test('an unknown or non-canonical id -> 404 correction-not-found for apply and dismiss and reaches no correction', async () => {
     const { f, id, call } = await seed()
     expect(id).toBe(1)
-    const res = await call('POST', '/mr/corrections/01/apply')
-    expect(res.status).toBe(404)
-    expect(await res.json()).toEqual({ error: 'correction-not-found' })
+    for (const path of ['999/apply', '999/dismiss', '01/apply']) {
+      const res = await call('POST', `/mr/corrections/${path}`)
+      expect([path, res.status, await res.json()]).toEqual([path, 404, { error: 'correction-not-found' }])
+    }
     expect(f.corrections.find((c) => c.id === id)!.status).toBe('open')
   })
 

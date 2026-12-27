@@ -5,7 +5,7 @@ import { afterEach, beforeEach } from 'bun:test';
 import { installFetchStub, restoreFetch } from './fetchStub';
 import { flush } from './flush';
 
-export const PAGE1 = {
+const PAGE1 = {
   nextBefore: 9,
   entries: [
     { id: 12, runId: 3, ticker: 'NVDA', text: 'Growth  NVDA\nTrade date: 2026-11-20\nBuy 2 @ $170.00', sentAt: '2026-11-20T12:30:00.000Z', chatIds: ['42', '43'] },

@@ -97,21 +97,6 @@ describe('capture dedup against booked fills and pending rows', () => {
     expect(f._stores.pending.length).toBe(1)
   })
 
-  test('conflict: price-only diff vs a booked fill books nothing and cites the booked fill', async () => {
-    const { f, deps, runId } = await setup('cap-c1')
-    await seedFill(f, runId, 'sell', 44, '66.03', '2026-11-11')
-    const out = await ingestMrCapture(runId, img('CONF-1'),
-      ext({ side: 'sell', ticker: 'SOXL', shares: 44, price: '64.07', date: '2026-11-11' }), deps)
-    const conflicts = (out as { conflicts: CaptureConflict[] }).conflicts
-    expect(conflicts.length).toBe(1)
-    expect(conflicts[0]).toEqual({
-      side: 'sell', ticker: 'SOXL', shares: 44, extractedPrice: '64.07', filledOn: '2026-11-11',
-      matchedKind: 'booked', bookedId: f._stores.fills[0]!.id, bookedPrice: '66.03',
-      extractedFee: null, correction: { id: f._stores.corrections[0]!.id, status: 'open' },
-    })
-    expect(f._stores.pending.length).toBe(0)
-  })
-
   test('conflict: price-only diff vs a pending row cites the pending row', async () => {
     const { f, deps, runId } = await setup('cap-c2')
     await seedPending(f, runId, 'buy', 78, '58.32', '2026-11-13')
@@ -153,20 +138,6 @@ describe('capture dedup against booked fills and pending rows', () => {
     expect(f._stores.pending.length).toBe(2) // original + the fresh row only
   })
 
-  test('two loose twins of ONE booked fill: the first conflicts, the second is fresh (one loose entry, consumed once)', async () => {
-    const { f, deps, runId } = await setup('cap-c7')
-    await seedFill(f, runId, 'sell', 44, '66.03', '2026-11-11')
-    const out = await ingestMrCapture(runId, img('CONF-7'), ext(
-      { side: 'sell', ticker: 'SOXL', shares: 44, price: '64.07', date: '2026-11-11' },
-      { side: 'sell', ticker: 'SOXL', shares: 44, price: '63.00', date: '2026-11-11' },
-    ), deps) as { pending: { shares: number; price: string }[]; conflicts: CaptureConflict[] }
-    expect(out.conflicts.length).toBe(1)
-    expect(out.conflicts[0]).toMatchObject({ matchedKind: 'booked', extractedPrice: '64.07', bookedPrice: '66.03' })
-    expect(out.pending.length).toBe(1)
-    expect(out.pending[0]).toMatchObject({ shares: 44, price: '63.00' })
-    expect(f._stores.pending.length).toBe(1)
-  })
-
   test('two loose entries under one key are consumed in order, each by one extracted fill; the surplus is fresh', async () => {
     const { f, deps, runId } = await setup('cap-c8')
     await seedFill(f, runId, 'sell', 44, '66.03', '2026-11-11')
@@ -181,6 +152,9 @@ describe('capture dedup against booked fills and pending rows', () => {
       [f._stores.fills[1]!.id, '65.00', '63.00'],
     ])
     expect(out.pending.map((p) => p.price)).toEqual(['62.00'])
+    const [first, second] = f._stores.fills
+    expect(f._stores.corrections.map((c) => [c.fillId, c.status])).toEqual([[first!.id, 'open'], [second!.id, 'open']])
+    expect(out.conflicts.map((c) => c.correction!.status)).toEqual(['open', 'open'])
   })
 
   test('booked and pending loose twins under one key: booked is cited first, pending second', async () => {

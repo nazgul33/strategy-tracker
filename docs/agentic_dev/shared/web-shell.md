@@ -22,7 +22,7 @@ The first row is Dashboard, MR, VR, IB, Settings, with the app name (a link to `
 ## "Not available yet" pages
 A screen a strategy does not have shows a page saying so ("{screen} is not available for {strategy} yet.", `unavailable.body`), under that strategy's menu: `#/vr/sim` (the only one left: `#/vr/vision-review` is [the shared Vision review page](vision-review.md#one-page-given-a-strategys-source), like MR's and IB's). It is a page, not an address that is no page. Mean reversion and Infinite Buying have every screen.
 - Code: `apps/web/src/routes.ts` (`sectionRoute`), `apps/web/src/pages/NotAvailable.tsx` (`NotAvailablePage`)
-- Tests: `apps/web/src/AppMenu.test.tsx`, `apps/web/src/AppVisionReview.test.tsx`
+- Tests: `apps/web/src/AppMenu.test.tsx`, `apps/web/src/AppVr.test.tsx`
 
 ## Sign-in and the session
 The only sign-in is the owner's password: `POST /api/login` with `{ password }` answers `{ token }` (an HMAC-signed expiry 30 days ahead, also set as the `st_session` cookie) or 401 `invalid password`. Every other `/api` address but `/api/health` needs the token (an `Authorization: Bearer` header or the cookie) and answers 401 `unauthorized` without a valid one. The web keeps the token in `sessionStorage` (`st_token`); without one every page but `#/login` sends the browser to `#/login`, and a 401 answer to any API request (a read, a mutation, the screenshot upload; not a stored screenshot's `<img>` load) drops the token and does the same, once: `call` does it for every answer but the sign-in request's own 401 (a wrong password) and a 401 for a request that carried a token other than the current one (the operator signed in again meanwhile, so the new session is left alone), and the request still rejects with its `ApiError`. `handleUnauthorized(err)` does the same for an error that did not come through `call`; repeating it changes nothing.
@@ -52,7 +52,7 @@ The web shows a record's stored timestamp (a notice's sent time, a run's or sim'
 ## Event times carry ET
 `nyDateTime` answers `YYYY-MM-DD HH:MM ET` and `nyClock` `HH:MM ET` (`ET`, not translated: en and ko both read "ET"), so every text that embeds an event time of the New York clock (a candle's half hour, a sent time, the split calendar's last read, the last settle) names its zone without a word of its own in the catalogs. `nyDate` is a New York calendar day, `YYYY-MM-DD` with no code, and `—` stays `—`. A stored timestamp shown by `useStamp` follows [the display zone](#the-display-time-zone) and has no code. Column heads and prose that name New York ("Newest (New York)", "17:00 New York time") stay as they are.
 - Code: `apps/web/src/format.ts` (`ET`, `nyDateTime`, `nyClock`, `nyDate`)
-- Tests: `apps/web/src/nyClock.test.ts`, `apps/web/src/format.test.ts`, `apps/web/src/catalog.test.ts`
+- Tests: `apps/web/src/format.test.ts`, `apps/web/src/catalog.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-12-display-timezone-design.md`
 
 ## The time zone selector
@@ -82,7 +82,7 @@ The page under the menu is wrapped in `PageErrorBoundary` (in `App`, inside `Lay
 ## Dollar input boxes take two decimals
 Every box whose text is sent as dollars (the price, order price, fee, cash, pool, deposit and cash-in-lieu boxes of the fill, edit, pending, cash, settings and create dialogs of all three strategies, the IB "Edit and book" lines, the simulator's pool) passes its `onChange` text through `limitDecimals(next, prev)`: text with at most two decimals, or no more than the box showed before, is kept; a keystroke that adds a third decimal is silently dropped; any other change (a paste) is cut after its first two decimals. A figure read from a screenshot (four decimals in storage) is shown as it is, may be shortened and is never lengthened. Share counts, percents and ppm boxes are not limited. A fee box whose change was dropped does not mark the automatic fee as typed.
 - Code: `apps/web/src/usd.ts` (`limitDecimals`), `apps/web/src/components/pending/PendingRowDialog.tsx` (`PendingRowDialog`), `apps/web/src/components/mr/FillDialogFields.tsx` (`MrFillDialogFields`), `apps/web/src/components/vr/VrFillDialog.tsx` (`VrFillDialog`), `apps/web/src/components/ib/IbAssumedLine.tsx` (`IbAssumedLine`)
-- Tests: `apps/web/src/usd.test.ts`, `apps/web/src/components/mr/PendingReviewDialogDecimals.test.tsx`, `apps/web/src/components/vr/VrFillDialogDecimals.test.tsx`, `apps/web/src/components/ib/IbPendingRowDialogDecimals.test.tsx`, `apps/web/src/components/ib/IbAssumedDialogDecimals.test.tsx`
+- Tests: `apps/web/src/usd.test.ts`, `apps/web/src/components/mr/PendingReviewDialog.test.tsx`, `apps/web/src/components/vr/VrFillDialogAmounts.test.tsx`, `apps/web/src/components/ib/IbPendingRowDialogDecimals.test.tsx`, `apps/web/src/components/ib/IbAssumedDialogDecimals.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`
 
 ## Known limits

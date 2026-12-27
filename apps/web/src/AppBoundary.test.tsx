@@ -68,7 +68,7 @@ describe('App error boundary', () => {
     expect(container.querySelector('[data-testid="dashboard-page"]')).toBeNull();
   });
 
-  it('going to another address clears the card and shows that page', async () => {
+  it('going to another address clears the card and shows that page; a page that throws again shows the card again', async () => {
     await act(async () => {
       window.location.hash = '#/settings';
       window.dispatchEvent(new window.Event('hashchange'));
@@ -76,14 +76,6 @@ describe('App error boundary', () => {
     await flush();
     expect(container.querySelector('[data-testid="pageError"]')).toBeNull();
     expect(container.querySelector('[data-testid="visionBaseUrl"]')).not.toBeNull();
-  });
-
-  it('a page that throws again after the address changes shows the card again', async () => {
-    await act(async () => {
-      window.location.hash = '#/settings';
-      window.dispatchEvent(new window.Event('hashchange'));
-    });
-    await flush();
     await act(async () => {
       window.location.hash = '#/dashboard';
       window.dispatchEvent(new window.Event('hashchange'));

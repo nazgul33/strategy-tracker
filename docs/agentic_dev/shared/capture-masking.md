@@ -32,7 +32,7 @@ Every record of the screenshot carries the hash of what arrived, not of the mask
 ## A screenshot that could not be checked is refused and the owner is told
 On Telegram the owner gets `capture-not-checked`: "The screenshot could not be checked for personal data, so it was not kept. Send it again.", for a failed mask call (before anything is parked: no row, nothing held) and for the `not-checked` event of a read (`reply`). On the web the upload answers 200 with the `not-checked` event and the popup shows one error line, `upload.notChecked` ("The screenshot could not be checked for personal data, so it was not kept and nothing was added. Upload it again."), with Retry, since a second read can answer (`uploadRetryable`). A failed mask call never stops the photo behind it in the lane.
 - Code: `packages/telegram/src/i18n-capture.ts` (`capture-not-checked`), `apps/server/src/wire/capture.ts` (`reply`), `apps/web/src/uploadlines.ts` (`captureEventLines`, `uploadRetryable`), `apps/web/src/api.captures.types.ts` (`CaptureEventDto`)
-- Tests: `apps/server/test/wire-capture-queue-mask.test.ts`, `apps/server/test/http-captures-mask.test.ts`, `apps/web/src/uploadlinesNotChecked.test.ts`
+- Tests: `apps/server/test/wire-capture-queue-mask.test.ts`, `apps/server/test/http-captures-mask.test.ts`, `apps/web/src/uploadlines.events.test.ts`
 
 ## Known limits
 - A model false "yes" on a cropped table screenshot blacks out its top 18%; on Telegram the read happens after masking, so the fill rows in that band would be lost. The live sample check (`scripts/check-vision-samples.ts`, its cropped samples) guards it.

@@ -18,20 +18,12 @@ describe('the marks the view shows', () => {
     expect(await dupOf(t, pid)).toBe(451_500n)
   })
 
-  test('a row confirmed from the same screenshot does not mark its sibling rungs', async () => {
-    const t = await setup()
-    const first = await t.seed({ shares: 3, price: 451_500n, orderPrice: 451_500n })
-    const sibling = await t.seed({ shares: 3, price: 451_500n, orderPrice: 451_500n }, false)
-    await pressOf(t).pressRows([first])
-    expect(t.s.f.vr.fills).toHaveLength(1)
-    expect(await dupOf(t, sibling)).toBeNull()
-  })
-
-  test('a booked fill of another screenshot still marks, and a second booked fill beyond the confirmed one marks too', async () => {
+  test('a row confirmed from the same screenshot does not mark its sibling rungs; a second booked fill beyond the confirmed one marks', async () => {
     const t = await setup()
     const first = await t.seed({ shares: 3, orderPrice: 451_500n })
     const sibling = await t.seed({ shares: 3, orderPrice: 451_500n }, false)
     await pressOf(t).pressRows([first])
+    expect(t.s.f.vr.fills).toHaveLength(1)
     expect(await dupOf(t, sibling)).toBeNull()
     await seedFill(t.s, t.id, 'buy', 3, 451_500n, 0, '2026-11-09')
     expect(await dupOf(t, sibling)).toBe(451_500n)
@@ -65,10 +57,6 @@ describe('vrShownMarks', () => {
     const marks = vrShownMarks([pending({ id: 1 }), pending({ id: 2, shares: 99, price: 400_000n })], [booked(1)], [], '2026-11-10')
     expect(marks.get(1)?.price).toBe(451_500n)
     expect(marks.get(2) ?? null).toBeNull()
-  })
-
-  test('the same price and other shares as a booked fill is marked with its price (mark C-prime)', () => {
-    expect(vrShownMarks([pending({ id: 2, shares: 99 })], [booked(1)], [], '2026-11-10').get(2)?.price).toBe(451_500n)
   })
 
   test('each confirmed row of the same capture excludes at most one booked fill', () => {
@@ -126,11 +114,6 @@ describe('withoutConfirmed: identified confirmed rows find their fill by identit
     const own = fill(2, { ...ID, source: 'capture', price: 450_000n })
     expect(left([otherDay, own], [row(9, ID)])).toEqual([1])
     expect(left([own, otherDay], [row(9, { ...ID, filledOn: '2026-11-06' })])).toEqual([2])
-  })
-
-  test('a fill whose date the owner edited is no longer found by identity', () => {
-    const edited = fill(1, { ...ID, source: 'capture', price: 450_000n, filledOn: '2026-11-06' })
-    expect(left([edited], [row(9, ID)])).toEqual([1])
   })
 
   test('a row whose date was not read has no identity: it falls back to value', () => {

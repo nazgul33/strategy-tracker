@@ -76,6 +76,8 @@ describe('VrCyclesPanel', () => {
     ]);
     expect(cells(bodyRows()[1]!)[0]).toBe('2');
     expect(cells(bodyRows()[2]!)[0]).toBe('1');
+    // The first cycle has no close and no E.
+    expect(cells(bodyRows()[2]!).slice(7, 9)).toEqual(['—', '—']);
   });
 
   it('marks a cycle that kept its previous V, with the reason as a hint', async () => {
@@ -101,13 +103,6 @@ describe('VrCyclesPanel', () => {
     route.json = [{ ...VR_CYCLE, depositCents: 25_000 }, C2, C1];
     await render();
     expect(bodyRows().map((r) => cells(r)[9])).toEqual(['+$250.00', '-$250.00', '$0.00']);
-  });
-
-  it('shows a dash for the close and E of the first cycle', async () => {
-    await render();
-    const first = cells(bodyRows()[2]!);
-    expect(first[7]).toBe('—');
-    expect(first[8]).toBe('—');
   });
 
   it('shows the empty note', async () => {

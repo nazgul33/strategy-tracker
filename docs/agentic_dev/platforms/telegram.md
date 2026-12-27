@@ -6,7 +6,7 @@ Main code: `packages/telegram/src/broker.ts`, `packages/telegram/src/i18n-broker
 ## The bk: branch
 Every callback whose data starts with `bk:` is handled in `createBot` after `sc:` and before the `blocked` check, so a parked screenshot does not swallow it. The keyboard comes off first (a failed removal is logged); then `BotDeps.onBrokerAction(chatId, data)` runs when set, and the handler replies with a new message. Without a handler the press does nothing else; `onConfirm` is never called for it.
 - Code: `packages/telegram/src/bot.ts` (`createBot`, `BotDeps`)
-- Tests: `packages/telegram/test/bot-broker.test.ts`
+- Tests: `packages/telegram/test/bot.test.ts`
 
 ## The routing ask
 An owner order that several runs could own is asked as: `Main US · Meritz · ****7801: sold 10 sh TQQQ @ $60.00, order 1741400. Several runs trade TQQQ: which run are these fills for? Personal books them to no run.` The keyboard has one row per run (`Run #7 TQQQ A`, data `bk:f:<orderId>:<runId>`), then `Personal` (`bk:f:<orderId>:0`); every data string is at most 64 bytes. The answer reads: `Order 1741400 goes to Run #7 TQQQ A. Fills waiting in Pending: 2.`, `Order 1741400 is Personal: it is booked to no run.`, `Order 1741400 was already given to Run #7 TQQQ A.`, `Order 1741400 was already kept as Personal.`, `That answer no longer fits order 1741400: the run is closed or no longer trades TQQQ. Answer on a run's Broker panel.` or `Order 1741400 could not be routed. Try again from a run's Broker panel.`

@@ -119,19 +119,7 @@ describe('IbExpectedSplitBanner', () => {
     expect(dialog()).toBeNull();
   });
 
-  it('the filled-in day and ratio can be changed', async () => {
-    await mount({ ...EXPECTED, numerator: 3, denominator: 2 });
-    await click('Enter the split');
-    expect(inputByTestId('ibSplitNum').value).toBe('3');
-    expect(inputByTestId('ibSplitDen').value).toBe('2');
-    await type('ibSplitDate', '2026-12-08');
-    await type('ibSplitNum', '5');
-    await type('ibSplitDen', '4');
-    await click('Save');
-    expect(calls[0]!.body).toEqual({ effectiveOn: '2026-12-08', ratioNum: 5, ratioDen: 4 });
-  });
-
-  it('a ratio that could not be read fills the day only', async () => {
+  it('a ratio that could not be read fills the day only; Save is refused, and Cancel sends nothing', async () => {
     await mount({ ...EXPECTED, numerator: null, denominator: null, ratioText: 'Special' });
     await click('Enter the split');
     expect(inputByTestId('ibSplitDate').value).toBe('2026-12-07');
@@ -140,11 +128,6 @@ describe('IbExpectedSplitBanner', () => {
     await click('Save');
     expect(calls).toHaveLength(0);
     expect(document.querySelector('[role="alert"]')?.textContent).toBe('Give two different whole numbers from 1 to 1,000,000.');
-  });
-
-  it('Cancel in the split dialog sends nothing', async () => {
-    await mount(EXPECTED);
-    await click('Enter the split');
     await click('Cancel');
     expect(dialog()).toBeNull();
     expect(calls).toHaveLength(0);

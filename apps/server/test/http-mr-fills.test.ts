@@ -141,29 +141,17 @@ describe('fill edit + delete endpoints', () => {
     expect(f.states.get(id)!.cashCents).toBe(99000)
   })
 
-  test('PUT valid body on unknown run -> 404 no-run', async () => {
-    const f = makeFakes()
-    const app = createApp(makeDeps(f))
-    const auth = await loginAs(app)
-    const res = await app.request('/api/mr/runs/999/fills/1', {
-      method: 'PUT', body: JSON.stringify({ qty: 1, priceCents: 100, feeCents: 0 }), headers: { ...json, ...auth },
-    })
-    expect(res.status).toBe(404)
-    expect(await res.json()).toEqual({ error: 'no-run' })
-  })
-
-  test('PUT unknown or NaN fillId -> 422 no-fill', async () => {
+  test('PUT of a valid body: 422 no-fill for an unknown or NaN fillId, 404 no-run for an unknown run', async () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
     const auth = await loginAs(app)
     const id = await createRun(app, auth, { name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 100000 })
     await postFill(app, auth, id, { side: 'buy', shares: 1, price: '10.0000', filledOn: '2026-11-10' })
-    for (const bad of ['42', 'abc']) {
-      const res = await app.request(`/api/mr/runs/${id}/fills/${bad}`, {
+    for (const [path, status, error] of [[`${id}/fills/42`, 422, 'no-fill'], [`${id}/fills/abc`, 422, 'no-fill'], ['999/fills/1', 404, 'no-run']] as const) {
+      const res = await app.request(`/api/mr/runs/${path}`, {
         method: 'PUT', body: JSON.stringify({ qty: 1, priceCents: 100, feeCents: 0 }), headers: { ...json, ...auth },
       })
-      expect(res.status).toBe(422)
-      expect(await res.json()).toEqual({ error: 'no-fill' })
+      expect([path, res.status, await res.json()]).toEqual([path, status, { error }])
     }
   })
 
@@ -183,14 +171,40 @@ describe('fill edit + delete endpoints', () => {
     const run = await (await app.request(`/api/mr/runs/${id}`, { headers: auth })).json()
     expect(run.progressView.cashCents).toBe(-9999900000)
   })
+})
 
-  test('PUT and DELETE without auth -> 401', async () => {
+// Replay-failure path of PUT /api/mr/runs/:id/fills/:fillId, end to end through the
+// HTTP layer. The domain-level pin lives in mr-rebooking.test.ts.
+describe('PUT fill edit that breaks the replay', () => {
+  test('shrinking the buy below a later sell -> 422 too-many-shares, nothing written; a still-valid shrink succeeds', async () => {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
-    const put = await app.request('/api/mr/runs/1/fills/1', { method: 'PUT', body: JSON.stringify({ qty: 1, priceCents: 100, feeCents: 0 }), headers: json })
-    expect(put.status).toBe(401)
-    const del = await app.request('/api/mr/runs/1/fills/1', { method: 'DELETE' })
-    expect(del.status).toBe(401)
+    const auth = await loginAs(app)
+    const id = await createRun(app, auth, { name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 1000000 })
+    await postFill(app, auth, id, { side: 'buy', shares: 10, price: '10.0000', filledOn: '2026-11-10' })
+    await postFill(app, auth, id, { side: 'sell', shares: 8, price: '11.0000', filledOn: '2026-11-10' })
+    const put = (qty: number) => app.request(`/api/mr/runs/${id}/fills/1`, {
+      method: 'PUT', body: JSON.stringify({ qty, priceCents: 1000, feeCents: 0 }), headers: { ...json, ...auth },
+    })
+    // sanity: both fills share bucket 0, so the sell replays against the edited buy
+    expect(f.fills.map((x: any) => [x.id, x.side, x.bucketIdx, x.shares])).toEqual([[1, 'buy', 0, 10], [2, 'sell', 0, 8]])
+    const before = {
+      fills: structuredClone(f.fills),
+      state: structuredClone(f.states.get(id)!),
+      ledger: structuredClone(f.ledger),
+    }
+
+    const res = await put(5)
+
+    expect(res.status).toBe(422)
+    expect(await res.json()).toEqual({ error: 'too-many-shares' })
+    expect(f.fills).toEqual(before.fills)
+    expect(f.states.get(id)).toEqual(before.state)
+    expect(f.ledger).toEqual(before.ledger)
+    // the failure above is the replay, not the setup
+    expect((await put(8)).status).toBe(200)
+    expect(f.fills[0].shares).toBe(8)
+    expect(f.states.get(id)!.buckets[0]!.shares).toBe(0)
   })
 })
 

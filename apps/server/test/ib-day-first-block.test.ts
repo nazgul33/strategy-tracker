@@ -13,7 +13,6 @@ import { nyNow } from './ny-now-fixture'
 type Setup = Awaited<ReturnType<typeof ibDaySetup>>
 
 const FRI = '2026-12-04'
-const OWNER_ON = '2026-12-03'
 const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const RETRY = t('ib-skipped-retry', 'en', { until: '15:00' })
 const HELD = t('ib-skipped-held', 'en')
@@ -22,19 +21,7 @@ const holdOf = (s: Setup) => [{ id: expect.any(Number), runId: s.runId, fromDate
 const kinds = (s: Setup) => s.f.ib.logs.map((l) => [l.kind, l.tradeDate])
 const stateOf = (s: Setup, n = 0) => JSON.parse(s.f.ib.logs[n]!.stateJson)
 
-/** A run since 12-01 holding 10 shares bought on 12-02, the closes of Friday and Monday at 100.0000 and a pre-market price of 101.0000. */
-async function holding(o: Parameters<typeof ibDaySetup>[1] = { premarket: 1_010_000n }): Promise<Setup> {
-  const s = await ibDaySetup({}, o)
-  s.f.ib.cycles[0]!.startDate = '2026-12-01'
-  await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, '2026-12-02')
-  await seedCloses(s.f, 'TQQQ', [[FRI, 1_000_000n], [IB_PREV, 1_000_000n]])
-  return s
-}
-
-const provider = (s: Setup, effectiveOn: string, numerator: number, denominator: number) =>
-  s.f.repos.priceSplitRepo.record({ ticker: 'TQQQ', effectiveOn, numerator, denominator }, [])
-
-/** Each skip reason: its setup and the `blocked` the plan is logged with (the plan reads `no-close` for `no-data` and `split-pending`). */
+/** The two skip reasons logged as `no-close`; `split-expected`, `split-merge` and `split-books` are in their own files. */
 const BLOCKS: [string, () => Promise<Setup>, string][] = [
   ['no-data', async () => {
     const s = await ibDaySetup({}, { close: 'throw' })
@@ -51,19 +38,6 @@ const BLOCKS: [string, () => Promise<Setup>, string][] = [
     s.deps.recordSplits = makeSplitRecorder({ cycleStarts: async () => [], fetchBars: async () => { throw new Error('bars down') }, repos: s.f.repos, today: s.deps.today })
     return s
   }, 'no-close'],
-  ['split-expected', () => waiting(), 'split-expected'],
-  ['split-merge', async () => {
-    const s = await holding()
-    await s.f.repos.priceSplitRepo.recordOwner({ ticker: 'TQQQ', effectiveOn: OWNER_ON, numerator: 2, denominator: 1 })
-    await provider(s, FRI, 2, 1)
-    return s
-  }, 'split-merge'],
-  ['split-books', async () => {
-    const s = await holding()
-    await provider(s, OWNER_ON, 1, 10)
-    await ibFill(s.f, s.runId, 'sell', 8, 1_000_000n, FRI)
-    return s
-  }, 'split-books'],
 ]
 
 /** Cycle 1 holds 10 shares and the orders sent on 12-07 sell them at that day's close: the run waits to be settled. */
@@ -95,7 +69,7 @@ describe('the first pass that finds a run blocked', () => {
     }
   })
 
-  test('unsettled and no-funds get the skip and one message, no hold', async () => {
+  test('unsettled and no-funds get the skip and one message, no hold; a no-funds run is served, later passes adding nothing', async () => {
     const restore = silence()
     try {
       const unsettled = await assumedSoldOut()
@@ -111,8 +85,13 @@ describe('the first pass that finds a run blocked', () => {
       await ibFill(funds.f, funds.runId, 'buy', 1, 19_999_900n, '2026-12-03')
       await ibFill(funds.f, funds.runId, 'sell', 1, 1n, '2026-12-03')
       expect(await runIbMorning(funds.deps, { kind: 'early' })).toEqual({ ...none, skipped: 1 })
-      expect(stateOf(funds)).toMatchObject({ blocked: 'no-funds' })
+      expect(stateOf(funds)).toMatchObject({ blocked: 'no-funds', kind: 'cycle-ended', cycleSeq: 1 })
       expect(funds.f.ib.holds).toEqual([])
+      expect(await runIbMorning(funds.deps, { kind: 'early' })).toEqual(none)
+      funds.fetched.length = 0
+      expect(await runIbMorning(funds.deps, { kind: 'retry' })).toBe('idle') // a run skipped no-funds is served: its ticker is not asked for
+      expect(funds.fetched).toEqual([])
+      expect(kinds(funds)).toEqual([['skipped', IB_TODAY]])
       expect(funds.sent).toEqual([t('ib-skipped-no-funds', 'en', { name: 'Tq', ticker: 'TQQQ', date: IB_TODAY })])
     } finally {
       restore()

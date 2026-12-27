@@ -3,19 +3,17 @@ import { t } from '@st/telegram/i18n'
 import { count, ibRun, morning, mrRun, PREV, stored, vrRun, type S } from './day-close-catchup-fixture'
 
 describe('the morning close catch-up', () => {
-  test('a paused MR run and a paused VR run get their last close stored', async () => {
-    const { s } = await morning({ extra: async (s) => { await mrRun(s, 'SOXL', 'P1', 'paused'); await vrRun(s, 'NVDA', 'P2', 'paused') } })
-    expect(count(s, 'SOXL')).toBe(1)
-    expect(s.persisted).toContainEqual(['SOXL', PREV, 520_000n])
-    expect(count(s, 'NVDA')).toBe(1)
-    expect(s.persisted).toContainEqual(['NVDA', PREV, 520_000n])
-  })
-
-  test('a ticker held only by a paused IB run gets its close stored; a closed IB run with no close date is never fetched', async () => {
-    const { s } = await morning({ extra: async (s) => { await ibRun(s, 'AMD', 'P4', 'paused'); await ibRun(s, 'CLSI', 'C3', 'closed') } })
-    expect(count(s, 'AMD')).toBe(1)
-    expect(s.persisted).toContainEqual(['AMD', PREV, 520_000n])
-    expect(count(s, 'CLSI')).toBe(0)
+  test('a paused run of every strategy gets its last close stored; a closed run with no close date is never fetched', async () => {
+    const { s } = await morning({
+      extra: async (s) => {
+        await mrRun(s, 'SOXL', 'P1', 'paused'); await vrRun(s, 'NVDA', 'P2', 'paused'); await ibRun(s, 'AMD', 'P4', 'paused')
+        await mrRun(s, 'CLSD', 'C1', 'closed'); await vrRun(s, 'CLSV', 'C2', 'closed'); await ibRun(s, 'CLSI', 'C3', 'closed')
+      },
+    })
+    for (const ticker of ['SOXL', 'NVDA', 'AMD']) {
+      expect([ticker, count(s, ticker), stored(s, ticker)]).toEqual([ticker, 1, [[ticker, PREV, 520_000n]]])
+    }
+    for (const ticker of ['CLSD', 'CLSV', 'CLSI']) expect([ticker, count(s, ticker)]).toEqual([ticker, 0])
   })
 
   test('a ticker the active runs just stored is not fetched a second time', async () => {
@@ -40,12 +38,6 @@ describe('the morning close catch-up', () => {
     expect(s.persisted).toContainEqual(['TSLA', PREV, 520_000n])
   })
 
-  test('a closed run is never fetched', async () => {
-    const { s } = await morning({ extra: async (s) => { await mrRun(s, 'CLSD', 'C1', 'closed'); await vrRun(s, 'CLSV', 'C2', 'closed') } })
-    expect(count(s, 'CLSD')).toBe(0)
-    expect(count(s, 'CLSV')).toBe(0)
-  })
-
   test('a failing fetch for a paused ticker changes neither the result nor the messages, and the other ticker is stored', async () => {
     const withPaused = async (s: S) => { await vrRun(s, 'NVDA', 'P2', 'paused') }
     const base = await morning({ extra: withPaused })
@@ -65,9 +57,11 @@ describe('the morning close catch-up', () => {
 
   test('a paused ticker whose fetched close is two trading days old stores nothing and is logged once, changing nothing else', async () => {
     const paused = async (s: S) => { await mrRun(s, 'SOXL', 'P1', 'paused') }
-    const base = await morning({ extra: paused })
     const err = spyOn(console, 'error').mockImplementation(() => {})
     try {
+      const base = await morning({ extra: paused })
+      // a ticker the catch-up does store is not logged as stored nothing
+      expect(err).not.toHaveBeenCalled()
       const stale = await morning({
         extra: async (s) => {
           await paused(s)
@@ -82,16 +76,6 @@ describe('the morning close catch-up', () => {
       expect(err).toHaveBeenCalledTimes(1)
       expect(stale.result).toBe(base.result)
       expect(stale.s.sent).toEqual([...base.s.sent, t('closes-gave-up-new', 'en', { ticker: 'SOXL', date: '2026-11-14' })])
-    } finally {
-      err.mockRestore()
-    }
-  })
-
-  test('a ticker the catch-up stores is not logged as stored nothing', async () => {
-    const err = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      await morning({ extra: async (s) => { await mrRun(s, 'SOXL', 'P1', 'paused') } })
-      expect(err).not.toHaveBeenCalled()
     } finally {
       err.mockRestore()
     }
@@ -131,37 +115,20 @@ describe('the morning close catch-up', () => {
     }
   })
 
-  test('nothing is fetched on a closed day', async () => {
-    const { s, result } = await morning({ today: '2026-11-26', extra: async (s) => { await mrRun(s, 'SOXL', 'P1', 'paused') } })
-    expect(result).toBe('closed')
-    expect(count(s, 'SOXL')).toBe(0)
-    expect(s.fetched).toEqual([])
+  test('nothing is fetched on a closed day, a weekend or a calendar conflict', async () => {
+    for (const [opts, expected] of [[{ today: '2026-11-26' }, 'closed'], [{ today: '2026-11-28' }, 'weekend'], [{ cc: false }, 'conflict']] as const) {
+      const { s, result } = await morning({ ...opts, extra: async (s) => { await mrRun(s, 'SOXL', 'P1', 'paused') } })
+      expect([result, s.fetched]).toEqual([expected, []])
+    }
   })
 
-  test('nothing is fetched on a weekend', async () => {
-    const { s, result } = await morning({ today: '2026-11-28', extra: async (s) => { await mrRun(s, 'SOXL', 'P1', 'paused') } })
-    expect(result).toBe('weekend')
-    expect(s.fetched).toEqual([])
-  })
-
-  test('nothing is fetched when the calendar cross-check conflicts', async () => {
-    const { s, result } = await morning({ cc: false, extra: async (s) => { await mrRun(s, 'SOXL', 'P1', 'paused') } })
-    expect(result).toBe('conflict')
-    expect(count(s, 'SOXL')).toBe(0)
-    expect(s.fetched).toEqual([])
-  })
-
-  test('without storedCloseDates nothing is fetched for a paused ticker', async () => {
-    const { s } = await morning({ latest: 'absent', extra: async (s) => { await mrRun(s, 'SOXL', 'P1', 'paused') } })
-    expect(count(s, 'SOXL')).toBe(0)
-    expect(stored(s, 'SOXL')).toEqual([])
-  })
-
-  test('with storedCloseDates but no persistClose nothing is fetched for a paused ticker', async () => {
-    const { s } = await morning({
-      extra: async (s) => { await mrRun(s, 'SOXL', 'P1', 'paused'); delete s.deps.persistClose },
-    })
-    expect(count(s, 'SOXL')).toBe(0)
+  test('without storedCloseDates or persistClose nothing is fetched for a paused ticker', async () => {
+    const paused = async (s: S) => { await mrRun(s, 'SOXL', 'P1', 'paused') }
+    const noRead = await morning({ latest: 'absent', extra: paused })
+    expect(count(noRead.s, 'SOXL')).toBe(0)
+    expect(stored(noRead.s, 'SOXL')).toEqual([])
+    const noWrite = await morning({ extra: async (s) => { await paused(s); delete s.deps.persistClose } })
+    expect(count(noWrite.s, 'SOXL')).toBe(0)
   })
 
   test('a paused-only ticker already stored for the previous trading day is fetched again', async () => {

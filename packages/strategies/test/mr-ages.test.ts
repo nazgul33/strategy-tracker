@@ -25,22 +25,22 @@ const held = (filledOn: ISODate): RunState => {
 const BUY_DATES: ISODate[] = ['2026-11-02', '2026-11-25', '2026-12-23']
 
 describe('the morning age of a bucket on the happy path', () => {
-  for (const buyDate of BUY_DATES) {
-    test(`bought ${buyDate}: the age and the turn to force_sell match the advanceDay sequence over 30 trading days`, () => {
+  test('the age and the turn to force_sell match the advanceDay sequence over 30 trading days, from each buy date', () => {
+    for (const buyDate of BUY_DATES) {
       let old = held(buyDate)
       const bought = held(buyDate)
       for (const [i, day] of tradingDaysAfter(buyDate, 30).entries()) {
         old = advanceDay(old, 20)
         const derived = ageBuckets({}, day, { 3: buyDate })[3]!
-        expect(derived).toBe(i + 1)
+        expect([buyDate, derived]).toEqual([buyDate, i + 1])
         expect(old.ages[3]).toBe(derived)
         expect(old.buckets[3]!.state).toBe(derived > 20 ? 'force_sell' : 'held')
         // the derived state needs no history: it is the same from the bought state on any day, and from the stepped state
         expect(ageState(bought, day, 20)).toEqual(old)
         expect(ageState(old, day, 20)).toEqual(old)
       }
-    })
-  }
+    }
+  })
 
   test('a run left unplanned for days (a pause, a failed morning) reads the trading-day age on the next morning', () => {
     const buyDate: ISODate = '2026-11-02'
@@ -51,7 +51,7 @@ describe('the morning age of a bucket on the happy path', () => {
     expect(ageState(held(buyDate), days[29]!, 20).ages[3]).toBe(30)
   })
 
-  test('a booking before 07:30 on a trading day does not age the bucket one day early', () => {
+  test('a booking before 07:30 on a trading day does not age the bucket one day early, and a bucket with no buy date keeps its stored age', () => {
     const buyDate: ISODate = '2026-11-02'
     const day = tradingDaysAfter(buyDate, 1)[0]!
     // booked on `day` before the plan: the bucket is one day old; the 07:30 plan keeps it at one
@@ -59,11 +59,10 @@ describe('the morning age of a bucket on the happy path', () => {
     booked.ages[3] = ageBuckets(booked.ages, day, { 3: buyDate })[3]!
     expect(booked.ages[3]).toBe(1)
     expect(ageState(booked, day, 20).ages[3]).toBe(1)
-  })
 
-  test('a bucket with no buy date keeps its stored age', () => {
-    const s = held('')
-    s.ages[3] = 7
-    expect(ageState(s, '2026-11-09', 20).ages[3]).toBe(7)
+    // a bucket with no buy date keeps its stored age
+    const undated = held('')
+    undated.ages[3] = 7
+    expect(ageState(undated, '2026-11-09', 20).ages[3]).toBe(7)
   })
 })

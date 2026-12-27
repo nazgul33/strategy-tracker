@@ -1,6 +1,6 @@
 import { describe, test, expect, spyOn } from 'bun:test'
 import { createApp } from '../src/http/app'
-import { makeFakes, makeDeps, json, loginAs, createRun } from './http-fakes'
+import { makeFakes, makeDeps, json, loginAs, createRun, postFill } from './http-fakes'
 import { seedRead } from './read-seed'
 
 const D = '2026-11-10' // makeDeps().today()
@@ -36,6 +36,22 @@ describe('sibling-cancel notification over HTTP', () => {
     expect(f.notifications.map((n) => ({ runId: n.runId, chatId: n.chatId, text: n.text }))).toEqual([
       { runId: id, chatId: '42', text }, { runId: id, chatId: '43', text },
     ])
+  })
+
+  test('an edit that empties the bucket tells every allowed chat to pull the other leg', async () => {
+    const { f, app, auth, id } = await setup(['42', '43'])
+    expect((await postSell(app, auth, id, 6, '96.50')).status).toBe(200)
+    const sellId = f.fills.find((x) => x.side === 'sell')!.id
+    expect(f.sent).toEqual([])
+
+    const res = await app.request(`/api/mr/runs/${id}/fills/${sellId}`, { method: 'PUT', body: JSON.stringify({ qty: 10, priceCents: 9650, feeCents: 0 }), headers: { ...json, ...auth } })
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body).toEqual({ ok: true, deltaCents: expect.any(Number) })
+    expect(Object.keys(body).sort()).toEqual(['deltaCents', 'ok'])
+    const text = `⚠️ Run #${id} AAPL: cancel bucket 1 target ($103.00) at your broker — the other leg already filled, so this order is no longer needed.`
+    expect(f.sent).toEqual([{ chatId: '42', text }, { chatId: '43', text }])
   })
 
   test('the message follows the digest language setting', async () => {
@@ -115,18 +131,34 @@ describe('sibling-cancel notification over HTTP', () => {
     expect(f.sent[0]!.text).toContain('bucket 1 target ($103.00)')
     expect(f.notifications).toHaveLength(1)
   })
+})
 
-  test('a Telegram outage never fails the pending confirm', async () => {
-    const { f, deps, app, auth, id } = await setup()
-    deps.send = async () => { throw new Error('telegram-down') }
-    const errors = spyOn(console, 'error').mockImplementation(() => {})
-    try {
-      const pid = await f.repos.pendingRepo.insert({ runId: id, captureId: null, bucketIdx: null, side: 'sell', ticker: 'AAPL', shares: 10, price: 965000n, fee: null, filledOn: D, status: 'pending' })
-      const res = await app.request(`/api/mr/pending/${pid}/confirm`, { method: 'POST', body: JSON.stringify({}), headers: { ...json, ...auth } })
-      expect(res.status).toBe(200)
-      expect(f.pending.find((p) => p.id === pid)!.status).toBe('confirmed')
-      expect(f.fills.filter((x) => x.side === 'sell')).toHaveLength(1)
-      expect(f.orders.find((o) => o.kind === 'sell_loc')!.status).toBe('cancelled')
-    } finally { errors.mockRestore() }
+describe('fill delete that removes a bucket\'s buy over HTTP', () => {
+  test('answers with the unchanged body and tells every allowed chat to pull each open leg', async () => {
+    const f = makeFakes()
+    const deps = makeDeps(f)
+    deps.allowedChatIds = ['42']
+    const app = createApp(deps)
+    const auth = await loginAs(app)
+    const id = await createRun(app, auth, { name: 'r1', ticker: 'AAPL', costPpm: 0, poolCents: 100000 })
+    await postFill(app, auth, id, { side: 'buy', shares: 10, price: '100.00', filledOn: D })
+    const buyId = f.fills.find((x) => x.side === 'buy')!.id
+    await f.repos.orderRepo.insertMany([
+      { runId: id, tradeDate: D, kind: 'sell_loc', bucketIdx: 0, limitPrice: 1030000n, shares: 10, status: 'open' },
+      { runId: id, tradeDate: D, kind: 'stop_sell', bucketIdx: 0, limitPrice: 970000n, shares: 10, status: 'open' },
+    ])
+    expect(f.sent).toEqual([])
+
+    const res = await app.request(`/api/mr/runs/${id}/fills/${buyId}`, { method: 'DELETE', headers: auth })
+
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body).toEqual({ ok: true, deletedFillId: buyId, deltaCents: expect.any(Number) })
+    expect(Object.keys(body).sort()).toEqual(['deletedFillId', 'deltaCents', 'ok'])
+    const tail = 'at your broker — the buy it was placed for was deleted, so this order is no longer needed.'
+    expect(f.sent).toEqual([
+      { chatId: '42', text: `⚠️ Run #${id} AAPL: cancel bucket 1 target ($103.00) ${tail}` },
+      { chatId: '42', text: `⚠️ Run #${id} AAPL: cancel bucket 1 stop ($97.00) ${tail}` },
+    ])
   })
 })

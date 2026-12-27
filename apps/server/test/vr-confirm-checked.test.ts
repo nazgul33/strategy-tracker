@@ -345,28 +345,19 @@ describe('the VR press: stale, refused and later days', () => {
 })
 
 describe('the VR press: images and the run', () => {
-  test('a screenshot whose rows are all decided loses its image after the day', async () => {
+  test('a screenshot whose rows are all decided loses its image after the day, not while one of its rows waits', async () => {
     const s = await pressSetup()
     await s.take(img(1), [idf({ price: '44.39' }), idf({ price: '44.00', orderPrice: '44.00', orderTime: '09:32:00' })])
     await s.take(img(2), [idf({ price: '43.00', orderPrice: '43.00', orderTime: '09:33:00' })])
     const [a, b, c] = await s.waiting()
     expect(s.images).toHaveLength(2)
-    await s.press({ [G]: { take: [L(a!.id), L(b!.id)] } })
+    await s.press({ [G]: { take: [L(a!.id)] } })
+    expect(s.images).toHaveLength(2)
+    await s.press({ [G]: { take: [L(b!.id)] } })
     expect(s.images.map((i) => i.captureId)).toEqual([c!.captureId!])
   })
 
-  test('a failing image drop after the commit still reports the day done', async () => {
-    const s = await pressSetup()
-    await s.take(img(1), [idf({ price: '44.39' })])
-    const [row] = await s.waiting()
-    s.repos.captureImageRepo.deleteFor = async () => { throw new Error('disk gone') }
-    const { out: res, logged } = await quiet(() => s.press({ [G]: { take: [L(row!.id)] } }))
-    expect(day0(res)).toMatchObject({ status: 'done', booked: 1, refused: [] })
-    expect(await s.fills()).toHaveLength(1)
-    expect(logged.length).toBeGreaterThan(0)
-  })
-
-  test('one failing image drop does not skip the others', async () => {
+  test('a failing image drop after the commit still reports the day done, and does not skip the others', async () => {
     const s = await pressSetup()
     await s.take(img(1), [idf({ price: '44.39' })])
     await s.take(img(2), [idf({ price: '44.00', orderPrice: '44.00', orderTime: '09:32:00' })])
@@ -374,7 +365,8 @@ describe('the VR press: images and the run', () => {
     const real = s.repos.captureImageRepo.deleteFor
     s.repos.captureImageRepo.deleteFor = async (id) => { if (id === a!.captureId) throw new Error('disk gone'); return real(id) }
     const { out: res, logged } = await quiet(() => s.press({ [G]: { take: [L(a!.id), L(b!.id)] } }))
-    expect(day0(res)).toMatchObject({ status: 'done', booked: 2 })
+    expect(day0(res)).toMatchObject({ status: 'done', booked: 2, refused: [] })
+    expect(await s.fills()).toHaveLength(2)
     expect(s.images.map((i) => i.captureId)).toEqual([a!.captureId!])
     expect(logged.length).toBeGreaterThan(0)
   })

@@ -26,6 +26,7 @@ describe('capture re-upload', () => {
     await f.repos.pendingRepo.decide(first.pending[0].id, 'rejected')
     const again: any = await ingestMrCapture(runId, img('RE1'), ext(trade('buy', 78, '58.32', '2026-11-13')), deps)
     expect(again.pending.length).toBe(1)
+    expect('bookedEarlier' in again).toBe(false)
     expect(f._stores.captures.length).toBe(1)
     expect(f._stores.captures[0].status).toBe('parsed')
     expect(f._stores.pending.map((p: any) => [p.captureId, p.status]))
@@ -64,15 +65,6 @@ describe('capture re-upload', () => {
     const again: any = await ingestMrCapture(runId, img('RE3B'), ext(trade('buy', 78, '58.32')), deps)
     expect(again.pending.length).toBe(1)
     expect(again.bookedEarlier).toBe(true)
-  })
-
-  test('reupload after reject only: no bookedEarlier', async () => {
-    const { f, deps, runId } = await setup('re3c')
-    const first: any = await ingestMrCapture(runId, img('RE3C'), ext(trade('buy', 78, '58.32', '2026-11-13')), deps)
-    await f.repos.pendingRepo.decide(first.pending[0].id, 'rejected')
-    const again: any = await ingestMrCapture(runId, img('RE3C'), ext(trade('buy', 78, '58.32', '2026-11-13')), deps)
-    expect(again.pending.length).toBe(1)
-    expect('bookedEarlier' in again).toBe(false)
   })
 
   test('reupload: failed re-read', async () => {

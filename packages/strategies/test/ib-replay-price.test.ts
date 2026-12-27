@@ -18,38 +18,39 @@ const D = ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']
 const closes = (...prices: bigint[]) => prices.map((p, k) => close(D[k]!, p))
 
 describe('ib reverse mode by price', () => {
-  test('entry by price, only with the box on', () => {
+  test('entry by price: only with the box on, below the line and not on it; when T triggers too, the reason is t', () => {
     const cs = closes(84_000n)
     expect(run(h100(), '2026-12-08', cycle(onP), cs)).toMatchObject({
       kind: 'reverse', reverseDay: 1, reverseReason: 'price', reverseEnteredOn: '2026-12-08', reverseOnPrice: true,
     })
     expect(run(h100(), '2026-12-08', cycle(), cs)).toMatchObject({ kind: 'second-half', reverseOnPrice: false })
-  })
-  test('a close exactly on the line does not enter', () => {
+
     expect(run(h100(), '2026-12-08', cycle(onP), closes(85_000n)).kind).toBe('second-half')
-  })
-  test('both triggers on one morning: the reason is t', () => {
+
     expect(run([buy(191, 100_000n, '2026-12-07')], '2026-12-08', cycle(onP), closes(84_000n))).toMatchObject({ kind: 'reverse', reverseReason: 't' })
   })
-  test('stay-condition 1 alone keeps reverse mode', () => {
+  test('stay-condition 1 alone keeps reverse mode; a close exactly on the line is not below', () => {
     expect(run(h100(), '2026-12-09', cycle(onP), closes(84_000n, 84_000n))).toMatchObject({ kind: 'reverse', reverseDay: 2 })
-  })
-  test('stay-condition 1 at the line leaves: a close exactly on it is not below', () => {
+
     const m = run(h100(), '2026-12-09', cycle(onP), closes(84_000n, 85_000n))
     expect(m).toMatchObject({ kind: 'second-half', reverseDay: 0, reverseReason: null })
   })
-  test('stay-condition 2 alone keeps reverse mode; a cash correction ends it', () => {
+  test('stay-condition 2 alone keeps reverse mode; a cash correction, or cash for exactly one share with the fee, ends it', () => {
     const c = cycle({ openTenths: 199, openOnPrice: true, changes: [] })
     const fills = [buy(199, 100_000n, '2026-12-07')]
     const cs = closes(84_000n, 100_500n)
     expect(run(fills, '2026-12-09', c, cs)).toMatchObject({ kind: 'reverse', reverseDay: 2 })
     const cash: IbCorrection[] = [{ id: 1, kind: 'cash', effectiveOn: '2026-12-09', amountCents: 1_000 }]
     expect(run(fills, '2026-12-09', c, cs, cash)).toMatchObject({ kind: 'second-half', reverseDay: 0 })
-  })
-  test('stay-condition 2 at the edge: the cash that buys exactly one share ends reverse mode', () => {
-    const c = cycle({ openTenths: 199, openOnPrice: true, changes: [] })
-    const cs = closes(84_000n, 100_000n)
-    expect(run([buy(199, 100_000n, '2026-12-07')], '2026-12-09', c, cs)).toMatchObject({ kind: 'second-half' })
+
+    // at the edge: the cash that buys exactly one share ends reverse mode
+    const edge = closes(84_000n, 100_000n)
+    expect(run([buy(199, 100_000n, '2026-12-07')], '2026-12-09', c, edge)).toMatchObject({ kind: 'second-half' })
+
+    // the fee rate is read here: a fee change re-judges an earlier morning
+    const schedule = { openTenths: 199, openOnPrice: true, changes: [] }
+    expect(run(fills, '2026-12-09', cycle(schedule, 0), edge).kind).toBe('second-half')
+    expect(run(fills, '2026-12-09', cycle(schedule, 10_000), edge)).toMatchObject({ kind: 'reverse', reverseDay: 2 })
   })
   test('stay-condition 3 alone keeps reverse mode', () => {
     const cs = [close('2026-12-07', 80_000n), close('2026-12-08', 84_000n), close('2026-12-09', 86_000n)]
@@ -70,13 +71,6 @@ describe('ib reverse mode by price', () => {
     const cs = closes(84_000n, 84_000n)
     expect(run(h100(), '2026-12-08', c, cs)).toMatchObject({ kind: 'second-half', reverseOnPrice: false })
     expect(run(h100(), '2026-12-09', c, cs)).toMatchObject({ kind: 'reverse', reverseReason: 'price', reverseOnPrice: true })
-  })
-  test('the fee rate is read by stay-condition 2: a fee change re-judges an earlier morning', () => {
-    const schedule = { openTenths: 199, openOnPrice: true, changes: [] }
-    const fills = [buy(199, 100_000n, '2026-12-07')]
-    const cs = closes(84_000n, 100_000n)
-    expect(run(fills, '2026-12-09', cycle(schedule, 0), cs).kind).toBe('second-half')
-    expect(run(fills, '2026-12-09', cycle(schedule, 10_000), cs)).toMatchObject({ kind: 'reverse', reverseDay: 2 })
   })
   test('reverseOnPriceOn: no schedule false; openOnPrice before the first change; the last change on or before the morning', () => {
     expect(reverseOnPriceOn({}, '2026-12-08')).toBe(false)

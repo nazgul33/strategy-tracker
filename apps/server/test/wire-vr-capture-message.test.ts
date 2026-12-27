@@ -9,26 +9,17 @@ const msg = (outcome: VrCaptureOutcome, lang: Lang = 'en') => vrCaptureMessage({
 const HEAD = "VR run #100001 TQQQ: fills waiting: 3. Confirm on the run's Pending tab in the web app.";
 const DROPPED = 'Not added again, as already booked, waiting or rejected, or repeated in this screenshot: 2.';
 const POSSIBLE = 'Marked as possible duplicates: 1. Check them before confirming.';
+const SET_ASIDE = "Set aside until the cycle ends: 2. Bring one back on the run's Pending tab if it is new.";
 
 describe('vrCaptureMessage in English', () => {
-  test('fills waiting', () => {
-    expect(msg({ waiting: 3, dropped: 0, possibleDuplicates: 0 })).toBe(HEAD);
-  });
-
-  test('all three lines come in the order waiting, dropped, possible duplicates', () => {
-    expect(msg({ waiting: 3, dropped: 2, possibleDuplicates: 1 })).toBe(`${HEAD}\n${DROPPED}\n${POSSIBLE}`);
-  });
-
-  test('nothing waiting', () => {
-    expect(msg({ waiting: 0, dropped: 3, possibleDuplicates: 0 })).toBe(
-      'VR run #100001 TQQQ: nothing new to confirm. Fills in this screenshot not added again (already booked, waiting or rejected, or repeated in it): 3.',
-    );
-  });
-
-  test('a screenshot already taken in for the run says nothing was added and does not claim fills are waiting', () => {
-    const text = msg('duplicate');
-    expect(text).toBe('VR run #100001 TQQQ: this screenshot was already taken in for this run. Nothing was added.');
-    expect(text).not.toContain('waiting');
+  test.each<[string, VrCaptureOutcome, string]>([
+    ['fills waiting', { waiting: 3, dropped: 0, possibleDuplicates: 0 }, HEAD],
+    ['waiting, dropped and possible duplicates, in that order', { waiting: 3, dropped: 2, possibleDuplicates: 1 }, `${HEAD}\n${DROPPED}\n${POSSIBLE}`],
+    ['nothing waiting', { waiting: 0, dropped: 3, possibleDuplicates: 0 },
+      'VR run #100001 TQQQ: nothing new to confirm. Fills in this screenshot not added again (already booked, waiting or rejected, or repeated in it): 3.'],
+    ['a screenshot already taken in for the run', 'duplicate', 'VR run #100001 TQQQ: this screenshot was already taken in for this run. Nothing was added.'],
+  ])('%s', (_name, outcome, expected) => {
+    expect(msg(outcome)).toBe(expected);
   });
 });
 
@@ -36,13 +27,14 @@ const named = (n: number): NonNullable<Extract<VrCaptureOutcome, object>['droppe
   Array.from({ length: n }, (_, i) => ({ side: i % 2 === 0 ? 'buy' as const : 'sell' as const, shares: i + 1, price: '44.39', date: '2026-11-09', orderPrice: i === 1 ? null : '44.39', kind: (['booked', 'waiting', 'rejected'] as const)[i % 3]! }));
 
 describe('vrCaptureMessage names the fills the heuristic passes dropped', () => {
-  test('one line each after the count, naming side, shares, price, day, order price and the kind of entry', () => {
-    expect(msg({ waiting: 3, dropped: 4, possibleDuplicates: 1, droppedFills: named(3) })).toBe([
+  test('one line each after the count (side, shares, price, day, order price, kind of entry), then what was set aside, then the possible duplicates', () => {
+    expect(msg({ waiting: 3, dropped: 4, possibleDuplicates: 1, droppedFills: named(3), setAside: 2 })).toBe([
       HEAD,
       'Not added again, as already booked, waiting or rejected, or repeated in this screenshot: 4.',
       '• Buy 1 @ $44.39 on 2026-11-09 (order price $44.39): taken as the same as a booked fill.',
       '• Sell 2 @ $44.39 on 2026-11-09: taken as the same as a waiting row.',
       '• Buy 3 @ $44.39 on 2026-11-09 (order price $44.39): taken as the same as a rejected row.',
+      SET_ASIDE,
       POSSIBLE,
     ].join('\n'));
   });
@@ -54,49 +46,24 @@ describe('vrCaptureMessage names the fills the heuristic passes dropped', () => 
     expect(msg({ waiting: 1, dropped: 5, possibleDuplicates: 0, droppedFills: named(5) })).not.toContain('more');
   });
 
-  test('with nothing waiting the lines follow the nothing-new line; without droppedFills the message is counts only', () => {
-    const lines = msg({ waiting: 0, dropped: 2, possibleDuplicates: 0, droppedFills: named(2) }).split('\n');
+  test('with nothing waiting the named fills and the set-aside line follow the nothing-new line', () => {
+    const lines = msg({ waiting: 0, dropped: 2, possibleDuplicates: 0, droppedFills: named(2), setAside: 2 }).split('\n');
+    expect(lines).toHaveLength(4);
     expect(lines[0]).toContain('nothing new to confirm');
-    expect(lines).toHaveLength(3);
-    expect(msg({ waiting: 0, dropped: 2, possibleDuplicates: 0 }).split('\n')).toHaveLength(1);
-  });
-
-  test('in Korean every line is filled in', () => {
-    const text = msg({ waiting: 1, dropped: 7, possibleDuplicates: 0, droppedFills: named(6) }, 'ko');
-    expect(text).toContain('기록된 체결');
-    expect(text).toContain('…외 1건.');
-    expect(text).not.toContain('{');
-  });
-});
-
-const SET_ASIDE = "Set aside until the cycle ends: 2. Bring one back on the run's Pending tab if it is new.";
-
-describe('vrCaptureMessage says what was set aside', () => {
-  test('a line after the dropped fills, before the possible duplicates, that says where to bring one back', () => {
-    expect(msg({ waiting: 3, dropped: 2, possibleDuplicates: 1, droppedFills: named(2), setAside: 2 })).toBe([
-      HEAD,
-      DROPPED,
-      '• Buy 1 @ $44.39 on 2026-11-09 (order price $44.39): taken as the same as a booked fill.',
-      '• Sell 2 @ $44.39 on 2026-11-09: taken as the same as a waiting row.',
-      SET_ASIDE,
-      POSSIBLE,
-    ].join('\n'));
-  });
-
-  test('with nothing waiting it follows the named fills', () => {
-    expect(msg({ waiting: 0, dropped: 2, possibleDuplicates: 0, droppedFills: named(2), setAside: 2 }).split('\n').at(-1)).toBe(SET_ASIDE);
-  });
-
-  test('no setAside, no line; in Korean the line is filled in', () => {
-    expect(msg({ waiting: 3, dropped: 2, possibleDuplicates: 0 })).not.toContain('Set aside');
-    const text = msg({ waiting: 0, dropped: 2, possibleDuplicates: 0, setAside: 2 }, 'ko');
-    expect(text).toContain(t('vr-capture-set-aside', 'ko', { n: 2 }));
-    expect(text).not.toContain('{');
-    expect(t('vr-capture-set-aside', 'ko', { n: 2 })).not.toBe(t('vr-capture-set-aside', 'en', { n: 2 }));
+    expect(lines.at(-1)).toBe(SET_ASIDE);
   });
 });
 
 describe('vrCaptureMessage in Korean', () => {
+  test('the named fills, the rest of them as a count and the set-aside line are filled in', () => {
+    const text = msg({ waiting: 1, dropped: 7, possibleDuplicates: 0, droppedFills: named(6), setAside: 2 }, 'ko');
+    expect(text).toContain('기록된 체결');
+    expect(text).toContain('…외 1건.');
+    expect(text).toContain(t('vr-capture-set-aside', 'ko', { n: 2 }));
+    expect(text).not.toContain('{');
+    expect(t('vr-capture-set-aside', 'ko', { n: 2 })).not.toBe(t('vr-capture-set-aside', 'en', { n: 2 }));
+  });
+
   const base = { id: 100001, ticker: 'TQQQ' };
   const cases: [string, VrCaptureOutcome, string][] = [
     ['none', { waiting: 0, dropped: 3, possibleDuplicates: 0 }, t('vr-capture-none', 'ko', { ...base, n: 3 })],

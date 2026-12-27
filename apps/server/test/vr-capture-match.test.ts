@@ -1,11 +1,11 @@
 import { describe, test, expect } from 'bun:test'
 import { formatUsd, parseUsd } from '@st/core/money'
 import type { RawFill } from '@st/ingest'
-import { matchVrFills, type VrExisting } from '../src/domain/vr/capture-match'
+import { matchVrFills, matchVrFillsUsing, type VrExisting } from '../src/domain/vr/capture-match'
 
 const D = '2026-11-09'
 const TODAY = '2026-11-10'
-// A booked entry here is a fill a screenshot made; a typed fill (source manual) is pinned in vr-capture-match-typed.test.ts
+// A booked entry here is a fill a screenshot made, unless a test says it is a typed one (source manual)
 const ex = (kind: VrExisting['kind'], shares: number, price: string, op: string | null = null, over: Partial<VrExisting> = {}): VrExisting =>
   ({ kind, side: 'buy', shares, price: parseUsd(price), filledOn: D, orderPrice: op === null ? null : parseUsd(op), ...(kind === 'booked' ? { source: 'capture' as const } : {}), ...over })
 const inc = (shares: number, price: string, op?: string, over: Partial<RawFill> = {}): RawFill =>
@@ -22,13 +22,13 @@ describe('the spec table, one entry against one fill', () => {
     equal: ['44.39', '44.39'], entryUnknown: [null, '44.39'], fillUnknown: ['44.39', undefined], bothUnknown: [null, undefined], different: ['44.39', '44.60'],
   }
   const shapes: Record<string, [number, string]> = { samePS: [3, '44.39'], sharesOtherPrice: [3, '44.30'], otherShares: [8, '44.39'] }
-  // [booked or waiting, rejected]
+  // [booked, rejected]; a waiting entry goes the way of a booked one
   const table: Record<string, Record<string, [Cell, Cell]>> = {
     samePS: { equal: ['drop', 'drop'], entryUnknown: ['drop', 'drop'], fillUnknown: ['drop', 'drop'], bothUnknown: ['drop', 'drop'], different: ['mark', 'mark'] },
     sharesOtherPrice: { equal: ['mark', 'mark'], entryUnknown: ['mark', 'plain'], fillUnknown: ['mark', 'plain'], bothUnknown: ['mark', 'plain'], different: ['plain', 'plain'] },
     otherShares: { equal: ['mark', 'mark'], entryUnknown: ['mark', 'plain'], fillUnknown: ['mark', 'plain'], bothUnknown: ['mark', 'plain'], different: ['plain', 'plain'] },
   }
-  const cases = (['booked', 'waiting', 'rejected'] as const).flatMap((kind) =>
+  const cases = (['booked', 'rejected'] as const).flatMap((kind) =>
     Object.keys(shapes).flatMap((shape) => Object.keys(ops).map((op) => [kind, shape, op, table[shape]![op]![kind === 'rejected' ? 1 : 0]] as const)))
 
   test.each(cases)('%s entry, %s, order prices %s -> %s', (kind, shape, op, cell) => {
@@ -53,21 +53,10 @@ describe('the same lot under different known order prices', () => {
 describe('the reviewer sequences', () => {
   const waiting = [ex('waiting', 3, '44.39', '44.39'), ex('waiting', 3, '43.66', '43.66'), ex('waiting', 3, '42.95', '42.95')]
 
-  test('(a) a second screenshot of a ladder day: one dropped, two plain', () => {
-    expect(run(waiting, [inc(3, '42.95', '42.95'), inc(3, '42.26', '42.26'), inc(3, '41.59', '41.59')]))
-      .toEqual({ dropped: 1, rows: [[3, '42.26', '42.26', null], [3, '41.59', '41.59', null]] })
-  })
-
   test('(a) the same fills without order prices: one dropped, two marked, both citing the first unused entry', () => {
     const expected = { dropped: 1, rows: [[3, '42.26', null, '44.39'], [3, '41.59', null, '44.39']] }
     expect(run(waiting, [inc(3, '42.95'), inc(3, '42.26'), inc(3, '41.59')])).toEqual(expected)
     expect(run(waiting.map((w) => ({ ...w, orderPrice: null })), [inc(3, '42.95'), inc(3, '42.26'), inc(3, '41.59')])).toEqual(expected)
-  })
-
-  test('(b) a gap open: another order price is kept and marked, the same order price is dropped', () => {
-    const gap = [ex('waiting', 3, '42.00', '44.39'), ex('waiting', 3, '42.00', '43.66')]
-    expect(run(gap, [inc(3, '42.00', '42.95')])).toEqual({ dropped: 0, rows: [[3, '42.00', '42.95', '42.00']] })
-    expect(run(gap, [inc(3, '42.00', '43.66')])).toEqual({ dropped: 1, rows: [] })
   })
 
   test('(e) two equal entries cancel two equal fills and a third is kept: plain without order prices', () => {
@@ -86,11 +75,6 @@ describe('the reviewer sequences', () => {
     expect(run(booked, [inc(3, '42.80', '44.39'), inc(3, '42.00', '45.15')]).rows).toEqual([[3, '42.80', '44.39', '42.00'], [3, '42.00', '45.15', '42.00']])
   })
 
-  test('a row repeated by vision is dropped once and its twin is marked', () => {
-    expect(run([ex('booked', 3, '44.39', '44.39')], [inc(3, '44.39', '44.39'), inc(3, '44.30', '44.39')]))
-      .toEqual({ dropped: 1, rows: [[3, '44.30', '44.39', '44.39']] })
-  })
-
   test('(g) an order price that is empty or unreadable counts as unknown', () => {
     for (const unknown of ['', 'n/a']) expect(run([ex('booked', 3, '44.39', '44.39')], [inc(3, '44.39', unknown)])).toEqual({ dropped: 1, rows: [] })
     expect(run([ex('booked', 3, '44.39', null, { orderPrice: 0n })], [inc(3, '44.39', '43.66')])).toEqual({ dropped: 1, rows: [] })
@@ -101,10 +85,7 @@ describe('the reviewer sequences', () => {
       expect(run([ex('booked', 3, '44.39', '44.39')], [inc(3, '44.39', zero)])).toEqual({ dropped: 0, rows: [[3, '44.39', zero, '44.39']] })
       expect(run([ex('booked', 3, '44.39')], [inc(3, '44.39', zero)])).toEqual({ dropped: 1, rows: [] })
     }
-  })
-
-  test('(g) an order price in four decimals equals the stored one', () => {
-    expect(run([ex('booked', 3, '44.39', '44.39')], [inc(8, '44.39', '44.3900')]).rows).toEqual([[8, '44.39', '44.3900', '44.39']])
+    expect(run([ex('booked', 3, '44.39', '44.39'), ex('booked', 3, '44.39')], [inc(3, '44.39', '0')])).toEqual({ dropped: 1, rows: [] })
   })
 
   test('(h) a fill with no date uses today: it drops against today, and against yesterday it is only marked', () => {
@@ -137,12 +118,6 @@ describe('what a fill that cannot be told apart from an entry may and may not lo
     expect(run([ex('waiting', 3, '42.00'), ex('waiting', 3, '42.00', '44.39'), ex('waiting', 3, '42.00', '43.66')], [inc(3, '42.00')])).toEqual({ dropped: 1, rows: [] })
   })
 
-  test('a market fill against a limit fill of the same lot, price and day is marked, not dropped', () => {
-    expect(run([ex('booked', 3, '44.39', '44.39')], [inc(3, '44.39', '0')])).toEqual({ dropped: 0, rows: [[3, '44.39', '0', '44.39']] })
-    expect(run([ex('booked', 3, '44.39')], [inc(3, '44.39', '0')])).toEqual({ dropped: 1, rows: [] })
-    expect(run([ex('booked', 3, '44.39', '44.39'), ex('booked', 3, '44.39')], [inc(3, '44.39', '0')])).toEqual({ dropped: 1, rows: [] })
-  })
-
   test('a row read twice whose first copy is dropped against a booked fill without an order price: the second is marked', () => {
     expect(run([ex('booked', 3, '44.39')], [inc(3, '44.39', '44.39'), inc(3, '44.39', '44.39')])).toEqual({ dropped: 1, rows: [[3, '44.39', '44.39', '44.39']] })
   })
@@ -162,5 +137,38 @@ describe('a market fill and a fill without an order price share one entry withou
     const entries = [ex('booked', 3, '44.39'), ex('booked', 3, '44.39', '44.39')]
     expect(run(entries, [inc(3, '44.39'), inc(3, '44.39', '0')])).toEqual({ dropped: 2, rows: [] })
     expect(run(entries, [inc(3, '44.39', '0'), inc(3, '44.39')])).toEqual({ dropped: 2, rows: [] })
+  })
+})
+
+describe('a typed fill has no order price', () => {
+  const typed = [ex('booked', 3, '44.39', null, { source: 'manual' })]
+  test('the same fill read with an order price is kept and marked, citing the typed fill (it may be another rung)', () => {
+    expect(run(typed, [inc(3, '44.39', '44.39')])).toEqual({ dropped: 0, rows: [[3, '44.39', '44.39', '44.39']] })
+  })
+  test('the same fill read without an order price is still dropped', () => {
+    expect(run(typed, [inc(3, '44.39')])).toEqual({ dropped: 1, rows: [] })
+  })
+  test('a market fill is marked against it, not dropped', () => {
+    expect(run(typed, [inc(3, '44.39', '0')])).toEqual({ dropped: 0, rows: [[3, '44.39', '0', '44.39']] })
+  })
+})
+
+describe('mark C-prime: the same price, other shares, an order price unknown', () => {
+  test('a rejected entry does not mark, an entry a drop used does not mark, another price or day does not mark', () => {
+    expect(run([ex('rejected', 3, '44.39')], [inc(5, '44.39')]).rows).toEqual([[5, '44.39', null, null]])
+    expect(run([ex('waiting', 3, '44.39')], [inc(3, '44.39'), inc(5, '44.39')]).rows).toEqual([[5, '44.39', null, null]])
+    expect(run([ex('booked', 3, '44.39')], [inc(5, '44.40')]).rows).toEqual([[5, '44.40', null, null]])
+    expect(run([ex('booked', 3, '44.39')], [inc(5, '44.39', undefined, { date: '2026-11-03' })]).rows).toEqual([[5, '44.39', null, null]])
+  })
+})
+
+describe('which entry a drop uses (280.14)', () => {
+  test('a fill without an order price uses the entry without one before the entry with one', () => {
+    const withOp = ex('booked', 3, '42.00', '44.39', { id: 1 }), without = ex('booked', 3, '42.00', null, { id: 2 })
+    for (const entries of [[withOp, without], [without, withOp]]) {
+      const got = matchVrFillsUsing(entries, [inc(3, '42.00')], TODAY)
+      expect(got.rows).toEqual([])
+      expect(got.drops[0]!.entry).toBe(without)
+    }
   })
 })

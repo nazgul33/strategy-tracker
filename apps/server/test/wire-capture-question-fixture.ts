@@ -25,6 +25,10 @@ export const QUEUED_EN = 'Screenshot queued. It will be asked about after the on
 export const MR_FAILED = 'Could not take in this screenshot for Mean reversion. Send the screenshot again.';
 export const VR_FAILED = 'Could not take in this screenshot for VR. Send the screenshot again.';
 export const IB_FAILED = 'Could not take in this screenshot for IB. Send the screenshot again.';
+export const READ_FAILED = 'Could not read the question. Press the button again, or send the screenshot again.';
+export const MR_REPLY_FAILED = 'The screenshot was taken in for Mean reversion, but the reply could not be sent. Check the pending fills in the web app.';
+export const MR_REPLY_NONE = 'The reply about this Mean reversion screenshot could not be sent. It added no new pending fills.';
+export const VR_REPLY_FAILED = 'The screenshot was taken in for VR, but the reply could not be sent. Check the pending fills in the web app.';
 export const WAIT3 = { waiting: 3, dropped: 0, possibleDuplicates: 0 };
 
 /** A fetch that never answers; it rejects only when its signal aborts (for the vision time-out). */
@@ -138,4 +142,20 @@ export const silenced = async <T>(fn: () => Promise<T>): Promise<T> => {
   } finally {
     err.mockRestore();
   }
+};
+
+// makes one method of the question repo throw; the returned function puts it back
+export const flaky = <K extends 'get' | 'answer'>(a: Awaited<ReturnType<typeof asker>>, method: K) => {
+  const repo = a.repos.captureChoiceRepo as Record<string, (...args: unknown[]) => Promise<unknown>>;
+  const real = repo[method]!;
+  repo[method] = async () => { throw new Error(`${method} failed`); };
+  return () => { repo[method] = real; };
+};
+
+export const strand = (a: Asker) => {
+  const repo = a.repos.captureChoiceRepo;
+  const real = repo.answer;
+  // the claim committed and then the call threw: the owner sees the read-failed reply, and no read was queued
+  repo.answer = async (...args: Parameters<typeof real>) => { await real(...args); throw new Error('answer committed then threw'); };
+  return () => { repo.answer = real; };
 };

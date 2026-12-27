@@ -43,27 +43,22 @@ function pinned(f: readonly IbFill[], c: readonly IbCorrection[]): void {
 }
 
 describe('the books stepper answers what ibBooks answers at every morning', () => {
-  test('fills of every place, ids out of order, no corrections', () => pinned(fills, []))
-  test('corrections of every kind, dated on fill days and on none', () => pinned(fills, corrections))
-  test('a split alone', () => pinned(fills, [corrections[1]!]))
-  test('a correction and a fill on one morning: the correction counts that morning, the fill the next', () => {
+  test('fills of every place with ids out of order, and corrections of every kind on fill days and on none; the inputs are not changed', () => {
+    const inputs = () => JSON.stringify([fills, corrections], (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
+    const before = inputs()
+    pinned(fills, corrections)
+    expect(inputs()).toBe(before)
+    pinned(fills, [])
+    pinned(fills, [corrections[1]!])
+    // a correction and a fill on one morning: the correction counts that morning, the fill the next
     pinned([fill(1, 'buy', 10, 400_000n, D[2]!)], [{ id: 1, kind: 'manual', effectiveOn: D[2]!, shares: 4, avgPrice: 300_000n }])
+    pinned([], [])
   })
-  test('the same morning twice and a morning before every event', () => {
+  test('a morning may be asked twice; one that goes back throws a RangeError', () => {
     const step = ibBooksStepper(cycle, fills, corrections)
     expect(step(D[0]!)).toEqual(ibBooks(cycle, fills, corrections, D[0]!))
     expect(step(D[5]!)).toEqual(ibBooks(cycle, fills, corrections, D[5]!))
     expect(step(D[5]!)).toEqual(ibBooks(cycle, fills, corrections, D[5]!))
-  })
-  test('no events at all', () => pinned([], []))
-  test('the input arrays are not changed', () => {
-    const before = JSON.stringify([fills, corrections], (_k, v) => (typeof v === 'bigint' ? v.toString() : v))
-    pinned(fills, corrections)
-    expect(JSON.stringify([fills, corrections], (_k, v) => (typeof v === 'bigint' ? v.toString() : v))).toBe(before)
-  })
-  test('a morning that goes back throws a RangeError', () => {
-    const step = ibBooksStepper(cycle, fills, corrections)
-    step(D[5]!)
     expect(() => step(D[4]!)).toThrow(RangeError)
   })
 })

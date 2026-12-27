@@ -62,54 +62,28 @@ describe('useAsync keeps only the latest call', () => {
     container.remove();
   });
 
-  it('an older success arriving after a newer one is ignored', async () => {
+  it.each([
+    ['an older success arriving after a newer one is ignored', 'newer first', 'ok', 'ok'],
+    ['a newer success arriving after an older one wins and loading ends only then', 'older first', 'ok', 'ok'],
+    ['an older failure arriving after a newer success leaves the data and no error', 'newer first', 'ok', 'fail'],
+    ['an older success arriving after a newer failure leaves the failure', 'newer first', 'fail', 'ok'],
+    ['an older failure arriving first does not end loading or show an error', 'older first', 'ok', 'fail'],
+  ] as const)('%s', async (_name, order, newer, older) => {
     await show(1);
     await show(2);
-    await settle(calls[1]!, 'ok', 'new');
-    await settle(calls[0]!, 'ok', 'old');
-    expect(seen.data).toBe('new');
+    const newerAnswers = () => settle(calls[1]!, newer, 'new');
+    const olderAnswers = () => settle(calls[0]!, older, 'old');
+    if (order === 'newer first') {
+      await newerAnswers();
+      await olderAnswers();
+    } else {
+      await olderAnswers();
+      expect(seen).toMatchObject({ data: undefined, error: undefined, loading: true });
+      await newerAnswers();
+    }
+    expect(seen.data).toBe(newer === 'ok' ? 'new' : undefined);
+    expect(seen.error !== undefined).toBe(newer === 'fail');
     expect(seen.loading).toBe(false);
-  });
-
-  it('a newer success arriving after an older one wins and loading ends only then', async () => {
-    await show(1);
-    await show(2);
-    await settle(calls[0]!, 'ok', 'old');
-    expect(seen.data).toBeUndefined();
-    expect(seen.loading).toBe(true);
-    await settle(calls[1]!, 'ok', 'new');
-    expect(seen.data).toBe('new');
-    expect(seen.loading).toBe(false);
-  });
-
-  it('an older failure arriving after a newer success leaves the data and no error', async () => {
-    await show(1);
-    await show(2);
-    await settle(calls[1]!, 'ok', 'new');
-    await settle(calls[0]!, 'fail');
-    expect(seen.data).toBe('new');
-    expect(seen.error).toBeUndefined();
-  });
-
-  it('an older success arriving after a newer failure leaves the failure', async () => {
-    await show(1);
-    await show(2);
-    await settle(calls[1]!, 'fail');
-    await settle(calls[0]!, 'ok', 'old');
-    expect(seen.data).toBeUndefined();
-    expect(seen.error).toBeDefined();
-    expect(seen.loading).toBe(false);
-  });
-
-  it('an older failure arriving first does not end loading or show an error', async () => {
-    await show(1);
-    await show(2);
-    await settle(calls[0]!, 'fail');
-    expect(seen.error).toBeUndefined();
-    expect(seen.loading).toBe(true);
-    await settle(calls[1]!, 'ok', 'new');
-    expect(seen.data).toBe('new');
-    expect(seen.error).toBeUndefined();
   });
 
   it('a reload started after the first call wins over the first call, whichever answers last', async () => {

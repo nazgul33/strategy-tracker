@@ -104,7 +104,7 @@ describe('SettingsPage: Find models', () => {
     return releases;
   };
 
-  it('asks nothing and shows no list until the button is pressed', async () => {
+  it('asks nothing until pressed, then lists the names as buttons with the one in the field marked', async () => {
     await render();
     expect(button().textContent).toBe('Find models');
     expect(asks()).toEqual([]);
@@ -115,13 +115,11 @@ describe('SettingsPage: Find models', () => {
     expect(list()!.tagName).toBe('UL');
     expect(list()!.getAttribute('aria-label')).toBe('Models on this server');
     expect(names().map((b) => b.type)).toEqual(['button', 'button']);
-  });
-
-  it('the input is labelled exactly "Vision model"', async () => {
-    await render();
-    await find();
-    const labels = [...(inputByTestId('visionModel').labels ?? [])];
-    expect(labels.map((l) => l.textContent)).toEqual(['Vision model']);
+    expect([...(inputByTestId('visionModel').labels ?? [])].map((l) => l.textContent)).toEqual(['Vision model']);
+    const current = () => names().filter((b) => b.getAttribute('aria-current') === 'true').map((b) => b.textContent);
+    expect(current()).toEqual(['stored-model✓']);
+    await type('visionModel', 'alpha');
+    expect(current()).toEqual(['alpha✓']);
   });
 
   it('sends only a typed URL and key that differ from the saved ones, never the model', async () => {
@@ -153,15 +151,6 @@ describe('SettingsPage: Find models', () => {
     await act(async () => save.click());
     await flush();
     expect(puts().map((c) => c.body)).toEqual([{ visionModel: 'alpha' }]);
-  });
-
-  it('marks the name that is in the field', async () => {
-    await render();
-    await find();
-    const current = () => names().filter((b) => b.getAttribute('aria-current') === 'true').map((b) => b.textContent);
-    expect(current()).toEqual(['stored-model✓']);
-    await type('visionModel', 'alpha');
-    expect(current()).toEqual(['alpha✓']);
   });
 
   const failures: Array<[string, unknown, string]> = [
@@ -202,7 +191,7 @@ describe('SettingsPage: Find models', () => {
     expect(list()).toBeNull();
   });
 
-  it('changing the URL or the key clears the list; changing the model does not', async () => {
+  it('changing the URL or the key clears the list, as does removing the saved key; changing the model does not', async () => {
     await render();
     await find();
     await type('visionModel', 'other');
@@ -216,25 +205,11 @@ describe('SettingsPage: Find models', () => {
     await find();
     await type('visionApiKey', '');
     expect(result()).toBeNull();
-  });
 
-  it('drops an answer to values since edited, and takes the next one', async () => {
-    await render();
-    const releases = holdModels();
-    await act(async () => button().click());
-    await type('visionBaseUrl', 'http://typed/v1');
-    await act(async () => releases[0]!({ ok: true, models: ['old'] }));
-    await flush();
-    expect(list()).toBeNull();
-    expect(button().disabled).toBe(false);
-    await act(async () => button().click());
-    await act(async () => releases[1]!({ ok: true, models: ['new'] }));
-    await flush();
-    expect(names().map((b) => b.textContent)).toEqual(['new']);
-  });
-
-  it('removing the saved key clears the list', async () => {
-    await render();
+    // the saved key can be removed only while nothing is unsaved
+    await type('visionBaseUrl', 'http://stored/v1');
+    await type('visionModel', 'stored-model');
+    models.json = { ok: true, models: ['alpha'] };
     await find();
     expect(list()).not.toBeNull();
     settings.json = { ...loaded, hasVisionApiKey: false, inEffect: { ...loaded.inEffect, visionApiKey: { source: 'none' } } };
@@ -245,7 +220,7 @@ describe('SettingsPage: Find models', () => {
     expect(list() === null).toBe(true);
   });
 
-  it('is busy and off while the request runs', async () => {
+  it('is busy and off while the request runs, and off while a save runs', async () => {
     await render();
     const releases = holdModels();
     await act(async () => button().click());
@@ -255,10 +230,7 @@ describe('SettingsPage: Find models', () => {
     await flush();
     expect(button().disabled).toBe(false);
     expect(button().textContent).toBe('Find models');
-  });
 
-  it('is off while a save runs', async () => {
-    await render();
     await type('visionModel', 'typed-model');
     let release!: () => void;
     const inner = globalThis.fetch;

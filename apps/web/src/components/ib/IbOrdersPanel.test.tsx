@@ -1,12 +1,14 @@
+// IbOrdersPanel: the orders of the day, their warnings and explanation, and the sentences of a blocked plan. The notes about the sent orders are
+// in IbOrdersPanelNotes.test.tsx, the two buttons in IbOrdersPanelActions.test.tsx.
 // react-dom/client must stay a dynamic import: it has to load *after*
 // GlobalRegistrator.register(), otherwise onChange handlers silently never fire.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { flush } from '../../testing/flush';
-import type { IbOrderDto, IbRunDetailDto } from '../../api.ib.types';
+import type { IbOrderDto, IbPlanDto, IbRunDetailDto } from '../../api.ib.types';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
-import type { FetchCalls } from '../../testing/fetchStub';
-import { IB_DETAIL, ibPlan } from '../../testing/ib';
+import { IB_DETAIL, IB_EXPLAIN, ibPlan } from '../../testing/ib';
+import { withPlan } from '../../testing/ibOrdersPanel';
 
 GlobalRegistrator.register();
 
@@ -27,12 +29,9 @@ afterAll(() => {
   delete globalThis.IS_REACT_ACT_ENVIRONMENT;
 });
 
-import { withPlan, resend, reference } from '../../testing/ibOrdersPanel';
-
 describe('IbOrdersPanel', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
-  let calls: FetchCalls;
 
   const render = async (detail: IbRunDetailDto) => {
     await act(async () => root.render(d(IbOrdersPanel, { detail, onChanged: () => {} })));
@@ -40,21 +39,13 @@ describe('IbOrdersPanel', () => {
   };
   const byId = (id: string) => container.querySelector(`[data-testid="${id}"]`);
   const findButton = (text: string) => [...container.querySelectorAll('button')].find((b) => b.textContent === text);
-  const click = async (text: string) => {
-    await act(async () => findButton(text)!.click());
-    await flush();
-  };
   const rows = () =>
     [...container.querySelectorAll('[data-testid="ibOrderRow"]')].map((tr) =>
       [...tr.querySelectorAll('td')].map((td) => td.textContent),
     );
 
   beforeEach(() => {
-    resend.status = 200;
-    resend.json = { logId: 31, sent: true, delivered: true };
-    reference.status = 200;
-    reference.json = { outcome: 'stored', resent: false };
-    calls = installFetchStub([resend, reference]);
+    installFetchStub([]);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -90,10 +81,20 @@ describe('IbOrdersPanel', () => {
     expect(byId('ibWarnings')).toBeNull();
   });
 
-  it('lists one line of explanation per step under "How these were computed"', async () => {
+  it('lists one line of explanation per step under "How these were computed", keeping the assumed-day steps of a blocked plan', async () => {
+    const lines = () => container.querySelectorAll('[data-testid="ibExplain"] li');
     await render(IB_DETAIL);
     expect(byId('ibExplainTitle')!.textContent).toBe('How these were computed');
-    expect(container.querySelectorAll('[data-testid="ibExplain"] li')).toHaveLength(12);
+    expect(lines()).toHaveLength(12);
+    const blocked: Partial<IbPlanDto> = { blocked: 'no-funds', kind: 'cycle-ended', orders: [], explain: [] };
+    const steps = [{ code: 'assumed-day' as const, params: { date: '2026-12-07', close: '', high: '', filled: 0, notFilled: 0, uncertain: 0, notPlaced: 0, flag: 'no-close' } }];
+    await render(withPlan(ibPlan({ ...blocked, explain: steps })));
+    expect(lines()).toHaveLength(1);
+    expect(byId('ibExplainTitle')!.textContent).toBe('How these were computed');
+    await render(withPlan(ibPlan(blocked)));
+    expect(byId('ibExplain')).toBeNull();
+    await render(withPlan(ibPlan({ explain: IB_EXPLAIN })));
+    expect(lines()).toHaveLength(12);
   });
 
   it('words the remarks and the warnings', async () => {
@@ -116,9 +117,7 @@ describe('IbOrdersPanel', () => {
       'Fewer than five closes exist, so the five-day price uses the ones there are.',
       'The stored closes skip a trading day, so the five-day price includes an older close.',
     ]);
-  });
 
-  it('words the no-cash warning', async () => {
     await render(withPlan(ibPlan({ orders: [], warnings: ['no-cash'] })));
     expect(byId('ibWarnings')!.textContent).toBe('There is not enough cash for one share, so no buy orders are placed today.');
     expect(byId('ibNoOrders')!.textContent).toBe('No orders for this day.');
@@ -137,31 +136,32 @@ describe('IbOrdersPanel', () => {
     expect(findButton('Try fetching the current price')).toBeDefined();
   });
 
-  it('offers only Resend on a final plan', async () => {
-    await render(IB_DETAIL);
-    expect(findButton('Resend to Telegram')).toBeDefined();
-    expect(findButton('Try fetching the current price')).toBeUndefined();
-  });
+  const WAITING = 'The cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them to start the next cycle.';
+  const NO_FUNDS = 'This cycle has ended and the cash left (with the surplus) is too little to start a new cycle, so no orders are placed. Close this run and start a new one.';
+  const unsettled: Partial<IbPlanDto> = { blocked: 'unsettled', kind: 'cycle-ended' };
 
   it.each([
-    ['paused', 'No orders for this day: the run is paused or closed.'],
-    ['no-close', 'No closing price is stored for the last trading day, so the orders cannot be computed yet.'],
-    ['no-funds', 'This cycle has ended and the cash left (with the surplus) is too little to start a new cycle, so no orders are placed. Close this run and start a new one.'],
-    ['split-expected', 'No orders for this day: the split calendar lists a split that the price provider has not reported yet. The orders go out by themselves once it does.'],
-    ['split-pending', 'No orders for this day: the price provider reported a split that is not recorded yet. The orders go out by themselves once it is recorded.'],
-  ] as const)('a plan blocked as %s shows its sentence instead of the table and no buttons', async (blocked, sentence) => {
-    await render(withPlan(ibPlan({ blocked, orders: [], explain: [], lastClose: null, ref: null, provisional: true })));
+    ['paused', { blocked: 'paused' }, 'No orders for this day: the run is paused or closed.'],
+    ['no-close', { blocked: 'no-close' }, 'No closing price is stored for the last trading day, so the orders cannot be computed yet.'],
+    ['no-funds', { blocked: 'no-funds' }, NO_FUNDS],
+    ['no-funds, with a close to wait for', { blocked: 'no-funds', waitingClose: '2026-12-07' }, NO_FUNDS],
+    ['split-expected', { blocked: 'split-expected' }, 'No orders for this day: the split calendar lists a split that the price provider has not reported yet. The orders go out by themselves once it does.'],
+    ['split-pending', { blocked: 'split-pending' }, 'No orders for this day: the price provider reported a split that is not recorded yet. The orders go out by themselves once it is recorded.'],
+    ['split-merge', { blocked: 'split-merge' }, 'No orders for this day: a split you entered and the provider\'s split a few days apart may be the same split, and both count now. Decide above.'],
+    ['split-books', { blocked: 'split-books' }, 'No orders for this day: the assumed split leaves the books below zero. Answer the split above.'],
+    ['split-jump', { blocked: 'split-jump' }, 'No orders for this day: the pre-market price moved like a stock split.'],
+    ['unsettled', unsettled, WAITING],
+    ['unsettled, with no close to wait for', { ...unsettled, waitingClose: null }, WAITING],
+    [
+      'unsettled, with a close to wait for',
+      { ...unsettled, waitingClose: '2026-12-07' },
+      'The cycle looks finished, but the close of 2026-12-07 is not stored yet. "Edit and book" can settle that day now, and "Confirm checked" on the Pending tab once its close is stored. The next cycle\'s orders go out once the day is settled or its close is stored.',
+    ],
+  ] as [string, Partial<IbPlanDto>, string][])('a plan blocked as %s shows its sentence instead of the table and no buttons', async (_name, over, sentence) => {
+    await render(withPlan(ibPlan({ orders: [], explain: [], lastClose: null, ref: null, provisional: true, ...over })));
     expect(byId('ibBlocked')!.textContent).toBe(sentence);
     expect(container.querySelector('table')).toBeNull();
-    expect(findButton('Resend to Telegram')).toBeUndefined();
-    expect(findButton('Try fetching the current price')).toBeUndefined();
+    expect(container.querySelectorAll('button')).toHaveLength(0);
     expect(byId('ibExplain')).toBeNull();
-  });
-
-  it('words the waiting state', async () => {
-    await render(withPlan(ibPlan({ blocked: 'unsettled', kind: 'cycle-ended', orders: [], explain: [] })));
-    expect(byId('ibBlocked')!.textContent).toBe('The cycle looks finished, but assumed days or an assumed split before its end are not settled yet. Settle them to start the next cycle.');
-    expect(container.querySelector('table')).toBeNull();
-    expect(findButton('Resend to Telegram')).toBeUndefined();
   });
 });

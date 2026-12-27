@@ -50,6 +50,9 @@ describe('an MR correction applied or dismissed writes a decision per conflict r
     await dismissMrCorrection(idOf(out.conflicts[0]!), deps)
     expect(records.decisions).toMatchObject([{ readId: records.reads[0]!.id, runId, outcome: 'rejected', final: null, feeOverridden: false }])
     expect(f._stores.corrections[0]!.status).toBe('dismissed')
+
+    await expect(dismissMrCorrection(idOf(out.conflicts[0]!), deps)).rejects.toMatchObject({ kind: 'correction-not-open' })
+    expect(records.decisions).toHaveLength(1)
   })
 
   test('several conflict reads sharing one correction each get a decision', async () => {
@@ -81,14 +84,5 @@ describe('an MR correction applied or dismissed writes a decision per conflict r
     records.visionDecisionRepo.insert = async () => { throw new Error('decision-down') }
     await expect(dismissMrCorrection(idOf(out.conflicts[0]!), deps)).rejects.toThrow('decision-down')
     expect(f._stores.corrections[0]!.status).toBe('open')
-  })
-
-  test('deciding a correction twice writes the decision once', async () => {
-    const { records, deps, take } = await setup('cd6')
-    const out = await take('CD-6', [sell44('64.07')], 1)
-    const id = idOf(out.conflicts[0]!)
-    await dismissMrCorrection(id, deps)
-    await expect(dismissMrCorrection(id, deps)).rejects.toMatchObject({ kind: 'correction-not-open' })
-    expect(records.decisions).toHaveLength(1)
   })
 })

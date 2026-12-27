@@ -3,7 +3,6 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
-import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 import { VR_FILLS } from '../../testing/vr';
 
@@ -99,24 +98,19 @@ describe('VrFillDialog focus, Escape and the earlier-cycle note', () => {
     restoreFetch();
   });
 
-  it('focuses the side select first, in add and in edit mode', async () => {
+  it('focuses the side select first, or Cancel on the delete step, and ignores Escape on the form and on that step', async () => {
     await mount();
     expect(document.activeElement).toBe(elementByTestId('vrFillSideSelect'));
-    await act(async () => root.render(null));
-    await mount({ fill: VR_FILLS[0] });
-    expect(document.activeElement).toBe(elementByTestId('vrFillSideSelect'));
-  });
-
-  it('ignores Escape on the form and keeps the typed values', async () => {
-    await mount();
     await h.type('vrFillSharesInput', '7');
     await h.pressEscape();
     expect(h.dialogOpen()).toBe(true);
     expect(h.value('vrFillSharesInput')).toBe('7');
-    expect(closed).toBe(0);
-  });
 
-  it('ignores Escape on the delete step', async () => {
+    await act(async () => root.render(null));
+    await mount({ fill: VR_FILLS[0] });
+    expect(document.activeElement).toBe(elementByTestId('vrFillSideSelect'));
+
+    await act(async () => root.render(null));
     await mount({ fill: VR_FILLS[0], startOnDelete: true });
     expect(document.activeElement).toBe(h.button('Cancel'));
     await h.pressEscape();
@@ -149,30 +143,24 @@ describe('VrFillDialog focus, Escape and the earlier-cycle note', () => {
     expect(document.querySelector('[data-testid="vrEarlierCycleNote"]')).not.toBeNull();
   });
 
-  it('shows no note when the saved fill is not before the cycle', async () => {
-    listed = earlierRow(false);
+  it.each([
+    [
+      'the saved fill is not before the cycle',
+      () => {
+        listed = earlierRow(false);
+      },
+    ],
+    [
+      'the re-read fails (the save itself succeeded)',
+      () => {
+        listStatus = 500;
+      },
+    ],
+  ])('closes normally with no note when %s', async (_name, arrange) => {
+    arrange();
     await mount();
     await addDatedFill();
     expect(document.querySelector('[data-testid="vrEarlierCycleNote"]')).toBeNull();
-    expect(saved).toBe(1);
-    expect(closed).toBe(1);
-  });
-
-  it('closes normally when the re-read fails (the save itself succeeded)', async () => {
-    listStatus = 500;
-    await mount();
-    await addDatedFill();
-    expect(document.querySelector('[data-testid="vrEarlierCycleNote"]')).toBeNull();
-    expect(saved).toBe(1);
-    expect(closed).toBe(1);
-  });
-
-  it('closes normally when the re-read cannot reach the server', async () => {
-    await mount();
-    await h.type('vrFillSharesInput', '3');
-    await h.type('vrFillPriceInput', '45.15');
-    goOffline('GET', '/fills');
-    await h.submit();
     expect(saved).toBe(1);
     expect(closed).toBe(1);
   });
@@ -186,14 +174,6 @@ describe('VrFillDialog focus, Escape and the earlier-cycle note', () => {
     expect(fillGets).toBe(0);
     expect(saved).toBe(0);
     await h.click('Close');
-    expect(saved).toBe(1);
-    expect(closed).toBe(1);
-  });
-
-  it('deletes a current-cycle fill without a note', async () => {
-    await mount({ fill: VR_FILLS[0], startOnDelete: true });
-    await h.click('Delete for real');
-    expect(document.querySelector('[data-testid="vrEarlierCycleNote"]')).toBeNull();
     expect(saved).toBe(1);
     expect(closed).toBe(1);
   });

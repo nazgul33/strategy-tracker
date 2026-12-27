@@ -1,5 +1,6 @@
 // The Edit run dialog is a compare-and-set on the pool: it sends the pool it opened with, words a pool-changed refusal and keeps the typed amount;
 // it sends the gaps only when one of the three fields changed, and only the gaps when its pool step already saved.
+// A closed run takes no pool top-up (the server refuses it), but its gaps and cut-loss stay editable.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { alertText, inputByTestId, setInputValue } from '../../testing/dom';
@@ -33,12 +34,12 @@ describe('MrEditRunModal against another tab', () => {
   let stale = 0;
   let saved = 0;
 
-  const render = async () => {
+  const render = async (over: { runClosed?: boolean } = {}) => {
     await act(async () => {
       root.render(
         d(MrEditRunModal, {
           runId: 1, poolCents: 100_000, initialBuyPpm: 25_000, initialSellPpm: 10_000, initialCutLossPpm: 35_000,
-          buckets: [], latestClose: null, onClose: () => undefined, onSaved: () => void (saved += 1), onStale: () => void (stale += 1),
+          buckets: [], latestClose: null, onClose: () => undefined, onSaved: () => void (saved += 1), onStale: () => void (stale += 1), ...over,
         }),
       );
     });
@@ -131,5 +132,27 @@ describe('MrEditRunModal against another tab', () => {
     await save();
     expect(urls()).toEqual(['/api/mr/runs/1/pool', '/api/mr/runs/1/gaps', '/api/mr/runs/1/gaps']);
     expect(saved).toBe(1);
+  });
+
+  it('a closed run offers no pool top-up and still saves the gaps', async () => {
+    calls = installFetchStub([{ method: 'POST', url: '', json: { ok: true } }]);
+    await render({ runClosed: true });
+    expect(document.querySelector('[data-testid="poolTopupInput"]')).toBeNull();
+    expect(document.querySelector('[data-testid="gapBuyInput"]')).not.toBeNull();
+    await act(async () => setInputValue(inputByTestId('gapBuyInput'), '3'));
+    await save();
+    expect(calls.map((c) => c.url)).toEqual(['/api/mr/runs/1/gaps']);
+  });
+
+  it('a pool top-up refused as run-closed (the run closed meanwhile) is worded as the closed run', async () => {
+    calls = installFetchStub([
+      { method: 'POST', url: '/pool', status: 409, json: { error: 'run-closed' } },
+      { method: 'POST', url: '', json: { ok: true } },
+    ]);
+    await render();
+    await act(async () => setInputValue(inputByTestId('poolTopupInput'), '500'));
+    await save();
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe('This run is closed: its books can no longer be changed.');
+    expect(calls.some((c) => c.url.includes('/gaps'))).toBe(false);
   });
 });

@@ -43,13 +43,9 @@ describe('Modal focus behaviour', () => {
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   });
 
-  it('focuses the first control when opened', async () => {
+  it('focuses the first control when opened, and restores focus to the opener when closed', async () => {
     await show();
     expect(document.activeElement).toBe(byTestId('first'));
-  });
-
-  it('restores focus to the opener when closed', async () => {
-    await show();
     await focus(byTestId('last'));
     await click(headerClose(topPanel()));
     expect(dialogCount()).toBe(0);
@@ -66,7 +62,8 @@ describe('Modal focus behaviour', () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it('sends Tab from the last control to the first', async () => {
+  // The cycle is the panel's: the header ✕ is its first control, the body's last control its last.
+  it('sends Tab from the last control to the first and Shift-Tab back, the header close button in the cycle', async () => {
     await show();
     const cycle = focusablesOf(topPanel());
     const first = cycle[0]!;
@@ -74,20 +71,16 @@ describe('Modal focus behaviour', () => {
     expect(first).toBe(headerClose(topPanel()));
     expect(last).toBe(byTestId('last'));
     await focus(last);
-    const ev = press(last, 'Tab');
-    expect(ev.defaultPrevented).toBe(true);
+    const forward = press(last, 'Tab');
+    expect(forward.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(first);
-  });
-
-  it('sends Shift-Tab from the first control to the last', async () => {
-    await show();
-    const cycle = focusablesOf(topPanel());
-    const first = cycle[0]!;
-    const last = cycle[cycle.length - 1]!;
-    await focus(first);
-    const ev = press(first, 'Tab', true);
-    expect(ev.defaultPrevented).toBe(true);
+    const back = press(first, 'Tab', true);
+    expect(back.defaultPrevented).toBe(true);
     expect(document.activeElement).toBe(last);
+    // Shift-Tab backwards from the body's first control lands on the ✕.
+    await focus(byTestId('first'));
+    press(byTestId('first'), 'Tab', true);
+    expect(document.activeElement).toBe(first);
   });
 
   it('keeps focus inside when Tab is pressed outside the dialog', async () => {
@@ -116,20 +109,5 @@ describe('Modal focus behaviour', () => {
     expect(ev.defaultPrevented).toBe(false);
     expect(dialogCount()).toBe(1);
     expect(document.activeElement).toBe(before);
-  });
-
-  it('returns focus to the outer dialog when the inner panel closes', async () => {
-    await show();
-    const openInner = Array.from(topPanel().querySelectorAll('button')).find((b) => b.textContent === 'Open inner')!;
-    // A keyboard user would have tabbed to the control before opening the
-    // inner dialog; focus() is what the trigger looks like at that point.
-    await focus(openInner);
-    await click(openInner);
-    expect(dialogCount()).toBe(2);
-    expect(document.activeElement).toBe(byTestId('inner'));
-
-    press(document.body, 'Escape');
-    expect(dialogCount()).toBe(1);
-    expect(document.activeElement).toBe(openInner);
   });
 });

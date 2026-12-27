@@ -146,6 +146,10 @@ describe('PendingReview: picks, asks and refusals around a press', () => {
     expect(asked).toEqual([]);
     expect(server.presses).toHaveLength(1);
     expect(server.pressed).toBe(1);
+    // The popup says the page was read again.
+    expect(byId(`confirmCheckedAlertDay-7-${D11.day}`).querySelector('p')!.textContent).toBe('2026-12-11: Not run');
+    expect(text(`confirmCheckedAlertWhy-7-${D11.day}`)).toBe('The page was out of date and has been read again.');
+    expect(text(`confirmCheckedAlertWhy-7-${D14.day}`)).toBe('An earlier day of this run stopped.');
   });
 
   it('an ask answered after another read changed the asking day, or took it away, sends nothing more and leaves the ticks as that read left them', async () => {
@@ -170,6 +174,7 @@ describe('PendingReview: picks, asks and refusals around a press', () => {
       expect(server.pressed).toBe(1);
       // The later day reads as it did: its ticks, the hand tick included, stay for the owner's next press.
       expect(ticked(D14)).toEqual(['A0', 'A1', 'A2']);
+      expect(text(`confirmCheckedAlertWhy-7-${D11.day}`)).toBe('The page was out of date and has been read again.');
       page.unmount();
     }
   });

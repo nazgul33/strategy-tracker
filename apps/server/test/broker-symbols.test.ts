@@ -13,19 +13,9 @@ function setup() {
 }
 
 describe('resolveCached', () => {
-  test('a cached ticker is not resolved again', async () => {
-    const { calls, deps } = setup()
-    expect(await resolveCached(deps, 'TQQQ')).toEqual(TQQQ)
-    expect(await resolveCached(deps, 'TQQQ')).toEqual(TQQQ)
-    expect(calls).toEqual(['TQQQ'])
-  })
-
-  test('a lowercase or padded ticker hits the cache of its upper-case form and is resolved upper-case', async () => {
+  test('a cached ticker is not resolved again, a lowercase or padded one being resolved and cached upper-case', async () => {
     const { symbolRepo, calls, deps } = setup()
-    expect(await resolveCached(deps, 'tqqq')).toEqual(TQQQ)
-    expect(calls).toEqual(['TQQQ'])
-    expect(await resolveCached(deps, ' tqqq ')).toEqual(TQQQ)
-    expect(await resolveCached(deps, 'Tqqq')).toEqual(TQQQ)
+    for (const ticker of ['tqqq', 'TQQQ', ' tqqq ', 'Tqqq']) expect(await resolveCached(deps, ticker)).toEqual(TQQQ)
     expect(calls).toEqual(['TQQQ'])
     expect(await symbolRepo.get('meritz', 'TQQQ')).not.toBeNull()
   })

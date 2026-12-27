@@ -1,12 +1,11 @@
 import { describe, test, expect } from 'bun:test'
 import { emptyState, applyBuyFill } from '@st/core'
-import { parseUsd } from '@st/core/money'
 import type { ExtractResult } from '@st/ingest'
 import {
   ingestMrCapture, confirmMrPendingFill, manualMrFill, rollStaleMr, seedMrRun,
   type BookingDeps, type FillBookingDeps, type PendingFillRow,
 } from '../src/domain/mr/booking'
-import { FAKE_CALL, fakeRepos, serializeState, silentNotifier } from './booking-fakes'
+import { fakeRepos, serializeState, silentNotifier } from './booking-fakes'
 
 describe('booking', () => {
   test('(a) duplicate capture', async () => {
@@ -88,33 +87,6 @@ describe('booking', () => {
     expect(f._stores.orders.find((o) => o.kind === 'buy_loc')!.status).toBe('filled')
   })
 
-  test('(d) sell', async () => {
-    const f = fakeRepos()
-    const deps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier, call: FAKE_CALL }
-    const state = emptyState(10)
-    // pre-held buckets
-    let s = applyBuyFill(state, 0, 10, 100000n, 0, '2026-11-01')
-    s = applyBuyFill(s, 1, 10, 200000n, 0, '2026-11-02')
-    const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'r4', poolCents: 1000000, costPpm: 100, initialRunState: { buckets: s.buckets, cashCents: s.cashCents, closed: s.closed, ages: s.ages } })
-    // sell_loc order matching bucket 1
-    await f.repos.orderRepo.insertMany([
-      { runId, tradeDate: '2026-11-06', kind: 'sell_loc', bucketIdx: 1, limitPrice: parseUsd('2.00'), shares: 5, status: 'open' },
-      { runId, tradeDate: '2026-11-06', kind: 'sell_loc', bucketIdx: 0, limitPrice: parseUsd('1.00'), shares: 10, status: 'open' },
-    ])
-    // pending sell partial 5 shares @ 2.00
-    const img = { base64: 'DDDD', mime: 'image/png' }
-    const ext: ExtractResult = { ok: true, fills: [{ side: 'sell', ticker: 'AAPL', shares: 5, price: '2.00', orderType: '매도/LOC', orderPrice: '2.00' }] }
-    const out = await ingestMrCapture(runId, img, ext, deps) as any
-    await confirmMrPendingFill(out.pending[0].id, { filledOn: '2026-11-06' }, deps)
-    const st = await f.repos.bucketRepo.loadState(runId)
-    // bucket 1 matched, partial? sold 5 of 10 -> remainder held
-    expect(st.buckets[1].shares).toBe(5)
-    expect(st.buckets[1].state).toBe('held')
-    const order = f._stores.orders.find((o) => o.bucketIdx === 1 && o.kind === 'sell_loc')!
-    expect(order.status).toBe('open')
-    // full sell closes
-  })
-
   test('(d2) full sell closes', async () => {
     const f = fakeRepos()
     const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
@@ -187,6 +159,7 @@ describe('booking', () => {
     const idx = state.buckets.findIndex((b: any) => b.state === 'held')
     expect(state.ages[idx]).toBe(3)
     expect(f._stores.fills[0].source).toBe('seed')
+    expect(f._stores.fills.map((x: any) => x.bucketIdx)).toEqual([0, 1])
     expect(f._stores.ledger[0].kind).toBe('seed')
     expect(f._stores.ledger[0].amountCents).toBeLessThan(0)
   })
@@ -198,23 +171,15 @@ describe('booking', () => {
     await expect(seedMrRun(runId, { cashCents: undefined as any, buckets: [] }, deps)).rejects.toThrow('invalid seed cash')
   })
 
-  test('(h) manualMrFill', async () => {
+  test('(h) manualMrFill stamps the run ticker, ignoring a stray one', async () => {
     const f = fakeRepos()
     const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
     const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'r8', poolCents: 1000, costPpm: 100, initialRunState: emptyState(2) })
     const beforePending = f._stores.pending.length
-    await manualMrFill(runId, { side: 'buy', shares: 3, price: '5.00', filledOn: '2026-11-06' }, deps)
+    const legacy = { side: 'buy' as const, ticker: 'ZZZ', shares: 3, price: '5.00', filledOn: '2026-11-06' }
+    await manualMrFill(runId, legacy, deps)
     expect(f._stores.fills[0].source).toBe('manual')
     expect(f._stores.fills[0].ticker).toBe('AAPL')
     expect(f._stores.pending.length).toBe(beforePending)
-  })
-
-  test('manualMrFill ignores a stray ticker and stamps the run ticker', async () => {
-    const f = fakeRepos()
-    const deps: FillBookingDeps = { repos: f.repos, today: '2026-11-06', notify: silentNotifier }
-    const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'r8b', poolCents: 1000, costPpm: 100, initialRunState: emptyState(2) })
-    const legacy = { side: 'buy' as const, ticker: 'ZZZ', shares: 3, price: '5.00', filledOn: '2026-11-06' }
-    await manualMrFill(runId, legacy, deps)
-    expect(f._stores.fills[0].ticker).toBe('AAPL')
   })
 })

@@ -35,7 +35,7 @@ function watchRuns(f: Awaited<ReturnType<typeof setup>>['f']) {
 }
 
 describe('GET /api/notifications', () => {
-  test('looks up only the runs on the page, in one call, and never lists every run', async () => {
+  test('looks up only the runs on the page, in one call (none for a page of global notices), and never lists every run', async () => {
     const { f, get } = await mixedFeed()
     const calls = watchRuns(f)
     const { status, body } = await get('/api/notifications')
@@ -44,13 +44,8 @@ describe('GET /api/notifications', () => {
       [1, 'AAPL', 'mean-reversion'], [99, null, null], [null, null, null], [3, 'NVDA', 'mean-reversion'], [1, 'AAPL', 'mean-reversion'],
     ])
     expect(calls.map((ids) => [...ids].sort((a, b) => a - b))).toEqual([[1, 3, 99]])
-  })
-
-  test('a page of global notices asks for no run', async () => {
-    const { f, add, get } = await setup()
-    await add(null, '42', 'closed'); await add(null, '42', 'reminder')
-    const calls = watchRuns(f)
-    expect((await get('/api/notifications')).body.entries.map((e: { ticker: string | null }) => e.ticker)).toEqual([null, null])
+    calls.length = 0
+    expect((await get('/api/notifications?before=5&limit=1')).body.entries.map((e: { id: number; ticker: string | null }) => [e.id, e.ticker])).toEqual([[4, null]])
     expect(calls).toEqual([[]])
   })
 
@@ -82,26 +77,20 @@ describe('GET /api/notifications', () => {
     ])
   })
 
-  test('pages 20 at a time by default and before continues without repeats', async () => {
-    const { add, get } = await setup()
-    for (let i = 1; i <= 25; i++) await add(null, '42', `n${i}`)
-    const p1 = await get('/api/notifications')
-    expect(p1.body.entries.map((e: { id: number }) => e.id)).toEqual(Array.from({ length: 20 }, (_, i) => 25 - i))
-    expect(p1.body.nextBefore).toBe(6)
-    const p2 = await get('/api/notifications?before=6')
-    expect(p2.body.entries.map((e: { id: number }) => e.id)).toEqual([5, 4, 3, 2, 1])
-    expect(p2.body.nextBefore).toBeNull()
-  })
-
-  test('limit is honoured and clamped to 100', async () => {
+  test('pages 20 at a time by default, before continues without repeats, and limit is honoured and clamped to 100', async () => {
     const { add, get } = await setup()
     for (let i = 1; i <= 105; i++) await add(null, '42', `n${i}`)
+    const ids = (p: Awaited<ReturnType<typeof get>>) => p.body.entries.map((e: { id: number }) => e.id)
+    const down = (from: number, n: number) => Array.from({ length: n }, (_, i) => from - i)
+    const p1 = await get('/api/notifications')
+    expect([ids(p1), p1.body.nextBefore]).toEqual([down(105, 20), 86])
+    expect(ids(await get('/api/notifications?before=86'))).toEqual(down(85, 20))
+    const last = await get('/api/notifications?before=6')
+    expect([ids(last), last.body.nextBefore]).toEqual([down(5, 5), null])
     const two = await get('/api/notifications?limit=2')
-    expect(two.body.entries.map((e: { id: number }) => e.id)).toEqual([105, 104])
-    expect(two.body.nextBefore).toBe(104)
+    expect([ids(two), two.body.nextBefore]).toEqual([[105, 104], 104])
     const big = await get('/api/notifications?limit=1000')
-    expect(big.body.entries).toHaveLength(100)
-    expect(big.body.nextBefore).toBe(6)
+    expect([ids(big).length, big.body.nextBefore]).toEqual([100, 6])
   })
 
   test('a malformed cursor or limit is a 400', async () => {

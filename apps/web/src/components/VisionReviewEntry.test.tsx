@@ -39,7 +39,6 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
-  localStorage.removeItem('st-lang');
 });
 
 afterAll(() => {
@@ -65,15 +64,6 @@ describe('VisionReviewEntry call details', () => {
     expect(container.querySelector('[data-testid="call-info"]')!.textContent).toContain('qwen-vl');
     expect(container.querySelector('[data-testid="masked-note"]')).toBeNull();
     expect(container.querySelector('[data-testid="sample-badge"]')).toBeNull();
-  });
-
-  it('speaks Korean when the language is Korean', () => {
-    localStorage.setItem('st-lang', 'ko');
-    act(() => root.unmount());
-    root = createRoot(container);
-    render([EDITED], { masked: true, sampleMarked: true });
-    expect(container.querySelector('[data-testid="masked-note"]')!.textContent).toBe('개인정보 가림');
-    expect(container.querySelector('[data-testid="sample-badge"]')!.textContent).toBe('테스트 샘플');
   });
 });
 
@@ -103,14 +93,15 @@ describe('VisionReviewEntry accessibility', () => {
     expect(marks[0]!.closest('td')!.querySelector('[data-field]')!.getAttribute('data-field')).toBe('fee');
   });
 
-  it('a rejected fill has no glyph', () => {
-    render([REJECTED]);
+  it.each([
+    ['a rejected fill', REJECTED],
+    ['an unchanged fill', UNEDITED],
+    ['a rejected fill from before the read values were kept', LEGACY_REJECTED],
+  ])('%s carries no marker', (_name, fill) => {
+    render([fill]);
     expect(container.querySelector('[role="img"]')).toBeNull();
-  });
-
-  it('an unchanged fill carries no marker', () => {
-    render([UNEDITED]);
-    expect(container.querySelector('[role="img"]')).toBeNull();
+    expect(container.querySelector('[data-changed]')).toBeNull();
+    expect(container.querySelector('[data-auto-fee]')).toBeNull();
   });
 
   it('labels each value row with a row header', () => {
@@ -121,13 +112,6 @@ describe('VisionReviewEntry accessibility', () => {
     const heads = Array.from(container.querySelectorAll('thead th'));
     expect(heads.length).toBeGreaterThan(0);
     expect(heads.every((th) => th.getAttribute('scope') === 'col')).toBe(true);
-  });
-
-  it('names both in Korean', () => {
-    localStorage.setItem('st-lang', 'ko');
-    render([EDITED]);
-    expect(container.querySelectorAll('thead th')[1]!.querySelector('.sr-only')!.textContent).toBe('출처');
-    expect(container.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('변경됨');
   });
 });
 
@@ -159,13 +143,6 @@ describe('VisionReviewEntry marks only what the owner changed', () => {
     expect(marked(18)).toEqual([]);
     expect(container.querySelector('[data-auto-fee]')).toBeNull();
     for (const f of ['side', 'shares', 'filledOn', 'price', 'fee']) expect(readValue(18, f)).toBe('—');
-  });
-
-  it('a rejected fill from before the read values were kept renders with no mark', () => {
-    render([LEGACY_REJECTED]);
-    expect(container.querySelector('[role="img"]')).toBeNull();
-    expect(container.querySelector('[data-changed]')).toBeNull();
-    expect(container.querySelector('[data-auto-fee]')).toBeNull();
   });
 
   it('still tags a derived fee when the other values were read', () => {

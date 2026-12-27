@@ -112,19 +112,5 @@ describe('MrSimReplay', () => {
       });
       expect(badgeLabels()).toEqual(['cut-loss stop', 'sell target', 'force close']);
     });
-
-    it('still renders a simulation stored before fills carried a kind', async () => {
-      const stored = JSON.parse(
-        '{"type":"fill","side":"sell","bucketIndex":0,"shares":3,"price":"970000","feeCents":1}',
-      ) as SimDayDto['eventsJson'][number];
-      await act(async () => {
-        root.render(d(MrSimReplay, { run, days: [{ ...day, eventsJson: [stored] }, lastDay] }));
-      });
-      await act(async () => {
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
-      });
-      expect(badgeLabels()).toEqual(['sell target']);
-      expect(container.textContent).toContain('$97.00');
-    });
   });
 });

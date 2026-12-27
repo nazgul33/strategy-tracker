@@ -23,12 +23,11 @@ describe('ib reverse threshold', () => {
     expect(reverseFits(200, 40)).toBe(true)
     expect(reverseFits(399, 40)).toBe(true)
   })
-  test('tenthsText', () => {
+  test('tenthsText writes one decimal; cmpTenths is exact', () => {
     expect(tenthsText(175)).toBe('17.5')
     expect(tenthsText(190)).toBe('19.0')
     expect(tenthsText(100)).toBe('10.0')
-  })
-  test('cmpTenths is exact', () => {
+
     expect(cmpTenths({ num: 35n, den: 2n }, 175)).toBe(0)
     expect(cmpTenths({ num: 35001n, den: 2000n }, 175)).toBe(1)
     expect(cmpTenths({ num: 1749n, den: 100n }, 175)).toBe(-1)

@@ -106,12 +106,6 @@ test('a failed issue is not remembered: the next call asks again', async () => {
   expect(await keeper.token()).toBe('TOKEN-AAAAAAAA-0001')
 })
 
-test('a refused token request keeps at most 32 characters of the code', async () => {
-  const mf = meritzFetch([{ match: '/oauth2/token', status: 403, body: { rsp_cd: 'L'.repeat(90), rsp_msg: 'no' } }])
-  const err = await makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL).token().catch((e: unknown) => e)
-  expect(err).toMatchObject({ kind: 'refused', code: 'L'.repeat(32) })
-})
-
 const tokenError = async (route: Omit<MeritzRoute, 'match'>) => {
   const mf = meritzFetch([{ match: '/oauth2/token', ...route }])
   return makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL).token().catch((e: unknown) => e)
@@ -141,6 +135,7 @@ test('a token request that got no real answer is unreachable', async () => {
     [{ status: 408, body: {} }, 'http-408'],
     [{ status: 500, body: {} }, 'http-500'],
     [{ status: 502, body: { message: 'bad gateway' } }, 'http-502'],
+    [{ body: null, throws: new TypeError('fetch failed') }, 'network'],
   ]
   for (const [route, code] of cases) expect([route, await tokenError(route)]).toMatchObject([route, { kind: 'unreachable', code }])
 })
@@ -153,6 +148,7 @@ test('any other token answer with a code is a refusal with that code', async () 
     // An unknown code may be a passing limit, whatever the status.
     [{ status: 403, body: { rsp_cd: 'EGW09999' } }, 'EGW09999'],
     [{ status: 401, body: { rsp_cd: 'EGW09999' } }, 'EGW09999'],
+    [{ status: 403, body: { rsp_cd: 'L'.repeat(90), rsp_msg: 'no' } }, 'L'.repeat(32)],
   ]
   for (const [route, code] of cases) expect([route, await tokenError(route)]).toMatchObject([route, { kind: 'refused', code }])
 })
@@ -165,9 +161,4 @@ test('a good answer without a usable token and without a code does not read', as
     { access_token: 'T-1234567890' },
   ]
   for (const body of bodies) expect(await tokenError({ body })).toMatchObject({ kind: 'parse', code: 'bad-token-answer' })
-})
-
-test('a thrown token request is unreachable', async () => {
-  const mf = meritzFetch([{ match: '/oauth2/token', body: null, throws: new TypeError('fetch failed') }])
-  await expect(makeTokenKeeper(ACCOUNT, fakeDeps({ fetch: mf.fetch }), MERITZ_BASE_URL).token()).rejects.toMatchObject({ kind: 'unreachable', code: 'network' })
 })

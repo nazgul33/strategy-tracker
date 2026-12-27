@@ -76,6 +76,10 @@ describe('MrSimConfigPanel', () => {
     expect(button('simApplyBtn')).not.toBeNull();
     expect(button('simSaveBtn')).not.toBeNull();
     expect(button('simDiscardBtn')).not.toBeNull();
+    // The ticker is shown, and no input holds it.
+    expect(document.querySelector('[data-testid="simConfigTicker"]')!.textContent).toBe('QQQ');
+    expect(Array.from(document.querySelectorAll('input')).map((i) => i.value)).not.toContain('QQQ');
+    expect(document.querySelectorAll('input').length).toBe(FIELD_IDS.length);
   });
 
   it('shows blank for unset gaps and cut-loss', async () => {
@@ -83,14 +87,6 @@ describe('MrSimConfigPanel', () => {
     expect(input('buyGapInput').value).toBe('');
     expect(input('sellGapInput').value).toBe('');
     expect(input('cutLossInput').value).toBe('');
-  });
-
-  it('the ticker is displayed but has no input', async () => {
-    await render();
-    expect(document.querySelector('[data-testid="simConfigTicker"]')!.textContent).toBe('QQQ');
-    const values = Array.from(document.querySelectorAll('input')).map((i) => i.value);
-    expect(values).not.toContain('QQQ');
-    expect(document.querySelectorAll('input').length).toBe(FIELD_IDS.length);
   });
 
   it('Apply calls updateSimRun with the edited config and refetches', async () => {

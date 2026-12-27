@@ -2,7 +2,7 @@
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import type { IbEarlyDto, IbPlanDto } from '../../api.ib.types';
+import type { IbPlanDto } from '../../api.ib.types';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { ibTabRoutes, resetIbTab, setIbTab } from '../../testing/ibPending';
 import { ibPlan } from '../../testing/ib';
@@ -66,26 +66,18 @@ describe('IbPendingPanel early days', () => {
     const line = byId('ibEarlyPending-2026-12-10')!;
     const firstDay = byId('ibReviewGroup-5-2026-12-07')!;
     expect(line.compareDocumentPosition(firstDay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it("has a line only for the order day's early sale", async () => {
-    await mount({ early: [ibEarly({ date: '2026-12-09', seen: SEEN_1730, place: 'after-close' }), ibEarly({ date: '2026-12-10' })] });
-    expect(early()).toEqual([['ibEarlyPending-2026-12-10', EARLY_1000]]);
-  });
-
-  it('has no line for an early day that is not assumed, nor for a plan with no early day', async () => {
-    await mount({ early: [ibEarly({ why: 'misfit' }), ibEarly({ date: '2026-12-07', why: 'booked' })] });
-    expect(early()).toEqual([]);
-    await mount({ early: [] });
-    expect(early()).toEqual([]);
-  });
-
-  it('words the not-counted-yet line with the take-profit when its day is such an early day', async () => {
     await mount({ notCountedYet: '2026-12-09', early: [ibEarly({ date: '2026-12-09' })] });
     expect(byId('ibNotCountedYet')!.textContent).toBe(
       "The close of 2026-12-09 is not stored yet, so that day's fills are not counted yet, except its take-profit, which is assumed filled.",
     );
-    await mount({ notCountedYet: '2026-12-09', early: [ibEarly({ date: '2026-12-08' }) as IbEarlyDto] });
-    expect(byId('ibNotCountedYet')!.textContent).toBe("The close of 2026-12-09 is not stored yet, so that day's fills are not counted yet.");
+  });
+
+  it("has a line only for the order day's assumed early sale: none for another day, one that is not assumed or a plan with no early day", async () => {
+    await mount({ early: [ibEarly({ date: '2026-12-09', seen: SEEN_1730, place: 'after-close' }), ibEarly({ date: '2026-12-10' })] });
+    expect(early()).toEqual([['ibEarlyPending-2026-12-10', EARLY_1000]]);
+    await mount({ early: [ibEarly({ why: 'misfit' }), ibEarly({ date: '2026-12-07', why: 'booked' })] });
+    expect(early()).toEqual([]);
+    await mount({ early: [] });
+    expect(early()).toEqual([]);
   });
 });

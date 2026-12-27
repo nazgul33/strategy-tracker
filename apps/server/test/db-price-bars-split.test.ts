@@ -107,6 +107,7 @@ describeIf('a recorded split adjusts the stored price bars (real repos)', () => 
     expect((await pick(ticker))[0]).toMatchObject({ close: 200_000n, volume: 1_000n })
     expect(await recordSplit(db, split(ticker, 2, 1), [])).toBe('replaced-owner')
     expect((await pick(ticker))[0]).toMatchObject({ close: 100_000n, volume: 2_000n })
+    expect(await repos.priceSplitRepo.listForTicker(ticker)).toMatchObject([{ numerator: 2, denominator: 1, source: 'provider' }])
   })
 
   test('a second split adjusts the days before it, those already adjusted for the first included', async () => {

@@ -22,19 +22,6 @@ describeIf('db integration', () => {
     const dayRow = (simRunId: number, tradeDate: string) => ({ simRunId, tradeDate, planJson: '{}', stateJson: '{}', eventsJson: '[]' })
     const find = async (id: number) => (await repos.simRepo.listRuns()).find((r) => r.id === id)!
 
-    test('runRepo: cutLossPpm defaults to 0, create stores it, updateOrderShaping replaces updateGaps', async () => {
-      const uniq = Date.now()
-      const plain = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'CL' + uniq, name: 'cl-plain-' + uniq, poolCents: 1000, costPpm: 10 })
-      expect((await repos.runRepo.get(plain))!.cutLossPpm).toBe(0)
-      const withCut = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'CL' + uniq, name: 'cl-cut-' + uniq, poolCents: 1000, costPpm: 10, cutLossPpm: 150_000 })
-      expect((await repos.runRepo.get(withCut))!.cutLossPpm).toBe(150_000)
-
-      await repos.runRepo.updateOrderShaping(plain, { buyGapPpm: 10_000, sellGapPpm: 20_000, cutLossPpm: 250_000 })
-      expect(await repos.runRepo.get(plain)).toMatchObject({ buyGapPpm: 10_000, sellGapPpm: 20_000, cutLossPpm: 250_000 })
-      expect(await repos.runRepo.get(withCut)).toMatchObject({ buyGapPpm: 0, sellGapPpm: 0, cutLossPpm: 150_000 })
-      expect((repos.runRepo as Record<string, unknown>).updateGaps).toBeUndefined()
-    })
-
     test('stop_sell is a storable order kind', async () => {
       const runId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'SS' + Date.now(), name: 'stop-' + Date.now(), poolCents: 1000, costPpm: 10 })
       await repos.orderRepo.insertMany([{ runId, tradeDate: '2026-11-12', kind: 'stop_sell', bucketIdx: 0, limitPrice: 900000n, shares: 3, status: 'open' }])
@@ -43,16 +30,12 @@ describeIf('db integration', () => {
       expect(row.limitPrice).toBe(900000n)
     })
 
-    test('insertRun creates a draft carrying cutLossPpm', async () => {
+    test('insertRun creates a draft carrying cutLossPpm; finalize is once-only', async () => {
       const id = await repos.simRepo.insertRun(simInput({ cutLossPpm: 100_000 }))
       const row = await find(id)
       expect(row.draft).toBe(true)
       expect(row.cutLossPpm).toBe(100_000)
       expect((await repos.simRepo.getRun(id))!.draft).toBe(true)
-    })
-
-    test('finalize is once-only', async () => {
-      const id = await repos.simRepo.insertRun(simInput())
       expect(await repos.simRepo.finalize(id)).toBe(true)
       expect((await find(id)).draft).toBe(false)
       expect(await repos.simRepo.finalize(id)).toBe(false)

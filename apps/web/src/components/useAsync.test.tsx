@@ -74,25 +74,20 @@ describe('useAsync error text', () => {
     await settle();
   };
 
-  it('an unreachable server is worded, and failure keeps the caught value', async () => {
+  it('an unreachable server is worded, failure keeps the caught value, and the standing error follows a language switch', async () => {
     const caught = new NetworkError('Failed to fetch');
     next = () => Promise.reject(caught);
     await render();
     expect(text('error')).toBe('Could not reach the server. Check the connection and try again.');
     expect(seenFailure).toBe(caught);
+    await press('ko');
+    expect(text('error')).toBe('서버에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.');
   });
 
   it('a server failure keeps its code in worded copy', async () => {
     next = () => Promise.reject(new ApiError(500, 'http-500'));
     await render();
     expect(text('error')).toBe('The server had a problem (http-500). Try again; if it keeps failing, check the server log.');
-  });
-
-  it('a standing error follows a language switch', async () => {
-    next = () => Promise.reject(new NetworkError('Failed to fetch'));
-    await render();
-    await press('ko');
-    expect(text('error')).toBe('서버에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.');
   });
 
   it('a rejection with no value still counts as an error, and a later success clears it', async () => {

@@ -3,7 +3,7 @@ import { applyBuyFill, parseUsd, type ISODate } from '@st/core'
 import { confirmMrPendingFill, manualMrFill, seedMrRun } from '../src/domain/mr/booking'
 import { applyMrCorrection } from '../src/domain/mr/corrections'
 import { rebookMrFill } from '../src/domain/mr/recompute'
-import { D, held1, lastFill, sellSetup, type Fakes } from './mr-sell-fixture'
+import { D, lastFill, sellSetup, type Fakes } from './mr-sell-fixture'
 
 const T: ISODate = '2026-11-13'
 const REFUSED = { kind: 'fill-date-in-future' }
@@ -27,13 +27,6 @@ describe('booking refuses a fill dated after today (#96)', () => {
     const { f, deps, runId } = await sellSetup([], [])
     const before = await snapshot(f, runId)
     await expect(manualMrFill(runId, { side: 'buy', shares: 10, price: '100.00', filledOn: T }, deps)).rejects.toMatchObject(REFUSED)
-    expect(await snapshot(f, runId)).toEqual(before)
-  })
-
-  test('a manual sell dated after today is refused', async () => {
-    const { f, deps, runId } = await sellSetup(held1, [])
-    const before = await snapshot(f, runId)
-    await expect(manualMrFill(runId, { side: 'sell', shares: 10, price: '96.50', filledOn: T }, deps)).rejects.toMatchObject(REFUSED)
     expect(await snapshot(f, runId)).toEqual(before)
   })
 

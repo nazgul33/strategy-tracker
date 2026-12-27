@@ -2,9 +2,9 @@ import { describe, test, expect } from 'bun:test'
 import { createApp } from '../src/http/app'
 import { createRun, json, loginAs, makeDeps, makeFakes, postFill } from './http-fakes'
 
-// A closed run is a record: a manual fill, a pending confirm, a recalculation, a pool edit and an order cancel are refused
-// with 409 run-closed and nothing is written. Reject, the gaps edit and a paused run are unchanged.
-describe('the other owner writes on a closed run', () => {
+// A closed run is a record: every owner write on it is refused with 409 run-closed and nothing is written.
+// Reject, the gaps edit and a paused run are unchanged.
+describe('owner writes on a closed run', () => {
   async function setup() {
     const f = makeFakes()
     const app = createApp(makeDeps(f))
@@ -31,26 +31,31 @@ describe('the other owner writes on a closed run', () => {
     ['a recalculation', (c) => ['POST', `/mr/runs/${c.id}/recalc`]],
     ['a pool edit', (c) => ['POST', `/mr/runs/${c.id}/pool`, { amountCents: 2_000_000, fromPoolCents: 1_000_000 }]],
     ['an order cancel', (c) => ['POST', `/mr/runs/${c.id}/orders/${c.orderId}/cancel`, { reason: 'other' }]],
+    ['a fill edit', (c) => ['PUT', `/mr/runs/${c.id}/fills/1`, { qty: 9, priceCents: 1000, feeCents: 0 }]],
+    ['a fill delete', (c) => ['DELETE', `/mr/runs/${c.id}/fills/1`]],
+    ['a fill move', (c) => ['POST', `/mr/runs/${c.id}/fills/move`, { fillIds: [1], toBucket: 2 }]],
   ]
 
-  for (const [name, request] of attempts) {
-    test(`${name} is 409 run-closed and writes nothing`, async () => {
-      const c = await setup()
-      c.setStatus('closed')
-      const before = c.snapshot()
+  test('a manual fill, a pending confirm, a recalculation, a pool edit, an order cancel and a fill edit, delete and move are 409 run-closed and write nothing', async () => {
+    const c = await setup()
+    c.setStatus('closed')
+    const before = c.snapshot()
+    for (const [name, request] of attempts) {
       const [method, path, body] = request(c)
       const res = await c.call(method, path, body)
-      expect([res.status, await res.json()]).toEqual([409, { error: 'run-closed' }])
-      expect(c.snapshot()).toBe(before)
-    })
+      expect([name, res.status, await res.json()]).toEqual([name, 409, { error: 'run-closed' }])
+      expect([name, c.snapshot()]).toEqual([name, before])
+    }
+  })
 
-    test(`${name} is accepted while the run is paused`, async () => {
+  test('each of them is accepted while the run is paused', async () => {
+    for (const [name, request] of attempts) {
       const c = await setup()
       c.setStatus('paused')
       const [method, path, body] = request(c)
-      expect((await c.call(method, path, body)).status).toBe(200)
-    })
-  }
+      expect([name, (await c.call(method, path, body)).status]).toEqual([name, 200])
+    }
+  })
 
   test('a closed run still rejects a pending row, and the gaps edit stays allowed', async () => {
     const c = await setup()

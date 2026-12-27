@@ -52,8 +52,8 @@ describe('underwaterStopCount', () => {
       ['1234567', 500_000, 617200n],
     ];
 
-    for (const [buy, ppm, stop] of cases) {
-      test(`buy ${buy} at ${ppm} ppm stops at ${stop}`, () => {
+    test('each buy price and cut loss stops where the planner places its stop', () => {
+      for (const [buy, ppm, stop] of cases) {
         const run: Run = {
           id: 0,
           name: 'x',
@@ -70,11 +70,11 @@ describe('underwaterStopCount', () => {
         state.buckets[0] = { index: 0, state: 'held', shares: 10, buyPrice: BigInt(buy), buyFeeCents: 0, filledOn: '2026-11-02' };
         const plan = computeOrders(run, state, { lastClose: BigInt(buy) });
         const planned = plan.orders.find((o) => o.kind === 'stop_sell' && o.bucketIndex === 0);
-        expect(planned?.limitPrice).toBe(stop);
-        expect(underwaterStopCount([held(0, buy)], ppm, String(stop))).toBe(1);
-        expect(underwaterStopCount([held(0, buy)], ppm, String(stop + 1n))).toBe(0);
-      });
-    }
+        expect([buy, planned?.limitPrice]).toEqual([buy, stop]);
+        expect([buy, underwaterStopCount([held(0, buy)], ppm, String(stop))]).toEqual([buy, 1]);
+        expect([buy, underwaterStopCount([held(0, buy)], ppm, String(stop + 1n))]).toEqual([buy, 0]);
+      }
+    });
   });
 
   describe("matches the planner's cut-loss-immediate count", () => {
@@ -97,12 +97,12 @@ describe('underwaterStopCount', () => {
     });
     const dtos = prices.map((p, i) => held(i, p));
 
-    for (const lastClose of [970000n, 970001n, 969999n, 873000n, 873001n, 872999n]) {
-      test(`close ${lastClose}`, () => {
+    test('at, just above and just below two of the triggers', () => {
+      for (const lastClose of [970000n, 970001n, 969999n, 873000n, 873001n, 872999n]) {
         const n = computeOrders(run, state, { lastClose }).notices.find((x) => x.code === 'cut-loss-immediate')?.params?.n ?? 0;
-        expect(underwaterStopCount(dtos, 30_000, String(lastClose))).toBe(Number(n));
-      });
-    }
+        expect([lastClose, underwaterStopCount(dtos, 30_000, String(lastClose))]).toEqual([lastClose, Number(n)]);
+      }
+    });
   });
 });
 

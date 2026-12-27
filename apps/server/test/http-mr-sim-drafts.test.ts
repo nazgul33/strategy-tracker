@@ -49,13 +49,16 @@ describe('http sim drafts', () => {
     return { f, upstream, call, create, detail, edit }
   }
 
-  test('POST /api/mr/sim creates a draft', async () => {
-    const { call, create } = await setup()
+  test('POST /api/mr/sim creates a draft; it needs no name and ignores one that is sent', async () => {
+    const { f, call, create } = await setup()
     const { id } = await create()
     const rows = await (await call('GET', '')).json()
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ id, draft: true })
     expect((await (await call('GET', `/${id}`)).json()).run.draft).toBe(true)
+    for (const name of [' ', 42, 'kept by an old web bundle']) await create({ name })
+    expect(f.simRuns).toHaveLength(4)
+    expect(f.simRuns.every((r) => !('name' in r))).toBe(true)
   })
 
   test('POST persists cutLossPpm and rejects invalid values', async () => {
@@ -70,11 +73,11 @@ describe('http sim drafts', () => {
     expect(f.simRuns).toHaveLength(1)
   })
 
-  test('PUT /api/mr/sim/:id recomputes in place, same id, new config', async () => {
+  test('PUT /api/mr/sim/:id recomputes in place, same id, new config; a ticker or name in the body is ignored', async () => {
     const { f, call, create, detail, edit } = await setup()
     const { id, dayCount } = await create()
     expect(dayCount).toBe(4)
-    const res = await call('PUT', `/${id}`, { ...edit, to: '2026-11-05', cutLossPpm: 35_000, buyGapPpm: 10_000, poolCents: 2_000_000 })
+    const res = await call('PUT', `/${id}`, { ...edit, to: '2026-11-05', cutLossPpm: 35_000, buyGapPpm: 10_000, poolCents: 2_000_000, ticker: 'ZZZ', name: 42 })
     expect(res.status).toBe(200)
     const put = await res.json()
     expect(put).toEqual({ id, dayCount: 3 })
@@ -93,14 +96,6 @@ describe('http sim drafts', () => {
     expect((await call('PUT', `/${id}`, { ...edit, cutLossPpm: 35_000 })).status).toBe(200)
     expect((await call('PUT', `/${id}`, { ...edit, cutLossPpm: 70_000 })).status).toBe(200)
     expect(upstream.calls).toBe(after)
-  })
-
-  test('PUT ignores a ticker in the body: the stored ticker is the identity', async () => {
-    const { call, create, detail, edit } = await setup()
-    const { id } = await create()
-    const res = await call('PUT', `/${id}`, { ...edit, ticker: 'ZZZ' })
-    expect(res.status).toBe(200)
-    expect((await detail(id)).run.ticker).toBe('A')
   })
 
   test('PUT validates like POST', async () => {
@@ -127,13 +122,17 @@ describe('http sim drafts', () => {
     expect(await detail(id)).toEqual(before)
   })
 
-  test('non-canonical ids never reach a sim', async () => {
-    const { call, create } = await setup()
+  test('an unknown or non-canonical id is 404 and reaches no sim', async () => {
+    const { call, create, edit } = await setup()
     const { id } = await create()
     expect(id).toBe(1)
     for (const raw of ['0x1', '1e0', '+1', '01']) expect((await call('GET', `/${raw}`)).status).toBe(404)
     expect((await call('DELETE', '/0x1')).status).toBe(404)
     expect((await call('GET', `/${id}`)).status).toBe(200)
+    for (const [method, suffix, body] of [['PUT', '', edit], ['POST', '/save', undefined], ['DELETE', '', undefined]] as const) {
+      const res = await call(method, `/999${suffix}`, body)
+      expect([method, res.status, (await res.json()).error]).toEqual([method, 404, 'not-found'])
+    }
   })
 
   test('a from before 1970-01-01 is invalid on POST and PUT; 1970-01-01 itself is not', async () => {
@@ -148,22 +147,6 @@ describe('http sim drafts', () => {
     expect((await put.json()).error).toBe('invalid from')
     const edge = await call('POST', '', { ...base, from: '1970-01-01', to: '1970-01-09' })
     expect((await edge.json()).error).not.toBe('invalid from')
-  })
-
-  test('PUT needs no name and ignores one that is sent', async () => {
-    const { call, create, edit } = await setup()
-    const { id } = await create()
-    expect((await call('PUT', `/${id}`, edit)).status).toBe(200)
-    expect((await call('PUT', `/${id}`, { ...edit, name: 42 })).status).toBe(200)
-  })
-
-  test('POST needs no name and ignores one that is sent', async () => {
-    const { f, call } = await setup()
-    for (const over of [{}, { name: ' ' }, { name: 42 }, { name: 'kept by an old web bundle' }]) {
-      expect((await call('POST', '', { ...base, ...over })).status).toBe(200)
-    }
-    expect(f.simRuns).toHaveLength(4)
-    expect(f.simRuns.every((r) => !('name' in r))).toBe(true)
   })
 
   test('PUT omitting costPpm uses the env default, like POST', async () => {
@@ -203,8 +186,8 @@ describe('http sim drafts', () => {
     expect((await second.json()).error).toBe('sim-finalized')
   })
 
-  test('PUT and DELETE on a saved sim are 409 sim-finalized and change nothing', async () => {
-    const { f, call, create, detail, edit } = await setup()
+  test('PUT and DELETE on a saved sim are 409 sim-finalized, change nothing and ask no provider', async () => {
+    const { f, upstream, call, create, detail, edit } = await setup()
     const { id } = await create()
     await call('POST', `/${id}/save`)
     const before = await detail(id)
@@ -216,6 +199,9 @@ describe('http sim drafts', () => {
     expect((await del.json()).error).toBe('sim-finalized')
     expect(await detail(id)).toEqual(before)
     expect(f.simDays.filter((x) => x.simRunId === id)).toHaveLength(4)
+    const calls = upstream.calls
+    await call('PUT', `/${id}`, { ...edit, to: '2026-11-12' }) // a new range would need the provider
+    expect(upstream.calls).toBe(calls)
   })
 
   test('a save landing between the draft check and the write is not overwritten', async () => {
@@ -242,15 +228,6 @@ describe('http sim drafts', () => {
     expect(f.simDays).toHaveLength(0)
   })
 
-  test('PUT on a saved sim is rejected before any provider call', async () => {
-    const { upstream, call, create, edit } = await setup()
-    const { id } = await create()
-    await call('POST', `/${id}/save`)
-    const calls = upstream.calls
-    await call('PUT', `/${id}`, { ...edit, to: '2026-11-12' })
-    expect(upstream.calls).toBe(calls)
-  })
-
   test('DELETE removes a draft and its days', async () => {
     const { f, call, create } = await setup()
     const { id } = await create()
@@ -260,17 +237,6 @@ describe('http sim drafts', () => {
     expect((await call('GET', `/${id}`)).status).toBe(404)
     expect(f.simDays.filter((x) => x.simRunId === id)).toHaveLength(0)
     expect(f.simDays.filter((x) => x.simRunId === other.id)).toHaveLength(4)
-  })
-
-  test.each([
-    ['PUT', ''],
-    ['POST', '/save'],
-    ['DELETE', ''],
-  ])('%s %s on an unknown id is 404', async (method, suffix) => {
-    const { call, edit } = await setup()
-    const res = await call(method, `/999${suffix}`, method === 'PUT' ? edit : undefined)
-    expect(res.status).toBe(404)
-    expect((await res.json()).error).toBe('not-found')
   })
 
   test('GET /api/mr/sim marks drafts and saved runs, newest first', async () => {

@@ -52,22 +52,12 @@ test('subscribes on open and reports up on the ack', async () => {
   await t.stream.close()
 })
 
-test('resubscribes after a reconnect with the backoff in order', async () => {
-  const t = setup()
-  for (let i = 0; i < 4; i++) {
-    await until(() => t.sockets.length === i + 1, `socket ${i + 1}`)
-    t.sockets[i]!.open()
-    expect(t.sockets[i]!.sent).toEqual([subscribeFrame(`tok${i + 1}`)])
-    if (i < 3) t.sockets[i]!.drop()
-  }
-  expect(t.sleeps).toEqual([1_000, 2_000, 5_000])
-  await t.stream.close()
-})
-
-test('the last backoff repeats', async () => {
+test('resubscribes after each reconnect with a new token, with the backoff in order, the last repeating', async () => {
   const t = setup()
   for (let i = 0; i < 8; i++) {
     await until(() => t.sockets.length === i + 1, `socket ${i + 1}`)
+    t.sockets[i]!.open()
+    expect(t.sockets[i]!.sent).toEqual([subscribeFrame(`tok${i + 1}`)])
     t.sockets[i]!.drop()
   }
   await until(() => t.sleeps.length === 8, 'eight sleeps')

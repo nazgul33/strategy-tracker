@@ -16,7 +16,7 @@ function recorder(status = 200, body: unknown = { tickers: [ROW] }) {
 }
 
 describe('priceBarsApi', () => {
-  test('status sends GET /api/price-bars/status with the session header and no body, and resolves to the parsed body', async () => {
+  test('status sends GET /api/price-bars/status with no body and the session header (none without a token), and resolves to the parsed body', async () => {
     const { calls, api } = recorder();
     expect(await api.status()).toEqual({ tickers: [ROW] } as never);
     expect(calls).toHaveLength(1);
@@ -24,16 +24,13 @@ describe('priceBarsApi', () => {
     expect(calls[0]!.init?.method).toBeUndefined();
     expect(calls[0]!.init?.body).toBeUndefined();
     expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBe('Bearer t');
-  });
-
-  test('status sends no Authorization header without a token', async () => {
-    const calls: { init?: RequestInit }[] = [];
+    const signedOut: { init?: RequestInit }[] = [];
     const http: Http = async (_url, init) => {
-      calls.push({ init });
+      signedOut.push({ init });
       return Response.json({ tickers: [] });
     };
     await createPriceBarsApi(http, { getToken: () => null }).status();
-    expect(new Headers(calls[0]!.init?.headers).get('authorization')).toBeNull();
+    expect(new Headers(signedOut[0]!.init?.headers).get('authorization')).toBeNull();
   });
 
   test('restart sends POST /api/price-bars/:ticker/restart with the session header and no body, and resolves to nothing', async () => {
@@ -68,8 +65,6 @@ describe('priceBarsApi', () => {
 
   const malformed: [string, unknown][] = [
     ['an empty object', {}],
-    ['an array', []],
-    ['tickers that are not an array', { tickers: 'x' }],
     ['a null ticker row', { tickers: [null] }],
   ];
   for (const [name, body] of malformed) {

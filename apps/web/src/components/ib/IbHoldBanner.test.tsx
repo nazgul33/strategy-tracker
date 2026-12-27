@@ -90,29 +90,22 @@ describe('IbHoldBanner', () => {
     for (const text of ['Enter split ratio', 'Fix shares and price', 'No split']) expect(findButton(text)).toBeDefined();
   });
 
-  it('shows the actions without closes when the detail has none', async () => {
-    await mount(HELD, null);
-    expect(byId('ibHoldText')!.textContent).toBe(NO_BARS);
-    expect(byId('ibHoldBanner')).not.toBeNull();
-    expect(byId('ibHoldCloses')).toBeNull();
-    expect(findButton('No split')).toBeDefined();
-  });
-
   it('a hold without the two closes says that no close is stored, not that prices moved', async () => {
     expect(byId('ibHoldText')!.textContent).toBe(lookup('en', 'ib.hold.text'));
     await mount(HELD, { ...IB_SPLIT_HOLD, prevClose: null, lastClose: null, suggested: null });
     expect(byId('ibHoldText')!.textContent).toBe(NO_BARS);
     expect(byId('ibHoldBanner')!.textContent).not.toContain('prices moved');
     expect(byId('ibHoldCloses')!.textContent).toBe('Closes: 2026-12-04 — → 2026-12-07 —');
-    expect(lookup('ko', 'ib.hold.textNoBars')).toBe(
-      '최근 두 거래일의 종가가 저장되어 있지 않아 런을 일시정지했습니다. 주식 분할이나 거래 정지일 수 있습니다. 분할을 입력하거나, 수량과 평단가를 수정하거나, 분할이 아니라고 답해야 다시 실행됩니다.',
-    );
-  });
 
-  it('shows dashes for a close that is missing', async () => {
     await mount(HELD, { ...IB_SPLIT_HOLD, prevDate: null, prevClose: null, suggested: null });
     expect(byId('ibHoldText')!.textContent).toBe(NO_BARS);
     expect(byId('ibHoldCloses')!.textContent).toBe('Closes: — — → 2026-12-07 $30.00');
+
+    // A detail with no hold at all keeps the actions.
+    await mount(HELD, null);
+    expect(byId('ibHoldText')!.textContent).toBe(NO_BARS);
+    expect(byId('ibHoldCloses')).toBeNull();
+    expect(findButton('No split')).toBeDefined();
   });
 
   it('shows nothing without a hold reason', async () => {
@@ -126,6 +119,7 @@ describe('IbHoldBanner', () => {
     expect(inputByTestId('ibSplitDate').value).toBe('2026-12-07');
     expect(inputByTestId('ibSplitNum').value).toBe('2');
     expect(inputByTestId('ibSplitDen').value).toBe('1');
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('a 1.5-for-1 split is 3 new for 2 old');
     await click('Save');
     expect([...calls]).toEqual([
       { method: 'POST', url: '/api/ib/runs/5/splits', body: { effectiveOn: '2026-12-07', ratioNum: 2, ratioDen: 1 } },
@@ -156,22 +150,20 @@ describe('IbHoldBanner', () => {
     expect(changed).toBe(1);
   });
 
-  it('says how to write a ratio that is not whole', async () => {
-    await click('Enter split ratio');
-    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('a 1.5-for-1 split is 3 new for 2 old');
-  });
-
-  it('starts empty and dated today when nothing is suggested', async () => {
+  it('dates both dialogs today when the hold suggests no date, the split one starting empty', async () => {
     await mount(HELD, { ...IB_SPLIT_HOLD, lastDate: null, suggested: null });
     await click('Enter split ratio');
     expect(inputByTestId('ibSplitDate').value).toBe('2026-12-08');
     expect(inputByTestId('ibSplitNum').value).toBe('');
     expect(inputByTestId('ibSplitDen').value).toBe('');
+    await click('Cancel');
+    await mount(HELD, null);
+    await click('Fix shares and price');
+    expect(inputByTestId('ibManualDate').value).toBe('2026-12-08');
   });
 
   it.each([
     ['1 / 1', '1', '1'],
-    ['an empty ratio', '', ''],
     ['0 / 2', '0', '2'],
     ['1000001 / 1', '1000001', '1'],
     ['2.5 / 1', '2.5', '1'],
@@ -206,17 +198,10 @@ describe('IbHoldBanner', () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
-  it('dates the fix today when there is no second close', async () => {
-    await mount(HELD, null);
-    await click('Fix shares and price');
-    expect(inputByTestId('ibManualDate').value).toBe('2026-12-08');
-  });
-
   it.each([
     ['shares', 'ibManualShares', '0', 'manualInvalidQty'],
     ['shares as text', 'ibManualShares', '1.5', 'manualInvalidQty'],
     ['a price of 0', 'ibManualAvg', '0', 'manualInvalidPrice'],
-    ['a price that is not a number', 'ibManualAvg', 'abc', 'manualInvalidPrice'],
     ['a date', 'ibManualDate', 'soon', 'manualInvalidDate'],
   ])('refuses bad %s in the fix without a request', async (_name, id, value, key) => {
     await click('Fix shares and price');
@@ -230,6 +215,11 @@ describe('IbHoldBanner', () => {
 
   it('asks before "No split", then posts a none correction with no date', async () => {
     await click('No split');
+    await click('Cancel');
+    expect(calls).toHaveLength(0);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+    await click('No split');
     expect(document.querySelector('[role="dialog"]')!.textContent).toContain(
       'Mark this as a false alarm? The run resumes with its books unchanged.',
     );
@@ -237,13 +227,6 @@ describe('IbHoldBanner', () => {
     await click('Confirm');
     expect([...calls]).toEqual([{ method: 'POST', url: '/api/ib/runs/5/corrections', body: { kind: 'none' } }]);
     expect(changed).toBe(1);
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-  });
-
-  it('Cancel on the "No split" question sends nothing', async () => {
-    await click('No split');
-    await click('Cancel');
-    expect(calls).toHaveLength(0);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 

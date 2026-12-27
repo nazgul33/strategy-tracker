@@ -113,9 +113,10 @@ describe('MrRunPage cut-loss', () => {
     restoreFetch();
   });
 
-  it('shows the cut-loss percent beside the gaps', async () => {
+  it('shows the cut-loss percent beside the gaps, and the run cost as a percent in the header', async () => {
     await mount(RUN);
     expect(statValue('Cut loss')).toBe('3.5%');
+    expect(container.textContent).toContain('0.300%');
   });
 
   it('shows the default marker when cut-loss is 0', async () => {

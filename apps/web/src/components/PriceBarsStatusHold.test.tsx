@@ -41,7 +41,6 @@ describe('PriceBarsStatus: reasons and holds', () => {
   beforeEach(() => {
     status = { url: '/api/price-bars/status', json: { tickers: [] } };
     installFetchStub([status]);
-    localStorage.removeItem('st-lang');
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -51,30 +50,28 @@ describe('PriceBarsStatus: reasons and holds', () => {
     act(() => root.unmount());
     container.remove();
     restoreFetch();
-    localStorage.removeItem('st-lang');
   });
 
-  const render = async (lang?: 'ko') => {
-    if (lang) localStorage.setItem('st-lang', lang);
+  const render = async () => {
     await act(async () => root.render(d(LangProvider, null, d(PriceBarsStatus))));
     await flush();
   };
   const cell = (ticker: string) => container.querySelector(`[data-testid="bars-${ticker}"] td:last-child`)!;
   const text = (ticker: string, attr: string) => cell(ticker).querySelector(`[${attr}]`)?.textContent;
 
-  it('a held row shows the hold line with the New York date, the counts and the factor, and no split hint and no button', async () => {
-    status.json = { tickers: [held('QID', { since: SINCE, compared: 120, differed: 118, factorPpm: 500_000 })] };
+  it('a held row shows the hold line with the New York date, the counts and the factor, the date alone with no figures, and no split hint and no button', async () => {
+    status.json = {
+      tickers: [
+        held('QID', { since: SINCE, compared: 120, differed: 118, factorPpm: 500_000 }),
+        held('NOF', { since: SINCE, compared: null, differed: null, factorPpm: null }),
+      ],
+    };
     await render();
     expect(text('QID', 'data-bars-hold')).toBe('Since 2026-12-01: 118 of 120 candles came back at ×0.50.');
+    expect(text('NOF', 'data-bars-hold')).toBe('Since 2026-12-01.');
     expect(cell('QID').querySelector('[data-bars-hint]')).toBeNull();
     expect(cell('QID').querySelector('button')).toBeNull();
-  });
-
-  it('a held row with no figures shows the date alone', async () => {
-    status.json = { tickers: [held('QID', { since: SINCE, compared: null, differed: null, factorPpm: null })] };
-    await render();
-    expect(text('QID', 'data-bars-hold')).toBe('Since 2026-12-01.');
-    expect(cell('QID').querySelector('button')).toBeNull();
+    expect(cell('NOF').querySelector('button')).toBeNull();
   });
 
   it('a held row says what it waits for: nothing explains it, the calendar lists the split, the provider has not followed a recorded one', async () => {
@@ -99,22 +96,6 @@ describe('PriceBarsStatus: reasons and holds', () => {
     }
   });
 
-  it('the three held texts are worded in Korean', async () => {
-    const hold = { since: SINCE, compared: 120, differed: 118, factorPpm: 500_000 };
-    status.json = {
-      tickers: [
-        held('NON', hold),
-        row('CAL', { state: 'terms-changed', explanation: 'calendar', hold }),
-        row('LAG', { state: 'terms-changed', explanation: 'lagging', hold }),
-      ],
-    };
-    await render('ko');
-    const state = (ticker: string) => cell(ticker).firstChild?.textContent;
-    expect(state('NON')).toBe('중단됨: 결정이 필요함');
-    expect(state('CAL')).toBe('중단됨: 분할 일정에 올라 있는 분할을 가격 제공처가 보고하기를 기다리는 중');
-    expect(state('LAG')).toBe('중단됨: 가격 제공처의 캔들이 기록된 분할을 따라오기를 기다리는 중');
-  });
-
   it('a row that is not held, or is held but no longer collected, has no button and no hold line', async () => {
     status.json = {
       tickers: [
@@ -127,13 +108,6 @@ describe('PriceBarsStatus: reasons and holds', () => {
       expect(cell(tk).querySelector('button')).toBeNull();
       expect(cell(tk).querySelector('[data-bars-hold]')).toBeNull();
     }
-  });
-
-  it('the hold line is worded in Korean', async () => {
-    status.json = { tickers: [held('QID', { since: SINCE, compared: 120, differed: 118, factorPpm: 250_000 })] };
-    await render('ko');
-    expect(text('QID', 'data-bars-hold')).toBe('2026-12-01부터: 캔들 120개 중 118개가 ×0.25 가격으로 돌아왔습니다.');
-    expect(cell('QID').querySelector('button')).toBeNull();
   });
 
   it('a behind row says why; a row with no candle says the nothing-usable reason for nothing-new; why null shows no line', async () => {

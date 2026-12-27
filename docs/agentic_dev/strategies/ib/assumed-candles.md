@@ -28,7 +28,7 @@ With no row that has a placed limit take-profit, or when the newest row has none
 
 `judgeDay` hands the engine the daily high as `high ?? close` (the high of `dayPrices`): a day with no usable high is judged on its close; a take-profit filled by the close alone has no `seen` and gets no Telegram line; a day with no stored candle is judged by the daily high alone.
 - Code: `packages/strategies/src/ib/take-profit.ts` (`ibJudgeTakeProfit`, `partsOf`, `sameTakeProfit`, `unknownCycle`), `apps/server/src/domain/ib/day-judgement.ts` (`judgeDay`, `regularOpenAt`, `dayPrices`)
-- Tests: `packages/strategies/test/ib-take-profit.test.ts`, `packages/strategies/test/ib-take-profit-merge.test.ts`, `apps/server/test/ib-day-judgement.test.ts`, `apps/server/test/ib-assumed-candles.test.ts`, `apps/server/test/ib-assumed-candles-splits.test.ts`
+- Tests: `packages/strategies/test/ib-take-profit.test.ts`, `packages/strategies/test/ib-take-profit-rows.test.ts`, `apps/server/test/ib-day-judgement.test.ts`, `apps/server/test/ib-assumed-candles.test.ts`, `apps/server/test/ib-assumed-candles-splits.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-ib-candles-in-use-design.md` ("Which candles judge a take-profit")
 
 ## Candles that disagree with the stored prices are not used

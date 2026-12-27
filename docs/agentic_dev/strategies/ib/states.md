@@ -83,7 +83,7 @@ Two different shortages carry similar words and are not the same rule:
 
 The first is about whether a cycle exists; the second about whether one day can buy.
 - Code: `apps/server/src/domain/ib/cycles.ts` (`nextCycle`), `apps/server/src/domain/ib/entry.ts` (`endedNoFunds`), `apps/server/src/domain/ib/runs.ts` (`updateIbSettings`), `packages/strategies/src/ib/orders.ts` (`normalDay`)
-- Tests: `apps/server/test/ib-cycles.test.ts`, `apps/server/test/http-ib-settings-ended-cycle.test.ts`, `apps/web/src/errortextClosed.test.ts`
+- Tests: `apps/server/test/ib-cycles.test.ts`, `apps/server/test/http-ib-settings-ended-cycle.test.ts`, `apps/web/src/errortext.test.ts`
 
 ## No cycle opens on an assumption
 When the latest cycle looks ended but that end rests on an unanswered split (one dated before the end morning, or one dated on it that takes the last shares), the run waits (`blocked: 'unsettled'`, `ensureCycle`'s `waiting`) and the first pass that would plan its orders logs a skipped day. The run also waits while, before the end morning, the latest cycle has an open assumed day, the day that is not counted yet, or an early take-profit's fill (the last clause cannot change the answer for a real caller: an early day is the day not counted yet, the order day or a `no-close` day, which is an open day). The next cycle's pool comes from booked fills only (`endsOnAssumption`; the ended cycle's books count the `split` or `manual` answer dated on the end morning when it held shares before it: [splits.md](splits.md#a-correction-dated-the-end-morning)).

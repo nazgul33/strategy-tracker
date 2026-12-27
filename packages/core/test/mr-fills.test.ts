@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test'
 import { emptyState, applyBuyFill, applySellFill } from '../src/mr-fills'
-import { DomainError } from '../src/domain'
 import { roundDiv } from '../src/money'
+import { thrownKind } from './thrown-kind'
 
 test('buy fill', () => {
   const s = emptyState(10)
@@ -54,38 +54,27 @@ test('full sell', () => {
   expect(realized).toBe(35967)
 })
 
-test('throws', () => {
+test('refusals and their error kinds', () => {
   const s = emptyState(1)
   const b = applyBuyFill(s, 0, 10, 1000000n, 0)
-  expect(() => applySellFill(b, 0, 11, 1000000n, 0)).toThrow(DomainError)
-  expect(() => applySellFill(emptyState(1), 0, 1, 1000000n, 0)).toThrow(DomainError)
-  expect(() => applyBuyFill(b, 0, 1, 1000000n, 0)).toThrow(DomainError)
-})
-
-test('error kinds', () => {
-  const s = emptyState(1)
-  const b = applyBuyFill(s, 0, 10, 1000000n, 0)
+  expect(thrownKind(() => applySellFill(b, 0, 11, 1000000n, 0))).toBe('too-many-shares')
+  expect(thrownKind(() => applySellFill(emptyState(1), 0, 1, 1000000n, 0))).toBe('bucket-not-held')
+  expect(thrownKind(() => applyBuyFill(b, 0, 1, 1000000n, 0))).toBe('bucket-not-empty')
   // invalid shares on buy
   for (const bad of [0, -1, 1.5, NaN]) {
-    expect(() => applyBuyFill(s, 0, bad, 1000000n, 0)).toThrow(DomainError)
-    try { applyBuyFill(s, 0, bad, 1000000n, 0) } catch (e) {
-      expect((e as DomainError).kind).toBe('invalid-shares')
-    }
+    expect(thrownKind(() => applyBuyFill(s, 0, bad, 1000000n, 0))).toBe('invalid-shares')
   }
   // invalid shares on sell (NaN would otherwise slip past shares > held check)
   for (const bad of [0, -1, 1.5, NaN]) {
-    expect(() => applySellFill(b, 0, bad, 1000000n, 0)).toThrow(DomainError)
-    try { applySellFill(b, 0, bad, 1000000n, 0) } catch (e) {
-      expect((e as DomainError).kind).toBe('invalid-shares')
-    }
+    expect(thrownKind(() => applySellFill(b, 0, bad, 1000000n, 0))).toBe('invalid-shares')
   }
   // out-of-range bucket index
-  try { applyBuyFill(s, 10, 1, 1000000n, 0) } catch (e) {
-    expect((e as DomainError).kind).toBe('bucket-not-found')
-  }
-  try { applySellFill(b, -1, 1, 1000000n, 0) } catch (e) {
-    expect((e as DomainError).kind).toBe('bucket-not-found')
-  }
+  expect(thrownKind(() => applyBuyFill(s, 10, 1, 1000000n, 0))).toBe('bucket-not-found')
+  expect(thrownKind(() => applySellFill(b, -1, 1, 1000000n, 0))).toBe('bucket-not-found')
+  // the over-sell guard counts the shares left after a partial sell
+  const many = applyBuyFill(s, 0, 300, 1000000n, 0)
+  const p = applySellFill(many, 0, 250, 1020000n, 0)
+  expect(thrownKind(() => applySellFill(p, 0, 51, 1020000n, 0))).toBe('too-many-shares')
 })
 
 test('cents rounding via roundDiv (buy cost and sell proceeds)', () => {
@@ -98,35 +87,22 @@ test('cents rounding via roundDiv (buy cost and sell proceeds)', () => {
   expect(sold.cashCents - out.cashCents).toBe(30_002)
 })
 
-test('partial sell appends a tranche row', () => {
-  const s = emptyState(1); s.cashCents = 0
-  const b = applyBuyFill(s, 0, 300, 1000000n, 7, '2026-01-02')
-  const out = applySellFill(b, 0, 120, 1020000n, 21, '2026-01-09')
-  expect(out.closed.length).toBe(1)
-  expect(out.closed[0]).toEqual({
-    index: 0, shares: 120, buyPrice: 1000000n, soldPrice: 1020000n,
-    buyFeeCents: 3, sellFeeCents: 21, openedOn: '2026-01-02', closedOn: '2026-01-09',
-  })
-  expect(out.buckets[0]!.state).toBe('held')
-  expect(out.buckets[0]!.shares).toBe(180)
-  expect(out.buckets[0]!.buyPrice).toBe(1000000n)
-  expect(out.buckets[0]!.buyFeeCents).toBe(4) // 7 - round(7 * 120 / 300)
-})
-
-test('buy fees sum exactly across partial and closing rows', () => {
+test('a partial sell appends a tranche row, and the buy fees sum exactly across partial and closing rows', () => {
   const s = emptyState(1); s.cashCents = 0
   const b = applyBuyFill(s, 0, 300, 1000000n, 7, '2026-01-02')
   const p = applySellFill(b, 0, 120, 1020000n, 21, '2026-01-09')
+  expect(p.closed.length).toBe(1)
+  expect(p.closed[0]).toEqual({
+    index: 0, shares: 120, buyPrice: 1000000n, soldPrice: 1020000n,
+    buyFeeCents: 3, sellFeeCents: 21, openedOn: '2026-01-02', closedOn: '2026-01-09',
+  })
+  expect(p.buckets[0]!.state).toBe('held')
+  expect(p.buckets[0]!.shares).toBe(180)
+  expect(p.buckets[0]!.buyPrice).toBe(1000000n)
+  expect(p.buckets[0]!.buyFeeCents).toBe(4) // 7 - round(7 * 120 / 300)
   const out = applySellFill(p, 0, 180, 990000n, 25, '2026-02-01')
   expect(out.closed.length).toBe(2)
   expect(out.closed.reduce((n, c) => n + c.buyFeeCents, 0)).toBe(7)
   expect(out.closed.reduce((n, c) => n + c.sellFeeCents, 0)).toBe(46)
   expect(out.buckets[0]!.state).toBe('empty')
-})
-
-test('over-sell guard survives partial rows', () => {
-  const s = emptyState(1); s.cashCents = 0
-  const b = applyBuyFill(s, 0, 300, 1000000n, 0)
-  const p = applySellFill(b, 0, 250, 1020000n, 0)
-  expect(() => applySellFill(p, 0, 51, 1020000n, 0)).toThrow() // DomainError too-many-shares
 })

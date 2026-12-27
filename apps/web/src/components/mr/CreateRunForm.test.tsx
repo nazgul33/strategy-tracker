@@ -4,7 +4,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, afterAll, beforeEach, describe, expect, it } from 'bun:test';
 import { accountsRoute } from '../../testing/brokerAccounts';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
-import type { FetchCalls } from '../../testing/fetchStub';
+import type { FetchCalls, Route } from '../../testing/fetchStub';
 import { goOffline } from '../../testing/offline';
 import { alertText } from '../../testing/dom';
 
@@ -82,14 +82,16 @@ async function submitForm() {
 describe('MrCreateRunForm gap fields', () => {
   let container: HTMLDivElement;
   let root: ReturnType<typeof createRoot>;
+  let post: Route;
 
   beforeEach(() => {
+    post = { method: 'POST', url: '/api/mr/runs', status: 201, json: { id: 7 } };
     resetDefaultCostMemo();
     calls = [];
     stub = installFetchStub([
       { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', digestLang: 'en', hasVisionApiKey: false, defaultCostPpm: 700 } },
       accountsRoute([]),
-      { method: 'POST', url: '/api/mr/runs', status: 201, json: { id: 7 } },
+      post,
     ]);
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -107,7 +109,18 @@ describe('MrCreateRunForm gap fields', () => {
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   });
 
-  it('converts percent gap inputs to integer ppm on submit', async () => {
+  const fillAndSubmit = async () => {
+    await act(async () => {
+      root.render(d(MrCreateRunForm));
+    });
+    await act(async () => {
+      setInputValue(inputByLabel('Ticker'), 'QQQ');
+      setInputValue(inputByLabel('Pool'), '10000');
+    });
+    await submitForm();
+  };
+
+  it('converts percent gap inputs and a one-decimal cut-loss percent to integer ppm on submit', async () => {
     await act(async () => {
       root.render(d(MrCreateRunForm));
     });
@@ -117,6 +130,8 @@ describe('MrCreateRunForm gap fields', () => {
     });
     await type('buyGapInput', '0.5');
     await type('sellGapInput', '2');
+    await type('cutLossInput', '3.5');
+    expect(inputByTestId('cutLossInput').getAttribute('aria-invalid')).toBeNull();
     await submitForm();
 
     expect(calls.length).toBe(1);
@@ -124,23 +139,18 @@ describe('MrCreateRunForm gap fields', () => {
     expect(calls[0]!.body.ticker).toBe('QQQ');
     expect(calls[0]!.body.buyGapPpm).toBe(5000);
     expect(calls[0]!.body.sellGapPpm).toBe(20000);
+    expect(calls[0]!.body.cutLossPpm).toBe(35_000);
   });
 
-  it('submits blank gaps as explicit 0', async () => {
-    await act(async () => {
-      root.render(d(MrCreateRunForm));
-    });
-    await act(async () => {
-      setInputValue(inputByLabel('Ticker'), 'QQQ');
-      setInputValue(inputByLabel('Pool'), '10000');
-    });
-    await submitForm();
+  it('submits blank gaps and a blank cut-loss as explicit 0', async () => {
+    await fillAndSubmit();
 
     expect(calls.length).toBe(1);
     expect('buyGapPpm' in calls[0]!.body).toBe(true);
     expect('sellGapPpm' in calls[0]!.body).toBe(true);
     expect(calls[0]!.body.buyGapPpm).toBe(0);
     expect(calls[0]!.body.sellGapPpm).toBe(0);
+    expect(calls[0]!.body.cutLossPpm).toBe(0);
   });
 
   it('marks invalid gap text and disables create until fixed', async () => {
@@ -167,36 +177,6 @@ describe('MrCreateRunForm gap fields', () => {
     expect(createButton().disabled).toBe(false);
   });
 
-  it('posts cutLossPpm from a one-decimal percent', async () => {
-    await act(async () => {
-      root.render(d(MrCreateRunForm));
-    });
-    await act(async () => {
-      setInputValue(inputByLabel('Ticker'), 'QQQ');
-      setInputValue(inputByLabel('Pool'), '10000');
-    });
-    await type('cutLossInput', '3.5');
-    expect(inputByTestId('cutLossInput').getAttribute('aria-invalid')).toBeNull();
-    await submitForm();
-
-    expect(calls.length).toBe(1);
-    expect(calls[0]!.body.cutLossPpm).toBe(35_000);
-  });
-
-  it('sends cutLossPpm 0 when the field is blank', async () => {
-    await act(async () => {
-      root.render(d(MrCreateRunForm));
-    });
-    await act(async () => {
-      setInputValue(inputByLabel('Ticker'), 'QQQ');
-      setInputValue(inputByLabel('Pool'), '10000');
-    });
-    await submitForm();
-
-    expect(calls.length).toBe(1);
-    expect(calls[0]!.body.cutLossPpm).toBe(0);
-  });
-
   it('marks 3.55 and 60 invalid, disables create and posts nothing', async () => {
     await act(async () => {
       root.render(d(MrCreateRunForm));
@@ -218,48 +198,15 @@ describe('MrCreateRunForm gap fields', () => {
     expect(createButton().disabled).toBe(false);
   });
 
-  const fillAndSubmit = async () => {
-    await act(async () => {
-      root.render(d(MrCreateRunForm));
-    });
-    await act(async () => {
-      setInputValue(inputByLabel('Ticker'), 'QQQ');
-      setInputValue(inputByLabel('Pool'), '10000');
-    });
-    await submitForm();
-  };
-
-  it('a refused create keeps its code in worded copy', async () => {
-    restoreFetch();
-    stub = installFetchStub([
-      { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', digestLang: 'en', hasVisionApiKey: false, defaultCostPpm: 700 } },
-      accountsRoute([]),
-      { method: 'POST', url: '/api/mr/runs', status: 400, json: { error: 'invalid poolCents' } },
-    ]);
+  it.each([
+    ['a refused create keeps its code in worded copy', 400, 'invalid poolCents', 'The request failed (invalid poolCents).'],
+    ['a seed dated after today is worded', 422, 'fill-date-in-future', 'The trade date is after today (New York time).'],
+    ['a taken name is worded', 409, 'name-taken', 'Another run already uses this name. Choose a different name.'],
+  ])('%s', async (_name, status, error, text) => {
+    post.status = status;
+    post.json = { error };
     await fillAndSubmit();
-    expect(alertText()).toBe('The request failed (invalid poolCents).');
-  });
-
-  it('a seed dated after today is worded', async () => {
-    restoreFetch();
-    stub = installFetchStub([
-      { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', digestLang: 'en', hasVisionApiKey: false, defaultCostPpm: 700 } },
-      accountsRoute([]),
-      { method: 'POST', url: '/api/mr/runs', status: 422, json: { error: 'fill-date-in-future' } },
-    ]);
-    await fillAndSubmit();
-    expect(alertText()).toBe('The trade date is after today (New York time).');
-  });
-
-  it('a taken name is worded', async () => {
-    restoreFetch();
-    stub = installFetchStub([
-      { url: '/api/settings', json: { visionBaseUrl: '', visionModel: '', digestLang: 'en', hasVisionApiKey: false, defaultCostPpm: 700 } },
-      accountsRoute([]),
-      { method: 'POST', url: '/api/mr/runs', status: 409, json: { error: 'name-taken' } },
-    ]);
-    await fillAndSubmit();
-    expect(alertText()).toBe('Another run already uses this name. Choose a different name.');
+    expect(alertText()).toBe(text);
   });
 
   it('a create with the server unreachable is worded', async () => {

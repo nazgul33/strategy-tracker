@@ -53,11 +53,8 @@ describe('IbSummary and early take-profits', () => {
     localStorage.removeItem('st-lang');
   });
 
-  it('says so for an assumed early day dated before the plan day', async () => {
+  it('says so for an assumed early day dated before the plan day or on it, whose sale the books (Value, Fees) count', async () => {
     expect(await line({ early: early({ date: '2026-12-07' }) })).toBe(INCLUDED);
-  });
-
-  it('says so for an assumed early day dated the plan day too, whose sale the books (Value, Fees) count', async () => {
     expect(await line({ early: early({ date: '2026-12-08' }) })).toBe(INCLUDED);
   });
 

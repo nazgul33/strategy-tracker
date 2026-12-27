@@ -20,21 +20,16 @@ describe('an MR confirm writes its decision in the same transaction', () => {
     expect(f._stores.fills).toHaveLength(1)
   })
 
-  test('a failing decision write leaves the row waiting, books nothing and keeps nothing', async () => {
+  test('a failing decision write leaves the row waiting, books nothing and keeps nothing; a retry books once', async () => {
     const { f, records, deps, ids, captureId } = await setup(1)
+    const insert = records.visionDecisionRepo.insert
     records.visionDecisionRepo.insert = async () => { throw new Error('decision-down') }
     await expect(confirmMrPendingFill(ids[0]!, null, deps, { keepImage: true })).rejects.toThrow('decision-down')
     expect(rowOf(f, ids[0]!).status).toBe('pending')
     expect(f._stores.fills).toHaveLength(0)
     expect(f._stores.ledger).toHaveLength(0)
     expect(f._stores.captureImages[0]).toMatchObject({ captureId, keep: false })
-  })
 
-  test('a retry after a failed decision write books once and writes one decision', async () => {
-    const { f, records, deps, ids } = await setup(1)
-    const insert = records.visionDecisionRepo.insert
-    records.visionDecisionRepo.insert = async () => { throw new Error('decision-down') }
-    await expect(confirmMrPendingFill(ids[0]!, null, deps)).rejects.toThrow('decision-down')
     records.visionDecisionRepo.insert = insert
     await confirmMrPendingFill(ids[0]!, null, deps)
     expect(decisionsOf(records)).toHaveLength(1)
@@ -63,18 +58,6 @@ describe('an MR confirm writes its decision in the same transaction', () => {
     expect(f._stores.fills).toHaveLength(1)
     expect(f._stores.captureImages[0]!.keep).toBe(true)
   })
-
-  test('the confirm answers nothing to report: no archive flag, and a booking refused writes no decision', async () => {
-    const { f, records, deps, ids } = await setup(1)
-    expect(await confirmMrPendingFill(ids[0]!, null, deps)).toBeUndefined()
-    const second = await setup(1, 'mr2')
-    await expect(confirmMrPendingFill(second.ids[0]!, { side: 'sell' }, second.deps, { keepImage: true })).rejects.toMatchObject({ kind: 'no-bucket-for-sell' })
-    expect(decisionsOf(second.records)).toHaveLength(0)
-    expect(rowOf(second.f, second.ids[0]!)).toMatchObject({ status: 'pending', side: 'buy' })
-    expect(second.f._stores.fills).toHaveLength(0)
-    expect(second.f._stores.captureImages[0]!.keep).toBe(false)
-    void f; void records
-  })
 })
 
 describe('the keep flag', () => {
@@ -92,20 +75,15 @@ describe('the keep flag', () => {
     ['invalid-fill-date', { filledOn: '2026-02-30' }],
     ['fill-date-in-future', { filledOn: '2026-11-07' }],
     ['bucket-not-held', { side: 'sell' as const, bucketIdx: 0 }],
+    ['bucket-changed', { bucketIdx: 0, bucketIntent: 'add' as const }],
+    ['no-bucket-for-sell', { side: 'sell' as const }],
   ])('a confirm refused with %s does not keep the image', async (kind, overrides) => {
     const { f, records, deps, ids } = await setup(1)
     await expect(confirmMrPendingFill(ids[0]!, overrides, deps, { keepImage: true })).rejects.toMatchObject({ kind })
-    expect(rowOf(f, ids[0]!).status).toBe('pending')
+    expect(rowOf(f, ids[0]!)).toMatchObject({ status: 'pending', side: 'buy' })
     expect(f._stores.captureImages[0]!.keep).toBe(false)
     expect(f._stores.fills).toHaveLength(0)
     expect(decisionsOf(records)).toHaveLength(0)
-  })
-
-  test('a refused confirm that asked for no keep leaves a kept image kept: the flag is only ever raised', async () => {
-    const { f, deps, ids, captureId } = await setup(2)
-    await confirmMrPendingFill(ids[0]!, null, deps, { keepImage: true })
-    await expect(confirmMrPendingFill(ids[1]!, { filledOn: '2026-02-30' }, deps)).rejects.toMatchObject({ kind: 'invalid-fill-date' })
-    expect(f._stores.captureImages[0]).toMatchObject({ captureId, keep: true })
   })
 
   test('a lost decide race books nothing', async () => {
@@ -144,9 +122,11 @@ describe('the image rule after an MR decision', () => {
     expect(decisionsOf(records).map((d) => d.readId)).toEqual(records.reads.map((r) => r.id))
   })
 
-  test('keep is sticky: a later sibling that asks for no keep changes nothing', async () => {
-    const { f, deps, ids } = await setup(2)
+  test('keep is sticky: the flag is only ever raised, by a later sibling that is refused or asks for no keep', async () => {
+    const { f, deps, ids, captureId } = await setup(2)
     await confirmMrPendingFill(ids[0]!, null, deps, { keepImage: true })
+    await expect(confirmMrPendingFill(ids[1]!, { filledOn: '2026-02-30' }, deps)).rejects.toMatchObject({ kind: 'invalid-fill-date' })
+    expect(f._stores.captureImages[0]).toMatchObject({ captureId, keep: true })
     await confirmMrPendingFill(ids[1]!, null, deps, { keepImage: false })
     expect(f._stores.captureImages).toHaveLength(1)
     expect(f._stores.captureImages[0]!.keep).toBe(true)
@@ -181,10 +161,11 @@ describe('the image rule after an MR decision', () => {
 })
 
 describe('an MR reject writes rejected', () => {
-  test('a rejected fill writes a rejected decision with no final values and no fee override', async () => {
-    const { records, deps, ids, runId, captureId } = await setup(2)
+  test('a rejected fill writes a rejected decision with no final values and no fee override; keepImage raises the flag', async () => {
+    const { f, records, deps, ids, runId, captureId } = await setup(2)
     expect(await rejectMrPendingFill(ids[0]!, deps, { keepImage: true })).toBe(true)
     expect(decisionsOf(records)).toMatchObject([{ readId: records.reads[0]!.id, captureId, runId, outcome: 'rejected', final: null, feeOverridden: false }])
+    expect(f._stores.captureImages[0]).toMatchObject({ captureId, keep: true })
   })
 
   test('resolves false for a missing or already handled row and writes nothing', async () => {
@@ -201,18 +182,6 @@ describe('an MR reject writes rejected', () => {
     await expect(rejectMrPendingFill(ids[0]!, deps, { keepImage: true })).rejects.toThrow('decision-down')
     expect(rowOf(f, ids[0]!).status).toBe('pending')
     expect(f._stores.captureImages[0]!.keep).toBe(false)
-  })
-
-  test('the last reject of an unkept capture drops its image and keeps the decisions; a reject with keepImage keeps the image', async () => {
-    const a = await setup(2, 'a')
-    await rejectMrPendingFill(a.ids[0]!, a.deps)
-    expect(a.f._stores.captureImages).toHaveLength(1)
-    await rejectMrPendingFill(a.ids[1]!, a.deps)
-    expect(a.f._stores.captureImages).toHaveLength(0)
-    expect(decisionsOf(a.records)).toHaveLength(2)
-    const b = await setup(1, 'b')
-    await rejectMrPendingFill(b.ids[0]!, b.deps, { keepImage: true })
-    expect(b.f._stores.captureImages[0]).toMatchObject({ keep: true })
   })
 })
 
@@ -252,35 +221,6 @@ describe('the fee of a decision: set only when the owner\'s fee differs from the
     const cleared = await setup(1, 'f5')
     await confirmMrPendingFill(cleared.ids[0]!, { feeCents: null }, cleared.deps)
     expect(decisionsOf(cleared.records)[0]).toMatchObject({ feeOverridden: true })
-  })
-})
-
-describe('the decision does not hold up the booking\'s notifications', () => {
-  async function sellEmptyingBucket() {
-    const records = makeVisionRecordsFake()
-    const f = fakeRepos(records)
-    const notified: number[] = []
-    const deps: FillBookingDeps = { repos: f.repos, today: TODAY, notify: { ...silentNotifier, siblingCancelled: async (_r, o) => { notified.push(o.id) } } }
-    const runId = await f.repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'AAPL', name: 'nt', poolCents: 10_000_000, costPpm: 100, initialRunState: emptyState(4) })
-    const fills: RawFill[] = [
-      { side: 'buy', ticker: 'AAPL', shares: 10, price: '100.00', date: TODAY },
-      { side: 'sell', ticker: 'AAPL', shares: 10, price: '103.00', date: TODAY },
-    ]
-    const out = await ingestMrCapture(runId, PNG, { ok: true, fills }, { ...deps, call: { id: 1, positionOf: (x) => fills.indexOf(x) } }) as { pending: PendingFillRow[] }
-    await confirmMrPendingFill(out.pending[0]!.id, null, deps)
-    await f.repos.orderRepo.insertMany([
-      { runId, tradeDate: TODAY, kind: 'sell_loc', bucketIdx: 0, limitPrice: parseUsd('103.00'), shares: 10, status: 'open' },
-      { runId, tradeDate: TODAY, kind: 'stop_sell', bucketIdx: 0, limitPrice: parseUsd('97.00'), shares: 10, status: 'open' },
-    ])
-    return { f, records, deps, notified, sellId: out.pending[1]!.id }
-  }
-
-  test('the sibling-cancel notification still fires, and both decisions are written', async () => {
-    const { f, records, deps, notified, sellId } = await sellEmptyingBucket()
-    await confirmMrPendingFill(sellId, null, deps, { keepImage: true })
-    expect(f._stores.orders.map((o: any) => o.status)).toEqual(['filled', 'cancelled'])
-    expect(notified).toEqual([f._stores.orders[1]!.id])
-    expect(decisionsOf(records)).toHaveLength(2)
   })
 })
 

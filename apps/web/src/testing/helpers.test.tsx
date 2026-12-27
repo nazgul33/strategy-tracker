@@ -44,11 +44,22 @@ describe('the shared waits', () => {
     }
   });
 
-  test('flush() waits on microtasks only: no zero-ms timer runs', async () => {
-    const chain = timerChain();
-    await flush();
-    expect(chain.depth()).toBe(0);
-    chain.stop();
+  // Counts the timers flush() sets: whether one set here has run by then depends on the machine's load.
+  test('flush() sets no timer of its own; flushTimers(1) sets one', async () => {
+    const real = globalThis.setTimeout;
+    let zeroMs = 0;
+    globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+      if (ms === 0) zeroMs += 1;
+      return real(fn, ms);
+    }) as typeof setTimeout;
+    try {
+      await flush();
+      expect(zeroMs).toBe(0);
+      await flushTimers(1);
+      expect(zeroMs).toBe(1);
+    } finally {
+      globalThis.setTimeout = real;
+    }
   });
 
   test('flush() waits through a chain of resolved promises: 20 hops are done when it returns', async () => {

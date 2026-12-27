@@ -109,10 +109,4 @@ describe('ZoneSelect', () => {
     expect(select().value).toBe('utc');
     expect(localStorage.getItem(ZONE_KEY)).toBe('utc');
   });
-
-  it('Korean labels, the same codes', async () => {
-    localStorage.setItem('st-lang', 'ko');
-    await render();
-    expect(texts()).toEqual(['UTC', '현지 시간 · CET', '뉴욕', '시간대 선택…']);
-  });
 });

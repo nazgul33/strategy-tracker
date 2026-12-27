@@ -8,11 +8,8 @@ const base = {
 };
 
 describe('parseEnv: BROKER_SECRET_KEY', () => {
-  test('unset gives null', () => {
+  test('unset or empty gives null', () => {
     expect(parseEnv(base).brokerSecretKey).toBeNull();
-  });
-
-  test('empty gives null', () => {
     expect(parseEnv({ ...base, BROKER_SECRET_KEY: '  ' }).brokerSecretKey).toBeNull();
   });
 

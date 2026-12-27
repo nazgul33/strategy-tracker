@@ -53,11 +53,6 @@ describe('vrText', () => {
       expect(parseVrSettingsText({ ...base, deposit: '' })).toEqual({ errorKey: 'vr.invalidDeposit' });
     });
 
-    it('rejects a band of 0 or text, and a spend limit above 100', () => {
-      for (const band of ['0', 'abc']) expect(parseVrSettingsText({ ...base, band })).toEqual({ errorKey: 'vr.invalidBand' });
-      expect(parseVrSettingsText({ ...base, spendLimit: '101' })).toEqual({ errorKey: 'vr.invalidSpendLimit' });
-    });
-
     it('accepts the edges: G 1 and 1000, spend limit 0 and 100, a tiny band', () => {
       expect(parseVrSettingsText({ ...base, g: '1', spendLimit: '0', band: '0.0001' })).toEqual({
         settings: { g: 1, formula: 'skill', bandPpm: 1, spendLimitPpm: 0, cycleDepositCents: 0 },
@@ -65,17 +60,21 @@ describe('vrText', () => {
       expect(parseVrSettingsText({ ...base, g: '1000', spendLimit: '100', band: '99.9999', formula: 'basic' })).toEqual({
         settings: { g: 1000, formula: 'basic', bandPpm: 999_999, spendLimitPpm: 1_000_000, cycleDepositCents: 0 },
       });
-    });
-
-    it('refuses a per-cycle deposit or withdrawal beyond the INT32 cent limit', () => {
-      expect(parseVrSettingsText({ ...base, deposit: '21474836.48' })).toEqual({ errorKey: 'vr.cashAmountTooLarge' });
-      expect(parseVrSettingsText({ ...base, deposit: '-21474836.48' })).toEqual({ errorKey: 'vr.cashAmountTooLarge' });
+      // A per-cycle deposit or withdrawal of exactly the INT32 cent limit.
       expect(parseVrSettingsText({ ...base, deposit: '21474836.47' })).toHaveProperty('settings');
       expect(parseVrSettingsText({ ...base, deposit: '-21474836.47' })).toHaveProperty('settings');
     });
 
-    it('rejects G above 1000 and fractional G', () => {
-      for (const g of ['1001', '2.5', '', '-1', '1e2']) expect(parseVrSettingsText({ ...base, g })).toEqual({ errorKey: 'vr.invalidG' });
+    it('refuses a value out of range, field by field', () => {
+      const bad = [
+        ...['1001', '2.5', '', '-1', '1e2'].map((value) => ['g', value, 'vr.invalidG']),
+        ...['0', 'abc'].map((value) => ['band', value, 'vr.invalidBand']),
+        ['spendLimit', '101', 'vr.invalidSpendLimit'],
+        ...['21474836.48', '-21474836.48'].map((value) => ['deposit', value, 'vr.cashAmountTooLarge']),
+      ] as const;
+      for (const [field, value, errorKey] of bad) {
+        expect([field, value, parseVrSettingsText({ ...base, [field]: value })]).toEqual([field, value, { errorKey }]);
+      }
     });
   });
 });

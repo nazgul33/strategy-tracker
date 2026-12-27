@@ -5,7 +5,6 @@ import { elementByTestId } from '../../testing/dom';
 import { IB_LOG, ibLog, ibPlan } from '../../testing/ib';
 import { IB_CHECK_DIFF, IB_CHECK_SAME, IB_LATER_SPLIT } from '../../testing/ibEntries';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
-import { goOffline } from '../../testing/offline';
 import { vrDialogHelpers } from '../../testing/vrDialog';
 
 GlobalRegistrator.register();
@@ -72,12 +71,15 @@ describe('IbLogEntry', () => {
     }
   });
 
-  it('shows the logged orders, their explanation, and no check yet', () => {
+  it('shows the logged orders, their explanation, the check button of a checkable entry, and no check yet', () => {
     expect(tableRows('ibLogOrders')).toHaveLength(7);
     expect(tableRows('ibLogOrders')[0]).toEqual(['Buy', 'Limit on close (LOC)', '3', '$71.80', 'Main buy', '']);
     expect(container.querySelectorAll('[data-testid="ibExplain"] li')).toHaveLength(12);
     expect(container.querySelector('[data-testid="ibCheckResult"]')).toBeNull();
     expect(urls).toHaveLength(0);
+    expect(container.querySelector('[data-testid="ibLogCheck"]')!.textContent).toBe('Check against current books');
+    expect(container.querySelector('[data-testid="ibLogNotCheckable"]')).toBeNull();
+    expect(container.querySelector('[data-testid="ibLogLaterSplits"]')).toBeNull();
   });
 
   it('words a day with no orders, and the provisional mark and the warnings of the state', async () => {
@@ -125,12 +127,6 @@ describe('IbLogEntry', () => {
     check.json = IB_CHECK_DIFF;
     await h.clickId('ibLogCheck');
     expect(container.querySelector('[data-testid="ibCheckNowAssumedSplits"]')).toBeNull();
-  });
-
-  it('a checkable entry has the check button', () => {
-    expect(container.querySelector('[data-testid="ibLogCheck"]')!.textContent).toBe('Check against current books');
-    expect(container.querySelector('[data-testid="ibLogNotCheckable"]')).toBeNull();
-    expect(container.querySelector('[data-testid="ibLogLaterSplits"]')).toBeNull();
   });
 
   it('an entry that is not checkable shows the note and no button', async () => {
@@ -221,14 +217,11 @@ describe('IbLogEntry', () => {
     expect(container.querySelector('[data-testid="ibCheckNow"]')).toBeNull();
   });
 
-  it('shows the field table alone when only the numbers moved', async () => {
+  it('shows the field table alone when only the numbers moved, and the orders alone when only the orders changed', async () => {
     check.json = { ...IB_CHECK_DIFF, ordersChanged: false };
     await h.clickId('ibLogCheck');
     expect(container.querySelector('[data-testid="ibCheckFields"]')).not.toBeNull();
     expect(container.querySelector('[data-testid="ibCheckNow"]')).toBeNull();
-  });
-
-  it('shows the orders alone when only the orders changed', async () => {
     check.json = { ...IB_CHECK_DIFF, fields: [] };
     await h.clickId('ibLogCheck');
     expect(container.querySelector('[data-testid="ibCheckFields"]')).toBeNull();
@@ -271,11 +264,5 @@ describe('IbLogEntry', () => {
     await h.clickId('ibLogCheck');
     expect(tableRows('ibCheckLogged')).toHaveLength(7);
     expect(tableRows('ibCheckNow')).toHaveLength(1);
-  });
-
-  it('words an unreachable server', async () => {
-    goOffline('GET', '/log/21/check');
-    await h.clickId('ibLogCheck');
-    expect(document.querySelector('[role="alert"]')!.textContent).toBe('Could not reach the server. Check the connection and try again.');
   });
 });

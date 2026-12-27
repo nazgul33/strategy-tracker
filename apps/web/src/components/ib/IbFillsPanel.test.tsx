@@ -2,6 +2,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { elementByTestId } from '../../testing/dom';
+import en from '../../i18n/en.json';
 import { IB_CYCLES, IB_FILLS } from '../../testing/ibEntries';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
@@ -41,6 +42,13 @@ describe('IbFillsPanel', () => {
   let gets = 0;
 
   const rows = () => [...container.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent ?? ''));
+  const notice = () => document.querySelector('[data-testid="ibFillsNotice"]');
+  const add = async () => {
+    await h.clickId('ibAddFill');
+    await h.type('ibFillSharesInput', '3');
+    await h.type('ibFillPriceInput', '71.80');
+    await h.submit();
+  };
   const mount = async () => {
     await act(async () => root.render(null));
     await act(async () =>
@@ -104,11 +112,16 @@ describe('IbFillsPanel', () => {
     expect(rows()[0]![0]).toBe('2026-12-08');
   });
 
-  it('puts Edit and Delete on every row', () => {
-    for (const f of IB_FILLS) {
-      expect(document.querySelector(`[data-testid="ibFillEdit-${f.id}"]`)).not.toBeNull();
-      expect(document.querySelector(`[data-testid="ibFillDelete-${f.id}"]`)).not.toBeNull();
-    }
+  it('says where in its day each fill is, and shows its order price unrounded or an empty cell', async () => {
+    list.json = [
+      { ...IB_FILLS[0]!, id: 41, dayPart: 'before-close', orderPrice: '608650' },
+      { ...IB_FILLS[0]!, id: 42, dayPart: 'close' },
+      { ...IB_FILLS[0]!, id: 43, dayPart: 'after-close', orderPrice: null },
+    ];
+    await mount();
+    const place = (id: number) => elementByTestId(`ibFillPlace-${id}`).textContent;
+    expect([41, 42, 43].map(place)).toEqual(['before the close', 'at the close', 'after the close']);
+    expect(rows().map((r) => r[5])).toEqual(['$60.865', '$71.80', '']);
   });
 
   it('adds a fill, then reloads the list and reports the change', async () => {
@@ -176,6 +189,22 @@ describe('IbFillsPanel', () => {
     await h.submit();
     expect(h.dialogOpen()).toBe(true);
     expect(changed).toBe(0);
+  });
+
+  it('shows the notice when the booked set left the cycle running, and takes it away when the next dialog opens', async () => {
+    post.json = { id: 13, alsoIds: [14], endedCycle: false };
+    await add();
+    expect(notice()!.textContent).toBe(en['ib.fill.alsoContinues']);
+    await h.clickId('ibAddFill');
+    expect(notice()).toBeNull();
+  });
+
+  it('shows nothing for a plain add or an add that ended the cycle', async () => {
+    await add();
+    expect(notice()).toBeNull();
+    post.json = { id: 13, alsoIds: [14], endedCycle: true };
+    await add();
+    expect(notice()).toBeNull();
   });
 
   it('shows an empty note and keeps the Add button', async () => {

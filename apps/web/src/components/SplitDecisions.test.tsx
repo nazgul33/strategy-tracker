@@ -94,38 +94,49 @@ describe('SplitDecisions', () => {
     expect(buttonsOf(id)).toEqual(['Start again']);
   });
 
-  it('prices changed with no figures says that the provider\'s prices changed', async () => {
-    await render([pricesChanged({ compared: null, differed: null, factorPpm: null })]);
-    expect(itemText('decision-prices-changed-QID')).toBe("QID: since 2026-12-01, the provider's prices changed.");
+  const lagging = pricesChanged({
+    ticker: 'LAG', context: { kind: 'lagging', effectiveOn: '2026-12-04', numerator: 1, denominator: 10, restartedOn: '2026-12-02' },
   });
 
-  it('prices changed with a calendar entry near it names the entry; with a recorded split it names that', async () => {
-    await render([
+  it.each([
+    [
+      'prices changed with no figures says that the provider\'s prices changed',
+      pricesChanged({ compared: null, differed: null, factorPpm: null }),
+      'decision-prices-changed-QID',
+      'data-decision-text',
+      "QID: since 2026-12-01, the provider's prices changed.",
+    ],
+    [
+      'prices changed with a calendar entry near it names the entry',
       pricesChanged({ context: { kind: 'calendar', entryId: 7, effectiveOn: '2026-12-03', numerator: 3, denominator: 2 } }),
-      pricesChanged({ ticker: 'LAG', context: { kind: 'lagging', effectiveOn: '2026-12-04', numerator: 1, denominator: 10 } }),
-    ]);
-    expect(item('decision-prices-changed-QID').querySelector('[data-decision-context]')?.textContent).toBe(
+      'decision-prices-changed-QID',
+      'data-decision-context',
       'The split calendar lists 3-for-2 for 2026-12-03; the provider has not reported it.',
-    );
-    expect(item('decision-prices-changed-LAG').querySelector('[data-decision-context]')?.textContent).toBe(
+    ],
+    [
+      'prices changed with a recorded split near it names that',
+      pricesChanged({ ticker: 'LAG', context: { kind: 'lagging', effectiveOn: '2026-12-04', numerator: 1, denominator: 10 } }),
+      'decision-prices-changed-LAG',
+      'data-decision-context',
       "A 1-for-10 split is recorded for 2026-12-04; the provider's candles have not followed.",
-    );
-  });
-
-  it('a lagging context with restartedOn reads contextLaggingRestarted with {ratio}, {date}, {restarted}', async () => {
-    const lagging = pricesChanged({
-      ticker: 'LAG', context: { kind: 'lagging', effectiveOn: '2026-12-04', numerator: 1, denominator: 10, restartedOn: '2026-12-02' },
-    });
-    await render([lagging]);
-    expect(item('decision-prices-changed-LAG').querySelector('[data-decision-context]')?.textContent).toBe(
+    ],
+    [
+      'a lagging context with restartedOn reads contextLaggingRestarted with {ratio}, {date}, {restarted}',
+      lagging,
+      'decision-prices-changed-LAG',
+      'data-decision-context',
       'A 1-for-10 split is recorded for 2026-12-04, and this ticker\'s candles were started again on 2026-12-02, before it: the candles fetched then may have been adjusted twice.',
-    );
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    await render([lagging], 'ko');
-    expect(item('decision-prices-changed-LAG').querySelector('[data-decision-context]')?.textContent).toBe(
-      '2026-12-04자 1대 10 분할 기록이 있는데, 이 종목의 캔들은 그보다 앞선 2026-12-02에 다시 시작되었습니다. 그때 가져온 캔들은 두 번 조정되었을 수 있습니다.',
-    );
+    ],
+    [
+      'not seen with a ratio that could not be read shows the text as given, in quotes',
+      notSeen({ numerator: null, denominator: null, ratioText: 'Special' }),
+      'decision-not-seen-8',
+      'data-decision-text',
+      'QID: the split calendar listed "Special" for 2026-12-01; the price provider shows neither a report nor a price change.',
+    ],
+  ])('%s', async (_name, decision, id, part, text) => {
+    await render([decision]);
+    expect(item(id).querySelector(`[${part}]`)?.textContent).toBe(text);
   });
 
   it('not seen: names the entry, and has "Keep watching" and "Dismiss"', async () => {
@@ -136,26 +147,12 @@ describe('SplitDecisions', () => {
     expect(buttonsOf('decision-not-seen-8')).toEqual(['Keep watching', 'Dismiss']);
   });
 
-  it('not seen with a ratio that could not be read shows the text as given, in quotes', async () => {
-    await render([notSeen({ numerator: null, denominator: null, ratioText: 'Special' })]);
-    expect(itemText('decision-not-seen-8')).toBe(
-      'QID: the split calendar listed "Special" for 2026-12-01; the price provider shows neither a report nor a price change.',
-    );
-  });
-
   it('not seen after a restart: says the candles were started again on that day, with the same buttons', async () => {
     await render([notSeen({}, '2026-11-30')]);
     expect(itemText('decision-not-seen-8')).toBe(
       "QID: the split calendar listed 2-for-1 for 2026-12-01; the price provider has not reported it. Its prices changed and this ticker's candles were started again on 2026-11-30.",
     );
     expect(buttonsOf('decision-not-seen-8')).toEqual(['Keep watching', 'Dismiss']);
-  });
-
-  it('not seen after a restart is worded in Korean', async () => {
-    await render([notSeen({}, '2026-11-30')], 'ko');
-    expect(itemText('decision-not-seen-8')).toBe(
-      'QID: 분할 일정에 2026-12-01자 2대 1 분할 항목이 올라 있었지만, 가격 제공처는 이를 보고하지 않았습니다. 가격이 바뀌어 2026-11-30에 이 티커의 캔들을 다시 시작했습니다.',
-    );
   });
 
   it('ratios differ: both ratios, what is recorded and what to check, and one button "OK"', async () => {
@@ -166,7 +163,7 @@ describe('SplitDecisions', () => {
     expect(buttonsOf('decision-ratios-differ-9')).toEqual(['OK']);
   });
 
-  it('is worded in Korean', async () => {
+  it('is worded in Korean, the lines of a restart included', async () => {
     await render([
       pricesChanged({ context: { kind: 'calendar', entryId: 7, effectiveOn: '2026-12-03', numerator: 3, denominator: 2 } }),
       notSeen(),
@@ -186,22 +183,24 @@ describe('SplitDecisions', () => {
       'ABC: 분할 일정에는 2026-12-01자 3대 2 분할 항목이 올라 있지만, 가격 제공처가 보고한 2대 1 분할 기록이 있고, 기록된 것은 이쪽입니다. 이 티커를 쓰는 런의 주식 수를 확인하세요.',
     );
     expect(buttonsOf('decision-ratios-differ-9')).toEqual(['확인']);
+    await render([lagging, notSeen({}, '2026-11-30')], 'ko');
+    expect(item('decision-prices-changed-LAG').querySelector('[data-decision-context]')?.textContent).toBe(
+      '2026-12-04자 1대 10 분할 기록이 있는데, 이 종목의 캔들은 그보다 앞선 2026-12-02에 다시 시작되었습니다. 그때 가져온 캔들은 두 번 조정되었을 수 있습니다.',
+    );
+    expect(itemText('decision-not-seen-8')).toBe(
+      'QID: 분할 일정에 2026-12-01자 2대 1 분할 항목이 올라 있었지만, 가격 제공처는 이를 보고하지 않았습니다. 가격이 바뀌어 2026-11-30에 이 티커의 캔들을 다시 시작했습니다.',
+    );
   });
 
   it.each([
-    ['Dismiss', 'dismiss'],
-    ['Keep watching', 'watch'],
-  ])('"%s" asks the page to send %s for the entry, and sends nothing itself', async (label, action) => {
-    await render([notSeen()]);
-    await press('decision-not-seen-8', label);
-    expect(decided).toEqual([[8, action]]);
+    ['Dismiss', 'dismiss', notSeen(), 'decision-not-seen-8', 8],
+    ['Keep watching', 'watch', notSeen(), 'decision-not-seen-8', 8],
+    ['OK', 'ack', ratiosDiffer(), 'decision-ratios-differ-9', 9],
+  ])('"%s" asks the page to send %s for the entry, and sends nothing itself', async (label, action, decision, id, entryId) => {
+    await render([decision]);
+    await press(id, label);
+    expect(decided).toEqual([[entryId, action]]);
     expect(calls).toHaveLength(0);
-  });
-
-  it('"OK" asks for ack for the entry', async () => {
-    await render([ratiosDiffer()]);
-    await press('decision-ratios-differ-9', 'OK');
-    expect(decided).toEqual([[9, 'ack']]);
   });
 
   it('every button is off while the page says a request runs, "Start again" included', async () => {

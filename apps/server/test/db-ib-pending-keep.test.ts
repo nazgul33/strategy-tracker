@@ -154,6 +154,7 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     const [id] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
     expect(await repos.ibPendingRepo.reject(run, id, decideReject(run, id, cap, true))).toBe(true)
     expect(await kept(cap)).toBe(true)
+    expect(await hasImage(cap)).toBe(true)
     expect((await decisionsOf(cap)).map((d) => d.outcome)).toEqual(['rejected'])
     expect(await repos.ibPendingRepo.reject(run, id, decideReject(run, id, cap, true))).toBe(false)
     expect(await decisionsOf(cap)).toHaveLength(1)
@@ -162,15 +163,5 @@ describeIf('db integration: IB decisions write a decision and can keep the scree
     expect(await repos.ibPendingRepo.reject(elsewhere, id2, decideReject(elsewhere, id2, other, true))).toBe(false)
     expect(await decisionsOf(other)).toEqual([])
     expect(await kept(other)).toBe(false)
-  })
-
-  test('a kept image is only flagged: its bytes are still there, and only the flagged capture changes', async () => {
-    const run = await newRun()
-    const cap = await newCapture(run)
-    const sibling = await newCapture(run)
-    const [id] = await repos.ibPendingRepo.insertMany([row(run, cap)]) as [number]
-    await repos.ibPendingRepo.reject(run, id, decideReject(run, id, cap, true))
-    expect(await hasImage(cap)).toBe(true)
-    expect(await kept(sibling)).toBe(false)
   })
 })

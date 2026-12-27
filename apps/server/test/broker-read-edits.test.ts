@@ -5,7 +5,7 @@ import type { PlatformSession } from '@st/brokers'
 import { sealAccount } from '../src/wire/broker/accounts-seal'
 import { makeBrokerSessions } from '../src/wire/broker/sessions'
 import { BOX } from './broker-accounts-harness'
-import { EVENING, soxlRun, texts, readAt } from './broker-read-helpers'
+import { EVENING, soxlRun, texts, readAt, type Setup } from './broker-read-helpers'
 import { SWEEP, sweepSetup } from './broker-sweep-fixture'
 import { deferred, tick } from './deferred'
 
@@ -27,21 +27,6 @@ test('credentials fixed while a read is queued: the queued read uses them and no
   expect(s.logs).toContain('account 1: sweep failed: login')
   expect(texts(s)).toEqual([])
   expect(s.readRepo.rows.get(1)).toMatchObject({ failures: 0, failure: null })
-})
-
-
-test('a read that ran while a field that is not secret was edited tells nobody', async () => {
-  const s = await sweepSetup([soxlRun()])
-  const gate = deferred()
-  const real = s.sessions.get(1)!
-  s.sessions.set(1, { ...real, todayOrders: async () => { await gate.promise; s.broker().seed.fail = 'login'; return real.todayOrders() } })
-  const sweep = s.sweeps.sweep('close')
-  await tick(10)
-  await s.accountRepo.update(1, { settings: { fields: { macAddress: 'AA' }, secretKeys: [] } })
-  gate.release()
-  await sweep
-  expect(texts(s)).toEqual([])
-  expect(s.readRepo.rows.size).toBe(0)
 })
 
 
@@ -84,15 +69,22 @@ test('an edit while the read state is loaded leaves no session of the old creden
 })
 
 
-test('a read of an account that was removed while it ran tells nobody', async () => {
-  const s = await sweepSetup([soxlRun()])
-  const gate = deferred()
-  const real = s.sessions.get(1)!
-  s.sessions.set(1, { ...real, todayOrders: async () => { await gate.promise; s.broker().seed.fail = 'login'; return real.todayOrders() } })
-  const sweep = s.sweeps.sweep('close')
-  await tick(10)
-  await s.accountRepo.remove(1)
-  gate.release()
-  await sweep
-  expect(texts(s)).toEqual([])
+test('a read that ran while a field that is not secret was edited, or the account was removed, tells nobody', async () => {
+  const changes = [
+    (s: Setup) => s.accountRepo.update(1, { settings: { fields: { macAddress: 'AA' }, secretKeys: [] } }),
+    (s: Setup) => s.accountRepo.remove(1),
+  ]
+  for (const change of changes) {
+    const s = await sweepSetup([soxlRun()])
+    const gate = deferred()
+    const real = s.sessions.get(1)!
+    s.sessions.set(1, { ...real, todayOrders: async () => { await gate.promise; s.broker().seed.fail = 'login'; return real.todayOrders() } })
+    const sweep = s.sweeps.sweep('close')
+    await tick(10)
+    await change(s)
+    gate.release()
+    await sweep
+    expect(texts(s), String(change)).toEqual([])
+    expect(s.readRepo.rows.size, String(change)).toBe(0)
+  }
 })

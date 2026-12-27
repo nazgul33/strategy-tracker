@@ -86,12 +86,6 @@ describe('AccountsSection', () => {
     expect(byId('accounts-add')).not.toBeNull();
   });
 
-  it('says so when there is no account', async () => {
-    list.json = accountsList({ accounts: [] });
-    await render();
-    expect(container.textContent).toContain('No accounts yet.');
-  });
-
   it('no key: the note replaces Add, and Test and Edit are off while Remove is not', async () => {
     list.json = accountsList({ storable: false });
     await render();
@@ -132,12 +126,20 @@ describe('AccountsSection', () => {
     expect(container.textContent).toContain('No accounts yet.');
   });
 
-  it('Remove cancelled sends nothing', async () => {
+  it('Remove cancelled, by its button or by Escape, sends nothing', async () => {
     await render();
     await click('account-remove-3');
     await click('account-remove-cancel');
     expect(calls).toHaveLength(0);
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+
+    await click('account-remove-3');
+    const ev = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    await act(async () => {
+      document.activeElement!.dispatchEvent(ev);
+    });
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(calls).toHaveLength(0);
   });
 
   it('Remove refused while in use', async () => {
@@ -163,16 +165,5 @@ describe('AccountsSection', () => {
     held.release();
     await flush();
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
-  });
-
-  it('Remove not in flight closes on Escape', async () => {
-    await render();
-    await click('account-remove-3');
-    const ev = new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    await act(async () => {
-      document.activeElement!.dispatchEvent(ev);
-    });
-    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
-    expect(calls).toHaveLength(0);
   });
 });

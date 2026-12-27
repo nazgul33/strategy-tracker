@@ -4,36 +4,43 @@ import type { IbPriceSplit } from '@st/strategies/infinite-buying'
 
 const split = (denied = false, adjusted = true): IbPriceSplit => ({ effectiveOn: '2026-12-09', ratioNum: 2, ratioDen: 1, adjusted, denied })
 
+const owner = (denied = false) => split(denied, false)
+const halve = (effectiveOn: string): IbPriceSplit => ({ effectiveOn, ratioNum: 1, ratioDen: 2, adjusted: true, denied: false })
+const HALVES = [halve('2026-12-09'), halve('2026-12-10')]
+// a provider's 2-for-1 and then an owner's 3-for-2
+const MIXED: IbPriceSplit[] = [split(), { effectiveOn: '2026-12-10', ratioNum: 3, ratioDen: 2, adjusted: false, denied: false }]
+const ratio = (ratioNum: number, ratioDen: number, adjusted = true): IbPriceSplit => ({ ...split(false, adjusted), ratioNum, ratioDen })
+
 describe('ib close at a morning', () => {
-  test('a close with no recorded split is read as stored', () => {
-    expect(ibCloseAt({ date: '2026-12-07', close: 50_000n }, [], '2026-12-08')).toBe(50_000n)
-  })
-  test('a morning before the split sees the close in its own basis', () => {
-    expect(ibCloseAt({ date: '2026-12-07', close: 50_000n }, [split()], '2026-12-08')).toBe(100_000n)
-  })
-  test('a morning on or after the split sees the close as stored', () => {
-    expect(ibCloseAt({ date: '2026-12-07', close: 50_000n }, [split()], '2026-12-09')).toBe(50_000n)
-    expect(ibCloseAt({ date: '2026-12-09', close: 53_000n }, [split()], '2026-12-10')).toBe(53_000n)
-  })
-  test('a denied split is read through on every morning, for closes before it only', () => {
-    expect(ibCloseAt({ date: '2026-12-07', close: 50_000n }, [split(true)], '2026-12-10')).toBe(100_000n)
-    expect(ibCloseAt({ date: '2026-12-09', close: 53_000n }, [split(true)], '2026-12-10')).toBe(53_000n)
-  })
-  test('an owner\'s split divides the earlier closes for the mornings from the split day on', () => {
-    expect(ibCloseAt({ date: '2026-12-07', close: 100_000n }, [split(false, false)], '2026-12-08')).toBe(100_000n)
-    expect(ibCloseAt({ date: '2026-12-07', close: 100_000n }, [split(false, false)], '2026-12-09')).toBe(50_000n)
-    expect(ibCloseAt({ date: '2026-12-09', close: 53_000n }, [split(false, false)], '2026-12-10')).toBe(53_000n)
-  })
-  test('a denied owner\'s split converts nothing', () => {
-    expect(ibCloseAt({ date: '2026-12-07', close: 100_000n }, [split(true, false)], '2026-12-10')).toBe(100_000n)
-  })
-  test('a denied provider\'s split is read through on the split day itself', () => {
-    expect(ibCloseAt({ date: '2026-12-07', close: 50_000n }, [split(true)], '2026-12-09')).toBe(100_000n)
-    expect(ibCloseAt({ date: '2026-12-08', close: 51_000n }, [split(true)], '2026-12-09')).toBe(102_000n)
-  })
-  test('a denied owner\'s split divides nothing on the split day itself', () => {
-    expect(ibCloseAt({ date: '2026-12-07', close: 100_000n }, [split(true, false)], '2026-12-09')).toBe(100_000n)
-    expect(ibCloseAt({ date: '2026-12-08', close: 102_000n }, [split(true, false)], '2026-12-09')).toBe(102_000n)
+  test('a stored close is read in the share basis of the morning, through the splits recorded for the ticker', () => {
+    // case, close date, close, splits, morning, expected
+    const cases: [string, string, bigint, IbPriceSplit[], string, bigint][] = [
+      ['no recorded split', '2026-12-07', 50_000n, [], '2026-12-08', 50_000n],
+      ['a morning before the split', '2026-12-07', 50_000n, [split()], '2026-12-08', 100_000n],
+      ['the morning of the split', '2026-12-07', 50_000n, [split()], '2026-12-09', 50_000n],
+      ['a close dated the split day', '2026-12-09', 53_000n, [split()], '2026-12-10', 53_000n],
+      ['denied: read through', '2026-12-07', 50_000n, [split(true)], '2026-12-10', 100_000n],
+      ['denied: not a close dated the split day', '2026-12-09', 53_000n, [split(true)], '2026-12-10', 53_000n],
+      ['denied: read through on the split day itself', '2026-12-07', 50_000n, [split(true)], '2026-12-09', 100_000n],
+      ["an owner's, a morning before", '2026-12-07', 100_000n, [owner()], '2026-12-08', 100_000n],
+      ["an owner's, from the split day on", '2026-12-07', 100_000n, [owner()], '2026-12-09', 50_000n],
+      ["an owner's, a close dated the split day", '2026-12-09', 53_000n, [owner()], '2026-12-10', 53_000n],
+      ["a denied owner's on the split day", '2026-12-07', 100_000n, [owner(true)], '2026-12-09', 100_000n],
+      ["a denied owner's after it", '2026-12-07', 100_000n, [owner(true)], '2026-12-10', 100_000n],
+      ['3-for-2', '2026-12-07', 40_000n, [ratio(3, 2)], '2026-12-08', 60_000n],
+      ["an owner's 3-for-2", '2026-12-07', 60_000n, [ratio(3, 2, false)], '2026-12-09', 40_000n],
+      ['1-for-4, rounded down', '2026-12-07', 30_001n, [ratio(1, 4)], '2026-12-08', 7_500n],
+      ['1-for-4, rounded half up', '2026-12-07', 30_002n, [ratio(1, 4)], '2026-12-08', 7_501n],
+      // halved twice with a rounding each time this would be 50_003n, then 25_002n
+      ['two splits, one rounding', '2026-12-07', 100_005n, HALVES, '2026-12-08', 25_001n],
+      ['between two splits', '2026-12-07', 100_005n, HALVES, '2026-12-09', 50_003n],
+      ['after both', '2026-12-07', 100_005n, HALVES, '2026-12-10', 100_005n],
+      ["a provider's and an owner's, before both", '2026-12-07', 60_000n, MIXED, '2026-12-08', 120_000n],
+      ["a provider's and an owner's, between", '2026-12-07', 60_000n, MIXED, '2026-12-09', 60_000n],
+      ["a provider's and an owner's, after both", '2026-12-07', 60_000n, MIXED, '2026-12-10', 40_000n],
+    ]
+    expect(cases.map(([name, date, close, splits, morning]) => [name, ibCloseAt({ date, close }, splits, morning)]))
+      .toEqual(cases.map(([name, , , , , want]) => [name, want]))
   })
   test('a close dated after the split day is read as stored, whoever recorded the split and whether or not it is denied', () => {
     const after = { date: '2026-12-10', close: 53_000n }
@@ -44,41 +51,9 @@ describe('ib close at a morning', () => {
       }
     }
   })
-  test('a 3-for-2 split converts by the fraction', () => {
-    const s: IbPriceSplit = { ...split(), ratioNum: 3, ratioDen: 2 }
-    expect(ibCloseAt({ date: '2026-12-07', close: 40_000n }, [s], '2026-12-08')).toBe(60_000n)
-    expect(ibCloseAt({ date: '2026-12-07', close: 60_000n }, [{ ...s, adjusted: false }], '2026-12-09')).toBe(40_000n)
-  })
-  test('a reverse split divides, rounding half up', () => {
-    const s: IbPriceSplit = { ...split(), ratioNum: 1, ratioDen: 4 }
-    expect(ibCloseAt({ date: '2026-12-07', close: 30_001n }, [s], '2026-12-08')).toBe(7_500n)
-    expect(ibCloseAt({ date: '2026-12-07', close: 30_002n }, [s], '2026-12-08')).toBe(7_501n)
-  })
-  test('two splits combine in one rounding', () => {
-    const halve = (effectiveOn: string): IbPriceSplit => ({ effectiveOn, ratioNum: 1, ratioDen: 2, adjusted: true, denied: false })
-    const both = [halve('2026-12-09'), halve('2026-12-10')]
-    // Halved twice with a rounding each time this would be 50_003n, then 25_002n.
-    expect(ibCloseAt({ date: '2026-12-07', close: 100_005n }, both, '2026-12-08')).toBe(25_001n)
-    expect(ibCloseAt({ date: '2026-12-07', close: 100_005n }, both, '2026-12-09')).toBe(50_003n)
-    expect(ibCloseAt({ date: '2026-12-07', close: 100_005n }, both, '2026-12-10')).toBe(100_005n)
-  })
-  test('a provider\'s and an owner\'s split each convert by their own rule', () => {
-    const provider: IbPriceSplit = { effectiveOn: '2026-12-09', ratioNum: 2, ratioDen: 1, adjusted: true, denied: false }
-    const owner: IbPriceSplit = { effectiveOn: '2026-12-10', ratioNum: 3, ratioDen: 2, adjusted: false, denied: false }
-    const stored = { date: '2026-12-07', close: 60_000n }
-    expect(ibCloseAt(stored, [provider, owner], '2026-12-08')).toBe(120_000n)
-    expect(ibCloseAt(stored, [provider, owner], '2026-12-09')).toBe(60_000n)
-    expect(ibCloseAt(stored, [provider, owner], '2026-12-10')).toBe(40_000n)
-  })
-  test('ibCloseAt throws naming the day for a denominator 0 or 1.5', () => {
-    for (const ratioDen of [0, 1.5]) {
-      const bad: IbPriceSplit = { ...split(), effectiveOn: '2026-12-08', ratioDen }
-      expect(() => ibCloseAt({ date: '2026-12-07', close: 50_000n }, [bad], '2026-12-08')).toThrow('the split of 2026-12-08')
-    }
-  })
-  test('ibCloseAt throws naming the day for a numerator 0 or -2', () => {
-    for (const ratioNum of [0, -2]) {
-      const bad: IbPriceSplit = { ...split(), effectiveOn: '2026-12-08', ratioNum }
+  test('a ratio part of 0, 1.5 or -2 throws, naming the day', () => {
+    for (const part of [{ ratioDen: 0 }, { ratioDen: 1.5 }, { ratioNum: 0 }, { ratioNum: -2 }]) {
+      const bad: IbPriceSplit = { ...split(), effectiveOn: '2026-12-08', ...part }
       expect(() => ibCloseAt({ date: '2026-12-07', close: 50_000n }, [bad], '2026-12-08')).toThrow('the split of 2026-12-08')
     }
   })

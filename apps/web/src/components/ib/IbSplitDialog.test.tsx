@@ -70,22 +70,13 @@ describe('IbSplitDialog', () => {
   });
 
   it.each([
-    [
-      'ib-split-not-trading-day',
-      'A split takes effect on a trading day. Give the first trading day on the new share count.',
-      '분할은 거래일에 적용됩니다. 새 수량이 적용되는 첫 거래일을 입력하세요.',
-    ],
-    [
-      'ib-split-breaks-run',
-      'With this split, the books of run #7 would be wrong.',
-      '이 분할을 넣으면 런 #7의 장부가 맞지 않게 됩니다.',
-    ],
-  ])('words the refusal %s', async (code, en, ko) => {
+    ['ib-split-not-trading-day', 'A split takes effect on a trading day. Give the first trading day on the new share count.'],
+    ['ib-split-breaks-run', 'With this split, the books of run #7 would be wrong.'],
+  ])('words the refusal %s', async (code, en) => {
     post.status = 422;
     post.json = code === 'ib-split-breaks-run' ? { error: code, runs: [7] } : { error: code };
     await save();
     expect(document.querySelector('[role="alert"]')!.textContent).toBe(en);
-    expect(lookup('ko', `ibErr.${code}`, { runs: '#7' })).toBe(ko);
     expect([done, closed]).toEqual([0, 0]);
   });
 

@@ -84,12 +84,6 @@ test('at most 5 named fills, then "and N more"; with nothing waiting they follow
   expect(captureEventLines(vr({ waiting: 0, dropped: 5, possibleDuplicates: 0, droppedFills: named(5) }), en).map((l) => l.text).join('\n')).not.toContain('more');
 });
 
-test('ko: the named lines read in Korean with no placeholder left', () => {
-  const lines = captureEventLines(vr({ waiting: 1, dropped: 7, possibleDuplicates: 0, droppedFills: named(6) }), ko);
-  expect(lines.map((l) => l.text).join('\n')).toContain('기록된 체결');
-  for (const l of lines) expect(l.text).not.toContain('{');
-});
-
 test('guess drops that were set aside: a line after the dropped fills that points at the Pending tab', () => {
   const lines = captureEventLines(vr({ waiting: 1, dropped: 3, possibleDuplicates: 1, droppedFills: named(2), setAside: 2 }), en);
   expect(lines.map((l) => [l.tone, l.depth, l.text, l.href])).toEqual([
@@ -103,16 +97,14 @@ test('guess drops that were set aside: a line after the dropped fills that point
   expect(captureEventLines(counts(1, 0, 0), en).some((l) => l.text.includes('set aside'))).toBe(false);
 });
 
-test('ko: the set-aside line reads in Korean with no placeholder left', () => {
-  const line = captureEventLines(vr({ waiting: 0, dropped: 2, possibleDuplicates: 0, setAside: 2 }), ko).find((l) => l.text.includes('보류'));
-  expect(line?.text).toBeDefined();
-  expect(line!.text).not.toContain('{');
-});
-
-test('ko: the head line reads in Korean with no placeholder left', () => {
-  const lines = captureEventLines(counts(3, 2, 1), ko);
-  expect(lines[0]!.text).toBe('TQQQ → VR 런 #5: 확인 대기 탭에 3건 대기 중');
-  for (const l of [...lines, ...captureEventLines(vr('duplicate'), ko), ...captureEventLines(counts(0, 0, 0), ko)]) {
+test('ko: the head, named and set-aside lines read in Korean with no placeholder left', () => {
+  const dropped = captureEventLines(vr({ waiting: 1, dropped: 7, possibleDuplicates: 0, droppedFills: named(6) }), ko);
+  expect(dropped.map((l) => l.text).join('\n')).toContain('기록된 체결');
+  const setAside = captureEventLines(vr({ waiting: 0, dropped: 2, possibleDuplicates: 0, setAside: 2 }), ko);
+  expect(setAside.find((l) => l.text.includes('보류'))).toBeDefined();
+  const head = captureEventLines(counts(3, 2, 1), ko);
+  expect(head[0]!.text).toBe('TQQQ → VR 런 #5: 확인 대기 탭에 3건 대기 중');
+  for (const l of [...dropped, ...setAside, ...head, ...captureEventLines(vr('duplicate'), ko), ...captureEventLines(counts(0, 0, 0), ko)]) {
     expect(l.text).not.toContain('{');
   }
 });

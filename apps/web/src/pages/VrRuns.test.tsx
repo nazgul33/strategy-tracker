@@ -162,14 +162,6 @@ describe('VrRunsPage', () => {
     expect(inputByTestId('vrNameInput').value).toBe('Typed');
   });
 
-  it('Cancel closes the form', async () => {
-    await render();
-    await act(async () => buttonByText('New VR run').click());
-    await flush();
-    await act(async () => buttonByText('Cancel').click());
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-  });
-
   it('creating a run closes the form from the status link and reloads the list', async () => {
     await render();
     await act(async () => buttonByText('New VR run').click());
@@ -199,31 +191,29 @@ describe('VrRunsPage', () => {
     await flush();
   }
 
-  it('closing the form with Cancel after a run was created reloads the list', async () => {
-    await createRun();
-    const before = listGets;
-    await act(async () => buttonByText('Cancel').click());
-    await flush();
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(listGets).toBeGreaterThan(before);
-  });
+  const closers: Array<[string, () => HTMLButtonElement]> = [
+    ['Cancel', () => buttonByText('Cancel')],
+    ['the dialog close button', () => document.querySelector('[role="dialog"] button[aria-label]') as HTMLButtonElement],
+  ];
+  for (const [name, closer] of closers) {
+    it(`closing the form with ${name} after a run was created reloads the list`, async () => {
+      await createRun();
+      const before = listGets;
+      await act(async () => closer().click());
+      await flush();
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+      expect(listGets).toBeGreaterThan(before);
+    });
+  }
 
-  it('closing the form with the dialog close button after a run was created reloads the list', async () => {
-    await createRun();
-    const before = listGets;
-    await act(async () => (document.querySelector('[role="dialog"] button[aria-label]') as HTMLButtonElement).click());
-    await flush();
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(listGets).toBeGreaterThan(before);
-  });
-
-  it('Cancel before any run was created does not reload the list', async () => {
+  it('Cancel before any run was created closes the form and does not reload the list', async () => {
     await render();
     await act(async () => buttonByText('New VR run').click());
     await flush();
     const before = listGets;
     await act(async () => buttonByText('Cancel').click());
     await flush();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(listGets).toBe(before);
   });
 });

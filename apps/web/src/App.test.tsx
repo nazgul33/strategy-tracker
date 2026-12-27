@@ -190,7 +190,7 @@ describe('App notice deep link', () => {
     restoreScrollShim();
   });
 
-  it('opens the run on the Notifications tab with the notice highlighted', async () => {
+  it('opens the run on the Notifications tab with the notice highlighted; leaving the tab drops the highlight for good', async () => {
     await open('#/mr/1?tab=notifications&notice=2');
     expect(document.body.textContent).toContain('First run');
     expect(document.body.textContent).toContain('cancel the other leg');
@@ -198,6 +198,16 @@ describe('App notice deep link', () => {
     expect(found).toHaveLength(1);
     expect(found[0]).toContain('sold');
     expect(buttonByText('Alerts').className).toContain('bg-primary');
+    await act(async () => {
+      buttonByText('Orders').click();
+    });
+    await flush();
+    await act(async () => {
+      buttonByText('Alerts').click();
+    });
+    await flush();
+    expect(document.body.textContent).toContain('sold');
+    expect(marked()).toEqual([]);
   });
 
   it('#/runs/1?tab=notifications&notice=2 opens the Dashboard, shows #/dashboard and adds no history entry', async () => {
@@ -227,21 +237,6 @@ describe('App notice deep link', () => {
     expect(document.querySelector('[data-testid="dashboard-page"]')).toBeNull();
   });
 
-  it('leaving the Notifications tab drops the highlight for good', async () => {
-    await open('#/mr/1?tab=notifications&notice=2');
-    expect(marked()).toHaveLength(1);
-    await act(async () => {
-      buttonByText('Orders').click();
-    });
-    await flush();
-    await act(async () => {
-      buttonByText('Alerts').click();
-    });
-    await flush();
-    expect(document.body.textContent).toContain('sold');
-    expect(marked()).toEqual([]);
-  });
-
   it('a second deep link on the same run moves the highlight', async () => {
     await open('#/mr/1?tab=notifications&notice=2');
     await act(async () => {
@@ -258,11 +253,5 @@ describe('App notice deep link', () => {
     await open('#/mr/1?tab=notifications&notice=99');
     expect(document.body.textContent).toContain('sold');
     expect(marked()).toEqual([]);
-  });
-
-  it('an unknown tab opens on Orders as before', async () => {
-    await open('#/mr/1?tab=bogus&notice=2');
-    expect(document.body.textContent).toContain('First run');
-    expect(document.body.textContent).not.toContain('cancel the other leg');
   });
 });

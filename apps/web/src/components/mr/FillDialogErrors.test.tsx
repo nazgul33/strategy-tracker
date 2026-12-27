@@ -68,61 +68,36 @@ describe('MrFillDialog', () => {
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   });
 
-  it('maps a server error code through fillErr.* and keeps the dialog open', async () => {
-    putFailure = { status: 422, error: 'not-last' };
-    await render({ costPpm: 30, fill: fillDto(), deletable: true });
-    await clickButton('Save');
-    expect(errorText()).toBe('Only the last fill of a bucket can be deleted.');
+  // What was pressed, the refusal, and the words shown.
+  it.each([
+    ['save', 422, 'not-last', 'Only the last fill of a bucket can be deleted.'],
+    ['save', 409, 'split-held', 'The run is held for a split. Answer the split first.'],
+    ['save', 422, 'weird-code', 'The request failed (weird-code).'],
+    ['delete', 422, 'too-many-shares', 'More shares than the position holds.'],
+    ['add', 422, 'no-bucket-for-sell', 'No held bucket can cover this sell — check the share count.'],
+    ['add', 409, 'run-closed', 'This run is closed: its books can no longer be changed.'],
+    ['add', 422, 'fill-date-in-future', 'The trade date is after today (New York time).'],
+    ['add', 422, 'choose-bucket', 'The tracker cannot tell which bucket sold this — choose the bucket.'],
+  ] as const)('a %s refused as %i %s is worded and keeps the dialog open', async (action, status, error, text) => {
+    const failure = { status, error };
+    if (action === 'add') {
+      postFailure = failure;
+      await render();
+      await type('manualSharesInput', '3');
+      await type('manualPriceInput', '5.00');
+      await type('manualDateInput', '2026-11-06');
+      await clickButton('Add fill');
+    } else {
+      if (action === 'save') putFailure = failure;
+      else deleteFailure = failure;
+      await render({ costPpm: 30, fill: fillDto(), deletable: true });
+      await clickButton(action === 'save' ? 'Save' : 'Delete');
+      if (action === 'delete') await clickButton('Delete for real');
+    }
+    expect(errorText()).toBe(text);
     expect(closed).toBe(0);
+    expect(saved).toBe(0);
     expect(document.querySelector('[role="dialog"]')).toBeTruthy();
-  });
-
-  it('delete failing with too-many-shares shows the localized text, not the raw code', async () => {
-    deleteFailure = { status: 422, error: 'too-many-shares' };
-    await render({ costPpm: 30, fill: fillDto(), deletable: true });
-    await clickButton('Delete');
-    await clickButton('Delete for real');
-    expect(errorText()).toBe('More shares than the position holds.');
-    expect(closed).toBe(0);
-  });
-
-  it('add fill failing with no-bucket-for-sell shows the localized text and keeps the dialog open', async () => {
-    postFailure = { status: 422, error: 'no-bucket-for-sell' };
-    await render();
-    await type('manualSharesInput', '3');
-    await type('manualPriceInput', '5.00');
-    await type('manualDateInput', '2026-11-06');
-    await clickButton('Add fill');
-    expect(errorText()).toBe('No held bucket can cover this sell — check the share count.');
-    expect(closed).toBe(0);
-    expect(saved).toBe(0);
-  });
-
-  it('add fill refused as run-closed (409) is worded as the closed run and keeps the dialog open', async () => {
-    postFailure = { status: 409, error: 'run-closed' };
-    await render();
-    await type('manualSharesInput', '3');
-    await type('manualPriceInput', '5.00');
-    await type('manualDateInput', '2026-11-06');
-    await clickButton('Add fill');
-    expect(errorText()).toBe('This run is closed: its books can no longer be changed.');
-    expect(closed).toBe(0);
-    expect(saved).toBe(0);
-  });
-
-  it('a 409 split-held on save is worded as the split refusal, not as a failed request', async () => {
-    putFailure = { status: 409, error: 'split-held' };
-    await render({ costPpm: 30, fill: fillDto(), deletable: true });
-    await clickButton('Save');
-    expect(errorText()).toBe('The run is held for a split. Answer the split first.');
-    expect(closed).toBe(0);
-  });
-
-  it('an unknown error code keeps its code in worded copy', async () => {
-    putFailure = { status: 422, error: 'weird-code' };
-    await render({ costPpm: 30, fill: fillDto(), deletable: true });
-    await clickButton('Save');
-    expect(errorText()).toBe('The request failed (weird-code).');
   });
 
   it('a save with the server unreachable is worded and keeps the dialog open', async () => {
@@ -133,23 +108,14 @@ describe('MrFillDialog', () => {
     expect(document.querySelector('[role="dialog"]')).toBeTruthy();
   });
 
-  it('edit mode with bucketClosed shows the closed-bucket warning', async () => {
-    await render({ fill: fillDto(), bucketClosed: true });
-    expect(document.querySelector('[role="dialog"]')!.textContent ?? '').toContain(
-      'This fill belongs to a closed position. Saving re-derives all later history and may book a cash adjustment.',
-    );
-  });
-
-  it('delete confirm with bucketClosed shows the closed-bucket warning', async () => {
+  it('warns about a closed bucket on the edit form and the delete step, and not for an open one', async () => {
+    const warning = 'This fill belongs to a closed position. Saving re-derives all later history and may book a cash adjustment.';
+    const dialogText = () => document.querySelector('[role="dialog"]')!.textContent ?? '';
+    await render({ fill: fillDto(), deletable: true });
+    expect(dialogText()).not.toContain('closed position');
     await render({ fill: fillDto(), bucketClosed: true, deletable: true });
+    expect(dialogText()).toContain(warning);
     await clickButton('Delete');
-    expect(document.querySelector('[role="dialog"]')!.textContent ?? '').toContain(
-      'This fill belongs to a closed position. Saving re-derives all later history and may book a cash adjustment.',
-    );
-  });
-
-  it('edit mode without bucketClosed shows no warning', async () => {
-    await render({ fill: fillDto() });
-    expect(document.querySelector('[role="dialog"]')!.textContent ?? '').not.toContain('closed position');
+    expect(dialogText()).toContain(warning);
   });
 });

@@ -89,7 +89,7 @@ describe('an expired screenshot is reported', () => {
     expect(a.choices).toHaveLength(1);
   });
 
-  test('each chat is told its own count', async () => {
+  test('each chat is told its own count, and a chat with nothing unanswered gets no line', async () => {
     const a = await asker();
     await a.photo(10);
     await a.photo(11);
@@ -100,15 +100,12 @@ describe('an expired screenshot is reported', () => {
     expect(a.sent).toHaveLength(2);
     expect(a.sent.filter((m) => m.chatId === '777')).toEqual([line('777', 2)]);
     expect(a.sent.filter((m) => m.chatId === '888')).toEqual([line('888', 1)]);
-  });
-
-  test('reportExpired sends one line per chat and skips a chat with nothing unanswered', async () => {
-    const a = await asker();
+    a.sent.length = 0;
     await a.handlers.reportExpired([{ chatId: '777', unanswered: 4 }, { chatId: '888', unanswered: 0 }, { chatId: '999', unanswered: 1 }]);
     expect(a.sent).toEqual([line('777', 4), line('999', 1)]);
   });
 
-  test('a report that cannot be sent is logged and the handler still finishes', async () => {
+  test('a report that cannot be sent is logged, stops neither the other chats nor the handler', async () => {
     const a = await asker();
     await a.photo(10);
     a.sent.length = 0;
@@ -119,22 +116,14 @@ describe('an expired screenshot is reported', () => {
       await a.photo(11);
       expect(err).toHaveBeenCalledTimes(1);
       expect(String(err.mock.calls[0]![0])).toContain('reporting expired screenshots failed');
-    } finally {
-      err.mockRestore();
-    }
-    expect(a.sent.map((m) => m.text)).toEqual([QUESTION_EN]);
-    expect(a.choices).toHaveLength(1);
-  });
-
-  test('a report that cannot be sent does not stop the reports to the other chats, and reportExpired never throws', async () => {
-    const a = await asker();
-    a.fail.next = 1;
-    const err = spyOn(console, 'error').mockImplementation(() => {});
-    try {
+      expect(a.sent.map((m) => m.text)).toEqual([QUESTION_EN]);
+      expect(a.choices).toHaveLength(1);
+      a.sent.length = 0;
+      a.fail.next = 1;
       await a.handlers.reportExpired([{ chatId: '777', unanswered: 1 }, { chatId: '888', unanswered: 2 }]);
+      expect(a.sent).toEqual([line('888', 2)]);
     } finally {
       err.mockRestore();
     }
-    expect(a.sent).toEqual([line('888', 2)]);
   });
 });

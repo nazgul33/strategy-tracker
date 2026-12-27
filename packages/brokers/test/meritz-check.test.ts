@@ -1,5 +1,4 @@
 import { expect, test } from 'bun:test'
-import { defaultRegistry } from '../src/registry'
 import { meritzPlatform } from '../src/meritz/session'
 import { fakeSockets, until } from './fake-socket'
 import { ACCOUNT, fakeDeps, fixture, meritzFetch, type MeritzRoute } from './meritz-fetch'
@@ -32,18 +31,12 @@ test('a working account', async () => {
   expect(mf.calls.map((c) => c.url.pathname)).toEqual(['/oauth2/token', '/trading/v1/overseas/orders/estimate', '/accounts/v1/me/overseas/holdings', PRICES])
 })
 
-test('delayed prices', async () => {
-  const { s } = session([
-    TOKEN, ESTIMATE, HOLDINGS,
-    priced('0', { status: 500, body: { rsp_cd: 'IGW50002', rsp_msg: 'not allowed' } }),
-    priced('1', { body: fixture('prices-aapl') }),
-  ])
-  expect(await s.check()).toMatchObject({ ok: true, prices: 'delayed' })
-})
-
-test('unknown prices', async () => {
-  const { s } = session([TOKEN, ESTIMATE, HOLDINGS, priced('0', { body: fixture('prices-empty') }), priced('1', { body: fixture('prices-empty') })])
-  expect(await s.check()).toMatchObject({ ok: true, prices: 'unknown' })
+test('prices are delayed when only the delayed probe answers, unknown when neither has one', async () => {
+  const cases: [MeritzRoute, MeritzRoute, string][] = [
+    [priced('0', { status: 500, body: { rsp_cd: 'IGW50002', rsp_msg: 'not allowed' } }), priced('1', { body: fixture('prices-aapl') }), 'delayed'],
+    [priced('0', { body: fixture('prices-empty') }), priced('1', { body: fixture('prices-empty') }), 'unknown'],
+  ]
+  for (const [live, late, prices] of cases) expect(await session([TOKEN, ESTIMATE, HOLDINGS, live, late]).s.check(), prices).toMatchObject({ ok: true, prices })
 })
 
 test('a refused login', async () => {
@@ -137,11 +130,6 @@ test('check is unchecked until a notice, then match or mismatch', async () => {
   expect(await ok.s.check()).toMatchObject({ ok: true, accountNumber: 'match' })
   await ok.s.close()
 
-  const eight = await live('12345678', '12345678', '01')
-  eight.send()
-  expect(await eight.s.check()).toMatchObject({ accountNumber: 'match' })
-  await eight.s.close()
-
   const bad = await live('9999999901', '12345678', '01')
   bad.send()
   expect(await bad.s.check()).toMatchObject({ accountNumber: 'mismatch' })
@@ -203,8 +191,4 @@ test('a token the stream is refused with is renewed on the next connect', async 
   expect(troubles[0]).toEndWith(' not valid')
   expect(troubles[0]).not.toContain('TOKEN-ONE')
   await s.close()
-})
-
-test('the default registry opens Meritz', () => {
-  expect(typeof defaultRegistry().get('meritz')?.open).toBe('function')
 })

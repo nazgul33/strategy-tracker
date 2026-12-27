@@ -43,13 +43,14 @@ describe('the IB 04:30 job: a new run', () => {
     expect(JSON.parse(row.ordersJson)[0]).toEqual({ side: 'buy', type: 'loc', kind: 'main', price: '111100', shares: expect.any(Number), remarks: [] })
   })
 
-  test('Review Focus 1: a second early pass adds no row and no message and only asks the provider again; a retry pass answers idle and asks nothing', async () => {
+  test('Review Focus 1: a second early pass adds no row and no message and only asks the provider again; a retry pass and a final pass answer idle and ask nothing', async () => {
     const { f, deps, sent, preCalls, fetched } = await ibDaySetup()
     await runIbMorning(deps, { kind: 'early' })
     expect(fetched).toEqual(['TQQQ'])
     const before = { logs: f.ib.logs.length, sent: sent.length, notes: f.notifications.length, pre: preCalls.length, holds: f.ib.holds.length }
     expect(await runIbMorning(deps, { kind: 'early' })).toEqual(NONE)
     expect(await runIbMorning(deps, { kind: 'retry' })).toBe('idle') // a sent run is served: no request
+    expect(await runIbMorning(deps, { kind: 'final' })).toBe('idle')
     expect({ logs: f.ib.logs.length, sent: sent.length, notes: f.notifications.length, pre: preCalls.length, holds: f.ib.holds.length }).toEqual(before)
     expect(fetched).toEqual(['TQQQ', 'TQQQ'])
   })

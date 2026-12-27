@@ -100,33 +100,18 @@ describe('VrFillDialog', () => {
     expect('fee' in (calls[0]!.body as object)).toBe(false);
     expect(saved).toBe(1);
     expect(closed).toBe(1);
+    expect(fillGets).toBe(1); // the one read that tells whether the fill is dated before the cycle
   });
 
-  it('sends a typed fee', async () => {
-    await mount();
-    await h.type('vrFillSharesInput', '3');
-    await h.type('vrFillPriceInput', '45.15');
-    await h.type('vrFillFeeInput', '0.10');
-    await h.submit();
-    expect(calls[0]!.body).toEqual({ side: 'buy', shares: 3, price: '45.15', fee: '0.10', filledOn: '2026-12-09' });
-  });
-
-  it('sends the sell side', async () => {
+  it('sends the typed side, shares, price, fee and date', async () => {
     await mount();
     await h.choose('vrFillSideSelect', 'sell');
     await h.type('vrFillSharesInput', '2');
     await h.type('vrFillPriceInput', '60');
-    await h.submit();
-    expect((calls[0]!.body as { side: string }).side).toBe('sell');
-  });
-
-  it('sends the typed date', async () => {
-    await mount();
-    await h.type('vrFillSharesInput', '1');
-    await h.type('vrFillPriceInput', '60');
+    await h.type('vrFillFeeInput', '0.10');
     await h.type('vrFillDateInput', '2026-12-01');
     await h.submit();
-    expect((calls[0]!.body as { filledOn: string }).filledOn).toBe('2026-12-01');
+    expect(calls[0]!.body).toEqual({ side: 'sell', shares: 2, price: '60', fee: '0.10', filledOn: '2026-12-01' });
   });
 
   it('pre-fills an edit and sends PUT with the shown fee', async () => {
@@ -149,20 +134,14 @@ describe('VrFillDialog', () => {
     expect(closed).toBe(1);
   });
 
-  it('keeps a fee typed during an edit when the shares change', async () => {
+  it('keeps a fee typed during an edit when the shares change, and sends a changed side', async () => {
     await mount({ fill: VR_FILLS[0] });
     await h.type('vrFillFeeInput', '1.00');
     await h.type('vrFillSharesInput', '5');
     expect(h.value('vrFillFeeInput')).toBe('1.00');
-    await h.click('Save');
-    expect((calls[0]!.body as { fee: string }).fee).toBe('1.00');
-  });
-
-  it('can change the side of an existing fill', async () => {
-    await mount({ fill: VR_FILLS[0] });
     await h.choose('vrFillSideSelect', 'sell');
     await h.click('Save');
-    expect((calls[0]!.body as { side: string }).side).toBe('sell');
+    expect(calls[0]!.body).toMatchObject({ side: 'sell', fee: '1.00' });
   });
 
   it('confirms before deleting from the edit form', async () => {
@@ -193,11 +172,13 @@ describe('VrFillDialog', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('reads the fills once after a save, to see whether the fill is dated before the cycle', async () => {
-    await mount();
-    await h.type('vrFillSharesInput', '3');
-    await h.type('vrFillPriceInput', '45.15');
-    await h.submit();
-    expect(fillGets).toBe(1);
+  it('deleting an opening fill warns, deleting any other fill does not', async () => {
+    await mount({ fill: { ...VR_FILLS[0]!, inOpen: true }, startOnDelete: true });
+    const text = document.querySelector('[role="dialog"]')!.textContent!;
+    expect(text).toContain('Delete this fill (3 shares)?');
+    expect(text).toContain('Edit it instead: deleting and typing it again counts it against the ladder.');
+
+    await mount({ fill: VR_FILLS[0], startOnDelete: true, key: 'other' });
+    expect(document.querySelector('[role="dialog"]')!.textContent).not.toContain('Edit it instead');
   });
 });

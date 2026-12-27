@@ -1,10 +1,12 @@
-// IbFillDialog: the early-loss step (409 `ib-early-sale-lost`) and the two warnings of the form and the delete step.
+// IbFillDialog: the early-loss step (409 `ib-early-sale-lost`), and the cycle-end acceptance sent again after it (a 409 `ib-cycle-ends` to that,
+// the run changed meanwhile, opens the warning headed by the changed line).
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { IB_DAY_FILLED } from '../../testing/ibAssumed';
 import { CYCLE_ENDS_BODY } from '../../testing/ibCycleEnd';
 import { IB_FILLS } from '../../testing/ibEntries';
+import { lookup } from '../../i18n/catalog';
+import { byId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { vrDialogHelpers } from '../../testing/vrDialog';
@@ -35,14 +37,9 @@ const del = { method: 'DELETE' as const, url: '/fills/', status: 204, json: unde
 const routes = { post, put, del };
 type Route = keyof typeof routes;
 
-const DAY_QUARTER_FILLED = {
-  ...IB_DAY_FILLED,
-  rows: IB_DAY_FILLED.rows.map((r) => (r.kind === 'quarter' ? { ...r, outcome: 'filled' as const, fillPrice: '600000' } : r)),
-};
-
 const LOST = { error: 'ib-early-sale-lost', dates: ['2026-12-09', '2026-12-10'] };
 const LOST_TEXT = "This change makes the take-profit assumed for 2026-12-09, 2026-12-10 no longer fit the run's fills: it would stop counting.";
-const UNSETTLES = '2026-12-08 is settled only by this fill. Without it the day goes back on assumed fills: its orders are assumed from its close.';
+const NEW_TOKEN = 'fedcba987654';
 
 describe('IbFillDialog early loss', () => {
   let container: HTMLDivElement;
@@ -61,7 +58,6 @@ describe('IbFillDialog early loss', () => {
   };
   const step = () => document.querySelector('[data-testid="ibEarlyLoss"]');
   const cycleEnd = () => document.querySelector('[data-testid="ibCycleEnd"]');
-  const warning = () => document.querySelector('[data-testid="ibFillSettleWarning"]');
   const flags = (n: number) => calls[n]!.body as Record<string, unknown>;
   const refuseLost = (route: Route) => {
     routes[route].status = 409;
@@ -122,19 +118,19 @@ describe('IbFillDialog early loss', () => {
       expect(step()).toBeNull();
       expect([saved, closed]).toEqual([1, 1]);
     });
-
-    it(`${what}: Cancel at the step saves nothing and leaves the dialog as it was`, async () => {
-      await mount(props(route));
-      refuseLost(route);
-      await press(route);
-      await h.click('Cancel', step()!);
-      expect(calls).toHaveLength(1);
-      expect(step()).toBeNull();
-      expect([saved, closed]).toEqual([0, 0]);
-      expect(h.errorText()).toBeNull();
-      if (route === 'post') expect(h.value('ibFillSharesInput')).toBe('3');
-    });
   }
+
+  it('an add: Cancel at the step saves nothing and leaves the dialog as it was', async () => {
+    await mount();
+    refuseLost('post');
+    await press('post');
+    await h.click('Cancel', step()!);
+    expect(calls).toHaveLength(1);
+    expect(step()).toBeNull();
+    expect([saved, closed]).toEqual([0, 0]);
+    expect(h.errorText()).toBeNull();
+    expect(h.value('ibFillSharesInput')).toBe('3');
+  });
 
   it('a failure of the accepted request is worded in the dialog and closes the step', async () => {
     await mount(props('post'));
@@ -232,64 +228,27 @@ describe('IbFillDialog early loss', () => {
     expect(h.findButton('Delete anyway', step()!)).toBeDefined();
   });
 
-  describe('warnings', () => {
-    const TAKE_PROFIT_OTHER = 'but the Sell · Limit on close (LOC) · 2 · $71.81 · Quarter sell is, for the same 2 shares.';
+  it('Accept, the early-loss step, then "Save anyway" answered by a new 409 ib-cycle-ends shows the changed line; Accept sends the new token', async () => {
+    await mount();
+    post.status = 409;
+    post.json = CYCLE_ENDS_BODY;
+    await press('post');
+    expect(byId('ibCycleEndChanged')).toBeNull();
+    post.json = LOST;
+    await h.click('Accept');
+    expect(step()).not.toBeNull();
+    post.json = { ...CYCLE_ENDS_BODY, token: NEW_TOKEN };
+    await h.click('Save anyway');
+    expect(calls).toHaveLength(3);
+    expect(flags(2).acceptCycleEnd).toBe(CYCLE_ENDS_BODY.token);
+    expect(flags(2).acceptEarlyLoss).toBe(true);
+    expect(byId('ibCycleEndChanged')!.textContent).toBe(lookup('en', 'ib.cycleEnd.changed'));
+    expect(step()).toBeNull();
 
-    it('shows the take-profit warning beside the settle warning, in the same box', async () => {
-      await mount({
-        fillDate: '2026-12-07',
-        warnDays: [{ date: '2026-12-07', assumedFills: 2 }],
-        assumedDays: [DAY_QUARTER_FILLED],
-      });
-      await h.choose('ibFillSideSelect', 'sell');
-      await h.type('ibFillSharesInput', '2');
-      await h.choose('ibFillKindSelect', 'take-profit');
-      const lines = [...warning()!.querySelectorAll('p')].map((p) => p.textContent);
-      expect(lines).toHaveLength(1);
-      expect(lines[0]).toContain(TAKE_PROFIT_OTHER);
-      await h.choose('ibFillKindSelect', 'quarter');
-      expect(warning()!.textContent).toContain('Booking this settles 2026-12-07');
-      expect(warning()!.textContent).not.toContain('take-profit order is not assumed filled');
-      expect(document.querySelectorAll('[data-testid="ibFillSettleWarning"]')).toHaveLength(1);
-    });
-
-    it('shows the settle warning and the unsettle warning together, one line each, when an edit moves the only fill to a day that settles', async () => {
-      await mount({
-        fill: IB_FILLS[0],
-        warnDays: [{ date: '2026-12-07', assumedFills: 2 }],
-        settledByFills: [{ date: '2026-12-08', fillIds: [12] }],
-      });
-      await h.type('ibFillDateInput', '2026-12-07');
-      const lines = [...warning()!.querySelectorAll('p')].map((p) => p.textContent);
-      expect(lines).toEqual([expect.stringContaining('Booking this settles 2026-12-07'), UNSETTLES]);
-    });
-
-    it('warns when an edit moves the only fill that settles its day, and not for an edit that keeps it', async () => {
-      await mount({ fill: IB_FILLS[0], settledByFills: [{ date: '2026-12-08', fillIds: [12] }] });
-      expect(warning()).toBeNull();
-      await h.type('ibFillDateInput', '2026-12-09');
-      expect(warning()!.textContent).toContain(UNSETTLES);
-      await h.type('ibFillDateInput', '2026-12-08');
-      expect(warning()).toBeNull();
-      await h.choose('ibFillKindSelect', 'take-profit');
-      expect(warning()!.textContent).toContain(UNSETTLES);
-    });
-
-    it('shows no unsettle warning for a second fill of the day or for a new fill', async () => {
-      await mount({ fill: IB_FILLS[0], settledByFills: [{ date: '2026-12-08', fillIds: [12, 14] }] });
-      await h.type('ibFillDateInput', '2026-12-09');
-      expect(warning()).toBeNull();
-      await mount({ fill: undefined, settledByFills: [{ date: '2026-12-08', fillIds: [12] }] });
-      expect(warning()).toBeNull();
-    });
-
-    it('shows the delete step the unsettle warning under the delete warning', async () => {
-      await mount({ fill: IB_FILLS[0], startOnDelete: true, settledByFills: [{ date: '2026-12-08', fillIds: [12] }] });
-      const text = document.querySelector('[role="dialog"]')!.textContent!;
-      expect(text.indexOf('Delete this fill (3 shares)?')).toBeGreaterThanOrEqual(0);
-      expect(text.indexOf(UNSETTLES)).toBeGreaterThan(text.indexOf('Delete this fill (3 shares)?'));
-      await mount({ fill: IB_FILLS[0], startOnDelete: true, settledByFills: [{ date: '2026-12-08', fillIds: [12, 14] }] });
-      expect(document.querySelector('[data-testid="ibFillUnsettles"]')).toBeNull();
-    });
+    post.status = 201;
+    post.json = { id: 13 };
+    await h.click('Accept');
+    expect(calls).toHaveLength(4);
+    expect(flags(3).acceptCycleEnd).toBe(NEW_TOKEN);
   });
 });

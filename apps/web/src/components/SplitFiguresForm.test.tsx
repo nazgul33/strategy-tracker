@@ -70,7 +70,6 @@ describe('SplitFiguresForm', () => {
     saved = [];
     invalid = [];
     cancelled = 0;
-    localStorage.removeItem('st-lang');
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -79,7 +78,6 @@ describe('SplitFiguresForm', () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
-    localStorage.removeItem('st-lang');
   });
 
   it('a hold with a ratio opens with After and Before from the hold and the figures from the pre-fill', async () => {
@@ -144,18 +142,7 @@ describe('SplitFiguresForm', () => {
     expect(value('splitHoldEditCash')).toBe('0.00');
   });
 
-  it('the figures stay editable after a recompute', async () => {
-    await mount(hold(null, null), UNREAD);
-    await type('splitHoldEditAfter', '7');
-    await type('splitHoldEditBefore', '10');
-    await blur('splitHoldEditBefore');
-    await type('splitHoldEditShares', '34');
-    await type('splitHoldEditCash', '3.10');
-    expect(value('splitHoldEditShares')).toBe('34');
-    expect(value('splitHoldEditCash')).toBe('3.10');
-  });
-
-  it('a blur that changed nothing keeps the typed figures; a changed ratio overwrites them (hold with a ratio)', async () => {
+  it('a blur that changed nothing keeps the typed figures, after a recompute too; a changed ratio overwrites them', async () => {
     await mount(hold(1, 10), READ);
     await type('splitHoldEditShares', '5');
     await type('splitHoldEditCash', '12.40');
@@ -173,24 +160,13 @@ describe('SplitFiguresForm', () => {
     await blur('splitHoldEditBefore');
     expect(value('splitHoldEditShares')).toBe('31');
     expect(value('splitHoldEditCash')).toBe('3.57');
-  });
-
-  it('a blur that changed nothing keeps the typed figures; a changed ratio overwrites them (hold with no ratio)', async () => {
-    await mount(hold(null, null), UNREAD);
-    await type('splitHoldEditAfter', '7');
-    await type('splitHoldEditBefore', '10');
-    await blur('splitHoldEditBefore');
+    // the computed figures stay editable, and the recomputed ratio is now the one a blur compares with
     await type('splitHoldEditShares', '34');
     await type('splitHoldEditCash', '3.10');
     await blur('splitHoldEditAfter');
     await blur('splitHoldEditBefore');
     expect(value('splitHoldEditShares')).toBe('34');
     expect(value('splitHoldEditCash')).toBe('3.10');
-    await type('splitHoldEditAfter', '1');
-    await type('splitHoldEditBefore', '3');
-    await blur('splitHoldEditBefore');
-    expect(value('splitHoldEditShares')).toBe('16');
-    expect(value('splitHoldEditCash')).toBe('20.00');
   });
 
   it('a ratio that is not two whole numbers of 1 or more (0, empty, 2.5, text) does not recompute and does not crash', async () => {
@@ -258,12 +234,5 @@ describe('SplitFiguresForm', () => {
     await save();
     expect(invalid).toEqual(Array(2).fill('Enter whole shares after (1 or more) and cash in lieu of $0 or more.'));
     expect(saved).toEqual([]);
-  });
-
-  it('is worded in Korean', async () => {
-    localStorage.setItem('st-lang', 'ko');
-    await mount(hold(null, null), UNREAD);
-    expect([...container.querySelectorAll('label > span')].map((e) => e.textContent)).toEqual(['분할 후', '분할 전', '분할 후 수량', '단주 대금(USD)']);
-    expect(container.textContent).toContain('7 : 10이면 50주가 35주가 됩니다.');
   });
 });

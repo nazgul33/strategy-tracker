@@ -21,13 +21,9 @@ function open(seed: Parameters<typeof makeFakeBroker>[0]) {
 }
 
 describe('parseCheckArgs', () => {
-  test('nickname with the default ticker', () => {
+  test('a nickname, with the default ticker or an upper-cased one; a missing nickname or ticker is an error', () => {
     expect(parseCheckArgs(['Main US'])).toEqual({ nickname: 'Main US', ticker: 'AAPL' })
-  })
-  test('ticker is upper-cased', () => {
     expect(parseCheckArgs(['Main US', '--ticker', 'tqqq'])).toEqual({ nickname: 'Main US', ticker: 'TQQQ' })
-  })
-  test('errors', () => {
     expect('error' in parseCheckArgs([])).toBe(true)
     expect('error' in parseCheckArgs(['a', '--ticker'])).toBe(true)
   })

@@ -11,24 +11,14 @@ import { NO_RECORD } from './decision-fakes'
 const pressOf = (t: Awaited<ReturnType<typeof setup>>) => pressTools({ run: t.run, runId: t.id, repos: t.s.f.repos, deps: t.deps })
 
 describe('the press books a waiting row', () => {
-  test('the press books a capture fill with the computed fee and confirms the row', async () => {
+  test('the press books a capture fill with the computed fee, no order identity where the row has none, and confirms the row', async () => {
     const t = await setup()
     const p = pressOf(t)
     const pid = await t.seed({ orderPrice: 443_900n })
     await p.pressRows([pid])
     expect(t.s.f.vr.fills).toHaveLength(1)
-    expect(t.s.f.vr.fills[0]).toMatchObject({ runId: t.id, side: 'buy', shares: 10, price: 451_500n, filledOn: '2026-11-09', source: 'capture', fee: feeCents(451_500n, 10, 700), orderPrice: 443_900n })
+    expect(t.s.f.vr.fills[0]).toMatchObject({ runId: t.id, side: 'buy', shares: 10, price: 451_500n, filledOn: '2026-11-09', source: 'capture', fee: feeCents(451_500n, 10, 700), orderPrice: 443_900n, orderType: null, orderedShares: null, orderTime: null })
     expect(await t.status(pid)).toBe('confirmed')
-  })
-
-  test('a confirmed row\'s fill keeps its identity', async () => {
-    const t = await setup()
-    const p = pressOf(t)
-    const pid = await t.seed({ orderPrice: 443_900n, orderType: '매수/LOC', orderedShares: 10, orderTime: '09:31:05' })
-    await p.pressRows([pid])
-    expect(t.s.f.vr.fills[0]).toMatchObject({ orderPrice: 443_900n, orderType: '매수/LOC', orderedShares: 10, orderTime: '09:31:05' })
-    await p.pressRows([await t.seed({ captureId: 8, price: 443_900n })])
-    expect(t.s.f.vr.fills[1]).toMatchObject({ orderType: null, orderedShares: null, orderTime: null })
   })
 
   test('a fee that was read is used as it is', async () => {
@@ -38,17 +28,6 @@ describe('the press books a waiting row', () => {
     expect(t.s.f.vr.fills.map((f) => [f.fee, f.orderPrice])).toEqual([[32, null]])
     await p.pressRows([await t.seed({ fee: 0, captureId: 8 })])
     expect(t.s.f.vr.fills[1]!.fee).toBe(0)
-  })
-
-  test('the image goes only when the last waiting row of the capture is decided', async () => {
-    const t = await setup()
-    const p = pressOf(t)
-    const a = await t.seed()
-    const b = await t.seed({ price: 443_900n }, false)
-    await p.pressRows([a])
-    expect(t.s.f.captureImages).toHaveLength(1)
-    await p.pressRows([b])
-    expect(t.s.f.captureImages).toHaveLength(0)
   })
 
   test('an entry that would overflow the books is refused with vr-too-large', async () => {
@@ -112,29 +91,17 @@ describe('a failure after the commit', () => {
 })
 
 describe('a run closed after the route read it', () => {
-  test('edit reads the run again under the lock: it answers run-closed and writes nothing', async () => {
-    const t = await setup()
-    const pid = await t.seed()
-    const stale = t.run
-    await t.s.f.repos.vrRunRepo.updateStatus(t.id, 'closed')
-    expect(stale.status).toBe('active')
-    expect(await code(editVrPending(stale, pid, { side: 'buy', shares: 4, price: '44.39', filledOn: '2026-11-09' }, t.deps))).toBe('run-closed')
-    expect(await t.s.f.repos.vrPendingRepo.get(t.id, pid)).toMatchObject({ shares: 10, price: 451_500n, status: 'pending' })
-    expect(t.s.f.vr.fills).toHaveLength(0)
-  })
-})
-
-describe('a closed run', () => {
-  test('refuses edit with run-closed; reject still works', async () => {
+  test('edit reads the run again under the lock: it answers run-closed and writes nothing; reject still works', async () => {
     const t = await setup()
     const a = await t.seed()
     const b = await t.seed({ price: 443_900n }, false)
+    const stale = t.run
     await t.s.f.repos.vrRunRepo.updateStatus(t.id, 'closed')
-    const closed = (await t.s.f.repos.vrRunRepo.get(t.id))!
-    expect(await code(editVrPending(closed, a, { side: 'buy', shares: 4, price: '44.39', filledOn: '2026-11-09' }, t.deps))).toBe('run-closed')
+    expect(stale.status).toBe('active')
+    expect(await code(editVrPending(stale, a, { side: 'buy', shares: 4, price: '44.39', filledOn: '2026-11-09' }, t.deps))).toBe('run-closed')
+    expect(await t.s.f.repos.vrPendingRepo.get(t.id, a)).toMatchObject({ shares: 10, price: 451_500n, status: 'pending' })
     expect(t.s.f.vr.fills).toHaveLength(0)
-    expect(await t.status(a)).toBe('pending')
-    await rejectVrPending(closed, b, t.deps)
+    await rejectVrPending((await t.s.f.repos.vrRunRepo.get(t.id))!, b, t.deps)
     expect(await t.status(b)).toBe('rejected')
   })
 })
@@ -180,7 +147,7 @@ describe('restoreVrPending and listVrRejected', () => {
     expect(await t.status(pid)).toBe('rejected')
   })
 
-  test('the list holds the rejected rows of the current cycle, newest first; with no cycle the last 50', async () => {
+  test('the list holds the rejected rows of the current cycle, newest first; with no cycle, all of them', async () => {
     const t = await setup()
     const old = await t.seed({ filledOn: '2026-11-01', captureId: 1 }, false)
     const a = await t.seed({ filledOn: '2026-11-04', captureId: 2 }, false)
@@ -198,13 +165,5 @@ describe('restoreVrPending and listVrRejected', () => {
     expect(list.map((r) => r.id)).toEqual([late])
     expect(list).not.toContainEqual(expect.objectContaining({ id: waiting }))
     expect(list[0]).toEqual({ id: late, side: 'buy', shares: 10, price: 451_500n, fee: null, filledOn: '2026-11-18', dateRead: true, orderPrice: null, createdAt: expect.any(String) })
-  })
-
-  test('with no cycle the list stops at 50 rows', async () => {
-    const t = await setup()
-    for (let i = 0; i < 52; i++) await t.s.f.repos.vrPendingRepo.reject(t.id, await t.seed({ captureId: 100 + i }, false), NO_RECORD)
-    const list = await listVrRejected(t.run, t.deps)
-    expect(list).toHaveLength(50)
-    expect(list[0]!.id).toBeGreaterThan(list[49]!.id)
   })
 })

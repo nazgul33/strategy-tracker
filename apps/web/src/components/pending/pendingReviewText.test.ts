@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import { lookup } from '../../i18n/catalog';
 import { lineWire, sideWire } from '../../testing/pendingView';
-import { handOnlyText, noteText } from './pendingReviewText';
+import { handOnlyText, noteText, sourceWord } from './pendingReviewText';
 
 const t = (key: string, params?: Record<string, string | number>) => lookup('en', key, params);
+const ko = (key: string, params?: Record<string, string | number>) => lookup('ko', key, params);
 
 describe('handOnlyText for an undated row', () => {
   it('says the day and the shot when the row was put on its screenshot\'s day', () => {
@@ -20,32 +21,39 @@ describe('handOnlyText for an undated row', () => {
 
 describe('handOnlyText for a booked fill of an assumed day', () => {
   it('words assumed-day-fill in both languages', () => {
-    const ko = (key: string) => lookup('ko', key);
     expect(handOnlyText(t, 'assumed-day-fill')).toBe('a booked fill of a day still assumed: delete it by hand, not with a button');
     expect(handOnlyText(ko, 'assumed-day-fill')).not.toBe(handOnlyText(t, 'assumed-day-fill'));
     expect(handOnlyText(ko, 'assumed-day-fill')).not.toMatch(/pendingView\.why/);
   });
 });
 
-describe('handOnlyText for a fill a screenshot booked', () => {
-  it('words from-screenshot in both languages', () => {
-    const ko = (key: string) => lookup('ko', key);
-    expect(handOnlyText(t, 'from-screenshot')).toBe('booked from a screenshot: tick it by hand to delete or replace it');
-    expect(handOnlyText(ko, 'from-screenshot')).toBe('스크린샷으로 기록됨: 삭제하거나 교체하려면 직접 선택하세요');
+describe('handOnlyText for a booked fill and for a linked row with no line', () => {
+  it.each([
+    ['from-screenshot', 'booked from a screenshot: tick it by hand to delete or replace it', '스크린샷으로 기록됨: 삭제하거나 교체하려면 직접 선택하세요'],
+    ['from-broker', 'booked from the broker: tick it by hand to delete or replace it', '증권사 체결로 기록됨: 삭제하거나 교체하려면 직접 선택하세요'],
+    [
+      'linked-elsewhere',
+      'the booked fill it updates is not on this line: a tick books it as a new fill and leaves that fill alone; Reject it if it is the same order',
+      '이 행이 갱신하는 기록된 체결이 이 줄에 없음: 선택하면 새 체결로 기록되고 그 체결은 그대로 남습니다. 같은 주문이면 반려하세요',
+    ],
+  ] as const)('words %s in both languages', (reason, english, korean) => {
+    expect(handOnlyText(t, reason)).toBe(english);
+    expect(handOnlyText(ko, reason)).toBe(korean);
   });
 });
 
-describe('handOnlyText for a linked row with no line', () => {
-  it('says where its fill is, in both languages', () => {
-    const ko = (key: string) => lookup('ko', key);
-    expect(handOnlyText(t, 'linked-elsewhere')).toBe('the booked fill it updates is not on this line: a tick books it as a new fill and leaves that fill alone; Reject it if it is the same order');
-    expect(handOnlyText(ko, 'linked-elsewhere')).toBe('이 행이 갱신하는 기록된 체결이 이 줄에 없음: 선택하면 새 체결로 기록되고 그 체결은 그대로 남습니다. 같은 주문이면 반려하세요');
+describe('sourceWord for a broker row', () => {
+  it('is broker on both sides, not screenshot', () => {
+    const left = sideWire('L1', { source: 'broker', shot: null });
+    const right = sideWire('R1', { source: 'broker', bucket: null });
+    expect(sourceWord(t, left, 'left')).toBe('broker');
+    expect(sourceWord(ko, left, 'left')).toBe('증권사');
+    expect(sourceWord(t, right, 'right')).toBe('broker');
+    expect(sourceWord(ko, right, 'right')).toBe('증권사');
   });
 });
 
 describe('handOnlyText for a crossed line', () => {
-  const ko = (key: string) => lookup('ko', key);
-
   it('a correction says to dismiss it; a row keeps the order words', () => {
     const correction = sideWire('C7', { handOnly: 'crossed' });
     const row = sideWire('L41', { handOnly: 'crossed' });
@@ -65,6 +73,6 @@ describe('noteText for a fee', () => {
 
   it('says a row with no fee resets the fill fee to the automatic fee, in both languages', () => {
     expect(noteText(t, lines([120, null]))).toBe('fee $1.20 → auto (row has no fee)');
-    expect(noteText((k, p) => lookup('ko', k, p), lines([120, null]))).toBe('수수료 $1.20 → 자동 (행에 수수료 없음)');
+    expect(noteText(ko, lines([120, null]))).toBe('수수료 $1.20 → 자동 (행에 수수료 없음)');
   });
 });

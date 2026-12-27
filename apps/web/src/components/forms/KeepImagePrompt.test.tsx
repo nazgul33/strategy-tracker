@@ -63,50 +63,35 @@ describe('KeepImagePrompt', () => {
     await act(async () => (btn as HTMLButtonElement).click());
   };
 
-  it('the confirm variant asks about the edited values', async () => {
-    await show('confirm');
-    expect(container.querySelector('[role=dialog]')).toBeTruthy();
-    expect(container.textContent).toContain('Values were edited');
-    expect(container.textContent).toContain(
+  it.each([
+    [
+      'the confirm variant asks about the edited values',
+      'confirm',
+      'Values were edited',
       'You changed this fill before confirming, so vision may have misread the screenshot. Keep the screenshot for review? A screenshot that is not kept is deleted once its last fill is decided.',
-    );
-  });
-
-  it('the reject variant leads with the rejection instead', async () => {
-    await show('reject');
-    expect(container.textContent).toContain('Rejecting this fill');
-    expect(container.textContent).toContain(
+    ],
+    [
+      'the reject variant leads with the rejection instead',
+      'reject',
+      'Rejecting this fill',
       'Vision may have misread the screenshot. Keep the screenshot for review? A screenshot that is not kept is deleted once its last fill is decided.',
-    );
-    expect(container.textContent).not.toContain('Values were edited');
+    ],
+  ] as const)('%s', async (_name, action, title, body) => {
+    await show(action);
+    expect(container.querySelector('[role=dialog]')).toBeTruthy();
+    expect(container.textContent).toContain(title);
+    expect(container.textContent).toContain(body);
+    expect(container.textContent!.includes('Values were edited')).toBe(action === 'confirm');
   });
 
-  it("leads with Keep for review as the primary button, Don't keep second", async () => {
+  it.each([
+    ['Keep for review decides true', 'Keep for review', [true], 0],
+    ["Don't keep decides false", DONT_KEEP, [false], 0],
+    ['closing the dialog dismisses without deciding', '✕', [], 1],
+  ])('%s, and nothing else', async (_name, label, decided, dismissed) => {
     await show('confirm');
-    const buttons = Array.from(container.querySelectorAll('button')).filter((b) => b.textContent !== '✕');
-    expect(buttons.map((b) => b.textContent)).toEqual(['Keep for review', DONT_KEEP]);
-    expect(buttons[0]!.className).toContain('bg-primary');
-    expect(buttons[1]!.className).not.toContain('bg-primary');
-  });
-
-  it('Keep for review decides true, and nothing else', async () => {
-    await show('confirm');
-    await click('Keep for review');
-    expect(decisions).toEqual([true]);
-    expect(dismissals).toBe(0);
-  });
-
-  it("Don't keep decides false, and nothing else", async () => {
-    await show('confirm');
-    await click(DONT_KEEP);
-    expect(decisions).toEqual([false]);
-    expect(dismissals).toBe(0);
-  });
-
-  it('closing the dialog dismisses without deciding', async () => {
-    await show('reject');
-    await click('✕');
-    expect(dismissals).toBe(1);
-    expect(decisions).toEqual([]);
+    await click(label);
+    expect(decisions).toEqual(decided);
+    expect(dismissals).toBe(dismissed);
   });
 });

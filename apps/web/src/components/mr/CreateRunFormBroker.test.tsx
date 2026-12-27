@@ -148,24 +148,12 @@ describe('MrCreateRunForm: the Broker field', () => {
     expect(warning()).toBe('');
   });
 
-  it('a 422 broker-ticker-unknown is worded and keeps the form open', async () => {
-    post.status = 422;
-    post.json = { error: 'broker-ticker-unknown' };
-    await mount();
-    await fillValid();
-    await chooseBroker(MAIN_US.id);
-    await submit();
-    expect(alertTextOrNull()).toBe('The broker does not know this ticker.');
-    expect(buttonByText('Create')).toBeTruthy();
-    expect(inputByLabel('Ticker').value).toBe('TQQQ');
-    expect(brokerSelect().value).toBe(String(MAIN_US.id));
-  });
-
   it.each([
+    [422, 'broker-ticker-unknown', 'The broker does not know this ticker.'],
     [404, 'broker-account-unknown', 'That broker account no longer exists. Choose another.'],
     [502, 'broker-unreachable', 'The broker could not be reached to look up the ticker. Try again.'],
     [503, 'broker-off', 'Broker accounts are off on this server (no BROKER_SECRET_KEY).'],
-  ])('a %d %s is worded', async (status, code, text) => {
+  ])('a %d %s is worded and keeps the form open', async (status, code, text) => {
     post.status = status;
     post.json = { error: code };
     await mount();
@@ -174,6 +162,10 @@ describe('MrCreateRunForm: the Broker field', () => {
     await submit();
     expect(alertTextOrNull()).toBe(text);
     expect(alertTextOrNull()).toBe(lookup('en', `fillErr.${code}`));
+    expect(buttonByText('Create')).toBeTruthy();
+    expect(inputByLabel('Ticker').value).toBe('TQQQ');
+    // a gone account is not left chosen
+    expect(brokerSelect().value).toBe(code === 'broker-account-unknown' ? '' : String(MAIN_US.id));
   });
 
   it('after a 404 broker-account-unknown the choice is asked again, from the list read again', async () => {

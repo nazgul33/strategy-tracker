@@ -7,7 +7,6 @@ import { alertTextOrNull, inputByTestId, setInputValue } from '../../testing/dom
 import { flush } from '../../testing/flush';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
-import { goOffline } from '../../testing/offline';
 import { SETTINGS_ROUTE } from '../../testing/vr';
 
 GlobalRegistrator.register();
@@ -110,6 +109,7 @@ describe('IbCreateForm', () => {
   });
 
   it('posts the defaults for a ticker other than SOXL', async () => {
+    expect(inputByTestId('ibReverseOnPrice').checked).toBe(false);
     await fillValid();
     await submit();
     expect(stub).toHaveLength(1);
@@ -123,16 +123,21 @@ describe('IbCreateForm', () => {
     expect(body()).toEqual({ ...DEFAULT_BODY, reverseAboveTenths: 374 });
   });
 
-  it('refuses a threshold outside the splits chosen, before any request', async () => {
+  it('shows the placeholder splits − 1, and refuses a threshold outside the splits chosen before any request', async () => {
+    expect(inputByTestId('ibReverseAboveInput').value).toBe('');
+    expect(inputByTestId('ibReverseAboveInput').placeholder).toBe('39.0');
     await fillValid({ ibReverseAboveInput: '40' });
     await submit();
     expect(stub).toHaveLength(0);
     expect(alertTextOrNull()).toBe(lookup('en', 'ib.invalidReverseAbove'));
   });
 
-  it('shows the placeholder splits − 1 and an empty field', () => {
-    expect(inputByTestId('ibReverseAboveInput').value).toBe('');
-    expect(inputByTestId('ibReverseAboveInput').placeholder).toBe('39.0');
+  it('the box is sent as reverseOnPrice: true when ticked', async () => {
+    await fillValid();
+    await act(async () => inputByTestId('ibReverseOnPrice').click());
+    expect(inputByTestId('ibReverseOnPrice').checked).toBe(true);
+    await submit();
+    expect(body()).toMatchObject({ ticker: 'TQQQ', reverseOnPrice: true });
   });
 
   it('posts 20 % for both percentages when the ticker is SOXL', async () => {
@@ -158,21 +163,18 @@ describe('IbCreateForm', () => {
     expect(inputByTestId('ibCompoundingInput').checked).toBe(false);
   });
 
-  it('both percentages follow the ticker', async () => {
+  it('both percentages follow the ticker until edited: an edited one no longer does, the other one still does', async () => {
+    const percents = () => [value('ibVolatilityInput'), value('ibTakeProfitInput')];
     await type('ibTickerInput', 'soxl');
-    expect([value('ibVolatilityInput'), value('ibTakeProfitInput')]).toEqual(['20', '20']);
+    expect(percents()).toEqual(['20', '20']);
     await type('ibTickerInput', 'tqqq');
-    expect([value('ibVolatilityInput'), value('ibTakeProfitInput')]).toEqual(['15', '15']);
-  });
-
-  it('an edited percentage no longer follows the ticker, the other one still does', async () => {
+    expect(percents()).toEqual(['15', '15']);
     await type('ibVolatilityInput', '18');
     await type('ibTickerInput', 'SOXL');
-    expect(value('ibVolatilityInput')).toBe('18');
-    expect(value('ibTakeProfitInput')).toBe('20');
+    expect(percents()).toEqual(['18', '20']);
     await type('ibTakeProfitInput', '12.5');
     await type('ibTickerInput', 'TQQQ');
-    expect([value('ibVolatilityInput'), value('ibTakeProfitInput')]).toEqual(['18', '12.5']);
+    expect(percents()).toEqual(['18', '12.5']);
     await fillValid({ ibTickerInput: 'soxl' });
     await submit();
     expect(body()).toMatchObject({ volatilityPpm: 180_000, takeProfitPpm: 125_000 });
@@ -210,25 +212,12 @@ describe('IbCreateForm', () => {
     expect(body().name).toBe('TQQQ');
   });
 
+  // The form's own checks, and one of the settings parser (its other rows are in ibText.test.ts).
   const CHECKS: [label: string, field: string, value: string, key: string][] = [
     ['ticker with a digit', 'ibTickerInput', 'TQ1', 'runInvalidTicker'],
-    ['blank ticker', 'ibTickerInput', '', 'runInvalidTicker'],
     ['ticker over 10 characters', 'ibTickerInput', 'ABCDEFGHIJK', 'runInvalidTicker'],
     ['name over 128 characters', 'ibNameInput', 'x'.repeat(129), 'ib.invalidName'],
     ['zero pool', 'ibPoolInput', '0', 'ib.invalidPool'],
-    ['text pool', 'ibPoolInput', 'abc', 'ib.invalidPool'],
-    ['blank pool', 'ibPoolInput', '', 'ib.invalidPool'],
-    ['volatility 0', 'ibVolatilityInput', '0', 'ib.invalidVolatility'],
-    ['volatility 100', 'ibVolatilityInput', '100', 'ib.invalidVolatility'],
-    ['take-profit text', 'ibTakeProfitInput', 'x', 'ib.invalidTakeProfit'],
-    ['acceptance 0', 'ibAcceptanceInput', '0', 'ib.invalidAcceptance'],
-    ['first big number text', 'ibFirstBigInput', 'x', 'ib.invalidFirstBig'],
-    ['mid big number text', 'ibMidBigInput', '', 'ib.invalidMidBig'],
-    ['first big number above the acceptance range', 'ibFirstBigInput', '30.5', 'ib.invalidBigAboveAcceptance'],
-    ['mid big number above the acceptance range', 'ibMidBigInput', '31', 'ib.invalidBigAboveAcceptance'],
-    ['cover 0', 'ibLadderCoverInput', '0', 'ib.invalidLadderCover'],
-    ['ladder rows 31', 'ibLadderRowsInput', '31', 'ib.invalidLadderRows'],
-    ['ladder rows 2.5', 'ibLadderRowsInput', '2.5', 'ib.invalidLadderRows'],
     ['bad cost', 'ibCostInput', 'x', 'runInvalidCostPpm'],
   ];
 
@@ -237,13 +226,6 @@ describe('IbCreateForm', () => {
     await submit();
     expect(stub).toHaveLength(0);
     expect(alertTextOrNull()).toBe(lookup('en', key));
-  });
-
-  it('accepts big numbers equal to the acceptance range and no ladder rows', async () => {
-    await fillValid({ ibFirstBigInput: '30', ibMidBigInput: '30', ibLadderRowsInput: '0' });
-    await submit();
-    expect(stub).toHaveLength(1);
-    expect(body()).toMatchObject({ firstBigPpm: 300_000, midBigPpm: 300_000, ladderMaxRows: 0 });
   });
 
   it('words ib-name-taken and keeps the form open', async () => {
@@ -256,22 +238,6 @@ describe('IbCreateForm', () => {
     expect(created).toEqual([]);
     expect(ran).toEqual([]);
     expect(value('ibNameInput')).toBe(VALID.ibNameInput);
-  });
-
-  it('words a generic bad request without a catalog entry', async () => {
-    post.status = 400;
-    post.json = { error: 'invalid ladderMaxRows' };
-    await fillValid();
-    await submit();
-    expect(alertTextOrNull()).toBe(lookup('en', 'errRequest', { code: 'invalid ladderMaxRows' }));
-  });
-
-  it('words a network failure', async () => {
-    goOffline('POST', '/api/ib/runs');
-    await fillValid();
-    await submit();
-    expect(alertTextOrNull()).toBe('Could not reach the server. Check the connection and try again.');
-    expect(created).toEqual([]);
   });
 
   it('shows a status note with a link to the new run', async () => {

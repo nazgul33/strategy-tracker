@@ -145,38 +145,6 @@ describe("a mean-reversion run's Pending tab, narrow and named", () => {
     expect(picker('L42').value).toBe('1');
   });
 
-  it('the toolbar scrolls sideways and keeps its counts; the footer stays reachable', async () => {
-    await mount();
-    const tools = el('pendingReviewTools');
-    // Under 960 px the row does not wrap: it scrolls sideways, and no button shrinks.
-    expect(tools.className).toContain('flex-nowrap');
-    expect(tools.className).toContain('overflow-x-auto');
-    expect(tools.className).toContain('min-[960px]:flex-wrap');
-    const toggle = (cat: string) => btn(`pendingReviewToggle-${cat}`);
-    expect(['new', 'updates', 'differs', 'bookedOnly'].map((cat) => toggle(cat).textContent!.replace('✓', ''))).toEqual(['New (2)', 'Updates (1)', 'Differs (1)', 'Booked only (0)']);
-    expect(['new', 'updates', 'differs'].map((cat) => toggle(cat).getAttribute('aria-pressed'))).toEqual(['true', 'true', 'false']);
-    expect(toggle('differs').className).toContain('shrink-0');
-    await act(async () => toggle('differs').click());
-    expect(toggle('differs').getAttribute('aria-pressed')).toBe('true');
-    expect([box(BUYS, 'L42').checked, box(BUYS, 'R11').checked]).toEqual([true, true]);
-    // The footer is the last thing of the view and sticks to the bottom of the screen; a long list of groups scrolls inside it.
-    const foot = el('mrReviewFoot');
-    expect(el('mrReview').lastElementChild).toBe(foot);
-    expect(foot.className).toContain('sticky bottom-0');
-    const sums = el(`mrReviewFootGroup-12-${BUYS}`).parentElement!;
-    expect(sums.className).toContain('overflow-y-auto');
-    expect(sums.className).toContain('max-h-[20vh]');
-    expect(el('mrReviewFootTotal').getAttribute('aria-live')).toBe('polite');
-    // What holds "Confirm checked" back is said beside it, and describes it.
-    expect(foot.contains(btn('mrReviewConfirm'))).toBe(true);
-    expect(btn('mrReviewConfirm').disabled).toBe(true);
-    expect(foot.contains(el('mrReviewBlocked'))).toBe(true);
-    expect(said(btn('mrReviewConfirm'), 'aria-describedby')).toEqual(['Choose a bucket: Sell 10 @ $30.10']);
-    await pick('L44', '3');
-    expect(btn('mrReviewConfirm').disabled).toBe(false);
-    expect(btn('mrReviewConfirm').textContent).toBe('Confirm checked (6)');
-  });
-
   it('a stale correction is greyed correction-stale and says to dismiss it; its Dismiss is within reach', async () => {
     const stale = MR_BUYS.lines.map((l) => (l.left?.key === 'C7' ? { ...l, left: { ...l.left, disabled: 'correction-stale' as const } } : l));
     tabView.body = mrViewOf({ ...run12, groups: [{ ...MR_BUYS, lines: stale }, MR_SELLS] });

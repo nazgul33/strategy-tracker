@@ -14,20 +14,14 @@ async function goneRead(o: Parameters<typeof setup>[0]) {
   return t
 }
 
+type Gone = Awaited<ReturnType<typeof goneRead>>
+
 describe('the message of an entry that turned gone', () => {
   test('adds no line when no run on the ticker was sent', async () => {
     const t = await goneRead({ owner: ['AAA'] })
     await addIbRun(t.f, 'AAA', 'Ib')
     await t.run()
     expect(t.sent).toEqual([GONE])
-  })
-
-  test('is the same plain message in Korean', async () => {
-    const t = await goneRead({ owner: ['AAA'] })
-    t.deps.digestLang = 'ko'
-    await addIbRun(t.f, 'AAA', 'Ib')
-    await t.run()
-    expect(t.sent).toEqual([GONE_KO])
   })
 
   test('names the runs the read sent, in both languages, only on their ticker', async () => {
@@ -65,26 +59,15 @@ describe('the message of an entry that turned gone', () => {
     ])
   })
 
-  test('is the plain message for a paused Infinite Buying run, for other strategies\' runs and for a ticker with no run', async () => {
-    const paused = await goneRead({ owner: ['AAA'] })
-    await paused.f.repos.ibRunRepo.updateStatus(await addIbRun(paused.f, 'AAA', 'Ib'), 'paused', null)
-    await paused.run()
-    expect(paused.sent).toEqual([GONE])
-
-    const others = await goneRead({ mr: 'AAA', vr: 'AAA' })
-    await others.run()
-    expect(others.sent).toEqual([GONE])
-
-    const none = await goneRead({ owner: ['AAA'] })
-    await none.run()
-    expect(none.sent).toEqual([GONE])
-  })
-
-  test('is the plain message for another ticker\'s active Infinite Buying run, and for a closed one', async () => {
-    const t = await goneRead({ owner: ['AAA'] })
-    await addIbRun(t.f, 'BBB', 'Other')
-    const closed = await addIbRun(t.f, 'AAA', 'Closed')
-    await t.f.repos.ibRunRepo.updateStatus(closed, 'closed', null)
+  test.each([
+    ['a paused Infinite Buying run', {}, async (t: Gone) => { await t.f.repos.ibRunRepo.updateStatus(await addIbRun(t.f, 'AAA', 'Ib'), 'paused', null) }],
+    ['a closed one', {}, async (t: Gone) => { await t.f.repos.ibRunRepo.updateStatus(await addIbRun(t.f, 'AAA', 'Closed'), 'closed', null) }],
+    ['another ticker\'s active one', {}, async (t: Gone) => { await addIbRun(t.f, 'BBB', 'Other') }],
+    ['other strategies\' runs', { mr: 'AAA', vr: 'AAA' }, async () => {}],
+    ['a ticker with no run', {}, async () => {}],
+  ])('is the plain message for %s', async (_, runs, arrange) => {
+    const t = await goneRead({ owner: ['AAA'], ...runs })
+    await arrange(t)
     await t.run()
     expect(t.sent).toEqual([GONE])
   })

@@ -22,30 +22,22 @@ describeIf('db integration: run scope', () => {
     return rows
   }
 
-  test('a strategy_runs row without an mr_runs row is invisible to runRepo', async () => {
+  test('a strategy_runs row without an mr_runs row is invisible to runRepo and skipped by MR status writes', async () => {
     const uniq = Date.now()
-    const mrId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'SC' + uniq, name: 'scope-mr-' + uniq, poolCents: 1000, costPpm: 10 })
+    const mr = (n: string) => repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'SC' + uniq, name: `scope-mr-${n}-${uniq}`, poolCents: 1000, costPpm: 10 })
+    const [a, b] = [await mr('a'), await mr('b')]
     const [res] = await db.execute(sql`INSERT INTO strategy_runs (strategy_key, ticker, name, cost_ppm) VALUES ('value-rebalancing', 'TQQQ', ${'scope-vr-' + uniq}, 10)`) as unknown as [{ insertId: number }, unknown]
     const otherId = res.insertId
     try {
       expect(await repos.runRepo.get(otherId)).toBeNull()
-      expect((await repos.runRepo.getMany([mrId, otherId])).map((r) => r.id)).toEqual([mrId])
+      expect((await repos.runRepo.getMany([a, otherId])).map((r) => r.id)).toEqual([a])
       expect((await repos.runRepo.list()).some((r) => r.id === otherId)).toBe(false)
-    } finally {
-      await db.execute(sql`DELETE FROM strategy_runs WHERE id = ${otherId}`)
-    }
-  })
 
-  test('MR status writes skip a run without an mr_runs row', async () => {
-    const uniq = Date.now()
-    const mrId = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'SS' + uniq, name: 'scope-st-mr-' + uniq, poolCents: 1000, costPpm: 10 })
-    const [res] = await db.execute(sql`INSERT INTO strategy_runs (strategy_key, ticker, name, cost_ppm) VALUES ('value-rebalancing', 'TQQQ', ${'scope-st-vr-' + uniq}, 10)`) as unknown as [{ insertId: number }, unknown]
-    const otherId = res.insertId
-    try {
       await repos.runRepo.updateStatus(otherId, 'paused')
-      expect(await repos.runRepo.updateStatusMany([mrId, otherId], ['active'], 'paused')).toBe(1)
+      expect(await repos.runRepo.updateStatusMany([a, b, otherId, 999_999_999], ['active'], 'paused')).toBe(2)
+      expect(await repos.runRepo.updateStatusMany([a, b, otherId, 999_999_999], ['active'], 'paused')).toBe(0)
       expect(await selectRows(sql`SELECT status FROM strategy_runs WHERE id = ${otherId}`)).toEqual([{ status: 'active' }])
-      expect((await repos.runRepo.get(mrId))!.status).toBe('paused')
+      expect((await repos.runRepo.get(a))!.status).toBe('paused')
     } finally {
       await db.execute(sql`DELETE FROM strategy_runs WHERE id = ${otherId}`)
     }
@@ -64,7 +56,10 @@ describeIf('db integration: run scope', () => {
 
   test('create writes both tables; pool and order shaping land in mr_runs; a run row keeps every field', async () => {
     const uniq = Date.now()
+    const plain = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'SW' + uniq, name: 'scope-plain-' + uniq, poolCents: 1000, costPpm: 10 })
+    expect((await repos.runRepo.get(plain))!.cutLossPpm).toBe(0)
     const id = await repos.runRepo.create({ strategyKey: 'mean-reversion', ticker: 'SW' + uniq, name: 'scope-w-' + uniq, poolCents: 5000, costPpm: 33, buyGapPpm: 1, sellGapPpm: 2, cutLossPpm: 3 })
+    expect(await repos.runRepo.get(id)).toMatchObject({ buyGapPpm: 1, sellGapPpm: 2, cutLossPpm: 3 })
     await repos.runRepo.updatePool(id, 7000)
     await repos.runRepo.updateOrderShaping(id, { buyGapPpm: 11, sellGapPpm: 12, cutLossPpm: 13 })
     expect(await selectRows(sql`SELECT pool_cents, buy_gap_ppm, sell_gap_ppm, cut_loss_ppm FROM mr_runs WHERE run_id = ${id}`))
@@ -72,5 +67,7 @@ describeIf('db integration: run scope', () => {
     const row = (await repos.runRepo.get(id))!
     expect(Object.keys(row).sort()).toEqual(['buyGapPpm', 'costPpm', 'createdAt', 'cutLossPpm', 'id', 'name', 'poolCents', 'sellGapPpm', 'stateJson', 'status', 'strategyKey', 'ticker'])
     expect(row).toMatchObject({ id, strategyKey: 'mean-reversion', poolCents: 7000, costPpm: 33, buyGapPpm: 11, sellGapPpm: 12, cutLossPpm: 13, status: 'active' })
+    expect(await repos.runRepo.get(plain)).toMatchObject({ buyGapPpm: 0, sellGapPpm: 0, cutLossPpm: 0 })
+    expect((repos.runRepo as Record<string, unknown>).updateGaps).toBeUndefined()
   })
 })

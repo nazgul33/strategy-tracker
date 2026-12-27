@@ -17,7 +17,7 @@ Main code: `apps/server/src/db/repos-broker-orders.ts`, `apps/server/src/db/repo
 ## The evidence of a broker row
 `brokerEvidenceRepo.forFills(ids)` is one query over `broker_fills` joined to `broker_orders` for any number of fill ids (no query for none), and gives the map of `brokerEvidenceOf` of each: the order's side, type, price and shares, the New York day of `filled_at` as `filledOn` (`todayEt`), and the New York `HH:MM:SS` of `placed_at` as `orderTime` (`etClock`), null when the order has no time. An id with no row and an order of type `other` have no entry. `brokerEvidenceOf` throws `priced broker order without a price` for a `limit`, `loc` or `loo` with a null price; the CHECK keeps such a row from being stored, so the throw guards the mapping only. `RepoSurface.brokerEvidenceRepo` is required.
 - Code: `apps/server/src/db/repos-broker-evidence.ts` (`getBrokerEvidenceRepos`), `apps/server/src/domain/pending-evidence.ts` (`brokerEvidenceOf`), `apps/server/src/domain/ny-time.ts` (`etClock`, `todayEt`), `apps/server/src/domain/repo-types.ts` (`RepoSurface`)
-- Tests: `apps/server/test/db-broker-evidence.test.ts`, `apps/server/test/pending-evidence.test.ts`, `apps/server/test/ny-clock.test.ts`
+- Tests: `apps/server/test/db-broker-evidence.test.ts`, `apps/server/test/pending-evidence.test.ts`, `apps/server/test/ny-time.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-20-trading-platforms-design.md` (The fills half)
 
 ## A sync reads both Korea dates of a session

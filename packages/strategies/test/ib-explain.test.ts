@@ -31,25 +31,6 @@ describe('ib explanation steps', () => {
     expect(step(p, 'quarter').params).toEqual({ held: 8, shares: 2, price: '71.81' })
     expect(step(p, 'take-profit').params).toEqual({ avg: '60.86', pPpm: 200_000, price: '73.04', shares: 6, type: 'limit' })
   })
-  test('first buy: no t or star steps', () => {
-    const p = ibPlan(morning('first-buy', books(0, 0n, 2_471_560), { num: 0n, den: 1n }),
-      { cycle: cyc(40, 2_471_560, 150_000), ref: { price: 459_300n, source: 'premarket' }, shaping: S, costPpm: 0 })
-    expect(p.explain.map((s) => s.code)).toEqual(['mode', 'cash', 'buy-amount', 'ref', 'row-main', 'ladder'])
-    expect(step(p, 'row-main').params).toEqual({ basis: 'first', price: '50.52', shares: 12 })
-  })
-  test('big number: a step with the merged row', () => {
-    const p = ibPlan(morning('first-half', books(281, 397_100n, 1_275_300), { num: 7247n, den: 1000n }),
-      { cycle: cyc(20, 2_000_000, 150_000), ref: { price: 300_000n, source: 'premarket' }, shaping: S, costPpm: 0 })
-    expect(step(p, 'big-number').params).toEqual({ price: '34.50', shares: 28, rows: 5 })
-    const codes = p.explain.map((s) => s.code)
-    expect(codes.indexOf('big-number')).toBe(codes.indexOf('ladder') + 1)
-  })
-  test('all the cash is the buy amount when N − T is 1 or less', () => {
-    const p = ibPlan(morning('second-half', books(10, 100_000n, 6_000), { num: 39n, den: 2n }),
-      { cycle: cyc(20, 200_000, 150_000), ref: { price: 100_000n, source: 'premarket' }, shaping: S, costPpm: 10_000 })
-    expect(p.explain.map((s) => s.code).slice(0, 3)).toEqual(['mode', 't-running', 'half'])
-    expect(step(p, 'buy-amount').params).toEqual({ source: 'all-cash', amount: '60.00', feePpm: 10_000, net: '59.41' })
-  })
   test('reverse day 2: entry, stay test, star from closes, rows and the sell', () => {
     const m: IbMorning = {
       date: '2026-12-08', kind: 'reverse', t: { num: 3950n, den: 100n }, mode: 'reverse', reverseDay: 2, reverseEnteredOn: '2026-12-07', reverseReason: 't', reverseOnPrice: false,
@@ -67,22 +48,72 @@ describe('ib explanation steps', () => {
     expect(step(p, 'row-main').params).toEqual({ basis: 'reverse', price: '48.61', shares: 11 })
     expect(step(p, 'reverse-sell').params).toEqual({ held: 190, divisor: 20, shares: 9, type: 'loc', price: '48.62' })
   })
-  test('a market-on-close sell has no price', () => {
+  test('a first buy has no t or star step', () => {
+    const first = ibPlan(morning('first-buy', books(0, 0n, 2_471_560), { num: 0n, den: 1n }),
+      { cycle: cyc(40, 2_471_560, 150_000), ref: { price: 459_300n, source: 'premarket' }, shaping: S, costPpm: 0 })
+    expect(first.explain.map((s) => s.code)).toEqual(['mode', 'cash', 'buy-amount', 'ref', 'row-main', 'ladder'])
+    expect(step(first, 'row-main').params).toEqual({ basis: 'first', price: '50.52', shares: 12 })
+  })
+  test('a big number follows the ladder', () => {
+    const merged = ibPlan(morning('first-half', books(281, 397_100n, 1_275_300), { num: 7247n, den: 1000n }),
+      { cycle: cyc(20, 2_000_000, 150_000), ref: { price: 300_000n, source: 'premarket' }, shaping: S, costPpm: 0 })
+    expect(step(merged, 'big-number').params).toEqual({ price: '34.50', shares: 28, rows: 5 })
+    const order = merged.explain.map((s) => s.code)
+    expect(order.indexOf('big-number')).toBe(order.indexOf('ladder') + 1)
+  })
+  test('the last turn takes all the cash', () => {
+    const last = ibPlan(morning('second-half', books(10, 100_000n, 6_000), { num: 39n, den: 2n }),
+      { cycle: cyc(20, 200_000, 150_000), ref: { price: 100_000n, source: 'premarket' }, shaping: S, costPpm: 10_000 })
+    expect(last.explain.map((s) => s.code).slice(0, 3)).toEqual(['mode', 't-running', 'half'])
+    expect(step(last, 'buy-amount').params).toEqual({ source: 'all-cash', amount: '60.00', feePpm: 10_000, net: '59.41' })
+  })
+  test('a MOC sell has no price', () => {
     const m: IbMorning = {
       date: '2026-12-08', kind: 'reverse', t: { num: 3281n, den: 100n }, mode: 'reverse', reverseDay: 1, reverseEnteredOn: '2026-12-08', reverseReason: 'price', reverseOnPrice: false,
       lastClose: 486_200n, prevCloses: [486_200n], warnings: [], books: books(190, 600_000n, 217_788),
     }
-    const p = ibPlan(m, { cycle: cyc(40, 2_274_000, 200_000), ref: { price: 400_000n, source: 'premarket' }, shaping: S, costPpm: 0 })
-    expect(step(p, 'reverse-sell').params).toEqual({ held: 190, divisor: 20, shares: 9, type: 'moc', price: '' })
-    expect(p.explain.map((s) => s.code)).not.toContain('row-main')
+    const market = ibPlan(m, { cycle: cyc(40, 2_274_000, 200_000), ref: { price: 400_000n, source: 'premarket' }, shaping: S, costPpm: 0 })
+    expect(step(market, 'reverse-sell').params).toEqual({ held: 190, divisor: 20, shares: 9, type: 'moc', price: '' })
+    expect(market.explain.map((s) => s.code)).not.toContain('row-main')
   })
-  test('a warning is a step, after the rest', () => {
-    const p = ibPlan(morning('first-buy', books(0, 0n, 100_000), { num: 0n, den: 1n }, { warnings: ['missing-close'] }),
+  test('warnings come last', () => {
+    const warned = ibPlan(morning('first-buy', books(0, 0n, 100_000), { num: 0n, den: 1n }, { warnings: ['missing-close'] }),
       { cycle: cyc(40, 100_000, 150_000), ref: { price: 459_300n, source: 'premarket' }, shaping: S, costPpm: 0 })
-    expect(p.warnings).toEqual(['missing-close', 'forced-minimum'])
-    expect(p.explain.slice(-2)).toEqual([
+    expect(warned.warnings).toEqual(['missing-close', 'forced-minimum'])
+    expect(warned.explain.slice(-2)).toEqual([
       { code: 'warning', params: { code: 'missing-close' } },
       { code: 'warning', params: { code: 'forced-minimum' } },
     ])
+  })
+})
+
+// splits 20, where the reverse-buy days above use 40
+const reverseDay = (extra: Partial<IbMorning>): IbMorning => ({
+  date: '2026-12-08', kind: 'reverse', t: { num: 1750n, den: 100n }, mode: 'reverse', reverseDay: 2, reverseEnteredOn: '2026-12-07', reverseReason: 't', reverseOnPrice: false,
+  lastClose: 486_200n, prevCloses: [486_200n, 486_200n, 486_200n, 486_200n, 486_200n], warnings: [], books: books(190, 600_000n, 217_788), ...extra,
+})
+const reversePlan = (m: IbMorning) => ibPlan(m, {
+  cycle: { startDate: '2026-12-07', poolCents: 2_274_000, surplusCents: 0, splits: 20, volatilityPpm: 200_000, costPpm: 0 },
+  ref: { price: 400_000n, source: 'premarket' }, shaping: S, costPpm: 0,
+})
+const reverseStep = (m: IbMorning, code: IbExplainCode) => step(reversePlan(m), code)
+
+describe('ib explanation of a reverse threshold', () => {
+  test("the exit test prints the morning's threshold; reverse-entered by T names it only when it is not N − 1, and is left out when the books do not say when or why the mode began", () => {
+    expect(reverseStep(reverseDay({ reverseAboveTenths: 175 }), 'reverse-stay-test').params.tMax).toBe('17.5')
+    expect(reverseStep(reverseDay({ reverseAboveTenths: 170 }), 'reverse-stay-test').params.tMax).toBe(17)
+    expect(reverseStep(reverseDay({ reverseAboveTenths: 190 }), 'reverse-stay-test').params.tMax).toBe(19)
+    expect(reverseStep(reverseDay({}), 'reverse-stay-test').params.tMax).toBe(19)
+
+    expect(reverseStep(reverseDay({ reverseAboveTenths: 174 }), 'reverse-entered').params).toEqual({ on: '2026-12-07', reason: 't', day: 2, above: '17.4' })
+    expect(reverseStep(reverseDay({ reverseAboveTenths: 190 }), 'reverse-entered').params).toEqual({ on: '2026-12-07', reason: 't', day: 2 })
+    expect(reverseStep(reverseDay({}), 'reverse-entered').params).toEqual({ on: '2026-12-07', reason: 't', day: 2 })
+    expect(reverseStep(reverseDay({ reverseAboveTenths: 174, reverseReason: 'price' }), 'reverse-entered').params).toEqual({ on: '2026-12-07', reason: 'price', day: 2 })
+
+    const codes = (extra: Partial<IbMorning>) => reversePlan(reverseDay(extra)).explain.map((s) => s.code)
+    expect(codes({})).toContain('reverse-entered')
+    expect(codes({ reverseEnteredOn: null })).not.toContain('reverse-entered')
+    expect(codes({ reverseReason: null })).not.toContain('reverse-entered')
+    expect(codes({ reverseEnteredOn: null, reverseReason: null })).toContain('reverse-stay-test')
   })
 })

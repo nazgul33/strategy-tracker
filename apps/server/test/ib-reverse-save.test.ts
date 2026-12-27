@@ -175,7 +175,7 @@ describe('updateIbSettings writes the change row', () => {
     expect(r.morning.reverseAboveTenths).toBe(174)
   })
 
-  test('a cycle that ended with no funds for the next gets no row; the run\'s value is saved', async () => {
+  test('a cycle that ended with no funds for the next gets no row; the run\'s value and price trigger are saved', async () => {
     const f = makeFakes()
     const runId = await f.repos.ibRunRepo.create(ibRunInput('TQQQ', 'Tq', '2026-12-07'))
     const fill = (side: 'buy' | 'sell', price: bigint, filledOn: string) =>
@@ -187,6 +187,9 @@ describe('updateIbSettings writes the change row', () => {
     expect(f.ib.reverseChanges).toEqual([])
     expect(f.ib.cycles).toHaveLength(1)
     expect((await f.repos.ibRunRepo.get(runId))!.reverseAboveTenths).toBe(174)
+    expect(await updateIbSettings(runId, base({ reverseOnPrice: true }), 0, { repos: f.repos, now })).toEqual({ honoured: false, changeOn: null })
+    expect(f.ib.reverseChanges).toEqual([])
+    expect((await f.repos.ibRunRepo.get(runId))!.reverseOnPrice).toBe(true)
     await expect(updateIbSettings(runId, base({ reverseAboveTenths: 300 }), 0, { repos: f.repos, now })).rejects.toMatchObject({ field: 'reverseAboveTenths' })
     // N cannot change while the run has no funds (R4), so the threshold is judged against the stored 20 splits.
     await expect(updateIbSettings(runId, base({ splits: 40 }), 0, { repos: f.repos, now })).rejects.toMatchObject({ kind: 'ib-run-no-funds' })

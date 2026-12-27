@@ -86,17 +86,28 @@ describe('IbFillDialog after-close box', () => {
     expect(box()).toBeNull();
   });
 
-  it('has no box on a run whose take-profit is loc', async () => {
+  it('has no box and sends no afterClose on a loc run', async () => {
     await mount({ takeProfitType: 'loc' });
-    await h.choose('ibFillKindSelect', 'take-profit');
+    await fillNew('take-profit');
     expect(box()).toBeNull();
+    await h.submit();
+    expect('afterClose' in body()).toBe(false);
   });
 
-  it('sends afterClose false for a new take-profit fill with the box as it stands', async () => {
+  it('sends afterClose false for a new take-profit fill with the box as it stands, also after it was ticked and unticked', async () => {
     await mount();
     await fillNew('take-profit');
     await h.submit();
     expect(body()).toEqual({ side: 'buy', shares: 6, price: '73.04', filledOn: '2026-12-09', orderKind: 'take-profit', afterClose: false });
+
+    calls.reset();
+    await act(async () => root.render(null));
+    await mount();
+    await fillNew('take-profit');
+    await toggle();
+    await toggle();
+    await h.submit();
+    expect(body().afterClose).toBe(false);
   });
 
   it('sends afterClose true for a new take-profit fill with the box ticked', async () => {
@@ -108,27 +119,11 @@ describe('IbFillDialog after-close box', () => {
     expect(body().afterClose).toBe(true);
   });
 
-  it('sends afterClose false when a ticked box was unticked again', async () => {
-    await mount();
-    await fillNew('take-profit');
-    await toggle();
-    await toggle();
-    await h.submit();
-    expect(body().afterClose).toBe(false);
-  });
-
   it('sends no afterClose for a new fill of another kind, and none after the kind was changed away from take-profit', async () => {
     await mount();
     await fillNew('take-profit');
     await toggle();
     await h.choose('ibFillKindSelect', 'quarter');
-    await h.submit();
-    expect('afterClose' in body()).toBe(false);
-  });
-
-  it('sends no afterClose on a loc run', async () => {
-    await mount({ takeProfitType: 'loc' });
-    await fillNew('take-profit');
     await h.submit();
     expect('afterClose' in body()).toBe(false);
   });

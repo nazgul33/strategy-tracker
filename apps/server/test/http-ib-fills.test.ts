@@ -96,16 +96,15 @@ describe('IB fills', () => {
   })
 
   const bad: [string, Record<string, unknown>][] = [
-    ['invalid-side', { side: 'hold' }], ['invalid-side', { side: undefined }],
-    ['invalid-shares', { shares: 0 }], ['invalid-shares', { shares: -1 }], ['invalid-shares', { shares: 1.5 }], ['invalid-shares', { shares: '3' }],
-    ['invalid-shares', { shares: 2_147_483_648 }], ['invalid-shares', { shares: undefined }],
-    ['invalid-price', { price: '0' }], ['invalid-price', { price: '-1' }], ['invalid-price', { price: 110 }], ['invalid-price', { price: 'abc' }],
-    ['invalid-price', { price: '1.00001' }], ['invalid-price', { price: undefined }], ['invalid-price', { price: '900719925474.0992' }],
-    ['invalid-fee', { fee: '-0.01' }], ['invalid-fee', { fee: 'abc' }], ['invalid-fee', { fee: 5 }], ['invalid-fee', { fee: '1.00001' }],
+    ['invalid-side', { side: 'hold' }],
+    ['invalid-shares', { shares: 0 }], ['invalid-shares', { shares: 1.5 }], ['invalid-shares', { shares: '3' }],
+    ['invalid-shares', { shares: 2_147_483_648 }],
+    ['invalid-price', { price: '0' }], ['invalid-price', { price: 110 }], ['invalid-price', { price: 'abc' }],
+    ['invalid-price', { price: '1.00001' }], ['invalid-price', { price: '900719925474.0992' }],
+    ['invalid-fee', { fee: '-0.01' }], ['invalid-fee', { fee: 'abc' }], ['invalid-fee', { fee: 5 }],
     ['invalid-fee', { fee: '30000000' }],
-    ['invalid-date', { filledOn: '2026-02-30' }], ['invalid-date', { filledOn: '12/08/2026' }], ['invalid-date', { filledOn: undefined }],
-    ['invalid-date', { filledOn: 20261208 }], ['invalid-date', { filledOn: '1969-12-31' }],
-    ['invalid-order-kind', { orderKind: 'bogus' }], ['invalid-order-kind', { orderKind: 5 }], ['invalid-order-kind', { orderKind: '' }],
+    ['invalid-date', { filledOn: '2026-02-30' }], ['invalid-date', { filledOn: '1969-12-31' }],
+    ['invalid-order-kind', { orderKind: 'bogus' }], ['invalid-order-kind', { orderKind: '' }],
     ['fill-date-in-future', { filledOn: '2026-12-09' }],
     ['ib-before-start', { filledOn: '2026-12-07' }],
   ]

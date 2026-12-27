@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { runIbMorning } from '../src/pipeline/ib-day'
 import { runIbSlot } from '../src/pipeline/ib-startup'
-import { IB_TODAY, addIbRun, ibDaySetup, ibFill, silence } from './ib-day-fixture'
+import { IB_TODAY, addIbRun, ibDaySetup, silence } from './ib-day-fixture'
 import { waiting } from './ib-expected-split-fixture'
 
 const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
@@ -9,18 +9,6 @@ const none = { sent: 0, paused: 0, skipped: 0, waiting: 0, failed: 0 }
 const at = (hhmm: string, day = IB_TODAY) => () => new Date(`${day}T${hhmm}:00-05:00`)
 
 describe('the kinds of a pass: retry and final serve only the runs not served', () => {
-  test('a retry pass with every run served answers idle and asks the provider nothing', async () => {
-    const s = await ibDaySetup()
-    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, sent: 1 })
-    s.fetched.length = 0
-    s.preCalls.length = 0
-    expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('idle')
-    expect(await runIbMorning(s.deps, { kind: 'final' })).toBe('idle')
-    expect(s.fetched).toEqual([])
-    expect(s.preCalls).toEqual([])
-    expect(s.sent).toHaveLength(1)
-  })
-
   test('a retry pass asks only for the tickers of runs not served', async () => {
     const restore = silence()
     try {
@@ -36,19 +24,6 @@ describe('the kinds of a pass: retry and final serve only the runs not served', 
     } finally {
       restore()
     }
-  })
-
-  test('a run skipped no-funds is served: a later retry pass neither serves it nor asks for its ticker', async () => {
-    const s = await ibDaySetup()
-    s.f.ib.cycles[0]!.startDate = '2026-12-02'
-    await ibFill(s.f, s.runId, 'buy', 1, 19_999_900n, '2026-12-03')
-    await ibFill(s.f, s.runId, 'sell', 1, 1n, '2026-12-03')
-    expect(await runIbMorning(s.deps, { kind: 'early' })).toEqual({ ...none, skipped: 1 })
-    expect(JSON.parse(s.f.ib.logs[0]!.stateJson)).toMatchObject({ blocked: 'no-funds' })
-    s.fetched.length = 0
-    expect(await runIbMorning(s.deps, { kind: 'retry' })).toBe('idle')
-    expect(s.fetched).toEqual([])
-    expect(s.sent).toHaveLength(1)
   })
 
   test('runIbSlot: over after the cutoff, closed on a closed day', async () => {

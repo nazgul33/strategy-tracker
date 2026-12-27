@@ -16,7 +16,7 @@ async function unreadable(run: () => Promise<string>): Promise<void> {
 }
 
 describe('secret box', () => {
-  test('seal then open gives the text back, and two seals differ', async () => {
+  test('seal then open gives the text back, empty and non-ASCII too, and two seals differ', async () => {
     const box = makeSecretBox(KEY);
     const a = await box.seal('{"appKey":"k"}', 'broker-secrets');
     const b = await box.seal('{"appKey":"k"}', 'broker-secrets');
@@ -25,12 +25,7 @@ describe('secret box', () => {
     expect(b.startsWith('v1:')).toBe(true);
     expect(await box.open(a, 'broker-secrets')).toBe('{"appKey":"k"}');
     expect(await box.open(b, 'broker-secrets')).toBe('{"appKey":"k"}');
-  });
-
-  test('an empty text and a non-ASCII text round-trip', async () => {
-    const box = makeSecretBox(KEY);
-    expect(await box.open(await box.seal('', 'broker-token'), 'broker-token')).toBe('');
-    expect(await box.open(await box.seal('값 ✓', 'broker-token'), 'broker-token')).toBe('값 ✓');
+    for (const text of ['', '값 ✓']) expect(await box.open(await box.seal(text, 'broker-token'), 'broker-token')).toBe(text);
   });
 
   test('the wrong purpose, a wrong key, a changed byte and a missing prefix all throw sealed value unreadable', async () => {

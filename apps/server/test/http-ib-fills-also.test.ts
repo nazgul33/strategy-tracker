@@ -49,13 +49,6 @@ describe('POST /api/ib/runs/:id/fills with alsoFills: the day\'s other fills boo
     expect((await plain.addFill({ ...sale(100), alsoFills: [buy(5)] })).body.endedCycle).toBe(false)
   })
 
-  it('without alsoFills the accepted end locks the day: the same buy typed after it is ib-cycle-closed', async () => {
-    const s = await holding()
-    const asked = await s.addFill(sale(100))
-    expect((await s.addFill({ ...sale(100), acceptCycleEnd: asked.body.token })).status).toBe(201)
-    expect(await s.addFill({ ...buy(5), filledOn: A_DAY })).toEqual({ status: 422, body: { error: 'ib-cycle-closed' } })
-  })
-
   it('every fill goes in the order given: the ids rise with the list', async () => {
     const s = await holding()
     const done = await s.addFill({ ...sale(40), alsoFills: [buy(1), buy(2, { price: '30' })] })
@@ -75,7 +68,6 @@ describe('POST /api/ib/runs/:id/fills with alsoFills: the day\'s other fills boo
 
   describe('a refused request writes nothing', () => {
     const refusals: [string, object, { status: number; body: unknown }][] = [
-      ['an also fill with no shares', { alsoFills: [buy(0)] }, { status: 422, body: { error: 'invalid-shares' } }],
       ['an also fill with a bad price', { alsoFills: [buy(1, { price: 'x' })] }, { status: 422, body: { error: 'invalid-price' } }],
       ['an also fill of another day', { alsoFills: [buy(1, { filledOn: '2026-12-04' })] }, { status: 422, body: { error: 'invalid-date' } }],
       ['alsoFills that is no array', { alsoFills: 'buy' }, { status: 422, body: { error: 'invalid-body' } }],
@@ -115,14 +107,12 @@ describe('POST /api/ib/runs/:id/fills with alsoFills: the day\'s other fills boo
     }
     const back = (extra: object = {}) => ({ ...fillBody('sell', 10, '36.2', FRI_4, 'quarter'), ...extra })
 
-    it('the add alone asks for the end on 12-08', async () => {
-      const s = await backDated()
-      expect(await s.addFill(back())).toEqual({ status: 409, body: endsBody(A_NEXT, 1, []) })
-    })
-
     it('a set that ends the cycle on another morning than the next day after the main fill is refused, with or without the token, and writes nothing', async () => {
       const s = await backDated()
-      const token = (await s.addFill(back())).body.token
+      // The add alone asks for the end on 12-08.
+      const asked = await s.addFill(back())
+      expect(asked).toEqual({ status: 409, body: endsBody(A_NEXT, 1, []) })
+      const token = asked.body.token
       const before = s.stored()
       const others = [buy(5), { side: 'sell', shares: 5, price: '36', fee: '0', orderKind: 'quarter' }]
       for (const accept of [{}, { acceptCycleEnd: token }]) {

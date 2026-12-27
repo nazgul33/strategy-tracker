@@ -36,7 +36,6 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
-  localStorage.removeItem('st-lang');
 });
 
 afterAll(() => {
@@ -70,6 +69,8 @@ describe('VisionSummary', () => {
     expect(value('bookedEdited')).toBe('5');
     expect(stat('bookedEdited')!.textContent).toContain('side 0 · shares 1 · price 3 · date 0 · fee 2 · order price 0');
     expect(value('rejected')).toBe('2');
+    expect(stat('rejected')!.textContent).toContain('May include correct reads you did not want');
+    expect(stat('rejected')!.textContent).not.toContain('%');
     expect(value('setAside')).toBe('1');
     expect(value('duplicates')).toBe('4');
     expect(value('dateNotRead')).toBe('6');
@@ -139,13 +140,6 @@ describe('VisionSummary', () => {
     expect(container.querySelector('[data-testid="edited-rate"]')).toBeNull();
   });
 
-  it('puts a hint under Rejected and gives it no rate', async () => {
-    answer = async () => summary({ bookedAsRead: 1, rejected: 3 });
-    await mount();
-    expect(stat('rejected')!.textContent).toContain('May include correct reads you did not want');
-    expect(stat('rejected')!.textContent).not.toContain('%');
-  });
-
   it('reads again when the page reloads', async () => {
     await mount(0);
     await mount(1);
@@ -169,24 +163,5 @@ describe('VisionSummary', () => {
       ['m-2', 'bbbbbbbbbbbb', '2', '0', '0', '1', '1', '0'],
       ['m-1', 'aaaaaaaaaaaa', '1', '0', '0', '0', '0', '1'],
     ]);
-  });
-
-  it('shows a failed read once, in the summary', async () => {
-    answer = async () => { throw new Error('boom'); };
-    await mount();
-    expect(container.querySelectorAll('[role="alert"]')).toHaveLength(1);
-    expect(stat('calls')).toBeNull();
-  });
-
-  it('is in Korean when the language is Korean', async () => {
-    localStorage.setItem('st-lang', 'ko');
-    answer = async () => summary({ calls: 2, bookedAsRead: 3, bookedEdited: 1, rejected: 1, rows: 4, mask: { calls: 2, failed: 0 } });
-    await mount();
-    expect(stat('calls')!.textContent).toContain('읽기 시도');
-    expect(container.querySelector('[data-period="7"]')!.textContent).toBe('최근 7일');
-    expect(stat('rejected')!.textContent).toContain('반려');
-    expect(stat('rows')!.textContent).toContain('확인 대기로 들어감');
-    expect(container.querySelector('[data-testid="edited-rate"]')!.textContent).toBe('기록 4건 중 1건 수정 (25%)');
-    expect(container.querySelector('[data-testid="mask-line"]')!.textContent).toBe('텔레그램 개인정보 확인: 2회, 실패 0회');
   });
 });

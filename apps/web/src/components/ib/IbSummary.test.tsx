@@ -121,14 +121,11 @@ describe('IbSummary', () => {
     expect(stat('Cash')).toBe('$5,131.20');
   });
 
-  it('says nothing when only days that could not be assumed are open, though they are counted as pending', async () => {
+  it('says nothing when no listed day has a filled row: days that could not be assumed, though counted as pending, a quiet day or no day', async () => {
     const detail = withDays([IB_DAY_NO_CLOSE, IB_DAY_MISFIT]);
     expect(detail.pendingCount).toBe(2);
     await render(detail);
     expect(included()).toBeNull();
-  });
-
-  it('says nothing when a listed day has no filled row, or when no day is listed', async () => {
     await render(withDays([IB_DAY_QUIET]));
     expect(included()).toBeNull();
     await render({ ...IB_DETAIL, pendingCount: 0 });

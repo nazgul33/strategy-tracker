@@ -80,7 +80,7 @@ The routes are in `apps/server/src/http/routes/ib-sim.ts`, mounted by `apps/serv
 
 So a stored sim restarts the ticker's 60 days of collection, and a sim that fails with 422 `not-enough-bars` or 502 stores no sim and does not mark the ticker. The sim runs inside the request and blocks the server's other work for its duration.
 - Code: `apps/server/src/sim/ib-sim-run.ts` (`runIbSim`, `parseIbSimBody`), `apps/server/src/domain/bar-ready.ts` (`barReady`), `apps/server/src/db/repos-price-bars.ts` (`simBars`)
-- Tests: `apps/server/test/http-ib-sims.test.ts`, `apps/server/test/http-ib-sims-reverse.test.ts`
+- Tests: `apps/server/test/http-ib-sims.test.ts`
 
 ## Routes: read and delete
 - `GET /api/ib/sims` lists newest first (`id`, `ticker`, `from`, `to`, `poolCents`, `resultCents`, `createdAt`).

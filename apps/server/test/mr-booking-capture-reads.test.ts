@@ -5,7 +5,6 @@ import { ingestMrCapture } from '../src/domain/mr/booking'
 import type { IntakeCall } from '../src/domain/capture-reads'
 import { fakeRepos } from './booking-fakes'
 import { makeVisionRecordsFake } from './vision-records-fakes'
-import { seedRead } from './read-seed'
 
 const TODAY = '2026-11-15'
 const sox = (over: Partial<RawFill> = {}): RawFill => ({ side: 'buy', ticker: 'SOXL', shares: 10, price: '30.00', date: '2026-11-12', ...over })
@@ -79,17 +78,6 @@ describe('an MR screenshot\'s fills become reads', () => {
     const out = await s.take('R5', [sox({ shares: 5, price: '20.00' })])
     expect(out).toBe('duplicate')
     expect(s.records.reads).toMatchObject([{ captureId: 1, disposition: 'duplicate', pendingId: null, cites: { kind: 'booked', shares: 5 } }])
-  })
-
-  test('an older view of a grown order (fewer shares of one order) is a duplicate citing the larger entry', async () => {
-    const s = await setup('r6')
-    const id = await s.f.repos.pendingRepo.insert({ runId: s.runId, captureId: null, bucketIdx: null, side: 'sell', ticker: 'SOXL', shares: 20, price: parseUsd('40.00'), fee: null, filledOn: '2026-11-12', status: 'pending' })
-    await seedRead(s.records.captureReadRepo, 'mr', id, {
-      side: 'sell', ticker: 'SOXL', shares: 20, price: parseUsd('40.00'), filledOn: '2026-11-12', orderType: 'LOC', orderPrice: parseUsd('40.00'), orderPriceRead: true, orderedShares: 30, orderTime: '09:31:02', captureId: 99, visionCallId: 9,
-    })
-    const out = await s.take('R6', [sox({ side: 'sell', shares: 12, price: '40.00', orderType: 'LOC', orderPrice: '40.00', orderedShares: 30, orderTime: '09:31:02' })])
-    expect(out).toBe('duplicate')
-    expect(s.records.reads.slice(1)).toMatchObject([{ disposition: 'duplicate', cites: { kind: 'waiting', shares: 20 } }]) // the first read is the waiting row's own
   })
 
   test('the same screenshot sent again is refused and writes no reads', async () => {

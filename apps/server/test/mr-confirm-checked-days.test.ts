@@ -8,32 +8,23 @@ const SELL = `${D}:sell`
 const read = (shares: number, price: string, side: 'buy' | 'sell' = 'buy') => ({ side, ticker: 'AAPL', shares, price, fee: '0.00', date: D })
 
 describe('confirmCheckedMr: stale days, closed runs and what follows a day', () => {
-  test('a stale version writes nothing', async () => {
+  type T = Awaited<ReturnType<typeof pressSetup>>
+
+  // each writes something between the page and the press, to the ticked row or to its day
+  test.each<[string, (t: T, row: number) => Promise<unknown>]>([
+    ['a stale version writes nothing', (t) => t.book('buy', 2, '70.00', { bucketIdx: 4 })],
+    ['a row edited between the read and the press makes the day stale', (t, row) => t.f.repos.pendingRepo.update(row, { side: 'buy', shares: 4, price: 500_000n, fee: null, filledOn: D })],
+  ])('%s', async (_name, meanwhile) => {
     const t = await pressSetup()
     const row = await t.row({ shares: 3, price: 500_000n })
     const body = await t.bodyOf({ [BUY]: { take: [`L${row}`] } })
-    // another write lands on the day between the page and the press
-    await t.book('buy', 2, '70.00', { bucketIdx: 4 })
+    await meanwhile(t, row)
     const before = await t.books()
 
     const res = await t.pressBody(body)
 
     expect(res.days).toEqual([{ day: D, groups: [BUY], status: 'stale', booked: 0, deleted: 0, cleared: 0, applied: 0, settled: 0, refused: [{ key: `L${row}`, error: 'pending-view-changed' }] }])
     expect(await t.books()).toEqual(before)
-  })
-
-  test('a row edited between the read and the press makes the day stale', async () => {
-    const t = await pressSetup()
-    const row = await t.row({ shares: 3, price: 500_000n })
-    const body = await t.bodyOf({ [BUY]: { take: [`L${row}`] } })
-    await t.f.repos.pendingRepo.update(row, { side: 'buy', shares: 4, price: 500_000n, fee: null, filledOn: D })
-    const before = await t.books()
-
-    const res = await t.pressBody(body)
-
-    expect(res.days[0]).toMatchObject({ status: 'stale', refused: [{ key: `L${row}`, error: 'pending-view-changed' }] })
-    expect(await t.books()).toEqual(before)
-    expect(await t.fills()).toEqual([])
   })
 
   test('a row decided between the read and the press makes the day stale', async () => {

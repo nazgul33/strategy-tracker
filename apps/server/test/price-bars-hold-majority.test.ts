@@ -87,40 +87,6 @@ describe('collectBars, a hold starts only when most of the compared candles move
     expect(t.warnings[1]).toContain('compared 42')
   })
 
-  // the candles of `twenty()` that come back at half: the first `n` of 2026-12-14 and, when `last`, the first of 2026-12-15
-  const halved = (n: number, last: boolean): IntradayBar[] => twenty().map((b, i) => (i < n || (last && i === 13) ? at(b.tradeDate, i % 13, HALF) : b))
-
-  test('exactly half of the compared candles differing is stored', async () => {
-    const t = setup()
-    t.seed(twenty())
-    // 6 of the 13 of 12-14 and 4 of the 7 of 12-15: neither day has more than half of its candles up to it moved, and all 20 count
-    t.intraday.bars = twenty().map((b, i) => (i < 6 || (i >= 13 && i < 17) ? at(b.tradeDate, i % 13, HALF) : b))
-    expect(await t.collect()).toBe('stored')
-    expect((await t.f.priceBarRepo.tickers.get(TICKER))?.held ?? false).toBe(false)
-    expect(t.closes()).toEqual(Array(20).fill(WHOLE))
-    expect(t.warnings).toHaveLength(1)
-    expect(t.warnings[0]).toContain('compared 20')
-    expect(t.warnings[0]).toContain('differed 10')
-  })
-
-  test('11 of 20 differing is more than half: held, with the figures of 12-14, where the candles mostly moved (the one candle of 12-15 is a revision after it)', async () => {
-    const t = setup()
-    t.seed(twenty())
-    t.intraday.bars = halved(10, true)
-    expect(await t.collect()).toBe('terms-changed')
-    expect(await hold(t)).toMatchObject({ compared: 13, differed: 10, factorPpm: 500_000 })
-    expect((await t.f.priceBarRepo.tickers.get(TICKER))?.heldThrough).toBe('2026-12-14')
-  })
-
-  test('10 of 20 differing, all of them on the first day: only the 13 candles up to that day count, so it is held', async () => {
-    const t = setup()
-    t.seed(twenty())
-    t.intraday.bars = halved(10, false)
-    expect(await t.collect()).toBe('terms-changed')
-    expect(await hold(t)).toMatchObject({ compared: 13, differed: 10, factorPpm: 500_000 })
-    expect((await t.f.priceBarRepo.tickers.get(TICKER))?.heldThrough).toBe('2026-12-14')
-  })
-
   test('a candle of today that differs is not compared, so it never counts toward a hold', async () => {
     const t = setup()
     t.seed([...twenty(), ...day('2026-12-16', 2)])

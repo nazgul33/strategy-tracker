@@ -131,13 +131,16 @@ describe('UploadDialog uploading', () => {
     expect(sections[2]).toContain('Already uploaded, nothing new');
   });
 
-  it('while an upload is in flight Escape, the backdrop and ✕ do nothing, and only Stop is offered', async () => {
+  it('while an upload is in flight Escape, the backdrop and ✕ do nothing, only Stop is offered, and focus stays inside the dialog', async () => {
     const held = holdNext('POST', '/api/captures');
     stubUploads([DUPLICATE]);
     await open();
     await pickFiles(act, [imageFile('fills-1.png')]);
     await submit();
     await flush();
+    // happy-dom keeps focus on a control that turns disabled; a browser's Tab trap would lose it.
+    expect(panel().contains(document.activeElement)).toBe(true);
+    expect(document.activeElement!.matches(':disabled')).toBe(false);
     await act(async () => {
       document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     });
@@ -148,63 +151,42 @@ describe('UploadDialog uploading', () => {
     held.release();
     await flush();
     expect(has('uploadClose')).toBe(true);
-  });
-
-  it('focus stays inside the dialog when the upload starts and when it finishes', async () => {
-    const held = holdNext('POST', '/api/captures');
-    stubUploads([DUPLICATE]);
-    await open();
-    await pickFiles(act, [imageFile('fills-1.png')]);
-    await submit();
-    await flush();
-    // happy-dom keeps focus on a control that turns disabled; a browser's Tab trap would lose it.
-    expect(panel().contains(document.activeElement)).toBe(true);
-    expect(document.activeElement!.matches(':disabled')).toBe(false);
-    held.release();
-    await flush();
     expect(document.activeElement === elementByTestId('uploadClose')).toBe(true);
   });
 
-  it('focus lands on Go to pending when the upload reached Pending', async () => {
-    await uploadOne(OUTCOME, { runId: 7 });
-    expect(document.activeElement === elementByTestId('uploadGoToPending')).toBe(true);
-  });
-
-  it('a file dropped outside the drop zone is not opened by the browser', async () => {
-    await open();
-    for (const type of ['dragover', 'drop']) {
+  it('a stray drop is not opened by the browser while the dialog is up, an upload in flight included, and is left to it once gone', async () => {
+    const stray = (type: string) => {
       const event = new Event(type, { bubbles: true, cancelable: true });
       Object.defineProperty(event, 'dataTransfer', { value: { files: [imageFile('stray.png')] } });
+      return event;
+    };
+    await open();
+    for (const type of ['dragover', 'drop']) {
+      const event = stray(type);
       await act(async () => {
         document.body.dispatchEvent(event);
       });
-      expect(event.defaultPrevented).toBe(true);
+      expect(event.defaultPrevented, type).toBe(true);
     }
     expect(elementByTestId('uploadSubmit').textContent).toBe('Upload (0)');
-  });
 
-  it('a drop on the dialog while an upload is in flight is not opened by the browser', async () => {
     const held = holdNext('POST', '/api/captures');
     stubUploads([DUPLICATE]);
-    await open();
     await pickFiles(act, [imageFile('fills-1.png')]);
     await submit();
     await flush();
-    const event = new Event('drop', { bubbles: true, cancelable: true });
+    const busy = new Event('drop', { bubbles: true, cancelable: true });
     await act(async () => {
-      container.querySelector('[role=dialog]')!.dispatchEvent(event);
+      container.querySelector('[role=dialog]')!.dispatchEvent(busy);
     });
-    expect(event.defaultPrevented).toBe(true);
+    expect(busy.defaultPrevented).toBe(true);
     held.release();
     await flush();
-  });
 
-  it('once the dialog is gone a drop is left to the browser', async () => {
-    await open();
     await act(async () => root.render(null));
-    const event = new Event('drop', { bubbles: true, cancelable: true });
-    document.body.dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(false);
+    const gone = new Event('drop', { bubbles: true, cancelable: true });
+    document.body.dispatchEvent(gone);
+    expect(gone.defaultPrevented).toBe(false);
   });
 
   it('Go to pending stays primary after Upload more when an earlier batch reached Pending', async () => {
@@ -222,21 +204,17 @@ describe('UploadDialog uploading', () => {
     expect(closes).toEqual([{ uploaded: true, goToPending: true }]);
   });
 
-  it('Close is primary when nothing reached Pending, and reports the upload', async () => {
-    await uploadOne(DUPLICATE);
-    expect(has('uploadGoToPending')).toBe(false);
-    const close = elementByTestId('uploadClose') as HTMLButtonElement;
-    expect(close.className).toContain('bg-primary');
-    await act(async () => close.click());
-    expect(closes).toEqual([{ uploaded: true, goToPending: false }]);
-  });
-
-  it('Go to pending reports goToPending', async () => {
-    await uploadOne(OUTCOME, { runId: 7 });
-    const go = elementByTestId('uploadGoToPending') as HTMLButtonElement;
-    expect(go.className).toContain('bg-primary');
-    await act(async () => go.click());
-    expect(closes).toEqual([{ uploaded: true, goToPending: true }]);
+  it.each([
+    ['Close is primary when nothing reached Pending, and reports the upload', DUPLICATE, 'uploadClose', 'uploadGoToPending', false],
+    ['Go to pending is primary and focused when the upload reached Pending, and reports goToPending', OUTCOME, 'uploadGoToPending', 'uploadClose', true],
+  ] as const)('%s', async (_name, answer, shown, absent, goToPending) => {
+    await uploadOne(answer, { runId: 7 });
+    expect(has(absent)).toBe(false);
+    const btn = elementByTestId(shown) as HTMLButtonElement;
+    expect(btn.className).toContain('bg-primary');
+    expect(document.activeElement === btn).toBe(true);
+    await act(async () => btn.click());
+    expect(closes).toEqual([{ uploaded: true, goToPending }]);
   });
 
   it('vision not configured points to Settings', async () => {

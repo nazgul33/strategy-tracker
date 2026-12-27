@@ -9,18 +9,18 @@ import { TICKER, setup } from './price-bars-collect-fixture'
 const T0 = Date.parse('2026-10-06T13:00:00Z')
 const NOW = 200_000n // the terms of the provider now; the stored candles of the held days were adjusted to them by the recorded split
 const day = (date: string, n: number, close: bigint): IntradayBar[] => Array.from({ length: n }, (_, i) => candle(date, i, { open: close, high: close, low: close, close }))
-const HELD_DAYS = ['2026-09-30', '2026-10-01', '2026-10-02']
+const HELD_DAYS: string[] = ['2026-09-30', '2026-10-01', '2026-10-02']
 const EVIDENCE = { compared: 39, differed: 39, factorPpm: 2_000_000 as number | null, through: '2026-10-02' }
 const isHeld = async (t: ReturnType<typeof setup>) => (await t.f.priceBarRepo.tickers.get(TICKER))?.held
 
 // held since T0 through 2026-12-02, its candles stored; the answer holds the days after the split only
-async function heldAdjusted(over: { evidence?: typeof EVIDENCE; ratio?: [number, number] } = {}) {
+async function heldAdjusted(over: { days?: string[]; through?: string; splitDay?: string; ratio?: [number, number] } = {}) {
   const t = setup()
-  t.seed(HELD_DAYS.flatMap((d) => day(d, 13, NOW)))
-  await t.f.priceBarRepo.tickers.hold(TICKER, over.evidence ?? EVIDENCE)
+  t.seed((over.days ?? HELD_DAYS).flatMap((d) => day(d, 13, NOW)))
+  await t.f.priceBarRepo.tickers.hold(TICKER, { ...EVIDENCE, through: over.through ?? EVIDENCE.through })
   t.f.tickerRows.get(TICKER)!.heldAt = T0
   const [numerator, denominator] = over.ratio ?? [1, 2]
-  t.f.priceSplits.push({ ticker: TICKER, effectiveOn: '2026-10-05', numerator, denominator, source: 'provider', recordedAt: '2026-10-06 13:00:01', recordedAtMs: T0 + 1000 })
+  t.f.priceSplits.push({ ticker: TICKER, effectiveOn: over.splitDay ?? '2026-10-05', numerator, denominator, source: 'provider', recordedAt: '2026-10-06 13:00:01', recordedAtMs: T0 + 1000 })
   t.intraday.bars = ['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15'].flatMap((d) => day(d, 13, NOW))
   return t
 }
@@ -40,51 +40,19 @@ describe('collectBars, a recorded split that adjusted the held days ends a hold 
     expect(t.stored().map((r) => r.tradeDate)).toContain('2026-12-15')
   })
 
-  test('a 5d answer keeps the hold (C3): terms-changed, still held, nothing stored', async () => {
-    const t = await heldAdjusted()
-    expect(await t.collect('30m', '5d')).toBe('terms-changed')
+  const AT_SPLIT = { days: HELD_DAYS, through: '2026-10-02', splitDay: '2026-10-05', range: '60d' as const, ratio: [1, 2] as [number, number], emptyAnswer: false }
+  test.each([
+    { why: 'the answer is a 5d one (C3)', ...AT_SPLIT, range: '5d' as const },
+    { why: 'no recorded split fits', ...AT_SPLIT, ratio: [2, 1] as [number, number] },
+    { why: 'the 60d answer has no finished candle', ...AT_SPLIT, emptyAnswer: true },
+    { why: 'the 60d window still reaches the held days', ...AT_SPLIT, days: ['2026-11-30', '2026-12-01', '2026-12-02'] as string[], through: '2026-12-02', splitDay: '2026-12-04' },
+  ])('the hold is kept, nothing stored, when $why', async ({ range, emptyAnswer, ...over }) => {
+    const t = await heldAdjusted(over)
+    if (emptyAnswer) t.intraday.bars = []
+    expect(await t.collect('30m', range)).toBe('terms-changed')
     expect(await isHeld(t)).toBe(true)
     expect(t.stored()).toHaveLength(3 * 13)
     expect(t.warnings).toHaveLength(1)
-    expect(t.warnings[0]).toContain('hold kept, answer compares no candle of the held days (through 2026-10-02)')
-  })
-
-  test('no fitting split keeps the hold', async () => {
-    const t = await heldAdjusted({ ratio: [2, 1] })
-    expect(await t.collect('30m', '60d')).toBe('terms-changed')
-    expect(await isHeld(t)).toBe(true)
-    expect(t.stored()).toHaveLength(3 * 13)
-    expect(t.warnings).toHaveLength(1)
-    expect(t.warnings[0]).toContain('hold kept, answer compares no candle of the held days (through 2026-10-02)')
-  })
-
-  test('a split recorded before the hold began keeps it', async () => {
-    const t = await heldAdjusted()
-    t.f.tickerRows.get(TICKER)!.heldAt = T0 + 2000
-    expect(await t.collect('30m', '60d')).toBe('terms-changed')
-    expect(await isHeld(t)).toBe(true)
-  })
-
-  test('a 60d answer with no finished candle keeps the hold, though a recorded split fits', async () => {
-    const t = await heldAdjusted()
-    t.intraday.bars = []
-    expect(await t.collect('30m', '60d')).toBe('terms-changed')
-    expect(await isHeld(t)).toBe(true)
-    expect(t.stored()).toHaveLength(3 * 13)
-    expect(t.warnings).toHaveLength(1)
-    expect(t.warnings[0]).toContain('hold kept, answer compares no candle of the held days (through 2026-10-02)')
-  })
-
-  test('a 60d answer whose window still reaches the held days keeps the hold, though a recorded split fits', async () => {
-    const t = setup()
-    t.seed(['2026-11-30', '2026-12-01', '2026-12-02'].flatMap((d) => day(d, 13, NOW)))
-    await t.f.priceBarRepo.tickers.hold(TICKER, { ...EVIDENCE, through: '2026-12-02' })
-    t.f.tickerRows.get(TICKER)!.heldAt = T0
-    t.f.priceSplits.push({ ticker: TICKER, effectiveOn: '2026-12-04', numerator: 1, denominator: 2, source: 'provider', recordedAt: '2026-10-06 13:00:01', recordedAtMs: T0 + 1000 })
-    t.intraday.bars = ['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15'].flatMap((d) => day(d, 13, NOW))
-    expect(await t.collect('30m', '60d')).toBe('terms-changed')
-    expect(await isHeld(t)).toBe(true)
-    expect(t.stored()).toHaveLength(3 * 13)
-    expect(t.warnings[0]).toContain('hold kept, answer compares no candle of the held days (through 2026-12-02)')
+    expect(t.warnings[0]).toContain(`hold kept, answer compares no candle of the held days (through ${over.through})`)
   })
 })

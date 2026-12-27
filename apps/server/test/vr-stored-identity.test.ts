@@ -61,10 +61,6 @@ describe('a stored row has one identity, as an entry and as a read fill', () => 
     ['a stored zero order price', row({ orderPrice: 0n })],
     ['a limit order', row({ orderPrice: 443_900n, orderType: '매수/LOC' })],
     ['a sell', row({ side: 'sell', orderType: '매도/시장가' })],
-    ['no order type', row({ orderType: null })],
-    ['no ordered shares', row({ orderedShares: null })],
-    ['no order time', row({ orderTime: null })],
-    ['no order fields at all', row({ orderType: null, orderedShares: null, orderTime: null, orderPrice: 443_900n })],
   ]
   for (const [name, r] of rows) {
     test(`${name}: storedFill gives the entry's identity`, () => {

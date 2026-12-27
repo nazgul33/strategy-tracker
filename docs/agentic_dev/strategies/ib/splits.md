@@ -45,7 +45,7 @@ A `split` answer whose ratio, in lowest terms, is not the recorded one (the prov
 
 A mismatch is also on the plan (`IbPlanView.splitMismatches`, `splitMismatchViews`: `{ effectiveOn, ratioNum, ratioDen, recordedNum, recordedDen }`, latest cycle only, kept on a blocked plan): the orders message adds `ib-split-ratio-mismatch` after the assumed-split lines and the run page shows `IbSplitMismatchLine` under the split banner.
 - Code: `apps/server/src/domain/ib/splits.ts` (`differingRatio`, `splitStates`), `apps/server/src/domain/ib/split-views.ts` (`splitMismatchViews`), `apps/server/src/domain/ib/entry-views.ts` (`correctionDto`), `apps/web/src/components/ib/IbSplitMismatchLine.tsx`
-- Tests: `apps/server/test/ib-splits.test.ts`, `apps/server/test/wire-ib-actions-split-ratio.test.ts`, `packages/telegram/test/ib-orders-mismatch.test.ts`, `apps/web/src/components/ib/IbSplitMismatchLine.test.tsx`
+- Tests: `apps/server/test/ib-splits.test.ts`, `apps/server/test/wire-ib-actions-split-ratio.test.ts`, `packages/telegram/test/ib-orders-lines.test.ts`, `apps/web/src/components/ib/IbSplitMismatchLine.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-05-ib-splits-design.md` (decision 11)
 
 ## A correction dated the end morning

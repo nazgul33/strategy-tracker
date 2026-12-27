@@ -76,11 +76,6 @@ describe('IbAssumedDialog after-close box', () => {
     expect(box(0)!.checked).toBe(false);
   });
 
-  it('has no box on a run whose take-profit is loc', async () => {
-    await mount(dayOf(filledTp({})), 'loc');
-    expect(box(0)).toBeNull();
-  });
-
   it('sends afterClose as the box stands for a filled take-profit line, also when it was not touched', async () => {
     await mount(dayOf(filledTp({})), 'normal');
     await h.submit();
@@ -108,7 +103,7 @@ describe('IbAssumedDialog after-close box', () => {
     expect(fills()).toEqual([{ ...TP, fee: fills()[0]!.fee, afterClose: true }]);
   });
 
-  it('sends no afterClose for a line of another kind, one whose kind was changed away from take-profit, and any line on a loc run', async () => {
+  it('sends no afterClose for a line of another kind, one whose kind was changed away from take-profit, and any line on a loc run, which has no box', async () => {
     await mount(dayOf(filledTp({})), 'normal');
     await toggle(0);
     await h.choose('ibAssumedKind-0', 'quarter');
@@ -118,6 +113,7 @@ describe('IbAssumedDialog after-close box', () => {
 
     calls = installFetchStub([put]);
     await mount(dayOf(filledTp({})), 'loc');
+    expect(box(0)).toBeNull();
     await h.submit();
     expect('afterClose' in fills()[0]!).toBe(false);
   });

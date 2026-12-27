@@ -1,4 +1,5 @@
 import { describe, test, expect } from 'bun:test'
+import { IB_ASSUMED_SHOWN } from '../src/ib-assumed'
 import { ibAssumedThrough, renderIbOrders, renderIbWaiting, type IbAssumedDayLine, type IbOrdersView } from '../src/ib'
 
 const VIEW: IbOrdersView = {
@@ -32,50 +33,32 @@ const MANY_KO = (n: number, from: string, to: string) => `그 이전 ${n}일(${f
 const ONE_KO = (d: string) => `그 이전 1일(${d})도 확정을 기다리고 있습니다. 런 페이지를 확인하세요.`
 
 describe('the orders message shows the newest five assumed days in full', () => {
-  test('five days: five blocks and no summary line', () => {
-    const out = ordersOf(days(5))
-    expect(dayHeads([out.join('\n')])).toEqual(DATES.slice(0, 5))
-    expect(out.join('\n')).not.toContain('older day')
-    expect(out.filter((l) => l === HOW)).toHaveLength(1)
-  })
+  test('one line stands for the days older than the five newest, oldest first; five days need none', () => {
+    const five = ordersOf(days(5))
+    expect(dayHeads([five.join('\n')])).toEqual(DATES.slice(0, 5))
+    expect(five.join('\n')).not.toContain('older day')
+    expect(five.filter((l) => l === HOW)).toHaveLength(1)
 
-  test('six days: the summary line in its one-day form, then the five newest blocks, oldest first', () => {
-    const out = ordersOf(days(6))
-    expect(out[1]).toBe(ONE('2026-12-07'))
-    expect(dayHeads([out.join('\n')])).toEqual(DATES.slice(1, 6))
-    expect(out[2]!.startsWith('2026-12-08: ')).toBe(true)
-    expect(out.filter((l) => l === HOW)).toHaveLength(1)
-    expect(out.indexOf(HOW)).toBeGreaterThan(out.findIndex((l) => l.startsWith('2026-12-14')))
+    const six = ordersOf(days(6))
+    expect(six[1]).toBe(ONE('2026-12-07'))
+    expect(dayHeads([six.join('\n')])).toEqual(DATES.slice(1, 6))
+    expect(six[2]!.startsWith('2026-12-08: ')).toBe(true)
+    expect(six.filter((l) => l === HOW)).toHaveLength(1)
+    expect(six.indexOf(HOW)).toBeGreaterThan(six.findIndex((l) => l.startsWith('2026-12-14')))
     expect(ordersOf(days(6), 'ko')[1]).toBe(ONE_KO('2026-12-07'))
-  })
 
-  test('nine days: the summary names the four older days, from the oldest to the newest of them', () => {
-    const out = ordersOf(days(9))
-    expect(out[0]).toContain('Soxl  SOXL')
-    expect(out[1]).toBe(MANY(4, '2026-12-07', '2026-12-10'))
-    expect(dayHeads([out.join('\n')])).toEqual(DATES.slice(4, 9))
+    const nine = ordersOf(days(9))
+    expect(nine[0]).toContain('Soxl  SOXL')
+    expect(nine[1]).toBe(MANY(4, '2026-12-07', '2026-12-10'))
+    expect(dayHeads([nine.join('\n')])).toEqual(DATES.slice(4, 9))
     const ko = ordersOf(days(9), 'ko')
     expect(ko[1]).toBe(MANY_KO(4, '2026-12-07', '2026-12-10'))
     expect(dayHeads([ko.join('\n')])).toEqual(DATES.slice(4, 9))
-  })
 
-  test('the summary line stands before the blocks and after the assumed-split lines', () => {
-    const split = { effectiveOn: '2026-12-08', ratioNum: 2, ratioDen: 1, source: 'provider' as const, sharesBefore: 56, avgBefore: 674_000n, shares: 112, avg: 337_000n }
-    const out = lines(renderIbOrders({ ...VIEW, assumedSplits: [split], assumedDays: days(7) }, 'en'))
-    expect(out[1]).toContain('The provider reports a 2-for-1 split')
-    expect(out[3]).toBe(MANY(2, '2026-12-07', '2026-12-08'))
-    expect(out[4]!.startsWith('2026-12-09: ')).toBe(true)
-  })
-
-  test('the waiting message is capped the same way', () => {
-    const out = waitingOf(days(7))
-    expect(out[0]).toContain('No orders yet today')
-    expect(out[1]).toBe(MANY(2, '2026-12-07', '2026-12-08'))
-    expect(dayHeads([out.join('\n')])).toEqual(DATES.slice(2, 7))
-    expect(out.at(-1)).toBe('Settle this with the button, on the run page, or by booking the fills.')
-    expect(waitingOf(days(6))[1]).toBe(ONE('2026-12-07'))
-    expect(waitingOf(days(6), 'ko')[1]).toBe(ONE_KO('2026-12-07'))
-    expect(waitingOf(days(5)).join('\n')).not.toContain('older day')
+    const waiting = waitingOf(days(7))
+    expect(waiting[0]).toContain('No orders yet today')
+    expect(waiting[1]).toBe(MANY(2, '2026-12-07', '2026-12-08'))
+    expect(dayHeads([waiting.join('\n')])).toEqual(DATES.slice(2, 7))
   })
 
   test('the button names the newest unflagged day of all the days, shown or not', () => {
@@ -90,5 +73,56 @@ describe('the orders message shows the newest five assumed days in full', () => 
     expect(ordersOf(allFlagged).filter((l) => l.startsWith('These orders build on this.'))).toEqual([
       'These orders build on this. Settle it on the run page, or by booking the fills.',
     ])
+  })
+})
+
+type Row = IbAssumedDayLine['rows'][number]
+const FILLED: Row = { side: 'buy', type: 'loc', kind: 'main', price: 314_000n, shares: 12, outcome: 'filled', fillPrice: 310_200n, place: 'close', seen: null }
+
+/** The five days a long message shows, each a block of a day line and twenty filled rows: together longer than one Telegram message. */
+const ROWS = 20
+const longDay = (i: number): IbAssumedDayLine => ({
+  date: `2026-11-${String(2 + i).padStart(2, '0')}`, close: 310_200n, high: 318_000n, flag: null, rows: Array.from({ length: ROWS }, () => FILLED),
+})
+const LONG_DAYS: IbAssumedDayLine[] = Array.from({ length: IB_ASSUMED_SHOWN }, (_, i) => longDay(i + 3))
+
+const isDayLine = (l: string) => /^\d{4}-\d{2}-\d{2}: /.test(l)
+const isRowLine = (l: string) => l.startsWith('  ')
+/** The lines of one day's block, as a message with that day alone words them. */
+const blockOf = (day: IbAssumedDayLine) => lines(renderIbOrders({ ...VIEW, assumedDays: [day] }, 'en')).slice(1, 2 + ROWS)
+
+/** Every chunk is within the limit, starts with a line that is not a row, and holds whole blocks: twenty row lines for each day line. */
+function expectWholeBlocks(chunks: string[]): void {
+  expect(chunks.length).toBeGreaterThan(1)
+  for (const c of chunks) {
+    const lines = c.split('\n')
+    expect(c.length).toBeLessThanOrEqual(4000)
+    expect(isRowLine(lines[0]!)).toBe(false)
+    expect(lines.filter(isRowLine).length).toBe(ROWS * lines.filter(isDayLine).length)
+  }
+}
+
+describe('a message with many assumed days', () => {
+  test('the orders and the waiting message are cut between blocks: no chunk starts with a row line, and every line is there in order', () => {
+    const chunks = renderIbOrders({ ...VIEW, assumedDays: LONG_DAYS }, 'en')
+    expectWholeBlocks(chunks)
+    const plain = lines(renderIbOrders(VIEW, 'en'))
+    expect(lines(chunks)).toEqual([plain[0]!, ...LONG_DAYS.flatMap(blockOf), HOW, ...plain.slice(1)])
+
+    const waiting = renderIbWaiting({ runId: 200001, name: 'Soxl', ticker: 'SOXL', date: '2026-12-21', assumedSplits: [], assumedDays: LONG_DAYS }, 'en')
+    expectWholeBlocks(waiting)
+    const all = lines(waiting)
+    expect(all[0]).toContain('Soxl  SOXL — No orders yet today (2026-12-21)')
+    expect(all.slice(1, -1)).toEqual(LONG_DAYS.flatMap(blockOf))
+    expect(all.at(-1)).toBe('Settle this with the button, on the run page, or by booking the fills.')
+  })
+
+  test('a single block longer than a message is still cut by line, with every line', () => {
+    const huge: IbAssumedDayLine = { ...LONG_DAYS[0]!, rows: Array.from({ length: 200 }, () => FILLED) }
+    const chunks = renderIbOrders({ ...VIEW, assumedDays: [huge] }, 'en')
+    expect(chunks.length).toBeGreaterThan(2)
+    for (const c of chunks) expect(c.length).toBeLessThanOrEqual(4000)
+    expect(lines(chunks).filter((l) => l.startsWith('  filled      '))).toHaveLength(200)
+    expect(lines(chunks)).toHaveLength(lines(renderIbOrders(VIEW, 'en')).length + 202)
   })
 })

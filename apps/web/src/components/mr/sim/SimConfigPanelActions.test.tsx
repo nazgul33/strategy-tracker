@@ -117,26 +117,22 @@ describe('MrSimConfigPanel', () => {
     expect(applied).toBe(1);
   });
 
-  it('Discard confirms, calls deleteSimRun, and navigates to #/mr/sim', async () => {
-    await render();
-    await click('simDiscardBtn');
-    expect(calls.length).toBe(0);
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
-
-    await click('simDiscardConfirmBtn');
-    expect(calls.length).toBe(1);
-    expect(calls[0]!.method).toBe('DELETE');
-    expect(calls[0]!.url).toBe('/api/mr/sim/3');
-    expect(window.location.hash).toBe('#/mr/sim');
-  });
-
-  it('cancelling the Discard dialog deletes nothing', async () => {
+  it('Discard asks first: cancelling deletes nothing; confirming calls deleteSimRun and navigates to #/mr/sim', async () => {
     await render();
     await click('simDiscardBtn');
     await click('simDiscardCancelBtn');
     expect(calls.length).toBe(0);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(window.location.hash).toBe('#/mr/sim/3');
+
+    await click('simDiscardBtn');
+    expect(calls.length).toBe(0);
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    await click('simDiscardConfirmBtn');
+    expect(calls.length).toBe(1);
+    expect(calls[0]!.method).toBe('DELETE');
+    expect(calls[0]!.url).toBe('/api/mr/sim/3');
+    expect(window.location.hash).toBe('#/mr/sim');
   });
 
   it('a finalized run renders read-only from the start', async () => {

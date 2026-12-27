@@ -52,13 +52,6 @@ describe('Field', () => {
     expect(container.querySelector('[data-field-hint]')!.closest('label')).toBeNull();
   });
 
-  it('adds nothing when there is no hint', async () => {
-    await render(d(Field, { label: 'Qty', children: d(Input, { id: 'x' }) }));
-    expect(input().hasAttribute('aria-describedby')).toBe(false);
-    expect(container.querySelector('[data-field-hint]')).toBeNull();
-    expect(input().closest('label')!.textContent).toBe('Qty');
-  });
-
   it("keeps the control's own description and puts the hint after it", async () => {
     await render(
       d(
@@ -87,6 +80,9 @@ describe('Field', () => {
   it('a hint that comes and goes keeps the same control and its focus', async () => {
     const field = (hint?: string) => d(Field, { label: 'Qty', hint, children: d(Input, { id: 'x' }) });
     await render(field());
+    expect(input().hasAttribute('aria-describedby')).toBe(false);
+    expect(container.querySelector('[data-field-hint]')).toBeNull();
+    expect(input().closest('label')!.textContent).toBe('Qty');
     const before = input();
     before.focus();
     await render(field('Changed from what vision read'));

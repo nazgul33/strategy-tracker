@@ -125,29 +125,21 @@ describeIf('price bar repository on the real repos', () => {
     expect(status).toEqual(expected.sort((x, y) => (x.ticker < y.ticker ? -1 : 1)))
   })
 
-  test('tickers.ensure twice keeps a backfill mark and takes the given source', async () => {
+  test('tickers.ensure twice keeps a backfill mark and takes the given source; markBackfilled answers false until the ticker is ensured', async () => {
     const ticker = freshTicker()
     const { tickers } = repos.priceBarRepo
     expect(await tickers.get(ticker)).toBeNull()
+    expect(await tickers.markBackfilled(ticker, '30m')).toBe(false)
+    expect(await tickers.get(ticker)).toBeNull()
     await tickers.ensure(ticker, 'owner')
     expect(await tickers.get(ticker)).toEqual({ backfilled30m: false, backfilled1h: false, backfilled30mAt: null, held: false, heldThrough: null, askedAt: null, restartedOn: null })
-    await tickers.markBackfilled(ticker.toLowerCase(), '1h')
+    expect(await tickers.markBackfilled(ticker.toLowerCase(), '1h')).toBe(true)
+    expect(await tickers.markBackfilled(ticker, '1h')).toBe(true)
     await tickers.ensure(ticker, 'run')
     expect(await tickers.get(ticker)).toEqual({ backfilled30m: false, backfilled1h: true, backfilled30mAt: null, held: false, heldThrough: null, askedAt: null, restartedOn: null })
     expect((await repos.priceBarRepo.status()).find((r) => r.ticker === ticker)).toMatchObject({ source: 'run', backfilled1h: true })
     await tickers.markBackfilled(ticker, '30m')
     expect(await tickers.get(ticker)).toEqual({ backfilled30m: true, backfilled1h: true, backfilled30mAt: expect.any(Number), held: false, heldThrough: null, askedAt: null, restartedOn: null })
-  })
-
-  test('markBackfilled answers true for a ticker that was ensured, also a second time, and false for one that was not', async () => {
-    const ticker = freshTicker()
-    const { tickers } = repos.priceBarRepo
-    expect(await tickers.markBackfilled(ticker, '30m')).toBe(false)
-    expect(await tickers.get(ticker)).toBeNull()
-    await tickers.ensure(ticker, 'run')
-    expect(await tickers.markBackfilled(ticker.toLowerCase(), '30m')).toBe(true)
-    expect(await tickers.markBackfilled(ticker, '30m')).toBe(true)
-    expect(await tickers.get(ticker)).toEqual({ backfilled30m: true, backfilled1h: false, backfilled30mAt: expect.any(Number), held: false, heldThrough: null, askedAt: null, restartedOn: null })
   })
 
   test('get answers the time of the 30-minute mark in epoch milliseconds, whatever the connection\'s zone; unmark clears one mark and keeps the other and the source', async () => {

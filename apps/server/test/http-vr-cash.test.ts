@@ -25,9 +25,12 @@ describe('POST /api/vr/runs/:id/cash', () => {
     ])
   })
 
-  test('an adjustment may be positive', async () => {
+  test('a positive adjustment, a note of exactly 255 characters and a withdrawal that takes the Pool negative are accepted', async () => {
     const s = await withRun()
     expect((await s.req('POST', s.url, { kind: 'adjust', amountCents: 7, movedOn: '2026-11-07' })).status).toBe(201)
+    await s.req('POST', s.url, { ...dep, note: 'x'.repeat(255) })
+    expect(s.f.vr.cash[2]!.note).toHaveLength(255)
+    expect((await s.req('POST', s.url, { kind: 'withdraw', amountCents: -2_000_000, movedOn: '2026-11-06' })).status).toBe(201)
   })
 
   const bad: [string, Record<string, unknown>][] = [
@@ -40,23 +43,12 @@ describe('POST /api/vr/runs/:id/cash', () => {
     ['invalid-note', { note: 5 }], ['invalid-note', { note: 'x'.repeat(256) }],
     ['vr-open-required', { kind: 'open' }],
   ]
-  for (const [code, patch] of bad) {
-    test(`${code} for ${JSON.stringify(patch).slice(0, 60)}`, async () => {
-      const s = await withRun()
-      expect(await s.req('POST', s.url, { ...dep, ...patch })).toEqual({ status: 422, body: { error: code } })
-      expect(s.f.vr.cash).toHaveLength(1)
-    })
-  }
-
-  test('a note of exactly 255 characters is kept', async () => {
+  test('a bad move is a 422 with its code and books nothing', async () => {
     const s = await withRun()
-    await s.req('POST', s.url, { ...dep, note: 'x'.repeat(255) })
-    expect(s.f.vr.cash[1]!.note).toHaveLength(255)
-  })
-
-  test('a withdrawal may take the Pool negative', async () => {
-    const s = await withRun()
-    expect((await s.req('POST', s.url, { kind: 'withdraw', amountCents: -2_000_000, movedOn: '2026-11-06' })).status).toBe(201)
+    for (const [code, patch] of bad) {
+      expect([patch, await s.req('POST', s.url, { ...dep, ...patch })]).toEqual([patch, { status: 422, body: { error: code } }])
+      expect([patch, s.f.vr.cash.length]).toEqual([patch, 1])
+    }
   })
 })
 
@@ -119,16 +111,12 @@ describe('PUT /api/vr/runs/:id/cash/:cashId', () => {
     expect(s.f.vr.cash[0]).toMatchObject({ kind: 'open', amountCents: 2_000_000, movedOn: '2026-11-01' })
   })
 
-  test('the open amount must stay positive', async () => {
+  test('the stored kind sets the sign rule (the open amount stays positive), and dates and notes are checked', async () => {
     const s = await withRun()
     for (const amountCents of [0, -5]) {
       expect(await s.req('PUT', `${s.url}/${s.openId}`, { amountCents, movedOn: '2026-11-01' })).toEqual({ status: 422, body: { error: 'invalid-amount' } })
     }
     expect(s.f.vr.cash[0]!.amountCents).toBe(1_000_000)
-  })
-
-  test('the stored kind sets the sign rule, and dates and notes are checked', async () => {
-    const s = await withRun()
     const { body } = await s.req('POST', s.url, { kind: 'withdraw', amountCents: -100, movedOn: '2026-11-05' })
     const put = (b: Record<string, unknown>) => s.req('PUT', `${s.url}/${body.id}`, b)
     expect(await put({ amountCents: 100, movedOn: '2026-11-05' })).toEqual({ status: 422, body: { error: 'invalid-amount' } })
@@ -137,14 +125,17 @@ describe('PUT /api/vr/runs/:id/cash/:cashId', () => {
     expect(await put({ amountCents: -100, movedOn: '2026-11-05', note: 'y'.repeat(300) })).toEqual({ status: 422, body: { error: 'invalid-note' } })
   })
 
-  test('another run move or an unknown move is a 404', async () => {
+  test('another run move or an unknown move is a 404 on PUT and DELETE', async () => {
     const s = await withRun()
     const other = await newVrRun(s, { name: 'other' })
     const theirs = s.f.vr.cash.find((m) => m.runId === other)!.id
     const body = { amountCents: 1, movedOn: '2026-11-01' }
-    expect(await s.req('PUT', `${s.url}/${theirs}`, body)).toEqual({ status: 404, body: { error: 'not found' } })
-    expect(await s.req('PUT', `${s.url}/9999`, body)).toEqual({ status: 404, body: { error: 'not found' } })
+    for (const id of [theirs, 9999]) {
+      expect(await s.req('PUT', `${s.url}/${id}`, body)).toEqual({ status: 404, body: { error: 'not found' } })
+      expect(await s.req('DELETE', `${s.url}/${id}`)).toEqual({ status: 404, body: { error: 'not found' } })
+    }
     expect(s.f.vr.cash.find((m) => m.id === theirs)!.amountCents).toBe(1_000_000)
+    expect(s.f.vr.cash).toHaveLength(2)
   })
 })
 
@@ -160,15 +151,6 @@ describe('DELETE /api/vr/runs/:id/cash/:cashId', () => {
     const s = await withRun()
     expect(await s.req('DELETE', `${s.url}/${s.openId}`)).toEqual({ status: 422, body: { error: 'vr-open-required' } })
     expect(s.f.vr.cash).toHaveLength(1)
-  })
-
-  test('another run move or an unknown move is a 404', async () => {
-    const s = await withRun()
-    const other = await newVrRun(s, { name: 'other' })
-    const theirs = s.f.vr.cash.find((m) => m.runId === other)!.id
-    expect(await s.req('DELETE', `${s.url}/${theirs}`)).toEqual({ status: 404, body: { error: 'not found' } })
-    expect(await s.req('DELETE', `${s.url}/9999`)).toEqual({ status: 404, body: { error: 'not found' } })
-    expect(s.f.vr.cash).toHaveLength(2)
   })
 })
 

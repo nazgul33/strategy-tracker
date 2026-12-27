@@ -1,9 +1,11 @@
-// A closed run is a record: the page offers no Add fill, no pool top-up, no Update and no order Cancel, and its pending
+// A closed run is a record: the page offers no Add fill, no pool top-up, no Update, no order Cancel and no fill Edit, Delete or Move, and its pending
 // rows can only be rejected (their boxes are greyed and they have no Edit). An open run keeps all of them, and a refusal the server still answers is worded as the closed run.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { installFetchStub, restoreFetch } from '../testing/fetchStub';
 import type { FetchCalls, Route } from '../testing/fetchStub';
+import { FILLS } from '../testing/mrFillsStub';
+import { MOVE_BUCKETS } from '../testing/mrMoveFills';
 import { MR_OTHER, mrViewOf, run14 } from '../testing/mrPending';
 import { RUN_WITH_HISTORY, SUB_ROUTES, buttonByText, runDetailHelpers } from '../testing/runDetail';
 
@@ -50,11 +52,12 @@ describe('MrRunPage write controls by run status', () => {
   });
 
   async function open(status: string, extra: Route[] = []) {
-    const body = { ...RUN_WITH_HISTORY, status };
+    const body = { ...RUN_WITH_HISTORY, status, state: { ...RUN_WITH_HISTORY.state, buckets: MOVE_BUCKETS } };
     calls = installFetchStub([
       ...extra,
       { url: '/api/mr/pending/view?runId=1', json: mrViewOf({ ...run14, runId: 1, status, groups: [{ ...MR_OTHER, runId: 1, lines: [{ ...line, left: { ...line.left!, disabled: status === 'closed' ? 'run-closed' : null } }] }] }) },
       { url: '/orders', json: [ORDER] },
+      { url: '/api/mr/runs/1/fills', json: FILLS },
       { method: 'POST', url: '', json: { ok: true } },
       ...SUB_ROUTES.filter((r) => r.url !== '/orders'),
       { url: '/api/mr/runs/1', json: body },
@@ -67,6 +70,7 @@ describe('MrRunPage write controls by run status', () => {
     await flush();
   };
   const hasButton = (text: string) => Array.from(document.querySelectorAll('button')).some((b) => b.textContent === text);
+  const fillWrites = () => document.querySelectorAll('[id^="fillEdit-"], [id^="fillDelete-"], [id^="fillMove-"], #fillsMove');
 
   it('a closed run has no Add fill, no Upload screenshot and no pool top-up, but keeps Edit run for the gaps', async () => {
     await open('closed');
@@ -78,13 +82,16 @@ describe('MrRunPage write controls by run status', () => {
     expect(document.querySelector('[data-testid="gapBuyInput"]')).not.toBeNull();
   });
 
-  it('a closed run has no order Cancel and no Update', async () => {
+  it('a closed run has no order Cancel, no Update and no fill Edit, Delete or Move', async () => {
     await open('closed');
     expect(document.body.textContent).toContain('$420.00');
     expect(hasButton('Cancel')).toBe(false);
     await tab('History');
     expect(document.body.textContent).toContain('$400.00');
     expect(hasButton('Update')).toBe(false);
+    await tab('Fills');
+    expect(document.body.textContent).toContain('$7,000.00');
+    expect(fillWrites()).toHaveLength(0);
   });
 
   it('a closed run lists its pending row greyed, with Reject and no Edit, and nothing to confirm', async () => {
@@ -97,7 +104,7 @@ describe('MrRunPage write controls by run status', () => {
   });
 
   for (const status of ['active', 'paused']) {
-    it(`a ${status} run keeps Add fill, the pool top-up, Cancel, Update, Edit and Confirm checked`, async () => {
+    it(`a ${status} run keeps Add fill, the pool top-up, Cancel, Update, Edit, Confirm checked and the fill Edit and Move`, async () => {
       await open(status);
       expect(hasButton('Add fill')).toBe(true);
       expect(document.querySelector('[data-testid="uploadScreenshot"]')).not.toBeNull();
@@ -110,6 +117,9 @@ describe('MrRunPage write controls by run status', () => {
       await tab('Pending');
       expect(hasButton('Edit')).toBe(true);
       expect(hasButton('Confirm checked (1)')).toBe(true);
+      await tab('Fills');
+      expect(document.getElementById('fillEdit-1')).not.toBeNull();
+      expect(document.getElementById('fillsMove')).not.toBeNull();
     });
   }
 

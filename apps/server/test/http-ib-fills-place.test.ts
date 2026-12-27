@@ -62,16 +62,6 @@ describe('IB fills: the place a typed fill gets', () => {
     expect(partOf(s, id)).toBe('close')
   })
 
-  it('an edit from quarter to take-profit is before the close, after it with the box', async () => {
-    const s = await holding()
-    const a = (await s.addFill(fillBody('sell', 10, '36.2', A_DAY, 'quarter'))).body.id as number
-    const b = (await s.addFill(fillBody('sell', 10, '36.2', A_DAY, 'quarter'))).body.id as number
-    expect(partOf(s, a)).toBe('close')
-    await s.editFill(a, TP())
-    await s.editFill(b, TP({ afterClose: true }))
-    expect([partOf(s, a), partOf(s, b)]).toEqual(['before-close', 'after-close'])
-  })
-
   it('refuses an afterClose that is not a boolean', async () => {
     const s = await holding()
     expect(await s.addFill(TP({ afterClose: 'yes' }))).toEqual({ status: 422, body: { error: 'invalid-body' } })

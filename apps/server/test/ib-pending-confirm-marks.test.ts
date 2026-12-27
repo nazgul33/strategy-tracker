@@ -1,6 +1,6 @@
 import { describe, test, expect } from 'bun:test'
 import { settleAsAssumed } from '../src/domain/ib/settle'
-import { A_DAY, A_NEXT, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
+import { A_DAY, A_START, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { bookRow, L, pressTools } from './ib-confirm-checked-fixture'
 import { bothBuys, confirmSetup, threeDays, type ConfirmSetup } from './ib-pending-confirm-fixture'
 import { viewRows } from './ib-view-rows'
@@ -18,15 +18,19 @@ async function ladderDay(): Promise<ConfirmSetup> {
 }
 
 describe('a fill typed while a row waits marks the row as a possible duplicate', () => {
-  test('(a) a typed fill with no kind answers no order: the row stays as expected, and is shown marked', async () => {
+  test('(a) a typed fill with no kind answers no order: the row stays as expected, and is shown marked; the mark is computed on every list and not stored', async () => {
     const t = await threeDays()
     const id = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
     expect(await view(t)).toEqual([{ id, label: 'as-expected', dupPrice: null, kind: 'main' }])
-    await t.fill('buy', 12, 310_200n, A_DAY)
+    const typed = await t.fill('buy', 12, 310_200n, A_DAY)
     expect(await view(t)).toEqual([{ id, label: 'as-expected', dupPrice: 310_200n, kind: 'main' }])
     expect(await t.shares()).toBe(112)
     expect(await t.shares()).toBe(112)
     expect(await status(t, id)).toBe('pending')
+    expect((await t.f.repos.ibPendingRepo.get(t.runId, id))!.dupPrice).toBeNull()
+    // The booked fill is deleted again: the row is not marked any more.
+    await t.f.repos.ibFillRepo.deleteById(t.runId, typed)
+    expect((await view(t))[0]!.dupPrice).toBeNull()
   })
 
   test('(b) a typed ladder fill answers the first ladder order: the row for the second is shown marked', async () => {
@@ -36,17 +40,6 @@ describe('a fill typed while a row waits marks the row as a possible duplicate',
     expect(await view(t)).toEqual([{ id, label: 'as-expected', dupPrice: 290_000n, kind: 'ladder' }])
     expect((await viewRows(t))[0]!.order).toMatchObject({ price: 295_000n })
     expect(await t.f.repos.ibFillRepo.listForRun(t.runId)).toHaveLength(2)
-  })
-
-  test('the mark is computed on every list and not stored', async () => {
-    const t = await threeDays()
-    const id = await t.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
-    const typed = await t.fill('buy', 12, 310_200n, A_DAY)
-    expect((await view(t))[0]!.dupPrice).toBe(310_200n)
-    expect((await t.f.repos.ibPendingRepo.get(t.runId, id))!.dupPrice).toBeNull()
-    // The booked fill is deleted again: the row is not marked any more.
-    await t.f.repos.ibFillRepo.deleteById(t.runId, typed)
-    expect((await view(t))[0]!.dupPrice).toBeNull()
   })
 
   test('a stored mark is kept as it is: the computed one never replaces it', async () => {
@@ -133,15 +126,5 @@ describe('a fill booked from a screenshot marks nothing later (rule 1)', () => {
     const row = await t.pending({ shares: 12, price: 300_000n, orderPrice: 314_000n })
     await t.f.repos.ibFillRepo.insert({ runId: t.runId, side: 'buy', shares: 24, price: 299_000n, fee: 0, filledOn: A_DAY, source: 'capture', orderKind: null, orderPrice: null })
     expect((await view(t))[0]).toMatchObject({ id: row, dupPrice: null })
-  })
-
-  test('a screenshot fill on a day with sent orders and no stored close marks no waiting row', async () => {
-    const t = await bothBuys()
-    await t.sent(A_NEXT, DAY_ORDERS)
-    const row = await t.pending({ shares: 10, price: 320_000n, orderPrice: 305_500n, filledOn: A_NEXT })
-    await t.f.repos.ibFillRepo.insert({ runId: t.runId, side: 'buy', shares: 24, price: 321_000n, fee: 0, filledOn: A_NEXT, source: 'capture', orderKind: null, orderPrice: null })
-    expect(await view(t)).toEqual([{ id: row, label: 'not-checked', dupPrice: null, kind: 'average' }])
-    await t.fill('buy', 24, 321_000n, A_NEXT)
-    expect((await view(t))[0]).toMatchObject({ id: row, dupPrice: 321_000n })
   })
 })

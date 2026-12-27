@@ -33,21 +33,16 @@ describeIf('db order reporting', () => {
     expect(first.limitPrice).toBe(100n)
   })
 
-  test('markReported stamps the orders and takes them out of the list', async () => {
+  test('markReported stamps the orders and takes them out of the list; an empty list writes nothing', async () => {
     const runId = await newRun()
     await repos.orderRepo.insertMany([order(runId, '2026-02-10', 'stale', 0), order(runId, '2026-02-10', 'stale', 1)])
     const [first, second] = await repos.orderRepo.listUnreportedStale(runId)
+    await repos.orderRepo.markReported([])
+    expect(await unreported(runId)).toHaveLength(2)
     await repos.orderRepo.markReported([first.id])
     expect(await unreported(runId)).toEqual([[1, '2026-02-10']])
     expect(typeof (await repos.orderRepo.get(first.id))!.reportedAt).toBe('string')
     expect((await repos.orderRepo.get(second.id))!.reportedAt).toBeNull()
-  })
-
-  test('markReported with an empty list writes nothing', async () => {
-    const runId = await newRun()
-    await repos.orderRepo.insertMany([order(runId, '2026-02-10', 'stale', 0)])
-    await repos.orderRepo.markReported([])
-    expect(await unreported(runId)).toHaveLength(1)
   })
 
   test('an open order is not listed until it turns stale, and drops out again when it is filled', async () => {

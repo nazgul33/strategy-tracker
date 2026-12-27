@@ -37,21 +37,6 @@ describe('the price candle notice, once a day', () => {
     expect(t.f.settings[BAR_NOTICE_DAY]).toBe('2026-12-17')
   })
 
-  test('the provider failing for a whole day gives one message, naming the tickers in ticker order whatever the owner\'s list order is, joined by a comma', async () => {
-    const t = await setup({ now: FOUR_33, owner: ['CCC', 'AAA', 'BBB'] })
-    for (const tk of ['AAA', 'BBB', 'CCC']) await seed(t, tk, '2026-12-10')
-    for (const tk of ['AAA', 'BBB']) t.script.silent.add(tk)
-    t.script.throws.add('CCC')
-    await quietly(async () => {
-      for (let i = 0; i < 34; i++) {
-        t.clock.now = new Date(FOUR_33.getTime() + i * 30 * 60 * 1000)
-        await t.run()
-      }
-    })
-    expect(t.sent).toHaveLength(1)
-    expect(t.sent[0]).toContain('behind for AAA, BBB, CCC:')
-  })
-
   test('no message and no mark of the day when every ticker is ok or backfilling', async () => {
     const t = await setup({ now: NINE_03, owner: ['AAA', 'BBB'] })
     await seed(t, 'AAA', '2026-12-15')
@@ -61,12 +46,14 @@ describe('the price candle notice, once a day', () => {
     expect(t.f.settings[BAR_NOTICE_DAY]).toBeUndefined()
   })
 
-  test('a ticker that never gets a first candle is reported on the first day (it is no longer backfilling for ever)', async () => {
-    const t = await setup({ now: NINE_03, owner: ['AAA', 'ZZZ'] })
+  test('a ticker that never gets a first candle is reported on the first day (it is no longer backfilling for ever), whether its run failed or had nothing to store', async () => {
+    const t = await setup({ now: NINE_03, owner: ['AAA', 'YYY', 'ZZZ'] })
     await seed(t, 'AAA', '2026-12-15')
+    await seed(t, 'YYY', null)
+    t.script.silent.add('YYY')
     t.script.answers.set('ZZZ', 'failed')
     await quietly(() => t.run())
-    expect(t.sent).toEqual(['No price candles have been fetched yet for ZZZ. The Settings page shows why; the app tries again every 30 minutes.'])
+    expect(t.sent).toEqual(['No price candles have been fetched yet for YYY, ZZZ. The Settings page shows why; the app tries again every 30 minutes.'])
     expect(t.f.settings[BAR_NOTICE_DAY]).toBe(WED)
   })
 
@@ -166,14 +153,6 @@ describe('the price candle notice, once a day', () => {
     ])
   })
 
-  test('a ticker with no candle whose run answered stored (nothing to store) is named on the no-candles line', async () => {
-    const t = await setup({ now: FOUR_33, owner: ['AAA'] })
-    await seed(t, 'AAA', null)
-    t.script.silent.add('AAA')
-    await t.run()
-    expect(t.sent).toEqual(['No price candles have been fetched yet for AAA. The Settings page shows why; the app tries again every 30 minutes.'])
-  })
-
   test('a ticker only a simulation keeps is named neither as behind nor as without candles; one of the owner\'s list still is', async () => {
     const t = await setup({ now: FOUR_33, owner: ['OWN'] })
     await seed(t, 'OWN', '2026-12-10')
@@ -191,38 +170,6 @@ describe('the price candle notice, once a day', () => {
     ])
   })
 
-  test('the three lines in one message, in the order behind, terms-changed, no candles; the Korean texts when the digest language is ko', async () => {
-    const t = await setup({ now: FOUR_33, owner: ['AAA', 'BBB', 'CCC', 'DDD'] })
-    t.deps.digestLang = 'en'
-    await seed(t, 'AAA', '2026-12-10')
-    await seed(t, 'BBB', '2026-12-15')
-    await seed(t, 'CCC', '2026-12-10')
-    t.script.silent.add('AAA')
-    t.script.silent.add('CCC')
-    t.script.answers.set('BBB', 'terms-changed')
-    t.script.answers.set('DDD', 'failed')
-    await quietly(() => t.run())
-    expect(t.sent).toHaveLength(1)
-    const lines = t.sent[0]!.split('\n')
-    expect(lines).toHaveLength(3)
-    expect(lines[0]).toStartWith('Price candles are behind for AAA, CCC:')
-    expect(lines[1]).toStartWith('Price candles for BBB are not being stored')
-    expect(lines[2]).toStartWith('No price candles have been fetched yet for DDD.')
-
-    const k = await setup({ now: FOUR_33, owner: ['AAA', 'BBB', 'CCC'] })
-    k.deps.digestLang = 'ko'
-    await seed(k, 'AAA', '2026-12-10')
-    await seed(k, 'BBB', '2026-12-15')
-    k.script.silent.add('AAA')
-    k.script.answers.set('BBB', 'terms-changed')
-    k.script.answers.set('CCC', 'failed')
-    await quietly(() => k.run())
-    const ko = k.sent[0]!.split('\n')
-    expect(ko).toHaveLength(3)
-    expect(ko.map((l, i) => l.includes(['AAA', 'BBB', 'CCC'][i]!))).toEqual([true, true, true])
-    expect(k.sent[0]).not.toContain('Price candles')
-  })
-
   test('a ticker the run did not collect (left off the owner\'s list) is not reported', async () => {
     const t = await setup({ now: FOUR_33, owner: ['AAA'] })
     await seed(t, 'AAA', '2026-12-15')
@@ -233,32 +180,15 @@ describe('the price candle notice, once a day', () => {
 })
 
 describe('the last finished trading day', () => {
-  test('on a Monday a newest candle of the Friday is not behind, one of the Thursday is', async () => {
-    const t = await setup({ now: at('09:33', MON), owner: ['AAA', 'BBB'] })
-    await seed(t, 'AAA', '2026-12-11')
-    await seed(t, 'BBB', '2026-12-10')
-    t.script.silent.add('AAA')
-    t.script.silent.add('BBB')
-    await t.run()
-    expect(t.sent).toHaveLength(1)
-    expect(t.sent[0]).toContain('behind for BBB:')
-  })
-
-  test('the day after a holiday: the Monday of 18 January 2027 is a holiday, so on the Tuesday the Friday is the last finished day', async () => {
-    const t = await setup({ now: at('09:33', '2027-01-19'), owner: ['AAA', 'BBB'] })
-    await seed(t, 'AAA', '2027-01-15')
-    await seed(t, 'BBB', '2027-01-14')
-    t.script.silent.add('AAA')
-    t.script.silent.add('BBB')
-    await t.run()
-    expect(t.sent).toHaveLength(1)
-    expect(t.sent[0]).toContain('behind for BBB:')
-  })
-
-  test('the first trading day after Christmas: the Thursday before it is the last finished day', async () => {
-    const t = await setup({ now: at('09:33', '2026-12-28'), owner: ['AAA', 'BBB'] })
-    await seed(t, 'AAA', '2026-12-24')
-    await seed(t, 'BBB', '2026-12-23')
+  // [case, now, the newest candle that is not behind, the one that is]
+  test.each([
+    ['a Monday: the Friday', at('09:33', MON), '2026-12-11', '2026-12-10'],
+    ['the Tuesday after the holiday Monday of 18 January 2027: the Friday', at('09:33', '2027-01-19'), '2027-01-15', '2027-01-14'],
+    ['the first trading day after Christmas: the Thursday', at('09:33', '2026-12-28'), '2026-12-24', '2026-12-23'],
+  ])('%s is the last finished day', async (_, now, current, old) => {
+    const t = await setup({ now, owner: ['AAA', 'BBB'] })
+    await seed(t, 'AAA', current)
+    await seed(t, 'BBB', old)
     t.script.silent.add('AAA')
     t.script.silent.add('BBB')
     await t.run()

@@ -1,12 +1,15 @@
 import { describe, expect, spyOn, test } from 'bun:test'
+import { acceptEnd } from './ib-accept-end'
 import { logRow } from '../src/domain/ib/day-log'
 import { loadIbDetail } from '../src/domain/ib/runs'
-import { A_DAY, A_NEXT, A_TICKER, DAY_ORDERS } from './ib-assumed-fixture'
+import { A_DAY, A_NEXT, A_START, A_TICKER, DAY_ORDERS, order } from './ib-assumed-fixture'
 import { WED_AM, assumedHttp, type AssumedHttp } from './ib-assumed-http-fixture'
 import { ibSetup, newIbRun, seedClose, seedIbFill, startCycleOn } from './ib-http-fixture'
 import { nyNow } from './ny-now-fixture'
 
 const CHATS = ['42', '43']
+/** Tuesday 2026-12-08, 10:00 New York. */
+const TUE_AM = '2026-12-08T15:00:00Z'
 
 /** A `send` that reaches the chats until `down.on` is set; every message that got through is kept. */
 function flakySend() {
@@ -67,6 +70,27 @@ describe('a settle whose changed orders reach no chat', () => {
   })
 })
 
+describe('IB settles on the web: a chat got the orders but no notice row was recorded', () => {
+  test('answers resent and delivered, like a recorded send that reached a chat', async () => {
+    const s = await assumedHttp(TUE_AM, { allowedChatIds: ['42'] })
+    await s.fill('buy', 10, 300_000n, A_START)
+    await s.sent(A_DAY, [order('sell', 'loc', 'quarter', 310_000n, 3), order('sell', 'limit', 'take-profit', 340_000n, 7)])
+    await s.close(A_DAY, 345_000n, 350_000n)
+    await s.f.repos.ibRefPriceRepo.insertIfAbsent({ ticker: A_TICKER, tradeDate: A_NEXT, price: 340_000n, source: 'premarket' })
+    await s.f.repos.ibDayLogRepo.insert({ runId: s.runId, tradeDate: A_NEXT, kind: 'skipped', stateJson: '{"cycleSeq":1}', ordersJson: '[]', explainJson: '[]', engineVersion: 3 })
+    s.f.repos.notificationRepo.insert = async () => { throw new Error('notifications down') }
+    const errors = spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const res = await acceptEnd((a) => s.settle(A_DAY, a))
+      expect(res).toMatchObject({ status: 200, body: { resent: true, delivered: true } })
+    } finally {
+      errors.mockRestore()
+    }
+    expect(s.f.sent).toHaveLength(1)
+    expect(s.f.ib.logs.at(-1)).toMatchObject({ kind: 'resend', delivery: 'telegram' })
+  })
+})
+
 describe('POST /api/ib/runs/:id/resend answers delivered', () => {
   test('every chat failing: sent true, delivered false, the row reads none', async () => {
     const t = flakySend()
@@ -87,19 +111,6 @@ describe('POST /api/ib/runs/:id/resend answers delivered', () => {
     const res = await s.req('POST', `/api/ib/runs/${s.runId}/resend`, {})
     expect(res).toEqual({ status: 200, body: { logId: s.f.ib.logs.at(-1)!.id, sent: true, delivered: false } })
     expect(lastDelivery(s)).toBe('web')
-  })
-
-  test('a chat that got it: sent true, delivered true; no notice row recorded but the chat got it: sent false, delivered true', async () => {
-    const s = await threeDays({ allowedChatIds: CHATS })
-    expect((await sentOrders(s))).toMatchObject({ sent: true, delivered: true })
-    const s2 = await threeDays({ allowedChatIds: CHATS })
-    s2.f.repos.notificationRepo.insert = async () => { throw new Error('db down') }
-    const errors = quiet()
-    try {
-      expect(await sentOrders(s2)).toMatchObject({ sent: false, delivered: true })
-    } finally {
-      errors.mockRestore()
-    }
   })
 })
 

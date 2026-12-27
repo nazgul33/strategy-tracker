@@ -41,26 +41,19 @@ describe('isEditedRead', () => {
     expect(isEditedRead(read({ filledOn: null }), final({ shares: 11 }), false)).toBe(true)
   })
 
-  describe('the fee counts only when a fee was read or the owner set one', () => {
-    test('a derived fee is not an edit: no fee read, none set', () => {
-      expect(isEditedRead(read({ fee: null }), final({ fee: 7 }), false)).toBe(false)
-      expect(isEditedRead(read({ fee: null }), final({ fee: 7, shares: 11 }), false)).toBe(true)
-    })
-
-    test('a fee the owner set where none was read is an edit', () => {
-      expect(isEditedRead(read({ fee: null }), final({ fee: 7 }), true)).toBe(true)
-    })
-
-    test('a fee that was read counts whether or not the owner set one: changed is an edit, the same is not', () => {
-      expect(isEditedRead(read({ fee: 12 }), final({ fee: 7 }), false)).toBe(true)
-      expect(isEditedRead(read({ fee: 12 }), final({ fee: 12 }), false)).toBe(false)
-      expect(isEditedRead(read({ fee: 12 }), final({ fee: 12 }), true)).toBe(false)
-    })
-
-    test('a waiting row with its fee cleared (none) against a read fee is an edit; none against none is not', () => {
-      expect(isEditedRead(read({ fee: 12 }), { ...final(), fee: null }, true)).toBe(true)
-      expect(isEditedRead(read({ fee: null }), { ...final(), fee: null }, false)).toBe(false)
-    })
+  test('the fee counts only when a fee was read or the owner set one', () => {
+    // no fee read, none set: a derived fee is not an edit
+    expect(isEditedRead(read({ fee: null }), final({ fee: 7 }), false)).toBe(false)
+    expect(isEditedRead(read({ fee: null }), final({ fee: 7, shares: 11 }), false)).toBe(true)
+    // the owner set one where none was read
+    expect(isEditedRead(read({ fee: null }), final({ fee: 7 }), true)).toBe(true)
+    // a fee that was read counts either way
+    expect(isEditedRead(read({ fee: 12 }), final({ fee: 7 }), false)).toBe(true)
+    expect(isEditedRead(read({ fee: 12 }), final({ fee: 12 }), false)).toBe(false)
+    expect(isEditedRead(read({ fee: 12 }), final({ fee: 12 }), true)).toBe(false)
+    // a waiting row with its fee cleared (none)
+    expect(isEditedRead(read({ fee: 12 }), { ...final(), fee: null }, true)).toBe(true)
+    expect(isEditedRead(read({ fee: null }), { ...final(), fee: null }, false)).toBe(false)
   })
 })
 

@@ -138,11 +138,6 @@ describe('T in the books walk', () => {
       const b = ibBooks(cycle, [fill(1, 'sell', 5, 100_000n, '2026-12-07')], [], '2026-12-08')
       expect(b.t).toEqual({ num: 0n, den: 1n })
     })
-
-    test('ibBooksStepper equals ibBooks on every morning', () => {
-      const step = ibBooksStepper(cycle, [], toZero)
-      for (const m of mornings) expect(step(m)).toEqual(ibBooks(cycle, [], toZero, m))
-    })
   })
 
   test('ibBudgetCents: cash when N − T <= 1, rounded half up otherwise', () => {

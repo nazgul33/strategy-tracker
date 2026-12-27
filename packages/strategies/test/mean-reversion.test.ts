@@ -16,13 +16,11 @@ describe('core money pins', () => {
 })
 
 describe('ageBuckets', () => {
-  test('pins', () => {
+  test('counts trading days since the buy date; no date is no age', () => {
     expect(ageBuckets({}, '2026-11-09', { 0: '2026-11-05' })[0]).toBe(2)
     expect(ageBuckets({}, '2026-11-11', { 0: '2026-11-09' })[0]).toBe(2)
     expect(ageBuckets({}, '2026-11-09', { 0: '2026-11-09' })[0]).toBe(0)
     expect(ageBuckets({}, '2026-11-27', { 0: '2026-11-25' })[0]).toBe(1)
-  })
-  test('missing/empty', () => {
     expect(ageBuckets({}, '2026-11-09', { 0: '' })[0] ?? 0).toBe(0)
   })
 })
@@ -35,15 +33,14 @@ describe('computeOrders', () => {
     expect(plan.orders.length).toBe(1)
     expect(plan.orders[0]).toEqual({ kind: 'buy_loc', bucketIndex: 0, limitPrice: 3402200n, shares: 2 })
   })
-  test('all held no bucket', () => {
-    const state = emptyState(10)
-    for (let i = 0; i < 10; i++) state.buckets[i]!.state = 'held'
-    const run = { id: 1, name: 'r', ticker: 'X', strategyKey: 'mean-reversion' as const, costPpm: 30, buyGapPpm: 0, sellGapPpm: 0, cutLossPpm: 0, poolCents: 1_000_000, status: 'active' as const }
-    const plan = computeOrders(run, state, { lastClose: 3402300n })
-    expect(plan.orders.filter(o => o.kind === 'buy_loc').length).toBe(0)
-    expect(plan.notices).toContainEqual({ code: 'no-bucket-available' })
-  })
-  test('shares zero', () => {
+  test('no buy: every bucket held, or a budget under one share, each with its notice', () => {
+    const full = emptyState(10)
+    for (let i = 0; i < 10; i++) full.buckets[i]!.state = 'held'
+    const rich = { id: 1, name: 'r', ticker: 'X', strategyKey: 'mean-reversion' as const, costPpm: 30, buyGapPpm: 0, sellGapPpm: 0, cutLossPpm: 0, poolCents: 1_000_000, status: 'active' as const }
+    const noBucket = computeOrders(rich, full, { lastClose: 3402300n })
+    expect(noBucket.orders.filter(o => o.kind === 'buy_loc').length).toBe(0)
+    expect(noBucket.notices).toContainEqual({ code: 'no-bucket-available' })
+
     const state = emptyState(10)
     const run = { id: 1, name: 'r', ticker: 'X', strategyKey: 'mean-reversion' as const, costPpm: 30, buyGapPpm: 0, sellGapPpm: 0, cutLossPpm: 0, poolCents: 50_000, status: 'active' as const }
     const plan = computeOrders(run, state, { lastClose: 3402300n })

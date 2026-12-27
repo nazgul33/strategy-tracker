@@ -1,4 +1,5 @@
 // The MR edit dialog on its own (spec D-MR4, decision 13): the screenshot beside the fields, the client checks, and what a failed save leaves.
+// Decision 17: the price and fee boxes take two decimals; a prefilled four-decimal price may be shortened, never lengthened.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register() (see PendingReview.test.tsx).
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
@@ -29,6 +30,7 @@ afterAll(() => {
 });
 
 const ROW: MrReviewRow = { runId: 7, id: 9, captureId: 3, side: 'buy', shares: 10, price: '123450000', fee: 100, filledOn: '2026-11-10', hasImage: true, imageKept: false, edited: false };
+const FINE_ROW: MrReviewRow = { ...ROW, price: '420312', hasImage: false };
 const t = (key: string) => (en as Record<string, string>)[key] ?? key;
 const text = (over: Partial<Parameters<typeof pendingEditChecks>[1]> = {}) => ({ side: 'buy' as const, shares: '10', price: '12,345.00', fee: '', filledOn: '2026-11-10', ...over });
 
@@ -67,7 +69,7 @@ describe('MrPendingReviewDialog', () => {
     restoreFetch();
   });
 
-  it('shows the screenshot beside the fields in the wide dialog, filled with the stored values', async () => {
+  it('shows the screenshot beside the fields in the wide dialog, filled with the stored values; a row whose screenshot is gone gets the plain dialog', async () => {
     await show();
     const panel = document.querySelector('[data-modal-panel]')!;
     expect(panel.className).toContain('max-w-4xl');
@@ -78,12 +80,12 @@ describe('MrPendingReviewDialog', () => {
     expect(shot.compareDocumentPosition(panel.querySelector('form')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(['mrPendingSharesInput', 'mrPendingPriceInput', 'mrPendingFeeInput', 'mrPendingDateInput'].map(h.value)).toEqual(['10', '12345.0000', '1.00', '2026-11-10']);
     expect(panel.textContent).toContain("Leave empty to book the automatic fee at the run's trade cost.");
-  });
 
-  it('a row whose screenshot is gone gets the plain dialog; with no cost the fee placeholder says auto alone', async () => {
+    await act(async () => root.render(null));
     await show({ ...ROW, hasImage: false, fee: null }, { ppm: undefined });
     expect(document.querySelector('[data-testid="mrPendingShot"]')).toBeNull();
     expect(document.querySelector('[data-modal-panel]')!.className).toContain('max-w-md');
+    // With no cost the fee placeholder says auto alone.
     expect((elementByTestId('mrPendingFeeInput') as HTMLInputElement).placeholder).toBe('auto');
   });
 
@@ -128,5 +130,28 @@ describe('MrPendingReviewDialog', () => {
     await show();
     await h.submit();
     expect(events).toEqual(['stale:This run is closed: its books can no longer be changed.', 'close']);
+  });
+
+  it('the price and fee boxes take two decimals, typed or pasted', async () => {
+    await show(FINE_ROW);
+    await h.type('mrPendingPriceInput', '');
+    await h.typeKeys('mrPendingPriceInput', '42.0312');
+    expect(h.value('mrPendingPriceInput')).toBe('42.03');
+    await h.type('mrPendingFeeInput', '');
+    await h.typeKeys('mrPendingFeeInput', '1.239');
+    expect(h.value('mrPendingFeeInput')).toBe('1.23');
+    await h.type('mrPendingPriceInput', '7.12345');
+    expect(h.value('mrPendingPriceInput')).toBe('7.12');
+  });
+
+  it('a prefilled four-decimal price is shown as it is, can be shortened but not lengthened', async () => {
+    await show(FINE_ROW);
+    expect(h.value('mrPendingPriceInput')).toBe('42.0312');
+    await h.typeKeys('mrPendingPriceInput', '9');
+    expect(h.value('mrPendingPriceInput')).toBe('42.0312');
+    await h.type('mrPendingPriceInput', '42.031');
+    expect(h.value('mrPendingPriceInput')).toBe('42.031');
+    await h.typeKeys('mrPendingPriceInput', '5');
+    expect(h.value('mrPendingPriceInput')).toBe('42.031');
   });
 });

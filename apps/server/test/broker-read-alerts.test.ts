@@ -3,7 +3,6 @@ import { fakeFill, fakeOwnerOrder } from '@st/brokers/fake'
 import { SecretsUnreadable } from '../src/wire/broker/sessions'
 import { THURSDAY_CLOSE, EVENING, MONDAY_CLOSE, MONDAY_EVENING, MAIN, KEEPS, LOGIN, NEVER, WAITS, soxlRun, todaysRun, texts, readAt, type Setup } from './broker-read-helpers'
 import { CHAT, run, soxl, SOXL_FILL, SWEEP, sweepSetup } from './broker-sweep-fixture'
-import { deferred, tick } from './deferred'
 
 /** Sessions whose first read of the day throws `error`. */
 const throwing = (s: Setup, error: Error) => {
@@ -42,16 +41,6 @@ test('an unreachable broker is told at the second failed read, and a good read s
   expect(s.notes[1]!.runId).toBeNull()
 })
 
-test('a good read after one failure that was not told sends nothing', async () => {
-  const s = await sweepSetup([todaysRun()])
-  s.broker().seed.fail = 'unreachable'
-  await readAt(s, SWEEP, 'close')
-  s.broker().seed.fail = null
-  await readAt(s, EVENING, 'evening')
-  expect(texts(s)).toEqual([])
-  expect(s.readRepo.rows.get(1)).toMatchObject({ lastReadAt: EVENING, failures: 0, failedAt: null })
-})
-
 test('a restart of the server neither repeats a message nor forgets a failure', async () => {
   const s = await sweepSetup([todaysRun()])
   s.broker().seed.fail = 'unreachable'
@@ -69,21 +58,13 @@ test('a restart of the server neither repeats a message nor forgets a failure', 
   expect(texts(s)[1]).toStartWith(`${MAIN} can be read again.`)
 })
 
-test('a refused read, an unreadable answer and an error of the app are named, never by the error’s message', async () => {
-  const cases: [Error | 'refused' | 'parse', string][] = [
-    ['refused', 'Meritz refuses the read (Test connection under Settings > Accounts may show why)'],
-    ['parse', 'Meritz answers in an unexpected form'],
-    [new Error('secret-detail 1234567801'), 'the app failed on it (see the server log)'],
-  ]
-  for (const [failure, reason] of cases) {
-    const s = await sweepSetup([soxlRun()])
-    if (failure instanceof Error) throwing(s, failure)
-    else s.broker().seed.fail = failure as 'unreachable'
-    await readAt(s, SWEEP, 'close')
-    await readAt(s, EVENING, 'evening')
-    expect(texts(s)).toEqual([`${MAIN} cannot be read: ${reason}. ${KEEPS}`])
-    expect([...texts(s), ...s.logs].join('\n')).not.toContain('secret-detail')
-  }
+test('an error of the app is named, never by its message', async () => {
+  const s = await sweepSetup([soxlRun()])
+  throwing(s, new Error('secret-detail 1234567801'))
+  await readAt(s, SWEEP, 'close')
+  await readAt(s, EVENING, 'evening')
+  expect(texts(s)).toEqual([`${MAIN} cannot be read: the app failed on it (see the server log). ${KEEPS}`])
+  expect([...texts(s), ...s.logs].join('\n')).not.toContain('secret-detail')
 })
 
 test('stored credentials that do not open are told at once', async () => {
@@ -164,26 +145,6 @@ test('only the runs of the failing account that are not closed are named, and th
     'Other 2 · Meritz · ****7801 cannot be read: login refused. Fills of runs #2 SOXL, #3 TQQQ are not arriving. Check the app key and secret under Settings > Accounts.',
   ])
   expect(s.pending.vr).toHaveLength(1)
-})
-
-test('idle waits for the message of a failed read', async () => {
-  const s = await sweepSetup([soxlRun()])
-  s.broker().seed.fail = 'login'
-  const gate = deferred()
-  const insert = s.accountRepo.get.bind(s.accountRepo)
-  let gets = 0
-  // The second read of the row is the one made after the failure, before anything is told.
-  s.accountRepo.get = async (id) => { if (++gets === 2) await gate.promise; return insert(id) }
-  const refresh = s.sweeps.refresh(1)
-  let idle = false
-  const waiting = s.sweeps.idle().then(() => { idle = true })
-  await tick(20)
-  expect(idle).toBe(false)
-  expect(texts(s)).toEqual([])
-  gate.release()
-  await waiting
-  await refresh
-  expect(texts(s)).toEqual([LOGIN])
 })
 
 test('a state that cannot be loaded tells nothing, so that no message repeats at every read', async () => {

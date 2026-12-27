@@ -13,30 +13,30 @@ function mkBucket(index: number, state: Bucket['state'], shares: number, buyPric
 }
 
 describe('buyLimit', () => {
-  test('default gap keeps close - $0.01, cent-rounded', () => {
-    expect(buyLimit(parseUsd('34.56'), 0)).toBe(parseUsd('34.55'))
-    expect(buyLimit(parseUsd('34.5678'), 0)).toBe(parseUsd('34.56')) // ceil(34.5578)
-  })
-  test('percent gap below close, ceiling to cents', () => {
-    expect(buyLimit(parseUsd('100'), 5_000)).toBe(parseUsd('99.50')) // 0.5%
-    expect(buyLimit(parseUsd('34.5678'), 5_000)).toBe(parseUsd('34.40')) // ceil(34.394961)
-    expect(buyLimit(parseUsd('0.01'), 50_000)).toBe(parseUsd('0.01')) // ceil(0.0095): sub-cent floors back up to 1¢
-  })
-  test('edges: 0 and 100 percent', () => {
-    expect(buyLimit(parseUsd('10'), 1_000_000)).toBe(0n)
+  test('one cent below the close by default, the gap percent otherwise, ceiling to cents; never under a cent with a gap below 100%', () => {
+    // close, gap ppm, limit
+    const cases = [
+      ['34.56', 0, '34.55'],
+      ['34.5678', 0, '34.56'], // ceil(34.5578)
+      ['100', 5_000, '99.50'],
+      ['34.5678', 5_000, '34.40'], // ceil(34.394961)
+      ['0.01', 50_000, '0.01'], // ceil(0.0095): back up to 1¢
+      ['10', 1_000_000, '0'],
+    ] as const
+    expect(cases.map(([close, gap]) => [close, gap, buyLimit(parseUsd(close), gap)])).toEqual(cases.map(([close, gap, want]) => [close, gap, parseUsd(want)]))
   })
 })
 
 describe('sellLimit', () => {
-  test('default gap keeps legacy sellTarget exactly', () => {
+  test('the legacy sellTarget with no gap, else the gap percent above the buy price, truncated to cents', () => {
     expect(sellLimit(parseUsd('33.43'), 200, 100, 0)).toBe(sellTarget(parseUsd('33.43'), 200, 100n))
-  })
-  test('percent gap above buy price, truncate to cents', () => {
-    expect(sellLimit(parseUsd('100'), 200, 100, 10_000)).toBe(parseUsd('101'))
-    expect(sellLimit(parseUsd('33.43'), 200, 100, 300_000)).toBe(parseUsd('43.45')) // 43.459 → 43.45
-  })
-  test('edges: 100 percent doubles buy price', () => {
-    expect(sellLimit(parseUsd('12.34'), 200, 100, 1_000_000)).toBe(parseUsd('24.68'))
+    // buy price, gap ppm, limit
+    const cases = [
+      ['100', 10_000, '101'],
+      ['33.43', 300_000, '43.45'], // 43.459
+      ['12.34', 1_000_000, '24.68'],
+    ] as const
+    expect(cases.map(([price, gap]) => [price, gap, sellLimit(parseUsd(price), 200, 100, gap)])).toEqual(cases.map(([price, gap, want]) => [price, gap, parseUsd(want)]))
   })
 })
 
@@ -52,18 +52,12 @@ describe('computeOrders with gaps', () => {
 })
 
 describe('stopPrice', () => {
-  test('0 ppm means off', () => {
+  test('off at 0 ppm, else floored to the cent below the buy price', () => {
     expect(stopPrice(1_000_000n, 0)).toBeNull()
-  })
-  test('floors to the cent', () => {
-    // 34.5678 USD = 345678n; 3.5% below = 333579.27 → floor to cent = 333500n
+    // 34.5678 USD less 3.5% is 333579.27, floored to 333500n
     expect(stopPrice(345678n, 35_000)).toBe(333500n)
-  })
-  test('exact cent is a no-op', () => {
-    expect(stopPrice(1_000_000n, 100_000)).toBe(900000n) // 100.00 − 10% = 90.00
-  })
-  test('50% cap edge', () => {
-    expect(stopPrice(1_000_000n, 500_000)).toBe(500000n)
+    expect(stopPrice(1_000_000n, 100_000)).toBe(900000n) // an exact cent: 100.00 − 10% = 90.00
+    expect(stopPrice(1_000_000n, 500_000)).toBe(500000n) // the 50% cap
   })
 })
 
@@ -116,24 +110,15 @@ describe('computeOrders with cut-loss', () => {
     expect(plan.orders.filter((o) => o.bucketIndex === 1).map((o) => o.kind)).toEqual(['market_sell'])
   })
 
-  test('notices cut-loss-immediate when a trigger is at or above lastClose', () => {
-    const plan = computeOrders(runWith({ cutLossPpm: 35_000 }), stateWithHeld(), { lastClose: 100n })
-    expect(plan.notices).toContainEqual({ code: 'cut-loss-immediate', params: { n: 2 } })
-  })
-
-  test('notice counts only triggers at or above lastClose; boundary is inclusive', () => {
+  test('cut-loss-immediate counts the triggers at or above lastClose, the boundary included, and no force_sell bucket', () => {
+    const notices = (lastClose: bigint, state = stateWithHeld()) => computeOrders(runWith({ cutLossPpm: 35_000 }), state, { lastClose }).notices
     // triggers: bucket 0 = 96.50, bucket 1 = 86.85
-    const atBoundary = computeOrders(runWith({ cutLossPpm: 35_000 }), stateWithHeld(), { lastClose: parseUsd('96.50') })
-    expect(atBoundary.notices).toContainEqual({ code: 'cut-loss-immediate', params: { n: 1 } })
-    const justBelow = computeOrders(runWith({ cutLossPpm: 35_000 }), stateWithHeld(), { lastClose: parseUsd('96.51') })
-    expect(justBelow.notices.map((n) => n.code)).not.toContain('cut-loss-immediate')
-  })
-
-  test('force_sell buckets are not counted in the immediate notice', () => {
-    const state = stateWithHeld()
-    state.buckets[1]!.state = 'force_sell'
-    const plan = computeOrders(runWith({ cutLossPpm: 35_000 }), state, { lastClose: 100n })
-    expect(plan.notices).toContainEqual({ code: 'cut-loss-immediate', params: { n: 1 } })
+    expect(notices(100n)).toContainEqual({ code: 'cut-loss-immediate', params: { n: 2 } })
+    expect(notices(parseUsd('96.50'))).toContainEqual({ code: 'cut-loss-immediate', params: { n: 1 } })
+    expect(notices(parseUsd('96.51')).map((n) => n.code)).not.toContain('cut-loss-immediate')
+    const forced = stateWithHeld()
+    forced.buckets[1]!.state = 'force_sell'
+    expect(notices(100n, forced)).toContainEqual({ code: 'cut-loss-immediate', params: { n: 1 } })
   })
 
   test('stops are re-planned from scratch every call and do not mutate state', () => {

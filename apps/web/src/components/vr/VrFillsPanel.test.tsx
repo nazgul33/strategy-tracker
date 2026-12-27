@@ -1,7 +1,10 @@
+// VrFillsPanel: the list, its source badges, add, edit and delete. A dialog that failed in a way that leaves the server's data in doubt
+// re-reads the list and the books when it closes.
 // react-dom/client must stay a dynamic import: it has to load *after* GlobalRegistrator.register().
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
-import { elementByTestId } from '../../testing/dom';
+import type { VrFillDto } from '../../api.vr.types';
+import { byId, elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { vrDialogHelpers } from '../../testing/vrDialog';
@@ -41,7 +44,27 @@ describe('VrFillsPanel', () => {
 
   const rows = () => [...container.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent ?? ''));
 
+  const mount = async () => {
+    await act(async () => root.render(null));
+    await act(async () =>
+      root.render(d(VrFillsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', onChanged: () => (changed += 1) })),
+    );
+    await h.flush();
+  };
+
+  const addFill = async () => {
+    await h.clickId('vrAddFill');
+    await h.type('vrFillSharesInput', '3');
+    await h.type('vrFillPriceInput', '45.15');
+    await h.submit();
+  };
+
   beforeEach(async () => {
+    post.status = 201;
+    post.json = { id: 13 };
+    put.status = 204;
+    del.status = 204;
+    del.json = undefined;
     list.status = 200;
     list.json = VR_FILLS;
     changed = 0;
@@ -64,10 +87,7 @@ describe('VrFillsPanel', () => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () =>
-      root.render(d(VrFillsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', onChanged: () => (changed += 1) })),
-    );
-    await h.flush();
+    await mount();
   });
 
   afterEach(() => {
@@ -76,7 +96,7 @@ describe('VrFillsPanel', () => {
     restoreFetch();
   });
 
-  it('lists the fills in the server order with the earlier-cycle mark', () => {
+  it('lists the fills in the server order with the earlier-cycle mark, and Edit and Delete on every row', () => {
     expect(elementByTestId('vrFillsPanel')).not.toBeNull();
     const r = rows();
     expect(r).toHaveLength(2);
@@ -87,15 +107,15 @@ describe('VrFillsPanel', () => {
       'Dated before the current cycle started; the current V was not recalculated.',
     );
     expect(container.querySelectorAll('tbody tr')[0]!.querySelector('span[title]')).toBeNull();
+    for (const f of VR_FILLS) {
+      expect(document.querySelector(`[data-testid="vrFillEdit-${f.id}"]`)).not.toBeNull();
+      expect(document.querySelector(`[data-testid="vrFillDelete-${f.id}"]`)).not.toBeNull();
+    }
   });
 
   it('the Fills tab shows the order price, blank when null', async () => {
     list.json = [{ ...VR_FILLS[0]!, orderPrice: '443900' }, VR_FILLS[1]!];
-    await act(async () => root.render(null));
-    await act(async () =>
-      root.render(d(VrFillsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', onChanged: () => {} })),
-    );
-    await h.flush();
+    await mount();
     const heads = [...container.querySelectorAll('thead th')].map((th) => th.textContent);
     expect(heads).toContain('Order price');
     const col = heads.indexOf('Order price');
@@ -104,26 +124,17 @@ describe('VrFillsPanel', () => {
     expect(r[1]![col]).toBe('');
   });
 
-  it('marks a fill that came from a screenshot and leaves manual fills as they were', async () => {
-    list.json = [{ ...VR_FILLS[0]!, source: 'capture' }, VR_FILLS[1]!];
-    await act(async () => root.render(null));
-    await act(async () =>
-      root.render(d(VrFillsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', onChanged: () => {} })),
-    );
-    await h.flush();
+  it('marks a fill that came from the broker or a screenshot and leaves manual fills as they were', async () => {
+    const fill = (id: number, source: VrFillDto['source']): VrFillDto => ({ ...VR_FILLS[0]!, id, source });
+    list.json = [fill(21, 'broker'), fill(22, 'capture'), fill(23, 'manual')];
+    await mount();
     const r = rows();
     expect(r[0]![0]).toBe('2026-12-08');
-    expect(r[0]![1]).toBe('Buy Capture');
-    expect(document.querySelector('[data-testid="vrFillSource-12"]')).not.toBeNull();
-    expect(r[1]![1]).toBe('Buy');
-    expect(document.querySelector('[data-testid="vrFillSource-11"]')).toBeNull();
-  });
-
-  it('puts Edit and Delete on every row', () => {
-    for (const f of VR_FILLS) {
-      expect(document.querySelector(`[data-testid="vrFillEdit-${f.id}"]`)).not.toBeNull();
-      expect(document.querySelector(`[data-testid="vrFillDelete-${f.id}"]`)).not.toBeNull();
-    }
+    expect(r.map((row) => row[1])).toEqual(['Buy broker', 'Buy Capture', 'Buy']);
+    expect(byId('vrFillSource-21')!.textContent).toBe('broker');
+    expect(byId('vrFillSource-22')!.textContent).toBe('Capture');
+    expect(byId('vrFillSource-23')).toBeNull();
+    expect(byId('vrFillSource-21')!.querySelector('span')!.className).toBe(byId('vrFillSource-22')!.querySelector('span')!.className);
   });
 
   it('adds a fill, then reloads the list and reports the change', async () => {
@@ -169,20 +180,9 @@ describe('VrFillsPanel', () => {
     expect(rows()).toHaveLength(1);
   });
 
-  it('does not report a change when the dialog is cancelled', async () => {
-    await h.clickId('vrAddFill');
-    await h.click('Cancel');
-    expect(h.dialogOpen()).toBe(false);
-    expect(changed).toBe(0);
-  });
-
   it('shows an empty note and keeps the Add button', async () => {
     list.json = [];
-    await act(async () => root.render(null));
-    await act(async () =>
-      root.render(d(VrFillsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', onChanged: () => {} })),
-    );
-    await h.flush();
+    await mount();
     expect(container.textContent).toContain('No fills.');
     expect(document.querySelector('[data-testid="vrAddFill"]')).not.toBeNull();
     expect(document.querySelector('table')).toBeNull();
@@ -191,16 +191,47 @@ describe('VrFillsPanel', () => {
   it('shows the error with Retry, and the rows come back after a retry', async () => {
     list.status = 500;
     list.json = { error: 'boom' };
-    await act(async () => root.render(null));
-    await act(async () =>
-      root.render(d(VrFillsPanel, { runId: 5, costPpm: 700, today: '2026-12-09', onChanged: () => {} })),
-    );
-    await h.flush();
+    await mount();
     expect(document.querySelector('[role="alert"]')).not.toBeNull();
     list.status = 200;
     list.json = VR_FILLS;
     await h.click('Retry');
     expect(document.querySelector('[role="alert"]')).toBeNull();
     expect(rows()).toHaveLength(2);
+  });
+
+  it('a 404 on save then close triggers a second listFills; a 422 does not', async () => {
+    expect(gets).toBe(1);
+    post.status = 404;
+    post.json = { error: 'not found' };
+    await addFill();
+    expect(h.dialogOpen()).toBe(true);
+    expect(gets).toBe(1);
+    await h.click('Cancel');
+    expect(h.dialogOpen()).toBe(false);
+    expect(gets).toBe(2);
+    expect(changed).toBe(1);
+
+    post.status = 422;
+    post.json = { error: 'fill-date-in-future' };
+    await addFill();
+    expect(h.dialogOpen()).toBe(true);
+    await h.click('Cancel');
+    expect(h.dialogOpen()).toBe(false);
+    expect(gets).toBe(2);
+    expect(changed).toBe(1);
+  });
+
+  it('a lost answer on delete marks the dialog stale too', async () => {
+    del.status = 500;
+    del.json = { error: 'boom' };
+    await h.clickId('vrFillDelete-12');
+    await h.click('Delete for real');
+    expect(h.dialogOpen()).toBe(true);
+    expect(gets).toBe(1);
+    await h.click('Cancel');
+    expect(h.dialogOpen()).toBe(false);
+    expect(gets).toBe(2);
+    expect(changed).toBe(1);
   });
 });

@@ -8,6 +8,7 @@ const BAD: [string, Record<string, unknown>][] = [
   ['invalid-side', { side: 'BUY' }], ['invalid-side', { side: '' }], ['invalid-side', { side: undefined }],
   ['invalid-price', { price: '0' }], ['invalid-price', { price: '-1' }], ['invalid-price', { price: 'abc' }], ['invalid-price', { price: undefined }],
   ['invalid-fee', { fee: '-0.01' }],
+  ['invalid-shares', { shares: 0 }],
 ]
 
 // a run holding 10 shares, so that a side that is not "buy" would have something to sell
@@ -26,30 +27,30 @@ async function seed() {
   return { f, runId, call, fill, books }
 }
 
-describe('a mean reversion fill with a wrong side, price or fee is refused and nothing is written', () => {
-  for (const [error, over] of BAD) {
-    test(`POST /mr/runs/:id/fills ${JSON.stringify(over, (_k, v) => v ?? 'missing')}: ${error}`, async () => {
-      const s = await seed()
-      const before = await s.books()
-      expect(await s.fill(over)).toEqual({ status: 422, body: { error } })
-      expect(await s.books()).toEqual(before)
-    })
-  }
+describe('a mean reversion fill with a wrong side, price, fee or share count is refused and nothing is written', () => {
+  test('POST /mr/runs/:id/fills: 422 with the code', async () => {
+    const s = await seed()
+    const before = await s.books()
+    for (const [error, over] of BAD) {
+      expect([over, await s.fill(over)]).toEqual([over, { status: 422, body: { error } }])
+      expect([over, await s.books()]).toEqual([over, before])
+    }
+  })
 
-  for (const [error, overrides] of [['invalid-price', { price: '0' }], ['invalid-price', { price: '-1' }]] as const) {
-    for (const side of ['buy', 'sell'] as const) {
-      test(`POST /mr/pending/:id/confirm of a ${side} with price ${overrides.price}: ${error}, the row still waits`, async () => {
-        const s = await seed()
+  test('POST /mr/pending/:id/confirm of a buy or a sell with a price of 0 or below: invalid-price, the row still waits', async () => {
+    const s = await seed()
+    for (const price of ['0', '-1']) {
+      for (const side of ['buy', 'sell'] as const) {
         const id = await s.f.repos.pendingRepo.insert({
           runId: s.runId, captureId: null, bucketIdx: null, side, ticker: 'SOXL', shares: 5, price: 600_000n, fee: null, filledOn: DAY, status: 'pending',
         })
         const before = await s.books()
-        expect(await s.call(`/mr/pending/${id}/confirm`, { overrides })).toEqual({ status: 422, body: { error } })
+        expect([side, price, await s.call(`/mr/pending/${id}/confirm`, { overrides: { price } })]).toEqual([side, price, { status: 422, body: { error: 'invalid-price' } }])
         expect(await s.books()).toEqual(before)
-        expect(s.f.pending[0]).toMatchObject({ status: 'pending', price: 600_000n })
-      })
+        expect(s.f.pending.find((p) => p.id === id)).toMatchObject({ status: 'pending', price: 600_000n })
+      }
     }
-  }
+  })
 
   test('a waiting row stored with no price is refused the same way', async () => {
     const s = await seed()

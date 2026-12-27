@@ -54,7 +54,7 @@ A read alone of its identity in the image is compared with the unused entries of
 
 A row flipped by the operator from a buy to a sell keeps the buy order's evidence on a sell fill, so a re-read (which reads a buy) does not match on side and is a fresh row; a row flipped from a sell to a buy stores no evidence and stays unidentified. Both are accepted: they take today's rules or a fresh row.
 - Code: `apps/server/src/domain/mr/capture-identity.ts` (`incomingIdentity`, `fillEntryKey`, `pendingEntryKey`, `IdentityRead`), `apps/server/src/domain/mr/capture-dedup.ts` (`matchCapturedFills`)
-- Tests: `apps/server/test/mr-booking-capture-identity.test.ts`, `apps/server/test/mr-booking-capture-identity-fixes.test.ts`, `apps/server/test/mr-booking-capture-dedup.test.ts`
+- Tests: `apps/server/test/mr-booking-capture-identity.test.ts`, `apps/server/test/mr-booking-capture-dedup.test.ts`
 - Spec: `docs/superpowers/decisions/2026-12-12-capture-bot-fixes.md` (10-12, R3)
 
 ## Corrections proposed from a screenshot

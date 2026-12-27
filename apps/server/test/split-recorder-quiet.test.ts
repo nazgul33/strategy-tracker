@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'bun:test'
-import { makeSplitRecorder } from '../src/market/splits'
 import { AS_RECORDED, OLD, setup, SPLIT } from './split-recorder-fixture'
 
 // The three ways no stored price is dated before a reported split (its `ticker`, dated `on`), each run through the recorder.
@@ -29,28 +28,15 @@ describe('makeSplitRecorder: nothing to fetch', () => {
     expect(future.f.priceSplits).toEqual([])
   })
 
-  it('an empty report with nothing pending reads the pending rows once and answers { 0, 0 }', async () => {
-    const s = await setup()
-    const reads: string[] = []
-    s.f.repos.priceSplitPendingRepo.list = async () => { reads.push('pending'); return [] }
-    s.f.repos.priceSplitRepo.listForTicker = async () => { reads.push('splits'); return [] }
-    s.f.repos.priceHistoryRepo.oldestDate = async () => { reads.push('oldest day'); return null }
-    s.f.repos.priceHistoryRepo.listForTicker = async () => { reads.push('prices'); return [] }
-    const record = makeSplitRecorder({ cycleStarts: async () => [], fetchBars: s.fetchBars, repos: s.f.repos, today: () => { reads.push('today'); return s.today } })
-
-    expect(await record('AAA', [])).toEqual({ recorded: 0, pending: 0 })
-
-    expect(reads).toEqual(['pending'])
-    expect(s.calls).toEqual([])
-    expect(s.written).toEqual([])
-  })
-
-  it('records without a fetch when no stored price is dated before the split', async () => {
+  it('records without a fetch when no stored price is dated before the split, and runs the steps alone, with no notice', async () => {
     for (const { s, ticker, on } of await recordedWithoutFetch()) {
       expect(s.calls).toEqual([])
       expect(s.written).toEqual([{ day: on, bars: 0 }])
+      expect(s.groups.from).toEqual([on])
       expect(s.f.priceSplits).toMatchObject([{ ticker, effectiveOn: on, numerator: 2, denominator: 1, source: 'provider' }])
       expect(s.f.priceHistory.every((r) => r.close === OLD)).toBe(true)
+      expect(s.told.map(([split]) => split.effectiveOn)).toEqual([on])
+      expect(s.contexts).toEqual([{ replacedOwner: false, refreshed: false, announce: false, alone: true, older: [], amendedFrom: null }])
     }
   })
 
@@ -62,13 +48,6 @@ describe('makeSplitRecorder: nothing to fetch', () => {
 
     expect(s.written).toEqual([{ day: '2026-12-15', bars: 0 }])
     expect(await s.f.repos.ibRefPriceRepo.get('AAA', '2026-12-15')).toMatchObject({ price: 198_000n, source: 'premarket' })
-  })
-
-  it('a split recorded without a fetch runs the steps alone, with no notice', async () => {
-    for (const { s, on } of await recordedWithoutFetch()) {
-      expect(s.told.map(([split]) => split.effectiveOn)).toEqual([on])
-      expect(s.contexts).toMatchObject([{ announce: false, alone: true }])
-    }
   })
 
   it('calls onRecorded(split, true) when a no-fetch record replaces an owner\'s split', async () => {

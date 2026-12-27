@@ -1,6 +1,8 @@
 import { test, expect } from 'bun:test'
-import { ibAssumeDay } from '@st/strategies/infinite-buying'
-import type { IbAssumedOutcome, IbAssumedRow, IbDayPlace, IbOrder, IbOrderKind, IbOrderType, IbRemark, IbSeen } from '@st/strategies/infinite-buying'
+import { ibAssumeDay, ibJudgedOrders, ibJudgeTakeProfit } from '@st/strategies/infinite-buying'
+import type {
+  IbAssumedOutcome, IbAssumedRow, IbDayBar, IbDayPlace, IbOrder, IbOrderKind, IbOrderType, IbRemark, IbSeen, IbSentDay, IbTakeProfitJudgement,
+} from '@st/strategies/infinite-buying'
 
 const order = (side: 'buy' | 'sell', type: IbOrderType, kind: IbOrderKind, price: bigint | null, shares: number, remarks: IbRemark[] = []): IbOrder =>
   ({ side, type, kind, price, shares, remarks })
@@ -77,29 +79,19 @@ test('a LOC or limit order with no price is not filled', () => {
   expect(rows.map((r) => r.fillPrice)).toEqual([null, null, null])
 })
 
-test('an order outside the acceptance range is not placed, whatever the close', () => {
-  const buy = order('buy', 'loc', 'ladder', 200_000n, 1, ['below-range'])
-  const sell = order('sell', 'loc', 'quarter', 400_000n, 5, ['above-range'])
-  const limit = order('sell', 'limit', 'take-profit', 420_000n, 15, ['above-range'])
-  for (const close of [150_000n, 300_000n, 450_000n]) {
-    expect(ibAssumeDay([buy, sell, limit], close, 460_000n)).toEqual([
-      none(buy, 'not-placed'),
-      none(sell, 'not-placed'),
-      none(limit, 'not-placed'),
-    ])
-    expect(outcomes(ibAssumeDay([buy, sell, limit], close, null))).toEqual(['not-placed', 'not-placed', 'not-placed'])
-  }
-})
-
-test('either range remark keeps any order from being placed', () => {
-  const rows = ibAssumeDay([
+test('either range remark keeps any order from being placed, whatever the close', () => {
+  const day = [
+    order('buy', 'loc', 'ladder', 200_000n, 1, ['below-range']),
+    order('sell', 'loc', 'quarter', 400_000n, 5, ['above-range']),
+    order('sell', 'limit', 'take-profit', 420_000n, 15, ['above-range']),
     order('buy', 'loc', 'main', 314_000n, 12, ['above-range']),
     order('sell', 'loc', 'quarter', 300_000n, 5, ['below-range']),
     order('sell', 'moc', 'reverse-sell', null, 4, ['above-range']),
     order('buy', 'loc', 'main', 314_000n, 12, ['big-number', 'below-range']),
-  ], 310_200n, null)
-  expect(outcomes(rows)).toEqual(['not-placed', 'not-placed', 'not-placed', 'not-placed'])
-  expect(rows.map((r) => r.fillPrice)).toEqual([null, null, null, null])
+  ]
+  for (const close of [150_000n, 300_000n, 450_000n]) {
+    for (const high of [460_000n, null]) expect(ibAssumeDay(day, close, high), `${close} ${high}`).toEqual(day.map((o) => none(o, 'not-placed')))
+  }
 })
 
 test('the forced-minimum and big-number remarks change nothing', () => {
@@ -141,4 +133,54 @@ test('rows come back in the order given, one per order', () => {
     'uncertain', 'not-filled', 'not-filled', 'not-filled', 'not-filled', 'filled', 'filled',
   ])
   expect(ibAssumeDay([], 600_000n, null)).toEqual([])
+})
+
+test('a judgement decides the limit take-profit only: it fills at its price with its place, and every other row goes by the close', () => {
+  const main = order('buy', 'loc', 'main', 480_000n, 12)
+  const locTp = order('sell', 'loc', 'take-profit', 521_000n, 10)
+  const quarter = order('sell', 'loc', 'quarter', 460_000n, 10)
+  const tp = order('sell', 'limit', 'take-profit', 521_000n, 10)
+  const seen: IbSeen = { by: 'candle', startAt: 1, session: 'post' }
+  const judgement: IbTakeProfitJudgement = { order: tp, outcome: 'filled', place: 'after-close', seen }
+  expect(ibAssumeDay([main, locTp, quarter, tp], 470_000n, 530_000n, judgement)).toEqual([
+    filled(main, 470_000n), none(locTp, 'not-filled'), filled(quarter, 470_000n), filled(tp, 521_000n, 'after-close', seen),
+  ])
+})
+
+test('a null close: a MOC fills with no price, a LOC is uncertain, a limit buy is not filled, out of range is not placed', () => {
+  const moc = order('sell', 'moc', 'reverse-sell', null, 4)
+  const loc = order('buy', 'loc', 'main', 314_000n, 12)
+  const limitBuy = order('buy', 'limit', 'main', 314_000n, 12)
+  const below = order('buy', 'loc', 'ladder', 200_000n, 1, ['below-range'])
+  expect(ibAssumeDay([moc, loc, limitBuy, below], null, null)).toEqual([
+    { order: moc, outcome: 'filled', fillPrice: null, place: 'close', seen: null, highReached: false },
+    none(loc, 'uncertain'),
+    none(limitBuy, 'not-filled'),
+    none(below, 'not-placed'),
+  ])
+})
+
+test('a null close: the limit take-profit is the judgement\'s, else uncertain, and the high is ignored', () => {
+  const o = order('sell', 'limit', 'take-profit', 362_000n, 15)
+  const seen: IbSeen = { by: 'candle', startAt: 1, session: 'regular' }
+  const judgement: IbTakeProfitJudgement = { order: o, outcome: 'filled', place: 'before-close', seen }
+  expect(ibAssumeDay([o], null, null, judgement)).toEqual([filled(o, 362_000n, 'before-close', seen)])
+  expect(ibAssumeDay([o], null, null)).toEqual([none(o, 'uncertain')])
+  expect(ibAssumeDay([o], null, 370_000n)).toEqual([none(o, 'uncertain')])
+})
+
+test('highReached: an uncertain take-profit whose price the day\'s high reached while another row was live', () => {
+  const T = (h: number, m: number): number => Date.UTC(2026, 11, 7, h + 5, m) / 1000
+  const tp = (price: bigint): IbOrder => order('sell', 'limit', 'take-profit', price, 10)
+  const bar = (h: number, m: number, high: bigint): IbDayBar => ({ startAt: T(h, m), session: 'regular', high })
+  const rows: IbSentDay[] = [[4, 30, 500_000n], [10, 0, 510_000n]].map(([h, m, p]) => ({ sentAt: T(h as number, m as number), cycleSeq: 1, orders: [tp(p as bigint)] }))
+  const day = (bars: IbDayBar[], high: bigint, assumedHigh: bigint | null = high) => {
+    const j = ibJudgeTakeProfit({ rows, bars, high, regularOpenAt: T(9, 30) })!
+    return { judged: j.outcome, row: ibAssumeDay(ibJudgedOrders(rows, j), 505_000n, assumedHigh, j)[0] }
+  }
+  const unreached = [bar(9, 30, 498_000n)]
+  expect(day(unreached, 514_000n)).toMatchObject({ judged: 'uncertain', row: { outcome: 'uncertain', highReached: true } })
+  expect(day(unreached, 508_000n)).toMatchObject({ judged: 'uncertain', row: { outcome: 'uncertain', highReached: false } })
+  expect(day([bar(10, 30, 510_000n)], 514_000n)).toMatchObject({ judged: 'filled', row: { outcome: 'filled', highReached: false } })
+  expect(day(unreached, 514_000n, null)).toMatchObject({ row: { outcome: 'uncertain', highReached: false } })
 })

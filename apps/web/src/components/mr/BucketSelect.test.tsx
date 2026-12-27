@@ -44,26 +44,19 @@ describe('MrBucketSelect', () => {
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
   });
 
-  it('labels buckets 1-based, like the bucket board, and keeps a chosen bucket that is no longer held visible', async () => {
+  it('labels buckets 1-based, like the bucket board, on 0-based values, keeps a chosen bucket that is no longer held visible, and adds no option for a held choice or Automatic', async () => {
     const select = await render('3');
     expect(Array.from(select.options).map((o) => o.textContent)).toEqual(['Automatic', 'Bucket 1 · 10 sh', 'Bucket 4']);
+    expect(Array.from(select.options).map((o) => o.value)).toEqual(['', '0', '3']);
     expect(select.value).toBe('3');
+    expect((await render('0')).options.length).toBe(2);
+    expect((await render('')).options.length).toBe(2);
   });
 
   it('labels a buy picker Add to bucket N, keeping Automatic and 0-based values', async () => {
     const select = await render('', [{ index: 5, shares: 26 }], 'buy');
     expect(Array.from(select.options).map((o) => o.textContent)).toEqual(['Automatic', 'Add to bucket 6 · 26 sh']);
     expect(Array.from(select.options).map((o) => o.value)).toEqual(['', '5']);
-  });
-
-  it('keeps the option values on the stored 0-based index', async () => {
-    const select = await render('3');
-    expect(Array.from(select.options).map((o) => o.value)).toEqual(['', '0', '3']);
-  });
-
-  it('adds no extra option for a held choice or for Automatic', async () => {
-    expect((await render('0')).options.length).toBe(2);
-    expect((await render('')).options.length).toBe(2);
   });
 
   const DETAILED: HeldBucketDto[] = [

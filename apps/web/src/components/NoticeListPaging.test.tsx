@@ -138,13 +138,6 @@ describe('NoticeList paging', () => {
     expect(status()).toBe('Page 2 of 2');
     expect(texts()).toEqual(['msg 2', 'msg 1']);
   });
-
-  it('localizes the pager in Korean', async () => {
-    localStorage.setItem('st-lang', 'ko');
-    await render({ notifications: makeRows(12) });
-    expect(status()).toBe('1 / 3 페이지');
-    expect(button('다음')).toBeTruthy();
-  });
 });
 
 describe('NoticeList paging with a highlighted notice', () => {

@@ -38,81 +38,41 @@ describe('capture corrections', () => {
       bookedPrice: parseUsd('66.03'), bookedFee: 0, proposedPrice: parseUsd('64.07'), proposedFee: 203,
       captureId: f._stores.captures[0]!.id, status: 'open',
     })
-    expect(out.conflicts[0]!.correction).toEqual({ id: row.id, status: 'open' })
-    expect(out.conflicts[0]!.extractedFee).toBe('2.03')
+    expect(out.conflicts).toEqual([{
+      side: 'sell', ticker: 'SOXL', shares: 44, extractedPrice: '64.07', filledOn: '2026-11-11',
+      matchedKind: 'booked', bookedId: f._stores.fills[0]!.id, bookedPrice: '66.03',
+      extractedFee: '2.03', correction: { id: row.id, status: 'open' },
+    }])
+    expect(f._stores.pending.length).toBe(0)
   })
 
-  test('a second screenshot with the same conflict reuses the open correction', async () => {
+  // A second screenshot of the booked sell (66.03, first read at 64.07): the earlier correction is `decided`, the fill is
+  // perhaps hand-edited to 64.70, then `price` is read. `reused` is the status of the earlier correction when it stands.
+  test.each<[string, 'dismissed' | 'applied' | null, boolean, string, 'open' | 'dismissed' | null]>([
+    ['a second screenshot with the same conflict reuses the open correction', null, false, '64.07', 'open'],
+    ['dismissed correction is never re-proposed for the same price', 'dismissed', false, '64.07', 'dismissed'],
+    ['a different price after dismiss creates a new correction', 'dismissed', false, '64.70', null],
+    ['a stale open correction is not reused', null, true, '64.07', null],
+    ['a dismissal stops applying after the fill is hand-edited', 'dismissed', true, '64.07', null],
+    ['an applied correction does not suppress a new one', 'applied', false, '64.07', null],
+  ])('%s', async (_name, decided, edited, price, reused) => {
     const { f, deps, runId } = await setup('corr2')
     await seedFill(f, runId, 'sell', 44, '66.03', '2026-11-11')
     const a = await ingestMrCapture(runId, img('CORR-2A'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
-    const b = await ingestMrCapture(runId, img('CORR-2B'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
-    expect(f._stores.corrections.length).toBe(1)
-    expect(b.conflicts[0]!.correction).toEqual({ id: corrId(a.conflicts[0]!), status: 'open' })
-  })
-
-  test('dismissed correction is never re-proposed for the same price', async () => {
-    const { f, deps, runId } = await setup('corr3')
-    await seedFill(f, runId, 'sell', 44, '66.03', '2026-11-11')
-    const a = await ingestMrCapture(runId, img('CORR-3A'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
-    const id = corrId(a.conflicts[0]!)
-    expect(await f.repos.correctionRepo.decide(id, 'dismissed')).toBe(true)
-    const b = await ingestMrCapture(runId, img('CORR-3B'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
-    expect(f._stores.corrections.length).toBe(1)
-    expect(b.conflicts[0]!.correction).toEqual({ id, status: 'dismissed' })
-  })
-
-  test('a different price after dismiss creates a new correction', async () => {
-    const { f, deps, runId } = await setup('corr4')
-    await seedFill(f, runId, 'sell', 44, '66.03', '2026-11-11')
-    const a = await ingestMrCapture(runId, img('CORR-4A'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
     const firstId = corrId(a.conflicts[0]!)
-    await f.repos.correctionRepo.decide(firstId, 'dismissed')
-    const b = await ingestMrCapture(runId, img('CORR-4B'), ext(sell44('64.70')), deps) as { conflicts: BookedConflict[] }
+    if (decided !== null) expect(await f.repos.correctionRepo.decide(firstId, decided)).toBe(true)
+    if (edited) await f.repos.fillRepo.update(runId, f._stores.fills[0]!.id, { price: parseUsd('64.70') })
+    const b = await ingestMrCapture(runId, img('CORR-2B'), ext(sell44(price)), deps) as { conflicts: BookedConflict[] }
+    if (reused !== null) {
+      expect(f._stores.corrections.length).toBe(1)
+      expect(b.conflicts[0]!.correction).toEqual({ id: firstId, status: reused })
+      return
+    }
     expect(f._stores.corrections.length).toBe(2)
     const createdId = corrId(b.conflicts[0]!)
     expect(createdId).not.toBe(firstId)
     expect(b.conflicts[0]!.correction!.status).toBe('open')
-    expect(f._stores.corrections.find((c) => c.id === createdId)!.proposedPrice).toBe(parseUsd('64.70'))
-  })
-
-  test('a stale open correction is not reused', async () => {
-    const { f, deps, runId } = await setup('corr10')
-    await seedFill(f, runId, 'sell', 44, '66.03', '2026-11-11')
-    const a = await ingestMrCapture(runId, img('CORR-10A'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
-    const firstId = corrId(a.conflicts[0]!)
-    await f.repos.fillRepo.update(runId, f._stores.fills[0]!.id, { price: parseUsd('64.70') })
-    const b = await ingestMrCapture(runId, img('CORR-10B'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
-    expect(f._stores.corrections.length).toBe(2)
-    const createdId = corrId(b.conflicts[0]!)
-    expect(createdId).not.toBe(firstId)
-    expect(b.conflicts[0]!.correction!.status).toBe('open')
-    expect(f._stores.corrections.find((c) => c.id === createdId)).toMatchObject({ bookedPrice: parseUsd('64.70'), proposedPrice: parseUsd('64.07'), status: 'open' })
-  })
-
-  test('a dismissal stops applying after the fill is hand-edited', async () => {
-    const { f, deps, runId } = await setup('corr11')
-    await seedFill(f, runId, 'sell', 44, '66.03', '2026-11-11')
-    const a = await ingestMrCapture(runId, img('CORR-11A'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
-    const firstId = corrId(a.conflicts[0]!)
-    expect(await f.repos.correctionRepo.decide(firstId, 'dismissed')).toBe(true)
-    await f.repos.fillRepo.update(runId, f._stores.fills[0]!.id, { price: parseUsd('64.70') })
-    const b = await ingestMrCapture(runId, img('CORR-11B'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
-    expect(f._stores.corrections.length).toBe(2)
-    expect(corrId(b.conflicts[0]!)).not.toBe(firstId)
-    expect(b.conflicts[0]!.correction!.status).toBe('open')
-  })
-
-  test('a fresh open correction wins over a stale dismissed one for the same fill and price', async () => {
-    const { f, deps, runId } = await setup('corr12')
-    await seedFill(f, runId, 'sell', 44, '66.03', '2026-11-11')
-    const a = await ingestMrCapture(runId, img('CORR-12A'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
-    await f.repos.correctionRepo.decide(corrId(a.conflicts[0]!), 'dismissed')
-    await f.repos.fillRepo.update(runId, f._stores.fills[0]!.id, { price: parseUsd('64.70') })
-    const b = await ingestMrCapture(runId, img('CORR-12B'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
-    const c = await ingestMrCapture(runId, img('CORR-12C'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
-    expect(f._stores.corrections.length).toBe(2)
-    expect(c.conflicts[0]!.correction).toEqual(b.conflicts[0]!.correction)
+    expect(f._stores.corrections.find((x) => x.id === createdId)).toMatchObject({ bookedPrice: parseUsd(edited ? '64.70' : '66.03'), proposedPrice: parseUsd(price), status: 'open' })
   })
 
   test('a fresh open correction wins over a fresh dismissed one', async () => {
@@ -130,18 +90,6 @@ describe('capture corrections', () => {
     expect(out.conflicts[0]!.correction).toEqual({ id: openId, status: 'open' })
     expect(corrId(out.conflicts[0]!)).not.toBe(dismissedId)
     expect(f._stores.corrections.length).toBe(2)
-  })
-
-  test('an applied correction does not suppress a new one', async () => {
-    const { f, deps, runId } = await setup('corr5')
-    await seedFill(f, runId, 'sell', 44, '66.03', '2026-11-11')
-    const a = await ingestMrCapture(runId, img('CORR-5A'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
-    const firstId = corrId(a.conflicts[0]!)
-    await f.repos.correctionRepo.decide(firstId, 'applied')
-    const b = await ingestMrCapture(runId, img('CORR-5B'), ext(sell44('64.07')), deps) as { conflicts: BookedConflict[] }
-    expect(f._stores.corrections.length).toBe(2)
-    expect(corrId(b.conflicts[0]!)).not.toBe(firstId)
-    expect(b.conflicts[0]!.correction!.status).toBe('open')
   })
 
   test('a conflict whose booked fill vanished reports fill-gone and records nothing', async () => {
@@ -162,20 +110,5 @@ describe('capture corrections', () => {
     const out = await ingestMrCapture(runId, img('CORR-7'), ext(sell44('64.07', '2.03')), deps)
     expect(out).toBe('duplicate')
     expect(f._stores.corrections.length).toBe(0)
-  })
-
-  test('two conflicts create two corrections', async () => {
-    const { f, deps, runId } = await setup('corr8')
-    await seedFill(f, runId, 'sell', 44, '66.03', '2026-11-11')
-    await seedFill(f, runId, 'buy', 88, '56.60', '2026-11-10')
-    const out = await ingestMrCapture(runId, img('CORR-8'), ext(
-      sell44('64.07'),
-      { side: 'buy', ticker: 'SOXL', shares: 88, price: '56.06', date: '2026-11-10' },
-    ), deps) as { conflicts: BookedConflict[] }
-    expect(out.conflicts.length).toBe(2)
-    expect(f._stores.corrections.length).toBe(2)
-    const [sellFill, buyFill] = f._stores.fills
-    expect(f._stores.corrections.map((c) => [c.fillId, c.status])).toEqual([[sellFill!.id, 'open'], [buyFill!.id, 'open']])
-    expect(out.conflicts.map((c) => c.correction!.status)).toEqual(['open', 'open'])
   })
 })

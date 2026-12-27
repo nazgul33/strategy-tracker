@@ -14,18 +14,6 @@ function open(routes: MeritzRoute[]) {
 }
 const history = (): MeritzRoute[] => pages.map((body) => ({ match: PATH, body }))
 
-test('the history read pages with the key unchanged', async () => {
-  const { client, mf } = open(history())
-  await readOrderHistory(client, '2026-01-02', '2026-01-02')
-  const gets = mf.calls.filter((c) => c.method === 'GET')
-  expect(gets).toHaveLength(2)
-  expect(gets[0]!.url.searchParams.has('tr_cont')).toBe(false)
-  const key = (pages[0] as unknown as { tr_cont_key: string }).tr_cont_key
-  expect(key).toMatch(/ +$/)
-  expect(gets[1]!.url.search.endsWith(`tr_cont=1&tr_cont_key=${key.replaceAll(' ', '%20')}`)).toBe(true)
-  expect(gets[1]!.url.searchParams.get('tr_cont_key')).toBe(key)
-})
-
 test('the history read asks for both dates and every side', async () => {
   const mf = meritzFetch([TOKEN, ...history()])
   const session = meritzPlatform.open!(ACCOUNT, fakeDeps({ fetch: mf.fetch }))

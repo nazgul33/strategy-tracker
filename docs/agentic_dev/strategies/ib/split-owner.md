@@ -51,7 +51,7 @@ An owner's split (`enterIbSplit`, the only path that writes an owner's row: the 
 
 A date on the first fill day itself is allowed (the split counts before that day's fills). "Split as assumed", "fix shares and price" and "no split" are answers, not owner's splits, and are not bounded. The web words it with the date (`IbSplitDialog`, `ibErr.ib-split-before-fills`, `{date}` from the body's `earliest`).
 - Code: `apps/server/src/domain/ib/owner-split.ts` (`enterIbSplit`, `earliestSplitDay`), `apps/server/src/domain/ib/entry.ts` (`endMorningOfSlice`), `apps/server/src/domain/ib/write-errors.ts` (`IbSplitTooEarlyError`), `apps/server/src/http/routes/ib-entries.ts` (`ibFail`), `apps/server/src/domain/ib/cycles.ts` (`nextCycleAt`), `apps/web/src/components/ib/IbSplitDialog.tsx`
-- Tests: `apps/server/test/http-ib-owner-split-bound.test.ts`, `apps/server/test/http-ib-owner-split-bound-replay.test.ts`, `apps/server/test/http-ib-owner-split.test.ts`, `apps/web/src/components/ib/IbSplitDialogBound.test.tsx`
+- Tests: `apps/server/test/http-ib-owner-split-bound.test.ts`, `apps/server/test/http-ib-owner-split.test.ts`, `apps/web/src/components/ib/IbSplitDialogBound.test.tsx`
 - Spec: `docs/superpowers/specs/2026-12-08-ib-cycle-bounds-design.md` (decision 11)
 
 ## Removing an owner's split

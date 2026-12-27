@@ -130,24 +130,20 @@ describe('IbFillDialog: the day\'s other fills at the cycle-end warning', () => 
     Object.defineProperty(post, 'json', { configurable: true, enumerable: true, writable: true, value: CYCLE_ENDS_BODY });
   });
 
-  it('an add that ended no cycle tells the caller the cycle continues', async () => {
-    await mount();
-    await ask();
-    await typeBuy('5', '31');
-    post.status = 201;
-    post.json = { id: 13, alsoIds: [14], endedCycle: false };
-    await h.clickId('ibCycleEndAccept');
-    expect(results).toEqual([{ cycleContinues: true }]);
-  });
-
-  it('an add that ended the cycle, and a plain add, tell the caller nothing', async () => {
-    await mount();
-    await ask();
-    await typeBuy('5', '31');
-    post.status = 201;
-    post.json = { id: 13, alsoIds: [14], endedCycle: true };
-    await h.clickId('ibCycleEndAccept');
-    expect(results).toEqual([undefined]);
+  it('tells the caller the cycle continues after an add that ended none, and nothing after one that ended it', async () => {
+    for (const [endedCycle, told] of [[false, { cycleContinues: true }], [true, undefined]] as const) {
+      results = [];
+      post.status = 409;
+      post.json = CYCLE_ENDS_BODY;
+      await act(async () => root.render(null));
+      await mount();
+      await ask();
+      await typeBuy('5', '31');
+      post.status = 201;
+      post.json = { id: 13, alsoIds: [14], endedCycle };
+      await h.clickId('ibCycleEndAccept');
+      expect({ endedCycle, results }).toEqual({ endedCycle, results: [told] });
+    }
   });
 
   it('an edit is not offered the other fills', async () => {
@@ -205,15 +201,5 @@ describe('IbFillDialog: the day\'s other fills at the cycle-end warning', () => 
     await h.submit();
     expect(bodyOf(2).acceptCycleEnd).toBeUndefined();
     expect(bodyOf(2).alsoFills).toBeUndefined();
-  });
-
-  it('a bad row is worded at the warning and nothing is sent', async () => {
-    await mount();
-    await ask();
-    await typeBuy('0', '31');
-    await h.clickId('ibCycleEndAccept');
-    expect(calls).toHaveLength(1);
-    expect(document.querySelector('[data-testid="ibCycleEndAlsoError"]')).not.toBeNull();
-    expect(warning()).not.toBeNull();
   });
 });

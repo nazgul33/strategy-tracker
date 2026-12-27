@@ -50,22 +50,16 @@ describe('broker accounts: add and list', () => {
     expect([e2.status, e2.code]).toEqual([400, 'invalid-platform'])
   })
 
-  test('list works without opening secrets', async () => {
+  test('list works without opening secrets, and a stored check of an odd shape lists as null', async () => {
     const h = makeHarness()
     const out = await h.service.add(addBody())
     h.repo.rows.set(out.id, { ...h.repo.rows.get(out.id)!, secretsEnc: 'v1:garbage' })
+    await h.repo.putCheck(out.id, { nonsense: true })
     const list = await h.service.list()
     expect(list.storable).toBe(true)
     expect(list.platforms.map((p) => p.id)).toEqual(['meritz'])
     expect(list.platforms[0]!.credentials.map((c) => c.key)).toEqual(['appKey', 'appSecret', 'macAddress'])
-    expect(list.accounts.map((a) => a.nickname)).toEqual(['Main US'])
-  })
-
-  test('a stored check of an odd shape lists as null', async () => {
-    const h = makeHarness()
-    const out = await h.service.add(addBody())
-    await h.repo.putCheck(out.id, { nonsense: true })
-    expect((await h.service.list()).accounts[0]!.lastCheck).toBeNull()
+    expect(list.accounts.map((a) => [a.nickname, a.lastCheck])).toEqual([['Main US', null]])
   })
 
   test('a row whose secrets cannot be opened is skipped in the app key comparison and logged', async () => {
@@ -95,7 +89,7 @@ describe('broker accounts: no key and another key', () => {
     expect(h.repo.rows.size).toBe(0)
   })
 
-  test('with another key: test stores secrets-unreadable and calls nothing, a partial edit is refused, a full one works', async () => {
+  test('with another key: test stores secrets-unreadable and calls nothing, a nickname edit works, a partial edit is refused, a full one works', async () => {
     const h = makeHarness()
     const out = await h.service.add(addBody())
     const other = h.another(OTHER_BOX)
@@ -103,6 +97,8 @@ describe('broker accounts: no key and another key', () => {
     expect(t.check).toEqual({ ok: false, reason: 'secrets-unreadable', code: 'secrets', detail: '' })
     expect(h.broker.calls).toEqual([])
     expect((await other.list()).accounts[0]!.lastCheck).toEqual(t.check)
+
+    expect((await other.edit(out.id, { nickname: 'Renamed' })).nickname).toBe('Renamed')
 
     const e = await refused(() => other.edit(out.id, { credentials: { appSecret: 'NEW-SECRET-xyz123' } }))
     expect([e.status, e.code]).toEqual([409, 'secrets-unreadable'])
@@ -114,13 +110,6 @@ describe('broker accounts: no key and another key', () => {
       accountNumber: ACCOUNT_NUMBER,
       credentials: { appKey: 'NEWKEY-abcdef12', appSecret: 'NEW-SECRET-xyz123', macAddress: MAC },
     })
-  })
-
-  test('a nickname-only edit works while the secrets are unreadable', async () => {
-    const h = makeHarness()
-    const out = await h.service.add(addBody())
-    const edited = await h.another(OTHER_BOX).edit(out.id, { nickname: 'Renamed' })
-    expect(edited.nickname).toBe('Renamed')
   })
 })
 
@@ -145,39 +134,24 @@ describe('broker accounts: test connection', () => {
     expect(h.lines.at(-1)).toBe(`account ${out.id} tested unreachable`)
   })
 
-  test('a check that throws is stored as unexpected, masked and cut', async () => {
+  test('a check that throws is stored as unexpected, masked and cut, the account number only as ****<last4>', async () => {
     const h = makeHarness({
       platform: (): Platform => ({
         info: MERITZ_INFO,
         open: () => ({
-          check: async (): Promise<AccountCheck> => { throw new Error(`boom ${APP_KEY} ${APP_SECRET} ${ACCOUNT_NUMBER} ${'x'.repeat(400)}`) },
-        }) as never,
-      }),
-    })
-    const out = await h.service.add(addBody())
-    const t = await h.service.test(out.id)
-    expect(t.check.ok).toBe(false)
-    if (t.check.ok) return
-    expect([t.check.reason, t.check.code]).toEqual(['unexpected', 'error'])
-    for (const secret of [APP_KEY, APP_SECRET, ACCOUNT_NUMBER]) expect(t.check.detail).not.toContain(secret)
-    expect(t.check.detail.startsWith('boom')).toBe(true)
-    expect(t.check.detail.length).toBeLessThanOrEqual(300)
-    expect((await h.service.list()).accounts[0]!.lastCheck).toEqual(t.check)
-  })
-
-  test('a thrown message holds a long account number only as ****<last4>', async () => {
-    const h = makeHarness({
-      platform: (): Platform => ({
-        info: MERITZ_INFO,
-        open: () => ({
-          check: async (): Promise<AccountCheck> => { throw new Error('boom 9988776655 and 9988776655 key ' + APP_KEY) },
+          check: async (): Promise<AccountCheck> => { throw new Error(`boom 9988776655 and 9988776655 key ${APP_KEY} ${APP_SECRET} ${'x'.repeat(400)}`) },
         }) as never,
       }),
     })
     const out = await h.service.add(addBody({ accountNumber: '9988776655' }))
     const t = await h.service.test(out.id)
-    if (t.check.ok) throw new Error('expected a failed check')
-    expect(t.check.detail).toBe('boom ****6655 and ****6655 key APPK....7890')
+    expect(t.check.ok).toBe(false)
+    if (t.check.ok) return
+    expect([t.check.reason, t.check.code]).toEqual(['unexpected', 'error'])
+    expect(t.check.detail).toStartWith('boom ****6655 and ****6655 key APPK....7890 ')
+    for (const secret of [APP_KEY, APP_SECRET, '9988776655']) expect(t.check.detail).not.toContain(secret)
+    expect(t.check.detail.length).toBeLessThanOrEqual(300)
     expect(JSON.stringify(h.repo.rows.get(out.id)!.lastCheck)).not.toContain('9988')
+    expect((await h.service.list()).accounts[0]!.lastCheck).toEqual(t.check)
   })
 })

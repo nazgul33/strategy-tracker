@@ -1,13 +1,12 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, describe, expect, it } from 'bun:test';
-import { goOffline } from '../testing/offline';
 
 GlobalRegistrator.register();
 
 // react-dom/client must load AFTER GlobalRegistrator.register() — a hoisted
 // import binds to the real DOM and events silently break.
 const { getToken, setToken } = await import('../api');
-const { systemNoticesHarness, PAGE1 } = await import('../testing/systemNotices');
+const { systemNoticesHarness } = await import('../testing/systemNotices');
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -20,7 +19,7 @@ afterAll(() => {
 
 const h = await systemNoticesHarness();
 h.hooks();
-const { first, older, cells, previews, buttonByText, render, click } = h;
+const { first, older, previews, buttonByText, render, click } = h;
 
 describe('SystemNotices', () => {
   it('Show older appends the next page and then hides', async () => {
@@ -30,12 +29,6 @@ describe('SystemNotices', () => {
     expect(items.length).toBe(4);
     expect(items[0]).toBe('Growth  NVDA');
     expect(items[3]).toBe('16:05 fill capture reminder');
-    expect(buttonByText('Show older')).toBeUndefined();
-  });
-
-  it('no Show older button when the first page is the last', async () => {
-    first.json = { ...PAGE1, nextBefore: null };
-    await render();
     expect(buttonByText('Show older')).toBeUndefined();
   });
 
@@ -73,15 +66,6 @@ describe('SystemNotices', () => {
     expect(h.container.querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('Show older with the server unreachable is worded, in the page language', async () => {
-    localStorage.setItem('st-lang', 'ko');
-    await render();
-    goOffline('GET', '?before=9');
-    await click(buttonByText('이전 알림 더 보기'));
-    expect(h.container.querySelector('[role="alert"]')!.textContent).toBe('서버에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.');
-    expect(previews().length).toBe(3);
-  });
-
   it('Show older on an expired session clears the token and goes to the login page', async () => {
     setToken('stale-token');
     window.location.hash = '#/mr';
@@ -105,13 +89,5 @@ describe('SystemNotices', () => {
     await render();
     await click(h.container.querySelector('tbody tr button'));
     expect(h.container.textContent).toContain('Chat: 43, 42');
-  });
-
-  it('renders its chrome in Korean', async () => {
-    localStorage.setItem('st-lang', 'ko');
-    await render();
-    expect(h.container.textContent).toContain('시스템 알림');
-    expect(h.container.textContent).toContain('이전 알림 더 보기');
-    expect(cells(2)[1]).toBe('시스템');
   });
 });

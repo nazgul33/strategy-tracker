@@ -9,6 +9,7 @@ Main code: none: this file is the design record; each topic file names its code.
 - Confirm checked's tests, demo and smoke (the pending demo seed and its uploads, the e2e step 20 with CCVR, CCMR and CCIB, the web press stories): spec `docs/superpowers/specs/2026-12-14-confirm-checked-design.md`, plan `docs/superpowers/plans/2026-12-14-confirm-checked-5-finish.md` under the index `docs/superpowers/plans/2026-12-14-confirm-checked.md`, followups `docs/superpowers/followups/2026-12-14-confirm-checked-followups.md`; the as-built rules are in [e2e-confirm-checked.md](e2e-confirm-checked.md).
 - The staging split rehearsal (the `MARKET_FAKE_URL` redirect, the fake market, the seed and the compose override): spec `docs/superpowers/specs/2026-12-19-staging-split-rehearsal-design.md`, plan `docs/superpowers/plans/2026-12-19-staging-split-rehearsal.md`, followups `docs/superpowers/followups/2026-12-19-staging-split-rehearsal-followups.md`.
 - The test suite trim of 2026-12-27 (unnecessary and obsolete tests deleted, the staging split rehearsal and the pending demo removed, migration pins kept only until production has run the migration): plan `docs/superpowers/plans/2026-12-27-test-suite-trim.md`.
+- The test suite merge of 2026-12-27 (overlapping tests merged, so that a change of behaviour means fixing fewer of them, with no check that matters lost): plan `docs/superpowers/plans/2026-12-27-test-suite-merge.md`.
 
 ## Removed or legacy
 - The staging split rehearsal (with its `MARKET_FAKE_URL` redirect) and the pending demo: removed on 2026-12-27.

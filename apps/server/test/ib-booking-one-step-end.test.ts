@@ -28,21 +28,16 @@ describe('a typed sell-out that needs still-assumed buys (decision 1)', () => {
     expect(s.f.ib.cycles).toHaveLength(2)
   })
 
-  test('a pre day with a waiting screenshot row: ib-cycle-end-blocked rows-waiting; once the row is rejected the same write answers 409 with both days', async () => {
+  test('a pre day with a waiting screenshot row: ib-cycle-end-blocked rows-waiting; once the row is rejected the same write answers 409 with both days, a row waiting on the day of the sell-out itself not blocking', async () => {
     const s = await twoBuyDays()
     const pid = await s.pending({ shares: 2, price: 310_000n, orderPrice: 314_000n, filledOn: FRI })
+    await s.pending({ side: 'sell', shares: 10, price: 340_000n, filledOn: A_NEXT })
     const before = s.stored()
     const refused = blocked(WED, [{ date: FRI, why: 'rows-waiting' }])
     expect(await s.addFill(sellOut())).toEqual(refused)
     expect(await s.addFill(sellOut({ acceptCycleEnd: '000000000000' }))).toEqual(refused)
     expect(s.stored()).toEqual(before)
     expect((await s.req('POST', `/api/ib/runs/${s.runId}/pending/${pid}/reject`)).status).toBe(204)
-    expect(await s.addFill(sellOut())).toEqual({ status: 409, body: endsBody(WED, 1, BOOK) })
-  })
-
-  test('a row waiting on the day of the sell-out itself does not block', async () => {
-    const s = await twoBuyDays()
-    await s.pending({ side: 'sell', shares: 10, price: 340_000n, filledOn: A_NEXT })
     expect(await s.addFill(sellOut())).toEqual({ status: 409, body: endsBody(WED, 1, BOOK) })
   })
 

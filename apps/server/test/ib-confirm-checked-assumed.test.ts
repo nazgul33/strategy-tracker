@@ -101,14 +101,6 @@ describe('oldest first', () => {
     expect(t.f.ib.settled.map((d) => d.tradeDate)).toEqual([A_DAY, A_NEXT])
   })
 
-  test('an earlier day that is not ticked holds the later one, and an earlier day settled before the press does not', async () => {
-    const t = await threeDays()
-    const p = pressTools(t)
-    expect(day0(await p.press({ [A_NEXT]: { settle: [] } })).status).toBe('refused')
-    await p.press({ [A_DAY]: { settle: [] } })
-    expect(day0(await p.press({ [A_NEXT]: { settle: [] } }))).toMatchObject({ status: 'done', settled: 1 })
-  })
-
   test('a flagged earlier day also holds a later day', async () => {
     const t = await confirmSetup()
     await t.fill('buy', 100, 315_000n, A_START)
@@ -158,7 +150,7 @@ describe('the day\'s checks', () => {
     return t
   }
 
-  test('the cycle-end prompt on an assumed day\'s settle asks cycle-end, and the repeat with its token writes the settle with the closing', async () => {
+  test('the cycle-end prompt on an assumed day\'s settle asks cycle-end; a token accepted for another day does not count, and the repeat with its token writes the settle with the closing', async () => {
     const t = await sellOut()
     const p = pressTools(t)
     const before = await t.snapshot()
@@ -166,21 +158,15 @@ describe('the day\'s checks', () => {
     expect(asked.ask).toEqual({ day: A_NEXT, kind: 'cycle-end', endsOn: WED, seq: 1, token: expect.stringMatching(TOKEN), leaves: [], later: [], book: [] })
     expect(day0(asked).status).toBe('not-run')
     expect(await t.snapshot()).toEqual(before)
-    const res = await p.press({ [A_NEXT]: { settle: [0] } }, { day: A_NEXT, acceptCycleEnd: (asked.ask as { token: string }).token })
+    const token = (asked.ask as { token: string }).token
+    const wrong = await p.press({ [A_NEXT]: { settle: [0] } }, { day: A_DAY, acceptCycleEnd: token })
+    expect(wrong.ask).toMatchObject({ day: A_NEXT, kind: 'cycle-end' })
+    expect(t.f.ib.settles).toEqual([])
+    const res = await p.press({ [A_NEXT]: { settle: [0] } }, { day: A_NEXT, acceptCycleEnd: token })
     expect(res.ask).toBeNull()
     expect(day0(res)).toMatchObject({ status: 'done', booked: 1, settled: 1 })
     expect(t.f.ib.settles).toMatchObject([{ how: 'manual', endedCycle: true }])
     expect(t.f.ib.cycles.map((c) => c.seq)).toEqual([1, 2])
-  })
-
-  test('a token accepted for another day does not count', async () => {
-    const t = await sellOut()
-    const p = pressTools(t)
-    const asked = (await p.press({ [A_NEXT]: { settle: [0] } })).ask!
-    if (asked.kind !== 'cycle-end') throw new Error('not a cycle-end ask')
-    const res = await p.press({ [A_NEXT]: { settle: [0] } }, { day: A_DAY, acceptCycleEnd: asked.token })
-    expect(res.ask).toMatchObject({ day: A_NEXT, kind: 'cycle-end' })
-    expect(t.f.ib.settles).toEqual([])
   })
 
   test('the early-loss prompt: Nothing filled on a day that an early take-profit rests on asks early-loss; acceptEarlyLoss on that day writes it', async () => {

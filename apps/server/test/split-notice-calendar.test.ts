@@ -8,17 +8,12 @@ const FRESH = '2026-12-07T09:15:00.000Z'
 const calendar = (c: NonNullable<Opts['calendar']> = {}): Opts => ({ calendar: { readAt: FRESH, ...c } })
 
 describe('the split announcement and the split calendar', () => {
-  test('a split the calendar does not list, read within two days: the notice ends with the line', async () => {
+  test('a split the calendar does not list, read within two days: the notice ends with the line, also for a split that replaced the owner\'s', async () => {
     const { notice, sent } = setup(calendar())
     await notice(SPLIT, ctxOf(false))
     expect(sent[0]![1]).toBe([HEAD, NONE, LINE].join('\n'))
-  })
-
-  test('the line comes after the runs and the near owner split, and is in Korean when the lang is ko', async () => {
-    const { notice, sent } = setup({ ...calendar(), lang: 'ko', ib: [{ id: 200001, name: 'Tq', ticker: 'TQQQ', status: 'active' }] })
-    await notice(SPLIT, ctxOf(false))
-    expect(sent[0]![1].split('\n').at(-1)).toBe('이 분할은 분할 일정에 없습니다.')
-    expect(sent[0]![1].split('\n')).toHaveLength(3)
+    await notice(SPLIT, ctxOf(true))
+    expect(sent[1]![1].endsWith(LINE)).toBe(true)
   })
 
   test('an entry of the ticker near the split\'s day, gone or not, dismissed or not, takes the line away; one four trading days off does not', async () => {
@@ -70,11 +65,5 @@ describe('the split announcement and the split calendar', () => {
     const errors = await logged(() => broken.notice(SPLIT, ctxOf(false)))
     expect(broken.sent[0]![1]).toBe([HEAD, NONE].join('\n'))
     expect(errors.some((e) => String(e[0]).includes('split calendar'))).toBe(true)
-  })
-
-  test('a split that replaced the owner\'s is checked against the calendar like any other', async () => {
-    const { notice, sent } = setup(calendar())
-    await notice(SPLIT, ctxOf(true))
-    expect(sent[0]![1].endsWith(LINE)).toBe(true)
   })
 })

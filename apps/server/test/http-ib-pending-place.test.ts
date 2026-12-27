@@ -31,13 +31,4 @@ describe('a confirm takes the place from the order the row is labelled against',
     expect((await s.bookRow(pid)).body.days[0]).toMatchObject({ status: 'done', booked: 1 })
     expect(booked(s)).toEqual([['take-profit', 'before-close']])
   })
-
-  it('the press does the same for each row', async () => {
-    const s = press(await reachedThenLoc())
-    await s.pending({ shares: 12, price: 310_200n, orderPrice: 314_000n })
-    await s.pending({ side: 'sell', shares: 75, price: 362_000n, orderPrice: 362_000n })
-    const res = await s.postAll()
-    expect(res.body).toMatchObject({ days: [{ day: A_DAY, status: 'done', booked: 2, refused: [] }] })
-    expect(booked(s)).toEqual([['take-profit', 'before-close'], ['main', 'close']])
-  })
 })

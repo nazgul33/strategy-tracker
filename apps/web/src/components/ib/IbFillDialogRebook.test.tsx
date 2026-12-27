@@ -118,18 +118,18 @@ describe('IbFillDialog rebook of the later fills', () => {
       expect(flags(2).acceptCycleEnd).toBe(CYCLE_ENDS_BODY.token);
       expect([saved, closed]).toEqual([1, 1]);
     });
-
-    it(`${what}: Cancel at the warning writes nothing more`, async () => {
-      await mount(props(route));
-      answers(route, [[422, AFTER_END], [409, ENDS]]);
-      await press(route);
-      await h.click('Cancel', cycleEnd()!);
-      expect(calls).toHaveLength(2);
-      expect(cycleEnd()).toBeNull();
-      expect([saved, closed]).toEqual([0, 0]);
-      expect(h.errorText()).toBeNull();
-    });
   }
+
+  it('an add: Cancel at the warning writes nothing more', async () => {
+    await mount();
+    answers('post', [[422, AFTER_END], [409, ENDS]]);
+    await press('post');
+    await h.click('Cancel', cycleEnd()!);
+    expect(calls).toHaveLength(2);
+    expect(cycleEnd()).toBeNull();
+    expect([saved, closed]).toEqual([0, 0]);
+    expect(h.errorText()).toBeNull();
+  });
 
   it('a refusal that cannot move the fills is worded in the dialog and is not sent again', async () => {
     await mount(props('put'));

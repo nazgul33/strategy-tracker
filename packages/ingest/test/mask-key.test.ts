@@ -3,39 +3,30 @@ import { maskKey } from '../src/mask-key';
 
 const K = 'sk-LEAKCHECK-7f3a9c2e'
 
-test('the whole key keeps its first and last 4 around four dots', () => {
-  expect(maskKey(K, K)).toBe('sk-L....9c2e')
-})
-test('in place, inside a word and next to punctuation', () => {
-  expect(maskKey(`Bearer:${K}, rejected`, K)).toBe('Bearer:sk-L....9c2e, rejected')
-  expect(maskKey(`xx${K}yy`, K)).toBe('xxsk-L....9c2eyy')
-})
-test('the key twice, apart and adjacent', () => {
-  expect(maskKey(`${K} and ${K}`, K)).toBe('sk-L....9c2e and sk-L....9c2e')
-  expect(maskKey(K + K, K)).toBe('sk-L....9c2esk-L....9c2e')
-})
-test('partial echoes of 8+ characters: prefix, suffix, middle, all but the last character', () => {
-  expect(maskKey('key sk-LEAKCHECK rejected', K)).toBe('key sk-L.... rejected')
-  expect(maskKey('key ending CHECK-7f3a9c2e rejected', K)).toBe('key ending ....9c2e rejected')
-  expect(maskKey('id AKCHECK-7f here', K)).toBe('id .... here')
-  expect(maskKey('sk-LEAKCHECK-7f3a9c2', K)).toBe('sk-L....9c2')
-})
-test('touching masked stretches become one set of four dots', () => {
-  expect(maskKey('AKCHECK-7fEAKCHECK', K)).toBe('....')
-})
-test('a 7-character run and the service\'s own masked form are kept', () => {
-  expect(maskKey('key ending 7f3a9c2 rejected', K)).toBe('key ending 7f3a9c2 rejected')
-  expect(maskKey('masked sk-LEA*********9c2e', K)).toBe('masked sk-LEA*********9c2e')
-})
-test('a 9-character key has one middle character; 8 or fewer are never masked', () => {
-  expect(maskKey('token abcdXefgh ok', 'abcdXefgh')).toBe('token abcd....efgh ok')
-  expect(maskKey('token abcdefgh ok', 'abcdefgh')).toBe('token abcdefgh ok')
-  expect(maskKey("model 'qwen2.5-vl:latest' not found", 'test')).toBe("model 'qwen2.5-vl:latest' not found")
-  expect(maskKey('anything', '')).toBe('anything')
-})
-test('a word-like placeholder key dots an 8-character run of itself', () => {
-  expect(maskKey('API key required', 'sk-no-key-required')).toBe('API key ....ired')
-})
-test('a run that aligns with the key at several positions is masked if any alignment is middle', () => {
-  expect(maskKey('xx abababab yy', 'ab'.repeat(6))).toBe('xx .... yy')
+test('the whole key and 8+ character stretches of it become four dots around its first and last 4; shorter runs and short keys are kept', () => {
+  const cases: [text: string, key: string, masked: string][] = [
+    [K, K, 'sk-L....9c2e'],
+    [`Bearer:${K}, rejected`, K, 'Bearer:sk-L....9c2e, rejected'],
+    [`xx${K}yy`, K, 'xxsk-L....9c2eyy'],
+    [`${K} and ${K}`, K, 'sk-L....9c2e and sk-L....9c2e'],
+    [K + K, K, 'sk-L....9c2esk-L....9c2e'],
+    ['key sk-LEAKCHECK rejected', K, 'key sk-L.... rejected'],
+    ['key ending CHECK-7f3a9c2e rejected', K, 'key ending ....9c2e rejected'],
+    ['id AKCHECK-7f here', K, 'id .... here'],
+    ['sk-LEAKCHECK-7f3a9c2', K, 'sk-L....9c2'],
+    // touching masked stretches are one
+    ['AKCHECK-7fEAKCHECK', K, '....'],
+    // a 7-character run and the service's own masked form
+    ['key ending 7f3a9c2 rejected', K, 'key ending 7f3a9c2 rejected'],
+    ['masked sk-LEA*********9c2e', K, 'masked sk-LEA*********9c2e'],
+    // a 9-character key has one middle character; 8 or fewer are never masked
+    ['token abcdXefgh ok', 'abcdXefgh', 'token abcd....efgh ok'],
+    ['token abcdefgh ok', 'abcdefgh', 'token abcdefgh ok'],
+    ["model 'qwen2.5-vl:latest' not found", 'test', "model 'qwen2.5-vl:latest' not found"],
+    ['anything', '', 'anything'],
+    ['API key required', 'sk-no-key-required', 'API key ....ired'],
+    // a run that aligns with the key at several positions is masked if any alignment is middle
+    ['xx abababab yy', 'ab'.repeat(6), 'xx .... yy'],
+  ]
+  for (const [text, key, masked] of cases) expect([text, maskKey(text, key)]).toEqual([text, masked])
 })

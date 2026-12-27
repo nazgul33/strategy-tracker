@@ -133,13 +133,26 @@ describe('the message of a decision that opens', () => {
     expect(told()).toBe(2)
   })
 
-  test('the Korean texts when the digest language is ko, each ending where to decide', async () => {
-    const t = await threeItems({ lang: 'ko' })
+  test('a restored entry\'s not-seen item is sent again', async () => {
+    const t = await setup({ owner: ['AAA'] })
+    await t.seed('AAA')
+    const e = t.entry('AAA', '2026-12-10')
+    const told = () => t.sent.filter((m) => m === NOT_SEEN('AAA', '2-for-1', '2026-12-10')).length
     await t.run()
-    const told = t.sent.filter((m) => !m.includes('\n') && m.endsWith('설정 페이지의 "결정이 필요한 항목"에서 결정하세요.'))
-    expect(told).toHaveLength(3)
-    expect(told.some((m) => m.includes('2대 1') && m.includes('AAA'))).toBe(true)
-    expect(told.some((m) => m.includes('3대 2') && m.includes('BBB'))).toBe(true)
+    expect(told()).toBe(1)
+    expect(e.askedAt).not.toBeNull()
+
+    await t.cal.splitCalendarRepo.dismiss(e.id)
+    t.at('10:03', '2026-12-16')
+    await t.run()
+    expect(told()).toBe(1)
+
+    await t.cal.splitCalendarRepo.restore(e.id)
+    expect(e.askedAt).toBeNull()
+    t.at('10:33', '2026-12-16')
+    await t.run()
+    expect(told()).toBe(2)
+    expect(e.askedAt).not.toBeNull()
   })
 
   test('an entry whose ratio could not be read is told with the text as given', async () => {
@@ -165,5 +178,34 @@ describe('the message of a decision that opens', () => {
     expect(t.notSeen.askedAt).toBeNull()
     expect(t.differs.askedAt).toBeNull()
     expect((await t.bars.priceBarRepo.tickers.get('CCC'))!.askedAt).toBeNull()
+  })
+})
+
+describe('the wording of the messages', () => {
+  // AAA's entry of 12-10 is not seen when the job runs on 12-16; its bound is the fifth trading day before it, 12-03
+  test.each([
+    ['a ticker started again on or after the bound says so', '2026-12-03',
+      `The split calendar listed AAA 2-for-1 for 2026-12-10; the price provider has not reported it, and this ticker's candles were started again on 2026-12-03 after its prices changed. ${WHERE}`],
+    ['a ticker never started again does not', null, NOT_SEEN('AAA', '2-for-1', '2026-12-10')],
+  ])('a not-seen item: %s', async (_, restartedOn, text) => {
+    const t = await setup({ owner: ['AAA'] })
+    await t.seed('AAA')
+    t.entry('AAA', '2026-12-10')
+    t.bars.tickerRows.get('AAA')!.restartedOn = restartedOn
+    await t.run()
+    expect(withoutDaily(t.sent)).toEqual([text])
+  })
+
+  test('the Korean texts when the digest language is ko, each ending where to decide', async () => {
+    const t = await threeItems({ lang: 'ko', owner: ['AAA', 'BBB', 'CCC', 'DDD'] })
+    await t.seed('DDD')
+    t.entry('DDD', '2026-12-10')
+    t.bars.tickerRows.get('DDD')!.restartedOn = '2026-12-09'
+    await t.run()
+    const told = t.sent.filter((m) => !m.includes('\n') && m.endsWith('설정 페이지의 "결정이 필요한 항목"에서 결정하세요.'))
+    expect(told).toHaveLength(4)
+    expect(told.some((m) => m.includes('2대 1') && m.includes('AAA'))).toBe(true)
+    expect(told.some((m) => m.includes('3대 2') && m.includes('BBB'))).toBe(true)
+    expect(told.some((m) => m.includes('DDD') && m.includes('2026-12-09에 다시 시작되었습니다'))).toBe(true)
   })
 })

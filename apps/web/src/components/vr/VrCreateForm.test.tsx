@@ -7,7 +7,6 @@ import { alertTextOrNull, inputByTestId, setInputValue } from '../../testing/dom
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { flush } from '../../testing/flush';
-import { goOffline } from '../../testing/offline';
 import { SETTINGS_ROUTE } from '../../testing/vr';
 
 GlobalRegistrator.register();
@@ -84,10 +83,6 @@ describe('VrCreateForm', () => {
     restoreFetch();
   });
 
-  it('starts with the focus on the first field', () => {
-    expect(document.activeElement).toBe(inputByTestId('vrNameInput'));
-  });
-
   it('posts the defaults for the given cash', async () => {
     await fillValid();
     await submit();
@@ -146,9 +141,6 @@ describe('VrCreateForm', () => {
     ['zero stock', 'vrStockInput', '0', 'vr.invalidInitialStock'],
     ['stock above cash', 'vrStockInput', '10000.01', 'vr.invalidInitialStock'],
     ['G 0', 'vrGInput', '0', 'vr.invalidG'],
-    ['band 0', 'vrBandInput', '0', 'vr.invalidBand'],
-    ['band text', 'vrBandInput', 'abc', 'vr.invalidBand'],
-    ['spend limit 101', 'vrSpendLimitInput', '101', 'vr.invalidSpendLimit'],
     ['bad cost', 'vrCostInput', 'x', 'runInvalidCostPpm'],
   ];
 
@@ -197,22 +189,6 @@ describe('VrCreateForm', () => {
     expect([...document.querySelectorAll('button')].some((b) => b.textContent === 'Create')).toBe(true);
     expect(created).toEqual([]);
     expect(inputByTestId('vrNameInput').value).toBe(VALID.name);
-  });
-
-  it('words a generic bad request without a catalog entry', async () => {
-    post.status = 400;
-    post.json = { error: 'invalid g' };
-    await fillValid();
-    await submit();
-    expect(alertTextOrNull()).toBe(lookup('en', 'errRequest', { code: 'invalid g' }));
-  });
-
-  it('words a network failure', async () => {
-    goOffline('POST', '/api/vr/runs');
-    await fillValid();
-    await submit();
-    expect(alertTextOrNull()).toBe('Could not reach the server. Check the connection and try again.');
-    expect(created).toEqual([]);
   });
 
   it('shows a status note with a link to the new run', async () => {

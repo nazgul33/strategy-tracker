@@ -111,30 +111,21 @@ describe('ZonePicker', () => {
     expect(closed).toBe(1);
   });
 
-  it('Enter with no match chooses nothing', async () => {
+  it('no match says so, and Enter then chooses nothing', async () => {
     await render();
     await type('zzz');
+    expect(document.body.textContent).toContain('No time zone matches.');
+    expect(zones()).toEqual([]);
     await enter();
     expect(localStorage.getItem(ZONE_KEY)).toBe('utc');
     expect(closed).toBe(0);
   });
 
-  it('no match says so', async () => {
-    await render();
-    await type('zzz');
-    expect(document.body.textContent).toContain('No time zone matches.');
-    expect(zones()).toEqual([]);
-  });
-
-  it('with no zone list a typed zone can still be chosen', async () => {
+  it('with no zone list a typed zone can still be chosen, a typed UTC stored as utc', async () => {
+    localStorage.setItem(ZONE_KEY, 'Europe/Paris');
     await render([]);
     await type('Asia/Seoul');
     expect(zones()).toEqual(['Asia/Seoul']);
-  });
-
-  it('a typed UTC with no zone list stores utc', async () => {
-    localStorage.setItem(ZONE_KEY, 'Europe/Paris');
-    await render([]);
     await type('UTC');
     await enter();
     expect(localStorage.getItem(ZONE_KEY)).toBe('utc');

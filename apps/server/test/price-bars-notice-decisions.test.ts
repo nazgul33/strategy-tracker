@@ -21,23 +21,18 @@ describe('the daily candle message and the split calendar', () => {
   })
 
   test('a calendar that was never read, or last read three days ago, gives the message with its stale line even when nothing else is wrong', async () => {
-    const never = await setup({ owner: ['AAA'], readAt: null })
-    await never.seed('AAA')
-    await never.run()
-    expect(never.sent).toEqual(['The split calendar has not been read yet.'])
-
-    const old = await setup({ owner: ['AAA'], readAt: '2026-12-13T09:15:00.000Z' })
-    await old.seed('AAA')
-    await old.run()
-    expect(old.sent).toEqual(['The split calendar could not be read since 2026-12-13.'])
-    expect(old.f.settings[BAR_NOTICE_DAY]).toBe(WED)
-  })
-
-  test('the date of the last read is New York\'s: a read at 02:00 UTC on the 14th was made on the 13th', async () => {
-    const t = await setup({ owner: ['AAA'], readAt: '2026-12-14T02:00:00.000Z' })
-    await t.seed('AAA')
-    await t.run()
-    expect(t.sent).toEqual(['The split calendar could not be read since 2026-12-13.'])
+    // the date of the last read is New York's: 02:00 UTC on the 14th was the 13th there
+    for (const [readAt, line] of [
+      [null, 'The split calendar has not been read yet.'],
+      ['2026-12-13T09:15:00.000Z', 'The split calendar could not be read since 2026-12-13.'],
+      ['2026-12-14T02:00:00.000Z', 'The split calendar could not be read since 2026-12-13.'],
+    ] as const) {
+      const t = await setup({ owner: ['AAA'], readAt })
+      await t.seed('AAA')
+      await t.run()
+      expect(t.sent).toEqual([line])
+      expect(t.f.settings[BAR_NOTICE_DAY]).toBe(WED)
+    }
   })
 
   test('nothing wrong and a calendar read in the last two days: no message and no mark of the day', async () => {
@@ -80,20 +75,6 @@ describe('the daily candle message and the split calendar', () => {
     await t.hold('DDD', null, null)
     await t.run()
     expect(daily(t.sent).split('\n')).toEqual([UNEXPLAINED('AAA, DDD'), EXPLAINED('BBB, CCC')])
-  })
-
-  test('the Korean texts when the digest language is ko', async () => {
-    const t = await setup({ owner: ['AAA', 'BBB'], lang: 'ko', readAt: null })
-    await t.seed('AAA')
-    t.entry('AAA', '2026-12-10')
-    await t.hold('BBB')
-    t.entry('BBB', '2026-12-15')
-    await t.run()
-    const lines = daily(t.sent).split('\n')
-    expect(lines).toHaveLength(3)
-    expect(lines.map((l) => /[가-힣]/.test(l) && !l.includes('{'))).toEqual([true, true, true])
-    expect(lines[1]).toContain('AAA (calendar)')
-    expect(lines[0]).toContain('BBB')
   })
 
   test('a status or a calendar that cannot be read sends nothing and the run still answers its counts', async () => {

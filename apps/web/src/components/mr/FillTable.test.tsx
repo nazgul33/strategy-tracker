@@ -9,6 +9,7 @@ const React = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { act } = await import('react');
 const { MrFillTable } = await import('./FillTable');
+const { fillSourceTone } = await import('../../viewmodels');
 const { LangProvider } = await import('../../i18n');
 
 const d = React.createElement;
@@ -101,6 +102,17 @@ describe('MrFillTable', () => {
 
     await click(container.querySelector('#fillEdit-5')!);
     expect(edited).toEqual([5]);
+  });
+
+  it('shows the broker badge on a fill the broker account brought', async () => {
+    await render(d(MrFillTable, { fills: [fillDto({ id: 1, source: 'broker' }), fillDto({ id: 2 }), fillDto({ id: 3, source: 'manual' })] }));
+    const sourceCells = [...container.querySelectorAll('tbody tr')].map((tr) => tr.querySelectorAll('td')[6]!);
+    expect(sourceCells.map((td) => td.textContent)).toEqual(['broker', 'Capture', 'manual']);
+    // Read by a machine, like a screenshot's: the same tone, and not a typed fill's warning.
+    expect(fillSourceTone('broker')).toBe('success');
+    const [broker, capture, manual] = sourceCells.map((td) => td.querySelector('span')!.className);
+    expect(broker).toBe(capture);
+    expect(broker).not.toBe(manual);
   });
 
   it('shows the empty note when there are no fills', async () => {

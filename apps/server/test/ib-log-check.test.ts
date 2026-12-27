@@ -1,6 +1,7 @@
 import { describe, test, expect } from 'bun:test'
-import { planDto } from '../src/domain/ib/day-log'
+import { logContextOf, logDto, planDto } from '../src/domain/ib/day-log'
 import { checkLog } from '../src/domain/ib/log-check'
+import { lightFields } from '../src/domain/ib/log-light'
 import { loadIbParts } from '../src/domain/ib/load'
 import type { IbDayLogRow } from '../src/domain/ib/repo-types'
 import { runIbMorning } from '../src/pipeline/ib-day'
@@ -20,12 +21,27 @@ async function check(f: Fakes, runId: number, row: IbDayLogRow) {
   return checkLog(row, await loadIbParts(run, f.repos, IB_TODAY))
 }
 
+// A row logged before G1 (83c8643): the reference was yesterday's close, and the engine warned `ref-fallback`.
+async function oldRow() {
+  const s = await ibDaySetup({}, { runs: 0 })
+  const runId = await addIbRun(s.f, 'TQQQ', 'Tq', '2026-12-02')
+  expect(await runIbMorning(s.deps, { kind: 'early' })).toMatchObject({ sent: 1 })
+  const sent = s.f.ib.logs[0]!
+  const state = JSON.parse(sent.stateJson)
+  const old: IbDayLogRow = {
+    ...sent, stateJson: JSON.stringify({ ...state, ref: { ...state.ref, source: 'last-close' }, warnings: [...state.warnings, 'ref-fallback'] }),
+  }
+  return { ...s, runId, sent, old }
+}
+
 describe('checkLog', () => {
-  test('a morning row checked at once is the same', async () => {
+  test('a morning row is the same when checked at once, and against its own price when the stored reference changed since', async () => {
     const { f, runId, row } = await morningLogged()
     const res = await check(f, runId, row)
     expect(res).toMatchObject({ same: true, fields: [], ordersChanged: false })
     expect(res.now).toMatchObject({ date: IB_TODAY, kind: 'first-buy', provisional: false })
+    f.ib.refs[0]!.price = 102_000n
+    expect(await check(f, runId, row)).toMatchObject({ same: true, fields: [] })
   })
 
   test('Review Focus 2: a fill added later changes shares and cash; the stored row is not touched', async () => {
@@ -50,14 +66,6 @@ describe('checkLog', () => {
     expect(res.same).toBe(false)
     expect(res.fields).toContainEqual({ field: 'lastClose', logged: '100000', now: '105000' })
     expect(res.fields.map((x) => x.field)).not.toContain('shares')
-  })
-
-  test('a reference stored after the row is not read: the row checks against its own price', async () => {
-    const { f, runId, row } = await morningLogged()
-    f.ib.refs[0]!.price = 102_000n
-    const res = await check(f, runId, row)
-    expect(res.same).toBe(true)
-    expect(res.fields).toEqual([])
   })
 
   test('a row logged while the cycle waits on an assumed split reads unsettled again, with that split', async () => {
@@ -168,5 +176,43 @@ describe('checkLog', () => {
     expect(res.same).toBe(false)
     expect(res.fields).toContainEqual({ field: 'kind', logged: '', now: 'first-buy' })
     expect(res.ordersChanged).toBe(true)
+  })
+
+  test('a row that waited only for a close: the plan of now carries that close, as the row does', async () => {
+    const restore = silence()
+    try {
+      const s = await ibDaySetup({}, { close: 'throw' })
+      s.f.ib.cycles[0]!.startDate = '2026-12-02'
+      await ibFill(s.f, s.runId, 'buy', 10, 1_000_000n, '2026-12-02')
+      await assumedKit(s.f, s.runId).sent(IB_PREV, [order('buy', 'loc', 'main', 950_000n, 2), order('sell', 'limit', 'take-profit', 1_050_000n, 10)])
+      await s.f.repos.ibFillRepo.insert({ runId: s.runId, side: 'sell', shares: 10, price: 1_050_000n, fee: 0, filledOn: IB_PREV, source: 'manual', orderKind: 'take-profit', orderPrice: null })
+      await seedCloses(s.f, 'TQQQ', [['2026-12-04', 1_000_000n]])
+      expect(await runIbMorning(s.deps, { kind: 'early' })).toMatchObject({ skipped: 1 })
+      const row = s.f.ib.logs.find((l) => l.kind === 'skipped')!
+      expect(JSON.parse(row.stateJson)).toMatchObject({ blocked: 'unsettled', waitingClose: IB_PREV })
+
+      const run = (await s.f.repos.ibRunRepo.get(s.runId))!
+      const res = checkLog(row, await loadIbParts(run, s.f.repos, IB_TODAY))
+      expect(res.now).toMatchObject({ blocked: 'unsettled', waitingClose: IB_PREV })
+    } finally {
+      restore()
+    }
+  })
+
+  test('a row of before G1 (ref.source last-close, warnings ref-fallback) reads as before in the cycle view and checks as the row sent with the stored price', async () => {
+    const { f, runId, sent, old } = await oldRow()
+    const run = (await f.repos.ibRunRepo.get(runId))!
+    const parts = await loadIbParts(run, f.repos, IB_TODAY)
+    const dto = logDto(old, logContextOf(parts))
+    expect(dto.state).toMatchObject({ ref: { price: JSON.parse(sent.stateJson).ref.price, source: 'last-close' } })
+    expect((dto.state as { warnings: string[] }).warnings).toContain('ref-fallback')
+    expect(lightFields({ kind: 'first-buy', reverseDay: 0, t: '0.000', refPrice: '100000', refSource: 'last-close', lastClose: '100000' })).toMatchObject({ refPrice: 100_000n, refSource: 'last-close' })
+    expect(dto.checkable).toBe(true)
+    const now = checkLog(sent, parts)
+    const then = checkLog(old, parts)
+    expect(then).toMatchObject({ same: now.same, fields: now.fields, ordersChanged: now.ordersChanged })
+    expect(then).toMatchObject({ same: true, fields: [], ordersChanged: false })
+    expect(then.now.ref?.price).toBe(now.now.ref?.price)
+    expect(then.now.orders).toEqual(now.now.orders)
   })
 })

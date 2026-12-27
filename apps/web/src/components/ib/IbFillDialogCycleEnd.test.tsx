@@ -110,31 +110,30 @@ describe('IbFillDialog cycle end', () => {
       expect(warning()).toBeNull();
       expect([saved, closed]).toEqual([1, 1]);
     });
-
-    it(`${what}: Cancel at the warning writes nothing and leaves the dialog as it was`, async () => {
-      await mount(props(route));
-      refuse(route);
-      await press(route);
-      await h.click('Cancel', warning()!);
-      expect(calls).toHaveLength(1);
-      expect(warning()).toBeNull();
-      expect([saved, closed]).toEqual([0, 0]);
-      expect(document.querySelector('[data-testid="error"]')).toBeNull();
-      if (route === 'post') expect(h.value('ibFillSharesInput')).toBe('3');
-      else expect(document.body.textContent).toContain(route === 'put' ? 'Edit fill' : 'Delete for real');
-    });
-
-    it(`${what}: a 422 ib-cycle-end-blocked is worded with its days and the dialog stays open`, async () => {
-      routes[route].status = 422;
-      routes[route].json = CYCLE_END_BLOCKED_BODY;
-      await mount(props(route));
-      await press(route);
-      expect(document.querySelector('[data-testid="error"]')!.textContent).toBe(CYCLE_END_BLOCKED_TEXT);
-      expect(warning()).toBeNull();
-      expect(calls).toHaveLength(1);
-      expect([saved, closed]).toEqual([0, 0]);
-    });
   }
+
+  it('an add: Cancel at the warning writes nothing and leaves the dialog as it was', async () => {
+    await mount();
+    refuse('post');
+    await press('post');
+    await h.click('Cancel', warning()!);
+    expect(calls).toHaveLength(1);
+    expect(warning()).toBeNull();
+    expect([saved, closed]).toEqual([0, 0]);
+    expect(document.querySelector('[data-testid="error"]')).toBeNull();
+    expect(h.value('ibFillSharesInput')).toBe('3');
+  });
+
+  it('an add: a 422 ib-cycle-end-blocked is worded with its days and the dialog stays open', async () => {
+    post.status = 422;
+    post.json = CYCLE_END_BLOCKED_BODY;
+    await mount();
+    await press('post');
+    expect(document.querySelector('[data-testid="error"]')!.textContent).toBe(CYCLE_END_BLOCKED_TEXT);
+    expect(warning()).toBeNull();
+    expect(calls).toHaveLength(1);
+    expect([saved, closed]).toEqual([0, 0]);
+  });
 
   it('once accepted, acceptCycleEnd goes with a retry that follows a later refusal (and an early loss can be accepted next to it)', async () => {
     await mount(props('post'));

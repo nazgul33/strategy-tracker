@@ -54,9 +54,9 @@ describeIf('db integration: the Vision review listing of each strategy', () => {
   const ids = (rows: { captureId: number }[]) => rows.map((r) => r.captureId)
 
   test('listKept counts each strategy\'s captures only, so the other strategy\'s newer ones push nothing out', async () => {
-    // Newest first: ib3, mr3, ib2, mr2, ib1, mr1, and a kept image with no decision at all, newer than every one of them.
+    // Newest first: ib3, ib2, mr3 and mr2 (one stamp: the later capture first), ib1, mr1, and a kept image with no decision at all, newer than every one of them.
     const mine: Record<string, { runId: number; captureId: number }> = {}
-    const stamps = [['mr1', 'mr', '2100-01-01'], ['ib1', 'ib', '2100-02-01'], ['mr2', 'mr', '2100-03-01'], ['ib2', 'ib', '2100-04-01'], ['mr3', 'mr', '2100-05-01'], ['ib3', 'ib', '2100-06-01']] as const
+    const stamps = [['mr1', 'mr', '2100-01-01'], ['ib1', 'ib', '2100-02-01'], ['mr2', 'mr', '2100-03-01'], ['ib2', 'ib', '2100-04-01'], ['mr3', 'mr', '2100-03-01'], ['ib3', 'ib', '2100-06-01']] as const
     for (const [name, strategy, day] of stamps) mine[name] = await capture(strategy, true, `${day} 00:00:00`)
     const bare = await capture('mr', true, '2100-07-01 00:00:00', false)
     const id = (name: string) => mine[name]!.captureId
@@ -71,19 +71,15 @@ describeIf('db integration: the Vision review listing of each strategy', () => {
     expect(ids(await repos.captureImageRepo.listKept('ib', 1000))).not.toContain(bare.captureId)
   })
 
-  test('listKept leaves out an unkept capture that has decisions, and keeps the listing shape', async () => {
+  test('listKept leaves out an unkept capture that has decisions; the listing shape carries the call\'s model and prompt version, whether bands were applied and the sample mark', async () => {
     const unkept = await capture('ib', false)
     const kept = await capture('ib', true, '2100-08-01 00:00:00')
     const [entry] = await repos.captureImageRepo.listKept('ib', 1)
     expect(entry).toEqual({ captureId: kept.captureId, mime: 'image/png', byteLen: 3, createdAt: expect.any(String), model: 'm', promptVersion: 'abcdef012345', masked: false, sampleMarked: false })
     expect(ids(await repos.captureImageRepo.listKept('ib', 1000))).not.toContain(unkept.captureId)
-  })
-
-  test('listKept carries the call\'s model and prompt version, whether bands were applied and whether the capture is marked as a sample', async () => {
-    const marked = await capture('ib', true, '2100-09-01 00:00:00')
-    await db.execute(sql`UPDATE captures SET masked = 1, sample_marked_at = NOW() WHERE id = ${marked.captureId}`)
-    const [entry] = await repos.captureImageRepo.listKept('ib', 1)
-    expect(entry).toMatchObject({ captureId: marked.captureId, model: 'm', promptVersion: 'abcdef012345', masked: true, sampleMarked: true })
+    await db.execute(sql`UPDATE captures SET masked = 1, sample_marked_at = NOW() WHERE id = ${kept.captureId}`)
+    const [marked] = await repos.captureImageRepo.listKept('ib', 1)
+    expect(marked).toMatchObject({ captureId: kept.captureId, masked: true, sampleMarked: true })
   })
 
   test('discard removes a kept capture\'s image only, whatever its strategy, and answers not-found for anything else', async () => {

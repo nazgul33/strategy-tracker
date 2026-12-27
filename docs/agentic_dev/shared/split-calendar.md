@@ -23,13 +23,13 @@ A row is left out when its `symbol`, `ratio` or `executionDate` is not a string,
 ## Ratio texts
 `a : b` and `a:b` take decimals, scaled to whole numbers and then reduced (`1 : 7.99` is 100 for 799). A comma between digits followed by exactly three digits is a thousands separator and is removed first (`/(\d),(?=\d{3}(?!\d))/g` in `scaled`): `1 : 1,000` is 1 for 1000, `1,000 : 1` is 1000 for 1 and `1 : 10,000.5` is 2 for 20001; any other comma (`1,5`) leaves the text unreadable. `p%` is a stock dividend, 100 + p new shares for 100 (`5%` is 105 for 100, so 21 for 20). Any other text, and a ratio with a part outside 1 to 1,000,000 (in lowest terms; `MAX_SPLIT_PART`), is a row with null `numerator` and `denominator`. A ratio that reduces to 1 for 1 (equal parts, and `0%`) is no split, and the row is left out.
 - Code: `packages/market-data/src/split-calendar.ts` (`parseSplitRatio`, `parseSplitCalendar`, `scaled`), `packages/market-data/src/provider.ts` (`MAX_SPLIT_PART`)
-- Tests: `packages/market-data/test/split-calendar.test.ts`, `packages/market-data/test/split-calendar-format.test.ts`
+- Tests: `packages/market-data/test/split-calendar.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 16)
 
 ## A complete answer
 An answer is complete only when its status is a 2xx (`res.ok`) and its body has `status.rCode` 200 and `data.rows` as an array with at least one usable row (`parseSplitCalendar` answers null otherwise), and at least one row is dated on or after the asked day (a server that ignores `date` would answer rows from before it). The rows dated before the asked day are dropped from the answer. Anything else (a status outside 2xx, a body that is not JSON or not the list, a request that runs out of time) throws `MarketDataError('http')` and changes nothing. With `FORMAT_CHECK_FROM` (10) rows or more in `data.rows`, an answer in which more than half of the rows are unusable (`bad * 2 > rows`: a field that is not a string, an empty symbol, a date that is not a real day, a ratio `parseSplitRatio` cannot read; a 1-for-1 row and an over-long symbol are left out but are not unusable) is not the list: `parseSplitCalendar` answers null and the read is `failed`. With fewer rows, or half or fewer unusable, the answer is read as it is, and the rows left out gain a miss ([applying an answer](#applying-an-answer)).
 - Code: `packages/market-data/src/split-calendar.ts` (`fetchSplitCalendar`, `parseSplitCalendar`, `FORMAT_CHECK_FROM`), `packages/market-data/src/provider.ts` (`readJson`, `MarketDataError`)
-- Tests: `packages/market-data/test/split-calendar.test.ts`, `packages/market-data/test/split-calendar-format.test.ts`
+- Tests: `packages/market-data/test/split-calendar.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decision 16)
 
 ## The table `split_calendar`
@@ -138,7 +138,7 @@ The diagram shows the usual moves; the precedence table above is authoritative (
 
 It answers `{ rows, announced }` (the rows of the answer and the entries told; the cron logs `split calendar: N rows, N told`), `refused` or `failed`. It takes no run lock (the sender of step 7 takes each run's own) and changes no run or price (the sender logs the sent orders and lifts the run's day hold) and never throws: anything that throws is logged and answers `failed`. The job table is in `docs/agentic_dev/shared/jobs.md`.
 - Code: `apps/server/src/pipeline/split-calendar.ts` (`runSplitCalendar`, `SplitCalendarDeps`, `LOOK_BACK_DAYS`, `FIRST_LOOK_BACK_DAYS`, `fromOf`, `readCalendar`, `inQueue`, `goneBefore`, `sendForGone`), `apps/server/src/pipeline/wire.ts` (`runSplitCalendar`), `apps/server/src/main.ts` (`fetchSplitCalendar`), `apps/server/src/pipeline/day.ts` (`DayDeps`)
-- Tests: `apps/server/test/split-calendar-job.test.ts`, `apps/server/test/split-calendar-job-send.test.ts`, `apps/server/test/split-calendar-job-reach.test.ts`, `apps/server/test/split-calendar-notice-after-fail.test.ts`
+- Tests: `apps/server/test/split-calendar-job.test.ts`, `apps/server/test/split-calendar-job-send.test.ts`, `apps/server/test/split-calendar-job-reach.test.ts`, `apps/server/test/split-calendar-notice.test.ts`
 - Spec: `docs/superpowers/specs/2026-12-01-split-calendar-design.md` (The calendar), `docs/superpowers/specs/2026-12-06-ib-split-mornings-design.md`, `docs/superpowers/specs/2026-12-10-candle-health-design.md` (decisions 9, 15, 17, 18)
 
 ## The advance notice

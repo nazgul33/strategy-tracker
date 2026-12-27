@@ -79,18 +79,13 @@ describe('run broker create', () => {
     expect(await symbolRepo.get('meritz', 'NOPE')).toBeNull()
   })
 
-  test('a session that cannot open or a resolve that throws is 502 broker-unreachable', async () => {
-    const { broker, id, service } = await setup({ fail: 'unreachable' })
+  test('a session that cannot open or a resolve that throws is 502 broker-unreachable, and logs the failure kind, never the message', async () => {
+    const { broker, id, service, logs } = await setup({ fail: 'unreachable' })
     const e = await refusal(() => service.check(id, 'SOXL'))
     expect([e.status, e.code]).toEqual([502, 'broker-unreachable'])
+    expect(logs).toEqual(['run create: broker check failed: unreachable'])
     broker.seed.fail = null
     await service.check(id, 'SOXL')
-  })
-
-  test('a failed check logs the failure kind, never the message, before the 502', async () => {
-    const { id, service, logs } = await setup({ fail: 'unreachable' })
-    await refusal(() => service.check(id, 'SOXL'))
-    expect(logs).toEqual(['run create: broker check failed: unreachable'])
   })
 
   test('unreadable secrets are 502 and logged as secrets-unreadable; any other error is rethrown', async () => {

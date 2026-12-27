@@ -2,6 +2,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import type { IbRunDayDetailDto, IbRunDayFilledDto } from '../../api.ib.cycles.types';
+import type { IbFillDto } from '../../api.ib.types';
 import { elementByTestId } from '../../testing/dom';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import { IB_ORDERS, ibLog } from '../../testing/ib';
@@ -168,6 +169,16 @@ describe('IbRunDayDetail', () => {
     expect(entries()).toEqual([]);
     expect(q('ibRunDayHead')).toBeNull();
     expect(elementByTestId('ibRunDayFills').querySelectorAll('tbody tr')).toHaveLength(1);
+  });
+
+  it('marks a broker fill and a screenshot fill of the day with their badge, and a typed fill not at all', async () => {
+    const fill = (id: number, source: IbFillDto['source']) => ({ ...IB_FILLS[0]!, id, source, cycleSeq: 2 });
+    await mount({ ...IB_RUN_DAY_DETAIL, fills: [fill(31, 'broker'), fill(32, 'capture'), fill(33, 'manual')] });
+    const badges = (id: number) => [...q(`ibRunDayFill-${id}`)!.querySelector('td')!.querySelectorAll('span')];
+    expect(badges(31).map((b) => b.textContent)).toEqual(['Buy', 'broker']);
+    expect(badges(32).map((b) => b.textContent)).toEqual(['Buy', 'screenshot']);
+    expect(badges(33).map((b) => b.textContent)).toEqual(['Buy']);
+    expect(badges(31)[1]!.className).toBe(badges(32)[1]!.className);
   });
 
   it('a failed read shows the error and Retry reads again', async () => {

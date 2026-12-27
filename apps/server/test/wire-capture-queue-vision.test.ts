@@ -11,21 +11,15 @@ const pinned = (a: Awaited<ReturnType<typeof asker>>, messageId: number) =>
   a.handlers.onPhoto('777', { base64: PNG_B64, mime: 'image/png' }, '#1', messageId);
 
 describe('a photo while vision is not configured', () => {
-  test('an un-pinned photo gets the line at once: no row parked, no question, no read', async () => {
-    const a = await asker({ getVision: NOT_SET() });
-    await a.photo(10);
-    expect(a.sent.map((m) => m.text)).toEqual([t('vision-not-configured', 'en')]);
-    expect(a.sent[0]!.text).toBe(NOT_KEPT_EN);
-    expect(a.choices).toHaveLength(0);
-    expect(a.vision.calls).toBe(0);
-  });
-
-  test('a pinned photo too', async () => {
-    const a = await asker({ getVision: NOT_SET() });
-    await pinned(a, 11);
-    expect(a.sent.map((m) => m.text)).toEqual([NOT_KEPT_EN]);
-    expect(a.choices).toHaveLength(0);
-    expect(a.vision.calls).toBe(0);
+  test('an un-pinned or pinned photo gets the line at once: no row parked, no question, no read', async () => {
+    for (const send of [(a: Awaited<ReturnType<typeof asker>>) => a.photo(10), (a: Awaited<ReturnType<typeof asker>>) => pinned(a, 11)]) {
+      const a = await asker({ getVision: NOT_SET() });
+      await send(a);
+      expect(a.sent.map((m) => m.text)).toEqual([t('vision-not-configured', 'en')]);
+      expect(a.sent[0]!.text).toBe(NOT_KEPT_EN);
+      expect(a.choices).toHaveLength(0);
+      expect(a.vision.calls).toBe(0);
+    }
   });
 
   test('a URL without a model, or a model without a URL, counts as not configured', async () => {

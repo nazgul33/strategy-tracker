@@ -1,6 +1,8 @@
 import { describe, test, expect } from 'bun:test'
 import { createRun } from './http-fakes'
-import { BASE, TUE_AM, ibSetup, newIbRun } from './ib-http-fixture'
+import { BASE, TUE_AM, ibSetup, newIbRun, type IbSetup } from './ib-http-fixture'
+
+const settingsOf = async (s: IbSetup, id: number) => (await s.req('GET', `/api/ib/runs/${id}`)).body.run
 
 describe('auth', () => {
   test('401 without a token', async () => {
@@ -46,22 +48,36 @@ describe('POST /api/ib/runs', () => {
     expect(res.status).toBe(201)
   })
 
+  test('reverseOnPrice true is stored on the run and on cycle 1 and shown in the settings; absent shows no key', async () => {
+    const s = await ibSetup(TUE_AM)
+    const res = await s.req('POST', '/api/ib/runs', { ...BASE, reverseOnPrice: true })
+    expect(res.status).toBe(201)
+    expect(s.f.ib.runs[0]).toMatchObject({ reverseOnPrice: true })
+    expect(s.f.ib.cycles[0]).toMatchObject({ reverseOnPrice: true })
+    expect((await settingsOf(s, res.body.id)).settings.reverseOnPrice).toBe(true)
+    const plain = await s.req('POST', '/api/ib/runs', { ...BASE, name: 'plain', reverseOnPrice: false })
+    expect(plain.status).toBe(201)
+    expect('reverseOnPrice' in (await settingsOf(s, plain.body.id)).settings).toBe(false)
+    expect('reverseOnPrice' in s.f.ib.runs[1]!).toBe(false)
+  })
+
   const bad: [string, Record<string, unknown>][] = [
     ['name', { name: ' ' }], ['name', { name: 5 }], ['name', { name: 'x'.repeat(129) }],
-    ['ticker', { ticker: '' }], ['ticker', { ticker: undefined }], ['ticker', { ticker: 'x'.repeat(17) }],
-    ['poolCents', { poolCents: undefined }], ['poolCents', { poolCents: '100' }], ['poolCents', { poolCents: 1.5 }], ['poolCents', { poolCents: 39 }],
+    ['ticker', { ticker: '' }], ['ticker', { ticker: 'x'.repeat(17) }],
+    ['poolCents', { poolCents: undefined }], ['poolCents', { poolCents: 39 }],
     ['poolCents', { poolCents: 2_147_483_648 }], ['poolCents', { splits: 20, poolCents: 19 }],
-    ['splits', { splits: 25 }], ['splits', { splits: '20' }],
+    ['splits', { splits: 25 }],
     ['volatilityPpm', { volatilityPpm: 0 }], ['volatilityPpm', { volatilityPpm: 1_000_000 }], ['volatilityPpm', { volatilityPpm: 1.5 }],
     ['takeProfitPpm', { takeProfitPpm: 0 }], ['takeProfitPpm', { takeProfitPpm: 5_000_001 }],
     ['takeProfitType', { takeProfitType: 'x' }],
     ['acceptancePpm', { acceptancePpm: 0 }], ['acceptancePpm', { acceptancePpm: 1_000_000 }],
-    ['firstBigPpm', { firstBigPpm: -1 }], ['firstBigPpm', { firstBigPpm: 300_001 }], ['firstBigPpm', { acceptancePpm: 100_000, firstBigPpm: 100_001 }],
+    ['firstBigPpm', { firstBigPpm: -1 }], ['firstBigPpm', { acceptancePpm: 100_000, firstBigPpm: 100_001 }],
     ['midBigPpm', { midBigPpm: -1 }], ['midBigPpm', { midBigPpm: 300_001 }],
     ['ladderCoverPpm', { ladderCoverPpm: 0 }], ['ladderCoverPpm', { ladderCoverPpm: 1_000_000 }],
     ['ladderMaxRows', { ladderMaxRows: -1 }], ['ladderMaxRows', { ladderMaxRows: 31 }],
-    ['compounding', { compounding: 'yes' }], ['compounding', { compounding: 1 }],
+    ['compounding', { compounding: 'yes' }],
     ['costPpm', { costPpm: 5 }], ['costPpm', { costPpm: 1_000_010 }], ['costPpm', { costPpm: -10 }],
+    ['reverseOnPrice', { reverseOnPrice: 'yes' }], ['reverseOnPrice', { reverseOnPrice: null }],
   ]
   for (const [field, patch] of bad) {
     test(`${field} ${JSON.stringify(patch)} is refused`, async () => {

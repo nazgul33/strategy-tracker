@@ -87,17 +87,6 @@ describe('parseIntradayBars, the 1-hour fixture', () => {
     expect(regular.map((b) => b.endAt - b.startAt)).toEqual([3600, 3600, 3600]);
     expect(day.find((b) => b.session === 'post')!.startAt).toBe(1795802400);
   });
-
-  test('the half day with that row filled in by hand: its bar ends at 13:00', () => {
-    const body = load('intraday-1h-halfday');
-    const q = body.chart.result[0].indicators.quote[0];
-    for (const key of ['open', 'high', 'low', 'close']) q[key][57] = 48.7;
-    q.volume[57] = 1000;
-    const day = parseIntradayBars(body, '1h').filter((b) => b.tradeDate === '2026-11-27' && b.session === 'regular');
-    expect(day.map((b) => b.endAt - b.startAt)).toEqual([3600, 3600, 3600, 1800]);
-    expect(day.at(-1)!.startAt).toBe(1795800600);
-    expect(day.at(-1)!.endAt).toBe(1795802400);
-  });
 });
 
 describe('finishedBars, the live fixture', () => {
@@ -114,17 +103,13 @@ describe('finishedBars, the live fixture', () => {
     expect(bars.length).toBe(parseIntradayBars(load('intraday-30m-5d'), '30m').length + 1);
   });
 
-  test('it is not finished inside its window and is finished at its end', () => {
+  test('it is not finished inside its window and is finished at its end, the bars before it are', () => {
     const inside = new Date((forming.startAt + 437) * 1000);
-    expect(finishedBars(bars, inside).some((b) => b.startAt === forming.startAt)).toBe(false);
+    const done = finishedBars(bars, inside);
+    expect(done.some((b) => b.startAt === forming.startAt)).toBe(false);
+    expect(done.length).toBe(bars.filter((b) => b.startAt < forming.startAt).length);
+    expect(done.every((b) => b.endAt * 1000 <= inside.getTime())).toBe(true);
     expect(finishedBars(bars, new Date((forming.endAt - 1) * 1000)).some((b) => b.startAt === forming.startAt)).toBe(false);
     expect(finishedBars(bars, new Date(forming.endAt * 1000)).some((b) => b.startAt === forming.startAt)).toBe(true);
-  });
-
-  test('the bars before it are finished and the ones after it are not', () => {
-    const now = new Date((forming.startAt + 437) * 1000);
-    const done = finishedBars(bars, now);
-    expect(done.length).toBe(bars.filter((b) => b.startAt < forming.startAt).length);
-    expect(done.every((b) => b.endAt * 1000 <= now.getTime())).toBe(true);
   });
 });

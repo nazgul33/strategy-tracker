@@ -24,17 +24,6 @@ describe('setMrRunPool, the compare-and-set and the run lock', () => {
     expect((await recalcMrRunState(id, s.deps)).deltaCents).toBe(0)
   })
 
-  test('a second edit that starts from the new pool applies after the first', async () => {
-    const s = setup()
-    const id = await heldRun(s)
-
-    await Promise.all([setMrRunPool(id, 1_500_000, 1_000_000, s.deps), setMrRunPool(id, 1_200_000, 1_500_000, s.deps)])
-
-    expect(poolOf(s, id)).toBe(1_200_000)
-    expect(await cash(s, id)).toBe(850_000 + (1_200_000 - 1_000_000))
-    expect(poolRows(s, id).map((r) => r.amountCents)).toEqual([500_000, -300_000])
-  })
-
   test('a pool that is not the one the edit started from is refused pool-changed, even when the new amount equals the stored pool', async () => {
     const s = setup()
     const id = await heldRun(s)

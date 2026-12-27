@@ -1,6 +1,6 @@
-import { describe, it, expect, spyOn } from 'bun:test'
-import { newIbRun, seedClose, seedIbCorrection, seedIbFill, startCycleOn } from './ib-http-fixture'
-import { addRun, DAY, enter, position, sell, THU_AM } from './ib-owner-split-fixture'
+import { afterEach, beforeEach, describe, it, expect, spyOn } from 'bun:test'
+import { newIbRun, seedClose, seedIbCorrection, seedIbFill, startCycleOn, type IbSetup } from './ib-http-fixture'
+import { addRun, DAY, enter, position, remove, sell, THREE_FOR_TWO, THU_AM } from './ib-owner-split-fixture'
 
 const split = (effectiveOn: string, ratioNum = 3, ratioDen = 2) => ({ effectiveOn, ratioNum, ratioDen })
 const HALVE = split(DAY, 1, 2)
@@ -107,5 +107,45 @@ describe('IB split entered by hand: the other runs on the ticker', () => {
     // with the sibling out of the way the entering run's own refusal shows
     await s.f.repos.ibRunRepo.updateStatus(other, 'closed', null)
     expect(await enter(s, id, body)).toEqual({ status: 422, body: { error: 'ib-split-answer-first' } })
+  })
+})
+
+const lowerCase = (s: IbSetup, id: number) => { s.f.ib.runs.find((r) => r.id === id)!.ticker = 'tqqq' }
+const hold = async (s: IbSetup, id: number) => {
+  await s.f.repos.ibRunRepo.updateStatus(id, 'paused', 'split-suspected')
+  await s.f.repos.ibHoldRepo.insert({ runId: id, fromDate: DAY, toDate: null, reason: 'split-suspected', splitTrigger: 'premarket', priceBefore: 900_000n, priceAfter: 450_000n })
+}
+
+describe('IB split entered by hand: a run whose ticker is stored in lower case', () => {
+  // the release of a sibling's hold is logged; the line is expected here
+  let log: ReturnType<typeof spyOn>
+  beforeEach(() => { log = spyOn(console, 'log').mockImplementation(() => {}) })
+  afterEach(() => log.mockRestore())
+
+  it('a run on "tqqq" enters the split under TQQQ, the sibling on "TQQQ" is released, and the run removes the split', async () => {
+    const { s, id } = await position()
+    const sibling = await addRun(s, 10, 'sibling')
+    lowerCase(s, id)
+    await hold(s, sibling)
+
+    expect((await enter(s, id, THREE_FOR_TWO)).status).toBe(201)
+    expect(s.f.priceSplits).toMatchObject([{ ticker: 'TQQQ', effectiveOn: DAY, numerator: 3, denominator: 2, source: 'owner' }])
+    expect(s.f.ib.runs.find((r) => r.id === sibling)).toMatchObject({ status: 'active', holdReason: null })
+    expect(s.f.ib.holds.filter((h) => h.runId === sibling)).toMatchObject([{ toDate: DAY }])
+
+    const corrId = s.f.ib.corrections[0]!.id
+    expect((await s.req('DELETE', `/api/ib/runs/${id}/corrections/${corrId}`)).status).toBe(204)
+    expect((await remove(s, id, DAY)).status).toBe(204)
+    expect(s.f.priceSplits).toEqual([])
+  })
+
+  it('a sibling stored on "tqqq" is released by the split of the run on "TQQQ"', async () => {
+    const { s, id } = await position()
+    const sibling = await addRun(s, 10, 'sibling')
+    lowerCase(s, sibling)
+    await hold(s, sibling)
+
+    expect((await enter(s, id, THREE_FOR_TWO)).status).toBe(201)
+    expect(s.f.ib.runs.find((r) => r.id === sibling)).toMatchObject({ status: 'active', holdReason: null })
   })
 })

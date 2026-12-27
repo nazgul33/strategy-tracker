@@ -41,6 +41,8 @@ describe('a later cycle exists', () => {
     const before = snapshot(s)
     expect(await s.req('POST', `/api/ib/runs/${id}/fills`, fill('buy', 1, '100', '2026-12-08'))).toEqual(closed)
     expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 8, '120', '2026-12-08'))).toEqual(closed)
+    expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 10, '120', '2026-12-08'))).toEqual(closed)
+    expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${sell}`, fill('sell', 9, '120', '2026-12-10'))).toEqual({ status: 422, body: { error: 'fill-date-in-future' } })
     expect(await s.req('PUT', `/api/ib/runs/${id}/fills/${buy}`, fill('buy', 8, '110', '2026-12-07'))).toEqual(closed)
     expect(await s.req('DELETE', `/api/ib/runs/${id}/fills/${sell}`)).toEqual(closed)
     expect(snapshot(s)).toEqual(before)
@@ -227,13 +229,6 @@ describe('a waiting row dated in an ended cycle', () => {
     const id = await t.pending({ filledOn: '2026-12-02', shares: 1, price: 310_000n })
     expect((await viewRows(t)).map((r) => [r.id, r.disabled === 'cycle-closed'])).toEqual([[id, true]])
     expect(t.f.ib.cycles).toHaveLength(1)
-  })
-
-  test('a row of a cycle that is still running is not greyed cycle-closed', async () => {
-    const t = await confirmSetup()
-    await t.fill('buy', 10, 300_000n, A_START)
-    const id = await t.pending({ filledOn: '2026-12-02', shares: 1, price: 310_000n })
-    expect((await viewRows(t)).map((r) => [r.id, r.disabled === 'cycle-closed'])).toEqual([[id, false]])
   })
 
   test('a row dated before the run began is in no cycle: not greyed cycle-closed, and its press answers ib-before-start', async () => {

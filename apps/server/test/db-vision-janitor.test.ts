@@ -66,24 +66,34 @@ describeIf('vision janitor (db): the one image rule over every image, records ne
     return { reads: reads.length, decisions: decisions.size }
   }
 
-  test('sweepOrphans deletes an unkept image with no live pending row, and keeps its calls, reads and decisions', async () => {
-    const { runId, captureId } = await newCapture()
-    await image(captureId)
-    await pending(runId, captureId, 'confirmed')
-    await seedRead(captureId, runId, 'mr', { decided: true })
-    const swept: number[] = await repos.captureImageRepo.sweepOrphans(TODAY)
-    expect(swept).toContain(captureId)
-    expect(await repos.captureImageRepo.getBytes(captureId)).toBeNull()
-    expect(await records(captureId)).toEqual({ reads: 1, decisions: 1 })
-  })
+  test('sweepOrphans deletes an unkept image once no pending row of it is live, keeps it while one is, and never deletes a record', async () => {
+    const done = await newCapture()
+    const orphan = await newCapture()
+    const waiting = await newCapture()
+    const half = await newCapture()
+    for (const c of [done, orphan, waiting, half]) await image(c.captureId)
+    await pending(done.runId, done.captureId, 'confirmed')
+    await pending(waiting.runId, waiting.captureId, 'pending')
+    await pending(half.runId, half.captureId, 'pending')
+    await pending(half.runId, half.captureId, 'confirmed')
+    await seedRead(done.captureId, done.runId, 'mr', { decided: true })
+    await seedRead(orphan.captureId, orphan.runId, 'ib', { decided: true })
+    await seedRead(half.captureId, half.runId, 'mr', { decided: true })
 
-  test('sweepOrphans keeps an unkept image while a pending row is live', async () => {
-    const { runId, captureId } = await newCapture()
-    await image(captureId)
-    await pending(runId, captureId, 'pending')
     const swept: number[] = await repos.captureImageRepo.sweepOrphans(TODAY)
-    expect(swept).not.toContain(captureId)
-    expect(await repos.captureImageRepo.getBytes(captureId)).not.toBeNull()
+
+    expect(swept).toEqual(expect.arrayContaining([done.captureId, orphan.captureId]))
+    expect([...swept].sort((x, y) => x - y)).toEqual(swept)
+    expect(new Set(swept).size).toBe(swept.length)
+    for (const c of [done, orphan]) {
+      expect(await repos.captureImageRepo.getBytes(c.captureId)).toBeNull()
+      expect(await records(c.captureId)).toEqual({ reads: 1, decisions: 1 })
+    }
+    for (const c of [waiting, half]) {
+      expect(swept).not.toContain(c.captureId)
+      expect(await repos.captureImageRepo.getBytes(c.captureId)).not.toBeNull()
+    }
+    expect(await repos.captureImageRepo.sweepOrphans(TODAY)).not.toContain(done.captureId)
   })
 
   test('sweepOrphans keeps a kept image with no live pending row, and its records', async () => {
@@ -108,55 +118,24 @@ describeIf('vision janitor (db): the one image rule over every image, records ne
     expect(await repos.captureImageRepo.getBytes(captureId)).not.toBeNull()
   })
 
-  test('sweepOrphans keeps an image while a set-aside read of it is listed and deletes it once its day has passed', async () => {
+  test('sweepOrphans keeps an image while a set-aside read of its newest call is listed and deletes it once that read\'s day has passed', async () => {
     const listed = await newCapture()
     const passed = await newCapture()
-    for (const c of [listed, passed]) await image(c.captureId)
+    // read again, and the newest call set nothing aside
+    const reread = await newCapture()
+    for (const c of [listed, passed, reread]) await image(c.captureId)
     await seedRead(listed.captureId, listed.runId, 'vr', { until: TODAY })
     await seedRead(passed.captureId, passed.runId, 'vr', { until: '2026-12-12' })
+    await seedRead(reread.captureId, reread.runId, 'vr', { until: TODAY })
+    await seedRead(reread.captureId, reread.runId, 'vr')
     expect(await repos.captureReadRepo.hasListedSetAside(listed.captureId, TODAY)).toBe(true)
     expect(await repos.captureReadRepo.hasListedSetAside(passed.captureId, TODAY)).toBe(false)
+    expect(await repos.captureReadRepo.hasListedSetAside(reread.captureId, TODAY)).toBe(false)
     const swept: number[] = await repos.captureImageRepo.sweepOrphans(TODAY)
     expect(swept).not.toContain(listed.captureId)
     expect(swept).toContain(passed.captureId)
+    expect(swept).toContain(reread.captureId)
     expect(await records(passed.captureId)).toEqual({ reads: 1, decisions: 0 })
-  })
-
-  test('only the newest call\'s set-aside reads keep an image: a capture read again whose newest call set nothing aside is swept', async () => {
-    const { runId, captureId } = await newCapture()
-    await image(captureId)
-    await seedRead(captureId, runId, 'vr', { until: TODAY })
-    await seedRead(captureId, runId, 'vr')
-    expect(await repos.captureReadRepo.hasListedSetAside(captureId, TODAY)).toBe(false)
-    const swept: number[] = await repos.captureImageRepo.sweepOrphans(TODAY)
-    expect(swept).toContain(captureId)
-  })
-
-  test('sweepOrphans never deletes a record: reads and decisions of swept and orphaned captures stay, ids ascend and are unique', async () => {
-    const a = await newCapture()
-    const b = await newCapture()
-    await image(a.captureId)
-    await image(b.captureId)
-    await seedRead(a.captureId, a.runId, 'mr', { decided: true })
-    await seedRead(b.captureId, b.runId, 'ib', { decided: true })
-    const swept: number[] = await repos.captureImageRepo.sweepOrphans(TODAY)
-    expect(swept).toEqual(expect.arrayContaining([a.captureId, b.captureId]))
-    expect([...swept].sort((x, y) => x - y)).toEqual(swept)
-    expect(new Set(swept).size).toBe(swept.length)
-    expect(await records(a.captureId)).toEqual({ reads: 1, decisions: 1 })
-    expect(await records(b.captureId)).toEqual({ reads: 1, decisions: 1 })
-    expect(await repos.captureImageRepo.sweepOrphans(TODAY)).not.toContain(a.captureId)
-  })
-
-  test('sweepOrphans leaves a half-decided capture alone', async () => {
-    const { runId, captureId } = await newCapture()
-    await image(captureId)
-    await pending(runId, captureId, 'pending')
-    await pending(runId, captureId, 'confirmed')
-    await seedRead(captureId, runId, 'mr', { decided: true })
-    const swept: number[] = await repos.captureImageRepo.sweepOrphans(TODAY)
-    expect(swept).not.toContain(captureId)
-    expect(await repos.captureImageRepo.getBytes(captureId)).not.toBeNull()
   })
 
   async function newVrCapture(): Promise<{ runId: number; captureId: number }> {
@@ -170,30 +149,26 @@ describeIf('vision janitor (db): the one image rule over every image, records ne
     { runId, captureId, side: 'buy', shares: 1, price: 100n, fee: null, filledOn: '2026-02-10', dateRead: true, dupPrice: null, orderPrice: null },
   ]))[0]!
 
-  test('sweepOrphans keeps an unkept image while a VR pending row is waiting', async () => {
-    const { runId, captureId } = await newVrCapture()
-    await image(captureId)
-    await vrPending(runId, captureId)
-    const swept: number[] = await repos.captureImageRepo.sweepOrphans(TODAY)
-    expect(swept).not.toContain(captureId)
-    expect(await repos.captureImageRepo.getBytes(captureId)).not.toBeNull()
-  })
-
-  test('sweepOrphans deletes it once that row is confirmed or rejected', async () => {
+  test('sweepOrphans keeps an unkept image while a VR pending row is waiting and deletes it once that row is confirmed or rejected', async () => {
     const a = await newVrCapture()
-    await image(a.captureId)
-    const pid = await vrPending(a.runId, a.captureId)
-    await repos.vrPendingRepo.writeDay({
-      runId: a.runId, confirm: [{ rowId: pid, fill: { runId: a.runId, side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture' }, record: NO_RECORD }], deleteFillIds: [], clear: [], stamp: [],
-    })
     const b = await newVrCapture()
-    await image(b.captureId)
-    await repos.vrPendingRepo.reject(b.runId, await vrPending(b.runId, b.captureId), NO_RECORD)
+    for (const c of [a, b]) await image(c.captureId)
+    const confirmed = await vrPending(a.runId, a.captureId)
+    const rejected = await vrPending(b.runId, b.captureId)
+    const before: number[] = await repos.captureImageRepo.sweepOrphans(TODAY)
+    for (const c of [a, b]) {
+      expect(before).not.toContain(c.captureId)
+      expect(await repos.captureImageRepo.getBytes(c.captureId)).not.toBeNull()
+    }
+    await repos.vrPendingRepo.writeDay({
+      runId: a.runId, confirm: [{ rowId: confirmed, fill: { runId: a.runId, side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture' }, record: NO_RECORD }], deleteFillIds: [], clear: [], stamp: [],
+    })
+    await repos.vrPendingRepo.reject(b.runId, rejected, NO_RECORD)
     const swept: number[] = await repos.captureImageRepo.sweepOrphans(TODAY)
-    expect(swept).toContain(a.captureId)
-    expect(swept).toContain(b.captureId)
-    expect(await repos.captureImageRepo.getBytes(a.captureId)).toBeNull()
-    expect(await repos.captureImageRepo.getBytes(b.captureId)).toBeNull()
+    for (const c of [a, b]) {
+      expect(swept).toContain(c.captureId)
+      expect(await repos.captureImageRepo.getBytes(c.captureId)).toBeNull()
+    }
   })
 
   async function newIbCapture(): Promise<{ runId: number; captureId: number }> {
@@ -208,31 +183,28 @@ describeIf('vision janitor (db): the one image rule over every image, records ne
     { runId, captureId, side: 'buy', shares: 1, price: 100n, fee: null, filledOn: '2026-02-10', dateRead: true, dupPrice: null, orderPrice: null },
   ]))[0]!
 
-  test('sweepOrphans keeps an unkept image while an IB pending row is waiting', async () => {
-    const { runId, captureId } = await newIbCapture()
-    await image(captureId)
-    const decided = await ibPending(runId, captureId)
-    await repos.ibPendingRepo.reject(runId, decided, decideReject(runId, decided, captureId))
-    await ibPending(runId, captureId)
-    const swept: number[] = await repos.captureImageRepo.sweepOrphans(TODAY)
-    expect(swept).not.toContain(captureId)
-    expect(await repos.captureImageRepo.getBytes(captureId)).not.toBeNull()
-  })
-
-  test('sweepOrphans deletes an image whose IB rows are only confirmed or rejected', async () => {
+  test('sweepOrphans keeps an unkept image while an IB pending row is waiting and deletes it once its rows are only confirmed or rejected', async () => {
     const a = await newIbCapture()
     await image(a.captureId)
-    const pid = await ibPending(a.runId, a.captureId)
-    await writeOne(repos.ibPendingRepo, a.runId, pid, { runId: a.runId, side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture', orderKind: null, orderPrice: null }, decide(a.runId, pid, a.captureId))
+    const confirmed = await ibPending(a.runId, a.captureId)
+    // half decided: one row rejected, one still waiting
     const b = await newIbCapture()
     await image(b.captureId)
-    const rejectedId = await ibPending(b.runId, b.captureId)
-    await repos.ibPendingRepo.reject(b.runId, rejectedId, decideReject(b.runId, rejectedId, b.captureId))
+    const early = await ibPending(b.runId, b.captureId)
+    await repos.ibPendingRepo.reject(b.runId, early, decideReject(b.runId, early, b.captureId))
+    const late = await ibPending(b.runId, b.captureId)
+    const before: number[] = await repos.captureImageRepo.sweepOrphans(TODAY)
+    for (const c of [a, b]) {
+      expect(before).not.toContain(c.captureId)
+      expect(await repos.captureImageRepo.getBytes(c.captureId)).not.toBeNull()
+    }
+    await writeOne(repos.ibPendingRepo, a.runId, confirmed, { runId: a.runId, side: 'buy', shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture', orderKind: null, orderPrice: null }, decide(a.runId, confirmed, a.captureId))
+    await repos.ibPendingRepo.reject(b.runId, late, decideReject(b.runId, late, b.captureId))
     const swept: number[] = await repos.captureImageRepo.sweepOrphans(TODAY)
-    expect(swept).toContain(a.captureId)
-    expect(swept).toContain(b.captureId)
-    expect(await repos.captureImageRepo.getBytes(a.captureId)).toBeNull()
-    expect(await repos.captureImageRepo.getBytes(b.captureId)).toBeNull()
+    for (const c of [a, b]) {
+      expect(swept).toContain(c.captureId)
+      expect(await repos.captureImageRepo.getBytes(c.captureId)).toBeNull()
+    }
   })
 
   const ibFill = (runId: number) => ({ runId, side: 'buy' as const, shares: 1, price: 100n, fee: 0, filledOn: '2026-02-10', source: 'capture' as const, orderKind: null, orderPrice: null })

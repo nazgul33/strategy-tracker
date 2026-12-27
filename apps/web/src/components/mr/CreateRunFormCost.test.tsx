@@ -110,6 +110,7 @@ describe('MrCreateRunForm cost field', () => {
     await renderForm();
     const cost = inputByLabel('Cost (%)');
     expect(cost.value).toBe('0.070');
+    expect(failedNote()!.textContent).toBe('');
     await act(async () => {
       setInputValue(inputByLabel('Ticker'), 'QQQ');
       setInputValue(inputByLabel('Pool'), '10000');
@@ -133,7 +134,8 @@ describe('MrCreateRunForm cost field', () => {
     expect(calls[0]!.body.costPpm).toBe(1250);
   });
 
-  it('does not overwrite a cost typed before settings arrive', async () => {
+  /** Renders the form with the settings answer held; the returned function lets it through. */
+  async function renderHeld() {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -147,47 +149,30 @@ describe('MrCreateRunForm cost field', () => {
     await act(async () => {
       root.render(d(MrCreateRunForm));
     });
+    return async () => {
+      await act(async () => {
+        release();
+        await gate;
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+    };
+  }
+
+  it.each([
+    ['does not overwrite a cost typed before settings arrive', 200],
+    ['a cost typed before the default fails to load is kept, with no note', 500],
+  ])('%s', async (_name, status) => {
+    const release = await renderHeld();
     expect(inputByLabel('Cost (%)').value).toBe('');
     await act(async () => {
       setInputValue(inputByLabel('Cost (%)'), '0.2');
     });
-    await act(async () => {
-      release();
-      await gate;
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
+    settingsRoute.status = status;
+    await release();
     expect(inputByLabel('Cost (%)').value).toBe('0.2');
-  });
-
-  it('a cost typed before the default fails to load shows no note', async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const stubbed = globalThis.fetch;
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).includes('/api/settings')) await gate;
-      return stubbed(input, init);
-    }) as typeof fetch;
-
-    await act(async () => {
-      root.render(d(MrCreateRunForm));
-    });
-    await act(async () => {
-      setInputValue(inputByLabel('Cost (%)'), '0.2');
-    });
-    settingsRoute.status = 500;
-    await act(async () => {
-      release();
-      await gate;
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
     expect(failedNote()!.textContent).toBe('');
-    expect(inputByLabel('Cost (%)').value).toBe('0.2');
   });
 
   it('rejects a four-decimal cost', async () => {
@@ -204,48 +189,16 @@ describe('MrCreateRunForm cost field', () => {
     expect(alert?.textContent).toBe('Cost must be a percent with at most 3 decimals (0 to 100)');
   });
 
-  it('a failed settings load says so by the cost field, until the operator types', async () => {
+  it('a failed settings load says so by the cost field, in a region mounted before it outside the label, until the operator types', async () => {
+    const release = await renderHeld();
+    expect(failedNote()!.textContent).toBe('');
+    expect(failedNote()!.closest('label')).toBeNull();
     settingsRoute.status = 500;
-    await renderForm();
-    const note = failedNote()!;
-    expect(note.textContent).toBe("Couldn't load the default cost. Enter one.");
+    await release();
+    expect(failedNote()!.textContent).toBe("Couldn't load the default cost. Enter one.");
+    expect(failedNote()!.closest('label')).toBeNull();
     expect(inputByLabel('Cost (%)').value).toBe('');
     await act(async () => setInputValue(inputByLabel('Cost (%)'), '0.1'));
     expect(failedNote()!.textContent).toBe('');
-  });
-
-  it('no note text when the default loads', async () => {
-    await renderForm();
-    expect(failedNote()!.textContent).toBe('');
-  });
-
-  it('the note sits outside the cost label and is mounted before the load fails', async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const stubbed = globalThis.fetch;
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input).includes('/api/settings')) await gate;
-      return stubbed(input, init);
-    }) as typeof fetch;
-
-    await act(async () => {
-      root.render(d(MrCreateRunForm));
-    });
-    expect(failedNote()).not.toBeNull();
-    expect(failedNote()!.textContent).toBe('');
-    expect(failedNote()!.closest('label')).toBeNull();
-
-    settingsRoute.status = 500;
-    await act(async () => {
-      release();
-      await gate;
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-    expect(failedNote()!.textContent).toBe("Couldn't load the default cost. Enter one.");
-    expect(failedNote()!.closest('label')).toBeNull();
   });
 });

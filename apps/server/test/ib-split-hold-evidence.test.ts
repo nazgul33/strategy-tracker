@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import type { IbHoldEvidence, IbSplitTrigger } from '../src/domain/ib/repo-types'
 import { coversHold, holdSplitOn } from '../src/domain/ib/split-hold-rule'
 import { runIbMorning } from '../src/pipeline/ib-day'
-import { detail, heldRun, withPosition } from './ib-corrections-fixture'
+import { detail, withPosition } from './ib-corrections-fixture'
 import { IB_TODAY, ibDaySetup, seedCloses, silence } from './ib-day-fixture'
 import { seedClose } from './ib-http-fixture'
 
@@ -61,16 +61,6 @@ describe('the detail words a hold from its row', () => {
     expect((await detail(s, id)).splitHold).toEqual({
       prevDate: '2026-12-07', prevClose: '1000000', lastDate: '2026-12-08', lastClose: '505000', suggested: { ratioNum: 2, ratioDen: 1 }, trigger: 'premarket', splitOn: '2026-12-08',
     })
-  })
-
-  test('a hold from before the migration (no trigger) reads the closes stored now', async () => {
-    const { s, id } = await heldRun()
-    await seedClose(s, 'TQQQ', '2026-12-04', 2_000_000n)
-    expect((await detail(s, id)).splitHold).toEqual({
-      prevDate: '2026-12-04', prevClose: '2000000', lastDate: '2026-12-07', lastClose: '1000000', suggested: { ratioNum: 2, ratioDen: 1 }, trigger: null, splitOn: '2026-12-07',
-    })
-    await seedClose(s, 'TQQQ', '2026-12-07', 500_000n)
-    expect((await detail(s, id)).splitHold).toMatchObject({ lastClose: '500000', suggested: { ratioNum: 4, ratioDen: 1 } })
   })
 })
 

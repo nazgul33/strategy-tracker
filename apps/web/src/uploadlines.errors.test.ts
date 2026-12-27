@@ -26,6 +26,9 @@ describe('uploadErrorLines', () => {
     expect(view(uploadErrorLines(new ApiError(409, 'split-held'), t))).toEqual([
       { tone: 'error', depth: 0, text: 'The run is held for a split. Answer the split first.', href: undefined },
     ]);
+    expect(view(uploadErrorLines(new ApiError(409, 'account-run'), t))).toEqual([
+      { tone: 'error', depth: 0, text: 'This run gets its fills from its broker account: screenshots are off.', href: undefined },
+    ]);
     expect(view(uploadErrorLines(new ApiError(413, 'image-too-large'), t))).toEqual([
       { tone: 'error', depth: 0, text: 'This image is larger than 8 MB.', href: undefined },
     ]);
@@ -86,6 +89,7 @@ describe('uploadRetryable', () => {
     expect(uploadRetryable({ error: new ApiError(413, 'image-too-large') })).toBe(false);
     expect(uploadRetryable({ error: new ApiError(401, 'unauthorized') })).toBe(false);
     expect(uploadRetryable({ error: new ApiError(503, 'vision-not-configured') })).toBe(false);
+    expect(uploadRetryable({ error: new ApiError(409, 'account-run') })).toBe(false);
     expect(uploadRetryable({ events: [{ type: 'bad-extract', reason: 'http', detail: 'status 401', vision: VISION }] })).toBe(false);
     expect(uploadRetryable({ events: [outcome('duplicate')] })).toBe(false);
     expect(uploadRetryable({ events: [] })).toBe(false);

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { renderIbUnsentFinal } from '@st/telegram/ib'
 import { SPLIT_CALENDAR_READ_AT } from '../src/domain/split-calendar-read'
 import { ibMorningBusy, runIbMorning } from '../src/pipeline/ib-day'
-import { calendarBehind, runIbStartupPass } from '../src/pipeline/ib-startup'
+import { calendarBehind, ibMorningLine, runIbStartupPass } from '../src/pipeline/ib-startup'
 import type { DayDeps } from '../src/pipeline/day'
 import { IB_TODAY, ibDaySetup, seedCloses, silence } from './ib-day-fixture'
 import { waiting } from './ib-expected-split-fixture'
@@ -24,6 +24,13 @@ function wireCalendar(s: Setup, onFetch: () => Promise<void> | void = () => {}) 
     ownerTickers: async () => [],
   }
   return asked
+}
+
+/** A run whose last close is missing and cannot be fetched: an `early` pass skips it and leaves it active, a `retry` pass pauses it `split-suspected`. */
+async function missingClose(time: string): Promise<Setup> {
+  const s = await ibDaySetup({ now: at(time) }, { close: 'throw' })
+  await seedCloses(s.f, 'TQQQ', [['2026-12-03', 100_000n]])
+  return s
 }
 
 describe('the start-up pass: its window', () => {
@@ -48,13 +55,17 @@ describe('the start-up pass: its window', () => {
     expect(s.sent).toHaveLength(1)
   })
 
-  test('an early pass at 06:10 and a retry pass at 08:00', async () => {
+  test('an early pass from 04:30 to 06:59, a retry pass from 07:00; a served run is idle', async () => {
     const restore = silence()
     try {
-      const early = await ibDaySetup({ now: at('06:10') }, { close: 'throw' })
-      await seedCloses(early.f, 'TQQQ', [['2026-12-03', 100_000n]])
-      expect(await runIbStartupPass(early.deps)).toEqual({ ...none, skipped: 1 }) // a missing close does not count before 07:00
-      expect(await early.f.repos.ibRunRepo.get(early.runId)).toMatchObject({ status: 'active', holdReason: null })
+      for (const time of ['04:30', '06:59']) {
+        const early = await missingClose(time)
+        expect([time, await runIbStartupPass(early.deps)]).toEqual([time, { ...none, skipped: 1 }]) // a missing close does not count before 07:00
+        expect(await early.f.repos.ibRunRepo.get(early.runId)).toMatchObject({ status: 'active', holdReason: null })
+      }
+      const retry = await missingClose('07:00')
+      expect(await runIbStartupPass(retry.deps)).toEqual({ ...none, paused: 1 }) // from 07:00 it does
+      expect(await retry.f.repos.ibRunRepo.get(retry.runId)).toMatchObject({ status: 'paused', holdReason: 'split-suspected' })
 
       const late = await ibDaySetup({ now: at('08:00') })
       expect(await runIbStartupPass(late.deps)).toEqual({ ...none, sent: 1 })
@@ -81,6 +92,10 @@ describe('the start-up pass: its window', () => {
     } finally {
       restore()
     }
+  })
+
+  test('the log line puts each count under its own name', () => {
+    expect(ibMorningLine({ sent: 1, paused: 2, skipped: 3, waiting: 4, failed: 5 })).toBe('1 sent, 2 paused, 3 skipped, 4 waiting, 5 failed')
   })
 
   test('the start-up pass never runs as the final one: it runs up to the cutoff and sends no final message', async () => {
@@ -164,6 +179,36 @@ describe('the start-up pass: the calendar read first', () => {
       expect(s.f.ib.holds).toHaveLength(1)
       expect(s.sent).toHaveLength(1)
       expect(s.sent[0]).toContain('no orders were sent yet')
+    } finally {
+      restore()
+    }
+  })
+})
+
+describe('the start-up pass: a calendar read that fails does not stop the pass', () => {
+  test('a read that answers failed (the list cannot be fetched): the pass still runs', async () => {
+    const restore = silence()
+    try {
+      const s = await ibDaySetup({ now: at('08:00') })
+      const asked = wireCalendar(s, () => { throw new Error('nasdaq down') })
+      expect(await runIbStartupPass(s.deps)).toEqual({ ...none, sent: 1 })
+      expect(asked).toHaveLength(1) // the read was tried
+      expect(s.sent).toHaveLength(1)
+      expect(await s.f.repos.settingsRepo.getAll()).not.toHaveProperty(SPLIT_CALENDAR_READ_AT) // no read time stored
+    } finally {
+      restore()
+    }
+  })
+
+  test('a settings read that throws is logged and the pass still runs, with no calendar read', async () => {
+    const restore = silence()
+    try {
+      const s = await ibDaySetup({ now: at('08:00') })
+      const asked = wireCalendar(s)
+      s.deps.splitCalendar!.settings = { set: (k, v) => s.f.repos.settingsRepo.set(k, v), getAll: async () => { throw new Error('settings down') } }
+      expect(await runIbStartupPass(s.deps)).toEqual({ ...none, sent: 1 })
+      expect(asked).toEqual([])
+      expect(s.sent).toHaveLength(1)
     } finally {
       restore()
     }

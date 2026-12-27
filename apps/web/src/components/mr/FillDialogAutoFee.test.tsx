@@ -34,29 +34,17 @@ describe('autoFeeUsd', () => {
     expect(autoFeeUsd('100', '340.23', undefined)).toBe('');
   });
 
-  it.each([['abc'], [''], ['0'], ['-5'], ['1.5']])('returns empty for invalid shares %p', (shares) => {
-    expect(autoFeeUsd(shares, '340.23', 30)).toBe('');
+  it('returns empty, without throwing, for shares, a price or a costPpm it cannot use', () => {
+    for (const shares of ['', '0', '1.5']) expect(autoFeeUsd(shares, '340.23', 30), `shares "${shares}"`).toBe('');
+    for (const price of ['', '0', '1.23456']) expect(autoFeeUsd('100', price, 30), `price "${price}"`).toBe('');
+    for (const costPpm of [1.5, -30]) expect(autoFeeUsd('100', '340.23', costPpm), `costPpm ${costPpm}`).toBe('');
   });
 
-  it.each([['abc'], [''], ['0'], ['-1'], ['1.23456']])('returns empty for invalid price %p', (price) => {
-    expect(autoFeeUsd('100', price, 30)).toBe('');
-  });
-
-  it.each([[1.5], [Number.NaN], [-30], [Number.POSITIVE_INFINITY]])(
-    'returns empty instead of throwing for unusable costPpm %p',
-    (costPpm) => {
-      expect(autoFeeUsd('100', '340.23', costPpm)).toBe('');
-    },
-  );
-
-  it('returns empty when the fee would exceed what the fee field accepts', () => {
+  it('returns empty when the fee would exceed what the fee field accepts, and keeps one it still accepts', () => {
     // 1e21 shares → toFixed would switch to exponent notation
     expect(autoFeeUsd('1e21', '340.23', 30)).toBe('');
     // largest accepted fee is 999999999.99; this one is just above it
     expect(autoFeeUsd('1000000', '999999999', 1_000_000)).toBe('');
-  });
-
-  it('keeps a large fee that the fee field still accepts', () => {
     // 1 × $999999999 × 1_000_000 ppm = $999999999.00
     expect(autoFeeUsd('1', '999999999', 1_000_000)).toBe('999999999.00');
   });

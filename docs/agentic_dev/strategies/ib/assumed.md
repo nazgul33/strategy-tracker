@@ -37,7 +37,7 @@ Every row carries `highReached`: true for an `uncertain` limit take-profit row w
 
 Every assumed fill is for the order's full share count at the cycle's fee rate. Within a day the fills count by place: before the close, at the close, after it, each place in the order of the day's rows (`filledRows`, the order the orders were sent). The day's high is stored with its close (`priceHistoryRepo.upsertClose`, [its write rule](../../shared/prices-and-closes.md#price_history-one-daily-row-per-ticker-and-day)).
 - Code: `packages/strategies/src/ib/assume.ts` (`ibAssumeDay`, `IbAssumedRow`, `highReached`), `apps/server/src/domain/ib/assumed.ts` (`dayOf`, `filledRows`), `apps/server/src/domain/ib/day-judgement.ts` (`dayPrices`), `apps/server/src/db/repos-bars.ts` (`upsertClose`)
-- Tests: `packages/strategies/test/ib-assume.test.ts`, `packages/strategies/test/ib-assume-no-close.test.ts`, `apps/server/test/ib-assumed-prices.test.ts`
+- Tests: `packages/strategies/test/ib-assume.test.ts`, `apps/server/test/ib-assumed-prices.test.ts`
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 1, "What is assumed for each order")
 
 ## A day the app cannot judge is flagged
@@ -49,7 +49,7 @@ The books are judged whole (`daysThatGiveWay`): the booked entries (every booked
 
 A day is open when it has a counted assumed fill or a flag; `pendingCount` (`openDays`) is the number of open days. A `no-close` day keeps its flag and stays open (settled by hand), but its take-profit can still count.
 - Code: `apps/server/src/domain/ib/assumed-fit.ts` (`daysThatGiveWay`, `bookFault`), `apps/server/src/domain/ib/assumed.ts` (`dayOf`, `ASSUMED_FILL_ID_BASE`), `apps/server/src/domain/ib/view.ts` (`openDays`), `apps/server/src/domain/ib/day-log.ts` (`assumedLinesOf`), `packages/telegram/src/ib-assumed.ts` (`IbAssumedDayLine`), `apps/web/src/components/ib/ibAssumedText.ts` (`assumedFlagText`)
-- Tests: `apps/server/test/ib-assumed-flags.test.ts`, `apps/server/test/ib-assumed-whole.test.ts`, `packages/telegram/test/ib-assumed-no-close-early.test.ts`, `apps/web/src/components/ib/IbPendingPanelNoClose.test.tsx`
+- Tests: `apps/server/test/ib-assumed-flags.test.ts`, `apps/server/test/ib-assumed-whole.test.ts`, `packages/telegram/test/ib-assumed-lines.test.ts`, `apps/web/src/components/ib/IbPendingPanelNoClose.test.tsx`
 - Spec: `docs/superpowers/specs/2026-11-29-ib-assumed-fills-design.md` (Part 1, "Flags")
 
 ## The day itself (early take-profits)

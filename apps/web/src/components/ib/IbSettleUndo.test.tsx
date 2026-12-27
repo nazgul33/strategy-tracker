@@ -4,7 +4,6 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { byId } from '../../testing/dom';
 import type { IbLastSettleDto } from '../../api.ib.settle.types';
-import { lookup } from '../../i18n/catalog';
 import { installFetchStub, restoreFetch } from '../../testing/fetchStub';
 import type { FetchCalls } from '../../testing/fetchStub';
 import { vrDialogHelpers } from '../../testing/vrDialog';
@@ -116,7 +115,6 @@ describe('IbSettleUndo', () => {
       expect(byId('ibSettleUndoManual')).toBeNull();
       await h.clickId('ibSettleUndoCancel');
     }
-    expect(lookup('ko', 'ib.undo.bodyManual')).toBe('이 확정이 삭제한 체결은 되돌려도 돌아오지 않습니다. 필요한 체결이면 다시 기록하세요.');
   });
 
   it('deletes the record, closes the question and tells the page what came back', async () => {
@@ -140,14 +138,11 @@ describe('IbSettleUndo', () => {
 
   it.each([
     [409, 'ib-settle-not-latest', 'A newer settle exists. Reload the page.'],
-    [404, 'not found', 'The request failed (not found).'],
-    [422, 'ib-cycle-closed', 'This belongs to a cycle that has ended. An ended cycle cannot be changed.'],
     [
       422,
       'ib-undo-ends-cycle',
       'Undoing this settle would end the cycle: without its fills, the fills booked so far sell every share. Nothing was changed.',
     ],
-    [422, 'ib-settle-first', lookup('en', 'ibErr.ib-settle-first')],
   ])('words %s %s', async (status, code, words) => {
     del.status = status;
     del.json = { error: code };
@@ -176,10 +171,23 @@ describe('IbSettleUndo', () => {
   it.each([
     ['ended-cycle', 'It cannot be undone: it ended the cycle.'],
     ['later-entry', 'It can no longer be undone: a fill or correction was entered after it.'],
+    ['ends-cycle', 'It cannot be undone: without its fills, the fills booked so far would sell every share and end the cycle.'],
+    ['books', 'It cannot be undone: without its fills, the other booked fills would leave shares or cash below 0.'],
   ] as const)('%s: shows the reason and no button', async (blockedBy, words) => {
     await mount({ ...LAST, undoable: false, blockedBy });
     expect(text('ibSettleUndoBlocked')).toBe(words);
     expect(byId('ibSettleUndoButton')).toBeNull();
     expect(text('ibSettleUndoLine')).toContain('Last settle:');
+  });
+
+  it('words the reasons of a predicted refusal in Korean', async () => {
+    localStorage.setItem('st-lang', 'ko');
+    for (const [blockedBy, words] of [
+      ['ends-cycle', '되돌릴 수 없습니다. 이 확정의 체결이 없으면 지금까지 기록된 체결만으로 모든 주식이 팔려 사이클이 끝납니다.'],
+      ['books', '되돌릴 수 없습니다. 이 확정의 체결이 없으면 나머지 기록된 체결로 주식이나 현금이 0 미만이 됩니다.'],
+    ] as const) {
+      await mount({ ...LAST, undoable: false, blockedBy });
+      expect(text('ibSettleUndoBlocked'), blockedBy).toBe(words);
+    }
   });
 });

@@ -55,24 +55,18 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked', () => {
     expect(s.marks()).toEqual([[A_DAY, 'manual']])
   })
 
-  test('the orders are sent again once after the press when days wrote; not when nothing was written', async () => {
+  test('a "Nothing filled" press books and deletes nothing and still sends the changed orders again, once', async () => {
     const s = await twoDays()
     const sentBefore = s.f.sent.length, resendsBefore = s.resends()
-    const refused = await s.post({ [A_NEXT]: { settle: [] } })
-    expect(refused.body.days[0]).toMatchObject({ status: 'refused', error: 'ib-settle-oldest-first', refused: [{ key: 'N', error: 'ib-settle-oldest-first', on: A_DAY }] })
-    expect(refused.body).toMatchObject(NO_RESEND)
-    expect(await s.req('POST', s.url, { groups: [] })).toMatchObject({ status: 200, body: NO_RESEND })
-    expect(s.f.sent).toHaveLength(sentBefore)
-    expect(s.resends()).toBe(resendsBefore)
-
     const res = await s.post({ [A_DAY]: { settle: [] }, [A_NEXT]: { settle: [] } })
-    expect(res.body.days.map((d: { day: string; status: string }) => [d.day, d.status])).toEqual([[A_DAY, 'done'], [A_NEXT, 'done']])
+    const nothing = { status: 'done', booked: 0, deleted: 0, settled: 1 }
+    expect(res.body.days).toMatchObject([{ day: A_DAY, ...nothing }, { day: A_NEXT, ...nothing }])
     expect(res.body).toMatchObject({ resent: true, delivered: true })
     expect(s.resends()).toBe(resendsBefore + 1)
-    expect(s.f.sent.length).toBe(sentBefore + CHATS.length)
+    expect(s.f.sent).toHaveLength(sentBefore + CHATS.length)
   })
 
-  test('a 500 after a day was written still sends the orders first', async () => {
+  test('a database error while an assumed day is settled answers 500, not a refusal, after the changed orders are sent', async () => {
     const s = await twoDays()
     const sentBefore = s.f.sent.length, resendsBefore = s.resends()
     const body = await s.bodyFor({ [A_DAY]: { settle: [] }, [A_NEXT]: { settle: [] } })
@@ -88,10 +82,10 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked', () => {
     expect(calls).toBe(2)
     expect(s.marks()).toEqual([[A_DAY, 'manual']])
     expect(s.resends()).toBe(resendsBefore + 1)
-    expect(s.f.sent.length).toBe(sentBefore + CHATS.length)
+    expect(s.f.sent).toHaveLength(sentBefore + CHATS.length)
   })
 
-  test('a cycle-end ask answers its book with the prices as strings, and nothing is sent', async () => {
+  test('a cycle-end ask answers its book with the prices as strings, and nothing is sent; with its token in accept the press books the end', async () => {
     const s = press(await assumedHttp(WED_AM, { allowedChatIds: CHATS }))
     await s.f.repos.ibFillRepo.insert({ runId: s.runId, side: 'buy', shares: 10, price: 315_000n, fee: 0, filledOn: A_START, source: 'manual', orderKind: null, orderPrice: null })
     await s.sent(THU, [order('buy', 'loc', 'main', 320_000n, 2)])
@@ -104,7 +98,9 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked', () => {
     await s.close(A_NEXT, 340_000n)
     const sell = await s.pending({ side: 'sell', shares: 10, price: 340_000n, filledOn: A_NEXT })
     const sentBefore = s.f.sent.length
-    const res = await s.post({ [A_NEXT]: { take: [`L${sell}`] } })
+    const before = s.stored()
+    const ticks = { [A_NEXT]: { take: [`L${sell}`] } }
+    const res = await s.post(ticks)
     expect(res.status).toBe(200)
     expect(res.body.days).toMatchObject([{ day: A_NEXT, status: 'not-run' }])
     expect(res.body.ask).toEqual({
@@ -117,5 +113,11 @@ describe('POST /api/ib/runs/:id/pending/confirm-checked', () => {
     })
     expect(res.body).toMatchObject(NO_RESEND)
     expect(s.f.sent).toHaveLength(sentBefore)
+    expect(s.stored()).toEqual(before)
+
+    const accepted = await s.post(ticks, { day: A_NEXT, acceptCycleEnd: res.body.ask.token })
+    expect(accepted.body).toMatchObject({ days: [{ day: A_NEXT, status: 'done', booked: 1 }], ask: null })
+    expect((await s.f.repos.ibPendingRepo.get(s.runId, sell))!.status).toBe('confirmed')
+    expect(s.f.ib.cycles).toHaveLength(2)
   })
 })

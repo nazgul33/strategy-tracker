@@ -38,5 +38,5 @@ The fill books to the bucket of the order left, and that order is the one that f
 ## A partial sell
 A sell that leaves shares in its bucket cancels nothing and leaves its order as it was (`open` or `stale`), so the rest of that leg stays a candidate for a later fill. The next morning rolls an open one to `stale`, and the plan re-sizes the bucket's legs to the shares left.
 - Code: `apps/server/src/domain/mr/booking.ts` (`bookUnlocked`), `apps/server/src/domain/mr/retire-legs.ts` (`emptiedBuckets`)
-- Tests: `apps/server/test/mr-sell-matching.test.ts`, `apps/server/test/mr-booking-sell-legs.test.ts`
+- Tests: `apps/server/test/mr-sell-matching.test.ts`
 - Spec: `docs/superpowers/decisions/2026-11-22-followup-issues.md` (ruling 3)

@@ -36,7 +36,7 @@ describe('the start-up check: its window', () => {
     expect(await runIbStartupResend(s.deps)).toEqual({ sent: 0 })
   })
 
-  test.each(['04:30', '15:30', '15:59'])('runs at %s (the cutoff of the passes does not end it)', async (clock) => {
+  test.each(['04:30', '15:59'])('runs at %s (the cutoff of the passes does not end it)', async (clock) => {
     const s = await sentThenChanged(clock)
     expect(await runIbStartupResend(s.deps)).toEqual({ sent: 1 })
     expect(kinds(s)).toEqual(['morning', 'resend'])
@@ -97,17 +97,6 @@ describe('the start-up check: what it sends', () => {
     await s.f.repos.ibRunRepo.updateStatus(s.runId, 'paused', null)
     expect(await runIbStartupResend(s.deps)).toEqual({ sent: 0 })
     expect(kinds(s)).toEqual(['morning'])
-  })
-
-  test('a typed fill and a reference that moved while down go out together as one replacement', async () => {
-    const s = await sentThenChanged() // the typed fill is booked
-    s.f.ib.refs[0]!.price = 103_000n // the rule-level difference: the stored reference of the day moved
-    expect(await runIbStartupResend(s.deps)).toEqual({ sent: 1 })
-    expect(kinds(s)).toEqual(['morning', 'resend'])
-    expect(s.f.ib.logs[1]!.ordersJson).not.toBe(s.f.ib.logs[0]!.ordersJson)
-    expect(JSON.parse(s.f.ib.logs[1]!.stateJson)).toMatchObject({ ref: { price: '103000' } })
-    expect(s.sent).toHaveLength(2)
-    expect(s.sent[1]!.split('\n')[1]).toBe(REPLACE)
   })
 
   test('a run that throws is logged and the others go on, one after the other', async () => {

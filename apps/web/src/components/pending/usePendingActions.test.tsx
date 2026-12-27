@@ -100,10 +100,7 @@ describe('usePendingActions', () => {
     await h.flush();
     expect(state()).toBe('null|No longer waiting.');
     expect([reads, changed, actions, dropped]).toEqual([1, 1, 1, 1]);
-  });
-
-  it('settle with no message leaves no panel error', async () => {
-    await act(async () => hook.setPanelError('old error'));
+    // With no message, settle leaves no panel error.
     await act(async () => void hook.settle());
     await h.flush();
     expect(state()).toBe('null|null');

@@ -82,17 +82,9 @@ describe('MrPriceChart', () => {
     // and it ends at the previous trading day → to param is sent
     expect(new URL(historyUrls[0], 'http://x').searchParams.get('to')).toBe(prevTradingDay(TODAY));
 
-    const current = byId('priceChartCurrent');
-    expect(current!.textContent).toContain('$46.50');
-    expect(current!.textContent).toContain('2026-11-06');
-  });
-
-  it('labels the latest close as the last close', async () => {
-    stubFetch(BARS);
-    await act(async () => root.render(d(MrPriceChart, { runId: 1, today: TODAY })));
-    await flush();
-
     expect(byId('priceChartCurrent')!.textContent).toBe('Last close: $46.50 (2026-11-06)');
+    // Several bars draw the line and no dot.
+    expect(byId('priceChartDot')).toBeNull();
   });
 
   it('one bar draws a visible dot, not only a one-point line', async () => {
@@ -109,14 +101,6 @@ describe('MrPriceChart', () => {
     expect(dot!.style.left).toBe('50.00%');
     expect(dot!.style.top).toBe('94.44%');
     expect(dot!.classList.contains('pointer-events-none')).toBe(true);
-  });
-
-  it('several bars draw the line and no dot', async () => {
-    stubFetch(BARS);
-    await act(async () => root.render(d(MrPriceChart, { runId: 1, today: TODAY })));
-    await flush();
-
-    expect(byId('priceChartDot')).toBeNull();
   });
 
   it('a run without fills sends the end of the window but no start', async () => {
@@ -190,7 +174,7 @@ describe('MrPriceChart', () => {
     expect(byId('priceChartTooltip')!.textContent).toContain(many[last].tradeDate);
   });
 
-  it('draws dotted price-level lines at nice steps within the closes', async () => {
+  it('draws dotted price-level lines at nice steps within the closes, each labelled with its price', async () => {
     stubFetch(BARS); // $46.50..$48.25 → $0.50 step → levels 46.50, 47.00, 47.50, 48.00
     await act(async () => root.render(d(MrPriceChart, { runId: 1, today: TODAY })));
     await flush();
@@ -204,13 +188,8 @@ describe('MrPriceChart', () => {
     expect(Number(lines[0].getAttribute('y1'))).toBeCloseTo(170, 0);
     // $48.00: PAD + (1 - (48 - 46.5) / 1.75) * 160 = 32.857... → "32.9"
     expect(Number(lines[3].getAttribute('y1'))).toBeCloseTo(10 + (1 - 1.5 / 1.75) * 160, 1);
-  });
 
-  it('labels each price-level line with its price at the right edge', async () => {
-    stubFetch(BARS); // $46.50..$48.25 → $0.50 step → levels 46.50, 47.00, 47.50, 48.00
-    await act(async () => root.render(d(MrPriceChart, { runId: 1, today: TODAY })));
-    await flush();
-
+    // Each line is labelled with its price at the right edge.
     const labels = [...document.querySelectorAll<HTMLElement>('[data-testid="priceChartGridLabel"]')];
     expect(labels.map((l) => l.textContent)).toEqual(['$46.50', '$47.00', '$47.50', '$48.00']);
     // each label sits on its line: the top is the line's viewBox y as a percent of the chart height

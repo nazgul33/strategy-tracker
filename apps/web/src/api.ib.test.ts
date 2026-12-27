@@ -25,7 +25,7 @@ const SETTLE_BODY = { fills: [{ side: 'sell', shares: 2, price: '73.04' }, { sid
 const SPLIT: IbCorrectionInput = { kind: 'split', effectiveOn: '2026-12-08', note: 'reverse split' };
 const MANUAL_CASH: IbCorrectionInput = { kind: 'manual', effectiveOn: '2026-12-08', shares: 0, avgPrice: '0', amountCents: 1234 };
 const RATIO = { effectiveOn: '2026-12-08', ratioNum: 1, ratioDen: 10 };
-const FULL_CREATE = { name: 'R', ticker: 'SOXL', ...SETTINGS, costPpm: 700 };
+const FULL_CREATE = { name: 'R', ticker: 'SOXL', ...SETTINGS, costPpm: 700, reverseAboveTenths: 174 };
 
 type Row = [label: string, call: (api: IbApi) => Promise<unknown>, method: string | undefined, url: string, body?: unknown];
 
@@ -98,23 +98,9 @@ describe('IbApi reverse threshold', () => {
     expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ ...SAVE, reverseAboveTenths: null, reverseFrom: 'next' });
   });
 
-  test('saveSettings sends neither key when they are not given', async () => {
-    const { calls, api } = recorder(204);
-    await api.saveSettings(5, SAVE);
-    const body = JSON.parse(String(calls[0]!.init?.body));
-    expect('reverseAboveTenths' in body).toBe(false);
-    expect('reverseFrom' in body).toBe(false);
-  });
-
   test('saveSettings resolves { resent } on a 200 and undefined on a 204', async () => {
     await expect(recorder(200, { resent: true, delivered: true }).api.saveSettings(5, SAVE, 'now')).resolves.toEqual({ resent: true, delivered: true });
     await expect(recorder(204).api.saveSettings(5, SAVE, 'now')).resolves.toBeUndefined();
-  });
-
-  test('createRun sends the threshold when given', async () => {
-    const { calls, api } = recorder();
-    await api.createRun({ name: 'R', ticker: 'SOXL', poolCents: 1000, reverseAboveTenths: 174 });
-    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ name: 'R', ticker: 'SOXL', poolCents: 1000, reverseAboveTenths: 174 });
   });
 });
 
